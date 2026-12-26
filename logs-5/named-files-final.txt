@@ -1,0 +1,1535 @@
+TAP version 13
+# (node:15111) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: cutting a program off while its write is confirmed, saved or made (\#1473)
+    # Subtest: comment, read only: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 1 - comment, read only: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1483.354003
+      type: 'test'
+      ...
+    # comment | read only | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | read only | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | read only | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | read only | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | read only | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | read only | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # Subtest: comment, role removed: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 2 - comment, role removed: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1124.012046
+      type: 'test'
+      ...
+    # comment | role removed | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | role removed | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | role removed | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | role removed | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | role removed | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | role removed | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # Subtest: comment, key revoked: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 3 - comment, key revoked: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1134.881489
+      type: 'test'
+      ...
+    # comment | key revoked | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | key revoked | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | key revoked | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | key revoked | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | key revoked | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | key revoked | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # Subtest: comment, grant off: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 4 - comment, grant off: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1104.472953
+      type: 'test'
+      ...
+    # comment | grant off | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | grant off | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | grant off | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | grant off | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | grant off | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | grant off | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # Subtest: comment_edit, read only: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 5 - comment_edit, read only: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1356.642616
+      type: 'test'
+      ...
+    # comment_edit | read only | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | read only | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | read only | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | read only | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | read only | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | read only | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # Subtest: comment_edit, role removed: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 6 - comment_edit, role removed: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1248.779516
+      type: 'test'
+      ...
+    # comment_edit | role removed | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | role removed | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | role removed | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | role removed | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | role removed | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | role removed | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # Subtest: comment_edit, key revoked: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 7 - comment_edit, key revoked: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1292.441738
+      type: 'test'
+      ...
+    # comment_edit | key revoked | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | key revoked | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | key revoked | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | key revoked | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | key revoked | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | key revoked | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # Subtest: comment_edit, grant off: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 8 - comment_edit, grant off: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1251.333143
+      type: 'test'
+      ...
+    # comment_edit | grant off | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | grant off | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | grant off | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | grant off | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | grant off | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | grant off | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # Subtest: meter_reading, read only: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 9 - meter_reading, read only: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1101.589258
+      type: 'test'
+      ...
+    # meter_reading | read only | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | read only | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | read only | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | read only | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | read only | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | read only | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # Subtest: meter_reading, role removed: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 10 - meter_reading, role removed: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1194.780228
+      type: 'test'
+      ...
+    # meter_reading | role removed | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | role removed | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | role removed | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | role removed | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | role removed | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | role removed | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # Subtest: meter_reading, key revoked: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 11 - meter_reading, key revoked: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1224.846859
+      type: 'test'
+      ...
+    # meter_reading | key revoked | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | key revoked | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | key revoked | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | key revoked | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | key revoked | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | key revoked | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # Subtest: meter_reading, grant off: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 12 - meter_reading, grant off: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1281.960721
+      type: 'test'
+      ...
+    # meter_reading | grant off | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | grant off | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | grant off | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | grant off | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | grant off | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | grant off | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # Subtest: comment, read only: a write under the grant is saved whole or not at all
+    ok 13 - comment, read only: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 338.645919
+      type: 'test'
+      ...
+    # comment under its grant | read only | cut first | one after the other | 403 agent_read_only | not posted | 
+    # comment under its grant | read only | cut open | post waits | 403 agent_read_only | not posted | 
+    # comment under its grant | read only | post open | cut waits | 200 written | posted | comment create by the program grant commentOnWorkOrders; comment_version create by the program grant commentOnWorkOrders
+    # Subtest: comment, role removed: a write under the grant is saved whole or not at all
+    ok 14 - comment, role removed: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 292.171608
+      type: 'test'
+      ...
+    # comment under its grant | role removed | cut first | one after the other | 404 not_found | not posted | 
+    # comment under its grant | role removed | cut open | post ends | 200 written | posted | comment create by the program grant commentOnWorkOrders; comment_version create by the program grant commentOnWorkOrders
+    # comment under its grant | role removed | post open | cut ends | 200 written | posted | comment create by the program grant commentOnWorkOrders; comment_version create by the program grant commentOnWorkOrders
+    # Subtest: comment, key revoked: a write under the grant is saved whole or not at all
+    ok 15 - comment, key revoked: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 256.971966
+      type: 'test'
+      ...
+    # comment under its grant | key revoked | cut first | one after the other | 401 key_refused | not posted | 
+    # comment under its grant | key revoked | cut open | post waits | 401 key_refused | not posted | 
+    # comment under its grant | key revoked | post open | cut ends | 200 written | posted | comment create by the program grant commentOnWorkOrders; comment_version create by the program grant commentOnWorkOrders
+    # Subtest: comment, grant off: a write under the grant is saved whole or not at all
+    ok 16 - comment, grant off: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 310.619145
+      type: 'test'
+      ...
+    # comment under its grant | grant off | cut first | one after the other | 202 proposal | not posted | agent_proposal create by the program
+    # comment under its grant | grant off | cut open | post waits | 202 proposal | not posted | agent_proposal create by the program
+    # comment under its grant | grant off | post open | cut waits | 200 written | posted | comment create by the program grant commentOnWorkOrders; comment_version create by the program grant commentOnWorkOrders
+    # Subtest: comment_edit, read only: a write under the grant is saved whole or not at all
+    ok 17 - comment_edit, read only: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 476.528022
+      type: 'test'
+      ...
+    # comment_edit under its grant | read only | cut first | one after the other | 403 agent_read_only | not posted | 
+    # comment_edit under its grant | read only | cut open | post waits | 403 agent_read_only | not posted | 
+    # comment_edit under its grant | read only | post open | cut waits | 200 written | posted | comment_version create by the program grant commentOnWorkOrders
+    # Subtest: comment_edit, role removed: a write under the grant is saved whole or not at all
+    ok 18 - comment_edit, role removed: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 496.010578
+      type: 'test'
+      ...
+    # comment_edit under its grant | role removed | cut first | one after the other | 404 not_found | not posted | 
+    # comment_edit under its grant | role removed | cut open | post ends | 200 written | posted | comment_version create by the program grant commentOnWorkOrders
+    # comment_edit under its grant | role removed | post open | cut ends | 200 written | posted | comment_version create by the program grant commentOnWorkOrders
+    # Subtest: comment_edit, key revoked: a write under the grant is saved whole or not at all
+    ok 19 - comment_edit, key revoked: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 424.943747
+      type: 'test'
+      ...
+    # comment_edit under its grant | key revoked | cut first | one after the other | 401 key_refused | not posted | 
+    # comment_edit under its grant | key revoked | cut open | post waits | 401 key_refused | not posted | 
+    # comment_edit under its grant | key revoked | post open | cut ends | 200 written | posted | comment_version create by the program grant commentOnWorkOrders
+    # Subtest: comment_edit, grant off: a write under the grant is saved whole or not at all
+    ok 20 - comment_edit, grant off: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 586.377793
+      type: 'test'
+      ...
+    # comment_edit under its grant | grant off | cut first | one after the other | 202 proposal | not posted | agent_proposal create by the program
+    # comment_edit under its grant | grant off | cut open | post waits | 202 proposal | not posted | agent_proposal create by the program
+    # comment_edit under its grant | grant off | post open | cut waits | 200 written | posted | comment_version create by the program grant commentOnWorkOrders
+    # Subtest: meter_reading, read only: a write under the grant is saved whole or not at all
+    ok 21 - meter_reading, read only: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 257.677676
+      type: 'test'
+      ...
+    # meter_reading under its grant | read only | cut first | one after the other | 403 agent_read_only | not posted | 
+    # meter_reading under its grant | read only | cut open | post waits | 403 agent_read_only | not posted | 
+    # meter_reading under its grant | read only | post open | cut waits | 200 written | posted | meter_reading create by the program grant recordMeterReading
+    # Subtest: meter_reading, role removed: a write under the grant is saved whole or not at all
+    ok 22 - meter_reading, role removed: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 306.268599
+      type: 'test'
+      ...
+    # meter_reading under its grant | role removed | cut first | one after the other | 403 role_refused | not posted | 
+    # meter_reading under its grant | role removed | cut open | post ends | 200 written | posted | meter_reading create by the program grant recordMeterReading
+    # meter_reading under its grant | role removed | post open | cut ends | 200 written | posted | meter_reading create by the program grant recordMeterReading
+    # Subtest: meter_reading, key revoked: a write under the grant is saved whole or not at all
+    ok 23 - meter_reading, key revoked: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 233.956315
+      type: 'test'
+      ...
+    # meter_reading under its grant | key revoked | cut first | one after the other | 401 key_refused | not posted | 
+    # meter_reading under its grant | key revoked | cut open | post waits | 401 key_refused | not posted | 
+    # meter_reading under its grant | key revoked | post open | cut ends | 200 written | posted | meter_reading create by the program grant recordMeterReading
+    # Subtest: meter_reading, grant off: a write under the grant is saved whole or not at all
+    ok 24 - meter_reading, grant off: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 284.00832
+      type: 'test'
+      ...
+    # meter_reading under its grant | grant off | cut first | one after the other | 202 proposal | not posted | agent_proposal create by the program
+    # meter_reading under its grant | grant off | cut open | post waits | 202 proposal | not posted | agent_proposal create by the program
+    # meter_reading under its grant | grant off | post open | cut waits | 200 written | posted | meter_reading create by the program grant recordMeterReading
+    1..24
+ok 1 - cutting a program off while its write is confirmed, saved or made (\#1473)
+  ---
+  duration_ms: 19724.944084
+  type: 'suite'
+  ...
+# (node:15112) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: the API docs every Hum serves (\#1468)
+    # Subtest: are readable with no sign-in and load nothing
+    ok 1 - are readable with no sign-in and load nothing
+      ---
+      duration_ms: 65.730437
+      type: 'test'
+      ...
+    # Subtest: name a work order's statuses as a key reads them (\#1453)
+    ok 2 - name a work order's statuses as a key reads them (\#1453)
+      ---
+      duration_ms: 0.167275
+      type: 'test'
+      ...
+    # Subtest: have a place to link to for a read, a write, a tool and each event
+    ok 3 - have a place to link to for a read, a write, a tool and each event
+      ---
+      duration_ms: 24.17656
+      type: 'test'
+      ...
+    # Subtest: list every event, tool and error code, and promise no webhook yet
+    ok 4 - list every event, tool and error code, and promise no webhook yet
+      ---
+      duration_ms: 5.521333
+      type: 'test'
+      ...
+    1..4
+ok 2 - the API docs every Hum serves (\#1468)
+  ---
+  duration_ms: 96.617732
+  type: 'suite'
+  ...
+# Subtest: what a running Hum answers a key, against the docs
+    # Subtest: holds every call a key can make, and leaves out only those every key is refused
+    ok 1 - holds every call a key can make, and leaves out only those every key is refused
+      ---
+      duration_ms: 3.024841
+      type: 'test'
+      ...
+    # Subtest: answers public request refusals in the format for each credential
+    ok 2 - answers public request refusals in the format for each credential
+      ---
+      duration_ms: 8.781575
+      type: 'test'
+      ...
+    # Subtest: documents JSON-RPC transport responses and pagination validation on a single-record read
+    ok 3 - documents JSON-RPC transport responses and pagination validation on a single-record read
+      ---
+      duration_ms: 63.085309
+      type: 'test'
+      ...
+    # Subtest: answers each read with a status, code and fields the docs give
+    ok 4 - answers each read with a status, code and fields the docs give
+      ---
+      duration_ms: 7258.58576
+      type: 'test'
+      ...
+    # Subtest: names the columns of the rows it sends as stored
+    ok 5 - names the columns of the rows it sends as stored
+      ---
+      duration_ms: 8.404185
+      type: 'test'
+      ...
+    1..5
+ok 3 - what a running Hum answers a key, against the docs
+  ---
+  duration_ms: 8454.957152
+  type: 'suite'
+  ...
+# (node:15118) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: two restored writes that carry one transaction ID (\#1487)
+    # Subtest: each status move in Activity keeps its own reason, before and after two restores
+    ok 1 - each status move in Activity keeps its own reason, before and after two restores
+      ---
+      duration_ms: 514.345037
+      type: 'test'
+      ...
+    # Subtest: an asset's retirement and restoring keep their own reasons in Activity
+    ok 2 - an asset's retirement and restoring keep their own reasons in Activity
+      ---
+      duration_ms: 193.568525
+      type: 'test'
+      ...
+    # Subtest: a person's own edit isn't shown as an agent's proposal, or in the agent's Activity
+    ok 3 - a person's own edit isn't shown as an agent's proposal, or in the agent's Activity
+      ---
+      duration_ms: 399.723439
+      type: 'test'
+      ...
+    # Subtest: an agent's two granted writes stay two in its last activity
+    ok 4 - an agent's two granted writes stay two in its last activity
+      ---
+      duration_ms: 191.930017
+      type: 'test'
+      ...
+    # Subtest: a repeated create answers with its own priority, not one a later override gave
+    ok 5 - a repeated create answers with its own priority, not one a later override gave
+      ---
+      duration_ms: 138.553199
+      type: 'test'
+      ...
+# (node:15118) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+    # Subtest: a PM's meter note and Activity line keep what made them
+        # Subtest: a confirmed reading's, over a later void's
+        ok 1 - a confirmed reading's, over a later void's
+          ---
+          duration_ms: 542.041976
+          type: 'test'
+          ...
+        # Subtest: a late reading's, over a later reading's
+        ok 2 - a late reading's, over a later reading's
+          ---
+          duration_ms: 336.816719
+          type: 'test'
+          ...
+        1..2
+    ok 6 - a PM's meter note and Activity line keep what made them
+      ---
+      duration_ms: 879.345543
+      type: 'suite'
+      ...
+    1..6
+ok 4 - two restored writes that carry one transaction ID (\#1487)
+  ---
+  duration_ms: 3200.720073
+  type: 'suite'
+  ...
+# Subtest: a write whose transaction ID restored rows already carry (\#1487)
+    # Subtest: an event tells only what its own transaction changed, after each of two restores
+    ok 1 - an event tells only what its own transaction changed, after each of two restores
+      ---
+      duration_ms: 244.461588
+      type: 'test'
+      ...
+    # Subtest: a request is approved only into a work order made with the decision, not a restored one
+    ok 2 - a request is approved only into a work order made with the decision, not a restored one
+      ---
+      duration_ms: 82.743114
+      type: 'test'
+      ...
+    # Subtest: nobody stops another person's timer on the strength of a restored Complete, and a new Complete still does
+    ok 3 - nobody stops another person's timer on the strength of a restored Complete, and a new Complete still does
+      ---
+      duration_ms: 334.917114
+      type: 'test'
+      ...
+    # Subtest: a late entry's stop goes on Closed work only in the transaction that accepted its start
+    ok 4 - a late entry's stop goes on Closed work only in the transaction that accepted its start
+      ---
+      duration_ms: 337.850229
+      type: 'test'
+      ...
+    # Subtest: Undo of a hold is refused after an edit since, though it carries the hold's ID
+    ok 5 - Undo of a hold is refused after an edit since, though it carries the hold's ID
+      ---
+      duration_ms: 198.810236
+      type: 'test'
+      ...
+    # Subtest: Undo of a hold is refused after a timer started since, though it carries the hold's ID
+    ok 6 - Undo of a hold is refused after a timer started since, though it carries the hold's ID
+      ---
+      duration_ms: 166.171306
+      type: 'test'
+      ...
+    # Subtest: a program's comments (\#1473)
+        # Subtest: each shows once, with its own grant or confirmer
+        ok 1 - each shows once, with its own grant or confirmer
+          ---
+          duration_ms: 565.960812
+          type: 'test'
+          ...
+        # Subtest: hides a comment's own entry only for the version its own transaction wrote
+        ok 2 - hides a comment's own entry only for the version its own transaction wrote
+          ---
+          duration_ms: 270.93312
+          type: 'test'
+          ...
+        # Subtest: saves a new comment confirmed before the restore once, still its author's and its confirmer's
+        ok 3 - saves a new comment confirmed before the restore once, still its author's and its confirmer's
+          ---
+          duration_ms: 248.146304
+          type: 'test'
+          ...
+        # Subtest: saves an edit confirmed before the restore once, still its author's and its confirmer's
+        ok 4 - saves an edit confirmed before the restore once, still its author's and its confirmer's
+          ---
+          duration_ms: 296.367738
+          type: 'test'
+          ...
+        1..4
+    ok 7 - a program's comments (\#1473)
+      ---
+      duration_ms: 1381.786462
+      type: 'suite'
+      ...
+    1..7
+ok 5 - a write whose transaction ID restored rows already carry (\#1487)
+  ---
+  duration_ms: 2747.89878
+  type: 'suite'
+  ...
+# (node:15170) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: comments on work orders from a key (\#1473)
+    # Subtest: keeps a comment waiting, then posts it as the program's once a person's Undo closes
+    ok 1 - keeps a comment waiting, then posts it as the program's once a person's Undo closes
+      ---
+      duration_ms: 313.897112
+      type: 'test'
+      ...
+    # Subtest: tells who it mentions with the program's name, and says so where no badge can
+    ok 2 - tells who it mentions with the program's name, and says so where no badge can
+      ---
+      duration_ms: 165.789374
+      type: 'test'
+      ...
+    # Subtest: saves nothing when the person undoes it, and can confirm it again
+    ok 3 - saves nothing when the person undoes it, and can confirm it again
+      ---
+      duration_ms: 225.525717
+      type: 'test'
+      ...
+    # Subtest: stays the program's when a person edits its words before confirming
+    ok 4 - stays the program's when a person edits its words before confirming
+      ---
+      duration_ms: 134.610594
+      type: 'test'
+      ...
+    # Subtest: posts directly only under its own grant, which no other grant stands in for
+    ok 5 - posts directly only under its own grant, which no other grant stands in for
+      ---
+      duration_ms: 225.934516
+      type: 'test'
+      ...
+    # Subtest: never comments anywhere else, with or without the grant
+    ok 6 - never comments anywhere else, with or without the grant
+      ---
+      duration_ms: 81.78253
+      type: 'test'
+      ...
+    # Subtest: refuses a mention of someone who can't read the work order, never drops it
+    ok 7 - refuses a mention of someone who can't read the work order, never drops it
+      ---
+      duration_ms: 103.409304
+      type: 'test'
+      ...
+    # Subtest: sends it back with why when a mentioned person or the decider lost access inside Undo
+    ok 8 - sends it back with why when a mentioned person or the decider lost access inside Undo
+      ---
+      duration_ms: 319.024342
+      type: 'test'
+      ...
+    # Subtest: can still be confirmed on a cancelled work order
+    ok 9 - can still be confirmed on a cancelled work order
+      ---
+      duration_ms: 139.470554
+      type: 'test'
+      ...
+    # Subtest: holds a program to its role, its site and its own comments
+    ok 10 - holds a program to its role, its site and its own comments
+      ---
+      duration_ms: 163.644654
+      type: 'test'
+      ...
+    # Subtest: proposes an edit a person confirms or rejects as it stands, and tells only those it adds
+    ok 11 - proposes an edit a person confirms or rejects as it stands, and tells only those it adds
+      ---
+      duration_ms: 374.344583
+      type: 'test'
+      ...
+    # Subtest: closes an edit nobody confirmed when its 15 minutes run out, with the reason
+    ok 12 - closes an edit nobody confirmed when its 15 minutes run out, with the reason
+      ---
+      duration_ms: 293.122383
+      type: 'test'
+      ...
+    # Subtest: answers a confirm that comes too late with the closed proposal
+    ok 13 - answers a confirm that comes too late with the closed proposal
+      ---
+      duration_ms: 129.045033
+      type: 'test'
+      ...
+    # Subtest: withdraws its own comment at once with no grant, and closes every waiting edit
+    ok 14 - withdraws its own comment at once with no grant, and closes every waiting edit
+      ---
+      duration_ms: 317.234161
+      type: 'test'
+      ...
+    # Subtest: gives the reason each proposal closed in the agent's Last activity
+    ok 15 - gives the reason each proposal closed in the agent's Last activity
+      ---
+      duration_ms: 376.029145
+      type: 'test'
+      ...
+    # Subtest: shows earlier words only to those who read a comment's history
+    ok 16 - shows earlier words only to those who read a comment's history
+      ---
+      duration_ms: 283.502739
+      type: 'test'
+      ...
+    # Subtest: records the comment as the program's and the decision as the person's in the audit trail
+    ok 17 - records the comment as the program's and the decision as the person's in the audit trail
+      ---
+      duration_ms: 349.795985
+      type: 'test'
+      ...
+    # Subtest: names a comment in the audit trail by its work order, only for those who read its history
+    ok 18 - names a comment in the audit trail by its work order, only for those who read its history
+      ---
+      duration_ms: 814.157217
+      type: 'test'
+      ...
+    # Subtest: stops a read-only or revoked program, while a person can still confirm its comment
+    ok 19 - stops a read-only or revoked program, while a person can still confirm its comment
+      ---
+      duration_ms: 286.30687
+      type: 'test'
+      ...
+    # Subtest: posts one comment for a repeat, over the API and MCP, even at the same moment
+    ok 20 - posts one comment for a repeat, over the API and MCP, even at the same moment
+      ---
+      duration_ms: 349.02458
+      type: 'test'
+      ...
+    # Subtest: posts once when two finalizers and two people meet, and refuses a stale edit
+    ok 21 - posts once when two finalizers and two people meet, and refuses a stale edit
+      ---
+      duration_ms: 636.73652
+      type: 'test'
+      ...
+    # Subtest: keeps the kinds, the grant and the counts from a client that reads only meter readings
+    ok 22 - keeps the kinds, the grant and the counts from a client that reads only meter readings
+      ---
+      duration_ms: 277.20089
+      type: 'test'
+      ...
+    # Subtest: leaves meter readings out for a client that reads only comments
+    ok 23 - leaves meter readings out for a client that reads only comments
+      ---
+      duration_ms: 481.978982
+      type: 'test'
+      ...
+    # Subtest: lists and counts only the comment kind a client names
+    ok 24 - lists and counts only the comment kind a client names
+      ---
+      duration_ms: 285.258022
+      type: 'test'
+      ...
+    # Subtest: raises the events a person's comment does, once each, and none for a refused write
+    ok 25 - raises the events a person's comment does, once each, and none for a refused write
+      ---
+      duration_ms: 328.542475
+      type: 'test'
+      ...
+# could not finalize agent proposal 9f9bdaa0-9691-4348-920f-bca667ec287b: error: deadlock detected
+#     at /home/user/hum/node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:694:17
+#     at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+#     at async save (file:///home/user/hum/apps/server/src/comments.ts:570:22)
+#     at async asSystem (file:///home/user/hum/apps/server/src/close-out.ts:719:20)
+#     at async writeProgramComment (file:///home/user/hum/apps/server/src/agent-comments.ts:216:9)
+#     at async file:///home/user/hum/apps/server/src/agent-proposals.ts:3671:25
+#     at async attempt (file:///home/user/hum/apps/server/src/agent-proposals.ts:1545:18)
+#     at async finalizeComment (file:///home/user/hum/apps/server/src/agent-proposals.ts:3669:8)
+#     at async withActor (file:///home/user/hum/packages/db/src/records.ts:162:20)
+#     at async Object.finalizeDue (file:///home/user/hum/apps/server/src/agent-proposals.ts:4053:21) {
+#   length: 135,
+#   severity: 'ERROR',
+#   code: '40P01',
+#   detail: undefined,
+#   hint: undefined,
+#   position: undefined,
+#   internalPosition: undefined,
+#   internalQuery: undefined,
+#   where: 'PL/pgSQL function test_passing_fault() line 4 at RAISE',
+#   schema: undefined,
+#   table: undefined,
+#   column: undefined,
+#   dataType: undefined,
+#   constraint: undefined,
+#   file: 'pl_exec.c',
+#   line: '3913',
+#   routine: 'exec_stmt_raise'
+# }
+# could not finalize agent proposal 5cc9bde9-a407-41f4-b3ae-d7f6caa2dee1: error: terminating connection due to administrator command
+#     at /home/user/hum/node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:694:17
+#     at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+#     at async save (file:///home/user/hum/apps/server/src/comments.ts:570:22)
+#     at async asSystem (file:///home/user/hum/apps/server/src/close-out.ts:719:20)
+#     at async writeProgramComment (file:///home/user/hum/apps/server/src/agent-comments.ts:216:9)
+#     at async file:///home/user/hum/apps/server/src/agent-proposals.ts:3671:25
+#     at async attempt (file:///home/user/hum/apps/server/src/agent-proposals.ts:1545:18)
+#     at async finalizeComment (file:///home/user/hum/apps/server/src/agent-proposals.ts:3669:8)
+#     at async withActor (file:///home/user/hum/packages/db/src/records.ts:162:20)
+#     at async Object.finalizeDue (file:///home/user/hum/apps/server/src/agent-proposals.ts:4053:21) {
+#   length: 236,
+#   severity: 'FATAL',
+#   code: '57P01',
+#   detail: undefined,
+#   hint: undefined,
+#   position: undefined,
+#   internalPosition: undefined,
+#   internalQuery: undefined,
+#   where: 'SQL statement "SELECT pg_terminate_backend(pg_backend_pid())"\\n' +
+#     'PL/pgSQL function test_passing_fault() line 6 at PERFORM',
+#   schema: undefined,
+#   table: undefined,
+#   column: undefined,
+#   dataType: undefined,
+#   constraint: undefined,
+#   file: 'postgres.c',
+#   line: '3328',
+#   routine: 'ProcessInterrupts'
+# }
+    # Subtest: an edit confirmed in its comment's last seconds (\#1473)
+        # Subtest: posts it as the program's, naming who confirmed, and tells people once
+        ok 1 - posts it as the program's, naming who confirmed, and tells people once
+          ---
+          duration_ms: 14.121655
+          type: 'test'
+          ...
+        # Subtest: reaches a syncing phone once, as the program's
+        ok 2 - reaches a syncing phone once, as the program's
+          ---
+          duration_ms: 57.282063
+          type: 'test'
+          ...
+        # Subtest: doesn't call a repeat of an Undo that worked too late
+        ok 3 - doesn't call a repeat of an Undo that worked too late
+          ---
+          duration_ms: 0.509331
+          type: 'test'
+          ...
+        # Subtest: posts nothing after Undo, and refuses a new confirm
+        ok 4 - posts nothing after Undo, and refuses a new confirm
+          ---
+          duration_ms: 21.461812
+          type: 'test'
+          ...
+        # Subtest: posts nothing and closes it, not left waiting: changed since
+        ok 5 - posts nothing and closes it, not left waiting: changed since
+          ---
+          duration_ms: 411.892557
+          type: 'test'
+          ...
+        # Subtest: posts nothing and closes it, not left waiting: withdrawn
+        ok 6 - posts nothing and closes it, not left waiting: withdrawn
+          ---
+          duration_ms: 383.954223
+          type: 'test'
+          ...
+        # Subtest: posts nothing and closes it, not left waiting: decider
+        ok 7 - posts nothing and closes it, not left waiting: decider
+          ---
+          duration_ms: 366.982804
+          type: 'test'
+          ...
+        # Subtest: posts nothing and closes it, not left waiting: lost role
+        ok 8 - posts nothing and closes it, not left waiting: lost role
+          ---
+          duration_ms: 377.093806
+          type: 'test'
+          ...
+        # Subtest: posts nothing and closes it, not left waiting: access ended
+        ok 9 - posts nothing and closes it, not left waiting: access ended
+          ---
+          duration_ms: 380.230814
+          type: 'test'
+          ...
+        # Subtest: posts nothing and closes it, not left waiting: mention
+        ok 10 - posts nothing and closes it, not left waiting: mention
+          ---
+          duration_ms: 353.21119
+          type: 'test'
+          ...
+        # Subtest: posts nothing and closes it, not left waiting: crew
+        ok 11 - posts nothing and closes it, not left waiting: crew
+          ---
+          duration_ms: 341.506577
+          type: 'test'
+          ...
+        # Subtest: says time ran out only when it did, and Last activity says the same
+        ok 12 - says time ran out only when it did, and Last activity says the same
+          ---
+          duration_ms: 340.818755
+          type: 'test'
+          ...
+        # Subtest: closes one whose work order was removed, for its program to read
+        ok 13 - closes one whose work order was removed, for its program to read
+          ---
+          duration_ms: 1.609332
+          type: 'test'
+          ...
+# could not finalize agent proposal 9f9bdaa0-9691-4348-920f-bca667ec287b: error: deadlock detected
+#     at /home/user/hum/node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:694:17
+#     at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+#     at async save (file:///home/user/hum/apps/server/src/comments.ts:570:22)
+#     at async asSystem (file:///home/user/hum/apps/server/src/close-out.ts:719:20)
+#     at async writeProgramComment (file:///home/user/hum/apps/server/src/agent-comments.ts:216:9)
+#     at async file:///home/user/hum/apps/server/src/agent-proposals.ts:3671:25
+#     at async attempt (file:///home/user/hum/apps/server/src/agent-proposals.ts:1545:18)
+#     at async finalizeComment (file:///home/user/hum/apps/server/src/agent-proposals.ts:3669:8)
+#     at async withActor (file:///home/user/hum/packages/db/src/records.ts:162:20)
+#     at async finalizeDue (file:///home/user/hum/apps/server/src/agent-proposals.ts:4053:21) {
+#   length: 135,
+#   severity: 'ERROR',
+#   code: '40P01',
+#   detail: undefined,
+#   hint: undefined,
+#   position: undefined,
+#   internalPosition: undefined,
+#   internalQuery: undefined,
+#   where: 'PL/pgSQL function test_passing_fault() line 4 at RAISE',
+#   schema: undefined,
+#   table: undefined,
+#   column: undefined,
+#   dataType: undefined,
+#   constraint: undefined,
+#   file: 'pl_exec.c',
+#   line: '3913',
+#   routine: 'exec_stmt_raise'
+# }
+# could not finalize agent proposal 5cc9bde9-a407-41f4-b3ae-d7f6caa2dee1: error: terminating connection due to administrator command
+#     at /home/user/hum/node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:694:17
+#     at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+#     at async save (file:///home/user/hum/apps/server/src/comments.ts:570:22)
+#     at async asSystem (file:///home/user/hum/apps/server/src/close-out.ts:719:20)
+#     at async writeProgramComment (file:///home/user/hum/apps/server/src/agent-comments.ts:216:9)
+#     at async file:///home/user/hum/apps/server/src/agent-proposals.ts:3671:25
+#     at async attempt (file:///home/user/hum/apps/server/src/agent-proposals.ts:1545:18)
+#     at async finalizeComment (file:///home/user/hum/apps/server/src/agent-proposals.ts:3669:8)
+#     at async withActor (file:///home/user/hum/packages/db/src/records.ts:162:20)
+#     at async finalizeDue (file:///home/user/hum/apps/server/src/agent-proposals.ts:4053:21) {
+#   length: 236,
+#   severity: 'FATAL',
+#   code: '57P01',
+#   detail: undefined,
+#   hint: undefined,
+#   position: undefined,
+#   internalPosition: undefined,
+#   internalQuery: undefined,
+#   where: 'SQL statement "SELECT pg_terminate_backend(pg_backend_pid())"\\n' +
+#     'PL/pgSQL function test_passing_fault() line 6 at PERFORM',
+#   schema: undefined,
+#   table: undefined,
+#   column: undefined,
+#   dataType: undefined,
+#   constraint: undefined,
+#   file: 'postgres.c',
+#   line: '3328',
+#   routine: 'ProcessInterrupts'
+# }
+# could not finalize agent proposal 9f9bdaa0-9691-4348-920f-bca667ec287b: error: deadlock detected
+#     at /home/user/hum/node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:694:17
+#     at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+#     at async save (file:///home/user/hum/apps/server/src/comments.ts:570:22)
+#     at async asSystem (file:///home/user/hum/apps/server/src/close-out.ts:719:20)
+#     at async writeProgramComment (file:///home/user/hum/apps/server/src/agent-comments.ts:216:9)
+#     at async file:///home/user/hum/apps/server/src/agent-proposals.ts:3671:25
+#     at async attempt (file:///home/user/hum/apps/server/src/agent-proposals.ts:1545:18)
+#     at async finalizeComment (file:///home/user/hum/apps/server/src/agent-proposals.ts:3669:8)
+#     at async withActor (file:///home/user/hum/packages/db/src/records.ts:162:20)
+#     at async finalizeDue (file:///home/user/hum/apps/server/src/agent-proposals.ts:4053:21) {
+#   length: 135,
+#   severity: 'ERROR',
+#   code: '40P01',
+#   detail: undefined,
+#   hint: undefined,
+#   position: undefined,
+#   internalPosition: undefined,
+#   internalQuery: undefined,
+#   where: 'PL/pgSQL function test_passing_fault() line 4 at RAISE',
+#   schema: undefined,
+#   table: undefined,
+#   column: undefined,
+#   dataType: undefined,
+#   constraint: undefined,
+#   file: 'pl_exec.c',
+#   line: '3913',
+#   routine: 'exec_stmt_raise'
+# }
+# could not finalize agent proposal 5cc9bde9-a407-41f4-b3ae-d7f6caa2dee1: error: terminating connection due to administrator command
+#     at /home/user/hum/node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:694:17
+#     at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+#     at async save (file:///home/user/hum/apps/server/src/comments.ts:570:22)
+#     at async asSystem (file:///home/user/hum/apps/server/src/close-out.ts:719:20)
+#     at async writeProgramComment (file:///home/user/hum/apps/server/src/agent-comments.ts:216:9)
+#     at async file:///home/user/hum/apps/server/src/agent-proposals.ts:3671:25
+#     at async attempt (file:///home/user/hum/apps/server/src/agent-proposals.ts:1545:18)
+#     at async finalizeComment (file:///home/user/hum/apps/server/src/agent-proposals.ts:3669:8)
+#     at async withActor (file:///home/user/hum/packages/db/src/records.ts:162:20)
+#     at async finalizeDue (file:///home/user/hum/apps/server/src/agent-proposals.ts:4053:21) {
+#   length: 236,
+#   severity: 'FATAL',
+#   code: '57P01',
+#   detail: undefined,
+#   hint: undefined,
+#   position: undefined,
+#   internalPosition: undefined,
+#   internalQuery: undefined,
+#   where: 'SQL statement "SELECT pg_terminate_backend(pg_backend_pid())"\\n' +
+#     'PL/pgSQL function test_passing_fault() line 6 at PERFORM',
+#   schema: undefined,
+#   table: undefined,
+#   column: undefined,
+#   dataType: undefined,
+#   constraint: undefined,
+#   file: 'postgres.c',
+#   line: '3328',
+#   routine: 'ProcessInterrupts'
+# }
+        # Subtest: keeps a confirmed edit through a deadlock or a lost connection, and posts it once after
+        ok 14 - keeps a confirmed edit through a deadlock or a lost connection, and posts it once after
+          ---
+          duration_ms: 193.13599
+          type: 'test'
+          ...
+        # Subtest: still posts what a person confirmed when the program is read only
+        ok 15 - still posts what a person confirmed when the program is read only
+          ---
+          duration_ms: 20.67807
+          type: 'test'
+          ...
+        # Subtest: still posts what a person confirmed when the program is revoked
+        ok 16 - still posts what a person confirmed when the program is revoked
+          ---
+          duration_ms: 22.070006
+          type: 'test'
+          ...
+        # Subtest: still posts what a person confirmed when the program is off
+        ok 17 - still posts what a person confirmed when the program is off
+          ---
+          duration_ms: 22.217466
+          type: 'test'
+          ...
+        # Subtest: is refused by the database when the app's clock runs behind
+        ok 18 - is refused by the database when the app's clock runs behind
+          ---
+          duration_ms: 289.637138
+          type: 'test'
+          ...
+        # Subtest: refuses a late direct edit, a program's or a person's, over the API and through sync
+        ok 19 - refuses a late direct edit, a program's or a person's, over the API and through sync
+          ---
+          duration_ms: 62.015816
+          type: 'test'
+          ...
+        # Subtest: written straight to the database
+            # Subtest: takes the very edit a person confirmed in time
+            ok 1 - takes the very edit a person confirmed in time
+              ---
+              duration_ms: 3.396493
+              type: 'test'
+              ...
+            # Subtest: refuses no proposal
+            ok 2 - refuses no proposal
+              ---
+              duration_ms: 2.093194
+              type: 'test'
+              ...
+            # Subtest: refuses another proposal's id
+            ok 3 - refuses another proposal's id
+              ---
+              duration_ms: 1.535634
+              type: 'test'
+              ...
+            # Subtest: refuses another comment
+            ok 4 - refuses another comment
+              ---
+              duration_ms: 1.503233
+              type: 'test'
+              ...
+            # Subtest: refuses another author's comment
+            ok 5 - refuses another author's comment
+              ---
+              duration_ms: 1.215638
+              type: 'test'
+              ...
+            # Subtest: refuses a changed body
+            ok 6 - refuses a changed body
+              ---
+              duration_ms: 1.312291
+              type: 'test'
+              ...
+            # Subtest: refuses changed mentions
+            ok 7 - refuses changed mentions
+              ---
+              duration_ms: 1.207958
+              type: 'test'
+              ...
+            # Subtest: refuses words the proposal never had
+            ok 8 - refuses words the proposal never had
+              ---
+              duration_ms: 1.281778
+              type: 'test'
+              ...
+            # Subtest: refuses a decision that isn't the proposal's words
+            ok 9 - refuses a decision that isn't the proposal's words
+              ---
+              duration_ms: 1.593186
+              type: 'test'
+              ...
+            # Subtest: refuses a reject
+            ok 10 - refuses a reject
+              ---
+              duration_ms: 1.462876
+              type: 'test'
+              ...
+            # Subtest: refuses no stamp
+            ok 11 - refuses no stamp
+              ---
+              duration_ms: 97.639232
+              type: 'test'
+              ...
+            # Subtest: refuses a program as who confirmed
+            ok 12 - refuses a program as who confirmed
+              ---
+              duration_ms: 1.922342
+              type: 'test'
+              ...
+            # Subtest: refuses a proposal marked confirmed with nothing saved
+            ok 13 - refuses a proposal marked confirmed with nothing saved
+              ---
+              duration_ms: 3.609869
+              type: 'test'
+              ...
+            # Subtest: refuses an already confirmed proposal
+            ok 14 - refuses an already confirmed proposal
+              ---
+              duration_ms: 4.306555
+              type: 'test'
+              ...
+            # Subtest: refuses another program writing the edit
+            ok 15 - refuses another program writing the edit
+              ---
+              duration_ms: 1.429173
+              type: 'test'
+              ...
+            # Subtest: refuses an edit over an older version than the one now
+            ok 16 - refuses an edit over an older version than the one now
+              ---
+              duration_ms: 3.433061
+              type: 'test'
+              ...
+            # Subtest: stamps a confirm itself, and keeps what was decided while it stands
+            ok 17 - stamps a confirm itself, and keeps what was decided while it stands
+              ---
+              duration_ms: 222.218876
+              type: 'test'
+              ...
+            1..17
+        ok 20 - written straight to the database
+          ---
+          duration_ms: 352.218738
+          type: 'suite'
+          ...
+        1..20
+    ok 26 - an edit confirmed in its comment's last seconds (\#1473)
+      ---
+      duration_ms: 12119.7011
+      type: 'suite'
+      ...
+    # Subtest: one line in the audit trail for one comment (\#1473)
+        # Subtest: shows a person's, a granted and a confirmed post once, with its words
+        ok 1 - shows a person's, a granted and a confirmed post once, with its words
+          ---
+          duration_ms: 716.12133
+          type: 'test'
+          ...
+        # Subtest: keeps both entries of each post stored, as they were
+        ok 2 - keeps both entries of each post stored, as they were
+          ---
+          duration_ms: 415.066874
+          type: 'test'
+          ...
+        # Subtest: counts it once in the totals, the filters, the record's trail and both exports
+        ok 3 - counts it once in the totals, the filters, the record's trail and both exports
+          ---
+          duration_ms: 1047.948613
+          type: 'test'
+          ...
+        # Subtest: neither skips nor repeats one at a page's edge
+        ok 4 - neither skips nor repeats one at a page's edge
+          ---
+          duration_ms: 2547.032066
+          type: 'test'
+          ...
+        # Subtest: titles a message to a requester as one, once
+        ok 5 - titles a message to a requester as one, once
+          ---
+          duration_ms: 207.66258
+          type: 'test'
+          ...
+        # Subtest: keeps an edit's and a withdrawal's own entries
+        ok 6 - keeps an edit's and a withdrawal's own entries
+          ---
+          duration_ms: 229.352781
+          type: 'test'
+          ...
+        # Subtest: still shows either half when the other isn't there
+        ok 7 - still shows either half when the other isn't there
+          ---
+          duration_ms: 194.154577
+          type: 'test'
+          ...
+        1..7
+    ok 27 - one line in the audit trail for one comment (\#1473)
+      ---
+      duration_ms: 5619.010737
+      type: 'suite'
+      ...
+    # Subtest: the grant or the person, on every entry of a program's (\#1473)
+        # Subtest: names one of them, never both and never neither
+        ok 1 - names one of them, never both and never neither
+          ---
+          duration_ms: 164.689919
+          type: 'test'
+          ...
+        # Subtest: says the same in the CSV, in the columns it has
+        ok 2 - says the same in the CSV, in the columns it has
+          ---
+          duration_ms: 385.24264
+          type: 'test'
+          ...
+        # Subtest: says it alike for a reading and a comment: entry, CSV and Last activity
+        ok 3 - says it alike for a reading and a comment: entry, CSV and Last activity
+          ---
+          duration_ms: 2776.831259
+          type: 'test'
+          ...
+        # Subtest: names the grant in the CSV for every other direct write too
+        ok 4 - names the grant in the CSV for every other direct write too
+          ---
+          duration_ms: 294.67151
+          type: 'test'
+          ...
+        # Subtest: never carries a grant to a later write, or past a refused one
+        ok 5 - never carries a grant to a later write, or past a refused one
+          ---
+          duration_ms: 61.569713
+          type: 'test'
+          ...
+        1..5
+    ok 28 - the grant or the person, on every entry of a program's (\#1473)
+      ---
+      duration_ms: 4036.823844
+      type: 'suite'
+      ...
+    # Subtest: who confirms, and what it says, checked twice (\#1473)
+        # Subtest: at the confirm of a new comment: the person's access to the site was removed
+        ok 1 - at the confirm of a new comment: the person's access to the site was removed
+          ---
+          duration_ms: 67.835902
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of a new comment: the person's access to the site was removed
+        ok 2 - between the confirm and the save of a new comment: the person's access to the site was removed
+          ---
+          duration_ms: 100.337339
+          type: 'test'
+          ...
+        # Subtest: at the confirm of an edit: the person's access to the site was removed
+        ok 3 - at the confirm of an edit: the person's access to the site was removed
+          ---
+          duration_ms: 125.535698
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of an edit: the person's access to the site was removed
+        ok 4 - between the confirm and the save of an edit: the person's access to the site was removed
+          ---
+          duration_ms: 177.878681
+          type: 'test'
+          ...
+        # Subtest: at the confirm of a new comment: the person's role can no longer comment
+        ok 5 - at the confirm of a new comment: the person's role can no longer comment
+          ---
+          duration_ms: 77.019147
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of a new comment: the person's role can no longer comment
+        ok 6 - between the confirm and the save of a new comment: the person's role can no longer comment
+          ---
+          duration_ms: 102.477121
+          type: 'test'
+          ...
+        # Subtest: at the confirm of an edit: the person's role can no longer comment
+        ok 7 - at the confirm of an edit: the person's role can no longer comment
+          ---
+          duration_ms: 140.213405
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of an edit: the person's role can no longer comment
+        ok 8 - between the confirm and the save of an edit: the person's role can no longer comment
+          ---
+          duration_ms: 167.12219
+          type: 'test'
+          ...
+        # Subtest: at the confirm of a new comment: the person can no longer read the work order
+        ok 9 - at the confirm of a new comment: the person can no longer read the work order
+          ---
+          duration_ms: 64.556528
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of a new comment: the person can no longer read the work order
+        ok 10 - between the confirm and the save of a new comment: the person can no longer read the work order
+          ---
+          duration_ms: 100.840443
+          type: 'test'
+          ...
+        # Subtest: at the confirm of an edit: the person can no longer read the work order
+        ok 11 - at the confirm of an edit: the person can no longer read the work order
+          ---
+          duration_ms: 126.986708
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of an edit: the person can no longer read the work order
+        ok 12 - between the confirm and the save of an edit: the person can no longer read the work order
+          ---
+          duration_ms: 171.655114
+          type: 'test'
+          ...
+        # Subtest: at the confirm of a new comment: the person's access to Hum ended
+        ok 13 - at the confirm of a new comment: the person's access to Hum ended
+          ---
+          duration_ms: 72.348849
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of a new comment: the person's access to Hum ended
+        ok 14 - between the confirm and the save of a new comment: the person's access to Hum ended
+          ---
+          duration_ms: 112.90077
+          type: 'test'
+          ...
+        # Subtest: at the confirm of an edit: the person's access to Hum ended
+        ok 15 - at the confirm of an edit: the person's access to Hum ended
+          ---
+          duration_ms: 145.071125
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of an edit: the person's access to Hum ended
+        ok 16 - between the confirm and the save of an edit: the person's access to Hum ended
+          ---
+          duration_ms: 175.214815
+          type: 'test'
+          ...
+        # Subtest: at the confirm of a new comment: the work order was removed
+        ok 17 - at the confirm of a new comment: the work order was removed
+          ---
+          duration_ms: 58.418328
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of a new comment: the work order was removed
+        ok 18 - between the confirm and the save of a new comment: the work order was removed
+          ---
+          duration_ms: 113.055992
+          type: 'test'
+          ...
+        # Subtest: at the confirm of an edit: the work order was removed
+        ok 19 - at the confirm of an edit: the work order was removed
+          ---
+          duration_ms: 130.718833
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of an edit: the work order was removed
+        ok 20 - between the confirm and the save of an edit: the work order was removed
+          ---
+          duration_ms: 157.268389
+          type: 'test'
+          ...
+        # Subtest: at the confirm of an edit: the comment was withdrawn
+        ok 21 - at the confirm of an edit: the comment was withdrawn
+          ---
+          duration_ms: 136.916177
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of an edit: the comment was withdrawn
+        ok 22 - between the confirm and the save of an edit: the comment was withdrawn
+          ---
+          duration_ms: 169.127369
+          type: 'test'
+          ...
+        # Subtest: at the confirm of an edit: the comment changed
+        ok 23 - at the confirm of an edit: the comment changed
+          ---
+          duration_ms: 202.958635
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of an edit: the comment changed
+        ok 24 - between the confirm and the save of an edit: the comment changed
+          ---
+          duration_ms: 224.313001
+          type: 'test'
+          ...
+        # Subtest: at the confirm of a new comment: a person it mentions lost their access
+        ok 25 - at the confirm of a new comment: a person it mentions lost their access
+          ---
+          duration_ms: 94.671193
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of a new comment: a person it mentions lost their access
+        ok 26 - between the confirm and the save of a new comment: a person it mentions lost their access
+          ---
+          duration_ms: 119.93821
+          type: 'test'
+          ...
+        # Subtest: at the confirm of an edit: a person it mentions lost their access
+        ok 27 - at the confirm of an edit: a person it mentions lost their access
+          ---
+          duration_ms: 146.677856
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of an edit: a person it mentions lost their access
+        ok 28 - between the confirm and the save of an edit: a person it mentions lost their access
+          ---
+          duration_ms: 181.980669
+          type: 'test'
+          ...
+        # Subtest: at the confirm of a new comment: a crew it mentions was archived
+        ok 29 - at the confirm of a new comment: a crew it mentions was archived
+          ---
+          duration_ms: 75.849985
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of a new comment: a crew it mentions was archived
+        ok 30 - between the confirm and the save of a new comment: a crew it mentions was archived
+          ---
+          duration_ms: 123.680166
+          type: 'test'
+          ...
+        # Subtest: at the confirm of an edit: a crew it mentions was archived
+        ok 31 - at the confirm of an edit: a crew it mentions was archived
+          ---
+          duration_ms: 140.301278
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of an edit: a crew it mentions was archived
+        ok 32 - between the confirm and the save of an edit: a crew it mentions was archived
+          ---
+          duration_ms: 167.14734
+          type: 'test'
+          ...
+        # Subtest: takes no proposal for a work order at another site, and none ever moves
+        ok 33 - takes no proposal for a work order at another site, and none ever moves
+          ---
+          duration_ms: 38.098641
+          type: 'test'
+          ...
+        # Subtest: saves what a person confirmed though the program was cut off since
+        ok 34 - saves what a person confirmed though the program was cut off since
+          ---
+          duration_ms: 172.77213
+          type: 'test'
+          ...
+        1..34
+    ok 29 - who confirms, and what it says, checked twice (\#1473)
+      ---
+      duration_ms: 4384.717848
+      type: 'suite'
+      ...
+    # Subtest: an answer lost on the way, and the same thing sent again (\#1473)
+        # Subtest: REST
+            # Subtest: a post, an edit and a withdrawal under the grant are each made once
+            ok 1 - a post, an edit and a withdrawal under the grant are each made once
+              ---
+              duration_ms: 459.110625
+              type: 'test'
+              ...
+            # Subtest: a proposal stays that proposal, whatever grant comes later
+            ok 2 - a proposal stays that proposal, whatever grant comes later
+              ---
+              duration_ms: 403.610239
+              type: 'test'
+              ...
+            # Subtest: a revoked key hears nothing again; the program's next key does
+            ok 3 - a revoked key hears nothing again; the program's next key does
+              ---
+              duration_ms: 95.751034
+              type: 'test'
+              ...
+            1..3
+        ok 1 - REST
+          ---
+          duration_ms: 984.771807
+          type: 'suite'
+          ...
+        # Subtest: MCP
+            # Subtest: a post, an edit and a withdrawal under the grant are each made once
+            ok 1 - a post, an edit and a withdrawal under the grant are each made once
+              ---
+              duration_ms: 513.16451
+              type: 'test'
+              ...
+            # Subtest: a proposal stays that proposal, whatever grant comes later
+            ok 2 - a proposal stays that proposal, whatever grant comes later
+              ---
+              duration_ms: 418.112178
+              type: 'test'
+              ...
+            # Subtest: a revoked key hears nothing again; the program's next key does
+            ok 3 - a revoked key hears nothing again; the program's next key does
+              ---
+              duration_ms: 93.291082
+              type: 'test'
+              ...
+            1..3
+        ok 2 - MCP
+          ---
+          duration_ms: 1050.070926
+          type: 'suite'
+          ...
+        # Subtest: a person's confirm or Undo sent again changes nothing
+        ok 3 - a person's confirm or Undo sent again changes nothing
+          ---
+          duration_ms: 744.793157
+          type: 'test'
+          ...
+        1..3
+    ok 30 - an answer lost on the way, and the same thing sent again (\#1473)
+      ---
+      duration_ms: 2779.965317
+      type: 'suite'
+      ...
+    1..30
+ok 6 - comments on work orders from a key (\#1473)
+  ---
+  duration_ms: 37506.146915
+  type: 'suite'
+  ...
+# Subtest: 0173 after the later files, or before them (\#1473)
+    # Subtest: ends with the same columns
+    ok 1 - ends with the same columns
+      ---
+      duration_ms: 93.193502
+      type: 'test'
+      ...
+    # Subtest: ends with the same functions
+    ok 2 - ends with the same functions
+      ---
+      duration_ms: 11.161173
+      type: 'test'
+      ...
+    # Subtest: ends with the same triggers
+    ok 3 - ends with the same triggers
+      ---
+      duration_ms: 16.966384
+      type: 'test'
+      ...
+    # Subtest: ends with the same constraints
+    ok 4 - ends with the same constraints
+      ---
+      duration_ms: 39.710854
+      type: 'test'
+      ...
+    # Subtest: ends with the same indexes
+    ok 5 - ends with the same indexes
+      ---
+      duration_ms: 33.390723
+      type: 'test'
+      ...
+    # Subtest: ends with the same views
+    ok 6 - ends with the same views
+      ---
+      duration_ms: 5.32711
+      type: 'test'
+      ...
+    # Subtest: keeps every row, and every value 0172 allowed
+    ok 7 - keeps every row, and every value 0172 allowed
+      ---
+      duration_ms: 4.605734
+      type: 'test'
+      ...
+    1..7
+ok 7 - 0173 after the later files, or before them (\#1473)
+  ---
+  duration_ms: 2173.948011
+  type: 'suite'
+  ...
+# Subtest: the API reference (\#1468)
+    # Subtest: ties work order direct-write grants to the fields in the request
+    ok 1 - ties work order direct-write grants to the fields in the request
+      ---
+      duration_ms: 11723.971164
+      type: 'test'
+      ...
+    # Subtest: is what the code says now
+    ok 2 - is what the code says now
+      ---
+      duration_ms: 4030.476359
+      type: 'test'
+      ...
+    # Subtest: refuses a call it has no words for, and names the fix
+    ok 3 - refuses a call it has no words for, and names the fix
+      ---
+      duration_ms: 207.962515
+      type: 'test'
+      ...
+    # Subtest: refuses words for a call that is gone
+    ok 4 - refuses words for a call that is gone
+      ---
+      duration_ms: 213.390225
+      type: 'test'
+      ...
+    # Subtest: refuses a query value the code reads and the words leave out
+    ok 5 - refuses a query value the code reads and the words leave out
+      ---
+      duration_ms: 3448.778323
+      type: 'test'
+      ...
+    # Subtest: refuses an event it has no words for
+    ok 6 - refuses an event it has no words for
+      ---
+      duration_ms: 199.433295
+      type: 'test'
+      ...
+    # Subtest: publishes the registered names and record kinds for the new record events
+    ok 7 - publishes the registered names and record kinds for the new record events
+      ---
+      duration_ms: 4332.025559
+      type: 'test'
+      ...
+    # Subtest: documents audit source negotiation and key-visible estimates
+    ok 8 - documents audit source negotiation and key-visible estimates
+      ---
+      duration_ms: 4093.571114
+      type: 'test'
+      ...
+    # Subtest: keeps GET answers separate from maintenance and caught write refusals
+    ok 9 - keeps GET answers separate from maintenance and caught write refusals
+      ---
+      duration_ms: 250.697666
+      type: 'test'
+      ...
+    # Subtest: describes similar fixes, nullable mail recipients and public refusals
+    ok 10 - describes similar fixes, nullable mail recipients and public refusals
+      ---
+      duration_ms: 3948.592399
+      type: 'test'
+      ...
+    # Subtest: describes the similar fixes summary a key can read but not have written
+    ok 11 - describes the similar fixes summary a key can read but not have written
+      ---
+      duration_ms: 3891.157598
+      type: 'test'
+      ...
+    # Subtest: describes combined report results and key-facing status values
+    ok 12 - describes combined report results and key-facing status values
+      ---
+      duration_ms: 3911.744967
+      type: 'test'
+      ...
+    # Subtest: documents a key's comments: a proposal or written, its own grant, and every refusal (\#1473)
+    ok 13 - documents a key's comments: a proposal or written, its own grant, and every refusal (\#1473)
+      ---
+      duration_ms: 3906.284139
+      type: 'test'
+      ...
+    1..13
+ok 8 - the API reference (\#1468)
+  ---
+  duration_ms: 44159.950071
+  type: 'suite'
+  ...
+1..8
+# tests 184
+# suites 18
+# pass 184
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 57584.835021
+EXIT 0

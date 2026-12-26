@@ -1,0 +1,59 @@
+TAP version 13
+# Subtest: 0173 after the later files, or before them (\#1473)
+    # Subtest: ends with the same columns
+    ok 1 - ends with the same columns
+      ---
+      duration_ms: 112.755791
+      type: 'test'
+      ...
+    # Subtest: ends with the same functions
+    ok 2 - ends with the same functions
+      ---
+      duration_ms: 10.639037
+      type: 'test'
+      ...
+    # Subtest: ends with the same triggers
+    ok 3 - ends with the same triggers
+      ---
+      duration_ms: 13.414239
+      type: 'test'
+      ...
+    # Subtest: ends with the same constraints
+    ok 4 - ends with the same constraints
+      ---
+      duration_ms: 37.38687
+      type: 'test'
+      ...
+    # Subtest: ends with the same indexes
+    ok 5 - ends with the same indexes
+      ---
+      duration_ms: 32.17431
+      type: 'test'
+      ...
+    # Subtest: ends with the same views
+    ok 6 - ends with the same views
+      ---
+      duration_ms: 5.40152
+      type: 'test'
+      ...
+    # Subtest: keeps every row, and every value 0172 allowed
+    ok 7 - keeps every row, and every value 0172 allowed
+      ---
+      duration_ms: 3.216271
+      type: 'test'
+      ...
+    1..7
+ok 1 - 0173 after the later files, or before them (\#1473)
+  ---
+  duration_ms: 2171.167114
+  type: 'suite'
+  ...
+1..1
+# tests 7
+# suites 1
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2280.724082

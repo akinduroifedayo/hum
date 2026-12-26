@@ -1,0 +1,191 @@
+12:27:54.482 meter on AST-0001 200
+12:27:54.639 reading under its grant 200 ["recordMeterReading"]
+12:27:54.679 comment under its grant 200 ["commentOnWorkOrders"]
+12:27:54.943 waiting for desktop {"reading":"f3d0423f-78be-42d1-beb9-abd74fc63819","comment":"0ea5f7b8-03e2-4929-912a-e21d5989e3a9","edit":"35919724-522f-4f53-893c-76de28c28c76","other":"743a694e-af7e-4635-8f75-e87cea4e352c"}
+12:27:55.090 waiting for 390 {"reading":"3fb31786-42c0-4513-a3ba-4afc9052f070","comment":"55f9991e-9f8e-4c96-aeb0-e11c40cca50d","edit":"ea687159-0430-4ad9-b04a-1ce1a31f8748","other":"b0d30a60-65b3-412d-9456-ec345eadabbb"}
+12:28:03.279 desktop rows:
+12:28:03.292    AST-0001 | just now | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+12:28:03.295    WO-0006 | just now | Belt speed low on line 4 | New comment | Integration | Line Watch
+12:28:03.299    WO-0006 | just now | Belt speed low on line 4 | Edit a comment | Integration | Line Watch
+12:28:03.301    WO-0006 | just now | Belt speed low on line 4 | New commentPlant Copilot
+12:28:03.305    AST-0001 | just now | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+12:28:03.307    WO-0007 | just now | Belt speed low on line 5 | New comment | Integration | Line Watch
+12:28:03.313    WO-0007 | just now | Belt speed low on line 5 | Edit a comment | Integration | Line Watch
+12:28:03.315    WO-0007 | just now | Belt speed low on line 5 | New commentPlant Copilot
+12:28:03.338 From: []
+12:28:03.505 shot 32-queue-desktop page 1440 of 1440 no sideways scroll 
+12:28:11.516 FAILED TimeoutError: locator.selectOption: Timeout 8000ms exceeded.
+Call log:
+[2m  - waiting for locator('select.ap-from, .ap-from select').first()[22m
+
+12:28:27.737 desktop rows:
+12:28:27.749    AST-0001 | just now | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+12:28:27.753    WO-0006 | just now | Belt speed low on line 4 | New comment | Integration | Line Watch
+12:28:27.759    WO-0006 | just now | Belt speed low on line 4 | Edit a comment | Integration | Line Watch
+12:28:27.765    WO-0006 | just now | Belt speed low on line 4 | New commentPlant Copilot
+12:28:27.772    AST-0001 | just now | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+12:28:27.778    WO-0007 | just now | Belt speed low on line 5 | New comment | Integration | Line Watch
+12:28:27.784    WO-0007 | just now | Belt speed low on line 5 | Edit a comment | Integration | Line Watch
+12:28:27.790    WO-0007 | just now | Belt speed low on line 5 | New commentPlant Copilot
+12:28:28.001 shot 32-queue-desktop page 1440 of 1440 no sideways scroll 
+12:28:28.648 From: ["From: everyone","From: Line Watch","From: Plant Copilot"]
+12:28:28.816 shot 33a-from-open-desktop page 1440 of 1440 no sideways scroll 
+12:28:29.738 desktop From Plant Copilot: 2 rows
+12:28:29.886 shot 33b-from-plant-copilot-desktop page 1440 of 1440 no sideways scroll 
+12:28:37.387 390 rows:
+12:28:37.395    AST-0001 | just now | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+12:28:37.398    WO-0006 | just now | Belt speed low on line 4 | New comment | Integration | Line Watch
+12:28:37.401    WO-0006 | just now | Belt speed low on line 4 | Edit a comment | Integration | Line Watch
+12:28:37.404    WO-0006 | just now | Belt speed low on line 4 | New commentPlant Copilot
+12:28:37.408    AST-0001 | just now | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+12:28:37.411    WO-0007 | just now | Belt speed low on line 5 | New comment | Integration | Line Watch
+12:28:37.415    WO-0007 | just now | Belt speed low on line 5 | Edit a comment | Integration | Line Watch
+12:28:37.420    WO-0007 | just now | Belt speed low on line 5 | New commentPlant Copilot
+12:28:37.514 shot 32-queue-390 page 390 of 390 no sideways scroll 
+12:28:38.147 From: ["From: everyone","From: Line Watch","From: Plant Copilot"]
+12:28:38.299 shot 33a-from-open-390 page 390 of 390 no sideways scroll 
+12:28:39.144 390 From Plant Copilot: 2 rows
+12:28:39.248 shot 33b-from-plant-copilot-390 page 390 of 390 no sideways scroll 
+12:28:51.170 shot 34-comment-desktop page 1440 of 1440 no sideways scroll 
+12:28:52.324 shot 34-comment-confirmed-desktop page 1440 of 1440 no sideways scroll 
+12:28:52.348   after Confirm: Confirmed Line Watch’s comment on WO-0006 | Undo
+12:28:53.904 shot 35-comment-undone-desktop page 1440 of 1440 no sideways scroll 
+12:29:03.108 FAILED TimeoutError: locator.scrollIntoViewIfNeeded: Timeout 8000ms exceeded.
+Call log:
+[2m  - waiting for locator('.ap-row').filter({ hasText: /Edit(ed)? (its )?comment/i }).filter({ hasText: 'WO-0006' }).first()[22m
+
+12:29:11.985 shot 34-comment-390 page 390 of 390 no sideways scroll 
+12:29:13.097 shot 34-comment-confirmed-390 page 390 of 390 no sideways scroll 
+12:29:13.121   after Confirm: Confirmed Line Watch’s comment on WO-0007 | Undo
+12:29:14.516 shot 35-comment-undone-390 page 390 of 390 no sideways scroll 
+12:29:31.722 FAILED TimeoutError: locator.scrollIntoViewIfNeeded: Timeout 8000ms exceeded.
+Call log:
+[2m  - waiting for locator('.ap-row').filter({ hasText: /Edit(ed)? (its )?comment/i }).filter({ hasText: 'WO-0007' }).first()[22m
+
+12:29:59.461 shot 36-edit-desktop page 1440 of 1440 no sideways scroll 
+12:30:00.640 shot 36-edit-confirmed-desktop page 1440 of 1440 no sideways scroll 
+12:30:00.648   after Confirm: Confirmed Line Watch’s edit to its comment on WO-0006 | Undo
+12:30:01.992 shot 37-comment-again-desktop page 1440 of 1440 no sideways scroll 
+12:30:03.191 shot 37-comment-again-confirmed-desktop page 1440 of 1440 no sideways scroll 
+12:30:03.197   after Confirm: Confirmed Line Watch’s comment on WO-0006 | Undo
+12:30:04.616 shot 38-reading-desktop page 1440 of 1440 no sideways scroll 
+12:30:05.878 shot 38-reading-confirmed-desktop page 1440 of 1440 no sideways scroll 
+12:30:05.883   after Confirm: Confirmed the reading for Sample run hours on AST-0001 | Undo
+12:30:05.884 desktop rows now:
+12:30:05.891    WO-0006 | 2 min | Belt speed low on line 4 | New commentPlant Copilot
+12:30:05.893    AST-0001 | 2 min | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+12:30:05.896    WO-0007 | 2 min | Belt speed low on line 5 | New comment | Integration | Line Watch
+12:30:05.898    WO-0007 | 2 min | Belt speed low on line 5 | Edit a comment | Integration | Line Watch
+12:30:05.900    WO-0007 | 2 min | Belt speed low on line 5 | New commentPlant Copilot
+12:30:22.263 desktop reading is now confirmed
+12:30:22.593 desktop comment is now confirmed
+12:30:22.906 desktop edit is now confirmed
+12:30:26.882 shot 39-thread-desktop page 1440 of 1440 no sideways scroll 
+12:30:36.057 shot 36-edit-390 page 390 of 390 no sideways scroll 
+12:30:37.168 shot 36-edit-confirmed-390 page 390 of 390 no sideways scroll 
+12:30:37.179   after Confirm: Confirmed Line Watch’s edit to its comment on WO-0007 | Undo
+12:30:45.689 FAILED TimeoutError: locator.scrollIntoViewIfNeeded: Timeout 8000ms exceeded.
+Call log:
+[2m  - waiting for locator('.ap-row').filter({ hasText: /New comment/ }).filter({ hasText: 'WO-0007' }).first()[22m
+
+12:31:02.239 shot 37-comment-again-390 page 390 of 390 no sideways scroll 
+12:31:03.324 shot 37-comment-again-confirmed-390 page 390 of 390 no sideways scroll 
+12:31:03.331   after Confirm: Confirmed Line Watch’s comment on WO-0007 | Undo
+12:31:05.220 shot 38-reading-390 page 390 of 390 no sideways scroll 
+12:31:06.314 shot 38-reading-confirmed-390 page 390 of 390 no sideways scroll 
+12:31:06.318   after Confirm: Confirmed the reading for Sample run hours on AST-0001 | Undo
+12:31:06.999 390 rows now:
+12:31:07.054    WO-0006 | 3 min | Belt speed low on line 4 | New commentPlant Copilot
+12:31:07.059    WO-0007 | 3 min | Belt speed low on line 5 | New commentPlant Copilot
+12:31:23.354 390 reading is now confirmed
+12:31:23.676 390 comment is now confirmed
+12:31:23.965 390 edit is now confirmed
+12:31:27.593 shot 39-thread-390 page 390 of 390 no sideways scroll 
+12:31:37.411 shot 44-grant-readings-desktop page 1440 of 1440 no sideways scroll 
+12:31:37.427   grant row Record meter readings : Record meter readings | Records them directly. A reading that looks wrong is still flagged for a person.
+12:31:38.106 shot 45-grant-comments-desktop page 1440 of 1440 no sideways scroll 
+12:31:38.119   grant row Comment on work orders : Comment on work orders | Posts directly, marked as written by Line Watch. People it mentions are told.
+12:31:47.795 shot 44-grant-readings-390 page 390 of 390 no sideways scroll 
+12:31:47.807   grant row Record meter readings : Record meter readings | Records them directly. A reading that looks wrong is still flagged for a person.
+12:31:48.385 shot 45-grant-comments-390 page 390 of 390 no sideways scroll 
+12:31:48.389   grant row Comment on work orders : Comment on work orders | Posts directly, marked as written by Line Watch. People it mentions are told.
+12:31:55.276 comment calls: ["GET /api/comments","POST /api/work-orders/{id}/comments","PATCH /api/work-orders/{id}/comments/{commentId}","POST /api/work-orders/{id}/comments/{commentId}/withdraw"]
+12:31:55.297 MCP tools: ["list_comments","propose_meter_reading","propose_work_order_comment","propose_work_order_comment_edit","withdraw_work_order_comment"]
+12:31:56.433 shot 46-api-docs-comment-calls-desktop page 1440 of 1440 no sideways scroll ["pre. 2834>928"]
+12:31:57.257 shot 47-api-docs-mcp-tools-desktop page 1440 of 1440 no sideways scroll ["pre. 2834>928"]
+12:32:03.737 comment calls: ["GET /api/comments","POST /api/work-orders/{id}/comments","PATCH /api/work-orders/{id}/comments/{commentId}","POST /api/work-orders/{id}/comments/{commentId}/withdraw"]
+12:32:03.760 MCP tools: ["list_comments","propose_meter_reading","propose_work_order_comment","propose_work_order_comment_edit","withdraw_work_order_comment"]
+12:32:04.777 shot 46-api-docs-comment-calls-390 page 390 of 390 no sideways scroll ["pre. 577>358","pre. 2834>358"]
+12:32:05.469 shot 47-api-docs-mcp-tools-390 page 390 of 390 no sideways scroll ["pre. 577>358","pre. 2834>358"]
+12:32:16.921 shot 40a-trail-desktop page 1440 of 1440 no sideways scroll 
+12:32:16.927   trail 06:31 | Integration | Line Watch | AST-0001 | Drive Motor M-304 | Meter reading recorded | Now | Sample run hours | +4 more fields | · Taken at | , Taken at
+12:32:16.932   trail 06:31 | Integration | Line Watch | WO-0007 | Belt speed low on line 5 | Comment posted | Now | Belt slips at start-up. @Dana Reyes can you look? | +2 more fields | · Version | , Version
+12:32:16.935   trail 06:30 | Integration | Line Watch | WO-0007 | Belt speed low on line 5 | Comment edited | Now | Guard switch tripped three times. | +2 more fields | · Version | , Version
+12:32:16.939   trail 06:30 | Integration | Line Watch | AST-0001 | Drive Motor M-304 | Meter reading recorded | Now | Sample run hours | +4 more fields | · Taken at | , Taken at
+12:32:16.941   trail 06:30 | Integration | Line Watch | WO-0006 | Belt speed low on line 4 | Comment posted | Now | Belt slips at start-up. @Dana Reyes can you look? | +2 more fields | · Version | , Version
+12:32:16.943   trail 06:30 | Integration | Line Watch | WO-0006 | Belt speed low on line 4 | Comment edited | Now | Guard switch tripped three times. | +2 more fields | · Version | , Version
+12:32:16.945   trail 06:27 | Integration | Line Watch | WO-0007 | Belt speed low on line 5 | Integration proposal made · 1 field | Integration proposal made, 1 field | Guard switch tripped twice. | → | to | , Now | Guard switch tripped three times. | +1 more field | · Integration’s reason | , Integration’s reason
+12:32:16.949   trail 06:27 | Integration | Line Watch | WO-0007 | Belt speed low on line 5 | Integration proposal made · 1 field | Integration proposal made, 1 field | Now | Belt slips at start-up. @Dana Reyes can you look? | +1 more field | · Integration’s reason | , Integration’s reason
+12:32:16.959   trail 06:27 | Integration | Line Watch | AST-0001 | Drive Motor M-304 | Integration proposal made · 3 fields | Integration proposal made, 3 fields | Now | Sample run hours | +3 more fields | · New reading | , New reading
+12:32:16.965   trail 06:27 | Integration | Line Watch | WO-0006 | Belt speed low on line 4 | Integration proposal made · 1 field | Integration proposal made, 1 field | Guard switch tripped twice. | → | to | , Now | Guard switch tripped three times. | +1 more field | · Integration’s reason | , Integration’s reason
+12:32:16.971   trail 06:27 | Integration | Line Watch | WO-0006 | Belt speed low on line 4 | Integration proposal made · 1 field | Integration proposal made, 1 field | Now | Belt slips at start-up. @Dana Reyes can you look? | +1 more field | · Integration’s reason | , Integration’s reason
+12:32:16.981   trail 06:27 | Integration | Line Watch | AST-0001 | Drive Motor M-304 | Integration proposal made · 3 fields | Integration proposal made, 3 fields | Now | Sample run hours | +3 more fields | · New reading | , New reading
+12:32:16.987   trail 06:27 | Integration | Line Watch | WO-0007 | Belt speed low on line 5 | Comment posted | Now | Guard switch tripped twice. | +1 more field | · Version | , Version
+12:32:16.991   trail 06:27 | Integration | Line Watch | WO-0006 | Belt speed low on line 4 | Comment posted | Now | Guard switch tripped twice. | +1 more field | · Version | , Version
+12:32:16.993   trail 06:27 | Integration | Line Watch | WO-0005 | Belt speed low on line 3 | Comment posted | Now | Speed dropped to 40 m/min. | +1 more field | · Version | , Version
+12:32:16.997   trail 06:27 | Integration | Line Watch | AST-0001 | Drive Motor M-304 | Meter reading recorded | Now | Sample run hours | +3 more fields | · Taken at | , Taken at
+12:32:18.279 shot 41-reading-confirmed-desktop page 1440 of 1440 no sideways scroll 
+12:32:18.279   entry 41-reading-confirmed Entry | Meter reading recorded | AST-0001 | Drive Motor M-304 | Source | Integration | Line Watch | When | 26 Dec 2026 · 06:31 · Central Time (Chicago) | 26 Dec 2026, 06:31, Central Time (Chicago) | Meter name | Now | Sample run hours | Taken at | Now | 05:27 | Reading source | Now | API | Reading | Now | 1202 | Confirmed by | Now | Priya Nair | Entries can’t be edited or deleted. Every entry is in the export.
+12:32:18.279    grant and confirmer both? false
+12:32:20.114 shot 43-comment-confirmed-desktop page 1440 of 1440 no sideways scroll 
+12:32:20.114   entry 43-comment-confirmed Entry | Comment posted | WO-0007 | Belt speed low on line 5 | Source | Integration | Line Watch | When | 26 Dec 2026 · 06:31 · Central Time (Chicago) | 26 Dec 2026, 06:31, Central Time (Chicago) | Comment | Now | Belt slips at start-up. @Dana Reyes can you look? | Version | Now | Posted | Confirmed by | Now | Priya Nair | Entries can’t be edited or deleted. Every entry is in the export.
+12:32:20.114    grant and confirmer both? false
+12:32:29.013 shot 42-comment-granted-desktop page 1440 of 1440 no sideways scroll 
+12:32:29.013   entry 42-comment-granted Entry | Comment posted | WO-0007 | Belt speed low on line 5 | Source | Integration | Line Watch | When | 26 Dec 2026 · 06:27 · Central Time (Chicago) | 26 Dec 2026, 06:27, Central Time (Chicago) | Under grant: Comment on work orders | Comment | Now | Guard switch tripped twice. | Version | Now | Posted | Entries can’t be edited or deleted. Every entry is in the export.
+12:32:29.013    grant and confirmer both? false
+12:32:34.408 shot 40-reading-granted-desktop page 1440 of 1440 no sideways scroll 
+12:32:34.408   entry 40-reading-granted Entry | Meter reading recorded | AST-0001 | Drive Motor M-304 | Source | Integration | Line Watch | When | 26 Dec 2026 · 06:27 · Central Time (Chicago) | 26 Dec 2026, 06:27, Central Time (Chicago) | Under grant: Record meter readings | Meter name | Now | Sample run hours | Taken at | Now | 03:27 | Reading source | Now | API | Reading | Now | 1200 | Entries can’t be edited or deleted. Every entry is in the export.
+12:32:34.408    grant and confirmer both? false
+12:32:35.016 desktop entries found ["41-reading-confirmed","43-comment-confirmed","42-comment-granted","40-reading-granted"]
+12:32:45.477 shot 40a-trail-390 page 390 of 390 no sideways scroll 
+12:32:45.495   trail Meter reading recorded | 06:31 | Integration | Line Watch | AST-0001 | Drive Motor M-304 | Now | Sample run hours | +4 more fields · Taken at | +4 more fields, Taken at
+12:32:45.502   trail Comment posted | 06:31 | Integration | Line Watch | WO-0007 | Belt speed low on line 5 | Now | Belt slips at start-up. @Dana Reyes can you look? | +2 more fields · Version | +2 more fields, Version
+12:32:45.513   trail Comment edited | 06:30 | Integration | Line Watch | WO-0007 | Belt speed low on line 5 | Now | Guard switch tripped three times. | +2 more fields · Version | +2 more fields, Version
+12:32:45.520   trail Meter reading recorded | 06:30 | Integration | Line Watch | AST-0001 | Drive Motor M-304 | Now | Sample run hours | +4 more fields · Taken at | +4 more fields, Taken at
+12:32:45.526   trail Comment posted | 06:30 | Integration | Line Watch | WO-0006 | Belt speed low on line 4 | Now | Belt slips at start-up. @Dana Reyes can you look? | +2 more fields · Version | +2 more fields, Version
+12:32:45.531   trail Comment edited | 06:30 | Integration | Line Watch | WO-0006 | Belt speed low on line 4 | Now | Guard switch tripped three times. | +2 more fields · Version | +2 more fields, Version
+12:32:45.534   trail Integration proposal made · 1 field | Integration proposal made, 1 field | 06:27 | Integration | Line Watch | WO-0007 | Belt speed low on line 5 | Was | Guard switch tripped twice. | Now | Guard switch tripped three times. | +1 more field · Integration’s reason | +1 more field, Integration’s reason
+12:32:45.538   trail Integration proposal made · 1 field | Integration proposal made, 1 field | 06:27 | Integration | Line Watch | WO-0007 | Belt speed low on line 5 | Now | Belt slips at start-up. @Dana Reyes can you look? | +1 more field · Integration’s reason | +1 more field, Integration’s reason
+12:32:45.540   trail Integration proposal made · 3 fields | Integration proposal made, 3 fields | 06:27 | Integration | Line Watch | AST-0001 | Drive Motor M-304 | Now | Sample run hours | +3 more fields · New reading | +3 more fields, New reading
+12:32:45.544   trail Integration proposal made · 1 field | Integration proposal made, 1 field | 06:27 | Integration | Line Watch | WO-0006 | Belt speed low on line 4 | Was | Guard switch tripped twice. | Now | Guard switch tripped three times. | +1 more field · Integration’s reason | +1 more field, Integration’s reason
+12:32:45.548   trail Integration proposal made · 1 field | Integration proposal made, 1 field | 06:27 | Integration | Line Watch | WO-0006 | Belt speed low on line 4 | Now | Belt slips at start-up. @Dana Reyes can you look? | +1 more field · Integration’s reason | +1 more field, Integration’s reason
+12:32:45.552   trail Integration proposal made · 3 fields | Integration proposal made, 3 fields | 06:27 | Integration | Line Watch | AST-0001 | Drive Motor M-304 | Now | Sample run hours | +3 more fields · New reading | +3 more fields, New reading
+12:32:45.555   trail Comment posted | 06:27 | Integration | Line Watch | WO-0007 | Belt speed low on line 5 | Now | Guard switch tripped twice. | +1 more field · Version | +1 more field, Version
+12:32:45.557   trail Comment posted | 06:27 | Integration | Line Watch | WO-0006 | Belt speed low on line 4 | Now | Guard switch tripped twice. | +1 more field · Version | +1 more field, Version
+12:32:45.559   trail Comment posted | 06:27 | Integration | Line Watch | WO-0005 | Belt speed low on line 3 | Now | Speed dropped to 40 m/min. | +1 more field · Version | +1 more field, Version
+12:32:45.562   trail Meter reading recorded | 06:27 | Integration | Line Watch | AST-0001 | Drive Motor M-304 | Now | Sample run hours | +3 more fields · Taken at | +3 more fields, Taken at
+12:32:46.658 shot 41-reading-confirmed-390 page 390 of 390 no sideways scroll 
+12:32:46.658   entry 41-reading-confirmed Entry | Meter reading recorded | AST-0001 | Drive Motor M-304 | Source | Integration | Line Watch | When | 26 Dec 2026 · 06:31 · Central Time (Chicago) | 26 Dec 2026, 06:31, Central Time (Chicago) | Meter name | Now | Sample run hours | Taken at | Now | 05:27 | Reading source | Now | API | Reading | Now | 1202 | Confirmed by | Now | Priya Nair | Entries can’t be edited or deleted. Every entry is in the export.
+12:32:46.658    grant and confirmer both? false
+12:32:48.232 shot 43-comment-confirmed-390 page 390 of 390 no sideways scroll 
+12:32:48.232   entry 43-comment-confirmed Entry | Comment posted | WO-0007 | Belt speed low on line 5 | Source | Integration | Line Watch | When | 26 Dec 2026 · 06:31 · Central Time (Chicago) | 26 Dec 2026, 06:31, Central Time (Chicago) | Comment | Now | Belt slips at start-up. @Dana Reyes can you look? | Version | Now | Posted | Confirmed by | Now | Priya Nair | Entries can’t be edited or deleted. Every entry is in the export.
+12:32:48.232    grant and confirmer both? false
+12:32:55.828 shot 42-comment-granted-390 page 390 of 390 no sideways scroll 
+12:32:55.828   entry 42-comment-granted Entry | Comment posted | WO-0007 | Belt speed low on line 5 | Source | Integration | Line Watch | When | 26 Dec 2026 · 06:27 · Central Time (Chicago) | 26 Dec 2026, 06:27, Central Time (Chicago) | Under grant: Comment on work orders | Comment | Now | Guard switch tripped twice. | Version | Now | Posted | Entries can’t be edited or deleted. Every entry is in the export.
+12:32:55.828    grant and confirmer both? false
+12:33:00.322 shot 40-reading-granted-390 page 390 of 390 no sideways scroll 
+12:33:00.322   entry 40-reading-granted Entry | Meter reading recorded | AST-0001 | Drive Motor M-304 | Source | Integration | Line Watch | When | 26 Dec 2026 · 06:27 · Central Time (Chicago) | 26 Dec 2026, 06:27, Central Time (Chicago) | Under grant: Record meter readings | Meter name | Now | Sample run hours | Taken at | Now | 03:27 | Reading source | Now | API | Reading | Now | 1200 | Entries can’t be edited or deleted. Every entry is in the export.
+12:33:00.323    grant and confirmer both? false
+12:33:00.855 390 entries found ["41-reading-confirmed","43-comment-confirmed","42-comment-granted","40-reading-granted"]
+12:33:34.919 shot 44-grants-both-on-desktop page 1440 of 1440 no sideways scroll 
+12:33:34.929   grant row Record meter readings : Record meter readings | Records them directly. A reading that looks wrong is still flagged for a person.
+12:33:41.846 comment calls: ["GET /api/comments","POST /api/work-orders/{id}/comments","PATCH /api/work-orders/{id}/comments/{commentId}","POST /api/work-orders/{id}/comments/{commentId}/withdraw"]
+12:33:41.880 MCP tools: ["list_comments","propose_meter_reading","propose_work_order_comment","propose_work_order_comment_edit","withdraw_work_order_comment"]
+12:33:42.900 shot 46-api-docs-comment-calls-desktop page 1440 of 1440 no sideways scroll ["pre. 2834>928"]
+12:33:43.685 shot 47-api-docs-mcp-tools-desktop page 1440 of 1440 no sideways scroll ["pre. 2834>928"]
+12:33:53.511 shot 44-grants-both-on-390 page 390 of 390 no sideways scroll 
+12:33:53.517   grant row Record meter readings : Record meter readings | Records them directly. A reading that looks wrong is still flagged for a person.
+12:34:00.061 comment calls: ["GET /api/comments","POST /api/work-orders/{id}/comments","PATCH /api/work-orders/{id}/comments/{commentId}","POST /api/work-orders/{id}/comments/{commentId}/withdraw"]
+12:34:00.083 MCP tools: ["list_comments","propose_meter_reading","propose_work_order_comment","propose_work_order_comment_edit","withdraw_work_order_comment"]
+12:34:00.984 shot 46-api-docs-comment-calls-390 page 390 of 390 no sideways scroll ["pre. 577>358","pre. 2834>358"]
+12:34:01.643 shot 47-api-docs-mcp-tools-390 page 390 of 390 no sideways scroll ["pre. 577>358","pre. 2834>358"]

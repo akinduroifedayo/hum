@@ -1,0 +1,156 @@
+{
+  "schema": "hum-verify-run/1",
+  "state": "ready",
+  "source": {
+    "checkout": "/srv/hum-verify.8bW9WP/checkout",
+    "revision": "236f31e6f816cc409eb44317fc251b2839b11e1e",
+    "tracked_changes": false,
+    "tracked_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "launcher": {
+    "pid": 32315,
+    "parent": 1,
+    "started": "Sat Dec 26 12:26:30 2026",
+    "command": "node .agents/skills/verify-hum/scripts/hum-verify.mjs start --evidence /srv/hum-verify.8bW9WP/evidence --web-port 5867 --server-port 4867 --pg-port 54867",
+    "node": "v22.24.0",
+    "pnpm": "10.33.0"
+  },
+  "dev": {
+    "pid": 424,
+    "parent": 32315,
+    "started": "Sat Dec 26 12:27:04 2026",
+    "command": "/opt/node22/bin/node scripts/dev.mjs"
+  },
+  "endpoints": {
+    "web": "http://127.0.0.1:5867",
+    "api": "http://127.0.0.1:4867",
+    "database": "postgres://hum@127.0.0.1:54867/hum_dev",
+    "ports": {
+      "web": 5867,
+      "server": 4867,
+      "postgres": 54867
+    }
+  },
+  "owned": {
+    "server_pid": 655,
+    "web_pid": 663,
+    "postgres_pid": 499,
+    "postgres_data": "/srv/hum-verify.8bW9WP/checkout/.hum/pgdata"
+  },
+  "fixture": {
+    "ready": true,
+    "organisation": "Northfield Foods",
+    "site": "Dallas Plant 02",
+    "site_code": "D02",
+    "people": [
+      {
+        "name": "Ada Admin",
+        "email": "ada.admin@example.test",
+        "roles": [
+          "Admin (company)"
+        ]
+      },
+      {
+        "name": "Priya Nair",
+        "email": "priya.nair@example.test",
+        "roles": [
+          "Planner"
+        ]
+      },
+      {
+        "name": "Sam Kim",
+        "email": "sam.kim@example.test",
+        "roles": [
+          "Supervisor"
+        ]
+      },
+      {
+        "name": "Dana Reyes",
+        "email": "dana.reyes@example.test",
+        "roles": [
+          "Technician"
+        ]
+      },
+      {
+        "name": "Marco Vélez",
+        "email": "marco.velez@example.test",
+        "roles": [
+          "Team lead"
+        ]
+      },
+      {
+        "name": "Ahmed Siddiqui",
+        "email": "ahmed.siddiqui@example.test",
+        "roles": [
+          "Technician"
+        ]
+      },
+      {
+        "name": "Luis Ortega",
+        "email": "luis.ortega@example.test",
+        "roles": [
+          "Storekeeper"
+        ]
+      },
+      {
+        "name": "Mei Tanaka",
+        "email": "mei.tanaka@example.test",
+        "roles": [
+          "Manager"
+        ]
+      },
+      {
+        "name": "Owen Clarke",
+        "email": "owen.clarke@example.test",
+        "roles": [
+          "Requester"
+        ]
+      }
+    ],
+    "locations": [
+      {
+        "name": "Dock 1",
+        "code": "LOC-0003"
+      },
+      {
+        "name": "Line 3",
+        "code": "LOC-0002"
+      },
+      {
+        "name": "Packaging Hall",
+        "code": "LOC-0001"
+      }
+    ],
+    "assets": [
+      {
+        "name": "Cooling Fan F-304",
+        "code": "AST-0002"
+      },
+      {
+        "name": "Dock Leveller DL-1",
+        "code": "AST-0004"
+      },
+      {
+        "name": "Drive Motor M-304",
+        "code": "AST-0001"
+      },
+      {
+        "name": "Palletizer PZ-1",
+        "code": "AST-0003"
+      }
+    ],
+    "password_source": "scripts/dev-fixture.mjs (const password)",
+    "checked_at": "2026-12-26T12:27:17.387Z"
+  },
+  "evidence": {
+    "dir": "/srv/hum-verify.8bW9WP/evidence",
+    "receipt": "/srv/hum-verify.8bW9WP/evidence/run.json",
+    "logs": {
+      "install": "/srv/hum-verify.8bW9WP/evidence/logs/install.log",
+      "dev": "/srv/hum-verify.8bW9WP/evidence/logs/dev.log",
+      "fixture": "/srv/hum-verify.8bW9WP/evidence/logs/fixture.log"
+    }
+  },
+  "stopped": null,
+  "error": null
+}

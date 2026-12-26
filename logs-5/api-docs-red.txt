@@ -1,0 +1,16 @@
+file:///home/user/hum/scripts/api-docs.mjs:319
+  throw new Error(
+        ^
+
+Error: The API reference has no words for calls a key can make: POST /api/work-orders/:id/comments, PATCH /api/work-orders/:id/comments/:commentId, POST /api/work-orders/:id/comments/:commentId/withdraw.
+Fix it in scripts/api-docs/words.mjs (AREAS), then run: node scripts/api-docs.mjs
+    at matched (file:///home/user/hum/scripts/api-docs.mjs:319:9)
+    at buildReference (file:///home/user/hum/scripts/api-docs.mjs:381:3)
+    at buildFiles (file:///home/user/hum/scripts/api-docs.mjs:1002:27)
+    at file:///home/user/hum/scripts/api-docs.mjs:1019:23
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+
+Node.js v22.24.0
+exit 1

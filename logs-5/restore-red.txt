@@ -1,0 +1,168 @@
+TAP version 13
+# (node:20987) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: two restored writes that carry one transaction ID (\#1487)
+    # Subtest: each status move in Activity keeps its own reason, before and after two restores
+    ok 1 - each status move in Activity keeps its own reason, before and after two restores
+      ---
+      duration_ms: 402.439769
+      type: 'test'
+      ...
+    # Subtest: an asset's retirement and restoring keep their own reasons in Activity
+    ok 2 - an asset's retirement and restoring keep their own reasons in Activity
+      ---
+      duration_ms: 160.735661
+      type: 'test'
+      ...
+    # Subtest: a person's own edit isn't shown as an agent's proposal, or in the agent's Activity
+    ok 3 - a person's own edit isn't shown as an agent's proposal, or in the agent's Activity
+      ---
+      duration_ms: 340.855458
+      type: 'test'
+      ...
+    # Subtest: an agent's two granted writes stay two in its last activity
+    ok 4 - an agent's two granted writes stay two in its last activity
+      ---
+      duration_ms: 137.425912
+      type: 'test'
+      ...
+    # Subtest: a repeated create answers with its own priority, not one a later override gave
+    ok 5 - a repeated create answers with its own priority, not one a later override gave
+      ---
+      duration_ms: 84.548297
+      type: 'test'
+      ...
+# (node:20987) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+    # Subtest: a PM's meter note and Activity line keep what made them
+        # Subtest: a confirmed reading's, over a later void's
+        ok 1 - a confirmed reading's, over a later void's
+          ---
+          duration_ms: 463.974299
+          type: 'test'
+          ...
+        # Subtest: a late reading's, over a later reading's
+        ok 2 - a late reading's, over a later reading's
+          ---
+          duration_ms: 283.521427
+          type: 'test'
+          ...
+        1..2
+    ok 6 - a PM's meter note and Activity line keep what made them
+      ---
+      duration_ms: 748.030067
+      type: 'suite'
+      ...
+    1..6
+ok 1 - two restored writes that carry one transaction ID (\#1487)
+  ---
+  duration_ms: 2733.560199
+  type: 'suite'
+  ...
+# Subtest: a write whose transaction ID restored rows already carry (\#1487)
+    # Subtest: an event tells only what its own transaction changed, after each of two restores
+    ok 1 - an event tells only what its own transaction changed, after each of two restores
+      ---
+      duration_ms: 152.998464
+      type: 'test'
+      ...
+    # Subtest: a request is approved only into a work order made with the decision, not a restored one
+    ok 2 - a request is approved only into a work order made with the decision, not a restored one
+      ---
+      duration_ms: 49.20759
+      type: 'test'
+      ...
+    # Subtest: nobody stops another person's timer on the strength of a restored Complete, and a new Complete still does
+    ok 3 - nobody stops another person's timer on the strength of a restored Complete, and a new Complete still does
+      ---
+      duration_ms: 232.822635
+      type: 'test'
+      ...
+    # Subtest: a late entry's stop goes on Closed work only in the transaction that accepted its start
+    ok 4 - a late entry's stop goes on Closed work only in the transaction that accepted its start
+      ---
+      duration_ms: 249.43858
+      type: 'test'
+      ...
+    # Subtest: Undo of a hold is refused after an edit since, though it carries the hold's ID
+    ok 5 - Undo of a hold is refused after an edit since, though it carries the hold's ID
+      ---
+      duration_ms: 152.710478
+      type: 'test'
+      ...
+    # Subtest: Undo of a hold is refused after a timer started since, though it carries the hold's ID
+    ok 6 - Undo of a hold is refused after a timer started since, though it carries the hold's ID
+      ---
+      duration_ms: 156.35058
+      type: 'test'
+      ...
+    # Subtest: a program's comments (\#1473)
+        # Subtest: each shows once, with its own grant or confirmer
+        ok 1 - each shows once, with its own grant or confirmer
+          ---
+          duration_ms: 578.542311
+          type: 'test'
+          ...
+        # Subtest: hides a comment's own entry only for the version its own transaction wrote
+        not ok 2 - hides a comment's own entry only for the version its own transaction wrote
+          ---
+          duration_ms: 287.805548
+          type: 'test'
+          location: '/home/user/hum/apps/server/test/restored-transactions-1487.test.ts:810:5'
+          failureType: 'testCodeFailure'
+          error: |-
+            Expected values to be strictly equal:
+            
+            1 !== 2
+            
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected: 2
+          actual: 1
+          operator: 'strictEqual'
+          stack: |-
+            TestContext.<anonymous> (file:///home/user/hum/apps/server/test/restored-transactions-1487.test.ts:831:14)
+            process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+            async Test.run (node:internal/test_runner/test:1054:7)
+            async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+          ...
+        # Subtest: saves a new comment confirmed before the restore once, still its author's and its confirmer's
+        ok 3 - saves a new comment confirmed before the restore once, still its author's and its confirmer's
+          ---
+          duration_ms: 268.461937
+          type: 'test'
+          ...
+        # Subtest: saves an edit confirmed before the restore once, still its author's and its confirmer's
+        ok 4 - saves an edit confirmed before the restore once, still its author's and its confirmer's
+          ---
+          duration_ms: 311.400008
+          type: 'test'
+          ...
+        1..4
+    not ok 7 - a program's comments (\#1473)
+      ---
+      duration_ms: 1446.768444
+      type: 'suite'
+      location: '/home/user/hum/apps/server/test/restored-transactions-1487.test.ts:706:3'
+      failureType: 'subtestsFailed'
+      error: '1 subtest failed'
+      code: 'ERR_TEST_FAILURE'
+      ...
+    1..7
+not ok 2 - a write whose transaction ID restored rows already carry (\#1487)
+  ---
+  duration_ms: 2441.141444
+  type: 'suite'
+  location: '/home/user/hum/apps/server/test/restored-transactions-1487.test.ts:448:1'
+  failureType: 'subtestsFailed'
+  error: '1 subtest failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..2
+# tests 17
+# suites 4
+# pass 16
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6277.833184

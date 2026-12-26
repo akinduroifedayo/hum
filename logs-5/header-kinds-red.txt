@@ -1,0 +1,55 @@
+TAP version 13
+# (node:25449) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: comments on work orders from a key (\#1473)
+    # Subtest: lists and counts only the comment kind a client names
+    not ok 1 - lists and counts only the comment kind a client names
+      ---
+      duration_ms: 266.089802
+      type: 'test'
+      location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1340:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+          [
+            'comment',
+        +   'comment_edit'
+          ]
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+        0: 'comment'
+      actual:
+        0: 'comment'
+        1: 'comment_edit'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1367:14)
+        process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Promise.all (index 23)
+        async Suite.run (node:internal/test_runner/test:1442:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+      ...
+    1..1
+not ok 1 - comments on work orders from a key (\#1473)
+  ---
+  duration_ms: 1337.40246
+  type: 'suite'
+  location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:85:1'
+  failureType: 'subtestsFailed'
+  error: '1 subtest failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..1
+# tests 1
+# suites 1
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2513.150668

@@ -1,0 +1,271 @@
+TAP version 13
+# (node:22665) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: cutting a program off while its write is confirmed, saved or made (\#1473)
+    # Subtest: comment, read only: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 1 - comment, read only: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1455.003594
+      type: 'test'
+      ...
+    # comment | read only | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | read only | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | read only | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | read only | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | read only | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | read only | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # Subtest: comment, role removed: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 2 - comment, role removed: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 990.691598
+      type: 'test'
+      ...
+    # comment | role removed | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | role removed | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | role removed | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | role removed | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | role removed | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | role removed | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # Subtest: comment, key revoked: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 3 - comment, key revoked: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1029.871829
+      type: 'test'
+      ...
+    # comment | key revoked | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | key revoked | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | key revoked | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | key revoked | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | key revoked | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | key revoked | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # Subtest: comment, grant off: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 4 - comment, grant off: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 958.482585
+      type: 'test'
+      ...
+    # comment | grant off | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | grant off | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | grant off | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | grant off | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | grant off | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment | grant off | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment create by the program; comment_version create by the program; agent_proposal update by Tess Sample
+    # Subtest: comment_edit, read only: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 5 - comment_edit, read only: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1226.264921
+      type: 'test'
+      ...
+    # comment_edit | read only | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | read only | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | read only | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | read only | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | read only | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | read only | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # Subtest: comment_edit, role removed: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 6 - comment_edit, role removed: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1183.510585
+      type: 'test'
+      ...
+    # comment_edit | role removed | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | role removed | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | role removed | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | role removed | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | role removed | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | role removed | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # Subtest: comment_edit, key revoked: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 7 - comment_edit, key revoked: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1192.479934
+      type: 'test'
+      ...
+    # comment_edit | key revoked | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | key revoked | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | key revoked | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | key revoked | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | key revoked | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | key revoked | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # Subtest: comment_edit, grant off: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 8 - comment_edit, grant off: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1210.830376
+      type: 'test'
+      ...
+    # comment_edit | grant off | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | grant off | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | grant off | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | grant off | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | grant off | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # comment_edit | grant off | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; comment_version create by the program; agent_proposal update by Tess Sample
+    # Subtest: meter_reading, read only: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 9 - meter_reading, read only: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1082.285519
+      type: 'test'
+      ...
+    # meter_reading | read only | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | read only | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | read only | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | read only | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | read only | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | read only | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # Subtest: meter_reading, role removed: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 10 - meter_reading, role removed: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1056.327935
+      type: 'test'
+      ...
+    # meter_reading | role removed | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | role removed | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | role removed | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | role removed | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | role removed | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | role removed | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # Subtest: meter_reading, key revoked: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 11 - meter_reading, key revoked: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1065.490378
+      type: 'test'
+      ...
+    # meter_reading | key revoked | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | key revoked | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | key revoked | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | key revoked | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | key revoked | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | key revoked | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # Subtest: meter_reading, grant off: a person's confirm saves it once as the program's, whenever the cut lands
+    ok 12 - meter_reading, grant off: a person's confirm saves it once as the program's, whenever the cut lands
+      ---
+      duration_ms: 1065.841572
+      type: 'test'
+      ...
+    # meter_reading | grant off | just before the confirm | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | grant off | open while the confirm runs | confirm ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | grant off | started while the confirm holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | grant off | during Undo | one after the other | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | grant off | open while Hum saves | save ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # meter_reading | grant off | started while Hum's save holds its locks | cut ends | confirmed | posted | agent_proposal create by the program; agent_proposal update by Tess Sample; meter_reading create by the program; agent_proposal update by Tess Sample
+    # Subtest: comment, read only: a write under the grant is saved whole or not at all
+    ok 13 - comment, read only: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 221.371332
+      type: 'test'
+      ...
+    # comment under its grant | read only | cut first | one after the other | 403 agent_read_only | not posted | 
+    # comment under its grant | read only | cut open | post waits | 403 agent_read_only | not posted | 
+    # comment under its grant | read only | post open | cut waits | 200 written | posted | comment create by the program grant commentOnWorkOrders; comment_version create by the program grant commentOnWorkOrders
+    # Subtest: comment, role removed: a write under the grant is saved whole or not at all
+    ok 14 - comment, role removed: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 218.789739
+      type: 'test'
+      ...
+    # comment under its grant | role removed | cut first | one after the other | 404 not_found | not posted | 
+    # comment under its grant | role removed | cut open | post ends | 200 written | posted | comment create by the program grant commentOnWorkOrders; comment_version create by the program grant commentOnWorkOrders
+    # comment under its grant | role removed | post open | cut ends | 200 written | posted | comment create by the program grant commentOnWorkOrders; comment_version create by the program grant commentOnWorkOrders
+    # Subtest: comment, key revoked: a write under the grant is saved whole or not at all
+    ok 15 - comment, key revoked: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 212.02407
+      type: 'test'
+      ...
+    # comment under its grant | key revoked | cut first | one after the other | 401 key_refused | not posted | 
+    # comment under its grant | key revoked | cut open | post waits | 401 key_refused | not posted | 
+    # comment under its grant | key revoked | post open | cut ends | 200 written | posted | comment create by the program grant commentOnWorkOrders; comment_version create by the program grant commentOnWorkOrders
+    # Subtest: comment, grant off: a write under the grant is saved whole or not at all
+    ok 16 - comment, grant off: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 258.72705
+      type: 'test'
+      ...
+    # comment under its grant | grant off | cut first | one after the other | 202 proposal | not posted | agent_proposal create by the program
+    # comment under its grant | grant off | cut open | post waits | 202 proposal | not posted | agent_proposal create by the program
+    # comment under its grant | grant off | post open | cut waits | 200 written | posted | comment create by the program grant commentOnWorkOrders; comment_version create by the program grant commentOnWorkOrders
+    # Subtest: comment_edit, read only: a write under the grant is saved whole or not at all
+    ok 17 - comment_edit, read only: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 372.481925
+      type: 'test'
+      ...
+    # comment_edit under its grant | read only | cut first | one after the other | 403 agent_read_only | not posted | 
+    # comment_edit under its grant | read only | cut open | post waits | 403 agent_read_only | not posted | 
+    # comment_edit under its grant | read only | post open | cut waits | 200 written | posted | comment_version create by the program grant commentOnWorkOrders
+    # Subtest: comment_edit, role removed: a write under the grant is saved whole or not at all
+    ok 18 - comment_edit, role removed: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 376.200105
+      type: 'test'
+      ...
+    # comment_edit under its grant | role removed | cut first | one after the other | 404 not_found | not posted | 
+    # comment_edit under its grant | role removed | cut open | post ends | 200 written | posted | comment_version create by the program grant commentOnWorkOrders
+    # comment_edit under its grant | role removed | post open | cut ends | 200 written | posted | comment_version create by the program grant commentOnWorkOrders
+    # Subtest: comment_edit, key revoked: a write under the grant is saved whole or not at all
+    ok 19 - comment_edit, key revoked: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 351.106376
+      type: 'test'
+      ...
+    # comment_edit under its grant | key revoked | cut first | one after the other | 401 key_refused | not posted | 
+    # comment_edit under its grant | key revoked | cut open | post waits | 401 key_refused | not posted | 
+    # comment_edit under its grant | key revoked | post open | cut ends | 200 written | posted | comment_version create by the program grant commentOnWorkOrders
+    # Subtest: comment_edit, grant off: a write under the grant is saved whole or not at all
+    ok 20 - comment_edit, grant off: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 393.99369
+      type: 'test'
+      ...
+    # comment_edit under its grant | grant off | cut first | one after the other | 202 proposal | not posted | agent_proposal create by the program
+    # comment_edit under its grant | grant off | cut open | post waits | 202 proposal | not posted | agent_proposal create by the program
+    # comment_edit under its grant | grant off | post open | cut waits | 200 written | posted | comment_version create by the program grant commentOnWorkOrders
+    # Subtest: meter_reading, read only: a write under the grant is saved whole or not at all
+    ok 21 - meter_reading, read only: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 244.026627
+      type: 'test'
+      ...
+    # meter_reading under its grant | read only | cut first | one after the other | 403 agent_read_only | not posted | 
+    # meter_reading under its grant | read only | cut open | post waits | 403 agent_read_only | not posted | 
+    # meter_reading under its grant | read only | post open | cut waits | 200 written | posted | meter_reading create by the program grant recordMeterReading
+    # Subtest: meter_reading, role removed: a write under the grant is saved whole or not at all
+    ok 22 - meter_reading, role removed: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 241.375455
+      type: 'test'
+      ...
+    # meter_reading under its grant | role removed | cut first | one after the other | 403 role_refused | not posted | 
+    # meter_reading under its grant | role removed | cut open | post ends | 200 written | posted | meter_reading create by the program grant recordMeterReading
+    # meter_reading under its grant | role removed | post open | cut ends | 200 written | posted | meter_reading create by the program grant recordMeterReading
+    # Subtest: meter_reading, key revoked: a write under the grant is saved whole or not at all
+    ok 23 - meter_reading, key revoked: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 217.21018
+      type: 'test'
+      ...
+    # meter_reading under its grant | key revoked | cut first | one after the other | 401 key_refused | not posted | 
+    # meter_reading under its grant | key revoked | cut open | post waits | 401 key_refused | not posted | 
+    # meter_reading under its grant | key revoked | post open | cut ends | 200 written | posted | meter_reading create by the program grant recordMeterReading
+    # Subtest: meter_reading, grant off: a write under the grant is saved whole or not at all
+    ok 24 - meter_reading, grant off: a write under the grant is saved whole or not at all
+      ---
+      duration_ms: 268.392395
+      type: 'test'
+      ...
+    # meter_reading under its grant | grant off | cut first | one after the other | 202 proposal | not posted | agent_proposal create by the program
+    # meter_reading under its grant | grant off | cut open | post waits | 202 proposal | not posted | agent_proposal create by the program
+    # meter_reading under its grant | grant off | post open | cut waits | 200 written | posted | meter_reading create by the program grant recordMeterReading
+    1..24
+ok 1 - cutting a program off while its write is confirmed, saved or made (\#1473)
+  ---
+  duration_ms: 17587.725043
+  type: 'suite'
+  ...
+1..1
+# tests 24
+# suites 1
+# pass 24
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 18920.946338

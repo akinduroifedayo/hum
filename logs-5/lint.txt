@@ -1,0 +1,344 @@
+
+> hum@ lint /home/user/hum
+> biome check . && node scripts/i18n-text.mjs && node scripts/css-vars.mjs && node scripts/no-hex.mjs
+
+apps/mobile/fixture1110.tsx:16:29 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    14 │ type Harness = NonNullable<ContextType<typeof PurchaseHarness>>;
+    15 │ async function connect() {
+  > 16 │   const reply = await fetch(server + "/fixture", {
+       │                             ^^^^^^^^^^^^^^^^^^^
+    17 │     method: "POST",
+    18 │     headers: { "x-hum-phone": "1110" },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     14  14 │   type Harness = NonNullable<ContextType<typeof PurchaseHarness>>;
+     15  15 │   async function connect() {
+     16     │ - ··const·reply·=·await·fetch(server·+·"/fixture",·{
+         16 │ + ··const·reply·=·await·fetch(`${server}/fixture`,·{
+     17  17 │       method: "POST",
+     18  18 │       headers: { "x-hum-phone": "1110" },
+  
+
+apps/mobile/fixture1110.tsx:37:40 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    35 │         newId: newDeviceId,
+    36 │         async request(path, body) {
+  > 37 │           const response = await fetch(server + "/api" + path, {
+       │                                        ^^^^^^^^^^^^^^^^^^^^^^
+    38 │             method: body === undefined ? "GET" : "POST",
+    39 │             headers: {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     35  35 │           newId: newDeviceId,
+     36  36 │           async request(path, body) {
+     37     │ - ··········const·response·=·await·fetch(server·+·"/api"·+·path,·{
+         37 │ + ··········const·response·=·await·fetch(`${server}/api${path}`,·{
+     38  38 │               method: body === undefined ? "GET" : "POST",
+     39  39 │               headers: {
+  
+
+apps/mobile/fixture1110.tsx:40:30 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    38 │             method: body === undefined ? "GET" : "POST",
+    39 │             headers: {
+  > 40 │               authorization: "Bearer " + token,
+       │                              ^^^^^^^^^^^^^^^^^
+    41 │               "content-type": "application/json",
+    42 │             },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     38  38 │               method: body === undefined ? "GET" : "POST",
+     39  39 │               headers: {
+     40     │ - ··············authorization:·"Bearer·"·+·token,
+         40 │ + ··············authorization:·`Bearer·${token}`,
+     41  41 │                 "content-type": "application/json",
+     42  42 │               },
+  
+
+apps/mobile/fixture1110.tsx:57:32 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    55 │               method: "PUT",
+    56 │               headers: {
+  > 57 │                 authorization: "Bearer " + token,
+       │                                ^^^^^^^^^^^^^^^^^
+    58 │                 "content-type": "application/octet-stream",
+    59 │                 "x-hum-part-sha256": digest,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     55  55 │                 method: "PUT",
+     56  56 │                 headers: {
+     57     │ - ················authorization:·"Bearer·"·+·token,
+         57 │ + ················authorization:·`Bearer·${token}`,
+     58  58 │                   "content-type": "application/octet-stream",
+     59  59 │                   "x-hum-part-sha256": digest,
+  
+
+apps/mobile/fixture1110.tsx:68:37 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    66 │         content: (id) => ({
+    67 │           uri: `${server}/api/media/${encodeURIComponent(id)}/content`,
+  > 68 │           headers: { authorization: "Bearer " + token },
+       │                                     ^^^^^^^^^^^^^^^^^
+    69 │         }),
+    70 │       },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     66  66 │           content: (id) => ({
+     67  67 │             uri: `${server}/api/media/${encodeURIComponent(id)}/content`,
+     68     │ - ··········headers:·{·authorization:·"Bearer·"·+·token·},
+         68 │ + ··········headers:·{·authorization:·`Bearer·${token}`·},
+     69  69 │           }),
+     70  70 │         },
+  
+
+apps/mobile/fixture1110.tsx:73:38 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    71 │       offerIds: new Map([["north-box", offer]]),
+    72 │       async request(path, method, body) {
+  > 73 │         const response = await fetch(server + "/api" + path, {
+       │                                      ^^^^^^^^^^^^^^^^^^^^^^
+    74 │           method,
+    75 │           headers: {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     71  71 │         offerIds: new Map([["north-box", offer]]),
+     72  72 │         async request(path, method, body) {
+     73     │ - ········const·response·=·await·fetch(server·+·"/api"·+·path,·{
+         73 │ + ········const·response·=·await·fetch(`${server}/api${path}`,·{
+     74  74 │             method,
+     75  75 │             headers: {
+  
+
+apps/mobile/fixture1110.tsx:76:28 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    74 │           method,
+    75 │           headers: {
+  > 76 │             authorization: "Bearer " + token,
+       │                            ^^^^^^^^^^^^^^^^^
+    77 │             "content-type": "application/json",
+    78 │           },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     74  74 │             method,
+     75  75 │             headers: {
+     76     │ - ············authorization:·"Bearer·"·+·token,
+         76 │ + ············authorization:·`Bearer·${token}`,
+     77  77 │               "content-type": "application/json",
+     78  78 │             },
+  
+
+apps/mobile/src/SignedIn.tsx:684:3 suppressions/unused ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Suppression comment has no effect. Remove the suppression or make sure you are suppressing the correct rule.
+  
+    682 │     if (fellBack) onProfile((p) => ({ ...p, siteCode: fellBack }));
+    683 │   }, [fellBack, onProfile]);
+  > 684 │   // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks a write or sync the store ref can't show
+        │   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    685 │   const nodes = useMemo(
+    686 │     () =>
+  
+
+apps/mobile/src/SignedIn.tsx:692:3 suppressions/unused ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Suppression comment has no effect. Remove the suppression or make sure you are suppressing the correct rule.
+  
+    690 │     [ready, mayReadRecords, siteId, revision],
+    691 │   );
+  > 692 │   // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
+        │   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    693 │   const assetEvents = useMemo(
+    694 │     () =>
+  
+
+apps/mobile/src/SignedIn.tsx:700:3 suppressions/unused ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Suppression comment has no effect. Remove the suppression or make sure you are suppressing the correct rule.
+  
+    698 │     [ready, mayReadRecords, siteId, revision],
+    699 │   );
+  > 700 │   // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
+        │   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    701 │   const placeNames = useMemo(
+    702 │     () =>
+  
+
+apps/mobile/src/SignedIn.tsx:709:3 suppressions/unused ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Suppression comment has no effect. Remove the suppression or make sure you are suppressing the correct rule.
+  
+    707 │   );
+    708 │   const held = session?.rolesAt[session.currentSiteCode] ?? [];
+  > 709 │   // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
+        │   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    710 │   const recordInbox = useMemo(
+    711 │     () =>
+  
+
+apps/mobile/src/SignedIn.tsx:992:3 suppressions/unused ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Suppression comment has no effect. Remove the suppression or make sure you are suppressing the correct rule.
+  
+    990 │   // Only the flags this person holds now: a role change shows at once, before
+    991 │   // the pull that downloads the site again in the new view (#98).
+  > 992 │   // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks changes read through the store ref
+        │   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    993 │   const flagNodes = useMemo(
+    994 │     (): FlagNode[] =>
+  
+
+apps/mobile/src/SignedIn.tsx:1285:3 suppressions/unused ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Suppression comment has no effect. Remove the suppression or make sure you are suppressing the correct rule.
+  
+    1283 │   );
+    1284 │   const writes = useSyncExternalStore(humWrites.subscribe, humWrites.current);
+  > 1285 │   // biome-ignore lint/correctness/useExhaustiveDependencies: revision marks the phone's own writes, read through the store ref
+         │   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    1286 │   const audit = useMemo((): AuditAccess | null => {
+    1287 │     if (!auditSite) return null;
+  
+
+apps/mobile/src/asset-types/ui.tsx:734:13 suppressions/unused ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Suppression comment has no effect. Remove the suppression or make sure you are suppressing the correct rule.
+  
+    732 │         {Array.from({ length: rows }, (_, i) => (
+    733 │           <View
+  > 734 │             // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
+        │             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    735 │             key={i}
+    736 │             style={[styles.row, styles.boneRow]}
+  
+
+apps/mobile/src/audit/AuditTrailScreen.tsx:110:3 suppressions/unused ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Suppression comment has no effect. Remove the suppression or make sure you are suppressing the correct rule.
+  
+    108 │   }, [typed]);
+    109 │ 
+  > 110 │   // biome-ignore lint/correctness/useExhaustiveDependencies: day moves Today and Last 7 days at midnight
+        │   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    111 │   const filter = useMemo(
+    112 │     () => toAuditFilter(picked, new Date(), zone),
+  
+
+apps/mobile/src/audit/pages.ts:71:3 suppressions/unused ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Suppression comment has no effect. Remove the suppression or make sure you are suppressing the correct rule.
+  
+    69 │         : null;
+    70 │ 
+  > 71 │   // biome-ignore lint/correctness/useExhaustiveDependencies: key stands for the filter, scopeId for the scope; attempt and generation ask again
+       │   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    72 │   useEffect(() => {
+    73 │     setOlder("idle");
+  
+
+apps/mobile/src/auth/ui.tsx:223:11 lint/correctness/noUnusedVariables ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! This variable colors is unused.
+  
+    221 │   busy?: boolean;
+    222 │ }) {
+  > 223 │   const { colors, platform, fontScale, reduceMotion } = useShell();
+        │           ^^^^^^
+    224 │   const background = useBackground();
+    225 │   const size = look[platform];
+  
+  i Unused variables are often the result of typos, incomplete refactors, or other sources of bugs.
+  
+
+scripts/release-oci-publish.mjs:830:7 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    828 │   observedDestinationDigest,
+    829 │ }) {
+  > 830 │   if (!mirrorPlan || mirrorPlan.enabled !== true) {
+        │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    831 │     throw new Error(
+    832 │       "An enabled Fly mirror plan is required to verify destination digest.",
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+     828  828 │     observedDestinationDigest,
+     829  829 │   }) {
+     830      │ - ··if·(!mirrorPlan·||·mirrorPlan.enabled·!==·true)·{
+          830 │ + ··if·(mirrorPlan?.enabled·!==·true)·{
+     831  831 │       throw new Error(
+     832  832 │         "An enabled Fly mirror plan is required to verify destination digest.",
+  
+
+scripts/test-changed.test.mjs:107:58 lint/suspicious/noTemplateCurlyInString ━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected template string placeholder.
+  
+    105 │     "apps/server/src/store.ts": "",
+    106 │     "packages/db/src/migrate.ts": "fs.readdirSync(dir);",
+  > 107 │     "apps/web/test/holes.test.ts": "read(new URL(`../src/${name}.css`, here));",
+        │                                                          ^^^^^^^
+    108 │     "apps/web/test/icons.test.ts": "read(`brand/icons/${name}.svg`);",
+    109 │     "apps/web/test/jsx.test.ts": 'const jsxImportSource = "@hum/web-jsx";',
+  
+  i Turn the string into a template string.
+  
+
+scripts/test-changed.test.mjs:108:55 lint/suspicious/noTemplateCurlyInString ━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected template string placeholder.
+  
+    106 │     "packages/db/src/migrate.ts": "fs.readdirSync(dir);",
+    107 │     "apps/web/test/holes.test.ts": "read(new URL(`../src/${name}.css`, here));",
+  > 108 │     "apps/web/test/icons.test.ts": "read(`brand/icons/${name}.svg`);",
+        │                                                       ^^^^^^^
+    109 │     "apps/web/test/jsx.test.ts": 'const jsxImportSource = "@hum/web-jsx";',
+    110 │     "apps/server/test/relay.test.ts":
+  
+  i Turn the string into a template string.
+  
+
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 624.
+Checked 3231 files in 3s. No fixes applied.
+Found 599 warnings.
+Found 45 infos.
+EXIT 0

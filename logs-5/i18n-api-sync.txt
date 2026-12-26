@@ -1,0 +1,8 @@
+i18n-text EXIT 0
+api-docs --check EXIT 0
+Covered code changed since origin/main; compare the diff with the model (SKILL.md, "When a change needs it"):
+apps/server/src/comments.ts
+apps/server/src/meters.ts
+apps/server/src/sync/comments.ts
+apps/server/src/sync/pms.ts
+packages/session/src/meters.ts

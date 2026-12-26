@@ -1,0 +1,51 @@
+
+> hum@ build /home/user/hum
+> pnpm --filter @hum/server --filter @hum/web run build
+
+Scope: 2 of 12 workspace projects
+apps/server build$ tsc -p tsconfig.build.json
+apps/server build: Done
+apps/web build$ vite build
+apps/web build: vite v8.4.1 building client environment for production...
+apps/web build: transforming...
+apps/web build: ✓ 5315 modules transformed.
+apps/web build: rendering chunks...
+apps/web build: computing gzip size...
+apps/web build: dist/index.html                                                             0.44 kB │ gzip:     0.29 kB
+apps/web build: dist/assets/barlow-semi-condensed-vietnamese-700-normal-BvUTSFNY.woff       6.37 kB
+apps/web build: dist/assets/barlow-semi-condensed-vietnamese-700-normal-Dm7RZTvf.woff2      8.02 kB
+apps/web build: dist/assets/barlow-semi-condensed-latin-ext-700-normal-C0vCoZIV.woff       12.52 kB
+apps/web build: dist/assets/barlow-semi-condensed-latin-ext-700-normal-BhgEo64M.woff2      15.07 kB
+apps/web build: dist/assets/jetbrains-mono-latin-ext-wght-normal-DBQx-q_a.woff2            15.19 kB
+apps/web build: dist/assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2                     16.51 kB
+apps/web build: dist/assets/pdfjs-6.5.438/LICENSES.txt                                     18.97 kB │ gzip:     5.73 kB
+apps/web build: dist/assets/barlow-semi-condensed-latin-700-normal-BMyZXq_9.woff           19.94 kB
+apps/web build: dist/assets/barlow-semi-condensed-latin-700-normal-BpqDG8I9.woff2          23.24 kB
+apps/web build: dist/assets/geist-latin-wght-normal-BgDaEnEv.woff2                         29.40 kB
+apps/web build: dist/assets/jetbrains-mono-latin-wght-normal-B9CIFXIH.woff2                40.40 kB
+apps/web build: dist/assets/pdfjs-6.5.438/qcms_bg.wasm                                     96.58 kB │ gzip:    36.09 kB
+apps/web build: dist/assets/pdfjs-6.5.438/jbig2.wasm                                      103.67 kB │ gzip:    41.64 kB
+apps/web build: dist/assets/pdfjs-6.5.438/jbig2_nowasm_fallback.js                        132.43 kB
+apps/web build: dist/assets/pdfjs-6.5.438/openjpeg.wasm                                   220.81 kB │ gzip:    71.92 kB
+apps/web build: dist/assets/pdfjs-6.5.438/openjpeg_nowasm_fallback.js                     338.45 kB
+apps/web build: dist/assets/pdf.worker.min-BHlS6e7o.js                                  1,232.88 kB
+apps/web build: dist/assets/index-CxMh8Ux7.css                                            832.08 kB │ gzip:   140.76 kB
+apps/web build: dist/assets/BarChart-DRPztj7O.js                                            0.31 kB │ gzip:     0.25 kB
+apps/web build: dist/assets/BacklogPlot-CsiO8AlM.js                                         0.65 kB │ gzip:     0.44 kB
+apps/web build: dist/assets/PmColumns-C8pkB7jN.js                                           0.83 kB │ gzip:     0.48 kB
+apps/web build: dist/assets/TrendPlot-DIpI_L_m.js                                           1.32 kB │ gzip:     0.61 kB
+apps/web build: dist/assets/CyclePlot-CrxBZCos.js                                           1.37 kB │ gzip:     0.78 kB
+apps/web build: dist/assets/OverviewPlots-BGdjoTQj.js                                       2.93 kB │ gzip:     1.41 kB
+apps/web build: dist/assets/AuthorPlot-B8yLa5Ju.js                                         24.75 kB │ gzip:     9.27 kB
+apps/web build: dist/assets/plain-chart-hEcezFxW.js                                        69.84 kB │ gzip:    19.39 kB
+apps/web build: dist/assets/chart-BQe7VyrJ.js                                             385.44 kB │ gzip:   111.68 kB
+apps/web build: dist/assets/pdf-BtDmaPWW.js                                               500.13 kB │ gzip:   152.65 kB
+apps/web build: dist/assets/index-Dx_2t4PZ.js                                           5,271.78 kB │ gzip: 1,448.37 kB
+apps/web build: [plugin builtin:vite-reporter] 
+apps/web build: (!) Some chunks are larger than 500 kB after minification. Consider:
+apps/web build: - Using dynamic import() to code-split the application
+apps/web build: - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+apps/web build: - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+apps/web build: ✓ built in 3.08s
+apps/web build: Done
+EXIT 0

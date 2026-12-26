@@ -1,3 +1,132 @@
+# Round 5: #1473 with main and #1472 merged in
+
+Final head `236f31e6f816cc409eb44317fc251b2839b11e1e`. Merge `0824cd562b58b5a33098dc02cfef66d41bc18a76`, parents `fbb335486f3d73e692db1ff22b0aada1267a4de6` (this branch), `8529f1012b08a950a9d2aedf89a103f0b7dd9af5` (main) and `c955357d40c78eb97d3dbf53587203bf22423264` (#1472). It was made as asked: base `4c135307`, six files and nine hunks in conflict. `U` below is main and #1472 without #1473.
+
+`contract-1473.md` is the contract for #1474 and #1525. Raw logs are in `logs-5/`, images `32` to `47` in this folder, what the browser script read in `run-5.txt`, the launcher's receipt in `run-236f31e/`.
+
+## Conflicts
+
+| File | Settled as |
+| --- | --- |
+| `README.md` (2) | #1472's text, with the three comment tools and one sentence on what a key's comment can do |
+| `agent-activity.ts` | `GROUP BY` has both `hum_sync_era(e.sync_seq)` and `c.work_order_id` |
+| server `agent-proposals.ts` | Both error types |
+| web `agent-proposals-model.ts` (2) | Both typed fields. `proposers` stays and `agentChips` is gone. `undoOutcome` stays, and gives #1472's `returnedLine` as the reason |
+| `ProposalBlock.tsx` (2) | #1472's reading table, and the comment's `Tells` row |
+| `RecordProposals.tsx` | One path: `useProposalUndo` says the outcome, the screens only refresh. My own second line for it, and its words, are gone |
+
+`0172` is byte-identical to `c955357d`, `0173` is the only other migration that differs from `U`, and nothing old came back in `git diff U..HEAD`.
+
+## Bugs found and fixed after the merge
+
+1. **A client that names only `comment` still got `comment_edit` rows** in the queue and the count, and a client refuses a whole list over a kind it doesn't know. Red and green: `header-kinds-*.txt`.
+2. **The trail matched a comment's two entries on the transaction ID alone.** It now needs the same `hum_sync_era` too. Red and green: `restore-*.txt`. Ordinary entries were already safe, because they also match on the comment's own ID.
+3. **Two shapes for one thing on phones:** comments sent `program: {name, kind}` and readings `program_name`. Comments now send `program_name` and `program_kind`.
+4. The comment calls were missing from the API reference: `api-docs-red.txt`.
+
+## Clean merges, checked
+
+- `audit.ts`: one `confirmed_by` case covers readings (`source = 'api'`), comments and their versions. `Confirmed by` and `Edited and confirmed by` are right for both. `created` covers both; for a withdrawal it hides only `Version`, as it does for a person's.
+- **Restore.** A post before and one after, with a reused transaction ID, each show once with the right program, grant or confirmer. A comment and an edit confirmed before the restore and saved after it give one version, the right author and confirmer, and the same stamp. No source, grant or confirmer can be lost: the grant is stored on the entry, the confirmer is found by the proposal's own ID.
+- **Schema.** `0173` before or after 0164 to 0167, 0176, 0178 and 0185 gives the same functions, triggers and constraints: `schema-order.txt` (7 tests, one on a database with rows), and `schema-dump.txt`, two dumps of 14,300 lines each with no difference. Its lists hold every value 0172 allows.
+- **Events.** No new kind, nothing twice, nothing for a refused write:
+
+| | Raised |
+| --- | --- |
+| A program's comment, granted or confirmed | As a person's: `mentioned` if it mentions anyone, and `work_commented` |
+| An edit | `mentioned`, only for people it adds |
+| A withdrawal | Nothing |
+| A proposal | `agent_proposal_made`, then `agent_proposal_decided` by the person once Undo is over |
+
+- `permissions.ts`, `app.ts`, `mcp.ts`, `key-errors.ts`, `agent-policy.ts` and the inventories: only additions. `route-gate.ts` and the approval rules' routes are as `U` has them.
+- `X-Hum-Agent-Writes`: naming only readings gives no comment kind or grant, and the other way round.
+
+## Shared code #1473 changes for the other kinds
+
+- `agent-proposals.ts`: an `already_decided` refusal also says `closed_as`, for every kind. A person who may only comment can now open the queue. `linksOf` adds `comment_id` (null for others). `finalizeDue` also closes edits whose 15 minutes passed. The other cases (`refusalOf`, `savedAnswer`, `confirmableSql`, `finalize`, `propose`, `confirm`, `undo`) gain a comment branch and do as before for the rest.
+- `comments.ts`: a person's post runs the same statements in the same order, now inside `save()`.
+- `audit.ts`: one line per comment, and an `Under grant` row in the CSV for every direct write.
+- `0173`: its proposal trigger runs for every kind, but only keeps `confirm_reached_at` empty and `comment_id` fixed for the others.
+
+Propose, confirm, Undo and return for a work order change, an asset change, a triage and a reading pass in their own test files, unchanged by #1473.
+
+## A program cut off during a confirm
+
+`apps/server/test/agent-revoke-races-1473.test.ts`: separate PostgreSQL connections, order forced by locks, no sleeps. Each case with its audit rows is in `revoke.txt`. "Cut off" is read-only, its role removed, its key revoked, or its grant removed. V1 has no way to remove a program.
+
+| The cut | Comment, edit and reading |
+| --- | --- |
+| Commits just before the confirm | Confirmed, saved once |
+| Is open while the confirm runs, or starts while the confirm holds its locks | Confirmed, saved once. Neither waits for the other |
+| Lands during Undo | Saved once |
+| Is open while Hum saves, or starts while the save holds its locks | Saved once |
+
+72 cases, and every one leaves the same audit rows: the proposal made by the program, confirmed by the person, the comment with its version (or the edit's version, or the reading) by the program, and the proposal marked saved by the person. No deadlock, no half-written comment, no missing name. This is today's rule: a waiting proposal stays for a person to decide.
+
+A direct write under the grant, 36 cases:
+
+| Order | Read-only | Role removed | Key revoked | Grant removed |
+| --- | --- | --- | --- | --- |
+| Cut committed first | 403 `agent_read_only` | 404 `not_found` (reading: 403 `role_refused`) | 401 `key_refused` | 202, a proposal |
+| Cut open first | Waits, then the same | **Doesn't wait: 200, saved before the cut commits** | Waits, then the same | Waits, then the same |
+| Write open first | 200, once, with its grant | the same | the same | the same |
+
+**Open decision.** A role isn't locked by a write, so a role removal that is still open doesn't stop one. That is how every write in Hum works, people's too, and it isn't new here.
+
+## Sync model
+
+`check.mjs --touches origin/main` lists `comments.ts`, `meters.ts`, `sync/comments.ts`, `sync/pms.ts` and session `meters.ts`. The last three and `meters.ts` are #1472's. For #1473:
+
+- `comments.ts`: the modelled step (`HumAppliesEdit`: one insert under its client ID, the same receipt) is unchanged for a phone's comment. A program's comment never comes through sync.
+- `sync/comments.ts`: a pulled row carries the program's name. What is pulled, and when, is the same.
+- `hum_comment_version_rules` is on the model's list of checks no model holds.
+
+No modelled step changed, so the model isn't changed and wasn't run.
+
+## On screen
+
+At 1440 by 900 and 390 by 844. No page scrolls sideways; long JSON examples scroll inside their own box.
+
+| | |
+| --- | --- |
+| `32`, `33a`, `33b` | A reading and comments waiting together, the `From` select open, and one program chosen |
+| `34`, `35` | A comment, confirmed, then undone |
+| `36`, `37`, `38` | An edit, the comment and a reading, each confirmed |
+| `39` | The comments on the work order |
+| `40a` | The program's audit trail |
+| `40`, `41` | A reading's entry: with the grant, with the confirmer |
+| `42`, `43` | A comment's entry: with the grant, with the confirmer |
+| `44` | The Admin's screen with both grants on |
+| `46`, `47` | The API reference: a comment call, and its MCP tool |
+
+## Checks at the final head
+
+| Check | Result |
+| --- | --- |
+| The tests `pnpm test:changed --list` names, except mobile | 10,842 pass, 0 fail, 0 skipped; every part exits 0 (`tests-final.log.gz`). `key-reads.test.ts` is among them |
+| Its mobile tests, 312 files | 9,544 pass, 0 fail, at `d7481c8`, one commit earlier (`test-changed-d7481c8.log.gz`). The last commit only moves an SQL string in `apps/server/src/comments.ts` to a named constant, and no mobile test reads that file |
+| The #1473, revoke, restore, schema order and API reference files together | 184 pass, exit 0 (`named-files-final.txt`) |
+| `pnpm lint`, `pnpm typecheck`, `pnpm build` | Exit 0 each. Lint has 599 warnings and no errors |
+| `node scripts/i18n-text.mjs` | Exit 0. It failed at `d7481c8` on that SQL string, which is why the last commit exists |
+| `node scripts/api-docs.mjs`, twice, then `--check` | Exit 0, nothing changed |
+
+I stopped the one-command `test:changed` run after mobile, when lint failed, and ran the rest of its own list part by part on the fixed commit.
+
+## Seen in main or #1472, not fixed
+
+- The proposal's side panel always says `Can write: Proposals only`, even for a program with grants (`AgentProposalsInbox.tsx`).
+- A reading doesn't send its confirmer to phones; a comment does.
+- The phone app sends no `X-Hum-Agent-Writes` yet (#1525).
+- When Hum itself closes a proposal, the CSV gives its source as `Person`.
+- `withActor` doesn't handle a database connection lost in the middle of a transaction.
+- Main has moved on to `3ac3ebf990c48fc4cd91579ff44b874bec58c282` (#1603). It isn't merged here.
+
+Not run: a phone, simulator or Android build.
+
+---
+
+The rest of this file is from the earlier rounds.
+
 # Running-Hum evidence for #1473
 
 Taken at `3d9bec477fbd234e6634100beab0f79e92d326e8` (the final head of `claude/issue-1467-implementation-md8mir`) with the verify-hum launcher, its invented fixture and Chromium. Desktop is 1280 by 900, the narrow size 390 by 844. `run.txt` holds what the script read at each step and `run/` the launcher's receipt.
@@ -192,13 +321,9 @@ Hum keeps answers for 24 hours; after that an ID is new again. Only the repeated
 - **#1475, requests.** A confirmed request is recorded as the **program's**, so add `request` to `confirmed_by` and give the request the proposal's ID. `proposed_by` also names `request`, for triage. Exclude the new kind there, or its entry could name the program twice.
 - Any write that stores two rows for one act needs its own rule beside the comment one in `visibleEntries`.
 
-## Lines that will conflict
+## Lines that conflicted
 
-- `audit.ts`: the `confirmed_by` case (#1472 has a narrower copy: keep this one, it covers both), `created` in `toView`, `ACTIVITY_SQL`, `KIND_SQL`, `proposalFields`.
-- `agent-proposals.ts` on the server: `underGrant` is exported now; `finalize`'s list of kinds; `closeLapsed`; the `undo` refusal.
-- `packages/session/src/agent-proposals.ts`: `laterWrites`, `AgentProposalClosedAs`, `closedLine`. `agent-grants.ts`: `agentActivityOutcome`.
-- `packages/db/migrations`: the `agent_proposal` checks for kind and `closed_as` are dropped and made again in each file, so the last one must list every value.
-- `packages/i18n/src/messages/en/session.ts` and `server.ts`: keys added side by side.
+Settled in this round's merge; see "Round 5" at the top.
 
 ## What would make it automatic (not built)
 

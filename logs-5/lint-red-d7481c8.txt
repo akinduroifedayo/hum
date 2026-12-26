@@ -1,0 +1,33 @@
+$ pnpm lint
+  i Turn the string into a template string.
+  
+
+scripts/test-changed.test.mjs:108:55 lint/suspicious/noTemplateCurlyInString ━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected template string placeholder.
+  
+    106 │     "packages/db/src/migrate.ts": "fs.readdirSync(dir);",
+    107 │     "apps/web/test/holes.test.ts": "read(new URL(`../src/${name}.css`, here));",
+  > 108 │     "apps/web/test/icons.test.ts": "read(`brand/icons/${name}.svg`);",
+        │                                                       ^^^^^^^
+    109 │     "apps/web/test/jsx.test.ts": 'const jsxImportSource = "@hum/web-jsx";',
+    110 │     "apps/server/test/relay.test.ts":
+  
+  i Turn the string into a template string.
+  
+
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 624.
+Checked 3231 files in 6s. No fixes applied.
+Found 599 warnings.
+Found 45 infos.
+apps/server/src/comments.ts: 1 pieces of text written into code, 0 allowed. Put new words in packages/i18n/src/messages/en/server.ts and show them with t("server.<area>.<what>") from "@hum/i18n/server". A string that is not words for a person (a code, a CSS value, a key) gets "// i18n-ignore: <why>" on the line above.
+  apps/server/src/comments.ts:203:24  ", 'program_name', {}.author_name, 'program_kind', ag.kind"
+ ELIFECYCLE  Command failed with exit code 1.
+exit 1
+$ node scripts/i18n-text.mjs
+apps/server/src/comments.ts: 1 pieces of text written into code, 0 allowed. Put new words in packages/i18n/src/messages/en/server.ts and show them with t("server.<area>.<what>") from "@hum/i18n/server". A string that is not words for a person (a code, a CSS value, a key) gets "// i18n-ignore: <why>" on the line above.
+  apps/server/src/comments.ts:203:24  ", 'program_name', {}.author_name, 'program_kind', ag.kind"
+exit 1
+$ node scripts/api-docs.mjs --check
+exit 0
