@@ -41,13 +41,17 @@ export function choiceOf(matching: Matching, index: number): ColumnChoice {
   return matching.identify === index && !fills(choice) ? "source_id" : choice;
 }
 
-/** An answer in a column's head. */
+/** An answer in a column's head, in place of the one it had. */
 export function chooseColumn(
   matching: Matching,
   index: number,
   choice: ColumnChoice,
 ): Matching {
-  if (choice === "source_id") return chooseIdentifier(matching, index);
+  if (choice === "source_id")
+    return chooseIdentifier(
+      { ...matching, columns: matching.columns.with(index, "") },
+      index,
+    );
   const columns = matching.columns.with(index, choice);
   const was = choiceOf(matching, index);
   return {

@@ -17,7 +17,7 @@ import {
 } from "react";
 import { Radio, RadioGroup } from "@/radio.tsx";
 import { Select } from "@/select.tsx";
-import { importReason, importCopy as words } from "../import-copy.ts";
+import { importReasonParts, importCopy as words } from "../import-copy.ts";
 import {
   type Filter,
   identifierChoices,
@@ -60,13 +60,21 @@ export function OnImport({
   why: boolean;
 }) {
   const error = outcome.result === "error";
+  const reason =
+    why && outcome.reason ? importReasonParts(outcome.reason, kind) : null;
   return (
     <span className={`import-result${error ? " is-error" : ""}`}>
       {error ? <Icon id="alert" size={14} /> : null}
       <span>
-        {why && outcome.reason
-          ? importReason(outcome.reason, kind)
-          : words.result(outcome.result)}
+        {reason ? (
+          <>
+            {reason.before}
+            {reason.value ? <b>{reason.value}</b> : null}
+            {reason.after}
+          </>
+        ) : (
+          words.result(outcome.result)
+        )}
       </span>
     </span>
   );

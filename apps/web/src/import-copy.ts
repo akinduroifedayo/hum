@@ -23,6 +23,13 @@ function andList(items: readonly string[]): string {
     : t("web.import.listMany", { rest: rest.join(", "), last });
 }
 
+function orList(items: readonly string[]): string {
+  const last = items.at(-1) ?? "";
+  return items.length < 2
+    ? last
+    : t("web.import.listOr", { rest: items.slice(0, -1).join(", "), last });
+}
+
 const refText = (ref: ImportRef): string =>
   ref.by === "row"
     ? t("web.import.ref.row", { row: number(ref.value) })
@@ -63,7 +70,7 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
       return t("web.import.reason.ambiguous", {
         field: importFieldName(reason.field, kind),
         value: reason.value,
-        matches: andList(reason.matches.map(refText)),
+        matches: orList(reason.matches.map(refText)),
       });
     case "parent_error":
       return t("web.import.reason.parent_error", {
@@ -89,6 +96,23 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
     default:
       return t(`web.import.reason.${reason.code}`);
   }
+}
+
+const VALUE_SLOT = "\uFFFC";
+
+/** The same sentence, split around the file's value where it quotes one. */
+export function importReasonParts(reason: ImportReason, kind: ImportKind) {
+  if ("value" in reason) {
+    const slotted = importReason({ ...reason, value: VALUE_SLOT }, kind);
+    const at = slotted.indexOf(VALUE_SLOT);
+    if (at >= 0)
+      return {
+        before: slotted.slice(0, at),
+        value: reason.value,
+        after: slotted.slice(at + VALUE_SLOT.length),
+      };
+  }
+  return { before: importReason(reason, kind), value: "", after: "" };
 }
 
 export function importFileProblem(problem: ImportFileProblem): string {

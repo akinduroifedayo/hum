@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import {
   type ImportOutcome,
+  type ImportPreview,
+  type ImportReason,
+  type ImportRef,
   type ImportTable,
   MAX_IMPORT_BYTES,
   MAX_IMPORT_COLUMNS,
@@ -10,7 +13,11 @@ import {
   readImportCsv,
 } from "@hum/session";
 import { createImportApi } from "../src/import-api.ts";
-import { importCopy, importReason } from "../src/import-copy.ts";
+import {
+  importCopy,
+  importReason,
+  importReasonParts,
+} from "../src/import-copy.ts";
 import {
   cellText,
   choiceOf,
@@ -30,6 +37,16 @@ import {
   toBase64,
   windowOf,
 } from "../src/import-model.ts";
+import {
+  button,
+  type Drawn,
+  elements,
+  mount,
+  one,
+  unmountAll,
+} from "./drive-component.ts";
+
+const { OpenImport } = await import("../src/import/OpenImport.tsx");
 
 function tableOf(text: string): ImportTable {
   const table = readImportCsv(new TextEncoder().encode(text));
@@ -105,6 +122,25 @@ describe("matching a file's columns by hand (#1471)", () => {
     matching = chooseIdentifier(matching, 0);
     assert.equal(choiceOf(matching, 0), "serial_number");
     assert.equal(matching.identify, 0);
+  });
+
+  it("puts the old number in place of the field a column's own head had", () => {
+    let matching = chooseColumn(startMatching(FILE, "asset"), 0, "name");
+    matching = chooseColumn(matching, 0, "source_id");
+    assert.equal(choiceOf(matching, 0), "source_id");
+    assert.equal(matching.identify, 0);
+    assert.equal(
+      fieldChoices(matching, 1).find((c) => c.field === "name")?.taken,
+      false,
+    );
+    matching = leaveOutRest(chooseColumn(matching, 1, "name"));
+    assert.deepEqual(mappingOf(matching)?.columns, [
+      null,
+      "name",
+      null,
+      null,
+      null,
+    ]);
   });
 
   it("asks again about a column that stops being the old number", () => {
@@ -201,21 +237,63 @@ describe("the error rows to download", () => {
     );
   });
 
-  it("names both sides of an unclear parent", () => {
+  const unclear = (matches: ImportRef[]): ImportReason => ({
+    code: "ambiguous",
+    field: "parent",
+    value: "Coil pump",
+    matches,
+  });
+  const a1: ImportRef = { by: "source", value: "A1" };
+  const row: ImportRef = { by: "row", value: 7 };
+
+  it("says an unclear parent is one of its matches, not all of them", () => {
+    assert.equal(
+      importReason(unclear([a1, row]), "asset"),
+      "Parent asset “Coil pump” could be A1 or row 7.",
+    );
     assert.equal(
       importReason(
-        {
-          code: "ambiguous",
-          field: "parent",
-          value: "Coil pump",
-          matches: [
-            { by: "source", value: "A1" },
-            { by: "row", value: 7 },
-          ],
-        },
+        unclear([a1, row, { by: "code", value: "AST-0002" }]),
         "asset",
       ),
-      "Parent asset “Coil pump” could be A1 and row 7.",
+      "Parent asset “Coil pump” could be A1, row 7 or AST-0002.",
+    );
+    assert.equal(
+      importReason(
+        { code: "source_id_ambiguous", matches: [a1, row] },
+        "asset",
+      ),
+      "Its old number matches A1 and row 7 in Hum.",
+    );
+  });
+
+  it("sets apart the value a reason quotes, and only that", () => {
+    assert.deepEqual(importReasonParts(unclear([a1, row]), "asset"), {
+      before: "Parent asset “",
+      value: "Coil pump",
+      after: "” could be A1 or row 7.",
+    });
+    const plain: ImportReason = {
+      code: "parent_error",
+      value: "Sample valve",
+      parent: { by: "source", value: "A3" },
+    };
+    assert.deepEqual(importReasonParts(plain, "asset"), {
+      before: "It goes under A3, which has an error.",
+      value: "",
+      after: "",
+    });
+    // The field's own name holds the same letters as the value.
+    assert.deepEqual(
+      importReasonParts(
+        { code: "unknown", field: "parent", value: "asset" },
+        "asset",
+      ),
+      {
+        before: "Parent asset “",
+        value: "asset",
+        after: "” isn’t in the file or in Hum.",
+      },
     );
   });
 });
@@ -276,4 +354,60 @@ it("the page's words name the same limits Hum holds a file to", () => {
     said("file\\.too_large"),
     new RegExp(`${MAX_IMPORT_BYTES / 1024 / 1024} MB`),
   );
+});
+
+describe("below 768", () => {
+  afterEach(unmountAll);
+
+  it("opens a count's list: its records come into view with focus", async () => {
+    const preview: ImportPreview = {
+      outcomes: [outcome([2], "error", { reason: { code: "name_missing" } })],
+      counts: { new: 0, no_change: 0, skipped: 0, error: 1 },
+      digest: "d",
+    };
+    const api = createImportApi(async () => Response.json(preview));
+    const moves: string[] = [];
+    const page = mount(
+      OpenImport as Drawn["type"],
+      {
+        siteId: "site",
+        siteName: "Plant",
+        open: { name: "a.csv", file: "", table: FILE },
+        api,
+        online: true,
+        compact: true,
+        narrow: true,
+        heading: { current: null },
+      },
+      ({ props }) => ({
+        querySelector: () => null,
+        scrollIntoView: () => moves.push(`${props.className} in view`),
+        focus: () => moves.push(`${props.className} focused`),
+      }),
+    );
+    one(page.tree(), "KindQuestion").props.onKind("location");
+    const head = (label: string) => {
+      const found = elements(page.tree()).find(
+        ({ props }) => props["aria-label"] === label,
+      );
+      assert.ok(found, label);
+      return found;
+    };
+    const choose = (label: string, value: string) =>
+      head(label).props.onChange({ target: { value } });
+    choose("What ID holds", "source_id");
+    choose("What Name holds", "name");
+    button(page.tree(), "Leave out the other 3 columns").props.onClick();
+    page.tree();
+    await new Promise((done) => setTimeout(done));
+
+    choose("Show", "whole");
+    one(page.tree(), "ImportCountsTable").props.onOpen("error");
+    const drawn = page.tree();
+    assert.equal(one(drawn, "RecordList").props.filter, "error");
+    assert.deepEqual(moves, [
+      "import-records in view",
+      "import-records focused",
+    ]);
+  });
 });
