@@ -107,6 +107,24 @@ function draw(answers: [number, unknown][], report: object = REPORT) {
 describe("undoing an import from its report (#1478)", () => {
   afterEach(unmountAll);
 
+  it("counts the two kinds independently when undo keeps a location", async () => {
+    const page = draw([
+      [
+        200,
+        {
+          ...ready("both", 4, 1),
+          kept: { retired: 1, linked: 1 },
+          by_kind: { asset: 2, location: 2, kept_locations: 1 },
+        },
+      ],
+    ]);
+    await page.ask();
+    const message = text(page.dialog().body);
+    assert.match(message, /2 assets go/);
+    assert.match(message, /2 locations go/);
+    assert.match(message, /1 location stays/);
+  });
+
   it("says what goes and what stays, then undoes exactly that", async () => {
     const undone = {
       ...REPORT,

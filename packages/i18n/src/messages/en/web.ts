@@ -10004,6 +10004,16 @@ export const web = {
     one: "{n} Retired asset stays, so its history isn’t lost.",
     other: "{n} Retired assets stay, so their history isn’t lost.",
   },
+  "web.import.undo.locationsStay": {
+    one: "{n} location stays, because a Retired asset sits under it.",
+    other: "{n} locations stay, because a Retired asset sits under them.",
+  },
+  "web.import.undo.on.mixed": {
+    one: "On {n} imported record",
+    other: "On {n} imported records",
+  },
+  "web.import.undo.fix.mixed":
+    "Move or remove what depends on these assets and locations, then try again.",
   "web.import.undo.linked": {
     one: "{n} asset stays, because a Retired asset sits under it.",
     other: "{n} assets stay, because a Retired asset sits under them.",

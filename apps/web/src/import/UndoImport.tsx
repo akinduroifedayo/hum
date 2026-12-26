@@ -3,7 +3,7 @@ import {
   type ImportBatchName,
   type ImportReport,
   type ImportUndo,
-  importKeptReasons,
+  importKinds,
 } from "@hum/session";
 import { type FormEvent, useState } from "react";
 import { Modal, Primary } from "../asset-types/TypeDialogs.tsx";
@@ -41,6 +41,9 @@ export function UndoImport({
     null,
   );
   const { kind, undo_first: first } = report;
+  const mixed = report.sources?.some(
+    (s) => s.mapping && s.mapping.kind !== kind,
+  );
   const name = words.batch(report.number);
   if (report.undone) return null;
 
@@ -120,16 +123,30 @@ export function UndoImport({
                   {t("web.import.undo.changedBody")}
                 </ImportNote>
               ) : null}
-              {asking.removed > 0 ? (
-                <p>{words.undoGoes(kind, asking.removed)}</p>
+              {importKinds.map((k) => {
+                const n =
+                  asking.by_kind?.[k] ?? (k === kind ? asking.removed : 0);
+                return n > 0 ? <p key={k}>{words.undoGoes(k, n)}</p> : null;
+              })}
+              {asking.kept.retired > 0 ? (
+                <p>{words.undoStays("retired", asking.kept.retired)}</p>
               ) : null}
-              {importKeptReasons.map((reason) =>
-                asking.kept[reason] > 0 ? (
-                  <p key={reason}>
-                    {words.undoStays(reason, asking.kept[reason])}
-                  </p>
-                ) : null,
-              )}
+              {asking.kept.linked > (asking.by_kind?.kept_locations ?? 0) ? (
+                <p>
+                  {words.undoStays(
+                    "linked",
+                    asking.kept.linked - (asking.by_kind?.kept_locations ?? 0),
+                  )}
+                </p>
+              ) : null}
+              {asking.by_kind?.kept_locations ? (
+                <p>
+                  {t("web.import.undo.locationsStay", {
+                    count: asking.by_kind.kept_locations,
+                    n: words.number(asking.by_kind.kept_locations),
+                  })}
+                </p>
+              ) : null}
               {asking.kept.retired > 0 ? (
                 <p>{t("web.import.undo.hidden")}</p>
               ) : null}
@@ -180,7 +197,10 @@ export function UndoImport({
             <div className="import-dialog">
               <ul className="import-dependents">
                 {asking.dependents.map((group) => {
-                  const { made, on } = words.dependents(kind, group);
+                  const { made, on } = words.dependents(
+                    mixed ? "mixed" : kind,
+                    group,
+                  );
                   const more = group.count - group.records.length;
                   const hidden = group.records.flatMap(({ kept, ...record }) =>
                     kept ? { ...record, reason: kept } : [],
@@ -217,7 +237,7 @@ export function UndoImport({
                   );
                 })}
               </ul>
-              <p>{t(`web.import.undo.fix.${kind}`)}</p>
+              <p>{t(`web.import.undo.fix.${mixed ? "mixed" : kind}`)}</p>
             </div>
           }
           note=""

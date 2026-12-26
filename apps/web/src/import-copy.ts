@@ -162,7 +162,7 @@ export const importCopy = {
     t(`web.import.undo.${reason}`, counted(count)),
   /** Such as `23 work orders` and `On 9 imported assets`. */
   dependents: (
-    kind: ImportKind,
+    kind: ImportKind | "mixed",
     { kind: made, count, on }: ImportDependents,
   ) => ({
     made: t(`web.import.undo.made.${made}`, counted(count)),
