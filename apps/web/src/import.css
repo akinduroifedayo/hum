@@ -782,6 +782,9 @@
 .import-narrow .hum-btn {
   min-height: 44px;
 }
+.import-narrow .ai-text-button {
+  justify-self: start;
+}
 
 .import-sources,
 .import-source {
@@ -799,6 +802,9 @@
 .import-source {
   font-size: 13px;
   line-height: 18px;
+}
+.import-add-kind {
+  width: 200px;
 }
 .import-table .import-source {
   min-width: 280px;
@@ -839,6 +845,19 @@
 .import-table.import-values th p {
   font-weight: 400;
   color: var(--text-secondary);
+}
+.import-value-target button[aria-haspopup] {
+  height: auto;
+  min-height: var(--height-input);
+}
+@media (pointer: coarse) {
+  .import-value-target button[aria-haspopup] {
+    min-height: 44px;
+  }
+}
+.import-value-target button[aria-haspopup] > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .import-value-target .hum-input {
   width: 100%;

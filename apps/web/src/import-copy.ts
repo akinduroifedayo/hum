@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import type {
+  BinWords,
   ImportCounts,
   ImportDependents,
   ImportField,
@@ -11,7 +12,7 @@ import type {
   ImportRefusal,
   ImportResult,
 } from "@hum/session";
-import { importResults } from "@hum/session";
+import { importResults, partTextLimits } from "@hum/session";
 
 const number = (count: number) => count.toLocaleString("en-US");
 const counted = (count: number) => ({ count, n: number(count) });
@@ -32,6 +33,11 @@ function orList(items: readonly string[]): string {
     : t("web.import.listOr", { rest: items.slice(0, -1).join(", "), last });
 }
 
+const binWords = ({ storeroom, bin }: BinWords) => ({
+  storeroom: storeroom || t("web.import.blank"),
+  bin: bin || t("web.import.blank"),
+});
+
 const refText = (ref: ImportRef): string =>
   ref.by === "row"
     ? [ref.source, t("web.import.ref.row", { row: number(ref.value) })]
@@ -43,9 +49,17 @@ export function importFieldName(
   field: ImportField | "source_id",
   kind: ImportKind,
 ): string {
-  return field === "parent"
-    ? t(`web.import.field.parent.${kind}`)
-    : t(`web.import.field.${field}`);
+  if (field !== "parent") return t(`web.import.field.${field}`);
+  return kind === "location"
+    ? t("web.import.field.parent.location")
+    : t("web.import.field.parent.asset");
+}
+
+/** The most characters a field takes. */
+function textLimit(field: ImportField | "source_id", kind: ImportKind): number {
+  const limits: Partial<Record<ImportField | "source_id", number>> =
+    kind === "part" ? partTextLimits : {};
+  return limits[field] ?? 200;
 }
 
 /** Why a record can't come in, or what Hum keeps as it is. */
@@ -59,12 +73,14 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
         ),
       });
     case "source_id_ambiguous":
-      return t("web.import.reason.source_id_ambiguous", {
+    case "source_id_booked":
+      return t(`web.import.reason.${reason.code}`, {
         matches: andList(reason.matches.map(refText)),
       });
     case "too_long":
-      return t("web.import.reason.too_long", {
+      return t("web.import.reason.over_limit", {
         field: importFieldName(reason.field, kind),
+        limit: number(textLimit(reason.field, kind)),
       });
     case "unknown":
       return reason.field === "location"
@@ -91,8 +107,14 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
       return reason.value === undefined
         ? t("web.import.reason.left_out")
         : t("web.import.reason.left_out_value", { value: reason.value });
+    case "bin_unplaced":
+      return reason.storeroom || reason.bin
+        ? t("web.import.reason.bin_unplaced", binWords(reason))
+        : t("web.import.reason.bin_missing");
     case "unplaced":
     case "bad_date":
+    case "invalid_quantity":
+    case "invalid_cost":
     case "kept_undone":
     case "parent_loop":
     case "parent_retired":
@@ -178,6 +200,10 @@ export const importCopy = {
   dialogHere: (count: number) => t("web.import.dialogHere", counted(count)),
   doneToast: (kind: ImportKind, count: number, site: string) =>
     t(`web.import.doneToast.${kind}`, { ...counted(count), site }),
+  binWords: (words: BinWords) =>
+    words.storeroom || words.bin
+      ? t("web.import.binWords", binWords(words))
+      : t("web.import.binWordsNone"),
   batch: (batch: number) => t("web.import.name", { number: number(batch) }),
   undoGoes: (kind: ImportKind, count: number) =>
     t(`web.import.undo.goes.${kind}`, counted(count)),

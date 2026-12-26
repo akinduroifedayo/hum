@@ -132,14 +132,17 @@ export function DownloadErrors({
 }
 
 /** Where there is no room for the sheet: its records, one under another. */
-export function RecordList({
+export function RecordList<T extends ImportOutcome>({
   kind,
   filter,
   outcomes,
+  code,
 }: {
   kind: ImportKind;
   filter: Filter;
-  outcomes: readonly ImportOutcome[];
+  outcomes: readonly T[];
+  /** The record's code in Hum, once it has one. */
+  code?: (outcome: T) => ReactNode;
 }) {
   const [shown, setShown] = useState(PAGE);
   const records = outcomes.filter(
@@ -174,6 +177,7 @@ export function RecordList({
                 {outcome.source_id}
               </span>
             ) : null}
+            {code?.(outcome)}
             <OnImport outcome={outcome} kind={kind} why={saysWhy(filter)} />
           </li>
         ))}
