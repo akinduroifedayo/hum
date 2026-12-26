@@ -618,7 +618,7 @@ const REQUESTER_VIEWS: readonly RestrictedView[] = [
     row: `jsonb_build_object('id', x.id, 'site_id', x.site_id, 'kind', 'location',
       'name', x.name, 'name_message_key', x.name_message_key, 'code', x.code,
       'parent_id', x.parent_id, 'location_id', NULL,
-      'requests_paused', x.requests_paused, 'deleted_at', x.deleted_at,
+      'requests_paused', x.requests_paused, 'deleted_at', coalesce(x.deleted_at,x.undone_at),
       'version', x.version, 'field_versions', '{}'::jsonb)`,
   },
   {

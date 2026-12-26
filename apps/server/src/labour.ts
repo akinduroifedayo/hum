@@ -1206,7 +1206,7 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
     async locationCost(personId, locationId, period) {
       const found = await pool.query<{ site_id: string }>(
         `SELECT l.site_id FROM location l JOIN site s ON s.id = l.site_id
-         WHERE l.id = $2 AND l.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
+         WHERE l.id = $2 AND l.deleted_at IS NULL AND l.undone_at IS NULL AND ${siteVisibleTo("$1")}`,
         [personId, locationId],
       );
       const place = found.rows[0];
