@@ -136,7 +136,7 @@ describe("when the phone reads the list (#1517)", () => {
     assert.equal(server.reads(), 3);
   });
 
-  it("sends three waiting choices between one read and one more", async () => {
+  it("sends three waiting choices, then reads once", async () => {
     const server = hum(week());
     const app = open(server);
     await app.sync();
@@ -147,45 +147,11 @@ describe("when the phone reads the list (#1517)", () => {
     server.calls.length = 0;
     await app.sync();
     assert.deepEqual(server.calls, [
-      "read",
       "skip labels",
       "skip people",
       "hide",
       "read",
     ]);
-  });
-
-  it("reads on reconnecting, but sends nothing before the sync", async () => {
-    const server = hum(week());
-    const app = open(server);
-    await app.sync();
-    app.store.setOnline(false);
-    app.store.skip("labels", true);
-    server.calls.length = 0;
-    app.store.setOnline(true);
-    await settle();
-    assert.deepEqual(server.calls, ["read"]);
-    app.store.synced();
-    await settle();
-    assert.deepEqual(server.calls, ["read", "skip labels", "read"]);
-  });
-
-  it("doesn't trust a read that began before the signal went", async () => {
-    const server = hum(week());
-    const app = open(server);
-    await app.sync();
-    const { shut, pass } = gate();
-    server.readGate = shut;
-    app.store.refresh();
-    app.store.setOnline(false);
-    app.store.skip("labels", true);
-    app.store.setOnline(true);
-    app.store.synced();
-    server.readGate = null;
-    server.calls.length = 0;
-    pass();
-    await settle();
-    assert.deepEqual(server.calls, ["read", "skip labels", "read"]);
   });
 
   it("costs an Admin without a list one read", async () => {
@@ -373,17 +339,4 @@ describe("where a list is known to exist (#1517)", () => {
     fresh.store.setOnline(false);
     assert.equal(fresh.store.state().failed, false);
   });
-});
-
-it("keeps where, on which Hum and by whom a choice was made in one place", async () => {
-  const app = open(hum(week()));
-  await app.sync();
-  app.store.setOnline(false);
-  app.store.skip("labels", true);
-  assert.deepEqual(app.files.shelf.open(SERVER, "p-ana").queue(), [
-    {
-      choice: { kind: "step", step: "labels", skipped: true },
-      made: { install: "install-1", site: SITE, person: "p-ana" },
-    },
-  ]);
 });

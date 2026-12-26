@@ -924,7 +924,6 @@ export function SignedIn({
     personId,
     session,
     online: connection === "online" && !networkDown,
-    records: () => store.current,
     onLost: (error) => callbacks.current.onLost(error),
   });
   firstWeekNow.current = firstWeek;

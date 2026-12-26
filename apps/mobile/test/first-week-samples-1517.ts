@@ -12,6 +12,9 @@ import { firstWeekStore } from "../src/first-week/store.ts";
 
 export const SITE = "10000000-0000-4000-8000-000000000001";
 export const OTHER_SITE = "10000000-0000-4000-8000-000000000002";
+/** Two Hums' own marks. */
+export const INSTALL = "a".repeat(64);
+export const OTHER_INSTALL = "b".repeat(64);
 export const SERVER = "https://hum.example.test";
 export const TZ = "America/Chicago";
 
@@ -56,6 +59,7 @@ export function week(
     };
   });
   return {
+    install: INSTALL,
     site_id: SITE,
     hidden: false,
     completion_seen: false,
@@ -98,23 +102,32 @@ export function hum(list: FirstWeek | null = week()) {
   const held = {
     list,
     calls: [] as string[],
+    /** The mark each write came with. */
+    marks: [] as string[],
     reads: () => held.calls.filter((call) => call === "read").length,
-    fail: {} as Partial<
-      Record<"read" | "write", "lost-reply" | "no-connection" | string>
-    >,
-    refuseReport: false,
+    /** By "read", "write" for them all, or one write's own name. */
+    fail: {} as Record<string, "lost-reply" | "no-connection" | string>,
     /** Holds writes until it is called. */
     gate: null as Promise<void> | null,
     readGate: null as Promise<void> | null,
   };
-  const saved = async (call: string, change: () => string | undefined) => {
+  const saved = async (
+    install: string,
+    call: string,
+    change: () => string | undefined,
+  ) => {
     held.calls.push(call);
+    held.marks.push(install);
     if (held.gate) await held.gate;
-    const fail = held.fail.write;
+    const fail = held.fail[call] ?? held.fail.write;
     if (fail === "no-connection") return { kind: "unreachable" as const };
     if (fail && fail !== "lost-reply")
       return { kind: "refused" as const, error: { error: fail } };
-    const error = held.list ? change() : "not_found";
+    const error = !held.list
+      ? "not_found"
+      : held.list.install !== install
+        ? "install_changed"
+        : change();
     if (fail === "lost-reply") return { kind: "unreachable" as const };
     return error
       ? { kind: "refused" as const, error: { error } }
@@ -135,8 +148,8 @@ export function hum(list: FirstWeek | null = week()) {
         ? { kind: "ok", value: structuredClone(held.list) }
         : { kind: "refused", error: { error: "not_found" } };
     },
-    skip: (step, skipped) =>
-      saved(`${skipped ? "skip" : "put back"} ${step}`, () =>
+    skip: (install, step, skipped) =>
+      saved(install, `${skipped ? "skip" : "put back"} ${step}`, () =>
         set({
           steps: held.list?.steps.map((each) =>
             each.step === step && each.known && !each.done
@@ -145,16 +158,19 @@ export function hum(list: FirstWeek | null = week()) {
           ) as unknown as FirstWeek["steps"],
         }),
       ),
-    hide: (hidden) => saved(hidden ? "hide" : "show", () => set({ hidden })),
-    completionSeen: () =>
-      saved("completion seen", () =>
+    hide: (install, hidden) =>
+      saved(install, hidden ? "hide" : "show", () => set({ hidden })),
+    completionSeen: (install) =>
+      saved(install, "completion seen", () =>
         held.list?.steps.every((each) => each.known && each.done)
           ? set({ completion_seen: true })
           : "not_finished",
       ),
-    reportOpened: (site, report) =>
-      saved(`report ${site === SITE ? "here" : "elsewhere"} ${report}`, () =>
-        held.refuseReport ? "not_found" : undefined,
+    reportOpened: (install, site, report) =>
+      saved(
+        install,
+        `report ${site === SITE ? "here" : "elsewhere"} ${report}`,
+        () => undefined,
       ),
   };
   return Object.assign(held, {
@@ -170,25 +186,21 @@ export function open(
     files = phone(),
     person = "p-ana",
     at = SERVER,
-    install = "install-1",
     online = true,
   }: {
     files?: ReturnType<typeof phone>;
     person?: string;
     at?: string;
-    install?: string | null;
     online?: boolean;
   } = {},
 ) {
   const world = {
-    install,
     now: Date.parse("2026-12-30T13:50:00.000Z"),
     lost: [] as string[],
   };
   const store = firstWeekStore({
     api: server.api,
     saved: files.shelf.open(at, person),
-    install: () => world.install,
     now: () => world.now,
     onLost: (error) => world.lost.push(error),
   });

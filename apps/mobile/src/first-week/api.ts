@@ -8,14 +8,14 @@ import { type ComplianceError, parseError } from "../pm-compliance/api.ts";
 
 type Saved = Promise<Answer<undefined, ComplianceError>>;
 
-/** The person's own first week list (#1493). Every write names what it should be, so sending one twice is safe. */
+/** The person's own first week list (#1493). Every write names what it should be, so sending one twice is safe, and the `install` of the list it was made on. */
 export interface FirstWeekApi {
   read(): Promise<Answer<FirstWeek, ComplianceError>>;
-  skip(step: FirstWeekStep, skipped: boolean): Saved;
-  hide(hidden: boolean): Saved;
-  completionSeen(): Saved;
+  skip(install: string, step: FirstWeekStep, skipped: boolean): Saved;
+  hide(install: string, hidden: boolean): Saved;
+  completionSeen(install: string): Saved;
   /** `report` is null for one of Hum's own reports. */
-  reportOpened(site: string, report: string | null): Saved;
+  reportOpened(install: string, site: string, report: string | null): Saved;
 }
 
 function parseSaved(body: unknown): undefined {
@@ -35,10 +35,11 @@ export function firstWeekApi(
   return {
     read: () =>
       call(path, { method: "GET", secret: true, token }, parseFirstWeek),
-    skip: (step, skipped) => write("PUT", `steps/${step}`, { skipped }),
-    hide: (hidden) => write("PUT", "visibility", { hidden }),
-    completionSeen: () => write("PUT", "completion-seen", {}),
-    reportOpened: (site_id, report_id) =>
-      write("POST", "report-opened", { site_id, report_id }),
+    skip: (install, step, skipped) =>
+      write("PUT", `steps/${step}`, { install, skipped }),
+    hide: (install, hidden) => write("PUT", "visibility", { install, hidden }),
+    completionSeen: (install) => write("PUT", "completion-seen", { install }),
+    reportOpened: (install, site_id, report_id) =>
+      write("POST", "report-opened", { install, site_id, report_id }),
   };
 }

@@ -1,6 +1,7 @@
 import {
   type FirstWeek,
   type FirstWeekStep,
+  isFirstWeekInstall,
   isFirstWeekStep,
   parseFirstWeek,
 } from "@hum/session";
@@ -19,10 +20,10 @@ export type Choice =
   | { kind: "completion-seen" }
   | { kind: "report"; report: string | null };
 
-/** Where, on which Hum and by whom a choice was made. */
+/** The list a choice was made on, and by whom. It never changes. */
 export interface Made {
-  /** The Hum behind the address, or null when the phone couldn't tell. */
-  install: string | null;
+  /** The mark of the Hum that made the list. */
+  install: string;
   site: string;
   person: string;
 }
@@ -87,7 +88,7 @@ function choiceOf(value: unknown): Choice | null {
 function madeOf(value: unknown): Made | null {
   if (!isObject(value)) return null;
   const { install, site, person } = value;
-  return (install === null || typeof install === "string") &&
+  return isFirstWeekInstall(install) &&
     typeof site === "string" &&
     typeof person === "string"
     ? { install, site, person }
@@ -143,7 +144,11 @@ export function firstWeekShelf(open: (name: string) => FirstWeekFile | null) {
         },
         queue() {
           const value = read("queue");
-          return Array.isArray(value) ? value.flatMap(waitingOf) : [];
+          return Array.isArray(value)
+            ? value
+                .flatMap(waitingOf)
+                .filter(({ made }) => made.person === person)
+            : [];
         },
         saveList(saved) {
           if (signedIn()) write("list", saved);
@@ -163,12 +168,10 @@ export function firstWeekShelf(open: (name: string) => FirstWeekFile | null) {
       forgotten.set(name, (forgotten.get(name) ?? 0) + 1);
       open(name)?.set("list", "null");
     },
-    /** For a person who is no longer an Admin anywhere: nothing waits. */
+    /** For a person who is no longer an Admin anywhere. What waits stays, for when they are again. */
     forget(server: string, person: string) {
       this.forgetList(server, person);
-      const file = open(nameOf(server, person));
-      file?.set("queue", "null");
-      file?.set("known", "null");
+      open(nameOf(server, person))?.set("known", "null");
     },
   };
 }

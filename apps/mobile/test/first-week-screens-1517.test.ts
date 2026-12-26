@@ -11,7 +11,6 @@ import { afterTab, openStep } from "../src/first-week/place.ts";
 import {
   type FirstWeekState,
   firstWeekSite,
-  installOf,
   isAdminSomewhere,
 } from "../src/first-week/store.ts";
 import * as shellCopy from "../src/shell/copy.ts";
@@ -27,8 +26,7 @@ import {
 import {
   allDone,
   by,
-  hum,
-  open,
+  INSTALL,
   SERVER,
   SITE,
   settle,
@@ -587,13 +585,6 @@ describe("where the list goes and whose it is (#1517)", () => {
     );
   });
 
-  it("tells one Hum from another by what its pull cursors start with", () => {
-    const at = (epoch: string) => ({ [SITE]: `${epoch}:41.7.` });
-    assert.equal(installOf(at("aa-1"), SITE), "aa-1");
-    assert.notEqual(installOf(at("bb-2"), SITE), installOf(at("aa-1"), SITE));
-    assert.equal(installOf({}, SITE), null);
-  });
-
   it("asks #1493's routes, and takes only their own answers", async () => {
     const asked: [string, string, unknown][] = [];
     let reply: [number, unknown] = [200, { saved: true }];
@@ -607,44 +598,38 @@ describe("where the list goes and whose it is (#1517)", () => {
         return new Response(JSON.stringify(reply[1]), { status: reply[0] });
       },
     });
-    await api.skip("labels", true);
-    await api.hide(false);
-    await api.completionSeen();
-    assert.equal((await api.reportOpened(SITE, null)).kind, "ok");
+    await api.skip(INSTALL, "labels", true);
+    await api.hide(INSTALL, false);
+    await api.completionSeen(INSTALL);
+    assert.equal((await api.reportOpened(INSTALL, SITE, null)).kind, "ok");
     reply = [200, {}];
-    assert.equal((await api.hide(true)).kind, "unreachable");
+    assert.equal((await api.hide(INSTALL, true)).kind, "unreachable");
     reply = [200, week()];
     assert.deepEqual(await api.read(), { kind: "ok", value: week() });
     reply = [404, { error: "not_found" }];
     assert.equal((await api.read()).kind, "refused");
     assert.deepEqual(asked, [
-      ["PUT", "/api/first-week/steps/labels", { skipped: true }],
-      ["PUT", "/api/first-week/visibility", { hidden: false }],
-      ["PUT", "/api/first-week/completion-seen", {}],
+      [
+        "PUT",
+        "/api/first-week/steps/labels",
+        { install: INSTALL, skipped: true },
+      ],
+      [
+        "PUT",
+        "/api/first-week/visibility",
+        { install: INSTALL, hidden: false },
+      ],
+      ["PUT", "/api/first-week/completion-seen", { install: INSTALL }],
       [
         "POST",
         "/api/first-week/report-opened",
-        { site_id: SITE, report_id: null },
+        { install: INSTALL, site_id: SITE, report_id: null },
       ],
-      ["PUT", "/api/first-week/visibility", { hidden: true }],
+      ["PUT", "/api/first-week/visibility", { install: INSTALL, hidden: true }],
       ["GET", "/api/first-week", undefined],
       ["GET", "/api/first-week", undefined],
     ]);
   });
-});
-
-it("sends what waited when the sync ends before the connection's return is heard", async () => {
-  const server = hum(week());
-  const { store, sync } = open(server);
-  await sync();
-  store.setOnline(false);
-  store.skip("labels", true);
-  store.synced();
-  await settle();
-  assert.deepEqual(server.writes(), []);
-  store.setOnline(true);
-  await settle();
-  assert.deepEqual(server.writes(), ["skip labels"]);
 });
 
 describe("the first week in the shell (#1517)", () => {

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type FirstWeek, firstWeekProgress } from "@hum/session";
-import { installOf } from "../src/first-week/store.ts";
 import {
   allDone,
   by,
@@ -46,7 +45,7 @@ describe("the first week on a phone (#1517)", () => {
     assert.equal(online, false);
   });
 
-  it("keeps offline choices through a restart and sends only the last of each, after a sync", async () => {
+  it("keeps offline choices through a restart and sends only the last of each", async () => {
     const server = hum(week());
     const first = open(server);
     await first.sync();
@@ -63,9 +62,6 @@ describe("the first week on a phone (#1517)", () => {
 
     const again = open(server, { files: first.files, online: false });
     assert.equal(stateOf(again.store.state().list, "labels"), "skipped");
-    again.store.setOnline(true);
-    await settle();
-    assert.deepEqual(server.writes(), [], "not before a sync proves the Hum");
     await again.sync();
     assert.deepEqual(server.writes(), ["skip labels", "show", "skip people"]);
     await again.sync();
@@ -74,14 +70,14 @@ describe("the first week on a phone (#1517)", () => {
 
   it("asks again after a lost reply, and shows the choice meanwhile", async () => {
     const server = hum(week());
-    const { store, sync } = open(server);
+    const { store, sync, back } = open(server);
     await sync();
     server.fail.write = "lost-reply";
     store.skip("labels", true);
     await settle();
     assert.equal(stateOf(store.state().list, "labels"), "skipped");
     server.fail = {};
-    await sync();
+    await back();
     assert.deepEqual(server.writes(), ["skip labels", "skip labels"]);
     await sync();
     assert.equal(server.writes().length, 2);
@@ -130,7 +126,6 @@ describe("the first week on a phone (#1517)", () => {
   });
 
   for (const [what, changed] of [
-    ["another Hum behind the address", { install: "install-2" }],
     ["another person", { person: "p-ben" }],
     ["another server", { at: "https://other.example.test" }],
   ] as const)
@@ -148,48 +143,6 @@ describe("the first week on a phone (#1517)", () => {
       assert.equal(again.store.state().list?.hidden, false);
       assert.equal(stateOf(again.store.state().list, "labels"), "to_do");
     });
-
-  it("drops a choice for good after a restore while the app stays open", async () => {
-    const server = hum(week());
-    const app = open(server);
-    await app.sync();
-    app.store.setOnline(false);
-    app.store.skip("labels", true);
-    app.install = "install-2";
-    await app.sync();
-    app.install = "install-1";
-    await app.sync();
-    assert.deepEqual(server.writes(), []);
-  });
-
-  // Today's limit, not a wish: the phone has no install id, and the hash it
-  // uses instead changes with what the person may read.
-  it("drops an offline choice when the same Hum's cursor hash changes", async () => {
-    const server = hum();
-    const app = open(server);
-    const cursor = (hash: string) =>
-      installOf({ [SITE]: `${hash}:4.1.` }, SITE);
-    app.install = cursor("hash-1");
-    await app.sync();
-    app.store.setOnline(false);
-    app.store.skip("labels", true);
-    app.install = cursor("hash-2");
-    await app.sync();
-    assert.deepEqual(server.writes(), []);
-    const labels = app.store.state().list?.steps[1];
-    assert.ok(labels?.known && !labels.skipped);
-  });
-
-  it("drops a choice made about another site's list", async () => {
-    const server = hum(week());
-    const { store, sync } = open(server);
-    await sync();
-    store.setOnline(false);
-    store.skip("labels", true);
-    server.list = week({}, { site_id: OTHER_SITE });
-    await sync();
-    assert.deepEqual(server.writes(), []);
-  });
 
   it("keeps choices when the session expires, and sends them after signing in again", async () => {
     const server = hum(week());
@@ -211,42 +164,11 @@ describe("the first week on a phone (#1517)", () => {
   it("doesn't bring the list back when a read lands after signing out", async () => {
     const server = hum(week());
     const app = open(server);
-    app.store.synced();
     app.files.shelf.forgetList(SERVER, "p-ana");
     await settle();
     app.store.close();
     const again = open(server, { files: app.files, online: false });
     assert.equal(again.store.state().list, null);
-  });
-
-  it("goes, with what waited, once the person is no longer its Admin", async () => {
-    const server = hum(week());
-    const { store, sync, files } = open(server);
-    await sync();
-    store.setOnline(false);
-    store.skip("labels", true);
-    const { list } = server;
-    server.list = null;
-    await sync();
-    assert.equal(store.state().list, null);
-    store.close();
-    server.list = list;
-    const again = open(server, { files });
-    assert.equal(again.store.state().list, null);
-    await again.sync();
-    assert.deepEqual(server.writes(), []);
-  });
-
-  it("keeps the list when Hum refuses an opened report", async () => {
-    const server = hum(week());
-    const { store, sync } = open(server);
-    await sync();
-    server.refuseReport = true;
-    store.reportOpened(SITE, "30000000-0000-4000-8000-000000000001");
-    await settle();
-    assert.deepEqual(store.state().list, week());
-    await sync();
-    assert.equal(server.writes().length, 1, "and doesn't ask again");
   });
 
   it("tells Hum of a report only at the list's site, and only until the step is done", async () => {

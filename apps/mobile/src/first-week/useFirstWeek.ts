@@ -1,5 +1,4 @@
 import type { Session } from "@hum/session";
-import type { DeviceStore } from "@hum/sync/device";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { firstWeekApi } from "./api.ts";
@@ -8,7 +7,6 @@ import {
   type FirstWeekState,
   type FirstWeekStore,
   firstWeekStore,
-  installOf,
   isAdminSomewhere,
 } from "./store.ts";
 import { onReturn } from "./sync.ts";
@@ -20,7 +18,6 @@ export function useFirstWeek({
   personId,
   session,
   online,
-  records,
   onLost,
 }: {
   server: string;
@@ -28,11 +25,10 @@ export function useFirstWeek({
   personId: string;
   session: Session | null;
   online: boolean;
-  records: () => DeviceStore | null;
   onLost: (error: "signed_out" | "session_ended") => void;
 }): FirstWeekStore | null {
-  const latest = useRef({ records, onLost });
-  latest.current = { records, onLost };
+  const latest = useRef(onLost);
+  latest.current = onLost;
   const admin = session === null ? null : isAdminSomewhere(session);
   const store = useMemo(
     () =>
@@ -40,10 +36,8 @@ export function useFirstWeek({
         ? firstWeekStore({
             api: firstWeekApi(server, token),
             saved: phoneFirstWeek.open(server, personId),
-            install: (site) =>
-              installOf(latest.current.records()?.cursors() ?? {}, site),
             now: Date.now,
-            onLost: (error) => latest.current.onLost(error),
+            onLost: (error) => latest.current(error),
           })
         : null,
     [admin, server, token, personId],

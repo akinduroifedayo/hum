@@ -10,7 +10,6 @@ import type {
   Choice,
   Count,
   FirstWeekSaved,
-  Made,
   SavedList,
   Waiting,
 } from "./saved.ts";
@@ -52,7 +51,7 @@ export interface FirstWeekStore {
   signedInAs(session: Session): void;
   /** What a sync's answers had rows for. */
   pulled(pulled: readonly Pulled[]): void;
-  /** A sync ended well, so the phone knows which Hum it is talking to. */
+  /** A sync ended well. */
   synced(): void;
   /** Reads the list again, unless this person has none. */
   refresh(): void;
@@ -67,19 +66,6 @@ export interface FirstWeekStore {
 }
 
 type SessionLoss = "signed_out" | "session_ended";
-
-/**
- * Which Hum a site's records last came from, as far as a phone can tell. Hum
- * doesn't send its install's id, but starts every pull cursor with a hash of
- * it. The hash also covers what the person may read, and the ids of the
- * purchase orders with comments that they can read. So a change of access, or
- * somebody's first comment on a purchase order, looks like another Hum too:
- * that drops a waiting choice, and never sends one where it wasn't made.
- */
-export const installOf = (
-  cursors: Readonly<Record<string, string>>,
-  site: string,
-): string | null => cursors[site]?.split(":")[0] || null;
 
 const isAdminAt = (session: Session, code: string): boolean =>
   !session.guest &&
@@ -144,14 +130,11 @@ const reportDone = ({ steps: [, , , , , report] }: FirstWeek): boolean =>
 export function firstWeekStore({
   api,
   saved,
-  install,
   now,
   onLost,
 }: {
   api: FirstWeekApi;
   saved: FirstWeekSaved;
-  /** What this phone last knew of the Hum that holds a site's records. */
-  install: (site: string) => string | null;
   now: () => number;
   onLost: (error: SessionLoss) => void;
 }): FirstWeekStore {
@@ -160,14 +143,12 @@ export function firstWeekStore({
   let known = saved.known();
   let online = false;
   let failed = false;
-  /** A sync ended since the phone was last offline. */
-  let proven = false;
-  /** Hum was read since the phone was last offline. */
-  let heard = false;
   /** Hum is to be read as soon as it can be. */
-  let wanted = true;
-  /** Something was sent since the last read. */
-  let sent = false;
+  let wanted = false;
+  /** What was tried and must stay. It lets the others go first. */
+  const tried = new Set<Waiting>();
+  /** Answered 404, which only the list can explain. */
+  let missed: Waiting | null = null;
   /** Hum said this person has no list, so there is nothing to ask. */
   let none = false;
   let reading = false;
@@ -188,9 +169,7 @@ export function firstWeekStore({
   const read = (): FirstWeekState => {
     const list =
       kept &&
-      queue
-        .filter(({ made }) => made.site === kept?.list.site_id)
-        .reduce((made, { choice }) => withChoice(made, choice), kept.list);
+      queue.reduce((made, { choice }) => withChoice(made, choice), kept.list);
     return {
       list,
       readAt: kept?.readAt ?? null,
@@ -230,38 +209,28 @@ export function firstWeekStore({
     saved.saveList(kept);
   };
 
-  const madeAt = (site: string): Made => ({
-    install: install(site),
-    site,
-    person: saved.person,
-  });
-
-  /** Drops what was chosen for another list or another Hum, unsent. */
-  const prune = () => {
-    const list = kept?.list;
-    const now = madeAt(list?.site_id ?? "");
+  /** Drops what the list just read rules out: another Hum's, another site's, a done report's. */
+  const prune = (list: FirstWeek) => {
     const stays = queue.filter(
       ({ choice, made }) =>
-        list !== undefined &&
-        made.install !== null &&
-        made.install === now.install &&
-        made.site === now.site &&
-        made.person === now.person &&
+        made.install === list.install &&
+        made.site === list.site_id &&
         !(choice.kind === "report" && reportDone(list)),
     );
     if (stays.length < queue.length) setQueue(stays);
   };
+  if (kept) prune(kept.list);
 
   const send = ({ choice, made }: Waiting) => {
     switch (choice.kind) {
       case "step":
-        return api.skip(choice.step, choice.skipped);
+        return api.skip(made.install, choice.step, choice.skipped);
       case "visibility":
-        return api.hide(choice.hidden);
+        return api.hide(made.install, choice.hidden);
       case "completion-seen":
-        return api.completionSeen();
+        return api.completionSeen(made.install);
       case "report":
-        return api.reportOpened(made.site, choice.report);
+        return api.reportOpened(made.install, made.site, choice.report);
     }
   };
 
@@ -270,11 +239,11 @@ export function firstWeekStore({
 
   /** Reads the list. True once it is Hum's own now. */
   async function readList(): Promise<boolean> {
+    const asked = missed;
+    missed = null;
     wanted = false;
-    sent = false;
     left = false;
     changed.clear();
-    heard = true;
     reading = true;
     if (failed) show();
     const answer = await api.read();
@@ -291,6 +260,10 @@ export function firstWeekStore({
             ? (kept?.lastCount ?? null)
             : { done, skipped },
       });
+      prune(answer.value);
+      // Their list is there, so the 404 was about the report.
+      if (asked?.choice.kind === "report")
+        setQueue(queue.filter((each) => each !== asked));
       return true;
     }
     if (answer.kind === "refused" && answer.error.error === "not_found") {
@@ -298,32 +271,51 @@ export function firstWeekStore({
       none = true;
       setKept(null);
       setKnown(null);
-      setQueue([]);
       return false;
     }
-    heard = false;
     failed = online || kept !== null;
     if (answer.kind === "refused" && isLost(answer.error.error))
       onLost(answer.error.error);
     return false;
   }
 
-  /** Sends the oldest waiting choice. False when the rest must wait too. */
-  async function sendFirst(waiting: Waiting): Promise<boolean> {
+  /** Sends one waiting choice. False when the rest must wait too. */
+  async function sendOne(waiting: Waiting): Promise<boolean> {
     const answer = await send(waiting);
     if (closed) return false;
-    if (answer.kind === "unreachable") return false;
-    if (answer.kind === "refused") {
-      const { error } = answer.error;
-      if (isLost(error)) onLost(error);
-      if (isLost(error) || error === "too_many_requests") return false;
-    } else if (kept)
-      setKept({ ...kept, list: withChoice(kept.list, waiting.choice) });
-    // Changed while it was on its way, the newer one still goes. A refusal
-    // drops it: reading the list again says what is so.
-    setQueue(queue.filter((each) => each !== waiting));
-    sent = true;
-    return true;
+    const error = answer.kind === "refused" ? answer.error.error : null;
+    if (
+      answer.kind === "ok" ||
+      error === "install_changed" ||
+      error === "not_finished" ||
+      error === "bad_request"
+    ) {
+      // Changed while it was on its way, the newer one still goes, unless
+      // this is another Hum, which says the same of all made on that one.
+      setQueue(
+        queue.filter((each) =>
+          error === "install_changed"
+            ? each.made.install !== waiting.made.install
+            : each !== waiting,
+        ),
+      );
+      if (answer.kind === "ok" && kept)
+        setKept({ ...kept, list: withChoice(kept.list, waiting.choice) });
+      wanted = true;
+      return true;
+    }
+    tried.add(waiting);
+    if (error === "not_found") {
+      missed = waiting;
+      wanted = true;
+      return true;
+    }
+    if (error !== null && isLost(error)) {
+      wanted = false;
+      onLost(error);
+      return false;
+    }
+    return error !== null && error !== "too_many_requests";
   }
 
   /** One call at a time, so a read never lands over a later write. */
@@ -331,29 +323,20 @@ export function firstWeekStore({
     if (running) return;
     running = true;
     clearTimeout(timer);
+    if (queue.every((each) => tried.has(each))) tried.clear();
+    let sending = true;
     try {
       while (!closed && online && !none) {
-        if (proven && heard) {
-          prune();
-          const [first] = queue;
-          if (first) {
-            const went = await sendFirst(first);
-            show();
-            if (!went) break;
-            continue;
-          }
-          if (sent) wanted = true;
-        }
-        const holdsUp = proven && !heard && queue.length > 0;
-        if (!wanted && !holdsUp) break;
-        const isNow = await readList();
+        const next =
+          sending && !missed && queue.find((each) => !tried.has(each));
+        if (next) sending = await sendOne(next);
+        else if (!wanted || !(await readList())) break;
         show();
-        if (!isNow) break;
       }
     } finally {
       running = false;
       show();
-      if (!closed && online && queue.length > 0)
+      if (!closed && online && !none && queue.length > 0)
         timer = setTimeout(() => void run(), RETRY_MS);
     }
   }
@@ -370,13 +353,14 @@ export function firstWeekStore({
     void run();
   };
 
-  const choose = (choice: Choice, site: string) => {
+  /** Pins a choice to the list in front of the person, for good. */
+  const choose = (choice: Choice) => {
+    if (!kept) return;
+    const { install, site_id: site } = kept.list;
     const slot = slotOf(choice);
     setQueue([
-      ...queue.filter(
-        (each) => each.made.site !== site || slotOf(each.choice) !== slot,
-      ),
-      { choice, made: madeAt(site) },
+      ...queue.filter((each) => slotOf(each.choice) !== slot),
+      { choice, made: { install, site, person: saved.person } },
     ]);
     show();
     void run();
@@ -389,7 +373,7 @@ export function firstWeekStore({
     if (!home || finishing || !list || !onHome) return;
     if (!firstWeekProgress(list.steps).finished) return;
     finishing = true;
-    choose({ kind: "completion-seen" }, list.site_id);
+    choose({ kind: "completion-seen" });
   };
   listeners.add(finish);
 
@@ -405,14 +389,13 @@ export function firstWeekStore({
       if (next === online) return;
       online = next;
       if (!online) {
-        proven = false;
-        heard = false;
         if (!kept) failed = false;
         clearTimeout(timer);
       }
       show();
-      // A sync's end can be heard before the connection's return.
-      if (online) ask();
+      if (!online) return;
+      tried.clear();
+      ask();
     },
     signedInAs(session) {
       const was = access;
@@ -428,15 +411,14 @@ export function firstWeekStore({
       show();
       if (was === null || !(none || lost)) return;
       none = false;
+      tried.clear();
       ask();
     },
     pulled(pulled) {
       for (const each of pulled) if (countsIn(each)) changed.add(each.site);
     },
     synced() {
-      proven = true;
-      if (kept && changed.has(kept.list.site_id) && inView()) wanted = true;
-      void run();
+      if (kept && changed.has(kept.list.site_id) && inView()) ask();
     },
     refresh: ask,
     inFront(next) {
@@ -447,10 +429,10 @@ export function firstWeekStore({
       else if (inView() && (!reading || left)) ask();
     },
     skip(step, skipped) {
-      if (kept) choose({ kind: "step", step, skipped }, kept.list.site_id);
+      choose({ kind: "step", step, skipped });
     },
     setHidden(hidden) {
-      if (kept) choose({ kind: "visibility", hidden }, kept.list.site_id);
+      choose({ kind: "visibility", hidden });
     },
     homeShown(shown) {
       if (shown === home) return;
@@ -459,9 +441,8 @@ export function firstWeekStore({
       show();
     },
     reportOpened(site, report) {
-      if (none) return;
-      if (kept && (kept.list.site_id !== site || reportDone(kept.list))) return;
-      choose({ kind: "report", report }, site);
+      if (kept?.list.site_id !== site || reportDone(kept.list)) return;
+      choose({ kind: "report", report });
     },
     close() {
       closed = true;
