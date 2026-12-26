@@ -141,8 +141,8 @@ async function job({
   if (minutes)
     await direct(
       `INSERT INTO work_order_time (site_id, work_order_id, person_id, kind, started_at, ended_at)
-       VALUES ($1, $2, $3, 'manual', $4, $4::timestamptz + make_interval(mins => $5))`,
-      [site, id, people.get("Technician")?.id, on(day, "08:00"), minutes],
+       VALUES ($1, $2, $3, 'manual', $4, $4::timestamptz + make_interval(secs => $5))`,
+      [site, id, people.get("Technician")?.id, on(day, "08:00"), minutes * 60],
     );
   return id;
 }
@@ -683,7 +683,19 @@ describe("the summary", () => {
     [[38, 41, 200], 40],
     [[30, 40], 35],
     [[115, 125], 120],
-    [[1, 2], 5],
+    [[34, 36], 35],
+    [[26, 28], 27],
+    [[7, 8], 8],
+    [[6, 6], 6],
+    [[2, 3], 3],
+    [[2.5, 2.5], 3],
+    [[1, 1, 2], 1],
+    [[1, 1], 1],
+    [[0.75, 0.75], 1],
+    [[1, 2], undefined],
+    [[0.5, 0.5], undefined],
+    [[0.2, 0.3], undefined],
+    [[2, 4.4], undefined],
     [[40, 200], undefined],
     [[10, 60, 240], undefined],
     [[40], undefined],
@@ -694,6 +706,16 @@ describe("the summary", () => {
         await job({ day, minutes: minutes[[9, 5, 2].indexOf(day)] });
       assert.equal((await facts(open)).usual_minutes, usual);
     });
+
+  it("shows a short usual time to the minute", async () => {
+    const open = await job({ status: "in_progress", day: 20 });
+    for (const day of [9, 5]) await job({ day, minutes: 1 });
+    answer = chooses({ show: ["usual_minutes"] });
+    assert.equal(
+      (await write(open)).summary?.text,
+      "Work usually took about 1 min.",
+    );
+  });
 
   it("never says work on a location was on this asset", async () => {
     const open = await job({ status: "in_progress", day: 20, asset: null });
