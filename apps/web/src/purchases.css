@@ -58,14 +58,13 @@
   background: none;
   color: var(--link-fg);
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
   text-align: start;
   overflow-wrap: anywhere;
   cursor: pointer;
 }
 .purchase-back {
   color: var(--text-secondary);
-  font-weight: 500;
 }
 .purchase-back::before {
   content: "‹ " / "";
@@ -410,6 +409,7 @@
 }
 .purchase-facts dd > .purchase-link {
   margin: -5px calc(-1 * var(--space-sm));
+  font-weight: inherit;
 }
 .purchase-facts.is-figures dd {
   font-size: 24px;
