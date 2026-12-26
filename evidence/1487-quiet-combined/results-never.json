@@ -1,0 +1,80 @@
+[
+ {
+  "level": "REAL",
+  "check": "source",
+  "what": "waiting to go out at the export: two stock mails, two invitations, one stock push",
+  "pass": true,
+  "observed": {
+   "mail": 4,
+   "push": 1
+  },
+  "expected": {
+   "mail": 4,
+   "push": 1
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "f",
+  "what": "never restored, 11 minute sweeps, two rounds: each part low is told once (Old news was told before the server started)",
+  "pass": true,
+  "observed": {
+   "Old news": "1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Low A": "1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Low B": "1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Low still": "1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Quiet A": "1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Quiet B": "1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Quiet still": "1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "High": "0 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Kiln low": "1 open, 0 ended; events 1; inbox Oda; mail Oda; push Oda",
+   "Kiln quiet": "1 open, 0 ended; events 1; inbox Oda; mail Oda; push Oda"
+  },
+  "expected": {
+   "Old news": "1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Low A": "1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Low B": "1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Low still": "1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Quiet A": "1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Quiet B": "1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Quiet still": "1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "High": "0 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Kiln low": "1 open, 0 ended; events 1; inbox Oda; mail Oda; push Oda",
+   "Kiln quiet": "1 open, 0 ended; events 1; inbox Oda; mail Oda; push Oda"
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "f",
+  "what": "the fakes got them, and what had been waiting",
+  "pass": true,
+  "observed": {
+   "mail": {
+    "stock_below_minimum to Bo over Eastmill": 7,
+    "stock_below_minimum to Oda over Eastmill": 7,
+    "stock_below_minimum to Oda over Kiln End": 2
+   },
+   "push": {
+    "stock_below_minimum to Oda": 9
+   }
+  },
+  "expected": {
+   "mail": {
+    "stock_below_minimum to Bo over Eastmill": 7,
+    "stock_below_minimum to Oda over Eastmill": 7,
+    "stock_below_minimum to Oda over Kiln End": 2
+   },
+   "push": {
+    "stock_below_minimum to Oda": 9
+   }
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "f",
+  "what": "the PMs' orders tell too",
+  "pass": true,
+  "observed": true,
+  "expected": true
+ }
+]

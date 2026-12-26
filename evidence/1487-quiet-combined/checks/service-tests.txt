@@ -1,0 +1,1103 @@
+$ env -u DATABASE_URL node --test --test-concurrency=2 apps/server/test/quiet-order-stock-1487.test.ts apps/server/test/quiet-first-sweep-1487.test.ts apps/server/test/after-restore-1487.test.ts apps/server/test/restore-ai-waiting-1487.test.ts apps/server/test/restore-ai-settle-1487.test.ts
+product 090cb516ec195cf34dcf97079098f3c6a01c7e2a, uncommitted files: 0
+TAP version 13
+# (node:2808) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: after a restore (\#1487)
+    # Subtest: lists what a package from this Hum left switched off
+    ok 1 - lists what a package from this Hum left switched off
+      ---
+      duration_ms: 9624.747492
+      type: 'test'
+      ...
+    # Subtest: lists what a package from a Hum before 0200 left switched off
+    ok 2 - lists what a package from a Hum before 0200 left switched off
+      ---
+      duration_ms: 13793.346378
+      type: 'test'
+      ...
+    # Subtest: leaves mail and AI that never had a password or key switched on, and falls back to no other site
+    ok 3 - leaves mail and AI that never had a password or key switched on, and falls back to no other site
+      ---
+      duration_ms: 9455.443825
+      type: 'test'
+      ...
+    # Subtest: turns mail back on only with a password, one site at a time
+    ok 4 - turns mail back on only with a password, one site at a time
+      ---
+      duration_ms: 10862.760076
+      type: 'test'
+      ...
+    # Subtest: settles AI only when the key passes its check
+    ok 5 - settles AI only when the key passes its check
+      ---
+      duration_ms: 10546.48905
+      type: 'test'
+      ...
+    # Subtest: leaves AI on a local server that had a token on, and listed until it is saved again
+    ok 6 - leaves AI on a local server that had a token on, and listed until it is saved again
+      ---
+      duration_ms: 9234.038269
+      type: 'test'
+      ...
+    # Subtest: leaves AI on that didn't use the key the site also had
+    ok 7 - leaves AI on that didn't use the key the site also had
+      ---
+      duration_ms: 10002.806393
+      type: 'test'
+      ...
+    # Subtest: switches an agent on with a new key, as read-only as it was, and never revives an old one
+    ok 8 - switches an agent on with a new key, as read-only as it was, and never revives an old one
+      ---
+      duration_ms: 8949.491685
+      type: 'test'
+      ...
+    # Subtest: leaves an agent with no live key as it was, so its new key works as it did
+    ok 9 - leaves an agent with no live key as it was, so its new key works as it did
+      ---
+      duration_ms: 8955.607604
+      type: 'test'
+      ...
+    # Subtest: keeps an agent's read-only off through a second restore when an Admin turned it off before its new key
+    ok 10 - keeps an agent's read-only off through a second restore when an Admin turned it off before its new key
+      ---
+      duration_ms: 17217.963192
+      type: 'test'
+      ...
+    # Subtest: keeps read-only that an Admin chose after the restore
+    ok 11 - keeps read-only that an Admin chose after the restore
+      ---
+      duration_ms: 8940.527677
+      type: 'test'
+      ...
+    # Subtest: makes an invitation again and counts passwords as people set them
+    ok 12 - makes an invitation again and counts passwords as people set them
+      ---
+      duration_ms: 10039.777101
+      type: 'test'
+      ...
+    # Subtest: tells only a signed-in company Admin, and a site's Admin about that site
+    ok 13 - tells only a signed-in company Admin, and a site's Admin about that site
+      ---
+      duration_ms: 10860.564715
+      type: 'test'
+      ...
+    # Subtest: closes the list for good and leaves everything off
+    ok 14 - closes the list for good and leaves everything off
+      ---
+      duration_ms: 10512.477295
+      type: 'test'
+      ...
+    # Subtest: is the usual page once nothing is left, and before any restore
+    ok 15 - is the usual page once nothing is left, and before any restore
+      ---
+      duration_ms: 11541.784651
+      type: 'test'
+      ...
+    # Subtest: carries what is still off through a second restore
+    ok 16 - carries what is still off through a second restore
+      ---
+      duration_ms: 22494.874941
+      type: 'test'
+      ...
+    # Subtest: over several sites
+        # Subtest: counts only who a company Admin finds in a live site's lists
+        ok 1 - counts only who a company Admin finds in a live site's lists
+          ---
+          duration_ms: 8859.58082
+          type: 'test'
+          ...
+        # Subtest: leaves out what nobody could settle, and keeps its marker
+            # Subtest: a person with no role
+            ok 1 - a person with no role
+              ---
+              duration_ms: 19.186791
+              type: 'test'
+              ...
+            # Subtest: an invitation with no role
+            ok 2 - an invitation with no role
+              ---
+              duration_ms: 20.41272
+              type: 'test'
+              ...
+            # Subtest: a person at a removed site
+            ok 3 - a person at a removed site
+              ---
+              duration_ms: 13.867499
+              type: 'test'
+              ...
+            # Subtest: an invitation at a removed site
+            ok 4 - an invitation at a removed site
+              ---
+              duration_ms: 16.13053
+              type: 'test'
+              ...
+            # Subtest: a guest of a removed site
+            ok 5 - a guest of a removed site
+              ---
+              duration_ms: 11.61461
+              type: 'test'
+              ...
+            # Subtest: an agent at a removed site
+            ok 6 - an agent at a removed site
+              ---
+              duration_ms: 9.160907
+              type: 'test'
+              ...
+            # Subtest: a person whose access ended
+            ok 7 - a person whose access ended
+              ---
+              duration_ms: 10.695456
+              type: 'test'
+              ...
+            # Subtest: an agent whose person's access ended
+            ok 8 - an agent whose person's access ended
+              ---
+              duration_ms: 9.519876
+              type: 'test'
+              ...
+            1..8
+        ok 2 - leaves out what nobody could settle, and keeps its marker
+          ---
+          duration_ms: 8846.415052
+          type: 'test'
+          ...
+        # Subtest: names the affected sites to an Admin of another one, by code, as each is settled
+        ok 3 - names the affected sites to an Admin of another one, by code, as each is settled
+          ---
+          duration_ms: 11182.597601
+          type: 'test'
+          ...
+        # Subtest: counts someone again once they have a role, until they are settled
+        ok 4 - counts someone again once they have a role, until they are settled
+          ---
+          duration_ms: 11262.047375
+          type: 'test'
+          ...
+        # Subtest: holds nothing but counts, site ids and the organisation's name
+        ok 5 - holds nothing but counts, site ids and the organisation's name
+          ---
+          duration_ms: 10191.479863
+          type: 'test'
+          ...
+        1..5
+    ok 17 - over several sites
+      ---
+      duration_ms: 57034.651699
+      type: 'suite'
+      ...
+    # Subtest: leaves out someone with no role, but not an agent with none
+    ok 18 - leaves out someone with no role, but not an agent with none
+      ---
+      duration_ms: 9435.552713
+      type: 'test'
+      ...
+    # Subtest: leaves out everyone whose only site is removed, and is null when that is all there is
+        # Subtest: agents at another site
+        ok 1 - agents at another site
+          ---
+          duration_ms: 20.734237
+          type: 'test'
+          ...
+        # Subtest: the counts
+        ok 2 - the counts
+          ---
+          duration_ms: 7.367519
+          type: 'test'
+          ...
+        1..2
+    ok 19 - leaves out everyone whose only site is removed, and is null when that is all there is
+      ---
+      duration_ms: 9989.862192
+      type: 'test'
+      ...
+    # Subtest: writes no marker when the restore fails at the end
+    ok 20 - writes no marker when the restore fails at the end
+      ---
+      duration_ms: 10656.579503
+      type: 'test'
+      ...
+    1..20
+ok 1 - after a restore (\#1487)
+  ---
+  duration_ms: 276692.342294
+  type: 'suite'
+  ...
+# (node:2809) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# (node:2809) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# Subtest: the first sweeps tell nobody what was already so at the restore
+ok 2 - the first sweeps tell nobody what was already so at the restore
+  ---
+  duration_ms: 16076.832182
+  type: 'test'
+  ...
+# Subtest: work turning overdue inside that shift stays quiet, and tomorrow's work is told
+ok 3 - work turning overdue inside that shift stays quiet, and tomorrow's work is told
+  ---
+  duration_ms: 11374.521136
+  type: 'test'
+  ...
+# Subtest: real changes after the restore, in the same shift, still tell people
+ok 4 - real changes after the restore, in the same shift, still tell people
+  ---
+  duration_ms: 11529.011762
+  type: 'test'
+  ...
+# Subtest: stock that recovers and falls again is told, also a part low at the restore
+ok 5 - stock that recovers and falls again is told, also a part low at the restore
+  ---
+  duration_ms: 11824.959848
+  type: 'test'
+  ...
+# Subtest: the next shift, the next PM and a confirmed reading tell people as usual
+ok 6 - the next shift, the next PM and a confirmed reading tell people as usual
+  ---
+  duration_ms: 11302.99967
+  type: 'test'
+  ...
+# Subtest: a package from before 0200, and a second restore, are as quiet
+ok 7 - a package from before 0200, and a second restore, are as quiet
+  ---
+  duration_ms: 23911.398435
+  type: 'test'
+  ...
+# (node:3664) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# (node:3664) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# Subtest: what last took a part below its minimum decides who is told, with stock sweeps from after the quiet orders
+ok 8 - what last took a part below its minimum decides who is told, with stock sweeps from after the quiet orders
+  ---
+  duration_ms: 17034.468654
+  type: 'test'
+  ...
+# Quiet order: 1 0 1 0 0 0 0
+# Quiet order, then used further: 1 0 1 0 0 0 0
+# Two quiet orders: 1 0 1 0 0 0 0
+# Quiet order over two bins: 1 0 1 0 0 0 0
+# Quiet order, then moved between bins: 1 0 1 0 0 0 0
+# Quiet order leaves enough: 0 0 0 0 0 0 0
+# Quiet order, then refilled: 0 1 2 0 0 0 0
+# Quiet order cancelled: 1 0 1 0 0 0 0
+# Low at the restore: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then a quiet order: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then issued: 1 0 1 1 1 1 1
+# Low at the restore, then used further: 1 0 1 0 0 0 0
+# Low at the restore, then moved between bins: 1 0 1 0 0 0 0
+# Low at the restore, refilled and issued between sweeps: 1 1 3 1 1 1 1
+# Low at the restore, refilled and reserved between sweeps: 1 1 3 1 1 1 1
+# Low at the restore, refilled and counted down between sweeps: 1 1 3 1 1 1 1
+# Low at the restore, told between sweeps, then used further: 1 1 3 1 1 1 1
+# Low at the restore, refilled, issued, then a quiet order: 1 0 1 1 1 1 1
+# Reserved, then a quiet order: 1 0 1 1 1 1 1
+# Issued, then a quiet order: 1 0 1 1 1 1 1
+# Quiet order, then reserved: 1 0 1 1 1 1 1
+# Quiet order, then reserved after a sweep: 1 0 1 1 1 1 1
+# Quiet order, then issued: 1 0 1 1 1 1 1
+# Quiet order, then issued after a sweep: 1 0 1 1 1 1 1
+# Quiet order, then counted: 1 0 1 1 1 1 1
+# Quiet order, then counted after a sweep: 1 0 1 1 1 1 1
+# Quiet order, then a higher minimum: 1 0 1 1 1 1 1
+# Refilled and issued before a sweep: 1 1 3 1 1 1 1
+# Refilled and issued between sweeps: 1 1 3 1 1 1 1
+# Refilled, seen, then issued: 1 1 3 1 1 1 1
+# Cancelled, refilled and reserved before a sweep: 1 1 3 1 1 1 1
+# Cancelled, refilled, seen, then reserved: 1 1 3 1 1 1 1
+# PM due after the restore: 0 0 0 0 0 0 0
+# Quiet order: 1 0 1 0 0 0 0
+# Quiet order, then used further: 1 0 1 0 0 0 0
+# Two quiet orders: 1 0 1 0 0 0 0
+# Quiet order over two bins: 1 0 1 0 0 0 0
+# Quiet order, then moved between bins: 1 0 1 0 0 0 0
+# Quiet order leaves enough: 0 0 0 0 0 0 0
+# Quiet order, then refilled: 0 1 2 0 0 0 0
+# Quiet order cancelled: 1 0 1 0 0 0 0
+# Low at the restore: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then a quiet order: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then issued: 1 0 1 1 1 1 1
+# Low at the restore, then used further: 1 0 1 0 0 0 0
+# Low at the restore, then moved between bins: 1 0 1 0 0 0 0
+# Low at the restore, refilled and issued between sweeps: 1 1 3 1 1 1 1
+# Low at the restore, refilled and reserved between sweeps: 1 1 3 1 1 1 1
+# Low at the restore, refilled and counted down between sweeps: 1 1 3 1 1 1 1
+# Low at the restore, told between sweeps, then used further: 1 1 3 1 1 1 1
+# Low at the restore, refilled, issued, then a quiet order: 1 0 1 1 1 1 1
+# Reserved, then a quiet order: 1 0 1 1 1 1 1
+# Issued, then a quiet order: 1 0 1 1 1 1 1
+# Quiet order, then reserved: 1 0 1 1 1 1 1
+# Quiet order, then reserved after a sweep: 1 0 1 1 1 1 1
+# Quiet order, then issued: 1 0 1 1 1 1 1
+# Quiet order, then issued after a sweep: 1 0 1 1 1 1 1
+# Quiet order, then counted: 1 0 1 1 1 1 1
+# Quiet order, then counted after a sweep: 1 0 1 1 1 1 1
+# Quiet order, then a higher minimum: 1 0 1 1 1 1 1
+# Refilled and issued before a sweep: 1 1 3 1 1 1 1
+# Refilled and issued between sweeps: 1 1 3 1 1 1 1
+# Refilled, seen, then issued: 1 1 3 1 1 1 1
+# Cancelled, refilled and reserved before a sweep: 1 1 3 1 1 1 1
+# Cancelled, refilled, seen, then reserved: 1 1 3 1 1 1 1
+# PM due after the restore: 1 0 1 1 1 1 1
+# Subtest: what last took a part below its minimum decides who is told, with stock sweeps from at the restore
+ok 9 - what last took a part below its minimum decides who is told, with stock sweeps from at the restore
+  ---
+  duration_ms: 11187.18366
+  type: 'test'
+  ...
+# Quiet order: 1 0 1 0 0 0 0
+# Quiet order, then used further: 1 0 1 0 0 0 0
+# Two quiet orders: 1 0 1 0 0 0 0
+# Quiet order over two bins: 1 0 1 0 0 0 0
+# Quiet order, then moved between bins: 1 0 1 0 0 0 0
+# Quiet order leaves enough: 0 0 0 0 0 0 0
+# Quiet order, then refilled: 0 1 2 0 0 0 0
+# Quiet order cancelled: 1 0 1 0 0 0 0
+# Low at the restore: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then a quiet order: 1 1 3 0 0 0 0
+# Low at the restore, refilled, then issued: 1 1 3 1 1 1 1
+# Low at the restore, then used further: 1 0 1 0 0 0 0
+# Low at the restore, then moved between bins: 1 0 1 0 0 0 0
+# Low at the restore, refilled and issued between sweeps: 1 1 3 1 1 1 1
+# Low at the restore, refilled and reserved between sweeps: 1 1 3 1 1 1 1
+# Low at the restore, refilled and counted down between sweeps: 1 1 3 1 1 1 1
+# Low at the restore, told between sweeps, then used further: 1 1 3 1 1 1 1
+# Low at the restore, refilled, issued, then a quiet order: 1 1 3 1 1 1 1
+# Reserved, then a quiet order: 1 0 1 1 1 1 1
+# Issued, then a quiet order: 1 0 1 1 1 1 1
+# Quiet order, then reserved: 1 0 1 1 1 1 1
+# Quiet order, then reserved after a sweep: 1 0 1 1 1 1 1
+# Quiet order, then issued: 1 0 1 1 1 1 1
+# Quiet order, then issued after a sweep: 1 0 1 1 1 1 1
+# Quiet order, then counted: 1 0 1 1 1 1 1
+# Quiet order, then counted after a sweep: 1 0 1 1 1 1 1
+# Quiet order, then a higher minimum: 1 0 1 1 1 1 1
+# Refilled and issued before a sweep: 1 1 3 1 1 1 1
+# Refilled and issued between sweeps: 1 1 3 1 1 1 1
+# Refilled, seen, then issued: 1 1 3 1 1 1 1
+# Cancelled, refilled and reserved before a sweep: 1 1 3 1 1 1 1
+# Cancelled, refilled, seen, then reserved: 1 1 3 1 1 1 1
+# PM due after the restore: 0 0 0 0 0 0 0
+# Quiet order: 1 0 1 0 0 0 0
+# Quiet order, then used further: 1 0 1 0 0 0 0
+# Two quiet orders: 1 0 1 0 0 0 0
+# Quiet order over two bins: 1 0 1 0 0 0 0
+# Quiet order, then moved between bins: 1 0 1 0 0 0 0
+# Quiet order leaves enough: 0 0 0 0 0 0 0
+# Quiet order, then refilled: 0 1 2 0 0 0 0
+# Quiet order cancelled: 1 0 1 0 0 0 0
+# Low at the restore: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then a quiet order: 1 1 3 0 0 0 0
+# Low at the restore, refilled, then issued: 1 1 3 1 1 1 1
+# Low at the restore, then used further: 1 0 1 0 0 0 0
+# Low at the restore, then moved between bins: 1 0 1 0 0 0 0
+# Low at the restore, refilled and issued between sweeps: 1 1 3 1 1 1 1
+# Low at the restore, refilled and reserved between sweeps: 1 1 3 1 1 1 1
+# Low at the restore, refilled and counted down between sweeps: 1 1 3 1 1 1 1
+# Low at the restore, told between sweeps, then used further: 1 1 3 1 1 1 1
+# Low at the restore, refilled, issued, then a quiet order: 1 1 3 1 1 1 1
+# Reserved, then a quiet order: 1 0 1 1 1 1 1
+# Issued, then a quiet order: 1 0 1 1 1 1 1
+# Quiet order, then reserved: 1 0 1 1 1 1 1
+# Quiet order, then reserved after a sweep: 1 0 1 1 1 1 1
+# Quiet order, then issued: 1 0 1 1 1 1 1
+# Quiet order, then issued after a sweep: 1 0 1 1 1 1 1
+# Quiet order, then counted: 1 0 1 1 1 1 1
+# Quiet order, then counted after a sweep: 1 0 1 1 1 1 1
+# Quiet order, then a higher minimum: 1 0 1 1 1 1 1
+# Refilled and issued before a sweep: 1 1 3 1 1 1 1
+# Refilled and issued between sweeps: 1 1 3 1 1 1 1
+# Refilled, seen, then issued: 1 1 3 1 1 1 1
+# Cancelled, refilled and reserved before a sweep: 1 1 3 1 1 1 1
+# Cancelled, refilled, seen, then reserved: 1 1 3 1 1 1 1
+# PM due after the restore: 1 0 1 1 1 1 1
+# Subtest: what last took a part below its minimum decides who is told, with stock sweeps from at the restore and before the quiet orders
+ok 10 - what last took a part below its minimum decides who is told, with stock sweeps from at the restore and before the quiet orders
+  ---
+  duration_ms: 10978.69956
+  type: 'test'
+  ...
+# Quiet order: 1 0 1 0 0 0 0
+# Quiet order, then used further: 1 0 1 0 0 0 0
+# Two quiet orders: 1 0 1 0 0 0 0
+# Quiet order over two bins: 1 0 1 0 0 0 0
+# Quiet order, then moved between bins: 1 0 1 0 0 0 0
+# Quiet order leaves enough: 0 0 0 0 0 0 0
+# Quiet order, then refilled: 0 1 2 0 0 0 0
+# Quiet order cancelled: 1 0 1 0 0 0 0
+# Low at the restore: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then a quiet order: 1 1 3 0 0 0 0
+# Low at the restore, refilled, then issued: 1 1 3 1 1 1 1
+# Low at the restore, then used further: 1 0 1 0 0 0 0
+# Low at the restore, then moved between bins: 1 0 1 0 0 0 0
+# Low at the restore, refilled and issued between sweeps: 1 1 3 1 1 1 1
+# Low at the restore, refilled and reserved between sweeps: 1 1 3 1 1 1 1
+# Low at the restore, refilled and counted down between sweeps: 1 1 3 1 1 1 1
+# Low at the restore, told between sweeps, then used further: 1 1 3 1 1 1 1
+# Low at the restore, refilled, issued, then a quiet order: 1 1 3 1 1 1 1
+# Reserved, then a quiet order: 1 0 1 1 1 1 1
+# Issued, then a quiet order: 1 0 1 1 1 1 1
+# Quiet order, then reserved: 1 0 1 1 1 1 1
+# Quiet order, then reserved after a sweep: 1 0 1 1 1 1 1
+# Quiet order, then issued: 1 0 1 1 1 1 1
+# Quiet order, then issued after a sweep: 1 0 1 1 1 1 1
+# Quiet order, then counted: 1 0 1 1 1 1 1
+# Quiet order, then counted after a sweep: 1 0 1 1 1 1 1
+# Quiet order, then a higher minimum: 1 0 1 1 1 1 1
+# Refilled and issued before a sweep: 1 1 3 1 1 1 1
+# Refilled and issued between sweeps: 1 1 3 1 1 1 1
+# Refilled, seen, then issued: 1 1 3 1 1 1 1
+# Cancelled, refilled and reserved before a sweep: 1 1 3 1 1 1 1
+# Cancelled, refilled, seen, then reserved: 1 1 3 1 1 1 1
+# PM due after the restore: 0 0 0 0 0 0 0
+# Quiet order: 1 0 1 0 0 0 0
+# Quiet order, then used further: 1 0 1 0 0 0 0
+# Two quiet orders: 1 0 1 0 0 0 0
+# Quiet order over two bins: 1 0 1 0 0 0 0
+# Quiet order, then moved between bins: 1 0 1 0 0 0 0
+# Quiet order leaves enough: 0 0 0 0 0 0 0
+# Quiet order, then refilled: 0 1 2 0 0 0 0
+# Quiet order cancelled: 1 0 1 0 0 0 0
+# Low at the restore: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then a quiet order: 1 1 3 0 0 0 0
+# Low at the restore, refilled, then issued: 1 1 3 1 1 1 1
+# Low at the restore, then used further: 1 0 1 0 0 0 0
+# Low at the restore, then moved between bins: 1 0 1 0 0 0 0
+# Low at the restore, refilled and issued between sweeps: 1 1 3 1 1 1 1
+# Low at the restore, refilled and reserved between sweeps: 1 1 3 1 1 1 1
+# Low at the restore, refilled and counted down between sweeps: 1 1 3 1 1 1 1
+# Low at the restore, told between sweeps, then used further: 1 1 3 1 1 1 1
+# Low at the restore, refilled, issued, then a quiet order: 1 1 3 1 1 1 1
+# Reserved, then a quiet order: 1 0 1 1 1 1 1
+# Issued, then a quiet order: 1 0 1 1 1 1 1
+# Quiet order, then reserved: 1 0 1 1 1 1 1
+# Quiet order, then reserved after a sweep: 1 0 1 1 1 1 1
+# Quiet order, then issued: 1 0 1 1 1 1 1
+# Quiet order, then issued after a sweep: 1 0 1 1 1 1 1
+# Quiet order, then counted: 1 0 1 1 1 1 1
+# Quiet order, then counted after a sweep: 1 0 1 1 1 1 1
+# Quiet order, then a higher minimum: 1 0 1 1 1 1 1
+# Refilled and issued before a sweep: 1 1 3 1 1 1 1
+# Refilled and issued between sweeps: 1 1 3 1 1 1 1
+# Refilled, seen, then issued: 1 1 3 1 1 1 1
+# Cancelled, refilled and reserved before a sweep: 1 1 3 1 1 1 1
+# Cancelled, refilled, seen, then reserved: 1 1 3 1 1 1 1
+# PM due after the restore: 1 0 1 1 1 1 1
+# Subtest: a quiet order is on record, and its shortage shows where stock and purchasing read it
+ok 11 - a quiet order is on record, and its shortage shows where stock and purchasing read it
+  ---
+  duration_ms: 9845.299856
+  type: 'test'
+  ...
+# Quiet order: 1 0 1 0 0 0 0
+# Quiet order, then used further: 1 0 1 0 0 0 0
+# Two quiet orders: 1 0 1 0 0 0 0
+# Quiet order over two bins: 1 0 1 0 0 0 0
+# Quiet order, then moved between bins: 1 0 1 0 0 0 0
+# Quiet order leaves enough: 0 0 0 0 0 0 0
+# Quiet order, then refilled: 1 0 1 0 0 0 0
+# Quiet order cancelled: 1 0 1 0 0 0 0
+# Low at the restore: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then a quiet order: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then issued: 1 0 1 0 0 0 0
+# Low at the restore, then used further: 1 0 1 0 0 0 0
+# Low at the restore, then moved between bins: 1 0 1 0 0 0 0
+# Low at the restore, refilled and issued between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and reserved between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and counted down between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, told between sweeps, then used further: 1 0 1 0 0 0 0
+# Low at the restore, refilled, issued, then a quiet order: 1 0 1 0 0 0 0
+# Reserved, then a quiet order: 1 0 1 0 0 0 0
+# Issued, then a quiet order: 1 0 1 0 0 0 0
+# Quiet order, then reserved: 0 0 0 0 0 0 0
+# Quiet order, then reserved after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then issued: 0 0 0 0 0 0 0
+# Quiet order, then issued after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then counted: 0 0 0 0 0 0 0
+# Quiet order, then counted after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then a higher minimum: 0 0 0 0 0 0 0
+# Refilled and issued before a sweep: 1 0 1 0 0 0 0
+# Refilled and issued between sweeps: 1 0 1 0 0 0 0
+# Refilled, seen, then issued: 1 0 1 0 0 0 0
+# Cancelled, refilled and reserved before a sweep: 1 0 1 0 0 0 0
+# Cancelled, refilled, seen, then reserved: 1 0 1 0 0 0 0
+# PM due after the restore: 0 0 0 0 0 0 0
+# Subtest: a later quiet order is quiet too, and leaves a told alert as it was
+ok 12 - a later quiet order is quiet too, and leaves a told alert as it was
+  ---
+  duration_ms: 10943.304327
+  type: 'test'
+  ...
+# Quiet order: 1 0 1 1 1 1 1
+# Quiet order, then used further: 1 0 1 0 0 0 0
+# Two quiet orders: 1 1 3 0 0 0 0
+# Quiet order over two bins: 1 0 1 0 0 0 0
+# Quiet order, then moved between bins: 1 0 1 0 0 0 0
+# Quiet order leaves enough: 0 0 0 0 0 0 0
+# Quiet order, then refilled: 1 0 1 0 0 0 0
+# Quiet order cancelled: 1 0 1 0 0 0 0
+# Low at the restore: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then a quiet order: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then issued: 1 0 1 0 0 0 0
+# Low at the restore, then used further: 1 0 1 0 0 0 0
+# Low at the restore, then moved between bins: 1 0 1 0 0 0 0
+# Low at the restore, refilled and issued between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and reserved between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and counted down between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, told between sweeps, then used further: 1 0 1 0 0 0 0
+# Low at the restore, refilled, issued, then a quiet order: 1 0 1 0 0 0 0
+# Reserved, then a quiet order: 1 0 1 0 0 0 0
+# Issued, then a quiet order: 1 0 1 0 0 0 0
+# Quiet order, then reserved: 0 0 0 0 0 0 0
+# Quiet order, then reserved after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then issued: 0 0 0 0 0 0 0
+# Quiet order, then issued after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then counted: 0 0 0 0 0 0 0
+# Quiet order, then counted after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then a higher minimum: 0 0 0 0 0 0 0
+# Refilled and issued before a sweep: 1 0 1 0 0 0 0
+# Refilled and issued between sweeps: 1 0 1 0 0 0 0
+# Refilled, seen, then issued: 1 0 1 0 0 0 0
+# Cancelled, refilled and reserved before a sweep: 1 0 1 0 0 0 0
+# Cancelled, refilled, seen, then reserved: 1 0 1 0 0 0 0
+# PM due after the restore: 0 0 0 0 0 0 0
+# Subtest: an install never restored tells of the same overdue PMs
+ok 13 - an install never restored tells of the same overdue PMs
+  ---
+  duration_ms: 7512.04148
+  type: 'test'
+  ...
+# Quiet order: 1 0 1 1 1 1 1
+# Quiet order, then used further: 1 0 1 1 1 1 1
+# Two quiet orders: 1 0 1 1 1 1 1
+# Quiet order over two bins: 1 0 1 1 1 1 1
+# Quiet order, then moved between bins: 1 0 1 1 1 1 1
+# Quiet order leaves enough: 0 0 0 0 0 0 0
+# Quiet order, then refilled: 1 0 1 1 1 1 1
+# Quiet order cancelled: 1 0 1 1 1 1 1
+# Low at the restore: 1 0 1 1 1 1 1
+# Low at the restore, refilled, then a quiet order: 1 0 1 1 1 1 1
+# Low at the restore, refilled, then issued: 1 0 1 1 1 1 1
+# Low at the restore, then used further: 1 0 1 1 1 1 1
+# Low at the restore, then moved between bins: 1 0 1 1 1 1 1
+# Low at the restore, refilled and issued between sweeps: 1 0 1 1 1 1 1
+# Low at the restore, refilled and reserved between sweeps: 1 0 1 1 1 1 1
+# Low at the restore, refilled and counted down between sweeps: 1 0 1 1 1 1 1
+# Low at the restore, told between sweeps, then used further: 1 0 1 1 1 1 1
+# Low at the restore, refilled, issued, then a quiet order: 1 0 1 1 1 1 1
+# Reserved, then a quiet order: 1 0 1 1 1 1 1
+# Issued, then a quiet order: 1 0 1 1 1 1 1
+# Quiet order, then reserved: 0 0 0 0 0 0 0
+# Quiet order, then reserved after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then issued: 0 0 0 0 0 0 0
+# Quiet order, then issued after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then counted: 0 0 0 0 0 0 0
+# Quiet order, then counted after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then a higher minimum: 0 0 0 0 0 0 0
+# Refilled and issued before a sweep: 1 0 1 1 1 1 1
+# Refilled and issued between sweeps: 1 0 1 1 1 1 1
+# Refilled, seen, then issued: 1 0 1 1 1 1 1
+# Cancelled, refilled and reserved before a sweep: 1 0 1 1 1 1 1
+# Cancelled, refilled, seen, then reserved: 1 0 1 1 1 1 1
+# PM due after the restore: 0 0 0 0 0 0 0
+# Quiet order: 1 0 1 1 1 1 1
+# Quiet order, then used further: 1 0 1 1 1 1 1
+# Two quiet orders: 1 0 1 1 1 1 1
+# Quiet order over two bins: 1 0 1 1 1 1 1
+# Quiet order, then moved between bins: 1 0 1 1 1 1 1
+# Quiet order leaves enough: 0 0 0 0 0 0 0
+# Quiet order, then refilled: 1 0 1 1 1 1 1
+# Quiet order cancelled: 1 0 1 1 1 1 1
+# Low at the restore: 1 0 1 1 1 1 1
+# Low at the restore, refilled, then a quiet order: 1 0 1 1 1 1 1
+# Low at the restore, refilled, then issued: 1 0 1 1 1 1 1
+# Low at the restore, then used further: 1 0 1 1 1 1 1
+# Low at the restore, then moved between bins: 1 0 1 1 1 1 1
+# Low at the restore, refilled and issued between sweeps: 1 0 1 1 1 1 1
+# Low at the restore, refilled and reserved between sweeps: 1 0 1 1 1 1 1
+# Low at the restore, refilled and counted down between sweeps: 1 0 1 1 1 1 1
+# Low at the restore, told between sweeps, then used further: 1 0 1 1 1 1 1
+# Low at the restore, refilled, issued, then a quiet order: 1 0 1 1 1 1 1
+# Reserved, then a quiet order: 1 0 1 1 1 1 1
+# Issued, then a quiet order: 1 0 1 1 1 1 1
+# Quiet order, then reserved: 0 0 0 0 0 0 0
+# Quiet order, then reserved after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then issued: 0 0 0 0 0 0 0
+# Quiet order, then issued after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then counted: 0 0 0 0 0 0 0
+# Quiet order, then counted after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then a higher minimum: 0 0 0 0 0 0 0
+# Refilled and issued before a sweep: 1 0 1 1 1 1 1
+# Refilled and issued between sweeps: 1 0 1 1 1 1 1
+# Refilled, seen, then issued: 1 0 1 1 1 1 1
+# Cancelled, refilled and reserved before a sweep: 1 0 1 1 1 1 1
+# Cancelled, refilled, seen, then reserved: 1 0 1 1 1 1 1
+# PM due after the restore: 0 0 0 0 0 0 0
+# Subtest: two processes sweeping at once leave one silent alert each
+ok 14 - two processes sweeping at once leave one silent alert each
+  ---
+  duration_ms: 12388.643972
+  type: 'test'
+  ...
+# Quiet order: 1 0 1 0 0 0 0
+# Quiet order, then used further: 1 0 1 0 0 0 0
+# Two quiet orders: 1 0 1 0 0 0 0
+# Quiet order over two bins: 1 0 1 0 0 0 0
+# Quiet order, then moved between bins: 1 0 1 0 0 0 0
+# Quiet order leaves enough: 0 0 0 0 0 0 0
+# Quiet order, then refilled: 1 0 1 0 0 0 0
+# Quiet order cancelled: 1 0 1 0 0 0 0
+# Low at the restore: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then a quiet order: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then issued: 1 0 1 0 0 0 0
+# Low at the restore, then used further: 1 0 1 0 0 0 0
+# Low at the restore, then moved between bins: 1 0 1 0 0 0 0
+# Low at the restore, refilled and issued between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and reserved between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and counted down between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, told between sweeps, then used further: 1 0 1 0 0 0 0
+# Low at the restore, refilled, issued, then a quiet order: 1 0 1 0 0 0 0
+# Reserved, then a quiet order: 1 0 1 0 0 0 0
+# Issued, then a quiet order: 1 0 1 0 0 0 0
+# Quiet order, then reserved: 0 0 0 0 0 0 0
+# Quiet order, then reserved after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then issued: 0 0 0 0 0 0 0
+# Quiet order, then issued after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then counted: 0 0 0 0 0 0 0
+# Quiet order, then counted after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then a higher minimum: 0 0 0 0 0 0 0
+# Refilled and issued before a sweep: 1 0 1 0 0 0 0
+# Refilled and issued between sweeps: 1 0 1 0 0 0 0
+# Refilled, seen, then issued: 1 0 1 0 0 0 0
+# Cancelled, refilled and reserved before a sweep: 1 0 1 0 0 0 0
+# Cancelled, refilled, seen, then reserved: 1 0 1 0 0 0 0
+# PM due after the restore: 0 0 0 0 0 0 0
+# Subtest: a second restore from a package made before any stock sweep is as quiet
+ok 15 - a second restore from a package made before any stock sweep is as quiet
+  ---
+  duration_ms: 23933.164529
+  type: 'test'
+  ...
+# Quiet order: 1 0 1 0 0 0 0
+# Quiet order, then used further: 1 0 1 0 0 0 0
+# Two quiet orders: 1 0 1 0 0 0 0
+# Quiet order over two bins: 1 0 1 0 0 0 0
+# Quiet order, then moved between bins: 1 0 1 0 0 0 0
+# Quiet order leaves enough: 0 0 0 0 0 0 0
+# Quiet order, then refilled: 1 0 1 0 0 0 0
+# Quiet order cancelled: 1 0 1 0 0 0 0
+# Low at the restore: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then a quiet order: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then issued: 1 0 1 0 0 0 0
+# Low at the restore, then used further: 1 0 1 0 0 0 0
+# Low at the restore, then moved between bins: 1 0 1 0 0 0 0
+# Low at the restore, refilled and issued between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and reserved between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and counted down between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, told between sweeps, then used further: 1 0 1 0 0 0 0
+# Low at the restore, refilled, issued, then a quiet order: 1 0 1 0 0 0 0
+# Reserved, then a quiet order: 1 0 1 0 0 0 0
+# Issued, then a quiet order: 1 0 1 0 0 0 0
+# Quiet order, then reserved: 0 0 0 0 0 0 0
+# Quiet order, then reserved after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then issued: 0 0 0 0 0 0 0
+# Quiet order, then issued after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then counted: 0 0 0 0 0 0 0
+# Quiet order, then counted after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then a higher minimum: 0 0 0 0 0 0 0
+# Refilled and issued before a sweep: 1 0 1 0 0 0 0
+# Refilled and issued between sweeps: 1 0 1 0 0 0 0
+# Refilled, seen, then issued: 1 0 1 0 0 0 0
+# Cancelled, refilled and reserved before a sweep: 1 0 1 0 0 0 0
+# Cancelled, refilled, seen, then reserved: 1 0 1 0 0 0 0
+# PM due after the restore: 0 0 0 0 0 0 0
+# Quiet order: 1 1 3 1 1 1 1
+# Quiet order, then used further: 1 0 1 0 0 0 0
+# Two quiet orders: 1 0 1 0 0 0 0
+# Quiet order over two bins: 1 0 1 0 0 0 0
+# Quiet order, then moved between bins: 1 0 1 0 0 0 0
+# Quiet order leaves enough: 0 0 0 0 0 0 0
+# Quiet order, then refilled: 1 0 1 0 0 0 0
+# Quiet order cancelled: 1 0 1 0 0 0 0
+# Low at the restore: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then a quiet order: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then issued: 1 0 1 0 0 0 0
+# Low at the restore, then used further: 1 0 1 0 0 0 0
+# Low at the restore, then moved between bins: 1 0 1 0 0 0 0
+# Low at the restore, refilled and issued between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and reserved between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and counted down between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, told between sweeps, then used further: 1 0 1 0 0 0 0
+# Low at the restore, refilled, issued, then a quiet order: 1 0 1 0 0 0 0
+# Reserved, then a quiet order: 1 0 1 0 0 0 0
+# Issued, then a quiet order: 1 0 1 0 0 0 0
+# Quiet order, then reserved: 0 0 0 0 0 0 0
+# Quiet order, then reserved after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then issued: 0 0 0 0 0 0 0
+# Quiet order, then issued after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then counted: 0 0 0 0 0 0 0
+# Quiet order, then counted after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then a higher minimum: 0 0 0 0 0 0 0
+# Refilled and issued before a sweep: 1 0 1 0 0 0 0
+# Refilled and issued between sweeps: 1 0 1 0 0 0 0
+# Refilled, seen, then issued: 1 0 1 0 0 0 0
+# Cancelled, refilled and reserved before a sweep: 1 0 1 0 0 0 0
+# Cancelled, refilled, seen, then reserved: 1 0 1 0 0 0 0
+# PM due after the restore: 0 0 0 0 0 0 0
+# Subtest: a quiet order that rolls back leaves no alert, order or reservation
+ok 16 - a quiet order that rolls back leaves no alert, order or reservation
+  ---
+  duration_ms: 10436.387112
+  type: 'test'
+  ...
+# Quiet order: 1 0 1 0 0 0 0
+# Quiet order, then used further: 1 0 1 0 0 0 0
+# Two quiet orders: 1 0 1 0 0 0 0
+# Quiet order over two bins: 1 0 1 0 0 0 0
+# Quiet order, then moved between bins: 1 0 1 0 0 0 0
+# Quiet order leaves enough: 0 0 0 0 0 0 0
+# Quiet order, then refilled: 1 0 1 0 0 0 0
+# Quiet order cancelled: 1 0 1 0 0 0 0
+# Low at the restore: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then a quiet order: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then issued: 1 0 1 0 0 0 0
+# Low at the restore, then used further: 1 0 1 0 0 0 0
+# Low at the restore, then moved between bins: 1 0 1 0 0 0 0
+# Low at the restore, refilled and issued between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and reserved between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and counted down between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, told between sweeps, then used further: 1 0 1 0 0 0 0
+# Low at the restore, refilled, issued, then a quiet order: 1 0 1 0 0 0 0
+# Reserved, then a quiet order: 1 0 1 0 0 0 0
+# Issued, then a quiet order: 1 0 1 0 0 0 0
+# Quiet order, then reserved: 0 0 0 0 0 0 0
+# Quiet order, then reserved after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then issued: 0 0 0 0 0 0 0
+# Quiet order, then issued after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then counted: 0 0 0 0 0 0 0
+# Quiet order, then counted after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then a higher minimum: 0 0 0 0 0 0 0
+# Refilled and issued before a sweep: 1 0 1 0 0 0 0
+# Refilled and issued between sweeps: 1 0 1 0 0 0 0
+# Refilled, seen, then issued: 1 0 1 0 0 0 0
+# Cancelled, refilled and reserved before a sweep: 1 0 1 0 0 0 0
+# Cancelled, refilled, seen, then reserved: 1 0 1 0 0 0 0
+# PM due after the restore: 0 0 0 0 0 0 0
+# Subtest: an alert opened silently after one restore is silent after the next
+ok 17 - an alert opened silently after one restore is silent after the next
+  ---
+  duration_ms: 21181.15396
+  type: 'test'
+  ...
+# Quiet order: 1 0 1 1 0 0 0
+# Quiet order, then used further: 0 0 0 0 0 0 0
+# Two quiet orders: 0 0 0 0 0 0 0
+# Quiet order over two bins: 0 0 0 0 0 0 0
+# Quiet order, then moved between bins: 0 0 0 0 0 0 0
+# Quiet order leaves enough: 0 0 0 0 0 0 0
+# Quiet order, then refilled: 0 0 0 0 0 0 0
+# Quiet order cancelled: 0 0 0 0 0 0 0
+# Low at the restore: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then a quiet order: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then issued: 1 0 1 0 0 0 0
+# Low at the restore, then used further: 1 0 1 0 0 0 0
+# Low at the restore, then moved between bins: 1 0 1 0 0 0 0
+# Low at the restore, refilled and issued between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and reserved between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and counted down between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, told between sweeps, then used further: 1 0 1 0 0 0 0
+# Low at the restore, refilled, issued, then a quiet order: 1 0 1 0 0 0 0
+# Reserved, then a quiet order: 0 0 0 0 0 0 0
+# Issued, then a quiet order: 0 0 0 0 0 0 0
+# Quiet order, then reserved: 0 0 0 0 0 0 0
+# Quiet order, then reserved after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then issued: 0 0 0 0 0 0 0
+# Quiet order, then issued after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then counted: 0 0 0 0 0 0 0
+# Quiet order, then counted after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then a higher minimum: 0 0 0 0 0 0 0
+# Refilled and issued before a sweep: 0 0 0 0 0 0 0
+# Refilled and issued between sweeps: 0 0 0 0 0 0 0
+# Refilled, seen, then issued: 0 0 0 0 0 0 0
+# Cancelled, refilled and reserved before a sweep: 0 0 0 0 0 0 0
+# Cancelled, refilled, seen, then reserved: 0 0 0 0 0 0 0
+# PM due after the restore: 0 0 0 0 0 0 0
+# Quiet order: 1 0 1 1 0 0 0
+# Quiet order, then used further: 0 0 0 0 0 0 0
+# Two quiet orders: 0 0 0 0 0 0 0
+# Quiet order over two bins: 0 0 0 0 0 0 0
+# Quiet order, then moved between bins: 0 0 0 0 0 0 0
+# Quiet order leaves enough: 0 0 0 0 0 0 0
+# Quiet order, then refilled: 0 0 0 0 0 0 0
+# Quiet order cancelled: 0 0 0 0 0 0 0
+# Low at the restore: 1 1 3 1 1 1 1
+# Low at the restore, refilled, then a quiet order: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then issued: 1 0 1 0 0 0 0
+# Low at the restore, then used further: 1 0 1 0 0 0 0
+# Low at the restore, then moved between bins: 1 0 1 0 0 0 0
+# Low at the restore, refilled and issued between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and reserved between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and counted down between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, told between sweeps, then used further: 1 0 1 0 0 0 0
+# Low at the restore, refilled, issued, then a quiet order: 1 0 1 0 0 0 0
+# Reserved, then a quiet order: 0 0 0 0 0 0 0
+# Issued, then a quiet order: 0 0 0 0 0 0 0
+# Quiet order, then reserved: 0 0 0 0 0 0 0
+# Quiet order, then reserved after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then issued: 0 0 0 0 0 0 0
+# Quiet order, then issued after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then counted: 0 0 0 0 0 0 0
+# Quiet order, then counted after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then a higher minimum: 0 0 0 0 0 0 0
+# Refilled and issued before a sweep: 0 0 0 0 0 0 0
+# Refilled and issued between sweeps: 0 0 0 0 0 0 0
+# Refilled, seen, then issued: 0 0 0 0 0 0 0
+# Cancelled, refilled and reserved before a sweep: 0 0 0 0 0 0 0
+# Cancelled, refilled, seen, then reserved: 0 0 0 0 0 0 0
+# PM due after the restore: 0 0 0 0 0 0 0
+# Quiet order: 1 0 1 1 0 0 0
+# Quiet order, then used further: 0 0 0 0 0 0 0
+# Two quiet orders: 0 0 0 0 0 0 0
+# Quiet order over two bins: 0 0 0 0 0 0 0
+# Quiet order, then moved between bins: 0 0 0 0 0 0 0
+# Quiet order leaves enough: 0 0 0 0 0 0 0
+# Quiet order, then refilled: 0 0 0 0 0 0 0
+# Quiet order cancelled: 0 0 0 0 0 0 0
+# Low at the restore: 1 1 3 1 1 1 1
+# Low at the restore, refilled, then a quiet order: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then issued: 1 0 1 0 0 0 0
+# Low at the restore, then used further: 1 0 1 0 0 0 0
+# Low at the restore, then moved between bins: 1 0 1 0 0 0 0
+# Low at the restore, refilled and issued between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and reserved between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and counted down between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, told between sweeps, then used further: 1 0 1 0 0 0 0
+# Low at the restore, refilled, issued, then a quiet order: 1 0 1 0 0 0 0
+# Reserved, then a quiet order: 0 0 0 0 0 0 0
+# Issued, then a quiet order: 0 0 0 0 0 0 0
+# Quiet order, then reserved: 0 0 0 0 0 0 0
+# Quiet order, then reserved after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then issued: 0 0 0 0 0 0 0
+# Quiet order, then issued after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then counted: 0 0 0 0 0 0 0
+# Quiet order, then counted after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then a higher minimum: 0 0 0 0 0 0 0
+# Refilled and issued before a sweep: 0 0 0 0 0 0 0
+# Refilled and issued between sweeps: 0 0 0 0 0 0 0
+# Refilled, seen, then issued: 0 0 0 0 0 0 0
+# Cancelled, refilled and reserved before a sweep: 0 0 0 0 0 0 0
+# Cancelled, refilled, seen, then reserved: 0 0 0 0 0 0 0
+# PM due after the restore: 0 0 0 0 0 0 0
+# Quiet order: 1 0 1 1 0 0 0
+# Quiet order, then used further: 0 0 0 0 0 0 0
+# Two quiet orders: 0 0 0 0 0 0 0
+# Quiet order over two bins: 0 0 0 0 0 0 0
+# Quiet order, then moved between bins: 0 0 0 0 0 0 0
+# Quiet order leaves enough: 0 0 0 0 0 0 0
+# Quiet order, then refilled: 0 0 0 0 0 0 0
+# Quiet order cancelled: 0 0 0 0 0 0 0
+# Low at the restore: 1 1 3 1 1 1 1
+# Low at the restore, refilled, then a quiet order: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then issued: 1 0 1 0 0 0 0
+# Low at the restore, then used further: 1 1 3 1 1 1 1
+# Low at the restore, then moved between bins: 1 0 1 0 0 0 0
+# Low at the restore, refilled and issued between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and reserved between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and counted down between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, told between sweeps, then used further: 1 0 1 0 0 0 0
+# Low at the restore, refilled, issued, then a quiet order: 1 0 1 0 0 0 0
+# Reserved, then a quiet order: 0 0 0 0 0 0 0
+# Issued, then a quiet order: 0 0 0 0 0 0 0
+# Quiet order, then reserved: 0 0 0 0 0 0 0
+# Quiet order, then reserved after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then issued: 0 0 0 0 0 0 0
+# Quiet order, then issued after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then counted: 0 0 0 0 0 0 0
+# Quiet order, then counted after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then a higher minimum: 0 0 0 0 0 0 0
+# Refilled and issued before a sweep: 0 0 0 0 0 0 0
+# Refilled and issued between sweeps: 0 0 0 0 0 0 0
+# Refilled, seen, then issued: 0 0 0 0 0 0 0
+# Cancelled, refilled and reserved before a sweep: 0 0 0 0 0 0 0
+# Cancelled, refilled, seen, then reserved: 0 0 0 0 0 0 0
+# PM due after the restore: 0 0 0 0 0 0 0
+# Subtest: an alert the source install raised is no silent one, sent or not
+ok 18 - an alert the source install raised is no silent one, sent or not
+  ---
+  duration_ms: 15512.308359
+  type: 'test'
+  ...
+# Sent: 1 0 1 1 1 1 0
+# Waiting: 0 0 0 0 0 0 0
+# Sent: 1 0 1 1 1 0 0
+# Waiting: 1 0 1 1 0 0 0
+# Sent: 1 0 1 1 1 0 0
+# Waiting: 1 0 1 1 0 0 0
+# Sent: 0 1 2 1 1 0 0
+# Waiting: 0 1 2 1 0 0 0
+# Sent: 1 1 3 2 2 1 1
+# Waiting: 1 1 3 2 1 1 1
+# Subtest: sweeps racing each other, a drop and quiet orders tell once of the drop only
+ok 19 - sweeps racing each other, a drop and quiet orders tell once of the drop only
+  ---
+  duration_ms: 36804.337767
+  type: 'test'
+  ...
+# Dropped during a PM sweep: 30 rounds, a sweep saw the refill first in 16, and the fall as well in 1
+# Dropped during a sweep: 30 rounds, a sweep saw the refill first in 29, and the fall as well in 17
+# Swept twice at once: 30 rounds, a sweep saw the refill first in 0, and the fall as well in 0
+# Taken by a quiet order: 30 rounds, a sweep saw the refill first in 13, and the fall as well in 0
+# Subtest: a refill and drop that land while the silent alert is being written still tell
+ok 20 - a refill and drop that land while the silent alert is being written still tell
+  ---
+  duration_ms: 9650.983529
+  type: 'test'
+  ...
+# Quiet order: 0 0 0 0 0 0 0
+# Quiet order, then used further: 0 0 0 0 0 0 0
+# Two quiet orders: 0 0 0 0 0 0 0
+# Quiet order over two bins: 0 0 0 0 0 0 0
+# Quiet order, then moved between bins: 0 0 0 0 0 0 0
+# Quiet order leaves enough: 0 0 0 0 0 0 0
+# Quiet order, then refilled: 0 0 0 0 0 0 0
+# Quiet order cancelled: 0 0 0 0 0 0 0
+# Low at the restore: 1 1 3 1 1 1 1
+# Low at the restore, refilled, then a quiet order: 1 0 1 0 0 0 0
+# Low at the restore, refilled, then issued: 1 0 1 0 0 0 0
+# Low at the restore, then used further: 1 0 1 0 0 0 0
+# Low at the restore, then moved between bins: 1 0 1 0 0 0 0
+# Low at the restore, refilled and issued between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and reserved between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, refilled and counted down between sweeps: 1 0 1 0 0 0 0
+# Low at the restore, told between sweeps, then used further: 1 0 1 0 0 0 0
+# Low at the restore, refilled, issued, then a quiet order: 1 0 1 0 0 0 0
+# Reserved, then a quiet order: 0 0 0 0 0 0 0
+# Issued, then a quiet order: 0 0 0 0 0 0 0
+# Quiet order, then reserved: 0 0 0 0 0 0 0
+# Quiet order, then reserved after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then issued: 0 0 0 0 0 0 0
+# Quiet order, then issued after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then counted: 0 0 0 0 0 0 0
+# Quiet order, then counted after a sweep: 0 0 0 0 0 0 0
+# Quiet order, then a higher minimum: 0 0 0 0 0 0 0
+# Refilled and issued before a sweep: 0 0 0 0 0 0 0
+# Refilled and issued between sweeps: 0 0 0 0 0 0 0
+# Refilled, seen, then issued: 0 0 0 0 0 0 0
+# Cancelled, refilled and reserved before a sweep: 0 0 0 0 0 0 0
+# Cancelled, refilled, seen, then reserved: 0 0 0 0 0 0 0
+# PM due after the restore: 0 0 0 0 0 0 0
+# (node:6257) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: cloud: what each kind of AI setting comes back as
+ok 21 - cloud: what each kind of AI setting comes back as
+  ---
+  duration_ms: 14905.526661
+  type: 'test'
+  ...
+# Subtest: cloud: only a provider that passes its check settles its own key or agent
+ok 22 - cloud: only a provider that passes its check settles its own key or agent
+  ---
+  duration_ms: 9604.014559
+  type: 'test'
+  ...
+# Subtest: self_host: what each kind of AI setting comes back as
+ok 23 - self_host: what each kind of AI setting comes back as
+  ---
+  duration_ms: 7968.466254
+  type: 'test'
+  ...
+# Subtest: self_host: only a provider that passes its check settles its own key or agent
+ok 24 - self_host: only a provider that passes its check settles its own key or agent
+  ---
+  duration_ms: 8255.121318
+  type: 'test'
+  ...
+# Subtest: cloud: a local site settles when someone chooses Hum's AI
+ok 25 - cloud: a local site settles when someone chooses Hum's AI
+  ---
+  duration_ms: 8148.160905
+  type: 'test'
+  ...
+# Subtest: self_host: a local server that had a token settles only once it passes its check
+    # Subtest: not when a feature is switched off and on
+    ok 1 - not when a feature is switched off and on
+      ---
+      duration_ms: 117.629653
+      type: 'test'
+      ...
+    # Subtest: not when the check fails or the version is stale
+    ok 2 - not when the check fails or the version is stale
+      ---
+      duration_ms: 59.673148
+      type: 'test'
+      ...
+    # Subtest: not when it is switched off, and On asks for setup
+    ok 3 - not when it is switched off, and On asks for setup
+      ---
+      duration_ms: 100.7323
+      type: 'test'
+      ...
+    # Subtest: saved again without a token
+    ok 4 - saved again without a token
+      ---
+      duration_ms: 82.000808
+      type: 'test'
+      ...
+    # Subtest: and with a new token
+    ok 5 - and with a new token
+      ---
+      duration_ms: 58.876551
+      type: 'test'
+      ...
+    # Subtest: one saved unchanged writes nothing
+    ok 6 - one saved unchanged writes nothing
+      ---
+      duration_ms: 24.431475
+      type: 'test'
+      ...
+    1..6
+ok 26 - self_host: a local server that had a token settles only once it passes its check
+  ---
+  duration_ms: 8987.383121
+  type: 'test'
+  ...
+# Subtest: a lost token keeps Hum from the server whatever became of its marker
+ok 27 - a lost token keeps Hum from the server whatever became of its marker
+  ---
+  duration_ms: 7983.943901
+  type: 'test'
+  ...
+# Subtest: the setting and its marker change together or not at all
+ok 28 - the setting and its marker change together or not at all
+  ---
+  duration_ms: 8257.727074
+  type: 'test'
+  ...
+# Subtest: a second restore lists what is still pending, and what has a key again
+ok 29 - a second restore lists what is still pending, and what has a key again
+  ---
+  duration_ms: 35066.963176
+  type: 'test'
+  ...
+# (node:6374) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: waiting work at a local server that lost its token
+ok 30 - waiting work at a local server that lost its token
+  ---
+  duration_ms: 14536.44451
+  type: 'test'
+  ...
+# Subtest: waiting work at a local server that never had a token
+ok 31 - waiting work at a local server that never had a token
+  ---
+  duration_ms: 12468.149464
+  type: 'test'
+  ...
+1..31
+# tests 70
+# suites 2
+# pass 70
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 389631.146052
+exit code 0

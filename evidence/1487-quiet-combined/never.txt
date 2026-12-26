@@ -1,0 +1,12 @@
+$ node quiet-combined.mjs /home/user/hum /tmp/claude-0/s/236880860196/scratchpad/dist6-combined /tmp/claude-0/s/236880860196/scratchpad/ev6-secrets-never-final.json
+product 090cb516ec195cf34dcf97079098f3c6a01c7e2a, uncommitted files: 0
+(node:15775) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:15775) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+PASS REAL source waiting to go out at the export: two stock mails, two invitations, one stock push: {"mail":4,"push":1}
+PASS REAL f never restored, 11 minute sweeps, two rounds: each part low is told once (Old news was told before the server started): {"Old news":"1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda","Low A":"1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda","Low B":"1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda","Low still":"1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda","Quiet A":"1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda","Quiet B":"1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda","Quiet still":"1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda","High":"0 open, 0 ended; events 0; inbox -; mail -; push -","Kiln low":"1 open, 0 ended; events 1; inbox Oda; mail Oda; push Oda","Kiln quiet":"1 open, 0 ended; events 1; inbox Oda; mail Oda; push Oda"}
+PASS REAL f the fakes got them, and what had been waiting: {"mail":{"stock_below_minimum to Bo over Eastmill":7,"stock_below_minimum to Oda over Eastmill":7,"stock_below_minimum to Oda over Kiln End":2},"push":{"stock_below_minimum to Oda":9}}
+PASS REAL f the PMs' orders tell too: true
+     about the orders: [{"kind":"pm_work_order_created","n":4},{"kind":"work_assigned","n":4},{"kind":"work_order_created","n":4},{"kind":"work_parts_reserved","n":4}]
+4 passed, 0 failed
+exit code 0

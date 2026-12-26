@@ -1,0 +1,5 @@
+#!/bin/sh
+# PostgreSQL refuses to run as root, which this container is. Hands the empty
+# throwaway folder to the postgres account and runs the real tool as that.
+chown postgres "$(dirname "$2")"
+exec runuser -u postgres -- /usr/lib/postgresql/16/bin/initdb "$@"

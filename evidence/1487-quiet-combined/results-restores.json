@@ -1,0 +1,762 @@
+[
+ {
+  "level": "REAL",
+  "check": "source",
+  "what": "waiting to go out at the export: two stock mails, two invitations, one stock push",
+  "pass": true,
+  "observed": {
+   "mail": 4,
+   "push": 1
+  },
+  "expected": {
+   "mail": 4,
+   "push": 1
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "a",
+  "what": "after the restore, the start and two more rounds of all 11 minute sweeps: each alert is on record and nobody was told",
+  "pass": true,
+  "observed": {
+   "Old news": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Low A": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Low B": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Low still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Quiet A": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Quiet B": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Quiet still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "High": "0 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Kiln low": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Kiln quiet": "1 open, 0 ended; events 0; inbox -; mail -; push -"
+  },
+  "expected": {
+   "Old news": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Low A": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Low B": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Low still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Quiet A": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Quiet B": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Quiet still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "High": "0 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Kiln low": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Kiln quiet": "1 open, 0 ended; events 0; inbox -; mail -; push -"
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "a",
+  "what": "no event and no inbox item of any kind",
+  "pass": true,
+  "observed": {},
+  "expected": {}
+ },
+ {
+  "level": "REAL",
+  "check": "a",
+  "what": "the fakes got nothing, and nothing waits",
+  "pass": true,
+  "observed": [
+   {
+    "mail": {},
+    "push": {}
+   },
+   {
+    "mail": 0,
+    "push": 0
+   }
+  ],
+  "expected": [
+   {
+    "mail": {},
+    "push": {}
+   },
+   {
+    "mail": 0,
+    "push": 0
+   }
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "a",
+  "what": "each due PM has one order, with its part reserved",
+  "pass": true,
+  "observed": [
+   "Service: Kiln quiet 4",
+   "Service: Quiet A 4",
+   "Service: Quiet B 4",
+   "Service: Quiet still 4"
+  ],
+  "expected": [
+   "Service: Kiln quiet 4",
+   "Service: Quiet A 4",
+   "Service: Quiet B 4",
+   "Service: Quiet still 4"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "b",
+  "what": "left off by the restore; Kiln End's mail needs no sign-in, so it stayed on",
+  "pass": true,
+  "observed": {
+   "agents": 2,
+   "invitations": 2,
+   "mail": [
+    "east",
+    "nord"
+   ],
+   "passwords": 3,
+   "ai": [
+    "east",
+    "nord"
+   ],
+   "webhooks": 0,
+   "automations": 0
+  },
+  "expected": {
+   "agents": 2,
+   "invitations": 2,
+   "mail": [
+    "east",
+    "nord"
+   ],
+   "passwords": 3,
+   "ai": [
+    "east",
+    "nord"
+   ],
+   "webhooks": 0,
+   "automations": 0
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "a",
+  "what": "Hum shows every shortage, the restored ones and the orders'",
+  "pass": true,
+  "observed": [
+   [
+    "Low A 2 of 5",
+    "Low B 2 of 5",
+    "Low still 2 of 5",
+    "Old news 1 of 5",
+    "Quiet A 4 of 5",
+    "Quiet B 4 of 5",
+    "Quiet still 4 of 5"
+   ],
+   [
+    "Kiln low 2 of 5",
+    "Kiln quiet 4 of 5"
+   ]
+  ],
+  "expected": [
+   [
+    "Low A 2 of 5",
+    "Low B 2 of 5",
+    "Low still 2 of 5",
+    "Old news 1 of 5",
+    "Quiet A 4 of 5",
+    "Quiet B 4 of 5",
+    "Quiet still 4 of 5"
+   ],
+   [
+    "Kiln low 2 of 5",
+    "Kiln quiet 4 of 5"
+   ]
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "b",
+  "what": "Open Mail: the earlier settings, no password",
+  "pass": true,
+  "observed": [
+   "localhost|mill||Eastmill maintenance",
+   true
+  ],
+  "expected": [
+   "localhost|mill||Eastmill maintenance",
+   true
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "b",
+  "what": "Open AI, set up",
+  "pass": true,
+  "observed": "Eastmill",
+  "expected": "Eastmill"
+ },
+ {
+  "level": "REAL",
+  "check": "b",
+  "what": "left after settling some of each",
+  "pass": true,
+  "observed": {
+   "agents": 1,
+   "invitations": 1,
+   "mail": [
+    "nord"
+   ],
+   "passwords": 1,
+   "ai": [
+    "nord"
+   ],
+   "webhooks": 0,
+   "automations": 0
+  },
+  "expected": {
+   "agents": 1,
+   "invitations": 1,
+   "mail": [
+    "nord"
+   ],
+   "passwords": 1,
+   "ai": [
+    "nord"
+   ],
+   "webhooks": 0,
+   "automations": 0
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "b",
+  "what": "the list is closed",
+  "pass": true,
+  "observed": null,
+  "expected": null
+ },
+ {
+  "level": "REAL",
+  "check": "b",
+  "what": "mail back on, a phone registered, two more rounds: still nobody told of any shortage",
+  "pass": true,
+  "observed": {
+   "Old news": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Low A": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Low B": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Low still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Quiet A": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Quiet B": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Quiet still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "High": "0 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Kiln low": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Kiln quiet": "1 open, 0 ended; events 0; inbox -; mail -; push -"
+  },
+  "expected": {
+   "Old news": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Low A": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Low B": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Low still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Quiet A": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Quiet B": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Quiet still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "High": "0 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Kiln low": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Kiln quiet": "1 open, 0 ended; events 0; inbox -; mail -; push -"
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "b",
+  "what": "no event about any stock or order",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL",
+  "check": "b",
+  "what": "sent since the settling began: what those actions cause, and no backlog",
+  "pass": true,
+  "observed": [
+   [],
+   {},
+   {
+    "mail": 0,
+    "push": 0
+   }
+  ],
+  "expected": [
+   [],
+   {},
+   {
+    "mail": 0,
+    "push": 0
+   }
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "b",
+  "what": "AI got its setup check alone",
+  "pass": true,
+  "observed": [
+   "/check"
+  ],
+  "expected": [
+   "/check"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "b",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL",
+  "check": "c",
+  "what": "B's and Kiln End's recovery and fall both came between two stock sweeps",
+  "pass": true,
+  "observed": 0,
+  "expected": 0
+ },
+ {
+  "level": "REAL",
+  "check": "c",
+  "what": "one round on: nobody is told of A's recovery; B's and Kiln End's falls are told once",
+  "pass": true,
+  "observed": {
+   "Low A": "0 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Low B": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Quiet A": "0 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Quiet B": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Kiln low": "1 open, 1 ended; events 1; inbox Oda; mail Oda; push Oda",
+   "Kiln quiet": "1 open, 1 ended; events 1; inbox Oda; mail Oda; push Oda"
+  },
+  "expected": {
+   "Low A": "0 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Quiet A": "0 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Low B": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Quiet B": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Kiln low": "1 open, 1 ended; events 1; inbox Oda; mail Oda; push Oda",
+   "Kiln quiet": "1 open, 1 ended; events 1; inbox Oda; mail Oda; push Oda"
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "d",
+  "what": "the part that was above its minimum tells at its first fall",
+  "pass": true,
+  "observed": {
+   "High": "1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda"
+  },
+  "expected": {
+   "High": "1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda"
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "c",
+  "what": "A falls after a sweep saw it recover: told once",
+  "pass": true,
+  "observed": {
+   "Old news": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Low A": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Low B": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Low still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Quiet A": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Quiet B": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Quiet still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "High": "1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Kiln low": "1 open, 1 ended; events 1; inbox Oda; mail Oda; push Oda",
+   "Kiln quiet": "1 open, 1 ended; events 1; inbox Oda; mail Oda; push Oda"
+  },
+  "expected": {
+   "Old news": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Low A": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Low B": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Low still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Quiet A": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Quiet B": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Quiet still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "High": "1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Kiln low": "1 open, 1 ended; events 1; inbox Oda; mail Oda; push Oda",
+   "Kiln quiet": "1 open, 1 ended; events 1; inbox Oda; mail Oda; push Oda"
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "c",
+  "what": "the fakes recorded each: seven falls, one message a person and channel",
+  "pass": true,
+  "observed": {
+   "mail": {
+    "stock_below_minimum to Bo over Eastmill": 5,
+    "stock_below_minimum to Oda over Eastmill": 5,
+    "stock_below_minimum to Oda over Kiln End": 2
+   },
+   "push": {
+    "stock_below_minimum to Oda": 7
+   }
+  },
+  "expected": {
+   "mail": {
+    "stock_below_minimum to Bo over Eastmill": 5,
+    "stock_below_minimum to Oda over Eastmill": 5,
+    "stock_below_minimum to Oda over Kiln End": 2
+   },
+   "push": {
+    "stock_below_minimum to Oda": 7
+   }
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "c",
+  "what": "two more rounds add nothing",
+  "pass": true,
+  "observed": [
+   {
+    "Old news": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+    "Low A": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+    "Low B": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+    "Low still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+    "Quiet A": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+    "Quiet B": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+    "Quiet still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+    "High": "1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+    "Kiln low": "1 open, 1 ended; events 1; inbox Oda; mail Oda; push Oda",
+    "Kiln quiet": "1 open, 1 ended; events 1; inbox Oda; mail Oda; push Oda"
+   },
+   {
+    "mail": {
+     "stock_below_minimum to Bo over Eastmill": 5,
+     "stock_below_minimum to Oda over Eastmill": 5,
+     "stock_below_minimum to Oda over Kiln End": 2
+    },
+    "push": {
+     "stock_below_minimum to Oda": 7
+    }
+   }
+  ],
+  "expected": [
+   {
+    "Old news": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+    "Low A": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+    "Low B": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+    "Low still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+    "Quiet A": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+    "Quiet B": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+    "Quiet still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+    "High": "1 open, 0 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+    "Kiln low": "1 open, 1 ended; events 1; inbox Oda; mail Oda; push Oda",
+    "Kiln quiet": "1 open, 1 ended; events 1; inbox Oda; mail Oda; push Oda"
+   },
+   {
+    "mail": {
+     "stock_below_minimum to Bo over Eastmill": 5,
+     "stock_below_minimum to Oda over Eastmill": 5,
+     "stock_below_minimum to Oda over Kiln End": 2
+    },
+    "push": {
+     "stock_below_minimum to Oda": 7
+    }
+   }
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "e",
+  "what": "after the restore, the start and two more rounds of all 11 minute sweeps: each alert is on record and nobody was told",
+  "pass": true,
+  "observed": {
+   "Old news": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Low A": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Low B": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Low still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Quiet A": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Quiet B": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Quiet still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "High": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Kiln low": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Kiln quiet": "1 open, 1 ended; events 0; inbox -; mail -; push -"
+  },
+  "expected": {
+   "Old news": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Low A": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Low B": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Low still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Quiet A": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Quiet B": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Quiet still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "High": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Kiln low": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Kiln quiet": "1 open, 1 ended; events 0; inbox -; mail -; push -"
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "e",
+  "what": "no event and no inbox item of any kind",
+  "pass": true,
+  "observed": {},
+  "expected": {}
+ },
+ {
+  "level": "REAL",
+  "check": "e",
+  "what": "the fakes got nothing, and nothing waits",
+  "pass": true,
+  "observed": [
+   {
+    "mail": {},
+    "push": {}
+   },
+   {
+    "mail": 0,
+    "push": 0
+   }
+  ],
+  "expected": [
+   {
+    "mail": {},
+    "push": {}
+   },
+   {
+    "mail": 0,
+    "push": 0
+   }
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "e",
+  "what": "the list has what is left from both restores",
+  "pass": true,
+  "observed": [
+   "Agents and integrations, 2",
+   "Invitations, 2",
+   "Mail, 2 sites",
+   "Passwords for everyone else, 3",
+   "AI"
+  ],
+  "expected": [
+   "Agents and integrations, 2",
+   "Invitations, 2",
+   "Mail, 2 sites",
+   "Passwords for everyone else, 3",
+   "AI"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "e",
+  "what": "its mail and AI are for Eastmill, off again, and Nordhall, never settled",
+  "pass": true,
+  "observed": [
+   [
+    "a3b21c1a-ec2f-4c96-b91d-ad5b8646359c",
+    "289ceddf-fa2c-42e0-8d3b-4ea772dc4314"
+   ],
+   [
+    "a3b21c1a-ec2f-4c96-b91d-ad5b8646359c",
+    "289ceddf-fa2c-42e0-8d3b-4ea772dc4314"
+   ]
+  ],
+  "expected": [
+   [
+    "a3b21c1a-ec2f-4c96-b91d-ad5b8646359c",
+    "289ceddf-fa2c-42e0-8d3b-4ea772dc4314"
+   ],
+   [
+    "a3b21c1a-ec2f-4c96-b91d-ad5b8646359c",
+    "289ceddf-fa2c-42e0-8d3b-4ea772dc4314"
+   ]
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "e",
+  "what": "Open Mail goes to Eastmill, off since this restore",
+  "pass": true,
+  "observed": [
+   "localhost|mill||Eastmill maintenance",
+   true
+  ],
+  "expected": [
+   "localhost|mill||Eastmill maintenance",
+   true
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "e",
+  "what": "then to Nordhall Works, off since the first one, still filled in",
+  "pass": true,
+  "observed": [
+   "localhost|nord||Nordhall",
+   true
+  ],
+  "expected": [
+   "localhost|nord||Nordhall",
+   true
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "e",
+  "what": "Open AI: the listed site already open, Nordhall Works, then Eastmill",
+  "pass": true,
+  "observed": [
+   "Nordhall Works",
+   "Eastmill"
+  ],
+  "expected": [
+   "Nordhall Works",
+   "Eastmill"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "e",
+  "what": "left now",
+  "pass": true,
+  "observed": [
+   "Agents and integrations, 2",
+   "Invitations, 2",
+   "Mail",
+   "Passwords for everyone else, 1"
+  ],
+  "expected": [
+   "Agents and integrations, 2",
+   "Invitations, 2",
+   "Mail",
+   "Passwords for everyone else, 1"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "e",
+  "what": "mail back on: no backlog",
+  "pass": true,
+  "observed": [
+   {
+    "Old news": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+    "Low A": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+    "Low B": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+    "Low still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+    "Quiet A": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+    "Quiet B": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+    "Quiet still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+    "High": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+    "Kiln low": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+    "Kiln quiet": "1 open, 1 ended; events 0; inbox -; mail -; push -"
+   },
+   {
+    "mail": {},
+    "push": {}
+   },
+   {
+    "mail": 0,
+    "push": 0
+   }
+  ],
+  "expected": [
+   {
+    "Old news": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+    "Low A": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+    "Low B": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+    "Low still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+    "Quiet A": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+    "Quiet B": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+    "Quiet still": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+    "High": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+    "Kiln low": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+    "Kiln quiet": "1 open, 1 ended; events 0; inbox -; mail -; push -"
+   },
+   {
+    "mail": {},
+    "push": {}
+   },
+   {
+    "mail": 0,
+    "push": 0
+   }
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "e",
+  "what": "recoveries tell nobody; the fall between two sweeps tells once",
+  "pass": true,
+  "observed": {
+   "Low A": "0 open, 2 ended; events 0; inbox -; mail -; push -",
+   "Low still": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Quiet still": "0 open, 1 ended; events 0; inbox -; mail -; push -"
+  },
+  "expected": {
+   "Low A": "0 open, 2 ended; events 0; inbox -; mail -; push -",
+   "Low still": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Quiet still": "0 open, 1 ended; events 0; inbox -; mail -; push -"
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "e",
+  "what": "three rounds on: each of the three told once, silent and told alike; the others not",
+  "pass": true,
+  "observed": {
+   "Old news": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Low A": "1 open, 2 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Low B": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Low still": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Quiet A": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Quiet B": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Quiet still": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "High": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Kiln low": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Kiln quiet": "1 open, 1 ended; events 0; inbox -; mail -; push -"
+  },
+  "expected": {
+   "Old news": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Low A": "1 open, 2 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Low B": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Low still": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "Quiet A": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Quiet B": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Quiet still": "1 open, 1 ended; events 1; inbox Bo Oda; mail Bo Oda; push Oda",
+   "High": "1 open, 0 ended; events 0; inbox -; mail -; push -",
+   "Kiln low": "1 open, 1 ended; events 0; inbox -; mail -; push -",
+   "Kiln quiet": "1 open, 1 ended; events 0; inbox -; mail -; push -"
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "e",
+  "what": "the fakes recorded them",
+  "pass": true,
+  "observed": {
+   "mail": {
+    "stock_below_minimum to Bo over Eastmill": 3,
+    "stock_below_minimum to Oda over Eastmill": 3
+   },
+   "push": {
+    "stock_below_minimum to Oda": 3
+   }
+  },
+  "expected": {
+   "mail": {
+    "stock_below_minimum to Bo over Eastmill": 3,
+    "stock_below_minimum to Oda over Eastmill": 3
+   },
+   "push": {
+    "stock_below_minimum to Oda": 3
+   }
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "e",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ }
+]

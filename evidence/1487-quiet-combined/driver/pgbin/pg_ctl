@@ -1,0 +1,2 @@
+#!/bin/sh
+exec runuser -u postgres -- /usr/lib/postgresql/16/bin/pg_ctl "$@"

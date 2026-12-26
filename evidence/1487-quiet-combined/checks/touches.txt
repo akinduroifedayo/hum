@@ -1,0 +1,5 @@
+$ node .agents/skills/verify-sync-model/scripts/check.mjs --touches ab623f861c1b840afabced21d959b0f1f62b4130
+product 090cb516ec195cf34dcf97079098f3c6a01c7e2a, uncommitted files: 0
+Covered code changed since ab623f861c1b840afabced21d959b0f1f62b4130; compare the diff with the model (SKILL.md, "When a change needs it"):
+apps/server/src/pms.ts
+exit code 0
