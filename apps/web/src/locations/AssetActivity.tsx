@@ -4,11 +4,10 @@ import {
   assetEventLine,
   dayText,
   eventActor,
-  movedOutOf,
+  movedOutRows,
   movedOutUntil,
+  namedArrival,
   type PlaceRef,
-  placeName,
-  recentArrival,
   retiredChildrenLine,
   retirement,
   whenParts,
@@ -152,12 +151,9 @@ export function ArrivalNote({
   assets: Assets;
 }) {
   const now = new Date();
-  const event = recentArrival(assets.recentMoves, asset.id, now);
-  if (!event) return null;
-  const from = placeName(assets.tree, {
-    location_id: event.from_location_id,
-    parent_id: event.from_parent_id,
-  });
+  const arrival = namedArrival(assets.tree, assets.recentMoves, asset.id, now);
+  if (!arrival) return null;
+  const { event, from } = arrival;
   return (
     <div className="asset-note" role="note">
       <Icon id="move" size={16} />
@@ -188,14 +184,7 @@ export function MovedOut({
   assets: Assets;
 }) {
   const now = new Date();
-  const rows = movedOutOf(assets.recentMoves, place, now, (event) => {
-    const asset = assets.tree.get(event.asset_id);
-    return place.kind === "location"
-      ? asset?.location_id === place.id &&
-          (event.from_location_id !== event.to_location_id ||
-            asset.parent_id === null)
-      : asset?.parent_id === place.id;
-  });
+  const rows = movedOutRows(assets.tree, assets.recentMoves, place, now);
   if (rows.length === 0) return null;
   return (
     <section
@@ -206,35 +195,24 @@ export function MovedOut({
         <p>{rows.length.toLocaleString("en-US")}</p>
       </div>
       <ul>
-        {rows.map((event) => {
-          const asset = assets.tree.get(event.asset_id);
-          const to = placeName(assets.tree, {
-            location_id: event.to_location_id,
-            parent_id: event.to_parent_id,
-          });
-          return (
-            <li key={event.id}>
-              <span className="loc-code">{asset?.code}</span>
-              {asset ? (
-                <button
-                  type="button"
-                  className="loc-crumb"
-                  onClick={() => assets.openAsset(asset)}
-                >
-                  {asset.name}
-                </button>
-              ) : null}
-              <span>→ {to}</span>
-              <span className="asset-moved-meta">
-                {whenText(event.created_at, now, assets.timeZone)} ·{" "}
-                {event.actor_name} ·{" "}
-                {words.showsUntil(
-                  dayText(movedOutUntil(event), assets.timeZone),
-                )}
-              </span>
-            </li>
-          );
-        })}
+        {rows.map(({ event, asset, to }) => (
+          <li key={event.id}>
+            <span className="loc-code">{asset.code}</span>
+            <button
+              type="button"
+              className="loc-crumb"
+              onClick={() => assets.openAsset(asset)}
+            >
+              {asset.name}
+            </button>
+            {to ? <span>→ {to}</span> : null}
+            <span className="asset-moved-meta">
+              {whenText(event.created_at, now, assets.timeZone)} ·{" "}
+              {event.actor_name} ·{" "}
+              {words.showsUntil(dayText(movedOutUntil(event), assets.timeZone))}
+            </span>
+          </li>
+        ))}
       </ul>
       <p className="at-help">{words.movedOutNote}</p>
     </section>

@@ -1060,6 +1060,8 @@ export const mobile = {
   "mobile.assets.copy.lifecycleCopy.movedOut": "Moved out",
   "mobile.assets.copy.lifecycleCopy.movedOutRow":
     "→ {to} · {when} · {who} · Shows until {until}",
+  "mobile.assets.copy.lifecycleCopy.movedOutRow.2":
+    "{when} · {who} · Shows until {until}",
   "mobile.assets.copy.lifecycleCopy.movedOutNote":
     "Moved-out assets show here for 7 days. Their history went with them, and the move stays in Activity.",
   "mobile.assets.copy.lifecycleCopy.details": "Details",
