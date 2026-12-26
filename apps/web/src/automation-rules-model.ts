@@ -55,7 +55,6 @@ export interface RuleDraft {
   notify: { people: Named[]; roles: Role[]; crews: Named[] } | null;
 }
 
-/** What the person may do with the open site's rules. */
 export function rulesAccess(session: Session): {
   builds: boolean;
   admin: boolean;
@@ -74,7 +73,6 @@ const recordLabels = {
   location: t("web.automationRules.group.locations"),
   pm: t("web.automationRules.group.pms"),
 };
-/** The events a rule can start from, grouped by the record they are about. */
 export const eventGroups = Object.entries(recordLabels).map(
   ([record, label]) => ({
     label,

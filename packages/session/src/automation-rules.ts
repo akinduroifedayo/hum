@@ -314,7 +314,6 @@ export function readAutomationRuleInput(
   return { rule: { name, ...read.trigger, actions } };
 }
 
-/** Reads a rule to add, with the id the caller chose for it. */
 export function readNewAutomationRule(
   body: unknown,
 ): { id: string; rule: AutomationRuleInput } | { field: AutomationRuleField } {

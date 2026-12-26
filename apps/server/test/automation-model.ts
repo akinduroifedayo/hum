@@ -117,7 +117,6 @@ const edit =
         : state.emptied,
   });
 
-/** Each step's arguments. */
 interface Steps {
   arrive: [event: Event];
   /** One pass over the rules for one event; once `stopAfter` ran, it fails and rolls back. */

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import type { AutomationRuleInput } from "@hum/session";
+import type { AutomationRuleInput, AutomationRulesError } from "@hum/session";
 import type { Pool } from "pg";
 import {
   AUTOMATION_READER,
@@ -17,9 +17,9 @@ export async function automationSteps(
 ) {
   await pool.query("SELECT hum_add_event_reader($1)", [AUTOMATION_READER]);
   const rules = createAutomationRulesService({ pool });
-  const done = <T extends object>(answer: T) => {
-    assert.ok(!("error" in answer), JSON.stringify(answer));
-    return answer as Exclude<T, { error: unknown }>;
+  const done = <T extends object>(answer: T | AutomationRulesError): T => {
+    if ("error" in answer) assert.fail(JSON.stringify(answer));
+    return answer;
   };
   const at = async (by: string, site: string, id: string) => {
     const rule = done(await rules.list(by, site)).rules.find(

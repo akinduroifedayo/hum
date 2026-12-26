@@ -48,7 +48,6 @@ import { submitInPlace } from "../submit-in-place.ts";
 import { ConditionRow, TellPeople } from "./RuleFields.tsx";
 import { RulePreviewPanel, useRulePreview } from "./RulePreview.tsx";
 
-/** The page that builds a rule, or changes one, beside its preview. */
 export function RuleEditor({
   rule,
   title,

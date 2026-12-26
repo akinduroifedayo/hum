@@ -239,13 +239,15 @@ async function run(rules: Rule[], todo: Step[]): Promise<Left> {
   const plan = await readWorkPlan(h.pool, order);
   const nameAt = (id?: string | null) => (id ? names.get(id) : "-");
   return [
-    ran.map((r) => r.name),
-    ran.flatMap((r) =>
-      r.did.map(({ field, value }) => `${r.name} ${field}=${value}`),
-    ),
-    webhook,
-    [nameAt(plan?.crew_id), nameAt(plan?.lead_id)],
-  ].map((list) => list.join(", ")) as Left;
+    ran.map((r) => r.name).join(", "),
+    ran
+      .flatMap((r) =>
+        r.did.map(({ field, value }) => `${r.name} ${field}=${value}`),
+      )
+      .join(", "),
+    webhook.join(", "),
+    [nameAt(plan?.crew_id), nameAt(plan?.lead_id)].join(", "),
+  ];
 }
 
 for (const [name, rules, todo, left] of cases)

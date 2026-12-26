@@ -21,6 +21,13 @@ import {
 type Headers = Record<string, string>;
 type Body = Record<string, unknown>;
 
+const isObject = (value: unknown): value is Body =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+function objectIn(value: unknown): Body {
+  assert.ok(isObject(value), `not an object: ${JSON.stringify(value)}`);
+  return value;
+}
+
 let h: SyncHarness;
 let server: ReturnType<typeof serve>;
 let origin: string;
@@ -92,7 +99,7 @@ async function send(who: Headers, method: string, path: string, body?: string) {
   return {
     status: res.status,
     cache: res.headers.get("cache-control"),
-    body: JSON.parse(text) as Body,
+    body: objectIn(JSON.parse(text)),
   };
 }
 const root = (at = site) => `/api/sites/${at}/automation-rules`;
@@ -158,7 +165,6 @@ async function previewKey(who: Headers, trigger: object) {
   assert.equal(cache, "no-store");
   return parseRulePreview(body).key;
 }
-/** Every rule as stored and how many audit entries they have. */
 const stored = async () =>
   (
     await h.pool.query(
@@ -428,7 +434,7 @@ test("one role that builds rules here is enough, and each change keeps the role 
     return [rows[0].role, rows[0].company];
   };
   let made = 0;
-  const holding = async (roles: Role[], company: Role | null = null) => {
+  const holding = async (roles: Role[], company?: Role) => {
     const person = await h.person(`Sample Holder ${++made}`, company);
     if (roles.length > 0) await join(person, site, ...roles);
     return onPhone(person);
@@ -470,9 +476,13 @@ test("a role taken away while the page is open ends every call", async () => {
     updateRecord(tx, "site_member", membership, { roles: ["Technician"] }),
   );
   const before = await stored();
-  for (const [method, path, body] of [["GET", "", undefined], ...changes(id)])
+  const calls: [string, string, unknown][] = [
+    ["GET", "", undefined],
+    ...changes(id),
+  ];
+  for (const [method, path, body] of calls)
     await refused(
-      call(who, method as string, path as string, body),
+      call(who, method, path, body),
       403,
       { error: "role_refused" },
       `${method} ${path}`,
@@ -502,19 +512,20 @@ test("no answer or event holds what Hum keeps to itself about a rule", async () 
   const [kept] = rows;
   assert.deepEqual(kept.rules_on, [kept.switch_id]);
   const admin = await onPhone(h.admin);
+  const reads: [Headers, string][] = [
+    [phone, root()],
+    [admin, `/api/sites/${site}/audit`],
+    [admin, `/api/sites/${site}/audit?table=location&record=${hall}`],
+    [admin, `/api/locations/${hall}/activity`],
+    [admin, `/api/sites/${site}/delivery-log`],
+    [phone, "/api/notifications"],
+  ];
   const answers = [
     JSON.stringify([kept.changes, kept.payload]),
     ...(await Promise.all(
-      [
-        [phone, root()],
-        [admin, `/api/sites/${site}/audit`],
-        [admin, `/api/sites/${site}/audit?table=location&record=${hall}`],
-        [admin, `/api/locations/${hall}/activity`],
-        [admin, `/api/sites/${site}/delivery-log`],
-        [phone, "/api/notifications"],
-      ].map(async ([who, path]) => {
-        const answer = await send(who as Headers, "GET", path as string);
-        assert.equal(answer.status, 200, `${path}`);
+      reads.map(async ([who, path]) => {
+        const answer = await send(who, "GET", path);
+        assert.equal(answer.status, 200, path);
         return JSON.stringify(answer.body);
       }),
     )),
@@ -554,13 +565,7 @@ async function mcp(who: Headers, method: string, params: Body = {}) {
     }),
   });
   assert.equal(res.status, 200, await res.clone().text());
-  return (await res.json()) as {
-    result: {
-      isError?: boolean;
-      content?: { text: string }[];
-      tools?: { name: string }[];
-    };
-  };
+  return objectIn(objectIn(await res.json()).result);
 }
 
 test("a key reads the rules its role may see, the same over MCP, and changes, previews and runs none", async () => {
@@ -584,18 +589,28 @@ test("a key reads the rules its role may see, the same over MCP, and changes, pr
     const { agent, key } = parseAgentWithKey(made.body);
     return { id: agent.id, key: h.bearer(key.key) };
   };
-  const read = async (who: Headers, at = site, page: Body = {}) => {
-    const query = new URLSearchParams(page as Record<string, string>);
+  const read = async (
+    who: Headers,
+    at = site,
+    page: { limit?: number; cursor?: string } = {},
+  ) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(page))
+      query.set(key, String(value));
     const byKey = await call(who, "GET", `?${query}`, undefined, at);
-    const { result } = await mcp(who, "tools/call", {
+    const result = await mcp(who, "tools/call", {
       name: "list_automation_rules",
       arguments: { site_id: at, ...page },
     });
-    assert.deepEqual(JSON.parse(result.content?.[0]?.text ?? ""), byKey.body);
+    assert.ok(Array.isArray(result.content));
+    const { text } = objectIn(result.content[0]);
+    assert.ok(typeof text === "string");
+    assert.deepEqual(JSON.parse(text), byKey.body);
     assert.equal(result.isError, byKey.status >= 400);
     return byKey;
   };
   const { rules } = (await call(phone, "GET")).body;
+  assert.ok(Array.isArray(rules));
   for (const kind of ["agent", "integration"] as const) {
     const { id, key } = await connect(kind, "Planner");
     const seen = await read(key);
@@ -606,12 +621,11 @@ test("a key reads the rules its role may see, the same over MCP, and changes, pr
       "every rule as a person reads it, without what they pick from",
     );
     const first = await read(key, site, { limit: 1 });
-    assert.deepEqual(first.body.rules, (rules as unknown[]).slice(0, 1));
-    const next = await read(key, site, {
-      limit: 1,
-      cursor: first.body.next_cursor,
-    });
-    assert.deepEqual(next.body.rules, (rules as unknown[]).slice(1, 2));
+    assert.deepEqual(first.body.rules, rules.slice(0, 1));
+    const { next_cursor: cursor } = first.body;
+    assert.ok(typeof cursor === "string");
+    const next = await read(key, site, { limit: 1, cursor });
+    assert.deepEqual(next.body.rules, rules.slice(1, 2));
     const far = await read(key, elsewhere);
     assert.deepEqual([far.status, far.body.error], [404, "not_found"]);
 
@@ -626,9 +640,12 @@ test("a key reads the rules its role may see, the same over MCP, and changes, pr
       );
     }
     assert.deepEqual(await stored(), before);
-    const { result } = await mcp(key, "tools/list");
+    const { tools } = await mcp(key, "tools/list");
+    assert.ok(Array.isArray(tools));
     assert.deepEqual(
-      result.tools?.map((t) => t.name).filter((n) => /automation/.test(n)),
+      tools
+        .map((tool) => objectIn(tool).name)
+        .filter((name) => /automation/.test(String(name))),
       ["list_automation_rules"],
     );
 

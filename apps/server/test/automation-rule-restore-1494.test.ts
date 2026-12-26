@@ -66,11 +66,15 @@ const runs = async (pool: Pool) =>
       "SELECT rule_id AS rule, event_id AS event FROM automation_rule_run",
     )
   ).rows;
-const identityOf = async (pool: Pool) =>
-  (await pool.query<{ id: string }>("SELECT id FROM sync_epoch")).rows[0]
-    ?.id as string;
+const identityOf = async (pool: Pool) => {
+  const { rows } = await pool.query<{ id: string }>(
+    "SELECT id FROM sync_epoch",
+  );
+  return rows[0]?.id ?? assert.fail("no identity");
+};
+const idOf = (name: (typeof STATES)[number]) =>
+  ids.get(name) ?? assert.fail(name);
 
-/** A real package of everything in `pool`, unzipped. */
 async function exported(pool: Pool): Promise<Package> {
   const db = await pool.connect();
   const chunks: Uint8Array[] = [];
@@ -207,16 +211,16 @@ before(async () => {
   await steps.deliver([
     await eventOf(h.pool, await raise(h.appPool, "Belt torn")),
   ]);
-  await steps.pause(planner, site, ids.get("Paused") as string);
+  await steps.pause(planner, site, idOf("Paused"));
   for (const [name, hum_reason] of [
     ["Too many runs", "too_many_runs"],
     ["Author gone", "author_gone"],
-  ])
+  ] as const)
     await withActor(h.appPool, "system:automation", (tx) =>
       tx.client.query(
         `UPDATE automation_rule SET state = 'paused_by_hum', state_by = NULL,
            hum_reason = $2, state_at = now() WHERE id = $1`,
-        [ids.get(name as string), hum_reason],
+        [idOf(name), hum_reason],
       ),
     );
   // Waits for the engine when the package is made.
@@ -282,7 +286,7 @@ test("after a restore every rule is off, only an Admin switches one on, and it r
 
     const before = await runs(db.pool);
     const steps: Steps = await automationSteps(db.appPool, db.pool);
-    const on = ids.get("On") as string;
+    const on = idOf("On");
     const { rows: old } = await db.pool.query<{ id: string }>(
       "SELECT id FROM hum_event ORDER BY created_at",
     );

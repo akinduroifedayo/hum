@@ -62,7 +62,6 @@ function RemoveButton({
   );
 }
 
-/** One condition: what it looks at, what it must be, and taking it away. */
 export function ConditionRow({
   id,
   row,
@@ -283,7 +282,6 @@ function optionsOf(
   }
 }
 
-/** The one action so far: who is told. */
 export function TellPeople({
   id,
   notify,

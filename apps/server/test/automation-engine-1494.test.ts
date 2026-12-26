@@ -12,6 +12,7 @@ import {
 import {
   type AutomationRuleInput,
   parseAgentWithKey,
+  parseGuestInvited,
   type Role,
   type RuleCondition,
   type RuleEventKind,
@@ -171,7 +172,6 @@ async function held(count: number, over?: Promise<unknown>) {
   if (done) return;
   assert.fail(`${count} calls should be waiting on a lock`);
 }
-/** Keeps a row locked while `meanwhile` runs. */
 async function holding<T>(
   sql: string,
   id: string,
@@ -493,8 +493,9 @@ async function open(actor: string) {
   unfinished.add(client);
   await client.query("BEGIN");
   await client.query("SELECT set_config('hum.actor', $1, true)", [actor]);
+  const tx: ActorTx = { actor, client };
   return {
-    tx: { actor, client } as ActorTx,
+    tx,
     async end(how: "COMMIT" | "ROLLBACK") {
       await client.query(how);
       unfinished.delete(client);
@@ -913,9 +914,9 @@ const guest = async (site: string, by: string) => {
       ends_on: "2099-12-31",
     }),
   });
-  const answer = (await res.json()) as { guest: { id: string } };
+  const answer: unknown = await res.json();
   assert.equal(res.status, 201, JSON.stringify(answer));
-  return answer.guest.id;
+  return parseGuestInvited(answer).guest.id;
 };
 
 test("whoever the action names and may read the record hears once, for work, assets, locations and PMs", async () => {

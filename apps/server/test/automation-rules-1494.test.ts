@@ -80,7 +80,6 @@ const source = (
 });
 const HUM: [string, string, string, string] = ["system:pm", "", "", "hum"];
 
-/** The cause on the location's events, oldest first. */
 const causes = async (location: string) =>
   (
     await h.pool.query<{ cause: string | null }>(
@@ -196,7 +195,7 @@ test("writes to one record in one transaction make an event for each unbroken ru
 
   // Work raised by a person and changed by a rule: what was raised is the person's.
   const order = await as(planner, async (tx) => {
-    const id = await raise({ line, pump, site } as Plant, tx);
+    const id = await raise({ line, pump, site }, tx);
     await setAuditContext(tx, source("automation_rule", one));
     await updateRecord(tx, "work_order", id, { title: "Changed by a rule" });
     return id;
@@ -307,7 +306,7 @@ async function member(site: string, ...held: Role[]) {
   return { person, membership };
 }
 
-const raise = (at: Plant, tx: ActorTx) =>
+const raise = (at: Pick<Plant, "site" | "line" | "pump">, tx: ActorTx) =>
   insertWorkOrder(tx, tx.actor, at.site, {
     asset_id: at.pump,
     location_id: at.line,
@@ -322,10 +321,12 @@ const raise = (at: Plant, tx: ActorTx) =>
 const tell = (person: string): AutomationRuleInput["actions"] => [
   { kind: "notify", people: [person], roles: [], crews: [] },
 ];
-const breakdown = (over: Partial<AutomationRuleInput> = {}) => ({
+const breakdown = (
+  over: Partial<AutomationRuleInput> = {},
+): AutomationRuleInput => ({
   name: "Line 3 breakdowns",
-  event: "work_order_created" as const,
-  conditions: [{ kind: "work_type", value: "breakdown" }] as RuleCondition[],
+  event: "work_order_created",
+  conditions: [{ kind: "work_type", value: "breakdown" }],
   actions: tell(planner),
   ...over,
 });

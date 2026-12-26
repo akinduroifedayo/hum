@@ -9,6 +9,7 @@ import {
   labelToken,
   newReportChart,
   parseAgentWithKey,
+  parseAutomationRules,
   type ReportCombination,
   type Role,
 } from "@hum/session";
@@ -931,9 +932,11 @@ describe("every read a key is offered is open to it (#1467)", () => {
     const url = `/api/sites/${data.site.id}/automation-rules`;
     const input = { site_id: data.site.id };
     const byHand = await call(planner.person, "GET", url);
-    assert.ok(byHand.body.choices);
-    const [first] = byHand.body.rules;
-    assert.deepEqual(Object.keys(first).sort(), [
+    const { rules, choices } = parseAutomationRules(byHand.body);
+    assert.ok(choices);
+    const [first] = rules;
+    assert.ok(first);
+    assert.deepEqual(Object.keys(byHand.body.rules[0]).sort(), [
       "actions",
       "author",
       "conditions",
@@ -947,22 +950,22 @@ describe("every read a key is offered is open to it (#1467)", () => {
     ]);
     const { name, event, conditions, actions, version } = first;
     const rule = { name, event, conditions, actions };
-    const ids = byHand.body.rules.map((each: Answer) => each.id);
+    const ids = rules.map((each) => each.id);
+    assert.deepEqual(
+      rules.map((each) => [
+        each.name,
+        each.refs.find((ref) => ref.kind === "asset")?.name,
+      ]),
+      [
+        ["to_plan", "approved"],
+        ["approved", "approved"],
+      ],
+    );
     for (const who of [key, planner.key]) {
       const read = await tool(who, "list_automation_rules", input);
       assert.deepEqual(
         [read.status, read.isError, read.body],
         [200, false, { rules: byHand.body.rules, next_cursor: null }],
-      );
-      assert.deepEqual(
-        read.body.rules.map((each: Answer) => [
-          each.name,
-          each.refs.find((ref: Answer) => ref.kind === "asset").name,
-        ]),
-        [
-          ["to_plan", "approved"],
-          ["approved", "approved"],
-        ],
       );
       for (const [method, path, body] of [
         ["POST", "", { id: randomUUID(), ...rule }],
