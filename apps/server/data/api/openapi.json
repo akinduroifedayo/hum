@@ -47080,6 +47080,7 @@
        "document_needs_update",
        "equipment_flagged",
        "flag_handled",
+       "full_export",
        "home_default_changed",
        "invite",
        "location_changed",
