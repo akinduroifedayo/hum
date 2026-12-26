@@ -71,7 +71,9 @@ async function rejected(): Promise<Work> {
   const order = await make();
   await schedule(order);
   // Late, so Monitor's crew names it.
-  const [yesterday] = new Date(Date.now() - 86_400_000).toISOString().split("T");
+  const [yesterday] = new Date(Date.now() - 86_400_000)
+    .toISOString()
+    .split("T");
   await edit(order, { lead_id: person, scheduled_day: yesterday });
   await good(reject("Manager", order, REASON));
   await dispatch();
@@ -235,9 +237,9 @@ for (const [what, late] of Object.entries(LATE))
     }) as never);
     const { by } = await reader();
     const path = PAGES[what]?.(work) ?? assert.fail(what);
-    const { status } = await h.app
-      .request(`http://hum.test${path}`, { headers: by })
-      .catch(() => ({ status: 500 }));
+    const { status } = await h.app.request(`http://hum.test${path}`, {
+      headers: by,
+    });
     broken.mock.restore();
     assert.deepEqual([failed > 0, status], [true, 500]);
     assert.equal(await told(work), 0);
