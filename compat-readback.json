@@ -1,0 +1,817 @@
+{
+  "server": "786085fbb672d81460a83e8e28e48f598f3e9646",
+  "readAs": "Ada Admin",
+  "header": "x-hum-audit-sources: Person,Import,Sensor feed,Agent,Integration,Automation rule,Hum",
+  "trail": {
+    "sameIdsInSameOrder": true,
+    "withHeader": {
+      "total": 104,
+      "rowsRead": 104,
+      "rowsBySource": {
+        "Integration": 4,
+        "Person": 97,
+        "Automation rule": 1,
+        "Import": 1,
+        "Agent": 1
+      },
+      "activityCounts": {
+        "Assets": 4,
+        "Locations": 3,
+        "Asset types": 34,
+        "Sites": 1,
+        "People and roles": 32,
+        "Flags": 0,
+        "Work orders": 25,
+        "Documents": 0,
+        "Comments": 0,
+        "Conflicts and review": 0,
+        "Readings": 0,
+        "Parts": 0,
+        "Settings": 5,
+        "Person": 97,
+        "Import": 1,
+        "Sensor feed": 0,
+        "Agent": 1,
+        "Integration": 4,
+        "Automation rule": 1,
+        "Hum": 0
+      },
+      "totalForSourceFilter": {
+        "Person": 97,
+        "Import": 1,
+        "Sensor feed": 0,
+        "Agent": 1,
+        "Integration": 4,
+        "Automation rule": 1,
+        "Hum": 0
+      }
+    },
+    "withoutHeader": {
+      "total": 104,
+      "rowsRead": 104,
+      "rowsBySource": {
+        "Agent": 5,
+        "Person": 97,
+        "Hum": 1,
+        "Import": 1
+      },
+      "activityCounts": {
+        "Assets": 4,
+        "Locations": 3,
+        "Asset types": 34,
+        "Sites": 1,
+        "People and roles": 32,
+        "Flags": 0,
+        "Work orders": 25,
+        "Documents": 0,
+        "Comments": 0,
+        "Conflicts and review": 0,
+        "Readings": 0,
+        "Parts": 0,
+        "Settings": 5,
+        "Person": 97,
+        "Import": 1,
+        "Sensor feed": 0,
+        "Agent": 5,
+        "Hum": 1
+      },
+      "totalForSourceFilter": {
+        "Person": 97,
+        "Import": 1,
+        "Sensor feed": 0,
+        "Agent": 5,
+        "Integration": 400,
+        "Automation rule": 400,
+        "Hum": 1
+      }
+    },
+    "newest": [
+      {
+        "withHeader": {
+          "id": "146",
+          "code": null,
+          "action": "Request rejected",
+          "source": "Integration",
+          "actorName": "Door Watch",
+          "actorRole": "Planner"
+        },
+        "withoutHeader": {
+          "id": "146",
+          "code": null,
+          "action": "Request rejected",
+          "source": "Agent",
+          "actorName": "Door Watch",
+          "actorRole": "Planner"
+        }
+      },
+      {
+        "withHeader": {
+          "id": "143",
+          "code": null,
+          "action": "Direct-write grant given · Triage requests and pick their urgency",
+          "source": "Person",
+          "actorName": "Ada Admin",
+          "actorRole": "Admin"
+        },
+        "withoutHeader": {
+          "id": "143",
+          "code": null,
+          "action": "Direct-write grant given · Triage requests and pick their urgency",
+          "source": "Person",
+          "actorName": "Ada Admin",
+          "actorRole": "Admin"
+        }
+      },
+      {
+        "withHeader": {
+          "id": "142",
+          "code": null,
+          "action": "Integration key issued, ending FSz0",
+          "source": "Person",
+          "actorName": "Ada Admin",
+          "actorRole": "Admin"
+        },
+        "withoutHeader": {
+          "id": "142",
+          "code": null,
+          "action": "Integration key issued, ending FSz0",
+          "source": "Person",
+          "actorName": "Ada Admin",
+          "actorRole": "Admin"
+        }
+      },
+      {
+        "withHeader": {
+          "id": "141",
+          "code": null,
+          "action": "Added to the site",
+          "source": "Person",
+          "actorName": "Ada Admin",
+          "actorRole": "Admin"
+        },
+        "withoutHeader": {
+          "id": "141",
+          "code": null,
+          "action": "Added to the site",
+          "source": "Person",
+          "actorName": "Ada Admin",
+          "actorRole": "Admin"
+        }
+      },
+      {
+        "withHeader": {
+          "id": "140",
+          "code": null,
+          "action": "Connected as an integration",
+          "source": "Person",
+          "actorName": "Ada Admin",
+          "actorRole": "Admin"
+        },
+        "withoutHeader": {
+          "id": "140",
+          "code": null,
+          "action": "Connected as an integration",
+          "source": "Person",
+          "actorName": "Ada Admin",
+          "actorRole": "Admin"
+        }
+      },
+      {
+        "withHeader": {
+          "id": "139",
+          "code": null,
+          "action": "Added to Northfield Foods",
+          "source": "Person",
+          "actorName": "Ada Admin",
+          "actorRole": "Admin"
+        },
+        "withoutHeader": {
+          "id": "139",
+          "code": null,
+          "action": "Added to Northfield Foods",
+          "source": "Person",
+          "actorName": "Ada Admin",
+          "actorRole": "Admin"
+        }
+      },
+      {
+        "withHeader": {
+          "id": "128",
+          "code": "WO-0005",
+          "action": "Edited",
+          "source": "Automation rule",
+          "actorName": "Hot bearing on Line 3",
+          "actorRole": null,
+          "sourceBy": {
+            "name": "Priya Nair",
+            "role": "Planner",
+            "company": false
+          }
+        },
+        "withoutHeader": {
+          "id": "128",
+          "code": "WO-0005",
+          "action": "Edited",
+          "source": "Hum",
+          "actorName": "Hot bearing on Line 3",
+          "actorRole": null,
+          "sourceBy": {
+            "name": "Priya Nair",
+            "role": "Planner",
+            "company": false
+          }
+        }
+      },
+      {
+        "withHeader": {
+          "id": "127",
+          "code": "WO-0005",
+          "action": "Edited",
+          "source": "Import",
+          "actorName": "sample-jobs-dallas-02.csv",
+          "actorRole": null,
+          "sourceBy": {
+            "name": "Priya Nair",
+            "role": "Planner",
+            "company": false
+          }
+        },
+        "withoutHeader": {
+          "id": "127",
+          "code": "WO-0005",
+          "action": "Edited",
+          "source": "Import",
+          "actorName": "sample-jobs-dallas-02.csv",
+          "actorRole": null,
+          "sourceBy": {
+            "name": "Priya Nair",
+            "role": "Planner",
+            "company": false
+          }
+        }
+      },
+      {
+        "withHeader": {
+          "id": "126",
+          "code": "WO-0005",
+          "action": "Integration proposal confirmed · Title",
+          "source": "Person",
+          "actorName": "Priya Nair",
+          "actorRole": "Planner"
+        },
+        "withoutHeader": {
+          "id": "126",
+          "code": "WO-0005",
+          "action": "Integration proposal confirmed · Title",
+          "source": "Person",
+          "actorName": "Priya Nair",
+          "actorRole": "Planner"
+        }
+      },
+      {
+        "withHeader": {
+          "id": "125",
+          "code": "WO-0005",
+          "action": "Edited",
+          "source": "Person",
+          "actorName": "Priya Nair",
+          "actorRole": "Planner",
+          "proposedBy": "Line Watch",
+          "proposedByKind": "integration"
+        },
+        "withoutHeader": {
+          "id": "125",
+          "code": "WO-0005",
+          "action": "Edited",
+          "source": "Person",
+          "actorName": "Priya Nair",
+          "actorRole": "Planner",
+          "proposedBy": "Line Watch",
+          "proposedByKind": "integration"
+        }
+      },
+      {
+        "withHeader": {
+          "id": "124",
+          "code": "WO-0006",
+          "action": "Integration proposal made · 1 field",
+          "source": "Integration",
+          "actorName": "Line Watch",
+          "actorRole": "Planner"
+        },
+        "withoutHeader": {
+          "id": "124",
+          "code": "WO-0006",
+          "action": "Integration proposal made · 1 field",
+          "source": "Agent",
+          "actorName": "Line Watch",
+          "actorRole": "Planner"
+        }
+      },
+      {
+        "withHeader": {
+          "id": "122",
+          "code": "WO-0006",
+          "action": "Agent proposal made · 1 field",
+          "source": "Agent",
+          "actorName": "Plant Copilot",
+          "actorRole": "Planner"
+        },
+        "withoutHeader": {
+          "id": "122",
+          "code": "WO-0006",
+          "action": "Agent proposal made · 1 field",
+          "source": "Agent",
+          "actorName": "Plant Copilot",
+          "actorRole": "Planner"
+        }
+      }
+    ]
+  },
+  "activity": {
+    "sameIdsInSameOrder": true,
+    "withHeader": {
+      "total": 7,
+      "rowsRead": 7,
+      "rowsBySource": {
+        "Automation rule": 1,
+        "Import": 1,
+        "Person": 3,
+        "Integration": 2
+      },
+      "activityCounts": {
+        "Comments": 0,
+        "Work": 7,
+        "Conflicts": 0
+      },
+      "totalForSourceFilter": {
+        "Person": 3,
+        "Import": 1,
+        "Sensor feed": 0,
+        "Agent": 0,
+        "Integration": 2,
+        "Automation rule": 1,
+        "Hum": 0
+      }
+    },
+    "withoutHeader": {
+      "total": 7,
+      "rowsRead": 7,
+      "rowsBySource": {
+        "Hum": 1,
+        "Import": 1,
+        "Person": 3,
+        "Agent": 2
+      },
+      "activityCounts": {
+        "Comments": 0,
+        "Work": 7,
+        "Conflicts": 0
+      },
+      "totalForSourceFilter": {
+        "Person": 3,
+        "Import": 1,
+        "Sensor feed": 0,
+        "Agent": 2,
+        "Integration": 400,
+        "Automation rule": 400,
+        "Hum": 1
+      }
+    },
+    "newest": [
+      {
+        "withHeader": {
+          "id": "128",
+          "code": "WO-0005",
+          "action": "Edited",
+          "source": "Automation rule",
+          "actorName": "Hot bearing on Line 3",
+          "actorRole": null,
+          "sourceBy": {
+            "name": "Priya Nair",
+            "role": "Planner",
+            "company": false
+          }
+        },
+        "withoutHeader": {
+          "id": "128",
+          "code": "WO-0005",
+          "action": "Edited",
+          "source": "Hum",
+          "actorName": "Hot bearing on Line 3",
+          "actorRole": null,
+          "sourceBy": {
+            "name": "Priya Nair",
+            "role": "Planner",
+            "company": false
+          }
+        }
+      },
+      {
+        "withHeader": {
+          "id": "127",
+          "code": "WO-0005",
+          "action": "Edited",
+          "source": "Import",
+          "actorName": "sample-jobs-dallas-02.csv",
+          "actorRole": null,
+          "sourceBy": {
+            "name": "Priya Nair",
+            "role": "Planner",
+            "company": false
+          }
+        },
+        "withoutHeader": {
+          "id": "127",
+          "code": "WO-0005",
+          "action": "Edited",
+          "source": "Import",
+          "actorName": "sample-jobs-dallas-02.csv",
+          "actorRole": null,
+          "sourceBy": {
+            "name": "Priya Nair",
+            "role": "Planner",
+            "company": false
+          }
+        }
+      },
+      {
+        "withHeader": {
+          "id": "126",
+          "code": "WO-0005",
+          "action": "Integration proposal confirmed · Title",
+          "source": "Person",
+          "actorName": "Priya Nair",
+          "actorRole": "Planner"
+        },
+        "withoutHeader": {
+          "id": "126",
+          "code": "WO-0005",
+          "action": "Integration proposal confirmed · Title",
+          "source": "Person",
+          "actorName": "Priya Nair",
+          "actorRole": "Planner"
+        }
+      },
+      {
+        "withHeader": {
+          "id": "125",
+          "code": "WO-0005",
+          "action": "Edited",
+          "source": "Person",
+          "actorName": "Priya Nair",
+          "actorRole": "Planner",
+          "proposedBy": "Line Watch",
+          "proposedByKind": "integration"
+        },
+        "withoutHeader": {
+          "id": "125",
+          "code": "WO-0005",
+          "action": "Edited",
+          "source": "Person",
+          "actorName": "Priya Nair",
+          "actorRole": "Planner",
+          "proposedBy": "Line Watch",
+          "proposedByKind": "integration"
+        }
+      },
+      {
+        "withHeader": {
+          "id": "117",
+          "code": "WO-0005",
+          "action": "Integration proposal made · 1 field",
+          "source": "Integration",
+          "actorName": "Line Watch",
+          "actorRole": "Planner"
+        },
+        "withoutHeader": {
+          "id": "117",
+          "code": "WO-0005",
+          "action": "Integration proposal made · 1 field",
+          "source": "Agent",
+          "actorName": "Line Watch",
+          "actorRole": "Planner"
+        }
+      },
+      {
+        "withHeader": {
+          "id": "115",
+          "code": "WO-0005",
+          "action": "Edited",
+          "source": "Integration",
+          "actorName": "Line Watch",
+          "actorRole": "Planner"
+        },
+        "withoutHeader": {
+          "id": "115",
+          "code": "WO-0005",
+          "action": "Edited",
+          "source": "Agent",
+          "actorName": "Line Watch",
+          "actorRole": "Planner"
+        }
+      },
+      {
+        "withHeader": {
+          "id": "113",
+          "code": "WO-0005",
+          "action": "Work order created",
+          "source": "Person",
+          "actorName": "Priya Nair",
+          "actorRole": "Planner"
+        },
+        "withoutHeader": {
+          "id": "113",
+          "code": "WO-0005",
+          "action": "Work order created",
+          "source": "Person",
+          "actorName": "Priya Nair",
+          "actorRole": "Planner"
+        }
+      }
+    ]
+  },
+  "examples": {
+    "note": "The trail had entries added since the pictures. The export job is from the same server code with its background limit set to 0, so a small file becomes a job; it was started by a client that sends the header.",
+    "newClient": {
+      "integrationEntry": {
+        "id": "117",
+        "table": "work_order",
+        "recordId": "954e37c0-b4d0-4ef1-ac52-5853a2e05307",
+        "code": "WO-0005",
+        "codeTable": "work_order",
+        "name": "Replace the drive end bearing",
+        "kind": "Work orders",
+        "activityKind": "Work",
+        "action": "Integration proposal made · 1 field",
+        "created": false,
+        "fields": [
+          {
+            "name": "Title",
+            "before": "Check the drive end bearing",
+            "after": "Replace the drive end bearing"
+          },
+          {
+            "name": "Integration’s reason",
+            "before": null,
+            "after": "Bearing temperature passed 95 °C twice"
+          }
+        ],
+        "actorId": "4596eb3d-3e83-4cad-a90d-e730ee97f97b",
+        "actorName": "Line Watch",
+        "actorRole": "Planner",
+        "companyRole": false,
+        "companyWide": false,
+        "madeAt": "2026-12-26T06:43:00.382Z",
+        "receivedAt": "2026-12-26T06:43:00.382Z",
+        "offline": false,
+        "clockAhead": false,
+        "source": "Integration",
+        "reason": null
+      },
+      "ruleEntry": {
+        "id": "128",
+        "table": "work_order",
+        "recordId": "954e37c0-b4d0-4ef1-ac52-5853a2e05307",
+        "code": "WO-0005",
+        "codeTable": "work_order",
+        "name": "Replace the drive end bearing",
+        "kind": "Work orders",
+        "activityKind": "Work",
+        "action": "Edited",
+        "created": false,
+        "fields": [
+          {
+            "name": "Estimated duration",
+            "before": "5 h",
+            "after": "6 h"
+          }
+        ],
+        "actorId": "139730dd-1a46-491e-acd4-c6f9371717d4",
+        "actorName": "Hot bearing on Line 3",
+        "actorRole": null,
+        "companyRole": false,
+        "actorEmail": "priya.nair@example.test",
+        "companyWide": false,
+        "madeAt": "2026-12-26T06:43:16.662Z",
+        "receivedAt": "2026-12-26T06:43:16.662Z",
+        "offline": false,
+        "clockAhead": false,
+        "source": "Automation rule",
+        "sourceBy": {
+          "name": "Priya Nair",
+          "role": "Planner",
+          "company": false
+        },
+        "reason": null
+      },
+      "importEntry": {
+        "id": "127",
+        "table": "work_order",
+        "recordId": "954e37c0-b4d0-4ef1-ac52-5853a2e05307",
+        "code": "WO-0005",
+        "codeTable": "work_order",
+        "name": "Replace the drive end bearing",
+        "kind": "Work orders",
+        "activityKind": "Work",
+        "action": "Edited",
+        "created": false,
+        "fields": [
+          {
+            "name": "Estimated duration",
+            "before": "4 h",
+            "after": "5 h"
+          }
+        ],
+        "actorId": "139730dd-1a46-491e-acd4-c6f9371717d4",
+        "actorName": "sample-jobs-dallas-02.csv",
+        "actorRole": null,
+        "companyRole": false,
+        "actorEmail": "priya.nair@example.test",
+        "companyWide": false,
+        "madeAt": "2026-12-26T06:43:16.653Z",
+        "receivedAt": "2026-12-26T06:43:16.653Z",
+        "offline": false,
+        "clockAhead": false,
+        "source": "Import",
+        "sourceBy": {
+          "name": "Priya Nair",
+          "role": "Planner",
+          "company": false
+        },
+        "reason": null
+      },
+      "activityCounts": {
+        "Assets": 4,
+        "Locations": 3,
+        "Asset types": 34,
+        "Sites": 1,
+        "People and roles": 32,
+        "Flags": 0,
+        "Work orders": 25,
+        "Documents": 0,
+        "Comments": 0,
+        "Conflicts and review": 0,
+        "Readings": 0,
+        "Parts": 0,
+        "Settings": 5,
+        "Person": 97,
+        "Import": 1,
+        "Sensor feed": 0,
+        "Agent": 1,
+        "Integration": 4,
+        "Automation rule": 1,
+        "Hum": 0
+      },
+      "exportJob": {
+        "state": "ready",
+        "id": "411980f2-aa75-4de3-8b30-36c165d064d2",
+        "count": 6,
+        "startedAt": "2026-12-26T07:00:26.361Z",
+        "finishedAt": "2026-12-26T07:00:26.452Z",
+        "filter": {
+          "source": "Agent,Integration,Hum,Automation rule"
+        }
+      }
+    },
+    "withoutHeader": {
+      "integrationEntry": {
+        "id": "117",
+        "table": "work_order",
+        "recordId": "954e37c0-b4d0-4ef1-ac52-5853a2e05307",
+        "code": "WO-0005",
+        "codeTable": "work_order",
+        "name": "Replace the drive end bearing",
+        "kind": "Work orders",
+        "activityKind": "Work",
+        "action": "Integration proposal made · 1 field",
+        "created": false,
+        "fields": [
+          {
+            "name": "Title",
+            "before": "Check the drive end bearing",
+            "after": "Replace the drive end bearing"
+          },
+          {
+            "name": "Integration’s reason",
+            "before": null,
+            "after": "Bearing temperature passed 95 °C twice"
+          }
+        ],
+        "actorId": "4596eb3d-3e83-4cad-a90d-e730ee97f97b",
+        "actorName": "Line Watch",
+        "actorRole": "Planner",
+        "companyRole": false,
+        "companyWide": false,
+        "madeAt": "2026-12-26T06:43:00.382Z",
+        "receivedAt": "2026-12-26T06:43:00.382Z",
+        "offline": false,
+        "clockAhead": false,
+        "source": "Agent",
+        "reason": null
+      },
+      "ruleEntry": {
+        "id": "128",
+        "table": "work_order",
+        "recordId": "954e37c0-b4d0-4ef1-ac52-5853a2e05307",
+        "code": "WO-0005",
+        "codeTable": "work_order",
+        "name": "Replace the drive end bearing",
+        "kind": "Work orders",
+        "activityKind": "Work",
+        "action": "Edited",
+        "created": false,
+        "fields": [
+          {
+            "name": "Estimated duration",
+            "before": "5 h",
+            "after": "6 h"
+          }
+        ],
+        "actorId": "139730dd-1a46-491e-acd4-c6f9371717d4",
+        "actorName": "Hot bearing on Line 3",
+        "actorRole": null,
+        "companyRole": false,
+        "actorEmail": "priya.nair@example.test",
+        "companyWide": false,
+        "madeAt": "2026-12-26T06:43:16.662Z",
+        "receivedAt": "2026-12-26T06:43:16.662Z",
+        "offline": false,
+        "clockAhead": false,
+        "source": "Hum",
+        "sourceBy": {
+          "name": "Priya Nair",
+          "role": "Planner",
+          "company": false
+        },
+        "reason": null
+      },
+      "importEntry": {
+        "id": "127",
+        "table": "work_order",
+        "recordId": "954e37c0-b4d0-4ef1-ac52-5853a2e05307",
+        "code": "WO-0005",
+        "codeTable": "work_order",
+        "name": "Replace the drive end bearing",
+        "kind": "Work orders",
+        "activityKind": "Work",
+        "action": "Edited",
+        "created": false,
+        "fields": [
+          {
+            "name": "Estimated duration",
+            "before": "4 h",
+            "after": "5 h"
+          }
+        ],
+        "actorId": "139730dd-1a46-491e-acd4-c6f9371717d4",
+        "actorName": "sample-jobs-dallas-02.csv",
+        "actorRole": null,
+        "companyRole": false,
+        "actorEmail": "priya.nair@example.test",
+        "companyWide": false,
+        "madeAt": "2026-12-26T06:43:16.653Z",
+        "receivedAt": "2026-12-26T06:43:16.653Z",
+        "offline": false,
+        "clockAhead": false,
+        "source": "Import",
+        "sourceBy": {
+          "name": "Priya Nair",
+          "role": "Planner",
+          "company": false
+        },
+        "reason": null
+      },
+      "activityCounts": {
+        "Assets": 4,
+        "Locations": 3,
+        "Asset types": 34,
+        "Sites": 1,
+        "People and roles": 32,
+        "Flags": 0,
+        "Work orders": 25,
+        "Documents": 0,
+        "Comments": 0,
+        "Conflicts and review": 0,
+        "Readings": 0,
+        "Parts": 0,
+        "Settings": 5,
+        "Person": 97,
+        "Import": 1,
+        "Sensor feed": 0,
+        "Agent": 5,
+        "Hum": 1
+      },
+      "exportJob": {
+        "state": "ready",
+        "id": "411980f2-aa75-4de3-8b30-36c165d064d2",
+        "count": 6,
+        "startedAt": "2026-12-26T07:00:26.361Z",
+        "finishedAt": "2026-12-26T07:00:26.452Z",
+        "filter": {
+          "source": "Agent,Hum"
+        }
+      }
+    }
+  }
+}
