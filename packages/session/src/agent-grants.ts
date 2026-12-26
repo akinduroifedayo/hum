@@ -47,8 +47,8 @@ export type AgentListAction = Action | typeof APPROVE_DOCUMENT;
 
 /**
  * `grant`: has a switch. `never`: a person always does it (WO rule 2, AI rule
- * 5). `read`: the agent makes it whenever its role allows, so it is off the
- * list. `not_yet`: a write agents can't make yet.
+ * 5, Approval rule 12). `read`: the agent makes it whenever its role allows, so
+ * it is off the list. `not_yet`: a write agents can't make yet.
  */
 export type AgentRowKind = "grant" | "never" | "read" | "not_yet";
 
@@ -60,6 +60,7 @@ const NEVER_ROWS = [
   "markMachineOrToolsCheck",
   "markPermitOrLockoutCheck",
   "markPartsKittedCheck",
+  "decideWorkOrderApproval",
 ] as const satisfies readonly Action[];
 
 const KINDS: Partial<Record<Action, Exclude<AgentRowKind, "not_yet">>> = {
@@ -75,6 +76,7 @@ const KINDS: Partial<Record<Action, Exclude<AgentRowKind, "not_yet">>> = {
   markMachineOrToolsCheck: "never",
   markPermitOrLockoutCheck: "never",
   markPartsKittedCheck: "never",
+  decideWorkOrderApproval: "never",
   readSiteRecords: "read",
   seeAuditTrail: "read",
   exportAuditTrail: "read",
