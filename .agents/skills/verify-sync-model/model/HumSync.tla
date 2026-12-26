@@ -56,7 +56,7 @@ VARIABLES
   signedIn,   \* the phone holds a session and its store is open
   meta,       \* sync_meta access: the generation the phone last pulled
   outbox,     \* the phone's outbox, in save order
-  st,         \* outbox state per change: "none", "saved", "queued", "uploading", "sent"
+  st,         \* outbox state per change: "none", "saved", "queued", "uploading", "sent", "local_refusal"
   rcpt,       \* the receipt the phone holds per change
   stamp,      \* Change.access, stamped when the change was saved
   sending,    \* DeviceStore.sending: changes out in an unanswered try
@@ -90,8 +90,10 @@ Init ==
   /\ reqs = <<>> /\ pushes = 0
   /\ signedIn = [d \in Devices |-> Instance # "restore"] /\ meta = [d \in Devices |-> 0]
   /\ outbox = [d \in Devices |-> IF downloading THEN <<"e1">> ELSE <<>>]
-  /\ st = [c \in Changes |-> IF downloading THEN "queued" ELSE "none"]
-  /\ rcpt = [c \in Changes |-> "none"] /\ stamp = [c \in Changes |-> 0]
+  \* A refusal made after the export survives only on the phone.
+  /\ st \in [Changes -> IF downloading THEN {"queued", "local_refusal"} ELSE {"none"}]
+  /\ rcpt = [c \in Changes |-> IF st[c] = "local_refusal" THEN "refused" ELSE "none"]
+  /\ stamp = [c \in Changes |-> 0]
   /\ sending = [d \in Devices |-> {}] /\ answering = [d \in Devices |-> TRUE]
   /\ heard = [d \in Devices |-> FALSE] /\ phase = [d \in Devices |-> "idle"]
   /\ waitReq = [d \in Devices |-> 0] /\ pulled = [c \in Changes |-> FALSE]
@@ -191,6 +193,7 @@ HumDiscardsRefusal(c) ==
   LET d == Owner(c) IN
   /\ c \in Edits /\ rcpt[c] = "refused" /\ ~discarded[c]
   /\ signedIn[d] /\ ~AccessGone(d) /\ MayDiscard
+  /\ (stored[c] = "refused" \/ (st[c] = "local_refusal" /\ Mutant # "requires_server_refusal"))
   /\ discarded' = [discarded EXCEPT ![c] = TRUE]
   /\ storedWhileEnded' = (storedWhileEnded \/ ended \/ session[d] # "live")
   /\ IF Mutant = "discard_applies_edit" THEN Write(c) ELSE UNCHANGED <<applied, appliedAs>>
@@ -303,7 +306,7 @@ AdminChangesRole ==
 (* --- The phone: DeviceStore, SyncEngine and the sync lane --- *)
 
 Unsent(d) ==
-  LET Test(c) == st[c] # "sent" /\ c \notin sending[d] IN SelectSeq(outbox[d], Test)
+  LET Test(c) == st[c] \notin {"sent", "local_refusal"} /\ c \notin sending[d] IN SelectSeq(outbox[d], Test)
 
 \* DeviceStore.open: requeueInterruptedUploads; `sending` lives in memory.
 Reopen(d) ==
@@ -451,6 +454,8 @@ Next ==
   \/ LanePulls /\ downloading' = FALSE
 
 DownloadBeforePush == downloading => pushes = 0
+NeverDiscardedLocalRefusal ==
+  ~(Instance = "restore" /\ ~downloading /\ stored["e1"] = "none" /\ discarded["e1"])
 NeverResentAfterDownload == ~(Instance = "restore" /\ ~downloading /\ rcpt["e1"] = "applied")
 
 Spec == Init /\ [][Next]_vars

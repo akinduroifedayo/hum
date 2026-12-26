@@ -165,6 +165,10 @@ const MUTANTS = {
     instance: "access",
     breaks: ["DiscardWritesNothing", "AppliedThroughReceiptOrReview"],
   },
+  requires_server_refusal: {
+    instance: "restore",
+    breaks: ["RefusalDiscardable"],
+  },
   push_first: { instance: "restore", breaks: ["DownloadBeforePush"] },
   forget_unanswered: { instance: "phones", breaks: ["PhoneKeepsUntilStored"] },
   uploading_before_answer: {
@@ -523,6 +527,7 @@ const MUTANTS = {
 const WITNESSES = {
   NeverSynced: "phones",
   NeverRetriedAfterAnswerLost: "phones",
+  NeverDiscardedLocalRefusal: "restore",
   NeverResentAfterDownload: "restore",
   NeverRestoredNoteAccepted: "document_note",
   NeverQueuedAtEnd: "access",

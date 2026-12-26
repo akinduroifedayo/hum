@@ -87,7 +87,7 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 
 | Slice | Changes | What moves | Bounds |
 | --- | --- | --- | --- |
-| `restore` | one queued edit after an export restore | sign in again, pull before push, interrupted pull, restart and retry | 2 pushes |
+| `restore` | one queued edit or a refusal held only on the phone after an export restore | sign in again, pull before push, interrupted pull, restart and retry | 2 pushes |
 | `phones` | edits e1 on phone d1, e2 on phone d2 | saves, the 4-second Saved timer, batches, lost requests and answers, timeouts, app restarts, replays | 3 pushes, access and roles still |
 | `document_note` | one offline Needs update note | end and restore access, sign in with the original stamp, retry after a lost response, supervisor review and finalization | 2 pushes |
 | `access` | edit e1 and clash choice k1 on d1 | the above, plus access ends once and is restored, roles change, sign-in again, review accept, reject, Undo, finalize, the author discards a refused edit | 3 pushes |
@@ -117,7 +117,7 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 | `QueuedBeforeEndIsReviewed` | A change queued before access ended never applies on arrival. | `ignore_stamp`, `restamp_note` |
 | `LateEntryKept` | A late entry stays in the review queue and applies only when accepted. | `late_dropped` |
 | `PhoneKeepsUntilStored` | The phone keeps a change until Hum stored it, with Hum's receipt. | `forget_unanswered` |
-| `RefusalDiscardable` | The author of a refused edit may discard it while they still have access, whatever their role now (#259). | `viewer_hides_refusal` |
+| `RefusalDiscardable` | The author of a refused edit may discard it while they still have access, whatever their role now (#259). | `viewer_hides_refusal`, `requires_server_refusal` |
 | `DiscardWritesNothing` | A discard writes nothing into the record. | `discard_applies_edit` |
 | `StatusOnlyForward` | Saved on device, Queued, Uploading, Synced, never back; Uploading to Queued only when a try gets no answer (#263). | `uploading_before_answer` |
 | `NoCloseWhileUploading` (media) | Close, a Supervisor's or Hum's automatic one, waits until every file is verified or marked Missing. | `close_while_uploading`, `auto_close_while_uploading` |
@@ -197,7 +197,7 @@ Sync commit: `b56b63ca618d2a54cbd8255f0bee5415cc90e455`. All three models were l
 | --- | --- |
 | `YouSave` | `DeviceStore.enqueue` and `access()` in `packages/sync/src/device/store.ts` (saved_on_device, stamped `Change.access`) |
 | `SavedTimerFires` | `queueSavedSoon` in `apps/mobile/src/sync/lane.ts`, `DeviceStore.queueSaved` |
-| `Init` (restore), `LaneStarts`, `LanePulls` | `syncLane` opens a session with `DeviceStore.beginSession`. After a change of install, `SyncEngine.push` waits for `pull`. Only the last `applyPull` clears `sync_meta.restore_pending`. The model treats all pages as one completed pull and a restart or timeout before the last page as an interrupted pull. |
+| `Init` (restore), `LaneStarts`, `LanePulls` | `syncLane` opens a session with `DeviceStore.beginSession`. After a change of install, `SyncEngine.push` waits for `pull`. The document note queue also checks the marker before replay. Only the last `applyPull` clears `sync_meta.restore_pending`. The model treats all pages as one completed pull and a restart or timeout before the last page as an interrupted pull. |
 | `LaneStarts`, `LaneEndsPush` | `run` in `lane.ts`, `SyncEngine.push` in `packages/sync/src/device/engine.ts` |
 | `LaneSendsBatch` | `SyncEngine.push` (`shown`), `DeviceStore.oldestQueuedPerRecord`, `markUploading` |
 | `PushAnswered` | `DeviceStore.applyReceipts`, then `markQueued` |
@@ -208,7 +208,7 @@ Sync commit: `b56b63ca618d2a54cbd8255f0bee5415cc90e455`. All three models were l
 | `HumSignsOutPush` | `pushOne` in `apps/server/src/sync.ts`: person row `FOR SHARE`, session row, `AccessEnded` |
 | `HumReplaysReceipt` | `pushOne`: `lockChange`, `storedChange`. Each server action is one transaction, kept or rolled back whole, through `withActor` in `packages/db/src/records.ts`; `hum_record_stamp` (now in `0002`) and `hum_add_only_stamp` (`0004`) stamp the author that `hum_current_actor` gives |
 | `HumAppliesEdit`, `HumRefusesEdit` | `decide` (role check before `lateness`), `apply`; an add-only checklist result or sign-off (#171) is one insert under its client id in `checklistEntry` (`applyChecklistResult`/`applyChecklistSignoff` in `apps/server/src/checklists.ts`), the same receipt as any create; a route's checkpoint result (#522) is one too (`applyCheckpointResult` in `apps/server/src/route-checkpoints.ts`); the other add-only creates follow the same step, each with its own check that the id is new: other costs (`applyOtherCost` in `apps/server/src/other-cost.ts`), comments (`applyComment` and `applyCommentVersion` in `comments.ts`), time (`applyTimeEntry` in `work-order-time.ts`) and meter readings (`recordMeterReading` in `meters.ts`); a work order create also runs `workOrderCreateAction` as its author. `sync.ts` passes `planned_headcount` and `labour_hours_override` to that check. A follow-up from a checklist step may be created by a person assigned to the work, but only a Planner may set those labour fields. `packages/sync/src/registry.ts` allows the fields through the existing work-order edit path, including field-version conflict checks on updates. The model abstracts the field and role policy and tracks the resulting apply or refusal receipt. |
-| `HumDiscardsRefusal` | `discard` and `waitingRefusal` in `sync.ts` (no role check); `hum_refusal_target` (`0013`) picks the refusal a discard ends; the author's own refusals in `list` (`apps/server/src/conflicts.ts`), `inboxOf` (`apps/mobile/src/inbox/model.ts`, `discardOnly`) for the Viewer exception, and the Requester’s own request |
+| `HumDiscardsRefusal` | `discard` and `waitingRefusal` in `sync.ts` (no role check). The restore slice also starts with a phone-only refusal. `NeverDiscardedLocalRefusal` witnesses its discard. The model folds the choice and its acknowledgement together. Corrected resends and ownership checks are endpoint tests. `hum_refusal_target` (`0013`) picks the refusal a discard ends; the author's own refusals in `list` (`apps/server/src/conflicts.ts`), `inboxOf` (`apps/mobile/src/inbox/model.ts`, `discardOnly`) for the Viewer exception, and the Requester’s own request |
 | `HumQueuesLateEntry` | `lateness` (including a checklist result after the sign-off, `signed_off`) over each table's `review` rules (`late`, `entryWorkOrder`, `reviewOrder`) in `apps/server/src/sync/`, `queuedBeforeAccessEnded` in `apps/server/src/access.ts`, `routeToReview`; `choiceIsLate`, `routeLateChoice`; `sync_conflict_review_once` (`0016`) keeps one review entry per change |
 | `HumSettlesClash`, `HumRefusesSettledFirst` | `conflictCommand` (`sync_conflict` `FOR UPDATE`), `settle`, `settleWith` |
 | `ReviewerAccepts`, `ReviewerRejects`, `ReviewerUndoes` | `review`, `undoReview` |
@@ -285,7 +285,7 @@ The PM bounds leave out: on a meter, a fourth cycle and a reading more than thre
 
 TLC checks the model, not the TypeScript. A passing run says nothing about code that left the model, so compare each changed step with the coverage tables first. This model found the bugs fixed in #1033 and #1038.
 
-The document note slice (#1104) treats a stable note ID as edit e1. The mobile document store (`offline-notes.ts`, `document-shelf.ts`, `api.ts`) persists and sends the original generation. A new session must not stamp the draft again. In `apps/server/src/documents.ts` the note ID and the review receipt stand for one stored outcome. The normal sync review decision and Undo window govern publication. `NeverRestoredNoteAccepted` exercises publication after approval. HTTP bodies, origin-site resolution, legacy unstamped clients and file persistence are checked in code tests, not modelled.
+The document note slice (#1104) treats a stable note ID as edit e1. The mobile document store (`offline-notes.ts`, `document-shelf.ts`, `api.ts`) persists and sends the original generation. The restore slice covers the shared download gate. Identity headers and session errors are checked in code. A new session must not stamp the draft again. In `apps/server/src/documents.ts` the note ID and the review receipt stand for one stored outcome. The normal sync review decision and Undo window govern publication. `NeverRestoredNoteAccepted` exercises publication after approval. HTTP bodies, origin-site resolution, legacy unstamped clients and file persistence are checked in code tests, not modelled.
 
 Known behavior the rules allow: a change saved after a restore of access, before the phone's first pull, still carries the old access stamp and goes to the review queue.
 
