@@ -399,7 +399,12 @@ export const importCopy = {
   },
   /** What stands between a file and its preview, before the Admin says where it is from. */
   sourceNeeded: ({ draft, options, suggested, systems }: SourceChoices) => {
-    if (draft.from) return t("web.import.from.askedAgain");
+    if (draft.lost)
+      return draft.lost.disagree === null
+        ? t("web.import.from.askedAgain")
+        : t("web.import.from.disagree", {
+            name: importCopy.batch(draft.lost.disagree),
+          });
     if (suggested)
       return t("web.import.from.suggested", {
         name: importCopy.origin(suggested, suggested.files),

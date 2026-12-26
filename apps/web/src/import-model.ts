@@ -372,6 +372,12 @@ export type SourceAnswer = {
   | { continues: null; system: string }
 );
 
+/**
+ * An answer Hum can't use any more. `disagree` names the import from before Hum
+ * asked whose files the answers call both one system and apart.
+ */
+export type LostAnswer = { disagree: number | null };
+
 export interface Draft {
   columnTab?: ImportKind;
   split?: ImportSplit;
@@ -382,6 +388,8 @@ export interface Draft {
   matches: Matching[];
   /** Undefined until the Admin has to say. */
   from?: SourceAnswer;
+  /** Why Hum took back what the Admin said, until they say it again. */
+  lost?: LostAnswer;
   /** The saved set it uses, null for none, undefined until the Admin says which of several. */
   saved?: SavedMatches | null;
 }
@@ -416,7 +424,8 @@ export const changeDraft = (
   drafts.map((d) => {
     if (d !== draft) return { ...d, placements: undefined };
     const next = { ...d, placements: undefined, ...changes, from: undefined };
-    if (!d.from || next.table !== d.table) return next;
+    if (next.table !== d.table) return { ...next, lost: undefined };
+    if (!d.from) return next;
     const { confirmed: _, ...from } = d.from;
     return { ...next, from };
   });
@@ -554,12 +563,39 @@ export const answerSource = (
       ...d,
       placements: undefined,
       ...(d === draft
-        ? { from }
+        ? { from, lost: undefined }
         : system !== undefined && lead.includes(d.source.name)
-          ? { from: { continues: null, system } }
+          ? { from: { continues: null, system }, lost: undefined }
           : {}),
     };
   });
+
+/**
+ * The files once Hum asks some again. What they said goes, with its confirmed
+ * ID column, so that the Admin answers each one: sent again, it would only be
+ * refused again, or go through with nobody having said it anew.
+ */
+export function takeBack(
+  drafts: readonly Draft[],
+  asked: readonly ImportSourceQuestion[],
+): Draft[] {
+  const names = new Set(asked.map(({ source }) => source));
+  const isLost = (d: Draft) => !!d.from && names.has(d.source.name);
+  const said = drafts.filter(isLost).flatMap((d) => d.from?.continues ?? []);
+  return drafts.map((d) => {
+    if (!isLost(d)) return d;
+    const its = said.filter(
+      (o) => o.import.id === d.from?.continues?.import.id,
+    );
+    const disagree =
+      its.some((o) => o.file === null) && its.some((o) => o.file !== null);
+    return {
+      ...d,
+      from: undefined,
+      lost: { disagree: disagree ? (its[0]?.import.number ?? null) : null },
+    };
+  });
+}
 
 /** What Hum read a file as, or until it has, what the Admin said. */
 export function readAsOf(

@@ -65,6 +65,7 @@ import {
   splitGroups,
   splitMatches,
   startMatching,
+  takeBack,
   undecidedColumns,
   valueDecisions,
   wrongSource,
@@ -251,6 +252,8 @@ export function OpenImport({
 
   const needSources = (key: string, files: ImportSourceQuestion[]) => {
     setCheck({ key, state: "needed", files });
+    // Where that changes the request, Hum asks afresh about what is left.
+    setDrafts((was) => takeBack(was, files));
     setAsked((was) => ({
       ...was,
       ...Object.fromEntries(files.map((file) => [file.source, file])),
@@ -1058,7 +1061,7 @@ export function OpenImport({
       {needed ? (
         <ImportNote
           title={
-            needed.draft.from
+            needed.draft.lost
               ? t("web.import.from.lost", { files: needed.draft.source.name })
               : t("web.import.from.unclear", {
                   file: needed.draft.source.name,
@@ -1112,11 +1115,7 @@ export function OpenImport({
             : t("web.import.checking");
   const sourceLine = (d: Draft, k: ImportKind) => {
     const header = d.table?.header_row ?? 1;
-    // An answer Hum just asked for again no longer holds.
-    const asksAgain =
-      current?.state === "needed" &&
-      current.files.some(({ source }) => source === d.source.name);
-    const read = asksAgain ? null : readAsOf(drafts, d, preview?.read_as);
+    const read = readAsOf(drafts, d, preview?.read_as);
     const extra =
       !d.split &&
       importKinds.find((other) => !d.matches.some((m) => m.kind === other));

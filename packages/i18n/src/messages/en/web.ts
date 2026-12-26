@@ -10150,6 +10150,8 @@ export const web = {
   "web.import.from.fix": "Change where it’s from",
   "web.import.from.askedAgain":
     "Imports here may have changed since, such as after an undo. Nothing was saved. Say again which system it’s from.",
+  "web.import.from.disagree":
+    "You said both that all files from {name} are one system and that they aren’t. Nothing was saved. Say again for each file.",
   "web.import.from.lostAnswers":
     "Imports here may have changed since, such as after an undo. Nothing was saved.",
   "web.import.from.newNumber":

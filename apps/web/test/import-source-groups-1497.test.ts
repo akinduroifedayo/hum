@@ -21,7 +21,12 @@ import {
   importReason,
   importReasonParts,
 } from "../src/import-copy.ts";
-import type { SourceAnswer, SourceChoices } from "../src/import-model.ts";
+import {
+  type Draft,
+  type SourceAnswer,
+  type SourceChoices,
+  takeBack,
+} from "../src/import-model.ts";
 import {
   button,
   type Drawn,
@@ -113,6 +118,13 @@ const text = (tree: unknown) =>
     .replaceAll("&#x27;", "'")
     .replace(/\s+/g, " ");
 const tick = () => new Promise((settled) => setTimeout(settled));
+/** Until Hum has answered, also where its answer has the page ask once more. */
+const settle = async (page: Mounted) => {
+  for (let i = 0; i < 2; i++) {
+    page.tree();
+    await tick();
+  }
+};
 
 async function open(
   answer: (sources: Source[], path: string) => Answer,
@@ -170,8 +182,7 @@ async function open(
   await tick();
   const press = async (label: string) => {
     button(page.tree(), label).props.onClick();
-    page.tree();
-    await tick();
+    await settle(page);
   };
   const change = (file: string) => {
     // On `Whole import` the files' lines are in the table of counts.
@@ -193,8 +204,7 @@ async function open(
   };
   const answerWith = async (from: SourceAnswer) => {
     one(page.tree(), "SourceQuestion").props.onConfirm(from);
-    page.tree();
-    await tick();
+    await settle(page);
   };
   const last = () =>
     (sent.at(-1) ?? []).map(({ continues, continues_file, system }) => ({
@@ -515,6 +525,7 @@ describe("a later file", () => {
     await answer({ continues: NORTH });
     await press("Import 1 asset");
     await one(page.tree(), "Modal").props.onSubmit({ preventDefault() {} });
+    await settle(page);
     assert.ok(!has(page, "Modal"));
     assert.ok(hasButton(page, SAY));
     assert.ok(!hasButton(page, "Import 1 asset"));
@@ -598,6 +609,112 @@ describe("a later file", () => {
       { continues: ONE, continues_file: "north.csv" },
       { continues: null, system: "1" },
     ]);
+  });
+});
+
+describe("files that disagree if an old import is one system", () => {
+  const NAMES = ["a.csv", "b.csv", "c.csv"];
+  /** Asks for every file without an answer, or else for those that disagree. */
+  const both = (sources: Source[]) => {
+    const names = (which: (s: Source) => boolean) =>
+      sources.flatMap((s, i) => (which(s) ? [NAMES[i] ?? ""] : []));
+    const old = sources.filter((s) => s.continues === ONE);
+    const disagree =
+      old.some((s) => s.continues_file === null) &&
+      old.some((s) => s.continues_file !== null);
+    const open = names(
+      (s) =>
+        (s.continues === undefined && s.system === undefined) ||
+        (disagree && s.continues === ONE),
+    );
+    return open.length
+      ? needed(...open.map((name) => question(name, [NORTH, SOUTH, ALL])))
+      : preview();
+  };
+  const disagreeing = async (narrow = false) => {
+    const run = await open(both, { files: NAMES, narrow });
+    for (const from of [
+      isNew("1"),
+      { continues: ALL },
+      { continues: SOUTH },
+    ] as SourceAnswer[]) {
+      await run.press(SAY);
+      await run.answer(from);
+    }
+    return run;
+  };
+  const NEW = { continues: null, system: "1" };
+  const said = (option: ImportSourceOption) => ({
+    continues: ONE,
+    continues_file: option.file,
+  });
+
+  for (const [what, first, second] of [
+    ["the first is kept and the second changed", ALL, ALL],
+    ["the second is kept and the first changed", NORTH, SOUTH],
+    ["both are changed", SOUTH, NORTH],
+  ] as const)
+    it(`asks both again: ${what}`, async () => {
+      const { page, press, asked, answer, last } = await disagreeing();
+      // Neither old answer goes on, and the other file's stays.
+      assert.deepEqual(last(), [NEW, {}, {}]);
+      assert.ok(!hasButton(page, "Import 1 asset"));
+      const drawn = text(page.tree());
+      assert.match(
+        drawn,
+        /what you said about b\.csv You said both that all files from Import 1 are one system and that they aren’t\./,
+      );
+      assert.doesNotMatch(drawn, /an undo/);
+      await press(SAY);
+      assert.equal(asked().draft.source.name, "b.csv");
+      assert.equal(asked().needed, true);
+      await answer({ continues: first });
+      assert.deepEqual(last(), [NEW, said(first), {}]);
+      assert.ok(!hasButton(page, "Import 1 asset"));
+      await press(SAY);
+      assert.equal(asked().draft.source.name, "c.csv");
+      assert.equal(asked().needed, true);
+      await answer({ continues: second });
+      assert.deepEqual(last(), [NEW, said(first), said(second)]);
+      assert.ok(hasButton(page, "Import 1 asset"));
+      assert.ok(!hasButton(page, SAY));
+    });
+
+  it("asks both again however often they disagree", async () => {
+    const { press, answer, asked, last } = await disagreeing(true);
+    await press(SAY);
+    await answer({ continues: ALL });
+    await press(SAY);
+    await answer({ continues: SOUTH });
+    assert.deepEqual(last(), [NEW, {}, {}]);
+    await press(SAY);
+    assert.equal(asked().draft.source.name, "b.csv");
+  });
+
+  it("takes back a confirmed ID column with its answer, and nothing else", () => {
+    const draft = (name: string, from?: SourceAnswer) =>
+      ({ source: { name }, matches: [], from }) as unknown as Draft;
+    const confirmed = { column: 0, was: "Tag" };
+    const drafts = [
+      draft("a.csv", { continues: ALL, confirmed }),
+      draft("b.csv", { continues: SOUTH, confirmed }),
+      draft("c.csv"),
+      draft("d.csv", { continues: NORTH, confirmed }),
+    ];
+    const ask = (...names: string[]) =>
+      takeBack(
+        drafts,
+        names.map((name) => question(name)),
+      );
+    const [a, b, c, d] = ask("a.csv", "b.csv", "c.csv");
+    for (const lost of [a, b]) {
+      assert.equal(lost?.from, undefined);
+      assert.deepEqual(lost?.lost, { disagree: 1 });
+    }
+    assert.equal(c, drafts[2]);
+    assert.equal(d, drafts[3]);
+    // One answer that stopped working contradicts nothing.
+    assert.deepEqual(ask("b.csv")[1]?.lost, { disagree: null });
   });
 });
 
