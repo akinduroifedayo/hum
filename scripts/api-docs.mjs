@@ -43,7 +43,6 @@ import * as authored from "./api-docs/words.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = path.join(root, "apps/server/data/api");
 
-/** The sections of docs/api-version-1.md the reference opens with, in order. */
 const GUIDE = [
   "The promise",
   "Version",
@@ -108,7 +107,6 @@ const PROPOSALS = {
   },
 };
 
-/** The bodies of the other writes, by the type their parser gives. */
 const BODIES = {
   "POST /api/sites/:siteId/audit/exports": {
     type: "AuditFilter",
@@ -122,7 +120,6 @@ const BODIES = {
 /** Answers whose type the route's own code doesn't say. */
 const ANSWERS = { "POST /api/sync/pull": "PullResponse" };
 
-/** What any call with a key can be refused with, before its route sees it. */
 const ANY_CALL = {
   401: [["key_refused"], ["person_access_ended"]],
   429: [["too_many_requests", "retry_after"]],
@@ -321,7 +318,6 @@ function matched(what, wanted, given, where) {
   );
 }
 
-/** The sections of a Markdown document, by heading. */
 function sectionsOf(file) {
   const text = fs.readFileSync(path.join(root, file), "utf8");
   return new Map(
@@ -900,7 +896,6 @@ export async function buildReference({
   }
 }
 
-/** Both files' text, by name. */
 export async function buildFiles() {
   const reference = await buildReference();
   return {

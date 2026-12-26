@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { ROUTE_RULES } from "../apps/server/src/permissions.ts";
 import { NOTIFICATION_EVENTS } from "../packages/session/src/index.ts";
+import { createAnalyzer } from "./api-docs/analyze.mjs";
 import { AREAS } from "./api-docs/words.mjs";
 import { buildFiles, buildReference, outOfDate } from "./api-docs.mjs";
 
@@ -53,5 +57,64 @@ describe("the API reference (#1468)", () => {
       }),
       /no words for events: new_event\./,
     );
+  });
+
+  it("keeps GET answers separate from maintenance and caught write refusals", () => {
+    const root = path.resolve(fileURLToPath(new URL("../", import.meta.url)));
+    const file = path.join(root, "apps/server/src/reference-test.ts");
+    const source = `
+      interface Context {
+        json(body: object, status: number): Response;
+      }
+      interface Hono {
+        get(path: string, handler: (c: Context) => Promise<Response>): void;
+        post(path: string, handler: (c: Context) => Promise<Response>): void;
+      }
+      declare const app: Hono;
+      async function finishPendingWork() {
+        return { error: "maintenance_conflict" } as const;
+      }
+      function refusalOf(err: unknown) {
+        return { error: "write_conflict" } as const;
+      }
+      async function load(): Promise<{
+        error: "not_found" | "maintenance_conflict" | "write_conflict";
+      }> {
+        await finishPendingWork();
+        try {
+          return { error: "not_found" };
+        } catch (err) {
+          return refusalOf(err);
+        }
+      }
+      const handler = async (c: Context) => c.json(await load(), 404);
+      app.get("/api/sample", handler);
+      app.post("/api/sample", handler);
+    `;
+    const options = { target: ts.ScriptTarget.ESNext, types: [] };
+    const host = ts.createCompilerHost(options);
+    const getSourceFile = host.getSourceFile.bind(host);
+    host.getSourceFile = (name, version, ...rest) =>
+      name === file
+        ? ts.createSourceFile(name, source, version, true)
+        : getSourceFile(name, version, ...rest);
+    const analyzer = createAnalyzer(
+      ts.createProgram([file], options, host),
+      root,
+    );
+    const routes = analyzer.routes();
+    const errors = (method) => {
+      const route = routes.get(`${method} /api/sample`);
+      return analyzer
+        .answers(route.handler, route.env, method === "GET")
+        .answers.flatMap((answer) => answer.codes())
+        .sort();
+    };
+    assert.deepEqual(errors("POST"), [
+      "maintenance_conflict",
+      "not_found",
+      "write_conflict",
+    ]);
+    assert.deepEqual(errors("GET"), ["not_found"]);
   });
 });

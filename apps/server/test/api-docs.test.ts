@@ -198,7 +198,6 @@ describe("what a running Hum answers a key, against the docs", () => {
     to: "2026-12-02",
     table: "asset",
   };
-  /** A call's address: records that exist, or with `real` false, none. */
   function address(key: string, call: Call | undefined, real: boolean) {
     const route = key.split(" ")[1] as string;
     const path = route.replace(

@@ -82,7 +82,6 @@ const compliance = {
 const search = (what) =>
   may(text, `Only ${what} whose name or details contain this.`);
 
-/** Columns of rows a call answers just as Hum stores them. */
 const row = {
   id,
   site_id: id,

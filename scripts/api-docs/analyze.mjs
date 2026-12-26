@@ -123,26 +123,23 @@ export function createAnalyzer(program, root) {
     ts.isFunctionDeclaration(node) ||
     ts.isMethodDeclaration(node);
 
-  /** Set while a GET is read: it writes nothing, so no database refusal can come of it. */
-  let reading = false;
   /** `refusalOf(err: unknown)`: names what the database refused. @param {any} fn */
   const turnsCaughtErrors = (fn) =>
     fn.parameters[0]?.name.getText() === "err" &&
     fn.parameters[0].type?.kind === ts.SyntaxKind.UnknownKeyword;
 
-  /** The error codes in the object literals a function can reach: what it really refuses, where its type says more. @param {any} fn @param {Set<any>} [seen] @param {Set<string>} [codes] */
-  function refusals(fn, seen = new Set(), codes = new Set()) {
-    if (seen.has(fn) || (reading && turnsCaughtErrors(fn))) return codes;
+  /** @param {any} fn @param {boolean} get @param {Set<any>} [seen] @param {Set<string>} [codes] */
+  function refusals(fn, get, seen = new Set(), codes = new Set()) {
+    if (seen.has(fn) || (get && turnsCaughtErrors(fn))) return codes;
     seen.add(fn);
     const visit = (node) => {
       // Work done on the way (`await finalizeDue()`) decides nothing a read answers.
       if (
-        reading &&
+        get &&
         ts.isExpressionStatement(node) &&
         ts.isAwaitExpression(node.expression)
       )
         return;
-      // `return NOT_FOUND`, a refusal written once for the whole file.
       if (ts.isIdentifier(node)) {
         const { node: made } = follow(node, NOTHING);
         if (ts.isObjectLiteralExpression(made) && !seen.has(made)) {
@@ -168,7 +165,7 @@ export function createAnalyzer(program, root) {
           )
             continue;
           const target = functionOf(at, NOTHING);
-          if (target?.fn.body) refusals(target.fn, seen, codes);
+          if (target?.fn.body) refusals(target.fn, get, seen, codes);
         }
       ts.forEachChild(node, visit);
     };
@@ -546,7 +543,6 @@ export function createAnalyzer(program, root) {
       }
       return held;
     }
-    // Object.fromEntries(CODES.map((code) => [code, 409]))
     if (
       ts.isCallExpression(at) &&
       at.expression.getText() === "Object.fromEntries"
@@ -568,7 +564,6 @@ export function createAnalyzer(program, root) {
       }
       return [];
     }
-    // const { left_out: _, ...TABLE } = OTHER
     const held = checker.getTypeAtLocation(at).getProperty(code);
     return held ? numbersIn(checker.getTypeOfSymbol(held)) : [];
   }
@@ -641,7 +636,6 @@ export function createAnalyzer(program, root) {
       const kind = at.operatorToken.kind;
       const name = bare(at.left);
       if (kind === ts.SyntaxKind.InKeyword && ts.isStringLiteralLike(name)) {
-        // `"review" in result`: whether the refusals with this code carry it.
         const held = errorsIn(typeOf(at.right, env)).errors.filter((part) =>
           errorsIn(part).codes.some((each) => each === code),
         );
@@ -782,7 +776,7 @@ export function createAnalyzer(program, root) {
     });
   }
 
-  /** `for (const [key, value] of Object.entries(query)) switch (key) {…}` @param {ts.Node} node */
+  /** @param {ts.Node} node */
   function casesIn(node) {
     let loop = node;
     while (!ts.isForOfStatement(loop)) {
@@ -800,14 +794,17 @@ export function createAnalyzer(program, root) {
     return names;
   }
 
-  /** The error codes a JSON body can really carry: written there, or refused by what made it. @param {ts.Expression} node @param {Env} env @returns {string[]} */
-  function codesOf(node, env) {
+  /** @param {ts.Expression} node @param {Env} env @param {boolean} get @returns {string[]} */
+  function codesOf(node, env, get) {
     const at = bare(node);
     if (ts.isConditionalExpression(at))
-      return [...codesOf(at.whenTrue, env), ...codesOf(at.whenFalse, env)];
+      return [
+        ...codesOf(at.whenTrue, env, get),
+        ...codesOf(at.whenFalse, env, get),
+      ];
     if (ts.isObjectLiteralExpression(at)) {
       const spread = at.properties.flatMap((p) =>
-        ts.isSpreadAssignment(p) ? codesOf(p.expression, env) : [],
+        ts.isSpreadAssignment(p) ? codesOf(p.expression, env, get) : [],
       );
       const own = at.properties.find((p) => p.name?.getText() === "error");
       return own && ts.isPropertyAssignment(own)
@@ -820,7 +817,7 @@ export function createAnalyzer(program, root) {
       const bound = follow(at, env);
       if (bound.node !== at) {
         const declared = errorsIn(checker.getTypeAtLocation(at)).codes;
-        const made = codesOf(bound.node, bound.env);
+        const made = codesOf(bound.node, bound.env, get);
         // A test such as `"error" in result` may leave fewer than were made.
         return declared.length > 0
           ? made.filter((c) => declared.includes(c))
@@ -831,8 +828,7 @@ export function createAnalyzer(program, root) {
     if (ts.isCallExpression(at)) {
       const target = functionOf(at.expression, env);
       if (target?.fn.body) {
-        const reached = [...refusals(target.fn)];
-        // A code passed in as an argument, or picked by the caller's own callback.
+        const reached = [...refusals(target.fn, get)];
         const inner = bind(target.fn, at.arguments, env, target.env);
         const [only, ...more] = returnsOf(target.fn);
         if (
@@ -841,7 +837,7 @@ export function createAnalyzer(program, root) {
           ts.isCallExpression(bare(only)) &&
           reached.length === 0
         )
-          return codesOf(only, inner);
+          return codesOf(only, inner, get);
         return declared.length > 0
           ? reached.filter((code) => declared.includes(code))
           : reached;
@@ -1013,12 +1009,7 @@ export function createAnalyzer(program, root) {
             body: json ? "json" : none ? "none" : "raw",
             type: json ? typeOf(body, env) : null,
             status: statusOf(status, env),
-            codes: json
-              ? () => {
-                  reading = get;
-                  return codesOf(body, env);
-                }
-              : () => [],
+            codes: json ? () => codesOf(body, env, get) : () => [],
           });
           return;
         }
@@ -1029,7 +1020,6 @@ export function createAnalyzer(program, root) {
         }
       }
       if (ts.isPropertyAccessExpression(at)) {
-        // `const req = await assetRequest(c, "id"); if ("answer" in req) return req.answer;`
         const source = follow(at.expression, env);
         if (ts.isCallExpression(source.node)) {
           const target = functionOf(source.node.expression, source.env);

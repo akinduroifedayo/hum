@@ -1,6 +1,3 @@
-// Turns the TypeScript types the server answers with into JSON Schema, as they
-// look once sent as JSON. A type Hum names becomes a shared schema, once.
-
 import path from "node:path";
 import ts from "typescript";
 
