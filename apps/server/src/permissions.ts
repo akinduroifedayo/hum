@@ -170,6 +170,10 @@ const ownWaiting = {
   kind: "identity",
   why: "counts of what waits for the person at sites they can open, by what their roles may decide; never a Requester (Notifications rules 1 and 7)",
 } as const;
+const ownFirstWeek = {
+  kind: "identity",
+  why: "the person's own first-week list; `first-week.ts` finds none for anyone but the first Admin while they are one (issue 1493)",
+} as const;
 const ownNotificationSettings = {
   kind: "identity",
   why: "the person's own push, email and quiet hours; never a Requester (Notifications rules 1 and 4)",
@@ -814,6 +818,11 @@ export const ROUTE_RULES = {
   "GET /api/notifications/waiting": ownWaiting,
   "GET /api/notifications/:id": ownInbox,
   "POST /api/notifications/read": ownInbox,
+  "GET /api/first-week": ownFirstWeek,
+  "PUT /api/first-week/steps/:step": ownFirstWeek,
+  "PUT /api/first-week/visibility": ownFirstWeek,
+  "PUT /api/first-week/completion-seen": ownFirstWeek,
+  "POST /api/first-week/report-opened": ownFirstWeek,
   "GET /api/notification-settings": ownNotificationSettings,
   "PUT /api/notification-settings": ownNotificationSettings,
   "GET /api/sites/:siteId/notification-defaults": read,

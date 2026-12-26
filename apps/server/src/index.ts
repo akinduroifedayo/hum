@@ -32,6 +32,7 @@ import { createDeliveryLogService } from "./delivery-log.ts";
 import { createDocumentPages } from "./document-pages.ts";
 import { createDocumentsService } from "./documents.ts";
 import { sweepDueWork } from "./due-work.ts";
+import { createFirstWeekService } from "./first-week.ts";
 import { createFlagsService } from "./flags.ts";
 import { createHomeDefaultsService } from "./home-defaults.ts";
 import { createHomeFiltersService } from "./home-filters.ts";
@@ -336,6 +337,7 @@ const services = databaseUrl
       pms: createPmsService(pool),
       routes: createRoutesService(pool),
       assets: createAssetsService({ pool, proofs: nameplateProofs }),
+      firstWeek: createFirstWeekService({ pool }),
       imports: createImportsService({ pool }),
       parts: createPartsService({ pool }),
       partMovements: createPartMovementsService(pool),

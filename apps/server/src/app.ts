@@ -198,6 +198,8 @@ import {
   readNewDocument,
   readUseVersion,
 } from "./documents.ts";
+import type { FirstWeekService } from "./first-week.ts";
+import { mountFirstWeekRoutes } from "./first-week-routes.ts";
 import { type FlagsService, readNewFlag } from "./flags.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
 import { mountHomeDefaultRoutes } from "./home-default-routes.ts";
@@ -1163,6 +1165,7 @@ export function createApp({
     weekPms?: WeekPmsService;
     backlog?: BacklogService;
     backlogViews?: BacklogViewsService;
+    firstWeek?: FirstWeekService;
     imports?: ImportsService;
     homePins?: HomePinsService;
     homeReportPins?: HomeReportPinsService;
@@ -1265,6 +1268,7 @@ export function createApp({
     backlog,
     backlogViews,
     homePins,
+    firstWeek,
     imports,
     homeReportPins,
     homeFilters,
@@ -4092,6 +4096,7 @@ export function createApp({
     );
   }
 
+  if (firstWeek) mountFirstWeekRoutes(gate.routes.forbidAgents(), firstWeek);
   if (imports) mountImportRoutes(gate.routes.forbidAgents(), imports);
   if (reportBuilder) mountReportBuilderRoutes(gate.routes, reportBuilder);
   if (reportDraftAsks) mountReportDraftAskRoutes(gate.routes, reportDraftAsks);
