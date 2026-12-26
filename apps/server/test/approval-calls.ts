@@ -23,8 +23,10 @@ import {
   as,
   h,
   id,
+  line,
   make,
   member,
+  press,
   rule,
   schedule,
   send,
@@ -107,9 +109,10 @@ export async function item(
 export async function queue(
   who: Caller,
   scope: ApprovalQueue["scope"] = "me",
+  at = site,
 ): Promise<ApprovalQueue> {
   const { what, body } = await good(
-    ask(who, "GET", approvalPaths.queue(site, scope)),
+    ask(who, "GET", approvalPaths.queue(at, scope)),
   );
   return read(what, body, parseApprovalQueue);
 }
@@ -135,6 +138,13 @@ export const reject = (
   order: string,
   reason = "Too dear this month",
 ) => decide(who, order, { decision: "rejected", reason });
+export async function reassign(who: Caller, order: string, to: string) {
+  const { id: approval, version } = await latest(order);
+  return ask(who, "POST", approvalPaths.reassign(approval), {
+    version,
+    approver_person_id: to,
+  });
+}
 export const submit = (
   order: string,
   rejected: string,
@@ -146,6 +156,37 @@ export const cancel = (order: string, from = "approved") =>
     from,
     reason: "Not needed",
   });
+/** Work from a request `sender` sent while signed in, which `planner` accepted. */
+export async function fromRequestBy(
+  sender: string,
+  planner: Caller = "Planner",
+): Promise<string> {
+  const request = randomUUID();
+  await writeAs(sender, (tx) =>
+    createRecord(tx, "request", {
+      id: request,
+      site_id: site,
+      asset_id: press,
+      location_id: line,
+      description: "Seal is leaking",
+      token_hash: randomUUID().replaceAll("-", "").repeat(2),
+      device_hash: "b".repeat(64),
+      ip_hash: "b".repeat(64),
+    }),
+  );
+  const order = randomUUID();
+  await good(
+    ask(planner, "POST", `/api/requests/${request}/decision`, {
+      kind: "approve",
+      work_order_id: order,
+      title: "Replace press seal",
+      work_type: "corrective",
+      urgency: "normal",
+    }),
+  );
+  return order;
+}
+
 export const begin = (who: Caller, order: string) =>
   ask(who, "POST", `/api/work-orders/${order}/start`, { from: "scheduled" });
 

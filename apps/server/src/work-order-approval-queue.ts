@@ -7,6 +7,7 @@ import type {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { mayDo, siteVisibleTo } from "./access.ts";
+import { askingRule } from "./approval-rules.ts";
 import {
   ASKERS,
   type AskedOf,
@@ -30,6 +31,8 @@ type Db = Pool | PoolClient;
 
 interface SummaryRow extends AskedOf {
   id: string;
+  approver_name: string | null;
+  backup_name: string;
   site_id: string;
   version: number;
   state: ApprovalItem["state"];
@@ -66,7 +69,8 @@ async function summaries(
   const { rows } = await db.query<SummaryRow>(
     `SELECT a.id, a.site_id, a.version, a.state, a.end_cause, a.updated_at,
             a.rule_id, a.rule_name, a.matched, a.created_at AS asked_at, a.asked_order,
-            a.approver_person_id, a.approver_role, a.backup_person_id, a.forbid_own_request,
+            a.approver_person_id, approver.name AS approver_name, a.approver_role,
+            a.backup_person_id, backup.name AS backup_name, a.forbid_own_request,
             ${ASKERS} AS askers, w.id AS order_id, w.code, w.title,
             asset.id AS asset_id, asset.code AS asset_code, asset.name AS asset_name,
             l.id AS location_id, hum_location_name(l, $2) AS location_name,
@@ -78,6 +82,8 @@ async function summaries(
      FROM work_order_approval a
      JOIN work_order w ON w.id = a.work_order_id
      JOIN site s ON s.id = a.site_id
+     JOIN person backup ON backup.id = a.backup_person_id
+     LEFT JOIN person approver ON approver.id = a.approver_person_id
      LEFT JOIN asset ON asset.id = w.asset_id
      LEFT JOIN location l ON l.id = w.location_id
      LEFT JOIN person raised ON raised.id::text = w.created_by
@@ -122,6 +128,28 @@ const summaryOf = (row: SummaryRow) => ({
       : ("started" as const)
     : null,
 });
+
+function askedOf(
+  row: SummaryRow,
+  deciders: readonly Decider[],
+): ApprovalItem["asked"] {
+  const can_decide = deciders.some((person) => isApprover(row, person));
+  return {
+    approver: row.approver_role
+      ? { kind: "role", role: row.approver_role, can_decide }
+      : {
+          kind: "person",
+          id: row.approver_person_id ?? "",
+          name: row.approver_name ?? "",
+          can_decide,
+        },
+    backup: {
+      id: row.backup_person_id,
+      name: row.backup_name,
+      can_decide: deciders.some((p) => p.id === row.backup_person_id),
+    },
+  };
+}
 
 /** Whether `Approvals` is this person's to see: someone who can be asked, or an Admin. */
 async function canBeAsked(
@@ -176,6 +204,7 @@ export function approvalQueue(
       available: admin || (await canBeAsked(db, site, me)),
       may_see_everyone: admin,
       count: mine.length,
+      oldest_asked_at: mine[0]?.approval.asked_at ?? null,
       items: shown.flatMap(({ approval, deciders }): ApprovalQueueItem[] => {
         const row = rows.get(approval.id);
         if (!row) return [];
@@ -226,12 +255,17 @@ export function approvalItem(
       "d.work_order_id = $1 AND a.asked_order <= $2",
       [row.order_id, row.asked_order],
     );
-    const mayDecide = now?.deciders.some((p) => p.id === reader.id) ?? false;
+    const deciders = now?.deciders ?? [];
+    const mayDecide = deciders.some((p) => p.id === reader.id);
+    const next =
+      admin && waits ? await askingRule(db, row.site_id, row.rule_id) : null;
     return {
       ...summaryOf(row),
       version: row.version,
       facts_version: factsVersion(read),
       state: row.state,
+      emergency: row.emergency,
+      asked: askedOf(row, deciders),
       waits_for: now?.approval.waits_for ?? null,
       backup: now?.approval.backup ?? null,
       waits_for_me: mayDecide,
@@ -251,6 +285,11 @@ export function approvalItem(
               people: people
                 .filter((p) => mayTakeOver(row, p))
                 .map(({ id, name }) => ({ id, name })),
+              rule: next && {
+                id: next.id,
+                name: next.name,
+                approver: next.approver,
+              },
             }
           : null,
       decided: decisions.find((d) => d.approval_id === id) ?? null,
