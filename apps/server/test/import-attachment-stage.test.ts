@@ -1,12 +1,24 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { withActor } from "@hum/db";
+import { updateRecord, withActor } from "@hum/db";
+import {
+  Uint8ArrayReader,
+  Uint8ArrayWriter,
+  ZipReader,
+  ZipWriter,
+} from "@zip.js/zip.js";
+import { writePackage } from "../src/full-export-build.ts";
 import {
   bindAttachments,
   undoAttachments,
 } from "../src/import-attachment-bind.ts";
-import { previewAttachments } from "../src/import-attachment-stage.ts";
+import {
+  attachmentScratch,
+  previewAttachments,
+  sealedFile,
+  uploadAttachment,
+} from "../src/import-attachment-stage.ts";
 import { startSyncHarness } from "./sync-harness.ts";
 
 test("only the importing Admin at this site may stage and cancel a file", async (t) => {
@@ -15,9 +27,8 @@ test("only the importing Admin at this site may stage and cancel a file", async 
   const site = (await h.createSite("Lime Works", [])).id;
   const other = (await h.createSite("Stone Works", [])).id;
   const admin = h.bearer((await h.signIn(h.admin)).token);
-  const second = h.bearer(
-    (await h.signIn(await h.person("Second", "Admin"))).token,
-  );
+  const person = await h.person("Second", "Admin");
+  const second = h.bearer((await h.signIn(person)).token);
   const id = randomUUID();
   const path = (s: string) => `/api/sites/${s}/imports/attachments/${id}`;
   const send = (at: string, headers: Record<string, string>, suffix = "") =>
@@ -36,6 +47,64 @@ test("only the importing Admin at this site may stage and cancel a file", async 
   assert.equal((await send(site, second, "/cancel")).status, 404);
   assert.equal((await send(other, admin, "/cancel")).status, 404);
   assert.equal((await send(site, admin, "/cancel")).status, 200);
+  await assert.rejects(
+    previewAttachments(h.appPool, h.admin, site, { ids: [id], rows: [] }),
+    { status: 404 },
+  );
+  const writer = new ZipWriter(new Uint8ArrayWriter(), {
+    useWebWorkers: false,
+  });
+  await writer.add(
+    "folder/photo.jpg",
+    new Uint8ArrayReader(Buffer.from([255, 216, 255, 217])),
+  );
+  await writer.add("extra.pdf", new Uint8ArrayReader(Buffer.from("download")));
+  const response = await h.app.request(path(site), {
+    method: "PUT",
+    headers: {
+      ...admin,
+      "content-type": "application/octet-stream",
+      "x-attachment-kind": "zip",
+    },
+    body: await writer.close(),
+  });
+  assert.equal(response.status, 201);
+  const zip = await previewAttachments(h.appPool, h.admin, site, {
+    ids: [id],
+    rows: [{ row: "0", names: ["photo.jpg"] }],
+  });
+  assert.equal(zip.plan.matched[0]?.file.description.mime, "image/jpeg");
+  assert.equal(zip.plan.extra[0]?.description.mime, "application/octet-stream");
+  assert.equal((await send(site, admin, "/cancel")).status, 200);
+  let started = () => {};
+  const waiting = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const pending = uploadAttachment(h.appPool, h.admin, site, id, "guide.pdf", {
+    signal: new AbortController().signal,
+    body: new ReadableStream<Uint8Array>(
+      {
+        pull() {
+          started();
+        },
+      },
+      { highWaterMark: 0 },
+    ),
+  });
+  const stopped = assert.rejects(pending, { status: 409 });
+  await waiting;
+  assert.equal((await send(site, admin)).status, 409);
+  assert.equal((await send(site, admin, "/cancel")).status, 200);
+  await stopped;
+  assert.equal((await send(site, second)).status, 201);
+  await withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "person", person, { company_role: null }),
+  );
+  await assert.rejects(
+    previewAttachments(h.appPool, person, site, { ids: [id], rows: [] }),
+    { status: 404 },
+  );
+  assert.ok([403, 404].includes((await send(site, second)).status));
 });
 
 test("preview, concurrent binding, verified parts, quiet provenance and undo", async (t) => {
@@ -68,7 +137,7 @@ test("preview, concurrent binding, verified parts, quiet provenance and undo", a
   const id = randomUUID();
   const body = Buffer.from("%PDF-1.7");
   const put = (bytes: Buffer) =>
-    h.app.request(base + "/attachments/" + id, {
+    h.app.request(`${base}/attachments/${id}`, {
       method: "PUT",
       headers: {
         ...headers,
@@ -99,7 +168,29 @@ test("preview, concurrent binding, verified parts, quiet provenance and undo", a
     withActor(h.appPool, h.admin, (tx) =>
       bindAttachments(h.appPool, tx, site, batch, selection, confirmed),
     );
-  await assert.rejects(bind("changed"));
+  await assert.rejects(bind("changed"), { status: 409 });
+  await withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "site", site, { max_file_bytes: 4 }),
+  );
+  await assert.rejects(bind(), { status: 409 });
+  const smaller = await previewAttachments(h.appPool, h.admin, site, selection);
+  assert.equal(smaller.plan.rejected[0]?.reason, "file_too_large");
+  await withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "site", site, { max_file_bytes: plan.maxFileBytes }),
+  );
+  // A failed outer transaction leaves no partial version. The same confirmed batch may retry.
+  await assert.rejects(
+    withActor(h.appPool, h.admin, async (tx) => {
+      await bindAttachments(h.appPool, tx, site, batch, selection, digest);
+      const quiet = await tx.client.query(
+        "SELECT current_setting('hum.quiet') AS quiet",
+      );
+      assert.equal(quiet.rows[0].quiet, "true");
+      throw new Error("rollback");
+    }),
+    /rollback/,
+  );
+  assert.equal((await h.pool.query("SELECT FROM document")).rowCount, 0);
   const [a, b] = await Promise.all([bind(), bind()]);
   assert.deepEqual(a, b);
   assert.equal(a.links.length, 2);
@@ -121,10 +212,65 @@ test("preview, concurrent binding, verified parts, quiet provenance and undo", a
     ).rowCount,
     2,
   );
+  const db = await h.appPool.connect();
+  const chunks: Buffer[] = [];
+  try {
+    await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    await writePackage(
+      {
+        db,
+        snapshotAt: new Date(),
+        humVersion: "test",
+        madeBy: h.admin,
+        async progress() {},
+      },
+      new WritableStream({
+        write(chunk) {
+          chunks.push(Buffer.from(chunk));
+        },
+      }),
+    );
+  } finally {
+    await db.query("ROLLBACK");
+    db.release();
+  }
+  const zip = new ZipReader(new Uint8ArrayReader(Buffer.concat(chunks)), {
+    useWebWorkers: false,
+    checkSignature: true,
+  });
+  try {
+    const entries = await zip.getEntries();
+    async function read(path: string) {
+      const entry = entries.find((e) => e.filename === path);
+      assert.ok(entry && !entry.directory);
+      return Buffer.from(await entry.getData(new Uint8ArrayWriter()));
+    }
+    const history = JSON.parse(
+      (await read("records/import_batch.jsonl")).toString(),
+    );
+    assert.deepEqual(history.attachments, a);
+    for (const link of a.links)
+      assert.deepEqual(await read(`files/documents/${link.version}.pdf`), body);
+  } finally {
+    await zip.close();
+  }
   await withActor(h.appPool, h.admin, (tx) => undoAttachments(tx, site, batch));
   assert.equal(
     (await h.pool.query("SELECT 1 FROM document WHERE archived_at IS NULL"))
       .rowCount,
     0,
   );
+});
+
+test("a changed descriptor is rejected even when the file length stays the same", async () => {
+  const file = await attachmentScratch();
+  try {
+    await file.writeFile("one");
+    const staged = await sealedFile(file, 3);
+    assert.equal((await staged.range(0, 3)).toString(), "one");
+    await file.write("two", 0);
+    await assert.rejects(staged.range(0, 3), { status: 409 });
+  } finally {
+    await file.close();
+  }
 });

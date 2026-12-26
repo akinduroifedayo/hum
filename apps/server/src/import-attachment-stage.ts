@@ -15,7 +15,7 @@ import { planAttachments } from "./import-attachments.ts";
 export class StageFailure extends Error {
   status: 400 | 403 | 404 | 409 | 413 | 422;
   constructor(status: StageFailure["status"]) {
-    super("attachment stage");
+    super("attachment_stage");
     this.status = status;
   }
 }
@@ -29,6 +29,7 @@ export async function scope(
     organisation_id: string;
     max_file_bytes: string;
   }>(
+    // i18n-ignore: SQL row lock held through the import transaction.
     `SELECT s.organisation_id,s.max_file_bytes FROM site s WHERE s.id=$2 AND ${siteVisibleTo("$1")} ${lock ? "FOR SHARE" : ""}`,
     [actor, site],
   );
@@ -51,7 +52,7 @@ export async function scope(
 
 // Anonymous scratch file. Remove only the new empty directory entry before
 // receiving bytes. No later read reopens a name, even on cancellation or crash.
-async function scratch() {
+export async function attachmentScratch() {
   const path = join(tmpdir(), randomUUID());
   const f = await open(
     path,
@@ -77,6 +78,7 @@ async function stamp(f: FileHandle) {
 }
 export async function sealedFile(f: FileHandle, size: number) {
   const identity = await stamp(f);
+  if ((await f.stat()).size !== size) throw new StageFailure(409);
   async function check() {
     if ((await stamp(f)) !== identity) throw new StageFailure(409);
   }
@@ -84,6 +86,15 @@ export async function sealedFile(f: FileHandle, size: number) {
     size,
     check,
     async range(offset: number, length: number) {
+      if (
+        !Number.isSafeInteger(offset) ||
+        offset < 0 ||
+        !Number.isSafeInteger(length) ||
+        length < 0 ||
+        length > limits.metadataBytes ||
+        offset + length > size
+      )
+        throw new StageFailure(409);
       await check();
       const data = Buffer.alloc(length);
       for (let at = 0; at < length; ) {
@@ -112,6 +123,7 @@ type Stage = {
   digest?: string;
   expires: number;
   batch?: string;
+  cancel?: () => void;
 };
 const stores = new WeakMap<Pool, Map<string, Stage>>();
 function store(pool: Pool) {
@@ -125,6 +137,7 @@ function store(pool: Pool) {
 function discard(map: Map<string, Stage>, id: string, s: Stage) {
   if (map.get(id) === s) {
     map.delete(id);
+    s.cancel?.();
     return s.file?.close();
   }
 }
@@ -151,7 +164,7 @@ export async function uploadAttachment(
   site: string,
   id: string,
   path: string | null,
-  request: Request,
+  request: Pick<Request, "body" | "signal">,
 ) {
   const { maxFileBytes } = await scope(pool, actor, site);
   if (
@@ -176,9 +189,15 @@ export async function uploadAttachment(
   const hash = createHash("sha256");
   let size = 0;
   try {
-    if (!previous) s.file = await scratch();
+    if (!previous) s.file = await attachmentScratch();
     if (map.get(id) !== s) throw new StageFailure(409);
     const reader = request.body?.getReader();
+    const stop = () => {
+      void reader?.cancel().catch(() => {});
+    };
+    if (!previous) s.cancel = stop;
+    if (request.signal.aborted) stop();
+    request.signal.addEventListener("abort", stop, { once: true });
     try {
       while (reader) {
         const { value, done } = await reader.read();
@@ -196,16 +215,30 @@ export async function uploadAttachment(
         }
       }
     } finally {
+      request.signal.removeEventListener("abort", stop);
+      if (!previous) delete s.cancel;
       reader?.releaseLock();
     }
-    request.signal.throwIfAborted();
+    if (request.signal.aborted) throw new StageFailure(409);
     await scope(pool, actor, site);
     if (map.get(id) !== s) throw new StageFailure(409);
     const digest = hash.digest("hex");
     if (previous) {
       if (previous.digest !== digest) throw new StageFailure(409);
     } else if (s.file) {
-      s.blob = await sealedFile(s.file, size);
+      // Oversized folder entries are report-only. Never expose partial bytes
+      // if the site raises its limit before a later preview.
+      if (path !== null && size > maxFileBytes) {
+        await s.file.close();
+        delete s.file;
+        s.blob = {
+          size,
+          async check() {},
+          async range() {
+            throw new StageFailure(409);
+          },
+        };
+      } else s.blob = await sealedFile(s.file, size);
       if (map.get(id) !== s) throw new StageFailure(409);
       s.digest = digest;
     }
@@ -239,7 +272,17 @@ export type Selection = {
   ids: readonly string[];
   rows: readonly { row: string; names: readonly string[] }[];
 };
+/** Safe response for the future import preview. Never serialize staging resources. */
 export async function previewAttachments(
+  pool: Pool,
+  actor: string,
+  site: string,
+  input: Selection,
+) {
+  const { plan, digest } = await inspectSelection(pool, actor, site, input);
+  return { plan, digest };
+}
+export async function inspectSelection(
   pool: Pool,
   actor: string,
   site: string,
@@ -251,9 +294,21 @@ export async function previewAttachments(
   const { ids, rows } = input;
   if (!ids.length || ids.length > slots || new Set(ids).size !== ids.length)
     throw new StageFailure(400);
+  let refs = 0,
+    text = 0;
+  if (rows.length > limits.entries) throw new StageFailure(413);
+  for (const { row, names } of rows) {
+    for (const name of names) {
+      text += Buffer.byteLength(row) + Buffer.byteLength(name);
+      if (++refs > limits.entries || text > limits.metadataBytes)
+        throw new StageFailure(413);
+    }
+  }
   const entries = ids.map((id) => {
     const s = owned(pool, actor, site, id);
     if (!s.blob || (s.batch && s.batch !== tx?.batch))
+      throw new StageFailure(409);
+    if (!s.file && s.blob.size <= access.maxFileBytes)
       throw new StageFailure(409);
     return { id, s, blob: s.blob };
   });
@@ -284,9 +339,26 @@ export async function previewAttachments(
       : new StageFailure(error instanceof RangeError ? 413 : 422);
   });
   for (const { blob } of entries) await blob.check();
+  if (
+    !tx &&
+    (await scope(pool, actor, site)).maxFileBytes !== access.maxFileBytes
+  )
+    throw new StageFailure(409);
   check();
+  // Reused names can amplify a long ZIP path many times in a persisted report.
+  for (const m of plan.matched) {
+    text += Buffer.byteLength(m.file.path);
+    if (text > limits.metadataBytes) throw new StageFailure(413);
+  }
   const digest = createHash("sha256")
-    .update(JSON.stringify([site, actor, ids, plan]))
+    .update(
+      JSON.stringify([
+        site,
+        actor,
+        entries.map(({ id, s }) => [id, s.digest]),
+        plan,
+      ]),
+    )
     .digest("hex");
   return {
     plan,
@@ -295,7 +367,8 @@ export async function previewAttachments(
     budget,
     access,
     check,
-    claim() {
+    async claim() {
+      for (const { blob } of entries) await blob.check();
       check();
       for (const { s } of entries)
         if (s.batch && s.batch !== tx?.batch) throw new StageFailure(409);

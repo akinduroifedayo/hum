@@ -14,13 +14,13 @@ import {
   type Entry,
 } from "./import-attachment-reader.ts";
 import {
-  previewAttachments,
+  inspectSelection,
   type Selection,
   StageFailure,
   scope,
 } from "./import-attachment-stage.ts";
 
-type Preview = Awaited<ReturnType<typeof previewAttachments>>;
+type Preview = Awaited<ReturnType<typeof inspectSelection>>;
 type Link = {
   position: number;
   document: string;
@@ -110,7 +110,7 @@ export async function bindAttachments(
     if (row.attachments.digest !== digest) throw new StageFailure(409);
     return row.attachments;
   }
-  const preview = await previewAttachments(pool, tx.actor, site, input, {
+  const preview = await inspectSelection(pool, tx.actor, site, input, {
     client: tx.client,
     batch,
   });
@@ -167,7 +167,7 @@ export async function bindAttachments(
     await createRecord(tx, "document", {
       ...common,
       id: document,
-      [owner.kind + "_id"]: owner.record_id,
+      [`${owner.kind}_id`]: owner.record_id,
       kind: "technical",
       safety: false,
       title: checked.title,
@@ -203,11 +203,20 @@ export async function bindAttachments(
     targets.delete(entry.path);
   }
   if (targets.size) throw new StageFailure(409);
-  const history = { digest, links, report: preview.plan };
+  // PostgreSQL jsonb cannot represent NUL or unpaired surrogate code units
+  // in rejected labels. Preserve their position without losing the batch.
+  const report = JSON.parse(
+    JSON.stringify(preview.plan, (_, value) =>
+      typeof value === "string"
+        ? Buffer.from(value).toString().replaceAll("\0", "�")
+        : value,
+    ),
+  );
+  const history = { digest, links, report };
   await updateRecord(tx, "import_batch", batch, {
     attachments: JSON.stringify(history),
   });
-  preview.claim();
+  await preview.claim();
   return history;
 }
 
