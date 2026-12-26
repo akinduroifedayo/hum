@@ -51,6 +51,13 @@ type Role = (typeof roles)[number];
 type Db = Awaited<ReturnType<typeof restoreDatabase>>;
 const pageSize = PHOTO_PAGE_LIMIT + 4;
 const main = join(dir, "main");
+/** No release has these yet, and each needs the ones before it. */
+const RESTORES = [
+  "0179_restore_completion.sql",
+  "0180_restore_upload.sql",
+  "0199_restore_jobs.sql",
+  "0211_restore_job_runner.sql",
+];
 const undoZip = join(dir, "undo.zip");
 const mainZip = join(dir, "main.zip");
 const old = join(dir, "old");
@@ -251,7 +258,9 @@ before(async () => {
   await seed(source);
   dump(source, join(dir, "early.dump"));
   await mkdir(main);
-  for (const name of server.migrations.filter((n) => !/^01(69|79|80)_/.test(n)))
+  for (const name of server.migrations.filter(
+    (n) => !n.startsWith("0169_") && !RESTORES.includes(n),
+  ))
     await copyFile(join(migrationsDir, name), join(main, name));
   await migrate(source.owner, main);
   // Match each release's registry while using the same writer and real SQL.
@@ -291,10 +300,7 @@ before(async () => {
   } finally {
     Object.defineProperty(LEFT_OUT, "restore_completion", receipt);
   }
-  assert.deepEqual(await migrate(source.owner), [
-    "0179_restore_completion.sql",
-    "0180_restore_upload.sql",
-  ]);
+  assert.deepEqual(await migrate(source.owner), RESTORES);
   await exported(source.app, admin, current);
   const api = phone(source.app);
   for (const role of roles) {

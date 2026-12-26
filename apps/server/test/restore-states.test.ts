@@ -377,6 +377,7 @@ test("0180 keeps staging private and exposes only the upload operations", async 
       "read",
       "release",
       "room",
+      "runner_alive",
     ],
   );
   assert.equal(
