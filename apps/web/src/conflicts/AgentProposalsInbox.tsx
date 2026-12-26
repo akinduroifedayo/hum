@@ -35,6 +35,7 @@ import {
   lateLine,
   madeRecord,
   makesRecord,
+  mayEdit,
   newRecordWord,
   nextAfter,
   openWord,
@@ -320,6 +321,11 @@ export function AgentProposalsInbox({
       if (shownId) loadDetail(shownId, true);
       counts.current();
     },
+    onFinished: (saved) => {
+      if (saved) return;
+      reloadQueue();
+      counts.current();
+    },
   });
 
   const view = detail?.kind === "loaded" ? detail.detail.proposal : null;
@@ -363,7 +369,9 @@ export function AgentProposalsInbox({
 
     if (refusal.kind === "replace") put(refusal.view);
     else if (refusal.kind === "decided")
-      put(withDecided(shown, refusal.state, refusal.decided));
+      put(
+        withDecided(shown, refusal.state, refusal.decided, refusal.closed_as),
+      );
     else if (refusal.kind === "barred") {
       put(barredView(shown));
       loadDetail(shown.id, true);
@@ -869,7 +877,7 @@ function AgentRail({
       <h3 className="inbox-rail-title">{conflictsCopy.keys}</h3>
       <p className="inbox-meta">{conflictsCopy.keyMove}</p>
       <p className="inbox-meta">{copy.keyConfirm}</p>
-      <p className="inbox-meta">{copy.keyEdit}</p>
+      {mayEdit(proposal) ? <p className="inbox-meta">{copy.keyEdit}</p> : null}
     </div>
   );
 }

@@ -1,7 +1,9 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import {
+  type AgentProposalClosedAs,
   type AgentProposalField,
+  agentProposalClosedAs,
   isAgentProposalField,
   type ProposalTarget,
   proposalFieldLabel,
@@ -28,7 +30,7 @@ import {
  * `parseAgentReadOnlyRequest`, which the server runs.
  */
 
-/** The rows an agent or integration can write directly. */
+/** What an agent or integration can write directly. */
 export const GRANT_ACTIONS = [
   "planWorkOrders",
   "editWorkOrders",
@@ -37,8 +39,22 @@ export const GRANT_ACTIONS = [
   "editAssetsAndLocations",
   "triageRequests",
   "recordMeterReading",
+  "commentOnWorkOrders",
 ] as const;
 export type GrantAction = (typeof GRANT_ACTIONS)[number];
+
+/**
+ * The Role table row a grant's writes need. Commenting on work orders is the
+ * one part of `commentOnRecords` that can be granted (#1473); the row itself
+ * never is.
+ */
+export function grantNeeds(
+  grant: Exclude<GrantAction, "moveWorkOrderStatus">,
+): Action;
+export function grantNeeds(grant: GrantAction): Action | "moveWorkOrderStatus";
+export function grantNeeds(grant: GrantAction): Action | "moveWorkOrderStatus" {
+  return grant === "commentOnWorkOrders" ? "commentOnRecords" : grant;
+}
 
 function isGrantAction(value: unknown): value is GrantAction {
   return (GRANT_ACTIONS as readonly unknown[]).includes(value);
@@ -65,13 +81,16 @@ const NEVER_ROWS = [
   "markPartsKittedCheck",
 ] as const satisfies readonly Action[];
 
-const KINDS: Partial<Record<Action, Exclude<AgentRowKind, "not_yet">>> = {
+const KINDS: Partial<
+  Record<Action | GrantAction, Exclude<AgentRowKind, "not_yet">>
+> = {
   planWorkOrders: "grant",
   editWorkOrders: "grant",
   overridePriority: "grant",
   editAssetsAndLocations: "grant",
   triageRequests: "grant",
   recordMeterReading: "grant",
+  commentOnWorkOrders: "grant",
   approveSafetyProcedure: "never",
   commentOnRecords: "never",
   messageRequester: "never",
@@ -107,6 +126,7 @@ const GRANT_GROUPS: Record<GrantAction, GrantGroup> = {
   editWorkOrders: "work_orders",
   overridePriority: "work_orders",
   moveWorkOrderStatus: "work_orders",
+  commentOnWorkOrders: "work_orders",
   triageRequests: "requests",
   editAssetsAndLocations: "assets",
   recordMeterReading: "assets",
@@ -134,7 +154,7 @@ export interface AgentHeldRoles {
 /** Whether a held role allows the row; a company-level row only for the company role. */
 export function agentHolds(
   held: AgentHeldRoles,
-  action: Action | GrantAction,
+  action: Action | "moveWorkOrderStatus",
 ): boolean {
   if (action === "moveWorkOrderStatus")
     return statusActions.some((a) => agentHolds(held, a));
@@ -175,6 +195,8 @@ export function agentRowLabel(action: AgentListAction): string {
   if (action === APPROVE_DOCUMENT)
     return t("session.agentGrants.approveDocument");
   if (action === "recordMeterReading") return t("session.agentGrants.readings");
+  if (action === "commentOnWorkOrders")
+    return t("session.agentGrants.comments");
   return permissions[action].specLabel;
 }
 
@@ -185,7 +207,9 @@ export function agentGrantList(held: AgentHeldRoles): AgentGrantList {
   });
   const all = held.company ? [...held.site, held.company] : held.site;
   return {
-    grants: GRANT_ACTIONS.filter((a) => agentHolds(held, a)).map(row),
+    grants: GRANT_ACTIONS.filter((a) => agentHolds(held, grantNeeds(a))).map(
+      row,
+    ),
     not_yet: (Object.keys(permissions) as Action[])
       .filter(
         (a) =>
@@ -303,6 +327,8 @@ export interface AgentReadOnly {
 export interface AgentActivityOutcome {
   state: "confirmed" | "edited" | "rejected" | "closed";
   by_name: string | null;
+  /** Why it closed; absent before #1473, or when this Hum doesn't know the reason. */
+  closed_as?: AgentProposalClosedAs;
 }
 
 /** One granted write or proposal from the audit trail, each once. */
@@ -437,11 +463,15 @@ function activityItem(value: unknown, path: string): AgentActivityItem {
       const state = OUTCOMES.find((s) => s === outcome.state);
       if (!state)
         throw new SessionViewError(`${path}.outcome.state is not an outcome`);
+      const closedAs = agentProposalClosedAs.find(
+        (c) => c === outcome.closed_as,
+      );
       return {
         state,
         by_name: nullable(outcome.by_name, (n) =>
           str(n, `${path}.outcome.by_name`),
         ),
+        ...(closedAs ? { closed_as: closedAs } : {}),
       };
     }),
   };
@@ -478,6 +508,8 @@ export interface AgentWritten {
   under_grants: GrantAction[];
   /** The reading a meter reading call saved on the record, and its flag (#1472). */
   reading?: { id: string; meter_id: string; flag: MeterFlag | null };
+  /** The comment a comment, edit or withdrawal call wrote on the work order (#1473). */
+  comment?: { id: string; withdrawn: boolean };
 }
 
 export interface AgentWrittenAnswer {
@@ -514,6 +546,9 @@ export function parseAgentWrittenAnswer(value: unknown): AgentWrittenAnswer {
       ...(body.reading === undefined
         ? {}
         : { reading: writtenReading(body.reading, "written.reading") }),
+      ...(body.comment === undefined
+        ? {}
+        : { comment: writtenComment(body.comment, "written.comment") }),
     },
   };
 }
@@ -537,6 +572,17 @@ function writtenReading(
         throw new SessionViewError(`${path}.flag is not a meter flag`);
       return flag as MeterFlag;
     }),
+  };
+}
+
+function writtenComment(
+  value: unknown,
+  path: string,
+): NonNullable<AgentWritten["comment"]> {
+  const body = object(value, path);
+  return {
+    id: str(body.id, `${path}.id`),
+    withdrawn: bool(body.withdrawn, `${path}.withdrawn`),
   };
 }
 
@@ -564,6 +610,9 @@ export const agentGrantCopy = perLanguage(
           ? t("session.agentGrants.notYetIntegration")
           : t("session.agentGrants.notYet"),
       neverLine: t("session.agentGrants.neverLine"),
+      neverLineExceptWorkOrders: t(
+        "session.agentGrants.neverLineExceptWorkOrders",
+      ),
       never: t("session.agentGrants.never"),
       noSite: (agent: string) => t("session.agentGrants.noSite", { agent }),
       readOnly: t("session.agentGrants.readOnly"),
@@ -578,11 +627,13 @@ export const agentGrantCopy = perLanguage(
 /**
  * A switched-on row's sub-line. The override row names who gave it: the
  * reader (`your name`) or the Admin. `date` is already formatted (`2 Dec`).
+ * The comments row names the program its comments are marked with.
  */
 export function agentGrantOnLine(
   action: GrantAction,
   grant: Pick<AgentGrant, "given_by_name" | "given_by_you">,
   date: string,
+  agent: string,
   role?: Role | null,
 ): string {
   switch (action) {
@@ -607,6 +658,8 @@ export function agentGrantOnLine(
       return t("session.agentGrants.on.triage");
     case "recordMeterReading":
       return t("session.agentGrants.on.readings");
+    case "commentOnWorkOrders":
+      return t("session.agentGrants.on.comments", { agent });
   }
 }
 
@@ -646,6 +699,8 @@ export function agentGrantToast(
       return t("session.agentGrants.toast.triage", { agent, site });
     case "recordMeterReading":
       return t("session.agentGrants.toast.readings", { agent, site });
+    case "commentOnWorkOrders":
+      return t("session.agentGrants.toast.comments", { agent, site });
     default:
       return t("session.agentGrants.toast.on", { agent, row, site });
   }
@@ -727,9 +782,24 @@ export function agentActivityOutcome(item: AgentActivityItem): string | null {
     case "rejected":
       return t("session.agentGrants.outcome.rejected", { name });
     case "closed":
-      return (item.target ?? "work_order") === "work_order"
-        ? t("session.agentGrants.outcome.closed")
-        : t("session.agentGrants.outcome.closedRecord");
+      switch (outcome.closed_as) {
+        case "comment_withdrawn":
+          return t("session.agentGrants.outcome.commentWithdrawn");
+        case "comment_edit_window":
+          return t("session.agentGrants.outcome.commentEditWindow");
+        case "comment_changed":
+          return t("session.agentGrants.outcome.commentChanged");
+        case "role_refused":
+          return t("session.agentGrants.outcome.roleRefused");
+        case "mention_refused":
+          return t("session.agentGrants.outcome.mentionRefused");
+        case "not_saved":
+          return t("session.agentGrants.outcome.notSaved");
+        default:
+          return (item.target ?? "work_order") === "work_order"
+            ? t("session.agentGrants.outcome.closed")
+            : t("session.agentGrants.outcome.closedRecord");
+      }
   }
 }
 

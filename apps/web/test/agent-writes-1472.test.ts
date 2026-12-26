@@ -9,7 +9,7 @@ import { createPeopleApi } from "../src/people-api.ts";
 
 const ID = "00000000-0000-4000-8000-00000000a601";
 
-it("says it reads meter readings wherever a proposal, grant, count or reading comes back (#1472)", async () => {
+it("says which later writes it reads wherever a proposal, grant, count or reading comes back (#1472, #1473)", async () => {
   const sent: [string, string | null][] = [];
   const net: typeof fetch = async (input, init) => {
     sent.push([
@@ -27,5 +27,5 @@ it("says it reads meter readings wherever a proposal, grant, count or reading co
   await notifications.automatic.waiting?.(ID);
   assert.equal(sent.length, 6);
   for (const [path, kinds] of sent)
-    assert.equal(kinds, "meter_reading,status_move", path);
+    assert.equal(kinds, "meter_reading,comment,comment_edit,status_move", path);
 });

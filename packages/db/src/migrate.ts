@@ -14,10 +14,13 @@ export const MIGRATIONS_TABLE = "schema_migration";
 
 // Any fixed number; serialises concurrent migrate() calls on one database.
 const MIGRATE_LOCK = 5_901_059;
+const COMMENTS = "0173_work_order_comments_from_keys.sql";
+const MOVES = "0174_work_order_status_from_keys.sql";
+const COMBINED = "0196_agent_write_kinds.sql";
 
 /**
- * Applies every `migrations/*.sql` file not yet applied, in name order, each
- * in its own transaction. Returns the names it applied.
+ * Applies pending migrations in name order, one transaction per file except
+ * for the paired upgrade below. Returns the names it applied.
  */
 export async function migrate(
   pool: Pool,
@@ -46,23 +49,41 @@ export async function migrate(
     const applied: string[] = [];
     for (const file of files) {
       if (done.has(file)) continue;
-      const sql = fs.readFileSync(path.join(dir, file), "utf8");
+      let sql = fs.readFileSync(path.join(dir, file), "utf8");
+      // A database that already took one branch can have rows the other
+      // branch's temporary lists reject. Defer those two scans only, then
+      // validate the combined lists in the same transaction before commit.
+      const join =
+        files.includes(COMBINED) &&
+        !done.has(COMBINED) &&
+        ((file === COMMENTS && done.has(MOVES)) ||
+          (file === MOVES && done.has(COMMENTS)));
+      if (join) {
+        sql = sql.replace(
+          /ADD CONSTRAINT agent_(?:grant_action|proposal_kind)_check CHECK \(.*?\)\)/gs,
+          "$& NOT VALID",
+        );
+        sql += "\n" + fs.readFileSync(path.join(dir, COMBINED), "utf8");
+      }
       await client.query("BEGIN");
       try {
         await client.query("SELECT set_config('hum.quiet', 'true', true)");
         await client.query(sql);
-        await client.query(
-          `INSERT INTO ${MIGRATIONS_TABLE} (name) VALUES ($1)`,
-          [file],
-        );
+        const batch = join ? [file, COMBINED] : [file];
+        for (const name of batch)
+          await client.query(
+            `INSERT INTO ${MIGRATIONS_TABLE} (name) VALUES ($1)`,
+            [name],
+          );
         await client.query("COMMIT");
+        if (join) done.add(COMBINED);
+        applied.push(...batch);
       } catch (err) {
         await client.query("ROLLBACK");
         throw new Error(
           `migration ${file} failed: ${err instanceof Error ? err.message : err}`,
         );
       }
-      applied.push(file);
     }
     return applied;
   } finally {

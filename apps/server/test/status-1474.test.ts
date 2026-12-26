@@ -290,6 +290,79 @@ describe("work order status from a key (#1474)", () => {
     );
   };
   const grantMove = "moveWorkOrderStatus";
+  it("filters readings, comments and moves independently in the same queue", async () => {
+    const name = "Day Shift";
+    await addProgram(name, ["Planner", "Technician"]);
+    const id = await order();
+    const pump = await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "asset", {
+        site_id: north,
+        location_id: bay,
+        name: "Pump 7",
+      }),
+    );
+    const made = await call(
+      ada,
+      "POST",
+      `/api/sites/${north}/assets/${pump.id}/meters`,
+      { name: "Run hours", kind: "hours", unit: "hr", flag_multiple: 2 },
+    );
+    const meter = textField(record(made.body?.meter).id);
+    const answers = [
+      await call(
+        as(name),
+        "POST",
+        `/api/sites/${north}/meters/${meter}/readings`,
+        { value: 12, recorded_at: new Date(clock).toISOString(), ...why },
+      ),
+      await call(as(name), "POST", `/api/work-orders/${id}/comments`, {
+        body: "Pump inspected",
+        mentions: [],
+        ...why,
+      }),
+      await move(id, "plan", "to_plan", name),
+    ];
+    const ids = answers.map((answer) => {
+      assert.equal(answer.status, 202, JSON.stringify(answer.body));
+      return parseAgentProposalAnswer(answer.body).proposal.id;
+    });
+    const actions = ["recordMeterReading", "commentOnWorkOrders", grantMove];
+    for (const action of actions)
+      assert.equal((await grant(name, action)).status, 200);
+    for (const [reads, expected] of [
+      ["", [false, false, false]],
+      ["meter_reading", [true, false, false]],
+      ["meter_reading,comment,comment_edit", [true, true, false]],
+      ["meter_reading,status_move", [true, false, true]],
+      [agentWrites.join(","), [true, true, true]],
+    ] as const) {
+      const get = async (headers: Headers, path: string) => {
+        const res = await call(
+          { ...headers, [AGENT_WRITES_HEADER]: reads },
+          "GET",
+          path,
+        );
+        assert.equal(res.status, 200);
+        return JSON.stringify(res.body);
+      };
+      const queue = await get(
+        as("Priya"),
+        `/api/sites/${north}/agent-proposals`,
+      );
+      const page = await get(ada, `/api/agents/${programs.get(name)}`);
+      assert.deepEqual(
+        ids.map((p) => queue.includes(p)),
+        expected,
+        reads,
+      );
+      assert.deepEqual(
+        actions.map((action) => page.includes(action)),
+        expected,
+        reads,
+      );
+    }
+  });
+
   it("keeps planning separate, waits through Undo and records a person confirming once", async () => {
     const id = await order();
     await grant("Watch", "planWorkOrders");

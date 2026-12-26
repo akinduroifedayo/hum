@@ -110,9 +110,26 @@ Send `POST /api/work-orders/:id/:move` with `X-Hum-Request-Id`. The MCP tool `pr
 
 `POST /api/sites/:siteId/meters/:id/readings`, or `propose_meter_reading` over MCP, sends one reading: `value` in the meter's unit, `recorded_at` with its time zone, `reason` and, optionally, `sources`. Anything else, such as a `source`, an author or a work order, is refused with `meter_input_invalid`. The answer is a `proposal` a person confirms or, under the *Record meter readings* grant, `written` with the reading's `id` and `flag`. Hum checks it as it checks a person's: a flagged reading is saved, but doesn't count towards PMs until a person confirms it.
 
+## Comments on work orders
+
+A key comments on a work order its role may comment on, and on no other record. Every comment shows as written by that agent or integration, even when a person edits its words before confirming.
+
+| To | API | MCP |
+| --- | --- | --- |
+| Add a comment | `POST /api/work-orders/:id/comments` | `propose_work_order_comment` |
+| Edit its own | `PATCH /api/work-orders/:id/comments/:commentId` | `propose_work_order_comment_edit` |
+| Withdraw its own | `POST /api/work-orders/:id/comments/:commentId/withdraw` | `withdraw_work_order_comment` |
+
+To add or edit, send `body`, `reason` and, optionally, `mentions` and `sources`. Anything else, such as an author, a photo or a requester, is refused with `comment_input_invalid`.
+
+- **Mentions.** Each is `{ "kind", "id", "label", "at" }`: a `person` or `crew` from `mentionable` in `GET /api/comments`, the name as `body` writes it after the `@`, and the place of that `@` in `body`, counted in UTF-16 units from 0. A mention of anyone not in `mentionable` is refused with `mention_refused`, never left out. The people are told only once the comment is posted.
+- **Answer.** A `proposal` that a person confirms or, under the *Comment on work orders* grant, `written` with `comment.id`. No earlier grant covers comments. Once a proposal is confirmed, its `comment_id` in `GET /api/agent-proposals/mine` is the comment's.
+- **Editing.** For 15 minutes after the comment was posted. Without the grant, a person's confirm must also reach Hum in that time; Hum may post the edit a few seconds later, once the person's Undo is over. After that the proposal closes. Its `closed_reason` says why: the time ran out, the comment was withdrawn or, for a confirm that came in time but couldn't be saved, what stopped it.
+- **Withdrawing.** At any time and at once, with no grant or proposal, unless the program is read-only. Send `{}` as JSON. It closes any waiting edit of that comment.
+
 ## Later kinds of agent write
 
-For a person's session. A screen lists the later kinds of proposal it can read in `X-Hum-Agent-Writes`, for example `meter_reading,status_move`. Without the kind, Hum leaves out those proposals and their grant, and a reading's source `api` comes as `sensor`. A key gets every kind.
+For a person's session. A screen lists the later kinds of proposal it can read in `X-Hum-Agent-Writes`, for example `meter_reading,comment,comment_edit,status_move`. Without the kind, Hum leaves out those proposals and their grant, and a reading's source `api` comes as `sensor`. A key gets every kind.
 
 On a status proposal, `move.blocked` gives the current reason Confirm is unavailable and `move.blocked_code` identifies the failed check. When that check passes, `blocked` is null and the code is absent. `move.returned` records why the last confirmation returned to the queue when Undo expired. It can remain after the check passes.
 
@@ -202,6 +219,11 @@ On a status proposal, `move.blocked` gives the current reason Confirm is unavail
 | `work_order_lead_twice` | The lead can’t also be listed as an assignee. |
 | `work_order_not_assigned` | This agent isn’t assigned to the work order. |
 | `meter_input_invalid` | Send only a number in value, and the date, time and time zone it was read in recorded_at. |
+| `comment_input_invalid` | Send only the comment’s text in body, and each mention’s kind, id, label and place in the text. |
+| `mention_refused` | Someone this mentions can’t be mentioned on this work order. Mention only people and crews from its comments’ mentionable list. |
+| `comment_not_author` | Only its author can edit or withdraw a comment. |
+| `comment_edit_window` | A comment can be edited for 15 minutes after it was posted. You can still withdraw it. |
+| `comment_withdrawn` | This comment was withdrawn, so it can’t change. |
 | `request_decided` | This request was already decided. |
 | `request_reason_required` | A reject needs a reason for the requester. |
 | `request_work_order_missing` | The work order to merge into doesn’t exist at this site. |

@@ -29,6 +29,7 @@ import {
   agentRowKind,
   GRANT_ACTIONS,
   type GrantAction,
+  grantNeeds,
   type IssuedAgentKey,
   isRole,
   type LaterWrite,
@@ -308,7 +309,7 @@ async function grantsOf(
       site_id: site.id,
       code: site.code,
       grants: GRANT_ACTIONS.filter(
-        (a) => agentHolds(held, a) && readsGrant(reads, a),
+        (a) => agentHolds(held, grantNeeds(a)) && readsGrant(reads, a),
       ).flatMap((action) => {
         const g = res.rows.find(
           (r) => r.site_id === site.id && r.action === action,
@@ -599,7 +600,7 @@ export function createAgentsService({
                       (a) =>
                         row.grants.includes(a) &&
                         readsGrant(reads, a) &&
-                        agentHolds(heldAt(target, siteId), a),
+                        agentHolds(heldAt(target, siteId), grantNeeds(a)),
                     ).length
                   : null,
             };
@@ -856,7 +857,7 @@ export function createAgentsService({
           const live = grant !== undefined && grant.deleted_at === null;
           if (
             request.on &&
-            !agentHolds(heldAt(target, request.site_id), action)
+            !agentHolds(heldAt(target, request.site_id), grantNeeds(action))
           )
             return grantRefusal("role_refused");
           if (live === request.on) return null;

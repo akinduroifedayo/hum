@@ -25,6 +25,9 @@ export const proposalsCopy = {
   returned: {
     role_refused: t("web.agent-proposals-copy.proposalsCopy.returned.role"),
     flag_changed: t("web.agent-proposals-copy.proposalsCopy.returned.flag"),
+    mention_refused: t(
+      "web.agent-proposals-copy.proposalsCopy.returned.mention",
+    ),
     not_saved: t("web.agent-proposals-copy.proposalsCopy.returned.notSaved"),
   },
   returnedToast: (
@@ -43,6 +46,11 @@ export const proposalsCopy = {
           name,
           agent,
         });
+      case "mention_refused":
+        return t(
+          "web.agent-proposals-copy.proposalsCopy.returnedToast.mention",
+          { name, agent },
+        );
       case "not_saved":
         return t(
           "web.agent-proposals-copy.proposalsCopy.returnedToast.notSaved",
@@ -123,6 +131,26 @@ export const proposalsCopy = {
     t("web.agent-proposals-copy.proposalsCopy.offline", { time }),
   confirmedToast: (count: number, code: string) =>
     t("web.agent-proposals-copy.proposalsCopy.confirmedToast", { count, code }),
+  commentConfirmedToast: (agent: string, code: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.commentConfirmedToast", {
+      agent,
+      code,
+    }),
+  commentEditConfirmedToast: (agent: string, code: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.commentEditConfirmedToast", {
+      agent,
+      code,
+    }),
+  tells: t("web.agent-proposals-copy.proposalsCopy.tells"),
+  tellsYou: (names: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.tellsYou", { names }),
+  tellsOnce: (names: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.tellsOnce", { names }),
+  confirmUntil: (time: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.confirmUntil", { time }),
+  editedComment: t("web.agent-proposals-copy.proposalsCopy.editedComment"),
+  commentTooLong: t("web.agent-proposals-copy.proposalsCopy.commentTooLong"),
+  mentionRefused: t("web.agent-proposals-copy.proposalsCopy.mentionRefused"),
   rejectedToast: (agent: string) =>
     t("web.agent-proposals-copy.proposalsCopy.rejectedToast", { agent }),
   createdToast: (code: string, agent: string) =>
