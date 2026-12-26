@@ -4,6 +4,7 @@ import pg from "pg";
 import { loadContent } from "./restore-content.ts";
 import { resetSequences, settle, validateLoaded } from "./restore-finish.ts";
 import { uuid } from "./restore-manifest.ts";
+import { offSinceRestore } from "./restore-off.ts";
 import type { RestoreCheck } from "./restore-reader.ts";
 import { insist, LoadRefusal, type Refused, stage } from "./restore-stage.ts";
 
@@ -108,12 +109,21 @@ export async function loadRestore({
     const staged = await stage(c, hum.migrations);
     const epoch = randomUUID();
     await progress("load");
-    const records = await loadContent(c, check, epoch, person, checkpoint);
+    const off = offSinceRestore();
+    const records = await loadContent(
+      c,
+      check,
+      epoch,
+      person,
+      checkpoint,
+      off.read,
+    );
     const { sync, audit } = await resetSequences(c);
     await progress("migrate");
     await staged.forward();
     await progress("validate");
     await validateLoaded(c, organisation.id, person);
+    await off.mark(c, person);
     await settle(c, person, admin.passwordHash);
     await resetSequences(c);
     await progress("finish");
@@ -127,9 +137,17 @@ export async function loadRestore({
       [organisation.id, restoreId, made_at, hum.version, person],
     );
     await c.query(
-      `INSERT INTO restore_completion(restore_id,restored_at,package_at,package_version,restored_sync_seq,restored_audit_id,undo_cutoff)
-      VALUES($1,clock_timestamp(),$2,$3,$4,$5,clock_timestamp())`,
-      [restoreId, made_at, hum.version, sync, audit],
+      `INSERT INTO restore_completion(restore_id,restored_at,package_at,package_version,restored_sync_seq,restored_audit_id,undo_cutoff,records,files)
+      VALUES($1,clock_timestamp(),$2,$3,$4,$5,clock_timestamp(),$6,$7)`,
+      [
+        restoreId,
+        made_at,
+        hum.version,
+        sync,
+        audit,
+        records,
+        check.preview.files,
+      ],
     );
     await beforeCommit?.(c);
     checkpoint();

@@ -28,6 +28,7 @@ import {
 import { checkRestore } from "../src/restore-reader.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import {
+  before0200,
   editArchive,
   exported,
   fixture,
@@ -35,6 +36,7 @@ import {
   readArchive,
   replace,
   server,
+  standInRestoreOff,
 } from "./restore-fixture.ts";
 import { assertQuiet, seedQuiet } from "./restore-quiet.ts";
 import { PASSWORD } from "./sync-harness.ts";
@@ -194,13 +196,19 @@ describe("owner restore", () => {
         "report_export",
         "report_run",
         "report_schedule",
+        "restore_off",
         "site_ai_setting",
         "site_mail_setting",
         "sync_conflict",
         "time_sheet_export",
       ].map((table) => `records/${table}.jsonl`),
     ]);
-    assert.equal(again.preview.records, args.check.preview.records + 1);
+    const { rowCount: markers } = await h.app.query("SELECT FROM restore_off");
+    assert.ok(markers);
+    assert.equal(
+      again.preview.records,
+      args.check.preview.records + 1 + markers,
+    );
     const archive = await readArchive(source);
     const lines = (table: string) =>
       Buffer.from(archive.get(`records/${table}.jsonl`) ?? [])
@@ -316,10 +324,15 @@ describe("owner restore", () => {
     }
   });
   it("starts forward migration writes beyond the package maxima", async (t) => {
-    const path = await editArchive(await readArchive(source), dir, (m) => {
-      m.hum.migrations = m.hum.migrations.filter((n) => n < "0179");
-      delete m.left_out.restore_completion;
-    });
+    const path = await editArchive(
+      await readArchive(source),
+      dir,
+      (m, files) => {
+        m.hum.migrations = m.hum.migrations.filter((n) => n < "0179");
+        delete m.left_out.restore_completion;
+        before0200(m, files);
+      },
+    );
     const check = await checkRestore(path, server, limits);
     assert.ok(check.ok && check.older);
     const { client } = await target(t);
@@ -386,8 +399,15 @@ describe("owner restore", () => {
     const initial = await setup(earlier.app);
     assert.ok(initial.ok);
     const id = initial.view.person.id;
-    const check = await exported(earlier.app, id, join(dir, "old.zip"));
-    assert.ok(check.older);
+    await standInRestoreOff(earlier.owner);
+    const packed = join(dir, "old.zip");
+    await exported(earlier.app, id, packed);
+    const check = await checkRestore(
+      await editArchive(await readArchive(packed), dir, before0200),
+      server,
+      limits,
+    );
+    assert.ok(check.ok && check.older);
     assert.ok(!check.manifest.hum.migrations.some((n) => n.startsWith("0162")));
     const { client } = await target(t);
     const result = await loadRestore({

@@ -11,16 +11,22 @@ import pg from "pg";
 import { releaseClaimedUpload } from "../src/restore-upload.ts";
 import { sendExport } from "./restore-claimed.ts";
 import { restoreDatabase } from "./restore-db.ts";
-import { editArchive, fixture, readArchive } from "./restore-fixture.ts";
+import {
+  before0200,
+  editArchive,
+  fixture,
+  readArchive,
+} from "./restore-fixture.ts";
 
 const dir = await mkdtemp(join(tmpdir(), "owner-restart-"));
 let path: string;
 before(async () => {
   const source = join(dir, "current.zip");
   await fixture(source);
-  path = await editArchive(await readArchive(source), dir, (m) => {
+  path = await editArchive(await readArchive(source), dir, (m, files) => {
     m.hum.migrations = m.hum.migrations.filter((n) => n < "0179");
     delete m.left_out.restore_completion;
+    before0200(m, files);
   });
 });
 after(() => rm(dir, { recursive: true, force: true }));

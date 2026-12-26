@@ -159,6 +159,10 @@ const NOT_FOR_KEYS: readonly (readonly [RegExp, string])[] = [
     "every site and every person's history in one file, which only a company-level Admin makes and downloads; a key reads the records themselves",
   ],
   [
+    /^\/api\/sites\/:siteId\/off-since-restore$/,
+    "what an Admin has to switch on again after a restore",
+  ],
+  [
     /^\/api\/work-orders\/:id\/estimated-cost-suggestion$/,
     "helps a person type an estimate; a key reads the stored estimated cost",
   ],

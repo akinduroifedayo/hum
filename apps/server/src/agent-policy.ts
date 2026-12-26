@@ -16,7 +16,8 @@
  *   Backlog and PM compliance views, everything on their Home and Monitor,
  *   report editing and personal runs, chart Insights, their own requests, links,
  *   guests and requesters, managing people and agents, deciding a proposal,
- *   importing records and reading past imports,
+ *   importing records and reading past imports, full exports and what a
+ *   restore left off,
  *   the figure Hum suggests to a person typing a work order's estimated cost,
  *   and what a person always does (AI rule 5): choosing or marking readiness checks,
  *   approving a document or safety procedure, and comments. Refused whatever
@@ -63,6 +64,7 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/notification-settings$/,
   /^\/api\/push\/device$/,
   /^\/api\/full-exports(?:\/|$)/,
+  /^\/api\/sites\/:siteId\/off-since-restore$/,
   /^\/api\/push\/wakes\//,
   /^\/api\/sync\/ended-guest$/,
   /^\/api\/guest\//,

@@ -29,6 +29,7 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import { settleOff } from "./restore-off.ts";
 
 export interface AiProfile {
   id: string;
@@ -664,6 +665,7 @@ export function createAiService({
               mode: modeOf(config, null),
               ...changes,
             });
+        if (saved.mode !== "off") await settleOff(tx.client, "ai", siteId);
       }
       return settingsView(config, siteId, saved);
     });

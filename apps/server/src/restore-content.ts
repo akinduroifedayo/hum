@@ -5,6 +5,7 @@ import type { PackageFile } from "./full-export-build.ts";
 import { EXPORT_RECORDS, LEFT_OUT } from "./full-export-records.ts";
 import { tokenFor } from "./requests.ts";
 import { parseObject, uuid } from "./restore-manifest.ts";
+import { HAD_AI_KEY } from "./restore-off.ts";
 import type { RestoreCheck } from "./restore-reader.ts";
 import { ident, insist, LoadRefusal } from "./restore-stage.ts";
 
@@ -29,30 +30,36 @@ const replacements: Record<string, Record<string, string>> = {
     ip_hash: randomHash,
   },
   agent_key: { key_hash: randomHash },
+  // A mail service with a username had a password. One without comes back on.
   site_mail_setting: {
-    host: "NULL",
-    port: "NULL",
-    security: "NULL",
+    ...Object.fromEntries(
+      ["host", "port", "security", "from_name", "from_address"].map((name) => [
+        name,
+        // i18n-ignore: SQL condition
+        `CASE WHEN r.username IS NULL THEN r.${ident(name)} END`,
+      ]),
+    ),
     username: "NULL",
     password_generation: "NULL",
-    from_name: "NULL",
-    from_address: "NULL",
-    deleted_at: "coalesce(r.deleted_at,now())",
+    deleted_at:
+      "CASE WHEN r.username IS NULL THEN r.deleted_at ELSE coalesce(r.deleted_at,now()) END",
   },
-  site_ai_setting: Object.fromEntries(
-    [
-      "mode",
-      "slot_mode",
-      "profile_id",
-      "profile_label",
-      "resume_mode",
-      "secret_replaced_at",
-    ].map((name) => [
-      name,
-      // i18n-ignore: SQL enum expression
-      `CASE WHEN r.slot_mode IN ('own_key','own_agent') THEN ${name === "mode" ? "'off'" : "NULL"} ELSE r.${ident(name)} END`,
-    ]),
-  ),
+  // AI that used the lost key is off. AI on another one stays as it was.
+  site_ai_setting: {
+    // i18n-ignore: SQL enum expression
+    mode: `CASE WHEN ${HAD_AI_KEY} AND r.mode=r.slot_mode THEN 'off' ELSE r.mode END`,
+    // i18n-ignore: SQL condition
+    resume_mode: `CASE WHEN NOT (${HAD_AI_KEY} AND r.resume_mode IS NOT DISTINCT FROM r.slot_mode) THEN r.resume_mode END`,
+    ...Object.fromEntries(
+      ["slot_mode", "profile_id", "profile_label", "secret_replaced_at"].map(
+        // i18n-ignore: SQL condition
+        (name) => [
+          name,
+          `CASE WHEN NOT ${HAD_AI_KEY} THEN r.${ident(name)} END`,
+        ],
+      ),
+    ),
+  },
 };
 
 async function plans(c: PoolClient, check: Checked) {
@@ -198,6 +205,7 @@ export async function loadContent(
   epoch: string,
   admin: string,
   checkpoint: () => void,
+  read: (table: string, row: Record<string, unknown>) => void,
 ) {
   const tables = await plans(c, check);
   const writer = fileWriter(c);
@@ -281,6 +289,7 @@ export async function loadContent(
           createHash("sha256").update(tokenFor(epoch, row.id)).digest("hex"),
         );
       }
+      read(name, row);
       if (plan.generated.length) generated.push(row);
       lines.push(line);
       bytes += Buffer.byteLength(line);

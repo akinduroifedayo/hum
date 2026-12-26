@@ -62,3 +62,60 @@ export interface FullExportPage {
 }
 
 export type FullExportContents = Record<FullExportGroup, number>;
+
+/**
+ * `GET /api/full-exports/restored`: what a restore left for a company-level
+ * Admin to finish (#1487). Null before any restore, once the list is closed and
+ * once nothing is left.
+ */
+export interface RestoredList {
+  /** The restore, which `POST /api/full-exports/restored/close` names. */
+  id: string;
+  organisation: string;
+  /** The point Hum went back to. */
+  made_at: string;
+  finished_at: string;
+  records: number;
+  files: number;
+  /** How many of each are left, over every site. */
+  remaining: {
+    agents: number;
+    invitations: number;
+    /** Sites whose mail service waits for its password. */
+    mail: number;
+    passwords: number;
+    /** Sites whose AI waits for its key. */
+    ai: number;
+    webhooks: number;
+    automations: number;
+  };
+}
+
+/**
+ * `GET /api/sites/:siteId/off-since-restore`: what the site's own screens show
+ * as `Off since the restore`, for its Admin (#1487).
+ */
+export interface OffSinceRestore {
+  /** When the restore finished. */
+  since: string;
+  /** Agents and integrations with no key since. Issuing one switches it on. */
+  agents: string[];
+  /** People whose invite link is off. */
+  invitations: string[];
+  /** People with no password since. */
+  passwords: string[];
+  /** The mail service as it was, without its password; null when it isn't off. */
+  mail: {
+    host: string;
+    port: number;
+    security: "tls" | "starttls" | "none";
+    username: string;
+    from_name: string;
+    from_address: string;
+  } | null;
+  /** Where the site's AI went, without its key; null when it isn't off. */
+  ai: {
+    mode: "own_key" | "own_agent" | "local";
+    provider: { id: string; label: string };
+  } | null;
+}

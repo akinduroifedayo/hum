@@ -79,6 +79,7 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "report_snapshot_reader",
     "report_template",
     "report_view",
+    "restore_off",
     "site",
     "site_closeout_setting",
     "site_hold_reasons",

@@ -171,6 +171,7 @@ describe("schema contract", () => {
         "request_email",
         "request_suggestion",
         "restore_completion",
+        "restore_off",
         "schema_migration",
         "serial_spare_action",
         "serial_spare_repair_cycle",

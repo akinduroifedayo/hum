@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import type { Pool } from "pg";
 import { heldAt, mayMakeFullExport, personRoles } from "./access.ts";
 import type { FullExportsService } from "./full-exports.ts";
+import { closeRestoredList, offAtSite, restoredList } from "./restored-list.ts";
 import type { RouteGate, Target } from "./route-gate.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -54,6 +55,36 @@ export function mountFullExportRoutes(
       return page ? c.json(page, 202) : notFound(c);
     },
     company,
+  );
+
+  gate.get(
+    "/api/full-exports/restored",
+    async (c) => {
+      c.header("Cache-Control", "no-store");
+      return c.json({ restored: await restoredList(pool) });
+    },
+    company,
+  );
+
+  gate.post(
+    "/api/full-exports/restored/close",
+    async (c) => {
+      const body = (await readBody(c)) as { id?: unknown } | null;
+      if (typeof body?.id !== "string" || !UUID.test(body.id))
+        return c.json({ error: "bad_request" }, 400);
+      return (await closeRestoredList(pool, body.id))
+        ? c.json({ ok: true })
+        : notFound(c);
+    },
+    company,
+  );
+
+  gate.get(
+    "/api/sites/:siteId/off-since-restore",
+    async (c, { actor, siteId }) => {
+      c.header("Cache-Control", "no-store");
+      return c.json({ off: await offAtSite(pool, actor, siteId) });
+    },
   );
 
   gate.get(

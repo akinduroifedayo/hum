@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 799 user triggers on 153 tables through migration 0180. It uses the names from PostgreSQL, grouped by table. The four exported tables without user triggers are `mail_delivery`, `notification`, `notification_item` and `pm_interval_look`.
+This list covers all 799 user triggers on 153 tables through migration 0200. It uses the names from PostgreSQL, grouped by table. The five exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look` and `restore_off`.
 
 ## Safety boundary
 
@@ -19,6 +19,10 @@ The loader keeps primary keys, unique indexes, CHECK constraints and generated c
 There are no new triggers. The private `restore_staging.upload` and `upload_part` tables are outside `public`. Never replay them. Reapplying 0180 leaves an existing store untouched. The public functions for entering, starting, checking, appending, stopping, claiming, reading and sweeping uploads run with a fixed search path. The app can call these functions but cannot open the staging schema.
 
 The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `read` check space, coordinate first run and serve parts. Only the owner calls `finish` in the restore transaction or `release` outside it. The sweep leaves a claim alone. After success other browsers can have expired status rows for a day, with no parts.
+
+## After a restore (0200)
+
+There are no new triggers. The loader fills `restore_off` as the owner. The app can read it and settle an open row, and row security stops anything else. `hum_close_restored_list` runs with a fixed search path and only sets `closed_at` on the receipt it is given the ID of.
 
 ## By table
 

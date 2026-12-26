@@ -30,11 +30,13 @@ import { PHOTO_PAGE_LIMIT } from "../src/sync.ts";
 import { sendExport } from "./restore-claimed.ts";
 import { grantAccess, restoreDatabase } from "./restore-db.ts";
 import {
+  before0200,
   editArchive,
   exported,
   limits,
   readArchive,
   server,
+  standInRestoreOff,
 } from "./restore-fixture.ts";
 import { PASSWORD, services } from "./sync-harness.ts";
 
@@ -230,7 +232,9 @@ before(async () => {
   ))
     await copyFile(join(migrationsDir, n), join(old, n));
   source = await restoreDatabase(old);
+  await standInRestoreOff(source.owner);
   await seed(source);
+  await source.owner.query("DROP TABLE restore_off");
   dump(source, join(dir, "early.dump"));
   await migrate(source.owner);
   await exported(source.app, admin, current);
@@ -245,15 +249,17 @@ before(async () => {
   }
   const archive = await readArchive(current);
   await copyFile(
-    await editArchive(archive, dir, (m) => {
+    await editArchive(archive, dir, (m, files) => {
       m.hum.migrations = m.hum.migrations.filter((name) => name < "0179");
       delete m.left_out.restore_completion;
+      before0200(m, files);
     }),
     epochPackage,
   );
   earlier = await editArchive(archive, dir, (m, files) => {
     m.hum.migrations = m.hum.migrations.filter((n) => existsSync(join(old, n)));
     delete m.left_out.restore_completion;
+    before0200(m, files);
     for (const table of ["import_batch", "import_batch_row"]) {
       const record = m.records[table];
       assert.ok(record && record.count === 0);

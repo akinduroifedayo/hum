@@ -68,6 +68,7 @@ import {
   signInSites,
   sitesOf,
 } from "./people.ts";
+import { settleOff } from "./restore-off.ts";
 
 /**
  * Outside agents (#571, AI rule 7): a person row with no login, its side
@@ -120,6 +121,7 @@ export interface AgentsService {
     agentId: string,
     change: RoleChange,
   ): Promise<AgentAnswer | AgentError>;
+  /** Also switches on an agent that a restore switched off (#1487). */
   issueKey(
     actorId: string,
     agentId: string,
@@ -409,6 +411,24 @@ function actsFor(row: {
 
 function grantRefusal(code: AgentGrantCode): AgentError {
   return { error: code, reason: agentGrantReason(code) };
+}
+
+/** Switches the agent read-only at `at`, or off when null. */
+async function switchReadOnly(
+  tx: ActorTx,
+  agent: AgentRecord,
+  at: Date | null,
+): Promise<void> {
+  await updateRecord(tx, "agent", agent.id, {
+    read_only_at: at,
+    read_only_by: at && tx.actor,
+  });
+  await emitEvent(tx, {
+    kind: at ? "agent_read_only_on" : "agent_read_only_off",
+    siteId: null,
+    organisationId: agent.organisation_id,
+    recordId: agent.id,
+  });
 }
 
 async function createKey(
@@ -754,6 +774,15 @@ export function createAgentsService({
           // A new key would be off from its first call (#1008).
           if (record.access_ended_at || record.acts_for_ended_at)
             return { error: "access_ended" };
+          const off = await settleOff(tx.client, "agent", agentId);
+          // Read-only only because a restore made it so (#1487), and not
+          // chosen again since.
+          if (
+            off?.read_only_at &&
+            Date.parse(String(off.read_only_at)) ===
+              record.read_only_at?.getTime()
+          )
+            await switchReadOnly(tx, record, null);
           return createKey(tx, record.organisation_id, agentId);
         },
       );
@@ -881,20 +910,7 @@ export function createAgentsService({
           if (!mayActOn(actor, target)) return NOT_ALLOWED;
           if ((record.read_only_at !== null) === request.on) return null;
           await actOnPeople(tx, actor, keySites(target));
-          await updateRecord(
-            tx,
-            "agent",
-            agentId,
-            request.on
-              ? { read_only_at: now(), read_only_by: actorId }
-              : { read_only_at: null, read_only_by: null },
-          );
-          await emitEvent(tx, {
-            kind: request.on ? "agent_read_only_on" : "agent_read_only_off",
-            siteId: null,
-            organisationId: record.organisation_id,
-            recordId: agentId,
-          });
+          await switchReadOnly(tx, record, request.on ? now() : null);
           return null;
         },
       );

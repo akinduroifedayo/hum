@@ -230,6 +230,23 @@ export function replace(
   f.sha256 = sha256(data);
 }
 
+/** Takes out the table migration 0200 added, as a Hum before it packed one. */
+export function before0200(m: About, files: Map<string, Uint8Array>) {
+  const file = m.records.restore_off;
+  assert.ok(file);
+  delete m.records.restore_off;
+  m.files = m.files.filter((f) => f.path !== file.path);
+  files.delete(file.path);
+}
+
+/** Today's code needs the table to run or export a database from before 0200. */
+export const standInRestoreOff = (owner: import("pg").Pool) =>
+  owner.query(
+    `CREATE TABLE restore_off (kind text, record_id uuid, kept jsonb,
+       settled_at timestamptz, PRIMARY KEY (kind, record_id));
+     GRANT SELECT, UPDATE ON restore_off TO PUBLIC`,
+  );
+
 async function writeArchive(
   pool: import("pg").Pool,
   admin: string,
