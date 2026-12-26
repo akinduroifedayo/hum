@@ -3,16 +3,16 @@ import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
-  AI_FEATURES,
   type AutomationRuleChoices,
-  aiFeatures,
   type Role,
+  type RuleDraftReply,
+  readNewAutomationRule,
 } from "@hum/session";
 import { createAiGateway, parseAiConfig } from "../src/ai.ts";
 import {
   createRuleDraftProofs,
   createRuleDrafts,
-  type RuleDraftReply,
+  reviewRuleDraft,
 } from "../src/automation-draft.ts";
 import {
   type RuleDraftAnswer,
@@ -715,9 +715,22 @@ describe("drafting at a site", () => {
   let reply: () => Response | Promise<Response>;
   let drafts: ReturnType<typeof createRuleDrafts>;
   let people = 0;
-  const unregistered = !(aiFeatures as readonly string[]).includes(
-    "rule_drafts",
-  );
+  const proofs = createRuleDraftProofs();
+  /** What the decision on a draft is worked out to be, before anything is written. */
+  const review = (token: string, rule: unknown) => {
+    const proof = proofs.open(token, ...owner(token));
+    assert.ok(proof);
+    const read = rule === null ? null : readNewAutomationRule(rule);
+    return read && "field" in read
+      ? { error: "invalid" as const, field: read.field }
+      : reviewRuleDraft(proof, read && read.rule);
+  };
+  const owner = (token: string): [string, string] => {
+    const { person, site } = JSON.parse(
+      Buffer.from(token.split(".")[0] ?? "", "base64url").toString(),
+    );
+    return [person, site];
+  };
 
   const make = (table: string, values: Record<string, unknown>) =>
     withActor(
@@ -751,6 +764,7 @@ describe("drafting at a site", () => {
     rules = createAutomationRulesService({ pool: h.appPool });
     drafts = createRuleDrafts({
       rules,
+      proofs,
       gateway: createAiGateway({
         pool: h.appPool,
         config: MANAGED,
@@ -767,34 +781,7 @@ describe("drafting at a site", () => {
     reply = () => Response.json(answer());
   });
 
-  it("sends nothing while the gateway doesn't list the feature", {
-    skip: !unregistered && "rule_drafts is registered",
-  }, async () => {
-    const at = await plant("Planner");
-    assert.deepEqual(await drafts.draft(at.person, at.site, ASKED), {
-      kind: "none",
-      reason: "ai_off",
-    });
-    assert.deepEqual(sent, []);
-  });
-
-  describe("once the feature is listed", () => {
-    before(() => {
-      if (!unregistered) return;
-      (aiFeatures as unknown as string[]).push("rule_drafts");
-      (AI_FEATURES as Record<string, unknown>).rule_drafts = {
-        label: "Rule drafts",
-        sends: ["request", "work_types", "crews", "places", "assets"].map(
-          (field) => ({ field, label: field }),
-        ),
-      };
-    });
-    after(() => {
-      if (!unregistered) return;
-      (aiFeatures as unknown as string[]).pop();
-      delete (AI_FEATURES as Record<string, unknown>).rule_drafts;
-    });
-
+  describe("with AI on", () => {
     it("drafts with a preview, writes nothing, and a confirmed draft is saved off", async () => {
       const at = await plant("Planner");
       await withActor(h.appPool, at.person, (tx) =>
@@ -829,29 +816,30 @@ describe("drafting at a site", () => {
 
       const { proof } = got;
       const rule = { ...got.draft, id: randomUUID() };
-      const review = (body: unknown) =>
-        drafts.review(at.person, at.site, { proof, rule: body });
-      const accepted = await review({ ...rule, state: "on" });
-      assert.ok("decision" in accepted && accepted.decision === "accepted");
-      assert.deepEqual(accepted.edited, []);
-      const edited = await review({ ...rule, name: "My rule" });
-      assert.ok("decision" in edited && edited.decision === "edited");
-      assert.deepEqual(edited.edited, ["name"]);
-      assert.equal(edited.draft_id, accepted.draft_id);
-      assert.deepEqual(await review(null), {
-        draft_id: accepted.draft_id,
-        drafted: got.draft,
-        unsettled: [],
-        decision: "rejected",
+      assert.deepEqual(review(proof, { ...rule, state: "on" }), {
+        decision: "accepted",
+        edited: [],
       });
-      assert.deepEqual(await review({ ...rule, event: "stock_changed" }), {
+      assert.deepEqual(review(proof, { ...rule, name: "My rule" }), {
+        decision: "edited",
+        edited: ["name"],
+      });
+      assert.deepEqual(review(proof, null), {
+        decision: "rejected",
+        edited: [],
+      });
+      assert.deepEqual(review(proof, { ...rule, event: "stock_changed" }), {
         error: "invalid",
         field: "event",
       });
       assert.equal(await written(), before);
 
-      const saved = await rules.add(at.person, at.site, accepted.rule);
-      assert.ok("rules" in saved);
+      const saved = await drafts.decide(at.person, at.site, {
+        proof,
+        rule,
+        preview_key: got.preview?.key,
+      });
+      assert.ok("rules" in saved, JSON.stringify(saved));
       assert.deepEqual(
         saved.rules.map((r) => r.state),
         [{ kind: "new" }],
@@ -914,8 +902,6 @@ describe("drafting at a site", () => {
         },
       ]);
       const rule = { ...draft, id: randomUUID() };
-      const review = (body: unknown, token = proof) =>
-        drafts.review(at.person, at.site, { proof: token, rule: body });
       const place = { kind: "location", value: at.line };
       const crew = await make("site_crew", {
         site_id: at.site,
@@ -941,7 +927,7 @@ describe("drafting at a site", () => {
         ],
         ["the drafted condition taken out", { ...rule, conditions: [] }],
       ] as const)
-        assert.deepEqual(await review(body), refused, why);
+        assert.deepEqual(review(proof, body), refused, why);
 
       const [body = "", mac = ""] = proof.split(".");
       const emptied = Buffer.from(
@@ -950,20 +936,24 @@ describe("drafting at a site", () => {
           unsettled: [],
         }),
       ).toString("base64url");
-      assert.deepEqual(await review(rule, `${emptied}.${mac}`), {
-        error: "draft_not_found",
-      });
+      assert.deepEqual(
+        await drafts.decide(at.person, at.site, {
+          proof: `${emptied}.${mac}`,
+          rule,
+        }),
+        { error: "draft_not_found" },
+      );
 
-      const supplied = await review({
+      const supplied = review(proof, {
         ...rule,
         conditions: [...rule.conditions, place],
       });
       assert.ok("decision" in supplied, JSON.stringify(supplied));
       assert.equal(supplied.decision, "edited");
-      assert.deepEqual(supplied.unsettled, unsettled);
-      const rejected = await review(null);
-      assert.ok("decision" in rejected && rejected.decision === "rejected");
-      assert.deepEqual(rejected.unsettled, unsettled);
+      assert.deepEqual(review(proof, null), {
+        decision: "rejected",
+        edited: [],
+      });
     });
 
     /** The reasons still open when `change` is made to the draft of `request`, or the decision. */
@@ -975,9 +965,10 @@ describe("drafting at a site", () => {
     ) {
       reply = () => Response.json(answer(over));
       const got = isDraft(await drafts.draft(at.person, at.site, request));
-      const reviewed = await drafts.review(at.person, at.site, {
-        proof: got.proof,
-        rule: { ...got.draft, id: randomUUID(), ...change },
+      const reviewed = review(got.proof, {
+        ...got.draft,
+        id: randomUUID(),
+        ...change,
       });
       if ("decision" in reviewed) return reviewed.decision;
       return "open" in reviewed
@@ -1018,22 +1009,19 @@ describe("drafting at a site", () => {
       const drafted = async (request: string, over: object) => {
         reply = () => Response.json({ ...answer(), name: null, ...over });
         const got = isDraft(await drafts.draft(at.person, at.site, request));
-        const reviewed = await drafts.review(at.person, at.site, {
-          proof: got.proof,
-          rule: {
-            ...got.draft,
-            id: randomUUID(),
-            name: "Mine",
-            event: "work_order_created",
-            actions: [
-              {
-                kind: "notify",
-                people: [],
-                roles: ["Admin"],
-                crews: [at.crew],
-              },
-            ],
-          },
+        const reviewed = review(got.proof, {
+          ...got.draft,
+          id: randomUUID(),
+          name: "Mine",
+          event: "work_order_created",
+          actions: [
+            {
+              kind: "notify",
+              people: [],
+              roles: ["Admin"],
+              crews: [at.crew],
+            },
+          ],
         });
         return { got, reviewed };
       };
@@ -1504,10 +1492,7 @@ describe("drafting at a site", () => {
         const got = isDraft(await drafts.draft(at.person, at.site, request));
         assert.deepEqual(got.unsettled, [], request);
         assert.ok(got.preview, request);
-        const reviewed = await drafts.review(at.person, at.site, {
-          proof: got.proof,
-          rule: { ...got.draft, id: randomUUID() },
-        });
+        const reviewed = review(got.proof, { ...got.draft, id: randomUUID() });
         assert.ok(
           "decision" in reviewed && reviewed.decision === "accepted",
           JSON.stringify(reviewed),
@@ -1573,7 +1558,7 @@ describe("drafting at a site", () => {
       for (const [person, error] of refused) {
         assert.deepEqual(await drafts.draft(person, at.site, ASKED), { error });
         assert.deepEqual(
-          await drafts.review(person, at.site, { proof: "x", rule: null }),
+          await drafts.decide(person, at.site, { proof: "x", rule: null }),
           { error },
         );
       }
@@ -1665,7 +1650,7 @@ describe("drafting at a site", () => {
         [at.person, at.site, null],
       ] as const)
         assert.deepEqual(
-          await drafts.review(person, site, { proof: token, rule: null }),
+          await drafts.decide(person, site, { proof: token, rule: null }),
           { error: "draft_not_found" },
         );
     });

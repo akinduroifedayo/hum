@@ -214,7 +214,7 @@ const PM_DRAFT_SUBJECT_SQL = `hum_pm_ai_draft_subject(CASE WHEN e.table_name = '
 /** A site's settings and locked weeks (#175): their entries are about the site. */
 // i18n-ignore: SQL syntax and audit codes
 const SITE_SETTING_SQL =
-  "('site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'site_labour_setting', 'labour_rate', 'site_other_cost_setting', 'approval_rule', 'automation_rule')";
+  "('site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'site_labour_setting', 'labour_rate', 'site_other_cost_setting', 'approval_rule', 'automation_rule', 'automation_rule_draft_decision')";
 
 const SUBJECT_IS_ANOTHER_RECORD = [
   ...SUBJECT_IS_PERSON,
@@ -243,6 +243,7 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "site_other_cost_setting",
   "approval_rule",
   "automation_rule",
+  "automation_rule_draft_decision",
   // What a rule did belongs to its record's Activity (#1494).
   "automation_rule_run",
   "work_order_other_cost",
@@ -323,6 +324,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'site_labour_setting' THEN 'Settings' WHEN 'labour_rate' THEN 'Settings'
   WHEN 'work_order_time_cost' THEN 'Work orders'
   WHEN 'approval_rule' THEN 'Settings' WHEN 'automation_rule' THEN 'Settings'
+  WHEN 'automation_rule_draft_decision' THEN 'Settings'
   WHEN 'automation_rule_run' THEN CASE e.subject_table WHEN 'asset' THEN 'Assets'
     WHEN 'location' THEN 'Locations' ELSE 'Work orders' END
   WHEN 'site_other_cost_setting' THEN 'Settings' WHEN 'work_order_other_cost' THEN 'Work orders'
@@ -699,7 +701,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checklist_template',
                                  'checkpoint_result', 'asset_downtime', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field', 'pm_ai_field', 'pm_procedure',
-                                 'site_labour_setting', 'labour_rate', 'work_order_time_cost', 'site_other_cost_setting', 'approval_rule', 'automation_rule',
+                                 'site_labour_setting', 'labour_rate', 'work_order_time_cost', 'site_other_cost_setting', 'approval_rule', 'automation_rule', 'automation_rule_draft_decision',
                                  'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance', 'part_movement', 'part_transfer_site', 'part_bin_count', 'part_bin_count_reversal', 'part_stock_target', 'serial_spare_action', 'serial_spare_repair_cycle')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
@@ -1170,6 +1172,7 @@ async function readNames(
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM work_sub_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_shift WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_crew WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM automation_rule WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, code, title, NULL, NULL FROM pm WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, code, title, NULL, NULL FROM work_order WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, code, name, NULL, NULL FROM part
@@ -3101,6 +3104,12 @@ function actionOf(row: Row, viewer: Viewer): string {
         return t("server.audit.automationRule.moved", { rule });
       return t("server.audit.automationRule.changed", { rule });
     }
+    case "automation_rule_draft_decision":
+      return after.decision === "accepted"
+        ? t("server.audit.ruleDraft.accepted")
+        : after.decision === "edited"
+          ? t("server.audit.ruleDraft.edited")
+          : t("server.audit.ruleDraft.rejected");
     case "automation_rule_run":
       return t("server.audit.byRule", {
         did: didText(after.did),

@@ -421,6 +421,23 @@ async function changedSince(
   };
 }
 
+/** How long a preview somebody ran counts as current, and how many are remembered. */
+const PREVIEW_LIFE_MS = 60 * 60 * 1000;
+const PREVIEWS_KEPT = 10_000;
+
+/** What the caller of `decide` may do to the site's rules, in its transaction. */
+export interface RuleSteps {
+  /** Adds a rule as `add` does. An id the site has already is refused. */
+  add(
+    id: string,
+    rule: AutomationRuleInput,
+  ): Promise<AutomationRulesError | undefined>;
+  /** Whether this person added the rule with exactly this content, whatever became of it. */
+  added(id: string, rule: AutomationRuleInput): Promise<boolean>;
+  /** Whether `key` is of a preview this person ran in the last hour, for what the rule matches. */
+  previewed(rule: AutomationRuleInput, key: unknown): boolean;
+}
+
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 
@@ -523,18 +540,40 @@ export async function runnableRules(
  * Managers and Admins. It runs no rule and tells nobody. Every change may be
  * sent again after a lost answer and lands once.
  */
-export function createAutomationRulesService({ pool }: { pool: Pool }) {
+export function createAutomationRulesService({
+  pool,
+  now = Date.now,
+}: {
+  pool: Pool;
+  now?: () => number;
+}) {
+  /**
+   * When each person last ran each preview, oldest first. The key says nothing
+   * of who or when, so this does, for `decide`. A restart forgets it, and the
+   * preview is run again.
+   */
+  const previews = new Map<string, number>();
+  const runOf = (actor: string, key: string) => `${actor} ${key}`;
+  const remember = (run: string) => {
+    previews.delete(run);
+    previews.set(run, now());
+    for (const [oldest, at] of previews) {
+      if (previews.size <= PREVIEWS_KEPT && at > now() - PREVIEW_LIFE_MS) break;
+      previews.delete(oldest);
+    }
+  };
+
   /** One change at a time per site: the site's row is held until it commits. */
-  const change = (
+  const change = <E extends { error: string } = AutomationRulesError>(
     actor: string,
     site: string,
     apply: (
       tx: ActorTx,
       rules: Row[],
       held: HeldRoles,
-    ) => Promise<AutomationRulesError | undefined>,
-  ): Promise<Answer> =>
-    withActor(pool, actor, async (tx): Promise<Answer> => {
+    ) => Promise<E | undefined>,
+  ): Promise<Answer | E> =>
+    withActor(pool, actor, async (tx): Promise<Answer | E> => {
       const locked = await tx.client.query(
         "SELECT 1 FROM site WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE",
         [site],
@@ -555,6 +594,42 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
       );
       return refused ?? viewOf(tx.client, site);
     });
+
+  /** Puts a new rule last in the list, off, with `actor` as its author. */
+  const addLast = async (
+    tx: ActorTx,
+    actor: string,
+    site: string,
+    rules: readonly Row[],
+    id: string,
+    rule: AutomationRuleInput,
+  ): Promise<AutomationRulesError | undefined> => {
+    const refused = await refusedField(tx.client, site, rule);
+    if (refused) return refused;
+    const { seq } = await hereAndNow(tx.client);
+    await createRecord<RecordFields>(tx, "automation_rule", {
+      ...jsonColumns(rule),
+      id,
+      site_id: site,
+      position: rules.length + 1,
+      author_id: actor,
+      state_seq: seq,
+    });
+    return undefined;
+  };
+
+  /** An id some rule anywhere has or had is refused, saying no more. */
+  const idFree = async <T>(adding: Promise<T>) => {
+    try {
+      return await adding;
+    } catch (err) {
+      if (
+        (err as { constraint?: string }).constraint === "automation_rule_pkey"
+      )
+        return ID_REFUSED;
+      throw err;
+    }
+  };
 
   const changeRule = (
     actor: string,
@@ -591,43 +666,54 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
       if ("field" in read) return { error: "invalid", field: read.field };
       const { trigger } = read;
       const preview = await previewRule(pool, actor, site, trigger, new Date());
-      return "error" in preview
-        ? preview
-        : { ...preview, key: previewKey(site, trigger) };
+      if ("error" in preview) return preview;
+      const key = previewKey(site, trigger);
+      remember(runOf(actor, key));
+      return { ...preview, key };
     },
 
     /** Adds a rule last in the list, off, under the id the caller chose. */
     async add(actor: string, site: string, body: unknown): Promise<Answer> {
       const read = readNewAutomationRule(body);
       if ("field" in read) return { error: "invalid", field: read.field };
-      const { id } = read;
-      try {
-        return await change(actor, site, async (tx, rules) => {
+      const { id, rule } = read;
+      return idFree(
+        change<AutomationRulesError>(actor, site, async (tx, rules) => {
           if (rules.some((r) => r.id === id))
-            return (await addedAs(tx.client, id, actor, read.rule))
+            return (await addedAs(tx.client, id, actor, rule))
               ? undefined
               : ID_REFUSED;
-          const refused = await refusedField(tx.client, site, read.rule);
-          if (refused) return refused;
-          const { seq } = await hereAndNow(tx.client);
-          await createRecord<RecordFields>(tx, "automation_rule", {
-            ...jsonColumns(read.rule),
-            id,
-            site_id: site,
-            position: rules.length + 1,
-            author_id: actor,
-            state_seq: seq,
-          });
-          return undefined;
-        });
-      } catch (err) {
-        if (
-          (err as { constraint?: string }).constraint === "automation_rule_pkey"
-        )
-          return ID_REFUSED;
-        throw err;
-      }
+          return addLast(tx, actor, site, rules, id, rule);
+        }),
+      );
     },
+
+    /**
+     * One change the caller works out, for someone who may build the site's
+     * rules now: a drafted rule and the decision about it (#1505). What
+     * `apply` writes commits with the rule it adds. An error it returns must
+     * come before it writes; anything it throws undoes all of it.
+     */
+    decide: <E extends { error: string }>(
+      actor: string,
+      site: string,
+      apply: (tx: ActorTx, steps: RuleSteps) => Promise<E | undefined>,
+    ) =>
+      idFree(
+        change<E>(actor, site, (tx, rules) =>
+          apply(tx, {
+            add: async (id, rule) =>
+              rules.some((r) => r.id === id)
+                ? ID_REFUSED
+                : addLast(tx, actor, site, rules, id, rule),
+            added: (id, rule) => addedAs(tx.client, id, actor, rule),
+            previewed: (rule, key) =>
+              key === previewKey(site, rule) &&
+              (previews.get(runOf(actor, previewKey(site, rule))) ?? 0) >
+                now() - PREVIEW_LIFE_MS,
+          }),
+        ),
+      ),
 
     /** Saves the whole rule over the `version` the person was shown. It stays on or off as it is. */
     async edit(
@@ -743,7 +829,7 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
         Array.isArray(value) && value.every((id) => typeof id === "string");
       if (!ids(from) || !ids(to) || !same([...from].sort(), [...to].sort()))
         return BAD_REQUEST;
-      return change(actor, site, async (tx, rules) => {
+      return change<AutomationRulesError>(actor, site, async (tx, rules) => {
         const now = rules.map((r) => r.id);
         if (same(now, to)) return undefined;
         if (!same(now, from)) return { error: "automation_order_changed" };

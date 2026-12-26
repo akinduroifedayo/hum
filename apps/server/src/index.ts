@@ -17,6 +17,11 @@ import { createAssetTypesService } from "./asset-types.ts";
 import { createAssetsService } from "./assets.ts";
 import { createAuditService } from "./audit.ts";
 import { createAuthService, sweepGuests } from "./auth.ts";
+import {
+  createRuleDraftProofs,
+  createRuleDrafts,
+  ruleDraftProofKey,
+} from "./automation-draft.ts";
 import { createAutomationRulesService } from "./automation-rules.ts";
 import { createBacklogService } from "./backlog.ts";
 import { createBacklogViewsService } from "./backlog-views.ts";
@@ -219,6 +224,12 @@ const media = createMediaService({
 const nameplateProofs = aiConfig.secretKey
   ? createNameplateProofs(aiConfig.secretKey)
   : processNameplateProofs;
+const automationRules = createAutomationRulesService({ pool });
+const ruleDrafts = createRuleDrafts({
+  gateway: createAiGateway({ pool, ...(devAi ?? { config: aiConfig }) }),
+  rules: automationRules,
+  proofs: createRuleDraftProofs(ruleDraftProofKey(aiConfig.secretKey)),
+});
 // Push from a self-hosted Hum goes through the relay Hum Cloud runs (#414,
 // Notifications rule 10): its address and this install's key. Without both,
 // this server sends no pushes; the inbox still has everything.
@@ -411,7 +422,8 @@ const services = databaseUrl
       homeWidgets: createHomeWidgetsService({ pool }),
       homeLayouts: createHomeLayoutsService({ pool }),
       homeDefaults: createHomeDefaultsService({ pool }),
-      automationRules: createAutomationRulesService({ pool }),
+      automationRules,
+      ruleDrafts,
       ask: createAskService({
         pool,
         gateway: createAiGateway({

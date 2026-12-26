@@ -4,19 +4,20 @@ import {
   randomUUID,
   timingSafeEqual,
 } from "node:crypto";
+import { createRecord, type RecordFields } from "@hum/db";
 import {
   type AiFeature,
   type AutomationRuleInput,
-  type AutomationRulesError,
-  type RulePreviewView,
+  type RuleDraftDecided,
+  type RuleDraftError,
+  type RuleDraftFields,
+  type RuleDraftReply,
+  type RuleDraftUnsettled,
   readNewAutomationRule,
 } from "@hum/session";
 import type { AiGateway } from "./ai.ts";
 import {
   openInRule,
-  type RuleDraftFields,
-  type RuleDraftRefusal,
-  type RuleDraftUnsettled,
   readRuleDraftAnswer,
   readRuleRequest,
   ruleDraftPayload,
@@ -24,63 +25,34 @@ import {
 } from "./automation-draft-answer.ts";
 import type { createAutomationRulesService } from "./automation-rules.ts";
 
-/**
- * Not in `aiFeatures` yet. Until it is, the gateway reads it as switched off,
- * so every request answers `ai_off` and nothing is sent.
- */
-const FEATURE = "rule_drafts" as AiFeature;
+const FEATURE: AiFeature = "rule_drafts";
 
 const MAX_PROOF_CHARS = 100_000;
-
-export type RuleDraftReply =
-  | {
-      kind: "draft";
-      /** Goes back with the person's decision. It proves what was drafted, and for whom and where. */
-      proof: string;
-      /** Every value in it is Hum's draft, to be marked AI. */
-      draft: RuleDraftFields;
-      unsettled: RuleDraftUnsettled[];
-      /** Null while the event, a condition or any of the words is unsettled: it would count too much. */
-      preview: RulePreviewView | null;
-    }
-  | { kind: "declined"; reason: RuleDraftRefusal }
-  | { kind: "none"; reason: "ai_off" | "unavailable" };
-
-export type RuleDraftError =
-  | AutomationRulesError
-  | { error: "invalid"; field: "request" }
-  /** Not a draft Hum made for this person at this site. */
-  | { error: "draft_not_found" }
-  /** The rule doesn't supply these yet; leftover words need another draft. */
-  | { error: "draft_unsettled"; open: RuleDraftUnsettled[] };
-
-/** What the person did with a draft, for the audit trail (AI rule 6). */
-export type RuleDraftDecision = {
-  /** One draft has one decision: the write that keeps it must refuse a second. */
-  draft_id: string;
-  drafted: RuleDraftFields;
-  /** What the draft had left to the person, whatever they did about it. */
-  unsettled: RuleDraftUnsettled[];
-} & (
-  | { decision: "rejected" }
-  | {
-      decision: "accepted" | "edited";
-      /** What the person set or changed. Empty when accepted. */
-      edited: (keyof AutomationRuleInput)[];
-      /** For the rules service's `add`, which checks it again and saves it off. */
-      rule: AutomationRuleInput & { id: string };
-    }
-);
+const PROOF_LIFE_MS = 24 * 60 * 60 * 1000;
 
 interface Proof {
   id: string;
+  /** When it stops counting, in milliseconds. */
+  until: number;
   person: string;
   site: string;
   draft: RuleDraftFields;
   unsettled: RuleDraftUnsettled[];
 }
 
-export function createRuleDraftProofs(key: Buffer = randomBytes(32)) {
+/**
+ * The key that signs drafts: made from the install's secret for nothing else,
+ * so a draft outlives a restart, or one for this process without a secret.
+ */
+export const ruleDraftProofKey = (secret: Buffer | null): Buffer =>
+  secret
+    ? createHmac("sha256", secret).update("hum-rule-draft-proof:v1").digest()
+    : randomBytes(32);
+
+export function createRuleDraftProofs(
+  key: Buffer = ruleDraftProofKey(null),
+  now: () => number = Date.now,
+) {
   const sign = (body: string) =>
     createHmac("sha256", key)
       .update("hum-rule-draft:v1:")
@@ -93,7 +65,14 @@ export function createRuleDraftProofs(key: Buffer = randomBytes(32)) {
       draft: RuleDraftFields,
       unsettled: RuleDraftUnsettled[],
     ): string {
-      const proof: Proof = { id: randomUUID(), person, site, draft, unsettled };
+      const proof: Proof = {
+        id: randomUUID(),
+        until: now() + PROOF_LIFE_MS,
+        person,
+        site,
+        draft,
+        unsettled,
+      };
       const body = Buffer.from(JSON.stringify(proof)).toString("base64url");
       return `${body}.${sign(body).toString("base64url")}`;
     },
@@ -108,14 +87,37 @@ export function createRuleDraftProofs(key: Buffer = randomBytes(32)) {
       const proof: Proof = JSON.parse(
         Buffer.from(body, "base64url").toString("utf8"),
       );
-      return proof.person === person && proof.site === site ? proof : null;
+      return proof.person === person &&
+        proof.site === site &&
+        proof.until > now()
+        ? proof
+        : null;
     },
   };
 }
 
 /**
+ * What confirming `rule`, or rejecting the draft with null, decides about it.
+ * It can't be confirmed while something the draft left open is still open.
+ */
+export function reviewRuleDraft(
+  { draft, unsettled }: Pick<Proof, "draft" | "unsettled">,
+  rule: AutomationRuleInput | null,
+):
+  | Pick<RuleDraftDecided, "decision" | "edited">
+  | Extract<RuleDraftError, { error: "draft_unsettled" }> {
+  if (!rule) return { decision: "rejected", edited: [] };
+  const open = openInRule(draft, unsettled, rule);
+  if (open.length > 0) return { error: "draft_unsettled", open };
+  const edited = (["name", "event", "conditions", "actions"] as const).filter(
+    (field) => JSON.stringify(rule[field]) !== JSON.stringify(draft[field]),
+  );
+  return { decision: edited.length === 0 ? "accepted" : "edited", edited };
+}
+
+/**
  * Drafts an automation rule from a person's words (#1505, Automation rule 11).
- * It only proposes: it saves nothing and switches nothing on. Who may build
+ * Only a person's decision saves one, always off. Who may build
  * rules, what they can name and the site's AI switches are read before anything
  * is sent and again before the person sees a draft.
  */
@@ -127,7 +129,7 @@ export function createRuleDrafts({
   gateway: AiGateway;
   rules: Pick<
     ReturnType<typeof createAutomationRulesService>,
-    "list" | "preview"
+    "list" | "preview" | "decide"
   >;
   proofs?: ReturnType<typeof createRuleDraftProofs>;
 }) {
@@ -203,43 +205,94 @@ export function createRuleDrafts({
       };
     },
 
+    /** Whether this site's AI can draft rules now, sending nothing. */
+    ready: (site: string) => gateway.ready(site, FEATURE),
+
     /**
-     * What the person decided about a draft. It writes nothing: the caller
-     * saves the rule and the decision together. `rule` is the whole rule as
-     * confirmed, with the id chosen for it, or null to reject the draft. It
-     * can't be confirmed while something the draft left open is still open.
+     * Keeps what the person decided about a draft, with the rule when they
+     * confirm it, in one transaction. It sends nothing, so it works with AI off
+     * since. The same decision sent again answers as the first did.
      */
-    async review(
+    async decide(
       person: string,
       site: string,
-      body: { proof: unknown; rule: unknown },
-    ): Promise<RuleDraftDecision | RuleDraftError> {
-      const allowed = await choicesFor(person, site);
-      if ("error" in allowed) return allowed;
-      const proof = proofs.open(body.proof, person, site);
-      if (!proof) return { error: "draft_not_found" };
-      const { id: draft_id, draft: drafted, unsettled } = proof;
-      if (body.rule === null)
-        return { draft_id, drafted, unsettled, decision: "rejected" };
-      const read = readNewAutomationRule(body.rule);
-      if ("field" in read) return { error: "invalid", field: read.field };
-      const { id, rule } = read;
-      const open = openInRule(drafted, unsettled, rule);
-      if (open.length > 0) return { error: "draft_unsettled", open };
-      const edited = (
-        ["name", "event", "conditions", "actions"] as const
-      ).filter(
-        (field) =>
-          JSON.stringify(rule[field]) !== JSON.stringify(drafted[field]),
-      );
-      return {
-        draft_id,
-        drafted,
-        unsettled,
-        decision: edited.length === 0 ? "accepted" : "edited",
-        edited,
-        rule: { id, ...rule },
+      body: unknown,
+    ): Promise<RuleDraftDecided | RuleDraftError> {
+      const sent = (body ?? {}) as {
+        proof?: unknown;
+        rule?: unknown;
+        preview_key?: unknown;
       };
+      if (typeof sent.rule !== "object") return { error: "bad_request" };
+      type Kept = Omit<RuleDraftDecided, "rules">;
+      let kept: Kept | undefined;
+      const view = await rules.decide<RuleDraftError>(
+        person,
+        site,
+        async (tx, steps) => {
+          const proof = proofs.open(sent.proof, person, site);
+          if (!proof) return { error: "draft_not_found" };
+          const read =
+            sent.rule === null ? null : readNewAutomationRule(sent.rule);
+
+          const { rows } = await tx.client.query<Kept>(
+            `SELECT decision, edited, rule_id FROM automation_rule_draft_decision
+             WHERE draft_id = $1`,
+            [proof.id],
+          );
+          const [first] = rows;
+          if (first) {
+            kept = first;
+            const again =
+              read === null
+                ? first.rule_id === null
+                : "id" in read &&
+                  read.id === first.rule_id &&
+                  (await steps.added(read.id, read.rule));
+            return again ? undefined : { error: "draft_decided" };
+          }
+
+          if (read && "field" in read)
+            return { error: "invalid", field: read.field };
+          const decided = reviewRuleDraft(proof, read && read.rule);
+          if ("error" in decided) return decided;
+          if (read) {
+            if (!steps.previewed(read.rule, sent.preview_key))
+              return { error: "preview_needed" };
+            const refused = await steps.add(read.id, read.rule);
+            if (refused) return refused;
+          }
+          kept = { ...decided, rule_id: read?.id ?? null };
+          const { name, event, conditions, actions } = proof.draft;
+          const some = (parts: readonly unknown[]) =>
+            parts.length > 0 ? JSON.stringify(parts) : null;
+          await createRecord<RecordFields>(
+            tx,
+            "automation_rule_draft_decision",
+            {
+              ...kept,
+              draft_id: proof.id,
+              site_id: site,
+              person_id: person,
+              drafted_name: name,
+              drafted_event: event,
+              drafted_conditions: some(conditions),
+              drafted_actions: some(actions),
+              unsettled: JSON.stringify(
+                proof.unsettled.map(({ field, kind, reason }) => ({
+                  field,
+                  kind,
+                  reason,
+                })),
+              ),
+            },
+          );
+          return undefined;
+        },
+      );
+      if ("error" in view) return view;
+      if (!kept) throw new Error("a draft was decided without a decision");
+      return { ...kept, rules: view.rules };
     },
   };
 }
