@@ -33,7 +33,7 @@ import { complianceCopy, rangeText } from "../pm-compliance/copy.ts";
 import { look, PM_COMPLIANCE_START } from "../pm-compliance/model.ts";
 import type { Slot } from "../pm-compliance/store.ts";
 import type { IconName } from "../shell/icons";
-import { type RowState, statusState } from "../work-orders/list.ts";
+import { type RowState, rowStateOf } from "../work-orders/list.ts";
 import {
   codeOf,
   type PhoneSchedule,
@@ -954,7 +954,7 @@ export function weekOf(orders: readonly WorkOrder[], today: string): WeekView {
       rows: on.sort(byTime).map((o) =>
         workRow(o, {
           time: o.scheduled_start_time,
-          status: statusState(o.status),
+          status: rowStateOf({ ...o, readiness: [] }),
           waits: [reason(o)],
         }),
       ),

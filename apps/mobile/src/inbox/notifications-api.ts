@@ -44,6 +44,8 @@ export function notificationsTransport(
       if (opened) query.set("opened", "1");
       return ask(`/api/notifications?${query.toString()}`, "GET");
     },
+    waiting: (site) =>
+      ask(`/api/notifications/waiting?${new URLSearchParams({ site })}`, "GET"),
     markRead: (site, which) =>
       ask(
         "/api/notifications/read",
