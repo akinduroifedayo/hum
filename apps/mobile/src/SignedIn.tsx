@@ -332,7 +332,6 @@ import {
   partSuggestionsOf,
   planWorkOrder,
   putOnHold,
-  resumeWork,
   saveCloseOut,
   shiftsOf,
   sitePeopleOf,
@@ -2301,8 +2300,8 @@ export function SignedIn({
           putOnHold: (order, reasonKey, note) =>
             written(putOnHold(opened, order, reasonKey, note)),
           resumeWork: (workOrderId, holdId) => {
-            const changeId = resumeWork(opened, workOrderId, holdId);
-            onLocalWrite();
+            const changeId = starts(opened).resume(workOrderId, holdId);
+            if (changeId) onLocalWrite();
             return changeId;
           },
           undoHold: (hold) => {

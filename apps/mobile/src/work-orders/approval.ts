@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import { t as sessionText } from "@hum/i18n/session";
 import {
+  type ApprovalWaitsFor,
   approvalStopsStart,
   dayLabel,
   permitBlocksStart,
@@ -8,7 +9,7 @@ import {
   siteClock,
   siteDayTime,
   siteToday,
-  type WorkOrderApproval,
+  unmetChecks,
 } from "@hum/session";
 import type { RowState } from "./list.ts";
 import type { WorkOrderNode } from "./store.ts";
@@ -30,6 +31,24 @@ export interface ApprovalMoment {
 export function approvalStateOf(order: Approved): RowState | null {
   const { approval } = order;
   if (!approval) return null;
+  if (approval.state === "approved")
+    return {
+      icon: "status-approved",
+      label: t("mobile.approvals.approvedResult"),
+      tone: "quiet",
+    };
+  if (approval.state === "rejected")
+    return {
+      icon: "approval-rejected",
+      label: t("mobile.approvals.rejectedResult"),
+      tone: approval.started_before ? "quiet" : "amber",
+    };
+  if (approval.state === "held")
+    return {
+      icon: "approval",
+      label: t("mobile.work-orders.approval.held"),
+      tone: "amber",
+    };
   return {
     icon: "approval",
     label: approval.started_before
@@ -40,12 +59,20 @@ export function approvalStateOf(order: Approved): RowState | null {
 }
 
 /** A row's third line, where its state is the status and the approval is quiet. */
-export function quietApprovalOf(order: Approved): RowState | null {
+export function quietApprovalOf(
+  order: Approved & Pick<WorkOrderNode, "readiness">,
+): RowState | null {
   const state = approvalStateOf(order);
   if (state?.tone !== "quiet") return null;
-  const shows = order.approval?.started_before
-    ? order.status === "in_progress"
-    : true;
+  const a = order.approval;
+  if (a?.state === "approved")
+    return !a.started_before &&
+      ["approved", "planned", "scheduled"].includes(order.status) &&
+      !unmetChecks(order.readiness).length
+      ? state
+      : null;
+  if (a?.state !== "waiting") return null;
+  const shows = a.started_before ? order.status === "in_progress" : true;
   return shows ? state : null;
 }
 
@@ -53,9 +80,12 @@ export function quietApprovalOf(order: Approved): RowState | null {
 export function approvalSpoken(order: Approved): string | null {
   const { approval } = order;
   if (!approval) return null;
+  if (approval.state !== "waiting")
+    return approvalStateOf(order)?.label ?? null;
   if (approval.started_before)
     return t("mobile.work-orders.approval.startedBefore");
   const waits = approval.waits_for;
+  if (waits.kind === "nobody") return t("mobile.approvals.nobody");
   return waits.kind === "role"
     ? t("mobile.work-orders.approval.spoken.role", {
         role: roleName(waits.role),
@@ -84,7 +114,8 @@ export function approvalNote(
   return time ? t("mobile.work-orders.approval.asOf", { time }) : undefined;
 }
 
-function stopText(waits: WorkOrderApproval["waits_for"], time: string | null) {
+function stopText(waits: ApprovalWaitsFor, time: string | null) {
+  if (waits.kind === "nobody") return t("mobile.approvals.nobody");
   if (waits.kind === "role") {
     const role = roleName(waits.role);
     return time
@@ -109,6 +140,12 @@ export function approvalStopOf(
 ): string | null {
   const { approval } = order;
   if (!approvalStopsStart(approval)) return null;
+  if (approval.state === "held") return t("mobile.work-orders.approval.held");
+  if (approval.state === "rejected")
+    return t("mobile.work-orders.approval.rejectedStop", {
+      name: approval.decided.by.name,
+    });
+  if (approval.state !== "waiting") return null;
   const why = stopText(approval.waits_for, lastKnown(order, moment));
   return permitBlocksStart(order.readiness)
     ? `${why} ${t("mobile.work-orders.approval.alsoCheck")}`
@@ -128,7 +165,17 @@ export function approvalCheckOf(
 ): ApprovalCheck | null {
   const { approval } = order;
   if (!approvalStopsStart(approval)) return null;
+  const check = (reason: string) => {
+    const label = t("mobile.work-orders.approval.check.label");
+    return { label, reason, spoken: `${label}. ${reason}` };
+  };
+  if (approval.state === "held")
+    return check(t("mobile.work-orders.approval.held"));
+  if (approval.state === "rejected")
+    return check(t("mobile.work-orders.approval.rejectedCheck"));
+  if (approval.state !== "waiting") return null;
   const { waits_for: waits, backup } = approval;
+  if (waits.kind === "nobody") return check(t("mobile.approvals.nobody"));
   const day = dayLabel(siteToday(new Date(approval.asked_at), moment.timeZone));
   const time = lastKnown(order, moment);
   const since = time
@@ -149,8 +196,7 @@ export function approvalCheckOf(
   ]
     .filter(Boolean)
     .join(" ");
-  const label = t("mobile.work-orders.approval.check.label");
-  return { label, reason, spoken: `${label}. ${reason}` };
+  return check(reason);
 }
 
 /** The quiet line after the lead: why emergency work goes on, or what still works. */
@@ -164,8 +210,9 @@ export function approvalLeadNoteOf(
   const stops: boolean = approvalStopsStart(approval);
   if (stops)
     return offline ? t("mobile.work-orders.approval.stillWorks") : null;
-  if (!approval.emergency) return null;
+  if (approval.state !== "waiting" || !approval.emergency) return null;
   const waits = approval.waits_for;
+  if (waits.kind === "nobody") return t("mobile.approvals.nobody");
   if (waits.kind === "role") {
     const role = roleName(waits.role);
     return approval.started_before

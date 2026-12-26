@@ -66,9 +66,11 @@ export type PagePart =
  */
 export function pageOrder({
   status,
+  lateRejection = false,
   unmet,
 }: {
   status: WorkOrderStatus;
+  lateRejection?: boolean;
   /** How many checks aren't met, an approval that stops the start included. */
   unmet: number;
 }): PagePart[] {
@@ -78,7 +80,9 @@ export function pageOrder({
   const checks: PagePart = unmet > 0 ? "readiness" : "ready";
   const complete = status === "complete";
   const lead: PagePart[] = over
-    ? ["nextStep", "route"]
+    ? lateRejection
+      ? ["nextStep", "approval", "route"]
+      : ["nextStep", "route"]
     : status === "on_hold"
       ? ["hold", "approval", "route", checks]
       : status !== "in_progress" && unmet > 0

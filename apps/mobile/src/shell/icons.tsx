@@ -114,6 +114,10 @@ const glyphs = {
     strokeWidth: 1.75,
     shapes: [{ d: "M5.5 21V3.5" }, { d: "M5.5 4h12l-2.5 4.5 2.5 4.5h-12" }],
   },
+  "approval-rejected": {
+    strokeWidth: 1.75,
+    shapes: [{ circle: [12, 12, 8.5] }, { d: "M9 9l6 6M15 9l-6 6" }],
+  },
   "status-approved": {
     strokeWidth: 1.75,
     shapes: [{ circle: [12, 12, 8.5] }, { d: "M8.25 12.25l2.5 2.5 5-5.25" }],

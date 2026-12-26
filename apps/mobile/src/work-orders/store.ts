@@ -332,15 +332,18 @@ function withApproval(
   const { approval, read_at } = known;
   return {
     ...order,
-    approval: {
-      ...approval,
-      started_before:
-        approval.started_before ||
-        started.has(order.id) ||
-        order.status === "in_progress" ||
-        order.status === "complete" ||
-        order.status === "closed",
-    },
+    approval:
+      approval.state === "held"
+        ? approval
+        : {
+            ...approval,
+            started_before:
+              approval.started_before ||
+              started.has(order.id) ||
+              order.status === "in_progress" ||
+              order.status === "complete" ||
+              order.status === "closed",
+          },
     ...(read_at === null ? {} : { approval_read_at: read_at }),
   };
 }
@@ -496,12 +499,11 @@ function startWaits(
   const start = checkWorkOrderStart({
     from,
     to,
-    hasStarted: approval?.started_before ?? false,
+    hasStarted:
+      approval && approval.state !== "held" ? approval.started_before : false,
     // The permit is asked about before the move is queued.
     readiness: [],
-    approval: approval
-      ? { emergency: approval.emergency, offline: false }
-      : null,
+    approval: approval ?? null,
   });
   return "error" in start;
 }
@@ -532,6 +534,10 @@ export function startCommands(
   return {
     move: (id: string, move: WorkOrderMove): MoveResult =>
       moveWorkOrder(store, id, move, approvalNow(id)),
+    resume: (id: string, holdId: string) =>
+      approvalStopsStart(approvalNow(id))
+        ? null
+        : resumeWork(store, id, holdId),
     logTime: (
       order: { id: string; site_id: string },
       entry: PhoneTimeEntry,
@@ -927,7 +933,12 @@ export function logTime(
   entry: PhoneTimeEntry,
   approval: WorkOrder["approval"] = null,
 ): TimeResult {
-  if (entry.kind === "start" && approvalStopsStart(approval))
+  if (
+    (entry.kind === "start" ||
+      (entry.kind === "manual" &&
+        (approval?.state === "rejected" || approval?.state === "held"))) &&
+    approvalStopsStart(approval)
+  )
     return { ok: false, problem: "approval" };
   const fields: Record<string, Json> =
     entry.kind === "manual"

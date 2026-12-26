@@ -54,6 +54,7 @@ import {
   type SiteGuest,
   type SitePerson,
   siteClock,
+  siteDayTime,
   sitePhotoTime,
   siteToday,
   spokenText,
@@ -221,7 +222,7 @@ import {
   approvalStateOf,
   approvalStopOf,
 } from "./approval.ts";
-import { StatusLine } from "./blocks";
+import { Panel, StatusLine } from "./blocks";
 import { ChecklistSection, type PhoneChecklist } from "./ChecklistSection";
 import {
   CloseOutAiProposal,
@@ -468,7 +469,7 @@ export interface PhoneWorkOrders {
     reasonKey: string,
     note: string | null,
   ) => HoldResult;
-  resumeWork: (workOrderId: string, holdId: string) => string;
+  resumeWork: (workOrderId: string, holdId: string) => string | null;
   undoHold: (hold: {
     change_id: string;
     work_order_id: string;
@@ -1317,7 +1318,10 @@ function WorkOrderPage({
 
   const handleResume = () => {
     if (!holdPanel || approvalStop) return;
-    data.resumeWork(order.id, holdPanel.holdId);
+    if (data.resumeWork(order.id, holdPanel.holdId) === null) {
+      setStartError(todayStartChanged);
+      return;
+    }
     setNowIso(new Date().toISOString());
     setUndoBanner(null);
     armGuard(PHONE_RESUME_GUARD_MS);
@@ -2339,6 +2343,33 @@ function WorkOrderPage({
     : null;
   const routeLine = (day: string | undefined) =>
     routeRunCopy.line(place?.path ?? routeCopy.locationUnknown, day ?? null);
+  const rejected = order.approval?.state === "rejected" ? order.approval : null;
+  const rejection = rejected ? (
+    <Panel style={{ padding: spacing.lg, gap: spacing.sm }}>
+      <HumText
+        type="title-section"
+        accessibilityRole="header"
+        color={rejected.started_before ? colors.textPrimary : colors.amberText}
+      >
+        {t("mobile.work-orders.approval.rejectedBy", {
+          name: rejected.decided.by.name,
+        })}
+      </HumText>
+      <HumText type="body" color={colors.textSecondary}>
+        {siteDayTime(rejected.decided.at, data.timeZone)}
+      </HumText>
+      <HumText type="body" color={colors.textPrimary}>
+        {t("mobile.work-orders.approval.quoted", {
+          reason: rejected.decided.reason ?? "",
+        })}
+      </HumText>
+      <HumText type="body" color={colors.textSecondary}>
+        {rejected.started_before
+          ? t("mobile.approvals.lateReason")
+          : t("mobile.approvals.planner")}
+      </HumText>
+    </Panel>
+  ) : null;
   const page: Record<PagePart, ReactNode> = {
     title: (
       <View {...stops.top}>
@@ -2367,6 +2398,7 @@ function WorkOrderPage({
         >
           <ProvenanceLines lines={agentSet.nameplate} />
         </RecordTitle>
+        {!rejected?.started_before ? rejection : null}
       </View>
     ),
     cancelled: (
@@ -2413,7 +2445,9 @@ function WorkOrderPage({
       nextStepPart
     ),
     nextStep: nextStepPart,
-    approval: approvalLeadNote ? (
+    approval: rejected?.started_before ? (
+      rejection
+    ) : approvalLeadNote ? (
       <HumText type="body" color={colors.textSecondary}>
         {approvalLeadNote}
       </HumText>
@@ -2478,6 +2512,7 @@ function WorkOrderPage({
     rest: restPart,
   };
   const pageParts = pageOrder({
+    lateRejection: rejected?.started_before,
     status: order.status,
     unmet:
       unmetChecks(order.readiness).length + (approvalStop === null ? 0 : 1),

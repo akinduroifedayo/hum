@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
-import type { WorkOrderApproval } from "@hum/session";
+import type { WaitingApproval, WorkOrderApproval } from "@hum/session";
 import { moveFrom } from "@hum/session";
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
@@ -74,7 +74,8 @@ after(() => {
   for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const waiting = (over: Partial<WorkOrderApproval> = {}): WorkOrderApproval => ({
+const waiting = (over: Partial<WaitingApproval> = {}): WaitingApproval => ({
+  version: 1,
   id: "ap000000-0000-4000-8000-000000000001",
   state: "waiting",
   started_before: false,
@@ -86,7 +87,40 @@ const waiting = (over: Partial<WorkOrderApproval> = {}): WorkOrderApproval => ({
   ...over,
 });
 
-const known = (over?: Partial<WorkOrderApproval>): KnownApprovals =>
+function decision(
+  state: "approved" | "rejected",
+  started_before = false,
+): WorkOrderApproval {
+  const { id, rule } = waiting();
+  return {
+    id,
+    state,
+    started_before,
+    rule,
+    submit_again: null,
+    decided: {
+      approval_id: id,
+      work_order_id: JOB,
+      decision: state,
+      rule,
+      estimated_cost: 0,
+      own_request: false,
+      by: { id: "reviewer", name: "Sky Reed" },
+      at: READ_AT,
+      decided_as: "approver",
+      started_before,
+      reason: state === "rejected" ? "Replace seal" : null,
+    },
+  };
+}
+const states: WorkOrderApproval[] = [
+  waiting(),
+  decision("approved"),
+  decision("rejected"),
+  decision("rejected", true),
+  { state: "held" },
+];
+const known = (over?: Partial<WaitingApproval>): KnownApprovals =>
   new Map([[JOB, { approval: waiting(over), read_at: READ_AT }]]);
 
 const row = (
@@ -166,6 +200,11 @@ function shown(
   assert.ok(order);
   return order;
 }
+function startedBefore(order: WorkOrderNode) {
+  const a = order.approval;
+  assert.ok(a && a.state === "waiting");
+  return a.started_before;
+}
 const queued = (store: DeviceStore) =>
   store.outbox().map(({ change }) => `${change.table} ${change.op}`);
 
@@ -177,7 +216,7 @@ const malformed: [string, object][] = [
   ...["", "soon", "5", "2026-12-22", "2026-13-45T15:00:00.000Z"].map(
     (asked_at): [string, object] => [`asked_at "${asked_at}"`, { asked_at }],
   ),
-  ...[undefined, null, "nobody", "crew"].map((kind): [string, object] => [
+  ...[undefined, null, "crew"].map((kind): [string, object] => [
     `waits_for.kind ${kind}`,
     { waits_for: { kind, id: "p-grace", name: "Grace Mensah" } },
   ]),
@@ -235,7 +274,7 @@ describe("reading the site's approvals (#1521)", () => {
       approvalsRead(body({ id: JOB, approval: waiting({ emergency: true }) })),
       "2026-12-23T17:00:00.000Z",
     );
-    assert.equal(next.get(JOB)?.approval.emergency, true);
+    assert.deepEqual(next.get(JOB)?.approval, waiting({ emergency: true }));
     assert.equal(next.get(JOB)?.read_at, "2026-12-23T17:00:00.000Z");
   });
 
@@ -275,6 +314,18 @@ describe("approvals kept on the phone (#1521)", () => {
       });
     return { all, shelf };
   }
+  it("keeps all states including nobody across restart", () => {
+    const { shelf } = files();
+    for (const approval of [
+      ...states,
+      waiting({ waits_for: { kind: "nobody" }, backup: null }),
+    ]) {
+      shelf()
+        .cache(me)
+        .save(new Map([[JOB, { approval, read_at: READ_AT }]]));
+      assert.deepEqual(shelf().cache(me).read().get(JOB)?.approval, approval);
+    }
+  });
   const settle = () => new Promise((done) => setImmediate(done));
 
   it("are there after a restart, only for that server, person and site", () => {
@@ -534,6 +585,49 @@ describe("a tap on a screen drawn before the hold (#1521)", () => {
     return { commands, order, hear };
   }
 
+  for (const approval of states) {
+    it(
+      "checks " +
+        approval.state +
+        " at each start, including stale taps " +
+        ("started_before" in approval && approval.started_before),
+      async () => {
+        const stops =
+          approval.state === "held" ||
+          (approval.state !== "approved" && !approval.started_before);
+        const store = phone(jobRow(JOB));
+        const { commands, order, hear } = await drawn(store);
+        await hear(approval);
+        assert.equal(commands.logTime(order, { kind: "start", at }).ok, !stops);
+        assert.equal(commands.move(JOB, start).ok, !stops);
+        if (stops) assert.deepEqual(queued(store), []);
+        const other = phone(jobRow(JOB));
+        assert.equal(
+          startFromToday(
+            other,
+            today(new Map([[JOB, { approval, read_at: READ_AT }]])),
+            JOB,
+          ).ok,
+          !stops,
+        );
+      },
+    );
+  }
+  it("blocks a rejected order on resume and manual time", async () => {
+    const store = phone(jobRow(JOB));
+    const { commands, order, hear } = await drawn(store);
+    await hear(decision("rejected"));
+    assert.equal(
+      commands.logTime(order, {
+        kind: "manual",
+        started_at: READ_AT,
+        ended_at: at,
+      }).ok,
+      false,
+    );
+    assert.equal(commands.resume(JOB, "hold"), null);
+    assert.deepEqual(queued(store), []);
+  });
   it("queues no start and no timer", async () => {
     const store = phone(jobRow(JOB));
     const { commands, order, hear } = await drawn(store);
@@ -616,10 +710,10 @@ describe("a hold when the site is downloaded again (#1521)", () => {
 
   it("comes back when the restored copy is from before the start", () => {
     const store = phone(jobRow(JOB, { status: "in_progress" }));
-    assert.equal(shown(store, known()).approval?.started_before, true);
+    assert.equal(startedBefore(shown(store, known())), true);
     store.startRedownload(SITE);
     pull(store, [jobRow(JOB)]);
-    assert.equal(shown(store, known()).approval?.started_before, false);
+    assert.equal(startedBefore(shown(store, known())), false);
     assert.equal(startFromToday(store, today(known()), JOB).ok, false);
   });
 
@@ -629,7 +723,7 @@ describe("a hold when the site is downloaded again (#1521)", () => {
     store.startRedownload(SITE);
     pull(store, [jobRow(JOB)]);
     assert.equal(shown(store, known()).status, "in_progress");
-    assert.equal(shown(store, known()).approval?.started_before, true);
+    assert.equal(startedBefore(shown(store, known())), true);
     assert.equal(queued(store).length, 2);
   });
 
@@ -739,7 +833,7 @@ describe("work an approval doesn't stop (#1521)", () => {
 
 describe("the approval in words (#1521)", () => {
   const order = (
-    over: Partial<WorkOrderApproval> = {},
+    over: Partial<WaitingApproval> = {},
     more: Partial<WorkOrderNode> = {},
   ) =>
     ({
@@ -758,6 +852,35 @@ describe("the approval in words (#1521)", () => {
     met: false,
   } as WorkOrderNode["readiness"][number];
 
+  it("shows the right stop and row for a decision, a hidden hold or nobody", () => {
+    const rejected = order({}, { approval: decision("rejected") });
+    assert.equal(rowStateOf(rejected).label, "Rejected");
+    assert.equal(approvalStateOf(rejected)?.tone, "amber");
+    assert.equal(
+      approvalCheckOf(rejected, online)?.reason,
+      "Rejected. A planner has to submit it again.",
+    );
+    assert.equal(
+      approvalStopOf(rejected, online),
+      "Can’t start. Sky Reed rejected this.",
+    );
+    for (const approval of [decision("rejected", true), decision("approved")]) {
+      const quiet = order({}, { approval });
+      assert.equal(approvalStateOf(quiet)?.tone, "quiet");
+      assert.equal(approvalCheckOf(quiet, online), null);
+    }
+    assert.match(
+      approvalStopOf(order({}, { approval: { state: "held" } }), online) ?? "",
+      /Can’t start/,
+    );
+    assert.match(
+      approvalCheckOf(
+        order({ waits_for: { kind: "nobody" }, backup: null }),
+        online,
+      )?.reason ?? "",
+      /Admin has to reassign/,
+    );
+  });
   it("says who a stopped start waits for", () => {
     assert.equal(
       approvalStopOf(order(), online),

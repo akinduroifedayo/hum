@@ -22,16 +22,31 @@ const isTime = (value: unknown): value is string =>
   /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value) &&
   !Number.isNaN(Date.parse(value));
 
-/**
- * One approval from Hum or from this phone's file, or null when any part of it
- * can't be used. `workOrderApprovalOf` takes any text as `asked_at`, and any
- * kind of `waits_for` it doesn't know as a person.
- */
-function approvalIn(value: unknown): WorkOrderApproval | null {
+/** Omit malformed answers so they cannot replace a known stop. */
+function approvalIn(value: unknown, orderId: string): WorkOrderApproval | null {
+  if (!isObject(value)) return null;
   const approval = workOrderApprovalOf(value);
-  if (!approval || !isTime(approval.asked_at)) return null;
-  const waits = isObject(value) && isObject(value.waits_for) && value.waits_for;
-  return waits && waits.kind === approval.waits_for.kind ? approval : null;
+  if (!approval || approval.state !== value.state) return null;
+  switch (approval.state) {
+    case "held":
+      return approval;
+    case "waiting":
+      return isTime(approval.asked_at) &&
+        isObject(value.waits_for) &&
+        value.waits_for.kind === approval.waits_for.kind
+        ? approval
+        : null;
+    default: {
+      const d = approval.decided;
+      return d.approval_id === approval.id &&
+        d.work_order_id === orderId &&
+        isTime(d.at) &&
+        d.started_before === approval.started_before &&
+        (d.decision === "approved" ? d.reason === null : !!d.reason?.trim())
+        ? approval
+        : null;
+    }
+  }
 }
 
 /**
@@ -45,7 +60,7 @@ export function approvalsRead(body: unknown): ApprovalRead {
   const read = new Map<string, WorkOrderApproval | null>();
   for (const order of body.work_orders) {
     if (!isObject(order) || typeof order.id !== "string") continue;
-    const approval = approvalIn(order.approval);
+    const approval = approvalIn(order.approval, order.id);
     if (approval || order.approval === null) read.set(order.id, approval);
   }
   return read;
@@ -105,7 +120,7 @@ export function approvalsShelf(open: (fileName: string) => WeekPmsFile | null) {
             return known;
           for (const row of saved.approvals) {
             if (!isObject(row) || typeof row.id !== "string") continue;
-            const approval = approvalIn(row.approval);
+            const approval = approvalIn(row.approval, row.id);
             // Without a time it can use, the hold stands and shows none.
             if (approval)
               known.set(row.id, {

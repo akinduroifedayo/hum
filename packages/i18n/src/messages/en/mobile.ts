@@ -4,6 +4,13 @@ import type { Catalog } from "../../index.ts";
 // change meaning: give changed words a new key so translations can't go stale.
 export const mobile = {
   "mobile.approvals.raised": "Raised by {name}",
+  "mobile.work-orders.approval.held": "Can’t start yet. Approval is required.",
+  "mobile.work-orders.approval.rejectedStop":
+    "Can’t start. {name} rejected this.",
+  "mobile.work-orders.approval.rejectedCheck":
+    "Rejected. A planner has to submit it again.",
+  "mobile.work-orders.approval.rejectedBy": "Rejected by {name}",
+  "mobile.work-orders.approval.quoted": "“{reason}”",
   "mobile.approvals.you": "you",
   "mobile.approvals.youOr": "you or {other}",
   "mobile.approvals.any": "any {role}",
