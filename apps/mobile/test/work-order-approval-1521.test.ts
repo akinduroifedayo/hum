@@ -42,6 +42,7 @@ import {
   moveWorkOrder,
   putOnHold,
   resumeWork,
+  startCommands,
   timeSheetOf,
   type WorkOrderNode,
   workOrdersOf,
@@ -171,6 +172,17 @@ const queued = (store: DeviceStore) =>
 const online: ApprovalMoment = { timeZone: TZ, now: NOW, offline: false };
 const offline: ApprovalMoment = { ...online, offline: true };
 
+/** Approvals `workOrderApprovalOf` takes, that the phone can't show or trust. */
+const malformed: [string, object][] = [
+  ...["", "soon", "5", "2026-12-22", "2026-13-45T15:00:00.000Z"].map(
+    (asked_at): [string, object] => [`asked_at "${asked_at}"`, { asked_at }],
+  ),
+  ...[undefined, null, "nobody", "crew"].map((kind): [string, object] => [
+    `waits_for.kind ${kind}`,
+    { waits_for: { kind, id: "p-grace", name: "Grace Mensah" } },
+  ]),
+];
+
 describe("reading the site's approvals (#1521)", () => {
   const body = (...work_orders: unknown[]) => ({ work_orders });
 
@@ -195,6 +207,22 @@ describe("reading the site's approvals (#1521)", () => {
     ])
       assert.deepEqual(after(answer), held, JSON.stringify(answer));
   });
+
+  for (const [name, part] of malformed)
+    it(`doesn't take ${name}, an emergency's either`, () => {
+      const held = known();
+      for (const emergency of [false, true]) {
+        const read = approvalsRead(
+          body({ id: JOB, approval: { ...waiting({ emergency }), ...part } }),
+        );
+        assert.equal(read.size, 0);
+        assert.deepEqual(withRead(held, read, NOW.toISOString()), held);
+        const store = phone(jobRow(JOB));
+        const after = withRead(held, read, NOW.toISOString());
+        assert.equal(startFromToday(store, today(after), JOB).ok, false);
+        assert.deepEqual(queued(store), []);
+      }
+    });
 
   it("refuses an answer that isn't the site's work orders", () => {
     for (const answer of [null, [], {}, { work_orders: null }])
@@ -285,6 +313,47 @@ describe("approvals kept on the phone (#1521)", () => {
           .read().size,
         0,
       );
+  });
+
+  const saved = (row: object) =>
+    approvalsShelf(() => ({
+      get: () => JSON.stringify({ ...me, approvals: [{ id: JOB, ...row }] }),
+      set() {},
+      clear() {},
+    }))
+      .cache(me)
+      .read();
+
+  for (const [name, part] of malformed)
+    it(`don't come back from the file with ${name}`, () => {
+      const approval = { ...waiting({ emergency: true }), ...part };
+      assert.equal(saved({ approval, read_at: READ_AT }).size, 0);
+    });
+
+  it("keep the hold when only its saved time is damaged, and say no time", () => {
+    for (const read_at of [
+      undefined,
+      null,
+      7,
+      "",
+      "soon",
+      "2026-99-99T00:00:00Z",
+    ]) {
+      const approvals = saved({ approval: waiting(), read_at });
+      assert.deepEqual(approvals.get(JOB), {
+        approval: waiting(),
+        read_at: null,
+      });
+      const store = phone(jobRow(JOB));
+      const order = shown(store, approvals);
+      assert.equal(approvalNote(order, offline), undefined);
+      assert.equal(
+        approvalStopOf(order, offline),
+        "Can’t start yet. This is waiting for approval from Grace Mensah.",
+      );
+      assert.ok(approvalCheckOf(order, offline));
+      assert.equal(startFromToday(store, today(approvals), JOB).ok, false);
+    }
   });
 
   function reading() {
@@ -430,6 +499,145 @@ describe("a start the approval holds (#1521)", () => {
     assert.equal(before.length, 1);
     assert.equal(startFromToday(store, today(known()), JOB).ok, false);
     assert.deepEqual(queued(store), before);
+  });
+});
+
+describe("a tap on a screen drawn before the hold (#1521)", () => {
+  const at = NOW.toISOString();
+  const start = moveFrom("scheduled", "start");
+
+  /** The commands a drawn screen keeps, over a reader that hears more later. */
+  async function drawn(store: DeviceStore) {
+    const answers: ((read: ApprovalRead) => void)[] = [];
+    const reader = approvalsReader({
+      read: () =>
+        new Promise((done) =>
+          answers.push((value) => done({ kind: "ok", value })),
+        ),
+      cache: { read: () => new Map(), save() {} },
+      now: () => NOW,
+      onChange() {},
+    });
+    const commands = startCommands(store, {
+      siteId: SITE,
+      actor,
+      assets: [],
+      approvals: reader.known,
+    });
+    const order = shown(store, reader.known());
+    assert.equal(approvalStateOf(order), null);
+    const hear = async (approval: WorkOrderApproval | null) => {
+      reader.load();
+      answers.shift()?.(new Map([[JOB, approval]]));
+      await new Promise((done) => setImmediate(done));
+    };
+    return { commands, order, hear };
+  }
+
+  it("queues no start and no timer", async () => {
+    const store = phone(jobRow(JOB));
+    const { commands, order, hear } = await drawn(store);
+    await hear(waiting());
+    assert.deepEqual(commands.move(JOB, start), {
+      ok: false,
+      approval: "waiting",
+    });
+    assert.deepEqual(commands.logTime(order, { kind: "start", at }), {
+      ok: false,
+      problem: "approval",
+    });
+    assert.deepEqual(queued(store), []);
+  });
+
+  it("starts once Hum says none waits, and for an emergency", async () => {
+    for (const next of [null, waiting({ emergency: true })]) {
+      const store = phone(jobRow(JOB));
+      const { commands, order, hear } = await drawn(store);
+      await hear(waiting());
+      await hear(next);
+      assert.equal(commands.move(JOB, start).ok, true);
+      assert.equal(commands.logTime(order, { kind: "start", at }).ok, true);
+    }
+  });
+
+  it("carries on work this phone started before the hold came", async () => {
+    const store = phone(jobRow(JOB));
+    const { commands, order, hear } = await drawn(store);
+    assert.equal(commands.move(JOB, start).ok, true);
+    await hear(waiting());
+    assert.equal(commands.logTime(order, { kind: "start", at }).ok, true);
+    assert.equal(queued(store).length, 2);
+  });
+
+  it("still stops a timer and adds time by hand", async () => {
+    const store = phone(jobRow(JOB));
+    const { commands, order, hear } = await drawn(store);
+    assert.equal(commands.logTime(order, { kind: "start", at }).ok, true);
+    await hear(waiting());
+    assert.equal(
+      commands.logTime(order, { kind: "stop", at, reason: "stopped_by_me" }).ok,
+      true,
+    );
+    assert.equal(
+      commands.logTime(order, {
+        kind: "manual",
+        started_at: READ_AT,
+        ended_at: at,
+      }).ok,
+      true,
+    );
+  });
+});
+
+describe("a hold when the site is downloaded again (#1521)", () => {
+  const pull = (
+    store: DeviceStore,
+    rows: SyncedRow[],
+    { more = false, access }: { more?: boolean; access?: number } = {},
+  ) =>
+    store.applyPull({
+      sites: [SITE],
+      access,
+      pages: [{ site_id: SITE, cursor: more ? "n1" : "n2", more, rows }],
+    });
+
+  it("stands before, during and after, until a read clears it", () => {
+    const store = phone(jobRow(JOB));
+    const holds = () => startFromToday(store, today(known()), JOB);
+    store.startRedownload(SITE);
+    assert.equal(holds().ok, false);
+    pull(store, [jobRow(OTHER)], { more: true });
+    assert.equal(holds().ok, false);
+    pull(store, [jobRow(JOB)]);
+    assert.equal(holds().ok, false);
+    const cleared = withRead(known(), new Map([[JOB, null]]), READ_AT);
+    assert.equal(startFromToday(store, today(cleared), JOB).ok, true);
+  });
+
+  it("comes back when the restored copy is from before the start", () => {
+    const store = phone(jobRow(JOB, { status: "in_progress" }));
+    assert.equal(shown(store, known()).approval?.started_before, true);
+    store.startRedownload(SITE);
+    pull(store, [jobRow(JOB)]);
+    assert.equal(shown(store, known()).approval?.started_before, false);
+    assert.equal(startFromToday(store, today(known()), JOB).ok, false);
+  });
+
+  it("keeps a start this phone hasn't sent", () => {
+    const store = phone(jobRow(JOB));
+    assert.equal(startFromToday(store, today(), JOB).ok, true);
+    store.startRedownload(SITE);
+    pull(store, [jobRow(JOB)]);
+    assert.equal(shown(store, known()).status, "in_progress");
+    assert.equal(shown(store, known()).approval?.started_before, true);
+    assert.equal(queued(store).length, 2);
+  });
+
+  it("isn't changed by a new access generation alone", () => {
+    const store = phone(jobRow(JOB));
+    pull(store, [], { access: 4 });
+    assert.deepEqual(store.access(), { access: 4 });
+    assert.equal(startFromToday(store, today(known()), JOB).ok, false);
   });
 });
 

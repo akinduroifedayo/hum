@@ -17,6 +17,23 @@ export type ApprovalRead = ReadonlyMap<string, WorkOrderApproval | null>;
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const isTime = (value: unknown): value is string =>
+  typeof value === "string" &&
+  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value) &&
+  !Number.isNaN(Date.parse(value));
+
+/**
+ * One approval from Hum or from this phone's file, or null when any part of it
+ * can't be used. `workOrderApprovalOf` takes any text as `asked_at`, and any
+ * kind of `waits_for` it doesn't know as a person.
+ */
+function approvalIn(value: unknown): WorkOrderApproval | null {
+  const approval = workOrderApprovalOf(value);
+  if (!approval || !isTime(approval.asked_at)) return null;
+  const waits = isObject(value) && isObject(value.waits_for) && value.waits_for;
+  return waits && waits.kind === approval.waits_for.kind ? approval : null;
+}
+
 /**
  * Reads the raw answer: `workOrderOf` turns an approval it can't read into
  * null, the same as Hum's own null. Here a missing or unreadable one is left
@@ -28,7 +45,7 @@ export function approvalsRead(body: unknown): ApprovalRead {
   const read = new Map<string, WorkOrderApproval | null>();
   for (const order of body.work_orders) {
     if (!isObject(order) || typeof order.id !== "string") continue;
-    const approval = workOrderApprovalOf(order.approval);
+    const approval = approvalIn(order.approval);
     if (approval || order.approval === null) read.set(order.id, approval);
   }
   return read;
@@ -88,9 +105,13 @@ export function approvalsShelf(open: (fileName: string) => WeekPmsFile | null) {
             return known;
           for (const row of saved.approvals) {
             if (!isObject(row) || typeof row.id !== "string") continue;
-            const approval = workOrderApprovalOf(row.approval);
-            if (approval && typeof row.read_at === "string")
-              known.set(row.id, { approval, read_at: row.read_at });
+            const approval = approvalIn(row.approval);
+            // Without a time it can use, the hold stands and shows none.
+            if (approval)
+              known.set(row.id, {
+                approval,
+                read_at: isTime(row.read_at) ? row.read_at : null,
+              });
           }
           return known;
         },

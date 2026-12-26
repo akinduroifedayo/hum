@@ -321,9 +321,7 @@ import {
   holdReasonsOf,
   labourSettingOf,
   lateCloseOutShown,
-  logTime,
   moveWithCloseOut,
-  moveWorkOrder,
   overridePriority,
   partSuggestionsOf,
   planWorkOrder,
@@ -332,6 +330,7 @@ import {
   saveCloseOut,
   shiftsOf,
   sitePeopleOf,
+  startCommands,
   subTypesOf,
   timeSheetOf,
   undoHold,
@@ -2057,6 +2056,13 @@ export function SignedIn({
     now,
     approvals: approvals?.known(),
   });
+  const starts = (on: DeviceStore) =>
+    startCommands(on, {
+      siteId: currentSite(shown).id,
+      actor: flagActor,
+      assets: assetNodes,
+      approvals: () => approvals?.known(),
+    });
   const meterContext =
     siteId && opened && meterApi
       ? (notify: MetersContext["notify"]): MetersContext => {
@@ -2243,15 +2249,7 @@ export function SignedIn({
               createWorkOrder(opened, currentSite(session).id, input, override),
             ),
           edit: (id, changes) => written(editWorkOrder(opened, id, changes)),
-          move: (id, move) =>
-            written(
-              moveWorkOrder(
-                opened,
-                id,
-                move,
-                workOrderData.orders.find((order) => order.id === id)?.approval,
-              ),
-            ),
+          move: (id, move) => written(starts(opened).move(id, move)),
           overridePriority: (id, change) =>
             written(overridePriority(opened, id, change)),
           readiness: (id, command) =>
@@ -2277,7 +2275,7 @@ export function SignedIn({
             return outcome;
           },
           logTime: (order, entry) =>
-            written(logTime(opened, order, personId, entry)),
+            written(starts(opened).logTime(order, entry)),
           time: guest ? null : timeReader,
           otherCost: {
             currency: currentSite(shown).currency,

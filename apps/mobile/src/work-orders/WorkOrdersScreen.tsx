@@ -1387,7 +1387,7 @@ function WorkOrderPage({
       AccessibilityInfo.announceForAccessibility(
         t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleTimer"),
       );
-    }
+    } else if (res.problem === "approval") setStartError(todayStartChanged);
   };
 
   const handleStopTimer = (category: string) => {
@@ -1444,6 +1444,9 @@ function WorkOrderPage({
     if (result.ok) {
       setStep({ kind: "page" });
       onMessage(done);
+    } else if ("approval" in result && move.kind === "start") {
+      setStep({ kind: "page" });
+      setStartError(todayStartChanged);
     }
     return result;
   };
