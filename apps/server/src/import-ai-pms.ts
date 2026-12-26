@@ -19,18 +19,28 @@ const INTERVALS = [
   "90 days",
   "180 days",
   "365 days",
-];
+].map((hum) => ({ hum }));
 const MODES = ["fixed", "floating"] as const satisfies readonly PmMode[];
+
+const intervalOptions = INTERVALS.map(({ hum }) => `interval:${hum}`);
 
 const isCount = (text: string) => /^[1-9]\d{0,3}$/.test(text);
 
 /** How long each word such as "weekly" is. */
 export const intervalQuestions = (scope: ImportScope, column: string) =>
-  valueQuestions(scope, { column, field: "interval", options: INTERVALS });
+  valueQuestions(scope, {
+    column,
+    field: { hum: "interval" },
+    options: INTERVALS,
+  });
 
 /** Whether each word means by the calendar or from when the work was last done. */
 export const modeQuestions = (scope: ImportScope, column: string) =>
-  valueQuestions(scope, { column, field: "mode", options: MODES });
+  valueQuestions(scope, {
+    column,
+    field: { hum: "mode" },
+    options: MODES.map((hum) => ({ hum })),
+  });
 
 /** How long one step of a column of plain numbers is, where no column says. */
 export function intervalQuestion(
@@ -45,11 +55,13 @@ export function intervalQuestion(
     id: `${id}:interval`,
     job: "values",
     sheet,
+    column: id,
     about: heading,
     ask: sent
       ? { packet: { ...sent, id: `${id}:interval`, ask: "interval" } }
       : { kept: "heading_masked" },
-    options: INTERVALS.map((interval) => `interval:${interval}`),
+    options: intervalOptions,
+    sendable: intervalOptions,
     rowsFor: () => rows,
     supports: () => true,
   };

@@ -1,9 +1,18 @@
+import { assetTypeDrawings } from "@hum/session";
 import {
   type ImportQuestion,
   type ImportScope,
   openColumn,
   wordsOf,
 } from "./import-ai-proposals.ts";
+
+/**
+ * The starter types' names as Hum ships them. A site can rename a starter and
+ * its key stays, so only the name itself shows whose it is.
+ */
+const SHIPPED_TYPES = new Set<string>(
+  assetTypeDrawings.map(({ name }) => name),
+);
 
 /** Whether `phrase` stands in `name` as whole words. Its last word may be plural. */
 function containsPhrase(
@@ -20,9 +29,9 @@ function containsPhrase(
 
 /**
  * One rule for each word: a name containing it is of the type answered, as
- * `type:<name>`. The words sent are those of the starter types alone, whatever
- * the file holds, so they say nothing about it. A person's own words are never
- * sent.
+ * `type:<name>`. The words sent are those of the shipped type names alone,
+ * whatever the file holds, so they say nothing about it. A site's own type
+ * names and a person's words are never sent.
  */
 export function assetTypeQuestions(
   scope: ImportScope,
@@ -32,7 +41,6 @@ export function assetTypeQuestions(
     typed = [],
   }: {
     column: string;
-    /** Hum's starter types only: their names are sent, and a site's own must not be. */
     types: readonly { name: string }[];
     typed?: readonly string[];
   },
@@ -40,28 +48,35 @@ export function assetTypeQuestions(
   const column = openColumn(scope, id);
   if (!column) return null;
   const { sent, sheet, cells } = column;
-  const names = cells.map(({ row, text }) => ({ row, words: wordsOf(text) }));
+  const assets = cells.map(({ row, text }) => ({ row, words: wordsOf(text) }));
   const phrase = (text: string) => wordsOf(text).join(" ");
-  const own = new Set(
+  const phrasesOf = (names: string[]) =>
     // i18n-ignore: how Hum's own type names join two things, as in "Fan or blower"
-    types.flatMap(({ name }) => name.split(/ or |[,()]/).map(phrase)),
-  );
-  const all = [...new Set([...own, ...typed.map(phrase)])].filter(Boolean);
+    names.flatMap((name) => name.split(/ or |[,()]/).map(phrase));
+  const names = types.map(({ name }) => name);
+  const shipped = names.filter((name) => SHIPPED_TYPES.has(name));
+  const sentWords = new Set(phrasesOf(shipped));
+  const siteWords = new Set(phrasesOf(names));
+  const all = [
+    ...new Set([...sentWords, ...siteWords, ...typed.map(phrase)]),
+  ].filter(Boolean);
   return all.map((contains, at) => {
-    const rows = names
+    const rows = assets
       .filter(({ words }) => containsPhrase(words, contains.split(" ")))
       .map(({ row }) => row);
     return {
       id: `${id}:type:${at + 1}`,
       job: "asset_types",
       sheet,
+      column: id,
       about: contains,
       ask: !sent
         ? { kept: "heading_masked" }
-        : own.has(contains)
+        : sentWords.has(contains)
           ? { packet: { ask: "type", header: sent.header, contains } }
-          : { kept: "typed" },
-      options: types.map(({ name }) => `type:${name}`),
+          : { kept: siteWords.has(contains) ? "site_names" : "typed" },
+      options: names.map((name) => `type:${name}`),
+      sendable: shipped.map((name) => `type:${name}`),
       rowsFor: () => rows,
       supports: () => true,
     };
@@ -160,6 +175,7 @@ export function parentQuestion(
     id: `${name.sheet}:parent`,
     job: "hierarchy",
     sheet: name.sheet,
+    column: name.id,
     about: name.heading,
     ask: name.sent
       ? {
@@ -174,7 +190,8 @@ export function parentQuestion(
         }
       : { kept: "heading_masked" },
     options: Object.keys(rows),
+    sendable: ["parent:name", ...(number?.sent ? ["parent:number"] : [])],
     rowsFor: (option) => rows[option] ?? [],
-    supports: (option) => option === "parent:name" || !!number?.sent,
+    supports: () => true,
   };
 }

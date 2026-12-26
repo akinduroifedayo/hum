@@ -38,21 +38,35 @@ export interface ImportScopeColumn {
 /** Why Hum doesn't ask the AI. A person can still decide by hand. */
 type KeptBack =
   | "heading_masked"
+  | "site_names"
   | "value_masked"
   | "several_values"
   | "past_limit"
   | "typed";
+
+/**
+ * A name an answer may use. Only one marked `hum`, written in Hum's own code,
+ * may be sent (Import rule 24). A bare one may be the site's: a person can
+ * pick it, and the AI neither gets it nor may answer with it.
+ */
+export type ImportName = string | { readonly hum: string };
+
+export const nameText = (name: ImportName) =>
+  typeof name === "string" ? name : name.hum;
 
 /** One decision a person makes once, for every row it covers (Import rule 23). */
 export interface ImportQuestion {
   id: string;
   job: "values" | "fixes" | "asset_types" | "hierarchy";
   sheet: string;
+  column: string;
   /** The value, word or heading it is about, as the file or person has it. Never sent. */
   about: string;
   ask: { packet: Record<string, unknown> } | { kept: KeptBack };
-  /** All that the AI or a person may answer. */
+  /** All that a person may answer. */
   options: readonly string[];
+  /** Those the AI is sent and may answer. */
+  sendable: readonly string[];
   /** The spreadsheet rows an option changes, over the whole sheet. */
   rowsFor: (option: string) => readonly number[];
   /** Whether the rows bear out an option the AI picks. */
@@ -186,8 +200,8 @@ export function proposalInput(
   { input }: ImportScope,
   questions: readonly ImportQuestion[],
 ): ImportAiInput | null {
-  const asked = questions.flatMap(({ id, sheet, ask, options }) =>
-    "packet" in ask ? [{ packet: { sheet, id, ...ask.packet }, options }] : [],
+  const asked = questions.flatMap(({ id, sheet, ask, sendable }) =>
+    "packet" in ask ? [{ packet: { sheet, id, ...ask.packet }, sendable }] : [],
   );
   const ids = asked.map(({ packet }) => packet.id);
   if (new Set(ids).size !== ids.length)
@@ -197,7 +211,7 @@ export function proposalInput(
     importAiInput(
       [],
       Object.fromEntries(
-        asked.flatMap(({ options }) => options.map((option) => [option, []])),
+        asked.flatMap(({ sendable }) => sendable.map((option) => [option, []])),
       ),
     )?.data.kinds ?? [];
   if (kinds.length === 0) return null;
@@ -215,7 +229,7 @@ export function proposalInput(
 
 /**
  * Every question that covers a row, once each. The reply is untrusted: each
- * answer is checked against its question's own options and the file's rows.
+ * answer is checked against what its question may be answered with and the file's rows.
  * `refused` counts places in the reply. Null when the reply can't be read.
  */
 export function readProposals(
@@ -227,7 +241,8 @@ export function readProposals(
   if (!read) return null;
   const answers = new Map(read.decisions.map((d) => [d.target, d]));
   const chosen = new Map<string, Set<string>>();
-  const textOf = ({ ask }: ImportQuestion) => JSON.stringify(ask);
+  const textOf = ({ column, ask }: ImportQuestion) =>
+    JSON.stringify([column, ask]);
   for (const question of questions) {
     const answer = answers.get(question.id);
     if (answer?.group !== "needs_a_look") continue;
@@ -236,7 +251,7 @@ export function readProposals(
   }
 
   const propose = (question: ImportQuestion): ImportProposal => {
-    const { id: target, about, ask, options, rowsFor, supports } = question;
+    const { id: target, about, ask, sendable, rowsFor, supports } = question;
     const cantPlace = (
       why: Extract<ImportProposal, { group: "cant_place" }>["why"],
     ): ImportProposal => ({
@@ -252,7 +267,7 @@ export function readProposals(
     const [option, ...others] = answer.values;
     if (option === undefined || others.length > 0)
       return cantPlace("several_answers");
-    if (!options.includes(option)) return cantPlace("not_an_option");
+    if (!sendable.includes(option)) return cantPlace("not_an_option");
     if ((chosen.get(textOf(question))?.size ?? 0) > 1)
       return cantPlace("conflicting");
     const rows = rowsFor(option);
@@ -280,7 +295,7 @@ export function readProposals(
  * rule 27).
  */
 export function decideImport(
-  { id, job, sheet, about, options, rowsFor }: ImportQuestion,
+  { id, job, sheet, about, options, sendable, rowsFor }: ImportQuestion,
   proposal: ImportProposal | null,
   verdict: ImportVerdict,
 ):
@@ -291,9 +306,8 @@ export function decideImport(
   const picked = typeof verdict === "object" ? verdict.edit : proposed?.option;
   if (picked === undefined) return { refused: "nothing_proposed" };
   if (
-    [picked, proposed?.option ?? picked].some(
-      (option) => !options.includes(option),
-    )
+    !options.includes(picked) ||
+    (proposed && !sendable.includes(proposed.option))
   )
     return { refused: "not_an_option" };
   const rows = rowsFor(picked);
