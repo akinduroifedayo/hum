@@ -7,7 +7,7 @@ import {
   type ImportTable,
   importDate,
 } from "@hum/session";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Radio, RadioGroup } from "@/radio.tsx";
 import { Select } from "@/select.tsx";
 import { importCopy as words } from "../import-copy.ts";
@@ -16,6 +16,7 @@ import type { DateAsk } from "../import-review-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { AiReason } from "./ProposalNotes.tsx";
 import { Answers, pressed } from "./ProposalQuestion.tsx";
+import { useBeside } from "./useBeside.ts";
 
 const keepOriginalValue = Symbol("keepOriginalValue");
 const format = new Intl.DateTimeFormat("en-GB", {
@@ -31,6 +32,7 @@ export function ValueQuestion({
   matching,
   column,
   ask = null,
+  narrow = false,
   onReject,
   onClose,
   onConfirm,
@@ -40,14 +42,18 @@ export function ValueQuestion({
   column: number;
   /** What the AI said about this column's dates. It never picks a radio. */
   ask?: DateAsk | null;
+  narrow?: boolean;
   onReject?: () => void;
   onClose: () => void;
   onConfirm: (rule: ColumnRule) => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const form = useRef<HTMLFormElement>(null);
   const id = useId();
-  useEffect(() => title.current?.focus(), []);
+  // Settled as it opens, so an answer that comes later moves nothing.
+  const [beside] = useState(!narrow && ask !== null);
+  const place = useBeside({ form, title, index: column, on: beside });
   const dates = matching.columns[column] === "installed_on";
   const rule = matching.rules?.find((r) => r.column === column);
   const [order, setOrder] = useState<DateOrder | null>(
@@ -112,7 +118,9 @@ export function ValueQuestion({
   ) => setTargets(new Map(targets).set(value, to));
   return (
     <form
+      ref={form}
       className="import-question"
+      style={place ?? undefined}
       aria-labelledby={id}
       onKeyDown={(event) => {
         const key = pressed(event);

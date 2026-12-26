@@ -14,7 +14,6 @@ import {
   type ReactNode,
   useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -33,12 +32,12 @@ import {
   type FilledField,
   groupOf,
   type HoldsAsk,
-  placeBeside,
   splitWith,
 } from "../import-proposals-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { KindValuesQuestion } from "./ImportParts.tsx";
 import { AiReason, SystemHint } from "./ProposalNotes.tsx";
+import { useBeside } from "./useBeside.ts";
 
 const VALUES_SHOWN = 5;
 
@@ -84,9 +83,6 @@ export function ColumnQuestion({
 }) {
   const [editing, setEditing] = useState(false);
   const [picked, setPicked] = useState("");
-  const [corner, setCorner] = useState<{
-    insetInlineStart: number;
-  } | null>(null);
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -132,32 +128,7 @@ export function ColumnQuestion({
     onReject();
   };
 
-  useLayoutEffect(() => {
-    const own = form.current;
-    const sheet = own?.parentElement;
-    const head = sheet?.querySelector(`[data-column="${index}"]`);
-    if (!narrow && own && sheet && head) {
-      // The sheet brings a column clear of the pinned ones when it takes focus.
-      head.querySelector("button")?.focus();
-      const place = () => {
-        const { left, width } = sheet.getBoundingClientRect();
-        const at = (head.closest("th") ?? head).getBoundingClientRect();
-        const start = placeBeside(
-          { left: at.left - left, right: at.right - left },
-          width,
-          own.offsetWidth,
-          6,
-        );
-        setCorner(start === null ? null : { insetInlineStart: start });
-      };
-      place();
-      const watch = new ResizeObserver(place);
-      watch.observe(sheet);
-      title.current?.focus({ preventScroll: true });
-      return () => watch.disconnect();
-    }
-    title.current?.focus();
-  }, [index, narrow]);
+  const place = useBeside({ form, title, index, on: !narrow });
   useEffect(() => {
     if (looking || !toField.current) return;
     toField.current = false;
@@ -170,8 +141,8 @@ export function ColumnQuestion({
   return (
     <form
       ref={form}
-      className={`import-question import-ai${corner || narrow ? "" : " is-corner"}`}
-      style={corner ?? undefined}
+      className={`import-question import-ai${place || narrow ? "" : " is-corner"}`}
+      style={place ?? undefined}
       aria-labelledby={id}
       onKeyDown={(event) => {
         const key = pressed(event);

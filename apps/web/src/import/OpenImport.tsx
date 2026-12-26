@@ -1160,6 +1160,7 @@ export function OpenImport({
         matching={matching}
         column={panel}
         ask={dates}
+        narrow={narrow}
         onReject={() =>
           answered(
             t("web.import.ai.saidRejected", { column: columnName(panel) }),
