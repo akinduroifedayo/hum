@@ -43,7 +43,7 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 | `asset_part` | Record, `hum_a_asset_part_rules` | The compatibility list is data, not a stock transaction. Present sharing or retirement rules could exclude an old pairing. |
 | `asset_type` | Record, `hum_a_asset_type_rules` | Keep the insert guard for field shapes and default PMs. Archive, starter and field removal rules compare successive edits. No edit takes place. |
 | `asset_type_part` | Record, `hum_a_asset_type_part_rules` | The compatibility list is data, not a stock transaction. Present sharing or retirement rules could exclude an old pairing. |
-| `audit_entry` | Append, `hum_audit_context`, `hum_audit_organisation`, `hum_record_event` | Keep the original actor, source and source ID. Replay disables the deferred event trigger from 0164. Its function turns selected live changes into events. The migration step sets transaction-local quiet mode, so `hum_is_quiet()` also suppresses events during forward migration and settlement. The restore entry is outside the trigger’s record kinds. |
+| `audit_entry` | Append, `hum_audit_context`, `hum_audit_organisation`, `hum_record_event` | Keep the original actor, source and source ID. Replay disables the deferred event trigger from 0164. Its function turns selected live changes into events. The migration step sets transaction-local quiet mode, so `hum_is_quiet()` also suppresses events during forward migration and settlement. The restore entry is outside the trigger’s record kinds. Set fresh Admin and person context for it after migrations, with no named source or device. |
 | `audit_export` | Record | Only the common rules apply. |
 | `auth_session` | Record | Sessions are excluded. No original token or session is installed. |
 | `backlog_insight_dismissal` | Record | Only the common rules apply. |
@@ -155,7 +155,7 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 | `serial_spare_repair_cycle` | Record, `hum_a_serial_spare_repair_scope` | Generated outcomes must match. Keep posted releases, repair costs and original issue links as history. No spare is issued or released again. |
 | `sign_in_failure` | Append, `hum_sign_in_failure_audit` | Keep original failed attempts without generating another audit event. A locked chosen Admin receives the normal password-change clearance. |
 | `site` | Record, `hum_a_site_checks`, `hum_a_site_currency_change` | Check organisation and time zone. There is no currency transition to propagate. |
-| `site_ai_setting` | Record | Only the common rules apply. |
+| `site_ai_setting` | Record | Keep the active mode unless it uses a personal key or agent. Turn those sites off and remember which setup to resume. Clear saved key and agent slots, including unused ones. Local profiles stay without tokens. |
 | `site_closeout_setting` | Record, `hum_a_site_closeout_setting_rules`, `hum_b_starter_keys` | Keep stored options, names, historical multipliers and keys. Reapplying starter names or category changes would overwrite labels or duplicate multiplier history. |
 | `site_crew` | Record, `hum_a_site_crew_rules`, `hum_b_site_crew_lead_rules`, `hum_z_end_report_runs` | Check shift site and lead membership. Former members may no longer be eligible. Designation alone grants no role. Do not invalidate old report runs as if membership had just changed. |
 | `site_guest` | Record, `hum_a_site_guest_rules` | Check guest login and exclusion from staff roles. Keep historical end reasons. No guest is invited or receives credentials. |

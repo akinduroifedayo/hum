@@ -1,3 +1,6 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import type { TestContext } from "node:test";
 import { migrate } from "@hum/db";
 import pg from "pg";
 import { startEphemeralPostgres } from "../../../scripts/postgres.mjs";
@@ -43,4 +46,29 @@ export async function grantAccess(admin: pg.Pool, setup: "compose" | "readme") {
     GRANT USAGE ON SCHEMA public TO hum_app;
     ALTER DEFAULT PRIVILEGES FOR ROLE hum_owner IN SCHEMA public GRANT SELECT, INSERT, UPDATE ON TABLES TO hum_app;
     ALTER DEFAULT PRIVILEGES FOR ROLE hum_owner IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO hum_app`);
+}
+
+export async function copyDatabase(
+  t: TestContext,
+  h: Awaited<ReturnType<typeof restoreDatabase>>,
+  path: string,
+) {
+  const url = new URL(h.url);
+  url.username = "postgres";
+  execFileSync("pg_dump", ["-Fc", "-f", path, "-d", url.href]);
+  await h.admin.query("CREATE DATABASE duplicate OWNER hum_owner");
+  url.pathname = "/duplicate";
+  const pool = (username: string) => {
+    url.username = username;
+    const p = new pg.Pool({ connectionString: url.href });
+    t.after(() => p.end());
+    return p;
+  };
+  await grantAccess(pool("postgres"), "compose");
+  execFileSync("pg_restore", ["--exit-on-error", "-d", url.href, path]);
+  const owner = pool("hum_owner");
+  assert.deepEqual(await migrate(owner), []);
+  await owner.query("UPDATE sync_epoch SET id=gen_random_uuid()");
+  const app = pool("hum_app");
+  return app;
 }

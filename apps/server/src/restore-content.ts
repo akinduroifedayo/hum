@@ -39,20 +39,21 @@ const replacements: Record<string, Record<string, string>> = {
     from_address: "NULL",
     deleted_at: "coalesce(r.deleted_at,now())",
   },
-  site_ai_setting: Object.fromEntries(
-    [
-      "mode",
-      "slot_mode",
-      "profile_id",
-      "profile_label",
-      "resume_mode",
-      "secret_replaced_at",
-    ].map((name) => [
-      name,
-      // i18n-ignore: SQL enum expression
-      `CASE WHEN r.slot_mode IN ('own_key','own_agent') THEN ${name === "mode" ? "'off'" : "NULL"} ELSE r.${ident(name)} END`,
-    ]),
-  ),
+  site_ai_setting: {
+    // An unused credential can share a row with Hum's AI or an off site.
+    mode: "CASE WHEN r.mode IN ('own_key','own_agent') THEN 'off' ELSE r.mode END",
+    resume_mode:
+      "CASE WHEN r.mode IN ('own_key','own_agent') THEN r.mode ELSE r.resume_mode END",
+    ...Object.fromEntries(
+      ["slot_mode", "profile_id", "profile_label", "secret_replaced_at"].map(
+        (name) => [
+          name,
+          // i18n-ignore: SQL enum expression
+          `CASE WHEN r.slot_mode IN ('own_key','own_agent') THEN NULL ELSE r.${ident(name)} END`,
+        ],
+      ),
+    ),
+  },
 };
 
 async function plans(c: PoolClient, check: Checked) {
