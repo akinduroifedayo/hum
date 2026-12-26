@@ -93,7 +93,6 @@ describe("work order approval decisions in the database (#1488)", () => {
   const as = <T>(who: string, fn: (tx: ActorTx) => Promise<T>) =>
     withActor(pool, who, fn);
 
-  /** A waiting approval on a new work order. */
   const asked = (over: object = {}) =>
     as(SETUP, async (tx) => {
       const order = await createRecord<RecordFields>(tx, "work_order", {
@@ -143,7 +142,6 @@ describe("work order approval decisions in the database (#1488)", () => {
       )
     ).rows[0]?.state;
 
-  /** Starts the approval's work order, and gives the event of that start. */
   const started = (approval: string) =>
     as(people.other, async (tx) => {
       const { rows } = await tx.client.query<{ order: string }>(

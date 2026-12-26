@@ -132,7 +132,6 @@ const orderOf = async (order: string): Promise<WorkOrder> =>
 const edit = (order: string, changes: object) =>
   ok("Priya", "PATCH", `/api/work-orders/${order}`, changes);
 
-/** The latest approval on a work order, as stored. */
 async function asked(order: string) {
   const { rows } = await h.pool.query<{
     id: string;
@@ -148,7 +147,6 @@ async function asked(order: string) {
   return rows[0] ?? assert.fail(`no approval on ${order}`);
 }
 
-/** The facts an approver would be shown now, as they send them back. */
 async function facts(approval: string): Promise<string> {
   const item = await ok("Ada", "GET", approvalPaths.item(approval));
   return itemIn("reading an approval", item).facts_version;
@@ -195,7 +193,6 @@ const setRoles = (who: Who, to: Role[]) =>
     updateRecord(tx, "site_member", members.get(who) as string, { roles: to }),
   );
 
-/** Until some transaction waits for a lock. */
 async function lockWaited() {
   const until = Date.now() + 10_000;
   while (Date.now() < until) {

@@ -10,7 +10,7 @@ import { mayDo, siteVisibleTo } from "./access.ts";
 import {
   ASKERS,
   type AskedOf,
-  barredFrom,
+  barredAsAsker,
   type Decider,
   decidersOf,
   EMERGENCY,
@@ -144,7 +144,6 @@ async function canBeAsked(
   return rows.length > 0;
 }
 
-/** The approvals that wait at the site, for this reader (rule 10). */
 export function approvalQueue(
   pool: Pool,
   site: string,
@@ -193,7 +192,6 @@ export function approvalQueue(
   });
 }
 
-/** One approval with everything the person deciding it goes by (rule 10). */
 export function approvalItem(
   pool: Pool,
   id: string,
@@ -245,7 +243,7 @@ export function approvalItem(
         may_decide: mayDecide,
         as,
         own_request: row.askers.includes(reader.id),
-        barred_own_request: as !== null && barredFrom(row, reader.id),
+        barred_own_request: as !== null && barredAsAsker(row, reader.id),
       },
       reassign:
         admin && waits
@@ -268,13 +266,11 @@ export function approvalItem(
   });
 }
 
-/** Whether an Admin can hand it to this person: not one who can already decide, or whom the rule bars. */
 const mayTakeOver = (asked: AskedOf, person: Decider) =>
   !isApprover(asked, person) &&
   person.id !== asked.backup_person_id &&
-  !barredFrom(asked, person.id);
+  !barredAsAsker(asked, person.id);
 
-/** The site an approval is at, for someone who may reach that site. */
 export async function approvalSite(
   db: Db,
   person: string,

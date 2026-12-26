@@ -20,7 +20,6 @@ import { reservedParts } from "./reserved-parts.ts";
 
 type Db = Pool | PoolClient;
 
-/** Someone reading approvals, with the roles they hold at the site. */
 export interface ApprovalReader {
   id: string;
   held: HeldRoles;
@@ -192,7 +191,6 @@ export async function toldOf(
 const hash = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 24);
 
-/** The columns behind each fact on the work order's own row. */
 const COLUMNS = {
   // i18n-ignore: a column
   title: ["title"],
@@ -215,7 +213,6 @@ const COLUMNS = {
   readonly string[]
 >;
 
-/** The work order's version when these columns last changed. */
 const changedAt = (
   versions: Record<string, number>,
   columns: readonly string[],
@@ -289,7 +286,6 @@ export const factsVersion = ({
     hash([parts.amount, parts.unpriced]),
   ].join(".");
 
-/** A `facts_version` this server gave, or null for any other text. */
 function readFactsVersion(sent: string) {
   const [, version, lines, cost] =
     /^([1-9]\d{0,8})\.([0-9a-f]{24})\.([0-9a-f]{24})$/.exec(sent) ?? [];

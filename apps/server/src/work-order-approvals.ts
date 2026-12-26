@@ -94,7 +94,6 @@ interface Latest {
   state: "waiting" | "approved" | "rejected" | "ended";
 }
 
-/** The approval its work order was last asked about in, whatever came of it. */
 async function latestOn(
   tx: ActorTx,
   order: string,
@@ -203,7 +202,6 @@ async function matchOf(
   };
 }
 
-/** Asks whoever this rule names, and records a start that came first. */
 async function ask(
   tx: ActorTx,
   site: string,

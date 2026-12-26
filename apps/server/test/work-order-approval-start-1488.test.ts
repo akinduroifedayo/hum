@@ -15,13 +15,13 @@ import {
   latest,
   lockWaited,
   orderAs,
+  peopleTold,
   REJECTED,
   reject,
   rejectedWork,
   said,
   someone,
   startByPhone,
-  told,
 } from "./approval-calls.ts";
 import {
   byKey,
@@ -134,7 +134,7 @@ it("never stops work that had started when it was rejected", async () => {
     [true, null],
   );
   assert.deepEqual(
-    await told((await latest(order)).id),
+    await peopleTold((await latest(order)).id),
     [],
     "it stops nothing",
   );
@@ -142,7 +142,7 @@ it("never stops work that had started when it was rejected", async () => {
 
 it("keeps a start made with no signal by someone Hum hadn't told, and records it", async () => {
   const { order, approval } = await rejectedWork();
-  assert.deepEqual(await told(approval), [id("Manager")]);
+  assert.deepEqual(await peopleTold(approval), [id("Manager")]);
   assert.deepEqual(await startByPhone("Technician", order), STANDS);
   assert.equal(await statusOf(order), "in_progress");
   const now = await latest(order);
@@ -178,7 +178,7 @@ for (const [how, learn] of Object.entries(LEARNS))
   it(`refuses a start sent as offline once ${how} said it was rejected`, async () => {
     const { order, approval } = await rejectedWork();
     await learn(order);
-    assert.ok((await told(approval)).includes(id("Technician")), how);
+    assert.ok((await peopleTold(approval)).includes(id("Technician")), how);
     for (const over of [
       { made_offline: true },
       { made_offline: true, made_at: "2026-01-05T08:00:00.000Z" },
@@ -203,7 +203,7 @@ it("doesn't hold what one person was told against another", async () => {
   const other = await someone("Omar Sample", "Technician");
   await edit(order, { assignee_ids: [other.person] });
   assert.deepEqual(await said(begin("Technician", order)), REJECTED);
-  assert.ok(!(await told(approval)).includes(other.person));
+  assert.ok(!(await peopleTold(approval)).includes(other.person));
   assert.deepEqual(await startByPhone(other.by, order), STANDS);
 });
 
@@ -243,7 +243,7 @@ it("tells once, however often it is read, and never an agent's key", async () =>
   );
   await good(ask(byKey(), "GET", `/api/work-orders/${order}`));
   assert.deepEqual(
-    (await told(approval)).sort(),
+    (await peopleTold(approval)).sort(),
     [id("Manager"), id("Technician")].sort(),
   );
 });
@@ -267,7 +267,7 @@ it("tells a guest only that the start is held, and holds them to it", async () =
   const raw = JSON.stringify([seen, refused.body]);
   for (const hidden of ["Grace Sample", id("Manager"), "Too dear", "rejected"])
     assert.ok(!raw.includes(hidden), hidden);
-  assert.ok((await told(approval)).includes(guest.person));
+  assert.ok((await peopleTold(approval)).includes(guest.person));
   const sent: unknown = (
     await guest.call("POST", "/api/sync/push", {
       changes: [

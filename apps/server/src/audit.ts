@@ -3183,7 +3183,6 @@ function requestDecision(
   };
 }
 
-/** The rule and the estimated cost a decision was made at: `rule “Big jobs”, at $4,850`. */
 function approvalDecisionFields(row: Row, currency: string): AuditField[] {
   const { rule_name, estimated_cost } = row.after_value;
   const field = (column: string, after: string): AuditField => ({

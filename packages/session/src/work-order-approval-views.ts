@@ -44,7 +44,6 @@ export type AskedBy =
   | { kind: "agent"; id: string; name: string }
   | { kind: "hum" };
 
-/** What the queue and the item both say of an approval. */
 interface ApprovalSummary {
   approval_id: string;
   work_order: { id: string; code: string | null; title: string };
@@ -58,7 +57,6 @@ interface ApprovalSummary {
   started: "emergency" | "started" | null;
   /** Who can also decide now. Null when nobody else can. */
   backup: { id: string; name: string } | null;
-  /** The reader can decide it now. */
   waits_for_me: boolean;
 }
 
@@ -121,7 +119,6 @@ export interface ApprovalMatch {
   };
 }
 
-/** One approval, as the person deciding it reads it. */
 export interface ApprovalItem extends ApprovalSummary {
   /** Sent back to reassign it. */
   version: number;
@@ -366,7 +363,6 @@ export function parseApprovalItem(body: unknown): ApprovalItem {
   };
 }
 
-/** What submitting a rejected work order again came to. */
 export type ApprovalSubmitOutcome = "asked" | "no_longer_needed";
 
 export function parseApprovalSubmitOutcome(

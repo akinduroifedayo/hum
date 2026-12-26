@@ -28,7 +28,6 @@ export function read<T>(
   return found;
 }
 
-/** An answer, or a part of one, as named fields still unread. */
 export const fieldsIn = (
   what: string,
   body: unknown,
@@ -54,7 +53,6 @@ export function errorIn(what: string, body: unknown): string | null {
   return said;
 }
 
-/** One named field of an answer, unread. */
 export function fieldIn(what: string, body: unknown, name: string): unknown {
   const fields = fieldsIn(what, body);
   if (!(name in fields))
@@ -62,7 +60,6 @@ export function fieldIn(what: string, body: unknown, name: string): unknown {
   return fields[name];
 }
 
-/** The receipts of a push answer, checked as far as these tests read them. */
 export function receiptsIn(
   what: string,
   body: unknown,
