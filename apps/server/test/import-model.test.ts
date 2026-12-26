@@ -352,6 +352,53 @@ test("undo restores refreshed links and protects a later edit that depends on a 
   );
 });
 
+test("undo protects a link kept by undoing a newer refresh of an older record", () => {
+  const model = new ImportModel();
+  const pumpRow = asset("pump");
+  const [pump] = newIds(load(model, [pumpRow]));
+  const location: Row = { ...asset("bay"), attributes: { kind: "location" } };
+  const locationBatch = load(model, [location]);
+  const [bay] = newIds(locationBatch);
+  assert.ok(pump && bay);
+  const refresh = load(model, [
+    { ...pumpRow, links: [{ kind: "location", sourceId: location.sourceId }] },
+  ]);
+  model.edit(pump, "person", { title: "Hum pump" });
+  const undone = model.undo(refresh.batch, actor);
+  assert.equal(undone.kind, "undone");
+  assert.deepEqual(undone.edited, [pump]);
+  assert.deepEqual(model.get(pump).links, [bay]);
+
+  const before = model.all();
+  const audit = [...model.audit];
+  assert.deepEqual(model.undo(locationBatch.batch, actor), {
+    kind: "blocked",
+    dependents: [pump],
+  });
+  assert.deepEqual(model.all(), before);
+  assert.deepEqual(model.audit, audit);
+});
+
+test("undo keeps an imported part when later stock depends on it", () => {
+  const model = new ImportModel();
+  const part: Row = {
+    ...asset("seal"),
+    attributes: { kind: "part", quantity: 2, cost: 90 },
+  };
+  const batch = load(model, [part]);
+  const [seal] = newIds(batch);
+  assert.ok(seal);
+  const movement = model.stockMovement(seal, 6, 120);
+  const before = model.all();
+  const audit = [...model.audit];
+  assert.deepEqual(model.undo(batch.batch, actor), {
+    kind: "blocked",
+    dependents: [{ kind: "stock movement", id: movement, part: seal }],
+  });
+  assert.deepEqual(model.all(), before);
+  assert.deepEqual(model.audit, audit);
+});
+
 test("undo keeps the Retired and Cancelled graph and people with access; re-import revives in place", () => {
   const model = new ImportModel();
   const location: Row = { ...asset("bay"), attributes: { kind: "location" } };

@@ -36,7 +36,6 @@ type Entry = {
   details: Details;
   attributes: Attributes;
   links: readonly number[];
-  createdAt: number;
   edit: { by: Editor; at: number } | null;
   fieldVersions: Record<Field, number>;
   undone: boolean;
@@ -55,9 +54,10 @@ type Change =
   | { kind: "created"; id: number }
   | { kind: "refreshed"; before: Entry };
 type Batch = { id: number; changes: Change[] };
+type StockMovement = { kind: "stock movement"; id: number; part: number };
 type Undo =
   | { kind: "out of order" }
-  | { kind: "blocked"; dependents: number[] }
+  | { kind: "blocked"; dependents: (number | StockMovement)[] }
   | {
       kind: "undone";
       removed: number[];
@@ -93,6 +93,7 @@ export class ImportModel {
   private readonly records = new Map<number, Entry>();
   private readonly history: Batch[] = [];
   private readonly identifyingColumns = new Map<string, boolean>();
+  private readonly stockMovements: StockMovement[] = [];
   private clock = 0;
   private nextId = 0;
   readonly audit: {
@@ -126,7 +127,6 @@ export class ImportModel {
       details: row.details,
       attributes,
       links: row.links ?? [],
-      createdAt: at,
       edit: null,
       undone: false,
       fieldVersions: { title: at, note: at },
@@ -154,6 +154,13 @@ export class ImportModel {
       ...entry,
       attributes: { kind: "part", quantity, cost },
     });
+    const movement = this.stockMovements.length + 1;
+    this.stockMovements.push({
+      kind: "stock movement",
+      id: movement,
+      part: id,
+    });
+    return movement;
   }
 
   receivePhoneEdit(id: number, field: Field, seenAt: number, value: string) {
@@ -292,23 +299,15 @@ export class ImportModel {
         change.kind === "created" ? [change.id] : [],
       ),
     );
-    const editedRefreshes = new Set(
-      batch.changes.flatMap((change) => {
-        if (change.kind !== "refreshed") return [];
-        const { id } = change.before;
-        const edit = this.get(id).edit;
-        return edit && edit.at > batch.id ? [id] : [];
-      }),
-    );
-    const dependents = this.all()
-      .filter(
-        (entry) =>
-          (entry.createdAt > batch.id || editedRefreshes.has(entry.id)) &&
-          !created.has(entry.id) &&
-          entry.links.some((id) => created.has(id)),
-      )
-      .map((entry) => entry.id);
-    if (dependents.length) return { kind: "blocked", dependents };
+    const editedRefreshes = new Set<number>();
+    const restoredLinks = new Map<number, readonly number[]>();
+    for (const change of batch.changes) {
+      if (change.kind !== "refreshed") continue;
+      const { id, links } = change.before;
+      const edit = this.get(id).edit;
+      if (edit && edit.at > batch.id) editedRefreshes.add(id);
+      else restoredLinks.set(id, links);
+    }
 
     const kept = new Set<number>();
     const people: number[] = [];
@@ -328,18 +327,29 @@ export class ImportModel {
       }
     }
 
+    const removed = new Set(
+      [...created].filter((id) => !kept.has(id) && !people.includes(id)),
+    );
+    const dependents = this.all()
+      .filter((entry) => {
+        const links = restoredLinks.get(entry.id) ?? entry.links;
+        return !removed.has(entry.id) && links.some((id) => removed.has(id));
+      })
+      .map((entry) => entry.id);
+    const movements = this.stockMovements.filter(({ part }) =>
+      removed.has(part),
+    );
+    if (dependents.length || movements.length)
+      return { kind: "blocked", dependents: [...dependents, ...movements] };
+
     const edited: number[] = [];
-    const removed: number[] = [];
     const restored: number[] = [];
     for (const change of batch.changes) {
       if (change.kind === "created") {
         const { id } = change;
         if (kept.has(id))
           this.records.set(id, { ...this.get(id), undone: true });
-        else if (!people.includes(id)) {
-          this.records.delete(id);
-          removed.push(id);
-        }
+        else if (removed.has(id)) this.records.delete(id);
         continue;
       }
 
@@ -362,7 +372,7 @@ export class ImportModel {
     this.audit.push({ action: "undo", actor, batch: batch.id });
     return {
       kind: "undone",
-      removed,
+      removed: [...removed],
       restored,
       kept: [...kept],
       edited,
