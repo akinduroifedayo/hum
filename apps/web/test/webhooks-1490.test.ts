@@ -1,0 +1,900 @@
+import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, it } from "node:test";
+import {
+  type Role,
+  roles,
+  sampleSession,
+  type WebhookSetupError,
+  withRole,
+} from "@hum/session";
+import type { Fetch } from "../src/api-call.ts";
+import {
+  findWebhookEvents,
+  nextBox,
+  pickEvents,
+  rolesSee,
+  webhookEventGroups,
+} from "../src/webhook-events.ts";
+import { failureWords, mayBeDone } from "../src/webhook-failure.ts";
+import {
+  parseWebhookSending,
+  parseWebhookTested,
+} from "../src/webhook-sending-api.ts";
+import {
+  createWebhooksApi,
+  parseWebhook,
+  parseWebhookError,
+  type SiteWebhook,
+} from "../src/webhooks-api.ts";
+import {
+  createIntents,
+  createWebhooksDesk,
+  holdsWork,
+  type WebhooksDesk,
+} from "../src/webhooks-desk.ts";
+import {
+  accountOptions,
+  draftOf,
+  draftProblems,
+  maySetUpWebhooks,
+  OWN_ACCOUNT,
+  oldSecretUntil,
+  shortAddress,
+  testText,
+  testWaits,
+  webhookRow,
+} from "../src/webhooks-model.ts";
+
+// Settings › Webhooks (#1490). Every name and address is invented, and every
+// secret is random and lives only while the test runs.
+
+const NOW = new Date("2026-12-24T20:05:00.000Z");
+const at = { timeZone: "America/Chicago", now: NOW };
+const SITE = { name: "Dallas Plant 02", time_zone: "America/Chicago" };
+const place = { ...at, site: SITE.name, cloud: false };
+const planner = {
+  id: "00000000-0000-4000-8000-00000000a001",
+  name: "Line Watch",
+  roles: ["Planner"] as Role[],
+};
+
+const webhook = (patch: Partial<SiteWebhook> = {}): SiteWebhook => ({
+  id: "00000000-0000-4000-8000-00000000b001",
+  version: 1,
+  name: "Line board",
+  address: "https://board.example.test/hum",
+  events: ["work_due", "asset_created"],
+  account: { ...planner, dedicated: false },
+  off: null,
+  secret_issued_at: "2026-12-20T15:00:00.000Z",
+  old_secret_works_until: null,
+  updated_at: "2026-12-20T15:00:00.000Z",
+  updated_by_name: "Priya Natarajan",
+  ...patch,
+});
+
+type Sent = { method: string; path: string; body: Record<string, unknown> };
+type Answer = { status: number; body: unknown };
+
+/** Hum's webhook routes as the page meets them, kept in memory. */
+function fakeHum(first: SiteWebhook[] = []) {
+  const webhooks = new Map(first.map((w) => [w.id, w]));
+  const done = new Map<string, string>();
+  const sent: Sent[] = [];
+  const secrets: string[] = [];
+  let setting = { private_addresses: "refused", version: 0 };
+  /** What happens to the next answers, by `METHOD path`. */
+  const next = new Map<
+    string,
+    { lose?: true; instead?: Answer; wait?: Promise<unknown> }
+  >();
+
+  const issue = (saved: SiteWebhook) => {
+    const secret = `whsec_${randomBytes(32).toString("base64")}`;
+    secrets.push(secret);
+    webhooks.set(saved.id, {
+      ...saved,
+      secret_issued_at: new Date(NOW.getTime() + secrets.length).toISOString(),
+    });
+    return {
+      webhook: webhooks.get(saved.id),
+      secret,
+      replayed: false,
+    };
+  };
+  const settings = (body: Sent["body"]) => {
+    const { intent: _, version: __, ...rest } = body;
+    return JSON.stringify(rest);
+  };
+  const saved = (id: string, body: Sent["body"], version: number) =>
+    webhook({
+      ...webhooks.get(id),
+      id,
+      version,
+      name: body.name as string,
+      address: body.address as string,
+      events: body.events as string[],
+    });
+
+  function answer({ method, path, body }: Sent): Answer {
+    const ok = (value: unknown) => ({ status: 200, body: value });
+    const no = (error: object, status = 409) => ({ status, body: error });
+    const intent = body.intent as string;
+    const [, id = "", action] = path.split("/");
+    if (method === "GET" && path === "")
+      return ok({ webhooks: [...webhooks.values()] });
+    if (path === "/accounts") return ok({ accounts: [planner] });
+    if (path === "/private-addresses") {
+      if (method === "GET") return ok({ setting });
+      if (done.has(intent)) return ok({ setting, replayed: true });
+      const failing = [...webhooks.values()].filter((w) =>
+        w.address.includes("//10."),
+      );
+      if (
+        body.private_addresses === "refused" &&
+        failing.some((w) => !(body.confirmed as string[])?.includes(w.id))
+      )
+        return no({ error: "webhooks_need_private", webhooks: failing });
+      done.set(intent, "");
+      setting = {
+        private_addresses: body.private_addresses as string,
+        version: setting.version + 1,
+      };
+      return ok({ setting, replayed: false });
+    }
+    if (method === "POST" && path === "") {
+      const before = done.get(intent);
+      if (before !== undefined)
+        return before === settings(body) && webhooks.has(intent)
+          ? ok({ webhook: webhooks.get(intent), secret: null, replayed: true })
+          : no({ error: "intent_conflict" });
+      done.set(intent, settings(body));
+      return ok(issue(saved(intent, body, 1)));
+    }
+    const found = webhooks.get(id);
+    if (!found) return no({ error: "not_found" }, 404);
+    if (method === "GET") return ok({ webhook: found });
+    if (method === "DELETE") {
+      webhooks.delete(id);
+      return ok({ replayed: false });
+    }
+    if (method === "PUT") {
+      if (done.get(intent) === settings(body))
+        return ok({ webhook: found, replayed: true });
+      if (body.version !== found.version)
+        return no({
+          error: "changed",
+          by_name: found.updated_by_name,
+          at: "2026-12-24T15:20:00.000Z",
+        });
+      done.set(intent, settings(body));
+      webhooks.set(id, saved(id, body, found.version + 1));
+      return ok({ webhook: webhooks.get(id), replayed: false });
+    }
+    if (action === "new-secret" || action === "switch-on") {
+      if (done.has(intent))
+        return ok({ webhook: found, secret: null, replayed: true });
+      if (action === "new-secret" && found.old_secret_works_until)
+        return no({
+          error: "rotation_waits",
+          until: found.old_secret_works_until,
+        });
+      done.set(intent, "");
+      return ok(
+        issue({
+          ...found,
+          off: null,
+          version: found.version + 1,
+          old_secret_works_until:
+            action === "new-secret" ? "2026-12-25T20:05:00.000Z" : null,
+        }),
+      );
+    }
+    return { status: 404, body: "404 Not Found" };
+  }
+
+  const fetchImpl: Fetch = async (input, init) => {
+    const url = new URL(String(input), "https://hum.test");
+    const request: Sent = {
+      method: init?.method ?? "GET",
+      path: url.pathname.replace(/^\/api\/sites\/[^/]+\/webhooks/, ""),
+      body: {
+        ...JSON.parse(String(init?.body ?? "{}")),
+        ...Object.fromEntries(url.searchParams),
+      },
+    };
+    sent.push(request);
+    const key = `${request.method} ${request.path}`;
+    const fate = next.get(key);
+    next.delete(key);
+    const { status, body } = fate?.instead ?? answer(request);
+    await fate?.wait;
+    if (fate?.lose) throw new TypeError("connection lost");
+    return new Response(
+      typeof body === "string" ? body : JSON.stringify(body),
+      {
+        status,
+      },
+    );
+  };
+  return {
+    webhooks,
+    sent,
+    secrets,
+    next,
+    fetchImpl,
+    writes: () => sent.filter(({ method }) => method !== "GET"),
+    lastSecret: () => secrets.at(-1),
+  };
+}
+
+let hum: ReturnType<typeof fakeHum>;
+let desk: WebhooksDesk;
+let refusals: number;
+let signedOut: number;
+
+async function openDesk(first: SiteWebhook[] = []) {
+  hum = fakeHum(first);
+  refusals = 0;
+  signedOut = 0;
+  desk = createWebhooksDesk({
+    api: createWebhooksApi("site-1", hum.fetchImpl),
+    site: SITE,
+    now: () => NOW,
+    onRefused: () => refusals++,
+    onSignedOut: () => signedOut++,
+  });
+  desk.start();
+  await settle();
+}
+const settle = () => new Promise((done) => setTimeout(done, 5));
+const typed = {
+  name: "Line board",
+  address: "https://board.example.test/hum",
+  runsAs: planner.id,
+  events: ["work_due"],
+};
+const sheet = () => {
+  const { sheet } = desk.get();
+  assert.ok(sheet, "no sheet is open");
+  return sheet;
+};
+const everything = () => JSON.stringify(desk.get());
+
+async function adds() {
+  desk.add();
+  desk.type(typed);
+  await desk.save();
+}
+
+describe("the entry", () => {
+  it("is there for the site's Admins, and nobody else", () => {
+    for (const role of roles)
+      assert.equal(
+        maySetUpWebhooks(withRole(sampleSession, role)),
+        role === "Admin",
+        role,
+      );
+    const shell = readFileSync(
+      new URL("../src/shell/Shell.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(shell, /const mayWebhooks = maySetUpWebhooks\(session\);/);
+    assert.match(
+      shell,
+      /webhooksTrayRow = useMemo\(\s*\(\) =>\s*mayWebhooks \? \{[^}]*\} : null,/,
+    );
+    assert.match(shell, /\(page === "webhooks" && !mayWebhooks\) \|\|/);
+    assert.match(shell, /<WebhooksPage\s+key=\{site\.id\}/);
+  });
+});
+
+describe("what the page reads", () => {
+  it("takes a webhook from a server with sending, and from one without", () => {
+    const today = parseWebhook(webhook());
+    assert.equal("skipped_count" in today, false);
+    assert.equal("last_accepted_at" in today, false);
+    const more = parseWebhook({
+      ...webhook(),
+      off: { reason: "failures", since: "2026-12-24T14:10:00.000Z" },
+      last_accepted_at: null,
+      skipped_count: 14,
+    });
+    assert.equal(more.off?.reason, "failures");
+    assert.equal(more.skipped_count, 14);
+    assert.equal(more.last_accepted_at, null);
+    assert.deepEqual(
+      parseWebhookSending({
+        off: { reason: "restore", since: NOW.toISOString() },
+      }).off?.reason,
+      "restore",
+    );
+  });
+
+  it("refuses an answer of another shape, without repeating what was in it", () => {
+    for (const bad of [
+      { ...webhook(), address: 7 },
+      { ...webhook(), off: { reason: "tired", since: NOW.toISOString() } },
+      { ...webhook(), skipped_count: "many" },
+      { ...webhook(), account: { ...planner, dedicated: false, roles: ["?"] } },
+    ])
+      assert.throws(
+        () => parseWebhook(bad),
+        (error: Error) => !error.message.includes("example.test"),
+      );
+    const accepted = {
+      outcome: "accepted",
+      at: NOW.toISOString(),
+      status: 200,
+    };
+    assert.throws(() => parseWebhookTested({ ...accepted, replayed: 1 }));
+    assert.throws(() =>
+      parseWebhookTested({ ...accepted, status: null, replayed: false }),
+    );
+  });
+
+  it("keeps an event it doesn't know, so an edit doesn't drop it", async () => {
+    await openDesk([webhook({ events: ["work_due", "moon_landed"] })]);
+    desk.edit(webhook().id);
+    desk.type({ name: "Board" });
+    await desk.save();
+    assert.deepEqual(hum.writes()[0]?.body.events, ["moon_landed", "work_due"]);
+  });
+});
+
+const everyRefusal: WebhookSetupError[] = [
+  { error: "not_found" },
+  { error: "role_refused" },
+  { error: "bad_request" },
+  { error: "intent_conflict" },
+  { error: "settings_changed" },
+  { error: "account_unavailable" },
+  { error: "webhook_secret_unavailable" },
+  { error: "address_no_answer" },
+  { error: "webhook_on" },
+  { error: "webhook_off" },
+  { error: "cloud_install" },
+  { error: "invalid", field: "name", problem: "too_long" },
+  { error: "invalid", field: "events", problem: "unknown" },
+  { error: "invalid", field: "role", problem: "requester_no_sign_in" },
+  { error: "address_refused", reason: "invalid_address" },
+  { error: "address_refused", reason: "https_required" },
+  { error: "address_refused", reason: "cloud_internal" },
+  { error: "address_refused", reason: "private_address" },
+  { error: "address_refused", reason: "unexpected_address" },
+  { error: "address_refused", reason: "not_found" },
+  {
+    error: "address_refused",
+    reason: "certificate",
+    problem: "expired",
+    expired_at: "2026-12-02T12:00:00.000Z",
+  },
+  { error: "address_refused", reason: "certificate", problem: "expired" },
+  { error: "address_refused", reason: "certificate", problem: "not_yet_valid" },
+  { error: "address_refused", reason: "certificate", problem: "wrong_name" },
+  { error: "address_refused", reason: "certificate", problem: "untrusted" },
+  { error: "changed", by_name: null, at: "2026-12-24T15:20:00.000Z" },
+  {
+    error: "changed",
+    by_name: "Priya Natarajan",
+    at: "2026-12-24T15:20:00.000Z",
+  },
+  { error: "rotation_waits", until: "2026-12-25T20:05:00.000Z" },
+  {
+    error: "webhooks_need_private",
+    webhooks: [{ id: "b", name: "Line board" }],
+  },
+];
+
+describe("what each refusal says", () => {
+  it("reads every one back as it was sent, and says something different for each", () => {
+    const said = everyRefusal.map((refusal) => {
+      assert.deepEqual(parseWebhookError(refusal), refusal);
+      return failureWords(refusal, place).text;
+    });
+    assert.equal(new Set(said).size, said.length);
+    for (const text of said) assert.match(text, /[A-Z].*(\.|\d)$/);
+    assert.equal(parseWebhookError({ error: "teapot" }), null);
+    assert.equal(parseWebhookError({ error: "toString" }), null);
+    assert.equal(parseWebhookError({ error: "changed", at: "x" }), null);
+  });
+
+  it("uses the design's words, and puts them where the mistake is", () => {
+    const words = (refusal: WebhookSetupError, cloud = false) =>
+      failureWords(refusal, { ...place, cloud });
+    assert.deepEqual(
+      words({
+        error: "address_refused",
+        reason: "certificate",
+        problem: "expired",
+        expired_at: "2026-12-02T12:00:00.000Z",
+      }),
+      {
+        field: "address",
+        text: "This address’s certificate expired on 2 Dec 2026. Renew it there, then save again.",
+      },
+    );
+    const inside = {
+      error: "address_refused",
+      reason: "private_address",
+    } as const;
+    assert.equal(
+      words(inside, true).text,
+      "This address is inside a private network. Hum Cloud can only reach public ones.",
+    );
+    assert.match(words(inside).text, /under Private addresses\.$/);
+    assert.equal(
+      words({
+        error: "changed",
+        by_name: "Priya Natarajan",
+        at: "2026-12-24T15:20:00.000Z",
+      }).text,
+      "Priya Natarajan changed this webhook at 09:20.",
+    );
+    assert.equal(words({ error: "account_unavailable" }).field, "runsAs");
+  });
+
+  it("knows which answers leave a change in doubt", () => {
+    assert.equal(mayBeDone({ error: "no_connection" }), true);
+    assert.equal(mayBeDone({ error: "server_error", status: 502 }), true);
+    assert.equal(mayBeDone({ error: "server_error", status: 200 }), true);
+    assert.equal(mayBeDone({ error: "server_error", status: 404 }), false);
+    assert.equal(mayBeDone({ error: "address_no_answer" }), false);
+  });
+});
+
+describe("one id for each change", () => {
+  it("is kept while the same thing is sent, and new once it isn't", () => {
+    const intents = createIntents(randomUUID);
+    const first = intents.of("edit", { name: "a" });
+    assert.equal(intents.of("edit", { name: "a" }), first);
+    const second = intents.of("edit", { name: "b" });
+    assert.notEqual(second, first);
+    intents.settle("edit");
+    assert.notEqual(intents.of("edit", { name: "b" }), second);
+  });
+});
+
+describe("adding one", () => {
+  beforeEach(() => openDesk());
+
+  it("names each missing part under its field, and sends nothing", async () => {
+    desk.add();
+    await desk.save();
+    assert.deepEqual(sheet().problems, {
+      name: "Give the webhook a name.",
+      address: "Add an address.",
+      runsAs: "Choose what it runs as.",
+    });
+    desk.type({ runsAs: OWN_ACCOUNT, name: "Line board" });
+    assert.deepEqual(Object.keys(sheet().problems), ["address"]);
+    await desk.save();
+    assert.equal(sheet().problems.role, "Choose a role.");
+    assert.equal(sheet().wrong, 2);
+    assert.deepEqual(hum.writes(), []);
+  });
+
+  it("shows the secret once, and Done leaves nothing of it", async () => {
+    await adds();
+    const secret = hum.lastSecret() ?? "";
+    assert.equal(sheet().secret, secret);
+    assert.equal(holdsWork(desk.get()), true);
+    desk.close();
+    assert.equal(sheet().secret, secret, "closing doesn't lose it");
+    desk.done();
+    assert.equal(desk.get().sheet, null);
+    assert.equal(everything().includes(secret), false);
+    assert.deepEqual(desk.get().land, { row: desk.get().webhooks[0]?.id });
+    assert.equal(holdsWork(desk.get()), false);
+  });
+
+  it("sends the same id again after a lost answer, and issues nothing by itself", async () => {
+    hum.next.set("POST ", { lose: true });
+    await adds();
+    assert.equal(sheet().note?.text.startsWith("Hum didn’t answer."), true);
+    assert.equal(hum.writes().length, 1, "nothing is sent again by itself");
+    await desk.save();
+    const [first, second] = hum.writes();
+    assert.equal(first?.body.intent, second?.body.intent);
+    assert.equal(hum.webhooks.size, 1);
+    assert.equal(sheet().secret, null);
+    assert.equal(sheet().lost, true);
+    assert.equal(hum.secrets.length, 1);
+    await settle();
+    assert.equal(hum.secrets.length, 1, "no new secret without a press");
+    await desk.issueLost();
+    assert.equal(hum.secrets.length, 2);
+    assert.equal(sheet().secret, hum.lastSecret());
+    assert.equal(sheet().lost, false);
+  });
+
+  it("finds the webhook again when something else was typed since", async () => {
+    hum.next.set("POST ", { lose: true });
+    await adds();
+    desk.type({ name: "Shift board" });
+    await desk.save();
+    const [first, second] = hum.writes();
+    assert.equal(first?.body.intent, second?.body.intent);
+    assert.equal(hum.webhooks.size, 1);
+    assert.equal(sheet().saved?.id, first?.body.intent);
+    assert.equal(sheet().saved?.name, "Line board");
+    assert.equal(sheet().draft?.name, "Shift board");
+    assert.equal(sheet().lost, true);
+    await desk.save();
+    assert.equal([...hum.webhooks.values()][0]?.name, "Shift board");
+    assert.equal(sheet().lost, true, "still told after the change is saved");
+  });
+
+  it("tells of a lost secret when the sheet is closed instead", async () => {
+    hum.next.set("POST ", { lose: true });
+    await adds();
+    desk.close();
+    await settle();
+    assert.equal(sheet().lost, true);
+    assert.equal(sheet().draft, null);
+  });
+
+  it("takes a new id once the server has refused what was sent", async () => {
+    hum.next.set("POST ", {
+      instead: { status: 409, body: { error: "account_unavailable" } },
+    });
+    await adds();
+    assert.ok(sheet().problems.runsAs);
+    assert.equal(sheet().draft?.name, "Line board");
+    desk.type({ name: "Shift board" });
+    await desk.save();
+    const [first, second] = hum.writes();
+    assert.notEqual(first?.body.intent, second?.body.intent);
+  });
+
+  it("puts what was typed aside while a private address is allowed", async () => {
+    hum.next.set("POST ", {
+      instead: {
+        status: 400,
+        body: { error: "address_refused", reason: "private_address" },
+      },
+    });
+    await adds();
+    assert.equal(sheet().allowPrivate, true);
+    desk.park();
+    assert.equal(desk.get().sheet, null);
+    assert.equal(holdsWork(desk.get()), true);
+    await desk.allow("https");
+    assert.equal(desk.get().setting?.private_addresses, "https");
+    desk.add();
+    assert.equal(sheet().draft?.name, "Line board");
+    assert.deepEqual(sheet().problems, {});
+  });
+});
+
+describe("leaving", () => {
+  beforeEach(() => openDesk([webhook()]));
+
+  it("drops the secret and everything typed", async () => {
+    desk.add();
+    desk.type({ ...typed, name: "Shift board" });
+    await desk.save();
+    const secret = hum.lastSecret() ?? "";
+    assert.equal(sheet().secret, secret);
+    desk.stop();
+    assert.equal(everything().includes(secret), false);
+    assert.equal(everything().includes("board"), false);
+  });
+
+  it("drops an answer that comes after it, secret and all", async () => {
+    let arrive = () => {};
+    hum.next.set("POST ", {
+      wait: new Promise<void>((done) => {
+        arrive = done;
+      }),
+    });
+    desk.add();
+    desk.type({ ...typed, name: "Shift board" });
+    const saving = desk.save();
+    await settle();
+    desk.stop();
+    const left = desk.get();
+    arrive();
+    await saving;
+    assert.equal(desk.get(), left);
+    assert.equal(everything().includes(hum.lastSecret() ?? "none"), false);
+    // The same page again, as React's StrictMode starts it.
+    desk.start();
+    await settle();
+    assert.equal(desk.get().sheet, null);
+    assert.equal(everything().includes(hum.lastSecret() ?? "none"), false);
+  });
+
+  it("closes on a role taken away, and forgets it all", async () => {
+    desk.edit(webhook().id);
+    desk.type({ name: "Typed" });
+    hum.next.set(`PUT /${webhook().id}`, {
+      instead: { status: 403, body: { error: "role_refused" } },
+    });
+    await desk.save();
+    assert.equal(desk.get().load, "refused");
+    assert.equal(desk.get().sheet, null);
+    assert.equal(refusals, 1);
+    assert.equal(everything().includes("board"), false);
+  });
+
+  it("hands over to signing in when the session has ended", async () => {
+    desk.edit(webhook().id);
+    desk.type({ name: "Typed" });
+    hum.next.set(`PUT /${webhook().id}`, {
+      instead: { status: 401, body: { error: "signed_out" } },
+    });
+    await desk.save();
+    assert.equal(signedOut, 1);
+    assert.equal(everything().includes("Typed"), false);
+  });
+});
+
+describe("changing one", () => {
+  beforeEach(() => openDesk([webhook()]));
+  const id = webhook().id;
+
+  it("overwrites nothing when someone else changed it first", async () => {
+    desk.edit(id);
+    desk.type({ name: "Mine" });
+    hum.webhooks.set(id, webhook({ version: 2, name: "Theirs" }));
+    await desk.save();
+    assert.equal(hum.webhooks.get(id)?.name, "Theirs");
+    assert.deepEqual(sheet().note, {
+      text: "Priya Natarajan changed this webhook at 09:20.",
+      theirs: true,
+    });
+    assert.equal(sheet().draft?.name, "Mine");
+    await desk.save();
+    assert.equal(hum.webhooks.get(id)?.name, "Theirs");
+    await desk.showTheirs();
+    assert.equal(sheet().draft?.name, "Theirs");
+    desk.type({ name: "Agreed" });
+    await desk.save();
+    assert.equal(hum.webhooks.get(id)?.name, "Agreed");
+  });
+
+  it("saves once when the first answer is lost", async () => {
+    desk.edit(id);
+    desk.type({ name: "Mine" });
+    hum.next.set(`PUT /${id}`, { lose: true });
+    await desk.save();
+    await desk.save();
+    const [first, second] = hum.writes();
+    assert.equal(first?.body.intent, second?.body.intent);
+    assert.equal(hum.webhooks.get(id)?.version, 2);
+    assert.equal(desk.get().sheet, null);
+  });
+
+  it("issues a new secret after asking, and has the next one wait", async () => {
+    desk.askTo("rotate", id);
+    assert.equal(hum.writes().length, 0);
+    await desk.confirm();
+    assert.equal(sheet().secret, hum.lastSecret());
+    desk.done();
+    const [row] = desk.get().webhooks;
+    assert.ok(row);
+    assert.equal(oldSecretUntil(row, NOW), "2026-12-25T20:05:00.000Z");
+    assert.equal(oldSecretUntil(row, new Date("2026-12-25T20:06:00Z")), null);
+  });
+
+  it("asks before issuing another when a new secret's answer is lost", async () => {
+    desk.askTo("rotate", id);
+    hum.next.set(`POST /${id}/new-secret`, { lose: true });
+    await desk.confirm();
+    assert.ok(desk.get().ask?.note);
+    await desk.confirm();
+    const [first, second] = hum.writes();
+    assert.equal(first?.body.intent, second?.body.intent);
+    assert.equal(hum.secrets.length, 1);
+    assert.equal(sheet().lost, true);
+    await desk.issueLost();
+    assert.equal(hum.secrets.length, 1, "the old secret still works");
+    assert.equal(
+      sheet().note?.text,
+      "Old secret works until Fri 25 Dec, 14:05",
+    );
+  });
+
+  it("removes only after asking, and takes one gone already as removed", async () => {
+    desk.askTo("remove", id);
+    hum.webhooks.delete(id);
+    await desk.confirm();
+    assert.deepEqual(desk.get().webhooks, []);
+    assert.equal(desk.get().ask, null);
+    assert.deepEqual(desk.get().land, { row: null });
+  });
+
+  it("names what will fail, and turns private addresses off only for those", async () => {
+    await openDesk([webhook({ address: "https://10.0.0.8/hum" })]);
+    await desk.allow("https");
+    await desk.allow("refused");
+    const { ask } = desk.get();
+    assert.ok(ask?.kind === "private");
+    assert.deepEqual(
+      ask.webhooks.map(({ name }) => name),
+      ["Line board"],
+    );
+    assert.equal(desk.get().setting?.private_addresses, "https");
+    await desk.confirm();
+    assert.equal(desk.get().setting?.private_addresses, "refused");
+    const [, asked, confirmed] = hum.writes();
+    assert.deepEqual(confirmed?.body.confirmed, [id]);
+    assert.notEqual(asked?.body.intent, confirmed?.body.intent);
+  });
+
+  it("switches on after a restore with a new secret, then says it is on", async () => {
+    await openDesk([
+      webhook({ off: { reason: "restore", since: "2026-12-24T14:00:00Z" } }),
+    ]);
+    await desk.issueAfterRestore(id);
+    assert.equal(sheet().secret, hum.lastSecret());
+    assert.equal(desk.get().said, "");
+    desk.done();
+    assert.equal(desk.get().said, "Line board is on.");
+  });
+
+  it("calls nothing a success on a server that can't send yet", async () => {
+    for (const press of [desk.test, desk.pause, desk.resume]) {
+      await press(id);
+      assert.deepEqual(desk.get().results[id], {
+        text: "Hum couldn’t do that. Nothing changed. Reload the page, then try again.",
+        wrong: true,
+      });
+      assert.equal(desk.get().webhooks[0]?.off, null);
+    }
+  });
+});
+
+describe("the row", () => {
+  it("says what state it is in, in words and to a screen reader", () => {
+    const since = "2026-12-24T14:10:00.000Z";
+    const off = (reason: "paused" | "failures" | "restore") =>
+      webhookRow(webhook({ off: { reason, since }, skipped_count: 14 }), at);
+    assert.equal(webhookRow(webhook(), at).state, "On");
+    assert.equal(webhookRow(webhook(), at).action, null);
+    assert.equal(off("paused").state, "Paused, 24 Dec");
+    assert.equal(off("paused").amber, false);
+    assert.equal(off("paused").action, "resume");
+    assert.equal(
+      off("failures").spoken,
+      "Line board, switched off after failures",
+    );
+    assert.equal(off("failures").action, "switch-on");
+    assert.equal(off("restore").state, "Off since the restore on 24 Dec");
+    assert.deepEqual(off("restore").notes, [
+      { text: "Its old signing secret no longer works.", amber: true },
+      { text: "14 events skipped", amber: false },
+    ]);
+  });
+
+  it("shows what it knows, and leaves out what it wasn't told", () => {
+    assert.equal(
+      webhookRow(webhook(), at).facts,
+      "2 events · runs as Line Watch, Planner",
+    );
+    assert.equal(
+      webhookRow(webhook({ last_accepted_at: "2026-12-24T20:05:00Z" }), at)
+        .facts,
+      "2 events · runs as Line Watch, Planner · last accepted 14:05",
+    );
+    const none = webhookRow(
+      webhook({ account: { ...planner, roles: [], dedicated: false } }),
+      at,
+    );
+    assert.equal(
+      none.notes[0]?.text,
+      "Line Watch has no role here any more, so nothing is sent.",
+    );
+    assert.equal(none.action, "edit");
+  });
+
+  it("cuts a long address in the middle, so its host and end show", () => {
+    assert.equal(shortAddress(webhook().address), webhook().address);
+    const long = shortAddress(
+      "https://board.example.test/plants/dallas/lines/packing/three/hum-events",
+    );
+    assert.equal(long, "https://board.example.test/…ree/hum-events");
+  });
+
+  it("says what a test answered, and why one waits", () => {
+    const answered = { at: NOW.toISOString(), replayed: false };
+    assert.equal(
+      testText(
+        "Line board",
+        { ...answered, outcome: "accepted", status: 200 },
+        at.timeZone,
+      ),
+      "Accepted. Line board answered 200 at 14:05.",
+    );
+    assert.equal(
+      testText(
+        "Line board",
+        { ...answered, outcome: "not_accepted", status: 401 },
+        at.timeZone,
+      ),
+      "Not accepted. It answered 401 at 14:05.",
+    );
+    assert.equal(
+      testText(
+        "Line board",
+        { ...answered, outcome: "no_answer", status: null },
+        at.timeZone,
+      ),
+      "No answer by 14:05.",
+    );
+    const off = (reason: "paused" | "failures" | "restore") =>
+      testWaits(webhook({ off: { reason, since: NOW.toISOString() } }));
+    assert.ok(off("paused"));
+    assert.ok(off("restore"));
+    assert.equal(off("failures"), null);
+  });
+});
+
+describe("what it runs as", () => {
+  it("offers the site's accounts, then one of its own", () => {
+    assert.deepEqual(
+      accountOptions([planner], null).map(({ label }) => label),
+      ["Line Watch · Planner", "A new one for this webhook"],
+    );
+    const own = webhook({ account: { ...planner, dedicated: true } });
+    assert.equal(draftOf(own).runsAs, OWN_ACCOUNT);
+    assert.equal(draftOf(own).role, "Planner");
+    assert.equal(draftProblems(draftOf(own)).role, undefined);
+    const gone = webhook({
+      account: { ...planner, roles: [], dedicated: false },
+    });
+    assert.equal(accountOptions([], gone)[0]?.value, planner.id);
+  });
+});
+
+describe("choosing events", () => {
+  const groups = webhookEventGroups();
+  const kinds = groups.flatMap(({ events }) => events.map(({ kind }) => kind));
+
+  it("holds each event once, in words for nobody in particular", () => {
+    assert.equal(new Set(kinds).size, kinds.length);
+    assert.ok(groups.every(({ events }) => events.length > 0));
+    for (const { label } of groups.flatMap(({ events }) => events))
+      assert.doesNotMatch(label, /\b(you|your|I)\b|I’m/i, label);
+  });
+
+  it("finds a group by its name and an event by its words", () => {
+    const [found, ...others] = findWebhookEvents(groups, "meter");
+    assert.equal(found?.name, "Meter readings");
+    assert.deepEqual(others, []);
+    assert.deepEqual(
+      findWebhookEvents(groups, "put on hold").flatMap((g) =>
+        g.events.map(({ kind }) => kind),
+      ),
+      ["work_on_hold"],
+    );
+    assert.deepEqual(findWebhookEvents(groups, "zzz"), []);
+  });
+
+  it("takes a whole group or gives it back, and leaves the rest", () => {
+    const all = pickEvents(["work_due"], ["pm_created", "pm_changed"], true);
+    assert.deepEqual(all, ["work_due", "pm_created", "pm_changed"]);
+    assert.deepEqual(pickEvents(all, ["pm_created", "pm_changed"], false), [
+      "work_due",
+    ]);
+  });
+
+  it("knows which records a role can't see", () => {
+    assert.equal(rolesSee(["Technician"], "purchase_order"), false);
+    assert.equal(rolesSee(["Technician"], "work_order"), true);
+    assert.equal(rolesSee(["Technician", "Manager"], "purchase_order"), true);
+    assert.equal(rolesSee(["Admin"], "agent"), false);
+  });
+
+  it("moves with the arrow keys and stops at the ends", () => {
+    assert.equal(nextBox("ArrowDown", 0, 3), 1);
+    assert.equal(nextBox("ArrowDown", 2, 3), 2);
+    assert.equal(nextBox("ArrowUp", 0, 3), 0);
+    assert.equal(nextBox("End", 0, 3), 2);
+    assert.equal(nextBox("Tab", 0, 3), null);
+    assert.equal(nextBox("ArrowDown", -1, 3), null);
+  });
+});

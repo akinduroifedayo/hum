@@ -385,6 +385,7 @@ export type ShellPage =
   | "request-links"
   | "crews"
   | "mail-service"
+  | "webhooks"
   | "import"
   | "conflicts"
   | "notifications"
@@ -438,6 +439,7 @@ export const pageSection: Record<ShellPage, NavSection | null> = {
   "request-links": "manage",
   crews: "manage",
   "mail-service": "manage",
+  webhooks: "manage",
   import: "manage",
   "notification-defaults": "manage",
   "delivery-log": "manage",

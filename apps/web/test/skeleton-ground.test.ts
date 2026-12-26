@@ -1172,6 +1172,9 @@ const hosts: Record<string, Host[]> = {
     ]),
     recordPanel("Close-out section on the record page"),
   ],
+  "webhooks/WebhooksPage.tsx": [
+    settingsPanel("Webhooks", "webhooks/WebhooksPage.tsx"),
+  ],
   "work-orders/HoldPanel.tsx": [
     own(
       "Time entry dialog",

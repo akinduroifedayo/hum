@@ -35,6 +35,7 @@ test("site settings and People & roles stay under Manage", () => {
     "request-links",
     "crews",
     "mail-service",
+    "webhooks",
     "notification-defaults",
     "delivery-log",
     "import",

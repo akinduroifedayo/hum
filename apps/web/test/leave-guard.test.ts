@@ -24,6 +24,7 @@ describe("leaving a settings page with unsaved edits (#669)", () => {
       "priority",
       "purchase-approval-settings",
       "reports",
+      "webhooks",
     ]);
   });
 
@@ -81,6 +82,8 @@ describe("the leave dialog names the page being left (#669)", () => {
         "Your changes to the report layout at Dallas Plant 02 aren’t saved. Leaving discards them.",
       "purchase-approval-settings":
         "You have unsaved purchasing settings for Dallas Plant 02.",
+      webhooks:
+        "You have unsaved changes to webhooks at Dallas Plant 02. Leaving discards them, and a signing secret you haven’t copied is gone for good.",
     });
   });
 

@@ -9922,4 +9922,221 @@ export const web = {
   "web.similarFixes.loading": "Looking for similar work",
   "web.similarFixes.failed": "Couldn’t look for similar work",
   "web.similarFixes.offline": "Connect to Hum to look for similar work.",
+
+  // Settings › Webhooks (#1490). Words follow DESIGN.md › Webhooks.
+  "web.webhooks.title": "Webhooks",
+  "web.webhooks.lede": "Tell another system when something happens at {site}.",
+  "web.webhooks.list": "This site’s webhooks",
+  "web.webhooks.add": "Add webhook",
+  "web.webhooks.edit": "Edit webhook",
+  "web.webhooks.editShort": "Edit",
+  "web.webhooks.none": "No webhooks yet",
+  "web.webhooks.noneHelp":
+    "Add one to tell another system when something happens here.",
+  "web.webhooks.loading": "Loading webhooks",
+  "web.webhooks.loadFailed": "Couldn’t load the webhooks",
+  "web.webhooks.loadOffline": "Connect to Hum to load the webhooks.",
+  "web.webhooks.offline": "No connection.",
+  "web.webhooks.offlineHelp":
+    "Changing webhooks needs a connection; the web keeps nothing on this computer.",
+  "web.webhooks.onlyAdmin": "Only an Admin at {site} can change webhooks.",
+  "web.webhooks.leave":
+    "You have unsaved changes to webhooks at {site}. Leaving discards them, and a signing secret you haven’t copied is gone for good.",
+  "web.webhooks.state.on": "On",
+  "web.webhooks.state.paused": "Paused, {day}",
+  "web.webhooks.state.failures": "Switched off, {day}",
+  "web.webhooks.state.restore": "Off since the restore on {day}",
+  "web.webhooks.spoken.on": "{name}, on",
+  "web.webhooks.spoken.paused": "{name}, paused",
+  "web.webhooks.spoken.failures": "{name}, switched off after failures",
+  "web.webhooks.spoken.restore": "{name}, off since a restore",
+  "web.webhooks.oldSecretGone": "Its old signing secret no longer works.",
+  "web.webhooks.skipped": {
+    one: "1 event skipped",
+    other: "{count} events skipped",
+  },
+  "web.webhooks.noAccess":
+    "{account} has no role here any more, so nothing is sent.",
+  "web.webhooks.oldSecret": "Old secret works until {time}",
+  "web.webhooks.events": { one: "1 event", other: "{count} events" },
+  "web.webhooks.runsAsFact": "runs as {account}",
+  "web.webhooks.lastAccepted": "last accepted {time}",
+  "web.webhooks.more": "More for {name}",
+  "web.webhooks.pause": "Pause",
+  "web.webhooks.resume": "Resume",
+  "web.webhooks.switchOn": "Switch on",
+  "web.webhooks.switchOnWithSecret": "Switch on and issue new secret",
+  "web.webhooks.newSecret": "New signing secret",
+  "web.webhooks.remove": "Remove",
+  "web.webhooks.isOn": "{name} is on.",
+  "web.webhooks.isPaused": "{name} is paused.",
+  "web.webhooks.saved": "{name} is saved.",
+  "web.webhooks.removed": "{name} is removed.",
+  "web.webhooks.field.name": "Name",
+  "web.webhooks.field.address": "Address",
+  "web.webhooks.addressExample": "https://example.com/hum",
+  "web.webhooks.field.runsAs": "Runs as",
+  "web.webhooks.runsAsHelp":
+    "Hum sends only what this role may see. A change to the role applies from the next send.",
+  "web.webhooks.newAccount": "A new one for this webhook",
+  "web.webhooks.ownAccount": "Its own, made for this webhook",
+  "web.webhooks.choose": "Choose",
+  "web.webhooks.field.role": "Role",
+  "web.webhooks.field.events": "Events",
+  "web.webhooks.searchEvents": "Search events",
+  "web.webhooks.noEventsFound": "No events match.",
+  "web.webhooks.chosen": "{count} chosen",
+  "web.webhooks.groupChosen": "{group}, {picked} of {count} chosen",
+  "web.webhooks.groupCount": "{picked} of {count}",
+  "web.webhooks.cantSee":
+    "{role} can’t see these, so nothing is sent for them.",
+  "web.webhooks.noneChosen":
+    "No events chosen. It sends only when an automation rule calls it.",
+  "web.webhooks.importsSilent": "Imports and restores send nothing.",
+  "web.webhooks.cancel": "Cancel",
+  "web.webhooks.close": "Close",
+  "web.webhooks.save": "Save webhook",
+  "web.webhooks.showTheirs": "Show their version",
+  "web.webhooks.error.noName": "Give the webhook a name.",
+  "web.webhooks.error.longName": "Use a name of 200 characters or fewer.",
+  "web.webhooks.error.noAddress": "Add an address.",
+  "web.webhooks.error.noAccount": "Choose what it runs as.",
+  "web.webhooks.error.noRole": "Choose a role.",
+  "web.webhooks.error.requesterRole":
+    "Choose another role. A Requester sees only their own requests.",
+  "web.webhooks.error.unknownEvent":
+    "Hum doesn’t know one of these events any more. Reload the page, then choose again.",
+  "web.webhooks.address.invalid":
+    "Hum can’t use this address. Use a full one, such as https://example.com/hum, with no username or password in it.",
+  "web.webhooks.address.https": "Use an address that starts with https://.",
+  "web.webhooks.address.cloudInternal":
+    "Hum never sends here. This address belongs to the machine Hum runs on.",
+  "web.webhooks.address.privateOnCloud":
+    "This address is inside a private network. Hum Cloud can only reach public ones.",
+  "web.webhooks.address.private":
+    "This address is inside your own network. You can allow that under Private addresses.",
+  "web.webhooks.address.special":
+    "Hum can’t send to this kind of address. Use one that other computers can reach.",
+  "web.webhooks.address.notFound":
+    "Hum can’t find this address. Check the spelling.",
+  "web.webhooks.address.noAnswer":
+    "Nothing answered at this address. Check that the system there is running, then save again.",
+  "web.webhooks.certificate.expiredOn":
+    "This address’s certificate expired on {day}. Renew it there, then save again.",
+  "web.webhooks.certificate.expired":
+    "This address’s certificate has expired. Renew it there, then save again.",
+  "web.webhooks.certificate.early":
+    "This address’s certificate isn’t valid yet. Check its dates there, then save again.",
+  "web.webhooks.certificate.wrongName":
+    "This address’s certificate is for another name. Correct it there, then save again.",
+  "web.webhooks.certificate.untrusted":
+    "This address’s certificate isn’t from an issuer Hum trusts. Replace it there, then save again.",
+  "web.webhooks.failure.noAnswer":
+    "Hum didn’t answer. Try again. Nothing is done twice.",
+  "web.webhooks.failure.refused":
+    "Hum couldn’t do that. Nothing changed. Reload the page, then try again.",
+  "web.webhooks.failure.removed":
+    "This webhook was removed. Close this, and add it again if you still need it.",
+  "web.webhooks.failure.addedThenRemoved":
+    "This webhook was saved, then removed. Save again to add it back.",
+  "web.webhooks.failure.badRequest":
+    "Hum couldn’t read that. Nothing changed. Reload the page, then try again.",
+  "web.webhooks.failure.changedSince":
+    "This was changed again after you saved it. Check it before you go on.",
+  "web.webhooks.failure.settingChanged":
+    "Private addresses changed while this was saving. Try again.",
+  "web.webhooks.failure.accountUnavailable":
+    "This account can’t be used here any more. Choose another.",
+  "web.webhooks.failure.noSecretKey":
+    "Hum can’t keep signing secrets on this server yet. Nothing changed. Ask whoever runs Hum to set HUM_WEBHOOK_SECRET_KEY.",
+  "web.webhooks.failure.alreadyOn": "This webhook is on already.",
+  "web.webhooks.failure.off":
+    "This webhook is off. Switch it on first, then issue a new secret.",
+  "web.webhooks.failure.cloud":
+    "Hum Cloud can only reach public addresses. Nothing changed.",
+  "web.webhooks.failure.changedBy": "{name} changed this webhook at {time}.",
+  "web.webhooks.failure.changedBySomeone":
+    "Someone changed this webhook at {time}.",
+  "web.webhooks.secret.title": "Signing secret",
+  "web.webhooks.secret.copyNow":
+    "Copy {name}’s signing secret now. You won’t see it again.",
+  "web.webhooks.secret.copy": "Copy",
+  "web.webhooks.secret.done": "Done",
+  "web.webhooks.secret.help":
+    "The system that listens uses it to check that a delivery came from Hum.",
+  "web.webhooks.secret.lost":
+    "{name} was saved, but its secret didn’t reach this page.",
+  "web.webhooks.secret.issue": "Issue new secret",
+  "web.webhooks.rotateTitle": "Issue a new signing secret for {name}?",
+  "web.webhooks.rotateBody":
+    "The old one keeps working for 24 hours, until {time} tomorrow. Put the new one in the system that listens before then.",
+  "web.webhooks.test.send": "Send test event",
+  "web.webhooks.test.unsaved": "Save first, then test.",
+  "web.webhooks.test.paused": "Resume it first, then test.",
+  "web.webhooks.test.restore": "Switch it on first, then test.",
+  "web.webhooks.test.accepted": "Accepted. {name} answered {status} at {time}.",
+  "web.webhooks.test.refused": "Not accepted. It answered {status} at {time}.",
+  "web.webhooks.test.noAnswer": "No answer by {time}.",
+  "web.webhooks.private.title": "Private addresses",
+  "web.webhooks.private.open": "Go to Private addresses",
+  "web.webhooks.private.allow": "Allow addresses inside your own network",
+  "web.webhooks.private.allowHelp":
+    "For a system in the plant that isn’t on the internet. Addresses that belong to a cloud machine itself stay refused.",
+  "web.webhooks.private.http": "Also allow plain http",
+  "web.webhooks.private.httpHelp":
+    "Anyone on that network could read what is sent.",
+  "web.webhooks.private.offTitle": "Stop allowing private addresses?",
+  "web.webhooks.private.httpOffTitle": "Stop allowing plain http?",
+  "web.webhooks.private.willFail": {
+    one: "{names} sends to an address inside your network. Its deliveries will fail.",
+    other:
+      "{names} send to addresses inside your network. Their deliveries will fail.",
+  },
+  "web.webhooks.private.keep": "Keep it on",
+  "web.webhooks.private.off": "Switch off",
+  "web.webhooks.parked": "What you typed for the webhook is kept.",
+  "web.webhooks.unpark": "Go back to it",
+  "web.webhooks.removeTitle": "Remove {name}?",
+  "web.webhooks.removeBody":
+    "Hum stops sending to it now. Its deliveries stay in the log until they are 30 days old.",
+  "web.webhooks.removeKeep": "Keep it",
+  "web.webhooks.removeConfirm": "Remove webhook",
+  "web.webhooks.group.workOrders": "Work orders",
+  "web.webhooks.group.requests": "Requests",
+  "web.webhooks.group.assets": "Assets",
+  "web.webhooks.group.locations": "Locations",
+  "web.webhooks.group.pms": "PMs",
+  "web.webhooks.group.meterReadings": "Meter readings",
+  "web.webhooks.group.documents": "Documents",
+  "web.webhooks.group.flags": "Equipment flags",
+  "web.webhooks.group.parts": "Parts",
+  "web.webhooks.group.stockAlerts": "Stock alerts",
+  "web.webhooks.group.transfers": "Stock transfers",
+  "web.webhooks.group.purchaseRequests": "Purchase requests",
+  "web.webhooks.group.purchaseOrders": "Purchase orders",
+  "web.webhooks.group.vendors": "Vendors",
+  "web.webhooks.group.conflicts": "Conflicts and review",
+  "web.webhooks.group.reports": "Reports",
+  "web.webhooks.group.site": "Daily summaries",
+  "web.webhooks.group.home": "Home",
+  "web.webhooks.group.agents": "Agents",
+  "web.webhooks.event.assigned": "Work order assigned",
+  "web.webhooks.event.onHold": "Work order put on hold",
+  "web.webhooks.event.movedBack": "Work order moved back",
+  "web.webhooks.event.cancelled": "Work order cancelled",
+  "web.webhooks.event.reopened": "Work order reopened",
+  "web.webhooks.event.rescheduled": "Work order moved to another day or shift",
+  "web.webhooks.event.safetyProcedure": "Safety procedure waiting for approval",
+  "web.webhooks.event.flagHandled": "Equipment flag handled",
+  "web.webhooks.event.requestDecided": "Request approved, merged or rejected",
+  "web.webhooks.event.requesterMessage": "Message sent to a requester",
+  "web.webhooks.event.conflict": "Offline change waiting to be settled",
+  "web.webhooks.event.mentioned": "Someone mentioned in a comment",
+  "web.webhooks.event.commented": "Comment added to a work order",
+  "web.webhooks.event.due": "Work order due today or overdue",
+  "web.webhooks.event.purchasePlan": "Buying for a work order changed",
+  "web.webhooks.event.reportReady": "Report ready",
+  "web.webhooks.event.reportFailed": "Report couldn’t be prepared",
+  "web.webhooks.event.reportFileReady": "Report file ready to download",
+  "web.webhooks.event.reportFileFailed": "Report file couldn’t be made",
 } as const satisfies Catalog;

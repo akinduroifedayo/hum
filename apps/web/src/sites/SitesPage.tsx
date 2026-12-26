@@ -47,6 +47,7 @@ import {
   siteSubtitle,
   siteTag,
 } from "../sites-model.ts";
+import { WebhooksTrayRow } from "../webhooks/WebhooksTray.tsx";
 import { SiteBacklogLimits } from "./SiteBacklogLimits.tsx";
 import { SiteForm, type SiteFormOutcome } from "./SiteForm.tsx";
 
@@ -123,6 +124,7 @@ export function SettingsTray({
     | "request-links"
     | "crews"
     | "mail-service"
+    | "webhooks"
     | "import";
   organisation: string;
   siteName: string;
@@ -422,6 +424,7 @@ export function SettingsTray({
           : null}
         <ImportTrayRow current={current === "import"} />
         <MailServiceTrayRow current={current === "mail-service"} />
+        <WebhooksTrayRow current={current === "webhooks"} />
         {openProfile && (
           <>
             <p className="settings-group">{sitesCopy.you}</p>
