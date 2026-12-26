@@ -1362,7 +1362,7 @@ function RequestSheet({
               </button>
             </div>
           ) : null}
-          <p className="at-help">{words.startsApproved}</p>
+          <p className="at-help">{words.startsToPlan}</p>
           {problem}
           <div className="sheet-actions">
             {cancel}

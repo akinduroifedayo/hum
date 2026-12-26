@@ -116,7 +116,7 @@ describe("a Backlog row", () => {
   it("names the priority, status, asset and location path", () => {
     assert.deepEqual(backlogOrderFacts(order()), [
       "P2",
-      "Approved",
+      "To plan",
       "3 h",
       "AST-0001 Filler F-1",
       "Packaging › Line 3",
