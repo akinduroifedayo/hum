@@ -624,12 +624,16 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-lg);
-  padding-block: 10px;
+  min-height: 44px;
   border-block-end: 1px solid var(--border-hairline);
 }
 .import-facts dd {
+  display: flex;
   margin: 0;
   font-variant-numeric: tabular-nums;
+}
+.import-facts button {
+  text-align: end;
 }
 .import-columns,
 .import-list {
