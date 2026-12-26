@@ -213,6 +213,7 @@
 .automation-preview > .automation-answer {
   font: 600 22px / 28px var(--font-sans);
 }
+.automation-did,
 .automation-preview > ul {
   display: grid;
   gap: var(--space-sm);
@@ -223,6 +224,21 @@
 }
 .automation-preview > :is(.at-link, .hum-btn) {
   justify-self: start;
+}
+/* What a rule did, in its dialog: the preview's examples as links. */
+.automation-did {
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.automation-did .at-link {
+  text-align: start;
+}
+.automation-did-more {
+  justify-self: start;
+}
+.automation-did-none {
+  margin: 0;
 }
 .automation-readback > p {
   margin: 0;

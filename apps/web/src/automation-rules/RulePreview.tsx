@@ -3,14 +3,13 @@ import type { RulePreviewView } from "@hum/session";
 import { useEffect, useState } from "react";
 import type { AutomationRulesApi } from "../automation-rules-api.ts";
 import {
+  EXAMPLES,
   exampleText,
   previewTexts,
   type RuleDraft,
   type RuleTrigger,
 } from "../automation-rules-model.ts";
 import { TryAgain } from "../shell/States.tsx";
-
-const EXAMPLES = 5;
 
 /**
  * What the rule on screen would have matched. `key` is null unless the answer

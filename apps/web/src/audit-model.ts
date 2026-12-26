@@ -519,6 +519,15 @@ export function whoLine(entry: AuditEntryView): string {
   return role ? `${entry.actorName}, ${role}` : entry.actorName;
 }
 
+/** The words on each side of `name` in a title, or null when it isn't there. */
+export function aroundName(
+  title: string,
+  name: string,
+): [before: string, after: string] | null {
+  const at = title.lastIndexOf(name);
+  return at < 0 ? null : [title.slice(0, at), title.slice(at + name.length)];
+}
+
 export function isPerson(entry: AuditEntryView): boolean {
   return entry.source === "Person";
 }

@@ -4,6 +4,8 @@ import {
   type AutomationRuleChoices,
   type AutomationRuleField,
   type AutomationRuleInput,
+  type AutomationRuleRun,
+  type AutomationRuleRuns,
   type AutomationRulesError,
   type AutomationRulesView,
   intervalDay,
@@ -25,6 +27,7 @@ import {
   siteClock,
   siteDay,
   siteDayTime,
+  siteStepTime,
   urgencies,
   urgencyLabels,
   workTypeLabels,
@@ -384,7 +387,12 @@ export function stateText(
     case "new":
       return { text: t("web.automationRules.off"), reason: null };
     case "restored":
-      return { text: t("web.automationRules.offRestored"), reason: null };
+      return {
+        text: state.at
+          ? t("web.automationRules.offRestoredOn", { day: day(state.at) })
+          : t("web.automationRules.offRestored"),
+        reason: null,
+      };
     case "paused":
       return {
         text: t("web.automationRules.pausedBy", {
@@ -410,6 +418,52 @@ export function stateText(
       };
     }
   }
+}
+
+/** What stands above the list until the last rule a restore switched off is on or removed. */
+export function restoredText(rules: readonly AutomationRule[]): string | null {
+  for (const { state } of rules)
+    if (state.kind === "restored")
+      return state.at
+        ? t("web.automationRules.restoredOn", {
+            day: intervalDay(state.at, { year: false }),
+          })
+        : t("web.automationRules.restored");
+  return null;
+}
+
+/** Who wrote it and how often it ran, in the site's week and on its clock. */
+export function quietText(
+  { author, runs: { week, last } }: AutomationRule,
+  timeZone: string,
+  now: Date,
+): string {
+  const by = t("web.automationRules.author", { name: author.name });
+  if (!last) return by;
+  const ran = week
+    ? t("web.automationRules.ranThisWeek", {
+        count: week,
+        when:
+          siteDay(last, timeZone, now).kind === "today"
+            ? t("web.automationRules.ranToday", {
+                time: siteClock(last, timeZone),
+              })
+            : siteStepTime(last, timeZone),
+      })
+    : t("web.automationRules.lastRan", {
+        day: intervalDay(last, { timeZone }),
+      });
+  return `${by} · ${ran}`;
+}
+
+/** The rule that takes the removed one's place, or the last; null when none is left. */
+export function afterRemoved(
+  was: readonly AutomationRule[],
+  now: readonly AutomationRule[],
+  id: string,
+): string | null {
+  const place = was.findIndex((rule) => rule.id === id);
+  return (now[place] ?? now.at(-1))?.id ?? null;
 }
 
 /** A row's control. A review opens the rule, which goes on from its preview. */
@@ -502,6 +556,24 @@ export function exampleText(
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+export const runText = (
+  { code, name, at, did }: AutomationRuleRun,
+  timeZone: string,
+): string => [code ?? name, siteDayTime(at, timeZone), did].join(" · ");
+
+/** As many as the preview shows before its `Show all`. */
+export const EXAMPLES = 5;
+
+/** The runs to show, and what more there is: the `rest` of these, or a `page`. */
+export function shownRuns(
+  { runs, next }: AutomationRuleRuns,
+  all: boolean,
+): { runs: AutomationRuleRun[]; more: "rest" | "page" | null } {
+  if (!all && runs.length > EXAMPLES)
+    return { runs: runs.slice(0, EXAMPLES), more: "rest" };
+  return { runs, more: next ? "page" : null };
 }
 
 /** A change answers without the choices, so the ones last read stay. */

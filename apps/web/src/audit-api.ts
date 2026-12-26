@@ -164,6 +164,7 @@ export function parseAuditEntry(value: unknown): AuditEntryView {
       company: by.company === true,
     };
   }
+  if (typeof e.ruleId === "string") entry.ruleId = e.ruleId;
   if (
     Array.isArray(e.underGrant) &&
     e.underGrant.every((row) => typeof row === "string")

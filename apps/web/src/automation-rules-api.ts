@@ -1,8 +1,10 @@
 import {
   type AutomationRule,
   type AutomationRuleInput,
+  type AutomationRuleRuns,
   type AutomationRulesError,
   type AutomationRulesView,
+  parseAutomationRuleRuns,
   parseAutomationRules,
   parseRulePreview,
   type RulePreviewView,
@@ -53,6 +55,13 @@ export interface AutomationRulesApi {
     site: string,
     order: { from: string[]; to: string[] },
   ) => Answer<AutomationRulesView>;
+  remove: (site: string, rule: Saved) => Answer<AutomationRulesView>;
+  /** What a rule did, newest first. `before` is the `next` of the page before. */
+  runs: (
+    site: string,
+    id: string,
+    before: string | null,
+  ) => Answer<AutomationRuleRuns>;
 }
 
 export function createAutomationRulesApi(
@@ -89,5 +98,13 @@ export function createAutomationRulesApi(
       }),
     reorder: (site, order) =>
       rules(at(site, "order"), { method: "PUT", body: order }),
+    remove: (site, { id, version }) =>
+      rules(`${at(site, id)}?version=${version}`, { method: "DELETE" }),
+    runs: (site, id, before) =>
+      call(
+        `${at(site, id, "runs")}${before ? `?before=${encodeURIComponent(before)}` : ""}`,
+        { method: "GET" },
+        parseAutomationRuleRuns,
+      ),
   };
 }
