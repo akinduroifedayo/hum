@@ -731,6 +731,81 @@ describe("undoing an import (#1478)", () => {
     assert.equal(blocked.dependents[2]?.records[0]?.id, nook);
   });
 
+  describe("held up by an asset an undone import kept, it says so", () => {
+    const heldUpBy = async (batch: ImportReport) => {
+      const blocked = await look(batch);
+      assert.ok(blocked.state === "blocked");
+      return blocked.dependents.map(({ kind, count, on, records }) => ({
+        kind,
+        count,
+        on,
+        records: records.map(({ name, ...record }) => [
+          name,
+          "kept" in record ? record.kept : "in Hum",
+        ]),
+      }));
+    };
+
+    it("in an imported location, beside an ordinary asset", async () => {
+      const halls = await run("location", HALLS);
+      const pumps = await run("asset", PUMPS);
+      await retire(idOf(pumps, "A2"));
+      await undo(pumps);
+      await make("asset", { name: "Crane", location_id: idOf(halls, "L2") });
+      assert.deepEqual(await heldUpBy(halls), [
+        {
+          kind: "asset",
+          count: 3,
+          on: 1,
+          records: [
+            ["Coil pump", "retired"],
+            ["Coil press", "linked"],
+            ["Crane", "in Hum"],
+          ],
+        },
+      ]);
+    });
+
+    it("under an imported asset, by the reason of its latest undo", async () => {
+      await make("location", { name: "Yard" });
+      const press = await run(
+        "asset",
+        "ID,Name,Location\nA1,Coil press,Yard\n",
+      );
+      const parts = await run(
+        "asset",
+        "ID,Name,Location,Parent\nA2,Coil pump,Yard,Coil press\nA3,Pump seal,Yard,Coil pump\nA4,Guard,Yard,Coil press\n",
+      );
+      const pump = idOf(parts, "A2");
+      await retire(idOf(parts, "A3"));
+      await retire(idOf(parts, "A4"));
+      await undo(parts);
+      const kept = (...reasons: string[]) => [
+        {
+          kind: "asset",
+          count: 2,
+          on: 1,
+          records: [
+            ["Guard", reasons[0]],
+            ["Coil pump", reasons[1]],
+          ],
+        },
+      ];
+      assert.deepEqual(await heldUpBy(press), kept("retired", "linked"));
+
+      const later = await run("location", "ID,Name\nL9,Annex\n");
+      await undo(later);
+      await withActor(h.pool, h.admin, (tx) =>
+        tx.client.query(
+          `INSERT INTO import_batch_kept (site_id, batch_id, record_id, reason)
+           VALUES ($1, $2, $3, 'retired')`,
+          [site, later.id, pump],
+        ),
+      );
+      assert.deepEqual(await heldUpBy(press), kept("retired", "retired"));
+    });
+  });
+
   it("gives the import model's outcome for the same steps", async () => {
     const SOURCE = "Old plant register";
     const row = (

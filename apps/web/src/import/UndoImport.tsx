@@ -10,7 +10,7 @@ import { Modal, Primary } from "../asset-types/TypeDialogs.tsx";
 import type { ImportApi } from "../import-api.ts";
 import { importCopy as words } from "../import-copy.ts";
 import { statesCopy } from "../states-copy.ts";
-import { ImportNote } from "./ImportParts.tsx";
+import { ImportNote, KeptList } from "./ImportParts.tsx";
 
 type Asking = Extract<ImportUndo, { state: "ready" | "blocked" }>;
 
@@ -182,6 +182,9 @@ export function UndoImport({
                 {asking.dependents.map((group) => {
                   const { made, on } = words.dependents(kind, group);
                   const more = group.count - group.records.length;
+                  const hidden = group.records.flatMap(({ kept, ...record }) =>
+                    kept ? { ...record, reason: kept } : [],
+                  );
                   return (
                     <li key={group.kind}>
                       <details>
@@ -189,14 +192,22 @@ export function UndoImport({
                           <strong>{made}</strong> <span>{on}</span>
                         </summary>
                         <ul>
-                          {group.records.map(({ id, code, name }) => (
-                            <li key={id}>
-                              {code ? (
-                                <span className="import-file">{code}</span>
-                              ) : null}
-                              {name}
+                          {group.records.map(({ id, code, name, kept }) =>
+                            kept ? null : (
+                              <li key={id}>
+                                {code ? (
+                                  <span className="import-file">{code}</span>
+                                ) : null}
+                                {name}
+                              </li>
+                            ),
+                          )}
+                          {hidden.length > 0 ? (
+                            <li>
+                              {t("web.import.undo.kept", { site: siteName })}
+                              <KeptList kept={hidden} />
                             </li>
-                          ))}
+                          ) : null}
                           {more > 0 ? (
                             <li>{words.moreDependents(more)}</li>
                           ) : null}

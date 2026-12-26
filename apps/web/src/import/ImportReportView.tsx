@@ -8,7 +8,7 @@ import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { Tab, TabList, TabPanel, Tabs } from "@/tabs.tsx";
 import { importFieldName, importCopy as words } from "../import-copy.ts";
 import type { Filter } from "../import-model.ts";
-import { ImportCountsTable, ImportFilters } from "./ImportParts.tsx";
+import { ImportCountsTable, ImportFilters, KeptList } from "./ImportParts.tsx";
 import {
   DownloadErrors,
   firstColumns,
@@ -138,17 +138,7 @@ export function ImportReportView({
       {kept.length > 0 ? (
         <section className="form-panel">
           <h2>{t("web.import.undo.kept", { site: siteName })}</h2>
-          <ul className="import-kept">
-            {kept.map(({ id, code, name, reason }) => (
-              <li key={id}>
-                <span className="import-file">{code}</span>
-                <span className="import-list-name">{name}</span>
-                <span className="import-by">
-                  {t(`web.import.undo.why.${reason}`)}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <KeptList kept={kept} />
         </section>
       ) : null}
       <p className="import-by">

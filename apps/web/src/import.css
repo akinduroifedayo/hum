@@ -638,6 +638,10 @@
   overflow-y: auto;
   list-style: none;
 }
+/* The list around it scrolls. */
+.import-dependents .import-kept {
+  max-height: none;
+}
 .import-dependents .import-file {
   margin-inline-end: var(--space-sm);
 }

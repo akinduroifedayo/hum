@@ -211,7 +211,15 @@ export interface ImportDependents {
   /** How many of the import's records they depend on. */
   on: number;
   /** The first of them, up to `MAX_IMPORT_DEPENDENTS`. One without a name of its own goes by the record it is on. */
-  records: { id: string; code: string | null; name: string }[];
+  records: ImportDependent[];
+}
+
+export interface ImportDependent {
+  id: string;
+  code: string | null;
+  name: string;
+  /** Only on an asset that an undone import kept, out of everyday lists. */
+  kept?: ImportKeptReason;
 }
 
 export const MAX_IMPORT_DEPENDENTS = 100;
@@ -528,6 +536,13 @@ export function parseImportUndo(body: unknown): ImportUndo {
                 id: recordId(record.id, "dependents.id"),
                 code: strOrNull(record.code, "dependents.code"),
                 name: str(record.name, "dependents.name"),
+                ...(record.kept !== undefined && {
+                  kept: oneOf(
+                    importKeptReasons,
+                    record.kept,
+                    "dependents.kept",
+                  ),
+                }),
               };
             }),
           };
