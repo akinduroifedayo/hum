@@ -177,6 +177,8 @@ export interface AutomationRule extends AutomationRuleInput {
 }
 
 export interface UnavailableRule {
+  /** Present only while off since this restore. Null when its date is unknown. */
+  restored_on?: string | null;
   id: string;
   version: number;
   name: string;
@@ -476,6 +478,9 @@ export function parseAutomationRules(body: unknown): AutomationRulesView {
         name: str(row.name, "name"),
         version: amount(row.version, "version"),
         position: amount(row.position, "position"),
+        ...(row.restored_on === undefined
+          ? {}
+          : { restored_on: strOrNull(row.restored_on, "restored_on") }),
       };
     });
   if (view.choices === undefined) return result;

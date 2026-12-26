@@ -111,7 +111,7 @@ export function AutomationRulesPage({
     | null
   >(null);
   const moved = useRef<{ id: string; way: "up" | "down" } | null>(null);
-  /** Where focus goes once a dialog has closed: a rule's More, or `Add rule`. */
+  /** Where focus goes from a pause link or once a dialog has closed: a rule's More, or `Add rule`. */
   const landing = useRef<{ more: string | null } | null>(null);
   const linked = useRef(initialRule);
   /** The rule whose page just closed; null when it was a new one. */
@@ -171,8 +171,9 @@ export function AutomationRulesPage({
     linked.current = null;
     const rule = read.rules.find(({ id }) => id === wanted);
     if (rule) setEditing({ rule });
-    else if (!read.unavailable?.some((r) => r.id === wanted))
-      setProblem(t("web.automationRules.ruleGone"));
+    else if (read.unavailable?.some((r) => r.id === wanted))
+      landing.current = { more: wanted };
+    else setProblem(t("web.automationRules.ruleGone"));
   }, [reload]);
 
   useEffect(() => {
@@ -280,13 +281,14 @@ export function AutomationRulesPage({
     if (dialog || !landing.current) return;
     const { more } = landing.current;
     landing.current = null;
-    (
+    const target =
       (more &&
         document.querySelector<HTMLElement>(`[data-rule-more="${more}"]`)) ||
       document.getElementById(`${id}-add`) ||
-      pageHeading()
-    )?.focus();
-  }, [dialog, id]);
+      pageHeading();
+    target?.focus();
+    target?.scrollIntoView({ block: "nearest" });
+  }, [dialog, id, view]);
 
   const open = (rule: AutomationRule | null) => {
     setProblem(null);
@@ -321,7 +323,7 @@ export function AutomationRulesPage({
   };
   const title = t("web.automationRules.title");
   const choices = view?.choices;
-  const restored = restoredText(view?.rules ?? []);
+  const restored = restoredText(rules);
   const editor = editing && mayBuild && choices ? editing : null;
   const editorTitle = editor?.rule?.name ?? t("web.automationRules.newTitle");
   const addButton = (label: string) => (

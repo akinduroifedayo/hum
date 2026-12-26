@@ -423,14 +423,23 @@ export function stateText(
 }
 
 /** What stands above the list until the last rule a restore switched off is on or removed. */
-export function restoredText(rules: readonly AutomationRule[]): string | null {
-  for (const { state } of rules)
-    if (state.kind === "restored")
-      return state.at
-        ? t("web.automationRules.restoredOn", {
-            day: intervalDay(state.at, { year: false }),
-          })
-        : t("web.automationRules.restored");
+export function restoredText(
+  rules: readonly (AutomationRule | UnavailableRule)[],
+): string | null {
+  for (const rule of rules) {
+    const at =
+      "position" in rule
+        ? rule.restored_on
+        : rule.state.kind === "restored"
+          ? rule.state.at
+          : undefined;
+    if (at === undefined) continue;
+    return at
+      ? t("web.automationRules.restoredOn", {
+          day: intervalDay(at, { year: false }),
+        })
+      : t("web.automationRules.restored");
+  }
   return null;
 }
 

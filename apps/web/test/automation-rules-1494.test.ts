@@ -7,6 +7,7 @@ import type {
   RuleChoice,
   RuleMatch,
   RulePreviewView,
+  UnavailableRule,
 } from "@hum/session";
 import { observeWrites } from "../src/api-call.ts";
 import { createAutomationRulesApi } from "../src/automation-rules-api.ts";
@@ -633,4 +634,23 @@ it("keeps unavailable rows in the order used for moves and focus", () => {
     to: ["a", "c", "b"],
   });
   assert.equal(afterRemoved(rows, rules, "b"), "c");
+});
+
+it("keeps the restore notice for unreadable rules alone or beside current rules until the last restored row leaves", () => {
+  const row = { id: "b", name: "Sample", position: 1, version: 2 };
+  const restored = { ...row, restored_on: "2026-12-24" };
+  const notice = (rules: AutomationRule[], unavailable: UnavailableRule[]) =>
+    restoredText(listedRules({ rules, unavailable }));
+  assert.equal(notice([], [row]), null);
+  assert.equal(
+    notice([], [restored]),
+    notice([rule({ state: { kind: "restored", at: "2026-12-24" } })], []),
+  );
+  assert.match(notice([rule()], [restored]) ?? "", /24 Dec/);
+  assert.equal(
+    notice([], [{ ...row, restored_on: null }]),
+    "Every rule came back switched off after the restore. Look through each one, then switch it on.",
+  );
+  assert.equal(notice([rule()], []), null);
+  assert.equal(notice([], []), null);
 });

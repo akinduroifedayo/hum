@@ -575,3 +575,48 @@ test("a mixed list exposes only row details and removal respects site access and
   await at.switchOn(planner, site, last);
   assert.equal((await ruleOf(at, last)).state.kind, "on");
 });
+
+test("an unreadable rule retains only the current restore date through mixed and last removal", async () => {
+  const at = await automationPlant(h);
+  const { site, planner } = at;
+  const read = async () =>
+    parseAutomationRules(await at.read(planner, base(at)));
+  const id = await at.add(planner, site, at.rule({ name: "Only rule" }));
+  await at.edit(
+    "automation_rule",
+    id,
+    { actions: '[{"kind":"future"}]' },
+    planner,
+  );
+  assert.deepEqual((await read()).rules, []);
+  assert.equal((await read()).unavailable?.[0]?.restored_on, undefined);
+  const today = siteToday(new Date(), "Europe/Berlin");
+  await restore(at, new Date(`${today}T10:00:00Z`));
+  assert.equal((await read()).unavailable?.[0]?.restored_on, today);
+  // A write separates the two restore boundaries in the sync sequence.
+  await at.raise();
+  await restore(at);
+  assert.equal((await read()).unavailable?.[0]?.restored_on, null);
+  const healthy = await at.add(planner, site, at.rule({ name: "New rule" }));
+  const mixed = await read();
+  assert.equal(mixed.rules[0]?.state.kind, "new");
+  assert.equal(mixed.unavailable?.[0]?.restored_on, null);
+  const only = parseAutomationRules(
+    (
+      await remove(
+        at,
+        planner,
+        healthy,
+        mixed.rules[0]?.version ?? assert.fail(),
+      )
+    ).json(),
+  );
+  assert.deepEqual(only.rules, []);
+  const last = only.unavailable?.[0] ?? assert.fail();
+  assert.equal(last.restored_on, null);
+  const empty = parseAutomationRules(
+    (await remove(at, planner, id, last.version)).json(),
+  );
+  assert.deepEqual(empty.rules, []);
+  assert.equal(empty.unavailable, undefined);
+});
