@@ -1,10 +1,13 @@
 import {
   assetNameProblem,
+  type ImportBatchName,
   type ImportDifference,
+  type ImportEdit,
   type ImportField,
   type ImportKind,
   type ImportLink,
   type ImportMapping,
+  type ImportMissing,
   type ImportOrigin,
   type ImportOutcome,
   type ImportReason,
@@ -21,14 +24,21 @@ import {
   nameplateFields,
   nameplateProblem,
 } from "@hum/session";
+import { decideRefresh, type RefreshRecord } from "./import-refresh.ts";
 
 export interface SiteRecord {
   id: string;
   code: string;
   name: string;
   parent_id: string | null;
-  /** The old numbers it came in under. */
+  /** The old numbers it came in under, from the source this file continues. */
   source_ids: readonly string[];
+  /** Its old numbers from a source that nothing ties this file to: one alone changes nothing. */
+  unconfirmed?: readonly { source_id: string; batch: ImportBatchName }[];
+  /** The last edit to its own details since the import before, even one put back. */
+  edited?: ImportEdit | null;
+  /** An undone import kept it, out of everyday lists. */
+  undone?: boolean;
 }
 
 export interface SiteAsset extends SiteRecord, Nameplate {
@@ -39,14 +49,24 @@ export interface SiteAsset extends SiteRecord, Nameplate {
 export interface SiteRecords {
   locations: readonly SiteRecord[];
   assets: readonly SiteAsset[];
-  /** What an undone import of this kind kept, out of everyday lists. */
-  undone?: readonly (Pick<SiteRecord, "code" | "source_ids"> & {
-    kind: ImportKind;
-  })[];
+}
+
+/** What a refresh writes of a planned record, and what undoing it puts back. */
+export interface PlannedRefresh {
+  id: string;
+  /** The only fields to write. */
+  fields: ImportField[];
+  /** Those fields as they are in Hum: a link by its id, a blank as null. */
+  before: RefreshRecord<string>["values"];
+  /** Whether it is hidden now and comes back. */
+  revive: boolean;
+  edited: ImportEdit | null;
 }
 
 /** A record to write: its parent is in Hum already, or is another record of this import. */
 export interface PlannedRecord extends Nameplate {
+  /** Set for one already in Hum. */
+  refresh?: PlannedRefresh;
   outcome: number;
   locationOutcome?: number;
   name: string;
@@ -60,6 +80,7 @@ export interface ImportPlan {
   existing: (string | null)[];
   /** What to write, each parent before what goes under it. */
   records: PlannedRecord[];
+  missing: ImportMissing[];
 }
 
 type Values = Partial<Record<ImportField, string>>;
@@ -69,6 +90,9 @@ export interface PlanSource {
   name: string;
   table: ImportTable;
   mapping: ImportMapping;
+  /** Old numbers of rows its kind column left out: not coming in, and not missing. */
+  leftOut?: readonly string[];
+  continues?: string | null;
 }
 interface FileRecord {
   mapping: ImportMapping;
@@ -81,6 +105,8 @@ interface FileRecord {
   names: Set<string>;
   own: ImportReason | null;
   existing: SiteRecord | SiteAsset | null;
+  /** The import whose old number it shares, when nothing says it is from the same source. */
+  unconfirmed: ImportBatchName | null;
 }
 
 type Target = { id: string } | { index: number };
@@ -183,6 +209,7 @@ function recordsOf(
         names: new Set(values.name ? [values.name] : []),
         own,
         existing: null,
+        unconfirmed: null,
       };
       records.push(record);
       if (identity !== null) identified.set(identity, { record, key });
@@ -233,16 +260,21 @@ class Finder {
   }
 }
 
-const namesOf = (record: SiteRecord) => [
-  ...record.source_ids,
-  record.code,
-  record.name,
-];
+/** What a file can name it by: another source's old number only where its own source has no such one. */
+function namesIn(records: readonly SiteRecord[]) {
+  const own = new Set(records.flatMap((r) => r.source_ids));
+  return ({ source_ids, unconfirmed = [], code, name }: SiteRecord) => [
+    ...source_ids,
+    ...unconfirmed.flatMap((n) => (own.has(n.source_id) ? [] : n.source_id)),
+    code,
+    name,
+  ];
+}
 
 /**
  * Works out what importing a file would do at one site, and changes nothing.
- * A record that came in before by the same old number is never written again:
- * where the file says something else, Hum's own values stay.
+ * A record that came in before by the same old number is refreshed when nobody
+ * changed it in Hum since, and otherwise left as it is.
  */
 export function planImport(
   table: ImportTable,
@@ -264,11 +296,17 @@ export function planImportSet(
   site: SiteRecords,
   placements?: Map<string, ManualLocation>,
 ): ImportPlan {
-  const plan: ImportPlan = { outcomes: [], existing: [], records: [] };
+  const plan: ImportPlan = {
+    outcomes: [],
+    existing: [],
+    records: [],
+    missing: [],
+  };
   const places = new Finder();
   const locations = new Map(site.locations.map((l) => [l.id, l]));
+  const placeNames = namesIn(site.locations);
   for (const location of site.locations)
-    places.add(namesOf(location), { id: location.id });
+    if (!location.undone) places.add(placeNames(location), { id: location.id });
   // A new location has no database id until the batch runs. Its temporary
   // key cannot collide with a UUID.
   const locationOutcomes = new Map<string, number>();
@@ -340,9 +378,44 @@ export function planImportSet(
     plan.outcomes.push(...part.outcomes);
     plan.existing.push(...part.existing);
     plan.records.push(...part.records);
+    plan.missing.push(
+      ...missingFrom(kind, site, [
+        ...records.map((r) => r.source_id),
+        ...group.flatMap((s) => s.leftOut ?? []),
+      ]),
+    );
   }
   for (const kind of importKinds) add(kind);
   return plan;
+}
+
+/** What came in before from the files' source that they don't hold. */
+function missingFrom(
+  kind: ImportKind,
+  site: SiteRecords,
+  held: readonly (string | null)[],
+): ImportMissing[] {
+  const here = new Map(site[`${kind}s`].map((r) => [r.id, r] as const));
+  const { missing } = decideRefresh(
+    "",
+    held.map((source_id) => ({ kind, source_id, values: {}, omit: true })),
+    [...here.values()].map((r) => ({
+      id: r.id,
+      site_id: "",
+      kind,
+      source_ids: r.source_ids,
+      values: {},
+      editedBy: null,
+      undone: false,
+    })),
+  );
+  return missing.flatMap((id) => {
+    const record = here.get(id);
+    const [source_id] = record?.source_ids ?? [];
+    if (!record || source_id === undefined) return [];
+    const { code, name, undone = false } = record;
+    return { kind, id, code, name, source_id, hidden: undone };
+  });
 }
 
 function planKind(
@@ -353,41 +426,46 @@ function planKind(
   places: Finder,
   prior: ImportPlan,
   locationOutcomes: Map<string, number>,
-): ImportPlan {
+): Omit<ImportPlan, "missing"> {
   const here = new Map(site[`${kind}s`].map((r) => [r.id, r] as const));
 
   const bySource = new Map<string, (SiteRecord | SiteAsset)[]>();
-  for (const record of here.values())
-    for (const id of record.source_ids)
-      bySource.set(id, [...(bySource.get(id) ?? []), record]);
-
-  const undone = new Map(
-    (site.undone ?? [])
-      .filter((r) => r.kind === kind)
-      .flatMap(({ code, source_ids }) =>
-        source_ids.map((id) => [id, code] as const),
-      ),
-  );
-
+  const elsewhere = new Map<string, (SiteRecord | SiteAsset)[]>();
+  const enter = (
+    numbers: typeof bySource,
+    id: string,
+    record: SiteRecord | SiteAsset,
+  ) => numbers.set(id, [...(numbers.get(id) ?? []), record]);
   const parents = new Finder();
-
-  for (const record of here.values())
-    parents.add(namesOf(record), { id: record.id });
+  const parentNames = namesIn(site[`${kind}s`]);
+  for (const record of here.values()) {
+    for (const id of record.source_ids) enter(bySource, id, record);
+    for (const { source_id } of record.unconfirmed ?? [])
+      enter(elsewhere, source_id, record);
+    if (!record.undone) parents.add(parentNames(record), { id: record.id });
+  }
   // A file's own names stand in the same list as the site's, so a name that
   // two records share is never settled by which of them came first.
   records.forEach((record, index) => {
-    const matches = record.source_id
-      ? (bySource.get(record.source_id) ?? [])
-      : [];
+    const { source_id } = record;
+    const matches =
+      (source_id && (bySource.get(source_id) ?? elsewhere.get(source_id))) ||
+      [];
     if (matches.length > 1)
       record.own ??= {
         code: "source_id_ambiguous",
         matches: matches.map(({ code }) => ({ by: "code", value: code })),
       };
-    // Never a second copy of a kept record. A refresh is what brings it back.
-    const kept = undone.get(record.source_id ?? "");
-    if (kept) record.own ??= { code: "kept_undone", value: kept };
     record.existing = matches.length === 1 ? (matches[0] ?? null) : null;
+    if (source_id && record.existing && !bySource.has(source_id)) {
+      record.unconfirmed =
+        record.existing.unconfirmed?.find((n) => n.source_id === source_id)
+          ?.batch ?? null;
+      // Never a second copy of a kept record, nor one brought back by a file
+      // that only shares its old number.
+      if (record.existing.undone)
+        record.own ??= { code: "kept_undone", value: record.existing.code };
+    }
     parents.add(
       [...record.names, ...(record.source_id ? [record.source_id] : [])],
       record.existing ? { id: record.existing.id } : { index },
@@ -426,29 +504,52 @@ function planKind(
     };
   };
 
-  const settled: ({
-    outcome: ImportOutcome;
-    record: PlannedRecord | null;
-  } | null)[] = records.map(() => null);
-  const written: PlannedRecord[] = [];
+  type Settled = { outcome: ImportOutcome; record: PlannedRecord | null };
+  let settled: (Settled | null)[] = [];
+  let written: PlannedRecord[] = [];
+
+  const settledOf = (target: Target): Settled | null => {
+    const index = "index" in target ? target.index : indexOf.get(target.id);
+    return index === undefined ? null : (settled[index] ?? null);
+  };
+  /** Where an asset will be once the import has run. */
+  const placeOf = (target: Target): string | null => {
+    const planned = settledOf(target)?.record?.location_id;
+    if (planned || !("id" in target)) return planned ?? null;
+    const inHum = here.get(target.id);
+    return inHum && isAsset(inHum) ? inHum.location_id : null;
+  };
+  const maps = ({ mapping }: FileRecord, field: ImportField) =>
+    mapping.columns.includes(field);
 
   /** The record of this file that `index` goes under, which has to be settled first. */
   const parentIn = (index: number): number | null => {
     const record = records[index];
-    if (!record || record.own || !record.values.parent) return null;
+    if (!record || record.own) return null;
+    if (!maps(record, "parent"))
+      return indexOf.get(record.existing?.parent_id ?? "") ?? null;
+    if (!record.values.parent) return null;
     const found = parents.find(record.values.parent);
     const [target] = found;
     if (found.length !== 1 || !target) return null;
     return "index" in target ? target.index : (indexOf.get(target.id) ?? null);
   };
 
+  /** Why nothing can go under or into a record an undo hid: this import leaves it hidden. */
+  const hiddenLink = (
+    field: ImportLink,
+    record: SiteRecord | undefined,
+    outcome: ImportOutcome | undefined,
+  ): ImportReason | null =>
+    record?.undone && outcome?.result !== "refreshed"
+      ? { code: "unknown", field, value: record.code }
+      : null;
+
   function settle(index: number, inLoop: boolean) {
     const file = records[index];
     if (!file) return;
-    const { values, existing, mapping } = file;
+    const { values, existing } = file;
     let reason = file.own;
-    let parent: Target | null = null;
-    let parentLocation: string | null = null;
     let location: string | null = null;
     const names = { parent: null, location: null } as Record<
       ImportLink,
@@ -467,16 +568,16 @@ function planKind(
       return null;
     };
 
-    parent = place("parent", parents);
+    let parent = place("parent", parents);
     if (parent && values.parent) {
       const value = values.parent;
-      const at = parentIn(index);
-      const above = at === null ? null : settled[at];
+      const above = settledOf(parent);
       if (inLoop) reason = { code: "parent_loop", value };
       else if (
-        above?.outcome.result === "error" ||
         // One already in Hum still holds what goes under it.
-        (above?.outcome.result === "left_out" && !("id" in parent))
+        !("id" in parent) &&
+        (above?.outcome.result === "error" ||
+          above?.outcome.result === "left_out")
       )
         reason = {
           code: "parent_error",
@@ -486,74 +587,117 @@ function planKind(
             left_out: above.outcome.name,
           }),
         };
-      else if ("id" in parent) {
-        const inHum = here.get(parent.id);
-        names.parent = inHum?.name ?? null;
-        if (inHum && isAsset(inHum)) {
-          parentLocation = inHum.location_id;
-          if (inHum.retired && existing?.parent_id !== parent.id)
-            reason = { code: "parent_retired", value };
-        }
-      } else {
-        names.parent = above?.outcome.name ?? null;
-        parentLocation = above?.record?.location_id ?? null;
-      }
+      else if ("id" in parent) names.parent = here.get(parent.id)?.name ?? null;
+      else names.parent = above?.outcome.name ?? null;
     }
+    // A column the file doesn't fill says nothing, so Hum's own link stands.
+    if (!maps(file, "parent") && existing?.parent_id)
+      parent = { id: existing.parent_id };
+    const parentLocation = parent && placeOf(parent);
     if (kind === "asset") {
       const placed = file.mixedLocation
         ? { id: file.mixedLocation }
         : place("location", places);
-      location = placed && "id" in placed ? placed.id : parentLocation;
-      const at = location ? locationOutcomes.get(location) : undefined;
+      const given = placed && "id" in placed ? placed.id : null;
+      location = given ?? parentLocation;
+      const at = given ? locationOutcomes.get(given) : undefined;
       const placeOutcome = at === undefined ? undefined : prior.outcomes[at];
       if (
-        location &&
+        given?.startsWith("@") &&
         (placeOutcome?.result === "error" ||
-          (placeOutcome?.result === "left_out" && location.startsWith("@")))
+          placeOutcome?.result === "left_out")
       )
         reason ??= {
           code: "parent_error",
           value: values.location ?? "",
-          parent: refOf({ id: location }),
+          parent: refOf({ id: given }),
           ...(placeOutcome.result === "left_out" && {
             left_out: placeOutcome.name,
           }),
         };
-      if (!existing) {
-        if (!location) reason ??= { code: "location_missing" };
-        else if (parentLocation && parentLocation !== location)
-          reason ??= { code: "parent_elsewhere", value: values.parent ?? "" };
-      }
+      if (!existing && !location) reason ??= { code: "location_missing" };
       names.location =
         (location === null ? null : locations.get(location)?.name) ?? null;
+      if (existing && isAsset(existing)) location ??= existing.location_id;
     }
 
-    const differences =
-      existing && !reason
-        ? differencesFrom(existing, mapping, values, {
-            parent: parent && "id" in parent ? parent.id : null,
-            above: parent !== null,
-            location,
-            names,
-            nameOf: (id) => (here.get(id) ?? locations.get(id))?.name ?? null,
-          })
-        : [];
-    if (differences.length > 0) reason = { code: "differs", differences };
-    const result =
-      reason?.code === "left_out"
-        ? "left_out"
-        : existing
-          ? !reason
-            ? "no_change"
-            : reason.code === "differs"
-              ? "skipped"
-              : "error"
-          : reason
-            ? "error"
-            : "new";
+    /** What Hum's own tree refuses, for a record this import would write. */
+    const treeProblem = (): ImportReason | null => {
+      const above = parent && "id" in parent ? here.get(parent.id) : undefined;
+      const value = values.parent ?? above?.code ?? "";
+      if (
+        above &&
+        isAsset(above) &&
+        above.retired &&
+        existing?.parent_id !== above.id &&
+        !(existing && isAsset(existing) && existing.retired)
+      )
+        return { code: "parent_retired", value };
+      if (parentLocation && parentLocation !== location)
+        return { code: "parent_elsewhere", value };
+      const hidden = hiddenLink(
+        "parent",
+        above,
+        parent ? settledOf(parent)?.outcome : undefined,
+      );
+      if (hidden || !location) return hidden;
+      return hiddenLink(
+        "location",
+        locations.get(location),
+        prior.outcomes[locationOutcomes.get(location) ?? -1],
+      );
+    };
+
+    let result: ImportOutcome["result"] = "new";
+    let refresh: PlannedRefresh | undefined;
+    if (existing && !reason) {
+      const decided = decide(existing, file, parent, location);
+      const nameOf = (id: string | null) =>
+        id && ((here.get(id) ?? locations.get(id))?.name ?? null);
+      const differences = decided.differences.map(
+        ({ field, hum, file: said }): ImportDifference => {
+          if (field === "parent")
+            return { field, hum: nameOf(hum), file: said && names.parent };
+          return field === "location"
+            ? { field, hum: nameOf(hum), file: nameOf(said) }
+            : { field, hum, file: said };
+        },
+      );
+      if (decided.kind === "skipped" && existing.edited) {
+        result = "skipped";
+        reason = { code: "edited", ...existing.edited, differences };
+      } else if (decided.kind === "matched") result = "no_change";
+      else if (file.unconfirmed)
+        reason = {
+          code: "source_unconfirmed",
+          value: existing.code,
+          batch: file.unconfirmed,
+        };
+      else {
+        reason = treeProblem();
+        if (!reason) {
+          result = "refreshed";
+          reason = { code: "refreshed", revived: decided.revive, differences };
+          refresh = {
+            id: existing.id,
+            fields: decided.differences.map(({ field }) => field),
+            before: Object.fromEntries(
+              decided.differences.map(({ field, hum }) => [field, hum]),
+            ),
+            revive: decided.revive,
+            edited: existing.edited ?? null,
+          };
+        }
+      }
+    } else if (!existing) reason ??= treeProblem();
+    if (reason?.code === "left_out") result = "left_out";
+    else if (reason && result !== "skipped" && result !== "refreshed")
+      result = "error";
+
     const record: PlannedRecord | null =
-      result === "new"
+      result === "new" || refresh
         ? {
+            ...(refresh ? { refresh } : {}),
             outcome: index,
             name: values.name ?? "",
             parent:
@@ -580,83 +724,190 @@ function planKind(
     if (record) written.push(record);
   }
 
+  /** The record this import would write at a place in the tree, unless it is stopped. */
+  const plannedAt = (
+    at: NonNullable<PlannedRecord["parent"]>,
+    stopped?: ReadonlySet<PlannedRecord>,
+  ): PlannedRecord | null => {
+    const index = "outcome" in at ? at.outcome : indexOf.get(at.id);
+    const record = index === undefined ? null : settled[index]?.record;
+    return record && !stopped?.has(record) ? record : null;
+  };
+  /** What a record sits under once the import has run. */
+  const aboveAfter = (
+    at: NonNullable<PlannedRecord["parent"]>,
+    stopped?: ReadonlySet<PlannedRecord>,
+  ): PlannedRecord["parent"] => {
+    const record = plannedAt(at, stopped);
+    if (record) return record.parent;
+    const id = "id" in at ? here.get(at.id)?.parent_id : null;
+    return id ? { id } : null;
+  };
+  const childrenOf = new Map<string, SiteRecord[]>();
+  for (const child of here.values()) {
+    if (!child.parent_id) continue;
+    const siblings = childrenOf.get(child.parent_id);
+    if (siblings) siblings.push(child);
+    else childrenOf.set(child.parent_id, [child]);
+  }
+
+  /** Stops each refresh that Hum's tree can't take beside what stays put. */
+  function treeHolds(): boolean {
+    const stopped = new Set<PlannedRecord>();
+    const isAt = (at: PlannedRecord["parent"], id: string) =>
+      at !== null && "id" in at && at.id === id;
+    // Children come after their parents in `written`, so what stays put is
+    // known before the record above it is judged.
+    for (const record of [...written].reverse()) {
+      const { refresh } = record;
+      const file = records[record.outcome];
+      if (!refresh || !file) continue;
+      const { id } = refresh;
+      let reason: ImportReason | null = null;
+      if (refresh.fields.includes("location")) {
+        const child = childrenOf
+          .get(id)
+          ?.find(
+            (c) =>
+              isAt(aboveAfter({ id: c.id }, stopped), id) &&
+              (plannedAt({ id: c.id }, stopped)?.location_id ??
+                (isAsset(c) ? c.location_id : null)) !== record.location_id,
+          );
+        if (child) reason = { code: "child_elsewhere", value: child.code };
+      }
+      if (refresh.fields.includes("parent")) {
+        const seen = new Set<string>();
+        let above = record.parent;
+        while (above && !isAt(above, id)) {
+          const key = "id" in above ? above.id : `#${above.outcome}`;
+          if (seen.has(key)) break;
+          seen.add(key);
+          above = aboveAfter(above, stopped);
+        }
+        if (isAt(above, id))
+          reason = { code: "parent_loop", value: file.values.parent ?? "" };
+      }
+      if (!reason) continue;
+      file.own = reason;
+      stopped.add(record);
+    }
+    return stopped.size === 0;
+  }
+
   // Each record waits for the one it goes under. A walk that comes back to
   // itself is a loop, and what hangs off a loop errors with it.
-  for (let start = 0; start < records.length; start++) {
-    const path: number[] = [];
-    const onPath = new Map<number, number>();
-    let at: number | null = start;
-    while (at !== null && !settled[at] && !onPath.has(at)) {
-      onPath.set(at, path.length);
-      path.push(at);
-      at = parentIn(at);
+  do {
+    settled = records.map(() => null);
+    written = [];
+    for (let start = 0; start < records.length; start++) {
+      const path: number[] = [];
+      const onPath = new Map<number, number>();
+      let at: number | null = start;
+      while (at !== null && !settled[at] && !onPath.has(at)) {
+        onPath.set(at, path.length);
+        path.push(at);
+        at = parentIn(at);
+      }
+      const loopFrom = at === null ? undefined : onPath.get(at);
+      for (let i = path.length - 1; i >= 0; i--)
+        settle(path[i] ?? 0, loopFrom !== undefined && i >= loopFrom);
     }
-    const loopFrom = at === null ? undefined : onPath.get(at);
-    for (let i = path.length - 1; i >= 0; i--)
-      settle(path[i] ?? 0, loopFrom !== undefined && i >= loopFrom);
-  }
+  } while (!treeHolds());
 
   return {
     outcomes: settled.flatMap((s) => (s ? [s.outcome] : [])),
     existing: records.map(({ existing }) => existing?.id ?? null),
-    records: written,
+    records: topDown(written),
   };
+
+  /**
+   * Each record after every other one above it once the import has run, past
+   * what only Hum holds too: Hum checks for a loop at each write.
+   */
+  function topDown(all: readonly PlannedRecord[]): PlannedRecord[] {
+    const sorted = new Set<PlannedRecord>();
+    const add = (record: PlannedRecord) => {
+      if (sorted.has(record)) return;
+      for (let at = record.parent; at; at = aboveAfter(at)) {
+        const above = plannedAt(at);
+        if (!above) continue;
+        add(above);
+        break;
+      }
+      sorted.add(record);
+    };
+    for (const record of all) add(record);
+    return [...sorted];
+  }
+
+  /** What becomes of a matched record, by the links as resolved. Only matched columns count. */
+  function decide(
+    existing: SiteRecord | SiteAsset,
+    file: FileRecord,
+    parent: Target | null,
+    location: string | null,
+  ) {
+    const { values } = file;
+    const asset = isAsset(existing) ? existing : null;
+    const nameplate = (of: (field: keyof Nameplate) => string | null) =>
+      Object.fromEntries(
+        nameplateFields
+          .filter((field) => asset && maps(file, field))
+          .map((field) => [field, of(field)]),
+      );
+    const { outcomes } = decideRefresh(
+      "",
+      [
+        {
+          kind,
+          source_id: file.source_id,
+          values: {
+            name: values.name,
+            ...(maps(file, "parent") && {
+              parent:
+                parent && ("id" in parent ? parent.id : `#${parent.index}`),
+            }),
+            ...(asset && { location }),
+            ...nameplate((field) => values[field] ?? null),
+          },
+        },
+      ],
+      [
+        {
+          id: existing.id,
+          site_id: "",
+          kind,
+          source_ids: file.source_id ? [file.source_id] : [],
+          values: {
+            name: existing.name,
+            parent: existing.parent_id,
+            ...(asset && { location: asset.location_id }),
+            ...nameplate((field) => asset?.[field] ?? null),
+          },
+          // Whose edit it was says nothing while the source is unknown.
+          editedBy: file.unconfirmed ? null : (existing.edited?.by ?? null),
+          undone: existing.undone ?? false,
+        },
+      ],
+    );
+    const [decided] = outcomes;
+    const none = { kind: "matched" as const, revive: false, differences: [] };
+    if (decided?.kind !== "refreshed" && decided?.kind !== "skipped")
+      return none;
+    return {
+      kind: decided.kind,
+      revive: decided.kind === "refreshed" && decided.revive,
+      differences: decided.differences.flatMap(
+        ({ field, hum = null, file: said = null }) =>
+          isField(field) && isText(hum) && isText(said)
+            ? [{ field, hum, file: said }]
+            : [],
+      ),
+    };
+  }
 }
 
-/** What a file says differently of a record already in Hum. Only matched columns count. */
-function differencesFrom(
-  existing: SiteRecord | SiteAsset,
-  mapping: ImportMapping,
-  values: Values,
-  file: {
-    /** The Hum record it goes under, or null when that one is new or there is none. */
-    parent: string | null;
-    /** Whether the file puts it under anything. */
-    above: boolean;
-    location: string | null;
-    names: Record<ImportLink, string | null>;
-    nameOf: (id: string) => string | null;
-  },
-): ImportDifference[] {
-  const differences: ImportDifference[] = [];
-  for (const field of importFields[mapping.kind]) {
-    if (
-      !mapping.columns.includes(field) &&
-      !(field === "location" && file.location?.startsWith("@"))
-    )
-      continue;
-    if (field === "parent") {
-      const same = file.above
-        ? file.parent !== null && existing.parent_id === file.parent
-        : existing.parent_id === null;
-      if (!same)
-        differences.push({
-          field,
-          hum: existing.parent_id && file.nameOf(existing.parent_id),
-          file: file.names.parent,
-        });
-    } else if (field === "name") {
-      if (existing.name !== values.name)
-        differences.push({
-          field,
-          hum: existing.name,
-          file: values.name ?? null,
-        });
-    } else if (isAsset(existing)) {
-      if (field === "location") {
-        if (file.location !== null && existing.location_id !== file.location)
-          differences.push({
-            field,
-            hum: file.nameOf(existing.location_id),
-            file: file.names.location,
-          });
-      } else if (existing[field] !== (values[field] ?? null))
-        differences.push({
-          field,
-          hum: existing[field],
-          file: values[field] ?? null,
-        });
-    }
-  }
-  return differences;
-}
+const isText = (value: unknown): value is string | null =>
+  value === null || typeof value === "string";
+const isField = (field: string): field is ImportField =>
+  importFields.asset.some((f) => f === field);

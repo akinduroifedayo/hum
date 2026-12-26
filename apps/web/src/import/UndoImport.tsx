@@ -38,9 +38,9 @@ export function UndoImport({
 }) {
   const [asking, setAsking] = useState<Asking | null>(null);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<"changed" | "lost" | "checkFailed" | null>(
-    null,
-  );
+  const [note, setNote] = useState<
+    "changed" | "lost" | "checkFailed" | "unavailable" | null
+  >(null);
   const { kind, undo_first: first } = report;
   const mixed = report.sources?.some(
     (s) => s.mapping && s.mapping.kind !== kind,
@@ -51,6 +51,7 @@ export function UndoImport({
 
   const show = (undo: ImportUndo) => {
     if (undo.state === "ready" || undo.state === "blocked") setAsking(undo);
+    else if (undo.state === "unavailable") setNote("unavailable");
     else onOpen(report);
   };
   const failed = (error: string, note: "lost" | "checkFailed") => {
@@ -108,6 +109,11 @@ export function UndoImport({
       {note === "checkFailed" ? (
         <p className="hum-field-error" role="alert">
           {t("web.import.undo.checkFailed", { name })}
+        </p>
+      ) : null}
+      {note === "unavailable" ? (
+        <p className="hum-field-error" role="alert">
+          {t("web.import.undo.unavailable", { name })}
         </p>
       ) : null}
       {asking?.state === "ready" ? (

@@ -357,7 +357,15 @@ describe("what is sent", () => {
   it("reads a changed preview and a file's problem out of a refusal", async () => {
     const preview = {
       outcomes: [],
-      counts: { new: 0, no_change: 0, skipped: 0, left_out: 0, error: 0 },
+      counts: {
+        new: 0,
+        refreshed: 0,
+        no_change: 0,
+        skipped: 0,
+        left_out: 0,
+        error: 0,
+      },
+      missing: [],
       digest: "d",
     };
     const answer = (body: unknown) =>
@@ -406,7 +414,15 @@ describe("below 768", () => {
   it("opens a count's list: its records come into view with focus", async () => {
     const preview: ImportPreview = {
       outcomes: [outcome([2], "error", { reason: { code: "name_missing" } })],
-      counts: { new: 0, no_change: 0, skipped: 0, left_out: 0, error: 1 },
+      counts: {
+        new: 0,
+        refreshed: 0,
+        no_change: 0,
+        skipped: 0,
+        left_out: 0,
+        error: 1,
+      },
+      missing: [],
       digest: "d",
     };
     const api = createImportApi(async () => Response.json(preview));
@@ -714,6 +730,7 @@ it("locations sharing a name keep separate targets and left-out labels reconcile
   const opts = locationOptions({
     outcomes,
     counts,
+    missing: [],
     digest: "",
     locations: [{ name: "Dock", id: "id", code: "LOC-1" }],
   });
@@ -733,6 +750,7 @@ describe("narrow whole import", () => {
       );
       const counts = {
         new: 1,
+        refreshed: 0,
         no_change: 0,
         skipped: 0,
         left_out: 0,
@@ -764,7 +782,7 @@ describe("narrow whole import", () => {
       assert.equal(facts.length, 4);
       assert.equal(
         nodes.filter((e) => e.type === "dt").length,
-        4 * (report ? 6 : 7),
+        4 * (report ? 7 : 8),
       );
       const total = facts.at(-1);
       const buttons = elements(total).filter((e) => e.type === "button");
@@ -785,7 +803,14 @@ describe("narrow whole import", () => {
     const page = mount(ImportCountsTable as Drawn["type"], {
       narrow: true,
       groups: [],
-      total: { new: 0, no_change: 0, skipped: 0, left_out: 1, error: 0 },
+      total: {
+        new: 0,
+        refreshed: 0,
+        no_change: 0,
+        skipped: 0,
+        left_out: 1,
+        error: 0,
+      },
       outcomes: [
         outcome([3], "left_out", {
           name: "Old fan",

@@ -180,6 +180,7 @@ describe("importing one CSV file by hand (#1471)", () => {
     assert.deepEqual(p.counts, {
       new: 4,
       error: 3,
+      refreshed: 0,
       no_change: 0,
       left_out: 0,
       skipped: 0,
@@ -325,6 +326,7 @@ describe("importing one CSV file by hand (#1471)", () => {
     const before = await preview({ files: [mixed()] });
     assert.deepEqual(before.counts, {
       new: 1,
+      refreshed: 0,
       no_change: 0,
       skipped: 0,
       left_out: 2,
@@ -630,6 +632,7 @@ describe("importing one CSV file by hand (#1471)", () => {
     assert.equal(first.number, 1);
     assert.deepEqual(first.counts, {
       new: 2,
+      refreshed: 0,
       no_change: 0,
       left_out: 0,
       skipped: 0,
@@ -988,6 +991,7 @@ describe("importing one CSV file by hand (#1471)", () => {
     assert.equal(changed.error, "preview_changed");
     assert.deepEqual(changed.preview?.counts, {
       new: 0,
+      refreshed: 0,
       no_change: 2,
       left_out: 0,
       skipped: 0,
@@ -1152,7 +1156,7 @@ describe("importing one CSV file by hand (#1471)", () => {
     });
   });
 
-  it("matches a later file by the old number, adds only what is new and changes nothing in Hum", async () => {
+  it("matches a later file by the old number, refreshes what it changes and leaves the rest alone", async () => {
     await run(locationFile());
     await run(assetFile());
     const before = await atSite("asset");
@@ -1162,13 +1166,22 @@ describe("importing one CSV file by hand (#1471)", () => {
     assert.deepEqual(
       again.outcomes.map((o) => [o.source_id, o.result]),
       [
-        ["A1", "skipped"],
-        ["A2", "skipped"],
+        ["A1", "refreshed"],
+        ["A2", "refreshed"],
         ["A6", "new"],
       ],
     );
     const now = await atSite("asset");
-    assert.deepEqual(now.slice(0, before.length), before);
+    const inFile = new Set(again.outcomes.map((o) => o.record_id));
+    const alone = before.filter((r) => !inFile.has(r.id));
+    assert.deepEqual(
+      now.filter((r) => !inFile.has(r.id)),
+      alone,
+    );
+    assert.deepEqual(
+      again.missing.map((m) => m.id),
+      alone.map((r) => r.id),
+    );
     assert.equal(now.length, before.length + 1);
   });
 

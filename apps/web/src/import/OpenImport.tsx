@@ -100,6 +100,8 @@ const refusals: readonly string[] = [
   "needs_identifying_column",
   "imported_without_ids",
   "identified_by_other_column",
+  "source_unclear",
+  "no_shared_ids",
 ];
 const isRefusal = (error: { error: string }): error is ImportRefusal =>
   refusals.includes(error.error);

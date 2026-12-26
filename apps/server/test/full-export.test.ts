@@ -1252,10 +1252,38 @@ describe("a full export's package", () => {
     assert.deepEqual(
       imports.map(({ report }) => report.counts),
       [
-        { new: 2, no_change: 0, skipped: 0, left_out: 0, error: 1 },
-        { new: 1, no_change: 1, skipped: 1, left_out: 0, error: 1 },
-        { new: 1, no_change: 0, skipped: 0, left_out: 0, error: 1 },
-        { new: 1, no_change: 1, skipped: 0, left_out: 0, error: 1 },
+        {
+          new: 2,
+          refreshed: 0,
+          no_change: 0,
+          skipped: 0,
+          left_out: 0,
+          error: 1,
+        },
+        {
+          new: 1,
+          refreshed: 1,
+          no_change: 1,
+          skipped: 0,
+          left_out: 0,
+          error: 1,
+        },
+        {
+          new: 1,
+          refreshed: 0,
+          no_change: 0,
+          skipped: 0,
+          left_out: 0,
+          error: 1,
+        },
+        {
+          new: 1,
+          refreshed: 0,
+          no_change: 1,
+          skipped: 0,
+          left_out: 0,
+          error: 1,
+        },
       ],
     );
     for (const [table, rows] of [
@@ -1265,6 +1293,13 @@ describe("a full export's package", () => {
       const written = await sameAsStored(h, made, table);
       assert.equal(written.length, rows, table);
     }
+    const refreshed = await sameAsStored(
+      h,
+      made,
+      "import_batch_refresh",
+      "record_id",
+    );
+    assert.equal(refreshed.length, 1);
     const batches = new Map(
       made.records("import_batch").map((b) => [b.id, b] as const),
     );
@@ -1336,10 +1371,19 @@ describe("a full export's package", () => {
       .records("import_batch_row")
       .filter((r) => r.result === "new");
     assert.equal(fresh.length, 5);
+    const refreshed = made
+      .records("import_batch_row")
+      .filter((r) => r.result === "refreshed");
+    const [before] = made.records("import_batch_refresh");
+    assert.deepEqual(
+      [before?.record_id, before?.batch_id, before?.before],
+      [refreshed[0]?.record_id, refreshed[0]?.batch_id, { name: "Coil Bay" }],
+    );
     for (const row of fresh) {
+      const later = refreshed.filter((r) => r.record_id === row.record_id);
       const kind = (row.kind ?? batches.get(row.batch_id)?.kind) as ImportKind;
       const record = made.records(kind).find((r) => r.id === row.record_id);
-      assert.equal(record?.name, row.name);
+      assert.equal(record?.name, later[0]?.name ?? row.name);
       assert.equal(record?.site_id, siteB);
       assert.ok(
         made.read(`csv/${kind}s.csv`).includes(`\r\n"${row.record_id}",`),
@@ -1349,10 +1393,13 @@ describe("a full export's package", () => {
         trail
           .filter((e) => e.record_id === row.record_id)
           .map((e) => [e.table_name, e.action, e.source_id]),
-        [[kind, "create", row.batch_id]],
+        [
+          [kind, "create", row.batch_id],
+          ...later.map((r) => [kind, "update", r.batch_id]),
+        ],
       );
     }
-    assert.equal(trail.length, own.length + fresh.length);
+    assert.equal(trail.length, own.length + fresh.length + refreshed.length);
 
     const path = `files/documents/${ids.nameplate}.jpg`;
     const listed = made.about.files.find((f) => f.path === path);

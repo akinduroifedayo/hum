@@ -326,7 +326,9 @@ async function dependentsOn(
 /**
  * What undoing a batch would do now, and changes nothing. A record made
  * since that names anything the batch created stops it, a kept record too:
- * its page and every phone would lose what it points at.
+ * its page and every phone would lose what it points at. One that refreshed
+ * anything can't be undone until #1506 puts those records back with it:
+ * `import_batch_refresh` keeps what they were.
  */
 export async function planUndo(
   db: Db,
@@ -345,6 +347,13 @@ export async function planUndo(
   const first = await newestBatch(db, siteId);
   if (first && first.id !== batchId)
     return { undo: { state: "later", first }, ...nothing };
+
+  const refreshed = await db.query(
+    "SELECT 1 FROM import_batch_refresh WHERE batch_id = $1 LIMIT 1",
+    [batchId],
+  );
+  if (refreshed.rows.length > 0)
+    return { undo: { state: "unavailable" }, ...nothing };
 
   const created = new Map(
     (await createdBy(db, batchId)).map((r) => [r.id, r] as const),

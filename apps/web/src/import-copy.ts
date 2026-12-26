@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/web";
 import type {
   ImportCounts,
   ImportDependents,
+  ImportDifference,
   ImportField,
   ImportFileProblem,
   ImportKeptReason,
@@ -48,7 +49,21 @@ export function importFieldName(
     : t(`web.import.field.${field}`);
 }
 
-/** Why a record can't come in, or what Hum keeps as it is. */
+const differencesText = (
+  differences: readonly ImportDifference[],
+  kind: ImportKind,
+) =>
+  andList(
+    differences.map(({ field, hum, file }) =>
+      t("web.import.reason.difference", {
+        field: importFieldName(field, kind),
+        hum: hum ?? t("web.import.blank"),
+        file: file ?? t("web.import.blank"),
+      }),
+    ),
+  );
+
+/** Why a record can't come in, what Hum keeps as it is, or what the file changes. */
 export function importReason(reason: ImportReason, kind: ImportKind): string {
   switch (reason.code) {
     case "rows_differ":
@@ -98,17 +113,33 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
     case "parent_retired":
     case "parent_elsewhere":
       return t(`web.import.reason.${reason.code}`, { value: reason.value });
+    case "child_elsewhere":
+      return t("web.import.reason.child_elsewhere", { value: reason.value });
+    case "source_unconfirmed":
+      return t("web.import.reason.source_unconfirmed", {
+        value: reason.value,
+        batch: importCopy.batch(reason.batch.number),
+      });
+    case "refreshed": {
+      const differences = differencesText(reason.differences, kind);
+      if (!reason.revived)
+        return t("web.import.reason.refreshed", { differences });
+      return reason.differences.length > 0
+        ? t("web.import.reason.revivedWith", { differences })
+        : t("web.import.reason.revived");
+    }
+    case "edited": {
+      const who = reason.name ?? t(`web.import.reason.editor.${reason.by}`);
+      return reason.differences.length > 0
+        ? t("web.import.reason.edited", {
+            who,
+            differences: differencesText(reason.differences, kind),
+          })
+        : t("web.import.reason.editedSame", { who });
+    }
     case "differs":
       return t("web.import.reason.differs", {
-        differences: andList(
-          reason.differences.map(({ field, hum, file }) =>
-            t("web.import.reason.difference", {
-              field: importFieldName(field, kind),
-              hum: hum ?? t("web.import.blank"),
-              file: file ?? t("web.import.blank"),
-            }),
-          ),
-        ),
+        differences: differencesText(reason.differences, kind),
       });
     default:
       return t(`web.import.reason.${reason.code}`);
@@ -211,9 +242,10 @@ export const importCopy = {
     const file = refusal.source ?? name;
     if (refusal.error === "needs_identifying_column" && sharedKind)
       return t("web.import.missingIdentifier", { file });
-    return refusal.error === "identified_by_other_column"
-      ? t("web.import.refusedFile", { file })
-      : t("web.import.again", { file });
+    return refusal.error === "needs_identifying_column" ||
+      refusal.error === "imported_without_ids"
+      ? t("web.import.again", { file })
+      : t("web.import.refusedFile", { file });
   },
   refusal: (
     refusal: ImportRefusal,
@@ -240,6 +272,19 @@ export const importCopy = {
             batch: number(refusal.batch),
             column: importCopy.columnName(headers, refusal.column),
           })
+        );
+      case "source_unclear":
+        return (
+          label +
+          t("web.import.sourceUnclear", {
+            batches: andList(
+              refusal.batches.map((b) => importCopy.batch(b.number)),
+            ),
+          })
+        );
+      case "no_shared_ids":
+        return (
+          label + t("web.import.noSharedIds", { batch: number(refusal.batch) })
         );
     }
   },

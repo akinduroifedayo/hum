@@ -167,6 +167,7 @@ describe("confirmed values and saved matches (#1480)", () => {
       new: 2,
       left_out: 1,
       error: 1,
+      refreshed: 0,
       no_change: 0,
       skipped: 0,
     });
@@ -540,7 +541,7 @@ describe("confirmed values and saved matches (#1480)", () => {
       const again = await preview(...files);
       assert.equal(again.counts.new, 2);
       assert.equal(again.counts.left_out, 1);
-      assert.equal(again.counts.error, 2);
+      assert.equal(again.counts.refreshed, 2);
       for (const kind of ["asset", "location"] as const) {
         const rows = await atSite(kind);
         assert.equal(rows.length, 1);
@@ -548,10 +549,11 @@ describe("confirmed values and saved matches (#1480)", () => {
         assert.equal(kept.name, kind === "asset" ? "Press" : "Dock");
         assert.ok(kept.undone_at);
         const outcome = again.outcomes.find((o) => o.name === kept.name);
-        assert.equal(outcome?.result, "error");
+        assert.equal(outcome?.result, "refreshed");
         assert.deepEqual(outcome.reason, {
-          code: "kept_undone",
-          value: kept.code,
+          code: "refreshed",
+          revived: true,
+          differences: [],
         });
       }
     }
@@ -588,24 +590,30 @@ describe("confirmed values and saved matches (#1480)", () => {
     const kept = await preview(send());
     assert.deepEqual(kept.counts, {
       new: 0,
+      refreshed: 1,
       no_change: 0,
       skipped: 0,
       left_out: 0,
-      error: 1,
+      error: 0,
     });
-    assert.equal(kept.outcomes[0]?.reason?.code, "kept_undone");
+    assert.deepEqual(kept.outcomes[0]?.reason, {
+      code: "refreshed",
+      revived: true,
+      differences: [],
+    });
 
     // The same layout with no identifying column, or another one, is refused.
     assert.equal(errorOf(await ask([send(null)])), "needs_identifying_column");
     assert.equal(errorOf(await ask([send(3)])), "identified_by_other_column");
 
-    // Renamed columns still meet the kept asset by its old number.
+    // Under renamed columns nothing says it is the same source, so its old
+    // number alone doesn't bring the kept asset back.
     const renamed = "Tag,Title,Place,Serial no\n";
     const byNumber = await preview(send(0, renamed));
     assert.equal(byNumber.outcomes[0]?.reason?.code, "kept_undone");
 
     // Control: renamed columns and another identifier say nothing Hum can
-    // check, so the file is a new one. Knowing it again is #1497's.
+    // check, so the file is a new one.
     const unknown = await preview(send(3, renamed));
     assert.equal(unknown.counts.new, 1);
   });
@@ -655,7 +663,7 @@ describe("confirmed values and saved matches (#1480)", () => {
       file("asset", "ID,Name,Area\nP1,Ram,D", columns, { rules: area("D") }),
     );
     assert.deepEqual(byNumber(swapped), [
-      ["asset", "P1", "skipped", "differs"],
+      ["asset", "P1", "refreshed", "refreshed"],
     ]);
   });
 

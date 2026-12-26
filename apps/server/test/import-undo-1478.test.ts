@@ -304,7 +304,9 @@ describe("undoing an import (#1478)", () => {
     assert.deepEqual(await listed("location"), []);
     const again = parseImportPreview((await see(set)).body);
     assert.equal(
-      again.outcomes.filter((o) => o.reason?.code === "kept_undone").length,
+      again.outcomes.filter(
+        ({ reason }) => reason?.code === "refreshed" && reason.revived,
+      ).length,
       4,
     );
     assert.equal((await see(file("location", HALLS, null))).status, 409);
@@ -2045,7 +2047,7 @@ describe("undoing an import (#1478)", () => {
       assert.deepEqual(
         again.outcomes.map((o) => [o.source_id, o.result, o.reason?.code]),
         [
-          ["A2", "error", "kept_undone"],
+          ["A2", "refreshed", "refreshed"],
           ["A9", "new", undefined],
         ],
       );
@@ -2057,23 +2059,27 @@ describe("undoing an import (#1478)", () => {
     }
   });
 
-  it("importing again never makes a second copy of a kept record", async () => {
+  it("importing again brings a kept record back, never as a second copy", async () => {
     await run("location", HALLS);
     const pumps = await run("asset", PUMPS);
     await retire(idOf(pumps, "A2"));
     const { kept } = await undo(pumps);
-    const codes = Object.fromEntries(kept.map((k) => [k.name, k.code]));
     const again = await run("asset", PUMPS);
     assert.deepEqual(
-      again.outcomes.map((o) => [o.source_id, o.result, o.reason]),
+      again.outcomes.map((o) => [o.source_id, o.result, o.record_id]),
       [
-        ["A1", "error", { code: "kept_undone", value: codes["Coil press"] }],
-        ["A2", "error", { code: "kept_undone", value: codes["Coil pump"] }],
-        ["A3", "new", null],
+        ["A1", "refreshed", idOf(pumps, "A1")],
+        ["A2", "refreshed", idOf(pumps, "A2")],
+        ["A3", "new", idOf(again, "A3")],
       ],
     );
-    // Its own undo leaves the first one's report as it was.
-    await undo(again);
+    for (const { id } of kept)
+      assert.equal((await rowOf("asset", id)).undone_at, null);
+    // Putting them back is #1506's, so nothing is half undone meanwhile.
+    assert.deepEqual(await look(again), { state: "unavailable" });
+    assert.deepEqual(changed(await send(again, await look(again))), {
+      state: "unavailable",
+    });
     const first = await call(ada, "GET", `${imports()}/${pumps.id}`);
     assert.deepEqual(parseImportReport(first.body).kept, kept);
   });

@@ -2,6 +2,7 @@ import type { ImportFileProblem, ImportTable } from "./import-csv.ts";
 import type { ColumnRule } from "./import-values.ts";
 import {
   amount,
+  bool,
   isObject,
   isUuid,
   list,
@@ -38,6 +39,12 @@ export interface ImportPlacement {
 interface SourceChoices {
   split?: ImportSplit;
   placements?: ImportPlacement[];
+  /**
+   * Which source the file is from, when the Admin says so: the id of an
+   * earlier import from the same one, or null for a source of its own. Left
+   * out, Hum goes by the file's columns.
+   */
+  continues?: string | null;
 }
 export interface ImportSelection extends SourceChoices {
   sheet: string | null;
@@ -107,7 +114,26 @@ export interface ImportDifference {
   file: string | null;
 }
 
-/** Why a record can't come in, or why Hum's own values stay. */
+/** What made the last edit to a record since it came in (Import rule 15). */
+export const importEditors = [
+  "person",
+  "proposal",
+  "agent",
+  "integration",
+  "automation_rule",
+  "sensor_feed",
+  "hum",
+] as const;
+export type ImportEditor = (typeof importEditors)[number];
+
+export interface ImportEdit {
+  by: ImportEditor;
+  /** The name they had then. Null for a system actor. */
+  name: string | null;
+  at: string;
+}
+
+/** Why a record can't come in, why Hum's own values stay, or what a refresh changes. */
 export type ImportReason =
   /** A value names the choice in its column that left the record out. */
   | { code: "left_out"; value?: string }
@@ -141,11 +167,23 @@ export type ImportReason =
   | { code: "parent_elsewhere"; value: string }
   /** An undone import left it in Hum under this code, out of everyday lists. */
   | { code: "kept_undone"; value: string }
-  /** Already in Hum with other values, which stay. */
-  | { code: "differs"; differences: ImportDifference[] };
+  /** Already in Hum with other values, which stay. Only in reports from before refreshes. */
+  | { code: "differs"; differences: ImportDifference[] }
+  /** Nobody changed it in Hum since it came in. `revived` is one an undone import had kept. */
+  | { code: "refreshed"; revived: boolean; differences: ImportDifference[] }
+  /** Edited in Hum since it came in, so all of it stays. No differences when Hum and the file agree. */
+  | ({ code: "edited"; differences: ImportDifference[] } & ImportEdit)
+  /**
+   * The old number is one from `batch`, and `value` is that record's code, but
+   * nothing says the file is from the same source: `continues` does.
+   */
+  | { code: "source_unconfirmed"; value: string; batch: ImportBatchName }
+  /** The asset under this code sits under it and stays where it is. */
+  | { code: "child_elsewhere"; value: string };
 
 export const importResults = [
   "new",
+  "refreshed",
   "no_change",
   "skipped",
   "left_out",
@@ -170,11 +208,23 @@ export interface ImportOutcome {
 
 export type ImportCounts = Record<ImportResult, number>;
 
+/** A record of the files' source that they don't hold. It stays as it is, and is in no count. */
+export interface ImportMissing {
+  kind: ImportKind;
+  id: string;
+  code: string;
+  name: string;
+  source_id: string;
+  /** An undone import kept it, out of everyday lists. */
+  hidden: boolean;
+}
+
 /** `POST /api/sites/:siteId/imports/preview`: what an import would do. Nothing is saved. */
 export interface ImportPreview {
   locations?: { id: string; name: string; code: string }[];
   outcomes: ImportOutcome[];
   counts: ImportCounts;
+  missing: ImportMissing[];
   /** Names exactly this plan. The import runs only if it still holds. */
   digest: string;
 }
@@ -189,6 +239,10 @@ export type ImportRefusal = {
   | { error: "imported_without_ids"; batch: number }
   /** A file with these columns came in by another identifying column. */
   | { error: "identified_by_other_column"; batch: number; column: number }
+  /** Its columns fit the sources of all these imports: `continues` says which. */
+  | { error: "source_unclear"; batches: ImportBatchName[] }
+  /** The import it is said to continue has none of its old numbers. */
+  | { error: "no_shared_ids"; batch: number }
 );
 
 export type ImportError =
@@ -248,6 +302,7 @@ export interface RunImportRequest extends ImportRequest {
 export interface ImportReport extends ImportBatch {
   headers: string[];
   outcomes: ImportBatchOutcome[];
+  missing: ImportMissing[];
   /** What its undo left at the site, out of everyday lists. */
   kept: ImportKept[];
   /** The newest import still in Hum, when it isn't this one: that one is undone first. */
@@ -320,12 +375,15 @@ export type ImportUndo =
     }
   | { state: "blocked"; dependents: ImportDependents[] }
   | { state: "later"; first: ImportBatchName }
+  /** It refreshed records, which Hum can't put back yet (#1506). */
+  | { state: "unavailable" }
   | { state: "undone" };
 
 export const MAX_IMPORT_FILE_NAME = 200;
 
 export const noImportCounts = (): ImportCounts => ({
   new: 0,
+  refreshed: 0,
   no_change: 0,
   skipped: 0,
   left_out: 0,
@@ -435,6 +493,7 @@ function parseCounts(value: unknown, path: string): ImportCounts {
   const counts = object(value, path);
   return {
     new: amount(counts.new, `${path}.new`),
+    refreshed: amount(counts.refreshed ?? 0, `${path}.refreshed`),
     no_change: amount(counts.no_change, `${path}.no_change`),
     left_out: amount(counts.left_out ?? 0, path),
     skipped: amount(counts.skipped, `${path}.skipped`),
@@ -477,6 +536,15 @@ function parseReason(value: unknown, path: string): ImportReason | null {
     list(reason.matches, `${path}.matches`).map((m) =>
       parseRef(m, `${path}.matches`),
     );
+  const differences = () =>
+    list(reason.differences, `${path}.differences`).map((entry) => {
+      const difference = object(entry, `${path}.differences`);
+      return {
+        field: oneOf(allFields, difference.field, `${path}.field`),
+        hum: strOrNull(difference.hum, `${path}.hum`),
+        file: strOrNull(difference.file, `${path}.file`),
+      };
+    });
   switch (reason.code) {
     case "left_out":
       return {
@@ -535,20 +603,29 @@ function parseReason(value: unknown, path: string): ImportReason | null {
     case "parent_retired":
     case "parent_elsewhere":
     case "kept_undone":
+    case "child_elsewhere":
       return { code: reason.code, value: text() };
-    case "differs":
+    case "source_unconfirmed":
       return {
         code: reason.code,
-        differences: list(reason.differences, `${path}.differences`).map(
-          (entry) => {
-            const difference = object(entry, `${path}.differences`);
-            return {
-              field: oneOf(allFields, difference.field, `${path}.field`),
-              hum: strOrNull(difference.hum, `${path}.hum`),
-              file: strOrNull(difference.file, `${path}.file`),
-            };
-          },
-        ),
+        value: text(),
+        batch: parseBatchName(reason.batch, `${path}.batch`),
+      };
+    case "differs":
+      return { code: reason.code, differences: differences() };
+    case "refreshed":
+      return {
+        code: reason.code,
+        revived: bool(reason.revived, `${path}.revived`),
+        differences: differences(),
+      };
+    case "edited":
+      return {
+        code: reason.code,
+        by: oneOf(importEditors, reason.by, `${path}.by`),
+        name: strOrNull(reason.name, `${path}.name`),
+        at: str(reason.at, `${path}.at`),
+        differences: differences(),
       };
     default:
       return unreadable(path);
@@ -572,6 +649,19 @@ function parseOutcome(value: unknown, path: string): ImportOutcome {
   };
 }
 
+const parseMissing = (value: unknown): ImportMissing[] =>
+  list(value, "missing").map((entry) => {
+    const missing = object(entry, "missing");
+    return {
+      kind: oneOf(importKinds, missing.kind, "missing.kind"),
+      id: recordId(missing.id, "missing.id"),
+      code: str(missing.code, "missing.code"),
+      name: str(missing.name, "missing.name"),
+      source_id: str(missing.source_id, "missing.source_id"),
+      hidden: bool(missing.hidden, "missing.hidden"),
+    };
+  });
+
 export function parseImportPreview(body: unknown): ImportPreview {
   const preview = object(body, "preview");
   return {
@@ -591,6 +681,7 @@ export function parseImportPreview(body: unknown): ImportPreview {
       parseOutcome(o, "outcomes"),
     ),
     counts: parseCounts(preview.counts, "counts"),
+    missing: parseMissing(preview.missing ?? []),
     digest: str(preview.digest, "digest"),
   };
 }
@@ -638,6 +729,14 @@ function parseBatch(value: unknown, path: string): ImportBatch {
                       readPlacements(source.placements) ?? unreadable(path),
                   }
                 : {}),
+              ...(source.continues === undefined
+                ? {}
+                : {
+                    continues:
+                      source.continues === null
+                        ? null
+                        : recordId(source.continues, path),
+                  }),
               mapping:
                 source.mapping === null && source.split
                   ? null
@@ -682,6 +781,7 @@ export function parseImportReport(body: unknown): ImportReport {
             : list(outcome.cells, "cells").map((row) => texts(row, "cells")),
       };
     }),
+    missing: parseMissing(report.missing ?? []),
     kept: list(report.kept, "kept").map((entry) => {
       const kept = object(entry, "kept");
       return {
@@ -754,6 +854,7 @@ export function parseImportUndo(body: unknown): ImportUndo {
       };
     case "later":
       return { state: undo.state, first: parseBatchName(undo.first, "first") };
+    case "unavailable":
     case "undone":
       return { state: undo.state };
     default:

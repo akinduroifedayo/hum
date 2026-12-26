@@ -22,6 +22,7 @@ import { readXlsx, type XlsxSheet } from "./import-xlsx.ts";
 
 const object = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const bad = { error: "bad_request" } as const;
 export function excelText(value: XlsxSheet["rows"][number][number]): string {
   if (value instanceof Date)
@@ -199,6 +200,13 @@ export async function readRequest(
           ? undefined
           : readPlacements(choice.placements);
       if (split === null || placements === null) return bad;
+      const { continues } = choice;
+      if (
+        continues !== undefined &&
+        continues !== null &&
+        !(typeof continues === "string" && UUID.test(continues))
+      )
+        return bad;
       const groups = split ? splitRows(table, split) : undefined;
       if (groups === null) return bad;
       const info = {
@@ -206,6 +214,7 @@ export async function readRequest(
         header_row: table.header_row,
         headers: table.headers,
         ...(split ? { split } : {}),
+        ...(continues === undefined ? {} : { continues }),
       };
       const kinds = new Set();
       for (const raw of choice.mappings) {
@@ -227,6 +236,10 @@ export async function readRequest(
           table: { ...table, rows: selected },
           mapping,
           byValue: !!split,
+          leftOut: groups
+            ?.get("left_out")
+            ?.map(({ cells }) => (cells[mapping.identify ?? -1] ?? "").trim()),
+          continues,
         });
         sources.push({
           ...info,

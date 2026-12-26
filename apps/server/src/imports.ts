@@ -3,6 +3,7 @@ import {
   type ActorTx,
   createRecord,
   setAuditContext,
+  updateRecord,
   withActor,
 } from "@hum/db";
 import { recordText } from "@hum/i18n/session";
@@ -14,6 +15,7 @@ import {
   type ImportError,
   type ImportKept,
   type ImportKind,
+  type ImportMissing,
   type ImportPreview,
   type ImportRefusal,
   type ImportReport,
@@ -30,6 +32,14 @@ import {
 } from "./access.ts";
 import { assetCreateValues, assetRefusal, writeNewAsset } from "./assets.ts";
 import {
+  editsSince,
+  type ImportRegister,
+  type ImportRegisters,
+  lockImported,
+  numbersAt,
+  registersOf,
+} from "./import-history.ts";
+import {
   editMatches,
   MatchesTaken,
   readSaves,
@@ -41,7 +51,7 @@ import {
   type ManualLocation,
   originKey,
   type PlannedRecord,
-  type PlanSource,
+  type PlannedRefresh,
   planImportSet,
   type SiteAsset,
   type SiteRecord,
@@ -92,106 +102,66 @@ export interface ImportsService {
   ): Promise<ImportReport | ImportError>;
 }
 
-const SOURCES = `ARRAY(SELECT r.source_id FROM import_batch_row r
-    JOIN import_batch b ON b.id = r.batch_id
-    WHERE r.record_id = t.id AND r.result = 'new' AND r.source_id IS NOT NULL
-      AND coalesce(r.kind,b.kind) = $2) AS source_ids`;
+type Unnumbered<T> = Omit<T, "source_ids" | "unconfirmed" | "edited">;
 
+/** The site's locations and assets as an import of these kinds finds them, with what an undo hid. */
 async function siteRecords(
   db: Db,
   siteId: string,
-  kind: ImportKind,
+  sources: ImportRegisters,
 ): Promise<SiteRecords> {
+  const { registers } = sources;
   const locations = await db.query<
-    SiteRecord & { name_message_key: string | null }
+    Unnumbered<SiteRecord> & { name_message_key: string | null }
   >(
-    `SELECT t.id, t.code, t.name, t.name_message_key, t.parent_id, ${SOURCES}
-     FROM location t WHERE t.site_id = $1 AND t.deleted_at IS NULL AND t.undone_at IS NULL
-     ORDER BY t.code, t.id`,
-    [siteId, "location" satisfies ImportKind],
-  );
-  const assets =
-    kind === "asset"
-      ? await db.query<SiteAsset>(
-          `SELECT t.id, t.code, t.name, t.parent_id, t.location_id,
-                  t.state = 'retired' AS retired, t.serial_number, t.make,
-                  t.model, t.installed_on::text AS installed_on, ${SOURCES}
-           FROM asset t WHERE t.site_id = $1 AND t.deleted_at IS NULL
-             AND t.undone_at IS NULL
-           ORDER BY t.code, t.id`,
-          [siteId, kind],
-        )
-      : { rows: [] };
-  const undone = await db.query<NonNullable<SiteRecords["undone"]>[number]>(
-    `SELECT coalesce(r.kind,b.kind) AS kind,coalesce(a.code,l.code) AS code, array_agg(r.source_id) AS source_ids
-     FROM import_batch b JOIN import_batch_row r ON b.id=r.batch_id
-     LEFT JOIN asset a ON a.id=r.record_id AND a.undone_at IS NOT NULL AND a.deleted_at IS NULL
-     LEFT JOIN location l ON l.id=r.record_id AND l.undone_at IS NOT NULL AND l.deleted_at IS NULL
-     WHERE b.site_id=$1 AND r.result='new' AND r.source_id IS NOT NULL AND (a.id IS NOT NULL OR l.id IS NOT NULL)
-     GROUP BY 1,2`,
+    `SELECT id, code, name, name_message_key, parent_id, undone_at IS NOT NULL AS undone
+     FROM location WHERE site_id = $1 AND deleted_at IS NULL ORDER BY code, id`,
     [siteId],
   );
-  return {
-    locations: locations.rows.map(({ name_message_key, ...row }) => ({
-      ...row,
-      name: recordText(name_message_key, row.name),
-    })),
-    assets: assets.rows,
-    undone: undone.rows,
-  };
-}
-
-/**
- * Why this file can't come in here at all, judged from the imports of its
- * kind before it. One undone with nothing kept left nothing to match, so the
- * file can come in again with other columns (rule 27).
- */
-async function refusalOf(
-  db: Db,
-  siteId: string,
-  { table, mapping }: PlanSource,
-): Promise<ImportRefusal | null> {
-  const earlier = await db.query<{
-    number: number;
-    identify: number | null;
-    same: boolean;
-  }>(
-    `SELECT b.number,
-       CASE WHEN b.sources IS NULL THEN b.identify ELSE (s->'mapping'->>'identify')::int END AS identify,
-       coalesce(s->'headers', b.headers) = $3::jsonb AS same
-     FROM import_batch b
-     LEFT JOIN LATERAL jsonb_array_elements(b.sources) s ON true
-     WHERE b.site_id = $1 AND coalesce(s->'mapping'->>'kind',b.kind) = $2
-       AND EXISTS (
-         SELECT 1 FROM import_batch_row r
-         WHERE r.batch_id=b.id AND r.result='new' AND coalesce(r.kind,b.kind)=$2
-           AND (b.sources IS NULL OR r.origins @> jsonb_build_array(jsonb_build_object('source',s->>'name')))
-           AND (b.undone_at IS NULL OR EXISTS (
-             SELECT 1 FROM import_batch_kept k WHERE k.batch_id=b.id AND k.record_id=r.record_id)))
-     ORDER BY b.number DESC`,
-    [siteId, mapping.kind, JSON.stringify(table.headers)],
-  );
-  if (mapping.identify === null)
-    return earlier.rows.length > 0
-      ? { error: "needs_identifying_column" }
+  const assets = registers.has("asset")
+    ? await db.query<Unnumbered<SiteAsset>>(
+        `SELECT id, code, name, parent_id, location_id, state = 'retired' AS retired,
+                serial_number, make, model, installed_on::text AS installed_on,
+                undone_at IS NOT NULL AS undone
+         FROM asset WHERE site_id = $1 AND deleted_at IS NULL ORDER BY code, id`,
+        [siteId],
+      )
+    : { rows: [] };
+  const numbers = await numbersAt(db, siteId, sources);
+  const withEdits = async <T extends { id: string }>(
+    kind: ImportKind,
+    rows: readonly T[],
+  ) => {
+    const found = rows.map((row) => ({ ...row, ...numbers(row.id) }));
+    const edits = registers.has(kind)
+      ? await editsSince(
+          db,
+          kind,
+          found.flatMap((r) => (r.source_ids.length > 0 ? [r.id] : [])),
+        )
       : null;
-  const other = earlier.rows.find(
-    (b) => b.same && b.identify !== mapping.identify,
-  );
-  if (!other) return null;
-  return other.identify === null
-    ? { error: "imported_without_ids", batch: other.number }
-    : {
-        error: "identified_by_other_column",
-        batch: other.number,
-        column: other.identify,
-      };
+    return found.map((r) => ({ ...r, edited: edits?.get(r.id) ?? null }));
+  };
+  return {
+    locations: await withEdits(
+      "location",
+      locations.rows.map(({ name_message_key, ...row }) => ({
+        ...row,
+        name: recordText(name_message_key, row.name),
+      })),
+    ),
+    assets: await withEdits("asset", assets.rows),
+  };
 }
 
 interface Planned {
   plan: ImportPlan;
+  registers: ReadonlyMap<ImportKind, ImportRegister>;
   preview: ImportPreview;
 }
+
+const everyday = (records: SiteRecords["locations"]) =>
+  records.filter((r) => !r.undone);
 
 // Check eligibility before applying any placement so one answer cannot
 // change which other answers are valid.
@@ -201,7 +171,7 @@ function resolvePlacements(file: ReadSet, site: SiteRecords, plan: ImportPlan) {
   if (!sources?.length) return answers;
   const assets = new Map<string, { key: string; missing: boolean }>();
   const locations = new Map<string, ManualLocation>();
-  const ids = new Set(site.locations.map((l) => l.id));
+  const ids = new Set(everyday(site.locations).map((l) => l.id));
   for (const [i, o] of plan.outcomes.entries()) {
     const first = o.origins?.[0];
     if (!first) continue;
@@ -249,32 +219,40 @@ async function planFor(
   siteId: string,
   file: ReadSet,
 ): Promise<Planned | ImportRefusal | { error: "bad_request" }> {
-  for (const source of file.files) {
-    const { kind, identify } = source.mapping;
-    if (
-      identify === null &&
-      file.files.some(
-        (other) => other !== source && other.mapping.kind === kind,
-      )
-    )
-      return { error: "needs_identifying_column", source: source.name, kind };
-    const refusal = await refusalOf(db, siteId, source);
-    if (refusal)
-      return source.name
-        ? { ...refusal, source: source.name, kind: source.mapping.kind }
-        : refusal;
-  }
-  const site = await siteRecords(
-    db,
-    siteId,
-    file.files.some((f) => f.mapping.kind === "asset") ? "asset" : "location",
-  );
+  const from = await registersOf(db, siteId, file.files);
+  if ("error" in from) return from;
+  const { registers } = from;
+  const site = await siteRecords(db, siteId, from);
   const initial = planImportSet(file.files, site);
   const placements = resolvePlacements(file, site, initial);
   if (!placements) return { error: "bad_request" };
   const plan = placements.size
     ? planImportSet(file.files, site, placements)
     : initial;
+  for (const { name, mapping, continues } of file.files) {
+    if (!continues) continue;
+    const { kind } = mapping;
+    // One it has no record of the kind from says nothing about this one.
+    const shared =
+      !registers.get(kind)?.said ||
+      plan.outcomes.some(
+        (o, i) =>
+          o.kind === kind &&
+          (plan.existing[i] || o.reason?.code === "source_id_ambiguous"),
+      );
+    if (!shared) {
+      const { rows } = await db.query<{ number: number }>(
+        "SELECT number FROM import_batch WHERE id = $1",
+        [continues],
+      );
+      return {
+        error: "no_shared_ids",
+        batch: rows[0]?.number ?? 0,
+        source: name,
+        kind,
+      };
+    }
+  }
   for (const o of file.omitted.sort((a, b) =>
     (a.origins?.[0]?.source ?? "").localeCompare(b.origins?.[0]?.source ?? ""),
   )) {
@@ -294,10 +272,11 @@ async function planFor(
     .digest("hex");
   return {
     plan,
+    registers,
     preview: {
       ...(plan.outcomes.some((o) => o.reason?.code === "location_missing")
         ? {
-            locations: site.locations.map(({ id, name, code }) => ({
+            locations: everyday(site.locations).map(({ id, name, code }) => ({
               id,
               name,
               code,
@@ -306,6 +285,7 @@ async function planFor(
         : {}),
       outcomes: plan.outcomes,
       counts: countImport(plan.outcomes),
+      missing: plan.missing,
       digest,
     },
   };
@@ -378,11 +358,21 @@ async function readReport(
      ORDER BY k.reason DESC, length(coalesce(a.code,l.code)), code`,
     [id],
   );
+  const missing = await db.query<ImportMissing>(
+    `SELECT m.kind, m.record_id AS id, coalesce(a.code, l.code) AS code, m.name,
+            m.source_id, m.hidden
+     FROM import_batch_missing m
+     LEFT JOIN asset a ON a.id = m.record_id
+     LEFT JOIN location l ON l.id = m.record_id
+     WHERE m.batch_id = $1 ORDER BY m.kind DESC, length(coalesce(a.code, l.code)), code`,
+    [id],
+  );
   const newest = batch.undone_at ? null : await newestBatch(db, siteId);
   return {
     ...toBatch(batch, countImport(outcomes.rows)),
     headers: batch.headers,
     outcomes: outcomes.rows,
+    missing: missing.rows,
     kept: kept.rows.map(({ location, ...row }) =>
       location ? { ...row, location } : row,
     ),
@@ -441,13 +431,107 @@ async function writeRecord(
   return String(made.id);
 }
 
+const COLUMN = { parent: "parent_id", location: "location_id" } as const;
+const isLink = (field: string): field is keyof typeof COLUMN => field in COLUMN;
+
+/** Writes only what the newer file changes, and brings the record back if an undo hid it. */
+async function refreshRecord(
+  tx: ActorTx,
+  site: { id: string },
+  kind: ImportKind,
+  record: PlannedRecord,
+  { id, fields, revive }: PlannedRefresh,
+  links: { parent: string | null; location: string | null },
+  acting: { role: string; company: boolean },
+): Promise<string> {
+  const places = fields.filter(isLink);
+  // Its History tab reads moves from here. One coming back made none anybody
+  // saw, and the place it was at may still be hidden.
+  if (kind === "asset" && places.length > 0 && !revive) {
+    await tx.client.query(
+      `INSERT INTO asset_event (site_id, asset_id, kind, from_state, to_state,
+         from_location_id, from_parent_id, to_location_id, to_parent_id,
+         role, company_role, actor_name)
+       SELECT $1, a.id, 'move', a.state, a.state, a.location_id, a.parent_id,
+              CASE WHEN $3 THEN $4::uuid ELSE a.location_id END,
+              CASE WHEN $5 THEN $6::uuid ELSE a.parent_id END,
+              $7, $8, (SELECT name FROM person WHERE id = $9::uuid)
+       FROM asset a WHERE a.id = $2`,
+      [
+        site.id,
+        id,
+        places.includes("location"),
+        links.location,
+        places.includes("parent"),
+        links.parent,
+        acting.role,
+        acting.company,
+        tx.actor,
+      ],
+    );
+  }
+  await updateRecord(tx, kind, id, {
+    ...Object.fromEntries(
+      fields.map((field) =>
+        isLink(field) ? [COLUMN[field], links[field]] : [field, record[field]],
+      ),
+    ),
+    ...(revive ? { undone_at: null } : {}),
+  });
+  return id;
+}
+
+/** What each refreshed record was, for undoing the refresh, and what the files didn't hold. */
+async function writeRefreshed(
+  tx: ActorTx,
+  siteId: string,
+  batchId: string,
+  { records, outcomes, missing }: ImportPlan,
+  kind: ImportKind,
+): Promise<void> {
+  await tx.client.query(
+    `INSERT INTO import_batch_refresh (site_id, batch_id, record_id, kind,
+       before, undone_at, edited_by, edited_at)
+     SELECT $1, $2, r.id, r.kind, r.before, coalesce(a.undone_at, l.undone_at),
+            r.edited_by, r.edited_at
+     FROM jsonb_to_recordset($3::jsonb) AS r (id uuid, kind text, before jsonb,
+       edited_by text, edited_at timestamptz)
+     LEFT JOIN asset a ON r.kind = 'asset' AND a.id = r.id
+     LEFT JOIN location l ON r.kind = 'location' AND l.id = r.id`,
+    [
+      siteId,
+      batchId,
+      JSON.stringify(
+        records.flatMap(({ refresh, outcome }) =>
+          refresh
+            ? {
+                id: refresh.id,
+                kind: outcomes[outcome]?.kind ?? kind,
+                before: refresh.before,
+                edited_by: refresh.edited?.by,
+                edited_at: refresh.edited?.at,
+              }
+            : [],
+        ),
+      ),
+    ],
+  );
+  await tx.client.query(
+    `INSERT INTO import_batch_missing (site_id, batch_id, record_id, kind, source_id, name, hidden)
+     SELECT $1, $2, m.id, m.kind, m.source_id, m.name, m.hidden
+     FROM jsonb_to_recordset($3::jsonb) AS m (id uuid, kind text, source_id text,
+       name text, hidden boolean)`,
+    [siteId, batchId, JSON.stringify(missing)],
+  );
+}
+
 async function writeImport(
   tx: ActorTx,
   held: HeldRoles,
   site: { id: string; organisation_id: string },
   id: string,
   file: ReadSet,
-  { plan, preview }: Planned,
+  { plan, registers, preview }: Planned,
 ): Promise<void> {
   const role = actingRole(held, "importRecords");
   if (!role) throw new PlanRefused();
@@ -475,8 +559,12 @@ async function writeImport(
     sources: file.sources ? JSON.stringify(file.sources) : null,
     columns: JSON.stringify(columns),
     identify,
+    continues: JSON.stringify(
+      Object.fromEntries([...registers].map(([k, { first }]) => [k, first])),
+    ),
     digest: preview.digest,
   });
+  await writeRefreshed(tx, site.id, id, plan, kind);
   const ids = [...plan.existing];
   for (const record of plan.records) {
     const outcome = plan.outcomes[record.outcome];
@@ -489,17 +577,32 @@ async function writeImport(
     const parentId =
       parent && ("id" in parent ? parent.id : (ids[parent.outcome] ?? null));
     if (parent && parentId === null) throw new PlanRefused();
-    ids[record.outcome] = await writeRecord(
-      tx,
-      acting,
-      site,
-      outcome?.kind ?? kind,
+    const recordKind = outcome?.kind ?? kind;
+    const location =
       record.locationOutcome === undefined
-        ? record
-        : { ...record, location_id: ids[record.locationOutcome] ?? null },
-      parentId,
-    );
+        ? record.location_id
+        : (ids[record.locationOutcome] ?? null);
+    ids[record.outcome] = record.refresh
+      ? await refreshRecord(
+          tx,
+          site,
+          recordKind,
+          record,
+          record.refresh,
+          { parent: parentId, location },
+          role,
+        )
+      : await writeRecord(
+          tx,
+          acting,
+          site,
+          recordKind,
+          { ...record, location_id: location },
+          parentId,
+        );
   }
+  // A refused tree puts everything back here, not at commit.
+  await tx.client.query("SET CONSTRAINTS ALL IMMEDIATE");
   const cellsOf = new Map(
     file.files.map((f) => [
       JSON.stringify([f.name, f.mapping.kind]),
@@ -619,6 +722,11 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
             return report ?? { error: "id_taken" };
           }
 
+          await lockImported(
+            tx,
+            siteId,
+            new Set(file.files.map((f) => f.mapping.kind)),
+          );
           const planned = await planFor(tx.client, siteId, file);
           if ("error" in planned) return planned;
           if (planned.preview.digest !== digest)
@@ -655,6 +763,7 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
         `SELECT ${BATCH_COLUMNS}, n.* FROM ${BATCHES}
          CROSS JOIN LATERAL (
            SELECT count(*) FILTER (WHERE r.result = 'new')::int AS new,
+                  count(*) FILTER (WHERE r.result = 'refreshed')::int AS refreshed,
                   count(*) FILTER (WHERE r.result = 'no_change')::int AS no_change,
                   count(*) FILTER (WHERE r.result = 'skipped')::int AS skipped,
                   count(*) FILTER (WHERE r.result = 'left_out')::int AS left_out,
@@ -668,6 +777,7 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
         imports: res.rows.map((row) =>
           toBatch(row, {
             new: row.new,
+            refreshed: row.refreshed,
             no_change: row.no_change,
             skipped: row.skipped,
             left_out: row.left_out,

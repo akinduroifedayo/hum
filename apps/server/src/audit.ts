@@ -3065,7 +3065,7 @@ function actionOf(row: Row, viewer: Viewer): string {
       if (row.action === "remove" && row.source === "Import")
         return t("server.audit.importUndo.removed");
       if (row.action !== "update") break;
-      if (changed.has("undone_at")) return t("server.audit.importUndo.kept");
+      if (changed.has("undone_at")) return undoneAction(after.undone_at);
       if (changed.has("state") && after.state === "retired")
         return t("server.audit.actionOf.100");
       if (changed.has("location_id") || changed.has("parent_id"))
@@ -3086,7 +3086,7 @@ function actionOf(row: Row, viewer: Viewer): string {
       break;
     case "location":
       if (row.action === "update" && changed.has("undone_at"))
-        return t("server.audit.importUndo.kept");
+        return undoneAction(after.undone_at);
       if (row.action === "remove" && row.source === "Import")
         return t("server.audit.importUndo.removed");
       if (
@@ -3104,6 +3104,12 @@ function actionOf(row: Row, viewer: Viewer): string {
     restore: t("server.audit.actionOf.restore"),
   }[row.action];
 }
+
+/** What an import did to a record that an undo keeps out of everyday lists. */
+const undoneAction = (undoneAt: unknown) =>
+  undoneAt === null
+    ? t("server.audit.importRefresh.revived")
+    : t("server.audit.importUndo.kept");
 
 function actorName(row: Row): string {
   if (row.actor_name) return row.actor_name;

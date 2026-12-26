@@ -23,10 +23,11 @@ const REPORT = {
   file_name: "assets.csv",
   created_at: "2026-12-20T09:00:00.000Z",
   created_by: "Ada Admin",
-  counts: { new: 3, no_change: 0, skipped: 0, error: 0 },
+  counts: { new: 3, refreshed: 0, no_change: 0, skipped: 0, error: 0 },
   undone: null,
   headers: ["ID", "Name"],
   outcomes: [],
+  missing: [],
   kept: [],
   undo_first: null,
 };

@@ -9834,6 +9834,7 @@ export const web = {
   "web.import.row": "Row",
   "web.import.onImport": "On import",
   "web.import.result.new": "New",
+  "web.import.result.refreshed": "Refreshed",
   "web.import.result.no_change": "No change",
   "web.import.result.left_out": "Left out",
   "web.import.filter.left_out": "Left out",
@@ -9863,12 +9864,14 @@ export const web = {
   "web.import.result.error": "Error",
   "web.import.filter.all": "All",
   "web.import.filter.new": "New",
+  "web.import.filter.refreshed": "Refreshed",
   "web.import.filter.no_change": "No change",
   "web.import.filter.skipped": "Skipped",
   "web.import.filter.error": "Errors",
   "web.import.filters": "Which records show",
   "web.import.none.all": "No records.",
   "web.import.none.new": "No new records.",
+  "web.import.none.refreshed": "No records refreshed.",
   "web.import.none.no_change": "No records without a change.",
   "web.import.none.skipped": "No skipped records.",
   "web.import.none.error": "No errors.",
@@ -9897,6 +9900,7 @@ export const web = {
   },
   "web.import.sumPart": "{n} {name}",
   "web.import.sumWords.new": "new",
+  "web.import.sumWords.refreshed": "refreshed",
   "web.import.sumWords.no_change": "with no change",
   "web.import.sumWords.skipped": "skipped",
   "web.import.sumWords.error": "with an error",
@@ -10073,6 +10077,10 @@ export const web = {
     "Import {batch} brought in a file with these columns and no identifying column, so Hum can’t tell which records are already here.",
   "web.import.otherColumn":
     "Import {batch} used {column} to identify each record in a file with these columns. Use it again, so nothing comes in twice.",
+  "web.import.sourceUnclear":
+    "Its columns fit {batches}, which came from different systems. Say which one it continues.",
+  "web.import.noSharedIds":
+    "None of its old numbers came in with import {batch}, so it isn’t from the same system.",
   "web.import.ref.row": "row {row}",
   "web.import.listTwo": "{first} and {last}",
   "web.import.listOr": "{rest} or {last}",
@@ -10103,6 +10111,26 @@ export const web = {
   "web.import.reason.parent_elsewhere":
     "Its parent “{value}” is at another location.",
   "web.import.reason.differs": "Hum’s stays: {differences}.",
+  "web.import.reason.refreshed": "The file changes it: {differences}.",
+  "web.import.reason.revived":
+    "It comes back into everyday lists. An undone import had kept it.",
+  "web.import.reason.revivedWith":
+    "It comes back into everyday lists. An undone import had kept it. The file changes it: {differences}.",
+  "web.import.reason.edited":
+    "{who} edited it in Hum, so Hum’s stays: {differences}.",
+  "web.import.reason.editedSame":
+    "{who} edited it in Hum. It says the same as the file.",
+  "web.import.reason.editor.person": "Someone",
+  "web.import.reason.editor.proposal": "An accepted proposal",
+  "web.import.reason.editor.agent": "An agent",
+  "web.import.reason.editor.integration": "An integration",
+  "web.import.reason.editor.automation_rule": "An automation rule",
+  "web.import.reason.editor.sensor_feed": "A sensor feed",
+  "web.import.reason.editor.hum": "Hum",
+  "web.import.reason.source_unconfirmed":
+    "Its old number is {value} in Hum, from {batch}. Say whether this file is from the same system.",
+  "web.import.reason.child_elsewhere":
+    "{value} sits under it and stays where it is, so it can’t move without it.",
   "web.import.reason.difference":
     "{field} is {hum} in Hum and {file} in the file",
   "web.import.undo.action": "Undo {name}",
@@ -10146,6 +10174,8 @@ export const web = {
     "Hum didn’t answer, so it may or may not be undone. Try again: it can’t be undone twice.",
   "web.import.undo.checkFailed":
     "Hum couldn’t check what depends on {name}. Nothing has changed.",
+  "web.import.undo.unavailable":
+    "{name} refreshed records, and Hum can’t put those back yet. Nothing has changed.",
   "web.import.undo.blocked": "{name} can’t be undone",
   "web.import.undo.blockedIntro": "These were made since and depend on it.",
   "web.import.undo.on.location": {
