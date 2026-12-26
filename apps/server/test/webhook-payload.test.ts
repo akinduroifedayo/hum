@@ -9,9 +9,11 @@ import {
   withActor,
 } from "@hum/db";
 import {
+  backlogViewSettings,
   isNotificationKind,
   NOTIFICATION_EVENTS,
   type NotificationKind,
+  openingBacklogView,
   parseAgentWithKey,
   type Role,
 } from "@hum/session";
@@ -643,9 +645,10 @@ test("a hold sends both rows it changed, and a comment's older words go only to 
   });
   const event = await last(order, "work_commented");
   const posted = await sent(event, viewer);
-  assert.equal(
-    fieldsOf(posted, "comment_version")?.body?.after,
-    "Use the old belt",
+  assert.deepEqual(
+    fieldsOf(posted, "comment_version")?.body,
+    { before: null, after: "Use the old belt" },
+    "a first version hides nothing: there was none before it",
   );
   await api("Planner", "POST", `/api/comments/${comment}/versions`, {
     id: randomUUID(),
@@ -665,12 +668,29 @@ test("a hold sends both rows it changed, and a comment's older words go only to 
     mentions: [{ kind: "person", id: id("Technician"), label, at: 0 }],
   });
   const edited = await last(order, "mentioned");
-  assert.equal(
-    fieldsOf(await sent(edited, admin), "comment_version")?.body?.before,
-    "Use the new belt",
+  const newest = `@${label} fit the new belt`;
+  assert.deepEqual(
+    fieldsOf(await sent(edited, admin), "comment_version")?.body,
+    { before: "Use the new belt", after: newest },
   );
-  assert.ok(
-    !JSON.stringify(await sent(edited, viewer)).includes("Use the new belt"),
+  const cut = await sent(edited, viewer);
+  const words = fieldsOf(cut, "comment_version");
+  assert.deepEqual(words?.body, { after: newest }, "the newest words go");
+  for (const [field, change] of Object.entries(words ?? {}))
+    assert.ok(!("before" in change), `${field} says nothing of what it hides`);
+  assert.ok(!JSON.stringify(cut).includes("Use the new belt"));
+
+  await api("Planner", "POST", `/api/comments/${comment}/versions`, {
+    id: randomUUID(),
+    kind: "edit",
+    body: "Fit any belt",
+  });
+  const replaced = await sent(edited, viewer);
+  assert.equal(fieldsOf(replaced, "comment_version"), undefined);
+  assert.ok(!JSON.stringify(replaced).includes(newest));
+  assert.equal(
+    fieldsOf(await sent(edited, admin), "comment_version")?.body?.after,
+    newest,
   );
 });
 
@@ -1046,6 +1066,86 @@ test("stores and buying send what the account's role may see, without costs the 
   );
   assert.equal(await attempt(changed, technician), null);
 
+  // Raising the order sends its new terms against the old, to its buyers and approvers.
+  const raised = await buying.editOrder(
+    id("Storekeeper"),
+    site,
+    request,
+    ordered.request.order?.version as number,
+    { units: 12 },
+  );
+  assert.ok("request" in raised, JSON.stringify(raised));
+  for (const event of [
+    await last(order, "purchase_order_changed"),
+    await last(request, "purchase_request_needs_approval"),
+  ]) {
+    const edited = await sent(event, manager);
+    assert.deepEqual(fieldsOf(edited, "purchase_terms")?.stock_units, {
+      before: 8,
+      after: 12,
+    });
+    assert.equal(await attempt(event, technician), null);
+  }
+
+  // Two requests combined into one order over the first Manager's limit.
+  const second = await person(["Manager"], "Sample Second Manager");
+  const chief = await person(["Admin"], "Sample Site Admin");
+  const limit = (units: string) => ({ request: units, order: units });
+  const settings = await buying.approvalSettings(chief.id, site);
+  assert.ok("version" in settings, JSON.stringify(settings));
+  const limited = await buying.configureApproval(
+    chief.id,
+    site,
+    settings.version,
+    settings.currency,
+    {
+      escalation_person_id: second.id,
+      limits: { [id("Manager")]: limit("15000"), [second.id]: limit("90000") },
+    },
+  );
+  assert.ok("version" in limited, JSON.stringify(limited));
+  const lines = [];
+  for (const units of [8, 8]) {
+    const next = await buying.submit(id("Storekeeper"), site, {
+      part_bin_id: stores.near.placement,
+      part_vendor_id: link.id,
+      units,
+      jobs: [],
+    });
+    assert.ok("request" in next, JSON.stringify(next));
+    const allowed = await buying.decideRequest(
+      id("Manager"),
+      site,
+      next.request.id,
+      next.request.version,
+      { decision: "approve", reason: null },
+    );
+    assert.ok("request" in allowed, JSON.stringify(allowed));
+    lines.push({
+      request_id: next.request.id,
+      version: allowed.request.version,
+      part_vendor_id: link.id,
+      units,
+      jobs: [],
+    });
+  }
+  const combined = await buying.createAllocatedOrders(id("Storekeeper"), site, [
+    lines,
+  ]);
+  assert.ok("orders" in combined, JSON.stringify(combined));
+  const { rows: asks } = await h.pool.query<ReadEvent>(
+    `SELECT * FROM hum_event WHERE kind = 'purchase_request_needs_approval'
+       AND payload ->> 'allocated_order_id' = $1`,
+    [combined.orders[0]?.id],
+  );
+  const ask = asks[0] as ReadEvent;
+  const pending = await sent(ask, manager);
+  assert.deepEqual(fieldsOf(pending, "purchase_allocated_order")?.status, {
+    before: null,
+    after: "pending",
+  });
+  assert.equal(await attempt(ask, technician), null);
+
   const transfer = randomUUID();
   await api("Storekeeper", "POST", `/api/sites/${site}/part-transfers`, {
     id: transfer,
@@ -1069,4 +1169,360 @@ test("stores and buying send what the account's role may see, without costs the 
   await setRoles(far.id, ["Viewer"], other.id);
   const plain = await sent(dispatched, far, { siteId: other.id });
   assert.equal(at(plain.data.record.detail, "cost"), null);
+});
+
+test("a Home default goes to who it is published to and the site's Admins, until it is withdrawn", async () => {
+  const [planner, viewer, admin] = [
+    await account(["Planner"]),
+    await account(["Viewer"]),
+    await account(["Admin"]),
+  ];
+  const token = (await h.signIn(h.admin)).token;
+  const home = randomUUID();
+  const path = `/api/sites/${site}/home-defaults/${home}`;
+  const publish = (revision: number, name: string) =>
+    call(token, "PUT", path, {
+      revision,
+      name,
+      summary: "Backlog first",
+      audience: { level: "role", role: "Planner" },
+      widgets: [
+        {
+          kind: "backlog",
+          name: "Backlog",
+          size: "small",
+          settings: backlogViewSettings(openingBacklogView),
+        },
+      ],
+    });
+  await publish(0, "Planning start");
+  const made = fieldsOf(
+    await sent(await last(home, "home_default_changed"), planner),
+    "home_default",
+  );
+  assert.deepEqual(made?.role, { before: null, after: "Planner" });
+  await publish(1, "Morning start");
+  const event = await last(home, "home_default_changed");
+  for (const reader of [planner, admin]) {
+    const envelope = await sent(event, reader);
+    assert.deepEqual(envelope.data.record.detail, await apiReads(reader, path));
+    assert.deepEqual(fieldsOf(envelope, "home_default"), {
+      name: { before: "Planning start", after: "Morning start" },
+    });
+  }
+  assert.equal(await attempt(event, viewer), null, "published to Planners");
+  const other = (await h.createSite("Example Plant 15", [])).id;
+  const far = await account(["Admin"], "Far admin feed", other);
+  assert.equal(await attempt(event, far, { siteId: other }), null);
+
+  const withdrawn = await h.app.request(
+    `http://hum.test${path}?revision=2`,
+    { method: "DELETE", headers: callHeaders(h.bearer(token)) },
+    { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
+  );
+  assert.equal(withdrawn.status, 204);
+  assert.equal(
+    await attempt(await last(home, "home_default_changed"), admin),
+    null,
+  );
+});
+
+test("an agent's events go to Admins of a site where it works, with that site's part and nothing of a key", async () => {
+  const other = (await h.createSite("Example Plant 16", [])).id;
+  const [admin, manager, elsewhere, both] = [
+    await account(["Admin"]),
+    await account(["Manager"]),
+    await account(["Admin"], "Other plant admin feed", other),
+    await account(["Admin"], "Mixed feed", other),
+  ];
+  // Admin at the other site, Viewer here: the API shows it the agent.
+  await as(h.admin, (tx) =>
+    createRecord(tx, "site_member", {
+      site_id: site,
+      person_id: both.id,
+      roles: ["Viewer"],
+    }),
+  );
+  const token = (await h.signIn(h.admin)).token;
+  const add = async (
+    name: string,
+    sites: { site_id: string; roles: Role[] }[],
+  ) =>
+    parseAgentWithKey(
+      await call(token, "POST", "/api/agents", {
+        kind: "agent",
+        name,
+        acts_for_id: null,
+        sites,
+        company_role: null,
+      }),
+    );
+  const added = await add("Example copilot", [
+    { site_id: site, roles: ["Planner"] },
+    { site_id: other, roles: ["Technician"] },
+  ]);
+  const bot = added.agent.id;
+  const path = `/api/agents/${bot}`;
+  const issued = parseAgentWithKey(await call(token, "POST", `${path}/keys`));
+  await call(token, "POST", `${path}/keys/${added.key.id}/revoke`);
+  await call(token, "PUT", `${path}/read-only`, { on: true });
+
+  const secrets = [added, issued].flatMap(({ key }) => [
+    key.key,
+    createHash("sha256").update(key.key).digest("hex"),
+  ]);
+  const kinds = [
+    "agent_added",
+    "agent_key_issued",
+    "agent_key_revoked",
+    "agent_read_only_on",
+  ] as const;
+  const envelopes = new Map<string, WebhookEnvelope>();
+  for (const kind of kinds) {
+    const event = await last(bot, kind);
+    assert.equal(event.site_id, null, "the organisation's own event");
+    const envelope = await sent(event, admin);
+    envelopes.set(kind, envelope);
+    const far = await sent(event, elsewhere, { siteId: other });
+    for (const [told, own, hidden] of [
+      [envelope, site, other],
+      [far, other, site],
+    ] as const) {
+      const body = JSON.stringify(told);
+      assert.equal(at(told.data.record.detail, "sites.0.id"), own);
+      assert.equal(at(told.data.record.detail, "sites.length"), 1);
+      assert.ok(!body.includes(hidden), `${kind} names its other site`);
+      assert.ok(!/last_four|key_hash/.test(body), kind);
+      for (const secret of secrets) assert.ok(!body.includes(secret), kind);
+    }
+    assert.equal(await attempt(event, manager), null, `${kind} to a Manager`);
+    assert.equal(
+      await attempt(event, both),
+      null,
+      `${kind} to an account that is Admin at the other site only`,
+    );
+    assert.ok(await attempt(event, both, { siteId: other }));
+  }
+  assert.equal(at(await apiReads(both, path), "id"), bot);
+
+  const change = (kind: (typeof kinds)[number], table: string) =>
+    fieldsOf(envelopes.get(kind) as WebhookEnvelope, table);
+  assert.deepEqual(change("agent_added", "person")?.name, {
+    before: null,
+    after: "Example copilot",
+  });
+  assert.deepEqual(change("agent_added", "agent")?.kind?.after, "agent");
+  assert.deepEqual(
+    envelopes.get("agent_key_issued")?.data.event.changes,
+    [
+      {
+        record: { type: "agent_key", id: issued.key.id },
+        fields: { agent_id: { before: null, after: bot } },
+      },
+    ],
+    "which key, and nothing of it",
+  );
+  const now = envelopes.get("agent_key_revoked")?.data.record.detail;
+  const answer = (await apiReads(admin, path)) as Record<string, unknown>;
+  assert.equal(at(now, "revoked_keys"), true);
+  assert.equal(at(now, "keys.length"), 1);
+  for (const field of ["name", "acts_for", "sites", "read_only", "added_at"])
+    assert.deepEqual(at(now, field), answer[field], field);
+  assert.equal(
+    change("agent_read_only_on", "agent")?.read_only_at?.before,
+    null,
+  );
+  await call(token, "PUT", `${path}/read-only`, { on: false });
+  const off = await last(bot, "agent_read_only_off");
+  assert.equal(
+    at((await sent(off, admin)).data.record.detail, "read_only"),
+    null,
+  );
+  assert.equal(await attempt(off, manager), null);
+
+  const away = await add("Other plant copilot", [
+    { site_id: other, roles: ["Planner"] },
+  ]);
+  const farOnly = await last(away.agent.id, "agent_added");
+  assert.equal(await attempt(farOnly, admin), null, "it doesn't work here");
+  assert.ok(await attempt(farOnly, elsewhere, { siteId: other }));
+});
+
+test("a grant's events go to that site's Admins only, given or removed", async () => {
+  const other = (await h.createSite("Example Plant 17", [])).id;
+  const [admin, manager, elsewhere] = [
+    await account(["Admin"]),
+    await account(["Manager"]),
+    await account(["Admin"], "Far admin", other),
+  ];
+  // Admin at both, so what it reads names both sites' grants.
+  await as(h.admin, (tx) =>
+    createRecord(tx, "site_member", {
+      site_id: other,
+      person_id: admin.id,
+      roles: ["Admin"],
+    }),
+  );
+  const token = (await h.signIn(h.admin)).token;
+  const { agent } = parseAgentWithKey(
+    await call(token, "POST", "/api/agents", {
+      kind: "agent",
+      name: "Example granted agent",
+      acts_for_id: null,
+      sites: [
+        { site_id: site, roles: ["Planner"] },
+        { site_id: other, roles: ["Planner"] },
+      ],
+      company_role: null,
+    }),
+  );
+  const told = async (on: boolean) => {
+    await call(token, "PUT", `/api/agents/${agent.id}/grants`, {
+      site_id: site,
+      action: "planWorkOrders",
+      on,
+    });
+    const { rows } = await h.pool.query<ReadEvent>(
+      `SELECT * FROM hum_event WHERE kind = $1 AND site_id = $2
+       ORDER BY created_at DESC LIMIT 1`,
+      [on ? "agent_grant_given" : "agent_grant_removed", site],
+    );
+    const event = rows[0] as ReadEvent;
+    assert.equal(await attempt(event, manager), null);
+    assert.equal(await attempt(event, elsewhere, { siteId: other }), null);
+    assert.equal(
+      await attempt({ ...event, site_id: other }, elsewhere, { siteId: other }),
+      null,
+      "another site's grant",
+    );
+    const envelope = await sent(event, admin);
+    assert.deepEqual(at(envelope.data.record.detail, "grant"), {
+      id: event.record_id,
+      site_id: site,
+      agent_id: agent.id,
+      action: "planWorkOrders",
+    });
+    assert.equal(at(envelope.data.record.detail, "agent.id"), agent.id);
+    assert.ok(!JSON.stringify(envelope).includes(other));
+    return envelope;
+  };
+  const given = await told(true);
+  assert.equal(fieldsOf(given, "agent_grant")?.action?.after, "planWorkOrders");
+  assert.equal(
+    at(given.data.record.detail, "agent.grants.0.grants.0.action"),
+    "planWorkOrders",
+  );
+  const removed = await told(false);
+  assert.equal(
+    at(removed.data.record.detail, "agent.grants.0.grants.length"),
+    0,
+  );
+});
+
+test("a conflict and a late entry send their values to who settles them, and a marker to other readers", async () => {
+  const [supervisor, viewer] = [
+    await account(["Supervisor"]),
+    await account(["Viewer"]),
+  ];
+  const requester = await person(["Requester"], "Sample Requester Two");
+  const other = (await h.createSite("Example Plant 18", [])).id;
+  const far = await account(["Supervisor"], "Far supervisor feed", other);
+  const push = (change: object) =>
+    api("Planner", "POST", "/api/sync/push", {
+      changes: [
+        {
+          change_id: randomUUID(),
+          site_id: site,
+          base: {},
+          made_at: new Date().toISOString(),
+          made_offline: true,
+          ...change,
+        },
+      ],
+    });
+  const inbox = `/api/sites/${site}/conflicts`;
+  const listed = async (who: Account, list: string, entry: string) => {
+    const found = at(await apiReads(who, inbox), list) as unknown[];
+    return found.filter((one) => at(one, "row.id") === entry);
+  };
+
+  const place = await as(h.admin, (tx) =>
+    createRecord(tx, "location", { site_id: site, name: "Pump room" }),
+  );
+  await api("Manager", "PATCH", `/api/locations/${place.id}`, {
+    name: "Pump hall",
+  });
+  const clash = await push({
+    table: "location",
+    record_id: place.id,
+    op: "update",
+    fields: { name: "Pump bay" },
+    base: { name: 0 },
+  });
+  const conflict = text(clash, "receipts.0.conflicts.0.id");
+  const waiting = await last(conflict, "conflict_waiting");
+  const whole = await sent(waiting, supervisor);
+  assert.deepEqual(whole.data.record.detail, {
+    open: await listed(supervisor, "open", conflict),
+  });
+  assert.deepEqual(fieldsOf(whole, "sync_conflict")?.client_value, {
+    before: null,
+    after: "Pump bay",
+  });
+  const marker = await sent(waiting, viewer);
+  assert.deepEqual(marker.data.record.detail, {
+    open: await listed(viewer, "open", conflict),
+  });
+  assert.equal(at(marker.data.record.detail, "open.0.row.detail"), false);
+  assert.ok(!JSON.stringify(marker).includes("Pump bay"));
+  assert.equal(fieldsOf(marker, "sync_conflict")?.client_person_id, undefined);
+  assert.equal(await attempt(waiting, requester), null);
+  assert.equal(await attempt(waiting, far), null);
+  assert.equal(await attempt(waiting, far, { siteId: other }), null);
+
+  const order = await createOrder("Balance the fan");
+  const late = await push({
+    table: "work_order",
+    record_id: order,
+    op: "command",
+    fields: { kind: "plan", from: "approved" },
+    access: 9, // the phone queued it under access that has since ended
+  });
+  const review = text(late, "receipts.0.review_id");
+  const queued = await last(review, "review_entry_waiting");
+  const entry = await sent(queued, supervisor);
+  assert.deepEqual(entry.data.record.detail, {
+    review: await listed(supervisor, "review", review),
+  });
+  assert.equal(
+    at(fieldsOf(entry, "sync_conflict")?.late_was?.after, "status"),
+    "to_plan",
+    "statuses go by the names a key reads",
+  );
+  const cut = await sent(queued, viewer);
+  assert.equal(at(cut.data.record.detail, "review.0.row.detail"), false);
+  assert.equal(fieldsOf(cut, "sync_conflict")?.late_was, undefined);
+  assert.equal(await attempt(queued, requester), null);
+
+  const settled = await api("Supervisor", "POST", "/api/sync/push", {
+    changes: [
+      {
+        change_id: randomUUID(),
+        site_id: site,
+        table: "sync_conflict",
+        record_id: conflict,
+        op: "command",
+        fields: {
+          kind: "settle",
+          keep: "server",
+          seen: at(whole.data.record.detail, "open.0.record.field_version"),
+        },
+        base: {},
+        made_at: new Date().toISOString(),
+        made_offline: false,
+      },
+    ],
+  });
+  assert.equal(at(settled, "receipts.0.outcome"), "applied");
+  assert.equal(await attempt(waiting, supervisor), null, "no longer waiting");
 });

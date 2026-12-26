@@ -15,12 +15,15 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import { createAgentsService } from "./agents.ts";
 import { createAssetsService } from "./assets.ts";
 import { commentRecord, readThread } from "./comments.ts";
+import { createConflictsService } from "./conflicts.ts";
 import { createDocumentsService } from "./documents.ts";
 import type { ReadEvent } from "./event-readers.ts";
 import type { EventChange, Json } from "./events.ts";
 import { createFlagsService } from "./flags.ts";
+import { createHomeDefaultsService } from "./home-defaults.ts";
 import { API_VERSION } from "./key-errors.ts";
 import { keyAnswer, keyWorkOrderStatuses } from "./key-status.ts";
 import { createLocationsService } from "./locations.ts";
@@ -36,12 +39,14 @@ import { createVendorsService } from "./vendors.ts";
 import type { WebhookDeliveryTarget } from "./webhook-setup.ts";
 import { createWorkOrdersService } from "./work-orders.ts";
 
-/** Why a kind isn't sent: nothing can yet read its record the way the account's role may. */
+/** Why a kind isn't sent: nothing can yet read its record for the account and only read. */
 type NotSent =
-  /** The open conflicts and review entries are read as a list, never one by its id. */
-  | "no_single_read"
-  /** Hum shows it to people only, never to an outside program. */
-  | "people_only"
+  /**
+   * Its only read, `agentProposals.detail`, first makes decisions past their
+   * Undo final. That writes records as the person who decided and raises more
+   * events, which reading a payload must not do.
+   */
+  | "read_writes"
   /** Only the person who asked for the report can open it. */
   | "asker_only"
   /** The work orders it sums up are in the sender's `payload`, which a reader never gets. */
@@ -68,28 +73,28 @@ export const WEBHOOK_EVENTS = {
   request_waiting: "sent",
   request_decided: "sent",
   requester_message: "sent",
-  conflict_waiting: "no_single_read",
-  review_entry_waiting: "no_single_read",
+  conflict_waiting: "sent",
+  review_entry_waiting: "sent",
   pm_cycle_outcome_recorded: "sent",
   mentioned: "sent",
   work_commented: "sent",
   work_due: "sent",
   pm_work_order_created: "sent",
   pm_work_orders_summary: "records_not_on_event",
-  home_default_changed: "no_single_read",
+  home_default_changed: "sent",
   meter_reading_recorded: "sent",
   meter_reading_flagged: "sent",
   meter_reading_confirmed: "sent",
   meter_reading_voided: "sent",
-  agent_added: "people_only",
-  agent_key_issued: "people_only",
-  agent_key_revoked: "people_only",
-  agent_proposal_made: "people_only",
-  agent_proposal_decided: "people_only",
-  agent_grant_given: "people_only",
-  agent_grant_removed: "people_only",
-  agent_read_only_on: "people_only",
-  agent_read_only_off: "people_only",
+  agent_added: "sent",
+  agent_key_issued: "sent",
+  agent_key_revoked: "sent",
+  agent_proposal_made: "read_writes",
+  agent_proposal_decided: "read_writes",
+  agent_grant_given: "sent",
+  agent_grant_removed: "sent",
+  agent_read_only_on: "sent",
+  agent_read_only_off: "sent",
   part_created: "sent",
   part_placed: "sent",
   pm_part_linked: "sent",
@@ -170,9 +175,18 @@ export interface WebhookActor {
   role: string | null;
 }
 
+export interface WebhookFieldChange {
+  /**
+   * Null when there was nothing before. Absent when there was something the
+   * account may not read, such as a comment's older words.
+   */
+  before?: Json;
+  after: Json;
+}
+
 export interface WebhookChange {
   record: { type: string; id: string };
-  fields: EventChange["fields"];
+  fields: Record<string, WebhookFieldChange>;
 }
 
 /** The body of one delivery (Webhook rules 2 and 3), before it is signed. */
@@ -202,7 +216,10 @@ export interface WebhookEnvelope {
     record: {
       type: string;
       id: string;
-      /** The record now, as the API answers the account's own key. */
+      /**
+       * The record now, as the API answers the account's own key. An agent
+       * comes with this site's part only, and without its keys' last four.
+       */
       detail: JsonObject;
     };
   };
@@ -241,6 +258,54 @@ interface RecordRead {
 
 const purchasingOf = (pool: Pool) =>
   createPurchasingService({ pool, policy: signedInPurchasing });
+
+/** What a purchase request's or order's answer shows: both, their terms, and the orders it was combined into. */
+function purchaseRows(request: Json | undefined): Rows {
+  return {
+    purchase_request: [request],
+    purchase_order: [inside(request, "order")],
+    // The history names every version of the terms, the ones in force included.
+    purchase_terms: objects(inside(request, "history")).map(
+      ({ terms }) => terms,
+    ),
+    purchase_allocated_order: objects(inside(request, "allocation_orders")),
+  };
+}
+
+/**
+ * An agent as an Admin of the site reads it. Its events name no site, so only
+ * a site where it works and the account is Admin hears of them. What the
+ * answer says of its other sites is left out, and so is the part of a key it
+ * shows.
+ */
+async function agentAt(pool: Pool, account: string, site: string, id: string) {
+  const found = await createAgentsService({ pool }).detail(account, id);
+  if ("error" in found) return null;
+  const sites = found.sites.filter((s) => s.id === site && s.may_edit);
+  if (sites.length === 0) return null;
+  return {
+    id: found.id,
+    name: found.name,
+    kind: found.kind,
+    acts_for: found.acts_for,
+    added_by: found.added_by,
+    added_at: found.added_at,
+    company_role: found.company_role,
+    sites,
+    keys: found.keys.map((key) => ({
+      id: key.id,
+      issued_at: key.issued_at,
+      issued_by_name: key.issued_by_name,
+      last_used_at: key.last_used_at,
+    })),
+    revoked: found.revoked,
+    revoked_keys: found.revoked_keys,
+    read_only: found.read_only,
+    grants: found.grants?.filter((g) => g.site_id === site),
+  };
+}
+
+const CONFLICTS = "/api/sites/:siteId/conflicts";
 
 /** Each record as its own role-checked API read answers it. */
 const READS: Readonly<Record<SentTable, RecordRead>> = {
@@ -378,13 +443,76 @@ const READS: Readonly<Record<SentTable, RecordRead>> = {
     route: "/api/sites/:siteId/purchase-requests/:requestId",
     read: (pool, account, site, id) =>
       purchasingOf(pool).detail(account, site, id),
-    rows: ({ request }) => ({ purchase_request: [request] }),
+    rows: ({ request }) => purchaseRows(request),
   },
   purchase_order: {
     route: "/api/sites/:siteId/purchase-orders/:orderId",
     read: (pool, account, site, id) =>
       purchasingOf(pool).orderDetail(account, site, id),
-    rows: ({ request }) => ({ purchase_order: [inside(request, "order")] }),
+    rows: ({ request }) => purchaseRows(request),
+  },
+  home_default: {
+    route: "/api/sites/:siteId/home-defaults/:id",
+    read: (pool, account, site, id) =>
+      createHomeDefaultsService({ pool }).preview(account, site, id),
+    // Its `crew_id` or `role` is in `audience`.
+    rows: (home) => ({
+      home_default: [
+        { ...home, ...(isObject(home.audience) ? home.audience : {}) },
+      ],
+    }),
+  },
+  sync_conflict: {
+    route: CONFLICTS,
+    // The one entry of the site's list, in the list it is on. Who may not see
+    // its values gets the same marker the API gives them.
+    async read(pool, account, site, id) {
+      const found = await createConflictsService({
+        pool,
+        readablePurchaseCommentOrders: purchasingOf(pool).readableCommentOrders,
+      }).list({ person_id: account, device_id: "", client: "web" }, site);
+      if ("error" in found) return null;
+      const open = found.open.filter(({ row }) => row.id === id);
+      const review = found.review.filter(({ row }) => row.id === id);
+      if (open.length > 0) return { open };
+      return review.length > 0 ? { review } : null;
+    },
+    rows: ({ open, review }) => ({
+      sync_conflict: [...objects(open), ...objects(review)].map(
+        ({ row }) => row,
+      ),
+    }),
+  },
+  agent: {
+    route: "/api/agents/:id",
+    read: agentAt,
+    rows: (agent) => ({
+      person: [agent],
+      agent: [
+        {
+          ...agent,
+          acts_for_id: inside(agent.acts_for, "id") ?? null,
+          read_only_at: inside(agent.read_only, "at") ?? null,
+        },
+      ],
+      agent_key: objects(agent.keys).map((key) => ({
+        ...key,
+        agent_id: agent.id ?? null,
+      })),
+    }),
+  },
+  agent_grant: {
+    async read(pool, account, site, id) {
+      const { rows } = await pool.query<{ agent_id: string; action: string }>(
+        "SELECT agent_id, action FROM agent_grant WHERE id = $1 AND site_id = $2",
+        [id, site],
+      );
+      const grant = rows[0];
+      const agent =
+        grant && (await agentAt(pool, account, site, grant.agent_id));
+      return agent ? { grant: { id, site_id: site, ...grant }, agent } : null;
+    },
+    rows: ({ grant }) => ({ agent_grant: [grant] }),
   },
 };
 
@@ -399,15 +527,22 @@ function sends(event: ReadEvent, kind: NotificationKind): boolean {
     : record.some((table) => table === event.record_table);
 }
 
+interface CommentRows {
+  rows: Rows;
+  /** The versions whose older words the account may not read. */
+  hidesBefore: ReadonlySet<unknown>;
+}
+
 /** The comments the changes touch, as the account reads the record's thread. */
 async function commentRows(
   pool: Pool,
   account: string,
   event: ReadEvent,
-): Promise<Rows> {
+): Promise<CommentRows> {
+  const none = { rows: {}, hidesBefore: new Set() };
   const thread = commentRecord(event.record_table, event.record_id);
   if (!thread || !event.changes?.some((c) => c.table === "comment_version"))
-    return {};
+    return none;
   const found = await readThread(
     pool,
     account,
@@ -415,15 +550,21 @@ async function commentRows(
     undefined,
     purchasingOf(pool).canReadOrder,
   );
-  if ("error" in found) return {};
-  // A later version's values before are the older words, which only a reader
-  // of the comment's history sees.
-  const versions = found.viewer.sees_history
-    ? found.versions
-    : found.versions.filter((version) => version.number === 1);
-  return JSON.parse(
-    JSON.stringify({ comment: found.comments, comment_version: versions }),
-  );
+  if ("error" in found) return none;
+  // Without the comment's history the thread holds each newest version only,
+  // so one since replaced isn't there to send.
+  const later = found.viewer.sees_history
+    ? []
+    : found.versions.filter((version) => version.number !== 1);
+  return {
+    rows: JSON.parse(
+      JSON.stringify({
+        comment: found.comments,
+        comment_version: found.versions,
+      }),
+    ),
+    hidesBefore: new Set(later.map(({ id }) => id)),
+  };
 }
 
 const WORK_ORDER_STATUS_FIELDS: Readonly<Record<string, string>> = {
@@ -435,6 +576,24 @@ const keyStatus = (value: Json): Json =>
     ? (keyWorkOrderStatuses[workOrderStatuses.indexOf(value)] ?? value)
     : value;
 
+/** A conflict's new row, its work order statuses by the names a key reads. */
+async function conflictForKey(change: EventChange): Promise<EventChange> {
+  const fields = Object.entries(change.fields);
+  const row = Object.fromEntries(fields.map(([f, { after }]) => [f, after]));
+  const answer = await keyAnswer(CONFLICTS, Response.json({ open: [{ row }] }));
+  const { open } = (await answer.json()) as JsonObject;
+  const named = inside(objects(open)[0], "row");
+  return {
+    ...change,
+    fields: Object.fromEntries(
+      fields.map(([f, { before }]) => [
+        f,
+        { before, after: inside(named, f) ?? null },
+      ]),
+    ),
+  };
+}
+
 /**
  * The changes to the rows the account was shown, and in each only the fields
  * it was shown: whatever its read leaves out, or blanks for a Requester, is
@@ -443,6 +602,7 @@ const keyStatus = (value: Json): Json =>
 function changesFor(
   changes: EventChange[],
   rows: Rows,
+  hidesBefore: CommentRows["hidesBefore"],
   site: string,
   staff: boolean,
 ): WebhookChange[] {
@@ -461,7 +621,9 @@ function changesFor(
         field,
         WORK_ORDER_STATUS_FIELDS[table] === field
           ? { before: keyStatus(before), after: keyStatus(after) }
-          : { before, after },
+          : hidesBefore.has(record_id)
+            ? { after }
+            : { before, after },
       ]);
     return kept.length > 0
       ? [
@@ -550,6 +712,13 @@ export async function webhookPayload(
   const shown = rows(detail);
   if (!atSite(shown, table, siteId)) return null;
   const comments = await commentRows(pool, accountId, event);
+  const changes =
+    event.changes &&
+    (await Promise.all(
+      event.changes.map((change) =>
+        change.table === "sync_conflict" ? conflictForKey(change) : change,
+      ),
+    ));
   const actor = await actorOf(pool, event);
 
   // Both the roles the delivery began with and those held now must allow it.
@@ -577,8 +746,14 @@ export async function webhookPayload(
         made_offline: event.made_offline,
         made_at: event.made_at?.toISOString() ?? null,
         changes:
-          event.changes &&
-          changesFor(event.changes, { ...shown, ...comments }, siteId, staff),
+          changes &&
+          changesFor(
+            changes,
+            { ...shown, ...comments.rows },
+            comments.hidesBefore,
+            siteId,
+            staff,
+          ),
       },
       record: { type: table, id, detail },
     },
