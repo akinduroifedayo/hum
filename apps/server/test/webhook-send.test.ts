@@ -104,7 +104,6 @@ const untrusted = certificate("untrusted", -1, 2);
 const notYetValid = certificate("not-yet-valid", 1, 2);
 const root = certificate("root", -3, 2, { authority: true });
 
-/** A valid certificate, sent with the intermediate that issued it. */
 function chained(name: string, intermediateEndDay: number) {
   const issuer = `${name}-intermediate`;
   const intermediate = certificate(issuer, -2, intermediateEndDay, {

@@ -2,10 +2,15 @@
 -- site, its signing secrets, and whether the site may send to private
 -- addresses. None of it is in the sync registry.
 --
--- For #1487: an export holds `webhook` and `site_webhook_setting` and leaves
--- `webhook_secret` out. A live webhook comes back with off_reason 'restore'
--- and off_since set, so it sends nothing until an Admin switches it on, which
--- issues its only secret.
+-- For #1487: an export holds `webhook`, its address included, and
+-- `site_webhook_setting`, and leaves `webhook_secret` out. Its settle() turns
+-- `webhook`'s user triggers off with the others, because there is no actor
+-- yet, and runs
+--   UPDATE webhook SET off_reason = 'restore', off_since = now() WHERE deleted_at IS NULL
+-- Those webhooks then send nothing until an Admin switches each on, which
+-- issues its only secret. Without this one would read as on with no secret,
+-- and couldn't be switched on. Its update that makes every agent read-only is
+-- safe as it is.
 
 -- An account made for one webhook is an agent of kind 'webhook'. It is never
 -- called with, so it has no key, no grant and nobody it acts for, and
@@ -13,8 +18,7 @@
 ALTER TABLE agent
   DROP CONSTRAINT agent_kind_check,
   ADD CONSTRAINT agent_kind_check CHECK (kind IN ('agent', 'integration', 'webhook')),
-  ADD CONSTRAINT agent_webhook_alone CHECK (
-    kind <> 'webhook' OR (acts_for_id IS NULL AND read_only_at IS NULL));
+  ADD CONSTRAINT agent_webhook_alone CHECK (kind <> 'webhook' OR acts_for_id IS NULL);
 
 CREATE FUNCTION hum_not_webhook_account() RETURNS trigger
 LANGUAGE plpgsql AS $$

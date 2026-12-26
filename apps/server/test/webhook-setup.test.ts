@@ -644,6 +644,50 @@ describe("webhook setup", () => {
       );
     });
 
+    it("comes back from a restore, which makes every agent read-only", async () => {
+      const account_id = await outsideAccount("Line board", ["Technician"], {
+        kind: "webhook",
+      });
+      const id = await restored({ account_id });
+      // As #1487's restore does it. Its CHECK constraints still apply.
+      const db = await h.pool.connect();
+      try {
+        await db.query("BEGIN; ALTER TABLE agent DISABLE TRIGGER USER");
+        await db.query(
+          "UPDATE agent SET read_only_at=now(), read_only_by=$1 WHERE read_only_at IS NULL",
+          [h.admin],
+        );
+        // The other agents of this file stay as they were.
+        await db.query(
+          "UPDATE agent SET read_only_at=NULL, read_only_by=NULL WHERE id <> $1",
+          [account_id],
+        );
+        await db.query("ALTER TABLE agent ENABLE TRIGGER USER; COMMIT");
+      } finally {
+        await db.query("ROLLBACK");
+        db.release();
+      }
+      assert.deepEqual(await webhooks.deliveryTarget(id), { notSent: "off" });
+
+      const on = await saved(
+        webhooks.switchOn(h.admin, home, id, { intent: randomUUID() }),
+      );
+      assert.ok(on.secret);
+      assert.partialDeepStrictEqual(await target(id), {
+        accountId: account_id,
+        held: { company: null, site: ["Technician"] },
+        secrets: [on.secret],
+      });
+      const agents = createAgentsService({ pool: h.appPool });
+      await writesNothing(async () => {
+        for (const answer of [
+          await agents.detail(h.admin, account_id),
+          await agents.setReadOnly(h.admin, account_id, { on: false }),
+        ])
+          assert.deepEqual(answer, { error: "not_found" });
+      });
+    });
+
     it("is no agent, integration or person at work anywhere in Hum", async () => {
       const agents = createAgentsService({ pool: h.appPool });
       const people = createPeopleService({ pool: h.appPool, auth: h.auth });
