@@ -188,6 +188,9 @@ importers:
       '@modelcontextprotocol/server':
         specifier: 2.5.0
         version: 2.5.0
+      '@zip.js/zip.js':
+        specifier: 2.29.0
+        version: 2.29.0
       hono:
         specifier: ^4.13.23
         version: 4.13.23
@@ -2075,6 +2078,10 @@ packages:
   '@xmldom/xmldom@0.9.12':
     resolution: {integrity: sha512-5AXjrcMClTryPe9LgZrygpB1lj7s0S9E0+W+AHaVKAVyHanafK86iPSvG5xHVSp/jC+VH1UXu0TAEmY279xH7A==}
     engines: {node: '>=14.6'}
+
+  '@zip.js/zip.js@2.29.0':
+    resolution: {integrity: sha512-RAgCRMFlqMW7punSG6UsDxlBQePfIlFR6dKLyVUS/TsLT0cO15Zjhl2HRL4g6Ca/580/QCGB4S5mvEsrVX+KHg==}
+    engines: {bun: '>=0.7.0', deno: '>=1.0.0', node: '>=18.0.0'}
 
   abort-controller@3.0.0:
     resolution: {integrity: sha512-h8lQ8tacZYnR3vNQTgibj+tODHI5/+l06Au2Pcriv/Gmet0eaj4TwWH41sO9wnHDiQsEj19q0drzdWdeAHtweg==}
@@ -5780,6 +5787,8 @@ snapshots:
   '@xmldom/xmldom@0.8.15': {}
 
   '@xmldom/xmldom@0.9.12': {}
+
+  '@zip.js/zip.js@2.29.0': {}
 
   abort-controller@3.0.0:
     dependencies:
