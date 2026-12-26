@@ -823,6 +823,35 @@ describe("undoing an import (#1478)", () => {
     );
   });
 
+  it("a PM draft on an imported asset stops it until someone decides", async () => {
+    await run("location", HALLS);
+    const pumps = await run("asset", PUMPS);
+    const asset_id = idOf(pumps, "A1");
+    const { id } = await withActor(h.pool, "system:ai", (tx) =>
+      createRecord(tx, "pm_ai_draft", {
+        site_id: site,
+        asset_id,
+        description: "Grease the seal every ten days",
+        language: "en",
+        proposal: JSON.stringify({ fields: [] }),
+        requested_by: h.admin,
+      }),
+    );
+    const blocked = await look(pumps);
+    assert.ok(blocked.state === "blocked");
+    assert.deepEqual(
+      blocked.dependents.map((d) => [d.kind, d.records.map((r) => r.id)]),
+      [["pm_ai_draft", [id]]],
+    );
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "pm_ai_draft", id, {
+        state: "rejected",
+        reject_reason: "Already greased by hand",
+      }),
+    );
+    await undo(pumps);
+  });
+
   it("counts what was made since on imported locations, and names it", async () => {
     const halls = await run("location", HALLS);
     const [hall, bay] = [idOf(halls, "L1"), idOf(halls, "L2")];
