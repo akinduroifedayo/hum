@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
-import { createRecord, withActor } from "@hum/db";
+import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   type AddAgentRequest,
   dayIn,
@@ -17,15 +17,19 @@ import { createAiGateway, createAiService, loadAiConfig } from "../src/ai.ts";
 import { createAiAcceptance } from "../src/ai-acceptance.ts";
 import { createApp } from "../src/app.ts";
 import { createAssetTypesService } from "../src/asset-types.ts";
+import { createBacklogService } from "../src/backlog.ts";
 import { createMailSetup } from "../src/mail-setup.ts";
 import { MCP_READS } from "../src/mcp-reads.ts";
 import { ROUTE_RULES } from "../src/permissions.ts";
 import { createPmDraftsService } from "../src/pm-ai-draft.ts";
+import { createPmComplianceService } from "../src/pm-compliance.ts";
 import { createPmIntervalProposalsService } from "../src/pm-interval-proposal.ts";
 import {
   createPurchasingService,
   signedInPurchasing,
 } from "../src/purchasing.ts";
+import { createReportRelationshipsService } from "../src/report-relationships.ts";
+import { createReportRuns } from "../src/report-runs.ts";
 import { createTimeSheetExports } from "../src/time-sheet-exports.ts";
 import { createWeekDrafts } from "../src/week-draft.ts";
 import {
@@ -961,6 +965,204 @@ describe("every read a key is offered is open to it (#1467)", () => {
     await block(agentId);
     assert.deepEqual(await statuses(key), [404, 404]);
     assert.deepEqual(await statuses(planner.key), [200, 200]);
+  });
+
+  /** Publishes a report and shares it, answering its address. */
+  async function sharedReport(
+    definition: unknown,
+    audience: { kind: "site" } | { kind: "role"; role: Role },
+  ) {
+    const id = randomUUID();
+    const url = `/api/sites/${data.site.id}/reports/${id}`;
+    const share = (access: "viewer" | null) =>
+      made(author, `${url}/audiences`, { audience, access }, "PUT");
+    await made(
+      author,
+      url,
+      { revision: 0, name: `Press ${id}`, definition },
+      "PUT",
+    );
+    await share("viewer");
+    return { id, url, share };
+  }
+
+  const backlogOf = (id: string, assignee: string) => {
+    const chart = newReportChart(id, "backlog_count");
+    return { ...chart, filters: { ...chart.filters, assignee } };
+  };
+  const countOf = (figures: Answer) => figures.totals[0].value;
+
+  it("keeps a report's other cards when one chart's filter names someone no longer at the site", async () => {
+    const { h, site } = data;
+    const manager = await h.person("Mara Quill", "Manager");
+    const [open, stale] = [randomUUID(), randomUUID()];
+    const count = { ...combination, id: randomUUID() };
+    const removed = {
+      ...count,
+      id: randomUUID(),
+      report: { ...count.report, filters: [{ field: "removed", is: ["x"] }] },
+    };
+    const definition = {
+      charts: [
+        newReportChart(open, "backlog_count"),
+        backlogOf(stale, manager),
+      ],
+      combined: [count, removed],
+    };
+    const { id, url } = await sharedReport(definition, {
+      kind: "role",
+      role: "Planner",
+    });
+    const pairs = [{ person, key }, planner];
+    const numbers = async (pair: typeof planner) => {
+      const input = { site_id: site.id, report_id: id };
+      const byTool = await tool(pair.key, "get_report_numbers", input);
+      return [
+        await call(pair.person, "GET", `${url}/numbers`),
+        await call(pair.key, "GET", `${url}/numbers`),
+        { status: byTool.isError ? 404 : 200, body: byTool.body },
+      ];
+    };
+    const before = await call(planner.person, "GET", `${url}/numbers`);
+    assert.equal(before.body.results[1].figures.total.value, 0);
+
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "person", manager, { company_role: null }),
+    );
+
+    const run = await call(
+      planner.person,
+      "POST",
+      `/api/sites/${site.id}/report-runs`,
+      {
+        id: randomUUID(),
+        source: { kind: "report", report_id: id, view_id: null },
+      },
+    );
+    assert.deepEqual([run.status, run.body.error], [409, "record_not_here"]);
+    for (const pair of pairs) {
+      const card = await call(
+        pair.person,
+        "POST",
+        `/api/sites/${site.id}/report-combinations`,
+        count,
+      );
+      assert.ok(countOf(card.body.figures) > 0);
+      for (const { status, body } of await numbers(pair)) {
+        assert.equal(status, 200, JSON.stringify(body));
+        assert.deepEqual(body.results, [
+          before.body.results[0],
+          {
+            id: stale,
+            measure: "backlog_count",
+            error: "record_not_here",
+            message:
+              "This chart filters by a record that isn’t at this site any more, so it has no figures.",
+          },
+        ]);
+        assert.deepEqual(
+          body.combined.map((each: Answer) => each.id),
+          [count.id, removed.id],
+        );
+        assert.deepEqual(body.combined[0].figures, card.body.figures);
+        assert.equal(body.combined[1].problem, "unknown_field");
+      }
+    }
+    for (const { status, body } of await numbers(technician))
+      assert.deepEqual([status, body.error], [404, "not_found"]);
+  });
+
+  it("holds back a report with a stale chart once its access, revision or labour view changes mid-read", async () => {
+    const { h, site } = data;
+    const pool = h.appPool;
+    const gone = await h.person("Ines Rowe", "Manager");
+    const definition = {
+      charts: [
+        newReportChart(randomUUID(), "cost_labour"),
+        backlogOf(randomUUID(), gone),
+      ],
+      combined: [{ ...combination, id: randomUUID() }],
+    };
+    const everyone = { kind: "site" } as const;
+    const revoked = await sharedReport(definition, everyone);
+    const revised = await sharedReport(definition, everyone);
+    const deleted = await sharedReport(definition, everyone);
+    const lowered = await sharedReport(definition, everyone);
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "person", gone, { company_role: null }),
+    );
+    const member = await h.person("Owen Lark");
+    const membership = await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: site.id,
+        person_id: member,
+        roles: ["Manager"],
+      }),
+    );
+    const relationships = createReportRelationshipsService({ pool });
+    /** The numbers, with `change` made after the charts are read. */
+    const during = (report: string, change: () => Promise<unknown>) =>
+      createReportRuns({
+        pool,
+        backlog: createBacklogService({ pool }),
+        pmCompliance: createPmComplianceService({ pool }),
+        relationships: {
+          answer: async (...asked) => {
+            const found = await relationships.answer(...asked);
+            await change();
+            return found;
+          },
+        },
+      }).numbers(member, site.id, report);
+
+    const labourGap = (answer: Answer) => [
+      answer.labour,
+      answer.results[0].figures.gaps.some(
+        (gap: Answer) => gap.kind === "excludes_labour",
+      ),
+      answer.results[1].error,
+      countOf(answer.combined[0].figures) > 0,
+    ];
+    const whole = await during(lowered.id, async () => {});
+    assert.deepEqual(labourGap(whole), [
+      "cost",
+      false,
+      "record_not_here",
+      true,
+    ]);
+
+    const notFound = { error: "not_found" };
+    assert.deepEqual(
+      await during(revoked.id, () => revoked.share(null)),
+      notFound,
+    );
+    assert.deepEqual(
+      await during(revised.id, () =>
+        withActor(h.pool, args.person_id as string, (tx) =>
+          updateRecord(tx, "report", revised.id, { name: "Press renamed" }),
+        ),
+      ),
+      notFound,
+    );
+    assert.deepEqual(
+      await during(deleted.id, () =>
+        made(author, `${deleted.url}/trash`, { revision: 1, choices: [] }),
+      ),
+      notFound,
+    );
+    const asPlanner = await during(lowered.id, () =>
+      withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "site_member", membership.id, {
+          roles: ["Planner"],
+        }),
+      ),
+    );
+    assert.deepEqual(labourGap(asPlanner), [
+      "none",
+      true,
+      "record_not_here",
+      true,
+    ]);
   });
 
   it("lists a record's comments for a key and its tool word for word", async () => {

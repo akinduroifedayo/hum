@@ -1,4 +1,5 @@
 import { createRecord, updateRecord, withActor } from "@hum/db";
+import { t } from "@hum/i18n/server";
 import {
   compareReportCalculation,
   firstReportPage,
@@ -42,6 +43,7 @@ import {
   reportPartsResult,
   reportPartsResultBefore,
   reportPeriodGap,
+  reportRecordFilters,
   reportReliabilityResult,
   reportReliabilityResultBefore,
   resolveReportDefinition,
@@ -64,7 +66,7 @@ import { emitEvent } from "./events.ts";
 import type { PmComplianceService } from "./pm-compliance.ts";
 import { pmShared } from "./pms.ts";
 import { openReport } from "./report-access.ts";
-import { brokenConstraint, planHere, reportToRun } from "./report-builder.ts";
+import { brokenConstraint, reportToRun } from "./report-builder.ts";
 import {
   createMaintenanceCostReader,
   type MaintenanceCostReader,
@@ -87,6 +89,7 @@ import {
   type ReliabilityService,
 } from "./report-reliability.ts";
 import { reportVersionToRun } from "./report-versions.ts";
+import { recordsHere } from "./site-records.ts";
 import { readReliabilityTargets } from "./site-targets.ts";
 
 const { readablePmSite } = pmShared;
@@ -601,14 +604,13 @@ export function createReportRuns({
       if (!(await readablePmSite(pool, person, site))) return NOT_FOUND;
       const report = await openReport(pool, person, site, id);
       if (!report) return NOT_FOUND;
-      const plan = await planHere(pool, site, {
-        report_id: id,
-        name: report.name,
-        published: true,
-        definition: resolveReportDefinition(report.definition),
-      });
-      if ("error" in plan) return plan;
-      const results = await this.live(person, site, plan.definition);
+      const definition = resolveReportDefinition(report.definition);
+      // One stale filter must not hide the report's other cards.
+      const charts: ReportChart[] = [];
+      for (const chart of definition.charts)
+        if (await recordsHere(pool, site, reportRecordFilters(chart)))
+          charts.push(chart);
+      const results = await this.live(person, site, { ...definition, charts });
       if (!results) return NOT_FOUND;
       const combined = [];
       for (const asked of report.definition.combined ?? []) {
@@ -625,17 +627,28 @@ export function createReportRuns({
         return NOT_FOUND;
       const visible = await reportResultsNow(pool, person, site, results);
       if (!visible) return NOT_FOUND;
+      const shown = new Map(
+        visible.results.map((result) => [result.chart.id, result]),
+      );
       const figures = (result: ReportResult) => ({
         ...projectReportChart(result),
         details: reportChartDetails(result),
       });
       return {
         labour: visible.labour,
-        results: visible.results.map((result) => {
+        results: definition.charts.map(({ id, measure }) => {
+          const result = shown.get(id);
+          if (!result)
+            return {
+              id,
+              measure,
+              error: "record_not_here",
+              message: t("server.report-numbers.recordNotHere"),
+            };
           const previous = previousReportResult(result);
           return {
-            id: result.chart.id,
-            measure: result.chart.measure,
+            id,
+            measure,
             figures: figures(result),
             ...(previous && { previous: figures(previous) }),
           };

@@ -436,7 +436,7 @@ Its tools, each one API call that returns its JSON answer word for word:
 - Site settings and delivery: `get_ai_settings`, `get_ai_acceptance`, `get_mail_service`, `get_waiting_mail`, `get_notification_defaults`, `list_delivery_log`, `list_delivery_recipients`, `get_push_mode`, `list_push_log`, `list_home_defaults`, `get_home_default`, `get_nameplate_availability`.
 - Writes: `propose_work_order`, `propose_work_order_changes`, `propose_priority`, `propose_asset`, `propose_asset_changes`, `propose_location`, `propose_location_changes` and `propose_triage` (approve, merge or reject a Sent request).
 
-The purchase request list includes orders and combined orders. Meter details include readings. Report numbers cover the charts and combined records of the published version shared with the site or role. A report shared with one person or a crew isn't open to a key.
+The purchase request list includes orders and combined orders. Meter details include readings. Report numbers cover the charts and combined records of the published version shared with the site or role. A chart or combined record Hum can't work out has an `error` instead of `figures`, and the others still answer. A report shared with one person or a crew isn't open to a key.
 
 A key reads a work order that waits for a planner as status `to_plan`, and asks for them with `GET /api/sites/:siteId/work-orders?status=to_plan` or `list_work_orders` with `status`. Any status works there, and an unknown one is refused. `approved` stays the word for a request, a purchase and other approvals.
 

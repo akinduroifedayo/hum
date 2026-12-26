@@ -149,7 +149,7 @@ export const MCP_READS: readonly ReadTool[] = [
     path: `${site}/reports/:id/numbers`,
     id: "report_id",
     description:
-      "Current results for a shared report's charts and combined records, without saving a run. A combined record Hum can't answer says why.",
+      "Current results for a shared report's charts and combined records, without saving a run. A chart or combined record Hum can't answer has an error instead of figures, and the rest still answer.",
   },
   {
     name: "list_people",
