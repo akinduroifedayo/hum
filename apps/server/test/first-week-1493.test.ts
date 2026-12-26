@@ -1651,6 +1651,25 @@ describe("the first week list and finished imports (#1493, #1471)", () => {
     assert.equal((await kept()).record_id, asset);
   });
 
+  it("counts a record once, by the import that made it, while it is still there", async () => {
+    await bringIn(places);
+    // The next file has the Pump room again, and one place Hum doesn't know.
+    await bringIn(csv("location", "ID,Name\nL1,Pump room\nL2,Packing hall\n"));
+    await bringIn(pumps);
+    const imported = async () => {
+      const { counts } = await data();
+      return [counts.imported?.assets, counts.imported?.locations];
+    };
+    assert.deepEqual(await imported(), [2, 2]);
+    const { rows } = await h.pool.query<{ id: string }>(
+      "SELECT id FROM asset WHERE name = 'Dosing pump'",
+    );
+    await withActor(h.pool, h.admin, (tx) =>
+      removeRecord(tx, "asset", rows[0]?.id as string),
+    );
+    assert.deepEqual(await imported(), [1, 2]);
+  });
+
   it("says nothing came in once everything an import made is removed", async () => {
     await bringIn(places);
     const { rows } = await h.pool.query<{ id: string }>(
