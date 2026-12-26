@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import type { SimilarFix } from "@hum/session";
+import { guestCopy } from "../src/guest-copy.ts";
 import { partsCopy } from "../src/parts-copy.ts";
 import {
   button,
@@ -38,8 +39,14 @@ function guestOn(
 ) {
   const asked: string[] = [];
   /** What the server answers next: `fails` for any order, `count` on A and B. */
-  const server: { fails?: Props; count?: Props } = {};
-  const detail = async (id: string) =>
+  const server: { fails?: Props; count?: Props; held?: (() => void)[] } = {};
+  /** With `held` set, an answer is fixed when asked and lands when called. */
+  const arrives = async <T>(answer: T): Promise<T> => {
+    const { held } = server;
+    if (held) await new Promise<void>((go) => held.push(go));
+    return answer;
+  };
+  const read = (id: string) =>
     !server.fails && (id === A || id === B)
       ? {
           ok: true,
@@ -76,7 +83,8 @@ function guestOn(
       closeOutSetting: async () => ({ ok: false }),
     },
     works: {
-      detail,
+      detail: (id: string) => arrives(read(id)),
+      move: (id: string) => arrives(read(id)),
       similarFixes: async (id: string) => {
         asked.push(id);
         return { ok: true, value: fixes };
@@ -320,6 +328,122 @@ describe("a guest's link to a work order", () => {
       assert.ok(!work.names().includes("BinCountDialog"));
       assert.deepEqual(tab.urls, [shows === "Retry" ? `>${at(A)}` : ">/"]);
     }
+  });
+
+  describe("when answers arrive out of order", () => {
+    const NOT_FOUND = { error: "not_found" };
+    type Guest = ReturnType<typeof guestOn>;
+    type Work = Awaited<ReturnType<Guest["opened"]>>;
+    /** Each press asks once; `lands(n)` delivers the nth answer asked for. */
+    const holding = (guest: Guest) => {
+      const held: (() => void)[] = [];
+      guest.server.held = held;
+      return async (n: number) => {
+        const go = held[n];
+        assert.ok(go, `answer ${n} was asked for`);
+        go();
+        await land();
+      };
+    };
+    const failed = async () => {
+      const tab = fakeTab({ start: at(A) });
+      const guest = guestOn(tab);
+      guest.server.fails = SERVER_ERROR;
+      const work = await guest.opened();
+      const { tryAgain } = work.retry();
+      const lands = holding(guest);
+      const ask = (fails?: Props) => {
+        guest.server.fails = fails;
+        tryAgain()?.props.onClick();
+      };
+      return { tab, work, lands, ask };
+    };
+    const counting = async () => {
+      const tab = fakeTab({ start: at(A) });
+      const guest = guestOn(tab);
+      guest.server.count = COUNT;
+      const work = await guest.opened();
+      const lands = holding(guest);
+      const count = (fails?: Props) => {
+        guest.server.fails = fails;
+        button(work.tree(), partsCopy.binCount.action).props.onClick();
+      };
+      return { tab, guest, work, lands, count };
+    };
+    const staysRefused = (work: Work, tab: ReturnType<typeof fakeTab>) => {
+      assert.deepEqual(work.names(), ["WorkRefused"]);
+      assert.deepEqual(tab.urls, [">/"]);
+    };
+
+    it("an older success leaves a newer refusal alone", async () => {
+      const { tab, work, lands, ask } = await failed();
+      ask();
+      ask(NOT_FOUND);
+      await lands(1);
+      staysRefused(work, tab);
+      await lands(0);
+      staysRefused(work, tab);
+    });
+
+    it("an older refusal leaves a newer success and its address alone", async () => {
+      const { tab, work, lands, ask } = await failed();
+      ask(NOT_FOUND);
+      ask();
+      await lands(1);
+      await lands(0);
+      assert.ok(work.names().includes("SimilarFixes"));
+      assert.deepEqual(tab.urls, [`>${at(A)}`]);
+    });
+
+    it("asked in order, the last answer shows", async () => {
+      const { work, lands, ask } = await failed();
+      ask(NOT_FOUND);
+      ask();
+      await lands(0);
+      assert.ok(work.names().includes("Retry"), "still waiting on the newest");
+      await lands(1);
+      assert.ok(work.names().includes("SimilarFixes"));
+    });
+
+    it("an older Count bin answer opens no form over a refusal", async () => {
+      const { tab, work, lands, count } = await counting();
+      count();
+      count(NOT_FOUND);
+      await lands(1);
+      staysRefused(work, tab);
+      await lands(0);
+      staysRefused(work, tab);
+    });
+
+    it("the current Count bin answer opens the form", async () => {
+      const { work, lands, count } = await counting();
+      count();
+      await lands(0);
+      assert.ok(work.names().includes("BinCountDialog"));
+    });
+
+    it("an older Start work answer can't undo a refusal, nor can the read after it", async () => {
+      const { tab, guest, work, lands, count } = await counting();
+      button(work.tree(), guestCopy.start).props.onClick();
+      count(NOT_FOUND);
+      await lands(1);
+      staysRefused(work, tab);
+      guest.server.fails = SERVER_ERROR;
+      await lands(0);
+      staysRefused(work, tab);
+      await lands(2);
+      staysRefused(work, tab);
+    });
+
+    it("a saved Start work isn't undone by a read asked before it", async () => {
+      const { guest, work, lands, count } = await counting();
+      count(NOT_FOUND);
+      delete guest.server.fails;
+      button(work.tree(), guestCopy.start).props.onClick();
+      await lands(1);
+      await lands(0);
+      assert.ok(work.names().includes("SimilarFixes"));
+    });
   });
 
   it("opens an assigned order and keeps its address", async () => {

@@ -410,9 +410,13 @@ function Work({
   onFollow: (id: string) => void;
 }) {
   const site = currentSite(session);
-  const [detail, setDetail] = useState<
-    Load<WorkOrderDetail> | { kind: "refused" }
-  >({ kind: "loading" });
+  type Detail = Load<WorkOrderDetail> | { kind: "refused" };
+  const [detail, setDetail] = useState<Detail>({ kind: "loading" });
+  // A refusal has cleared the address, so it stays until the guest leaves.
+  const show = useCallback(
+    (next: Detail) => setDetail((was) => (was.kind === "refused" ? was : next)),
+    [],
+  );
   const [setting, setSetting] = useState<CloseOutSettingState>({
     kind: "loading",
   });
@@ -423,15 +427,20 @@ function Work({
   const [countForm, setCountForm] = useState<AssignedBinCount | null>(null);
   const [openingCount, setOpeningCount] = useState(false);
 
+  // Answers can land out of order, so only the newest read shows. One a newer
+  // read or save has overtaken gives null, for callers to drop too.
+  const asked = useRef(0);
   const load = useCallback(async () => {
+    const turn = ++asked.current;
     const got = await works.detail(id);
-    setDetail(
+    if (turn !== asked.current) return null;
+    show(
       got.ok
         ? { kind: "ready", value: got.value }
         : { kind: got.error.error === "not_found" ? "refused" : "failed" },
     );
     return got;
-  }, [works, id]);
+  }, [works, id, show]);
   const loadSetting = useCallback(async () => {
     setSetting({ kind: "loading" });
     const got = await guests.closeOutSetting(id);
@@ -487,7 +496,7 @@ function Work({
     setOpeningCount(true);
     try {
       const got = await load();
-      const fresh = got.ok ? got.value.assigned_bin_count : undefined;
+      const fresh = got?.ok ? got.value.assigned_bin_count : undefined;
       if (fresh?.state === "ready") setCountForm(fresh);
     } finally {
       setOpeningCount(false);
@@ -501,13 +510,18 @@ function Work({
   const act = async (action: GuestAction) => {
     if (!online || busy) return;
     setBusy(true);
+    const turn = asked.current;
     const got =
       action.kind === "move"
         ? await works.move(order.id, action.move)
         : await works.logTime(order.id, { kind: action.entry });
     setBusy(false);
-    if (got.ok) setDetail({ kind: "ready", value: got.value });
-    else
+    if (got.ok) {
+      // A read asked since may or may not hold this save: ask again.
+      if (turn !== asked.current) return void load();
+      asked.current += 1;
+      show({ kind: "ready", value: got.value });
+    } else
       notify(
         got.error.error === "no_connection"
           ? guestCopy.reconnect
