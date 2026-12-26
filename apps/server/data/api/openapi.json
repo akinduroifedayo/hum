@@ -15047,22 +15047,10 @@
                  "number"
                 ]
                },
-               "sub_type_id": {
-                "type": [
-                 "null",
-                 "string"
-                ]
-               },
                "estimated_hours": {
                 "type": [
                  "null",
                  "number"
-                ]
-               },
-               "meter_id": {
-                "type": [
-                 "null",
-                 "string"
                 ]
                },
                "urgency": {
@@ -15072,6 +15060,18 @@
                  "high",
                  "low",
                  "normal"
+                ]
+               },
+               "sub_type_id": {
+                "type": [
+                 "null",
+                 "string"
+                ]
+               },
+               "meter_id": {
+                "type": [
+                 "null",
+                 "string"
                 ]
                },
                "mode": {
@@ -15159,10 +15159,10 @@
                "location_id",
                "title",
                "lead_days",
-               "sub_type_id",
                "estimated_hours",
-               "meter_id",
                "urgency",
+               "sub_type_id",
+               "meter_id",
                "mode",
                "interval_days",
                "start_on",
@@ -15796,22 +15796,10 @@
                 "number"
                ]
               },
-              "sub_type_id": {
-               "type": [
-                "null",
-                "string"
-               ]
-              },
               "estimated_hours": {
                "type": [
                 "null",
                 "number"
-               ]
-              },
-              "meter_id": {
-               "type": [
-                "null",
-                "string"
                ]
               },
               "urgency": {
@@ -15821,6 +15809,18 @@
                 "high",
                 "low",
                 "normal"
+               ]
+              },
+              "sub_type_id": {
+               "type": [
+                "null",
+                "string"
+               ]
+              },
+              "meter_id": {
+               "type": [
+                "null",
+                "string"
                ]
               },
               "mode": {
@@ -15906,10 +15906,10 @@
               "location_id",
               "title",
               "lead_days",
-              "sub_type_id",
               "estimated_hours",
-              "meter_id",
               "urgency",
+              "sub_type_id",
+              "meter_id",
               "mode",
               "interval_days",
               "start_on",
@@ -18523,22 +18523,10 @@
                  "number"
                 ]
                },
-               "sub_type_id": {
-                "type": [
-                 "null",
-                 "string"
-                ]
-               },
                "estimated_hours": {
                 "type": [
                  "null",
                  "number"
-                ]
-               },
-               "meter_id": {
-                "type": [
-                 "null",
-                 "string"
                 ]
                },
                "urgency": {
@@ -18548,6 +18536,18 @@
                  "high",
                  "low",
                  "normal"
+                ]
+               },
+               "sub_type_id": {
+                "type": [
+                 "null",
+                 "string"
+                ]
+               },
+               "meter_id": {
+                "type": [
+                 "null",
+                 "string"
                 ]
                },
                "mode": {
@@ -18637,10 +18637,10 @@
                "location_id",
                "title",
                "lead_days",
-               "sub_type_id",
                "estimated_hours",
-               "meter_id",
                "urgency",
+               "sub_type_id",
+               "meter_id",
                "mode",
                "interval_days",
                "start_on",
@@ -19274,22 +19274,10 @@
                 "number"
                ]
               },
-              "sub_type_id": {
-               "type": [
-                "null",
-                "string"
-               ]
-              },
               "estimated_hours": {
                "type": [
                 "null",
                 "number"
-               ]
-              },
-              "meter_id": {
-               "type": [
-                "null",
-                "string"
                ]
               },
               "urgency": {
@@ -19299,6 +19287,18 @@
                 "high",
                 "low",
                 "normal"
+               ]
+              },
+              "sub_type_id": {
+               "type": [
+                "null",
+                "string"
+               ]
+              },
+              "meter_id": {
+               "type": [
+                "null",
+                "string"
                ]
               },
               "mode": {
@@ -19384,10 +19384,10 @@
               "location_id",
               "title",
               "lead_days",
-              "sub_type_id",
               "estimated_hours",
-              "meter_id",
               "urgency",
+              "sub_type_id",
+              "meter_id",
               "mode",
               "interval_days",
               "start_on",
