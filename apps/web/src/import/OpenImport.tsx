@@ -33,7 +33,6 @@ import {
   choiceOf,
   chooseIdentifier,
   type Draft,
-  decisionsFor,
   draftOf,
   type Filter,
   fieldChoices,
@@ -45,6 +44,7 @@ import {
   requestOf,
   rowsIn,
   sheetLines,
+  sourceQuestions,
   splitMatches,
   startMatching,
   undecidedColumns,
@@ -93,7 +93,6 @@ const refusals: readonly string[] = [
 const isRefusal = (error: { error: string }): error is ImportRefusal =>
   refusals.includes(error.error);
 
-/** One set of files from its columns to its import. Nothing is saved before `Import`. */
 export function OpenImport({
   siteId,
   siteName,
@@ -149,8 +148,8 @@ export function OpenImport({
     );
   const choices = drafts.flatMap((d) => d.matches.map((m) => ({ d, m })));
   const kinds = importKinds.filter((k) => choices.some((c) => c.m.kind === k));
-  const questions = choices.flatMap(({ d, m }) =>
-    decisionsFor(d, m).map((target) => ({ d, m, target })),
+  const questions = drafts.flatMap((d) =>
+    sourceQuestions(d).map((q) => ({ d, ...q })),
   );
   const left = questions.length;
   const [filter, setFilter] = useState<Filter>("all");
@@ -252,7 +251,10 @@ export function OpenImport({
               file={source.name}
               table={table}
               onKind={(kind) => {
-                replace(draft, { matches: [startMatching(table, kind)] });
+                replace(draft, {
+                  columnTab: kind,
+                  matches: [startMatching(table, kind)],
+                });
                 setActive(source.name);
                 setSelected(kind);
                 setTab(drafts.length > 1 ? "whole" : "sheet");
@@ -322,7 +324,13 @@ export function OpenImport({
       options[0];
     if (first) selectSource(first.d, k, next);
   };
-  const undecided = undecidedColumns(matching);
+  const undecided = questions.flatMap((q) =>
+    q.d === draft &&
+    typeof q.target === "number" &&
+    (!draft.split || (draft.split.choices.length && q.kind === kind))
+      ? [q.target]
+      : [],
+  );
   const leftOut = drafts.flatMap((d) =>
     d.table
       ? d.table.headers.flatMap((_, index) =>
@@ -345,8 +353,8 @@ export function OpenImport({
     setFilter("all");
     if (undecidedColumns(next).length === 0) setOnlyToDecide(false);
   };
-  const decide = ({ d, m, target }: (typeof questions)[number]) => {
-    selectSource(d, m.kind);
+  const decide = ({ d, kind, target }: (typeof questions)[number]) => {
+    selectSource(d, kind);
     if (d.split?.column === target) setPanel("split");
     else if (target === "identify") setPanel("identify");
     else focusNext.current = target;
@@ -468,7 +476,11 @@ export function OpenImport({
       ),
     });
   const beginSplit = (index: number) => {
-    if (!draft.split) replace(draft, { split: { column: index, choices: [] } });
+    if (!draft.split)
+      replace(draft, {
+        columnTab: kind,
+        split: { column: index, choices: [] },
+      });
     setOnlyToDecide(false);
     setPanel("split");
   };
@@ -505,6 +517,7 @@ export function OpenImport({
             if (marked) {
               replace(draft, {
                 split: undefined,
+                columnTab: kind,
                 matches: assignColumn(
                   [startMatching(table, kind)],
                   index,
@@ -853,7 +866,7 @@ export function OpenImport({
       counts: preview
         ? countImport(preview.outcomes.filter((o) => o.kind === k))
         : null,
-      left: items.reduce((sum, c) => sum + decisionsFor(c.d, c.m).length, 0),
+      left: questions.filter((q) => q.kind === k).length,
     };
   });
   const placeAction = preview?.outcomes.some(
@@ -1199,13 +1212,13 @@ export function OpenImport({
           <div className="import-bar-actions">{actions}</div>
           {panel === "decide" ? (
             <DecideList
-              names={questions.map(({ d, m, target }) => ({
-                key: JSON.stringify([d.source.name, m.kind, target]),
+              names={questions.map(({ d, kind, target }) => ({
+                key: JSON.stringify([d.source.name, kind, target]),
                 name: [
                   d.source.name,
-                  t(`web.import.kind.${m.kind}`),
+                  t(`web.import.kind.${kind}`),
                   target === "identify"
-                    ? t(`web.import.identify.${m.kind}`)
+                    ? t(`web.import.identify.${kind}`)
                     : words.columnName(d.table?.headers ?? [], target),
                 ].join(" · "),
               }))}

@@ -324,25 +324,39 @@ it("two kinds and two sheets share original bytes and send only the column decis
 });
 
 it("one shared column question and one identifying question per kind survive adding a kind", async () => {
-  const { addKind, decisionsFor, assignColumn } = await import(
+  const { addKind, sourceQuestions, assignColumn } = await import(
     "../src/import-model.ts"
   );
   const draft = {
     source: { name: "bay.csv", sheet: null, rows: FILE.rows },
     upload: { file_name: "bay.csv", file: "" },
     table: FILE,
+    columnTab: "location" as const,
     matches: [chooseColumn(startMatching(FILE, "location"), 0, "name")],
   };
   draft.matches = addKind(draft, "asset");
-  assert.equal(
-    draft.matches.flatMap((m) => decisionsFor(draft, m)).length,
-    FILE.headers.length + 1,
-  );
+  assert.equal(sourceQuestions(draft).length, FILE.headers.length + 1);
+  const before = sourceQuestions(draft).filter((q) => q.target !== "identify");
+  draft.matches.reverse();
+  const shared = sourceQuestions(draft).filter((q) => q.target !== "identify");
+  assert.deepEqual(shared, before);
+  assert.ok(shared.every((q) => q.kind === "location"));
+  assert.equal(shared.length, FILE.headers.length - 1);
   draft.matches = assignColumn(draft.matches, 1, "asset", "name");
-  assert.equal(
-    draft.matches.flatMap((m) => decisionsFor(draft, m)).length,
-    FILE.headers.length,
-  );
+  assert.equal(sourceQuestions(draft).length, FILE.headers.length);
+});
+
+it("one unanswered kind column replaces all the questions of a two-kind source", async () => {
+  const { sourceQuestions } = await import("../src/import-model.ts");
+  const draft = {
+    columnTab: "asset" as const,
+    source: { name: "bay.csv", sheet: null, rows: FILE.rows },
+    upload: { file_name: "bay.csv", file: "" },
+    table: FILE,
+    matches: [startMatching(FILE, "location"), startMatching(FILE, "asset")],
+    split: { column: 0, choices: [] },
+  };
+  assert.deepEqual(sourceQuestions(draft), [{ kind: "asset", target: 0 }]);
 });
 
 it("an error download labels each source and each layout", () => {
@@ -403,6 +417,7 @@ it("the kind question has no guesses, counts trimmed and blank values and blocks
     kindTable,
     kindValues,
     splitMatches,
+    sourceQuestions,
     requestOf,
     draftOf,
     startMatching,
@@ -441,6 +456,14 @@ it("the kind question has no guesses, counts trimmed and blank values and blocks
     ["location", "asset"],
   );
 
+  const independent = splitMatches(d.table, split);
+  const questions = sourceQuestions({ ...d, split, matches: independent });
+  assert.deepEqual(questions, [
+    { kind: "location", target: "identify" },
+    { kind: "location", target: 1 },
+    { kind: "asset", target: "identify" },
+    { kind: "asset", target: 1 },
+  ]);
   const matches = splitMatches(d.table, split).map((m) =>
     chooseIdentifier(chooseColumn(m, 1, "name"), 1),
   );

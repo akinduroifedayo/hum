@@ -307,6 +307,7 @@ export function sourceProblem(source: ImportSource, items: OpenFiles["items"]) {
 }
 
 export interface Draft {
+  columnTab?: ImportKind;
   split?: ImportSplit;
   placements?: ImportPlacement[];
   source: ImportSource;
@@ -386,22 +387,49 @@ export function rowsIn(
     });
 }
 
-/** Columns are shared across a mixed sheet. Each kind has its own identifier. */
-export function decisionsFor(d: Draft, m: Matching) {
-  if (d.split && !d.split.choices.length) return [d.split.column];
-  const pending: number[] =
-    d.split || d.matches[0] === m ? undecidedColumns(m) : [];
-  return m.identify === undefined ? ["identify" as const, ...pending] : pending;
+function sharedColumnDecisions({ table, matches }: Draft) {
+  return (
+    table?.headers.flatMap((_, column) =>
+      matches.some((m) => m.columns[column] === "") ? [column] : [],
+    ) ?? []
+  );
+}
+
+function identifyingColumnDecision(match: Matching) {
+  return match.identify === undefined ? ["identify" as const] : [];
+}
+
+export function sourceQuestions(draft: Draft) {
+  const { matches, split } = draft;
+  const columnTab =
+    draft.columnTab ??
+    importKinds.find((k) => matches.some((m) => m.kind === k));
+  if (split && !split.choices.length)
+    return columnTab ? [{ kind: columnTab, target: split.column }] : [];
+  const shared = split ? [] : sharedColumnDecisions(draft);
+  return matches.flatMap((m) => {
+    const columns = split
+      ? undecidedColumns(m)
+      : m.kind === columnTab
+        ? shared
+        : [];
+    return [...identifyingColumnDecision(m), ...columns].map((target) => ({
+      kind: m.kind,
+      target,
+    }));
+  });
 }
 
 export function addKind(draft: Draft, kind: ImportKind): Matching[] {
-  const first = draft.matches[0];
-  if (!first || !draft.table) return draft.matches;
+  if (!draft.matches.length || !draft.table) return draft.matches;
+  const pending = new Set(sharedColumnDecisions(draft));
   return [
     ...draft.matches,
     {
       ...startMatching(draft.table, kind),
-      columns: first.columns.map((c) => (c === "" ? "" : "left_out")),
+      columns: draft.table.headers.map((_, index) =>
+        pending.has(index) ? "" : "left_out",
+      ),
     },
   ];
 }
