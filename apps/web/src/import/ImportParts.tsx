@@ -2,11 +2,14 @@ import { t } from "@hum/i18n/web";
 import {
   countImport,
   IMPORT_HEADER_ROWS,
+  type ImportBatchOutcome,
+  type ImportBinChoice,
   type ImportCounts,
   type ImportKept,
   type ImportKind,
   type ImportOrigin,
   type ImportOutcome,
+  type ImportPartChoices,
   type ImportPreview,
   type ImportSource,
   type ImportSplit,
@@ -16,6 +19,7 @@ import {
   importTable,
   importTotal,
   type KindChoice,
+  MAX_STOCK_UNIT_LENGTH,
   type PlacementTarget,
   unsupportedKind,
 } from "@hum/session";
@@ -34,6 +38,8 @@ import {
   importFieldName,
   importReason,
   importReasonParts,
+  type NumberedKind,
+  personSays,
   importCopy as words,
 } from "../import-copy.ts";
 import {
@@ -48,11 +54,7 @@ import {
 import { Icon } from "../shell/Icon.tsx";
 
 /** Records an undone import kept, each with why. */
-export function KeptList({
-  kept,
-}: {
-  kept: readonly (Omit<ImportKept, "code"> & { code: string | null })[];
-}) {
+export function KeptList({ kept }: { kept: readonly ImportKept[] }) {
   const [selected, open] = useState<(typeof kept)[number] | null>(null);
   const close = () => open(null);
   return (
@@ -144,7 +146,7 @@ export function OnImport({
   kind,
   why,
 }: {
-  outcome: Pick<ImportOutcome, "result" | "reason">;
+  outcome: ImportOutcome | ImportBatchOutcome;
   kind: ImportKind;
   why: boolean;
 }) {
@@ -161,6 +163,8 @@ export function OnImport({
             {reason.value ? <b>{reason.value}</b> : null}
             {reason.after}
           </>
+        ) : why && kind === "person" ? (
+          personSays(outcome)
         ) : (
           words.result(outcome.result)
         )}
@@ -501,10 +505,15 @@ export function KindQuestion({
       <RadioGroup
         aria-label={t("web.import.kindTitle", { file })}
         value={kind}
-        onChange={(value) => setKind(value === "asset" ? "asset" : "location")}
+        onChange={(value) =>
+          setKind(importKinds.find((k) => k === value) ?? null)
+        }
       >
-        <Radio value="location">{t("web.import.kind.location")}</Radio>
-        <Radio value="asset">{t("web.import.kind.asset")}</Radio>
+        {importKinds.map((k) => (
+          <Radio key={k} value={k}>
+            {t(`web.import.kind.${k}`)}
+          </Radio>
+        ))}
       </RadioGroup>
       <button
         type="submit"
@@ -526,7 +535,7 @@ export function IdentifyQuestion({
   onConfirm,
   onClose,
 }: {
-  kind: ImportKind;
+  kind: NumberedKind;
   table: ImportTable;
   chosen: number | null | undefined;
   excluded?: number;
@@ -621,13 +630,21 @@ interface ValueRow {
   label: string;
   count: number;
   options: { label: string; value: string }[];
+  /** A last option that takes a typed answer. */
+  typed?: { option: string; label: string; limit: number };
   note?: string;
   chosen?: string;
 }
 
+/** Marks a typed answer, so its text is never taken for an option. */
+const TYPED = "typed:";
+const answered = (value: string | undefined) =>
+  !!value && (!value.startsWith(TYPED) || !!value.slice(TYPED.length).trim());
+
 function ValueQuestion({
   title,
   body,
+  target,
   rows,
   optional,
   onConfirm,
@@ -635,6 +652,8 @@ function ValueQuestion({
 }: {
   title: string;
   body: string;
+  /** The heading over the choices. */
+  target: string;
   rows: ValueRow[];
   optional?: boolean;
   onClose: () => void;
@@ -644,7 +663,10 @@ function ValueQuestion({
   const heading = useRef<HTMLHeadingElement>(null);
   const id = useId();
   useEffect(() => heading.current?.focus(), []);
-  const count = rows.reduce((n, r, i) => n + (values[i] ? r.count : 0), 0);
+  const count = rows.reduce(
+    (n, r, i) => n + (answered(values[i]) ? r.count : 0),
+    0,
+  );
   const total = rows.reduce((n, r) => n + r.count, 0);
   const enabled = optional ? count > 0 : count === total;
   return (
@@ -682,11 +704,7 @@ function ValueQuestion({
             <tr>
               <th scope="col">{t("web.import.inFile")}</th>
               <th scope="col">{t("web.import.records")}</th>
-              <th scope="col">
-                {optional
-                  ? t("web.import.field.location")
-                  : t("web.import.whatItIs")}
-              </th>
+              <th scope="col">{target}</th>
             </tr>
           </thead>
           <tbody>
@@ -697,10 +715,12 @@ function ValueQuestion({
                   {r.note ? <p>{r.note}</p> : null}
                 </th>
                 <td className="is-count">{words.number(r.count)}</td>
-                <td>
+                <td className="import-value-target">
                   <Select
                     aria-label={r.label}
-                    value={values[i] ?? ""}
+                    value={
+                      values[i]?.startsWith(TYPED) ? TYPED : (values[i] ?? "")
+                    }
                     onChange={(e) => setValues(values.with(i, e.target.value))}
                   >
                     <option value="" disabled={!optional}>
@@ -711,10 +731,25 @@ function ValueQuestion({
                         {o.label}
                       </option>
                     ))}
+                    {r.typed ? (
+                      <option value={TYPED}>{r.typed.option}</option>
+                    ) : null}
                     <option value="left_out">
                       {t("web.import.skipRecords")}
                     </option>
                   </Select>
+                  {r.typed && values[i]?.startsWith(TYPED) ? (
+                    <input
+                      className="hum-input"
+                      aria-label={r.typed.label}
+                      placeholder={r.typed.label}
+                      maxLength={r.typed.limit}
+                      value={values[i].slice(TYPED.length)}
+                      onChange={(e) =>
+                        setValues(values.with(i, TYPED + e.target.value))
+                      }
+                    />
+                  ) : null}
                 </td>
               </tr>
             ))}
@@ -762,6 +797,7 @@ export function KindValuesQuestion({
         column: words.columnName(table.headers, column),
       })}
       body={t("web.import.kindExplanation")}
+      target={t("web.import.whatItIs")}
       rows={values.map(({ value, count }) => ({
         key: value,
         label: value || t("web.import.blank"),
@@ -818,6 +854,7 @@ export function PlaceQuestion({
       optional
       title={t("web.import.placeQuestion")}
       body={t("web.import.placeBody")}
+      target={t("web.import.field.location")}
       rows={records}
       onClose={onClose}
       onConfirm={(answers) =>
@@ -832,6 +869,100 @@ export function PlaceQuestion({
                   : null;
             return target ? [{ origin, target }] : [];
           }),
+        )
+      }
+    />
+  );
+}
+
+/** Where opening stock goes when the file's words don't name one bin. Nothing is chosen for the Admin. */
+export function BinQuestion({
+  parts,
+  siteName,
+  onConfirm,
+  onClose,
+}: {
+  parts: ImportPartChoices;
+  siteName: string;
+  onClose: () => void;
+  onConfirm: (answers: (ImportBinChoice & { source: string })[]) => void;
+}) {
+  const options = parts.bins.map(({ id, name, storeroom }) => ({
+    label: words.binWords({ storeroom, bin: name }),
+    value: id,
+  }));
+  return (
+    <ValueQuestion
+      title={t("web.import.binQuestion")}
+      body={t(options.length ? "web.import.binBody" : "web.import.binNone", {
+        site: siteName,
+      })}
+      target={t("web.import.target")}
+      rows={parts.places.map(({ storeroom, bin, records, target }) => ({
+        key: JSON.stringify([storeroom, bin]),
+        label: words.binWords({ storeroom, bin }),
+        count: records,
+        options,
+        chosen: target && target !== "left_out" ? target.id : (target ?? ""),
+      }))}
+      onClose={onClose}
+      onConfirm={(answers) =>
+        onConfirm(
+          parts.places.map(({ source, storeroom, bin }, i) => {
+            const id = answers[i] ?? "left_out";
+            return {
+              source,
+              storeroom,
+              bin,
+              target: id === "left_out" ? id : { id },
+            };
+          }),
+        )
+      }
+    />
+  );
+}
+
+/** One stock unit for every part whose row gives none. */
+export function UnitQuestion({
+  count,
+  chosen,
+  onConfirm,
+  onClose,
+}: {
+  count: number;
+  chosen: string | null | undefined;
+  onClose: () => void;
+  onConfirm: (unit: string | null) => void;
+}) {
+  return (
+    <ValueQuestion
+      title={t("web.import.unitQuestion")}
+      body={t("web.import.unitBody")}
+      target={t("web.import.target")}
+      rows={[
+        {
+          key: "unit",
+          label: t("web.import.unitNone"),
+          count,
+          options: [],
+          typed: {
+            option: t("web.import.unitAll"),
+            label: t("web.import.field.stock_unit"),
+            limit: MAX_STOCK_UNIT_LENGTH,
+          },
+          chosen:
+            chosen === null
+              ? "left_out"
+              : chosen === undefined
+                ? ""
+                : TYPED + chosen,
+        },
+      ]}
+      onClose={onClose}
+      onConfirm={([answer = "left_out"]) =>
+        onConfirm(
+          answer === "left_out" ? null : answer.slice(TYPED.length).trim(),
         )
       }
     />

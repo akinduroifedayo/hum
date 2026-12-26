@@ -452,6 +452,13 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+.import-page .import-grid .is-tick {
+  padding-inline: 13px;
+}
+.import-pairs {
+  font-size: 13px;
+  line-height: 18px;
+}
 .import-none {
   padding: var(--space-lg) 16px;
   color: var(--text-secondary);
@@ -478,6 +485,9 @@
 }
 .import-foot > [role="status"] {
   margin-inline-start: auto;
+}
+.import-foot > [role="status"] ~ [role="status"] {
+  margin-inline-start: 0;
 }
 .import-foot .hum-btn {
   height: 32px;
@@ -725,6 +735,15 @@
   font-size: 13px;
   line-height: 18px;
 }
+.import-list > li.has-lead {
+  position: relative;
+  padding-inline-start: 32px;
+}
+.import-lead {
+  position: absolute;
+  inset-block-start: var(--space-md);
+  inset-inline-start: 0;
+}
 .import-list-name {
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -771,6 +790,9 @@
 .import-narrow .hum-btn {
   min-height: 44px;
 }
+.import-narrow .ai-text-button {
+  justify-self: start;
+}
 
 .import-sources,
 .import-source {
@@ -788,6 +810,9 @@
 .import-source {
   font-size: 13px;
   line-height: 18px;
+}
+.import-add-kind {
+  width: 200px;
 }
 .import-table .import-source {
   min-width: 280px;
@@ -828,6 +853,19 @@
 .import-table.import-values th p {
   font-weight: 400;
   color: var(--text-secondary);
+}
+.import-value-target button[aria-haspopup] {
+  height: auto;
+  min-height: var(--height-input);
+}
+@media (pointer: coarse) {
+  .import-value-target button[aria-haspopup] {
+    min-height: 44px;
+  }
+}
+.import-value-target button[aria-haspopup] > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .import-value-target .hum-input {
   width: 100%;

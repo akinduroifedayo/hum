@@ -12,10 +12,13 @@ import {
   addPersonProblem,
   type Client,
   type Emailing,
+  emailProblem,
   type GuestEndReason,
   type GuestError,
   type GuestInvited,
+  type ImportedInviteResult,
   type InviteGuestRequest,
+  type InviteImportedRequest,
   type IssuedLink,
   initials,
   inviteGuestProblem,
@@ -26,6 +29,7 @@ import {
   type LinkInfo,
   type LinkKind,
   linkTokenFromBytes,
+  type NotInvitedPerson,
   nameProblem,
   normaliseEmail,
   type PeopleError,
@@ -39,6 +43,7 @@ import {
   type Role,
   type RoleChange,
   type RoleChangeAnswer,
+  rolesProblem,
   type SessionView,
   type SiteGuest,
   type SiteRef,
@@ -72,11 +77,12 @@ import {
 import {
   type AuthService,
   hashToken,
-  lockEmail,
   lockEmailAndGetClearFields,
+  lockEmailOwner,
   lockedUntil,
   openSession,
 } from "./auth.ts";
+import { addImportedEmail } from "./import-person-store.ts";
 import { refreshSitePartReadiness } from "./part-reservation-store.ts";
 import { hashPassword, newPasswordProblem } from "./passwords.ts";
 
@@ -85,7 +91,11 @@ export type UseLinkResult =
   | { ok: false; error: LinkError };
 
 export interface PeopleService {
-  list(actorId: string, siteId: string): Promise<PeopleView | PeopleError>;
+  list(
+    actorId: string,
+    siteId: string,
+    includeImported?: boolean,
+  ): Promise<(PeopleView & { not_invited?: NotInvitedPerson[] }) | PeopleError>;
   detail(
     actorId: string,
     personId: string,
@@ -98,7 +108,25 @@ export interface PeopleService {
     actorId: string,
     request: AddPersonRequest,
     siteId?: string,
+    /** Internal only. The public Add Person route never claims an import by email. */
+    importedPersonId?: string,
+    importSiteId?: string,
   ): Promise<PersonWithLink | PeopleError>;
+  saveImportedEmail(
+    actorId: string,
+    siteId: string,
+    id: string,
+    email: string,
+  ): Promise<
+    | { id: string; email: string }
+    | PeopleError
+    | { error: "email_taken"; name?: string }
+  >;
+  inviteImported(
+    actorId: string,
+    siteId: string,
+    request: InviteImportedRequest,
+  ): Promise<{ results: ImportedInviteResult[] } | PeopleError>;
   /** A new link for the person, cancelling their old one. */
   issueLink(
     actorId: string,
@@ -261,6 +289,33 @@ function rowFields(
     may_act: mayAct,
     login: record.login_kind,
   };
+}
+
+async function notInvitedAt(
+  db: Db,
+  siteId: string,
+): Promise<NotInvitedPerson[]> {
+  const { rows } = await db.query<{
+    id: string;
+    name: string;
+    email: string | null;
+    import_number: number;
+    imported_at: Date;
+  }>(
+    `SELECT p.id, p.name, i.email, b.number AS import_number, b.created_at AS imported_at
+     FROM import_person i JOIN person p ON p.id = i.id AND p.organisation_id = i.organisation_id
+     JOIN import_batch b ON b.id = i.batch_id
+     WHERE i.site_id = $1 AND i.deleted_at IS NULL AND p.deleted_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM login l WHERE l.person_id = p.id)
+     ORDER BY p.name, p.id`,
+    [siteId],
+  );
+  return rows.map((row) => ({
+    ...row,
+    initials: initials(row.name),
+    access: "not_invited",
+    imported_at: row.imported_at.toISOString(),
+  }));
 }
 
 export function byName(a: { name: string }, b: { name: string }): number {
@@ -917,8 +972,136 @@ export function createPeopleService({
     return { error: "email_taken", person };
   }
 
-  return {
-    async list(actorId, siteId) {
+  async function mayInvite(
+    db: Db,
+    actorId: string,
+    source: string,
+    destination: string,
+  ) {
+    const staff = await db.query(
+      `SELECT 1 FROM person p JOIN login l ON l.person_id = p.id
+       JOIN site s ON s.organisation_id = p.organisation_id AND s.id = $2
+       JOIN site d ON d.organisation_id = p.organisation_id AND d.id = $3
+       WHERE p.id = $1 AND l.kind = 'staff' AND l.deleted_at IS NULL
+         AND s.deleted_at IS NULL AND d.deleted_at IS NULL
+       FOR SHARE OF p`,
+      [actorId, source, destination],
+    );
+    if (!staff.rowCount) return false;
+    const actor = await personRoles(db, actorId);
+    return (
+      mayManagePeople(heldAt(actor, source)) &&
+      mayManagePeople(heldAt(actor, destination))
+    );
+  }
+
+  const service: PeopleService = {
+    async saveImportedEmail(actorId, siteId, id, typed) {
+      const email = normaliseEmail(typed);
+      const problem = emailProblem(email);
+      if (problem)
+        return {
+          error: "invalid",
+          field: "email",
+          problem: problem === "blank" ? "blank" : "bad_email",
+        };
+      const status = await withActor(pool, actorId, async (tx) => {
+        if (!(await mayInvite(tx.client, actorId, siteId, siteId)))
+          return "role_refused";
+        return addImportedEmail(tx, siteId, id, email);
+      });
+      if (status === "saved") return { id, email };
+      if (status === "email_taken") {
+        const visible = await service.list(actorId, siteId, true);
+        const holder =
+          "people" in visible
+            ? (visible.people.find((p) => p.may_act && p.email === email) ??
+              visible.not_invited?.find((p) => p.email === email))
+            : undefined;
+        return holder
+          ? { error: "email_taken", name: holder.name }
+          : { error: "email_taken" };
+      }
+      return status === "not_found" ? NOT_FOUND : NOT_ALLOWED;
+    },
+
+    async inviteImported(actorId, siteId, request) {
+      const { site_id: destination, roles } = request;
+      if (!(await mayInvite(pool, actorId, siteId, destination)))
+        return NOT_ALLOWED;
+      const assignment = {
+        sites: [{ site_id: destination, roles }],
+        company_role: null,
+      };
+      const problem = rolesProblem(
+        assignment,
+        await signInSites(pool, actorId),
+      );
+      if (problem) return { error: "invalid", ...problem };
+      const pending = new Map(
+        (await notInvitedAt(pool, siteId)).map((p) => [p.id, p]),
+      );
+      const results: ImportedInviteResult[] = [];
+      for (const { id, email } of request.people) {
+        const person = pending.get(id);
+        if (person && person.email !== email) {
+          results.push({ id, status: "changed" });
+          continue;
+        }
+        if (person && !email) {
+          results.push({ id, status: "missing_email" });
+          continue;
+        }
+        // Each selection commits independently. Retrying after a lost answer
+        // can acknowledge the login but never copies or replaces its link.
+        try {
+          if (person && email) {
+            const added = await service.add(
+              actorId,
+              { ...assignment, name: person.name, email },
+              destination,
+              id,
+              siteId,
+            );
+            if ("link" in added) {
+              results.push({
+                id,
+                status: "invited",
+                link: added.link,
+                emailing: added.emailing ?? null,
+              });
+              continue;
+            }
+            if (added.error !== "not_found") {
+              results.push({ id, status: "failed" });
+              continue;
+            }
+          }
+          const previous = await pool.query<{ roles: Role[] }>(
+            `SELECT m.roles FROM import_person i
+             JOIN login l ON l.person_id = i.id AND l.email = $3 AND l.deleted_at IS NULL
+             JOIN person p ON p.id = i.id AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
+             JOIN site_member m ON m.person_id = i.id::text AND m.site_id = $4 AND m.deleted_at IS NULL
+             WHERE i.id = $1 AND i.site_id = $2 AND i.deleted_at IS NULL`,
+            [id, siteId, email, destination],
+          );
+          const prior = previous.rows[0];
+          results.push({
+            id,
+            status: !prior
+              ? "not_found"
+              : sameRoles(prior.roles, roles)
+                ? "already_invited"
+                : "changed",
+          });
+        } catch {
+          results.push({ id, status: "failed" });
+        }
+      }
+      return { results };
+    },
+
+    async list(actorId, siteId, includeImported) {
       const actor = await personRoles(pool, actorId);
       if (!managesAnyone(actor)) return NOT_ALLOWED;
       const site = await pool.query(
@@ -956,6 +1139,9 @@ export function createPeopleService({
       });
       return {
         people: people.sort(byName),
+        ...(includeImported
+          ? { not_invited: await notInvitedAt(pool, siteId) }
+          : {}),
         may_give_company_role: mayGiveCompanyRole(heldAt(actor, null)),
         sign_in_sites: await signInSites(pool, actorId),
       };
@@ -965,7 +1151,13 @@ export function createPeopleService({
       return readDetail(pool, actorId, personId);
     },
 
-    async add(actorId, request, selectedSite) {
+    async add(
+      actorId,
+      request,
+      selectedSite,
+      importedPersonId,
+      importSiteId = selectedSite,
+    ) {
       const actor = await personRoles(pool, actorId);
       if (!managesAnyone(actor)) return NOT_ALLOWED;
       const problem = addPersonProblem(
@@ -987,7 +1179,7 @@ export function createPeopleService({
         return NOT_ALLOWED;
 
       const email = normaliseEmail(request.email);
-      const personId = randomUUID();
+      const personId = importedPersonId ?? randomUUID();
       const added = await withActor(
         pool,
         actorId,
@@ -1001,13 +1193,32 @@ export function createPeopleService({
           const organisationId = org.rows[0]?.organisation_id;
           if (!organisationId)
             throw new Error(`person ${actorId} has no organisation`);
-          await lockEmail(tx.client, organisationId, email);
-          const holder = await tx.client.query<{ person_id: string }>(
-            "SELECT person_id FROM login WHERE organisation_id = $1 AND email = $2",
-            [organisationId, email],
+          const holderId = await lockEmailOwner(
+            tx.client,
+            organisationId,
+            email,
           );
-          const holderId = holder.rows[0]?.person_id;
-          if (holderId) return { holderId };
+          if (importedPersonId !== undefined) {
+            if (
+              request.company_role ||
+              siteIds.length !== 1 ||
+              siteIds[0] !== selectedSite ||
+              !selectedSite ||
+              !importSiteId ||
+              !(await mayInvite(tx.client, actorId, importSiteId, selectedSite))
+            )
+              return { error: NOT_ALLOWED };
+            if (holderId !== importedPersonId) return { error: NOT_FOUND };
+            const pending = await tx.client.query(
+              `SELECT i.id FROM import_person i JOIN person p ON p.id = i.id
+               WHERE i.id = $1 AND i.site_id = $2 AND i.email = $3 AND i.deleted_at IS NULL
+                 AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
+                 AND NOT EXISTS (SELECT 1 FROM login WHERE person_id = i.id)
+               FOR UPDATE OF i`,
+              [personId, importSiteId, email],
+            );
+            if (!pending.rowCount) return { error: NOT_FOUND };
+          } else if (holderId) return { holderId };
           await actOnPeople(tx, actor, request.company_role ? null : siteIds);
           const refused = await requesterSitesProblem(
             tx,
@@ -1016,12 +1227,13 @@ export function createPeopleService({
               .map((s) => s.site_id),
           );
           if (refused) return { error: refused };
-          await createRecord(tx, "person", {
-            id: personId,
-            organisation_id: organisationId,
-            name: request.name.trim(),
-            company_role: request.company_role,
-          });
+          if (importedPersonId === undefined)
+            await createRecord(tx, "person", {
+              id: personId,
+              organisation_id: organisationId,
+              name: request.name.trim(),
+              company_role: request.company_role,
+            });
           const { fields, link } = newLink("invite");
           const login = await createRecord(tx, "login", {
             organisation_id: organisationId,
@@ -1035,6 +1247,20 @@ export function createPeopleService({
               person_id: personId,
               roles: site.roles,
             });
+          if (importedPersonId !== undefined) {
+            // labour_rate requires membership and takes effect on the site's day.
+            await tx.client.query(
+              `INSERT INTO labour_rate (site_id, kind, person_id, rate, effective_from)
+               SELECT i.site_id, 'person', i.id, i.rate, (clock_timestamp() AT TIME ZONE s.time_zone)::date
+               FROM import_person i JOIN site s ON s.id = i.site_id
+               WHERE i.id = $1 AND i.rate IS NOT NULL AND i.site_id = $2`,
+              [personId, selectedSite],
+            );
+            await updateRecord(tx, "import_person", personId, {
+              email: null,
+              ...(importSiteId === selectedSite ? { rate: null } : {}),
+            });
+          }
           if (request.company_role === "Storekeeper") {
             const orgSites = await tx.client.query<{ id: string }>(
               "SELECT id FROM site WHERE organisation_id = $1 AND deleted_at IS NULL",
@@ -1352,12 +1578,11 @@ export function createPeopleService({
         pool,
         actorId,
         async (tx): Promise<{ holderId: string } | Issued> => {
-          await lockEmail(tx.client, found.organisation_id, email);
-          const holder = await tx.client.query<{ person_id: string }>(
-            "SELECT person_id FROM login WHERE organisation_id = $1 AND email = $2",
-            [found.organisation_id, email],
+          const holderId = await lockEmailOwner(
+            tx.client,
+            found.organisation_id,
+            email,
           );
-          const holderId = holder.rows[0]?.person_id;
           if (holderId) return { holderId };
           await actAs(tx, held, "inviteContractorGuest");
           await createRecord(tx, "person", {
@@ -1508,4 +1733,5 @@ export function createPeopleService({
       return { ok: true, token: used, view: await auth.view(found.person_id) };
     },
   };
+  return service;
 }

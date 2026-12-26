@@ -7,9 +7,12 @@ import {
 } from "@hum/db";
 import { recordText } from "@hum/i18n/session";
 import {
+  binKey,
   countImport,
+  holdsEmail,
   type ImportBatch,
   type ImportBatchOutcome,
+  type ImportBinChoice,
   type ImportCounts,
   type ImportError,
   type ImportKept,
@@ -20,7 +23,7 @@ import {
   type ImportUndo,
   importFileNames,
 } from "@hum/session";
-import type { Pool, PoolClient } from "pg";
+import pg, { type Pool, type PoolClient } from "pg";
 import {
   actingRole,
   type HeldRoles,
@@ -36,7 +39,18 @@ import {
   savedMatches,
   saveMatches,
 } from "./import-matches.ts";
+import type { PartSite, PlannedPart, SitePart } from "./import-parts.ts";
+import { BadMerge, readPeople, refOf } from "./import-people-plan.ts";
 import {
+  lockImportedPeople,
+  lockPeople,
+  PeopleRefusedError,
+  peopleAt,
+  personIds,
+  storeReviewedPeople,
+} from "./import-person-store.ts";
+import {
+  binWordsIn,
   type ImportPlan,
   type ManualLocation,
   originKey,
@@ -50,12 +64,18 @@ import {
 import { type ReadSet, readRequest, readSources } from "./import-sources.ts";
 import {
   lockCreated,
+  lockStock,
+  needsAssets,
   newestBatch,
   planUndo,
   writeUndo,
 } from "./import-undo.ts";
 import { treeRefusal, writeNewLocation } from "./locations.ts";
 import { processNameplateProofs } from "./nameplate.ts";
+import {
+  bookOpeningRows,
+  type OpeningBalanceRowInput,
+} from "./opening-balances.ts";
 
 type Db = Pool | PoolClient;
 
@@ -100,7 +120,7 @@ const SOURCES = `ARRAY(SELECT r.source_id FROM import_batch_row r
 async function siteRecords(
   db: Db,
   siteId: string,
-  kind: ImportKind,
+  kinds: ReadonlySet<ImportKind>,
 ): Promise<SiteRecords> {
   const locations = await db.query<
     SiteRecord & { name_message_key: string | null }
@@ -110,18 +130,17 @@ async function siteRecords(
      ORDER BY t.code, t.id`,
     [siteId, "location" satisfies ImportKind],
   );
-  const assets =
-    kind === "asset"
-      ? await db.query<SiteAsset>(
-          `SELECT t.id, t.code, t.name, t.parent_id, t.location_id,
+  const assets = kinds.has("asset")
+    ? await db.query<SiteAsset>(
+        `SELECT t.id, t.code, t.name, t.parent_id, t.location_id,
                   t.state = 'retired' AS retired, t.serial_number, t.make,
                   t.model, t.installed_on::text AS installed_on, ${SOURCES}
            FROM asset t WHERE t.site_id = $1 AND t.deleted_at IS NULL
              AND t.undone_at IS NULL
            ORDER BY t.code, t.id`,
-          [siteId, kind],
-        )
-      : { rows: [] };
+        [siteId, "asset" satisfies ImportKind],
+      )
+    : { rows: [] };
   const undone = await db.query<NonNullable<SiteRecords["undone"]>[number]>(
     `SELECT coalesce(r.kind,b.kind) AS kind,coalesce(a.code,l.code) AS code, array_agg(r.source_id) AS source_ids
      FROM import_batch b JOIN import_batch_row r ON b.id=r.batch_id
@@ -137,8 +156,68 @@ async function siteRecords(
       name: recordText(name_message_key, row.name),
     })),
     assets: assets.rows,
+    ...(kinds.has("part") ? { stock: await partSite(db, siteId) } : {}),
     undone: undone.rows,
   };
+}
+
+async function partSite(db: Db, siteId: string): Promise<PartSite> {
+  const parts = await db.query<SitePart>(
+    `SELECT t.id, t.code, t.name, t.description, t.manufacturer,
+            t.manufacturer_part_number, t.stock_unit, ${SOURCES}
+     FROM part t WHERE t.site_id = $1 AND t.deleted_at IS NULL
+     ORDER BY t.code, t.id`,
+    [siteId, "part" satisfies ImportKind],
+  );
+  const bins = await db.query<PartSite["bins"][number]>(
+    `SELECT b.id, b.name, r.name AS storeroom FROM storeroom_bin b
+     JOIN storeroom r ON r.id = b.storeroom_id AND r.deleted_at IS NULL
+     WHERE b.site_id = $1 AND b.deleted_at IS NULL
+     ORDER BY r.name, b.name, b.id`,
+    [siteId],
+  );
+  const booked = await db.query<PartSite["booked"][number]>(
+    `SELECT o.source_ref AS source_id, p.id, p.code FROM part_opening_balance o
+     JOIN part p ON p.id = o.part_id
+     WHERE o.site_id = $1 AND o.source_ref IS NOT NULL AND o.deleted_at IS NULL
+     ORDER BY o.source_ref, p.code`,
+    [siteId],
+  );
+  return { parts: parts.rows, bins: bins.rows, booked: booked.rows };
+}
+
+/**
+ * The Admin's bin for each storeroom and bin a file names, or null when a
+ * choice repeats, names no stock in the files or a bin this site never had.
+ * One removed since is asked about again.
+ */
+async function binChoices(
+  db: Db,
+  siteId: string,
+  file: ReadSet,
+): Promise<Map<string, ImportBinChoice["target"]> | null> {
+  const choices = new Map<string, ImportBinChoice["target"]>();
+  for (const { bins = [] } of file.sources ?? [])
+    for (const { target, ...words } of bins) {
+      const key = binKey(words);
+      if (choices.has(key)) return null;
+      choices.set(key, target);
+    }
+  if (choices.size === 0) return choices;
+  const named = new Set(
+    file.files.flatMap((source) =>
+      source.mapping.kind === "part" ? binWordsIn(source).map(binKey) : [],
+    ),
+  );
+  if ([...choices.keys()].some((key) => !named.has(key))) return null;
+  const ids = [...choices.values()].flatMap((t) =>
+    t === "left_out" ? [] : [t.id.toLowerCase()],
+  );
+  const known = await db.query<{ id: string }>(
+    "SELECT id FROM storeroom_bin WHERE site_id = $1 AND id = ANY ($2::uuid[])",
+    [siteId, ids],
+  );
+  return known.rows.length === new Set(ids).size ? choices : null;
 }
 
 /**
@@ -244,6 +323,9 @@ function resolvePlacements(file: ReadSet, site: SiteRecords, plan: ImportPlan) {
   return answers;
 }
 
+const peopleChoice = (file: ReadSet) =>
+  file.sources?.find((s) => s.people)?.people;
+
 async function planFor(
   db: Db,
   siteId: string,
@@ -251,6 +333,8 @@ async function planFor(
 ): Promise<Planned | ImportRefusal | { error: "bad_request" }> {
   for (const source of file.files) {
     const { kind, identify } = source.mapping;
+    // People are matched by email or name, so they never need an old number.
+    if (kind === "person") continue;
     if (
       identify === null &&
       file.files.some(
@@ -267,14 +351,25 @@ async function planFor(
   const site = await siteRecords(
     db,
     siteId,
-    file.files.some((f) => f.mapping.kind === "asset") ? "asset" : "location",
+    new Set(file.files.map((f) => f.mapping.kind)),
   );
-  const initial = planImportSet(file.files, site);
-  const placements = resolvePlacements(file, site, initial);
+  const bins = await binChoices(db, siteId, file);
+  if (!bins) return { error: "bad_request" };
+  const read = readPeople(file.files);
+  if (read.mentions.length > 0)
+    site.people = await peopleAt(db, siteId, read.mentions);
+  const people = { read, merges: peopleChoice(file)?.merges };
+  let plan: ImportPlan;
+  try {
+    plan = planImportSet(file.files, site, undefined, bins, people);
+  } catch (err) {
+    if (err instanceof BadMerge) return { error: "bad_request" };
+    throw err;
+  }
+  const placements = resolvePlacements(file, site, plan);
   if (!placements) return { error: "bad_request" };
-  const plan = placements.size
-    ? planImportSet(file.files, site, placements)
-    : initial;
+  if (placements.size)
+    plan = planImportSet(file.files, site, placements, bins, people);
   for (const o of file.omitted.sort((a, b) =>
     (a.origins?.[0]?.source ?? "").localeCompare(b.origins?.[0]?.source ?? ""),
   )) {
@@ -295,6 +390,15 @@ async function planFor(
   return {
     plan,
     preview: {
+      ...(plan.places.length > 0 || plan.no_unit > 0
+        ? {
+            parts: {
+              places: plan.places,
+              bins: [...(site.stock?.bins ?? [])],
+              no_unit: plan.no_unit,
+            },
+          }
+        : {}),
       ...(plan.outcomes.some((o) => o.reason?.code === "location_missing")
         ? {
             locations: site.locations.map(({ id, name, code }) => ({
@@ -361,21 +465,23 @@ async function readReport(
   if (!batch) return null;
   const outcomes = await db.query<ImportBatchOutcome>(
     `SELECT r.rows,r.origins,r.kind, r.source_id, r.name, r.result, r.reason, r.parent,
-            r.location, r.record_id, r.cells, coalesce(a.code, l.code) AS code
+            r.location, r.record_id, r.cells, coalesce(a.code, l.code, p.code) AS code
      FROM import_batch_row r
      LEFT JOIN asset a ON a.id = r.record_id
      LEFT JOIN location l ON l.id = r.record_id
+     LEFT JOIN part p ON p.id = r.record_id
      WHERE r.batch_id = $1 ORDER BY r.position`,
     [id],
   );
   const kept = await db.query<ImportKept>(
-    `SELECT k.record_id AS id, coalesce(a.code,l.code) AS code, coalesce(a.name,l.name) AS name,
+    `SELECT k.record_id AS id, coalesce(a.code,l.code) AS code, coalesce(a.name,l.name,person.name) AS name,
             k.reason, place.name AS location FROM import_batch_kept k
      LEFT JOIN asset a ON a.id=k.record_id LEFT JOIN location l ON l.id=k.record_id
+     LEFT JOIN person ON person.id=k.record_id AND k.reason='invited'
      LEFT JOIN location place ON place.id=a.location_id AND place.site_id=k.site_id
        AND EXISTS (SELECT 1 FROM import_batch_kept p WHERE p.batch_id=k.batch_id AND p.record_id=place.id)
      WHERE k.batch_id = $1
-     ORDER BY k.reason DESC, length(coalesce(a.code,l.code)), code`,
+     ORDER BY k.reason DESC, length(coalesce(a.code,l.code)), code, name`,
     [id],
   );
   const newest = batch.undone_at ? null : await newestBatch(db, siteId);
@@ -402,21 +508,45 @@ const nameSource = (
     source: { kind: "import", id, name, by: { personId: tx.actor, role } },
   });
 
-/** Thrown to put everything back when the database refuses a planned record. */
-class PlanRefused extends Error {}
+/**
+ * Thrown to put everything back when a planned record can't be written. The
+ * server's log shows it, so it names the record by its place, never its values.
+ */
+class PlanRefusedError extends Error {
+  constructor(why: string, outcome?: number) {
+    super(
+      outcome === undefined
+        ? `import refused: ${why}`
+        : `import refused at record ${outcome + 1}: ${why}`,
+    );
+  }
+}
+
+/**
+ * An error for the server's log, from an import that holds people. PostgreSQL
+ * quotes the row it refused, which can hold an email or wages, so only what
+ * names the rule it broke is kept.
+ */
+function loggable(err: unknown): unknown {
+  if (!(err instanceof pg.DatabaseError)) return err;
+  const { code, constraint, table } = err;
+  return new PlanRefusedError(
+    ["database", code, constraint, table].filter(Boolean).join(", "),
+  );
+}
 
 async function writeRecord(
   tx: ActorTx,
   held: HeldRoles,
   site: { id: string; organisation_id: string },
-  kind: ImportKind,
+  kind: "location" | "asset",
   record: PlannedRecord,
   parent_id: string | null,
 ): Promise<string> {
-  const { name, location_id } = record;
+  const { name, location_id, outcome } = record;
   if (kind === "location")
     return (await writeNewLocation(tx, held, site.id, { name, parent_id })).id;
-  if (location_id === null) throw new PlanRefused();
+  if (location_id === null) throw new PlanRefusedError("no location", outcome);
   const stored = assetCreateValues(site.id, {
     name,
     parent_id,
@@ -428,7 +558,8 @@ async function writeRecord(
     model: record.model,
     installed_on: record.installed_on,
   });
-  if ("error" in stored) throw new PlanRefused();
+  if ("error" in stored)
+    throw new PlanRefusedError(`asset values, ${stored.error}`, outcome);
   const made = await writeNewAsset(
     tx,
     tx.actor,
@@ -437,8 +568,49 @@ async function writeRecord(
     stored,
     processNameplateProofs,
   );
-  if ("error" in made) throw new PlanRefused();
+  if ("error" in made)
+    throw new PlanRefusedError(`asset not added, ${made.error}`, outcome);
   return String(made.id);
+}
+
+/** Creates one file's parts and books their opening stock. Gives each part's id by its outcome. */
+async function writeParts(
+  tx: ActorTx,
+  held: HeldRoles,
+  site: { id: string; organisation_id: string },
+  batchId: string,
+  parts: readonly PlannedPart[],
+): Promise<Map<number, string>> {
+  const ids = new Map<number, string>();
+  const stocked: (OpeningBalanceRowInput & { outcome: number })[] = [];
+  for (const { outcome, source_id, stock, ...details } of parts) {
+    const { id } = await createRecord(tx, "part", {
+      organisation_id: site.organisation_id,
+      site_id: site.id,
+      ...details,
+    });
+    ids.set(outcome, id);
+    if (stock)
+      stocked.push({ outcome, source_ref: source_id, part_id: id, ...stock });
+  }
+  if (stocked.length === 0) return ids;
+  const booked = await bookOpeningRows(tx, held, site.id, {
+    batchId,
+    source: "import",
+    sourceRefOptional: true,
+    rows: stocked,
+  });
+  if ("error" in booked)
+    throw new PlanRefusedError(`opening stock not booked, ${booked.error}`);
+  for (const [i, { outcome, part_id }] of stocked.entries()) {
+    const row = booked.rows[i];
+    if (row?.status !== "posted" || row.part_id !== part_id)
+      throw new PlanRefusedError(
+        `opening stock ${row?.status}, ${row?.reason}`,
+        outcome,
+      );
+  }
+  return ids;
 }
 
 async function writeImport(
@@ -450,13 +622,13 @@ async function writeImport(
   { plan, preview }: Planned,
 ): Promise<void> {
   const role = actingRole(held, "importRecords");
-  if (!role) throw new PlanRefused();
+  if (!role) throw new PlanRefusedError("no role to import");
   // The Admin role is what let them import, whatever else they hold.
   const acting: HeldRoles = role.company
     ? { company: role.role, site: [] }
     : { company: null, site: [role.role] };
   const first = file.files[0];
-  if (!first) throw new PlanRefused();
+  if (!first) throw new PlanRefusedError("no file");
   const { kind, columns, identify } = first.mapping;
   const auditAs = (name: string) => nameSource(tx, role, id, name);
   let sourceName = importFileNames(file).join(", ");
@@ -478,27 +650,65 @@ async function writeImport(
     digest: preview.digest,
   });
   const ids = [...plan.existing];
-  for (const record of plan.records) {
-    const outcome = plan.outcomes[record.outcome];
-    const source = outcome?.origins?.[0]?.source ?? file.file_name;
-    if (source !== sourceName) {
-      await auditAs(source);
-      sourceName = source;
+  // First, so a record that names someone finds them.
+  if (plan.people.people.length > 0) {
+    const personId = personIds(
+      await storeReviewedPeople(
+        tx,
+        site.id,
+        id,
+        plan.people.people.map(({ match, rate, importable, outcome }) => ({
+          match,
+          rate,
+          error: !importable,
+          outcome,
+        })),
+        plan.people.merges,
+      ),
+    );
+    for (const { match, outcome, importable } of plan.people.people) {
+      const [first] = match.mentions;
+      if (importable && first) ids[outcome] = personId(refOf(first));
     }
+    // Storing people names their own file as the source.
+    sourceName = "";
+  }
+  const sourceOf = (outcome: number) =>
+    plan.outcomes[outcome]?.origins?.[0]?.source ?? file.file_name;
+  const writeAs = async (source: string) => {
+    if (source === sourceName) return;
+    await auditAs(source);
+    sourceName = source;
+  };
+  for (const record of plan.records) {
+    await writeAs(sourceOf(record.outcome));
     const { parent } = record;
     const parentId =
       parent && ("id" in parent ? parent.id : (ids[parent.outcome] ?? null));
-    if (parent && parentId === null) throw new PlanRefused();
+    if (parent && parentId === null)
+      throw new PlanRefusedError("parent not written", record.outcome);
+    const recordKind = plan.outcomes[record.outcome]?.kind ?? kind;
+    if (recordKind === "part" || recordKind === "person")
+      throw new PlanRefusedError(
+        `a ${recordKind} among the assets`,
+        record.outcome,
+      );
     ids[record.outcome] = await writeRecord(
       tx,
       acting,
       site,
-      outcome?.kind ?? kind,
+      recordKind,
       record.locationOutcome === undefined
         ? record
         : { ...record, location_id: ids[record.locationOutcome] ?? null },
       parentId,
     );
+  }
+  for (const source of new Set(plan.parts.map((p) => sourceOf(p.outcome)))) {
+    await writeAs(source);
+    const parts = plan.parts.filter((p) => sourceOf(p.outcome) === source);
+    const written = await writeParts(tx, acting, site, id, parts);
+    for (const [outcome, partId] of written) ids[outcome] = partId;
   }
   const cellsOf = new Map(
     file.files.map((f) => [
@@ -522,6 +732,10 @@ async function writeImport(
       JSON.stringify(
         plan.outcomes.map((outcome, position) => ({
           ...outcome,
+          ...(outcome.kind === "person" && {
+            source_id: null,
+            name: holdsEmail(outcome.name) ? "" : outcome.name,
+          }),
           position,
           record_id:
             outcome.result === "error" || outcome.result === "left_out"
@@ -619,12 +833,24 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
             return report ?? { error: "id_taken" };
           }
 
+          const { mentions } = readPeople(file.files);
+          if (mentions.length > 0)
+            await lockPeople(tx, site.organisation_id, siteId, mentions);
+          const kinds = file.files.map((f) => f.mapping.kind);
+          if (kinds.includes("part"))
+            await lockStock(tx, siteId, kinds.some(needsAssets));
           const planned = await planFor(tx.client, siteId, file);
           if ("error" in planned) return planned;
           if (planned.preview.digest !== digest)
             return { error: "preview_changed", preview: planned.preview };
-          if (planned.plan.records.length === 0)
+          const { records, parts, people } = planned.plan;
+          const arriving = people.people.some(
+            (p) => p.importable && p.match.action === "new",
+          );
+          if (records.length + parts.length === 0 && !arriving)
             return { error: "nothing_new" };
+          if (arriving && !peopleChoice(file)?.confirmed)
+            return { error: "bad_request" };
           if (saves.length > 0) {
             const role = actingRole(held, "importRecords");
             if (!role) return { error: "role_refused" };
@@ -639,13 +865,21 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
       } catch (err) {
         if (err instanceof MatchesTaken)
           return { error: "matches_taken", name: err.message };
+        const thrown = file.files.some((f) => f.mapping.kind === "person")
+          ? loggable(err)
+          : err;
         if (
-          !(err instanceof PlanRefused || assetRefusal(err) || treeRefusal(err))
+          !(
+            err instanceof PlanRefusedError ||
+            err instanceof PeopleRefusedError ||
+            assetRefusal(err) ||
+            treeRefusal(err)
+          )
         )
-          throw err;
+          throw thrown;
         const planned = await planFor(pool, siteId, file);
         if ("error" in planned) return planned;
-        if (planned.preview.digest === digest) throw err;
+        if (planned.preview.digest === digest) throw thrown;
         return { error: "preview_changed", preview: planned.preview };
       }
     },
@@ -699,25 +933,44 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
       )
         return { error: "bad_request" };
       const { digest } = body;
-      return withActor(pool, personId, async (tx) => {
-        const at = await importingAt(tx, siteId);
-        if ("error" in at) return at;
-        await lockCreated(tx, siteId, batchId);
-        const plan = await planUndo(tx.client, siteId, batchId);
-        const before = await readReport(tx.client, siteId, batchId);
-        if (!plan || !before) return { error: "not_found" };
-        // Sent twice, or undone by someone else meanwhile: it is as asked.
-        if (plan.undo.state === "undone") return before;
-        if (plan.undo.state !== "ready" || plan.undo.digest !== digest)
-          return { error: "undo_changed", undo: plan.undo };
-        const role = actingRole(at.held, "importRecords");
-        if (!role) return { error: "role_refused" };
-        await nameSource(tx, role, batchId, importFileNames(before).join(", "));
-        await writeUndo(tx, siteId, batchId, plan);
-        const report = await readReport(tx.client, siteId, batchId);
-        if (!report) throw new Error(`import ${batchId} is gone`);
-        return report;
-      });
+      let people = false;
+      try {
+        return await withActor(pool, personId, async (tx) => {
+          const at = await importingAt(tx, siteId);
+          if ("error" in at) return at;
+          await lockImportedPeople(tx, siteId, batchId);
+          await lockCreated(tx, siteId, batchId);
+          const plan = await planUndo(tx.client, siteId, batchId);
+          people = !!plan?.people.remove.length || !!plan?.people.keep.length;
+          const before = await readReport(tx.client, siteId, batchId);
+          if (!plan || !before) return { error: "not_found" };
+          // Sent twice, or undone by someone else meanwhile: it is as asked.
+          if (plan.undo.state === "undone") return before;
+          if (plan.undo.state !== "ready" || plan.undo.digest !== digest)
+            return { error: "undo_changed", undo: plan.undo };
+          const role = actingRole(at.held, "importRecords");
+          if (!role) return { error: "role_refused" };
+          await nameSource(
+            tx,
+            role,
+            batchId,
+            importFileNames(before).join(", "),
+          );
+          await writeUndo(tx, siteId, batchId, plan);
+          const report = await readReport(tx.client, siteId, batchId);
+          if (!report) throw new Error(`import ${batchId} is gone`);
+          return report;
+        });
+      } catch (err) {
+        if (!(err instanceof PeopleRefusedError))
+          throw people ? loggable(err) : err;
+        const now = await planUndo(pool, siteId, batchId);
+        if (now?.undo.state === "ready" && now.undo.digest === digest)
+          throw err;
+        return now
+          ? { error: "undo_changed", undo: now.undo }
+          : { error: "not_found" };
+      }
     },
   };
 }

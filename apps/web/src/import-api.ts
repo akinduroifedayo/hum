@@ -9,6 +9,7 @@ import {
   type ImportSource,
   type ImportUndo,
   type ImportUpload,
+  importKinds,
   parseImportBatches,
   parseImportPreview,
   parseImportReport,
@@ -30,10 +31,7 @@ function parseError(body: unknown): ImportCallError | null {
   if (typeof body !== "object" || body === null || !("error" in body))
     return null;
   const { batch, column, problem, row } = body as Record<string, unknown>;
-  const kind =
-    "kind" in body && (body.kind === "location" || body.kind === "asset")
-      ? body.kind
-      : undefined;
+  const kind = importKinds.find((k) => "kind" in body && body.kind === k);
   const from =
     "source" in body && typeof body.source === "string"
       ? { source: body.source, ...(kind ? { kind } : {}) }

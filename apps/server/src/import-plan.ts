@@ -1,5 +1,6 @@
 import {
   assetNameProblem,
+  type BinWords,
   type ImportDifference,
   type ImportField,
   type ImportKind,
@@ -7,6 +8,8 @@ import {
   type ImportMapping,
   type ImportOrigin,
   type ImportOutcome,
+  type ImportPeopleChoice,
+  type ImportPlace,
   type ImportReason,
   type ImportRef,
   type ImportTable,
@@ -21,6 +24,20 @@ import {
   nameplateFields,
   nameplateProblem,
 } from "@hum/session";
+import {
+  type BinChoices,
+  type PartSite,
+  type PlannedPart,
+  partProblem,
+  planParts,
+} from "./import-parts.ts";
+import {
+  type PeoplePlan,
+  type PeopleRead,
+  type PeopleSite,
+  planPeople,
+  readPeople,
+} from "./import-people-plan.ts";
 
 export interface SiteRecord {
   id: string;
@@ -39,6 +56,10 @@ export interface SiteAsset extends SiteRecord, Nameplate {
 export interface SiteRecords {
   locations: readonly SiteRecord[];
   assets: readonly SiteAsset[];
+  /** Only when the files hold parts. */
+  stock?: PartSite;
+  /** Only when the files name people. */
+  people?: PeopleSite;
   /** What an undone import of this kind kept, out of everyday lists. */
   undone?: readonly (Pick<SiteRecord, "code" | "source_ids"> & {
     kind: ImportKind;
@@ -60,9 +81,15 @@ export interface ImportPlan {
   existing: (string | null)[];
   /** What to write, each parent before what goes under it. */
   records: PlannedRecord[];
+  parts: PlannedPart[];
+  /** Opening stock that waits for a bin, or was given one by the Admin. */
+  places: ImportPlace[];
+  /** New parts whose row gives no stock unit. */
+  no_unit: number;
+  people: PeoplePlan;
 }
 
-type Values = Partial<Record<ImportField, string>>;
+export type Values = Partial<Record<ImportField, string>>;
 
 export interface PlanSource {
   byValue?: boolean;
@@ -70,7 +97,7 @@ export interface PlanSource {
   table: ImportTable;
   mapping: ImportMapping;
 }
-interface FileRecord {
+export interface FileRecord {
   mapping: ImportMapping;
   origins: ImportOrigin[];
   mixedLocation?: string;
@@ -126,6 +153,17 @@ function valuesOf(
   return { values, problem };
 }
 
+/** The storeroom and bin each row of a parts file names, once confirmed. */
+export function binWordsIn({ table, mapping }: PlanSource): BinWords[] {
+  const rules = rulesOf(mapping);
+  return table.rows.map(({ cells }) => {
+    const { values } = valuesOf(mapping, rules, (index) =>
+      (cells[index] ?? "").trim(),
+    );
+    return { storeroom: values.storeroom ?? "", bin: values.bin ?? "" };
+  });
+}
+
 /** The file's records as mapped: identical rows of one old number are one record, others stay apart. */
 function recordsOf(
   sources: PlanSource[],
@@ -153,6 +191,7 @@ function recordsOf(
         extra,
         mixedLocation,
         problem,
+        values.stock_unit ?? [mapping.stock_unit],
       ]);
       const identity =
         source_id !== null
@@ -202,6 +241,7 @@ function ownProblem(
     return { code: "source_id_missing" };
   if (source_id !== null && [...source_id].length > MAX_NAMEPLATE_LENGTH)
     return { code: "too_long", field: "source_id" };
+  if (mapping.kind === "part") return partProblem(values);
   const name = (
     mapping.kind === "asset" ? assetNameProblem : locationNameProblem
   )(values.name ?? "");
@@ -263,8 +303,18 @@ export function planImportSet(
   sources: PlanSource[],
   site: SiteRecords,
   placements?: Map<string, ManualLocation>,
+  bins: BinChoices = new Map(),
+  people: { merges?: ImportPeopleChoice["merges"]; read?: PeopleRead } = {},
 ): ImportPlan {
-  const plan: ImportPlan = { outcomes: [], existing: [], records: [] };
+  const plan: ImportPlan = {
+    outcomes: [],
+    existing: [],
+    records: [],
+    parts: [],
+    places: [],
+    no_unit: 0,
+    people: { people: [], merges: [] },
+  };
   const places = new Finder();
   const locations = new Map(site.locations.map((l) => [l.id, l]));
   for (const location of site.locations)
@@ -284,11 +334,40 @@ export function planImportSet(
     if (done.has(kind)) return;
     for (const dependency of importDependencies[kind]) add(dependency);
     done.add(kind);
+    const offset = plan.outcomes.length;
+    if (kind === "person") {
+      const { outcomes, existing, ...planned } = planPeople(
+        people.read ?? readPeople(sources),
+        site.people ?? { people: [], reserved: [] },
+        people.merges,
+      );
+      plan.outcomes.push(...outcomes);
+      plan.existing.push(...existing);
+      for (const person of planned.people) person.outcome += offset;
+      plan.people = planned;
+      return;
+    }
     const group = sources
       .filter((s) => s.mapping.kind === kind)
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     if (!group.length) return;
     const records = recordsOf(group, mixed);
+    if (kind === "part") {
+      const stock = site.stock ?? { parts: [], bins: [], booked: [] };
+      const part = planParts(
+        records,
+        matchSource(records, stock.parts),
+        stock,
+        bins,
+      );
+      plan.outcomes.push(...part.outcomes);
+      plan.existing.push(...part.existing);
+      for (const planned of part.parts)
+        plan.parts.push({ ...planned, outcome: planned.outcome + offset });
+      plan.places = part.places;
+      plan.no_unit = part.no_unit;
+      return;
+    }
     if (kind === "asset" && placements) {
       for (const record of records) {
         const origin = record.origins[0];
@@ -299,7 +378,6 @@ export function planImportSet(
         else record.mixedLocation = choice.id;
       }
     }
-    const offset = plan.outcomes.length;
     const part = planKind(
       kind,
       records,
@@ -345,21 +423,37 @@ export function planImportSet(
   return plan;
 }
 
+/** The record in Hum each old number names, and an error where two do. */
+function matchSource<T extends Pick<SiteRecord, "code" | "source_ids">>(
+  records: readonly FileRecord[],
+  here: Iterable<T>,
+): (T | null)[] {
+  const bySource = new Map<string, T[]>();
+  for (const record of here)
+    for (const id of record.source_ids)
+      bySource.set(id, [...(bySource.get(id) ?? []), record]);
+  return records.map((record) => {
+    const matches = bySource.get(record.source_id ?? "") ?? [];
+    if (matches.length > 1)
+      record.own ??= {
+        code: "source_id_ambiguous",
+        matches: matches.map(({ code }) => ({ by: "code", value: code })),
+      };
+    return matches.length === 1 ? (matches[0] ?? null) : null;
+  });
+}
+
 function planKind(
-  kind: ImportKind,
+  kind: "location" | "asset",
   records: FileRecord[],
   site: SiteRecords,
   locations: Map<string, SiteRecord>,
   places: Finder,
   prior: ImportPlan,
   locationOutcomes: Map<string, number>,
-): ImportPlan {
+): Pick<ImportPlan, "outcomes" | "existing" | "records"> {
   const here = new Map(site[`${kind}s`].map((r) => [r.id, r] as const));
-
-  const bySource = new Map<string, (SiteRecord | SiteAsset)[]>();
-  for (const record of here.values())
-    for (const id of record.source_ids)
-      bySource.set(id, [...(bySource.get(id) ?? []), record]);
+  const matched = matchSource(records, here.values());
 
   const undone = new Map(
     (site.undone ?? [])
@@ -376,18 +470,10 @@ function planKind(
   // A file's own names stand in the same list as the site's, so a name that
   // two records share is never settled by which of them came first.
   records.forEach((record, index) => {
-    const matches = record.source_id
-      ? (bySource.get(record.source_id) ?? [])
-      : [];
-    if (matches.length > 1)
-      record.own ??= {
-        code: "source_id_ambiguous",
-        matches: matches.map(({ code }) => ({ by: "code", value: code })),
-      };
     // Never a second copy of a kept record. A refresh is what brings it back.
     const kept = undone.get(record.source_id ?? "");
     if (kept) record.own ??= { code: "kept_undone", value: kept };
-    record.existing = matches.length === 1 ? (matches[0] ?? null) : null;
+    record.existing = matched[index] ?? null;
     parents.add(
       [...record.names, ...(record.source_id ? [record.source_id] : [])],
       record.existing ? { id: record.existing.id } : { index },
@@ -619,7 +705,7 @@ function differencesFrom(
   },
 ): ImportDifference[] {
   const differences: ImportDifference[] = [];
-  for (const field of importFields[mapping.kind]) {
+  for (const field of importFields[isAsset(existing) ? "asset" : "location"]) {
     if (
       !mapping.columns.includes(field) &&
       !(field === "location" && file.location?.startsWith("@"))

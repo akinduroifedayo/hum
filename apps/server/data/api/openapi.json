@@ -632,6 +632,18 @@
       }
      },
      {
+      "name": "include",
+      "in": "query",
+      "required": false,
+      "description": "`not_invited` also gives `not_invited`: the people an import brought to the site who have no invite yet.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "not_invited"
+       ]
+      }
+     },
+     {
       "name": "limit",
       "in": "query",
       "required": false,
@@ -663,7 +675,37 @@
           {
            "anyOf": [
             {
-             "$ref": "#/components/schemas/PeopleView"
+             "type": "object",
+             "properties": {
+              "people": {
+               "type": "array",
+               "items": {
+                "$ref": "#/components/schemas/PersonRow"
+               }
+              },
+              "may_give_company_role": {
+               "description": "The add form offers a company-level role.",
+               "type": "boolean"
+              },
+              "sign_in_sites": {
+               "description": "The sites the signed-in person can see that require sign-in to make a request, by id: the only ones where the forms offer Requester.",
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "not_invited": {
+               "type": "array",
+               "items": {
+                "$ref": "#/components/schemas/NotInvitedPerson"
+               }
+              }
+             },
+             "required": [
+              "people",
+              "may_give_company_role",
+              "sign_in_sites"
+             ]
             },
             {
              "type": "object",
@@ -689,6 +731,12 @@
                "type": "array",
                "items": {
                 "type": "string"
+               }
+              },
+              "not_invited": {
+               "type": "array",
+               "items": {
+                "$ref": "#/components/schemas/NotInvitedPerson"
                }
               }
              },
@@ -52441,6 +52489,48 @@
      "decision"
     ]
    },
+   "NotInvitedPerson": {
+    "description": "Separate from login rows so old clients and account actions never see them.",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "initials": {
+      "type": "string"
+     },
+     "email": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "access": {
+      "type": "string",
+      "enum": [
+       "not_invited"
+      ]
+     },
+     "import_number": {
+      "type": "number"
+     },
+     "imported_at": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "initials",
+     "email",
+     "access",
+     "import_number",
+     "imported_at"
+    ]
+   },
    "NumberedBaseline": {
     "description": "A baseline of the week with its place in lock order and its report.",
     "type": "object",
@@ -53551,34 +53641,6 @@
      "unit_price_exact",
      "lead_time_days",
      "expected_arrival_date"
-    ]
-   },
-   "PeopleView": {
-    "description": "What `GET /api/people?site=` answers.",
-    "type": "object",
-    "properties": {
-     "people": {
-      "type": "array",
-      "items": {
-       "$ref": "#/components/schemas/PersonRow"
-      }
-     },
-     "may_give_company_role": {
-      "description": "The add form offers a company-level role.",
-      "type": "boolean"
-     },
-     "sign_in_sites": {
-      "description": "The sites the signed-in person can see that require sign-in to make a request, by id: the only ones where the forms offer Requester.",
-      "type": "array",
-      "items": {
-       "type": "string"
-      }
-     }
-    },
-    "required": [
-     "people",
-     "may_give_company_role",
-     "sign_in_sites"
     ]
    },
    "PeriodCost": {

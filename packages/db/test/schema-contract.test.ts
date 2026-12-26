@@ -89,6 +89,7 @@ describe("schema contract", () => {
         "import_batch_kept",
         "import_batch_row",
         "import_matches",
+        "import_person",
         "label_print",
         "labour_rate",
         "location",
@@ -237,6 +238,7 @@ describe("schema contract", () => {
       "ip_hash",
     ]);
     assert.deepEqual(await redacted("request_email"), ["address"]);
+    assert.deepEqual(await redacted("import_person"), ["email", "rate"]);
     assert.deepEqual(await redacted("agent_key"), ["key_hash"]);
     assert.deepEqual(await redacted("report_run"), ["content"]);
     assert.deepEqual(await redacted("report_draft"), ["name", "definition"]);

@@ -104,6 +104,7 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
   site_mail_setting: { group: null, withheld: { password_ciphertext: SECRET } },
   ...record(
     "people",
+    "import_person",
     "person",
     "site_crew",
     "site_guest",
@@ -312,6 +313,10 @@ export const NOT_CREDENTIALS: Readonly<Record<string, string>> = {
   "document_version.digest": "a checksum",
   "import_batch.digest":
     "a checksum of the preview the person confirmed; it opens nothing",
+  "import_person.email":
+    "the email an import gave someone not invited yet, as login has it",
+  "import_person.rate":
+    "an hourly rate waiting for the invite, as labour_rate has it",
   "location.name_message_key": "the name of Hum's own words",
   "media.digest": "a checksum",
   "media.peaks": "a recording's loudness",

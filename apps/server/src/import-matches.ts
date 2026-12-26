@@ -7,11 +7,13 @@ import {
   withActor,
 } from "@hum/db";
 import {
+  companyMapping,
   type ImportError,
   type ImportSourceInfo,
   joinChoices,
   type MatchChoices,
   type SavedMatches,
+  savesNobody,
   updateChoices,
 } from "@hum/session";
 import type { Pool } from "pg";
@@ -76,7 +78,9 @@ export function readSaves(
     let choices: MatchChoices | null = null;
     for (const source of names) {
       const own = sources.filter((s) => s.name === source);
-      const mappings = own.flatMap((s) => s.mapping ?? []);
+      const mappings = own.flatMap((s) =>
+        s.mapping ? companyMapping(s.mapping) : [],
+      );
       if (seen.has(source) || !own[0] || mappings.length === 0) return null;
       seen.add(source);
       const { headers, split } = own[0];
@@ -84,7 +88,7 @@ export function readSaves(
       choices = choices ? joinChoices(choices, next) : next;
       if (!choices) return null;
     }
-    if (!choices) return null;
+    if (!choices || !savesNobody(choices)) return null;
     saves.push({ name: name.trim(), update: update ?? null, choices });
   }
   return saves;

@@ -698,14 +698,23 @@ export function Shell({
   // Losing People & roles at the same site means their roles changed (rule 10).
   const lostPeople = page === "people" && !mayPeople;
   const siteWas = useRef(site.id);
+  /** What the server last refused there, for the message that outlives the page. */
+  const peopleRefusal = useRef<{ site: Site; action?: string } | null>(null);
   useEffect(() => {
-    if (lostPeople) {
-      if (siteWas.current === site.id)
-        notify(peopleCopy.refusedBody(site.name));
-      setPage(managesSites(session) ? "sites" : "assets");
-    }
+    const refused = peopleRefusal.current;
+    const siteGone =
+      refused && !session.sites.some((s) => s.id === refused.site.id);
+    if (siteGone || (lostPeople && siteWas.current === site.id)) {
+      const at = siteGone ? refused.site : site;
+      notify(peopleCopy.refusedAway(at.name, refused?.action), false, {
+        label: peopleCopy.ok,
+        run: () => {},
+      });
+      peopleRefusal.current = null;
+    } else if (page !== "people") peopleRefusal.current = null;
+    if (lostPeople) setPage(managesSites(session) ? "sites" : "assets");
     siteWas.current = site.id;
-  }, [lostPeople, notify, session, site.id, site.name, setPage]);
+  }, [lostPeople, notify, page, session, site, setPage]);
 
   // The trail is for Manager and Admin at the open site; losing it closes the page.
   const mayTrail = audit !== undefined && mayOpenTrail(session);
@@ -3944,6 +3953,8 @@ export function Shell({
               onImported={() => {
                 assets.reload();
               }}
+              onOpenPart={partsApi ? openPartFromLabel : undefined}
+              onOpenPeople={settingsLinks.onPeople}
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
             />
@@ -4034,6 +4045,13 @@ export function Shell({
               layout={layout}
               notify={notify}
               onPeopleChanged={people.onPeopleChanged}
+              onRefused={(action) => {
+                peopleRefusal.current = {
+                  site,
+                  action: action ?? peopleRefusal.current?.action,
+                };
+                return sites.confirmAccess();
+              }}
               openPerson={openPerson}
               kind={peopleKind}
               openAgentTrail={mayTrail ? openAgentTrail : undefined}
