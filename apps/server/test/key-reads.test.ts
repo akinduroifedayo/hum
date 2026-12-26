@@ -897,7 +897,11 @@ describe("every read a key is offered is open to it (#1467)", () => {
     });
     const asked = summariesAsked;
     for (const who of [key, technician.key, planner.key]) {
-      assert.deepEqual(await readBy(who), { ready: true, summary: null });
+      assert.deepEqual(await readBy(who), {
+        ai_on: true,
+        ready: true,
+        summary: null,
+      });
       const post = await call(who, "POST", `${url}/summary`, {});
       assert.deepEqual(
         [post.status, post.body.error],

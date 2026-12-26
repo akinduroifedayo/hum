@@ -78,6 +78,7 @@ function guestOn(
       similarFixSummary: async () => ({
         ok: true,
         value: {
+          ai_on: true,
           ready: true,
           summary: {
             text: "Worn belt.",

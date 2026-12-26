@@ -308,7 +308,7 @@ export const AREAS = {
     },
     "GET /api/work-orders/:id/similar-fixes/summary": {
       is: "The summary already written over a work order's similar fixes, and the fixes it was made from.",
-      more: "Hum words `summary.text` from those fixes. The AI only chooses which facts to show. `summary` is `null` until someone opens the work order in Hum and one is written, and again after the fixes change or the server restarts. This call never asks the AI, and a key can't have a summary written.",
+      more: "Hum words `summary.text` from those fixes. The AI only chooses which facts to show. `summary` is `null` until someone opens the work order in Hum and one is written, and again after the fixes change or the server restarts. When `ready` is false, `ai_on` tells a list with nothing to sum up (true) from AI that is off for this feature at the site (false). This call never asks the AI, and a key can't have a summary written.",
     },
     "PATCH /api/work-orders/:id": {
       is: "Change a work order's details or its plan.",

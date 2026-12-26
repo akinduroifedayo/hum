@@ -70,7 +70,6 @@ describe("typed text without a clause that may name money", () => {
     ["Riem vervangen, vijfenveertig per uur", "Riem vervangen"],
     ["Pasek wymieniony, stawka godzinowa", "Pasek wymieniony"],
     ["Pasek wymieniony, czterdzieści pięć za godzinę", "Pasek wymieniony"],
-    // So does an amount in words.
     ["four hundred and twenty for the belt", null],
     ["forty-five for the belt", null],
     ["Belt was a grand", null],
