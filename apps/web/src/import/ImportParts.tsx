@@ -20,10 +20,13 @@ import {
   unsupportedKind,
 } from "@hum/session";
 import {
+  type FormEvent,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -431,38 +434,63 @@ export function ImportCountsTable({
 
 const FIELDS = "input, textarea, select, [role='combobox'], [role='listbox']";
 
-/** `C` in a question does what `Confirm` does, and `Escape` what its close button does. */
-const questionKeys =
-  (enabled: boolean, onClose?: () => void) =>
-  (event: KeyboardEvent<HTMLFormElement>) => {
-    if (event.key === "Escape" && onClose) {
-      event.preventDefault();
-      onClose();
-      return;
-    }
-    const inField = (event.target as Element).closest(FIELDS) !== null;
-    if (!enabled || !confirmsByKey(event, inField)) return;
-    event.preventDefault();
-    event.currentTarget.requestSubmit();
+/**
+ * What every question shares. `Confirm`, Enter and `C` all wait for an answer
+ * and a connection (DESIGN.md, Import: No connection). `Escape` does what the
+ * close button does.
+ */
+function useQuestion({
+  title,
+  answered,
+  online,
+  onConfirm,
+  onClose,
+}: {
+  title: RefObject<HTMLHeadingElement | null>;
+  answered: boolean;
+  online: boolean;
+  onConfirm: () => void;
+  onClose?: () => void;
+}) {
+  const ready = answered && online;
+  // `Confirm` can't keep focus once it can't be pressed.
+  useLayoutEffect(() => {
+    if (!online && document.activeElement?.matches(":disabled"))
+      title.current?.focus();
+  }, [online, title]);
+  return {
+    ready,
+    form: {
+      onSubmit: (event: FormEvent) => {
+        event.preventDefault();
+        if (ready) onConfirm();
+      },
+      onKeyDown: (event: KeyboardEvent<HTMLFormElement>) => {
+        if (event.key === "Escape" && onClose) {
+          event.preventDefault();
+          onClose();
+          return;
+        }
+        const inField = (event.target as Element).closest(FIELDS) !== null;
+        if (!ready || !confirmsByKey(event, inField)) return;
+        event.preventDefault();
+        event.currentTarget.requestSubmit();
+      },
+    },
   };
+}
 
 /** The title of a question about a whole file, which takes focus when it opens. */
 function FileQuestionHead({
   title,
-  offline,
+  heading,
   onClose,
 }: {
   title: string;
-  offline: boolean;
+  heading: RefObject<HTMLHeadingElement | null>;
   onClose?: () => void;
 }) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), []);
-  // `Confirm` can lose the connection while it has focus, which it can't keep.
-  useEffect(() => {
-    if (offline && document.activeElement?.matches(":disabled"))
-      heading.current?.focus();
-  }, [offline]);
+  useEffect(() => heading.current?.focus(), [heading]);
   return (
     <header
       style={{
@@ -491,33 +519,32 @@ function FileQuestionHead({
 export function HeaderQuestion({
   source,
   chosen,
-  offline = false,
+  online,
   onChoose,
   onClose,
 }: {
   source: ImportSource;
   /** The row chosen before, when it is asked again. */
   chosen?: number;
-  /** Asked again with no connection: it can be closed, not confirmed. */
-  offline?: boolean;
+  online: boolean;
   onChoose: (header: number) => void;
   onClose?: () => void;
 }) {
   const [selected, setSelected] = useState<string | null>(
     chosen === undefined ? null : String(chosen),
   );
-  const enabled = selected !== null && !offline;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { ready, form } = useQuestion({
+    title: heading,
+    answered: selected !== null,
+    online,
+    onConfirm: () => onChoose(Number(selected)),
+    onClose,
+  });
   const title = t("web.import.headerAsk", { file: source.name });
   return (
-    <form
-      className="form-panel import-kind"
-      onKeyDown={questionKeys(enabled, onClose)}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (enabled) onChoose(Number(selected));
-      }}
-    >
-      <FileQuestionHead title={title} offline={offline} onClose={onClose} />
+    <form className="form-panel import-kind" {...form}>
+      <FileQuestionHead title={title} heading={heading} onClose={onClose} />
       <RadioGroup aria-label={title} value={selected} onChange={setSelected}>
         {Array.from(
           {
@@ -542,7 +569,7 @@ export function HeaderQuestion({
       <button
         type="submit"
         className="hum-btn hum-btn--primary"
-        disabled={!enabled}
+        disabled={!ready}
       >
         {selected
           ? t("web.import.confirmRow", { row: selected })
@@ -557,7 +584,7 @@ export function KindQuestion({
   file,
   table,
   chosen = null,
-  offline = false,
+  online,
   onKind,
   onClose,
 }: {
@@ -565,25 +592,26 @@ export function KindQuestion({
   table: ImportTable;
   /** The kind confirmed before, when it is asked again. */
   chosen?: ImportKind | null;
-  /** Asked again with no connection: it can be closed, not confirmed. */
-  offline?: boolean;
+  online: boolean;
   onKind: (kind: ImportKind) => void;
   onClose?: () => void;
 }) {
   const [kind, setKind] = useState<ImportKind | null>(chosen);
-  const enabled = kind !== null && !offline;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { ready, form } = useQuestion({
+    title: heading,
+    answered: kind !== null,
+    online,
+    onConfirm: () => {
+      if (kind) onKind(kind);
+    },
+    onClose,
+  });
   return (
-    <form
-      className="form-panel import-kind"
-      onKeyDown={questionKeys(enabled, onClose)}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (enabled) onKind(kind);
-      }}
-    >
+    <form className="form-panel import-kind" {...form}>
       <FileQuestionHead
         title={t("web.import.kindTitle", { file })}
-        offline={offline}
+        heading={heading}
         onClose={onClose}
       />
       <p className="ai-row-detail">
@@ -600,7 +628,7 @@ export function KindQuestion({
       <button
         type="submit"
         className="hum-btn hum-btn--primary"
-        disabled={!enabled}
+        disabled={!ready}
       >
         {t("web.import.confirmKind")}
       </button>
@@ -614,6 +642,7 @@ export function IdentifyQuestion({
   table,
   chosen,
   excluded,
+  online,
   onConfirm,
   onClose,
 }: {
@@ -621,6 +650,7 @@ export function IdentifyQuestion({
   table: ImportTable;
   chosen: number | null | undefined;
   excluded?: number;
+  online: boolean;
   onConfirm: (column: number | null) => void;
   onClose: () => void;
 }) {
@@ -633,16 +663,15 @@ export function IdentifyQuestion({
   const choices = identifierChoices(table).filter((c) => c.column !== excluded);
   const picked = choices.find(({ column }) => String(column) === value);
   const unclear = picked ? picked.empty + picked.repeated : 0;
+  const { ready, form } = useQuestion({
+    title,
+    answered: value !== null,
+    online,
+    onConfirm: () => onConfirm(value === "none" ? null : Number(value)),
+    onClose,
+  });
   return (
-    <form
-      className="import-question"
-      aria-labelledby={titleId}
-      onKeyDown={questionKeys(value !== null, onClose)}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (value !== null) onConfirm(value === "none" ? null : Number(value));
-      }}
-    >
+    <form className="import-question" aria-labelledby={titleId} {...form}>
       <header>
         <h2 id={titleId} ref={title} tabIndex={-1}>
           {t(`web.import.identify.${kind}`)}
@@ -690,7 +719,7 @@ export function IdentifyQuestion({
         <button
           type="submit"
           className="hum-btn hum-btn--primary"
-          disabled={value === null}
+          disabled={!ready}
         >
           {words.confirmIdentify(
             kind,
@@ -716,6 +745,7 @@ function ValueQuestion({
   body,
   rows,
   optional,
+  online,
   onConfirm,
   onClose,
 }: {
@@ -723,6 +753,7 @@ function ValueQuestion({
   body: string;
   rows: ValueRow[];
   optional?: boolean;
+  online: boolean;
   onClose: () => void;
   onConfirm: (values: string[]) => void;
 }) {
@@ -732,17 +763,15 @@ function ValueQuestion({
   useEffect(() => heading.current?.focus(), []);
   const count = rows.reduce((n, r, i) => n + (values[i] ? r.count : 0), 0);
   const total = rows.reduce((n, r) => n + r.count, 0);
-  const enabled = optional ? count > 0 : count === total;
+  const { ready, form } = useQuestion({
+    title: heading,
+    answered: optional ? count > 0 : count === total,
+    online,
+    onConfirm: () => onConfirm(values),
+    onClose,
+  });
   return (
-    <form
-      className="import-question"
-      aria-labelledby={id}
-      onKeyDown={questionKeys(enabled, onClose)}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (enabled) onConfirm(values);
-      }}
-    >
+    <form className="import-question" aria-labelledby={id} {...form}>
       <header>
         <h2 id={id} ref={heading} tabIndex={-1}>
           {title}
@@ -806,7 +835,7 @@ function ValueQuestion({
         <button
           className="hum-btn hum-btn--primary"
           type="submit"
-          disabled={!enabled}
+          disabled={!ready}
         >
           {t("web.import.confirmRecords", {
             count: optional && count ? count : total,
@@ -822,12 +851,14 @@ export function KindValuesQuestion({
   table,
   column,
   previous,
+  online,
   onConfirm,
   onClose,
 }: {
   table: ImportTable;
   column: number;
   previous?: ImportSplit;
+  online: boolean;
   onConfirm: (split: ImportSplit) => void;
   onClose: () => void;
 }) {
@@ -839,6 +870,7 @@ export function KindValuesQuestion({
   const earlier = new Map(previous?.choices.map((c) => [c.value, c.kind]));
   return (
     <ValueQuestion
+      online={online}
       title={t("web.import.kindQuestion", {
         column: words.columnName(table.headers, column),
       })}
@@ -869,10 +901,12 @@ export function KindValuesQuestion({
 
 export function PlaceQuestion({
   preview,
+  online,
   onConfirm,
   onClose,
 }: {
   preview: ImportPreview;
+  online: boolean;
   onClose: () => void;
   onConfirm: (
     answers: { origin: ImportOrigin; target: PlacementTarget }[],
@@ -896,6 +930,7 @@ export function PlaceQuestion({
   });
   return (
     <ValueQuestion
+      online={online}
       optional
       title={t("web.import.placeQuestion")}
       body={t("web.import.placeBody")}

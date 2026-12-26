@@ -15,12 +15,13 @@ An Admin imports CSV files and Excel workbooks into one site on the web. Open Ad
 
 Use a browser. The focus checks need a real one. Focus never lands on the page body.
 
-1. Choose an asset file with nine columns and decide them all. Choose `Not this?`, then close it with Escape, with the close button, and by confirming the same kind. Do the same with `Change`. Verify after each that the counts and choices are the same and focus is back on the button. Choose `Locations` instead: only the name and the identifying column stay. Choose `Undo` in the foot and verify the assets are back. Go offline with `Not this?` or `Change` open and verify that `Confirm`, Enter and `C` do nothing, and that Escape and the close button still work.
+1. Choose an asset file with nine columns and decide them all. Choose `Not this?`, then close it with Escape, with the close button, and by confirming the same kind. Do the same with `Change`. Verify after each that the counts and choices are the same and focus is back on the button. Choose `Locations` instead: only the name and the identifying column stay. Choose `Undo` in the foot and verify the assets are back.
 2. Choose `atlas-location.csv` and an asset file with no locations. Decide both and use `Place assets` with one asset in Coil Bay and one in a location already in Hum. Set `Parent Location` to `Leave out` and verify that both stay placed. Then use `Not this?` to make the location file Assets. Verify `1 placement isn’t used` with that asset's name, file and row. Choose `Undo` and verify that both are placed again. While Hum checks, verify on `Whole import` that nothing under the counts moves.
 3. Choose `Name` as the identifying column and as `Name`, in both orders. Verify the same result.
 4. With focus on a column head, press Left and Right. Verify that focus moves one head, stops at each end and changes no choice. Type a letter: the choice stays. Enter opens the list, where arrows and letters work as usual. In a question, `C` confirms unless a field, radios included, has focus.
 5. After each confirm, verify that the foot says what was confirmed, with `Undo`, until the next one. Check it at 390 and 1280 px.
-6. Close the undo dialog of an import with Escape, `Keep it` and the close button, and a blocked one with `Close`. Verify that focus is back on `Undo Import N`.
+6. Go offline with each question open: the header row, what the file is, the identifying column, what each row is, and `Place assets`. Do it at 390 and 1280 px, asked for the first time and asked again. Verify the offline note over the question, and that `Confirm`, Enter on a radio and `C` do nothing, while choosing, Escape and the close button still work. With focus on `Confirm`, it goes to the question's title. Go back online: what was chosen is still chosen, focus stays where it is, and `Confirm` works.
+7. Close the undo dialog of an import with Escape, `Keep it` and the close button, and a blocked one with `Close`. Verify that focus is back on `Undo Import N`.
 
 ## Excel and a mixed sheet
 

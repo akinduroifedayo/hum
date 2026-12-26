@@ -187,10 +187,15 @@ const elements = (tree: unknown): Drawn[] =>
 
 function open(
   sources: ImportSource[],
-  more: { narrow?: boolean; online?: boolean } = {},
+  more: {
+    narrow?: boolean;
+    online?: boolean;
+    api?: unknown;
+    onLost?: () => void;
+  } = {},
 ) {
   const asked: ImportSet[] = [];
-  const page = mount(OpenImport as Drawn["type"], {
+  const first = {
     siteId: "site",
     siteName: "Plant",
     open: {
@@ -210,7 +215,8 @@ function open(
     narrow: false,
     heading: { current: null },
     ...more,
-  });
+  };
+  const page = mount(OpenImport as Drawn["type"], first);
   const press = (text: string, nth = 0) => {
     const found = elements(page.tree()).filter(
       ({ type, props }) => type === "button" && props.children === text,
@@ -220,6 +226,7 @@ function open(
   };
   const me = {
     tree: page.tree,
+    update: (next: typeof more) => page.update(Object.assign(first, next)),
     asked,
     press,
     settle: async () => {
@@ -1175,69 +1182,257 @@ describe("answers that come late or never", () => {
   });
 });
 
-describe("a question asked again with no connection", () => {
+describe("a question with no connection", () => {
   afterEach(unmountAll);
 
-  for (const [name, control, answer, props] of [
-    [
-      "KindQuestion",
-      "Not this?",
-      "onKind",
+  const table = importTable(NINE.rows, 1);
+  const mixed = importTable(MIXED.rows, 1);
+  assert.ok(!("problem" in table) && !("problem" in mixed));
+  const places = check([FANS], {
+    files: [
       {
-        file: NINE.name,
-        table: importTable(NINE.rows, 1),
-        chosen: "asset",
+        file_name: FANS.name,
+        file: "",
+        sources: [
+          {
+            name: FANS.name,
+            header_row: 1,
+            mappings: [
+              {
+                kind: "asset",
+                identify: 0,
+                columns: ["source_id", "name", "left_out", "left_out"],
+              },
+            ],
+          },
+        ],
       },
     ],
-    ["HeaderQuestion", "Change", "onChoose", { source: NINE, chosen: 1 }],
-  ] as const) {
-    it(`${control} can't be confirmed by button, Enter or C, and still closes`, async () => {
-      const parts = await import("../src/import/ImportParts.tsx");
-      for (const offline of [false, true]) {
-        let answers = 0;
-        let closes = 0;
-        let submits = 0;
-        const drawn = elements(
-          mount(parts[name] as Drawn["type"], {
-            ...props,
-            offline,
-            [answer]: () => answers++,
-            onClose: () => closes++,
-          }).tree(),
-        );
-        const form = drawn.find((e) => e.type === "form");
-        assert.ok(form);
-        const press = (key: string) =>
-          form.props.onKeyDown({
-            key,
-            metaKey: false,
-            ctrlKey: false,
-            altKey: false,
-            shiftKey: false,
-            repeat: false,
-            target: { closest: () => null },
-            currentTarget: { requestSubmit: () => submits++ },
-            preventDefault() {},
-          });
-        press("c");
-        // Enter submits the form itself.
-        form.props.onSubmit({ preventDefault() {} });
-        press("Escape");
-        const button = drawn.find((e) => e.props.type === "submit");
-        const open = offline ? 0 : 1;
-        assert.equal(button?.props.disabled, offline);
-        assert.deepEqual([submits, answers, closes], [open, open, 1]);
+  } as unknown as ImportSet);
+  const fields = (drawn: Drawn[]) =>
+    drawn.filter((e) => ["RadioGroup", "Select"].includes(nameOf(e) ?? ""));
+  /** What is asked, the answer picked, and the answer it can open with. */
+  const asks = {
+    HeaderQuestion: ["onChoose", { source: NINE }, "1", { chosen: 1 }],
+    KindQuestion: [
+      "onKind",
+      { file: NINE.name, table },
+      "asset",
+      { chosen: "asset" },
+    ],
+    IdentifyQuestion: [
+      "onConfirm",
+      { kind: "asset", table },
+      "0",
+      { chosen: 0 },
+    ],
+    KindValuesQuestion: [
+      "onConfirm",
+      { table: mixed, column: 0 },
+      "left_out",
+      {
+        previous: {
+          column: 0,
+          choices: ["Location", "Asset", "Meter", "PM"].map((value) => ({
+            value,
+            kind: "left_out",
+          })),
+        },
+      },
+    ],
+    PlaceQuestion: ["onConfirm", { preview: places }, "0", null],
+  } as const;
+
+  /** One question on its own, drawn down to its form. */
+  async function ask(name: keyof typeof asks, more: object = {}) {
+    const parts = await import("../src/import/ImportParts.tsx");
+    const [answer, props, pick] = asks[name];
+    const done = { submits: 0, answers: [] as unknown[], closes: 0 };
+    const focused: string[] = [];
+    const node = (e: Drawn) => ({
+      focus: () => focused.push(String(e.type)),
+      closest: () => null,
+      scrollTo() {},
+    });
+    const all = (online: boolean) => ({
+      ...props,
+      ...more,
+      online,
+      [answer]: (value: unknown) => done.answers.push(value),
+      onClose: () => done.closes++,
+    });
+    const outer = mount(parts[name] as Drawn["type"], all(true), node);
+    const inside = () =>
+      elements(outer.tree()).find((e) => nameOf(e) === "ValueQuestion");
+    const values = inside();
+    const inner =
+      values && mount(values.type as Drawn["type"], values.props, node);
+    const drawn = () => {
+      const next = inside();
+      if (next) inner?.update(next.props);
+      const now = elements((inner ?? outer).tree());
+      // The title of a question about a file is a part of its own.
+      const head = now.find((e) => nameOf(e) === "FileQuestionHead");
+      if (head) head.props.heading.current = node({ type: "h2", props: {} });
+      return now;
+    };
+    const form = () => {
+      const found = drawn().find((e) => e.type === "form");
+      assert.ok(found);
+      return found;
+    };
+    drawn();
+    focused.length = 0;
+    return {
+      done,
+      focused,
+      connect: (online: boolean) => {
+        outer.update(all(online));
+        drawn();
+      },
+      pick: () => {
+        fields(drawn()).forEach((_, i) => {
+          const field = fields(drawn())[i];
+          assert.ok(field);
+          field.props.onChange(
+            nameOf(field) === "Select" ? { target: { value: pick } } : pick,
+          );
+        });
+      },
+      disabled: () =>
+        drawn().find((e) => e.props.type === "submit")?.props.disabled,
+      /** Enter submits the form itself, from the button or a radio. */
+      enter: () => form().props.onSubmit({ preventDefault() {} }),
+      press: (key: string) => {
+        const { onKeyDown, onSubmit } = form().props;
+        onKeyDown({
+          key,
+          metaKey: false,
+          ctrlKey: false,
+          altKey: false,
+          shiftKey: false,
+          repeat: false,
+          target: { closest: () => null },
+          currentTarget: {
+            requestSubmit: () => {
+              done.submits++;
+              onSubmit({ preventDefault() {} });
+            },
+          },
+          preventDefault() {},
+        });
+      },
+    };
+  }
+
+  for (const name of Object.keys(asks) as (keyof typeof asks)[]) {
+    const before = asks[name][3];
+    it(`${name} can't be confirmed by button, Enter or C, and still closes`, async () => {
+      for (const more of before ? [{}, before] : [{}]) {
+        const q = await ask(name, more);
+        q.connect(false);
+        q.pick();
+        assert.equal(q.disabled(), true);
+        q.enter();
+        q.press("c");
+        assert.deepEqual([q.done.submits, q.done.answers], [0, []]);
+        q.press("Escape");
+        assert.equal(q.done.closes, 1);
       }
     });
 
-    it(`${control} knows there is no connection, and the first time it is asked is as before`, () => {
-      const page = open([NINE], { online: false });
-      assert.equal(one(page.tree(), "KindQuestion").props.offline, false);
-      decideNine(page);
-      page.press(control);
-      assert.equal(one(page.tree(), name).props.offline, true);
+    it(`${name} keeps what is picked through a drop, and then confirms it`, async () => {
+      for (const [when, how] of [
+        ["before the drop", "enter"],
+        ["while offline", "c"],
+      ] as const) {
+        const q = await ask(name);
+        if (when === "before the drop") q.pick();
+        q.connect(false);
+        if (when === "while offline") q.pick();
+        q.connect(true);
+        assert.equal(q.disabled(), false, when);
+        assert.equal(q.done.answers.length, 0);
+        if (how === "enter") q.enter();
+        else q.press("c");
+        assert.equal(q.done.answers.length, 1, when);
+      }
+    });
+
+    it(`${name} takes focus to its title when Confirm loses it, and never on the way back`, async () => {
+      const q = await ask(name);
+      const at = (disabled: boolean) =>
+        Object.assign(document, { activeElement: { matches: () => disabled } });
+      at(false);
+      q.connect(false);
+      assert.deepEqual(q.focused, [], "focus elsewhere stays");
+      q.connect(true);
+      at(true);
+      q.connect(false);
+      assert.deepEqual(q.focused, ["h2"]);
+      at(false);
+      q.connect(true);
+      assert.deepEqual(q.focused, ["h2"]);
     });
   }
+
+  it("the page tells every question, and the offline note is over each, narrow too", () => {
+    for (const narrow of [false, true]) {
+      const page = open([MIXED], { narrow, online: false });
+      const told = (name: string) => {
+        const question = one(page.tree(), name).props;
+        assert.equal(question.online, false, name);
+        assert.ok(
+          elements(page.tree()).some((e) => nameOf(e) === "OfflineNote"),
+          `no note over ${name}${narrow ? ", narrow" : ""}`,
+        );
+        return question;
+      };
+      told("KindQuestion").onKind("asset");
+      const head = elements(page.tree()).find(
+        (e) => e.props.className === "import-head-button",
+      );
+      head?.props.onClick();
+      told("IdentifyQuestion").onClose();
+      page.choose("Kind", "split");
+      told("KindValuesQuestion").onClose();
+      page.press("Change");
+      told("HeaderQuestion");
+    }
+  });
+
+  it("places being picked outlive a connection that comes back badly", async () => {
+    for (const narrow of [false, true]) {
+      let answer: "well" | "badly" = "well";
+      const page = open([FANS], {
+        narrow,
+        api: createImportApi(async (_, init) => {
+          const sent = JSON.parse(String(init?.body)) as ImportSet;
+          return answer === "well"
+            ? Response.json(check([FANS], sent))
+            : new Response("{}", { status: 500 });
+        }),
+        onLost() {},
+      });
+      page.kind("asset");
+      page.identify(0);
+      page.choose("Name", "asset.name");
+      page.choose("Make", "left_out");
+      page.choose("Place", "left_out");
+      await page.settle();
+      page.press("Place assets");
+      const asked = one(page.tree(), "PlaceQuestion").props.preview;
+      page.update({ online: false });
+      await page.settle();
+      assert.equal(one(page.tree(), "PlaceQuestion").props.online, false);
+      assert.ok(elements(page.tree()).some((e) => nameOf(e) === "OfflineNote"));
+      answer = "badly";
+      page.update({ online: true });
+      await page.settle();
+      assert.equal(one(page.tree(), "PlaceQuestion").props.preview, asked);
+      assert.equal(one(page.tree(), "PlaceQuestion").props.online, true);
+    }
+  });
 });
 
 describe("keys on a column's head and in a question", () => {

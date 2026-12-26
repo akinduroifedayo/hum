@@ -195,6 +195,11 @@ export function OpenImport({
   >(null);
   /** The column whose values are being asked about. Its own answer stays until then. */
   const [splitting, setSplitting] = useState<number | null>(null);
+  /** The check that found the assets to place, which stays while the question is open. */
+  const [placing, setPlacing] = useState<{
+    key: string;
+    preview: ImportPreview;
+  } | null>(null);
   /** What was open when `Place assets` was pressed. */
   const [placingFrom, setPlacingFrom] = useState<"whole" | "sheet">("sheet");
   const [faults, setFaults] = useState<Record<string, PlaceFaults>>({});
@@ -415,7 +420,7 @@ export function OpenImport({
               <HeaderQuestion
                 source={source}
                 chosen={draft.table?.header_row}
-                offline={!online && asked !== null}
+                online={online}
                 onClose={close}
                 onChoose={(row) => {
                   const next = changeHeader(draft, row);
@@ -437,7 +442,7 @@ export function OpenImport({
                 file={source.name}
                 table={draft.table}
                 chosen={draft.matches.length ? kindOf(draft) : null}
-                offline={!online && asked !== null}
+                online={online}
                 onClose={close}
                 onKind={(kind) => {
                   const next = changeKind(draft, kind);
@@ -860,10 +865,12 @@ export function OpenImport({
       </button>
     </div>
   );
+  const toPlace = placing?.key === key ? placing.preview : preview;
   const question =
-    panel === "place" && preview ? (
+    panel === "place" && toPlace ? (
       <PlaceQuestion
-        preview={preview}
+        preview={toPlace}
+        online={online}
         onClose={closeQuestion}
         onConfirm={(answers) => {
           confirm(
@@ -884,6 +891,7 @@ export function OpenImport({
         table={draft.table}
         column={splitting}
         previous={draft.split?.column === splitting ? draft.split : undefined}
+        online={online}
         onClose={closeQuestion}
         onConfirm={(split) => {
           const next = changeSplit(draft, split);
@@ -916,6 +924,7 @@ export function OpenImport({
         table={table}
         chosen={matching.identify}
         excluded={draft.split?.column}
+        online={online}
         onClose={closeQuestion}
         onConfirm={(column) => {
           const next = chooseIdentifier(matching, column);
@@ -1176,7 +1185,8 @@ export function OpenImport({
       disabled={!preview}
       style={unseen}
       onClick={() => {
-        if (!preview) return;
+        if (!preview || !key) return;
+        setPlacing({ key, preview });
         setPlacingFrom(tab);
         const origin = preview.outcomes.find(
           (o) => o.reason?.code === "location_missing",
@@ -1384,7 +1394,10 @@ export function OpenImport({
             {name}
           </h1>
           {question ? (
-            question
+            <>
+              {fileProblem}
+              {question}
+            </>
           ) : (
             <>
               <Select
