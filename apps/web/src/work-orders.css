@@ -214,6 +214,10 @@
   align-items: center;
   gap: 2px var(--space-sm);
 }
+.wo-state.pill-end {
+  flex-direction: column;
+  align-items: flex-end;
+}
 .nq-approval {
   justify-self: end;
   font-size: 12.5px;
@@ -222,13 +226,17 @@
 }
 .wo-approval-note {
   margin: 0;
-  padding: 0 var(--nq-pad) 14px;
+  padding: 0 var(--nq-pad);
   color: var(--text-secondary);
   font-size: 13px;
   line-height: 18px;
 }
+/* It belongs to the panel above it, so it sits closer to that one. */
+.wo-lead + .wo-approval-note {
+  margin-top: calc(-1 * var(--space-sm));
+}
 .nq-checks > .wo-approval-note {
-  padding-inline: 0;
+  padding: 0 0 14px;
 }
 /* Whom a save will ask, above its button. */
 .wo-asks {
@@ -245,7 +253,16 @@
   font-size: 13px;
   line-height: 18px;
 }
-/* Why the start is locked, beside its button. */
+/* Why the start is locked, beside its button: the words wrap, the row doesn't. */
+.nq-head-end:has(> .wo-held) {
+  flex: 1 1 0;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  min-width: 240px;
+}
+.nq-head-end:has(> .wo-held) > :not(.wo-held) {
+  flex: none;
+}
 .wo-held {
   flex: 0 1 auto;
   max-width: 44ch;
@@ -600,7 +617,7 @@
 }
 .wo-narrow-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 104px;
+  grid-template-columns: minmax(0, 1fr) fit-content(52%);
   align-items: start;
   gap: var(--space-unit) var(--space-md);
   width: 100%;
@@ -2184,6 +2201,15 @@ td.wo-muted {
   font-size: 12px;
   line-height: 16px;
   color: var(--text-secondary);
+}
+/* Why it can't resume is a sentence, so it wraps and the header grows with it. */
+.wo-actions .wo-resume-consequence.is-held {
+  position: static;
+  display: block;
+  width: 0;
+  min-width: 100%;
+  text-align: end;
+  white-space: normal;
 }
 
 .wo-bar .wo-resume-group {
