@@ -254,6 +254,54 @@ describe("answers an Admin gave by hand", () => {
   });
 });
 
+describe("saved matches management", () => {
+  afterEach(unmountAll);
+  for (const action of ["Rename", "Delete"]) {
+    it(`pins ${action} at open and requires a fresh choice on a newer set`, async () => {
+      let focused = 0;
+      const sent: unknown[] = [];
+      const props = {
+        when: () => "today",
+        online: true,
+        edit: async (change: unknown) => {
+          sent.push(change);
+          return "matches_changed";
+        },
+      };
+      const list = mount(
+        SavedList as Drawn["type"],
+        { ...props, sets: [rooms] },
+        (e) => (e.type === "h2" ? { focus: () => focused++ } : null),
+      );
+      Object.assign(document, { getElementById: () => null });
+      button(list.tree(), action).props.onClick();
+      const name = action === "Rename" ? "Mine" : null;
+      if (name)
+        one(list.tree(), "input").props.onChange({ target: { value: name } });
+      list.update({
+        ...props,
+        sets: [{ ...rooms, version: 2, name: "Theirs" }],
+      });
+      const submit = () =>
+        one(list.tree(), "form").props.onSubmit({
+          preventDefault: () => undefined,
+        });
+      await submit();
+      assert.deepEqual(sent, [{ id: rooms.id, version: 1, name }]);
+      assert.equal(
+        elements(list.tree()).some((e) => e.type === "form"),
+        false,
+      );
+      assert.equal(one(list.tree(), "strong").props.children, "Theirs");
+      assert.equal(focused, 1);
+      button(list.tree(), action).props.onClick();
+      if (name) assert.equal(one(list.tree(), "input").props.value, name);
+      await submit();
+      assert.deepEqual(sent[1], { id: rooms.id, version: 2, name });
+    });
+  }
+});
+
 describe("saved matches someone else deleted", () => {
   afterEach(unmountAll);
 
@@ -279,10 +327,11 @@ describe("saved matches someone else deleted", () => {
   });
 });
 
-describe("the last saved matches, deleted twice", () => {
+describe("deleting the last saved matches", () => {
   afterEach(unmountAll);
 
-  it("move focus to the page's heading when their list goes", async () => {
+  it("keeps a newer set and moves focus to the page heading only when already gone", async () => {
+    const newer = { ...rooms, version: 2, name: "Theirs" };
     let left = [rooms];
     let focused = 0;
     const page = mount(ImportPage as Drawn["type"], {
@@ -296,8 +345,23 @@ describe("the last saved matches, deleted twice", () => {
         list: async () => ({ ok: true, value: [] }),
         matches: async (_: string, edit?: object) => {
           if (!edit) return { ok: true, value: left };
+          if (left[0] === rooms) {
+            assert.deepEqual(edit, {
+              id: rooms.id,
+              version: rooms.version,
+              name: null,
+            });
+            left = [newer];
+            return {
+              ok: false,
+              error: { error: "matches_changed", id: rooms.id, set: newer },
+            };
+          }
           left = [];
-          return { ok: false, error: { error: "matches_changed" } };
+          return {
+            ok: false,
+            error: { error: "matches_changed", id: rooms.id, set: null },
+          };
         },
       },
       online: true,
@@ -315,8 +379,13 @@ describe("the last saved matches, deleted twice", () => {
     one(page.tree(), "ImportStart").props.heading.current = {
       focus: () => focused++,
     };
-    const { edit } = one(page.tree(), "SavedList").props;
-    assert.equal(await edit("rooms", null), null);
+    const list = () => one(page.tree(), "SavedList").props;
+    const remove = (version: number) =>
+      list().edit({ id: rooms.id, version, name: null });
+    assert.equal(await remove(rooms.version), "matches_changed");
+    assert.equal(focused, 0);
+    assert.deepEqual(list().sets, [newer]);
+    assert.equal(await remove(newer.version), null);
     assert.equal(focused, 1);
   });
 });

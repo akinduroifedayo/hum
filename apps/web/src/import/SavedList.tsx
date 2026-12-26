@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import type { SavedMatches } from "@hum/session";
 import { useEffect, useId, useRef, useState } from "react";
+import type { MatchEdit } from "../import-api.ts";
 import { statesCopy } from "../states-copy.ts";
 
 export function SavedList({
@@ -12,16 +13,13 @@ export function SavedList({
   sets: SavedMatches[];
   when: (iso: string) => string;
   online: boolean;
-  edit: (id: string, name: string | null) => Promise<string | null>;
+  edit: (change: MatchEdit) => Promise<string | null>;
 }) {
-  const [draft, setDraft] = useState<{
-    id: string;
-    name: string | null;
-  } | null>(null);
+  const [draft, setDraft] = useState<MatchEdit | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** Someone else deleted the set being renamed, so its form went with it. */
-  const [gone, setGone] = useState(false);
+  // Keep the typed name, but close the form until the Admin chooses again.
+  const [conflict, setConflict] = useState<MatchEdit | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const button = useId();
@@ -32,23 +30,25 @@ export function SavedList({
       opener.current = editing;
       form.current?.querySelector<HTMLElement>("input, button")?.focus();
     } else if (opener.current) {
-      const back = document.getElementById(opener.current) ?? title.current;
+      const back = conflict
+        ? title.current
+        : (document.getElementById(opener.current) ?? title.current);
       opener.current = null;
       back?.focus();
     }
-  }, [editing]);
+  }, [editing, conflict]);
   // The pressed button is off while Hum answers, so it can't keep the focus.
   useEffect(() => {
     if (error)
       form.current?.querySelector<HTMLElement>("input, button")?.focus();
   }, [error]);
-  if (!sets.length && !gone) return null;
+  if (!sets.length && !conflict) return null;
   return (
     <section className="form-panel">
       <h2 ref={title} tabIndex={-1}>
         {t("web.import.matches")}, {sets.length}
       </h2>
-      {gone ? (
+      {conflict ? (
         <p className="hum-field-error" role="alert">
           {t("web.import.setFailed")}
         </p>
@@ -70,12 +70,13 @@ export function SavedList({
                   event.preventDefault();
                   setBusy(true);
                   setError(null);
-                  const problem = await edit(set.id, draft.name);
+                  const problem = await edit(draft);
                   setBusy(false);
-                  const lost = problem === "matches_changed";
-                  setGone(lost);
-                  setError(lost ? null : problem);
-                  if (!problem || lost) setDraft(null);
+                  if (problem === "matches_changed") {
+                    setConflict(draft);
+                    setDraft(null);
+                  } else if (problem) setError(problem);
+                  else setDraft(null);
                 }}
               >
                 {draft.name === null ? (
@@ -83,6 +84,7 @@ export function SavedList({
                 ) : (
                   <input
                     className="hum-input"
+                    readOnly={busy}
                     required
                     maxLength={200}
                     aria-label={t("web.import.setName")}
@@ -126,7 +128,12 @@ export function SavedList({
               </form>
             ) : (
               <div className="import-actions">
-                {[set.name, null].map((name) => (
+                {[
+                  conflict?.id === set.id
+                    ? (conflict.name ?? set.name)
+                    : set.name,
+                  null,
+                ].map((name) => (
                   <button
                     type="button"
                     key={String(name === null)}
@@ -135,8 +142,12 @@ export function SavedList({
                     disabled={busy}
                     onClick={() => {
                       setError(null);
-                      setGone(false);
-                      setDraft({ id: set.id, name });
+                      setConflict(null);
+                      setDraft({
+                        id: set.id,
+                        version: set.version,
+                        name,
+                      });
                     }}
                   >
                     {t(

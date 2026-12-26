@@ -99,6 +99,12 @@ function parseError(body: unknown): ImportCallError | null {
 
 export type ImportResultOf<T> = api.Result<T, ImportCallError>;
 
+export interface MatchEdit {
+  id: string;
+  version: number;
+  name: string | null;
+}
+
 export interface ImportApi {
   read(
     siteId: string,
@@ -106,7 +112,7 @@ export interface ImportApi {
   ): Promise<ImportResultOf<ImportSource[]>>;
   matches(
     siteId: string,
-    edit?: { id: string; name: string | null },
+    edit?: MatchEdit,
   ): Promise<ImportResultOf<SavedMatches[]>>;
   list(siteId: string): Promise<ImportResultOf<ImportBatch[]>>;
   report(siteId: string, id: string): Promise<ImportResultOf<ImportReport>>;

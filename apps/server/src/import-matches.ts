@@ -146,12 +146,22 @@ export async function editMatches(
   site: string,
   body: unknown,
 ): Promise<ImportError | SavedMatches[]> {
-  if (!body || typeof body !== "object" || !("id" in body) || !("name" in body))
+  if (
+    !body ||
+    typeof body !== "object" ||
+    !("id" in body) ||
+    !("name" in body) ||
+    !("version" in body)
+  )
     return { error: "bad_request" };
-  const { id, name } = body;
+  const { id, name, version } = body;
   if (
     typeof id !== "string" ||
     !idPattern.test(id) ||
+    typeof version !== "number" ||
+    !Number.isInteger(version) ||
+    version < 1 ||
+    version > 2_147_483_647 ||
     (name !== null && !validName(name))
   )
     return { error: "bad_request" };
@@ -165,13 +175,19 @@ export async function editMatches(
           "importRecords",
         );
         if (!role) return { error: "role_refused" };
-        const found = await tx.client.query(
-          `SELECT m.id FROM import_matches m JOIN site s ON s.organisation_id=m.organisation_id
+        const found = await tx.client.query<SavedMatches>(
+          `SELECT m.id,m.name,m.updated_at,m.version,m.headers,m.mappings,m.split
+ FROM import_matches m JOIN site s ON s.organisation_id=m.organisation_id
  WHERE s.id=$2 AND ${siteVisibleTo("$1")} AND m.id=$3 AND m.deleted_at IS NULL FOR UPDATE OF m`,
           [actor, site, id],
         );
-        if (!found.rowCount)
-          return { error: "matches_changed", id: id.toLowerCase(), set: null };
+        const set = found.rows[0];
+        if (set?.version !== version)
+          return {
+            error: "matches_changed",
+            id: id.toLowerCase(),
+            set: set ?? null,
+          };
         await setAuditContext(tx, { role });
         if (name === null) await removeRecord(tx, table, id);
         else await updateRecord(tx, table, id, { name: name.trim() });

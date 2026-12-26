@@ -62,10 +62,11 @@ describe("confirmed values and saved matches (#1480)", () => {
     method: string,
     path: string,
     body?: unknown,
+    headers = ada,
   ): Promise<Answered> {
     const res = await h.app.request(`http://hum.test${path}`, {
       method,
-      headers: { "content-type": "application/json", ...ada },
+      headers: { "content-type": "application/json", ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     return { status: res.status, body: await res.json() };
@@ -230,11 +231,20 @@ describe("confirmed values and saved matches (#1480)", () => {
         },
       ],
     );
-    for (const to of [unique("North layout"), null])
+    let current = await saved(name);
+    for (const to of [unique("North layout"), null]) {
       assert.equal(
-        (await call("POST", matches(), { id: set.id, name: to })).status,
+        (
+          await call("POST", matches(), {
+            id: set.id,
+            version: current.version,
+            name: to,
+          })
+        ).status,
         200,
       );
+      if (to) current = await saved(to);
+    }
     assert.ok(!(await savedSets()).some(({ id }) => id === set.id));
     assert.equal((await atSite("location")).length, 3);
   });
@@ -405,6 +415,122 @@ describe("confirmed values and saved matches (#1480)", () => {
       return saved(name);
     }
 
+    const state = async (id: string) => ({
+      sets: await savedSets(),
+      batches: await atSite("import_batch"),
+      audit: (
+        await h.pool.query(
+          "SELECT count(*) FROM audit_entry WHERE table_name='import_matches' AND record_id=$1",
+          [id],
+        )
+      ).rows,
+    });
+
+    const admin = async (name: string) =>
+      h.bearer((await h.signIn(await h.person(name, "Admin"))).token);
+
+    it("management serializes simultaneous Admin renames of one version", async () => {
+      const { id, version } = await opened();
+      const other = await admin("Fern Moss");
+      const names = [unique("Blue"), unique("Gold")];
+      const results = await Promise.all(
+        names.map((name, i) =>
+          call("POST", matches(), { id, version, name }, i ? other : ada),
+        ),
+      );
+      assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+      const kept = (await savedSets()).find((s) => s.id === id);
+      assert.ok(kept);
+      assert.equal(
+        kept.name,
+        names[results.findIndex((r) => r.status === 200)],
+      );
+      assert.equal(kept.version, version + 1);
+      const refused = results.find((r) => r.status === 409);
+      assert.ok(refused);
+      assert.deepEqual(setOf(refused), kept);
+    });
+
+    it("management keeps the first of two Admin renames and treats a repeated delete as gone", async () => {
+      const { id, version } = await opened();
+      const other = await admin("Sky Reed");
+      const first = unique("First");
+      assert.equal(
+        (await call("POST", matches(), { id, version, name: first }, other))
+          .status,
+        200,
+      );
+      const current = await saved(first);
+      const before = await state(id);
+      const refused = await call("POST", matches(), {
+        id,
+        version,
+        name: unique("Second"),
+      });
+      assert.equal(refused.status, 409);
+      assert.deepEqual(refused.body, {
+        error: "matches_changed",
+        id,
+        set: { split: null, ...current },
+      });
+      assert.deepEqual(await state(id), before);
+      const remove = { id, version: current.version, name: null };
+      assert.equal((await call("POST", matches(), remove)).status, 200);
+      const gone = await state(id);
+      assert.deepEqual((await call("POST", matches(), remove, other)).body, {
+        error: "matches_changed",
+        id,
+        set: null,
+      });
+      assert.deepEqual(await state(id), gone);
+    });
+
+    for (const name of ["Later", null]) {
+      it(`management refuses stale ${name ? "rename" : "delete"} after another Admin updates mappings`, async () => {
+        const seen = await opened();
+        const other = await admin(name ? "Reed Blue" : "Reed Gold");
+        await run([rooms("2", "Yard")], update(seen));
+        const current = await saved(seen.name);
+        assert.notDeepEqual(targets(current), targets(seen));
+        const before = await state(seen.id);
+        const refused = await call(
+          "POST",
+          matches(),
+          { id: seen.id, version: seen.version, name },
+          other,
+        );
+        assert.equal(refused.status, 409);
+        assert.deepEqual(refused.body, {
+          error: "matches_changed",
+          id: seen.id,
+          set: { split: null, ...current },
+        });
+        assert.deepEqual(await state(seen.id), before);
+      });
+    }
+
+    it("management requires a positive PostgreSQL integer version", async () => {
+      const { id } = await opened();
+      const before = await state(id);
+      for (const name of ["New", null])
+        for (const version of [
+          undefined,
+          null,
+          "1",
+          true,
+          0,
+          -1,
+          1.5,
+          2147483648,
+          Number.MAX_SAFE_INTEGER + 1,
+        ]) {
+          const res = await call("POST", matches(), { id, version, name });
+          assert.equal(res.status, 400);
+          assert.deepEqual(res.body, { error: "bad_request" });
+        }
+      assert.deepEqual(await state(id), before);
+    });
+
     it("refuses an older update, keeps the newer matches and imports nothing", async () => {
       const seen = await opened();
       await run([rooms("2", "Yard")], update(seen));
@@ -437,11 +563,13 @@ describe("confirmed values and saved matches (#1480)", () => {
       const renamed = unique("Renamed");
       const mine = [rooms("2", "Yard")];
       const digest = await preview(...mine);
+      let version = seen.version;
       for (const name of [renamed, null]) {
-        await call("POST", matches(), { id: seen.id, name });
+        await call("POST", matches(), { id: seen.id, name, version });
         const res = await confirm(mine, digest, update(seen));
         assert.equal(errorOf(res), "matches_changed");
         const current = (await savedSets()).find(({ id }) => id === seen.id);
+        if (current) version = current.version;
         assert.equal(current?.name ?? null, name);
         assert.deepEqual(setOf(res), current ?? null);
       }
@@ -593,7 +721,11 @@ describe("confirmed values and saved matches (#1480)", () => {
     assert.ok(!(await savedSets()).some((s) => s.id === foreign.id));
     // Another company's set reads the same as one that was deleted.
     for (const name of ["Other", null]) {
-      const refused = await call("POST", matches(), { id: foreign.id, name });
+      const refused = await call("POST", matches(), {
+        id: foreign.id,
+        name,
+        version: 1,
+      });
       assert.equal(refused.status, 409);
       assert.deepEqual(refused.body, {
         error: "matches_changed",
