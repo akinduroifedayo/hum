@@ -3420,6 +3420,7 @@ function Frame({
             >
               <ApprovalScreen
                 phone={inbox.approvals}
+                siteName={site.name}
                 onChanged={setInboxChanged}
                 leave={leaveInbox}
                 id={inboxId}

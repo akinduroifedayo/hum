@@ -1,6 +1,5 @@
 import { t } from "@hum/i18n/mobile";
 import {
-  type ApprovalFact,
   type ApprovalItem,
   type ApprovalQueueItem,
   estimatedCostText,
@@ -38,11 +37,17 @@ import { ageText } from "../inbox/notifications.ts";
 import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar } from "../shell/pinned-bar";
 import { SkeletonBars } from "../shell/states";
-import { HumText, useShell } from "../shell/ui";
+import { HumText, LargeTitle, useShell } from "../shell/ui";
 import { useTapGuard } from "../shell/use-tap-guard.ts";
 import { useFormChanged } from "../sites/leave-form.ts";
 import { ListRow, Panel } from "../work-orders/blocks";
 import { ChoiceRow } from "../work-orders/step-blocks";
+import {
+  approvalChange,
+  approvalEnd,
+  approvalWho,
+  reassignmentText,
+} from "./copy.ts";
 import { type Action, type ApprovalState, canAnswer } from "./store.ts";
 import type { PhoneApprovals } from "./useApprovals.ts";
 
@@ -55,7 +60,7 @@ function asked(row: Summary) {
     case "pm":
       return t("mobile.approvals.pm", { name: who.name });
     case "agent":
-      return t("mobile.approvals.agent", { name: who.name });
+      return t("mobile.approvals.raised", { name: who.name });
     case "hum":
       return t("mobile.approvals.hum");
   }
@@ -132,6 +137,7 @@ interface Props {
   phone?: PhoneApprovals | null;
   id: string | null;
   zone: string;
+  siteName: string;
   onChanged: (dirty: boolean) => void;
   leave: (move: () => void) => void;
   onOpen: (id: string | null) => void;
@@ -150,12 +156,14 @@ function ConnectedScreen({
   phone,
   id,
   zone,
+  siteName,
   onOpen,
   onChanged,
   leave,
   onDone,
   onOrder,
 }: Props & { phone: PhoneApprovals }) {
+  const { platform } = useShell();
   const { store } = phone;
   const state = useSyncExternalStore(store.subscribe, store.state);
   useFormChanged(!!state.reason, onChanged);
@@ -174,6 +182,7 @@ function ConnectedScreen({
         key={id}
         phone={{ store, state }}
         zone={zone}
+        siteName={siteName}
         open={(next) => leave(() => open(next))}
         afterDecision={open}
         onOrder={onOrder}
@@ -189,7 +198,9 @@ function ConnectedScreen({
       keyExtractor={(row) => row.approval_id}
       ListHeaderComponent={
         <View style={styles.stack}>
-          <Line heading>{t("mobile.approvals.title")}</Line>
+          {platform === "ios" ? (
+            <LargeTitle text={t("mobile.approvals.title")} kind="root" />
+          ) : null}
           {!online && !state.denied ? (
             <Line>{t("mobile.approvals.noSignal")}</Line>
           ) : null}
@@ -365,26 +376,10 @@ function Outcome({
     );
   }
   if (!ended) return null;
-  const causes = {
-    cancelled: t("mobile.approvals.cancelled"),
-    rule_off: t("mobile.approvals.ruleOff"),
-    rule_removed: t("mobile.approvals.removed"),
-    site_off: t("mobile.approvals.siteOff"),
-    replaced: t("mobile.approvals.replaced"),
-    no_longer_needed: t("mobile.approvals.unneeded"),
-  };
   return (
     <Panel style={styles.card}>
       <Line heading>{t("mobile.approvals.ended")}</Line>
-      <Line>
-        {[
-          causes[ended.cause],
-          ended.by?.name,
-          timeText(ended.at, new Date(), zone),
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      </Line>
+      <Line>{approvalEnd(ended, item.rule.name, zone)}</Line>
     </Panel>
   );
 }
@@ -392,6 +387,7 @@ function Outcome({
 function Detail({
   phone,
   zone,
+  siteName,
   open,
   afterDecision,
   onDone,
@@ -399,6 +395,7 @@ function Detail({
 }: {
   phone: LivePhone;
   zone: string;
+  siteName: string;
   open: Props["onOpen"];
   afterDecision: Props["onOpen"];
   onDone: Props["onDone"];
@@ -466,19 +463,6 @@ function Detail({
       afterDecision(next ?? previous ?? null);
     }
   }
-  const fields: Record<ApprovalFact, string> = {
-    title: t("mobile.approvals.fieldTitle"),
-    description: t("mobile.approvals.description"),
-    work_type: t("mobile.approvals.workType"),
-    asset: t("mobile.approvals.machine"),
-    location: t("mobile.approvals.location"),
-    priority: t("mobile.approvals.priorityLabel"),
-    urgency: t("mobile.approvals.urgency"),
-    finish_by: t("mobile.approvals.finish"),
-    labour_hours: t("mobile.approvals.labour"),
-    estimated_cost: t("mobile.approvals.cost"),
-    reserved_parts: t("mobile.approvals.parts"),
-  };
   return (
     <>
       <ScrollView style={styles.fill} contentContainerStyle={styles.page}>
@@ -511,6 +495,15 @@ function Detail({
         ) : null}
         {item && order ? <ApprovalTitle titleRef={title} item={item} /> : null}
         {item ? <Outcome item={item} zone={zone} mine={mine} /> : null}
+        {!mine && item?.decided && reason ? (
+          <Line>{t("mobile.approvals.unsent")}</Line>
+        ) : null}
+        {mine && reason ? (
+          <ItemButton
+            label={t("mobile.approvals.copy")}
+            onPress={() => Clipboard.setString(reason)}
+          />
+        ) : null}
         {!mine && (sheet !== "reject" || !answer) ? (
           <Draft text={reason} />
         ) : null}
@@ -551,22 +544,15 @@ function Detail({
             <Facts item={item} zone={zone} />
             {state.changed && item.state === "waiting" ? (
               <View accessibilityLiveRegion="polite">
-                <Line>{t("mobile.approvals.changed")}</Line>
-                {state.changes.map((change) => {
-                  const field = fields[change.field],
-                    time = timeText(change.at, new Date(), zone);
-                  return (
+                {state.changes.length ? (
+                  state.changes.map((change) => (
                     <Line key={change.field}>
-                      {change.by
-                        ? t("mobile.approvals.changedBy", {
-                            name: change.by.name,
-                            field,
-                            time,
-                          })
-                        : t("mobile.approvals.changedAt", { field, time })}
+                      {approvalChange(change, item, zone)}
                     </Line>
-                  );
-                })}
+                  ))
+                ) : (
+                  <Line>{t("mobile.approvals.changed")}</Line>
+                )}
               </View>
             ) : null}
             {answer && assign ? (
@@ -609,7 +595,9 @@ function Detail({
                       : item.facts.urgency === "emergency" &&
                           item.asked_by.kind !== "agent"
                         ? t("mobile.approvals.emergencyHold")
-                        : t("mobile.approvals.hold", { name: waiting(item) })}
+                        : t("mobile.approvals.holdFor", {
+                            who: approvalWho(item, store.personId),
+                          })}
                   </Line>
                   <Pair>
                     <View style={styles.grow}>
@@ -669,6 +657,7 @@ function Detail({
           phone={phone}
           item={item}
           reject={sheet === "reject"}
+          siteName={siteName}
           close={() => setSheet(null)}
           send={send}
         />
@@ -719,12 +708,14 @@ function Confirm({
   phone,
   item,
   reject,
+  siteName,
   close,
   send,
 }: {
   phone: LivePhone;
   item: ApprovalItem;
   reject: boolean;
+  siteName: string;
   close: () => void;
   send: (action: Action) => void;
 }) {
@@ -737,12 +728,7 @@ function Confirm({
   const problem = moveReasonProblem(reason);
   const people = item.reassign?.people ?? [];
   const chosen = people.some((p) => p.id === person);
-  const name =
-    item.waits_for?.kind === "role"
-      ? roleName(item.waits_for.role)
-      : item.waits_for?.kind === "person"
-        ? item.waits_for.name
-        : null;
+  const reassign = reassignmentText(item, siteName);
   function submit() {
     if (busy) return;
     if (reject && problem) {
@@ -768,7 +754,9 @@ function Confirm({
           <Line>
             {item.started
               ? t("mobile.approvals.rejectLate")
-              : t("mobile.approvals.rejectBody")}
+              : t("mobile.approvals.rejectFor", {
+                  who: approvalWho(item, store.personId),
+                })}
           </Line>
           <Field
             label={t("mobile.approvals.reason")}
@@ -790,11 +778,7 @@ function Confirm({
         </>
       ) : (
         <>
-          <Line>
-            {name
-              ? t("mobile.approvals.replace", { name })
-              : t("mobile.approvals.nobody")}
-          </Line>
+          <Line>{reassign.notice}</Line>
           <Line heading>{t("mobile.approvals.new")}</Line>
           {people.map((p) => (
             <ChoiceRow
@@ -809,21 +793,19 @@ function Confirm({
           ) : null}
           {item.backup ? (
             <Line>
-              {t("mobile.approvals.stays", { name: item.backup.name })}
+              {t("mobile.approvals.excluded", { name: item.backup.name })}
             </Line>
           ) : null}
-          <Line>
-            {t("mobile.approvals.unchanged", { name: item.rule.name })}
-          </Line>
+          <Line>{reassign.next}</Line>
         </>
       )}
       <Pair>
         <View style={styles.grow}>
           <ItemButton
             label={
-              reject || !name
+              reject || !reassign.keep
                 ? t("mobile.approvals.back")
-                : t("mobile.approvals.keep", { name })
+                : t("mobile.approvals.keep", { name: reassign.keep })
             }
             onPress={close}
           />

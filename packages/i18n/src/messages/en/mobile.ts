@@ -3,13 +3,59 @@ import type { Catalog } from "../../index.ts";
 // English words for the mobile surface, keyed "mobile.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const mobile = {
+  "mobile.approvals.raised": "Raised by {name}",
+  "mobile.approvals.you": "you",
+  "mobile.approvals.youOr": "you or {other}",
+  "mobile.approvals.any": "any {role}",
+  "mobile.approvals.holdFor": "Nobody can start this until {who} approve it.",
+  "mobile.approvals.rejectFor":
+    "It goes back to the planners with your reason. It can’t start until someone changes it and {who} approve it.",
+  "mobile.approvals.unsent":
+    "What you typed wasn’t sent. You can copy it before you go on.",
+  "mobile.approvals.costBy":
+    "{name} changed the estimated cost to {amount} at {time}.",
+  "mobile.approvals.costAt":
+    "The estimated cost changed to {amount} at {time}.",
+  "mobile.approvals.fieldBy": "{name} changed the {field} at {time}.",
+  "mobile.approvals.fieldAt": "The {field} changed at {time}.",
+  "mobile.approvals.todayAt": "today, {time}",
+  "mobile.approvals.dayAt": "on {day}, {time}",
+  "mobile.approvals.cancelBy": "{name} cancelled the work order {when}.",
+  "mobile.approvals.cancelAt": "The work order was cancelled {when}.",
+  "mobile.approvals.offBy": "{name} switched off the rule “{rule}” {when}.",
+  "mobile.approvals.offAt": "The rule “{rule}” was switched off {when}.",
+  "mobile.approvals.removeBy": "{name} removed the rule “{rule}” {when}.",
+  "mobile.approvals.removeAt": "The rule “{rule}” was removed {when}.",
+  "mobile.approvals.siteBy":
+    "{name} switched off approval rules for this site {when}.",
+  "mobile.approvals.siteAt":
+    "Approval rules for this site were switched off {when}.",
+  "mobile.approvals.replaceBy":
+    "{name} changed the work order {when}. Another rule now applies.",
+  "mobile.approvals.replaceAt":
+    "Another rule took the place of “{rule}” {when}.",
+  "mobile.approvals.unneededBy":
+    "{name} submitted the work order again {when}. It no longer needs approval.",
+  "mobile.approvals.unneededAt":
+    "The work order no longer needed approval {when}.",
+  "mobile.approvals.replacePerson":
+    "{name} is no longer asked. The new approver is told now, and so are the planners. It goes on the work order’s record.",
+  "mobile.approvals.replaceRole":
+    "{group} at {site} are no longer asked. The new approver is told now, and so are the planners. It goes on the work order’s record.",
+  "mobile.approvals.replaceUnknown":
+    "The new approver is told now, and so are the planners. It goes on the work order’s record.",
+  "mobile.approvals.excluded": "{name} can already decide, as the backup.",
+  "mobile.approvals.nextRule":
+    "The rule “{rule}” doesn’t change, so the next one still goes to {who}.",
+  "mobile.approvals.nextBackup":
+    "{backup} stays the backup. The rule “{rule}” doesn’t change, so the next one still goes to {who}.",
+  "mobile.approvals.roleGroup": "{role}s",
   "mobile.approvals.approvedResult": "Approved",
   "mobile.approvals.rejectedResult": "Rejected",
   "mobile.approvals.reassigned": "Approval reassigned",
   "mobile.approvals.hum": "Raised by Hum",
   "mobile.approvals.asked": "Asked by {name}",
   "mobile.approvals.pm": "Raised by the PM {name}",
-  "mobile.approvals.agent": "Raised by the automation rule {name}",
   "mobile.approvals.nobody":
     "Nobody can decide this one. An Admin has to reassign it.",
   "mobile.approvals.role": "Any {role}",
@@ -45,12 +91,6 @@ export const mobile = {
   "mobile.approvals.lateReason": "Work had already started, so it carries on.",
   "mobile.approvals.planner":
     "A planner changes it and submits it again on the web.",
-  "mobile.approvals.cancelled": "Work order cancelled",
-  "mobile.approvals.ruleOff": "Rule switched off",
-  "mobile.approvals.removed": "Rule removed",
-  "mobile.approvals.siteOff": "Site switched off",
-  "mobile.approvals.replaced": "Another rule now applies",
-  "mobile.approvals.unneeded": "Approval is no longer needed",
   "mobile.approvals.ended": "This approval has ended",
   "mobile.approvals.fieldTitle": "Title",
   "mobile.approvals.description": "Description",
@@ -71,8 +111,6 @@ export const mobile = {
   "mobile.approvals.next": "Next approval",
   "mobile.approvals.changed":
     "This approval changed. Check the facts before answering again.",
-  "mobile.approvals.changedBy": "{name} changed {field} at {time}.",
-  "mobile.approvals.changedAt": "{field} changed at {time}.",
   "mobile.approvals.self":
     "You asked for this yourself. The record will show it.",
   "mobile.approvals.more": "More",
@@ -81,7 +119,6 @@ export const mobile = {
   "mobile.approvals.late":
     "Work has started and carries on. Your answer goes on the record.",
   "mobile.approvals.emergencyHold": "Emergency work can start before approval.",
-  "mobile.approvals.hold": "Nobody can start this until {name} approves it.",
   "mobile.approvals.reject": "Reject…",
   "mobile.approvals.approve": "Approve",
   "mobile.approvals.barred": "You asked for this, so {name} decides.",
@@ -91,17 +128,12 @@ export const mobile = {
   "mobile.approvals.reassignTitle": "Reassign this approval?",
   "mobile.approvals.rejectLate":
     "The work carries on. Your reason goes on its record, and the planners are told.",
-  "mobile.approvals.rejectBody":
-    "It goes back to the planners with your reason. It can’t start until someone changes it and it’s approved.",
   "mobile.approvals.reason": "Reason",
   "mobile.approvals.help": "Everyone who can open the work order reads this",
   "mobile.approvals.long": "Use {limit} characters or fewer.",
   "mobile.approvals.blank": "Write a reason to reject.",
-  "mobile.approvals.replace":
-    "{name} will no longer be asked. The new approver is told now, and so are the planners. It goes on the work order’s record.",
   "mobile.approvals.new": "New approver",
   "mobile.approvals.noPeople": "Nobody else can be named approver.",
-  "mobile.approvals.stays": "{name} stays the backup and can already decide.",
   "mobile.approvals.unchanged": "The rule “{name}” doesn’t change.",
   "mobile.approvals.back": "Go back",
   "mobile.approvals.keep": "Keep {name}",

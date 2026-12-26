@@ -186,6 +186,30 @@ describe("the notifications at the largest text", () => {
 });
 
 describe("the Inbox tab on a phone", () => {
+  it("opens approvals from the waiting row", () => {
+    for (const platform of platforms) {
+      const { calls, show } = open(
+        {},
+        {
+          approvals: {
+            available: true,
+            scope: "me",
+            may_see_everyone: false,
+            count: 1,
+            items: [
+              {
+                waits_for_me: true,
+                asked_at: new Date(NOW - 60000).toISOString(),
+              },
+            ],
+          },
+        },
+        { platform },
+      );
+      tap(button(show(), "Approvals, 1 waiting · oldest 1 min"));
+      assert.deepEqual(calls, [["list", "approvals"]]);
+    }
+  });
   it("lists what waits, then the notifications, in today's order", () => {
     for (const platform of platforms) {
       const { calls, show } = open(

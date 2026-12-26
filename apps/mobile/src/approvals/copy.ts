@@ -1,0 +1,132 @@
+import { t } from "@hum/i18n/mobile";
+import {
+  type ApprovalFact,
+  type ApprovalFactChange,
+  type ApprovalItem,
+  dayLabel,
+  estimatedCostText,
+  roleName,
+  siteToday,
+  whenParts,
+} from "@hum/session";
+
+export function approvalWho(item: ApprovalItem, personId: string) {
+  const { waits_for: primary, backup, you } = item;
+  let other: string | undefined;
+  if (you.as === "backup") {
+    if (primary?.kind === "role")
+      other = t("mobile.approvals.any", { role: roleName(primary.role) });
+    else if (primary?.kind === "person" && primary.id !== personId)
+      other = primary.name;
+  } else if (backup && backup.id !== personId) other = backup.name;
+  return other
+    ? t("mobile.approvals.youOr", { other })
+    : t("mobile.approvals.you");
+}
+
+export function reassignmentText(item: ApprovalItem, site: string) {
+  const { waits_for: who, backup } = item;
+  const rule = item.rule.name;
+  // With no separate backup, waits_for may itself be the backup.
+  const role = who?.kind === "role" ? roleName(who.role) : null;
+  const person =
+    who?.kind === "person" && (backup || item.you.as === "approver")
+      ? who.name
+      : null;
+  const group = role ? t("mobile.approvals.roleGroup", { role }) : null;
+  const target = role ? t("mobile.approvals.any", { role }) : person;
+  return {
+    keep: group ?? person,
+    notice: group
+      ? t("mobile.approvals.replaceRole", { group, site })
+      : person
+        ? t("mobile.approvals.replacePerson", { name: person })
+        : t("mobile.approvals.replaceUnknown"),
+    next: !target
+      ? t("mobile.approvals.unchanged", { name: rule })
+      : backup
+        ? t("mobile.approvals.nextBackup", {
+            backup: backup.name,
+            rule,
+            who: target,
+          })
+        : t("mobile.approvals.nextRule", { rule, who: target }),
+  };
+}
+
+export function approvalChange(
+  change: ApprovalFactChange,
+  item: ApprovalItem,
+  zone: string,
+) {
+  const { time } = whenParts(change.at, new Date(), zone);
+  const name = change.by?.name;
+  if (change.field === "estimated_cost") {
+    const cost = item.facts.estimated_cost;
+    const amount =
+      cost === null
+        ? t("mobile.approvals.none")
+        : estimatedCostText(item.currency, cost);
+    return name
+      ? t("mobile.approvals.costBy", { name, amount, time })
+      : t("mobile.approvals.costAt", { amount, time });
+  }
+  const fields: Record<Exclude<ApprovalFact, "estimated_cost">, string> = {
+    title: t("mobile.approvals.fieldTitle"),
+    description: t("mobile.approvals.description"),
+    work_type: t("mobile.approvals.workType"),
+    asset: t("mobile.approvals.machine"),
+    location: t("mobile.approvals.location"),
+    priority: t("mobile.approvals.priorityLabel"),
+    urgency: t("mobile.approvals.urgency"),
+    finish_by: t("mobile.approvals.finish"),
+    labour_hours: t("mobile.approvals.labour"),
+    reserved_parts: t("mobile.approvals.parts"),
+  };
+  const field = fields[change.field].toLocaleLowerCase();
+  return name
+    ? t("mobile.approvals.fieldBy", { name, field, time })
+    : t("mobile.approvals.fieldAt", { field, time });
+}
+
+export function approvalEnd(
+  ended: NonNullable<ApprovalItem["ended"]>,
+  rule: string,
+  zone: string,
+  now = new Date(),
+) {
+  const { today, time } = whenParts(ended.at, now, zone);
+  const when = today
+    ? t("mobile.approvals.todayAt", { time })
+    : t("mobile.approvals.dayAt", {
+        day: dayLabel(siteToday(new Date(ended.at), zone)),
+        time,
+      });
+  const name = ended.by?.name;
+  switch (ended.cause) {
+    case "cancelled":
+      return name
+        ? t("mobile.approvals.cancelBy", { name, when })
+        : t("mobile.approvals.cancelAt", { when });
+    case "rule_off":
+      return name
+        ? t("mobile.approvals.offBy", { name, rule, when })
+        : t("mobile.approvals.offAt", { rule, when });
+    case "rule_removed":
+      return name
+        ? t("mobile.approvals.removeBy", { name, rule, when })
+        : t("mobile.approvals.removeAt", { rule, when });
+    case "site_off":
+      return name
+        ? t("mobile.approvals.siteBy", { name, when })
+        : t("mobile.approvals.siteAt", { when });
+    case "replaced":
+      return name
+        ? t("mobile.approvals.replaceBy", { name, when })
+        : t("mobile.approvals.replaceAt", { rule, when });
+    case "no_longer_needed":
+      return name
+        ? t("mobile.approvals.unneededBy", { name, when })
+        : t("mobile.approvals.unneededAt", { when });
+  }
+}

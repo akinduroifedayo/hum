@@ -7,6 +7,7 @@ import {
   approvalPaths,
 } from "@hum/session";
 import { approvalApi } from "../src/approvals/api.ts";
+import * as approvalWords from "../src/approvals/copy.ts";
 import { approvalStore, canAnswer } from "../src/approvals/store.ts";
 import { inboxBadge, waitingRows } from "../src/inbox/notifications.ts";
 import { stage } from "./draw-part.ts";
@@ -301,12 +302,18 @@ function screen(
   done: string[] = [],
   over: Record<string, unknown> = {},
 ) {
+  const titles: string[] = [];
   const draw = stage("approvals/ApprovalScreen.tsx", "ApprovalScreen", {
     platform,
     fontScale: 2,
     more: files,
     extra: {
       ...stands,
+      ...approvalWords,
+      LargeTitle: ({ text }: { text: string }) => {
+        titles.push(text);
+        return null;
+      },
       FlatList: device.FlatList,
       useTapGuard: () => false,
       useSyncExternalStore: (_: unknown, get: () => unknown) => get(),
@@ -315,8 +322,9 @@ function screen(
       PinnedActionBar: slot(),
     },
   });
-  return () =>
-    draw({
+  return () => {
+    titles.length = 0;
+    const view = draw({
       phone: { store, queue: store.state().queue },
       id: store.state().id,
       zone: ZONE,
@@ -328,6 +336,10 @@ function screen(
       onOrder: () => {},
       ...over,
     });
+    if (!store.state().id)
+      assert.deepEqual(titles, platform === "ios" ? ["Approvals"] : []);
+    return view;
+  };
 }
 for (const platform of ["ios", "android"] as const)
   test(
@@ -349,6 +361,7 @@ for (const platform of ["ios", "android"] as const)
       await tick();
       const page = show();
       words(page, "The seal drips.");
+      words(page, "Nobody can start this until you or Sky Reed approve it.");
       inside(page);
       for (const label of ["Approve", "Reject…", "Open work order"])
         isTarget(button(page, label), platform);
@@ -366,6 +379,10 @@ for (const platform of ["ios", "android"] as const)
       assert.ok(!pressable(show()).some((p) => p.props.label === "Approve"));
       await store.load();
       tap(button(show(), "Reject…"));
+      words(
+        show(),
+        "It goes back to the planners with your reason. It can’t start until someone changes it and you or Sky Reed approve it.",
+      );
       tap(button(show(), "Reject"));
       words(show(), "Write a reason to reject.");
       const draft = `  ${"🧰".repeat(501)}\n`;
@@ -381,6 +398,10 @@ for (const platform of ["ios", "android"] as const)
       await store.load();
       const lost = show();
       words(lost, "Sky Reed decided first");
+      words(
+        lost,
+        "What you typed wasn’t sent. You can copy it before you go on.",
+      );
       tap(button(lost, "Copy what I typed"));
       assert.deepEqual(copied, [draft]);
       assert.ok(!pressable(lost).some((p) => p.props.label === "Approve"));
@@ -629,4 +650,68 @@ test("429 is a retryable read or an uncertain decision, never a revocation", asy
   await store.send(row, { kind: "approve" });
   assert.ok(store.state().uncertain);
   assert.ok(store.state().queue);
+});
+
+test("the other approver and the next rule target depend on who is known", () => {
+  const row = item();
+  const { approvalWho, reassignmentText } = approvalWords;
+  assert.equal(
+    approvalWho({ ...row, you: { ...row.you, as: "backup" } }, "b"),
+    "you or any Supervisor",
+  );
+  assert.equal(approvalWho({ ...row, backup: null }, "me"), "you");
+  const group = reassignmentText(row, "Maple Works");
+  assert.equal(group.keep, "Supervisors");
+  assert.match(
+    group.notice,
+    /^Supervisors at Maple Works are no longer asked\./,
+  );
+  assert.equal(
+    group.next,
+    "Sky Reed stays the backup. The rule “Large repairs” doesn’t change, so the next one still goes to any Supervisor.",
+  );
+  const named: ApprovalItem = {
+    ...row,
+    waits_for: { kind: "person", id: "r", name: "Rio Bell" },
+  };
+  assert.match(
+    reassignmentText(named, "Maple Works").notice,
+    /^Rio Bell is no longer asked\./,
+  );
+  assert.doesNotMatch(
+    reassignmentText(
+      { ...named, backup: null, you: { ...row.you, as: null } },
+      "Maple Works",
+    ).next,
+    /next one/,
+  );
+});
+
+test("changes show the refreshed amount and endings use site dates with or without an actor", () => {
+  const row = item();
+  row.facts.estimated_cost = 5200;
+  const event = { at: "2026-12-23T14:40:00.000Z", by: backup };
+  const { approvalChange, approvalEnd } = approvalWords;
+  assert.equal(
+    approvalChange({ ...event, field: "estimated_cost" }, row, "UTC"),
+    "Sky Reed changed the estimated cost to $5,200 at 14:40.",
+  );
+  assert.equal(
+    approvalEnd(
+      { ...event, cause: "rule_off" },
+      rule.name,
+      "UTC",
+      new Date(event.at),
+    ),
+    "Sky Reed switched off the rule “Large repairs” today, 14:40.",
+  );
+  assert.equal(
+    approvalEnd(
+      { ...event, cause: "cancelled", by: null },
+      rule.name,
+      "UTC",
+      new Date("2026-12-24"),
+    ),
+    "The work order was cancelled on Wed 23 Dec, 14:40.",
+  );
 });
