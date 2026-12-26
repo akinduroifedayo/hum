@@ -198,9 +198,9 @@ describe("the iPhone back pill never steps from a guess (#717 round 4)", () => {
   });
 
   it("never cuts a wide title while the back label shows", () => {
-    const frames = screenBar("Shop", "WWWWWWW");
-    assert.deepEqual(everyFrame("Shop beside WWWWWWW", frames), []);
-    // Seven Ws want more than the bar has even beside the chevron, so the
+    const frames = screenBar("Shop", "WWWWWWWWW");
+    assert.deepEqual(everyFrame("Shop beside WWWWWWWWW", frames), []);
+    // Nine Ws want more than the bar has even beside the chevron, so the
     // pill settles there and the title, last to give way, is cut.
     assert.equal(shownBack(frames.at(-1) as Drawn), null);
   });
@@ -360,11 +360,15 @@ describe("the bar refits on resize, and Android titles before the pill (#717 rou
   });
 
   it("keeps an Android title whole where it fits beside the state word", () => {
-    // At 360dp and 1×, `Documents` fits beside `Uploading`, not beside
+    // At 320dp and 1×, `Documents` fits beside `Uploading`, not beside
     // `Uploading · 0 of 2`. (At 1.3× no shipped title fits beside either,
     // so there it is cut beside the state word, as the case above checks.)
     const said = documentCopy.documents;
-    const frames = androidBar(said, false, { ...android, fontScale: 1 });
+    const frames = androidBar(said, false, {
+      ...android,
+      width: 320,
+      fontScale: 1,
+    });
     const settled = frames.at(-1) as Drawn;
     assert.equal(one(settled, "BarPill").props.fit, "word");
     const shown = title(settled);

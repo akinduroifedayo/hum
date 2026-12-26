@@ -80,6 +80,8 @@ function purchase(requires: Parameters<PurchasingPolicy["authorize"]>[1]) {
   } as const;
 }
 
+const fullExport = { kind: "action", action: "makeFullExport" } as const;
+
 const read = { kind: "action", action: "readSiteRecords" } as const;
 const proposals = {
   kind: "anyOf",
@@ -439,6 +441,10 @@ export const ROUTE_RULES = {
     kind: "identity",
     why: "the sites the person belongs to (Foundation rule 7)",
   },
+  "GET /api/full-exports": fullExport,
+  "GET /api/full-exports/contents": fullExport,
+  "POST /api/full-exports": fullExport,
+  "GET /api/full-exports/:id/file": fullExport,
   "POST /api/sites": { kind: "action", action: "editSites" },
   "PATCH /api/sites/:id": { kind: "action", action: "editSites" },
   "GET /api/people": people,
@@ -579,6 +585,9 @@ export const ROUTE_RULES = {
   "GET /api/work-orders/:id": readAssigned,
   "GET /api/work-orders/:id/similar-fixes": readAssigned,
   "GET /api/work-orders/:id/estimated-cost-suggestion": read,
+  "GET /api/work-orders/:id/similar-fixes/summary": readAssigned,
+  // Has the AI write the lines over that list (#1477). It saves nothing on a record.
+  "POST /api/work-orders/:id/similar-fixes/summary": readAssigned,
   "GET /api/work-orders/:id/bin-count-assignment": {
     kind: "action",
     action: "assignGuestBinCount",

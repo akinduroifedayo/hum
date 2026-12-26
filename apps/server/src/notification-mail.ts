@@ -14,6 +14,7 @@ import {
 import type { PoolClient } from "pg";
 import { accountLinkLive } from "./account-mail.ts";
 import { latestCommentVersion } from "./comments.ts";
+import { fullExportMailLive } from "./full-exports.ts";
 import { enqueueMail, type MailMessage } from "./mail-delivery.ts";
 import type { DueMail } from "./mail-dispatch.ts";
 import {
@@ -342,7 +343,8 @@ function webUrl(publicUrl: string, query: Record<string, string>): string {
  * due-work reminder also needs its row still in the inbox (not done, not
  * superseded by a later shift's) and its shift not yet over (#748).
  * Invites and password resets have no record: they send while the link
- * they carry still works (`accountLinkLive`).
+ * they carry still works (`accountLinkLive`). A full export's email sends
+ * while the person may still download one (`fullExportMailLive`).
  */
 export async function mayEmail(
   mail: DueMail,
@@ -352,6 +354,7 @@ export async function mayEmail(
   if (mail.event === "invite" || mail.event === "password_reset")
     return accountLinkLive(db, mail);
   if (mail.event === "report_schedule") return reportMailLive(db, mail);
+  if (mail.event === "full_export") return fullExportMailLive(db, mail);
   if (isRequesterMail(mail)) return requesterMayEmail(db, mail);
   const person = mail.recipient_person_id;
   if (
