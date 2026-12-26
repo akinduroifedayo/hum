@@ -96,7 +96,7 @@ export function FullScreenTask({
   children,
 }: {
   animationType?: "slide" | "fade" | "none";
-  /** From `useWindowExit`, for one that closes with others. */
+  /** From `useWindowLeave`, for one that makes way for another. */
   modal?: Partial<ComponentProps<typeof Modal>>;
   onRequestClose: () => void;
   children: ReactNode;

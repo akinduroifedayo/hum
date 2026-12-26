@@ -93,6 +93,7 @@ import {
 } from "@hum/tokens";
 import {
   Children,
+  type ComponentProps,
   type ComponentRef,
   Fragment,
   isValidElement,
@@ -162,6 +163,7 @@ import type { PhonePurchases } from "../parts/purchase-order-api.ts";
 import { GuestEndDate } from "../people/GuestEndDate";
 import { pmCopy } from "../pms/copy.ts";
 import { orderProvenance } from "../pms/meter-page.ts";
+import { Layer } from "../pms/PmPages";
 import { useProblemFocus } from "../pms/problem-focus.ts";
 import { routeCopy } from "../pms/route-copy.ts";
 import { orderFlag } from "../pms/state-controls.ts";
@@ -194,7 +196,7 @@ import {
   useShellStatus,
 } from "../shell/ui";
 import { Modal } from "../shell/window";
-import { useWindowExit, useWindowLeave } from "../shell/window-leave.ts";
+import { useWindowLeave } from "../shell/window-leave.ts";
 import {
   useFormChanged,
   useLeaveForm,
@@ -359,7 +361,7 @@ import {
   type CheckpointAsset,
   runActionOf,
 } from "./route-run-view.ts";
-import { type RecordLayer, SimilarFixes } from "./SimilarFixes";
+import { useSimilarFixes } from "./SimilarFixes";
 import { ReadinessPreview, StatusChip } from "./StatusChip";
 import type { similarReader } from "./similar-fixes.ts";
 import { FieldLabel, StepButton, StepInput } from "./step-blocks";
@@ -701,12 +703,12 @@ export function WorkOrderScreens({
   onClose,
   onMessage,
   onSettle,
-  layer,
+  layered = false,
 }: {
   data: PhoneWorkOrders;
   open: WorkOrderOpen;
-  /** Set on an earlier record, over the work order it was opened from. */
-  layer?: RecordLayer | undefined;
+  /** A layer in the window that is open, not a window of its own. */
+  layered?: boolean;
   /** Ask Hum for the order page, which is a Modal over the shell's own. */
   ask: AskParts | null;
   /** The shell's window over the order page, which draws it for the same reason. */
@@ -793,7 +795,7 @@ export function WorkOrderScreens({
       }
       proposalId={open.proposalId}
       toPickList={open.toPickList === true}
-      layer={layer}
+      layered={layered}
       onOpen={onOpen}
       onClose={onClose}
       onMessage={onMessage}
@@ -850,6 +852,18 @@ export function useRecordArrival(orderId: string, step: { kind: string }) {
   return useArrivalFocus(visit, !onPage, onPage ? visit : null);
 }
 
+/** The page's own window, or a layer in the one that is open. */
+function RecordWindow({
+  layered,
+  ...window
+}: ComponentProps<typeof Modal> & { layered: boolean }) {
+  return layered ? (
+    <Layer covered={false}>{window.children}</Layer>
+  ) : (
+    <Modal {...window} />
+  );
+}
+
 function WorkOrderPage({
   data,
   order,
@@ -865,7 +879,7 @@ function WorkOrderPage({
   initialStep,
   proposalId,
   toPickList,
-  layer,
+  layered,
   onOpen,
   onClose,
   onMessage,
@@ -887,7 +901,7 @@ function WorkOrderPage({
   initialStep: string | null;
   proposalId?: string;
   toPickList: boolean;
-  layer: RecordLayer | undefined;
+  layered: boolean;
   onOpen: (open: WorkOrderOpen) => void;
   onClose: () => void;
   onMessage: (text: string) => void;
@@ -895,12 +909,6 @@ function WorkOrderPage({
 }) {
   const { colors, platform, fontScale, reduceMotion } = useShell();
   const status = useShellStatus();
-  const [nestedOpen, setNestedOpen] = useState(false);
-  const over = nestedOpen ? null : purchaseWindow;
-  const [fixesOpen, setFixesOpen] = useState(false);
-  const modal = useWindowExit(!!layer?.leaving && !fixesOpen, () =>
-    layer?.onGone(),
-  );
   const reportPhotos = data.media?.reportPhotos;
   const photos = useMemo(
     () => reportPhotos?.(order.id),
@@ -1008,6 +1016,37 @@ function WorkOrderPage({
   );
   const back = () => leaveForm(leaveStep);
   useBack(back);
+  const similar = useSimilarFixes({
+    data,
+    order,
+    online: status.connection === "online",
+    layered,
+    record: (id, close, leave) => (
+      <WorkOrderScreens
+        layered
+        data={data}
+        open={{ kind: "page", id, returnLabel: t("mobile.similar.title") }}
+        ask={null}
+        over={purchaseWindow}
+        pmVersion={pmVersion}
+        renderPurchase={renderPurchase}
+        onOpen={(next) => {
+          if (!next) return close();
+          const here = next.kind === "page" && next.id === order.id;
+          if (layered && !here) return onOpen(next);
+          const bare = Object.keys(next).every(
+            (key) => key === "kind" || key === "id",
+          );
+          if (here && bare) return leave(null);
+          leave(() => onOpen(next));
+        }}
+        onClose={close}
+        onMessage={onMessage}
+        onSettle={onSettle}
+      />
+    ),
+  });
+  const over = similar.recordOpen ? null : purchaseWindow;
   const events = data.eventsOf(order.id);
   const agentProposals = useWorkOrderProposals(
     data.proposals,
@@ -2416,45 +2455,7 @@ function WorkOrderPage({
               : pickAction(opens)
         }
       >
-        {data.similar && (
-          <SimilarFixes
-            data={data}
-            leaving={!!layer?.leaving}
-            onOpenChange={setFixesOpen}
-            onRecordOpen={setNestedOpen}
-            reader={data.similar.reader}
-            order={order}
-            online={status.connection === "online"}
-            record={({ data, id, layer: above, close, returnHere }) => (
-              <WorkOrderScreens
-                data={data}
-                layer={above}
-                open={{
-                  kind: "page",
-                  id,
-                  returnLabel: t("mobile.similar.title"),
-                }}
-                ask={null}
-                over={purchaseWindow}
-                pmVersion={pmVersion}
-                renderPurchase={renderPurchase}
-                onOpen={(next) => {
-                  if (!next) return close();
-                  const here = next.kind === "page" && next.id === order.id;
-                  // An earlier record passes a link down to the page it is for.
-                  if (layer && !here) return onOpen(next);
-                  const bare = Object.keys(next).every(
-                    (key) => key === "kind" || key === "id",
-                  );
-                  returnHere(here && bare ? undefined : () => onOpen(next));
-                }}
-                onClose={close}
-                onMessage={onMessage}
-                onSettle={onSettle}
-              />
-            )}
-          />
-        )}
+        {similar.row}
       </RecordFacts>
     ),
     problem:
@@ -2550,24 +2551,25 @@ function WorkOrderPage({
     );
   };
   const covered =
-    step.kind !== "page" &&
-    step.kind !== "activity" &&
-    (step.kind !== "estimate" || costOpen) &&
-    (step.kind !== "hold" || canHold) &&
-    (step.kind !== "confirmFor" || !!closeOutData) &&
-    (step.kind !== "closeOut" || !!closing) &&
-    (step.kind !== "pmVersion" || !!pmVersion) &&
-    (step.kind !== "checkpoints" || !!routeScreen) &&
-    ((step.kind !== "checkpoint" && step.kind !== "skipCheckpoint") ||
-      !!openCheckpoint);
+    (layered && similar.open) ||
+    (step.kind !== "page" &&
+      step.kind !== "activity" &&
+      (step.kind !== "estimate" || costOpen) &&
+      (step.kind !== "hold" || canHold) &&
+      (step.kind !== "confirmFor" || !!closeOutData) &&
+      (step.kind !== "closeOut" || !!closing) &&
+      (step.kind !== "pmVersion" || !!pmVersion) &&
+      (step.kind !== "checkpoints" || !!routeScreen) &&
+      ((step.kind !== "checkpoint" && step.kind !== "skipCheckpoint") ||
+        !!openCheckpoint));
 
   return (
-    <Modal
+    <RecordWindow
+      layered={layered}
       animationType={reduceMotion ? "fade" : "slide"}
       // Keep the presenting view attached so iOS delivers appearance changes while the order is open.
       presentationStyle="overFullScreen"
       onRequestClose={back}
-      {...modal}
     >
       <View
         accessibilityElementsHidden={covered}
@@ -2672,6 +2674,7 @@ function WorkOrderPage({
           }}
         </PinnedBarScope>
       </View>
+      {similar.list}
       {routeScreen && step.kind === "checkpoints" ? (
         <CheckpointsScreen
           screen={routeScreen}
@@ -3034,7 +3037,7 @@ function WorkOrderPage({
         : null}
       {over}
       {ask?.panel}
-    </Modal>
+    </RecordWindow>
   );
 }
 

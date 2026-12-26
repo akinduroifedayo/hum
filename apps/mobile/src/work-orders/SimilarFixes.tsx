@@ -10,12 +10,14 @@ import {
   useState,
 } from "react";
 import { useWindowDimensions, View } from "react-native";
+import { Layer } from "../pms/PmPages";
+import { goBack, useBack } from "../shell/back-handler.ts";
 import { SheetScrollView } from "../shell/DetentSheet";
 import { FullScreenTask, Screen, useBottomInset } from "../shell/frame";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { useWindowExit } from "../shell/window-leave.ts";
-import { SheetHeader } from "../sites/ui";
+import { useWindowLeave } from "../shell/window-leave.ts";
+import { SheetHeader, useArrivalFocus } from "../sites/ui";
 import { codeOf } from "./model.ts";
 import { FactBox } from "./RecordTop";
 import {
@@ -32,15 +34,8 @@ import type { PhoneWorkOrders } from "./WorkOrdersScreen";
 
 type Reader = ReturnType<typeof similarReader>;
 
-/** An earlier record's page, over the list it was opened from. */
-export interface RecordLayer {
-  /** It has to close, after anything it opened itself. */
-  leaving: boolean;
-  onGone: () => void;
-}
-
 function useFixes(
-  reader: Reader,
+  reader: Reader | undefined,
   order: WorkOrderNode,
   online: boolean,
   viewer: string,
@@ -88,7 +83,7 @@ function useFixes(
   } | null>(null);
   useEffect(() => {
     const { reader, id, synced } = request.question;
-    if (!request.online || !synced) return;
+    if (!request.online || !synced || !reader) return;
     const control = new AbortController();
     const { signal } = control;
     const missing = (fixes: SimilarFix[]) =>
@@ -123,43 +118,43 @@ function useFixes(
   };
 }
 
-export function SimilarFixes({
+/**
+ * The row on a work order, and the list it opens. The list is a window of its
+ * own; earlier records, and the lists those open, are layers inside it. An
+ * iPhone can't close a deep stack of windows in one step, as losing access or
+ * signing out does, and stops answering touches.
+ */
+export function useSimilarFixes({
   data,
   order,
-  reader,
   online,
+  layered,
   record,
-  leaving,
-  onOpenChange,
-  onRecordOpen,
 }: {
   data: PhoneWorkOrders;
   order: WorkOrderNode;
-  reader: Reader;
   online: boolean;
-  /** The page has to close: everything open here goes first. */
-  leaving: boolean;
-  onOpenChange: (open: boolean) => void;
-  onRecordOpen: (open: boolean) => void;
-  record: (options: {
-    data: PhoneWorkOrders;
-    id: string;
-    layer: RecordLayer;
-    close: () => void;
-    /** Closes everything above this page, then calls `then`. */
-    returnHere: (then?: () => void) => void;
-  }) => ReactNode;
+  /** This work order is an earlier record, already inside that window. */
+  layered: boolean;
+  record: (
+    id: string,
+    close: () => void,
+    /** Closes everything over this work order, then runs `then`, if any. */
+    leave: (then: (() => void) | null) => void,
+  ) => ReactNode;
 }) {
   const { colors, type, reduceMotion } = useShell();
+  const reader = data.similar?.reader;
   const [open, setOpen] = useState(false);
   const [selected, select] = useState<string | null>(null);
   const visible = useMemo(() => visibleOrders(data, order), [data, order]);
-  const allowed = visible.has(order.id);
+  const allowed = !!reader && visible.has(order.id);
+  const viewer = [data.personId, data.guest, ...data.roles].join("/");
   const { result, retry } = useFixes(
     reader,
     order,
     online && allowed,
-    [data.personId, data.guest, ...data.roles].join("/"),
+    viewer,
     visible,
     data.similar?.sync,
   );
@@ -171,34 +166,27 @@ export function SimilarFixes({
         : heldFixes(data, order, new Date().toISOString()),
     [mode, result, data, order],
   );
-  const [returning, setReturning] = useState<{ then?: () => void } | null>(
+  const shown = allowed && open;
+  const nested = shown && selected && visible.has(selected) ? selected : null;
+  const close = () => {
+    select(null);
+    setOpen(false);
+  };
+  // Someone else, or another role or site, starts from the work order.
+  useEffect(() => close, [viewer, order.site_id]);
+  useBack(close, shown);
+  const { modal, leave } = useWindowLeave(close);
+  const leaveThen = (then: (() => void) | null) => {
+    // Another window can't open while this one is still closing.
+    if (then && !layered && leave(then)) return;
+    close();
+    then?.();
+  };
+  const listTitle = useArrivalFocus(
+    layered && shown ? order.id : undefined,
+    false,
     null,
   );
-  const nested = open ? selected : null;
-  useLayoutEffect(() => {
-    if (!nested) return;
-    onRecordOpen(true);
-    return () => onRecordOpen(false);
-  }, [nested, onRecordOpen]);
-  useLayoutEffect(() => {
-    if (!open) return;
-    onOpenChange(true);
-    return () => onOpenChange(false);
-  }, [open, onOpenChange]);
-  const closing = !!returning || leaving || !allowed;
-  // The reader can't open the record any more. It keeps what it last drew only
-  // while its windows close.
-  const lost = !!nested && !(allowed && visible.has(nested));
-  const last = useRef(data);
-  useLayoutEffect(() => {
-    if (!lost) last.current = data;
-  }, [lost, data]);
-  const modal = useWindowExit(open && closing && !nested, () => {
-    setOpen(false);
-    setReturning(null);
-    returning?.then?.();
-  });
-  if (!allowed && !open) return null;
   const title = t("mobile.similar.title");
   const count =
     fixes === undefined
@@ -208,10 +196,6 @@ export function SimilarFixes({
         : mode === "live" && !fixes.length
           ? t("mobile.similar.empty")
           : String(fixes.length);
-  const close = () => {
-    select(null);
-    setOpen(false);
-  };
   const asset = data.assets.find((a) => a.id === order.asset_id);
   const place = asset ?? data.places.find((p) => p.id === order.location_id);
   const name = data.assetTypes.find((a) => a.id === asset?.asset_type_id)?.name;
@@ -224,69 +208,70 @@ export function SimilarFixes({
     place?.code && name
       ? t("mobile.similar.typed", { type: noun, code: place.code })
       : (place?.code ?? place?.name ?? noun);
-  return (
+  const row = allowed ? (
+    <FactBox spoken={`${title}, ${count}`} onPress={() => setOpen(true)}>
+      <Lane icon="history" line={type.fact.lineHeight} />
+      <HumText
+        type="body"
+        text={type.fact}
+        color={colors.textPrimary}
+        style={{ flex: 1 }}
+      >
+        {title} {fixes == null ? "" : count}
+      </HumText>
+      <Lane icon="chevron-right" line={type.fact.lineHeight} />
+    </FactBox>
+  ) : null;
+  const list = (
     <>
-      <FactBox spoken={`${title}, ${count}`} onPress={() => setOpen(true)}>
-        <Lane icon="history" line={type.fact.lineHeight} />
-        <HumText
-          type="body"
-          text={type.fact}
-          color={colors.textPrimary}
-          style={{ flex: 1 }}
-        >
-          {title} {fixes == null ? "" : count}
-        </HumText>
-        <Lane icon="chevron-right" line={type.fact.lineHeight} />
-      </FactBox>
-      {open && (
-        <FullScreenTask
-          onRequestClose={close}
-          animationType={reduceMotion ? "none" : "slide"}
-          modal={modal}
-        >
-          <Screen
-            style={{ flex: 1, backgroundColor: colors.canvas }}
-            // On iOS the earlier record doesn't hide what it covers.
-            accessibilityElementsHidden={!!nested}
-            importantForAccessibility={nested ? "no-hide-descendants" : "auto"}
-          >
-            <SheetHeader
-              style={{ paddingHorizontal: screenMargin }}
-              fullScreen
-              title={title}
-              cancel={t("mobile.shell.copy.sheet.close")}
-              onClose={close}
-            />
-            <FixList
-              fixes={fixes}
-              mode={mode}
-              typed={!!name}
-              noun={noun}
-              context={t("mobile.similar.context", {
-                code: codeOf(order),
-                place: context,
-              })}
-              zone={data.timeZone}
-              retry={retry}
-              select={select}
-            />
-          </Screen>
-          {nested
-            ? record({
-                data: lost ? last.current : data,
-                id: nested,
-                layer: {
-                  leaving: closing || lost,
-                  onGone: () => select(null),
-                },
-                close: () => select(null),
-                returnHere: (then) => setReturning(then ? { then } : {}),
-              })
-            : null}
-        </FullScreenTask>
-      )}
+      <Screen
+        style={{ flex: 1, backgroundColor: colors.canvas }}
+        accessibilityElementsHidden={!!nested}
+        importantForAccessibility={nested ? "no-hide-descendants" : "auto"}
+      >
+        <SheetHeader
+          style={{ paddingHorizontal: screenMargin }}
+          fullScreen
+          title={title}
+          titleRef={listTitle.title}
+          cancel={t("mobile.shell.copy.sheet.close")}
+          onClose={close}
+        />
+        <FixList
+          fixes={fixes}
+          mode={mode}
+          typed={!!name}
+          noun={noun}
+          context={t("mobile.similar.context", {
+            code: codeOf(order),
+            place: context,
+          })}
+          zone={data.timeZone}
+          retry={retry}
+          select={select}
+        />
+      </Screen>
+      {nested ? record(nested, () => select(null), leaveThen) : null}
     </>
   );
+  return {
+    row,
+    list: !shown ? null : layered ? (
+      <Layer covered={false}>{list}</Layer>
+    ) : (
+      <FullScreenTask
+        // Android asks the window for Back; the layer on top answers.
+        onRequestClose={goBack}
+        animationType={reduceMotion ? "none" : "slide"}
+        modal={modal}
+      >
+        {list}
+      </FullScreenTask>
+    ),
+    /** The list, or an earlier record in it, is over this work order. */
+    open: shown,
+    recordOpen: nested !== null,
+  };
 }
 
 function FixList({

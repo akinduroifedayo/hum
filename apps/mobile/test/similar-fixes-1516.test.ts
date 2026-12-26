@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import { type SimilarFix, timeSheet, type WorkOrder } from "@hum/session";
+import { createBackStack } from "../src/shell/back.ts";
 import { codeOf } from "../src/work-orders/model.ts";
 import * as model from "../src/work-orders/similar-fixes.ts";
 import type { WorkOrderNode } from "../src/work-orders/store.ts";
@@ -150,6 +151,7 @@ it("offline location work excludes assets, other locations and unassigned guest 
   );
 });
 const file = "work-orders/SimilarFixes.tsx";
+const probe = "../test/similar-fixes-probe.tsx";
 const world = {
   platform: "ios",
   fontScale: 1,
@@ -163,6 +165,8 @@ function tap(d: Drawn, label: string) {
   assert.ok(part, label);
   (part.props.onPress as () => void)();
 }
+const isRecordBar = (p: Drawn["parts"][number]) =>
+  p.type === "Press" && p.path.includes("/RecordBar");
 const words = (d: Drawn) =>
   d.parts
     .filter((p) => p.type === "HumText")
@@ -171,7 +175,7 @@ const words = (d: Drawn) =>
 function screen() {
   const view = mount(
     world,
-    file,
+    probe,
     "SimilarFixes",
     {
       ...model,
@@ -191,8 +195,13 @@ function screen() {
       StepButton: "Press",
       StepBones: "View",
       useBottomInset: () => 0,
+      Layer: "View",
+      goBack: () => {},
+      useBack: () => {},
+      useArrivalFocus: () => ({ title: null }),
+      useWindowLeave: () => ({ modal: {}, leave: () => false }),
     },
-    [file],
+    [probe, file],
   );
   return (props: object) =>
     view
@@ -200,9 +209,7 @@ function screen() {
         data: source(),
         order: current,
         online: true,
-        leaving: false,
-        onOpenChange: () => {},
-        onRecordOpen: () => {},
+        layered: false,
         ...props,
       }))
       .at(-1) as Drawn;
@@ -221,7 +228,7 @@ it("drops stale answers across viewers, roles, sites, offline and retry, and ret
     data,
     order: current,
     online: true,
-    record: ({ id, close }: { id: string; close: () => void }) =>
+    record: (id: string, close: () => void) =>
       h("Press", { label: id, onPress: close }),
   };
   tap(draw(props), "Similar past fixes, Looking for similar work");
@@ -237,6 +244,8 @@ it("drops stale answers across viewers, roles, sites, offline and retry, and ret
     assert.ok(old?.signal.aborted);
     old.resolve({ kind: "ok", value: [fix(job(1))] });
     await Promise.resolve();
+    assert.doesNotMatch(words(draw(props)), /For WO-7|Belt slipping/);
+    tap(draw(props), "Similar past fixes, Looking for similar work");
     assert.doesNotMatch(words(draw(props)), /Belt slipping/);
   }
   requests.at(-1)?.resolve({ kind: "unreachable" });
@@ -424,7 +433,7 @@ it("hides the list from screen readers only while an earlier record covers it", 
   const f = fix(job(1));
   const props = {
     reader: async () => ({ kind: "ok", value: [f] }),
-    record: ({ close }: { close: () => void }) =>
+    record: (_: string, close: () => void) =>
       h("Press", { label: "Back", onPress: close }),
   };
   const hidden = () => {
@@ -464,7 +473,7 @@ it("draws a purchase window only on the deepest open record", async (t) => {
 async function records(
   platform: "ios" | "android",
   parent: number,
-  windows = stackedWindows(),
+  windows = windowsUp(),
 ) {
   const { workForms } = await import("./form-cases-1363-work.ts");
   const { openForm } = await import("./form-exits-1363.ts");
@@ -508,7 +517,7 @@ async function records(
         SheetHeader: "View",
         useBottomInset: () => 0,
         useShellStatus: () => ({ connection: "online", sync: world.sync }),
-        ...(platform === "ios" ? { Modal: windows.Modal } : {}),
+        ...windows.names,
       },
       given: {
         open: { kind: "page", id: current.id },
@@ -519,101 +528,139 @@ async function records(
     { platform },
   );
 
-  const settled = async () => {
-    for (let n = 0; n < 6; n++) await screen.redraw();
-  };
-  return { screen, shell, settled, data };
+  return { screen, shell, data };
 }
 
-/**
- * An iPhone's windows. One is still leaving until `gone` says it has left, and
- * `closed` holds the depth of each that closed since the last look.
- */
-function stackedWindows() {
-  const closed: number[] = [];
-  let leaving: (() => void) | null = null;
+/** The phone's windows. One that is closing has gone once `gone` says so. */
+function windowsUp() {
+  let up = 0;
+  let most = 0;
+  let leaving: (() => void) | undefined;
+  let back = () => {};
   const Modal = ({
     visible = true,
     onDismiss,
+    onRequestClose,
     children,
-    presentationStyle = "sheet",
   }: {
     visible?: boolean;
     onDismiss?: () => void;
+    onRequestClose?: () => void;
     children?: unknown;
-    presentationStyle?: string;
   }) => {
-    const depth = standInHooks.useRef(null) as { current: number | null };
     standInHooks.useEffect(() => {
       if (!visible) {
-        leaving = onDismiss ?? null;
+        leaving = onDismiss;
         return;
       }
-      depth.current = ++up;
+      most = Math.max(most, ++up);
       return () => {
         up--;
-        closed.push(depth.current ?? 0);
       };
     }, [visible]);
-    return visible ? h("View", { presentationStyle, children }) : null;
+    // The last one drawn stands on top, and hears Android's Back.
+    if (visible && onRequestClose) back = onRequestClose;
+    return visible ? h("View", { children }) : null;
   };
-  let up = 0;
+  const stack = createBackStack();
   return {
-    Modal,
-    closed,
+    names: {
+      Modal,
+      goBack: stack.back,
+      useBack: (onBack: () => void, enabled = true) => {
+        const [place] = standInHooks.useState(stack.place) as [number];
+        standInHooks.useEffect(
+          () => (enabled ? stack.open(place, onBack) : undefined),
+          [place, enabled, onBack],
+        );
+      },
+    },
+    back: () => back(),
     up: () => up,
+    most: () => most,
     gone: () => {
       const then = leaving;
-      leaving = null;
+      leaving = undefined;
       then?.();
-      return !!then;
     },
   };
 }
-for (const [what, depth, link, left, opens] of [
-  ["back to the first work order", 2, 7, 1, false],
-  ["to another work order, from the first record", 1, 1, 1, true],
-  ["to another work order, from the second record", 2, 3, 1, true],
-  ["to the list, when the first record is taken away", 2, null, 2, false],
-] as const)
-  it(`closes one window at a time on an iPhone: ${what}`, async (t) => {
+
+/** Opens WO-2 from the work order's list, then WO-1 from WO-2's. */
+async function openRecords(
+  screen: Awaited<ReturnType<typeof records>>["screen"],
+  depth: number,
+) {
+  for (const n of [2, 1].slice(0, depth)) {
+    await screen.last("Similar past fixes, 1");
+    await screen.last(model.fixText(fix(job(n)), "This asset", "UTC").label);
+  }
+}
+
+for (const platform of ["ios", "android"] as const) {
+  // An iPhone that closes more than two at once stops answering touches.
+  it(`keeps every earlier record in one window over the page on ${platform}`, async (t) => {
     t.mock.timers.enable({ apis: ["setInterval"] });
-    const windows = stackedWindows();
-    const { screen, shell, settled, data } = await records(
-      "ios",
-      link === 7 ? 1 : 2,
-      windows,
-    );
-    for (const n of depth === 1 ? [2] : [2, 1]) {
-      await screen.last("Similar past fixes, 1");
-      await screen.last(model.fixText(fix(job(n)), "This asset", "UTC").label);
-    }
-    await settled();
-    assert.equal(windows.up(), 1 + 2 * depth);
-    if (link)
-      await screen.last(
-        link === 1
-          ? `Follow-up of WO-1 ${job(1).title}`
-          : `WO-${link} · ${job(link).title}`,
-      );
-    else {
-      const orders = data.orders.filter((w) => w.id !== job(2).id);
-      await screen.with({ data: { ...data, orders } });
-    }
-    for (let top = 1 + 2 * depth; top > left; top--) {
-      await settled();
-      assert.deepEqual(windows.closed.splice(0), [top]);
-      assert.deepEqual(shell, []);
-      windows.gone();
-    }
-    await settled();
-    assert.deepEqual(windows.closed, []);
-    assert.equal(windows.up(), left);
-    assert.deepEqual(
-      shell,
-      opens ? [{ kind: "page", id: job(link ?? 0).id }] : [],
-    );
+    const windows = windowsUp();
+    const { screen } = await records(platform, 2, windows);
+    await openRecords(screen, 2);
+    assert.equal(screen.drawn().parts.filter(isRecordBar).length, 3);
+    assert.deepEqual([windows.up(), windows.most()], [2, 2]);
   });
+
+  it(`drops only the layers over a record taken away on ${platform}`, async (t) => {
+    t.mock.timers.enable({ apis: ["setInterval"] });
+    const windows = windowsUp();
+    const { screen, data } = await records(platform, 2, windows);
+    await openRecords(screen, 2);
+    const orders = data.orders.filter((w) => w.id !== job(2).id);
+    await screen.with({ data: { ...data, orders } });
+    assert.equal(screen.drawn().parts.filter(isRecordBar).length, 1);
+    assert.equal(windows.up(), 2);
+  });
+}
+
+for (const depth of [1, 2])
+  it(`opens another work order from ${depth} deep once the iPhone's list has gone`, async (t) => {
+    t.mock.timers.enable({ apis: ["setInterval"] });
+    const windows = windowsUp();
+    const { screen, shell } = await records("ios", 2, windows);
+    await openRecords(screen, depth);
+    await screen.last(
+      depth === 1
+        ? `Follow-up of WO-1 ${job(1).title}`
+        : `WO-3 · ${job(3).title}`,
+    );
+    assert.deepEqual([windows.up(), shell], [1, []]);
+    windows.gone();
+    assert.deepEqual(shell, [
+      { kind: "page", id: job(depth === 1 ? 1 : 3).id },
+    ]);
+  });
+
+it("gives Android's Back to the top layer, one at a time", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const windows = windowsUp();
+  const { screen } = await records("android", 2, windows);
+  await openRecords(screen, 2);
+  const seen = [];
+  for (let n = 0; n < 4; n++) {
+    windows.back();
+    await screen.redraw();
+    const { parts } = screen.drawn();
+    seen.push([
+      parts.filter(isRecordBar).length,
+      parts.filter((p) => p.props.title === "Similar past fixes").length,
+    ]);
+  }
+  assert.deepEqual(seen, [
+    [2, 2],
+    [2, 1],
+    [1, 1],
+    [1, 0],
+  ]);
+});
+
 for (const platform of ["ios", "android"] as const)
   for (const [depth, target] of [
     [1, 7],
@@ -623,8 +670,8 @@ for (const platform of ["ios", "android"] as const)
   ] as const) {
     it(`returns through ${depth} earlier records to WO-${target} on ${platform}`, async (t) => {
       t.mock.timers.enable({ apis: ["setInterval"] });
-      const windows = stackedWindows();
-      const { screen, shell, settled } = await records(
+      const windows = windowsUp();
+      const { screen, shell } = await records(
         platform,
         depth === 2 && target === 7 ? 1 : 2,
         windows,
@@ -646,8 +693,7 @@ for (const platform of ["ios", "android"] as const)
         );
       }
       await screen.last(`WO-${target} · ${job(target).title}`);
-      do await settled();
-      while (windows.gone());
+      windows.gone();
       assert.deepEqual(
         shell,
         target === 3 ? [{ kind: "page", id: job(3).id }] : [],
