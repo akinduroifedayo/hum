@@ -174,7 +174,7 @@ export function factsOf(seen: SeenApproval): Fact[] {
     add(
       "similar",
       "similar_cost",
-      priced.some((fix) => fix.unpriced.length > 0)
+      similar.some((fix) => fix.cost.unpriced.length > 0)
         ? `${said} ${t("server.approvalBrief.priceMissing")}`
         : said,
       priced.map((fix) => fix.source),

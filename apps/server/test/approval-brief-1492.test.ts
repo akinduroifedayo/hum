@@ -265,6 +265,14 @@ describe("the brief from a provider's answer", () => {
     );
   });
 
+  it("says a price is missing when the work with none isn't counted", () => {
+    const none = similar(1, { cost: cost(null, { unpriced: ["labour"] }) });
+    assert.equal(
+      lineFor("similar_cost", { similar: [none, similar(2)] })?.text,
+      "1 of 2 similar work orders cost €2.50. Some prices are missing, so the cost may be higher.",
+    );
+  });
+
   it("keeps a true cost of 0", () => {
     const over = { similar: [similar(1, { cost: cost("0.00") })] };
     assert.equal(
