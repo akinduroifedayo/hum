@@ -8,11 +8,24 @@ export interface WorkOrderStartInput {
   /** Whether it has ever been In progress; a hold before any start doesn't count. */
   hasStarted: boolean;
   readiness: Readiness;
+  /**
+   * The approval that waits, or null for none (Approval rules 5 to 7). Left
+   * out where it isn't known: a phone's own replay, which the server checks.
+   */
+  approval?: {
+    emergency: boolean;
+    /** Made with no signal, so the work was already done when Hum heard. */
+    offline: boolean;
+  } | null;
 }
 
 export type WorkOrderStartCheck =
   /** Null when the move doesn't put it In progress. */
   | { start: "first" | "again" | null }
+  | {
+      error: "work_order_waiting_approval";
+      reasonKey: "session.work-order-approval.waiting";
+    }
   | {
       error: "work_order_permit_not_met";
       reasonKey: "session.work-order-readiness.startPermit";
@@ -24,8 +37,14 @@ export function checkWorkOrderStart({
   to,
   hasStarted,
   readiness,
+  approval = null,
 }: WorkOrderStartInput): WorkOrderStartCheck {
   if (to !== "in_progress") return { start: null };
+  if (approval && !hasStarted && !approval.emergency && !approval.offline)
+    return {
+      error: "work_order_waiting_approval",
+      reasonKey: "session.work-order-approval.waiting",
+    };
   const startsScheduledWork = from === "scheduled";
   if (startsScheduledWork && permitBlocksStart(readiness))
     return {

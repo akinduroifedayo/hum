@@ -2156,6 +2156,7 @@ export const session = {
   "session.work-order-priority.urgencyLines.low": "Can wait",
   "session.work-order-priority.priorityRuleText":
     "Crit {level} with {urgencyLabels} urgency gives Priority {priority}.",
+  "session.work-order-approval.waiting": "Waiting for approval",
   "session.work-order-readiness.readinessCheckLabels.parts_kitted":
     "Parts kitted",
   "session.work-order-readiness.readinessCheckLabels.machine_available":
