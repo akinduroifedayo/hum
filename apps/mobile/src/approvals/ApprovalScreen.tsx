@@ -1,0 +1,830 @@
+import { t } from "@hum/i18n/mobile";
+import {
+  type ApprovalFact,
+  type ApprovalItem,
+  type ApprovalQueueItem,
+  estimatedCostText,
+  labourEstimateText,
+  MAX_WORK_ORDER_REASON_LENGTH,
+  moveReasonProblem,
+  roleName,
+  spokenText,
+  urgencyLabels,
+  workTypeLabels,
+} from "@hum/session";
+import { spacing } from "@hum/tokens";
+import {
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import {
+  AccessibilityInfo,
+  Clipboard,
+  FlatList,
+  findNodeHandle,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from "react-native";
+import { FormSheet, InfoRow, OptionSheet } from "../asset-types/ui";
+import { timeText } from "../audit/model.ts";
+import { Field, SegmentedField } from "../auth/ui";
+import { ItemButton } from "../inbox/ItemButton";
+import { ageText } from "../inbox/notifications.ts";
+import { largeTextScale } from "../shell/layout.ts";
+import { PinnedActionBar } from "../shell/pinned-bar";
+import { SkeletonBars } from "../shell/states";
+import { HumText, useShell } from "../shell/ui";
+import { useTapGuard } from "../shell/use-tap-guard.ts";
+import { ListRow, Panel } from "../work-orders/blocks";
+import { ChoiceRow } from "../work-orders/step-blocks";
+import { type Action, type ApprovalState, canAnswer } from "./store.ts";
+import type { PhoneApprovals } from "./useApprovals.ts";
+
+type Summary = ApprovalItem | ApprovalQueueItem;
+function asked(row: Summary) {
+  const who = row.asked_by;
+  switch (who.kind) {
+    case "person":
+      return t("mobile.approvals.asked", { name: who.name });
+    case "pm":
+      return t("mobile.approvals.pm", { name: who.name });
+    case "agent":
+      return t("mobile.approvals.agent", { name: who.name });
+    case "hum":
+      return t("mobile.approvals.hum");
+  }
+}
+function waiting(row: Summary) {
+  const who = row.waits_for;
+  if (!who || who.kind === "nobody") return t("mobile.approvals.nobody");
+  const name =
+    who.kind === "role"
+      ? t("mobile.approvals.role", { role: roleName(who.role) })
+      : who.name;
+  return row.backup && (who.kind !== "person" || row.backup.id !== who.id)
+    ? t("mobile.approvals.or", { name, backup: row.backup.name })
+    : name;
+}
+const started = (row: Summary) =>
+  row.started === "emergency"
+    ? t("mobile.approvals.emergency")
+    : row.started
+      ? t("mobile.approvals.started")
+      : null;
+function Line({
+  children,
+  heading = false,
+  amber = false,
+}: {
+  children: ReactNode;
+  heading?: boolean;
+  amber?: boolean;
+}) {
+  const { colors } = useShell();
+  return (
+    <HumText
+      type={heading ? "title-section" : "body"}
+      accessibilityRole={heading ? "header" : undefined}
+      color={amber ? colors.amberText : colors.textPrimary}
+    >
+      {children}
+    </HumText>
+  );
+}
+function Pair({ children }: { children: ReactNode }) {
+  const { fontScale } = useShell();
+  return (
+    <View style={fontScale >= largeTextScale ? styles.stack : styles.row}>
+      {children}
+    </View>
+  );
+}
+function Draft({ text }: { text: string }) {
+  return text ? (
+    <Panel style={styles.card}>
+      <Line heading>{t("mobile.approvals.typed")}</Line>
+      <Line>{text}</Line>
+      <ItemButton
+        label={t("mobile.approvals.copy")}
+        onPress={() => Clipboard.setString(text)}
+      />
+    </Panel>
+  ) : null;
+}
+function Loading() {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setShow(true), 150);
+    return () => clearTimeout(timer);
+  }, []);
+  return show ? (
+    <SkeletonBars shape="lines" label={t("mobile.approvals.title")} />
+  ) : null;
+}
+
+interface Props {
+  phone?: PhoneApprovals | null;
+  id: string | null;
+  zone: string;
+  onOpen: (id: string | null) => void;
+  onDone: (message: string) => void;
+  onOrder: (id: string, code: string) => void;
+}
+export function ApprovalScreen(props: Props) {
+  return props.phone ? (
+    <ConnectedScreen {...props} phone={props.phone} />
+  ) : (
+    <Line>{t("mobile.approvals.denied")}</Line>
+  );
+}
+type LivePhone = { store: PhoneApprovals["store"]; state: ApprovalState };
+function ConnectedScreen({
+  phone,
+  id,
+  zone,
+  onOpen,
+  onDone,
+  onOrder,
+}: Props & { phone: PhoneApprovals }) {
+  const { store } = phone;
+  const state = useSyncExternalStore(store.subscribe, store.state);
+  useEffect(() => {
+    if (!id) void store.queue();
+  }, [store, id]);
+  const { queue, online, failed } = state;
+  function open(next: string | null) {
+    store.open(next);
+    onOpen(next);
+  }
+  if (id) {
+    if (state.id !== id) return <Line>{t("mobile.approvals.denied")}</Line>;
+    return (
+      <Detail
+        key={id}
+        phone={{ store, state }}
+        zone={zone}
+        open={open}
+        onOrder={onOrder}
+        onDone={onDone}
+      />
+    );
+  }
+  return (
+    <FlatList
+      style={styles.fill}
+      contentContainerStyle={styles.page}
+      data={queue?.items ?? []}
+      keyExtractor={(row) => row.approval_id}
+      ListHeaderComponent={
+        <View style={styles.stack}>
+          <Line heading>{t("mobile.approvals.title")}</Line>
+          {!online && !state.denied ? (
+            <Line>{t("mobile.approvals.noSignal")}</Line>
+          ) : null}
+          {state.denied ? (
+            <Line>{t("mobile.approvals.denied")}</Line>
+          ) : failed ? (
+            <ItemButton
+              label={t("mobile.approvals.retry")}
+              onPress={() => void store.queue()}
+            />
+          ) : null}
+          {queue?.may_see_everyone && online ? (
+            <SegmentedField
+              label={t("mobile.approvals.waitingFor")}
+              choices={[
+                { value: "me", label: t("mobile.approvals.me") },
+                { value: "everyone", label: t("mobile.approvals.everyone") },
+              ]}
+              value={queue.scope}
+              onChange={(scope: "me" | "everyone") => void store.queue(scope)}
+            />
+          ) : null}
+        </View>
+      }
+      ListEmptyComponent={
+        queue ? (
+          <Line>
+            {queue.scope === "me"
+              ? t("mobile.approvals.empty")
+              : t("mobile.approvals.allEmpty")}
+          </Line>
+        ) : online && !failed ? (
+          <Loading />
+        ) : undefined
+      }
+      renderItem={({ item: row }) => {
+        const cost =
+          row.estimated_cost === null
+            ? t("mobile.approvals.noEstimate")
+            : estimatedCostText(row.currency, row.estimated_cost);
+        const meta = [
+          row.asset?.name,
+          ageText(row.asked_at, Date.now()),
+          asked(row),
+          started(row),
+          queue?.scope === "everyone"
+            ? row.waits_for.kind === "nobody"
+              ? t("mobile.approvals.nobody")
+              : t("mobile.approvals.wait", { name: waiting(row) })
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return (
+          <Panel>
+            <ListRow
+              title={row.work_order.title}
+              label={[row.work_order.title, meta, cost].join(", ")}
+              onPress={() => open(row.approval_id)}
+            >
+              <Line>{meta}</Line>
+              <Line>{cost}</Line>
+            </ListRow>
+          </Panel>
+        );
+      }}
+    />
+  );
+}
+
+function Facts({ item, zone }: { item: ApprovalItem; zone: string }) {
+  const { facts } = item;
+  return (
+    <>
+      <Panel style={styles.card}>
+        <InfoRow
+          plain
+          label={t("mobile.approvals.cost")}
+          value={
+            facts.estimated_cost === null
+              ? t("mobile.approvals.none")
+              : estimatedCostText(item.currency, facts.estimated_cost)
+          }
+        />
+        <InfoRow
+          plain
+          label={t("mobile.approvals.machine")}
+          detail={
+            [item.asset?.code, item.asset?.name, item.location?.name]
+              .filter(Boolean)
+              .join(" · ") || t("mobile.approvals.none")
+          }
+        />
+        <Line>
+          {asked(item)} · {timeText(item.asked_at, new Date(), zone)}
+        </Line>
+        <InfoRow
+          plain
+          label={t("mobile.approvals.rule")}
+          detail={item.rule.name}
+        />
+        <InfoRow
+          plain
+          label={t("mobile.approvals.labour")}
+          detail={labourEstimateText(facts.labour_hours)}
+        />
+        <InfoRow
+          plain
+          label={t("mobile.approvals.finish")}
+          value={timeText(facts.finish_by, new Date(), zone)}
+        />
+      </Panel>
+      <Panel style={styles.card}>
+        <Line heading>{t("mobile.approvals.why")}</Line>
+        <Line>{facts.description || t("mobile.approvals.none")}</Line>
+        <Line>
+          {[
+            asked(item),
+            workTypeLabels[facts.work_type],
+            t("mobile.approvals.priority", { number: facts.priority }),
+            urgencyLabels[facts.urgency],
+          ].join(" · ")}
+        </Line>
+      </Panel>
+      {/* Insert matched rule and readiness here when #1488 exposes them. */}
+    </>
+  );
+}
+
+function Outcome({ item, zone }: { item: ApprovalItem; zone: string }) {
+  const { decided, ended } = item;
+  if (decided) {
+    const name = decided.by.name,
+      time = timeText(decided.at, new Date(), zone);
+    return (
+      <Panel style={styles.card}>
+        <Line heading>{t("mobile.approvals.first", { name })}</Line>
+        <Line>
+          {decided.decision === "approved"
+            ? t("mobile.approvals.approved", { name, time })
+            : t("mobile.approvals.rejected", { name, time })}
+        </Line>
+        <Line>
+          {decided.decided_as === "backup"
+            ? t("mobile.approvals.backup", { name })
+            : t("mobile.approvals.approver", { name })}
+        </Line>
+        {decided.reason ? (
+          <>
+            <Line>{decided.reason}</Line>
+            <Line>
+              {decided.started_before
+                ? t("mobile.approvals.lateReason")
+                : t("mobile.approvals.planner")}
+            </Line>
+          </>
+        ) : null}
+      </Panel>
+    );
+  }
+  if (!ended) return null;
+  const causes = {
+    cancelled: t("mobile.approvals.cancelled"),
+    rule_off: t("mobile.approvals.ruleOff"),
+    rule_removed: t("mobile.approvals.removed"),
+    site_off: t("mobile.approvals.siteOff"),
+    replaced: t("mobile.approvals.replaced"),
+    no_longer_needed: t("mobile.approvals.unneeded"),
+  };
+  return (
+    <Panel style={styles.card}>
+      <Line heading>{t("mobile.approvals.ended")}</Line>
+      <Line>
+        {[
+          causes[ended.cause],
+          ended.by?.name,
+          timeText(ended.at, new Date(), zone),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </Line>
+    </Panel>
+  );
+}
+
+function Detail({
+  phone,
+  zone,
+  open,
+  onDone,
+  onOrder,
+}: {
+  phone: LivePhone;
+  zone: string;
+  open: Props["onOpen"];
+  onDone: Props["onDone"];
+  onOrder: Props["onOrder"];
+}) {
+  const { store, state } = phone;
+  const { item, id, queue, reason, busy, online, failed, uncertain } = state;
+  type Sheet = "reject" | "reassign" | "more";
+  const [dialog, setDialog] = useState<{ kind: Sheet; version: string } | null>(
+    null,
+  );
+  const title = useRef<ViewInstance>(null);
+  const order = item?.work_order;
+  useEffect(() => {
+    if (!order?.id) return;
+    const node = findNodeHandle(title.current);
+    if (node) AccessibilityInfo.setAccessibilityFocus(node);
+  }, [order?.id]);
+  const rows = queue?.items ?? [];
+  const index = rows.findIndex((row) => row.approval_id === id);
+  const next = rows[index + 1]?.approval_id;
+  const previous = rows[index - 1]?.approval_id;
+  const available =
+    online &&
+    !state.checking &&
+    !failed &&
+    !uncertain &&
+    item?.state === "waiting";
+  const answer = available && canAnswer(item);
+  const assign = available && item.reassign;
+  const version = JSON.stringify([
+    item?.facts_version,
+    item?.version,
+    item?.started,
+    answer,
+    !!assign,
+  ]);
+  const guarded = useTapGuard(version);
+  const sheet = dialog?.version === version ? dialog.kind : null;
+  useEffect(() => {
+    if (dialog && dialog.version !== version) setDialog(null);
+  }, [dialog, version]);
+  function setSheet(kind: Sheet | null) {
+    setDialog(kind ? { kind, version } : null);
+  }
+  const check = () => {
+    void store.load(true);
+    void store.queue();
+  };
+  const goOrder = () => {
+    if (order) onOrder(order.id, order.code ?? order.title);
+  };
+  async function send(action: Action) {
+    if (!item || guarded || (action.kind === "approve" && sheet)) return;
+    const done = await store.send(item, action);
+    if (done && store.state().id === id) {
+      onDone(
+        action.kind === "approve"
+          ? t("mobile.approvals.approvedResult")
+          : action.kind === "reject"
+            ? t("mobile.approvals.rejectedResult")
+            : t("mobile.approvals.reassigned"),
+      );
+      open(next ?? previous ?? null);
+    }
+  }
+  const fields: Record<ApprovalFact, string> = {
+    title: t("mobile.approvals.fieldTitle"),
+    description: t("mobile.approvals.description"),
+    work_type: t("mobile.approvals.workType"),
+    asset: t("mobile.approvals.machine"),
+    location: t("mobile.approvals.location"),
+    priority: t("mobile.approvals.priorityLabel"),
+    urgency: t("mobile.approvals.urgency"),
+    finish_by: t("mobile.approvals.finish"),
+    labour_hours: t("mobile.approvals.labour"),
+    estimated_cost: t("mobile.approvals.cost"),
+    reserved_parts: t("mobile.approvals.parts"),
+  };
+  return (
+    <>
+      <ScrollView style={styles.fill} contentContainerStyle={styles.page}>
+        {!online && !state.denied ? (
+          <>
+            <Line>{t("mobile.approvals.noSignal")}</Line>
+            {item ? <Line>{t("mobile.approvals.offline")}</Line> : null}
+          </>
+        ) : null}
+        {state.denied ? (
+          <Line>{t("mobile.approvals.denied")}</Line>
+        ) : uncertain || failed ? (
+          <>
+            <Line>
+              {uncertain
+                ? t("mobile.approvals.unknown")
+                : t("mobile.approvals.failed")}
+            </Line>
+            {online ? (
+              <ItemButton
+                label={
+                  uncertain
+                    ? t("mobile.approvals.check")
+                    : t("mobile.approvals.retry")
+                }
+                onPress={check}
+              />
+            ) : null}
+          </>
+        ) : null}
+        {item && order ? <ApprovalTitle titleRef={title} item={item} /> : null}
+        {item ? <Outcome item={item} zone={zone} /> : null}
+        {sheet !== "reject" || !answer ? <Draft text={reason} /> : null}
+        {item ? (
+          <>
+            {online ? (
+              <ItemButton
+                label={t("mobile.approvals.open")}
+                onPress={goOrder}
+              />
+            ) : null}
+            {index >= 0 ? (
+              <Line>
+                {t("mobile.approvals.position", {
+                  position: index + 1,
+                  count: rows.length,
+                })}
+              </Line>
+            ) : null}
+            {item.state === "waiting" && rows.length > 1 ? (
+              <Pair>
+                <View style={styles.grow}>
+                  <ItemButton
+                    label={t("mobile.approvals.previous")}
+                    disabled={!previous || busy}
+                    onPress={() => previous && open(previous)}
+                  />
+                </View>
+                <View style={styles.grow}>
+                  <ItemButton
+                    label={t("mobile.approvals.next")}
+                    disabled={!next || busy}
+                    onPress={() => next && open(next)}
+                  />
+                </View>
+              </Pair>
+            ) : null}
+            <Facts item={item} zone={zone} />
+            {state.changed && item.state === "waiting" ? (
+              <View accessibilityLiveRegion="polite">
+                <Line>{t("mobile.approvals.changed")}</Line>
+                {state.changes.map((change) => {
+                  const field = fields[change.field],
+                    time = timeText(change.at, new Date(), zone);
+                  return (
+                    <Line key={change.field}>
+                      {change.by
+                        ? t("mobile.approvals.changedBy", {
+                            name: change.by.name,
+                            field,
+                            time,
+                          })
+                        : t("mobile.approvals.changedAt", { field, time })}
+                    </Line>
+                  );
+                })}
+              </View>
+            ) : null}
+            {answer && assign ? (
+              <ItemButton
+                label={t("mobile.approvals.more")}
+                disabled={busy}
+                onPress={() => setSheet("more")}
+              />
+            ) : null}
+          </>
+        ) : online && !failed ? (
+          <Loading />
+        ) : null}
+      </ScrollView>
+      {item && !state.checking && !failed && !uncertain ? (
+        <View style={styles.foot}>
+          <ScrollView>
+            <PinnedActionBar inset={0}>
+              {!online ? (
+                <>
+                  <Line>{t("mobile.approvals.offlineBar")}</Line>
+                  <ItemButton
+                    label={t("mobile.approvals.open")}
+                    onPress={goOrder}
+                  />
+                </>
+              ) : item.state !== "waiting" ? (
+                <ItemButton
+                  label={t("mobile.approvals.next")}
+                  onPress={() => open(next ?? previous ?? null)}
+                />
+              ) : answer ? (
+                <>
+                  {item.you.own_request ? (
+                    <Line>{t("mobile.approvals.self")}</Line>
+                  ) : null}
+                  <Line>
+                    {item.started
+                      ? t("mobile.approvals.late")
+                      : item.facts.urgency === "emergency" &&
+                          item.asked_by.kind !== "agent"
+                        ? t("mobile.approvals.emergencyHold")
+                        : t("mobile.approvals.hold", { name: waiting(item) })}
+                  </Line>
+                  <Pair>
+                    <View style={styles.grow}>
+                      <ItemButton
+                        label={t("mobile.approvals.reject")}
+                        disabled={busy || guarded}
+                        onPress={() => setSheet("reject")}
+                      />
+                    </View>
+                    <View style={styles.grow}>
+                      <ItemButton
+                        label={t("mobile.approvals.approve")}
+                        tone="primary"
+                        busy={busy}
+                        disabled={guarded || sheet !== null}
+                        onPress={() => void send({ kind: "approve" })}
+                      />
+                    </View>
+                  </Pair>
+                </>
+              ) : (
+                <>
+                  <Line amber={item.waits_for?.kind === "nobody"}>
+                    {item.waits_for?.kind === "nobody"
+                      ? t("mobile.approvals.nobody")
+                      : item.you.barred_own_request
+                        ? t("mobile.approvals.barred", { name: waiting(item) })
+                        : t("mobile.approvals.decides", {
+                            name: waiting(item),
+                          })}
+                  </Line>
+                  {assign ? (
+                    <ItemButton
+                      label={t("mobile.approvals.reassign")}
+                      disabled={busy}
+                      onPress={() => setSheet("reassign")}
+                    />
+                  ) : null}
+                </>
+              )}
+            </PinnedActionBar>
+          </ScrollView>
+        </View>
+      ) : null}
+      {sheet === "more" && assign ? (
+        <OptionSheet
+          title={t("mobile.approvals.more")}
+          options={[{ id: "reassign", label: t("mobile.approvals.reassign") }]}
+          onClose={() => setSheet(null)}
+          onPick={() => setSheet("reassign")}
+        />
+      ) : null}
+      {item &&
+      ((sheet === "reject" && answer) || (sheet === "reassign" && assign)) ? (
+        <Confirm
+          key={item.version}
+          phone={phone}
+          item={item}
+          reject={sheet === "reject"}
+          close={() => setSheet(null)}
+          send={send}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function ApprovalTitle({
+  titleRef,
+  item,
+}: {
+  titleRef: React.Ref<ViewInstance>;
+  item: ApprovalItem;
+}) {
+  const { colors } = useShell();
+  return (
+    <View>
+      <View
+        ref={titleRef}
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={spokenText(item.work_order.title)}
+      >
+        <HumText
+          type="title-section"
+          color={colors.textPrimary}
+          lines={{ normal: 2, large: "wrap" }}
+        >
+          {item.work_order.title}
+        </HumText>
+      </View>
+      <Line>
+        {[
+          item.work_order.code,
+          item.asset?.name,
+          item.location?.name,
+          started(item),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </Line>
+    </View>
+  );
+}
+
+function Confirm({
+  phone,
+  item,
+  reject,
+  close,
+  send,
+}: {
+  phone: LivePhone;
+  item: ApprovalItem;
+  reject: boolean;
+  close: () => void;
+  send: (action: Action) => void;
+}) {
+  const {
+    state: { reason, busy },
+    store,
+  } = phone;
+  const [person, setPerson] = useState("");
+  const [attempt, setAttempt] = useState(false);
+  const problem = moveReasonProblem(reason);
+  const people = item.reassign?.people ?? [];
+  const chosen = people.some((p) => p.id === person);
+  const name =
+    item.waits_for?.kind === "role"
+      ? roleName(item.waits_for.role)
+      : item.waits_for?.kind === "person"
+        ? item.waits_for.name
+        : null;
+  function submit() {
+    if (busy) return;
+    if (reject && problem) {
+      setAttempt(true);
+      return;
+    }
+    if (!reject && !chosen) return;
+    close();
+    send(reject ? { kind: "reject", reason } : { kind: "reassign", person });
+  }
+  return (
+    <FormSheet
+      title={
+        reject
+          ? t("mobile.approvals.rejectTitle")
+          : t("mobile.approvals.reassignTitle")
+      }
+      bottom
+      onClose={close}
+    >
+      {reject ? (
+        <>
+          <Line>
+            {item.started
+              ? t("mobile.approvals.rejectLate")
+              : t("mobile.approvals.rejectBody")}
+          </Line>
+          <Field
+            label={t("mobile.approvals.reason")}
+            help={t("mobile.approvals.help")}
+            value={reason}
+            multiline
+            editable={!busy}
+            onChangeText={(text) => store.draft(item.approval_id, text)}
+            error={
+              problem === "too_long"
+                ? t("mobile.approvals.long", {
+                    limit: MAX_WORK_ORDER_REASON_LENGTH,
+                  })
+                : attempt && problem
+                  ? t("mobile.approvals.blank")
+                  : undefined
+            }
+          />
+        </>
+      ) : (
+        <>
+          <Line>
+            {name
+              ? t("mobile.approvals.replace", { name })
+              : t("mobile.approvals.nobody")}
+          </Line>
+          <Line heading>{t("mobile.approvals.new")}</Line>
+          {people.map((p) => (
+            <ChoiceRow
+              key={p.id}
+              label={p.name}
+              chosen={person === p.id}
+              onPress={() => setPerson(p.id)}
+            />
+          ))}
+          {!people.length ? (
+            <Line>{t("mobile.approvals.noPeople")}</Line>
+          ) : null}
+          {item.backup ? (
+            <Line>
+              {t("mobile.approvals.stays", { name: item.backup.name })}
+            </Line>
+          ) : null}
+          <Line>
+            {t("mobile.approvals.unchanged", { name: item.rule.name })}
+          </Line>
+        </>
+      )}
+      <Pair>
+        <View style={styles.grow}>
+          <ItemButton
+            label={
+              reject || !name
+                ? t("mobile.approvals.back")
+                : t("mobile.approvals.keep", { name })
+            }
+            onPress={close}
+          />
+        </View>
+        <View style={styles.grow}>
+          <ItemButton
+            label={
+              reject
+                ? t("mobile.approvals.confirmReject")
+                : t("mobile.approvals.confirmReassign")
+            }
+            tone="primary"
+            disabled={!reject && !chosen}
+            busy={busy}
+            onPress={submit}
+          />
+        </View>
+      </Pair>
+    </FormSheet>
+  );
+}
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  page: { padding: spacing.lg, gap: spacing.md },
+  card: { padding: spacing.md, gap: spacing.sm },
+  stack: { gap: spacing.sm },
+  row: { flexDirection: "row", gap: spacing.sm },
+  grow: { flexGrow: 1, flexShrink: 1 },
+  foot: { maxHeight: "50%" },
+});

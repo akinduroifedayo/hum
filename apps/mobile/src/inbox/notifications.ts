@@ -1,4 +1,6 @@
+import { t } from "@hum/i18n/mobile";
 import {
+  type ApprovalQueue,
   can,
   isRole,
   type NotificationEntry,
@@ -51,7 +53,7 @@ export type NotificationIcon =
 // Waiting for you
 
 export interface WaitingRowView {
-  id: "requests" | "conflicts" | "agent_proposals";
+  id: "approvals" | "requests" | "conflicts" | "agent_proposals";
   icon: NotificationIcon;
   label: string;
   sub: string;
@@ -110,12 +112,33 @@ export function waitingRows(input: {
   held: readonly Role[];
   inbox: Inbox;
   requests: RequestsInbox | null | undefined;
+  approvals?: ApprovalQueue | null;
   /** Outside agents' proposals this person could confirm (#572); null or absent hides the row. */
   agentProposals?: { count: number; oldestAt: string | null } | null;
   now: number;
 }): WaitingRowView[] {
   const { held, inbox, requests, agentProposals, now } = input;
   const rows: WaitingRowView[] = [];
+  const queue = input.approvals;
+  if (queue?.available)
+    rows.push({
+      id: "approvals",
+      icon: "approval",
+      label: t("mobile.approvals.title"),
+      sub: queue.count
+        ? line(
+            queue.count,
+            queue.items
+              .filter(
+                (row) => row.waits_for_me || row.waits_for.kind === "nobody",
+              )
+              .map((row) => row.asked_at),
+            now,
+          )
+        : t("mobile.approvals.empty"),
+      count: queue.count,
+      tone: "neutral",
+    });
   if (requests) {
     const open = requests.rows.filter((r) => !r.queued);
     rows.push({
@@ -189,13 +212,17 @@ export function inboxBadge(input: {
   unread: number;
   /** Requests waiting for triage; 0 for a role that doesn't triage. */
   requestsWaiting: number;
+  approvals?: number;
   /** Agent proposals waiting for this person (#572): neutral, like requests. */
   agentProposals?: number;
 }): InboxBadge | null {
   if (input.needsReview > 0)
     return { count: input.needsReview, tone: "crimson" };
   const count =
-    input.unread + input.requestsWaiting + (input.agentProposals ?? 0);
+    input.unread +
+    (input.approvals ?? 0) +
+    input.requestsWaiting +
+    (input.agentProposals ?? 0);
   return count > 0 ? { count, tone: "neutral" } : null;
 }
 

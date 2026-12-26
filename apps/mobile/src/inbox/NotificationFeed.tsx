@@ -1,4 +1,5 @@
 import {
+  type ApprovalQueue,
   countUnread,
   filterNotifications,
   type NotificationFilter,
@@ -87,7 +88,7 @@ export interface PhoneNotifications {
   openSettings?: () => void;
 }
 
-export type InboxList = "requests" | "conflicts" | "agent_proposals";
+export type InboxList = WaitingRowView["id"];
 
 /**
  * The Inbox tab's first screen (DESIGN.md "Notifications (#409)"): the
@@ -97,6 +98,7 @@ export function InboxHome({
   held,
   inbox,
   requests,
+  approvals,
   agentProposals,
   timeZone,
   feed,
@@ -107,6 +109,7 @@ export function InboxHome({
   held: readonly Role[];
   inbox: Inbox;
   requests: RequestsInbox | null | undefined;
+  approvals?: ApprovalQueue | null;
   agentProposals?: { count: number; oldestAt: string | null } | null;
   timeZone: string;
   feed: PhoneNotifications | undefined;
@@ -115,7 +118,14 @@ export function InboxHome({
   onTarget: (target: RowTarget) => void;
 }) {
   const now = Date.now();
-  const rows = waitingRows({ held, inbox, requests, agentProposals, now });
+  const rows = waitingRows({
+    held,
+    inbox,
+    requests,
+    approvals,
+    agentProposals,
+    now,
+  });
   return (
     <>
       {rows.length > 0 ? (
@@ -147,7 +157,8 @@ function WaitingRow({
   const { colors, type } = useShell();
   const crimson = row.tone === "crimson";
   // An empty Agent proposals row reads `Nothing to review` with no count (#572).
-  const counted = row.id !== "agent_proposals" || row.count > 0;
+  const counted =
+    (row.id !== "agent_proposals" && row.id !== "approvals") || row.count > 0;
   return (
     <ListRow
       leading={

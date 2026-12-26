@@ -60,6 +60,8 @@ import {
   proposalOfItem,
 } from "../agent-proposals/phone.ts";
 import type { AgentProposals } from "../agent-proposals/useAgentProposals.ts";
+import { ApprovalScreen } from "../approvals/ApprovalScreen";
+import type { PhoneApprovals } from "../approvals/useApprovals.ts";
 import {
   type AskHum,
   AskHumPanel,
@@ -1224,6 +1226,7 @@ export interface PhoneShellProps {
     requests?: PhoneRequests | undefined;
     /** The notification feed (#409); left out for anyone without one. */
     feed?: PhoneNotifications | undefined;
+    approvals?: PhoneApprovals | null;
     /** Outside agents' proposals (#572); the queue is hidden where the person decides none. */
     proposals?: { queue: AgentProposals; phone: PhoneProposals } | undefined;
   };
@@ -1881,7 +1884,10 @@ function Frame({
     // Another tab, or the Inbox tab again, returns the Inbox to its first
     // screen; Requests likewise returns to its list.
     if (id === tab) setScrollTopAsked((n) => n + 1);
-    if (id !== "inbox" || tab === "inbox") setInboxNav(null);
+    if (id !== "inbox" || tab === "inbox") {
+      if (inboxList === "approvals") inbox.approvals?.store.open(null);
+      setInboxNav(null);
+    }
     if (id !== "requests" || tab === "requests") setRequestOpen(null);
     if (id !== tab) {
       homeScroll.current =
@@ -1904,7 +1910,10 @@ function Frame({
     fromHome || layout.more.includes(tab),
   );
 
+  const approvalPage =
+    tab === "inbox" && inboxList === "approvals" && !fetching;
   const inboxDetail =
+    (approvalPage && inboxId !== null) ||
     (tab === "inbox" &&
       inboxId !== null &&
       [
@@ -1921,17 +1930,19 @@ function Frame({
       proposalOfItem(inboxId) !== null);
   const inboxBack = !inboxDetail
     ? notificationCopy.inbox
-    : proposalOfItem(inboxId) !== null
-      ? queueCopy.title
-      : inbox.data.review.some((item) => item.id === inboxId)
-        ? inboxCopy.reviewQueue
-        : inboxList === "agent_proposals"
-          ? queueCopy.title
-          : inboxList === "requests"
-            ? notificationCopy.requests
-            : inboxList === "conflicts"
-              ? notificationCopy.conflicts
-              : tabLabels.inbox;
+    : approvalPage
+      ? t("mobile.approvals.title")
+      : proposalOfItem(inboxId) !== null
+        ? queueCopy.title
+        : inbox.data.review.some((item) => item.id === inboxId)
+          ? inboxCopy.reviewQueue
+          : inboxList === "agent_proposals"
+            ? queueCopy.title
+            : inboxList === "requests"
+              ? notificationCopy.requests
+              : inboxList === "conflicts"
+                ? notificationCopy.conflicts
+                : tabLabels.inbox;
   const inboxFetching = tab === "inbox" && fetching !== null;
   const inboxPushed =
     inboxDetail || inboxFetching || (tab === "inbox" && inboxList !== null);
@@ -1946,8 +1957,10 @@ function Frame({
   const leaveInbox = useLeaveForm(inboxChanged, null);
   const inboxPop = () =>
     leaveInbox(() => {
-      if (inboxDetail) setInboxDetail(null);
-      else if (inboxFetching) setFetching(null);
+      if (inboxDetail) {
+        if (approvalPage) inbox.approvals?.store.open(null);
+        setInboxDetail(null);
+      } else if (inboxFetching) setFetching(null);
       else setInboxList(null);
     });
   const pressTab = (id: TabId) => {
@@ -2005,7 +2018,7 @@ function Frame({
   const feed = inbox.feed;
   const proposals = inbox.proposals;
   // A work order not yet on this phone waits for it, as a feed row's does (#409 rule 9).
-  const openProposalOrder = (id: string, code: string, proposalId?: string) => {
+  const openInboxOrder = (id: string, code: string, proposalId?: string) => {
     if (feed && !feed.recordOnPhone("work_order", id)) {
       setFetching({ table: "work_order", id, code, name: code, proposalId });
       feed.fetchRecord();
@@ -2017,7 +2030,7 @@ function Frame({
     if (target.kind === "create")
       setInboxDetail(proposalItemId(target.proposalId));
     else if (target.kind === "work_order")
-      openProposalOrder(target.workOrderId, target.code, target.proposalId);
+      openInboxOrder(target.workOrderId, target.code, target.proposalId);
     else if (target.target !== "request")
       openInboxRecord({
         table: target.target,
@@ -2043,7 +2056,7 @@ function Frame({
         },
         toast: setLater,
         onOpen: openProposal,
-        onOpenWorkOrder: (order) => openProposalOrder(order.id, order.code),
+        onOpenWorkOrder: (order) => openInboxOrder(order.id, order.code),
         onOpenRecord: (record) =>
           openInboxRecord({
             table: record.target,
@@ -2124,6 +2137,7 @@ function Frame({
     setSheetOpen(false);
     setWorkOrderOpen(null);
     setFlagsOpen(null);
+    if (inboxList === "approvals") inbox.approvals?.store.open(null);
     setInboxNav(null);
     setPmTrailIn(null);
     setMyRequestsSite(null);
@@ -2176,6 +2190,7 @@ function Frame({
   const tabBadge = inboxBadge({
     needsReview: inbox.data.needsReview,
     unread: inboxUnread,
+    approvals: inbox.approvals?.queue?.count,
     requestsWaiting: inbox.requests?.data.toDecide ?? 0,
     agentProposals: proposals
       ? (proposalsWaiting(proposals.queue.state)?.count ?? 0)
@@ -3097,11 +3112,12 @@ function Frame({
       nameOf={inbox.nameOf}
       requests={inbox.requests}
       held={held}
-      list={inboxList}
+      list={inboxList === "approvals" ? null : inboxList}
       onList={setInboxList}
       feed={feed}
       swipeRead={swipeRead}
       onTarget={openTarget}
+      approvals={inbox.approvals?.queue}
       proposals={inboxProposals}
       onChanged={setInboxChanged}
       leave={leaveInbox}
@@ -3384,6 +3400,37 @@ function Frame({
               onScrolled: setListScrolled,
             }}
           />
+        ) : approvalPage ? (
+          <>
+            <View style={{ paddingTop: topInset + spacing.sm }}>
+              <InboxBar
+                back={inboxBack}
+                title={t("mobile.approvals.title")}
+                background={colors.canvas}
+                onBack={inboxPop}
+                ask={askParts}
+              />
+              {askParts?.strip}
+            </View>
+            <View
+              style={{
+                flex: 1,
+                marginBottom: rail ? safeBottom : ios ? messagesBottom : 0,
+              }}
+            >
+              <ApprovalScreen
+                phone={inbox.approvals}
+                id={inboxId}
+                zone={site.time_zone}
+                onOpen={setInboxDetail}
+                onOrder={openInboxOrder}
+                onDone={(text) => {
+                  showMessage(text);
+                  feed?.fetchRecord();
+                }}
+              />
+            </View>
+          </>
         ) : inboxRequest ? (
           <>
             <View style={{ paddingTop: topInset + spacing.sm }}>

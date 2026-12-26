@@ -34,7 +34,11 @@ import {
   siteToday,
   subTypesFor,
 } from "@hum/session";
-import { type DeviceStore, httpTransport } from "@hum/sync/device";
+import {
+  type DeviceStore,
+  httpTransport,
+  TransportError,
+} from "@hum/sync/device";
 import type { NativePlatform } from "@hum/tokens";
 import { useNetworkState } from "expo-network";
 import {
@@ -51,6 +55,7 @@ import type { PhoneProposals } from "./agent-proposals/phone.ts";
 import { useAgentProposals } from "./agent-proposals/useAgentProposals.ts";
 import { AiFeaturesScreen } from "./ai/AiFeaturesScreen";
 import { AiSettingsScreen } from "./ai/AiSettingsScreen";
+import { useApprovals } from "./approvals/useApprovals.ts";
 import { useAskHum } from "./ask/AskHum";
 import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
 import { assetTypesApi } from "./asset-types/api.ts";
@@ -440,6 +445,7 @@ export function SignedIn({
     scope: string;
     saved: Saved<AssetTypesView> | null;
   } | null>(null);
+  const [approvalGeneration, setApprovalGeneration] = useState(0);
   /** Bumped after every local write and sync, so screens read the store again. */
   const [revision, setRevision] = useState(0);
   const refresh = useRef(() => {});
@@ -517,7 +523,22 @@ export function SignedIn({
     reportSends.current = reports;
     const started = syncLane({
       store: opened,
-      transport,
+      transport: {
+        ...transport,
+        async pull(request, signal) {
+          try {
+            return await transport.pull(request, signal);
+          } catch (error) {
+            if (
+              live &&
+              error instanceof TransportError &&
+              error.refusedCursors?.length
+            )
+              setApprovalGeneration((value) => value + 1);
+            throw error;
+          }
+        },
+      },
       readPart,
       deleteFile,
       linkUp: linkUp.current,
@@ -737,6 +758,16 @@ export function SignedIn({
     siteId,
     mayReadPurchases: !guest && held.some((role) => can(role, "readPurchases")),
     enabled: session !== null && !guest && hasInbox(held),
+    online: connection === "online" && !networkDown,
+    syncedAt: profile.syncedAt,
+  });
+  const workApprovals = useApprovals({
+    server,
+    token,
+    personId,
+    held,
+    generation: approvalGeneration,
+    siteId: ready && mayReadRecords && !guest && !role ? siteId : null,
     online: connection === "online" && !networkDown,
     syncedAt: profile.syncedAt,
   });
@@ -2882,6 +2913,7 @@ export function SignedIn({
             onAssetsVisible={setAssetsVisible}
             inbox={{
               data: inbox,
+              approvals: workApprovals,
               requests,
               // A reader who can confirm none still sees the blocks on records (#575).
               proposals: proposalsShown
