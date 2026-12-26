@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import type { WaitingApproval, WorkOrderApproval } from "@hum/session";
-import { moveFrom } from "@hum/session";
+import { moveFrom, WORK_ORDER_REFUSALS } from "@hum/session";
 import type { Json, PushRequest, SyncedRow } from "@hum/sync";
 import { DeviceStore, httpTransport, SyncEngine } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
@@ -115,7 +115,7 @@ const onHold = (from: "scheduled" | "in_progress" = "scheduled") => [
   }),
 ];
 
-/** A phone that holds these rows, and a Hum that refuses each change for the next detail given. */
+/** A phone that holds these rows, and a Hum that refuses each change for the next detail given, as `invalid` unless told. */
 async function phone(...rows: SyncedRow[]) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-refused-"));
   dirs.push(dir);
@@ -123,6 +123,7 @@ async function phone(...rows: SyncedRow[]) {
     nodeSqliteDriver(path.join(dir, "phone.sqlite")),
   );
   const answers: string[] = [];
+  let reason = "invalid";
   const engine = new SyncEngine(
     store,
     httpTransport({
@@ -149,21 +150,26 @@ async function phone(...rows: SyncedRow[]) {
               };
             const detail = answers.shift();
             assert.ok(detail, `nothing to answer ${change.table} with`);
-            return { change_id, outcome: "refused", reason: "invalid", detail };
+            return { change_id, outcome: "refused", reason, detail };
           }),
         });
       },
     }),
   );
   await engine.syncUntilDrained();
+  const refuse = async (...details: string[]) => {
+    answers.push(...details);
+    store.queueSaved();
+    await engine.syncUntilDrained();
+    assert.deepEqual(answers, []);
+  };
   return {
     store,
-    async refuse(...details: string[]) {
-      answers.push(...details);
-      store.queueSaved();
-      await engine.syncUntilDrained();
-      assert.deepEqual(answers, []);
+    refuseAs(given: string, detail: string): Promise<void> {
+      reason = given;
+      return refuse(detail);
     },
+    refuse,
   };
 }
 
@@ -262,6 +268,42 @@ describe("the reason a start was refused for its approval (#1523)", () => {
       ]);
     });
   }
+
+  it("has the approved words for that one reason and detail only", async () => {
+    // The sync reasons are a type, so its source is the only list of them.
+    const protocol = fs.readFileSync(
+      new URL("../../../packages/sync/src/protocol.ts", import.meta.url),
+      "utf8",
+    );
+    const union = /export type RefusalReason =([^;]+);/.exec(protocol)?.[1];
+    const reasons = [...(union ?? "").matchAll(/^ {2}\| "(\w+)"/gm)].map(
+      ([, reason = ""]) => reason,
+    );
+    assert.ok(reasons.includes("invalid") && reasons.length > 1);
+    assert.ok(WORK_ORDER_REFUSALS.some((code) => code === REJECTED));
+    const pairs = [
+      ...WORK_ORDER_REFUSALS.map((code) => ["invalid", code] as const),
+      ...reasons
+        .filter((reason) => reason !== "invalid")
+        .map((reason) => [reason, REJECTED] as const),
+    ];
+    const { store, refuse, refuseAs } = await phone(job());
+    const told: string[] = [];
+    for (const [reason, code] of pairs) {
+      assert.ok(moveWorkOrder(store, JOB, start).ok);
+      await refuseAs(reason, code);
+      const { refusal } = shown(store);
+      assert.deepEqual([refusal?.reason, refusal?.detail], [reason, code]);
+      const [said, ...more] = inbox(store);
+      assert.ok(said && more.length === 0, `${reason} ${code}`);
+      const onCard = card(store)?.includes(WORDS[REJECTED]);
+      assert.equal(said === WORDS[REJECTED], onCard, `${reason} ${code}`);
+      if (onCard) told.push(`${reason} ${code}`);
+      discardShown(store);
+      await refuse();
+    }
+    assert.deepEqual(told, [`invalid ${REJECTED}`]);
+  });
 
   it("leaves other refusals of a work order in today's words", async () => {
     const { store, refuse } = await phone(job());
