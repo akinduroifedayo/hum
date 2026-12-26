@@ -53,7 +53,8 @@ type RowOutcome =
 type Change =
   | { kind: "created"; id: number }
   | { kind: "refreshed"; before: Entry };
-type Batch = { id: number; changes: Change[] };
+/** `first` names the source when this batch was the first to load it. */
+type Batch = { id: number; first: string | null; changes: Change[] };
 type StockMovement = { kind: "stock movement"; id: number; part: number };
 type Undo =
   | { kind: "out of order" }
@@ -92,6 +93,11 @@ function writeDetails(entry: Entry, details: Details, at: number): Entry {
 export class ImportModel {
   private readonly records = new Map<number, Entry>();
   private readonly history: Batch[] = [];
+  /**
+   * Whether each source has an identifying column, not which one. A changed
+   * column is covered on the real routes, by "a record kept from a later
+   * import holds how its source is identified" in import-undo-1478.test.ts.
+   */
   private readonly identifyingColumns = new Map<string, boolean>();
   private readonly stockMovements: StockMovement[] = [];
   private clock = 0;
@@ -139,11 +145,12 @@ export class ImportModel {
     by: Editor,
     details: Partial<Details>,
     attributes = this.get(id).attributes,
+    links = this.get(id).links,
   ) {
     const current = this.get(id);
     const at = ++this.clock;
     const entry = writeDetails(current, { ...current.details, ...details }, at);
-    this.records.set(id, { ...entry, attributes, edit: { by, at } });
+    this.records.set(id, { ...entry, attributes, links, edit: { by, at } });
     this.events.push({ id, by });
   }
 
@@ -212,7 +219,11 @@ export class ImportModel {
       }
     }
 
-    const batch: Batch = { id: ++this.clock, changes: [] };
+    const batch: Batch = {
+      id: ++this.clock,
+      first: seen ? null : source,
+      changes: [],
+    };
     const outcomes = groups.map(({ row, positions, conflict }): RowOutcome => {
       const key = identity(source, row.attributes.kind, row.sourceId);
       if (conflict)
@@ -330,10 +341,12 @@ export class ImportModel {
     const removed = new Set(
       [...created].filter((id) => !kept.has(id) && !people.includes(id)),
     );
+    // A kept record is hidden, so nothing made since may still name it.
+    const gone = new Set([...removed, ...kept]);
     const dependents = this.all()
       .filter((entry) => {
         const links = restoredLinks.get(entry.id) ?? entry.links;
-        return !removed.has(entry.id) && links.some((id) => removed.has(id));
+        return !gone.has(entry.id) && links.some((id) => gone.has(id));
       })
       .map((entry) => entry.id);
     const movements = this.stockMovements.filter(({ part }) =>
@@ -369,6 +382,10 @@ export class ImportModel {
       restored.push(before.id);
     }
     this.history.pop();
+    // With nothing left to match, the source may be read another way.
+    const { first } = batch;
+    if (first !== null && !this.all().some(({ source }) => source === first))
+      this.identifyingColumns.delete(first);
     this.audit.push({ action: "undo", actor, batch: batch.id });
     return {
       kind: "undone",
