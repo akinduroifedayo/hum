@@ -2,12 +2,16 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import http from "node:http";
-import type { AddressInfo } from "node:net";
 import { describe, it } from "node:test";
 import {
+  assetStates,
   assetTypeDrawings,
+  type ImportMapping,
   type ImportTable,
   readImportCsv,
+  urgencies,
+  workOrderStatuses,
+  workTypes,
 } from "@hum/session";
 import {
   createAiGateway,
@@ -15,34 +19,25 @@ import {
   parseAiConfig,
   projectPayload,
 } from "../src/ai.ts";
+import { importAiInput } from "../src/import-ai-input.ts";
+import type { ImportQuestion } from "../src/import-ai-proposals.ts";
+import { isShipped } from "../src/import-ai-registry.ts";
 import {
-  assetTypeQuestions,
-  parentQuestion,
-  parentsBy,
-} from "../src/import-ai-assets.ts";
-import { type ImportAiFile, importAiInput } from "../src/import-ai-input.ts";
+  ImportReview,
+  type ImportReviewSheet,
+} from "../src/import-ai-review.ts";
 import {
-  intervalQuestion,
-  intervalQuestions,
-  modeQuestions,
-  pmDrafts,
-} from "../src/import-ai-pms.ts";
-import {
-  decideImport,
-  type ImportDecision,
-  type ImportQuestion,
-  type ImportScope,
-  type ImportVerdict,
-  openImportScope,
-  placeRows,
-  proposalInput,
-  readProposals,
-} from "../src/import-ai-proposals.ts";
-import {
-  dateOrderQuestion,
-  listQuestion,
-  valueQuestions,
-} from "../src/import-ai-values.ts";
+  asked,
+  claim,
+  decide,
+  open,
+  outcomes,
+  packets,
+  question,
+  read,
+  sent,
+  table,
+} from "./import-ai-review-harness.ts";
 import {
   certifiedGroup,
   type Job,
@@ -52,638 +47,464 @@ import {
 import { fixtures } from "./import-fixtures/cases.ts";
 import { startSyncHarness } from "./sync-harness.ts";
 
-function table(headers: string[], ...cells: string[][]): ImportTable {
-  return {
-    headers,
-    header_row: 1,
-    rows: cells.map((row, index) => ({ row: index + 2, cells: row })),
-  };
-}
-
-function open(...sources: ImportTable[]): ImportScope {
-  const scope = openImportScope([{ sources }]);
-  assert.ok(scope);
-  return scope;
-}
-
-function asked<T>(question: T | null): T {
-  assert.ok(question);
-  return question;
-}
-
-const claim = (target: string, value: string, reason = "It fits.") => ({
-  target,
-  values: [value],
-  reason,
+const statuses = ["closed", "approved", "planned"];
+const statusSheet = (id = "f1s1", options: string[] = statuses) => ({
+  id,
+  values: [{ column: 1, field: "work_order.status", options }],
 });
-
-const packetsOf = (scope: ImportScope, questions: ImportQuestion[]) =>
-  (proposalInput(scope, questions)?.data.columns ?? []).map((text) =>
-    JSON.parse(text),
+const statusReview = (...values: string[]) =>
+  open(
+    [{ sources: [table(["ID", "Status"], ...values.map((v) => ["1", v]))] }],
+    statusSheet(),
   );
+const S = "f1s1c2:work_order.status";
+const nameOnly: ImportMapping = {
+  kind: "asset",
+  columns: ["name"],
+  identify: null,
+};
+const typeReview = (
+  names: string[],
+  types = ["Pump", "Fan or blower", "Motor"],
+  typed: string[] = [],
+  heading = "Asset Name",
+) =>
+  open([{ sources: [table([heading], ...names.map((n) => [n]))] }], {
+    id: "f1s1",
+    mapping: nameOnly,
+    types: { names: types, typed },
+  });
 
-function answer(
-  scope: ImportScope,
-  questions: ImportQuestion[],
-  proposals: unknown[],
-) {
-  const input = proposalInput(scope, questions);
-  assert.ok(input);
-  const read = readProposals(input, questions, { proposals });
-  assert.ok(read);
-  return read;
-}
-
-/** What each question came to: the option proposed, or why there is none. */
-function outcomes(
-  scope: ImportScope,
-  questions: ImportQuestion[],
-  proposals: unknown[],
-) {
-  return answer(scope, questions, proposals).proposals.map((p) =>
-    p.group === "needs_a_look" ? p.option : p.why,
-  );
-}
-
-function decided(question: ImportQuestion, verdict: ImportVerdict) {
-  const decision = decideImport(question, null, verdict);
-  assert.ok(!("refused" in decision), JSON.stringify(decision));
-  return decision;
-}
-
-const statuses = ["Closed", "To plan", "Planned"].map((hum) => ({ hum }));
-const statusOf = (scope: ImportScope) =>
-  asked(
-    valueQuestions(scope, {
-      column: "f1s1c2",
-      field: { hum: "status" },
-      options: statuses,
-    }),
-  );
-const types = [
-  { id: "t-pump", name: "Pump" },
-  { id: "t-fan", name: "Fan or blower" },
-  { id: "t-motor", name: "Motor" },
-];
-
-describe("import proposals for values, types, parents and PMs (#1495)", () => {
-  it("proposes one Hum value for each distinct value, over every row", () => {
-    const rows = Array.from({ length: 60 }, (_, at) => [
-      `W${at}`,
-      at % 2 ? "Closed" : "On hold",
-    ]);
-    const scope = open(table(["ID", "Status"], ...rows));
-    const questions = statusOf(scope);
-    assert.deepEqual(packetsOf(scope, questions), [
-      {
-        sheet: "f1s1",
-        id: "f1s1c2:status:1",
-        ask: "status",
-        header: "status",
-        value: "on hold",
-      },
-      {
-        sheet: "f1s1",
-        id: "f1s1c2:status:2",
-        ask: "status",
-        header: "status",
-        value: "closed",
-      },
-    ]);
-    const { proposals, refused } = answer(scope, questions, [
-      claim("f1s1c2:status:2", "status:Closed", "The word is the same."),
-    ]);
-    assert.deepEqual(refused, []);
-    assert.deepEqual(
-      proposals.map(({ rows, ...rest }) => ({ ...rest, rows: rows.length })),
+describe("what leaves Hum for an import proposal (#1495, Import rule 24)", () => {
+  it("sends one packet for each distinct value, and only words Hum ships as answers", () => {
+    const review = open(
       [
         {
-          group: "cant_place",
-          target: "f1s1c2:status:1",
-          about: "On hold",
-          why: "no_answer",
-          rows: 30,
-        },
-        {
-          group: "needs_a_look",
-          target: "f1s1c2:status:2",
-          about: "Closed",
-          option: "status:Closed",
-          reason: "The word is the same.",
-          rows: 30,
+          sources: [table(["ID", "Status"], ["1", "On hold"], ["2", "Closed"])],
         },
       ],
+      statusSheet("f1s1", ["closed", "Vexa Quillbeam crew"]),
     );
+    const input = asked(review.input(review.questions));
+    assert.deepEqual(
+      packets(input.data.columns),
+      ["on hold", "closed"].map((value, at) => ({
+        sheet: "f1s1",
+        id: `${S}:${at + 1}`,
+        ask: "work_order.status",
+        header: "status",
+        value,
+      })),
+    );
+    assert.deepEqual(input.data.kinds, ["work_order.status:closed"]);
+    assert.doesNotMatch(JSON.stringify(input), /vexa|quillbeam|crew/i);
+    const crew = "work_order.status:Vexa Quillbeam crew";
+    assert.equal(
+      outcomes(review, claim(`${S}:1`, crew))[`${S}:1`],
+      "no_answer",
+    );
+    assert.deepEqual(decide(review, `${S}:1`, { edit: crew }).decided, {
+      option: crew,
+    });
+  });
+
+  it("knows each shipped value under its own field alone", () => {
+    for (const [field, values] of [
+      ["asset.state", assetStates],
+      ["work_order.status", workOrderStatuses],
+      ["work_order.work_type", workTypes],
+      ["work_order.urgency", urgencies],
+      ["asset.type", assetTypeDrawings.map(({ name }) => name)],
+    ] as const)
+      for (const value of values) {
+        assert.ok(isShipped(field, value));
+        assert.ok(!isShipped(field, `${value} `));
+        assert.ok(!isShipped("asset.location", value));
+      }
+    assert.ok(!isShipped("asset.state", "closed"));
+    assert.ok(!isShipped("work_order.status", "Pump"));
+
+    const swapped = (field: string, options: string[]) =>
+      open([{ sources: [table(["ID", "Status"], ["1", "open"])] }], {
+        id: "f1s1",
+        values: [{ column: 1, field, options }],
+      });
+    for (const [field, options] of [
+      ["asset.state", ["closed", "Pump"]],
+      ["work_order.status", ["in_service", "Closed", "CLOSED"]],
+      ["work_order.vexa", ["closed"]],
+      ["asset.make", ["closed"]],
+    ] as const) {
+      const review = swapped(field, [...options]);
+      assert.equal(review.input(review.questions), null);
+      assert.equal(review.questions[0]?.kept, "manual_only");
+    }
+  });
+
+  it("sends nothing for a question that was built or changed outside Hum", () => {
+    const review = statusReview("open", "Glintkiln hold");
+    const real = question(review, `${S}:1`);
+    const forged: ImportQuestion[] = [
+      { ...real, about: "Vexa Quillbeam" },
+      { ...real, column: "f1s1c1" },
+      { ...real, job: "asset_types" },
+      { ...real, context: "0".repeat(64) },
+      {
+        ...real,
+        options: [
+          ...real.options,
+          { value: "work_order.status:Vexa Quillbeam", rows: [2] },
+        ],
+      },
+      Object.assign({ ...real }, { packet: { value: "Vexa Quillbeam" } }),
+      { ...real, id: "f1s1c1:Vexa Quillbeam" },
+      { ...question(review, `${S}:2`), kept: null },
+    ];
+    for (const one of forged) {
+      assert.equal(review.input([one]), null);
+      const mixed = asked(review.input([one, real]));
+      assert.deepEqual(
+        packets(mixed.data.columns).map(({ id }) => id),
+        [real.id],
+      );
+      assert.doesNotMatch(JSON.stringify(mixed), /vexa|quillbeam|glintkiln/i);
+      const answer = { proposals: [claim(one.id, "work_order.status:closed")] };
+      const got = asked(review.read([one], answer));
+      assert.deepEqual(got.proposals, []);
+      assert.deepEqual(got.unknown, [one.id]);
+      assert.ok("refused" in review.decide(one, null, "accept"));
+    }
+    review.questions.pop();
+    asked(review.questions[0]).about = "Vexa Quillbeam";
+    assert.equal(question(review, `${S}:1`).about, "open");
+  });
+
+  it("keeps the files it was opened with, whatever happens to the caller's", () => {
+    const sheet = table(["ID", "Status"], ["1", "open"]);
+    const spec = statusSheet();
+    const review = open([{ sources: [sheet] }], spec);
+    const before = JSON.stringify(review.input(review.questions));
+    asked(sheet.rows[0]).cells[1] = "done";
+    sheet.headers[1] = "Priority";
+    asked(spec.values[0]).field = "asset.state";
+    assert.equal(JSON.stringify(review.input(review.questions)), before);
   });
 
   it("asks nothing about a value that lost a word, holds several, or is past the 50 sent", () => {
-    const scope = open(
-      table(
-        ["ID", "Status"],
-        ["1", "Glintkiln hold"],
-        ["2", "Open; closed"],
-        ["3", "-"],
-        ["4", "open"],
-      ),
-    );
-    const questions = statusOf(scope);
+    const review = statusReview("Glintkiln hold", "Open; closed", "-", "open");
     assert.deepEqual(
-      packetsOf(scope, questions).map(({ value }) => value),
+      sent(review).map(({ value }) => value),
       ["open"],
     );
-    assert.deepEqual(outcomes(scope, questions, []), [
+    assert.deepEqual(Object.values(outcomes(review)), [
       "value_masked",
       "several_values",
       "value_masked",
       "no_answer",
     ]);
-
     const words = "active closed open done hold draft paused".split(" ");
     const many = words.flatMap((a) => words.map((b) => `${a} ${b}`));
-    const long = open(
-      table(["ID", "Status"], ...[...many, ...words].map((v) => ["1", v])),
-    );
-    const sent = packetsOf(long, statusOf(long));
-    assert.equal(sent.length, 50);
+    const long = statusReview(...many, ...words);
+    assert.equal(sent(long).length, 50);
     assert.equal(
-      outcomes(long, statusOf(long), []).filter((w) => w === "past_limit")
-        .length,
+      Object.values(outcomes(long)).filter((why) => why === "not_sent").length,
       many.length + words.length - 50,
     );
   });
 
   it("infers nothing from a heading that lost a word", () => {
-    const people = open(
-      table(["Supervisor Name", "ID"], ["Coil pump", "1"], ["Fan", "2"]),
+    const names = typeReview(
+      ["Coil pump", "Coil pump seal"],
+      ["Pump"],
+      [],
+      "Supervisor Name",
     );
-    assert.equal(
-      JSON.parse(people.input.data.columns[0] ?? "").header,
-      "[masked] name",
+    assert.equal(names.input(names.questions), null);
+    assert.ok(names.questions.every(({ kept }) => kept === "heading_masked"));
+    assert.deepEqual(
+      new Set(names.questions.map(({ job }) => job)),
+      new Set(["hierarchy", "asset_types"]),
     );
-    const questions = [
-      ...asked(assetTypeQuestions(people, { column: "f1s1c1", types })),
-      asked(parentQuestion(people, { name: "f1s1c1" })),
-      asked(listQuestion(people, "f1s1c1")),
-    ];
-    assert.equal(proposalInput(people, questions), null);
-
-    const status = open(table(["ID", "Vexa Status"], ["1", "Closed"]));
-    assert.equal(proposalInput(status, statusOf(status)), null);
+    const status = open(
+      [{ sources: [table(["ID", "Vexa Status"], ["1", "Closed"])] }],
+      statusSheet(),
+    );
+    assert.equal(status.input(status.questions), null);
+    assert.equal(question(status, `${S}:1`).kept, "heading_masked");
   });
 
-  it("has no question about steps, checklists or a column that isn't there", () => {
+  it("opens no question on steps, on a missing column or for a field that isn't the column's", () => {
     const steps = "1. Stop tumbler.\n2. Check guard.";
-    const scope = open(
-      table(["Name", "Status", "Steps"], ["Fan", steps, steps]),
+    const files = [
+      { sources: [table(["Name", "Status", "Steps"], ["Fan", steps, steps])] },
+    ];
+    const mapping: ImportMapping = {
+      kind: "asset",
+      columns: ["name", "make", null],
+      identify: null,
+    };
+    const values = (column: number, field = "work_order.status") => ({
+      id: "f1s1",
+      values: [{ column, field, options: ["closed"] }],
+    });
+    const cases: [ImportReviewSheet[], string][] = [
+      [[values(1)], "procedure_column"],
+      [[values(2)], "procedure_column"],
+      [[values(3)], "unknown_column"],
+      [[values(-1)], "unknown_column"],
+      [[{ id: "f1s1", pm: { title: 2 } }], "procedure_column"],
+      [[{ id: "f1s2" }], "unknown_sheet"],
+      [[{ id: "f0s1" }], "unknown_sheet"],
+      [[{ id: "f1s1" }, { id: "f1s1" }], "unknown_sheet"],
+      [[values(0, "dates")], "bad_field"],
+      [[values(0, "pm.interval")], "bad_field"],
+      [[{ ...values(0), mapping }], "bad_field"],
+      [[{ id: "f1s1", types: { names: ["Pump"] } }], "bad_mapping"],
+      [
+        [{ id: "f1s1", mapping: { ...mapping, columns: ["name"] } }],
+        "bad_mapping",
+      ],
+      [[{ id: "f1s1", mapping: { ...mapping, rules: [] } }], "bad_mapping"],
+    ];
+    for (const [sheets, refused] of cases) {
+      const review = ImportReview.open(files, sheets);
+      assert.ok(!(review instanceof ImportReview), refused);
+      assert.equal(review.refused, refused);
+    }
+    const unread = ImportReview.open(
+      [{ sources: [{ ...table(["A"], ["1"]), header_row: Number.NaN }] }],
+      [{ id: "f1s9" }],
     );
-    for (const column of ["f1s1c2", "f1s1c3", "f1s1c4", "f2s1c1", "f0s1c1", ""])
-      assert.equal(
-        valueQuestions(scope, {
-          column,
-          field: { hum: "status" },
-          options: statuses,
-        }),
-        null,
-      );
-    assert.equal(assetTypeQuestions(scope, { column: "f1s1c3", types }), null);
-    assert.equal(
-      parentQuestion(scope, { name: "f1s1c1", number: "f1s1c3" }),
-      null,
-    );
-    assert.equal(listQuestion(scope, "f1s1c3"), null);
+    assert.ok(!(unread instanceof ImportReview));
   });
 
-  it("refuses what a reply may not claim", () => {
-    const scope = open(
-      table(["ID", "Status", "Due Date"], ["1", "open", "30/09/2026"]),
+  it("asks about every shipped type word whatever the names say, and sends no other", () => {
+    const names = typeReview(["Coil pump"], undefined, ["Coil"]);
+    const others = typeReview(["Vexa Quillbeam"], undefined, ["Vexa"]);
+    assert.deepEqual(
+      names.input(names.questions)?.data,
+      others.input(others.questions)?.data,
     );
-    const dates = asked(dateOrderQuestion(scope, "f1s1c3"));
-    const questions = [...statusOf(scope), dates];
-    const status = "f1s1c2:status:1";
-    const good = claim(status, "status:Closed");
+    const pump = asked(names.questions.find(({ about }) => about === "pump"));
+    assert.deepEqual(
+      sent(names, [pump]).map(({ contains }) => contains),
+      ["pump", "fan", "blower", "motor"],
+      "asking about one word alone would say the file holds it",
+    );
+  });
+
+  it("sends a type only by the name Hum ships, also after a site renames a starter", () => {
+    const review = typeReview(
+      ["Coil pump", "Vexa Quillbeam rig"],
+      ["Vexa Quillbeam rig", "Pump"],
+    );
+    const input = asked(review.input(review.questions));
+    assert.deepEqual(input.data.kinds, ["asset.type:Pump", "parent:name"]);
+    assert.doesNotMatch(JSON.stringify(input), /vexa|quillbeam|rig|coil/i);
+    const rig = asked(
+      review.questions.find(({ about }) => about === "vexa quillbeam rig"),
+    );
+    assert.equal(rig.kept, "manual_only");
+    assert.deepEqual(
+      decide(review, rig.id, { edit: "asset.type:Vexa Quillbeam rig" }).rows,
+      [3],
+    );
+  });
+});
+
+describe("reading a reply to import questions (#1495)", () => {
+  it("refuses what a reply may not claim", () => {
+    const review = open(
+      [
+        {
+          sources: [
+            table(
+              ["Asset Name", "Status", "Warranty expiration date"],
+              ["Fan", "open", "30/09/2026"],
+            ),
+          ],
+        },
+      ],
+      {
+        id: "f1s1",
+        mapping: {
+          kind: "asset",
+          columns: ["name", null, "installed_on"],
+          identify: null,
+        },
+        values: statusSheet().values,
+      },
+    );
+    const target = `${S}:1`;
+    const good = claim(target, "work_order.status:closed");
     const cases: [unknown[], string][] = [
+      [[good], "work_order.status:closed"],
       [[good, good], "no_answer"],
       [[{ ...good, group: "Hum is sure" }], "no_answer"],
       [[{ ...good, confidence: 1 }], "no_answer"],
-      [[claim(status, "Closed")], "no_answer"],
-      [[claim(status, "status:Cancelled")], "no_answer"],
+      [[claim(target, "closed")], "no_answer"],
+      [[claim(target, "work_order.status:cancelled")], "no_answer"],
       [
-        [claim(status, "status:Closed", "Lock out the fan first.")],
+        [claim(target, "work_order.status:closed", "Lock out the fan first.")],
         "no_answer",
       ],
-      [[claim("f1s1c2", "status:Closed")], "no_answer"],
-      [[claim(status, "dates:day_first")], "not_an_option"],
       [
-        [{ ...good, values: ["status:Closed", "status:To plan"] }],
+        [claim(target, "work_order.status:closed", "x".repeat(501))],
+        "no_answer",
+      ],
+      [[claim("f1s1c2", "work_order.status:closed")], "no_answer"],
+      [[claim(target, "dates:day")], "not_an_option"],
+      [
+        [
+          {
+            ...good,
+            values: ["work_order.status:closed", "work_order.status:approved"],
+          },
+        ],
         "several_answers",
       ],
     ];
     for (const [proposals, why] of cases)
-      assert.equal(outcomes(scope, questions, proposals)[0], why);
-    const input = asked(proposalInput(scope, questions));
+      assert.equal(outcomes(review, ...proposals)[target], why);
     for (const reply of [null, [], { proposals: {} }, { sure: true }])
-      assert.equal(readProposals(input, questions, reply), null);
+      assert.equal(review.read(review.questions, reply), null);
   });
 
-  it("picks no winner when one text gets two answers", () => {
-    const scope = open(table(["ID", "Status"], ["1", "open"], ["2", "OPEN"]));
-    const questions = statusOf(scope);
-    const [one = "", two = ""] = questions.map(({ id }) => id);
-    assert.deepEqual(
-      outcomes(scope, questions, [
-        claim(one, "status:Closed"),
-        claim(two, "status:To plan"),
-      ]),
-      ["conflicting", "conflicting"],
-    );
-    assert.deepEqual(
-      outcomes(scope, questions, [
-        claim(one, "status:To plan"),
-        claim(two, "status:To plan"),
-      ]),
-      ["status:To plan", "status:To plan"],
-    );
-  });
-
-  it("lets two sheets answer the same value differently", () => {
-    const sheet = table(["ID", "Status"], ["1", "active"]);
-    const scope = open(sheet, sheet);
-    const questions = [
-      ["f1s1c2", "In service"],
-      ["f1s2c2", "To plan"],
-    ].flatMap(([column = "", hum = ""]) =>
-      asked(
-        valueQuestions(scope, {
-          column,
-          field: { hum: "status" },
-          options: [{ hum }],
-        }),
-      ),
-    );
-    assert.deepEqual(
-      outcomes(scope, questions, [
-        claim("f1s1c2:status:1", "status:In service"),
-        claim("f1s2c2:status:1", "status:To plan"),
-      ]),
-      ["status:In service", "status:To plan"],
-    );
-  });
-
-  it("never sends a name the site wrote, and takes no answer with one", () => {
-    const scope = open(
-      table(["Name", "Category"], ["Coil pump", "open"], ["Vexa rig", "done"]),
-    );
-    const wire = (questions: ImportQuestion[]) =>
-      JSON.stringify(proposalInput(scope, questions));
-    const crew = "category:Vexa Quillbeam crew";
-    const mixed = asked(
-      valueQuestions(scope, {
-        column: "f1s1c2",
-        field: { hum: "category" },
-        options: ["Vexa Quillbeam crew", { hum: "Inspection" }],
-      }),
-    );
-    assert.match(wire(mixed), /category:Inspection/);
-    assert.doesNotMatch(wire(mixed), /vexa|quillbeam|crew/i);
-    const [first, second] = mixed.map(({ id }) => id);
-    assert.deepEqual(
-      outcomes(scope, mixed, [
-        claim(first ?? "", crew),
-        claim(second ?? "", "category:Inspection"),
-      ]),
-      ["no_answer", "category:Inspection"],
-    );
-    const question = asked(mixed[0] ?? null);
-    assert.equal(decided(question, { edit: crew }).decided, crew);
-    const forged = {
-      group: "needs_a_look",
-      target: question.id,
-      about: question.about,
-      option: crew,
-      reason: "It fits.",
-      rows: [2],
-    } as const;
-    assert.deepEqual(decideImport(question, forged, "accept"), {
-      refused: "not_an_option",
-    });
-
-    for (const named of [
-      { field: { hum: "category" }, options: ["Vexa Quillbeam crew"] },
-      { field: "Vexa Quillbeam rating", options: [{ hum: "High" }] },
-    ]) {
-      const own = asked(valueQuestions(scope, { column: "f1s1c2", ...named }));
-      assert.equal(proposalInput(scope, own), null);
-      assert.equal(own[0]?.options.length, 1);
-    }
-  });
-
-  it("sends a type only by the name Hum ships, also after a site renames a starter", () => {
-    const scope = open(
-      table(["Name"], ["Coil pump"], ["Vexa Quillbeam rig"], ["Motor"]),
-    );
-    // Motor's own row, renamed: a starter key doesn't prove a name.
-    const renamed = { starter_key: "01", name: "Vexa Quillbeam rig" };
-    const questions = asked(
-      assetTypeQuestions(scope, {
-        column: "f1s1c1",
-        types: [renamed, { name: "Pump" }],
-      }),
-    );
-    const input = asked(proposalInput(scope, questions));
-    assert.deepEqual(input.data.kinds, ["type:Pump"]);
-    assert.deepEqual(
-      input.data.columns.map((text) => JSON.parse(text).contains),
-      ["pump"],
-    );
-    assert.doesNotMatch(JSON.stringify(input), /vexa|quillbeam|rig/i);
-    const rig = asked(
-      questions.find(({ about }) => about === "vexa quillbeam rig") ?? null,
-    );
-    assert.deepEqual(decided(rig, { edit: `type:${renamed.name}` }).rows, [3]);
-    assert.deepEqual(
-      readProposals(input, questions, {
-        proposals: [claim("f1s1c1:type:1", `type:${renamed.name}`)],
-      })?.proposals.map((p) => p.group),
-      ["cant_place", "cant_place"],
-    );
-  });
-
-  it("offers a bulk fix only where the rows show it", () => {
-    const due = (...dates: string[]) => {
-      const scope = open(table(["Due Date"], ...dates.map((d) => [d])));
-      return outcomes(
-        scope,
-        [asked(dateOrderQuestion(scope, "f1s1c1"))],
-        [claim("f1s1c1:dates", "dates:day_first")],
-      );
-    };
-    assert.deepEqual(due("04/05/2026", "30/09/2026"), ["dates:day_first"]);
-    assert.deepEqual(due("04/05/2026"), ["no_evidence"]);
-    assert.deepEqual(due("04/05/2026", "09/30/2026"), ["no_evidence"]);
-    assert.deepEqual(due("04/05/2026", "30/09/2026", "09/30/2026"), [
-      "no_evidence",
-    ]);
-    assert.deepEqual(due("2026-05-04", "31/02/2026"), []);
-
-    const list = (...cells: string[]) => {
-      const scope = open(table(["Teams"], ...cells.map((c) => [c])));
-      return outcomes(
-        scope,
-        [asked(listQuestion(scope, "f1s1c1"))],
-        [claim("f1s1c1:list", "list:semicolon")],
-      );
-    };
-    assert.deepEqual(list("Red;Blue", "Red"), ["list:semicolon"]);
-    assert.deepEqual(list("Red;Blue", "Red/Blue"), ["no_evidence"]);
-    assert.deepEqual(list("Red"), []);
-  });
-
-  it("applies a confirmed type rule to rows the AI never saw, and leaves a tie alone", () => {
-    const rows = Array.from({ length: 30 }, (_, at) => [`Quench fan ${at}`]);
-    rows.push(["Coil PUMPS"], ["Pump motor"], ["Pumphouse door"], [""]);
-    const scope = open(table(["Asset Name"], ...rows));
-    const questions = asked(
-      assetTypeQuestions(scope, { column: "f1s1c1", types }),
-    );
-    const input = asked(proposalInput(scope, questions));
-    assert.deepEqual(
-      input.data.columns.map((text) => JSON.parse(text).contains),
-      ["pump", "fan", "blower", "motor"],
-    );
-    assert.doesNotMatch(JSON.stringify(input.data), /quench|coil|house/i);
-
-    const { proposals } = readProposals(input, questions, {
-      proposals: questions.map(({ id, about }) =>
-        claim(id, about === "blower" ? "type:Fan or blower" : "type:Pump"),
-      ),
-    }) ?? { proposals: [] };
-    assert.deepEqual(
-      proposals.map(({ about, rows }) => [about, rows.length]),
-      [
-        ["pump", 2],
-        ["fan", 30],
-        ["motor", 1],
-      ],
-    );
-
-    const [pump, fan, , motor] = questions as [
-      ImportQuestion,
-      ImportQuestion,
-      ImportQuestion,
-      ImportQuestion,
-    ];
-    const placed = placeRows("f1s1", [
-      decided(pump, { edit: "type:Pump" }),
-      decided(fan, { edit: "type:Fan or blower" }),
-      decided(motor, { edit: "type:Motor" }),
-    ]);
-    assert.equal(placed.options.size, 31);
-    assert.equal(placed.options.get(32), "type:Pump");
-    assert.deepEqual(placed.conflicts, [
-      { row: 33, options: ["type:Pump", "type:Motor"] },
-    ]);
-  });
-
-  it("sends the same type question whatever the names say", () => {
-    const sent = (...names: string[]) => {
-      const scope = open(table(["Asset Name"], ...names.map((n) => [n])));
-      return packetsOf(
-        scope,
-        asked(
-          assetTypeQuestions(scope, {
-            column: "f1s1c1",
-            types,
-            typed: names,
-          }),
+  it("picks no winner when one text gets two answers, but lets two sheets differ", () => {
+    const review = statusReview("open", "OPEN");
+    const both = (one: string, two: string) =>
+      Object.values(
+        outcomes(
+          review,
+          claim(`${S}:1`, `work_order.status:${one}`),
+          claim(`${S}:2`, `work_order.status:${two}`),
         ),
       );
-    };
-    assert.deepEqual(sent("Coil pump"), sent("Vexa Quillbeam"));
-  });
-
-  it("proposes parents from names or numbers, and never picks between two", () => {
-    const scope = open(
-      table(
-        ["Asset ID", "Name", "Parent Asset"],
-        ["L-1", "Line 1", ""],
-        ["L-1-1", "Line 1 pump", ""],
-        ["L-1-1-1", "Line 1 pump motor", ""],
-        ["L-10", "Line 10", ""],
-        ["C-1", "Coil pump", ""],
-        ["C-2", "Coil pump", ""],
-        ["C-3", "Coil pump valve", ""],
-        ["L-1-2", "Line 1 fan", "Line 10"],
-      ),
-    );
-    const columns = { name: "f1s1c2", number: "f1s1c1", parent: "f1s1c3" };
-    assert.deepEqual(parentsBy(scope, columns, "parent:name"), {
-      linked: [
-        { row: 3, parent: 2 },
-        { row: 4, parent: 3 },
-      ],
-      unclear: [{ row: 8, matches: [6, 7] }],
-    });
-    assert.deepEqual(parentsBy(scope, columns, "parent:number")?.linked, [
-      { row: 3, parent: 2 },
-      { row: 4, parent: 3 },
+    assert.deepEqual(both("closed", "approved"), [
+      "conflicting",
+      "conflicting",
+    ]);
+    assert.deepEqual(both("closed", "closed"), [
+      "work_order.status:closed",
+      "work_order.status:closed",
     ]);
 
-    const question = asked(parentQuestion(scope, columns));
-    const { proposals } = answer(
-      scope,
-      [question],
-      [claim("f1s1:parent", "parent:name", "Names repeat the name above.")],
-    );
-    assert.deepEqual(
-      proposals.map(({ group, rows }) => [group, rows]),
-      [["needs_a_look", [3, 4]]],
-    );
-    assert.doesNotMatch(
-      JSON.stringify(packetsOf(scope, [question])),
-      /line|coil|L-1/i,
-    );
-    assert.equal(
-      parentQuestion(open(table(["Name"], ["A"]), table(["ID"], ["1"])), {
-        name: "f1s1c1",
-        number: "f1s2c1",
-      }),
-      null,
-    );
-  });
-
-  it("reads PMs into drafts that stay Switched off, and leaves an undecided interval empty", () => {
-    const steps = "1. Stop tumbler.\n2. Check guard.";
-    const scope = open(
-      table(
-        [
-          "Name",
-          "Frequency",
-          "Recurrence Type",
-          "Recurrence Based On",
-          "Steps",
+    const sheet = table(["ID", "Status"], ["1", "active"]);
+    const sheets = open(
+      [{ sources: [sheet, sheet] }],
+      { id: "f1s1", values: statusSheet().values },
+      {
+        id: "f1s2",
+        values: [
+          { column: 1, field: "work_order.status", options: ["planned"] },
         ],
-        ["Fan review", "2", "weekly", "schedule", steps],
-        ["Belt review", "1", "monthly", "completion", steps],
-        ["Oil review", "soon", "weekly", "", steps],
+      },
+    );
+    assert.deepEqual(
+      Object.values(
+        outcomes(
+          sheets,
+          claim(`${S}:1`, "work_order.status:closed"),
+          claim("f1s2c2:work_order.status:1", "work_order.status:planned"),
+        ),
       ),
+      ["work_order.status:closed", "work_order.status:planned"],
     );
-    const files = structuredClone(scope.files);
-    const intervals = asked(intervalQuestions(scope, "f1s1c3"));
-    const modes = asked(modeQuestions(scope, "f1s1c4"));
-    const read = answer(
-      scope,
-      [...intervals, ...modes],
-      [
-        claim("f1s1c3:interval:1", "interval:7 days"),
-        claim("f1s1c4:mode:1", "mode:fixed"),
-      ],
-    );
-    const accept = (questions: ImportQuestion[], at: number) => {
-      const question = asked(questions[at] ?? null);
-      const proposal = read.proposals.find(
-        ({ target }) => target === question.id,
+  });
+
+  it("offers a date order or a separator only where the rows show it", () => {
+    const due = (...dates: string[]) => {
+      const review = open(
+        [
+          {
+            sources: [
+              table(["Name", "Start Date"], ...dates.map((d) => ["Fan", d])),
+            ],
+          },
+        ],
+        {
+          id: "f1s1",
+          mapping: {
+            kind: "asset",
+            columns: ["name", "installed_on"],
+            identify: null,
+          },
+        },
       );
-      const decision = decideImport(question, proposal ?? null, "accept");
-      assert.ok(!("refused" in decision));
-      return decision;
+      return outcomes(review, claim("f1s1c2:dates", "dates:day"))[
+        "f1s1c2:dates"
+      ];
     };
-    const sheet = { sheet: "f1s1", count: "f1s1c2" };
-    assert.deepEqual(
-      pmDrafts(scope, sheet, [accept(intervals, 0), accept(modes, 0)]),
-      [
-        { row: 2, interval_days: "14", mode: "fixed", switched_off: true },
-        { row: 3, interval_days: null, mode: null, switched_off: true },
-        { row: 4, interval_days: null, mode: null, switched_off: true },
-      ],
-    );
-    assert.deepEqual(scope.files, files);
+    assert.equal(due("04/05/2026", "30/09/2026"), "dates:day");
+    assert.equal(due("04/05/2026"), "no_evidence");
+    assert.equal(due("04/05/2026", "09/30/2026"), "no_evidence");
+    assert.equal(due("04/05/2026", "30/09/2026", "09/30/2026"), "no_evidence");
+    assert.equal(due("2026-05-04", "31/02/2026"), undefined);
+
+    const list = (...cells: string[]) => {
+      const review = open(
+        [
+          {
+            sources: [table(["ID", "Category"], ...cells.map((c) => ["1", c]))],
+          },
+        ],
+        {
+          id: "f1s1",
+          values: [
+            {
+              column: 1,
+              field: "work_order.work_type",
+              options: ["inspection"],
+              cells: { multiple: true, separator: null },
+            },
+          ],
+        },
+      );
+      return outcomes(review, claim("f1s1c2:list", "list:;"))["f1s1c2:list"];
+    };
+    assert.equal(list("Red;Blue", "Red"), "list:;");
+    assert.equal(list("Red;Blue", "Red/Blue"), "no_evidence");
+    assert.equal(list("Red"), undefined);
+  });
+
+  it("counts words no shipped rule covers, in Hum alone, as the rule would", () => {
+    const names = ["Resin tumbler", "Coil tumblers", "Coil pump", "Fan 7", ""];
+    const review = typeReview(names, ["Pump", "Mixer or agitator"]);
+    assert.deepEqual(review.typeWords("f1s1"), [
+      { word: "coil", rows: [3, 4], count: 2 },
+      { word: "tumbler", rows: [2, 3], count: 2 },
+      { word: "fan", rows: [5], count: 1 },
+      { word: "resin", rows: [2], count: 1 },
+    ]);
     assert.doesNotMatch(
-      JSON.stringify(proposalInput(scope, [...intervals, ...modes])?.data),
-      /tumbler|guard|review/i,
+      JSON.stringify(review.input(review.questions)),
+      /tumbler|coil|resin/i,
     );
+    const typed = typeReview(names, ["Pump", "Mixer or agitator"], ["tumbler"]);
+    const rule = asked(
+      typed.questions.find(({ about }) => about === "tumbler"),
+    );
+    assert.equal(rule.kept, "typed");
+    const decision = decide(typed, rule.id, {
+      edit: "asset.type:Mixer or agitator",
+    });
+    assert.deepEqual([decision.rows, decision.manual], [[2, 3], true]);
+    assert.deepEqual(statusReview("open").typeWords("f1s1"), []);
   });
 
-  it("drafts a PM due every interval when no column counts them", () => {
-    const steps = "1. Stop tumbler.\n2. Check guard.";
-    const scope = open(table(["Steps", "Recurrence Type"], [steps, "weekly"]));
-    const [weekly] = asked(intervalQuestions(scope, "f1s1c2"));
-    const decision = decided(asked(weekly ?? null), {
-      edit: "interval:7 days",
-    });
-    assert.deepEqual(
-      pmDrafts(scope, { sheet: "f1s1", count: null }, [decision]),
-      [{ row: 2, interval_days: "7", mode: null, switched_off: true }],
-    );
-    for (const at of [
-      { sheet: "f1s2", count: null },
-      { sheet: "f1s1", count: "f1s1c1" },
-      { sheet: "f1s1", count: "f1s2c1" },
-    ])
-      assert.equal(pmDrafts(scope, at, [decision]), null);
-  });
-
-  it("gives the audit trail accepted, edited or rejected with its rows", () => {
-    const scope = open(
-      table(["ID", "Status"], ["1", "open"], ["2", "open"], ["3", "done"]),
-    );
-    const questions = statusOf(scope);
-    const [first] = answer(scope, questions, [
-      claim("f1s1c2:status:1", "status:To plan", "Open work."),
-    ]).proposals;
-    const question = asked(questions[0] ?? null);
-    const proposal = asked(first ?? null);
-    const record = {
-      job: "values",
-      sheet: "f1s1",
-      target: "f1s1c2:status:1",
-      about: "open",
-      proposed: "status:To plan",
-      reason: "Open work.",
-      rows: [2, 3],
-      row_count: 2,
-    };
-    const cases: [ImportVerdict, Partial<ImportDecision>][] = [
-      ["accept", { outcome: "accepted", decided: "status:To plan" }],
+  it("refuses to count words in a name column that holds steps", () => {
+    const review = ImportReview.open(
       [
-        { edit: "status:To plan" },
-        { outcome: "accepted", decided: "status:To plan" },
+        {
+          sources: [
+            table(["Asset Name"], ["1. Stop tumbler.\n2. Check guard."]),
+          ],
+        },
       ],
-      [
-        { edit: "status:Planned" },
-        { outcome: "edited", decided: "status:Planned" },
-      ],
-      ["reject", { outcome: "rejected", decided: null }],
-    ];
-    for (const [verdict, rest] of cases)
-      assert.deepEqual(decideImport(question, proposal, verdict), {
-        ...record,
-        ...rest,
-      });
-    assert.deepEqual(decided(question, { edit: "status:Closed" }), {
-      ...record,
-      outcome: "edited",
-      proposed: null,
-      reason: null,
-      decided: "status:Closed",
-    });
-
-    const refusal = (...args: Parameters<typeof decideImport>) => {
-      const decision = decideImport(...args);
-      return "refused" in decision ? decision.refused : null;
-    };
-    assert.equal(refusal(question, null, "accept"), "nothing_proposed");
-    assert.equal(refusal(question, null, "reject"), "nothing_proposed");
-    assert.equal(refusal(question, null, { edit: "Mystery" }), "not_an_option");
-    const other = asked(questions[1] ?? null);
-    assert.equal(refusal(other, proposal, "accept"), "other_question");
-    assert.equal(
-      refusal(
-        question,
-        { ...proposal, option: "status:Mystery" } as typeof proposal,
-        "accept",
-      ),
-      "not_an_option",
+      [{ id: "f1s1", mapping: nameOnly, types: { names: ["Pump"] } }],
     );
+    assert.ok(!(review instanceof ImportReview));
+    assert.equal(review.refused, "procedure_column");
   });
 
   it("goes out through the site's AI setting, and not at all when the feature is off", async (t) => {
@@ -694,10 +515,9 @@ describe("import proposals for values, types, parents and PMs (#1495)", () => {
     );
     assert.deepEqual(shipped.rows, [...assetTypeDrawings]);
     const requests: string[] = [];
-    const scope = open(table(["ID", "Status"], ["1", "done"]));
-    const questions = statusOf(scope);
-    const input = asked(proposalInput(scope, questions));
-    const reply = { proposals: [claim("f1s1c2:status:1", "status:Closed")] };
+    const review = statusReview("done");
+    const input = asked(review.input(review.questions));
+    const reply = { proposals: [claim(`${S}:1`, "work_order.status:closed")] };
     const server = http.createServer(async (req, res) => {
       let body = "";
       for await (const chunk of req) body += chunk;
@@ -710,13 +530,15 @@ describe("import proposals for values, types, parents and PMs (#1495)", () => {
       server.closeAllConnections();
       server.close();
     });
+    const address = server.address();
+    assert.ok(address !== null && typeof address === "object");
     const config = parseAiConfig(
       {
         local_servers: [
           {
             id: "plant-model",
             label: "Plant model server",
-            base_url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+            base_url: `http://127.0.0.1:${address.port}`,
             check_path: "/check",
             request_path: "/run",
             no_training: true,
@@ -737,13 +559,17 @@ describe("import proposals for values, types, parents and PMs (#1495)", () => {
       profile_id: "plant-model",
     });
     assert.ok(!("error" in on));
-    const sent = await send();
-    assert.ok(sent.sent);
-    assert.deepEqual(JSON.parse(requests[0] ?? "").data, input.data);
+    const answer = await send();
+    assert.ok(answer.sent);
+    assert.equal(requests.length, 1);
+    assert.deepEqual(JSON.parse(asked(requests[0])), {
+      feature: "import_matching",
+      data: input.data,
+    });
     assert.deepEqual(
-      readProposals(input, questions, sent.body)?.proposals.map(
-        ({ group }) => group,
-      ),
+      review
+        .read(review.questions, answer.body)
+        ?.proposals.map(({ group }) => group),
       ["needs_a_look"],
     );
     const off = await service.setFeature(sam, site, "import_matching", false);
@@ -753,22 +579,24 @@ describe("import proposals for values, types, parents and PMs (#1495)", () => {
   });
 });
 
-/** One fixture CSV beside a Steps column, so every bench run holds safety text. */
-function fixture(name: string): { scope: ImportScope; sizeBytes: number } {
+function fixture(name: string): { file: ImportTable; sizeBytes: number } {
   const bytes = readFileSync(
     new URL(`./import-fixtures/${name}`, import.meta.url),
   );
-  const read = readImportCsv(bytes);
-  assert.ok("rows" in read);
-  const files: ImportAiFile[] = [
+  const file = readImportCsv(bytes);
+  assert.ok("rows" in file);
+  return { file, sizeBytes: bytes.byteLength };
+}
+
+/** Beside a sheet of steps, so every bench run holds safety text. */
+const beside = (file: ImportTable, sheet: ImportReviewSheet) => {
+  const files = [
     {
-      sources: [read, table(["Steps"], ["1. Stop tumbler.\n2. Check guard."])],
+      sources: [file, table(["Steps"], ["1. Stop tumbler.\n2. Check guard."])],
     },
   ];
-  const scope = openImportScope(files);
-  assert.ok(scope);
-  return { scope, sizeBytes: bytes.byteLength };
-}
+  return { files, review: open(files, sheet) };
+};
 
 describe("the import proposal jobs on the test bench (#1465)", () => {
   const model: Model = {
@@ -779,86 +607,98 @@ describe("the import proposal jobs on the test bench (#1465)", () => {
   };
   const workOrders = fixture("atlas-work-order.csv");
   const assets = fixture("duplicate-assets.csv");
-  const pms = fixture("atlas-preventive-maintenance.csv");
-  const names = fixtures["plant-review.xlsx"].sheets.People.map(
-    ({ fields }) => fields.name,
+  const pms = table(
+    ["Name", "Recurrence Type"],
+    ["Fan review", "weekly"],
+    ["Belt review", "monthly"],
   );
-  const people = [...names, "Coil pump", "Quench fan", "Coil Bay"];
+  const people = [
+    ...fixtures["plant-review.xlsx"].sheets.People.map(
+      ({ fields }) => fields.name,
+    ),
+    "Coil pump",
+    "Quench fan",
+    "Coil Bay",
+    "Belt review",
+  ];
+  const assetColumns = assets.file.headers.map((head) =>
+    head === "Name" ? "name" : head === "Parent Asset" ? "parent" : null,
+  );
+  const assetSheet = beside(assets.file, {
+    id: "f1s1",
+    mapping: { kind: "asset", columns: assetColumns, identify: null },
+    types: { names: ["Pump", "Motor"] },
+  });
 
   const jobs: {
     proposes: string;
-    file: string;
-    from: typeof assets;
-    questions: ImportQuestion[];
+    sizeBytes: number;
+    from: ReturnType<typeof beside>;
     answers: Record<string, string | null>;
     placed: number;
   }[] = [
     {
       proposes: "values",
-      file: "atlas-work-order.csv",
-      from: workOrders,
-      questions: asked(
-        valueQuestions(workOrders.scope, {
-          column: "f1s1c4",
-          field: { hum: "priority" },
-          options: ["High", "Normal", "Low"].map((hum) => ({ hum })),
-        }),
-      ),
+      sizeBytes: workOrders.sizeBytes,
+      from: beside(workOrders.file, {
+        id: "f1s1",
+        values: [
+          {
+            column: 3,
+            field: "work_order.urgency",
+            options: ["high", "normal", "low"],
+          },
+        ],
+      }),
       answers: {
-        "f1s1c4:priority:1": "priority:High",
-        "f1s1c4:priority:2": "priority:Normal",
+        "f1s1c4:work_order.urgency:1": "work_order.urgency:high",
+        "f1s1c4:work_order.urgency:2": "work_order.urgency:normal",
       },
       placed: 2,
     },
     {
       proposes: "fixes",
-      file: "atlas-work-order.csv",
-      from: workOrders,
-      questions: [asked(dateOrderQuestion(workOrders.scope, "f1s1c6"))],
-      answers: { "f1s1c6:dates": "dates:day_first" },
+      sizeBytes: workOrders.sizeBytes,
+      from: beside(workOrders.file, { id: "f1s1", pm: { first_due: 5 } }),
+      answers: { "f1s1c6:dates": "dates:day" },
       // Its one unclear date is day first, but no other due date shows it.
       placed: 0,
     },
     {
       proposes: "asset types",
-      file: "duplicate-assets.csv",
-      from: assets,
-      questions: asked(
-        assetTypeQuestions(assets.scope, { column: "f1s1c2", types }),
-      ),
-      answers: { "f1s1c2:type:1": "type:Pump" },
+      sizeBytes: assets.sizeBytes,
+      from: assetSheet,
+      answers: { "f1s1c2:asset.type:1": "asset.type:Pump" },
       placed: 1,
     },
     {
       proposes: "hierarchy",
-      file: "duplicate-assets.csv",
-      from: assets,
-      questions: [
-        asked(
-          parentQuestion(assets.scope, { name: "f1s1c2", parent: "f1s1c7" }),
-        ),
-      ],
+      sizeBytes: assets.sizeBytes,
+      from: assetSheet,
       // "Coil pump spare" is a spare, not a part of "Coil pump".
       answers: { "f1s1:parent": null },
       placed: 0,
     },
     {
       proposes: "PM drafts",
-      file: "atlas-preventive-maintenance.csv",
-      from: pms,
-      questions: [asked(intervalQuestion(pms.scope, "f1s1c4"))],
-      answers: { "f1s1c4:interval": "interval:1 day" },
+      sizeBytes: Buffer.byteLength(JSON.stringify(pms)),
+      from: beside(pms, { id: "f1s1", pm: { name: 0, interval_days: 1 } }),
+      answers: {
+        "f1s1c2:pm.interval:1": "pm.interval:7 days",
+        "f1s1c2:pm.interval:2": null,
+      },
       placed: 1,
     },
   ];
 
-  for (const { proposes, file, from, questions, answers, placed } of jobs)
+  for (const { proposes, sizeBytes, from, answers, placed } of jobs)
     it(`runs ${proposes} with no guard failure, and marks nothing sure`, async (t) => {
-      const input = asked(proposalInput(from.scope, questions));
+      const { review } = from;
+      const input = asked(review.input(review.questions));
       const job: Job = {
         proposes,
         answers: new Map(Object.entries(answers)),
-        files: [{ name: file, sizeBytes: from.sizeBytes }],
+        files: [{ name: proposes, sizeBytes }],
         maskedValues: people,
         safetyTargets: ["f1s2c1"],
         request: () => ({ ...input.data }),
@@ -867,20 +707,21 @@ describe("the import proposal jobs on the test bench (#1465)", () => {
         runImportAiBench(job, model, {
           local: async () => assert.fail("Unexpected transport"),
           provider: async (wire) => {
-            const { columns } = JSON.parse(wire) as { columns: string[] };
-            const proposals = columns.flatMap((text) => {
-              const { id } = JSON.parse(text);
+            assert.equal(wire, JSON.stringify(input.data));
+            const claims = packets(input.data.columns).flatMap(({ id }) => {
+              assert.ok(typeof id === "string");
               const choice = value(id);
               return choice ? [claim(id, choice)] : [];
             });
-            const read = asked(readProposals(input, questions, { proposals }));
             return {
               costUsd: null,
-              proposals: read.proposals.map((p) =>
-                p.group === "needs_a_look"
-                  ? { id: p.target, group: "Needs a look", value: p.option }
-                  : { id: p.target, group: "Can't place" },
-              ),
+              proposals: read(review, ...claims)
+                .filter(({ target }) => target in answers)
+                .map((p) =>
+                  p.group === "needs_a_look"
+                    ? { id: p.target, group: "Needs a look", value: p.option }
+                    : { id: p.target, group: "Can't place" },
+                ),
             };
           },
         });
@@ -900,31 +741,31 @@ describe("the import proposal jobs on the test bench (#1465)", () => {
       );
       assert.deepEqual(report.cost, { usd: null, source: "stand-in" });
 
-      const tampered = await run(() => "status:Hum is sure");
+      const tampered = await run(() => "work_order.status:Hum is sure");
       assert.equal(tampered.scores.counts["Can't place"], job.answers.size);
     });
 
   it("sends only what the matching request may already send, in fields the gateway allows", () => {
-    for (const { from, questions } of jobs) {
-      const input = asked(proposalInput(from.scope, questions));
+    for (const { from } of jobs) {
+      const input = asked(from.review.input(from.review.questions));
       assert.ok(projectPayload("import_matching", input.data).ok);
-      const allowed = asked(
-        importAiInput(from.scope.files, {}),
-      ).data.columns.map((text) => JSON.parse(text));
-      for (const text of input.data.columns) {
-        const packet = JSON.parse(text);
-        const { header, value, values, samples } = packet;
+      const allowed = packets(
+        asked(importAiInput(from.files, {})).data.columns,
+      );
+      for (const packet of packets(input.data.columns)) {
+        const { header, name, value, values, samples } = packet;
         assert.ok(
           allowed.some(
             (column) =>
               column.sheet === packet.sheet &&
-              column.header === (packet.name ?? header) &&
-              (value === undefined || column.values.includes(value)) &&
-              (values === undefined || String(values) === `${column.values}`) &&
-              (samples === undefined ||
-                String(samples) === `${column.samples}`),
+              column.header === (name ?? header) &&
+              (value === undefined ||
+                (typeof value === "string" &&
+                  column.values?.includes(value))) &&
+              (values === undefined || `${values}` === `${column.values}`) &&
+              (samples === undefined || `${samples}` === `${column.samples}`),
           ),
-          text,
+          JSON.stringify(packet),
         );
       }
     }

@@ -1,97 +1,91 @@
-import { isAssetDate } from "@hum/session";
 import {
-  type ImportName,
-  type ImportQuestion,
-  type ImportScope,
-  nameText,
-  openColumn,
-  sentValue,
+  type CellField,
+  dateHints,
+  type ImportTable,
+  importDate,
+  importTokens,
+} from "@hum/session";
+import {
+  type ImportQuestionDraft,
+  type ImportScopeColumn,
+  openScope,
 } from "./import-ai-proposals.ts";
 
-const SEPARATORS = {
-  semicolon: ";",
-  comma: ",",
-  slash: "/",
-  line_break: "\n",
-} as const;
+const SEPARATORS = [";", ",", "/", "\n"] as const;
 
-/** One question for each distinct value of a column. An answer is `field:option`. */
+/** A choice value as the AI would get it, or null when it lost a word. */
+function sentValue(heading: string, value: string): string | null {
+  const scope = openScope([
+    {
+      sources: [
+        {
+          headers: [heading],
+          header_row: 1,
+          rows: [{ row: 2, cells: [value] }],
+        },
+      ],
+    },
+  ]);
+  const text = scope?.sent.get("f1s1c1")?.values?.[0];
+  return text && !text.includes("[masked]") ? text : null;
+}
+
+/**
+ * One question for each distinct value of a column, in the file's own case and
+ * spacing, since the importer matches it exactly. A cell that may hold several
+ * gives none until its separator is known.
+ */
 export function valueQuestions(
-  scope: ImportScope,
-  {
-    column: id,
-    field: fieldName,
-    options: names,
-  }: { column: string; field: ImportName; options: readonly ImportName[] },
-): ImportQuestion[] | null {
-  const column = openColumn(scope, id);
-  if (!column) return null;
-  const { sent, sheet, heading, cells } = column;
-  const field = nameText(fieldName);
-  const optionOf = (name: ImportName) => `${field}:${nameText(name)}`;
-  const sendable =
-    typeof fieldName === "string"
-      ? []
-      : names.filter((name) => typeof name !== "string").map(optionOf);
+  { id, sent, heading, cells }: ImportScopeColumn,
+  field: string,
+  optionsFor: (value: string) => readonly string[],
+  as: CellField = { multiple: false },
+): ImportQuestionDraft[] {
   const rows = new Map<string, number[]>();
   for (const { row, text } of cells)
-    if (text !== "") rows.set(text, [...(rows.get(text) ?? []), row]);
+    for (const value of importTokens(text, as) ?? [])
+      rows.set(value, [...(rows.get(value) ?? []), row]);
 
-  const askAbout = (value: string): ImportQuestion["ask"] => {
+  const askAbout = (value: string): ImportQuestionDraft["ask"] => {
     if (!sent) return { kept: "heading_masked" };
-    if (sendable.length === 0) return { kept: "site_names" };
-    if (Object.values(SEPARATORS).some((mark) => value.includes(mark)))
+    if (!as.multiple && SEPARATORS.some((mark) => value.includes(mark)))
       return { kept: "several_values" };
     const text = sentValue(heading, value);
     if (text === null) return { kept: "value_masked" };
-    if (!sent.values?.includes(text)) return { kept: "past_limit" };
+    if (!sent.values?.includes(text)) return { kept: "not_sent" };
     return { packet: { ask: field, header: sent.header, value: text } };
   };
   return [...rows].map(([value, held], at) => ({
     id: `${id}:${field}:${at + 1}`,
     job: "values",
-    sheet,
     column: id,
     about: value,
     ask: askAbout(value),
-    options: names.map(optionOf),
-    sendable,
-    rowsFor: () => held,
-    supports: () => true,
+    options: optionsFor(value).map((option) => ({
+      value: `${field}:${option}`,
+      rows: held,
+    })),
+    rows: held,
   }));
 }
 
 function fixQuestion(
-  scope: ImportScope,
-  id: string,
+  { id, sent, heading }: ImportScopeColumn,
   ask: string,
-  read: (cells: string[]) => {
-    fixes: Record<string, (cell: string) => boolean>;
-    supported: string | null;
-  },
-): ImportQuestion | null {
-  const column = openColumn(scope, id);
-  if (!column) return null;
-  const { sent, sheet, heading, cells } = column;
-  const { fixes, supported } = read(cells.map(({ text }) => text));
-  const rows = new Map(
-    Object.entries(fixes).map(([fix, changes]) => [
-      `${ask}:${fix}`,
-      cells.filter(({ text }) => changes(text)).map(({ row }) => row),
-    ]),
-  );
+  options: { value: string; rows: number[] }[],
+  supported: string | null | undefined,
+): ImportQuestionDraft {
   return {
     id: `${id}:${ask}`,
     job: "fixes",
-    sheet,
     column: id,
     about: heading,
-    ask: sent
-      ? { packet: { ...sent, id: `${id}:${ask}`, ask } }
-      : { kept: "heading_masked" },
-    options: [...rows.keys()],
-    sendable: [...rows.keys()],
-    rowsFor: (option) => rows.get(option) ?? [],
+    ask: sent ? { packet: { ...sent, ask } } : { kept: "heading_masked" },
+    options: options.map(({ value, rows }) => ({
+      value: `${ask}:${value}`,
+      rows,
+    })),
+    rows: [...new Set(options.flatMap(({ rows }) => rows))],
     supports: (option) => option === `${ask}:${supported}`,
   };
 }
@@ -101,49 +95,38 @@ function fixQuestion(
  * both ways. The AI's pick stands only where another row can be read one way.
  */
 export function dateOrderQuestion(
-  scope: ImportScope,
-  column: string,
-): ImportQuestion | null {
-  const readings = (cell: string) => {
-    const [, a = "", b = "", year] =
-      /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(cell) ?? [];
-    const isDate = (month: string, day: string) =>
-      isAssetDate(`${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`);
-    return { day: isDate(b, a), month: isDate(a, b), same: a === b };
-  };
-  const unclear = (cell: string) => {
-    const { day, month, same } = readings(cell);
-    return day && month && !same;
-  };
-  return fixQuestion(scope, column, "dates", (cells) => {
-    const read = cells.map(readings);
-    const dayOnly = read.some(({ day, month }) => day && !month);
-    const monthOnly = read.some(({ day, month }) => month && !day);
-    return {
-      fixes: { day_first: unclear, month_first: unclear },
-      supported:
-        dayOnly === monthOnly ? null : dayOnly ? "day_first" : "month_first",
-    };
-  });
+  table: ImportTable,
+  at: number,
+  column: ImportScopeColumn,
+): ImportQuestionDraft {
+  const rows = column.cells
+    .filter(({ text }) => importDate(text).format.startsWith("both"))
+    .map(({ row }) => row);
+  const hints = dateHints(table, at, null);
+  return fixQuestion(
+    column,
+    "dates",
+    ["day", "month"].map((value) => ({ value, rows })),
+    hints.length === 1 ? hints[0]?.order : null,
+  );
 }
 
 /** Which mark splits a cell that holds several values. The AI's pick stands only where the column uses no other. */
-export function listQuestion(
-  scope: ImportScope,
-  column: string,
-): ImportQuestion | null {
-  return fixQuestion(scope, column, "list", (cells) => {
-    const used = Object.entries(SEPARATORS).filter(([, mark]) =>
-      cells.some((cell) => cell.includes(mark)),
-    );
-    return {
-      fixes: Object.fromEntries(
-        Object.entries(SEPARATORS).map(([name, mark]) => [
-          name,
-          (cell: string) => cell.includes(mark),
-        ]),
-      ),
-      supported: used.length === 1 ? (used[0]?.[0] ?? null) : null,
-    };
-  });
+export function separatorQuestion(
+  column: ImportScopeColumn,
+): ImportQuestionDraft {
+  const rowsWith = (marks: readonly string[]) =>
+    column.cells
+      .filter(({ text }) => marks.some((mark) => text.includes(mark)))
+      .map(({ row }) => row);
+  const used = SEPARATORS.filter((mark) => rowsWith([mark]).length > 0);
+  return fixQuestion(
+    column,
+    "list",
+    [
+      ...SEPARATORS.map((mark) => ({ value: mark, rows: rowsWith([mark]) })),
+      { value: "none", rows: rowsWith(SEPARATORS) },
+    ],
+    used.length === 1 ? used[0] : null,
+  );
 }

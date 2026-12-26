@@ -1,112 +1,171 @@
-import type { PmMode } from "@hum/session";
+import { type ImportTable, importDate, type PmMode } from "@hum/session";
+import { columnId } from "./import-ai-input.ts";
 import {
+  type DayConversion,
   type ImportDecision,
-  type ImportQuestion,
-  type ImportScope,
-  openColumn,
-  openSheet,
-  placeRows,
+  type ImportQuestionDraft,
+  type ImportScopeColumn,
+  wordsOf,
 } from "./import-ai-proposals.ts";
 import { valueQuestions } from "./import-ai-values.ts";
 
-/** Hum counts a PM's interval in days, so a person confirms how many a month or a year is. */
-const INTERVALS = [
-  "1 day",
-  "7 days",
-  "14 days",
-  "28 days",
-  "30 days",
-  "90 days",
-  "180 days",
-  "365 days",
-].map((hum) => ({ hum }));
-const MODES = ["fixed", "floating"] as const satisfies readonly PmMode[];
+const TEXTS = [
+  "name",
+  "title",
+  "asset",
+  "meter",
+  "meter_interval",
+  "last_done_reading",
+] as const;
+export const PM_DATES = ["first_due", "last_done_on"] as const;
+/** What Hum reads of a PM sheet. Steps, checklists and procedures are no part of it. */
+export const PM_FIELDS = [
+  ...TEXTS,
+  ...PM_DATES,
+  "mode",
+  "interval_days",
+  /** How many of `interval_days` pass between two PMs, where the sheet says so apart. */
+  "interval_count",
+] as const;
+type PmField = (typeof PM_FIELDS)[number];
+/** The column, from 0, that fills each. */
+export type ImportPmColumns = Partial<Record<PmField, number>>;
 
-const intervalOptions = INTERVALS.map(({ hum }) => `interval:${hum}`);
-
-const isCount = (text: string) => /^[1-9]\d{0,3}$/.test(text);
-
-/** How long each word such as "weekly" is. */
-export const intervalQuestions = (scope: ImportScope, column: string) =>
-  valueQuestions(scope, {
-    column,
-    field: { hum: "interval" },
-    options: INTERVALS,
-  });
-
-/** Whether each word means by the calendar or from when the work was last done. */
-export const modeQuestions = (scope: ImportScope, column: string) =>
-  valueQuestions(scope, {
-    column,
-    field: { hum: "mode" },
-    options: MODES.map((hum) => ({ hum })),
-  });
-
-/** How long one step of a column of plain numbers is, where no column says. */
-export function intervalQuestion(
-  scope: ImportScope,
-  id: string,
-): ImportQuestion | null {
-  const column = openColumn(scope, id);
-  if (!column) return null;
-  const { sent, sheet, heading, cells } = column;
-  const rows = cells.filter(({ text }) => isCount(text)).map(({ row }) => row);
-  return {
-    id: `${id}:interval`,
-    job: "values",
-    sheet,
-    column: id,
-    about: heading,
-    ask: sent
-      ? { packet: { ...sent, id: `${id}:interval`, ask: "interval" } }
-      : { kept: "heading_masked" },
-    options: intervalOptions,
-    sendable: intervalOptions,
-    rowsFor: () => rows,
-    supports: () => true,
-  };
-}
-
-/** The interval and mode for the PM importer to check. It holds no step, checklist or procedure. */
-export interface ImportPmDraft {
-  row: number;
-  /** Null until a person decides it, and where two decisions disagree. */
-  interval_days: string | null;
-  mode: PmMode | null;
-  /** Import rule 5: someone with the PM build role switches it on. */
-  switched_off: true;
-}
+const DAYS = new Map([
+  ["day", 1],
+  ["days", 1],
+  ["daily", 1],
+  ["week", 7],
+  ["weeks", 7],
+  ["weekly", 7],
+]);
 
 /**
- * A draft for each row of a PM sheet, from a person's decisions alone. `count`
- * is the column with how many intervals pass between two PMs; without one, a
- * PM is due every interval.
+ * The days an interval says in so many words. A month, a quarter or a year is
+ * no fixed number of days, and a bare number has no unit, so both are null.
  */
+function exactDays(text: string, counted: boolean): number | null {
+  const words = wordsOf(text);
+  if (words.join(" ") !== text.toLowerCase().replace(/\s+/g, " ")) return null;
+  const [first = "", second = "", ...rest] =
+    words[0] === "every" ? words.slice(1) : words;
+  if (rest.length > 0) return null;
+  if (second)
+    return !counted && /^[1-9]\d{0,3}$/.test(first) && !second.endsWith("ly")
+      ? Number(first) * (DAYS.get(second) ?? Number.NaN) || null
+      : null;
+  const alone =
+    counted ||
+    first.endsWith("ly") ||
+    (words.length > 1 && !first.endsWith("s"));
+  return alone ? (DAYS.get(first) ?? null) : null;
+}
+
+export function intervalQuestions(
+  column: ImportScopeColumn,
+  counted: boolean,
+): ImportQuestionDraft[] {
+  const daysOf = (text: string) => exactDays(text, counted);
+  return valueQuestions(column, "pm.interval", (text) => {
+    const days = daysOf(text);
+    return days === null ? [] : [days === 1 ? "1 day" : `${days} days`];
+  }).map((question) => ({
+    ...question,
+    job: "pms",
+    ...(daysOf(question.about) === null && {
+      ask: { kept: "not_exact" },
+      needs_days: true,
+    }),
+  }));
+}
+
+export const modeQuestions = (
+  column: ImportScopeColumn,
+): ImportQuestionDraft[] =>
+  valueQuestions(column, "pm.mode", () => ["fixed", "floating"]).map(
+    (question) => ({ ...question, job: "pms" }),
+  );
+
+/** The fields and formats #1484's PM importer checks and drafts from. */
+interface PmValues
+  extends Partial<Record<Exclude<PmField, "mode" | "interval_count">, string>> {
+  kind: "pm";
+  mode?: PmMode;
+}
+
+/** One row of a PM sheet. Someone with the PM build role switches it on (Import rule 5). */
+export type ImportPmDraft = { row: number; switched_off: true } & (
+  | {
+      state: "ready";
+      values: PmValues;
+      /** Set when a person gave the days for a word that has no exact number. */
+      approximate: DayConversion | null;
+    }
+  /** A person has these to decide or correct. */
+  | { state: "unresolved"; fields: PmField[] }
+);
+
+/** A draft for each row, from a person's decisions alone. */
 export function pmDrafts(
-  scope: ImportScope,
-  { sheet, count }: { sheet: string; count: string | null },
+  sheet: string,
+  { rows }: ImportTable,
+  columns: ImportPmColumns,
   decisions: readonly ImportDecision[],
-): ImportPmDraft[] | null {
-  const table = openSheet(scope, sheet);
-  const column = count === null ? null : openColumn(scope, count);
-  if (!table || (count !== null && column?.sheet !== sheet)) return null;
-  const counts = new Map(column?.cells.map(({ row, text }) => [row, text]));
-  const decidedBy = (ask: string) =>
-    placeRows(
-      sheet,
-      decisions.filter(({ decided }) => decided?.startsWith(`${ask}:`)),
-    ).options;
-  const intervals = decidedBy("interval");
-  const modes = decidedBy("mode");
-  return table.rows.map(({ row }) => {
-    const days = /\d+/.exec(intervals.get(row) ?? "")?.[0];
-    const times = column ? (counts.get(row) ?? "") : "1";
-    return {
-      row,
-      interval_days:
-        days && isCount(times) ? String(Number(days) * Number(times)) : null,
-      mode: MODES.find((mode) => modes.get(row) === `mode:${mode}`) ?? null,
-      switched_off: true,
-    };
+): ImportPmDraft[] {
+  const decidedOn = (field: PmField, ask: string, about?: string) =>
+    decisions.find(
+      ({ target, about: on }) =>
+        target.startsWith(`${columnId(sheet, columns[field] ?? -1)}:${ask}`) &&
+        (about === undefined || on === about),
+    )?.decided;
+  const optionOn = (field: PmField, ask: string, about?: string) => {
+    const decided = decidedOn(field, ask, about);
+    return decided && "option" in decided
+      ? decided.option.slice(ask.length + 1)
+      : null;
+  };
+  return rows.map(({ row, cells }): ImportPmDraft => {
+    const cell = (field: PmField) => (cells[columns[field] ?? -1] ?? "").trim();
+    const values: PmValues = { kind: "pm" };
+    const fields: PmField[] = [];
+    for (const field of TEXTS) if (cell(field)) values[field] = cell(field);
+    for (const field of PM_DATES) {
+      if (!cell(field)) continue;
+      const order = optionOn(field, "dates");
+      const { iso } = importDate(
+        cell(field),
+        order === "day" || order === "month" ? order : null,
+      );
+      if (iso) values[field] = iso;
+      else fields.push(field);
+    }
+
+    const interval = cell("interval_days");
+    let approximate: DayConversion | null = null;
+    if (interval || cell("interval_count") || !cell("meter")) {
+      const decided = decidedOn("interval_days", "pm.interval", interval);
+      if (decided && "approximate" in decided)
+        approximate = decided.approximate;
+      const days =
+        approximate?.days ??
+        Number.parseInt(
+          optionOn("interval_days", "pm.interval", interval) ?? "",
+          10,
+        );
+      const count =
+        columns.interval_count === undefined ? "1" : cell("interval_count");
+      if (days > 0 && /^[1-9]\d{0,3}$/.test(count))
+        values.interval_days = String(days * Number(count));
+      else fields.push("interval_days");
+    }
+
+    if (cell("mode")) {
+      const mode = optionOn("mode", "pm.mode", cell("mode"));
+      if (mode === "fixed" || mode === "floating") values.mode = mode;
+      else fields.push("mode");
+    }
+    return fields.length > 0
+      ? { row, switched_off: true, state: "unresolved", fields }
+      : { row, switched_off: true, state: "ready", values, approximate };
   });
 }
