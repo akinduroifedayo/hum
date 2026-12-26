@@ -1,0 +1,499 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, type TestContext, test } from "node:test";
+import {
+  createRecord,
+  migrate,
+  migrationFiles,
+  migrationsDir,
+  updateRecord,
+  withActor,
+} from "@hum/db";
+import type { PullPage, PullResponse, PushResponse } from "@hum/sync";
+import pg from "pg";
+import { findPostgresBin } from "../../../scripts/postgres.mjs";
+import { createApp } from "../src/app.ts";
+import { databaseLoginProblem } from "../src/database-login.ts";
+import { hashPassword } from "../src/passwords.ts";
+import { loadRestore } from "../src/restore-load.ts";
+import { checkRestore } from "../src/restore-reader.ts";
+import { PHOTO_PAGE_LIMIT } from "../src/sync.ts";
+import { grantAccess, restoreDatabase } from "./restore-db.ts";
+import {
+  editArchive,
+  exported,
+  limits,
+  readArchive,
+  server,
+} from "./restore-fixture.ts";
+import { PASSWORD, services } from "./sync-harness.ts";
+
+const dir = await mkdtemp(join(tmpdir(), "restore-pulls-"));
+const roles = ["Planner", "Technician", "Requester", "Guest"] as const;
+type Role = (typeof roles)[number];
+type Db = Awaited<ReturnType<typeof restoreDatabase>>;
+const pageSize = PHOTO_PAGE_LIMIT + 4;
+const old = join(dir, "old");
+const current = join(dir, "current.zip");
+const password = "New sample access 42!";
+const hash = await hashPassword(password);
+let admin: string, site: string, earlier: string, source: Db;
+const email = (role: Role) => `${role.toLowerCase()}@mill.example`;
+const originals = new Map<Role, { ids: string[]; cursor: string }>();
+
+function phone(pool: pg.Pool) {
+  const api = services(pool, undefined, pageSize);
+  const app = createApp({
+    checkDatabase: async () => ({ version: "test" }),
+    services: api,
+  });
+  async function login(role: Role, pass: string) {
+    const result = await api.auth.signIn({
+      email: email(role),
+      password: pass,
+      client: "phone",
+      device_id: randomUUID(),
+    });
+    assert.ok(result.ok, role);
+    return result.token;
+  }
+  async function post<T>(
+    token: string,
+    path: string,
+    body: unknown,
+    status = 200,
+  ) {
+    const res = await app.request(`http://hum.test/api/${path}`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+    assert.equal(res.status, status, path);
+    return (await res.json()) as T;
+  }
+  async function pull(token: string, cursor?: string) {
+    const pages: PullPage[] = [];
+    do {
+      const result = await post<PullResponse>(token, "sync/pull", {
+        cursors: cursor ? { [site]: cursor } : {},
+      });
+      const page = result.pages.find((p) => p.site_id === site);
+      assert.ok(page);
+      pages.push(page);
+      cursor = page.cursor;
+      assert.ok(pages.length < 100);
+    } while (pages.at(-1)?.more);
+    return {
+      cursor,
+      ids: pages
+        .flatMap((p) => p.rows.map((r) => `${r.table} ${r.row.id}`))
+        .sort(),
+      pages,
+    };
+  }
+  return { login, post, pull, auth: api.auth };
+}
+
+async function seed(h: Db) {
+  const api = phone(h.app);
+  const first = await api.auth.setup({
+    organisation: { name: "Mill", units: "metric" },
+    admin: { name: "Ena West", email: "ena@mill.example", password: PASSWORD },
+    site: {
+      name: "Mill",
+      code: "MILL",
+      currency: "EUR",
+      time_zone: "Europe/Berlin",
+    },
+    client: "phone",
+    device_id: randomUUID(),
+  });
+  assert.ok(first.ok);
+  admin = first.view.person.id;
+  const organisation_id = first.view.organisation.id;
+  site = (await h.app.query("SELECT id FROM site")).rows[0].id;
+  let requester = "";
+  const password_hash = await hashPassword(PASSWORD);
+  await withActor(h.app, admin, async (tx) => {
+    for (const role of roles) {
+      if (role === "Guest") continue;
+      const person = await createRecord(tx, "person", {
+        organisation_id,
+        name: `${role} Miller`,
+      });
+      if (role === "Requester") requester = person.id;
+      await createRecord(tx, "login", {
+        person_id: person.id,
+        organisation_id,
+        email: email(role),
+        password_hash,
+      });
+      await createRecord(tx, "site_member", {
+        site_id: site,
+        person_id: person.id,
+        roles: [role],
+      });
+    }
+    for (let i = 0; i < pageSize + PHOTO_PAGE_LIMIT; i++)
+      await createRecord(tx, "equipment_flag_photo", {
+        site_id: site,
+        data: "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP////8=",
+      });
+  });
+  const planner = await api.login("Planner", PASSWORD);
+  const invite = await api.post<{
+    guest: { id: string };
+    link: { token: string };
+  }>(
+    planner,
+    `sites/${site}/guests`,
+    { name: "Lee Field", email: email("Guest"), ends_on: "2099-12-31" },
+    201,
+  );
+  await api.post("", `links/${invite.link.token}`, {
+    password: PASSWORD,
+    client: "phone",
+    device_id: randomUUID(),
+  });
+  // Give even the restricted roles more than a page of their own records.
+  const location = await withActor(h.app, admin, async (tx) => {
+    const place = await createRecord(tx, "location", {
+      site_id: site,
+      name: "Line A",
+    });
+    for (let i = 0; i < pageSize + 1; i++) {
+      const order = await createRecord(tx, "work_order", {
+        site_id: site,
+        location_id: place.id,
+        title: `Inspect drive ${i}`,
+        work_type: "inspection",
+        urgency: "normal",
+        priority: 3,
+        target_from: new Date(),
+        finish_by: new Date(),
+      });
+      await updateRecord(tx, "work_order", order.id, {
+        assignee_ids: JSON.stringify([invite.guest.id]),
+      });
+    }
+    return place;
+  });
+  await withActor(h.app, requester, async (tx) => {
+    for (let i = 0; i < pageSize + 1; i++)
+      await createRecord(tx, "request", {
+        id: randomUUID(),
+        site_id: site,
+        location_id: location.id,
+        description: `Loose belt ${i}`,
+        token_hash: randomBytes(32).toString("hex"),
+        device_hash: "b".repeat(64),
+        ip_hash: "c".repeat(64),
+      });
+  });
+  const c = await h.admin.connect();
+  try {
+    await c.query("BEGIN; SET LOCAL session_replication_role=replica");
+    for (const { name } of (
+      await c.query<{ name: string }>(
+        "SELECT table_name AS name FROM information_schema.columns WHERE table_schema='public' AND column_name='sync_txid'",
+      )
+    ).rows)
+      await c.query(
+        `UPDATE ${pg.escapeIdentifier(name)} SET sync_txid=(sync_txid::text::bigint+1000000000000)::text::xid8`,
+      );
+    await c.query("COMMIT");
+  } finally {
+    c.release(true);
+  }
+}
+
+before(async () => {
+  server.version = "1.9";
+  server.migrations = migrationFiles();
+  await mkdir(old);
+  for (const n of server.migrations.filter(
+    (n) => n < "0164" || n.startsWith("0165"),
+  ))
+    await copyFile(join(migrationsDir, n), join(old, n));
+  source = await restoreDatabase(old);
+  await seed(source);
+  dump(source, join(dir, "early.dump"));
+  await migrate(source.owner);
+  await exported(source.app, admin, current);
+  const api = phone(source.app);
+  for (const role of roles) {
+    const token = await api.login(role, PASSWORD);
+    const first = await api.pull(token);
+    originals.set(role, first);
+    // With the default zero baseline, the next pull repeats old transaction IDs.
+    const repeat = await api.pull(token, first.cursor);
+    assert.equal(repeat.ids.length, first.ids.length, role);
+  }
+  earlier = await editArchive(await readArchive(current), dir, (m, files) => {
+    m.hum.migrations = m.hum.migrations.filter((n) => existsSync(join(old, n)));
+    delete m.left_out.restore_completion;
+    for (const table of ["import_batch", "import_batch_row"]) {
+      const record = m.records[table];
+      assert.ok(record && record.count === 0);
+      files.delete(record.path);
+      m.files = m.files.filter((f) => f.path !== record.path);
+      delete m.records[table];
+    }
+  });
+});
+after(async () => {
+  await source?.close();
+  await rm(dir, { recursive: true, force: true });
+});
+
+async function verify(t: TestContext, h: Db, restored: boolean) {
+  assert.equal(await databaseLoginProblem(h.app), null);
+  const epoch = async () =>
+    (await h.app.query("SELECT id,base_seq FROM sync_epoch")).rows;
+  const initial = await epoch();
+  assert.equal(initial.length, 1);
+  const tables = await h.owner.query<{ name: string }>(
+    "SELECT table_name AS name FROM information_schema.columns WHERE table_schema='public' AND column_name='sync_seq'",
+  );
+  for (const { name } of tables.rows)
+    assert.equal(
+      (
+        await h.owner.query(
+          `SELECT FROM ${pg.escapeIdentifier(name)} WHERE sync_seq>$1 LIMIT 1`,
+          [initial[0].base_seq],
+        )
+      ).rowCount,
+      0,
+      name,
+    );
+  assert.ok(
+    (
+      await h.app.query(
+        "SELECT FROM equipment_flag_photo WHERE sync_txid::text::bigint>pg_current_xact_id()::text::bigint+900000000000",
+      )
+    ).rowCount,
+  );
+  if (restored) {
+    await assert.rejects(h.app.query("SELECT FROM hum_before_restore.login"), {
+      code: "42501",
+    });
+    assert.equal(
+      (
+        await h.app.query(
+          "SELECT FROM login WHERE password_hash IS NOT NULL AND person_id<>$1",
+          [admin],
+        )
+      ).rowCount,
+      0,
+    );
+    await withActor(h.app, admin, async (tx) => {
+      for (const { id } of (
+        await tx.client.query("SELECT id FROM login WHERE person_id<>$1", [
+          admin,
+        ])
+      ).rows)
+        await updateRecord(tx, "login", id, { password_hash: hash });
+    });
+  }
+  const api = phone(h.app);
+  const phones: {
+    role: Role;
+    token: string;
+    cursor: string;
+    first: Awaited<ReturnType<typeof api.pull>>;
+  }[] = [];
+  for (const role of roles) {
+    const original = originals.get(role);
+    assert.ok(original);
+    const token = await api.login(role, restored ? password : PASSWORD);
+    const stale = await api.post(
+      token,
+      "sync/pull",
+      { cursors: { [site]: original.cursor } },
+      400,
+    );
+    assert.deepEqual(stale, { error: "cursor_refused", sites: [site] });
+    const first = await api.pull(token);
+    assert.ok(first.pages.length > 1, role);
+    assert.deepEqual(first.ids, original.ids);
+    if (role === "Planner")
+      assert.ok(
+        first.pages.some(
+          (p) =>
+            p.more &&
+            p.rows.length < pageSize &&
+            p.rows.filter((r) => r.table === "equipment_flag_photo").length ===
+              PHOTO_PAGE_LIMIT,
+        ),
+      );
+    const second = await api.pull(token, first.cursor);
+    const third = await api.pull(token, second.cursor);
+    assert.deepEqual([second.ids.length, third.ids.length], [0, 0], role);
+    phones.push({ role, token, cursor: third.cursor, first });
+  }
+  await withActor(h.app, admin, (tx) =>
+    updateRecord(tx, "site", site, { name: "New mill" }),
+  );
+  await h.owner.query("UPDATE sync_epoch SET id=id");
+  assert.deepEqual(await epoch(), initial);
+  for (const { role, token, cursor, first } of phones) {
+    const edit = await api.pull(token, cursor);
+    assert.deepEqual(edit.ids, [`site ${site}`], role);
+    assert.deepEqual((await api.pull(token, edit.cursor)).ids, []);
+    t.diagnostic(
+      `${role}: ${first.ids.length} over ${first.pages.length} pages, 0, 0, 1, 0`,
+    );
+  }
+  const change = {
+    change_id: randomUUID(),
+    record_id: randomUUID(),
+    site_id: site,
+    table: "location",
+    op: "create",
+    fields: { name: "Bay", parent_id: null },
+    base: {},
+    made_at: new Date().toISOString(),
+  };
+  const push = () =>
+    api.post<PushResponse>(phones[0]?.token ?? "", "sync/push", {
+      changes: [change],
+    });
+  const sent = await push();
+  assert.equal(sent.receipts[0]?.outcome, "applied");
+  assert.deepEqual((await push()).receipts, [
+    { ...sent.receipts[0], replayed: true },
+  ]);
+  assert.equal(
+    (
+      await h.app.query("SELECT FROM audit_entry WHERE record_id=$1", [
+        change.record_id,
+      ])
+    ).rowCount,
+    1,
+  );
+}
+
+function utility(name: string, ...args: string[]) {
+  const path = join(findPostgresBin() ?? "", name);
+  execFileSync(existsSync(path) ? path : name, args);
+}
+function root(h: Db) {
+  const url = new URL(h.url);
+  url.username = "postgres";
+  return url;
+}
+function dump(h: Db, path: string) {
+  utility("pg_dump", "-Fc", "-d", root(h).href, "-f", path);
+  utility("pg_restore", "--list", path);
+}
+async function grants(pool: pg.Pool) {
+  return (
+    await pool.query(`SELECT nspname,relname,pg_get_userbyid(relowner) AS owner,
+    has_schema_privilege(n.oid,'USAGE') AS access,
+    has_table_privilege(c.oid,'SELECT') AS read,
+    has_table_privilege(c.oid,'INSERT') AS add,
+    has_table_privilege(c.oid,'UPDATE') AS edit,
+    has_table_privilege(c.oid,'DELETE,TRUNCATE,TRIGGER,REFERENCES') AS extra
+    FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE nspname IN ('public','hum_before_restore') AND relkind='r'
+    UNION ALL SELECT nspname,relname,pg_get_userbyid(relowner),
+    has_schema_privilege(n.oid,'USAGE'),has_sequence_privilege(c.oid,'SELECT'),
+    has_sequence_privilege(c.oid,'USAGE'),has_sequence_privilege(c.oid,'UPDATE'),false
+    FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE nspname IN ('public','hum_before_restore') AND relkind='S' ORDER BY 1,2`)
+  ).rows;
+}
+
+async function roundTrip(
+  t: TestContext,
+  h: Db,
+  path: string,
+  restored: boolean,
+) {
+  const url = root(h);
+  url.pathname = "/copy";
+  await h.admin.query("CREATE DATABASE copy OWNER hum_owner");
+  const rootPool = new pg.Pool({ connectionString: url.href });
+  try {
+    await grantAccess(rootPool, "compose");
+    assert.equal(
+      (
+        await rootPool.query(
+          "SELECT FROM pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema')",
+        )
+      ).rowCount,
+      0,
+    );
+    utility("pg_restore", "--exit-on-error", "-d", url.href, path);
+  } finally {
+    await rootPool.end();
+  }
+  function pool(username: string) {
+    url.username = username;
+    return new pg.Pool({ connectionString: url.href });
+  }
+  const copy = { ...h, owner: pool("hum_owner"), app: pool("hum_app") };
+  try {
+    assert.deepEqual(
+      await migrate(copy.owner),
+      restored ? [] : migrationFiles().filter((n) => !existsSync(join(old, n))),
+    );
+    const before = restored
+      ? await exported(h.app, admin, join(dir, "before.zip"))
+      : await checkRestore(current, server, limits);
+    assert.ok(before.ok);
+    assert.deepEqual(await grants(copy.app), await grants(h.app));
+    assert.equal(
+      (await copy.owner.query("UPDATE sync_epoch SET id=gen_random_uuid()"))
+        .rowCount,
+      1,
+    );
+    const after = await exported(copy.app, admin, join(dir, "after.zip"));
+    assert.deepEqual(after.manifest.files, before.manifest.files);
+    await verify(t, copy, restored);
+  } finally {
+    await Promise.all([copy.app.end(), copy.owner.end()]);
+  }
+}
+
+for (const kind of ["current", "earlier", "dump", "early dump"]) {
+  test(`phones after ${kind}`, async (t) => {
+    if (kind === "early dump")
+      return roundTrip(t, source, join(dir, "early.dump"), false);
+    const h = await restoreDatabase();
+    t.after(() => h.close());
+    const check = await checkRestore(
+      kind === "earlier" ? earlier : current,
+      server,
+      limits,
+    );
+    assert.ok(check.ok);
+    assert.equal(check.older, kind === "earlier");
+    const client = await h.owner.connect();
+    try {
+      const result = await loadRestore({
+        check,
+        client,
+        admin: { personId: admin, passwordHash: hash },
+        restoreId: randomUUID(),
+      });
+      assert.ok(result.ok);
+    } finally {
+      client.release(true);
+    }
+    if (kind === "dump") {
+      const path = join(dir, "current.dump");
+      dump(h, path);
+      return roundTrip(t, h, path, true);
+    }
+    await verify(t, h, true);
+  });
+}

@@ -17,13 +17,7 @@ export async function restoreDatabase(
   const url = new URL(cluster.databaseUrl);
   url.pathname = "/target";
   const admin = new pg.Pool({ connectionString: url.href });
-  if (setup === "compose")
-    await admin.query(`REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-    GRANT USAGE, CREATE ON SCHEMA public TO hum_owner`);
-  await admin.query(`
-    GRANT USAGE ON SCHEMA public TO hum_app;
-    ALTER DEFAULT PRIVILEGES FOR ROLE hum_owner IN SCHEMA public GRANT SELECT, INSERT, UPDATE ON TABLES TO hum_app;
-    ALTER DEFAULT PRIVILEGES FOR ROLE hum_owner IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO hum_app`);
+  await grantAccess(admin, setup);
   url.username = "hum_owner";
   const owner = new pg.Pool({ connectionString: url.href });
   url.username = "hum_app";
@@ -39,4 +33,14 @@ export async function restoreDatabase(
       cluster.stop();
     },
   };
+}
+
+export async function grantAccess(admin: pg.Pool, setup: "compose" | "readme") {
+  if (setup === "compose")
+    await admin.query(`REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+    GRANT USAGE, CREATE ON SCHEMA public TO hum_owner`);
+  await admin.query(`
+    GRANT USAGE ON SCHEMA public TO hum_app;
+    ALTER DEFAULT PRIVILEGES FOR ROLE hum_owner IN SCHEMA public GRANT SELECT, INSERT, UPDATE ON TABLES TO hum_app;
+    ALTER DEFAULT PRIVILEGES FOR ROLE hum_owner IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO hum_app`);
 }
