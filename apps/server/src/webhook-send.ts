@@ -14,7 +14,8 @@ import {
 } from "./webhook-address.ts";
 import { signWebhook, type WebhookSecrets } from "./webhook-signature.ts";
 
-const DEADLINE_MS = 15_000;
+/** How long one send may take, its lookup and its answer included. */
+export const DEADLINE_MS = 15_000;
 const MAX_BODY_BYTES = 256 * 1024;
 const MAX_ANSWER_HEADER_BYTES = 16 * 1024;
 const MAX_ANSWER_BYTES = 64 * 1024;

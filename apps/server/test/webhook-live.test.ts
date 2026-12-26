@@ -1,0 +1,622 @@
+import assert from "node:assert/strict";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import http from "node:http";
+import net, { type AddressInfo } from "node:net";
+import { after, before, test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
+import {
+  type NotificationKind,
+  parseAgentWithKey,
+  type Role,
+} from "@hum/session";
+import { emitEvent } from "../src/events.ts";
+import { API_VERSION } from "../src/key-errors.ts";
+import { drainWebhooks, type WebhookQueue } from "../src/webhook-delivery.ts";
+import { webhookPayload } from "../src/webhook-payload.ts";
+import { createWebhookPoster } from "../src/webhook-send.ts";
+import { createWebhookSetup } from "../src/webhook-setup.ts";
+import {
+  callHeaders,
+  type SyncHarness,
+  startSyncHarness,
+} from "./sync-harness.ts";
+
+// The queue, the payload and the sender together, as `index.ts` wires them
+// (#1490; Webhook rules 2, 3 and 5, Event rules 1 and 3). The receiver runs on
+// loopback, whatever address Hum chose, and what it got is what is checked.
+
+const MINUTE = 60_000;
+interface Got {
+  path: string;
+  id: string;
+  raw: string;
+}
+let h: SyncHarness;
+let status = 200;
+const received: Got[] = [];
+const receiver = http.createServer(async (req, res) => {
+  let raw = "";
+  for await (const chunk of req) raw += chunk;
+  received.push({
+    path: req.url ?? "",
+    id: String(req.headers["webhook-id"]),
+    raw,
+  });
+  res.writeHead(status).end();
+});
+const post = createWebhookPoster({
+  resolve: async () => ["10.20.0.7"],
+  connect: () =>
+    net.connect({
+      host: "127.0.0.1",
+      port: (receiver.address() as AddressInfo).port,
+    }),
+});
+before(async () => {
+  h = await startSyncHarness();
+  await new Promise<void>((done) => receiver.listen(0, "127.0.0.1", done));
+});
+after(async () => {
+  receiver.close();
+  await h?.close();
+});
+
+const as = <T>(fn: Parameters<typeof withActor<T>>[2]) =>
+  withActor(h.appPool, h.admin, fn);
+
+async function call(method: string, path: string, body?: object, key?: string) {
+  const token = key ?? (await h.signIn(h.admin)).token;
+  const res = await h.app.request(
+    `http://hum.test${path}`,
+    {
+      method,
+      headers: callHeaders(h.bearer(token)),
+      ...(body && { body: JSON.stringify(body) }),
+    },
+    { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
+  );
+  const text = await res.text();
+  assert.ok(res.ok, `${method} ${path}: ${text}`);
+  return text === "" ? null : JSON.parse(text);
+}
+
+/** One clock and one queue, over as many sites as a test adds. */
+function live(io: Partial<WebhookQueue & { resendMs: number }> = {}) {
+  let clock = Date.now();
+  const delivery = {
+    maySend: async () => true,
+    send: post,
+    webhookPayload,
+    ...io,
+  };
+  const setup = createWebhookSetup({
+    pool: h.appPool,
+    install: "self_host",
+    secretKey: randomBytes(32),
+    now: () => new Date(clock),
+    check: async () => ({ outcome: "ok", needs: "private_http" }),
+    delivery,
+  });
+  return {
+    setup,
+    delivery,
+    now: () => clock,
+    advance: (ms: number) => {
+      clock += ms;
+    },
+    async site(name = `Maple ${randomUUID()}`) {
+      const { id } = await h.createSite(name, []);
+      const allowed = await setup.changePrivateAddresses(h.admin, id, {
+        intent: randomUUID(),
+        private_addresses: "http",
+        version: 0,
+      });
+      assert.ok("setting" in allowed);
+      return id;
+    },
+    /** A webhook of its own path, so what it was sent can be told apart. */
+    async hook(site: string, role: Role, events: NotificationKind[]) {
+      const id = randomUUID();
+      const made = await setup.create(h.admin, site, {
+        intent: id,
+        name: `Board ${id}`,
+        address: `http://board.example.test/${id}`,
+        events,
+        account: { role },
+      });
+      assert.ok("webhook" in made, JSON.stringify(made));
+      return {
+        id,
+        account: made.webhook.account.id,
+        got: () => received.filter(({ path }) => path === `/${id}`),
+        rows: async () => {
+          const page = await setup.deliveries(h.admin, site, {
+            webhook_id: id,
+          });
+          assert.ok("deliveries" in page);
+          return page.deliveries;
+        },
+        view: async () => {
+          const answer = await setup.detail(h.admin, site, id);
+          assert.ok("webhook" in answer);
+          return answer.webhook;
+        },
+      };
+    },
+  };
+}
+
+const setRoles = (person: string, site: string, roles: Role[]) =>
+  as(async (tx) => {
+    const { rows } = await tx.client.query<{ id: string }>(
+      "SELECT id FROM site_member WHERE person_id=$1 AND site_id=$2 AND deleted_at IS NULL",
+      [person, site],
+    );
+    const member = rows[0]?.id;
+    if (!member)
+      await createRecord(tx, "site_member", {
+        site_id: site,
+        person_id: person,
+        roles,
+      });
+    else if (roles.length === 0) await removeRecord(tx, "site_member", member);
+    else await updateRecord(tx, "site_member", member, { roles });
+  });
+
+const addAgent = async (name: string, sites: string[]) =>
+  parseAgentWithKey(
+    await call("POST", "/api/agents", {
+      kind: "agent",
+      name,
+      acts_for_id: null,
+      sites: sites.map((site_id) => ({ site_id, roles: ["Planner"] })),
+      company_role: null,
+    }),
+  );
+
+/** An equipment flag: a Planner handles it, a Viewer doesn't see it. */
+async function flag(site: string, name = "Unlisted fan") {
+  return as(async (tx) => {
+    const place = await createRecord(tx, "location", {
+      site_id: site,
+      name: "Hall",
+    });
+    const made = await createRecord(tx, "equipment_flag", {
+      site_id: site,
+      location_id: place.id,
+      name,
+    });
+    await emitEvent(tx, {
+      kind: "equipment_flagged",
+      siteId: site,
+      recordId: made.id,
+    });
+    return made.id as string;
+  });
+}
+
+const AGENT_KINDS: NotificationKind[] = [
+  "agent_added",
+  "agent_key_issued",
+  "agent_key_revoked",
+  "agent_read_only_on",
+  "agent_grant_given",
+  "agent_proposal_made",
+];
+
+test("an agent's events reach Admins' webhooks where it works, leave no trace elsewhere, and hold nothing of a key", async () => {
+  const f = live();
+  const farName = `Faraway ${randomBytes(6).toString("hex")}`;
+  const [here, there, nowhere] = [
+    await f.site(),
+    await f.site(farName),
+    await f.site(),
+  ];
+  const admin = await f.hook(here, "Admin", AGENT_KINDS);
+  const far = await f.hook(there, "Admin", AGENT_KINDS);
+  const silent = [
+    await f.hook(here, "Manager", ["agent_added", "agent_key_issued"]),
+    await f.hook(nowhere, "Admin", AGENT_KINDS),
+  ];
+
+  const added = await addAgent("Example copilot", [here, there]);
+  const path = `/api/agents/${added.agent.id}`;
+  const issued = parseAgentWithKey(await call("POST", `${path}/keys`));
+  await call("POST", `${path}/keys/${added.key.id}/revoke`);
+  await call("PUT", `${path}/grants`, {
+    site_id: here,
+    action: "planWorkOrders",
+    on: true,
+  });
+  const pump = await as((tx) =>
+    createRecord(tx, "location", { site_id: here, name: "Pump hall" }),
+  );
+  const asset = await as((tx) =>
+    createRecord(tx, "asset", {
+      site_id: here,
+      name: "Feed pump",
+      location_id: pump.id,
+    }),
+  );
+  await call(
+    "PATCH",
+    `/api/assets/${asset.id}`,
+    { model: "M-9", reason: "Nameplate says so" },
+    issued.key.key,
+  );
+  await call("PUT", `${path}/read-only`, { on: true });
+  while ((await f.setup.drain()) > 0);
+
+  const types = (got: Got[]) => got.map(({ raw }) => JSON.parse(raw).type);
+  assert.deepEqual(
+    [...new Set(types(admin.got()))].sort(),
+    [...AGENT_KINDS].sort(),
+  );
+  assert.deepEqual([...new Set(types(far.got()))].sort(), [
+    "agent_added",
+    "agent_key_issued",
+    "agent_key_revoked",
+    "agent_read_only_on",
+  ]);
+  for (const { got, rows } of silent) {
+    assert.deepEqual(got(), []);
+    assert.deepEqual(await rows(), [], "not even a skipped row");
+  }
+  const { rows: captured } = await h.pool.query(
+    `SELECT 1 FROM webhook_event WHERE subscribed && $1::uuid[]`,
+    [silent.map(({ id }) => id)],
+  );
+  assert.deepEqual(captured, []);
+
+  for (const [got, other, name] of [
+    [admin.got(), there, farName],
+    [far.got(), here, null],
+  ] as const)
+    for (const { raw } of got) {
+      assert.ok(!raw.includes(other), "another site's ID");
+      if (name) assert.ok(!raw.includes(name), "another site's name");
+      assert.doesNotMatch(raw, /last_four|key_hash/);
+      for (const { key } of [added, issued]) {
+        assert.ok(
+          !raw.includes(createHash("sha256").update(key.key).digest("hex")),
+        );
+        assert.ok(!raw.includes(key.key.slice(0, -4)));
+        for (let n = 5; n <= key.key.length; n++)
+          assert.ok(!raw.includes(key.key.slice(-n)), `its last ${n}`);
+        assert.ok(!raw.includes(`"${key.last_four}"`), "its last four");
+      }
+    }
+});
+
+test("an agent that leaves is not told of any more: before the event is read, or before a retry or a resend", async () => {
+  const f = live();
+  const [here, there] = [await f.site(), await f.site()];
+  const hook = await f.hook(here, "Admin", ["agent_added"]);
+  const gone = await addAgent("Example early leaver", [here, there]);
+  await setRoles(gone.agent.id, here, []);
+  await f.setup.drain();
+  assert.deepEqual(hook.got(), []);
+  assert.deepEqual(await hook.rows(), []);
+
+  status = 503;
+  const bot = await addAgent("Example late leaver", [here, there]);
+  await f.setup.drain();
+  assert.equal(hook.got().length, 1);
+  await setRoles(bot.agent.id, here, []);
+  status = 200;
+  f.advance(MINUTE);
+  await f.setup.drain();
+  const [row] = await hook.rows();
+  assert.deepEqual([row?.result, row?.skipped], ["skipped", "no_access"]);
+  const again = await f.setup.resend(h.admin, here, {
+    intent: randomUUID(),
+    ids: [row?.id as string],
+  });
+  assert.ok("skipped" in again);
+  assert.deepEqual(again.skipped, [row?.id]);
+  assert.equal(hook.got().length, 1);
+});
+
+test("a record every site shares goes to each site's webhooks, and never to another organisation's", async () => {
+  const f = live();
+  const [here, there] = [await f.site(), await f.site()];
+  const hooks = [
+    await f.hook(here, "Viewer", ["part_created"]),
+    await f.hook(there, "Viewer", ["part_created"]),
+  ];
+  const other = await as(async (tx) => {
+    const company = await createRecord(tx, "organisation", {
+      name: "Another invented company",
+    });
+    const site = await createRecord(tx, "site", {
+      organisation_id: company.id,
+      name: "Another invented plant",
+      code: "ZZ1",
+      time_zone: "America/Chicago",
+      currency: "USD",
+    });
+    const account = await createRecord(tx, "person", {
+      organisation_id: company.id,
+      name: "Another feed",
+      company_role: "Admin",
+    });
+    await createRecord(tx, "agent", {
+      id: account.id,
+      organisation_id: company.id,
+      kind: "webhook",
+    });
+    const id = randomUUID();
+    await createRecord(tx, "webhook", {
+      id,
+      site_id: site.id,
+      name: "Another board",
+      address: "http://board.example.test/other",
+      address_host: "board.example.test",
+      address_needs: "private_http",
+      events: ["part_created", "agent_added"],
+      account_id: account.id,
+      last_intent: id,
+    });
+    return id;
+  });
+  await addAgent("Example agent", [here]);
+  const name = `Seal ${randomUUID()}`;
+  await as(async (tx) => {
+    const { rows } = await tx.client.query<{ organisation_id: string }>(
+      "SELECT organisation_id FROM site WHERE id=$1",
+      [here],
+    );
+    const organisation_id = rows[0]?.organisation_id as string;
+    const part = await createRecord(tx, "part", {
+      organisation_id,
+      site_id: null,
+      name,
+      stock_unit: "each",
+    });
+    await emitEvent(tx, {
+      kind: "part_created",
+      siteId: null,
+      organisationId: organisation_id,
+      recordId: part.id,
+    });
+  });
+  while ((await f.setup.drain()) > 0);
+  for (const hook of hooks) {
+    assert.equal(hook.got().length, 1);
+    const { data } = JSON.parse(hook.got()[0]?.raw ?? "");
+    assert.equal(data.event.site_id, null);
+    assert.equal(data.record.detail.part.name, name);
+  }
+  const { rowCount } = await h.pool.query(
+    "SELECT FROM webhook_event WHERE $1 = ANY(subscribed)",
+    [other],
+  );
+  assert.equal(rowCount, 0);
+});
+
+test("each try uses the role held now and builds the body again", async () => {
+  const f = live();
+  const site = await f.site();
+  const hook = await f.hook(site, "Planner", ["equipment_flagged"]);
+  status = 503;
+  const record = await flag(site, "Unlisted fan");
+  await f.setup.drain();
+  await as((tx) =>
+    updateRecord(tx, "equipment_flag", record, { name: "Roof fan" }),
+  );
+  f.advance(MINUTE);
+  await f.setup.drain();
+  const names = () =>
+    hook.got().map(({ raw }) => JSON.parse(raw).data.record.detail.flag.name);
+  assert.deepEqual(names(), ["Unlisted fan", "Roof fan"]);
+  assert.equal(new Set(hook.got().map(({ id }) => id)).size, 1);
+
+  // Lowered between two tries.
+  await setRoles(hook.account, site, ["Viewer"]);
+  status = 200;
+  f.advance(4 * MINUTE);
+  await f.setup.drain();
+  assert.equal(hook.got().length, 2);
+  const [row] = await hook.rows();
+  assert.deepEqual([row?.result, row?.skipped], ["skipped", "no_access"]);
+  const resend = async () => {
+    const answer = await f.setup.resend(h.admin, site, {
+      intent: randomUUID(),
+      ids: [row?.id as string],
+    });
+    assert.ok("sent" in answer, JSON.stringify(answer));
+    return answer.sent.length;
+  };
+  assert.equal(await resend(), 0);
+  // All access taken away.
+  await setRoles(hook.account, site, []);
+  assert.equal(await resend(), 0);
+  assert.equal(hook.got().length, 2);
+  // Raised later: by hand it can go now, with the record as it is now.
+  await setRoles(hook.account, site, ["Planner"]);
+  assert.equal(await resend(), 1);
+  assert.equal(names().at(-1), "Roof fan");
+  const { rowCount } = await h.pool.query(
+    "SELECT FROM information_schema.columns WHERE table_name IN ('webhook_delivery','webhook_try','webhook_event') AND data_type IN ('json','jsonb','bytea')",
+  );
+  assert.equal(rowCount, 0, "no table has a place to keep a body");
+});
+
+test("a payload Hum can't build waits longer each time, blames no receiver, and holds nothing up", async (t) => {
+  const said: unknown[][] = [];
+  t.mock.method(console, "error", (...args: unknown[]) => said.push(args));
+  const canary = randomBytes(12).toString("hex");
+  let broken: "throws" | "hangs" | null = "throws";
+  let builds = 0;
+  let bad = "";
+  const f = live({
+    buildMs: 40,
+    webhookPayload: async (...args) => {
+      const [, { event }] = args;
+      if (event.record_id !== bad || !broken) return webhookPayload(...args);
+      builds++;
+      if (broken === "throws") throw new TypeError(`no such ${canary}`);
+      await delay(200);
+      return webhookPayload(...args);
+    },
+  });
+  const site = await f.site();
+  const [hook, other] = [
+    await f.hook(site, "Planner", ["equipment_flagged"]),
+    await f.hook(site, "Planner", ["equipment_flagged"]),
+  ];
+  // The first to be tried, so it would stand in the way of the rest.
+  bad = await flag(site, canary);
+  await f.setup.drain();
+  await flag(site, "Second");
+  await f.setup.drain();
+  await f.setup.drain();
+  for (const { got } of [hook, other])
+    assert.deepEqual(
+      got().map(({ raw }) => JSON.parse(raw).data.record.detail.flag.name),
+      ["Second"],
+    );
+  assert.equal(builds, 2, "not again at once");
+
+  const { rows } = await h.pool.query<{ id: string }>(
+    `SELECT d.id FROM webhook_delivery d JOIN hum_event e ON e.id=d.event_id
+     WHERE e.record_id=$1`,
+    [bad],
+  );
+  const ids = rows.map(({ id }) => id);
+  assert.equal(said.length, 2);
+  for (const args of said) {
+    assert.ok(!JSON.stringify(args).includes(canary));
+    assert.match(String(args[0]), /could not build/);
+    assert.ok(ids.includes(String(args[1])));
+    assert.equal(args[2], "TypeError");
+  }
+
+  // For days: each wait is longer, up to 6 hours, and it never counts.
+  broken = "hangs";
+  const waits: number[] = [];
+  for (let i = 0; i < 14; i++) {
+    const row = (await hook.rows()).find(({ record_id }) => record_id === bad);
+    assert.deepEqual([row?.result, row?.attempts], ["retry", 0]);
+    const wait = Date.parse(row?.next_try ?? "") - f.now();
+    waits.push(Math.round(wait / MINUTE));
+    f.advance(wait);
+    await f.setup.drain();
+  }
+  assert.deepEqual(
+    waits,
+    [1, 1, 2, 4, 8, 16, 32, 64, 128, 256, 360, 360, 360, 360],
+  );
+  assert.match(String(said.at(-1)?.[2]), /TimeoutError/);
+  assert.equal((await hook.view()).off, null);
+  assert.equal(hook.got().length, 1, "a build that came too late isn't sent");
+
+  // By hand it says that it wasn't sent, and keeps its place in the schedule.
+  const id = (await hook.rows()).find(({ record_id }) => record_id === bad)
+    ?.id as string;
+  assert.deepEqual(
+    await f.setup.resend(h.admin, site, { intent: randomUUID(), ids: [id] }),
+    { sent: [], skipped: [], unreached: [id], replayed: false },
+  );
+  broken = null;
+  f.advance(6 * 60 * MINUTE);
+  await f.setup.drain();
+  assert.equal(hook.got().length, 2);
+  assert.equal(hook.got()[1]?.id, id);
+});
+
+test("a resend answers in time and names what it didn't get to", async () => {
+  const f = live({ resendMs: 250 });
+  const site = await f.site();
+  const hook = await f.hook(site, "Planner", ["equipment_flagged"]);
+  for (let i = 0; i < 6; i++) await flag(site);
+  while ((await f.setup.drain()) > 0);
+  const ids = (await hook.rows()).map(({ id }) => id);
+  f.delivery.send = async (request) => {
+    await delay(100);
+    return post(request);
+  };
+  const intent = randomUUID();
+  const answer = await f.setup.resend(h.admin, site, { intent, ids });
+  assert.ok("sent" in answer && answer.unreached, JSON.stringify(answer));
+  assert.ok(answer.sent.length > 0 && answer.unreached.length > 0);
+  assert.deepEqual([...answer.sent, ...answer.unreached], ids);
+  const sent = hook.got().slice(6);
+  assert.deepEqual(
+    sent.map(({ id }) => id),
+    answer.sent,
+  );
+  assert.deepEqual(await f.setup.resend(h.admin, site, { intent, ids }), {
+    ...answer,
+    replayed: true,
+  });
+});
+
+test("nothing is sent without room for it in the lease", async () => {
+  const f = live();
+  const site = await f.site();
+  const hook = await f.hook(site, "Planner", ["equipment_flagged"]);
+  await flag(site);
+  let late = 0;
+  // The database answers the renewal only after most of the lease has gone.
+  const slow = new Proxy(h.appPool, {
+    get(pool, name) {
+      if (name !== "query") return Reflect.get(pool, name, pool);
+      return async (sql: string, values: unknown[]) => {
+        const answer = await pool.query(sql, values);
+        if (/SET claimed_until=/.test(sql)) late += 50_000;
+        return answer;
+      };
+    },
+  });
+  const queue: WebhookQueue = {
+    ...f.delivery,
+    pool: slow,
+    setup: f.setup,
+    now: () => new Date(Date.now() + late),
+  };
+  await drainWebhooks(queue);
+  assert.equal(hook.got().length, 0);
+  late = 0;
+  await drainWebhooks({ ...queue, pool: h.appPool });
+  assert.equal(hook.got().length, 1);
+});
+
+test("an event too large to send fails once and doesn't switch the webhook off", async () => {
+  const f = live();
+  const site = await f.site();
+  const hook = await f.hook(site, "Planner", ["equipment_flagged"]);
+  f.delivery.webhookPayload = async () =>
+    ({ filler: "x".repeat(300_000) }) as never;
+  await flag(site);
+  await f.setup.drain();
+  const [row] = await hook.rows();
+  assert.deepEqual(
+    [row?.result, row?.refusal, row?.attempts, row?.next_try],
+    ["failed", "too_large", 1, null],
+  );
+  assert.equal((await hook.view()).off, null);
+});
+
+test("a test event has the envelope a real one has", async () => {
+  const f = live();
+  const site = await f.site();
+  const hook = await f.hook(site, "Planner", ["equipment_flagged"]);
+  const { version } = await hook.view();
+  await f.setup.test(h.admin, site, hook.id, { intent: randomUUID(), version });
+  await flag(site);
+  await f.setup.drain();
+  const [tested, real] = hook
+    .got()
+    .map(({ id, raw }) => ({ id, body: JSON.parse(raw) }));
+  assert.ok(tested && real);
+  assert.deepEqual(Object.keys(tested.body), Object.keys(real.body));
+  for (const { id, body } of [tested, real]) {
+    assert.equal(body.id, id, "the ID in the header");
+    assert.equal(body.version, API_VERSION);
+    assert.equal(new Date(body.timestamp).toISOString(), body.timestamp);
+  }
+  assert.equal(tested.body.type, "test");
+  assert.deepEqual(tested.body.data, {});
+});

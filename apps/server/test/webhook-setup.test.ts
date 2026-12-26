@@ -429,6 +429,7 @@ describe("webhook setup", () => {
       off: null,
       secret_issued_at: webhook.secret_issued_at,
       old_secret_works_until: null,
+      resendable_count: 0,
       updated_at: webhook.updated_at,
       updated_by_name: "Ada Admin",
     });

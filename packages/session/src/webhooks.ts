@@ -242,6 +242,9 @@ export interface WebhookResend extends WebhookIntent {
 }
 export interface WebhookResent {
   sent: string[];
+  /** Not sent: its webhook changed, or its account may no longer see it. */
   skipped: string[];
+  /** Not sent, because Hum ran out of time or couldn't build it. Left out when there are none. */
+  unreached?: string[];
   replayed: boolean;
 }

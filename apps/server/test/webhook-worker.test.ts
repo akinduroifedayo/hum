@@ -117,7 +117,9 @@ test("the worker lets no receiver hold up another, stops cleanly, and says only 
   await until(() => said.length > 0);
   await failing?.stop();
   assert.ok(!JSON.stringify(said).includes(canary));
-  assert.match(String(said[0]?.[1]), /^TypeError$/);
+  const { deliveries: known } = await log();
+  assert.ok(known.some(({ id }) => id === said[0]?.[1]));
+  assert.deepEqual(said[0]?.slice(2), ["TypeError"]);
 });
 
 test("a slow payload keeps its claim, so its send can't lose it", async () => {

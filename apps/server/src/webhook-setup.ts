@@ -65,7 +65,9 @@ import type {
 import {
   drainWebhooks,
   errorKind,
+  resendWebhook,
   startWebhooks,
+  TURN_MS,
   testWebhook,
   type WebhookQueue,
 } from "./webhook-delivery.ts";
@@ -319,7 +321,10 @@ export function createWebhookSetup({
     "mailer" | "pool" | "now" | "setup" | "webhookPayload"
   > &
     // Without it only a test is sent, which carries no record.
-    Partial<Pick<WebhookQueue, "webhookPayload">>;
+    Partial<Pick<WebhookQueue, "webhookPayload">> & {
+      /** How long after it is asked a resend may still start one. */
+      resendMs?: number;
+    };
   now?: () => Date;
 }) {
   /** Hum Cloud allows none, whatever a stored or restored row says. */
@@ -1073,27 +1078,35 @@ export function createWebhookSetup({
           group.push(row.id);
           groups.set(row.webhook_id, group);
         }
-        const sent = new Set<string>();
+        // One answer has to come back before a proxy or a browser gives up, so
+        // none starts after this. The last may still be built, and then sent.
+        const startBy = Date.now() + (delivery?.resendMs ?? TURN_MS);
+        const ended = new Map<string, "sent" | "skipped" | "unreached">();
         const authorized = async () => {
           const check = await answered(() => access(pool, actor, siteId));
           return !("error" in check);
         };
         await Promise.all(
           [...groups.values()].map(async (group) => {
-            for (const deliveryId of group) {
-              const attempted = await drainWebhooks(q, {
-                siteId,
+            for (const deliveryId of group)
+              ended.set(
                 deliveryId,
-                personId: actor,
-                authorized,
-              });
-              if (attempted) sent.add(deliveryId);
-            }
+                await resendWebhook(q, {
+                  siteId,
+                  deliveryId,
+                  personId: actor,
+                  authorized,
+                  startBy,
+                }),
+              );
           }),
         );
+        const all = (how: string) => ids.filter((id) => ended.get(id) === how);
+        const unreached = all("unreached");
         const result: WebhookResent = {
-          sent: ids.filter((id) => sent.has(id)),
-          skipped: ids.filter((id) => !sent.has(id)),
+          sent: all("sent"),
+          skipped: all("skipped"),
+          ...(unreached.length > 0 && { unreached }),
           replayed: false,
         };
         await remember(pool, intent, result);

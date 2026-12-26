@@ -4,8 +4,9 @@ import { type ActorTx, updateRecord, withActor } from "@hum/db";
 import type { WebhookTestAnswer } from "@hum/session";
 import type { DatabaseError, Pool } from "pg";
 import { type ReadEvent, readEvents } from "./event-readers.ts";
+import { API_VERSION } from "./key-errors.ts";
 import { type NotificationMailer, peopleWhoMay } from "./notifications.ts";
-import type { WebhookSendResult } from "./webhook-send.ts";
+import { DEADLINE_MS, type WebhookSendResult } from "./webhook-send.ts";
 import type { WebhookDeliveryTarget, WebhookSetup } from "./webhook-setup.ts";
 import { signWebhook } from "./webhook-signature.ts";
 
@@ -25,6 +26,8 @@ export interface WebhookQueue {
       headers: ReturnType<typeof signWebhook>;
     },
   ) => Promise<WebhookSendResult>;
+  /** How long one payload may take to build. */
+  buildMs?: number;
   mailer?: Pick<NotificationMailer, "enqueue"> | null;
   switchedOff?: (
     tx: ActorTx,
@@ -40,8 +43,12 @@ export interface WebhookQueue {
 // Ten increasing gaps, totalling 72 hours.
 const retryMinutes = [1, 4, 10, 15, 30, 60, 120, 480, 1440, 2160];
 const actor = "system:webhooks";
+const BUILD_MS = 10_000;
+const LEASE_MS = 60_000;
+/** The longest wait between two tries to build a payload. */
+const REBUILD_MS = 6 * 60 * 60_000;
 /** How long a resend waits for a send already under way: that one's deadline, and a little. */
-const TURN_MS = 20_000;
+export const TURN_MS = DEADLINE_MS + 5_000;
 interface Job {
   id: string;
   webhook_id: string;
@@ -57,6 +64,8 @@ interface Resend {
   deliveryId: string;
   personId?: string;
   authorized?: () => Promise<boolean>;
+  /** When it is too late to start, by the computer's own clock. */
+  startBy?: number;
 }
 
 /**
@@ -89,15 +98,22 @@ async function enqueue({ pool, now }: WebhookQueue) {
       FROM webhook_event s JOIN webhook w ON w.id = ANY(s.subscribed)
       CROSS JOIN LATERAL (SELECT w.off_reason IS NOT NULL OR w.id = ANY(s.switched_off) AS disabled) d
       WHERE s.event_id=$1 AND s.epoch=(SELECT id FROM sync_epoch) AND w.deleted_at IS NULL
+        AND ($3 OR hum_webhook_hears(w.site_id,w.account_id,$4,$5))
       ON CONFLICT (event_id,webhook_id) DO NOTHING`,
-      [event.id, now()],
+      [
+        event.id,
+        now(),
+        event.site_id !== null,
+        event.record_table,
+        event.record_id,
+      ],
     );
   });
 }
 
 // One per webhook per pass. A crash may repeat a POST with the same ID.
-// The lease outlasts the sender's 15s deadline. Only its owner can decide what
-// comes next.
+// The lease outlasts building a payload, and then a send. Only its owner can
+// decide what comes next.
 async function claim({ pool, now }: WebhookQueue, resend?: Resend) {
   const at = now();
   await pool.query(
@@ -159,6 +175,17 @@ async function claim({ pool, now }: WebhookQueue, resend?: Resend) {
   );
 }
 
+/** Builds a payload, or gives up on it. One that comes later is dropped. */
+function built(q: WebhookQueue, building: Promise<object | null>) {
+  const late = AbortSignal.timeout(q.buildMs ?? BUILD_MS);
+  return Promise.race([
+    building,
+    new Promise<never>((_, reject) => {
+      late.addEventListener("abort", () => reject(late.reason));
+    }),
+  ]);
+}
+
 async function attempt(q: WebhookQueue, job: Job, resend?: Resend) {
   const { id, event } = job;
   const target = await q.setup.deliveryTarget(job.webhook_id);
@@ -166,16 +193,19 @@ async function attempt(q: WebhookQueue, job: Job, resend?: Resend) {
   const { siteId, accountId, held } = target;
   if (
     event &&
-    (siteId !== event.site_id ||
+    ((event.site_id !== null && siteId !== event.site_id) ||
       !target.events.some((kind) => kind === event.kind))
   )
     return { skip: "unsubscribed" };
   const payload = event
-    ? await q.webhookPayload(q.pool, {
-        deliveryId: id,
-        event,
-        target: { siteId, accountId, held },
-      })
+    ? await built(
+        q,
+        q.webhookPayload(q.pool, {
+          deliveryId: id,
+          event,
+          target: { siteId, accountId, held },
+        }),
+      )
     : testPayload(id, job.created);
   if (!payload) return { skip: "no_access" };
   if (!(await q.maySend(siteId))) return { skip: "workspace" };
@@ -192,23 +222,27 @@ async function attempt(q: WebhookQueue, job: Job, resend?: Resend) {
   if (resend?.authorized && !(await resend.authorized()))
     return { skip: "no_access" };
   // Claimed afresh, or a slow projection leaves too little of the lease to send in.
+  const now = q.now();
+  const until = new Date(now.getTime() + LEASE_MS);
   const current = await q.pool.query(
-    `UPDATE webhook_delivery d SET claimed_until=$3::timestamptz+interval '1 minute'
+    `UPDATE webhook_delivery d SET claimed_until=$5
      WHERE d.id=$1 AND d.claim=$2 AND d.claimed_until > $3
        AND coalesce((SELECT s.epoch FROM webhook_event s WHERE s.event_id=d.event_id),d.test_epoch)=(SELECT id FROM sync_epoch)
        AND EXISTS(SELECT FROM webhook w WHERE w.id=d.webhook_id AND w.off_reason IS NULL AND w.deleted_at IS NULL)
        AND (d.due_at IS NOT NULL OR $4)`,
-    [id, job.claim, q.now(), !!resend],
+    [id, job.claim, now, !!resend, until],
   );
   if (!current.rowCount) return null;
+  // The renewal itself can be slow. Another worker would send this one too.
+  if (until.getTime() - q.now().getTime() < TURN_MS) return null;
   return send(q, id, latest, payload);
 }
 
 function testPayload(id: string, at: Date) {
   return {
+    id,
     type: "test",
-    version: 1,
-    deliveryId: id,
+    version: API_VERSION,
     timestamp: at.toISOString(),
     data: {},
   };
@@ -272,11 +306,26 @@ export async function testWebhook(
   };
 }
 
+/**
+ * Everything up to the send is Hum's own work, so what fails there is Hum's
+ * fault: it says nothing of the receiver and isn't a try.
+ */
+async function tried(q: WebhookQueue, job: Job, resend?: Resend) {
+  try {
+    return await attempt(q, job, resend);
+  } catch (error) {
+    // An error's own text can hold a record's values.
+    console.error("could not build a webhook:", job.id, errorKind(error));
+    return "unbuilt" as const;
+  }
+}
+
+/** True once it was sent, whatever the answer. */
 async function finish(
   q: WebhookQueue,
   job: Job,
   resend: Resend | undefined,
-  answer: Awaited<ReturnType<typeof attempt>>,
+  answer: Awaited<ReturnType<typeof tried>>,
 ) {
   const { id, webhook_id, claim } = job;
   const manual = !!resend;
@@ -296,6 +345,19 @@ async function finish(
     const owner = owned.rowCount === 1;
     const stopped = !manual && owned.rows[0]?.stopped;
     if (!answer) return;
+    if (answer === "unbuilt") {
+      // It waits as long again as it has waited so far, so a payload that can
+      // never be built costs little, and its webhook's others go on.
+      const now = q.now().getTime();
+      const waited = now - job.created.getTime();
+      const wait = Math.min(Math.max(waited, 60_000), REBUILD_MS);
+      if (owner && !manual && !stopped)
+        await db.query("UPDATE webhook_delivery SET due_at=$2 WHERE id=$1", [
+          id,
+          new Date(now + wait),
+        ]);
+      return;
+    }
     if ("skip" in answer) {
       if (owner && !manual && !stopped)
         await db.query(
@@ -306,7 +368,10 @@ async function finish(
     }
     const { at, result } = answer;
     const accepted = result.outcome === "accepted";
-    const gap = manual || accepted ? undefined : retryMinutes[job.automatic];
+    // Neither the receiver's fault nor any better on a second try.
+    const tooLarge = refusal(result) === "too_large";
+    const gap =
+      manual || accepted || tooLarge ? undefined : retryMinutes[job.automatic];
     const stop = !accepted && !manual && (hook.disabled || stopped);
     const due =
       gap && !stop ? new Date(q.now().getTime() + gap * 60_000) : null;
@@ -342,7 +407,7 @@ async function finish(
         due,
       ],
     );
-    if (!manual && !accepted && !due && !stop) {
+    if (!manual && !accepted && !due && !stop && !tooLarge) {
       const since = q.now();
       await updateRecord(tx, "webhook", webhook_id, {
         off_reason: "failures",
@@ -417,32 +482,41 @@ export async function startWebhooks(q: WebhookQueue) {
   await q.pool.query("SELECT hum_prune_webhook_deliveries()");
   await enqueue(q);
   return (await claim(q)).map(async (job) =>
-    finish(q, job, undefined, await attempt(q, job)),
+    finish(q, job, undefined, await tried(q, job)),
   );
 }
 
 /**
- * Sends one delivery again for an Admin the caller has authorized. True once
- * it was sent, whatever the answer.
+ * Sends one delivery again for an Admin the caller has authorized. `sent`
+ * whatever the answer. `unreached`: it was too late to start, or Hum couldn't
+ * build it.
  */
-async function resendWebhook(
+export async function resendWebhook(
   q: WebhookQueue,
   resend: Resend,
-): Promise<boolean> {
-  const until = Date.now() + TURN_MS;
-  let [job] = await claim(q, resend);
-  while (!job && Date.now() < until && (await waits(q, resend))) {
+): Promise<"sent" | "skipped" | "unreached"> {
+  const until = resend.startBy ?? Date.now() + TURN_MS;
+  while (Date.now() < until) {
+    const [job] = await claim(q, resend);
+    if (job) {
+      const answer = await tried(q, job, resend);
+      const sent = await finish(q, job, resend, answer);
+      if (sent) return "sent";
+      return answer === "unbuilt" ? "unreached" : "skipped";
+    }
+    if (!(await waits(q, resend))) return "skipped";
     await delay(100);
-    [job] = await claim(q, resend);
   }
-  if (!job) return false;
-  return (await finish(q, job, resend, await attempt(q, job, resend))) === true;
+  return "unreached";
 }
 
 /** One pass, or one resend, to its end. Returns how many it claimed or sent. */
 export async function drainWebhooks(q: WebhookQueue, resend?: Resend) {
-  if (resend) return Number(await resendWebhook(q, resend));
+  if (resend) return Number((await resendWebhook(q, resend)) === "sent");
   const started = await startWebhooks(q);
-  await Promise.all(started);
+  // Each to its end, whatever became of another.
+  const ends = await Promise.allSettled(started);
+  const failed = ends.find((end) => end.status === "rejected");
+  if (failed) throw failed.reason;
   return started.length;
 }

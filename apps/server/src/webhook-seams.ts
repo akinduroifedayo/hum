@@ -1,15 +1,6 @@
 import type { WebhookQueue } from "./webhook-delivery.ts";
 
-// What webhooks need from parts of Hum that aren't built yet (#1490).
-
-/**
- * The record an event is about, as far as the webhook's role may see it
- * (Webhook rules 2 and 3). Null means the role may see none of it, and marks
- * the event for good. While this is undefined no event is read or sent, and
- * each waits.
- */
-export const webhookPayload: WebhookQueue["webhookPayload"] | undefined =
-  undefined;
+// What webhooks need from a part of Hum that isn't built yet (#1490).
 
 /**
  * Whether a site's workspace may send (Webhook rule 8). Nothing makes one
