@@ -2130,6 +2130,9 @@ function Frame({
     setBacklogSite(null);
     if (customOpen) reader?.leave();
     setCustomIn(null);
+    setScannedStockActive(false);
+    parts?.onClearOpenPart();
+    assets.show(null);
     setPresses((n) => n + 1);
     setTab(plan.tab);
     if (plan.open) openTarget(plan.open, (open) => open());

@@ -190,6 +190,10 @@ it("a pressed notification asks once, then opens its record with no form in the 
     "CustomIn",
   ])
     assert.match(pressed, new RegExp(`set${page}\\(null\\);`));
+  // A scanned part covers every tab, and an asset's form outlives its page.
+  assert.match(pressed, /setScannedStockActive\(false\);/);
+  assert.match(pressed, /parts\?\.onClearOpenPart\(\);/);
+  assert.match(pressed, /assets\.show\(null\);/);
   // The record may be the one already open, with a form on it.
   assert.match(pressed, /setPresses\(\(n\) => n \+ 1\);/);
   assert.match(shell, /<AssetsTab\s+key=\{presses\}/);
