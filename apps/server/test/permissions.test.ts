@@ -150,8 +150,8 @@ const NOT_FOR_KEYS: readonly (readonly [RegExp, string])[] = [
     "chart Insights, with a person's dismissals",
   ],
   [
-    /^\/api\/sites\/:siteId\/imports(?:\/|$)/,
-    "an Admin's own imports; a key reads the records they made",
+    /^\/api\/sites\/:siteId\/import(?:s|-matches)(?:\/|$)/,
+    "imports and saved matches contain the Admin's file values",
   ],
   [
     /^\/api\/work-orders\/:id\/estimated-cost-suggestion$/,
