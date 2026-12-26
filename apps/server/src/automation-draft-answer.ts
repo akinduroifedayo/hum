@@ -1,17 +1,26 @@
 import {
   type AutomationRuleChoices,
   type AutomationRuleInput,
+  criticalityLevels,
   plainQuoteText,
+  priorities,
+  type Role,
   type RuleAction,
   type RuleChoice,
   type RuleCondition,
+  type RuleEventKind,
   type RuleRefKind,
   readAutomationRuleInput,
   readRuleTrigger,
   readsAsSafety,
   ruleEventConditions,
+  ruleRecipientRoles,
   ruleRefKinds,
+  urgencies,
+  urgencyLabels,
   workOrderStatusLabels,
+  workTypeLabels,
+  workTypes,
 } from "@hum/session";
 
 /**
@@ -74,7 +83,7 @@ type ActionKind = keyof typeof ACTIONS;
 export interface RuleDraftUnsettled {
   field: keyof AutomationRuleInput | "request";
   /** The condition, action or kind of recipient, when there is one. */
-  kind: RuleCondition["kind"] | ActionKind | RuleRefKind | null;
+  kind: RuleCondition["kind"] | ActionKind | RuleRefKind | "role" | null;
   /** The person's own words. */
   said: string | null;
   reason:
@@ -83,6 +92,8 @@ export interface RuleDraftUnsettled {
     | "not_found"
     /** More than one record has it. */
     | "ambiguous"
+    /** The words don't clearly say the value the provider gave. */
+    | "unconfirmed"
     | "does_not_fit_event"
     /** Two values for one condition: "or" is a second rule (rule 2). */
     | "more_than_one"
@@ -350,19 +361,135 @@ const JOINERS =
 /** Words that turn, narrow or widen what is asked, which no condition says. */
 const TURNS =
   /^(?:.*n't|cannot|not|no|non|none|nor|neither|never|nobody|nothing|or|either|else|otherwise|other|except|excepting|excluding|exclude|excludes|apart|besides|unless|until|without|outside|unlike|but|only|just|instead|rather)$/u;
+/** Words that start the place, time or limit of something. */
+const SCOPE =
+  /\b(?:on|in|at|for|from|by|with|under|near|inside|within|during|before|after|while|where|when|whenever|if|then|and)\b/u;
 
-/** A stretch of the request the draft answers for. */
-interface Cover extends Span {
-  /** `all` of it, a record's name or title words; else not a turning word. */
-  all?: boolean;
-  /** Its part isn't in the draft and is reported, so a name in it is too. */
-  reported?: boolean;
+const TOKENS = /[\p{L}\p{M}\p{N}]+(?:'t(?![\p{L}\p{N}]))?/gu;
+const escaped = (text: string) =>
+  fold(plain(text)).replace(/[$()*+./?[\\\]^{|}]/g, "\\$&");
+/** Where whole words or phrases stand in folded text. */
+const standing = (words: string, folded: string): Span[] =>
+  [
+    ...folded.matchAll(
+      new RegExp(
+        `(?<![\\p{L}\\p{M}\\p{N}])(?:${words})(?![\\p{L}\\p{M}\\p{N}])`,
+        "gu",
+      ),
+    ),
+  ].map(({ 0: found, index }) => ({ start: index, end: index + found.length }));
+const meets = (a: Span, b: Span) => a.start < b.end && b.start < a.end;
+
+type ValueKind = "work_type" | "urgency" | "priority" | "criticality" | "role";
+const LEVEL = /(?: is| of| level)?/u.source;
+const CRITICALITY = /(?:criticality|crit)/u.source;
+/** A level only counts beside its own noun: "high" alone could be a priority. */
+const level = (noun: string, value: string) =>
+  `${value}[ -]${noun}|${noun}${LEVEL} ${value}`;
+/** The words that mean each value: Hum's own label, and a few ordinary ones. */
+function meanings(kind: ValueKind): [value: string | number, words: string][] {
+  switch (kind) {
+    case "work_type":
+      return workTypes.map((type) => [
+        type,
+        `${escaped(workTypeLabels[type])}s?`,
+      ]);
+    case "urgency":
+      return urgencies.map((urgency) => {
+        const said = level("urgency", escaped(urgencyLabels[urgency]));
+        const alone = { emergency: /emergency|emergencies/u, high: /urgent/u };
+        return [
+          urgency,
+          urgency === "emergency" || urgency === "high"
+            ? `${said}|${alone[urgency].source}`
+            : said,
+        ];
+      });
+    case "priority":
+      // i18n-ignore: a pattern to look for, never shown
+      return priorities.map((n) => [n, `priority${LEVEL} ${n}|p${n}`]);
+    case "criticality":
+      return criticalityLevels.map((l) => [
+        l,
+        `${CRITICALITY}${LEVEL} ${l.toLowerCase()}`,
+      ]);
+    case "role":
+      return ruleRecipientRoles.map((role) => {
+        const said = `${escaped(role)}s?`;
+        // i18n-ignore: role codes
+        if (role === "Admin") return [role, `${said}|administrators?`];
+        // i18n-ignore: role codes
+        return [role, role === "Team lead" ? `${said}|team leaders?` : said];
+      });
+  }
 }
+const VALUE_KINDS = [
+  "work_type",
+  "urgency",
+  "priority",
+  "criticality",
+  "role",
+] as const satisfies readonly ValueKind[];
+
+const WORK_ORDER = /work orders?|jobs?/u.source;
+const NOUNS: readonly (readonly [string, string])[] = [
+  ["work_order", WORK_ORDER],
+  ["asset", /assets?|machines?|equipment/u.source],
+  ["location", /locations?|places?|areas?/u.source],
+  ["pm", /pms?|preventive maintenance/u.source],
+];
+const NOUN_OF: Partial<Record<RuleRefKind, string>> = {
+  asset: "asset",
+  asset_type: "asset",
+  location: "location",
+  sub_type: "work_order",
+};
+const CREATED = /creat(?:es?|ed)|rais(?:es?|ed)|add(?:s|ed)?|log(?:s|ged)|new/u
+  .source;
+const CHANGED =
+  /chang(?:es?|ed)|edit(?:s|ed)?|updat(?:es?|ed)|modif(?:y|ies|ied)/u.source;
+const STATUS = /status(?: of)?/u.source;
+const MOVED_TO = /mov(?:es?|ed)/u.source;
+/** Beside a status, not one itself. */
+const MOVES = /put|set|goes|gets|marked/u.source;
+const SOMEONE = /someone|somebody|anyone|anybody|people|a person/u.source;
+const CLAUSE_ENDS = /[,.;:!?]|\b(?:when|whenever|if|once|after|time|then)\b/gu;
+const statuses = () =>
+  [
+    ...Object.values(workOrderStatusLabels).map(escaped),
+    /completed|canceled/u.source,
+  ].join("|");
+
+const NOTIFY =
+  /tells?|notif(?:y|ies)|alerts?|inform|let|know|send|message|notification/u
+    .source;
+const TITLE =
+  /titled?|contain(?:s|ing)?|has|includ(?:es|ing)|say(?:s|ing)|mention(?:s|ing)|words?/u
+    .source;
+/**
+ * An action the draft only reports: the verb that starts it, and the records
+ * its own object may name. Without the verb its quote answers for nothing.
+ */
+const REPORTED: Record<
+  Exclude<ActionKind, "notify">,
+  { verb: RegExp; names: readonly RuleRefKind[] }
+> = {
+  fill_blanks: {
+    verb: /fill(?: in| out)?|assign|set/u,
+    names: ["crew", "person", "sub_type"],
+  },
+  choose_readiness: { verb: /choose|tick|require/u, names: [] },
+  use_checklist: { verb: /use|apply|attach/u, names: [] },
+  raise_work_order: { verb: /raise|create|open/u, names: [] },
+  suggest_purchase: { verb: /suggest|propose/u, names: [] },
+  call_webhook: { verb: /call|trigger/u, names: [] },
+};
 
 /**
  * The draft that the words themselves support, with everything else left to
  * the person. Null when a quote isn't in the words or a value isn't one a rule
- * can have: then nothing of the answer is used.
+ * can have: then nothing of the answer is used. Each part answers only for the
+ * words Hum knows for it, whatever else its quote holds.
  */
 export function settleRuleDraft(
   request: string,
@@ -370,14 +497,21 @@ export function settleRuleDraft(
   choices: AutomationRuleChoices,
 ): { draft: RuleDraftFields; unsettled: RuleDraftUnsettled[] } | null {
   const mentions = mentionsIn(request, choices);
-  const used: Cover[] = [];
-  const unsettled: RuleDraftUnsettled[] = [];
+  const folded = fold(request);
+  const used: Span[] = [];
+  const unsettled = new Map<string, RuleDraftUnsettled>();
   const leave = (
     field: RuleDraftUnsettled["field"],
     kind: RuleDraftUnsettled["kind"],
     said: string | null,
     reason: RuleDraftUnsettled["reason"],
-  ) => unsettled.push({ field, kind, said, reason });
+  ) =>
+    unsettled.set(JSON.stringify([field, kind, said, reason]), {
+      field,
+      kind,
+      said,
+      reason,
+    });
 
   const quoted = [
     ...(answer.event ? [answer.event] : []),
@@ -390,8 +524,62 @@ export function settleRuleDraft(
     if (spans.length === 0 || plain(said).split(" ").length > MAX_QUOTE_WORDS)
       return null;
   }
-  const cover = (said: string, over: Omit<Cover, keyof Span> = {}) =>
-    used.push(...spansOf(said, request).map((span) => ({ ...span, ...over })));
+
+  /** Where the words stand, except as part of a longer record name. */
+  const heard = (words: string) =>
+    standing(words, folded).filter(
+      (s) =>
+        !mentions.some((m) => holds(m, s) && m.end - m.start > s.end - s.start),
+    );
+  const heardIn = (words: string, quotes: readonly Span[]) =>
+    heard(words).filter((s) => quotes.some((q) => meets(q, s)));
+
+  /** Whether the quote says this value and no other of its kind. */
+  const says = (kind: ValueKind, value: unknown, said: string): boolean => {
+    const quotes = spansOf(said, request);
+    const found = meanings(kind).filter(([, words]) => {
+      const spans = heardIn(words, quotes);
+      used.push(...spans);
+      return spans.length > 0;
+    });
+    if (kind === "work_type") used.push(...heardIn(WORK_ORDER, quotes));
+    // A crew called "Planners" could be meant as well as the role.
+    const named =
+      kind !== "work_type" &&
+      found.some(([, words]) =>
+        heardIn(words, quotes).some((s) => mentions.some((m) => holds(m, s))),
+      );
+    return !named && found.length === 1 && found[0]?.[0] === value;
+  };
+
+  /** Words of the quote that could be a name: not one Hum knows as something else. */
+  const coverUnknown = (
+    quote: Span,
+    from: number,
+    known: readonly string[],
+    allowed: readonly RuleRefKind[],
+  ) => {
+    const spans = known.flatMap((words) => heard(words));
+    const named = mentions.filter(
+      (m) =>
+        !holds(m, quote) && !m.records.some((r) => allowed.includes(r.kind)),
+    );
+    const text = folded.slice(from, quote.end);
+    const stop = /[,.;:!?]/u.exec(text)?.index ?? text.length;
+    const scope = SCOPE.exec(text)?.index ?? text.length;
+    for (const { 0: word, index } of text
+      .slice(0, Math.min(stop, scope))
+      .matchAll(TOKENS)) {
+      const span = { start: from + index, end: from + index + word.length };
+      if (
+        !TURNS.test(word) &&
+        ![...spans, ...named].some((s) => meets(s, span))
+      )
+        used.push(span);
+    }
+  };
+  const valueWords = () =>
+    VALUE_KINDS.flatMap((kind) => meanings(kind).map(([, words]) => words));
 
   /** The one record of `kind` the quote names. The quote answers for that name alone. */
   const recordIn = (
@@ -399,40 +587,181 @@ export function settleRuleDraft(
     kind: RuleRefKind,
     said: string,
   ): string | null => {
-    const spans = spansOf(said, request);
+    const quotes = spansOf(said, request);
     const named = mentions.flatMap((m) =>
-      spans.some((s) => holds(s, m))
+      quotes.some((q) => holds(q, m))
         ? m.records
             .filter((r) => r.kind === kind)
             .map((r) => ({ id: r.choice.id, start: m.start, end: m.end }))
         : [],
     );
+    used.push(...named);
     const ids = new Set(named.map((n) => n.id));
     const [id] = ids;
     if (ids.size === 1 && id) {
-      used.push(...named.map(({ start, end }) => ({ start, end, all: true })));
+      if (kind === "raised_by")
+        for (const { start } of named)
+          if (folded.slice(0, start).endsWith(" by "))
+            used.push({ start: start - 3, end: start - 1 });
       return id;
     }
-    cover(said, { reported: true });
+    if (ids.size === 0)
+      for (const quote of quotes) {
+        const first = [
+          ...folded.slice(quote.start, quote.end).matchAll(TOKENS),
+        ].find(([word]) => !JOINERS.test(word));
+        if (first)
+          coverUnknown(
+            quote,
+            quote.start + first.index,
+            [
+              ...valueWords(),
+              TITLE,
+              statuses(),
+              ...NOUNS.map(([, words]) => words),
+              CREATED,
+              CHANGED,
+            ],
+            [],
+          );
+      }
     leave(field, kind, said, ids.size === 0 ? "not_found" : "ambiguous");
     return null;
   };
 
+  /** Whether the quote and the clause it stands in say this event and no other. */
+  const saysEvent = (event: RuleEventKind, said: string): boolean => {
+    const quotes = spansOf(said, request);
+    const status = statuses();
+    const verbs = [
+      ["created", CREATED],
+      ["changed", CHANGED],
+      ["status_moved", `${STATUS}|${MOVED_TO}|${status}`],
+    ].flatMap(([verb = "", words = ""]) =>
+      heard(words).map((span) => ({ ...span, verb })),
+    );
+    const cue = verbs.find((v) => quotes.some((q) => meets(q, v)));
+    if (!cue) return false;
+    const ends = [...folded.matchAll(CLAUSE_ENDS)].filter(
+      ({ index }) => !mentions.some((m) => m.start <= index && index < m.end),
+    );
+    const before = ends.findLast(({ index }) => index < cue.start);
+    const clause = {
+      start: before ? before.index + before[0].length : 0,
+      end: ends.find(({ index }) => index >= cue.end)?.index ?? folded.length,
+    };
+    const here = verbs.filter((v) => holds(clause, v));
+    const kinds = new Set(here.map((v) => v.verb));
+    // A status changes: one move, not a change of the record.
+    if (heard(STATUS).some((s) => holds(clause, s))) kinds.delete("changed");
+    if (kinds.size !== 1) return false;
+    const [verb] = kinds;
+
+    const nouns = [
+      ...NOUNS.flatMap(([noun, words]) =>
+        heard(words).map((span) => ({ ...span, noun, generic: true })),
+      ),
+      ...meanings("work_type").flatMap(([, words]) =>
+        heard(words).map((span) => ({
+          ...span,
+          noun: "work_order",
+          generic: false,
+        })),
+      ),
+      ...mentions.flatMap(({ start, end, records }) =>
+        [...new Set(records.map((r) => NOUN_OF[r.kind]))].flatMap((noun) =>
+          noun ? [{ start, end, noun, generic: false }] : [],
+        ),
+      ),
+    ];
+    /** What a stretch is about: its last noun before any "on", "in" or "with". */
+    const head = (start: number, end: number) => {
+      const stop = standing(SCOPE.source, folded).find(
+        (s) =>
+          s.start >= start &&
+          s.end <= end &&
+          !here.some((v) => holds(v, s)) &&
+          !mentions.some((m) => holds(m, s)),
+      );
+      const within = nouns.filter((n) =>
+        holds({ start, end: stop?.start ?? end }, n),
+      );
+      const last = Math.max(...within.map((n) => n.end));
+      return within.filter((n) => n.end === last);
+    };
+    const lastStart = Math.max(...here.map((v) => v.start));
+    const lastEnd = Math.max(...here.map((v) => v.end));
+    const subject = head(clause.start, lastStart);
+    const about = subject.length > 0 ? subject : head(lastEnd, clause.end);
+    const agrees =
+      new Set(about.map((n) => n.noun)).size === 1 &&
+      `${about[0]?.noun}_${verb}` === event;
+
+    used.push(...about.filter((n) => n.generic));
+    const isLabel = (v: Span) =>
+      standing(status, folded).some((s) => holds(s, v));
+    used.push(...here.filter((v) => agrees || !isLabel(v)));
+    if (agrees) {
+      const spare = verb === "status_moved" ? `${SOMEONE}|${MOVES}` : SOMEONE;
+      used.push(
+        ...heard(spare).filter((s) => holds(clause, s) && s.start <= lastStart),
+      );
+    }
+    return agrees;
+  };
+
   let event: RuleDraftFields["event"] = null;
   if (answer.event) {
-    const read = readRuleTrigger({ event: answer.event.value, conditions: [] });
+    const { value, said } = answer.event;
+    const read = readRuleTrigger({ event: value, conditions: [] });
     if ("field" in read) return null;
-    event = read.trigger.event;
-    cover(answer.event.said);
-    if (event === "work_order_status_moved") {
-      const named = Object.values(workOrderStatusLabels).find((label) =>
-        spansOf(label, request).some(
-          (span) => !mentions.some((m) => holds(m, span)),
-        ),
-      );
-      if (named) leave("event", null, answer.event.said, "any_status");
-    }
+    if (saysEvent(read.trigger.event, said)) {
+      event = read.trigger.event;
+      if (event === "work_order_status_moved" && heard(statuses()).length > 0)
+        leave("event", null, said, "any_status");
+    } else leave("event", null, said, "unconfirmed");
   } else leave("event", null, null, "missing");
+
+  /** Whether the quote says these are words in the title. */
+  const saysTitle = (value: string, said: string): boolean => {
+    const quotes = spansOf(said, request);
+    const titles = spansOf(value, request).filter((w) =>
+      quotes.some((q) => holds(q, w)),
+    );
+    const cues = heardIn(TITLE, quotes).filter(
+      (s) => !titles.some((w) => meets(w, s)),
+    );
+    const exact = titles.every(
+      ({ start, end }) =>
+        /["']$/u.test(request.slice(0, start)) &&
+        /^["']/u.test(request.slice(end)),
+    );
+    // Outside quotation marks, a place or a record's name may not be the title's.
+    const open =
+      !exact &&
+      titles.some(
+        (w) =>
+          SCOPE.test(folded.slice(w.start, w.end)) ||
+          mentions.some((m) => meets(m, w)),
+      );
+    if (
+      titles.length === 0 ||
+      open ||
+      !cues.some((s) => folded.startsWith("title", s.start))
+    )
+      return false;
+    used.push(...cues);
+    for (const { start, end } of titles)
+      for (const { 0: word, index } of folded
+        .slice(start, end)
+        .matchAll(TOKENS))
+        if (exact || !TURNS.test(word))
+          used.push({
+            start: start + index,
+            end: start + index + word.length,
+          });
+    return true;
+  };
 
   const conditions: { said: string; condition: RuleCondition }[] = [];
   for (const { kind, value, said } of answer.conditions) {
@@ -443,15 +772,6 @@ export function settleRuleDraft(
     if (!known) return null;
     const ref = ruleRefKinds.find((k) => k === kind);
     if (ref && value !== undefined) return null;
-    if (!ref) cover(said);
-    if (kind === "title_words") {
-      const quotes = spansOf(said, request);
-      const words = spansOf(String(value), request).filter((w) =>
-        quotes.some((q) => holds(q, w)),
-      );
-      if (words.length === 0) return null;
-      used.push(...words.map((w) => ({ ...w, all: true })));
-    }
     const held = ref ? recordIn("conditions", ref, said) : value;
     if (held === null) continue;
     const read = readRuleTrigger({
@@ -460,7 +780,13 @@ export function settleRuleDraft(
     });
     const condition = "trigger" in read ? read.trigger.conditions[0] : null;
     if (!condition) return null;
-    if (event && !fitting.some(([name]) => name === event))
+    const valued = VALUE_KINDS.find((k) => k === condition.kind);
+    if (
+      (valued && !says(valued, condition.value, said)) ||
+      (condition.kind === "title_words" && !saysTitle(condition.value, said))
+    )
+      leave("conditions", condition.kind, said, "unconfirmed");
+    else if (event && !fitting.some(([name]) => name === event))
       leave("conditions", condition.kind, said, "does_not_fit_event");
     else conditions.push({ said, condition });
   }
@@ -478,21 +804,49 @@ export function settleRuleDraft(
   const actions: RuleAction[] = [];
   for (const { kind, said, recipients = [] } of answer.actions) {
     const how = ACTIONS[kind];
-    cover(said, { reported: how !== "draft" });
-    if (how !== "draft") {
+    if (how !== "draft" && kind !== "notify") {
+      const { verb, names } = REPORTED[kind];
+      for (const quote of spansOf(said, request)) {
+        const found = heardIn(verb.source, [quote])[0];
+        if (
+          !found ||
+          SCOPE.test(
+            folded
+              .slice(quote.start, found.start)
+              .replace(/^(?:(?:and|then) )+/u, ""),
+          )
+        )
+          continue;
+        used.push(
+          found,
+          ...mentions.filter(
+            (m) =>
+              holds(quote, m) && m.records.some((r) => names.includes(r.kind)),
+          ),
+        );
+        coverUnknown(
+          quote,
+          found.end,
+          kind === "raise_work_order" ? [] : valueWords(),
+          names,
+        );
+      }
       leave("actions", kind, said, how);
       continue;
     }
+    used.push(...heardIn(NOTIFY, spansOf(said, request)));
     const notify = {
       kind,
       people: [] as string[],
-      roles: [] as unknown[],
+      roles: [] as Role[],
       crews: [] as string[],
     };
     for (const recipient of recipients) {
       if (recipient.kind === "role") {
-        notify.roles.push(recipient.value);
-        cover(recipient.said);
+        const role = ruleRecipientRoles.find((r) => r === recipient.value);
+        if (!role) return null;
+        if (says("role", role, recipient.said)) notify.roles.push(role);
+        else leave("actions", "role", recipient.said, "unconfirmed");
         continue;
       }
       const to = (["person", "crew"] as const).find(
@@ -519,7 +873,7 @@ export function settleRuleDraft(
   const name = nameFrom(answer.name, request);
   if (!name) leave("name", null, null, "missing");
 
-  for (const said of unusedIn(request, used, mentions))
+  for (const said of unusedIn(request, used))
     leave("request", null, said, "not_used");
   const seen = new Set<string>();
   return {
@@ -534,8 +888,63 @@ export function settleRuleDraft(
         }),
       actions,
     },
-    unsettled,
+    unsettled: [...unsettled.values()],
   };
+}
+
+/** Who or what a rule tells, by kind of recipient. */
+const recipientsOf = (actions: readonly RuleAction[]) => ({
+  person: actions.flatMap((a) => a.people),
+  crew: actions.flatMap((a) => a.crews),
+  role: actions.flatMap((a): string[] => a.roles),
+});
+
+/**
+ * What the draft left open that the confirmed rule still doesn't supply. Only
+ * a new part of the same kind settles one, and one part settles one item.
+ * Leftover words and a move to one status are never settled by an edit. An
+ * action a person adds by hand holds nothing.
+ */
+export function openInRule(
+  drafted: RuleDraftFields,
+  unsettled: readonly RuleDraftUnsettled[],
+  rule: AutomationRuleInput,
+): RuleDraftUnsettled[] {
+  const had = recipientsOf(drafted.actions);
+  const has = recipientsOf(rule.actions);
+  const added = (kind: keyof typeof has) =>
+    new Set(has[kind].filter((id) => !had[kind].includes(id))).size;
+  const supplied = ({ field, kind }: RuleDraftUnsettled): number => {
+    if (field === "conditions")
+      return new Set(
+        rule.conditions
+          .filter(
+            (c) =>
+              c.kind === kind &&
+              !drafted.conditions.some(
+                (d) => d.kind === c.kind && d.value === c.value,
+              ),
+          )
+          .map((c) => c.value),
+      ).size;
+    if (kind === "person" || kind === "crew" || kind === "role")
+      return added(kind);
+    // What names no recipient takes one the named kinds don't need.
+    const named = unsettled.filter(
+      (u) =>
+        u.field === "actions" && /^(?:person|crew|role)$/.test(String(u.kind)),
+    ).length;
+    return added("person") + added("crew") + added("role") - named;
+  };
+  return unsettled.filter((item) => {
+    const { field, kind, reason } = item;
+    if (reason === "not_available" || reason === "by_hand") return false;
+    if (reason === "not_used" || reason === "any_status") return true;
+    if (field === "name" || field === "event") return !rule[field];
+    const alike = unsettled.filter((u) => u.field === field && u.kind === kind);
+    const clashing = alike.filter((u) => u.reason === "more_than_one").length;
+    return supplied(item) < alike.length - Math.max(0, clashing - 1);
+  });
 }
 
 /** The provider's name for the rule, when its words are the person's own, give or take a plural. */
@@ -556,25 +965,13 @@ function nameFrom(value: string | null, request: string): string | null {
 }
 
 /** The stretches of the request the draft doesn't answer for, beyond joining words. */
-function unusedIn(
-  request: string,
-  used: readonly Cover[],
-  mentions: readonly Mention[],
-): string[] {
+function unusedIn(request: string, used: readonly Span[]): string[] {
   const stretches: string[] = [];
   let from: number | null = null;
   let to = 0;
-  const words = /[\p{L}\p{M}\p{N}]+(?:'t(?![\p{L}\p{N}]))?/gu;
-  for (const { 0: word, index } of request.matchAll(words)) {
+  for (const { 0: word, index } of request.matchAll(TOKENS)) {
     const span = { start: index, end: index + word.length };
-    const turns = TURNS.test(fold(word));
-    const name = mentions.find((m) => holds(m, span));
-    const answered = used.some(
-      (u) =>
-        holds(u, span) &&
-        (u.all || (!turns && (u.reported || !name || holds(name, u)))),
-    );
-    if (answered) {
+    if (used.some((u) => holds(u, span))) {
       if (from !== null) stretches.push(request.slice(from, to));
       from = null;
     } else if (!JOINERS.test(fold(word))) {

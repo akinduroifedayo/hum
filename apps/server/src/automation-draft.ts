@@ -13,6 +13,7 @@ import {
 } from "@hum/session";
 import type { AiGateway } from "./ai.ts";
 import {
+  openInRule,
   type RuleDraftFields,
   type RuleDraftRefusal,
   type RuleDraftUnsettled,
@@ -49,7 +50,9 @@ export type RuleDraftError =
   | AutomationRulesError
   | { error: "invalid"; field: "request" }
   /** Not a draft Hum made for this person at this site. */
-  | { error: "draft_not_found" };
+  | { error: "draft_not_found" }
+  /** The rule doesn't supply these yet; leftover words need another draft. */
+  | { error: "draft_unsettled"; open: RuleDraftUnsettled[] };
 
 /** What the person did with a draft, for the audit trail (AI rule 6). */
 export type RuleDraftDecision = {
@@ -203,7 +206,8 @@ export function createRuleDrafts({
     /**
      * What the person decided about a draft. It writes nothing: the caller
      * saves the rule and the decision together. `rule` is the whole rule as
-     * confirmed, with the id chosen for it, or null to reject the draft.
+     * confirmed, with the id chosen for it, or null to reject the draft. It
+     * can't be confirmed while something the draft left open is still open.
      */
     async review(
       person: string,
@@ -220,6 +224,8 @@ export function createRuleDrafts({
       const read = readNewAutomationRule(body.rule);
       if ("field" in read) return { error: "invalid", field: read.field };
       const { id, rule } = read;
+      const open = openInRule(drafted, unsettled, rule);
+      if (open.length > 0) return { error: "draft_unsettled", open };
       const edited = (
         ["name", "event", "conditions", "actions"] as const
       ).filter(
