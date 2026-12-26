@@ -5,6 +5,7 @@ import {
   createRecord,
   type RecordFields,
   removeRecord,
+  updateRecord,
   withActor,
 } from "@hum/db";
 import type { NotificationChoices, Role, WorkOrder } from "@hum/session";
@@ -20,6 +21,7 @@ import {
   type NotificationMailer,
 } from "../src/notifications.ts";
 import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
+import { automationSteps } from "./automation-steps.ts";
 import { readMessage, smtpStub } from "./smtp-stub.ts";
 import { startSyncHarness } from "./sync-harness.ts";
 
@@ -345,6 +347,58 @@ test("a request mention emails each site reader who chose it, with a link that s
   );
   assert.equal(opened.status, 200, JSON.stringify(opened.body));
   assert.equal(opened.body.comment_id, comment);
+});
+
+test("an automation rule's notice emails whoever chose it, once, and only them", async (t) => {
+  const s = await setUp(t);
+  const steps = await automationSteps(s.h.appPool, s.h.pool);
+  await s.choose("dana", { automation_rule_notice: { email: true } });
+  const add = (name: string) =>
+    steps.addOn(s.id("planner"), s.site.id, {
+      name,
+      event: "location_changed",
+      conditions: [],
+      actions: [
+        {
+          kind: "notify",
+          people: [s.id("dana"), s.id("owen")].sort(),
+          roles: [],
+          crews: [],
+        },
+      ],
+    });
+  await add("Moved lines");
+  await add("Any line");
+  const { rows } = await s.h.pool.query<{ id: string; code: string }>(
+    "SELECT id, code FROM location WHERE site_id = $1 AND name = 'Line 3'",
+    [s.site.id],
+  );
+  const line = rows[0] ?? assert.fail();
+  await withActor(s.h.pool, s.h.admin, (tx) =>
+    updateRecord(tx, "location", line.id, { name: "Line 4" }),
+  );
+  const { rows: events } = await s.h.pool.query<{ id: string }>(
+    "SELECT id FROM hum_event WHERE record_id = $1 AND kind = 'location_changed'",
+    [line.id],
+  );
+  await steps.deliver(events.map((e) => e.id));
+  await s.dispatch();
+  assert.deepEqual(
+    (await s.queued()).map((r) => [
+      r.event,
+      r.recipient_person_id,
+      r.record_table,
+      r.record_id,
+    ]),
+    [["automation_rule_notice", s.id("dana"), "location", line.id]],
+  );
+  await s.sender.dispatch();
+  assert.equal(s.smtp.messages.length, 1);
+  const mail = readMessage(s.smtp.messages[0]?.raw ?? "");
+  assert.match(mail.text, /Line 4/);
+  assert.match(mail.text, /Location changed · rule “(Moved lines|Any line)”/);
+  const notification = await s.notificationOf("dana", line.id);
+  assert.ok(mail.text.includes(`${PUBLIC_URL}/?notification=${notification}`));
 });
 
 test("a save at a site without mail keeps email chosen at a site with it, and refuses turning email on", async (t) => {
