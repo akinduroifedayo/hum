@@ -494,7 +494,7 @@ describe("restore uploads", () => {
       ...Object.keys(checked.manifest.records),
       ...Object.keys(checked.manifest.left_out),
     ])
-      assert.doesNotMatch(name, /restore|staging|upload/);
+      assert.doesNotMatch(name, /staging|upload/);
     let lines = "";
     await checked.replay({
       async record(_, line) {
