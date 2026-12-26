@@ -1,0 +1,47 @@
+TAP version 13
+# Subtest: a suggested cost not saved yet
+    # Subtest: is held once it is used, and saves nothing
+    ok 1 - is held once it is used, and saves nothing
+      ---
+      duration_ms: 14.571454
+      type: 'test'
+      ...
+    # Subtest: is held on an order with no saved cost
+    ok 2 - is held on an order with no saved cost
+      ---
+      duration_ms: 1.589242
+      type: 'test'
+      ...
+    # Subtest: is not held when it equals the saved cost
+    ok 3 - is not held when it equals the saved cost
+      ---
+      duration_ms: 1.373931
+      type: 'test'
+      ...
+    # Subtest: is let go once the saved cost is back, but not for an unreadable one
+    ok 4 - is let go once the saved cost is back, but not for an unreadable one
+      ---
+      duration_ms: 2.111952
+      type: 'test'
+      ...
+    # Subtest: is let go when the sheet closes
+    ok 5 - is let go when the sheet closes
+      ---
+      duration_ms: 1.396327
+      type: 'test'
+      ...
+    1..5
+ok 1 - a suggested cost not saved yet
+  ---
+  duration_ms: 22.113409
+  type: 'suite'
+  ...
+1..1
+# tests 5
+# suites 1
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1450.072334

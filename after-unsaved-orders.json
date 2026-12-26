@@ -1,0 +1,53 @@
+{
+  "why": "Every order titled 'Reseal dock lip' on the fixed instance, whichever of the same-titled orders a pass opened; none was ever saved.",
+  "orders": [
+    {
+      "code": "WO-0028",
+      "title": "Reseal dock lip 390",
+      "estimated_cost": 123.45,
+      "version": 4,
+      "audit_rows": 5,
+      "cost_audit_rows": 1
+    },
+    {
+      "code": "WO-0023",
+      "title": "Reseal dock lip 1440",
+      "estimated_cost": 123.45,
+      "version": 4,
+      "audit_rows": 5,
+      "cost_audit_rows": 1
+    },
+    {
+      "code": "WO-0018",
+      "title": "Reseal dock lip 390",
+      "estimated_cost": 123.45,
+      "version": 4,
+      "audit_rows": 5,
+      "cost_audit_rows": 1
+    },
+    {
+      "code": "WO-0013",
+      "title": "Reseal dock lip 1440",
+      "estimated_cost": 123.45,
+      "version": 4,
+      "audit_rows": 5,
+      "cost_audit_rows": 1
+    },
+    {
+      "code": "WO-0009",
+      "title": "Reseal dock lip 390",
+      "estimated_cost": 123.45,
+      "version": 4,
+      "audit_rows": 5,
+      "cost_audit_rows": 1
+    },
+    {
+      "code": "WO-0005",
+      "title": "Reseal dock lip 1440",
+      "estimated_cost": 123.45,
+      "version": 4,
+      "audit_rows": 5,
+      "cost_audit_rows": 1
+    }
+  ]
+}

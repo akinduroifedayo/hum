@@ -1,0 +1,3339 @@
+{
+  "note": "On both revisions typed-back-to-saved asks: typing marks the window until it closes (typedInWindow), whatever the value.",
+  "not_run": [
+    "Pressing the browser's own toolbar button: Back is Playwright goBack/goForward (CDP history navigation) and history.back()",
+    "Firefox and WebKit"
+  ],
+  "checks": [
+    {
+      "run": "before",
+      "width": 390,
+      "scenario": "core",
+      "behaviour": "Back asks; Keep editing keeps 34; Discard goes to the asset; nothing saved",
+      "holds": false
+    },
+    {
+      "run": "before",
+      "width": 390,
+      "scenario": "typed-control",
+      "behaviour": "Typed 987.65, Back asks",
+      "holds": true
+    },
+    {
+      "run": "before",
+      "width": 390,
+      "scenario": "unchanged",
+      "behaviour": "Opened, Back: no question",
+      "holds": true
+    },
+    {
+      "run": "before",
+      "width": 390,
+      "scenario": "equal-to-saved",
+      "behaviour": "Suggestion equals saved: no question",
+      "holds": true
+    },
+    {
+      "run": "before",
+      "width": 390,
+      "scenario": "reload",
+      "behaviour": "Reload asks through beforeunload; staying keeps 34",
+      "holds": false
+    },
+    {
+      "run": "before",
+      "width": 390,
+      "scenario": "cancel",
+      "behaviour": "cancel closes without a question; so does Back after it",
+      "holds": true
+    },
+    {
+      "run": "before",
+      "width": 390,
+      "scenario": "escape",
+      "behaviour": "escape closes without a question; so does Back after it",
+      "holds": true
+    },
+    {
+      "run": "before",
+      "width": 390,
+      "scenario": "close-x",
+      "behaviour": "close-x closes without a question; so does Back after it",
+      "holds": true
+    },
+    {
+      "run": "before",
+      "width": 390,
+      "scenario": "back-back-discard",
+      "behaviour": "Back twice, Discard: entry 0",
+      "holds": false
+    },
+    {
+      "run": "before",
+      "width": 390,
+      "scenario": "back-back-keep",
+      "behaviour": "Back twice, Keep editing: back on entry 2 with 34",
+      "holds": false
+    },
+    {
+      "run": "before",
+      "width": 390,
+      "scenario": "back-forward",
+      "behaviour": "Back then Forward closes the question and keeps 34; next Back asks, Discard: entry 1",
+      "holds": false
+    },
+    {
+      "run": "before",
+      "width": 390,
+      "scenario": "back-back-forward-discard",
+      "behaviour": "Back, Back, Forward, Discard: entry 1",
+      "holds": false
+    },
+    {
+      "run": "before",
+      "width": 390,
+      "scenario": "queued-burst",
+      "behaviour": "Two queued history.back(), Discard: entry 0",
+      "holds": false
+    },
+    {
+      "run": "before",
+      "width": 390,
+      "scenario": "save",
+      "behaviour": "Save changes saves 34 with one audit row; no question then or on Back",
+      "holds": true
+    },
+    {
+      "run": "before",
+      "width": 390,
+      "scenario": "closed-by-someone-else",
+      "behaviour": "Closed by Sam: refusal, Save disabled, 34 kept, not saved; Back asks",
+      "holds": false
+    },
+    {
+      "run": "before",
+      "width": 390,
+      "scenario": "cancelled-by-someone-else",
+      "behaviour": "Cancelled by Sam: same",
+      "holds": false
+    },
+    {
+      "run": "before",
+      "width": 1440,
+      "scenario": "core",
+      "behaviour": "Back asks; Keep editing keeps 34; Discard goes to the asset; nothing saved",
+      "holds": false
+    },
+    {
+      "run": "before",
+      "width": 1440,
+      "scenario": "typed-control",
+      "behaviour": "Typed 987.65, Back asks",
+      "holds": true
+    },
+    {
+      "run": "before",
+      "width": 1440,
+      "scenario": "unchanged",
+      "behaviour": "Opened, Back: no question",
+      "holds": true
+    },
+    {
+      "run": "before",
+      "width": 1440,
+      "scenario": "equal-to-saved",
+      "behaviour": "Suggestion equals saved: no question",
+      "holds": true
+    },
+    {
+      "run": "before",
+      "width": 1440,
+      "scenario": "reload",
+      "behaviour": "Reload asks through beforeunload; staying keeps 34",
+      "holds": false
+    },
+    {
+      "run": "before",
+      "width": 1440,
+      "scenario": "cancel",
+      "behaviour": "cancel closes without a question; so does Back after it",
+      "holds": true
+    },
+    {
+      "run": "before",
+      "width": 1440,
+      "scenario": "escape",
+      "behaviour": "escape closes without a question; so does Back after it",
+      "holds": true
+    },
+    {
+      "run": "before",
+      "width": 1440,
+      "scenario": "close-x",
+      "behaviour": "close-x closes without a question; so does Back after it",
+      "holds": true
+    },
+    {
+      "run": "before",
+      "width": 1440,
+      "scenario": "back-back-discard",
+      "behaviour": "Back twice, Discard: entry 0",
+      "holds": false
+    },
+    {
+      "run": "before",
+      "width": 1440,
+      "scenario": "back-back-keep",
+      "behaviour": "Back twice, Keep editing: back on entry 2 with 34",
+      "holds": false
+    },
+    {
+      "run": "before",
+      "width": 1440,
+      "scenario": "back-forward",
+      "behaviour": "Back then Forward closes the question and keeps 34; next Back asks, Discard: entry 1",
+      "holds": false
+    },
+    {
+      "run": "before",
+      "width": 1440,
+      "scenario": "back-back-forward-discard",
+      "behaviour": "Back, Back, Forward, Discard: entry 1",
+      "holds": false
+    },
+    {
+      "run": "before",
+      "width": 1440,
+      "scenario": "queued-burst",
+      "behaviour": "Two queued history.back(), Discard: entry 0",
+      "holds": false
+    },
+    {
+      "run": "before",
+      "width": 1440,
+      "scenario": "save",
+      "behaviour": "Save changes saves 34 with one audit row; no question then or on Back",
+      "holds": true
+    },
+    {
+      "run": "before",
+      "width": 1440,
+      "scenario": "closed-by-someone-else",
+      "behaviour": "Closed by Sam: refusal, Save disabled, 34 kept, not saved; Back asks",
+      "holds": false
+    },
+    {
+      "run": "before",
+      "width": 1440,
+      "scenario": "cancelled-by-someone-else",
+      "behaviour": "Cancelled by Sam: same",
+      "holds": false
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "scenario": "core",
+      "behaviour": "Back asks; Keep editing keeps 34; Discard goes to the asset; nothing saved",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "scenario": "typed-control",
+      "behaviour": "Typed 987.65, Back asks",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "scenario": "unchanged",
+      "behaviour": "Opened, Back: no question",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "scenario": "equal-to-saved",
+      "behaviour": "Suggestion equals saved: no question",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "scenario": "reload",
+      "behaviour": "Reload asks through beforeunload; staying keeps 34",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "scenario": "cancel",
+      "behaviour": "cancel closes without a question; so does Back after it",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "scenario": "escape",
+      "behaviour": "escape closes without a question; so does Back after it",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "scenario": "close-x",
+      "behaviour": "close-x closes without a question; so does Back after it",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "scenario": "back-back-discard",
+      "behaviour": "Back twice, Discard: entry 0",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "scenario": "back-back-keep",
+      "behaviour": "Back twice, Keep editing: back on entry 2 with 34",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "scenario": "back-forward",
+      "behaviour": "Back then Forward closes the question and keeps 34; next Back asks, Discard: entry 1",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "scenario": "back-back-forward-discard",
+      "behaviour": "Back, Back, Forward, Discard: entry 1",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "scenario": "queued-burst",
+      "behaviour": "Two queued history.back(), Discard: entry 0",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "scenario": "save",
+      "behaviour": "Save changes saves 34 with one audit row; no question then or on Back",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "scenario": "closed-by-someone-else",
+      "behaviour": "Closed by Sam: refusal, Save disabled, 34 kept, not saved; Back asks",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 390,
+      "scenario": "cancelled-by-someone-else",
+      "behaviour": "Cancelled by Sam: same",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "scenario": "core",
+      "behaviour": "Back asks; Keep editing keeps 34; Discard goes to the asset; nothing saved",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "scenario": "typed-control",
+      "behaviour": "Typed 987.65, Back asks",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "scenario": "unchanged",
+      "behaviour": "Opened, Back: no question",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "scenario": "equal-to-saved",
+      "behaviour": "Suggestion equals saved: no question",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "scenario": "reload",
+      "behaviour": "Reload asks through beforeunload; staying keeps 34",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "scenario": "cancel",
+      "behaviour": "cancel closes without a question; so does Back after it",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "scenario": "escape",
+      "behaviour": "escape closes without a question; so does Back after it",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "scenario": "close-x",
+      "behaviour": "close-x closes without a question; so does Back after it",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "scenario": "back-back-discard",
+      "behaviour": "Back twice, Discard: entry 0",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "scenario": "back-back-keep",
+      "behaviour": "Back twice, Keep editing: back on entry 2 with 34",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "scenario": "back-forward",
+      "behaviour": "Back then Forward closes the question and keeps 34; next Back asks, Discard: entry 1",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "scenario": "back-back-forward-discard",
+      "behaviour": "Back, Back, Forward, Discard: entry 1",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "scenario": "queued-burst",
+      "behaviour": "Two queued history.back(), Discard: entry 0",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "scenario": "save",
+      "behaviour": "Save changes saves 34 with one audit row; no question then or on Back",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "scenario": "closed-by-someone-else",
+      "behaviour": "Closed by Sam: refusal, Save disabled, 34 kept, not saved; Back asks",
+      "holds": true
+    },
+    {
+      "run": "after",
+      "width": 1440,
+      "scenario": "cancelled-by-someone-else",
+      "behaviour": "Cancelled by Sam: same",
+      "holds": true
+    }
+  ],
+  "before": {
+    "label": "before",
+    "revision": "8a83c00cc2effed570b6dc4330d7a013290ff4dc",
+    "browser": "Chromium 159.0.8154.112 headless",
+    "run_at": "2026-12-26T08:37:42.224Z",
+    "widths": {
+      "390": {
+        "scenarios": {
+          "core": {
+            "order": "WO-0012",
+            "steps": [
+              {
+                "step": "sheet opened",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "123.45",
+                "screenshot": "before-390-core-1-opened.png"
+              },
+              {
+                "step": "Use $34 pressed",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34",
+                "screenshot": "before-390-core-2-used.png"
+              },
+              {
+                "step": "after Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null,
+                "screenshot": "before-390-core-3-after-back.png"
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "typed-control": {
+            "order": "WO-0012",
+            "steps": [
+              {
+                "step": "typed 987.65, Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "987.65",
+                "screenshot": "before-390-typed-control-after-back.png"
+              },
+              {
+                "step": "Discard",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "unchanged": {
+            "order": "WO-0012",
+            "steps": [
+              {
+                "step": "opened, Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "equal-to-saved": {
+            "order": "WO-0013",
+            "steps": [
+              {
+                "step": "Use $34 pressed, 34 saved",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Grease dock hinge 390",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34"
+              },
+              {
+                "step": "after Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 34,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 34,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "reload": {
+            "order": "WO-0012",
+            "steps": [
+              {
+                "step": "Use $34, reload, stay",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Home",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null,
+                "note": "beforeunload=0"
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "cancel": {
+            "order": "WO-0012",
+            "steps": [
+              {
+                "step": "Use $34, cancel",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "escape": {
+            "order": "WO-0012",
+            "steps": [
+              {
+                "step": "Use $34, escape",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "close-x": {
+            "order": "WO-0012",
+            "steps": [
+              {
+                "step": "Use $34, close-x",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "back-back-discard": {
+            "order": "WO-0012",
+            "steps": [
+              {
+                "step": "Use $34 pressed",
+                "url": "/",
+                "history_index": 2,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34"
+              },
+              {
+                "step": "Back, Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 3,
+                "visible_heading": "Drive Motor M-304",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null,
+                "screenshot": "before-390-back-back-discard-asked.png"
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "back-back-keep": {
+            "order": "WO-0012",
+            "steps": [
+              {
+                "step": "Back, Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 3,
+                "visible_heading": "Drive Motor M-304",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "back-forward": {
+            "order": "WO-0012",
+            "steps": [
+              {
+                "step": "Back",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 3,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              },
+              {
+                "step": "Forward while open",
+                "url": "/",
+                "history_index": 2,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "back-back-forward-discard": {
+            "order": "WO-0012",
+            "steps": [
+              {
+                "step": "Back, Back, Forward",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 3,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "queued-burst": {
+            "order": "WO-0012",
+            "steps": [
+              {
+                "step": "two history.back() 10 ms apart",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 3,
+                "visible_heading": "Drive Motor M-304",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "typed-back-to-saved": {
+            "order": "WO-0012",
+            "steps": [
+              {
+                "step": "Use $34, typed 123.45, Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "123.45"
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "save": {
+            "order": "WO-0014",
+            "steps": [
+              {
+                "step": "Use $34, Save changes",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Replace dock seal 390",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null,
+                "screenshot": "before-390-save-saved.png"
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 1,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 34,
+              "status": "approved",
+              "version": 5,
+              "audit_rows": 6,
+              "cost_audit_rows": 2
+            },
+            "error": null
+          },
+          "closed-by-someone-else": {
+            "order": "WO-0015",
+            "steps": [
+              {
+                "step": "Sam: complete, close; then Save changes",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Check dock ramp 390",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34",
+                "screenshot": "before-390-closed-by-someone-else-refused.png",
+                "refusal": [
+                  "WO-0015 is locked. Nothing was changed."
+                ],
+                "save_disabled": true,
+                "note": "WO-0015 is locked. Nothing was changed. saveDisabled=true"
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 1,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "in_progress",
+              "version": 8,
+              "audit_rows": 9,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "closed",
+              "version": 10,
+              "audit_rows": 11,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "cancelled-by-someone-else": {
+            "order": "WO-0016",
+            "steps": [
+              {
+                "step": "Sam: cancel; then Save changes",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Paint dock rail 390",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34",
+                "screenshot": "before-390-cancelled-by-someone-else-refused.png",
+                "refusal": [
+                  "WO-0016 is locked. Nothing was changed."
+                ],
+                "save_disabled": true,
+                "note": "WO-0016 is locked. Nothing was changed. saveDisabled=true"
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 1,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "cancelled",
+              "version": 5,
+              "audit_rows": 6,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          }
+        }
+      },
+      "1440": {
+        "scenarios": {
+          "core": {
+            "order": "WO-0007",
+            "steps": [
+              {
+                "step": "sheet opened",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "123.45",
+                "screenshot": "before-1440-core-1-opened.png"
+              },
+              {
+                "step": "Use $34 pressed",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34",
+                "screenshot": "before-1440-core-2-used.png"
+              },
+              {
+                "step": "after Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null,
+                "screenshot": "before-1440-core-3-after-back.png"
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "typed-control": {
+            "order": "WO-0007",
+            "steps": [
+              {
+                "step": "typed 987.65, Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "987.65",
+                "screenshot": "before-1440-typed-control-after-back.png"
+              },
+              {
+                "step": "Discard",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "unchanged": {
+            "order": "WO-0007",
+            "steps": [
+              {
+                "step": "opened, Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "equal-to-saved": {
+            "order": "WO-0008",
+            "steps": [
+              {
+                "step": "Use $34 pressed, 34 saved",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Grease dock hinge 1440",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34"
+              },
+              {
+                "step": "after Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 34,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 34,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "reload": {
+            "order": "WO-0007",
+            "steps": [
+              {
+                "step": "Use $34, reload, stay",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Home",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null,
+                "note": "beforeunload=0"
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "cancel": {
+            "order": "WO-0007",
+            "steps": [
+              {
+                "step": "Use $34, cancel",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "escape": {
+            "order": "WO-0007",
+            "steps": [
+              {
+                "step": "Use $34, escape",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "close-x": {
+            "order": "WO-0007",
+            "steps": [
+              {
+                "step": "Use $34, close-x",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "back-back-discard": {
+            "order": "WO-0007",
+            "steps": [
+              {
+                "step": "Use $34 pressed",
+                "url": "/",
+                "history_index": 2,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34"
+              },
+              {
+                "step": "Back, Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 3,
+                "visible_heading": "Drive Motor M-304",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null,
+                "screenshot": "before-1440-back-back-discard-asked.png"
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "back-back-keep": {
+            "order": "WO-0007",
+            "steps": [
+              {
+                "step": "Back, Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 3,
+                "visible_heading": "Drive Motor M-304",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "back-forward": {
+            "order": "WO-0007",
+            "steps": [
+              {
+                "step": "Back",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 3,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              },
+              {
+                "step": "Forward while open",
+                "url": "/",
+                "history_index": 2,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "back-back-forward-discard": {
+            "order": "WO-0007",
+            "steps": [
+              {
+                "step": "Back, Back, Forward",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 3,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "queued-burst": {
+            "order": "WO-0007",
+            "steps": [
+              {
+                "step": "two history.back() 10 ms apart",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 3,
+                "visible_heading": "Drive Motor M-304",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "typed-back-to-saved": {
+            "order": "WO-0007",
+            "steps": [
+              {
+                "step": "Use $34, typed 123.45, Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "123.45"
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "save": {
+            "order": "WO-0009",
+            "steps": [
+              {
+                "step": "Use $34, Save changes",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Replace dock seal 1440",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null,
+                "screenshot": "before-1440-save-saved.png"
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 1,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 34,
+              "status": "approved",
+              "version": 5,
+              "audit_rows": 6,
+              "cost_audit_rows": 2
+            },
+            "error": null
+          },
+          "closed-by-someone-else": {
+            "order": "WO-0010",
+            "steps": [
+              {
+                "step": "Sam: complete, close; then Save changes",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Check dock ramp 1440",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34",
+                "screenshot": "before-1440-closed-by-someone-else-refused.png",
+                "refusal": [
+                  "WO-0010 is locked. Nothing was changed."
+                ],
+                "save_disabled": true,
+                "note": "WO-0010 is locked. Nothing was changed. saveDisabled=true"
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 1,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "in_progress",
+              "version": 8,
+              "audit_rows": 9,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "closed",
+              "version": 10,
+              "audit_rows": 11,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "cancelled-by-someone-else": {
+            "order": "WO-0011",
+            "steps": [
+              {
+                "step": "Sam: cancel; then Save changes",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Paint dock rail 1440",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34",
+                "screenshot": "before-1440-cancelled-by-someone-else-refused.png",
+                "refusal": [
+                  "WO-0011 is locked. Nothing was changed."
+                ],
+                "save_disabled": true,
+                "note": "WO-0011 is locked. Nothing was changed. saveDisabled=true"
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 1,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "cancelled",
+              "version": 5,
+              "audit_rows": 6,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          }
+        }
+      }
+    }
+  },
+  "after": {
+    "label": "after",
+    "revision": "9c4c7766cc43131ed755ddd2726606e8ca79862f",
+    "browser": "Chromium 159.0.8154.112 headless",
+    "run_at": "2026-12-26T08:47:38.690Z",
+    "widths": {
+      "390": {
+        "scenarios": {
+          "core": {
+            "order": "WO-0028",
+            "steps": [
+              {
+                "step": "sheet opened",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "123.45",
+                "screenshot": "after-390-core-1-opened.png"
+              },
+              {
+                "step": "Use $34 pressed",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34",
+                "screenshot": "after-390-core-2-used.png"
+              },
+              {
+                "step": "after Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "34",
+                "screenshot": "after-390-core-3-after-back.png"
+              },
+              {
+                "step": "Keep editing",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34",
+                "screenshot": "after-390-core-4-keep-editing.png"
+              },
+              {
+                "step": "Back again",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "34"
+              },
+              {
+                "step": "Discard",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null,
+                "screenshot": "after-390-core-5-discard.png"
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "typed-control": {
+            "order": "WO-0028",
+            "steps": [
+              {
+                "step": "typed 987.65, Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "987.65",
+                "screenshot": "after-390-typed-control-after-back.png"
+              },
+              {
+                "step": "Discard",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "unchanged": {
+            "order": "WO-0028",
+            "steps": [
+              {
+                "step": "opened, Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "equal-to-saved": {
+            "order": "WO-0029",
+            "steps": [
+              {
+                "step": "Use $34 pressed, 34 saved",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Grease dock hinge 390",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34"
+              },
+              {
+                "step": "after Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 34,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 34,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "reload": {
+            "order": "WO-0028",
+            "steps": [
+              {
+                "step": "Use $34, reload, stay",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34",
+                "note": "beforeunload=1"
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "cancel": {
+            "order": "WO-0028",
+            "steps": [
+              {
+                "step": "Use $34, cancel",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "escape": {
+            "order": "WO-0028",
+            "steps": [
+              {
+                "step": "Use $34, escape",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "close-x": {
+            "order": "WO-0028",
+            "steps": [
+              {
+                "step": "Use $34, close-x",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "back-back-discard": {
+            "order": "WO-0028",
+            "steps": [
+              {
+                "step": "Use $34 pressed",
+                "url": "/",
+                "history_index": 2,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34"
+              },
+              {
+                "step": "Back, Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "34",
+                "screenshot": "after-390-back-back-discard-asked.png"
+              },
+              {
+                "step": "Discard",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 3,
+                "visible_heading": "Drive Motor M-304",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null,
+                "screenshot": "after-390-back-back-discard-discard.png"
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "back-back-keep": {
+            "order": "WO-0028",
+            "steps": [
+              {
+                "step": "Back, Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "34"
+              },
+              {
+                "step": "Keep editing",
+                "url": "/",
+                "history_index": 2,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34"
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "back-forward": {
+            "order": "WO-0028",
+            "steps": [
+              {
+                "step": "Back",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "34"
+              },
+              {
+                "step": "Forward while open",
+                "url": "/",
+                "history_index": 2,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34"
+              },
+              {
+                "step": "Back again",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "34"
+              },
+              {
+                "step": "Discard",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 3,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "back-back-forward-discard": {
+            "order": "WO-0028",
+            "steps": [
+              {
+                "step": "Back, Back, Forward",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "34"
+              },
+              {
+                "step": "Discard",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 3,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "queued-burst": {
+            "order": "WO-0028",
+            "steps": [
+              {
+                "step": "two history.back() 10 ms apart",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "34"
+              },
+              {
+                "step": "Discard",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 3,
+                "visible_heading": "Drive Motor M-304",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "typed-back-to-saved": {
+            "order": "WO-0028",
+            "steps": [
+              {
+                "step": "Use $34, typed 123.45, Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 390",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "123.45"
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "save": {
+            "order": "WO-0030",
+            "steps": [
+              {
+                "step": "Use $34, Save changes",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Replace dock seal 390",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null,
+                "screenshot": "after-390-save-saved.png"
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 1,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 34,
+              "status": "approved",
+              "version": 5,
+              "audit_rows": 6,
+              "cost_audit_rows": 2
+            },
+            "error": null
+          },
+          "closed-by-someone-else": {
+            "order": "WO-0031",
+            "steps": [
+              {
+                "step": "Sam: complete, close; then Save changes",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Check dock ramp 390",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34",
+                "screenshot": "after-390-closed-by-someone-else-refused.png",
+                "refusal": [
+                  "WO-0031 is locked. Nothing was changed."
+                ],
+                "save_disabled": true,
+                "note": "WO-0031 is locked. Nothing was changed. saveDisabled=true"
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Check dock ramp 390",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "34"
+              }
+            ],
+            "work_order_writes": 1,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "in_progress",
+              "version": 8,
+              "audit_rows": 9,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "closed",
+              "version": 10,
+              "audit_rows": 11,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "cancelled-by-someone-else": {
+            "order": "WO-0032",
+            "steps": [
+              {
+                "step": "Sam: cancel; then Save changes",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Paint dock rail 390",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34",
+                "screenshot": "after-390-cancelled-by-someone-else-refused.png",
+                "refusal": [
+                  "WO-0032 is locked. Nothing was changed."
+                ],
+                "save_disabled": true,
+                "note": "WO-0032 is locked. Nothing was changed. saveDisabled=true"
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Paint dock rail 390",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "34"
+              }
+            ],
+            "work_order_writes": 1,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "cancelled",
+              "version": 5,
+              "audit_rows": 6,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          }
+        }
+      },
+      "1440": {
+        "scenarios": {
+          "core": {
+            "order": "WO-0023",
+            "steps": [
+              {
+                "step": "sheet opened",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "123.45",
+                "screenshot": "after-1440-core-1-opened.png"
+              },
+              {
+                "step": "Use $34 pressed",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34",
+                "screenshot": "after-1440-core-2-used.png"
+              },
+              {
+                "step": "after Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "34",
+                "screenshot": "after-1440-core-3-after-back.png"
+              },
+              {
+                "step": "Keep editing",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34",
+                "screenshot": "after-1440-core-4-keep-editing.png"
+              },
+              {
+                "step": "Back again",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "34"
+              },
+              {
+                "step": "Discard",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null,
+                "screenshot": "after-1440-core-5-discard.png"
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "typed-control": {
+            "order": "WO-0023",
+            "steps": [
+              {
+                "step": "typed 987.65, Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "987.65",
+                "screenshot": "after-1440-typed-control-after-back.png"
+              },
+              {
+                "step": "Discard",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "unchanged": {
+            "order": "WO-0023",
+            "steps": [
+              {
+                "step": "opened, Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "equal-to-saved": {
+            "order": "WO-0024",
+            "steps": [
+              {
+                "step": "Use $34 pressed, 34 saved",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Grease dock hinge 1440",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34"
+              },
+              {
+                "step": "after Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 34,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 34,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "reload": {
+            "order": "WO-0023",
+            "steps": [
+              {
+                "step": "Use $34, reload, stay",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34",
+                "note": "beforeunload=1"
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "cancel": {
+            "order": "WO-0023",
+            "steps": [
+              {
+                "step": "Use $34, cancel",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "escape": {
+            "order": "WO-0023",
+            "steps": [
+              {
+                "step": "Use $34, escape",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "close-x": {
+            "order": "WO-0023",
+            "steps": [
+              {
+                "step": "Use $34, close-x",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "back-back-discard": {
+            "order": "WO-0023",
+            "steps": [
+              {
+                "step": "Use $34 pressed",
+                "url": "/",
+                "history_index": 2,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34"
+              },
+              {
+                "step": "Back, Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "34",
+                "screenshot": "after-1440-back-back-discard-asked.png"
+              },
+              {
+                "step": "Discard",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 3,
+                "visible_heading": "Drive Motor M-304",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null,
+                "screenshot": "after-1440-back-back-discard-discard.png"
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "back-back-keep": {
+            "order": "WO-0023",
+            "steps": [
+              {
+                "step": "Back, Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "34"
+              },
+              {
+                "step": "Keep editing",
+                "url": "/",
+                "history_index": 2,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34"
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "back-forward": {
+            "order": "WO-0023",
+            "steps": [
+              {
+                "step": "Back",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "34"
+              },
+              {
+                "step": "Forward while open",
+                "url": "/",
+                "history_index": 2,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34"
+              },
+              {
+                "step": "Back again",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "34"
+              },
+              {
+                "step": "Discard",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 3,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "back-back-forward-discard": {
+            "order": "WO-0023",
+            "steps": [
+              {
+                "step": "Back, Back, Forward",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "34"
+              },
+              {
+                "step": "Discard",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 3,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "queued-burst": {
+            "order": "WO-0023",
+            "steps": [
+              {
+                "step": "two history.back() 10 ms apart",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 3,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "34"
+              },
+              {
+                "step": "Discard",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 3,
+                "visible_heading": "Drive Motor M-304",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "typed-back-to-saved": {
+            "order": "WO-0023",
+            "steps": [
+              {
+                "step": "Use $34, typed 123.45, Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Reseal dock lip 1440",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "123.45"
+              }
+            ],
+            "work_order_writes": 0,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "save": {
+            "order": "WO-0025",
+            "steps": [
+              {
+                "step": "Use $34, Save changes",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Replace dock seal 1440",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null,
+                "screenshot": "after-1440-save-saved.png"
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Dock Leveller DL-1",
+                "estimate_sheet": false,
+                "leave_dialog": false,
+                "field": null
+              }
+            ],
+            "work_order_writes": 1,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 34,
+              "status": "approved",
+              "version": 5,
+              "audit_rows": 6,
+              "cost_audit_rows": 2
+            },
+            "error": null
+          },
+          "closed-by-someone-else": {
+            "order": "WO-0026",
+            "steps": [
+              {
+                "step": "Sam: complete, close; then Save changes",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Check dock ramp 1440",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34",
+                "screenshot": "after-1440-closed-by-someone-else-refused.png",
+                "refusal": [
+                  "WO-0026 is locked. Nothing was changed."
+                ],
+                "save_disabled": true,
+                "note": "WO-0026 is locked. Nothing was changed. saveDisabled=true"
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Check dock ramp 1440",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "34"
+              }
+            ],
+            "work_order_writes": 1,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "in_progress",
+              "version": 8,
+              "audit_rows": 9,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "closed",
+              "version": 10,
+              "audit_rows": 11,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          },
+          "cancelled-by-someone-else": {
+            "order": "WO-0027",
+            "steps": [
+              {
+                "step": "Sam: cancel; then Save changes",
+                "url": "/",
+                "history_index": 1,
+                "history_length": 2,
+                "visible_heading": "Paint dock rail 1440",
+                "estimate_sheet": true,
+                "leave_dialog": false,
+                "field": "34",
+                "screenshot": "after-1440-cancelled-by-someone-else-refused.png",
+                "refusal": [
+                  "WO-0027 is locked. Nothing was changed."
+                ],
+                "save_disabled": true,
+                "note": "WO-0027 is locked. Nothing was changed. saveDisabled=true"
+              },
+              {
+                "step": "then Back",
+                "url": "/",
+                "history_index": 0,
+                "history_length": 2,
+                "visible_heading": "Paint dock rail 1440",
+                "estimate_sheet": true,
+                "leave_dialog": true,
+                "field": "34"
+              }
+            ],
+            "work_order_writes": 1,
+            "saved_before": {
+              "estimated_cost": 123.45,
+              "status": "approved",
+              "version": 4,
+              "audit_rows": 5,
+              "cost_audit_rows": 1
+            },
+            "saved_after": {
+              "estimated_cost": 123.45,
+              "status": "cancelled",
+              "version": 5,
+              "audit_rows": 6,
+              "cost_audit_rows": 1
+            },
+            "error": null
+          }
+        }
+      }
+    }
+  }
+}

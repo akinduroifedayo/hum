@@ -1,0 +1,117 @@
+TAP version 13
+# Subtest: a suggested cost not saved yet
+    # Subtest: is held once it is used, and saves nothing
+    not ok 1 - is held once it is used, and saves nothing
+      ---
+      duration_ms: 23.789841
+      type: 'test'
+      location: '/home/user/hum/apps/web/test/estimate-suggestion-back-1469.test.ts:87:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        
+        null !== 'record'
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 'record'
+      actual: ~
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/web/test/estimate-suggestion-back-1469.test.ts:92:12)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Promise.all (index 0)
+        async Suite.run (node:internal/test_runner/test:1442:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+      ...
+    # Subtest: is held on an order with no saved cost
+    not ok 2 - is held on an order with no saved cost
+      ---
+      duration_ms: 3.446111
+      type: 'test'
+      location: '/home/user/hum/apps/web/test/estimate-suggestion-back-1469.test.ts:96:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        
+        null !== 'record'
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 'record'
+      actual: ~
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/web/test/estimate-suggestion-back-1469.test.ts:100:12)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: is not held when it equals the saved cost
+    ok 3 - is not held when it equals the saved cost
+      ---
+      duration_ms: 1.996449
+      type: 'test'
+      ...
+    # Subtest: is let go once the saved cost is back, but not for an unreadable one
+    not ok 4 - is let go once the saved cost is back, but not for an unreadable one
+      ---
+      duration_ms: 1.591919
+      type: 'test'
+      location: '/home/user/hum/apps/web/test/estimate-suggestion-back-1469.test.ts:110:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        
+        null !== 'record'
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 'record'
+      actual: ~
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/web/test/estimate-suggestion-back-1469.test.ts:113:12)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: is let go when the sheet closes
+    not ok 5 - is let go when the sheet closes
+      ---
+      duration_ms: 1.650113
+      type: 'test'
+      location: '/home/user/hum/apps/web/test/estimate-suggestion-back-1469.test.ts:121:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        
+        null !== 'record'
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 'record'
+      actual: ~
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/web/test/estimate-suggestion-back-1469.test.ts:124:12)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    1..5
+not ok 1 - a suggested cost not saved yet
+  ---
+  duration_ms: 33.806244
+  type: 'suite'
+  location: '/home/user/hum/apps/web/test/estimate-suggestion-back-1469.test.ts:86:1'
+  failureType: 'subtestsFailed'
+  error: '4 subtests failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..1
+# tests 5
+# suites 1
+# pass 1
+# fail 4
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3774.426087
