@@ -1,0 +1,543 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, it } from "node:test";
+import {
+  createRecord,
+  MIGRATE_LOCK,
+  migrationFiles,
+  migrationsDir,
+  withActor,
+} from "@hum/db";
+import { FULL_EXPORT_GROUPS } from "@hum/session";
+import { createAuthService, hashToken } from "../src/auth.ts";
+import { writePackage } from "../src/full-export-build.ts";
+import { EXPORT_RECORDS } from "../src/full-export-records.ts";
+import { hashPassword } from "../src/passwords.ts";
+import type { RestoreJobProgress } from "../src/restore-jobs.ts";
+import { restoreDatabase } from "./restore-db.ts";
+import { fixture, readArchive } from "./restore-fixture.ts";
+import {
+  type Around,
+  build,
+  freshSetup,
+  type Install,
+  install,
+  limits,
+  PASSWORD,
+  until,
+} from "./restore-job-harness.ts";
+
+const JOBS = "0199_restore_jobs.sql";
+const idle = { state: "idle" };
+const interrupted = {
+  state: "stopped",
+  reason: "interrupted",
+  canRetry: true,
+};
+const failed = { ...interrupted, reason: "failed" };
+const isLoad = (sql: string) => /^INSERT INTO "/.test(sql);
+
+describe("carrying out a restore as the owner", {
+  timeout: 170_000,
+  concurrency: 3,
+}, () => {
+  let dir: string;
+  let zip: Buffer;
+  let personId: string;
+  let archive: Map<string, Uint8Array>;
+  before(async () => {
+    dir = await mkdtemp(join(tmpdir(), "hum-restore-runner-"));
+    const path = join(dir, "export.zip");
+    personId = await fixture(path);
+    zip = await readFile(path);
+    archive = await readArchive(path);
+  });
+  after(() => rm(dir, { recursive: true, force: true }));
+
+  async function order(i: Install, token: string, person = personId) {
+    return i.jobs.enqueue({
+      browserHash: hashToken(token),
+      uploadId: await i.uploadId(token),
+      admin: { personId: person, passwordHash: await hashPassword(PASSWORD) },
+    });
+  }
+  async function ordered(i: Install, token: string, person?: string) {
+    await until(i.runnerAlive, "the runner is there");
+    assert.deepEqual(await order(i, token, person), { ok: true });
+  }
+  /** Nothing of a restore that didn't happen, and no login for it. */
+  async function takenOut(i: Install, token: string) {
+    await until(
+      async () => (await i.staged())[0] === "finalized",
+      "the file is given back",
+    );
+    assert.deepEqual(await i.organisations(), []);
+    assert.deepEqual(await i.staged(), ["finalized"]);
+    const [job] = await i.job();
+    assert.equal(job.password_hash, null);
+    assert.equal(job.progress, null);
+    assert.equal(await i.jobs.takeLogin(hashToken(token)), null);
+    assert.deepEqual(await i.progress(null), idle);
+  }
+
+  it("brings an export back from the page's own requests, for its own browser alone", async (t) => {
+    const i = await install(t);
+    const [mine, other] = [i.browser(), i.browser()];
+    await mine.upload(zip);
+    await other.upload(zip);
+    const token = mine.jar.get("hum_restore") ?? "";
+    const seen: Extract<RestoreJobProgress, { state: "restoring" }>[] = [];
+    const steps: string[] = [];
+    let held = false;
+    const runner = i.runner({
+      async around(sql, run, loader) {
+        const step =
+          /ALTER SCHEMA public RENAME|SET NOT NULL|WITH RECURSIVE tree|INSERT INTO restore_completion|SELECT restore_staging\.finish|UPDATE sync_epoch|^COMMIT/.exec(
+            sql,
+          )?.[0];
+        if (!step && !isLoad(sql)) return run();
+        if (isLoad(sql) && !steps.length) return run();
+        // As the app, which gives up after 2 seconds instead of waiting.
+        const [own, all, stranger] = await Promise.all([
+          i.progress(token),
+          i.progress(null),
+          other.get("progress"),
+          other.send("GET", "setup"),
+        ]);
+        assert.ok(own.state === "restoring" && own.mine, step);
+        seen.push(own);
+        assert.deepEqual(all, {
+          state: "restoring",
+          mine: false,
+          organisation: "",
+          completed: own.completed,
+          total: own.total,
+          groups: [],
+        });
+        assert.equal(stranger.body.state, "restoring");
+        assert.equal(stranger.body.details, undefined);
+        if (!steps.includes("SELECT restore_staging.finish")) {
+          const locks = (await loader.query(
+            `SELECT c.relname FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+             WHERE l.pid = pg_backend_pid()
+               AND c.relnamespace = 'restore_staging'::regnamespace`,
+          )) as { rows: unknown[] };
+          assert.deepEqual(locks.rows, [], step);
+        }
+        if (step) steps.push(step);
+        const result = await run();
+        // Long enough, once, for a count to be due while records come in.
+        if (/"part"|"pm"|"person"/.test(sql) && !held) {
+          held = true;
+          await new Promise((resolve) => setTimeout(resolve, 600));
+        }
+        return result;
+      },
+    });
+    await until(i.runnerAlive, "the runner is there");
+    const confirm = { person_id: personId, password: PASSWORD };
+    for (let tries = 0; tries < 2; tries++)
+      assert.deepEqual((await mine.post("confirm", confirm)).body, {
+        state: "restoring",
+      });
+    assert.equal((await other.post("confirm", confirm)).status, 409);
+    await runner.done;
+    assert.deepEqual(
+      [...new Set(steps)],
+      [
+        "ALTER SCHEMA public RENAME",
+        "SET NOT NULL",
+        "WITH RECURSIVE tree",
+        "INSERT INTO restore_completion",
+        "SELECT restore_staging.finish",
+        "UPDATE sync_epoch",
+        "COMMIT",
+      ],
+    );
+
+    // The counts are the package's own.
+    const about = JSON.parse(
+      new TextDecoder().decode(archive.get("about.json")),
+    );
+    const files = about.files.filter((f: { record?: object }) => f.record);
+    const inGroup = (name: string) =>
+      name === "files"
+        ? files.length
+        : Object.entries<{ count: number }>(about.records)
+            .filter(([table]) => EXPORT_RECORDS[table]?.group === name)
+            .reduce((n, [, { count }]) => n + count, 0);
+    const total =
+      files.length +
+      Object.values<{ count: number }>(about.records).reduce(
+        (n, { count }) => n + count,
+        0,
+      );
+    for (const [at, now] of seen.entries()) {
+      assert.equal(now.organisation, about.organisation.name);
+      assert.equal(now.total, total);
+      assert.ok(!("remainingSeconds" in now));
+      assert.ok(now.completed >= (seen[at - 1]?.completed ?? 0));
+      assert.ok(now.completed <= total);
+      assert.deepEqual(
+        now.groups.map((g) => [g.name, g.total]),
+        FULL_EXPORT_GROUPS.map((name) => [name, inGroup(name)]),
+      );
+      for (const g of now.groups)
+        assert.ok(Number.isInteger(g.completed) && g.completed <= g.total);
+    }
+    assert.ok(seen.some((p) => p.completed > 0 && p.completed < total));
+    const last = seen.at(-1);
+    assert.ok(last && last.completed === total);
+    for (const g of last.groups) assert.equal(g.completed, g.total, g.name);
+
+    // One login, for the browser that ordered it.
+    assert.deepEqual((await mine.get("progress")).body, { state: "complete" });
+    assert.equal((await other.post("finish")).status, 409);
+    assert.equal((await other.send("GET", "session")).status, 401);
+    const ends = await Promise.all([mine.post("finish"), mine.post("finish")]);
+    assert.deepEqual(ends.map((r) => r.status).sort(), [200, 409]);
+    const session = await mine.send("GET", "session");
+    assert.equal(session.body.person.id, personId);
+    // Had that answer been lost, the new password signs in as ever.
+    const { rows } = await i.app.query(
+      "SELECT email FROM login WHERE person_id = $1",
+      [personId],
+    );
+    const signedIn = await other.send("POST", "auth/sign-in", {
+      email: rows[0].email,
+      password: PASSWORD,
+      client: "web",
+      device_id: randomUUID(),
+    });
+    assert.equal(signedIn.status, 200);
+
+    const [job, ...more] = await i.job();
+    assert.deepEqual(more, []);
+    for (const gone of ["password_hash", "browser_hash", "progress"])
+      assert.equal(job[gone], null, gone);
+    const history = await i.h.owner.query(
+      "SELECT record_id FROM audit_entry WHERE action = 'restore'",
+    );
+    assert.deepEqual(history.rows, [{ record_id: job.restore_id }]);
+    // Quiet: nothing waits to be sent, before the sign-ins above or after.
+    const waiting = await i.h.owner.query(
+      "SELECT FROM hum_event WHERE dispatched_at IS NULL UNION ALL SELECT FROM mail_delivery WHERE outcome IS NULL",
+    );
+    assert.equal(waiting.rowCount, 0);
+
+    // The triggers work again: stamps, sync and the audit trail.
+    const site = await i.app.query("SELECT id FROM site LIMIT 1");
+    const made = await withActor(i.app, personId, (tx) =>
+      createRecord(tx, "location", {
+        site_id: site.rows[0].id,
+        name: "Boiler room",
+        code: "BR",
+      }),
+    );
+    const { rows: kept } = await i.app.query(
+      `SELECT l.version, l.created_by,
+         l.sync_seq > (SELECT restored_sync_seq FROM restore_completion) AS newer,
+         (SELECT count(*)::int FROM audit_entry a WHERE a.record_id = l.id) AS entries
+       FROM location l WHERE id = $1`,
+      [made.id],
+    );
+    assert.deepEqual(kept, [
+      { version: 1, created_by: personId, newer: true, entries: 1 },
+    ]);
+    await assert.rejects(
+      i.app.query("INSERT INTO location (site_id, name) VALUES ($1, 'x')", [
+        site.rows[0].id,
+      ]),
+    );
+
+    // Neither the order nor its secrets are in the next export.
+    let text = "";
+    const db = await i.app.connect();
+    try {
+      await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      await writePackage(
+        {
+          db,
+          snapshotAt: new Date(),
+          madeBy: personId,
+          humVersion: "1.9",
+          async progress() {},
+        },
+        new WritableStream({
+          write(b) {
+            text += Buffer.from(b).toString("latin1");
+          },
+        }),
+      );
+    } finally {
+      db.release(true);
+    }
+    assert.ok(text.includes("records/audit_entry.jsonl"));
+    assert.doesNotMatch(text, /restore_staging|scrypt\$/);
+    assert.ok(!text.includes(hashToken(token)));
+  });
+
+  it("gives the file back after every way a restore can stop, and brings it back in the end", async (t) => {
+    const i = await install(t);
+    const token = await i.sent(zip);
+    let around: Around = (_, run) => run();
+    let free = Number.MAX_SAFE_INTEGER;
+    const logged = t.mock.method(console, "error", () => {});
+    const runner = i.runner({
+      around: (...args) => around(...args),
+      room: async (size) => ({ needed: size * 2, free }),
+    });
+    async function stops(as: object, by: Around) {
+      around = by;
+      await ordered(i, token);
+      assert.deepEqual(await i.settled(token), as);
+      await takenOut(i, token);
+      around = (_, run) => run();
+    }
+
+    // There is too little room, before it starts and while it runs.
+    const noRoom = {
+      ...interrupted,
+      reason: "no_room",
+      neededBytes: zip.length * 2,
+    };
+    free = 1;
+    await stops(noRoom, (_, run) => run());
+    free = Number.MAX_SAFE_INTEGER;
+    await stops(noRoom, async (sql, run, loader) => {
+      if (isLoad(sql))
+        await loader.query(
+          "DO $$ BEGIN RAISE EXCEPTION 'Tinmill' USING ERRCODE = '53100'; END $$",
+        );
+      return run();
+    });
+
+    // The loader refuses it: this person isn't one of the export's Admins.
+    await ordered(i, token, randomUUID());
+    assert.deepEqual(await i.settled(token), failed);
+    await takenOut(i, token);
+
+    // COMMIT never reaches the server, and the runner can't know that.
+    let loaded = false;
+    await stops(interrupted, async (sql, run, { pid }) => {
+      if (isLoad(sql)) loaded = true;
+      if (sql === "COMMIT" && loaded) {
+        loaded = false;
+        await i.h.admin.query("SELECT pg_terminate_backend($1)", [pid]);
+      }
+      return run();
+    });
+
+    // COMMIT works, and its answer is lost.
+    let lost = false;
+    around = async (sql, run, { pid }) => {
+      const result = await run();
+      if (sql !== "COMMIT") return result;
+      lost = true;
+      await i.h.admin.query("SELECT pg_terminate_backend($1)", [pid]);
+      throw new Error("Connection terminated unexpectedly");
+    };
+    await ordered(i, token);
+    assert.deepEqual(await i.settled(token), { state: "complete" });
+    await runner.done;
+    assert.ok(lost);
+    assert.deepEqual(await i.staged(), []);
+    assert.equal((await i.organisations()).length, 1);
+    assert.deepEqual(await i.jobs.takeLogin(hashToken(token)), { personId });
+    assert.equal(await i.jobs.takeLogin(hashToken(token)), null);
+    const words = JSON.stringify(logged.mock.calls.map((c) => c.arguments));
+    assert.doesNotMatch(words, /Tinmill|scrypt/);
+  });
+
+  it("goes on after its process is killed", async (t) => {
+    const i = await install(t);
+    const token = await i.sent(zip);
+    const child = spawn(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `import pg from "pg";
+         import { createRestoreRunner } from ${JSON.stringify(new URL("../src/restore-runner.ts", import.meta.url).href)};
+         const { url, build, limits } = JSON.parse(process.env.RUNNER);
+         await createRestoreRunner({ owner: new pg.Pool({ connectionString: url }), build, limits, pollMs: 20 }).run();`,
+      ],
+      {
+        cwd: new URL("..", import.meta.url),
+        env: {
+          ...process.env,
+          RUNNER: JSON.stringify({ url: i.ownerUrl, build: build(), limits }),
+        },
+        stdio: "ignore",
+      },
+    );
+    t.after(() => child.kill("SIGKILL"));
+    await ordered(i, token);
+    await until(
+      async () =>
+        (
+          await i.h.admin.query(
+            "SELECT FROM pg_locks WHERE locktype = 'advisory' AND objid = $1 AND granted",
+            [MIGRATE_LOCK],
+          )
+        ).rowCount,
+      "the restore is under way",
+    );
+    child.kill("SIGKILL");
+    // Nobody is there to say so, and it still doesn't look as if it goes on.
+    assert.deepEqual(await i.settled(token), interrupted);
+    assert.equal((await order(i, token)).ok, false);
+
+    const runner = i.runner();
+    await takenOut(i, token);
+    assert.deepEqual(await i.progress(token), interrupted);
+    await ordered(i, token);
+    await runner.done;
+    assert.deepEqual(await i.progress(token), { state: "complete" });
+  });
+
+  it("never writes progress once the restore holds the job, however slow or broken that is", async (t) => {
+    const i = await install(t);
+    const token = await i.sent(zip);
+    let writing = 0;
+    let writes = 0;
+    let finishing = false;
+    let late = false;
+    const logged = t.mock.method(console, "error", () => {});
+    const runner = i.runner({
+      async around(sql, run) {
+        if (sql.startsWith("SELECT restore_staging.finish")) {
+          assert.equal(writing, 0);
+          finishing = true;
+        }
+        if (isLoad(sql))
+          await new Promise((resolve) => setTimeout(resolve, 15));
+        return run();
+      },
+      async progress(_, run) {
+        // The runner forgives a failed write, so nothing is asserted here.
+        late ||= finishing;
+        writing++;
+        try {
+          if (writes++ % 2) throw new Error("the connection is gone");
+          await new Promise((resolve) => setTimeout(resolve, 400));
+          return await run();
+        } finally {
+          writing--;
+        }
+      },
+    });
+    await ordered(i, token);
+    const limit = AbortSignal.timeout(40_000);
+    await Promise.race([
+      runner.done,
+      new Promise((_, reject) =>
+        limit.addEventListener("abort", () => reject(limit.reason)),
+      ),
+    ]);
+    assert.ok(finishing && !late);
+    assert.ok(writes >= 3, `${writes} writes`);
+    assert.ok(logged.mock.callCount() > 0);
+    assert.deepEqual(await i.progress(token), { state: "complete" });
+  });
+
+  it("stops for good when another first run wins", async (t) => {
+    const i = await install(t);
+    const mine = i.browser();
+    await mine.upload(zip);
+    const token = mine.jar.get("hum_restore") ?? "";
+    t.mock.method(console, "error", () => {});
+    const runner = i.runner({
+      async room() {
+        // The file is claimed, and the restore hasn't locked first run yet.
+        assert.ok((await freshSetup(i.auth)).ok);
+        return { needed: 1, free: 1 };
+      },
+    });
+    await until(i.runnerAlive, "the runner is there");
+    const confirm = { person_id: personId, password: PASSWORD };
+    assert.equal((await mine.post("confirm", confirm)).status, 200);
+    await runner.done;
+    assert.deepEqual(await i.progress(token), { ...failed, canRetry: false });
+    const [job] = await i.job();
+    assert.equal(job.password_hash, null);
+    assert.equal(await i.jobs.takeLogin(hashToken(token)), null);
+    assert.equal((await mine.post("finish")).status, 404);
+    assert.equal((await mine.post("confirm", confirm)).status, 409);
+    assert.deepEqual(await i.organisations(), ["Fresh Mill"]);
+  });
+
+  it("hands over from a runner told to stop to the one that waits, with an export older than its jobs", async (t) => {
+    const old = join(dir, "old");
+    await mkdir(old);
+    for (const name of migrationFiles())
+      if (name !== JOBS)
+        await copyFile(join(migrationsDir, name), join(old, name));
+    const earlier = await restoreDatabase(old);
+    t.after(() => earlier.close());
+    const made = await freshSetup(createAuthService({ pool: earlier.app }));
+    assert.ok(made.ok);
+    const admin = made.view.person.id;
+    const db = await earlier.app.connect();
+    const chunks: Uint8Array[] = [];
+    await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    await writePackage(
+      {
+        db,
+        snapshotAt: new Date(),
+        madeBy: admin,
+        humVersion: "1.8",
+        async progress() {},
+      },
+      new WritableStream({
+        write(b) {
+          chunks.push(b);
+        },
+      }),
+    );
+    db.release(true);
+
+    const i = await install(t);
+    const token = await i.sent(Buffer.concat(chunks));
+    t.mock.method(console, "error", () => {});
+    const first: ReturnType<Install["runner"]> = i.runner({
+      async around(sql, run) {
+        if (isLoad(sql)) void first.stop();
+        return run();
+      },
+    });
+    await until(i.runnerAlive, "the first runner is there");
+    let replays = 0;
+    const second = i.runner({
+      async around(sql, run, loader) {
+        const result = await run();
+        if (/CREATE FUNCTION hum_enqueue_restore_job/.test(sql)) {
+          replays++;
+          const held = (await loader.query(
+            `SELECT c.relname FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+             WHERE l.pid = pg_backend_pid()
+               AND c.relnamespace = 'restore_staging'::regnamespace`,
+          )) as { rows: unknown[] };
+          assert.deepEqual(held.rows, []);
+          assert.equal((await i.progress(null)).state, "restoring");
+        }
+        return result;
+      },
+    });
+    assert.deepEqual(await order(i, token, admin), { ok: true });
+    await first.done;
+    assert.ok(!second.over());
+    assert.deepEqual(await i.progress(token), interrupted);
+    await takenOut(i, token);
+    await ordered(i, token, admin);
+    await second.done;
+    // Once to compare the whole layout, and once after the older records.
+    assert.equal(replays, 2);
+    assert.deepEqual(await i.progress(token), { state: "complete" });
+    assert.deepEqual(await i.organisations(), ["Fresh Mill"]);
+  });
+});

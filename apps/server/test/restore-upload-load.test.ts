@@ -30,6 +30,8 @@ import { PASSWORD } from "./sync-harness.ts";
 const PART = 65536;
 const MB = 1024 ** 2;
 const UPLOAD = "0180_restore_upload.sql";
+/** Its orders are for uploads, so no Hum has it without them. */
+const JOBS = "0199_restore_jobs.sql";
 const build = () => ({ ...server, version: "1.9" });
 
 async function exported(pool: pg.Pool, madeBy: string) {
@@ -295,7 +297,7 @@ describe("restoring an uploaded export", { timeout: 120_000 }, () => {
     const old = join(dir, "old");
     await mkdir(old);
     for (const name of migrationFiles())
-      if (name !== UPLOAD)
+      if (name !== UPLOAD && name !== JOBS)
         await copyFile(join(migrationsDir, name), join(old, name));
     const earlier = await restoreDatabase(old);
     t.after(() => earlier.close());
