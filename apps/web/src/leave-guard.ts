@@ -16,6 +16,7 @@ export const LEAVE_GUARDED_PAGES = [
   "ai",
   "labour",
   "mail-service",
+  "import",
   "pms",
   "reports",
 ] as const;
@@ -64,6 +65,8 @@ export function leaveIntro(page: LeaveGuardedPage, site: string): string {
       return t("web.leave-guard.intro.labour", { site });
     case "mail-service":
       return t("web.leave-guard.intro.mail-service", { site });
+    case "import":
+      return t("web.import.leave", { site });
     case "pms":
       return t("web.leave-guard.intro.pms", { site });
     case "reports":
