@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -13,6 +13,14 @@ import {
 } from "@hum/db";
 import { mediaDigest, sha256, sha256Hex } from "@hum/sync";
 import type { Pool } from "pg";
+import {
+  offlineDocumentNotes,
+  type SendDocumentNote,
+} from "../../mobile/src/documents/offline-notes.ts";
+import {
+  type DocumentShelf,
+  phoneCopies,
+} from "../../mobile/src/documents/phone-copies.ts";
 import { createApp } from "../src/app.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { createPmDraftsService } from "../src/pm-ai-draft.ts";
@@ -29,6 +37,8 @@ import {
   replace,
   server,
 } from "./restore-fixture.ts";
+import { Phone, signInAgain } from "./restore-phone.ts";
+import { restored as restoredAtFirstRun } from "./restore-stack.ts";
 import {
   noCloseOutRequired,
   readyToSchedule,
@@ -36,7 +46,35 @@ import {
   startSyncHarness,
 } from "./sync-harness.ts";
 
+declare global {
+  /** React Native's own; the phone's API modules read it. */
+  var __DEV__: boolean | undefined;
+}
+
 const part = 65536;
+/** A phone's folder of document files. */
+function memoryShelf(): DocumentShelf {
+  const files = new Map<string, Uint8Array>();
+  const uri = (name: string) => {
+    const bytes = files.get(name);
+    return bytes ? Buffer.from(bytes).toString("latin1") : null;
+  };
+  return {
+    names: () => [...files.keys()],
+    text: uri,
+    write: async (name, bytes) => void files.set(name, bytes),
+    open(name) {
+      const parts: Uint8Array[] = [];
+      return {
+        append: async (bytes) => void parts.push(bytes),
+        keep: () => void files.set(name, Buffer.concat(parts)),
+        discard() {},
+      };
+    },
+    remove: (name) => void files.delete(name),
+    uri,
+  };
+}
 const day = (n: number) => new Date(Date.UTC(2027, 2, 1 + n, 12));
 test("restore work order instructions and approved procedures from their original parts", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "carried-"));
@@ -217,8 +255,104 @@ test("restore work order instructions and approved procedures from their origina
   });
   const foreign = await upload(foreignPm.pm.id, false, undefined, manual.bytes);
   const partial = await upload(other, false, undefined, manual.bytes, true);
+  await call(
+    `work-orders/${second}`,
+    { assignee_ids: [tech] },
+    planner,
+    "PATCH",
+  );
+  const phone = new Phone(
+    dir,
+    { id: tech, email: "carrie.tech@example.test" },
+    { url: "http://hum.test", send: async (u, i) => h.app.request(u, i) },
+  );
+  t.after(() => phone.store.close());
+  await phone.signIn();
+  await phone.engine.pull();
   const dir1 = join(dir, "plant.zip");
   const check = await exported(h.appPool, h.admin, dir1);
+  await t.test(
+    "a phone downloads them after a restore at first run",
+    async (t) => {
+      const mine = issued.filter((v) => v.work_order_id === second);
+      const about = mine.find((v) => v.copied_from_id === manual.id);
+      assert.ok(about && mine.length === 2);
+      const notes = offlineDocumentNotes(
+        memoryShelf(),
+        tech,
+        () => phone.store.access(),
+        () => phone.store.restorePending(),
+      );
+      const { noteId, madeAt, access } = await notes.enqueue({
+        noteId: randomUUID(),
+        documentId: about.document_id,
+        documentTitle: "Check seal",
+        owner: { kind: "work_order", id: second, name: "Check pump" },
+        versionId: about.id,
+        versionNumber: 1,
+        note: "Step 4 names the old seal",
+        siteCode: "S1",
+        authorName: "Carrie Tech",
+      });
+
+      const back = await restoredAtFirstRun(t, await readFile(dir1), h.admin);
+      await signInAgain(phone, back);
+      const sent: unknown[] = [];
+      // The body the phone's documents API makes of a queued note.
+      const note: SendDocumentNote = async (
+        id,
+        version_id,
+        note,
+        note_id,
+        by,
+      ) => {
+        const body = {
+          version_id,
+          note,
+          note_id,
+          access: by.access,
+          site_code: by.siteCode,
+          made_at: by.madeAt,
+        };
+        sent.push(body);
+        const res = await phone.ask("POST", `/api/documents/${id}/notes`, body);
+        assert.equal(res.status, 201, JSON.stringify(res.body));
+        return { kind: "ok", value: res.body };
+      };
+      await notes.replay(note);
+      assert.deepEqual([sent, notes.pendingCount()], [[], 1]);
+      assert.equal(await phone.engine.pull(), true);
+      await notes.replay(note);
+      assert.deepEqual(notes.all(), []);
+      assert.deepEqual(sent, [
+        {
+          version_id: about.id,
+          note: "Step 4 names the old seal",
+          note_id: noteId,
+          access,
+          site_code: "S1",
+          made_at: madeAt,
+        },
+      ]);
+      const { rows } = await back.c.admin.query(
+        "SELECT id, version_id, created_by FROM document_note",
+      );
+      assert.deepEqual(rows, [
+        { id: noteId, version_id: about.id, created_by: tech },
+      ]);
+
+      const copies = phoneCopies(memoryShelf());
+      await copies.keep({
+        server: back.url,
+        token: phone.credentials.token,
+        send: fetch,
+      });
+      for (const { id, copied_from_id } of mine) {
+        const file = copied_from_id === manual.id ? manual : safety;
+        assert.equal(copies.fileFor(id), file.bytes.toString("latin1"));
+      }
+    },
+  );
   const password = "Restored technician phrase 24!";
   const passwordHash = await hashPassword(password);
   async function destination() {

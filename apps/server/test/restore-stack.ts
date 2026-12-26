@@ -5,8 +5,10 @@ import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { MIGRATE_LOCK } from "@hum/db";
 import pg from "pg";
 import {
   findPostgresBin,
@@ -20,6 +22,9 @@ const repo = fileURLToPath(new URL("../../..", import.meta.url));
 export const PASSWORD = "Glintmill red pin 2026!";
 export const OWNER_PASSWORD = "owner-login-proof-3141";
 const APP_PASSWORD = "app-login-proof-2718";
+/** The owner's process says so once a restore can begin. */
+export const READY = /ready to restore an export/;
+export const ROOM = { HUM_RESTORE_DATABASE_LIMIT: "50GB" };
 
 /** The script that makes the logins, as Compose hands it to PostgreSQL's image. */
 async function initScript() {
@@ -200,3 +205,87 @@ export function browser(url: () => string) {
   };
 }
 export type Browser = ReturnType<typeof browser>;
+
+/** The one field a test reads of an answer, which must be there. */
+export function field(answer: unknown, ...path: string[]): unknown {
+  return path.reduce((at: unknown, name) => {
+    assert.ok(typeof at === "object" && at !== null, name);
+    const found = Object.entries(at).find(([key]) => key === name);
+    assert.ok(found, name);
+    return found[1];
+  }, answer);
+}
+
+/** A cluster with the processes a test starts on it. */
+export async function stack(t: Pick<TestContext, "after">, disk?: string) {
+  const c = await cluster(disk);
+  const running: Running[] = [];
+  t.after(async () => {
+    for (const r of running) await r.stop("SIGKILL");
+    await c.close();
+  });
+  const run = (entry: Entry, env: Record<string, string> = ROOM) => {
+    const url = entry === "index" ? c.appUrl : c.ownerUrl;
+    const process = start(entry, url, env);
+    running.push(process);
+    return process;
+  };
+  return { c, run };
+}
+
+export const progress = async (b: Browser) =>
+  (await b.restore("GET", "progress")).body;
+
+export async function reaches(b: Browser, state: string) {
+  for (let tries = 0; tries < 600; tries++) {
+    const now = await progress(b);
+    if (field(now, "state") === state) return now;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return assert.fail(`never ${state}`);
+}
+
+/** Waits until a restore has begun to load. */
+export async function underWay(c: Cluster) {
+  for (let tries = 0; tries < 1000; tries++) {
+    const held = await c.admin.query(
+      "SELECT FROM pg_locks WHERE locktype = 'advisory' AND objid = $1 AND granted",
+      [MIGRATE_LOCK],
+    );
+    if (held.rowCount) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.fail("the restore never began");
+}
+
+/** A server that got `zip` back through first run, and the Admin's browser. */
+export async function restored(
+  t: Pick<TestContext, "after">,
+  zip: Uint8Array,
+  personId: string,
+  watch: {
+    empty?: (url: string) => Promise<void>;
+    loading?: (url: string) => Promise<void>;
+  } = {},
+) {
+  const { c, run } = await stack(t);
+  await c.migrate();
+  await run("restore-owner").says(READY);
+  const url = await address(run("index"));
+  await watch.empty?.(url);
+  const admin = browser(() => url);
+  await admin.upload(zip);
+  const check = await admin.restore("POST", "check");
+  assert.equal(check.status, 200, JSON.stringify(check.body));
+  const confirmed = await admin.restore("POST", "confirm", {
+    person_id: personId,
+    password: PASSWORD,
+  });
+  assert.deepEqual(confirmed.body, { state: "restoring" });
+  await underWay(c);
+  await watch.loading?.(url);
+  await reaches(admin, "complete");
+  assert.equal((await admin.restore("POST", "finish")).status, 200);
+  return { c, url, admin };
+}
+export type Restored = Awaited<ReturnType<typeof restored>>;

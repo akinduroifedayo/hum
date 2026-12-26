@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, describe, it, type TestContext } from "node:test";
-import { MIGRATE_LOCK, migrate } from "@hum/db";
+import { after, before, describe, it } from "node:test";
+import { migrate } from "@hum/db";
 import pg from "pg";
 import {
   ensureDevDatabase,
@@ -15,28 +15,20 @@ import {
   address,
   type Browser,
   browser,
-  type Cluster,
   cluster,
-  type Entry,
+  field,
   OWNER_PASSWORD,
   PASSWORD,
-  type Running,
+  progress,
+  READY,
+  ROOM,
+  reaches,
+  stack,
   start,
+  underWay,
 } from "./restore-stack.ts";
 
-const ready = /ready to restore an export/;
-const limit = { HUM_RESTORE_DATABASE_LIMIT: "50GB" };
 const stopped = { state: "stopped", reason: "interrupted", can_retry: true };
-
-/** The one field a test reads of an answer, which must be there. */
-function field(answer: unknown, ...path: string[]): unknown {
-  return path.reduce((at: unknown, name) => {
-    assert.ok(typeof at === "object" && at !== null, name);
-    const found = Object.entries(at).find(([key]) => key === name);
-    assert.ok(found, name);
-    return found[1];
-  }, answer);
-}
 
 describe("restoring at first run with the server and the owner's process", {
   timeout: 170_000,
@@ -53,44 +45,8 @@ describe("restoring at first run with the server and the owner's process", {
   });
   after(() => rm(dir, { recursive: true, force: true }));
 
-  async function stack(t: TestContext, disk?: string) {
-    const c = await cluster(disk);
-    const running: Running[] = [];
-    t.after(async () => {
-      for (const r of running) await r.stop("SIGKILL");
-      await c.close();
-    });
-    const run = (entry: Entry, env: Record<string, string> = limit) => {
-      const url = entry === "index" ? c.appUrl : c.ownerUrl;
-      const process = start(entry, url, env);
-      running.push(process);
-      return process;
-    };
-    return { c, run };
-  }
   const confirm = (b: Browser) =>
     b.restore("POST", "confirm", { person_id: personId, password: PASSWORD });
-  const progress = async (b: Browser) =>
-    (await b.restore("GET", "progress")).body;
-  async function reaches(b: Browser, state: string) {
-    for (let tries = 0; tries < 600; tries++) {
-      const now = await progress(b);
-      if (field(now, "state") === state) return now;
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    return assert.fail(`never ${state}`);
-  }
-  async function underWay(c: Cluster) {
-    for (let tries = 0; tries < 1000; tries++) {
-      const held = await c.admin.query(
-        "SELECT FROM pg_locks WHERE locktype = 'advisory' AND objid = $1 AND granted",
-        [MIGRATE_LOCK],
-      );
-      if (held.rowCount) return;
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-    assert.fail("the restore never began");
-  }
 
   it("brings an export back, and the server goes on without a restart", async (t) => {
     const { c, run } = await stack(t);
@@ -99,7 +55,7 @@ describe("restoring at first run with the server and the owner's process", {
     await new Promise((resolve) => setTimeout(resolve, 5000));
     assert.equal(owner.output().match(/\n/g)?.length, 1, owner.output());
     await c.migrate();
-    await owner.says(ready);
+    await owner.says(READY);
     const epoch = async () =>
       (await c.admin.query("SELECT id FROM sync_epoch")).rows[0].id;
     const before = await epoch();
@@ -155,7 +111,7 @@ describe("restoring at first run with the server and the owner's process", {
     const { c, run } = await stack(t);
     await c.migrate();
     const first = run("restore-owner");
-    await first.says(ready);
+    await first.says(READY);
     const api = run("index");
     let url = await address(api);
     const [mine, other] = [browser(() => url), browser(() => url)];
@@ -170,7 +126,7 @@ describe("restoring at first run with the server and the owner's process", {
     assert.equal((await confirm(mine)).status, 503);
 
     const second = run("restore-owner");
-    await second.says(ready);
+    await second.says(READY);
     for (let tries = 0; tries < 15; tries++) {
       assert.deepEqual(await progress(mine), stopped);
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -205,12 +161,12 @@ describe("restoring at first run with the server and the owner's process", {
     url = await address(run("index"));
     assert.deepEqual(await mute.restore("POST", "prepare"), unavailable);
     // The wrong login is no owner, and the process says so.
-    const wrong = start("restore-owner", c.appUrl, limit);
+    const wrong = start("restore-owner", c.appUrl, ROOM);
     await wrong.says(/must be the login that owns the database/);
     assert.equal(await wrong.stop(), 0);
 
     // Too little room, in numbers that explain it.
-    await run("restore-owner").says(ready);
+    await run("restore-owner").says(READY);
     url = await address(run("index", { HUM_RESTORE_DATABASE_LIMIT: "60MB" }));
     const small = browser(() => url);
     assert.equal((await small.restore("POST", "prepare")).status, 200);
@@ -245,7 +201,7 @@ describe("restoring at first run with the server and the owner's process", {
     const { c, run } = await stack(t);
     await c.migrate();
     const owner = run("restore-owner");
-    await owner.says(ready);
+    await owner.says(READY);
     const url = await address(run("index"));
     const made = await browser(() => url).send("POST", "setup", {
       organisation: { name: "Fresh Mill", units: "metric" },
