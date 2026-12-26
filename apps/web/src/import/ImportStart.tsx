@@ -157,9 +157,9 @@ export function ImportStart({
                     <span className="import-by">
                       {[
                         ...new Set(
-                          batch.sources?.map((s) => s.mapping.kind) ?? [
-                            batch.kind,
-                          ],
+                          batch.sources?.flatMap((s) =>
+                            s.mapping ? [s.mapping.kind] : [],
+                          ) ?? [batch.kind],
                         ),
                       ]
                         .map((k) => t(`web.import.kind.${k}`))

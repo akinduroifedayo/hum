@@ -39,22 +39,24 @@ export function ImportReportView({
   const { headers } = report;
   const kinds = importKinds.filter(
     (k) =>
-      report.sources?.some((s) => s.mapping.kind === k) ?? k === report.kind,
+      report.sources?.some((s) => s.mapping?.kind === k) ?? k === report.kind,
   );
   const [kind, setKind] = useState(report.kind);
   const outcomes = report.outcomes.filter(
-    (o) => (o.kind ?? report.kind) === kind,
+    (o) => (report.sources ? o.kind : report.kind) === kind,
   );
   const counts = countImport(outcomes);
   const groups = kinds.map((k) => ({
     kind: k,
     file:
       report.sources
-        ?.filter((s) => s.mapping.kind === k)
+        ?.filter((s) => s.mapping?.kind === k)
         .map((s) => s.name)
         .join(", ") ?? report.file_name,
     counts: countImport(
-      report.outcomes.filter((o) => (o.kind ?? report.kind) === k),
+      report.outcomes.filter(
+        (o) => (report.sources ? o.kind : report.kind) === k,
+      ),
     ),
   }));
   const [tab, setTab] = useState<"whole" | "sheet">("whole");
@@ -146,7 +148,12 @@ export function ImportReportView({
       <p className="import-by">
         {t("web.import.by", { who: report.created_by, when })}
       </p>
-      <ImportCountsTable groups={groups} total={report.counts} onOpen={open} />
+      <ImportCountsTable
+        outcomes={report.outcomes}
+        groups={groups}
+        total={report.counts}
+        onOpen={open}
+      />
       <p>{words.sum(report.counts, importTotal(report.counts))}</p>
       <div className="import-actions">{download}</div>
     </div>

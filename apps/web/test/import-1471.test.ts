@@ -235,7 +235,7 @@ describe("what is sent", () => {
   it("reads a changed preview and a file's problem out of a refusal", async () => {
     const preview = {
       outcomes: [],
-      counts: { new: 0, no_change: 0, skipped: 0, error: 0 },
+      counts: { new: 0, no_change: 0, skipped: 0, left_out: 0, error: 0 },
       digest: "d",
     };
     const answer = (body: unknown) =>
@@ -395,5 +395,115 @@ it("an empty sheet or a header beyond the first ten is refused separately", asyn
       [],
     ),
     "no_header",
+  );
+});
+
+it("the kind question has no guesses, counts trimmed and blank values and blocks incomplete choices", async () => {
+  const {
+    kindTable,
+    kindValues,
+    splitMatches,
+    requestOf,
+    draftOf,
+    startMatching,
+  } = await import("../src/import-model.ts");
+  const source = {
+    name: "Yard",
+    sheet: null,
+    rows: [
+      ["Type", "Name"],
+      [" Asset ", "Press"],
+      ["Asset", "Roller"],
+      ["", "Dock"],
+      ["PM", "Oil"],
+    ].map((cells, i) => ({ row: i + 1, cells })),
+  };
+  const d = draftOf({ source, upload: { file_name: "yard.csv", file: "" } }, 1);
+  assert.ok(d.table);
+  d.matches = [startMatching(d.table, "asset")];
+  const values = kindValues(d.table, 0);
+  assert.deepEqual(values, [
+    { value: "Asset", count: 2 },
+    { value: "", count: 1 },
+    { value: "PM", count: 1 },
+  ]);
+  assert.equal(requestOf([{ ...d, split: { column: 0, choices: [] } }]), null);
+  const split = {
+    column: 0,
+    choices: [
+      { value: "Asset", kind: "asset" },
+      { value: "", kind: "location" },
+      { value: "PM", kind: "left_out" },
+    ],
+  } as const;
+  assert.deepEqual(
+    splitMatches(d.table, split).map((m) => m.kind),
+    ["location", "asset"],
+  );
+
+  const matches = splitMatches(d.table, split).map((m) =>
+    chooseIdentifier(chooseColumn(m, 1, "name"), 1),
+  );
+  const ready = { ...d, split, matches };
+  assert.deepEqual(
+    kindTable(ready, "asset")?.rows.map((r) => r.row),
+    [2, 3],
+  );
+  assert.deepEqual(
+    kindTable(ready, "location")?.rows.map((r) => r.row),
+    [4],
+  );
+  const selection = requestOf([ready])?.files[0]?.sources[0];
+  assert.deepEqual(selection?.split, split);
+  assert.deepEqual(
+    selection?.mappings.map((m) => [m.identify, m.columns]),
+    [
+      [1, [null, "name"]],
+      [1, [null, "name"]],
+    ],
+  );
+  assert.equal(
+    requestOf([
+      { ...ready, split: { column: 0, choices: split.choices.slice(0, 2) } },
+    ]),
+    null,
+  );
+});
+
+it("locations sharing a name keep separate targets and left-out labels reconcile", async () => {
+  const { locationOptions, omittedGroups } = await import(
+    "../src/import-model.ts"
+  );
+  const { countImport, importTotal } = await import("@hum/session");
+  const source = "quay.csv";
+  const outcomes: ImportOutcome[] = ["Dock", "Meter", "PM"].map((name, i) => ({
+    name,
+    kind: i ? undefined : "location",
+    source_id: null,
+    rows: [i + 2],
+    origins: [{ source, row: i + 2 }],
+    result: i ? "left_out" : "new",
+    reason: i ? { code: "left_out" } : null,
+    location: null,
+    parent: null,
+  }));
+  const counts = countImport(outcomes);
+  assert.equal(importTotal(counts), 3);
+  assert.equal(counts.left_out, 2);
+  assert.match(importCopy.sum(counts, 3), /2 left out/);
+  assert.deepEqual(
+    omittedGroups(outcomes).map((g) => g.label),
+    ["Meter", "PM"],
+  );
+  const opts = locationOptions({
+    outcomes,
+    counts,
+    digest: "",
+    locations: [{ name: "Dock", id: "id", code: "LOC-1" }],
+  });
+  assert.notEqual(opts[0]?.label, opts[1]?.label);
+  assert.deepEqual(
+    opts.map((o) => o.target),
+    [{ source, row: 2 }, { id: "id" }],
   );
 });

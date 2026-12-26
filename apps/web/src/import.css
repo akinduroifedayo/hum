@@ -743,3 +743,25 @@
   overflow-wrap: anywhere;
   white-space: normal;
 }
+
+.import-values {
+  table-layout: fixed;
+}
+.import-values :is(th, td) {
+  padding: var(--space-xs);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.import-values th:first-child {
+  position: static;
+}
+.import-values th:nth-child(2) {
+  width: 56px;
+}
+.import-values th:last-child {
+  width: 44%;
+}
+.import-values th p {
+  font-weight: 400;
+  color: var(--text-secondary);
+}

@@ -37,12 +37,15 @@ import {
   draftOf,
   type Filter,
   fieldChoices,
+  kindTable,
   leaveOutRest,
   type Matching,
   type OpenFiles,
+  placeAssets,
   requestOf,
   rowsIn,
   sheetLines,
+  splitMatches,
   startMatching,
   undecidedColumns,
 } from "../import-model.ts";
@@ -56,6 +59,8 @@ import {
   ImportFilters,
   ImportNote,
   KindQuestion,
+  KindValuesQuestion,
+  PlaceQuestion,
 } from "./ImportParts.tsx";
 import {
   DownloadErrors,
@@ -122,15 +127,26 @@ export function OpenImport({
   const [active, setActive] = useState("");
   const [selected, setSelected] = useState<ImportKind>("location");
   const [tab, setTab] = useState<"whole" | "sheet">("sheet");
-  const pending = drafts.find((d) => !d.matches.length);
+  const pending = drafts.find((d) => !d.matches.length && !d.split);
   const draft =
     pending ?? drafts.find((d) => d.source.name === active) ?? drafts[0];
   const matching =
-    draft?.matches.find((m) => m.kind === selected) ?? draft?.matches[0];
-  const table = draft?.table;
+    draft?.matches.find((m) => m.kind === selected) ??
+    draft?.matches[0] ??
+    (draft?.split && draft.table
+      ? startMatching(draft.table, selected)
+      : undefined);
+  const table =
+    draft && matching ? kindTable(draft, matching.kind) : draft?.table;
   const names = drafts.map((d) => d.source.name).join(", ");
   const replace = (d: Draft, changes: Partial<Draft>) =>
-    setDrafts(drafts.map((v) => (v === d ? { ...v, ...changes } : v)));
+    setDrafts(
+      drafts.map((v) => ({
+        ...v,
+        placements: undefined,
+        ...(v === d ? changes : {}),
+      })),
+    );
   const choices = drafts.flatMap((d) => d.matches.map((m) => ({ d, m })));
   const kinds = importKinds.filter((k) => choices.some((c) => c.m.kind === k));
   const questions = choices.flatMap(({ d, m }) =>
@@ -139,7 +155,9 @@ export function OpenImport({
   const left = questions.length;
   const [filter, setFilter] = useState<Filter>("all");
   const [onlyToDecide, setOnlyToDecide] = useState(false);
-  const [panel, setPanel] = useState<"identify" | "decide" | null>(null);
+  const [panel, setPanel] = useState<
+    "identify" | "decide" | "split" | "place" | null
+  >(null);
   const [check, setCheck] = useState<Check | null>(null);
   const [again, setAgain] = useState(0);
   const [changed, setChanged] = useState(false);
@@ -292,6 +310,7 @@ export function OpenImport({
   const showKind = (k: ImportKind, next: Filter = "all") => {
     const options = choices.filter((c) => c.m.kind === k);
     const first =
+      (next === "all" ? options.find((c) => c.d === draft) : undefined) ??
       options.find(
         ({ d }) =>
           next !== "all" &&
@@ -299,13 +318,16 @@ export function OpenImport({
           rowsIn(preview.outcomes, k, d.source.name).some(
             (o) => o.result === next,
           ),
-      ) ?? options[0];
+      ) ??
+      options[0];
     if (first) selectSource(first.d, k, next);
   };
   const undecided = undecidedColumns(matching);
   const leftOut = drafts.flatMap((d) =>
     d.table
       ? d.table.headers.flatMap((_, index) =>
+          d.matches.length > 0 &&
+          d.split?.column !== index &&
           d.matches.every((m) => choiceOf(m, index) === "left_out")
             ? [
                 `${d.source.name} · ${words.columnName(d.table?.headers ?? [], index)}`,
@@ -325,7 +347,8 @@ export function OpenImport({
   };
   const decide = ({ d, m, target }: (typeof questions)[number]) => {
     selectSource(d, m.kind);
-    if (target === "identify") setPanel("identify");
+    if (d.split?.column === target) setPanel("split");
+    else if (target === "identify") setPanel("identify");
     else focusNext.current = target;
   };
   const decideFirst = () => {
@@ -333,7 +356,8 @@ export function OpenImport({
   };
   const closeQuestion = () => {
     setPanel(null);
-    focusNext.current = "identify";
+    focusNext.current =
+      panel === "split" && draft.split ? draft.split.column : "identify";
   };
   const run = async (event: FormEvent) => {
     event.preventDefault();
@@ -391,7 +415,7 @@ export function OpenImport({
     <button
       type="button"
       className={`hum-btn hum-btn--${left > 0 ? "secondary" : "primary"}`}
-      disabled={!ready || !online}
+      disabled={!ready || !online || panel === "split" || panel === "place"}
       onClick={() => setAsking(true)}
     >
       {ready
@@ -437,20 +461,35 @@ export function OpenImport({
     </>
   );
 
+  const leaveRemaining = () =>
+    replace(draft, {
+      matches: draft.matches.map((m) =>
+        draft.split && m !== matching ? m : leaveOutRest(m),
+      ),
+    });
+  const beginSplit = (index: number) => {
+    if (!draft.split) replace(draft, { split: { column: index, choices: [] } });
+    setOnlyToDecide(false);
+    setPanel("split");
+  };
   const columnName = (index: number) => words.columnName(table.headers, index);
   const columnSelect = (index: number) => {
-    const owner = draft.matches.find(
+    const marked = draft.split?.column === index;
+    const candidates = draft.split ? [matching] : draft.matches;
+    const owner = candidates.find(
       (m) => !["", "left_out"].includes(choiceOf(m, index)),
     );
-    const choice = owner
-      ? `${owner.kind}.${choiceOf(owner, index)}`
-      : choiceOf(matching, index);
+    const choice = marked
+      ? "split"
+      : owner
+        ? `${owner.kind}.${choiceOf(owner, index)}`
+        : choiceOf(matching, index);
     const fieldLabel = (
       m: Matching,
       field: Parameters<typeof importFieldName>[0],
     ) => {
       const label = importFieldName(field, m.kind);
-      return draft.matches.length === 1
+      return candidates.length === 1
         ? label
         : `${t(`web.import.kind.${m.kind}`)} · ${label}`;
     };
@@ -459,13 +498,33 @@ export function OpenImport({
         aria-label={t("web.import.columnLabel", { column: columnName(index) })}
         value={choice}
         onChange={(event) => {
+          if (event.target.value === "split") return beginSplit(index);
           const [group, field] = event.target.value.split(".");
+          const picked = (field ?? "left_out") as ColumnChoice;
+          if (draft.split) {
+            if (marked) {
+              replace(draft, {
+                split: undefined,
+                matches: assignColumn(
+                  [startMatching(table, kind)],
+                  index,
+                  kind,
+                  picked,
+                ),
+              });
+              setPanel(null);
+            } else
+              change(
+                assignColumn([matching], index, kind, picked)[0] ?? matching,
+              );
+            return;
+          }
           replace(draft, {
             matches: assignColumn(
               draft.matches,
               index,
               group as ImportKind,
-              (field ?? "left_out") as ColumnChoice,
+              picked,
             ),
           });
           setChanged(false);
@@ -475,7 +534,10 @@ export function OpenImport({
         <option value="" disabled>
           {t("web.import.chooseField")}
         </option>
-        {draft.matches.map((m) => (
+        {!draft.split || marked ? (
+          <option value="split">{t("web.import.kindColumn")}</option>
+        ) : null}
+        {candidates.map((m) => (
           <optgroup key={m.kind} label={t(`web.import.kind.${m.kind}`)}>
             <option
               value={`${m.kind}.source_id`}
@@ -523,20 +585,57 @@ export function OpenImport({
       </button>
     </div>
   );
-  const question = (
-    <IdentifyQuestion
-      kind={kind}
-      table={table}
-      chosen={matching.identify}
-      onClose={closeQuestion}
-      onConfirm={(column) => {
-        const next = chooseIdentifier(matching, column);
-        change(next);
-        setPanel(null);
-        focusNext.current = undecidedColumns(next)[0] ?? "identify";
-      }}
-    />
-  );
+  const question =
+    panel === "place" && preview ? (
+      <PlaceQuestion
+        preview={preview}
+        onClose={closeQuestion}
+        onConfirm={(answers) => {
+          setDrafts(placeAssets(drafts, answers));
+          setPanel(null);
+          setTab("whole");
+          setFilter("all");
+        }}
+      />
+    ) : panel === "split" && draft.table && draft.split ? (
+      <KindValuesQuestion
+        table={draft.table}
+        column={draft.split.column}
+        previous={draft.split}
+        onClose={closeQuestion}
+        onConfirm={(split) => {
+          if (!draft.table) return;
+          const matches = splitMatches(draft.table, split).map((m) =>
+            draft.split?.choices.length
+              ? (draft.matches.find((prev) => prev.kind === m.kind) ?? m)
+              : m,
+          );
+          replace(draft, { split, matches });
+          setPanel(null);
+          setFilter("all");
+          const first = matches[0];
+          if (first) {
+            setSelected(first.kind);
+            setActive(name);
+            focusNext.current = "identify";
+          } else setTab("whole");
+        }}
+      />
+    ) : panel === "identify" ? (
+      <IdentifyQuestion
+        kind={kind}
+        table={table}
+        chosen={matching.identify}
+        excluded={draft.split?.column}
+        onClose={closeQuestion}
+        onConfirm={(column) => {
+          const next = chooseIdentifier(matching, column);
+          change(next);
+          setPanel(null);
+          focusNext.current = undecidedColumns(next)[0] ?? "identify";
+        }}
+      />
+    ) : null;
 
   const errors = (preview?.outcomes ?? []).filter(
     ({ result }) => result === "error",
@@ -638,9 +737,9 @@ export function OpenImport({
             : t("web.import.checking");
   const sourceLine = (d: Draft, k: ImportKind) => {
     const header = d.table?.header_row ?? 1;
-    const extra = importKinds.find(
-      (other) => !d.matches.some((m) => m.kind === other),
-    );
+    const extra =
+      !d.split &&
+      importKinds.find((other) => !d.matches.some((m) => m.kind === other));
     return (
       <div key={d.source.name} className="import-source">
         <button
@@ -654,7 +753,9 @@ export function OpenImport({
         <button
           className="ai-text-button"
           type="button"
-          onClick={() => replace(d, { table: null, matches: [] })}
+          onClick={() =>
+            replace(d, { table: null, matches: [], split: undefined })
+          }
         >
           {t("web.import.change")}
         </button>
@@ -669,7 +770,7 @@ export function OpenImport({
         <button
           type="button"
           className="ai-text-button"
-          onClick={() => replace(d, { matches: [] })}
+          onClick={() => replace(d, { matches: [], split: undefined })}
         >
           {t("web.import.notThis")}
         </button>
@@ -688,6 +789,18 @@ export function OpenImport({
             }}
           >
             {t("web.import.omit")}
+          </button>
+        ) : null}
+        {d.split ? (
+          <button
+            type="button"
+            className="ai-text-button"
+            onClick={() => {
+              selectSource(d, k);
+              setPanel("split");
+            }}
+          >
+            {t("web.import.editKinds")}
           </button>
         ) : null}
         {extra ? (
@@ -743,6 +856,35 @@ export function OpenImport({
       left: items.reduce((sum, c) => sum + decisionsFor(c.d, c.m).length, 0),
     };
   });
+  const placeAction = preview?.outcomes.some(
+    (o) => o.reason?.code === "location_missing",
+  ) ? (
+    <button
+      type="button"
+      className="ai-text-button"
+      onClick={() => {
+        const origin = preview.outcomes.find(
+          (o) => o.reason?.code === "location_missing",
+        )?.origins?.[0];
+        const item = drafts.find((d) => d.source.name === origin?.source);
+        if (item) selectSource(item, "asset", "error");
+        setPanel("place");
+      }}
+    >
+      {t("web.import.place")}
+    </button>
+  ) : null;
+  const clearAction = drafts.some((d) => d.placements?.length) ? (
+    <button
+      className="ai-text-button"
+      type="button"
+      onClick={() =>
+        setDrafts(drafts.map((d) => ({ ...d, placements: undefined })))
+      }
+    >
+      {t("web.import.clearPlaces")}
+    </button>
+  ) : null;
   const whole = (
     <div className="import-whole">
       <p className="import-state" role="status">
@@ -752,9 +894,24 @@ export function OpenImport({
       {notices}
       <ImportCountsTable
         groups={groups}
+        outcomes={preview?.outcomes}
         total={counts}
         onOpen={(f, k) => showKind(k ?? kind, f)}
       />
+      {drafts
+        .filter((d) => !d.matches.length && d.split)
+        .map((d) => (
+          <div key={d.source.name} className="import-source">
+            {d.source.name}
+            <button
+              className="ai-text-button"
+              type="button"
+              onClick={() => replace(d, { split: undefined, matches: [] })}
+            >
+              {t("web.import.notThis")}
+            </button>
+          </div>
+        ))}
       {counts ? <p>{words.sum(counts, importTotal(counts))}</p> : null}
       {together > 0 ? <p>{words.sameRows(together)}</p> : null}
       {leftOut.length > 0 ? (
@@ -767,7 +924,11 @@ export function OpenImport({
           </p>
         </section>
       ) : null}
-      <div className="import-actions">{download}</div>
+      <div className="import-actions">
+        {placeAction}
+        {clearAction}
+        {download}
+      </div>
     </div>
   );
 
@@ -853,7 +1014,7 @@ export function OpenImport({
         <h1 ref={heading} tabIndex={-1} className="sr-only">
           {name}
         </h1>
-        {panel === "identify" ? (
+        {question ? (
           question
         ) : (
           <>
@@ -879,6 +1040,8 @@ export function OpenImport({
               <>
                 {notes}
                 {sourceBar}
+                {placeAction}
+                {clearAction}
                 <section className="form-panel">
                   <h2>{t("web.import.columns")}</h2>
                   <ul className="import-columns">
@@ -895,11 +1058,7 @@ export function OpenImport({
                     <button
                       type="button"
                       className="hum-btn hum-btn--secondary"
-                      onClick={() =>
-                        replace(draft, {
-                          matches: draft.matches.map(leaveOutRest),
-                        })
-                      }
+                      onClick={leaveRemaining}
                     >
                       {words.leaveRest(undecided.length)}
                     </button>
@@ -964,7 +1123,13 @@ export function OpenImport({
         key: String(index),
         width: widthOf(table, index),
         className:
-          choiceOf(matching, index) === "left_out" ? "is-left-out" : undefined,
+          draft.split?.column === index
+            ? panel === "split"
+              ? "is-open"
+              : undefined
+            : choiceOf(matching, index) === "left_out"
+              ? "is-left-out"
+              : undefined,
         head: (
           <div data-column={index}>
             {columnSelect(index)}
@@ -1050,7 +1215,7 @@ export function OpenImport({
                 if (q) decide(q);
               }}
               onLeaveRest={() => {
-                replace(draft, { matches: draft.matches.map(leaveOutRest) });
+                leaveRemaining();
                 setPanel(null);
                 focusNext.current = "identify";
               }}
@@ -1066,7 +1231,11 @@ export function OpenImport({
             {k === kind ? (
               <>
                 {sourceBar}
-                <div className="import-notes">{notes}</div>
+                <div className="import-notes">
+                  {notes}
+                  {kind === "asset" ? placeAction : null}
+                  {clearAction}
+                </div>
                 <div ref={work} className="import-sheet">
                   <RecordGrid
                     key={`${filter} ${onlyToDecide}`}
@@ -1075,7 +1244,7 @@ export function OpenImport({
                     lines={lines.length}
                     empty={t(`web.import.none.${filter}`)}
                   />
-                  {panel === "identify" ? question : null}
+                  {question}
                 </div>
                 <SheetFoot
                   counts={visible ? countImport(visible) : null}

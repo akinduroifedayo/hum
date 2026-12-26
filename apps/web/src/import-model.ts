@@ -4,16 +4,23 @@ import {
   type ImportField,
   type ImportKind,
   type ImportMapping,
+  type ImportOrigin,
   type ImportOutcome,
+  type ImportPlacement,
+  type ImportPreview,
   type ImportResult,
   type ImportSet,
   type ImportSource,
+  type ImportSplit,
   type ImportTable,
   type ImportUpload,
   importColumnFacts,
   importFields,
+  importKinds,
   importTable,
   MAX_IMPORT_ROWS,
+  type PlacementTarget,
+  splitRows,
   suggestedHeader,
 } from "@hum/session";
 import { importReason } from "./import-copy.ts";
@@ -300,6 +307,8 @@ export function sourceProblem(source: ImportSource, items: OpenFiles["items"]) {
 }
 
 export interface Draft {
+  split?: ImportSplit;
+  placements?: ImportPlacement[];
   source: ImportSource;
   upload: ImportUpload;
   table: ImportTable | null;
@@ -320,14 +329,26 @@ export function draftOf(
 
 export function requestOf(drafts: Draft[]): ImportSet | null {
   const uploads = new Map<ImportUpload, ImportSet["files"][number]>();
-  for (const { table, upload, source, matches } of drafts) {
-    if (!table || !matches.length) return null;
+  for (const { table, upload, source, matches, split, placements } of drafts) {
+    if (!table || (!matches.length && !split)) return null;
+    if (split) {
+      const groups = splitRows(table, split);
+      if (
+        !groups ||
+        importKinds.some(
+          (k) => groups.has(k) !== matches.some((m) => m.kind === k),
+        )
+      )
+        return null;
+    }
     const mappings = matches.map(mappingOf);
     if (!mappings.every((m) => m !== null)) return null;
     const file = uploads.get(upload) ?? { ...upload, sources: [] };
     file.sources.push({
       sheet: source.sheet,
       header_row: table.header_row,
+      ...(split ? { split } : {}),
+      ...(placements?.length ? { placements } : {}),
       mappings,
     });
     uploads.set(upload, file);
@@ -367,7 +388,9 @@ export function rowsIn(
 
 /** Columns are shared across a mixed sheet. Each kind has its own identifier. */
 export function decisionsFor(d: Draft, m: Matching) {
-  const pending: number[] = d.matches[0] === m ? undecidedColumns(m) : [];
+  if (d.split && !d.split.choices.length) return [d.split.column];
+  const pending: number[] =
+    d.split || d.matches[0] === m ? undecidedColumns(m) : [];
   return m.identify === undefined ? ["identify" as const, ...pending] : pending;
 }
 
@@ -381,4 +404,76 @@ export function addKind(draft: Draft, kind: ImportKind): Matching[] {
       columns: first.columns.map((c) => (c === "" ? "" : "left_out")),
     },
   ];
+}
+
+export function kindValues(table: ImportTable, column: number) {
+  const counts = new Map<string, number>();
+  for (const { cells } of table.rows) {
+    const value = (cells[column] ?? "").trim();
+    counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  return [...counts].map(([value, count]) => ({ value, count }));
+}
+
+export function splitMatches(table: ImportTable, split: ImportSplit) {
+  const rows = splitRows(table, split);
+  return importKinds
+    .filter((k) => rows?.has(k))
+    .map((k) =>
+      chooseColumn(startMatching(table, k), split.column, "left_out"),
+    );
+}
+
+export function kindTable(d: Draft, kind: ImportKind) {
+  const { table, split } = d;
+  if (!table || !split?.choices.length) return table;
+  return { ...table, rows: splitRows(table, split)?.get(kind) ?? [] };
+}
+
+export function locationOptions(preview: ImportPreview) {
+  const options: { label: string; target: PlacementTarget }[] = [];
+  for (const o of preview.outcomes) {
+    const origin = o.origins?.[0];
+    if (o.kind === "location" && origin && o.result === "new")
+      options.push({ label: originLabel(o.name, origin), target: origin });
+  }
+  for (const { id, name, code } of preview.locations ?? [])
+    options.push({ label: name + " · " + code, target: { id } });
+  return options;
+}
+
+export function originLabel(name: string, origin: ImportOrigin) {
+  return [
+    name,
+    origin.source,
+    t("web.import.ref.row", { row: String(origin.row) }),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export function placeAssets(
+  drafts: Draft[],
+  answers: { origin: ImportOrigin; target: PlacementTarget }[],
+) {
+  return drafts.map((d) => {
+    const placements = new Map(d.placements?.map((p) => [p.row, p.target]));
+    for (const { origin, target } of answers)
+      if (origin.source === d.source.name) placements.set(origin.row, target);
+    return {
+      ...d,
+      placements: [...placements].map(([row, target]) => ({ row, target })),
+    };
+  });
+}
+
+export function omittedGroups(outcomes: ImportOutcome[]) {
+  const groups = new Map<string, ImportOutcome[]>();
+  for (const o of outcomes)
+    if (!o.kind && o.result === "left_out") {
+      const group = groups.get(o.name) ?? [];
+      group.push(o);
+      groups.set(o.name, group);
+    }
+  return [...groups].map(([label, records]) => ({ label, records }));
 }
