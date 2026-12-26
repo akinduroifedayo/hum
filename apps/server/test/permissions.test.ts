@@ -94,6 +94,7 @@ const everyService: Record<keyof Services, never> = {
   push: unused,
   agents: unused,
   agentProposals: unused,
+  restoreSetup: unused,
 };
 
 /** Writes that need no role, each by name with the rule that allows it. */
@@ -109,6 +110,15 @@ const WRITES_WITHOUT_A_ROLE = new Set([
   "PUT /api/notification-settings",
   "POST /api/push/device",
   "DELETE /api/push/device",
+  // First run, before anyone has a role: refused once Hum is set up, and held
+  // to the one upload the browser's restore cookie names (#1487).
+  "POST /api/setup/restore/prepare",
+  "POST /api/setup/restore/start",
+  "PUT /api/setup/restore/part",
+  "POST /api/setup/restore/stop",
+  "POST /api/setup/restore/check",
+  "POST /api/setup/restore/confirm",
+  "POST /api/setup/restore/finish",
 ]);
 
 /** Every route the full app serves, as `METHOD /path`. Building it calls no service. */

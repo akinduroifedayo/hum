@@ -51,6 +51,10 @@ const firstRun = {
   kind: "public",
   why: "first run, refused once the organisation exists",
 } as const;
+const firstRestore = {
+  kind: "public",
+  why: "first run, refused once the organisation exists; the browser's restore cookie names the one upload it reaches, and signs in only for the restore it started (issue 1487)",
+} as const;
 const link = {
   kind: "public",
   why: "the link token is the credential",
@@ -402,6 +406,15 @@ export const ROUTE_RULES = {
   },
   "GET /api/setup": firstRun,
   "POST /api/setup": firstRun,
+  "POST /api/setup/restore/prepare": firstRestore,
+  "POST /api/setup/restore/start": firstRestore,
+  "PUT /api/setup/restore/part": firstRestore,
+  "GET /api/setup/restore/upload": firstRestore,
+  "POST /api/setup/restore/stop": firstRestore,
+  "POST /api/setup/restore/check": firstRestore,
+  "POST /api/setup/restore/confirm": firstRestore,
+  "GET /api/setup/restore/progress": firstRestore,
+  "POST /api/setup/restore/finish": firstRestore,
   "POST /api/auth/sign-in": {
     kind: "public",
     why: "email and password are the credential",

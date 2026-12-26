@@ -32,8 +32,9 @@ export type RestoreJobProgress =
 
 export interface RestoreJobs {
   /**
-   * Claims the upload and records the job in one transaction. The same order
-   * again answers ok and starts nothing.
+   * Claims the upload and records the job in one transaction. While that job is
+   * under way, the same browser and upload again answer ok and start nothing.
+   * Compare those two alone: each try hashes the password with a new salt.
    */
   enqueue(
     order: RestoreOrder,

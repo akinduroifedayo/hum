@@ -55,7 +55,7 @@ const WRITES_ALLOWED: ReadonlySet<string> = new Set([
 /** Matched against the route pattern, whatever the method. */
 const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/auth\//,
-  /^\/api\/setup$/,
+  /^\/api\/setup(?:\/|$)/,
   /^\/api\/session(?:\/|$)/,
   /^\/api\/links\//,
   /^\/api\/notifications(?:\/|$)/,

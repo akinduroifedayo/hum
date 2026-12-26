@@ -335,6 +335,13 @@ import {
   type RequestsError,
   type RequestsService,
 } from "./requests.ts";
+import type { RestoreSetup } from "./restore-setup.ts";
+import {
+  mountRestoreSetupRoutes,
+  RESTORE_PART_PATH,
+  RESTORE_SETUP_PATH,
+  restoreSetupGuard,
+} from "./restore-setup-routes.ts";
 import { createRouteGate, type GatedRoute, type Permit } from "./route-gate.ts";
 import {
   readCrewChange,
@@ -1028,13 +1035,18 @@ function deny(c: Context, error: AuthError, status: 400 | 401 | 409 | 429) {
   return c.json(error, status);
 }
 
-function setSessionCookie(c: Context, token: string) {
+/** Only a browser on the server's own machine may hold a cookie over plain HTTP. */
+function secureCookie(c: Context): boolean {
   const url = new URL(c.req.url);
+  return !(url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname));
+}
+
+function setSessionCookie(c: Context, token: string) {
   setCookie(c, SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "Lax",
     path: "/",
-    secure: !(url.protocol === "http:" && LOCAL_HOSTS.has(url.hostname)),
+    secure: secureCookie(c),
     maxAge: COOKIE_MAX_AGE,
   });
 }
@@ -1214,6 +1226,8 @@ export function createApp({
     agents?: AgentsService;
     /** Without it, the proposal routes don't exist and an agent's work order write is refused (#572). */
     agentProposals?: AgentProposalsService;
+    /** Without it, first run's restore routes answer `unavailable` (#1487). */
+    restoreSetup?: RestoreSetup;
   };
 }) {
   const app = new Hono();
@@ -1302,6 +1316,7 @@ export function createApp({
     push,
     agents,
     agentProposals,
+    restoreSetup,
   } = services;
 
   app.use(
@@ -1355,6 +1370,7 @@ export function createApp({
     if (answer !== c.res) c.res = undefined;
     c.res = answer;
   });
+  app.use(`${RESTORE_SETUP_PATH}/*`, restoreSetupGuard(publicUrl));
   app.use("/api/*", csrf());
   app.use("/api/*", async (c, next) => {
     const type = c.req.header("content-type") ?? "";
@@ -1365,7 +1381,8 @@ export function createApp({
       !(
         c.req.method === "PUT" &&
         (MEDIA_PART_PATH.test(c.req.path) ||
-          DOCUMENT_PART_PATH.test(c.req.path)) &&
+          DOCUMENT_PART_PATH.test(c.req.path) ||
+          c.req.path === RESTORE_PART_PATH) &&
         /^application\/octet-stream\b/i.test(type)
       )
     )
@@ -1559,9 +1576,18 @@ export function createApp({
     });
   }
 
-  app.get("/api/setup", async (c) =>
-    c.json({ state: await auth.setupState() }),
-  );
+  app.get("/api/setup", async (c) => {
+    // A restore holds the database, so this doesn't ask it while one runs.
+    const restoring = await restoreSetup?.restoring().catch(() => false);
+    return c.json({ state: restoring ? "new" : await auth.setupState() });
+  });
+
+  mountRestoreSetupRoutes(gate.routes, restoreSetup, {
+    readBody,
+    secureCookie,
+    setSessionCookie,
+    address: (c) => clientAddress(c, trustedProxy),
+  });
 
   app.post("/api/setup", async (c) => {
     const body = await readBody(c);
