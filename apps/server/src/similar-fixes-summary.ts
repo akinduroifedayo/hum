@@ -11,7 +11,6 @@ const WAIT_MS = 10_000;
 /** Each request holds a database connection until the AI answers. */
 const MAX_WRITING = 3;
 const MAX_KEPT = 500;
-/** Why the list itself can't be read. */
 type Refused = Extract<
   Awaited<ReturnType<WorkOrdersService["similarFixes"]>>,
   { error: unknown }
