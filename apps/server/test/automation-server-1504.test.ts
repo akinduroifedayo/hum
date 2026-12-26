@@ -347,11 +347,7 @@ test("the 101st run pauses a rule once, a later failure takes the pause back, an
   assert.deepEqual(await pausesAt(at), []);
 
   // The event after which `busy` pauses fails in the rule that follows it.
-  const calm = await at.steps.addOn(
-    at.siteAdmin,
-    at.site,
-    telling("Calm", at.tech),
-  );
+  await at.steps.addOn(at.siteAdmin, at.site, telling("Calm", at.tech));
   const order = await raise(at, {
     title: "Confidential seal",
     trouble: "fails",
