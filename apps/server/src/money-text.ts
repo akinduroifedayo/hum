@@ -1,7 +1,9 @@
 /**
- * Typed text for an AI, with no amount and no labour rate, in the languages a
- * site can use (en es fr de pt it nl pl). A bare 420 can't be told from a
- * model number, so a figure stays only where it can't be an amount.
+ * What an AI may be sent of typed text, and what Hum may show of it (#1477).
+ * Any number may be an amount, in the languages a site can use (en es fr de pt
+ * it nl pl), so a clause that holds one goes whole. What stays is a clause
+ * whose only figures are a measurement or an identifier, or that counts one,
+ * two or three of something it names.
  */
 
 const either = (...parts: RegExp[]) =>
@@ -32,19 +34,32 @@ const RATE = word(
 );
 
 const LINK =
-  /(?:@|for|at|about|around|to|of|by|with|from|and|plus|was|were|is|are|por|a|de|con|com|y|e|pour|à|avec|et|für|zu|auf|mit|und|per|da|di|voor|op|met|van|en|za|na|do|z|i)(?![\p{L}\p{M}])/u
+  /(?:@|for|at|about|around|to|of|by|with|from|and|plus|was|were|is|are|por|pel[ao]|a|de|con|com|y|e|pour|à|avec|et|für|zu|auf|mit|und|per|da|di|voor|op|met|van|en|za|na|do|z|i)(?![\p{L}\p{M}])/u
     .source;
-/** Counts, which stay unless they are part of a larger number: `two bolts`. */
-const SMALL = word(
-  /one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen/u,
-  /una?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci\p{L}+/u,
-  /une|deux|trois|quatre|cinq|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize/u,
-  /eins?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|(?:drei|vier|fünf|sech|sieb|acht|neun)zehn/u,
-  /uma?|dois|duas|três|sete|oito|nove|dez|doze|treze|catorze|dez[ae]\p{L}+|uno|due|tre|quattro|cinque|sei|sette|otto|dieci|undici|\p{L}+dici/u,
-  /een|één|twee|drie|vijf|zes|zeven|negen|tien|twaalf|(?:der|veer|vijf|zes|zeven|ach|negen)tien/u,
-  /jeden|dwa|dwie|trzy|cztery|pi[eę][cć]|sze[sś][cć]|siedem|osiem|dziewi[eę][cć]|dziesi[eę][cć]|\p{L}+na[sś]cie/u,
+const EACH = word(
+  /each|apiece|ea|total|totaal|razem|cada|chacune?|ciascun[oa]|elk|jeweils|insgesamt|każd[yae]/u,
+);
+
+const ONE = word(/one|un[aeo]?|uma?|eine?|een|één|jeden/u);
+const FEW = word(
+  /two|three|dos|tres|deux|trois|zwei|drei|dois|duas|três|due(?!\s+to(?!\p{L}))|tre|twee|drie|dwa|dwie|trzy/u,
+);
+/** More than three, `once` (eleven in Spanish) and `neuf` (also new) included. */
+const MANY = word(
+  /four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen/u,
+  /cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci\p{L}+/u,
+  /quatre|cinq|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize/u,
+  /vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|(?:drei|vier|fünf|sech|sieb|acht|neun)zehn/u,
+  /sete|oito|nove|dez|doze|treze|catorze|dez[ae]ss?e(?:is|te)|dezoito|dez[ae]nove/u,
+  /quattro|cinque|sei|sette|otto|dieci|(?:un|do|tre|quattor|quin|se)dici|dici(?:assette|otto|annove)/u,
+  /vijf|zes|zeven|negen|tien|twaalf|(?:der|veer|vijf|zes|zeven|ach|negen)tien/u,
+  /cztery|pi[eę][cć]|sze[sś][cć]|siedem|osiem|dziewi[eę][cć]|dziesi[eę][cć]|\p{L}+na[sś]cie/u,
 );
 const LARGE = word(
+  /trillions?|(?:mi|bi|tri)ll[oó]n(?:es)?|millardos?|(?:mi|bi|tri)lh(?:ão|ao|ões|oes)|bili(?:ão|ao|ões|oes)/u,
+  /[mb]ilion[ei]|miliard[oi]|[mb]ilion(?:y|ów|a)?|miliard(?:y|ów|a)?|mln|mld|mrd/u,
+  /\p{L}{0,40}(?:million|milliard|billion|miljoen|miljard|biljoen)\p{L}{0,40}/u,
+  /dozens?|docenas?|douzaines?|dutzend|dúzias?|dozzin[ae]|dozijn|tuzin(?:y|ów)?/u,
   /(?:twen|thir|fou?r|fif|six|seven|eigh|nine)ty|hundreds?|thousands?|cents?|(?:half\s+)?a\s+grand/u,
   /veint[ei]\p{L}{0,40}|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|cientos?|\p{L}{1,40}cient[oa]s|quinient[oa]s|mil/u,
   /vingts?|trente|quarante|cinquante|soixante|septante|huitante|octante|nonante|mille/u,
@@ -54,18 +69,39 @@ const LARGE = word(
   /\p{L}{0,40}(?:twintig|dertig|veertig|vijftig|zestig|zeventig|tachtig|negentig|honderd|duizend)\p{L}{0,40}/u,
   /\p{L}{1,40}dzie(?:[sś]cia?|si[aą]t|stu|si[eę]ciu)|st[ou]|dwie[sś]cie|(?:trzy|cztery)sta|(?:pi[eę][cć]|sze[sś][cć]|siedem|osiem|dziewi[eę][cć])set|tysi[aą]c[ea]?|tysi[eę]cy/u,
 );
-const WORDS = String.raw`(?:(?:${SMALL}[\s-]+){0,3}${LARGE}(?:[\s-]+(?:(?:and|y|e|et|und|en|i)\s+)?(?:${SMALL}|${LARGE}|(?:k|grand)(?!\p{L})))*|${SMALL}\s+(?:k|grand)(?!\p{L}))`;
+
+/** What each currency is called, for one, two and five of it, by its main word. */
+const CURRENCIES = [
+  ...new Set(
+    ["en", "de", "nl", "es", "fr", "pt", "it", "pl"].flatMap((language, at) =>
+      Intl.supportedValuesOf("currency").flatMap((currency) =>
+        [1, 2, 5].flatMap((count) => {
+          const name = new Intl.NumberFormat(language, {
+            style: "currency",
+            currency,
+            currencyDisplay: "name",
+            maximumFractionDigits: 0,
+          })
+            .formatToParts(count)
+            .find(({ type }) => type === "currency")
+            ?.value.toLowerCase()
+            .replace(/\(.*?\)/g, "")
+            .match(/\p{L}+/gu);
+          // `South African rand`, but `rand sudafricano`.
+          return (at < 3 ? name?.at(-1) : name?.[0]) ?? [];
+        }),
+      ),
+    ),
+  ),
+].join("|");
+
+/** `two for the belt`, `came to two`, `two each` or `two rand`, not `two bolts`. */
+const FEW_OF_NOTHING = String.raw`${FEW}[^\p{L}]*(?:$|(?:${LINK}|an|hourly|k|grand|mio|${EACH}|${CURRENCIES})(?!\p{L}))|${ONE}[^\p{L}]*(?:${CURRENCIES})(?!\p{L})`;
 
 /** Units that read as nothing else, so not `a`, `c`, `h`, `m`, `in` or `min`. */
 const TECHNICAL =
   /(?:[Nn]m|[kM]?N\/mm2|kN|[cmkuµμ]m|(?:[lLU]|tr|obr|m3)\/min|(?:l|m3|km)\/h|m\/s|mm\/s|rpm|RPM|° ?[CF]?|degrees|m?bars?|psi|PSI|[hkM]Pa|[mk]?V(?:AC|DC|ac|dc)?|kVA|[kM]?W|kWh|[mk]A|[kM]?Hz|[kM]?(?:Ω|Ohm|ohms?)|[km]g|lbs?|oz|ml|dB|ppm)(?![\p{L}\p{N}/-])/u
     .source;
-const UNIT = String.raw`(?:${TECHNICAL}|[%"×]|(?:x|m|ft|l|g|c|f|h|s|a|k|grand|min|hours?|minutes?|in(?!\s+\p{L}))(?!\p{L}))`;
-const FIGURE = String.raw`(?:(?<!\S)\S*\p{N}\S*|${WORDS})(?:\s*${UNIT}(?!\S*\p{N}))?`;
-const FIGURES = new RegExp(
-  String.raw`${FIGURE}(?:\s+(?:${LINK}\s+)?${FIGURE})*`,
-  "giu",
-);
 const MEASURED = new RegExp(
   String.raw`(?<!\S)(?<!\p{N}\s)[-+±]?[0-9]+(?:[.,][0-9]+)* ?${TECHNICAL}(?![^\s,.])(?![,.]\S)`,
   "gu",
@@ -76,45 +112,21 @@ const IDENTIFIER = new RegExp(
   "gu",
 );
 
-const BEFORE = String.raw`(?:\p{N}|${SMALL}|${LARGE})`;
-const AFTER = String.raw`(?:\S{0,3}\p{N}|${SMALL}|${LARGE})`;
-const PRICED = new RegExp(
-  [
-    String.raw`\p{Sc}|${MONEY}|${RATE}`,
-    String.raw`(?<!\p{L})(?:rates?|hourly|taux|taxa|satz)\s+(?:${LINK}\s+){0,2}${AFTER}`,
-    String.raw`${BEFORE}\s*(?:hourly|p\/?h|(?:\/|(?:per|an?|the|por|a?\s?la|à\s+la|par|pro|je|die|à|na|za)\s|(?:de\s+)?l['’]|all['’])\s*(?:man[\s-]?)?(?:hours?|hrs?|h|day|hora|heure|stunde|std|ora|uur|godz\p{L}*))(?!\p{L})`,
-  ].join("|"),
+const UNSAFE = new RegExp(
+  String.raw`\p{N}|\p{Sc}|${MONEY}|${RATE}|${MANY}|${LARGE}|${FEW_OF_NOTHING}`,
   "iu",
 );
-/** Only beside a number: `ALL`, `TOP` and `CUP` are codes too. */
-const CODED = new RegExp(
-  String.raw`(?<!\p{L})(?:${CODES}|[Kk]r|[Rr]s|[Rr]and|R)\.?\s*\p{N}|\p{N}\s*(?:${CODES}|[Kk]r|[Rr]s|[Rr]and|R)(?!\p{L})`,
-  "u",
-);
-const IN_WORDS = new RegExp(WORDS, "iu");
-/** In typed text only: an answer may well say `two each time`. */
-const EACH = word(
-  /each|apiece|ea|total|totaal|razem|cada|chacune?|ciascun[oa]|elk|jeweils|insgesamt|każd[yae]/u,
-);
-const SHARED = new RegExp(
-  String.raw`${EACH}\s+(?:${LINK}\s+)?${AFTER}|${BEFORE}\s*${EACH}`,
-  "iu",
-);
-const LOOSE = new RegExp(
-  String.raw`^(?:[^\p{L}\p{Co}@]*${LINK}(?!\S)){1,4}|^[^\p{L}\p{Co}]+|(?:\s${LINK}[^\p{L}\p{Co}@]*){1,4}$|(?<![^\p{L}\p{M}\p{Co}])[^\p{L}\p{M}\p{Co}]+$`,
-  "giu",
-);
-const CLAUSES = /[;:\n()!?–—]+|(?<!\p{N})[,.]|[,.](?!\p{N})|\s-+\s/u;
+const CLAUSES = /[;:()!?–—]+|(?<!\p{N})[,.]|[,.](?!\p{N})|\s-+\s/u;
 
-const priced = (text: string) => PRICED.test(text) || CODED.test(text);
+/** One line, with no character that can't be seen or that JSON would escape. */
+export const plainLine = (text: string) =>
+  text
+    .normalize("NFKC")
+    .replace(/\p{Cf}/gu, "")
+    .replace(/[\p{Cc}\p{Cs}\p{Co}\s]+/gu, " ")
+    .trim();
 
-/** Whether an answer names money, a labour rate or a number in words. */
-export const namesMoney = (text: string): boolean => {
-  const plain = text.normalize("NFKC").replace(/\s+/gu, " ");
-  return priced(plain) || IN_WORDS.test(plain);
-};
-
-// While the rest is taken out, a kept figure is written in private characters.
+// While a clause is checked, a figure that may stay is in private characters.
 const KEPT = "0123456789.,";
 const hide = (text: string) =>
   text.replace(/[0-9.,]/g, (c) =>
@@ -124,33 +136,23 @@ const show = (text: string) =>
   text.replace(/\p{Co}/gu, (c) => KEPT[c.charCodeAt(0) - 0xe000] ?? "");
 
 /**
- * The text without a clause that names money or a labour rate, and without
- * any number but a measurement's or an identifier's. Null when nothing is left.
+ * A `plainLine` without each clause that names money or a rate, or holds a
+ * number that may be an amount. Null when nothing is left.
  */
-export function withoutMoney(text: string): string | null {
-  // JSON would write a control character as an escape, which can hold a digit.
-  const plain = text
-    .normalize("NFKC")
-    .replace(/(?!\n)[\p{Cc}\p{Cs}\p{Co}]/gu, " ")
-    .replace(/[^\S\n]+/gu, " ")
-    .replace(/(?<!\p{L})n[or]\.?\s?(?=\p{N})/giu, "")
-    .trim();
-  const clauses = plain
+export function withoutMoney(line: string): string | null {
+  const clauses = line
+    // The stop in `no. 6208` ends no clause.
+    .replace(/(?<!\p{L})(n[or])\.(?=\s?\p{N})/giu, "$1")
     .replace(MEASURED, hide)
     .replace(IDENTIFIER, hide)
     .split(CLAUSES);
-  const kept = clauses.map((clause) => {
-    if (priced(clause) || SHARED.test(clause)) return "";
-    const bare = clause.replace(FIGURES, " ");
-    if (bare === clause) return /\p{N}/u.test(clause) ? "" : clause.trim();
-    return bare.replace(/\s+/g, " ").trim().replace(LOOSE, "").trim();
-  });
-  if (kept.every((clause, at) => clause === clauses[at]?.trim()))
-    return plain || null;
-  return (
-    kept
-      .filter((clause) => /\p{L}/u.test(clause) && !/\p{N}/u.test(clause))
-      .map(show)
-      .join(", ") || null
-  );
+  const kept = clauses.filter((clause) => !UNSAFE.test(clause));
+  const text =
+    kept.length === clauses.length
+      ? line
+      : kept
+          .map((clause) => show(clause).trim())
+          .filter(Boolean)
+          .join(", ");
+  return /\p{L}/u.test(text) ? text : null;
 }

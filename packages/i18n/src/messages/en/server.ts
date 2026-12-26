@@ -1063,6 +1063,8 @@ export const server = {
   "server.labour.timeSheet.noRate": "No rate",
   "server.labour.timeSheet.yes": "Yes",
   "server.labour.timeSheet.no": "No",
+  "server.report-numbers.recordNotHere":
+    "This chart filters by a record that isn’t at this site any more, so it has no figures.",
   "server.report-export.measure.backlog_count": "Backlog work orders",
   "server.report-export.measure.backlog_hours": "Backlog labour hours",
   "server.report-export.measure.pm_compliance": "PM compliance",
@@ -1588,4 +1590,13 @@ export const server = {
     one: "Slow down. Try again in {count} second.",
     other: "Slow down. Try again in {count} seconds.",
   },
+  "server.similarFixes.cause": "Cause",
+  "server.similarFixes.remedy": "Remedy",
+  "server.similarFixes.part": "Part",
+  "server.similarFixes.count": "{label} ({found} of {all})",
+  "server.similarFixes.fact": "{label}: {fact}.",
+  "server.similarFixes.usualTime": "Usual time: {time}.",
+  "server.similarFixes.minutes": "{minutes} min",
+  "server.similarFixes.hours": "{hours} h",
+  "server.similarFixes.hoursMinutes": "{hours} h {minutes} min",
 } as const satisfies Catalog;

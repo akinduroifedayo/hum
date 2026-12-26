@@ -301,6 +301,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/links/:token": "person_only",
       "/api/guest/work-orders": "person_only",
       "/api/requester/labels/:token": "person_only",
+      "/api/public/requests/:token/refusals": "person_only",
       "/api/sites/:siteId/my-requests": "person_only",
       "/api/sites/:siteId/my-requests/labels": "person_only",
       "/api/notifications": "person_only",
@@ -323,8 +324,6 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/monitor/:widget": "person_only",
       "/api/sites/:siteId/monitor/pins/:id": "person_only",
       "/api/sites/:siteId/home-start": "person_only",
-      "/api/sites/:siteId/reports": "person_only",
-      "/api/sites/:siteId/reports/:id": "person_only",
       "/api/sites/:siteId/reports/:id/views": "person_only",
       "/api/sites/:siteId/reports/:id/grants": "person_only",
       "/api/sites/:siteId/reports/:id/sharing": "person_only",
@@ -382,6 +381,12 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
     assert.equal(
       agentCall("HEAD", "/api/work-orders/:id/estimated-cost-suggestion"),
       "person_only",
+    );
+    // A key reads the AI's lines over similar fixes; a person has them written (#1477).
+    const lines = "/api/work-orders/:id/similar-fixes/summary";
+    assert.deepEqual(
+      ["GET", "HEAD", "POST"].map((method) => agentCall(method, lines)),
+      ["read", "read", "not_yet"],
     );
     assert.equal(
       agentCall("HEAD", "/api/sites/:siteId/my-requests"),
