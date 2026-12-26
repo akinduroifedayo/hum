@@ -529,7 +529,12 @@
 .import-question.is-low {
   inset-block: auto 16px;
   inset-inline: auto 16px;
-  max-height: calc(100% - 206px);
+  /* Its column's head at a large text size and three rows stay clear. */
+  max-height: calc(100% - 212px);
+  overflow-y: auto;
+}
+.import-question.is-low > .import-question-body {
+  min-height: 96px;
 }
 .import-question > header {
   display: flex;
