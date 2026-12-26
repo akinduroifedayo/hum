@@ -2722,6 +2722,230 @@
     ]
    }
   },
+  "/api/work-orders/{id}/similar-fixes/summary": {
+   "get": {
+    "operationId": "get-api-work-orders-id-similar-fixes-summary",
+    "tags": [
+     "Work orders"
+    ],
+    "summary": "The summary already written over a work order's similar fixes, and the fixes it was made from.",
+    "description": "Hum counts what those fixes have in common and words `summary.text` itself. The AI only picks which counts to show. `summary` is `null` until someone opens the work order in Hum and one is written, and again after the fixes change or the server restarts. When `ready` is false, `ai_on` tells a list with nothing to sum up (true) from AI that is off for this feature at the site (false). This call never asks the AI, and a key can't have a summary written.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The work order's id.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "allOf": [
+          {
+           "anyOf": [
+            {
+             "type": "object",
+             "properties": {
+              "ai_on": {
+               "type": "boolean"
+              },
+              "ready": {
+               "type": "boolean",
+               "enum": [
+                false
+               ]
+              },
+              "summary": {
+               "type": "null"
+              }
+             },
+             "required": [
+              "ai_on",
+              "ready",
+              "summary"
+             ]
+            },
+            {
+             "type": "object",
+             "properties": {
+              "ai_on": {
+               "type": "boolean",
+               "enum": [
+                true
+               ]
+              },
+              "ready": {
+               "type": "boolean",
+               "enum": [
+                true
+               ]
+              },
+              "summary": {
+               "type": [
+                "object",
+                "null"
+               ],
+               "properties": {
+                "text": {
+                 "type": "string"
+                },
+                "written_at": {
+                 "type": "string"
+                },
+                "fixes": {
+                 "description": "The list it was written from, as this person may see it.",
+                 "type": "array",
+                 "items": {
+                  "$ref": "#/components/schemas/SimilarFix"
+                 }
+                }
+               },
+               "required": [
+                "text",
+                "written_at",
+                "fixes"
+               ]
+              }
+             },
+             "required": [
+              "ai_on",
+              "ready",
+              "summary"
+             ]
+            }
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "next_cursor": {
+             "type": [
+              "string",
+              "null"
+             ],
+             "description": "Send it back as `cursor` for the next page. Null on the last one."
+            }
+           }
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "readSiteRecords"
+     ],
+     "roles": [
+      "Viewer",
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Storekeeper",
+      "Supervisor",
+      "Manager",
+      "Admin"
+     ],
+     "words": "“Read the site’s records”: Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager or Admin."
+    },
+    "x-hum-mcp-tools": [
+     "get_similar_fixes_summary"
+    ]
+   }
+  },
   "/api/work-orders/{id}/priority": {
    "post": {
     "operationId": "post-api-work-orders-id-priority",
@@ -38212,6 +38436,7 @@
                  "pm_interval_proposals",
                  "purchase_suggestions",
                  "report_drafts",
+                 "similar_fixes",
                  "structured_close_out",
                  "triage_suggestions",
                  "week_drafts"
@@ -41767,6 +41992,9 @@
        },
        "report_drafts": {
         "type": "boolean"
+       },
+       "similar_fixes": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -41778,7 +42006,8 @@
        "week_drafts",
        "purchase_suggestions",
        "nameplate_reading",
-       "report_drafts"
+       "report_drafts",
+       "similar_fixes"
       ]
      },
      "saved": {
@@ -65158,6 +65387,34 @@
    "title": "Get similar fixes",
    "description": "Up to three finished work orders most like this one, with what was done, the parts and the time.",
    "call": "GET /api/work-orders/:id/similar-fixes",
+   "input": {
+    "type": "object",
+    "properties": {
+     "work_order_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The most items to return in each list: 100 when left out, 500 at most, unless this Hum sets other numbers."
+     },
+     "cursor": {
+      "type": "string",
+      "description": "For the next page: `next_cursor` from the last answer. It is null once you have everything."
+     }
+    },
+    "required": [
+     "work_order_id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "get_similar_fixes_summary",
+   "title": "Get similar fixes summary",
+   "description": "What a work order's similar fixes have in common, in lines already written from the AI's picks, with the fixes they sum up. Empty when none are written, and ai_on says whether this AI feature is on at the site; reading never asks the AI.",
+   "call": "GET /api/work-orders/:id/similar-fixes/summary",
    "input": {
     "type": "object",
     "properties": {

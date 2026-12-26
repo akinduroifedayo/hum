@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
+import type { SimilarFix } from "@hum/session";
 import {
   type Drawn,
   elements,
@@ -30,6 +31,7 @@ const land = () => new Promise((done) => setImmediate(done));
 function guestOn(
   tab: ReturnType<typeof fakeTab>,
   asset: string | null = "c14",
+  fixes: SimilarFix[] = [],
 ) {
   const asked: string[] = [];
   const detail = async (id: string) =>
@@ -71,8 +73,20 @@ function guestOn(
       detail,
       similarFixes: async (id: string) => {
         asked.push(id);
-        return { ok: true, value: [] };
+        return { ok: true, value: fixes };
       },
+      similarFixSummary: async () => ({
+        ok: true,
+        value: {
+          ai_on: true,
+          ready: true,
+          summary: {
+            text: "The same cause was recorded on 2 of 2 work orders.",
+            written_at: "2026-08-20T07:58:00.000Z",
+            fixes,
+          },
+        },
+      }),
     },
     onSignOut: () => {},
   };
@@ -210,6 +224,55 @@ describe("a guest's address", () => {
     assert.equal(guest.leaving(), null);
     assert.equal(guest.order, B);
     assert.deepEqual(tab.urls, [at(A), `>${at(B)}`]);
+  });
+
+  it("asks the same before the AI lines' From link, whose address is the list link's", async () => {
+    const tab = fakeTab();
+    const guest = guestOn(tab, "c14", [
+      {
+        id: B,
+        code: "WO-0007",
+        problem: "Belt slips",
+        cause: "Worn belt",
+        remedy: null,
+        parts: [],
+        worked_ms: 0,
+        completed_at: "2026-08-12T10:00:00.000Z",
+        other_asset: null,
+      },
+    ]);
+    guest.today(A);
+    typed();
+    const press = async () => {
+      const panel = one(await guest.work(), "SimilarFixes");
+      const drawn = mount(panel.type, panel.props);
+      drawn.tree();
+      await land();
+      const summary = one(drawn.tree(), "SimilarSummary");
+      const lines = mount(summary.type, summary.props);
+      lines.tree();
+      await land();
+      const from = one(lines.tree(), "a");
+      const listed = one(drawn.tree(), "a");
+      assert.equal(from.props.href, at(B));
+      assert.equal(from.props.href, listed.props.href);
+      from.props.onClick({ button: 0, preventDefault: () => {} });
+      guest.tree();
+    };
+    await press();
+    assert.match(guest.leaving()?.intro, /close-out/i);
+    guest.leaving()?.onStay();
+    assert.equal(guest.leaving(), null);
+    assert.equal(guest.order, A);
+    assert.deepEqual(tab.urls, [">/"]);
+    await press();
+    saved();
+    guest.leaving()?.onLeave();
+    assert.equal(guest.order, B);
+    assert.deepEqual(tab.urls, [at(A), `>${at(B)}`]);
+    guest.go(-1);
+    assert.equal(guest.leaving(), null);
+    assert.equal(guest.order, A);
   });
 
   for (const [how, leave] of [
