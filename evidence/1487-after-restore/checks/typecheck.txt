@@ -1,0 +1,26 @@
+$ pnpm typecheck
+HEAD 98539d9a284e3f92ffd7f6410925032607ff7c20, 0 uncommitted files
+
+> hum@ typecheck /home/user/hum
+> pnpm --filter "./apps/*" --filter "./packages/*" run typecheck
+
+Scope: 9 of 12 workspace projects
+packages/db typecheck$ node ../../node_modules/@typescript/typescript/bin/tsc --noEmit
+packages/i18n typecheck$ node ../../node_modules/@typescript/typescript/bin/tsc --noEmit
+packages/tokens typecheck$ node ../../node_modules/@typescript/typescript/bin/tsc --noEmit
+packages/tokens typecheck: Done
+packages/i18n typecheck: Done
+packages/db typecheck: Done
+packages/session typecheck$ node ../../node_modules/@typescript/typescript/bin/tsc --noEmit
+packages/session typecheck: Done
+packages/labels typecheck$ node ../../node_modules/@typescript/typescript/bin/tsc --noEmit
+packages/sync typecheck$ node ../../node_modules/@typescript/typescript/bin/tsc --noEmit
+packages/labels typecheck: Done
+packages/sync typecheck: Done
+apps/server typecheck$ node ../../node_modules/@typescript/typescript/bin/tsc --noEmit
+apps/server typecheck: Done
+apps/mobile typecheck$ node ../../node_modules/@typescript/typescript/bin/tsc --noEmit
+apps/web typecheck$ node ../../node_modules/@typescript/typescript/bin/tsc --noEmit
+apps/mobile typecheck: Done
+apps/web typecheck: Done
+exit code 0

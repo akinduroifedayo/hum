@@ -1,0 +1,4 @@
+    not ok 1 - breaks inside a word too long for a phone's width
+not ok 2 - a long company name
+# pass 16
+# fail 1

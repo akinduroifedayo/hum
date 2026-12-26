@@ -1,0 +1,54 @@
+$ node after-restore.mjs <hum repo> http://127.0.0.1:5872 http://127.0.0.1:5871
+PASS e Planner: Full export rows in Manage: []
+PASS b before: badge: ["Full export 7 to finish"]
+PASS d lines: ["Webhooks, 2","Automation rules, 4","Agents and integrations, 5","Invitations, 3","Mail, 2 sites","Passwords for everyone else, 46","AI"]
+PASS d Open buttons: ["Open Agents and integrations, 5","Open Invitations, 3","Open Mail, 2 sites","Open Passwords for everyone else, 46","Open AI"]
+PASS c lines at Dallas: ["Webhooks, 2","Automation rules, 4","Agents and integrations, 5","Invitations, 3","Mail, 2 sites","Passwords for everyone else, 46","AI"]
+PASS a focus on landing: "H1 Northfield Foods is back"
+PASS a a line's button holds focus: "BUTTON Open AI"
+PASS d Open Agents and integrations, 5 lands on: ["People & roles","Agents & integrations"]
+PASS f answers to the close and the read after it: [{"method":"POST","status":404,"list":false},{"method":"GET","status":200,"list":true}]
+PASS f the new list: ["Agents and integrations, 1","AI"]
+PASS f close errors: 0
+PASS f Close is offered for the new one: true
+PASS c lines at Bremen: ["Webhooks, 2","Automation rules, 4","Agents and integrations, 5","Invitations, 3","Mail, 2 sites","Passwords for everyone else, 46","AI"]
+PASS c menu at Bremen: ["Full export 7 to finish"]
+PASS g localStorage: restore marks found: []
+PASS g sessionStorage: restore marks found: []
+PASS g indexedDB: restore marks found: []
+PASS g caches: restore marks found: []
+     looked in: {"localStorage":["hum.last_sign_in","hum.last_site","hum.device_id"],"sessionStorage":[],"indexedDB":[],"caches":[]}
+PASS d Open Invitations, 3 lands on: ["People & roles","People"]
+PASS e Planner: the page's own address shows the list: false
+PASS e Planner: restored requests: 0
+PASS c restored requests the switch made: 0
+PASS d Open Mail, 2 sites lands on: ["Mail service"]
+PASS d Open Passwords for everyone else, 46 lands on: ["People & roles","People"]
+PASS layout after-zoom200-1280x900: page and parts wider than their room: [0,[]]
+PASS d Open AI lands on: ["AI settings"]
+PASS e Admin of one site: Full export rows in Manage: []
+PASS e Admin of one site: the settings menu itself shows: true
+PASS b late: the real session's company role: null
+PASS b late: the read still waits: 0
+PASS b late: what arrived: {"method":"GET","status":200,"list":true}
+PASS e Admin of one site: the page's own address shows the list: false
+PASS e Admin of one site: restored requests: 0
+PASS layout after-long-name-390: page and parts wider than their room: [0,[]]
+PASS b the refused read: {"method":"GET","status":404,"list":false}
+PASS b Hum says why: true
+PASS b list or badge words left: false
+PASS b late: list, badge or row shown: [false,[]]
+PASS c requests up to the next refresh: 1
+PASS c seconds from the last read to it: 10
+PASS a focus after that line went by itself: "H1 Northfield Foods is back"
+PASS layout after-long-name-1280: page and parts wider than their room: [0,[]]
+PASS a reads that changed the list under the search box: 1
+PASS a ms between the last two reads, to the nearest second: 10
+PASS a focus after that refresh: "INPUT Find a setting"
+PASS b late: restored requests in the 12 s after: 0
+PASS b restored requests in the 13 s after, with Manage opened again: 0
+PASS b menu row after: []
+PASS a focus after Close this list, by keyboard: "H1 Full export"
+PASS a menu after closing: ["Full export"]
+product 98539d9a284e3f92ffd7f6410925032607ff7c20: 50 checks, 0 failed
+exit code 0

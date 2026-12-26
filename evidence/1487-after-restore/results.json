@@ -1,0 +1,524 @@
+{
+  "product": "98539d9a284e3f92ffd7f6410925032607ff7c20",
+  "uncommitted": "",
+  "checks": 50,
+  "failed": 0,
+  "results": [
+    {
+      "check": "a",
+      "what": "focus on landing",
+      "pass": true,
+      "observed": "H1 Northfield Foods is back",
+      "expected": "H1 Northfield Foods is back"
+    },
+    {
+      "check": "a",
+      "what": "a line's button holds focus",
+      "pass": true,
+      "observed": "BUTTON Open AI",
+      "expected": "BUTTON Open AI"
+    },
+    {
+      "check": "a",
+      "what": "focus after that line went by itself",
+      "pass": true,
+      "observed": "H1 Northfield Foods is back",
+      "expected": "H1 Northfield Foods is back"
+    },
+    {
+      "check": "a",
+      "what": "reads that changed the list under the search box",
+      "pass": true,
+      "observed": 1,
+      "expected": 1
+    },
+    {
+      "check": "a",
+      "what": "ms between the last two reads, to the nearest second",
+      "pass": true,
+      "observed": 10,
+      "expected": 10
+    },
+    {
+      "check": "a",
+      "what": "focus after that refresh",
+      "pass": true,
+      "observed": "INPUT Find a setting",
+      "expected": "INPUT Find a setting"
+    },
+    {
+      "check": "a",
+      "what": "focus after Close this list, by keyboard",
+      "pass": true,
+      "observed": "H1 Full export",
+      "expected": "H1 Full export"
+    },
+    {
+      "check": "a",
+      "what": "menu after closing",
+      "pass": true,
+      "observed": [
+        "Full export"
+      ],
+      "expected": [
+        "Full export"
+      ]
+    },
+    {
+      "check": "b",
+      "what": "before: badge",
+      "pass": true,
+      "observed": [
+        "Full export 7 to finish"
+      ],
+      "expected": [
+        "Full export 7 to finish"
+      ]
+    },
+    {
+      "check": "b",
+      "what": "late: the real session's company role",
+      "pass": true,
+      "observed": null,
+      "expected": null
+    },
+    {
+      "check": "b",
+      "what": "late: the read still waits",
+      "pass": true,
+      "observed": 0,
+      "expected": 0
+    },
+    {
+      "check": "b",
+      "what": "late: what arrived",
+      "pass": true,
+      "observed": {
+        "method": "GET",
+        "status": 200,
+        "list": true
+      },
+      "expected": {
+        "method": "GET",
+        "status": 200,
+        "list": true
+      }
+    },
+    {
+      "check": "b",
+      "what": "the refused read",
+      "pass": true,
+      "observed": {
+        "method": "GET",
+        "status": 404,
+        "list": false
+      },
+      "expected": {
+        "method": "GET",
+        "status": 404,
+        "list": false
+      }
+    },
+    {
+      "check": "b",
+      "what": "Hum says why",
+      "pass": true,
+      "observed": true,
+      "expected": true
+    },
+    {
+      "check": "b",
+      "what": "list or badge words left",
+      "pass": true,
+      "observed": false,
+      "expected": false
+    },
+    {
+      "check": "b",
+      "what": "late: list, badge or row shown",
+      "pass": true,
+      "observed": [
+        false,
+        []
+      ],
+      "expected": [
+        false,
+        []
+      ]
+    },
+    {
+      "check": "b",
+      "what": "late: restored requests in the 12 s after",
+      "pass": true,
+      "observed": 0,
+      "expected": 0
+    },
+    {
+      "check": "b",
+      "what": "restored requests in the 13 s after, with Manage opened again",
+      "pass": true,
+      "observed": 0,
+      "expected": 0
+    },
+    {
+      "check": "b",
+      "what": "menu row after",
+      "pass": true,
+      "observed": [],
+      "expected": []
+    },
+    {
+      "check": "c",
+      "what": "lines at Dallas",
+      "pass": true,
+      "observed": [
+        "Webhooks, 2",
+        "Automation rules, 4",
+        "Agents and integrations, 5",
+        "Invitations, 3",
+        "Mail, 2 sites",
+        "Passwords for everyone else, 46",
+        "AI"
+      ],
+      "expected": [
+        "Webhooks, 2",
+        "Automation rules, 4",
+        "Agents and integrations, 5",
+        "Invitations, 3",
+        "Mail, 2 sites",
+        "Passwords for everyone else, 46",
+        "AI"
+      ]
+    },
+    {
+      "check": "c",
+      "what": "lines at Bremen",
+      "pass": true,
+      "observed": [
+        "Webhooks, 2",
+        "Automation rules, 4",
+        "Agents and integrations, 5",
+        "Invitations, 3",
+        "Mail, 2 sites",
+        "Passwords for everyone else, 46",
+        "AI"
+      ],
+      "expected": [
+        "Webhooks, 2",
+        "Automation rules, 4",
+        "Agents and integrations, 5",
+        "Invitations, 3",
+        "Mail, 2 sites",
+        "Passwords for everyone else, 46",
+        "AI"
+      ]
+    },
+    {
+      "check": "c",
+      "what": "menu at Bremen",
+      "pass": true,
+      "observed": [
+        "Full export 7 to finish"
+      ],
+      "expected": [
+        "Full export 7 to finish"
+      ]
+    },
+    {
+      "check": "c",
+      "what": "restored requests the switch made",
+      "pass": true,
+      "observed": 0,
+      "expected": 0
+    },
+    {
+      "check": "c",
+      "what": "requests up to the next refresh",
+      "pass": true,
+      "observed": 1,
+      "expected": 1
+    },
+    {
+      "check": "c",
+      "what": "seconds from the last read to it",
+      "pass": true,
+      "observed": 10,
+      "expected": 10
+    },
+    {
+      "check": "d",
+      "what": "lines",
+      "pass": true,
+      "observed": [
+        "Webhooks, 2",
+        "Automation rules, 4",
+        "Agents and integrations, 5",
+        "Invitations, 3",
+        "Mail, 2 sites",
+        "Passwords for everyone else, 46",
+        "AI"
+      ],
+      "expected": [
+        "Webhooks, 2",
+        "Automation rules, 4",
+        "Agents and integrations, 5",
+        "Invitations, 3",
+        "Mail, 2 sites",
+        "Passwords for everyone else, 46",
+        "AI"
+      ]
+    },
+    {
+      "check": "d",
+      "what": "Open buttons",
+      "pass": true,
+      "observed": [
+        "Open Agents and integrations, 5",
+        "Open Invitations, 3",
+        "Open Mail, 2 sites",
+        "Open Passwords for everyone else, 46",
+        "Open AI"
+      ],
+      "expected": [
+        "Open Agents and integrations, 5",
+        "Open Invitations, 3",
+        "Open Mail, 2 sites",
+        "Open Passwords for everyone else, 46",
+        "Open AI"
+      ]
+    },
+    {
+      "check": "d",
+      "what": "Open Agents and integrations, 5 lands on",
+      "pass": true,
+      "observed": [
+        "People & roles",
+        "Agents & integrations"
+      ],
+      "expected": [
+        "People & roles",
+        "Agents & integrations"
+      ]
+    },
+    {
+      "check": "d",
+      "what": "Open Invitations, 3 lands on",
+      "pass": true,
+      "observed": [
+        "People & roles",
+        "People"
+      ],
+      "expected": [
+        "People & roles",
+        "People"
+      ]
+    },
+    {
+      "check": "d",
+      "what": "Open Mail, 2 sites lands on",
+      "pass": true,
+      "observed": [
+        "Mail service"
+      ],
+      "expected": [
+        "Mail service"
+      ]
+    },
+    {
+      "check": "d",
+      "what": "Open Passwords for everyone else, 46 lands on",
+      "pass": true,
+      "observed": [
+        "People & roles",
+        "People"
+      ],
+      "expected": [
+        "People & roles",
+        "People"
+      ]
+    },
+    {
+      "check": "d",
+      "what": "Open AI lands on",
+      "pass": true,
+      "observed": [
+        "AI settings"
+      ],
+      "expected": [
+        "AI settings"
+      ]
+    },
+    {
+      "check": "e",
+      "what": "Planner: Full export rows in Manage",
+      "pass": true,
+      "observed": [],
+      "expected": []
+    },
+    {
+      "check": "e",
+      "what": "Planner: the page's own address shows the list",
+      "pass": true,
+      "observed": false,
+      "expected": false
+    },
+    {
+      "check": "e",
+      "what": "Planner: restored requests",
+      "pass": true,
+      "observed": 0,
+      "expected": 0
+    },
+    {
+      "check": "e",
+      "what": "Admin of one site: Full export rows in Manage",
+      "pass": true,
+      "observed": [],
+      "expected": []
+    },
+    {
+      "check": "e",
+      "what": "Admin of one site: the settings menu itself shows",
+      "pass": true,
+      "observed": true,
+      "expected": true
+    },
+    {
+      "check": "e",
+      "what": "Admin of one site: the page's own address shows the list",
+      "pass": true,
+      "observed": false,
+      "expected": false
+    },
+    {
+      "check": "e",
+      "what": "Admin of one site: restored requests",
+      "pass": true,
+      "observed": 0,
+      "expected": 0
+    },
+    {
+      "check": "f",
+      "what": "answers to the close and the read after it",
+      "pass": true,
+      "observed": [
+        {
+          "method": "POST",
+          "status": 404,
+          "list": false
+        },
+        {
+          "method": "GET",
+          "status": 200,
+          "list": true
+        }
+      ],
+      "expected": [
+        {
+          "method": "POST",
+          "status": 404,
+          "list": false
+        },
+        {
+          "method": "GET",
+          "status": 200,
+          "list": true
+        }
+      ]
+    },
+    {
+      "check": "f",
+      "what": "the new list",
+      "pass": true,
+      "observed": [
+        "Agents and integrations, 1",
+        "AI"
+      ],
+      "expected": [
+        "Agents and integrations, 1",
+        "AI"
+      ]
+    },
+    {
+      "check": "f",
+      "what": "close errors",
+      "pass": true,
+      "observed": 0,
+      "expected": 0
+    },
+    {
+      "check": "f",
+      "what": "Close is offered for the new one",
+      "pass": true,
+      "observed": true,
+      "expected": true
+    },
+    {
+      "check": "g",
+      "what": "localStorage: restore marks found",
+      "pass": true,
+      "observed": [],
+      "expected": []
+    },
+    {
+      "check": "g",
+      "what": "sessionStorage: restore marks found",
+      "pass": true,
+      "observed": [],
+      "expected": []
+    },
+    {
+      "check": "g",
+      "what": "indexedDB: restore marks found",
+      "pass": true,
+      "observed": [],
+      "expected": []
+    },
+    {
+      "check": "g",
+      "what": "caches: restore marks found",
+      "pass": true,
+      "observed": [],
+      "expected": []
+    },
+    {
+      "check": "layout",
+      "what": "after-zoom200-1280x900: page and parts wider than their room",
+      "pass": true,
+      "observed": [
+        0,
+        []
+      ],
+      "expected": [
+        0,
+        []
+      ]
+    },
+    {
+      "check": "layout",
+      "what": "after-long-name-390: page and parts wider than their room",
+      "pass": true,
+      "observed": [
+        0,
+        []
+      ],
+      "expected": [
+        0,
+        []
+      ]
+    },
+    {
+      "check": "layout",
+      "what": "after-long-name-1280: page and parts wider than their room",
+      "pass": true,
+      "observed": [
+        0,
+        []
+      ],
+      "expected": [
+        0,
+        []
+      ]
+    }
+  ]
+}
