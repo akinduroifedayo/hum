@@ -62,7 +62,7 @@ export type AuditName = {
 export interface ShowContext {
   names: ReadonlyMap<string, AuditName>;
   timeZone: string;
-  /** The entry's stored row after the change, for values read with their record and field. A site's earlier values come with its row before the change. */
+  /** The entry's stored row after the change, for values read with their record and field. A site's or PM's earlier values come with its row before the change. */
   entry: Readonly<Record<string, unknown>>;
   /** Who made the change, as the entry names them. */
   actor: { id: string; name: string };
@@ -240,10 +240,11 @@ const yesNo = (name: string): Shown => ({
       : UNSHOWN,
 });
 
-const switchOffReason = (): Shown => ({
-  name: t("server.pm.switched_off_reason"),
-  show: (v) =>
-    v === "import"
+/** Why a PM is off: an import's reason is stored as `import`, which a person can type too. */
+const switchOffReason = (name: string): Shown => ({
+  name,
+  show: (v, { entry }) =>
+    v === "import" && entry.switched_off_by_import === true
       ? t("server.pm.imported")
       : typeof v === "string"
         ? v
@@ -1661,7 +1662,9 @@ export const AUDIT_COLUMNS = perLanguage(
         ),
         tolerance_share: toleranceShare(),
         switched_off: yesNo(t("server.pm.switch")),
-        switched_off_reason: switchOffReason(),
+        switched_off_reason: switchOffReason(
+          t("server.pm.switched_off_reason"),
+        ),
         ...hidden("switched_off_by_name", "switched_off_by_import"),
         switched_off_by: person(t("server.pm.switched_off_by")),
         switched_off_at: siteTime(t("server.pm.switched_off_at")),
@@ -1791,15 +1794,7 @@ export const AUDIT_COLUMNS = perLanguage(
           paused: t("server.pm.paused"),
           switched_off: t("server.pm.switched_off"),
         }),
-        reason: {
-          name: t("server.pm.reason"),
-          show: (value, { entry }) =>
-            entry.outcome === "switched_off" && value === "import"
-              ? t("server.pm.imported")
-              : typeof value === "string"
-                ? value
-                : UNSHOWN,
-        },
+        reason: switchOffReason(t("server.pm.reason")),
       },
       meter: {
         ...RECORD,
