@@ -691,6 +691,9 @@ export function createNotificationsService({
         comments: readsProposalKind(writes, "comment")
           ? confirms("commentOnRecords")
           : [],
+        commentEdits: readsProposalKind(writes, "comment_edit")
+          ? confirms("commentOnRecords")
+          : [],
       });
       return {
         requests,

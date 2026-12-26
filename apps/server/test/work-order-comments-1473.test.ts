@@ -1337,6 +1337,49 @@ describe("comments on work orders from a key (#1473)", () => {
     await pastUndo();
   });
 
+  it("lists and counts only the comment kind a client names", async () => {
+    const order = await makeOrder("One kind at a time");
+    const own = await posted("Plant Copilot", order.id, "Words to edit");
+    const waiting = {
+      comment: proposed(await send("Plant Copilot", order.id, "A new one")),
+      comment_edit: proposed(
+        await edit("Plant Copilot", order.id, own, "Edited words"),
+      ),
+    };
+    const asked = async (reads: string) => {
+      const get = async (at: string) =>
+        (await call({ ...as("Tess"), [AGENT_WRITES_HEADER]: reads }, "GET", at))
+          .body;
+      const rows = parseAgentProposalQueue(
+        await get(`/api/sites/${north}/agent-proposals`),
+      ).proposals;
+      const inbox = objectOf(await get("/api/notifications/waiting"));
+      const waits = inbox.agent_proposals;
+      return {
+        kinds: rows.map((r) => r.kind),
+        ids: rows.map((r) => r.id),
+        count: waits ? Number(objectOf(waits).count) : 0,
+      };
+    };
+    const both = await asked("comment,comment_edit");
+    for (const kind of ["comment", "comment_edit"] as const) {
+      const one = await asked(kind);
+      assert.deepEqual([...new Set(one.kinds)], [kind]);
+      assert.ok(one.ids.includes(waiting[kind]));
+      assert.equal(one.count, one.ids.length, `${kind} in Waiting for you`);
+      assert.ok(one.count < both.count);
+    }
+    assert.equal(both.count, both.ids.length);
+    for (const id of Object.values(waiting))
+      await call(
+        { ...as("Tess"), ...NEW_CLIENT },
+        "POST",
+        `/api/agent-proposals/${id}/reject`,
+        { reason: "Only a sample" },
+      );
+    await pastUndo();
+  });
+
   it("raises the events a person's comment does, once each, and none for a refused write", async () => {
     const order = await makeOrder("What it raises");
     const raised = async () =>

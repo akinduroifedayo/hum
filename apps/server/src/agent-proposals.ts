@@ -495,16 +495,17 @@ export interface ConfirmSites {
   triage: string[];
   /** Where they may record meter readings (#1472). */
   readings: string[];
-  /** Where they may comment (#1473). */
+  /** Where they may comment (#1473): new ones, and edits, as the client reads each. */
   comments: string[];
+  commentEdits: string[];
 }
 
 /**
  * SQL: proposal `p` is one a person could confirm at sites `$plan`,
- * `$edit`, `$override`, `$assets`, `$triage`, `$readings` and `$comments`
- * (uuid arrays where they hold each row), as `proposalActions` decides. A
- * triage proposal whose request is no longer Sent counts as closed from that
- * moment (#575).
+ * `$edit`, `$override`, `$assets`, `$triage`, `$readings`, `$comments` and
+ * `$commentEdits` (uuid arrays where they hold each row), as
+ * `proposalActions` decides. A triage proposal whose request is no longer Sent
+ * counts as closed from that moment (#575).
  */
 export function confirmableSql(
   plan: string,
@@ -514,6 +515,7 @@ export function confirmableSql(
   triage: string,
   readings: string,
   comments: string,
+  commentEdits: string,
 ): string {
   return `(
     (p.kind = 'create' AND p.site_id = ANY(${plan}))
@@ -528,7 +530,8 @@ export function confirmableSql(
     OR (p.kind = 'triage' AND p.site_id = ANY(${triage})
         AND EXISTS (SELECT 1 FROM request q WHERE q.id = p.request_id AND q.state = 'sent'))
     OR (p.kind = 'meter_reading' AND p.site_id = ANY(${readings}))
-    OR (p.kind IN ('comment', 'comment_edit') AND p.site_id = ANY(${comments})))`;
+    OR (p.kind = 'comment' AND p.site_id = ANY(${comments}))
+    OR (p.kind = 'comment_edit' AND p.site_id = ANY(${commentEdits})))`;
 }
 
 /**
@@ -540,14 +543,22 @@ export async function waitingProposals(
   db: Db,
   sites: ConfirmSites,
 ): Promise<{ count: number; oldest: Date | null } | null> {
-  const { plan, edit, override, assets, triage, readings, comments } = sites;
-  const lists = [plan, edit, override, assets, triage, readings, comments];
+  const lists = [
+    sites.plan,
+    sites.edit,
+    sites.override,
+    sites.assets,
+    sites.triage,
+    sites.readings,
+    sites.comments,
+    sites.commentEdits,
+  ];
   if (lists.every((l) => l.length === 0)) return null;
   const res = await db.query<{ count: number; oldest: Date | null }>(
     `SELECT count(*)::int AS count, min(p.created_at) AS oldest
      FROM agent_proposal p
      WHERE p.status = 'waiting' AND p.pending IS NULL
-       AND ${confirmableSql("$1::uuid[]", "$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]", "$6::uuid[]", "$7::uuid[]")}`,
+       AND ${confirmableSql("$1::uuid[]", "$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]", "$6::uuid[]", "$7::uuid[]", "$8::uuid[]")}`,
     lists,
   );
   return res.rows[0] ?? { count: 0, oldest: null };
@@ -4103,16 +4114,16 @@ export function createAgentProposalsService({
       if (!site.rowCount || !mayDo(held, "readSiteRecords"))
         return { error: "not_found" };
       const may = (a: Action) => (mayDo(held, a) ? [siteId] : []);
-      const readings = readsProposalKind(reads, "meter_reading")
-        ? may("recordMeterReading")
-        : [];
-      const comments = readsProposalKind(reads, "comment")
-        ? may("commentOnRecords")
-        : [];
+      const later = (kind: LaterWrite, a: Action) =>
+        readsProposalKind(reads, kind) ? may(a) : [];
+      const readings = later("meter_reading", "recordMeterReading");
+      const comments = later("comment", "commentOnRecords");
+      const commentEdits = later("comment_edit", "commentOnRecords");
       if (
         (await isAgent(pool, personId)) ||
         (readings.length === 0 &&
           comments.length === 0 &&
+          commentEdits.length === 0 &&
           !mayDo(held, [
             "planWorkOrders",
             "editWorkOrders",
@@ -4127,7 +4138,7 @@ export function createAgentProposalsService({
         `${PROPOSAL_SQL}
          WHERE p.site_id = $1 AND p.status = 'waiting'
            AND p.pending IS NULL
-           AND ${confirmableSql("$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]", "$6::uuid[]", "$7::uuid[]", "$8::uuid[]")}
+           AND ${confirmableSql("$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]", "$6::uuid[]", "$7::uuid[]", "$8::uuid[]", "$9::uuid[]")}
          ORDER BY p.created_at, p.id`,
         [
           siteId,
@@ -4138,6 +4149,7 @@ export function createAgentProposalsService({
           may("triageRequests"),
           readings,
           comments,
+          commentEdits,
         ],
       );
       const proposals = [];
