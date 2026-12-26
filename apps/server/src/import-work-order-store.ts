@@ -27,6 +27,9 @@ export async function writeImportedWorkOrders(
   batch: { id: string; site_id: string },
   outcomes: readonly ValidWorkOrder[],
 ): Promise<string[]> {
+  // The settings read below are this site's, so the orders must be too.
+  if (outcomes.some(({ order }) => order.site_id !== batch.site_id))
+    throw new Error("work_order_import_refused");
   const site = await tx.client.query<{ time_zone: string }>(
     "SELECT time_zone FROM site WHERE id = $1",
     [batch.site_id],

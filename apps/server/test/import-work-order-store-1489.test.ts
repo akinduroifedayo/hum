@@ -424,6 +424,28 @@ describe("storing imported work orders (#1489)", () => {
     );
   });
 
+  it("refuses a site that isn't the orders' own before it reads that site's settings", async () => {
+    const [good, other] = reviewed(row(), row({ title: "Second" }));
+    assert.ok(good && other);
+    const forged = (orders: ValidWorkOrder[]) =>
+      as(h.admin, async (tx) => {
+        const { id } = await startBatch(tx);
+        return writeImportedWorkOrders(tx, { id, site_id: north.id }, orders);
+      });
+    await refusedWhole(() => forged([good]), REFUSED);
+    // A priority that would be refused, had the settings been read first.
+    const wrong = { ...good, order: { ...good.order, priority: 1 as const } };
+    await refusedWhole(() => forged([wrong]), REFUSED);
+    await refusedWhole(
+      () =>
+        run([
+          wrong,
+          { ...other, order: { ...other.order, site_id: north.id } },
+        ]),
+      REFUSED,
+    );
+  });
+
   it("refuses anything of another site, and people of another company", async () => {
     const [good] = reviewed(row());
     assert.ok(good);
@@ -761,6 +783,46 @@ describe("storing imported work orders (#1489)", () => {
         () => direct(h.admin, fresh, { status: "in_progress" }),
         /work_order_import_status_check/,
       );
+    });
+
+    it("two rows with one old number are refused before either has its work order", async () => {
+      const pair = (source_id: string | null) =>
+        as(h.admin, async (tx) => {
+          const batch = await fresh(tx);
+          const ids = [randomUUID(), randomUUID()];
+          for (const id of ids)
+            await tx.client.query(link(batch, id, { source_id }));
+          for (const id of ids)
+            await createRecord(tx, "work_order", bare({ id }));
+        });
+      await refusedWhole(() => pair("OLD-91"), /work_order_import_duplicate/);
+      await pair(null);
+    });
+
+    it("an old number is free again once its work order is removed", async () => {
+      const id = randomUUID();
+      const add = (order: string) =>
+        as(h.admin, async (tx) => {
+          const row = link(await fresh(tx), order, { source_id: "OLD-92" });
+          await tx.client.query(row);
+          await createRecord(tx, "work_order", bare({ id: order }));
+        });
+      await add(id);
+      await refusedWhole(() => add(randomUUID()), /import_duplicate/);
+      // Undo (#1478) will remove one; today's rules refuse it, so set it here.
+      const client = await h.pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SET LOCAL session_replication_role = replica");
+        await client.query(
+          "UPDATE work_order SET deleted_at = now() WHERE id = $1",
+          [id],
+        );
+        await client.query("COMMIT");
+      } finally {
+        client.release();
+      }
+      await add(randomUUID());
     });
 
     it("a row can't mark work already in Hum, stand alone, or change", async () => {

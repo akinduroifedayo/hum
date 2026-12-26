@@ -83,8 +83,9 @@ BEGIN
   IF EXISTS (SELECT 1 FROM work_order w WHERE w.id = NEW.work_order_id) THEN
     RAISE EXCEPTION 'work_order_import_refused';
   END IF;
+  -- A row whose work order isn't written yet counts too.
   IF EXISTS (
-    SELECT 1 FROM work_order_import i JOIN work_order w ON w.id = i.work_order_id
+    SELECT 1 FROM work_order_import i LEFT JOIN work_order w ON w.id = i.work_order_id
     WHERE i.site_id = NEW.site_id AND i.source_id = NEW.source_id
       AND w.deleted_at IS NULL) THEN
     RAISE EXCEPTION 'work_order_import_duplicate';
