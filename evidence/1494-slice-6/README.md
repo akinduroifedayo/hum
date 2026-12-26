@@ -19,6 +19,7 @@ The work is on `claude/automation-1494-integration`. `layouts/` and `26` show `e
 | 24 | A Viewer's Activity: plain text, no link |
 | 25, 26 | A rule's own history: a new name under the author's old one; a rule added, in words |
 | 27, 28, 29 | Off since the restore on 24 Dec; two on again; the notice gone with the last such rule |
+| 30 | `264056b25`, by touch at 320, 390, 767 and 1024: a wrapped name lines up with its number, with and without a state after it. Before: `layouts/390-light-1-list`, where rule 3 starts 12 px too high |
 
 ## Layouts
 
