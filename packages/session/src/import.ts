@@ -110,7 +110,7 @@ export type ImportRefusal =
   /** A file with these columns came in with no identifying column. */
   | { error: "imported_without_ids"; batch: number }
   /** A file with these columns came in by another identifying column. */
-  | { error: "identified_by_other_column"; batch: number; column: string };
+  | { error: "identified_by_other_column"; batch: number; column: number };
 
 export type ImportError =
   | { error: "bad_request" }
@@ -144,7 +144,22 @@ export interface ImportBatchOutcome extends ImportOutcome {
   cells: string[][] | null;
 }
 
-/** `GET /api/sites/:siteId/imports/:id`: the report. */
+/** What a preview and an import both send. */
+export interface ImportRequest {
+  file_name: string;
+  /** The file's bytes in base64. */
+  file: string;
+  mapping: ImportMapping;
+}
+
+/** `POST /api/sites/:siteId/imports`: runs the import the preview named. */
+export interface RunImportRequest extends ImportRequest {
+  /** Made on the client, so an import sent twice runs once. */
+  id: string;
+  digest: string;
+}
+
+/** `GET /api/sites/:siteId/imports/:id`, and the answer to an import: the report. */
 export interface ImportReport extends ImportBatch {
   headers: string[];
   outcomes: ImportBatchOutcome[];

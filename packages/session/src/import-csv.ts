@@ -13,7 +13,11 @@ export interface ImportTable {
 }
 
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
-export const MAX_IMPORT_ROWS = 5000;
+/**
+ * Each new record is numbered by reading every one at its site, so time grows
+ * with the square of the file: 2,000 take about 5 seconds, 5,000 took 26.
+ */
+export const MAX_IMPORT_ROWS = 2000;
 export const MAX_IMPORT_COLUMNS = 200;
 
 export type ImportFileProblem =
