@@ -251,7 +251,11 @@ describe("Your first week, from what happened in Hum (#1493)", () => {
       hidden: false,
       completion_seen: false,
       steps: [
-        { step: "data", ...nothing, counts: { assets: 0, parts: 0 } },
+        {
+          step: "data",
+          ...nothing,
+          counts: { assets: 0, parts: 0, imports: 0 },
+        },
         { step: "labels", ...nothing, counts: { assets: 0, labelled: 0 } },
         {
           step: "people",
@@ -358,7 +362,7 @@ describe("Your first week, from what happened in Hum (#1493)", () => {
     );
     assert.deepEqual(await step("data"), {
       done: null,
-      counts: { assets: 3, parts: 0 },
+      counts: { assets: 3, parts: 0, imports: 0 },
     });
 
     pump = (await asset(ada, home, location)).asset.id;
@@ -369,7 +373,7 @@ describe("Your first week, from what happened in Hum (#1493)", () => {
     await withActor(h.pool, h.admin, (tx) => removeRecord(tx, "asset", pump));
     assert.deepEqual(await step("data"), {
       done: NOTHING,
-      counts: { assets: 3, parts: 0 },
+      counts: { assets: 3, parts: 0, imports: 0 },
     });
     pump = (await asset(ada, home, location)).asset.id;
   });
@@ -917,17 +921,6 @@ describe("the first week list Hum keeps (#1493)", () => {
     const back = await read();
     assert.equal(back.hidden, false);
     assert.equal(firstWeekProgress(back.steps).next, "labels");
-    for (const table of ["hum_event", "notification", "mail_queue"])
-      assert.equal(
-        (
-          await h.pool.query(
-            `SELECT count(*)::int AS n FROM ${table}
-             WHERE to_jsonb(${table})::text LIKE '%first_week%'`,
-          )
-        ).rows[0].n,
-        0,
-        table,
-      );
   });
 
   it("refuses everyone else every change, an agent acting for the first Admin included", async () => {
@@ -1064,6 +1057,31 @@ describe("the first week list Hum keeps (#1493)", () => {
     assert.deepEqual(await service.markCompletionSeen(h.admin), saved);
   });
 
+  it("tells nobody: no event, notification or mail for a found step, a skip, a hide or the finish", async () => {
+    await addAsset();
+    await write({ done: allDone("data") });
+    const told = async () =>
+      (
+        await h.pool.query(
+          `SELECT (SELECT count(*)::int FROM hum_event) AS events,
+             (SELECT count(*)::int FROM notification) AS notices,
+             (SELECT count(*)::int FROM mail_queue) AS mail`,
+        )
+      ).rows[0];
+    const before = await told();
+    assert.ok(stepOf(await read(), "data").done?.at, "found now");
+    for (const change of [
+      service.skip(h.admin, "labels"),
+      service.putBack(h.admin, "labels"),
+      service.hide(h.admin),
+      service.show(h.admin),
+      service.markCompletionSeen(h.admin),
+      service.recordReportOpened(h.admin, home),
+    ])
+      assert.deepEqual(await change, saved);
+    assert.deepEqual(await told(), before);
+  });
+
   it("marks the finished list as seen once, and only when all six are done", async () => {
     const unfinished = { error: "not_finished" };
     assert.deepEqual(await service.markCompletionSeen(h.admin), unfinished);
@@ -1153,6 +1171,136 @@ describe("the first week list Hum keeps (#1493)", () => {
         await tx.client.query("ROLLBACK TO made");
       }
     });
+  });
+});
+
+describe("the first week list and finished imports (#1493, #1471)", () => {
+  let h: SyncHarness;
+  let home: string;
+  let ada: Headers;
+  let service: Service;
+  const data = async () => stepOf(await listOf(service, h.admin), "data");
+  const FILE = "sample-plant-register.csv";
+  const csv = (kind: "asset" | "location", text: string) => ({
+    file_name: FILE,
+    file: Buffer.from(text).toString("base64"),
+    mapping: {
+      kind,
+      columns: [null, "name", ...(kind === "asset" ? ["location"] : [])],
+      identify: 0,
+    },
+  });
+  const places = csv("location", "ID,Name\nL1,Pump room\n");
+  const pumps = csv(
+    "asset",
+    "ID,Name,Location\nA1,Transfer pump,Pump room\nA2,Dosing pump,Pump room\n",
+  );
+  const preview = (send: object, site = home) =>
+    callOn(h, ada, "POST", `/api/sites/${site}/imports/preview`, send);
+  async function bringIn(send: object, site = home, id = randomUUID()) {
+    const { digest } = await preview(send, site);
+    const body = { ...send, id, digest };
+    await callOn(h, ada, "POST", `/api/sites/${site}/imports`, body, 201);
+    return body;
+  }
+  const byHand = () =>
+    withActor(h.pool, h.admin, async (tx) => {
+      const place = await createRecord(tx, "location", {
+        site_id: home,
+        name: "Boiler room",
+      });
+      const { id } = await createRecord(tx, "asset", {
+        site_id: home,
+        location_id: place.id,
+        name: "Feed pump",
+      });
+      return id;
+    });
+  const kept = async () =>
+    (await h.pool.query("SELECT done -> 'data' AS data FROM first_week_list"))
+      .rows[0].data;
+
+  beforeEach(async () => {
+    h = await startSyncHarness();
+    service = createFirstWeekService({ pool: h.appPool });
+    home = (await h.pool.query("SELECT id FROM site")).rows[0].id;
+    ada = await signInTo(h, "ada@example.test", "web");
+  });
+  afterEach(() => h?.close());
+
+  it("doesn't count a preview, a refused import or one at another site", async () => {
+    const { digest } = await preview(places);
+    const nothing = {
+      done: null,
+      counts: { assets: 0, parts: 0, imports: 0 },
+    };
+    assert.deepEqual(await data(), nothing);
+
+    const imports = `/api/sites/${home}/imports`;
+    const wrong = { ...places, id: randomUUID(), digest: "0".repeat(64) };
+    await callOn(h, ada, "POST", imports, wrong, 409);
+    const unread = { ...places, file: "", id: randomUUID(), digest };
+    await callOn(h, ada, "POST", imports, unread, 422);
+    assert.deepEqual(await data(), nothing);
+
+    const depot = await h.createSite("Example Depot", []);
+    await bringIn(places, depot.id);
+    await bringIn(pumps, depot.id);
+    assert.deepEqual(await data(), nothing);
+  });
+
+  it("takes data as in with an import of locations only, once however often it is sent", async () => {
+    const sent = await bringIn(places);
+    const first = await data();
+    assert.ok(first.done?.at);
+    assert.deepEqual(
+      [first.done.by_name, first.done.record],
+      ["Ada Admin", null],
+    );
+    assert.deepEqual(first.counts, { assets: 0, parts: 0, imports: 1 });
+    assert.equal((await kept()).record_id, sent.id);
+    await callOn(h, ada, "POST", `/api/sites/${home}/imports`, sent, 201);
+    assert.deepEqual(await data(), first);
+    // Sending the same file again brings in nothing new, and is refused.
+    const { digest } = await preview(places);
+    await callOn(
+      h,
+      ada,
+      "POST",
+      `/api/sites/${home}/imports`,
+      { ...places, id: randomUUID(), digest },
+      409,
+    );
+    assert.deepEqual(await data(), first);
+    assert.equal(
+      JSON.stringify([await service.read(h.admin), await kept()]).includes(
+        FILE,
+      ),
+      false,
+      "the file's name stays out",
+    );
+  });
+
+  it("keeps an asset import as the first, not an asset added by hand after it", async () => {
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "location", { site_id: home, name: "Pump room" }),
+    );
+    const { id } = await bringIn(pumps);
+    await byHand();
+    const { done, counts } = await data();
+    assert.equal(done?.by_name, "Ada Admin");
+    assert.deepEqual(counts, { assets: 3, parts: 0, imports: 1 });
+    assert.equal((await kept()).record_id, id);
+  });
+
+  it("keeps an asset added by hand as the first, not an import after it", async () => {
+    const asset = await byHand();
+    await bringIn(places);
+    await bringIn(pumps);
+    const { done, counts } = await data();
+    assert.ok(done?.at);
+    assert.deepEqual(counts, { assets: 3, parts: 0, imports: 2 });
+    assert.equal((await kept()).record_id, asset);
   });
 });
 
