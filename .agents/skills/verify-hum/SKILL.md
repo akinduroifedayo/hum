@@ -25,6 +25,8 @@ flowchart TD
     G --> H["run.json state: stopped or failed<br/>cleanup.txt kept"]
 ```
 
+For any new or materially changed interface or interaction, read [visual review](references/visual-review.md) before setup. Capture the baseline before changing the state.
+
 ## 0. Scratch checkout
 
 Never verify in someone's working tree or a previous run's checkout. Set `HUM_VERIFY_PARENT` to an existing scratch parent on a disk with room. Run these commands from the source Hum checkout. Set `HUM_VERIFY_REVISION` if you need a revision other than its current HEAD. Keep the host's pnpm store and caches where they already live.
@@ -74,7 +76,7 @@ One surface at a time, and one phone at a time. Act through what a person sees: 
 
 **Web.** Use the host's browser tool. If a check needs native browser controls, use an approved desktop browser with this run's local fixture. For a 200% zoom check, set page zoom to 200% in the browser's own controls. Open the receipt's `endpoints.web`. Enter the fixture credentials in **Email** and **Password**, then select **Sign in**. Use the accessibility snapshot to find controls when one is available.
 
-**Phones.** Run the phone steps only when the brief asks for them: a milestone's work check, or a PR whose change shows only on the phone. Otherwise verify on web and the server API. [references/ios.md](references/ios.md) (iPhone 17 Simulator through `simctl` and an AX command-line driver) and [references/android.md](references/android.md) (Pixel 7 Emulator through `adb` and `uiautomator`). Both run headless, in device sets and SDK homes the run owns, against this run's server.
+**Phones.** For [visual review](references/visual-review.md), check every affected native platform, including both iOS and Android for shared phone UI. In T3, use the device tools. For engineering verification, run the phone steps only when the brief asks for them: a milestone's work check, or a PR whose change shows only on the phone. Otherwise verify on web and the server API. [references/ios.md](references/ios.md) (iPhone 17 Simulator through `simctl` and an AX command-line driver) and [references/android.md](references/android.md) (Pixel 7 Emulator through `adb` and `uiautomator`). Both run headless, in device sets and SDK homes the run owns, against this run's server.
 
 Phones are shared across every task on Ife's Mac, and each phone session is heavy work. Run the whole session (create, boot, drive and clean up one phone) as one script inside one heavy slot:
 
@@ -141,7 +143,7 @@ test -s "$ROOT/evidence/run.json" && test -s "$ROOT/evidence/cleanup.txt"
 
 Post `PASS`, `PASS+NOTES` or `FAIL` on the PR, naming the exact head SHA, the model that ran the verification, and each surface you ran (web, server API, iPhone, Pixel) with its result.
 
-Phone steps are opt-in. An ordinary PR is verified on the surface it changes (web or the server API), and a phone step it didn't run is not a finding. When the brief asks for the phone steps (a milestone's work check, or a PR whose change shows only on the phone), run the iPhone Simulator and the Pixel steps on the exact head. One that runs and doesn't pass makes the verdict `FAIL`. One this machine can't run is `not run`: say what is missing and what that leaves unproven, and give the verdict on the surfaces you did run. Ife then decides whether to merge without it.
+The following opt-in applies only to engineering verification. The separate visual gate requires every affected platform, including iOS and Android for shared phone UI. An ordinary PR is verified on the surface it changes (web or the server API), and a phone step it didn't run is not a finding. When the brief asks for the phone steps (a milestone's work check, or a PR whose change shows only on the phone), run the iPhone Simulator and the Pixel steps on the exact head. One that runs and doesn't pass makes the verdict `FAIL`. One this machine can't run is `not run`: say what is missing and what that leaves unproven, and give the verdict on the surfaces you did run. A missing visual PASS still blocks the merge.
 
 ## Helpers
 
