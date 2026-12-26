@@ -110,7 +110,7 @@ import {
 import { createCostApi } from "../cost-api.ts";
 import { WorkOrderDocuments } from "../documents/WorkOrderDocuments.tsx";
 import type { DocumentsApi } from "../documents-api.ts";
-import { restoreFocus } from "../focus-return.ts";
+import { pageHeading, restoreFocus } from "../focus-return.ts";
 import { createGuestsApi } from "../guest-api.ts";
 import { ShortagePurchaseDialog } from "../LivePurchaseDraft.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
@@ -176,6 +176,7 @@ import {
   unsavedDraft,
 } from "../unsaved-draft.ts";
 import {
+  afterSubmitAgain,
   approvalAction,
   approvalHeldReason,
   approvalHolds,
@@ -195,7 +196,11 @@ import {
   type TimeStripView,
   timeStripOf,
 } from "../work-order-hold-model.ts";
-import { mediaContentPath, type WorkOrdersApi } from "../work-orders-api.ts";
+import {
+  mediaContentPath,
+  type SubmitApprovalFailure,
+  type WorkOrdersApi,
+} from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
   clockTime,
@@ -589,7 +594,18 @@ export function WorkOrdersPage({
   const [moving, setMoving] = useState(false);
   const [moveProblem, setMoveProblem] = useState<OrderProblem | null>(null);
   const [submitting, setSubmitting] = useState<string | null>(null);
-  const [submitProblem, setSubmitProblem] = useState<OrderProblem | null>(null);
+  const [submitProblem, setSubmitProblem] = useState<
+    (OrderProblem & { unsure: SubmitApprovalFailure | null }) | null
+  >(null);
+  /** The title takes focus when the button they pressed went with its answer. */
+  const [titleFocusFor, setTitleFocusFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (titleFocusFor === null || submitting) return;
+    const { activeElement, body } = document;
+    if (titleFocusFor === selected && (activeElement ?? body) === body)
+      pageHeading()?.focus();
+    setTitleFocusFor(null);
+  }, [titleFocusFor, submitting, selected]);
   const [nowIso, setNowIso] = useState(() => new Date().toISOString());
   const [holdReasons, setHoldReasons] = useState<readonly HoldReason[]>(
     defaultHoldReasons.reasons,
@@ -1131,30 +1147,51 @@ export function WorkOrdersPage({
     setSubmitting(asked.id);
     setSubmitProblem(null);
     const result = await works.submitApproval(asked.id, approvalId);
-    setSubmitting(null);
     if (result.ok) {
+      setSubmitting(null);
       notify(
         result.value.outcome === "asked"
           ? t("web.workOrderApproval.asked")
           : t("web.workOrderApproval.notNeeded"),
         true,
       );
+      if (onScreen.current === asked.id) setTitleFocusFor(asked.id);
       return;
     }
-    const { error } = result.error;
-    sayRefused(
-      asked,
-      error === "no_connection" || error === "server_error"
-        ? t("web.workOrderApproval.submitUnknown")
-        : error === "approval_nothing_changed"
-          ? t("web.workOrderApproval.nothingChanged")
-          : error === "role_refused" || error === "approval_needs_person"
-            ? t("web.workOrderApproval.submitRefused")
-            : t("web.workOrderApproval.submitMoved"),
-      setSubmitProblem,
+    await readAfterSubmit(asked, approvalId, result.error);
+    setSubmitting(null);
+  };
+  /**
+   * Reads a work order again after a submission that didn't go through: it may
+   * have been recorded, or someone else got there first. It can't be sent
+   * again until that read is back.
+   */
+  const readAfterSubmit = async (
+    asked: WorkOrder,
+    approvalId: string,
+    failure: SubmitApprovalFailure,
+  ) => {
+    reload();
+    onRefused();
+    const after = await loadDetail(asked.id);
+    const { text, stays, unsure } = afterSubmitAgain(
+      failure,
+      after?.work_order.approval,
+      approvalId,
     );
-    // It may have been recorded, or someone else got there first: read it as it is.
-    refused();
+    if (stays)
+      sayRefused(asked, text, (problem) =>
+        setSubmitProblem({ ...problem, unsure: unsure ? failure : null }),
+      );
+    else notify(text);
+    if (onScreen.current === asked.id) setTitleFocusFor(asked.id);
+  };
+  const checkSubmitted = async (approvalId: string) => {
+    const failure = submitProblem?.unsure;
+    if (!order || !online || submitting || !failure) return;
+    setSubmitting(order.id);
+    await readAfterSubmit(order, approvalId, failure);
+    setSubmitting(null);
   };
 
   const markMet = async (check: ReadinessCheckName) => {
@@ -2341,6 +2378,15 @@ export function WorkOrdersPage({
                                   : null
                               }
                               timeZone={site.time_zone}
+                              onCheck={
+                                submitProblem?.orderId === order.id &&
+                                submitProblem.unsure
+                                  ? () => {
+                                      if (order.approval?.state === "rejected")
+                                        void checkSubmitted(order.approval.id);
+                                    }
+                                  : null
+                              }
                               onSubmitAgain={() => {
                                 if (order.approval?.state === "rejected")
                                   void submitAgain(order.approval.id);

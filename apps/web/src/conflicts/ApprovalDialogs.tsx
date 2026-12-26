@@ -102,8 +102,10 @@ export function ReassignApproval({
   onClose: () => void;
   onReassign: (personId: string) => void;
 }) {
-  const [person, setPerson] = useState("");
+  const [chosen, setPerson] = useState("");
   const people = item.reassign?.people ?? [];
+  // The list is read again while this is open, and may have lost the choice.
+  const person = people.some(({ id }) => id === chosen) ? chosen : "";
   const words = reassignWords(item, siteName);
   const check = useFieldCheck({
     person: person ? undefined : t("web.approvals.personNeeded"),
@@ -150,7 +152,7 @@ export function ReassignApproval({
               </Select>
             )}
           </Row>
-          <p className="apv-quiet">{words.stays}</p>
+          {words.stays ? <p className="apv-quiet">{words.stays}</p> : null}
         </>
       }
       note={online ? null : t("web.approvals.offline")}

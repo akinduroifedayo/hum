@@ -65,7 +65,7 @@ function inbox(over: Partial<ApprovalsApi> = {}, props: Props = {}) {
           reason: "reason" in input ? (input.reason ?? null) : null,
         }),
       ),
-    reassign: async () => good({ approver: SAM }),
+    reassign: async () => good({ version: 2, approver: SAM }),
     ...over,
   };
   const count =
@@ -132,6 +132,9 @@ function inbox(over: Partial<ApprovalsApi> = {}, props: Props = {}) {
     find,
     foot: () => one(tree(), "ApprovalFoot").props,
     shown: () => find("ApprovalItemView")?.props.item.approval_id,
+    /** What the page's one live region holds. */
+    spoken: (): string =>
+      elements(tree()).find((e) => e.props.role === "status")?.props.children,
     writes: () => calls.filter(([name]) => name !== "item"),
     row(id: string) {
       const row = elements(tree()).find(
@@ -496,28 +499,37 @@ describe("an answer that gets no answer", () => {
   });
 });
 
-describe("an Admin's reassignment", () => {
-  const reassign = { people: [SAM] } as never;
-  const notMine = {
-    may_decide: false,
-    as: null,
-    own_request: false,
-    barred_own_request: false,
-  };
+const notMine = {
+  may_decide: false,
+  as: null,
+  own_request: false,
+  barred_own_request: false,
+};
+const OMAR = { id: "p-omar", name: "Omar Haddad" };
+const byOmar = {
+  waits_for: { kind: "person", ...OMAR },
+  asked: {
+    approver: { kind: "person", ...OMAR, can_decide: true },
+    backup: { ...SAM, can_decide: true },
+  },
+  version: 5,
+} as const;
+const reassignable = { reassign: { people: [OMAR, PRIYA], rule: null } };
 
+describe("an Admin's reassignment", () => {
   it("sends the version it was opened on and keeps a refused pick", async () => {
     const at = await ready({
       item: async (id) =>
-        good(item(id, { you: notMine, reassign, version: 4 })),
+        good(item(id, { you: notMine, ...reassignable, version: 4 })),
       reassign: async () =>
         fail({ error: "invalid", field: "approver", problem: "cannot_decide" }),
     });
     assert.equal(at.foot().foot.kind, "waits");
     at.foot().onReassign();
-    at.find("ReassignApproval")?.props.onReassign(SAM.id);
+    at.find("ReassignApproval")?.props.onReassign(OMAR.id);
     await at.settled();
     assert.deepEqual(at.writes(), [
-      ["reassign", "a1", { version: 4, approver_person_id: SAM.id }],
+      ["reassign", "a1", { version: 4, approver_person_id: OMAR.id }],
     ]);
     assert.ok(at.find("ReassignApproval")?.props.problem);
   });
@@ -525,6 +537,365 @@ describe("an Admin's reassignment", () => {
   it("isn't there for anyone else", async () => {
     const at = await ready();
     assert.equal(at.foot().mayReassign, false);
+  });
+
+  it("shows the new approver at once, also when the item can't be read", async () => {
+    let down = false;
+    const at = await ready({
+      item: async (id) =>
+        down ? fail({ error: "no_connection" }) : good(item(id, reassignable)),
+      reassign: async () => {
+        down = true;
+        return good({ version: 5, approver: OMAR });
+      },
+    });
+    at.foot().onReassign();
+    at.find("ReassignApproval")?.props.onReassign(OMAR.id);
+    await at.settled();
+    assert.equal(
+      at.foot().foot.text,
+      "Omar Haddad or Sam Kim decides this one.",
+    );
+    assert.deepEqual(at.said, ["The approval moved to Omar Haddad."]);
+    assert.equal(at.spoken(), "", "the toast said it");
+  });
+});
+
+/** What Hum answers, and the item it gives after that. */
+const REFUSED: Record<string, { error: object; after: () => unknown }> = {
+  "their role is gone": {
+    error: { error: "role_refused", status: 403 },
+    after: () => fail({ error: "role_refused" }),
+  },
+  "their access is gone": {
+    error: { error: "not_found", status: 404 },
+    after: () => fail({ error: "not_found" }),
+  },
+  "only a person may": {
+    error: { error: "person_only", status: 403 },
+    after: () => fail({ error: "person_only" }),
+  },
+  "someone decided first": {
+    error: {
+      error: "approval_decided",
+      decided: decision("a1", { by: SAM, decided_as: "backup" }),
+    },
+    after: () =>
+      good(
+        item("a1", {
+          state: "approved",
+          waits_for: null,
+          decided: decision("a1", { by: SAM, decided_as: "backup" }),
+        }),
+      ),
+  },
+  "it ended": {
+    error: { error: "approval_ended" },
+    after: () =>
+      good(
+        item("a1", {
+          state: "ended",
+          waits_for: null,
+          ended: { cause: "cancelled", by: PRIYA, at: "2026-12-23T15:14:00Z" },
+        }),
+      ),
+  },
+};
+const GONE = [
+  "their role is gone",
+  "their access is gone",
+  "only a person may",
+] as const;
+type Act = "approve" | "reject" | "reassign";
+const ACTS: Act[] = ["approve", "reject", "reassign"];
+/** Presses it and lets Hum refuse; `item` answers with `after` from then on. */
+async function pressed(
+  act: Act,
+  error: object,
+  after: () => unknown,
+  first: object = reassignable,
+) {
+  let sent = false;
+  const refuse = async () => {
+    sent = true;
+    return fail(error);
+  };
+  const at = await ready({
+    item: async (id) =>
+      (sent && id === "a1" ? after() : good(item(id, first))) as never,
+    decide: refuse,
+    reassign: refuse,
+  });
+  if (act === "approve") at.foot().onApprove();
+  if (act === "reject") send(typeReason(at, "Wait for spring."));
+  if (act === "reassign") {
+    at.foot().onReassign();
+    at.find("ReassignApproval")?.props.onReassign(OMAR.id);
+  }
+  await at.settled();
+  assert.equal(at.writes().length, 1, "one request");
+  assert.equal(at.find("RejectApproval"), undefined);
+  assert.equal(at.find("ReassignApproval"), undefined);
+  return at;
+}
+/** Every sentence given: the page's live region once, and any toast. */
+const heard = (at: Inbox) => [at.spoken(), ...at.said].filter(Boolean);
+
+describe("an answer Hum refuses after the click", () => {
+  for (const act of ACTS)
+    for (const [why, { error, after }] of Object.entries(REFUSED))
+      it(`${act}, when ${why}`, async () => {
+        const at = await pressed(act, error, after);
+        const typed = act === "reject" ? "Wait for spring." : "";
+        if ((GONE as readonly string[]).includes(why)) {
+          for (const part of [
+            "ApprovalItemView",
+            "ApprovalFoot",
+            "ApprovalAside",
+          ])
+            assert.equal(at.find(part), undefined, `${part} is gone`);
+          assert.equal(at.find("UnsentReason")?.props.reason ?? "", typed);
+          assert.equal(at.held.at(-1), true, "it stays to be read");
+          assert.equal(
+            elements(at.tree()).some(
+              (e) =>
+                nameOf(e) === "Row" && e.props.row?.row.approval_id === "a1",
+            ),
+            false,
+            "its row too",
+          );
+        } else {
+          assert.equal(at.foot().foot.kind, "over");
+          assert.equal(at.foot().unsent, typed);
+        }
+        const words = heard(at);
+        assert.equal(words.length, 1, `said once: ${words}`);
+        assert.doesNotMatch(
+          words[0] ?? "",
+          /doesn’t know|You approved|approval moved to/,
+        );
+        assert.match(
+          words[0] ?? "",
+          (GONE as readonly string[]).includes(why)
+            ? act === "reassign"
+              ? /Your role no longer allows this\. Nothing was changed\./
+              : /Your answer wasn’t recorded\./
+            : why === "it ended"
+              ? /^This approval has ended\. Priya Nair cancelled/
+              : /^Sam Kim approved this/,
+        );
+      });
+
+  it("takes the facts away before the item is read again", async () => {
+    const slow = later<never>();
+    for (const act of ACTS) {
+      const at = await pressed(
+        act,
+        { error: "role_refused" },
+        () => slow.promise,
+      );
+      assert.equal(at.find("ApprovalItemView"), undefined, act);
+      assert.equal(at.find("ApprovalFoot"), undefined, act);
+    }
+  });
+
+  it("keeps its words when the scope or a timer reads it again", async () => {
+    for (const next of ["role_refused", "no_connection"]) {
+      let error = "role_refused";
+      const at = await pressed("reassign", { error: "role_refused" }, () =>
+        fail({ error }),
+      );
+      const [words] = heard(at);
+      error = next;
+      // A former Admin goes back to their own queue.
+      at.update({ approvals: { ...at.approvals, scope: "everyone" } });
+      await at.settled();
+      assert.equal(at.find("LoadFailed"), undefined, next);
+      assert.deepEqual(heard(at), [words]);
+    }
+  });
+
+  it("calls it lost, not failed, when that read doesn't come back", async () => {
+    const at = await pressed("approve", { error: "role_refused" }, () =>
+      fail({ error: "no_connection" }),
+    );
+    assert.equal(at.find("LoadFailed"), undefined);
+    assert.match(at.spoken(), /Your answer wasn’t recorded\.$/);
+  });
+});
+
+describe("an approval that went to someone else", () => {
+  const moved = { you: notMine, ...reassignable, ...byOmar };
+  const notAsked = { error: "approval_not_asked", status: 403 };
+
+  for (const act of ["approve", "reject"] as const)
+    it(`${act}: an Admin still reads it, and hears it wasn't recorded`, async () => {
+      const at = await pressed(act, notAsked, () => good(item("a1", moved)));
+      assert.equal(
+        at.foot().foot.text,
+        "Omar Haddad or Sam Kim decides this one.",
+      );
+      assert.equal(
+        at.foot().unsent,
+        act === "reject" ? "Wait for spring." : "",
+      );
+      assert.deepEqual(at.said, ["Your answer wasn’t recorded."]);
+      assert.match(at.spoken(), /^Omar Haddad or Sam Kim decides this one\./);
+    });
+
+  it("approve: anyone else loses it", async () => {
+    const at = await pressed(
+      "approve",
+      notAsked,
+      () => fail({ error: "role_refused" }),
+      {},
+    );
+    assert.equal(at.find("ApprovalFoot"), undefined);
+    assert.equal(heard(at).length, 1);
+  });
+
+  it("reassign: another Admin was first", async () => {
+    const at = await pressed("reassign", { error: "approval_reassigned" }, () =>
+      good(item("a1", moved)),
+    );
+    assert.deepEqual(at.said, [
+      "Another Admin reassigned this first. It shows who decides now.",
+    ]);
+    assert.equal(at.foot().foot.kind, "waits");
+  });
+});
+
+describe("a dialog open while things move", () => {
+  /** Runs the page's own 15-second read, as a timer would. */
+  const polled = async (
+    first: object,
+    next: () => unknown,
+    open: (at: Inbox) => void,
+  ) => {
+    const timers: (() => void)[] = [];
+    const { setInterval: real } = globalThis;
+    globalThis.setInterval = ((run: () => void) => {
+      timers.push(run);
+      return 0;
+    }) as never;
+    try {
+      let moved = false;
+      const at = await ready({
+        item: async (id) =>
+          (moved && id === "a1" ? next() : good(item(id, first))) as never,
+      });
+      open(at);
+      at.tree();
+      moved = true;
+      for (const run of timers) run();
+      await at.settled();
+      assert.deepEqual(at.writes(), []);
+      return at;
+    } finally {
+      globalThis.setInterval = real;
+    }
+  };
+  const rejecting = (at: Inbox) => {
+    typeReason(at, "Wait for spring.");
+  };
+
+  it("closes on changed facts, says what changed, and keeps the reason", async () => {
+    const at = await polled(
+      {},
+      () => good(item("a1", { estimated_cost: 5200, facts_version: "2" })),
+      rejecting,
+    );
+    assert.equal(at.find("RejectApproval"), undefined);
+    assert.equal(
+      at.spoken(),
+      "Since you opened this, the estimated cost changed to $5,200.",
+    );
+    at.foot().onReject();
+    assert.equal(at.find("RejectApproval")?.props.reason, "Wait for spring.");
+  });
+
+  it("says a rejection stops nothing once the work started", async () => {
+    const at = await polled(
+      {},
+      () => good(item("a1", { started: "started" })),
+      rejecting,
+    );
+    assert.equal(at.find("RejectApproval")?.props.item.started, "started");
+  });
+
+  it("closes when it is given to someone else", async () => {
+    const at = await polled(
+      reassignable,
+      () => good(item("a1", { you: notMine, ...reassignable, ...byOmar })),
+      rejecting,
+    );
+    assert.equal(at.find("RejectApproval"), undefined);
+    assert.equal(at.foot().unsent, "Wait for spring.");
+  });
+
+  it("closes the reassign dialog another Admin was quicker than", async () => {
+    const at = await polled(
+      reassignable,
+      () => good(item("a1", { ...reassignable, ...byOmar })),
+      (at) => at.foot().onReassign(),
+    );
+    assert.equal(at.find("ReassignApproval"), undefined);
+    assert.match(at.said[0] ?? "", /^Another Admin reassigned this first/);
+  });
+
+  it("closes the reassign dialog of one that was decided", async () => {
+    const at = await polled(
+      reassignable,
+      REFUSED["someone decided first"]?.after as never,
+      (at) => at.foot().onReassign(),
+    );
+    assert.equal(at.find("ReassignApproval"), undefined);
+    assert.deepEqual(at.said, []);
+    assert.match(at.spoken(), /^Sam Kim approved this/);
+  });
+});
+
+describe("a reassignment that gets no answer", () => {
+  const lost = { error: "no_connection" };
+
+  it("shows who decides now, and doesn't say it worked", async () => {
+    const at = await pressed("reassign", lost, () =>
+      good(item("a1", { you: notMine, ...reassignable, ...byOmar })),
+    );
+    assert.match(at.said[0] ?? "", /^Hum doesn’t know if this was reassigned/);
+    assert.equal(at.foot().foot.kind, "waits");
+  });
+
+  it("offers only Check again while the item can't be read either", async () => {
+    const at = await pressed("reassign", lost, () => fail(lost));
+    assert.equal(at.foot().unknown, true);
+    assert.deepEqual(heard(at), [
+      "Not sent. Hum doesn’t know if this was recorded.",
+    ]);
+  });
+});
+
+describe("a refusal that explains nothing by itself", () => {
+  it("says the answer wasn't recorded, and never that Hum can't tell", async () => {
+    for (const error of [
+      { error: "bad_request", status: 400 },
+      { error: "server_error", status: 422 },
+    ]) {
+      const at = await pressed("approve", error, () => good(item("a1")));
+      assert.equal(at.foot().unknown, false);
+      assert.equal(at.foot().foot.kind, "decide");
+      assert.deepEqual(heard(at), ["Your answer wasn’t recorded."]);
+    }
+  });
+
+  it("keeps saying so when an unknown answer turns out unreadable", async () => {
+    const at = await pressed("approve", { error: "no_connection" }, () =>
+      fail({ error: "role_refused" }),
+    );
+    at.foot().onCheck();
+    await at.settled();
+    assert.equal(at.find("ApprovalFoot"), undefined);
+    assert.match(at.spoken(), /Hum doesn’t know if this was recorded\.$/);
   });
 });
 

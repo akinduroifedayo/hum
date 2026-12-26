@@ -44,8 +44,8 @@ export interface WorkOrders {
   list: ListState;
   details: Readonly<Record<string, DetailState>>;
   reload: () => void;
-  /** Answers once the read is over, whether or not it worked. */
-  loadDetail: (id: string) => Promise<void>;
+  /** Answers once the read is over, with what it read or null. */
+  loadDetail: (id: string) => Promise<WorkOrderDetail | null>;
   submitApproval: (
     id: string,
     approvalId: string,
@@ -230,16 +230,15 @@ export function useWorkOrders({
       setDetails((was) =>
         was[id] ? was : { ...was, [id]: { kind: "loading" } },
       );
-      return api.detail(id).then((result) =>
-        settle(
-          id,
-          // An address can pair a work order with another of its reader's sites.
-          result.ok && result.value.work_order.site_id !== asked
+      return api.detail(id).then((answered) => {
+        // An address can pair a work order with another of its reader's sites.
+        const result: typeof answered =
+          answered.ok && answered.value.work_order.site_id !== asked
             ? { ok: false, error: { error: "not_found" } }
-            : result,
-          asked,
-        ),
-      );
+            : answered;
+        settle(id, result, asked);
+        return result.ok ? result.value : null;
+      });
     },
     [api, siteId, settle],
   );
@@ -284,9 +283,12 @@ export function useWorkOrders({
         (result): WorkOrdersResult<WorkOrderDetail> =>
           result.ok
             ? { ok: true, value: result.value.detail }
-            : { ok: false, error: { error: "server_error", status: 0 } },
+            : result.error.error === "not_found"
+              ? { ok: false, error: { error: "not_found" } }
+              : { ok: false, error: { error: "server_error", status: 0 } },
       );
-      await answer(null, read, true);
+      // One that isn't theirs to read any more goes at once.
+      await answer(id, read, true);
       return asked;
     },
     create: (input) => answer(null, api.create(siteId, input)),

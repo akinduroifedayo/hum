@@ -21,6 +21,8 @@ import {
   type WorkOrderStatus,
   workTypeLabels,
 } from "@hum/session";
+import { mayBeRecorded } from "./approvals-api.ts";
+import type { SubmitApprovalFailure } from "./work-orders-api.ts";
 
 /**
  * A work order's approval on the web (#1481, DESIGN.md "On the work order"):
@@ -362,4 +364,43 @@ export function approvalAskLine(ask: ApprovalAsk): string | null {
   if (ask.emergency)
     return t("web.workOrderApproval.asksEmergency", { ...words, who });
   return t("web.workOrderApproval.asks", { ...words, who });
+}
+
+/**
+ * What to say once a work order was read again after a submission that didn't
+ * go through. It stays on the rejection while that is still there. `unsure`
+ * while Hum couldn't be read, so nothing may be sent on the old facts.
+ */
+export function afterSubmitAgain(
+  failure: SubmitApprovalFailure,
+  /** The approval as it was just read; undefined when it couldn't be. */
+  now: WorkOrder["approval"],
+  approvalId: string,
+): { text: string; stays: boolean; unsure: boolean } {
+  const stays =
+    now === undefined || (now?.state === "rejected" && now.id === approvalId);
+  const at = { stays, unsure: now === undefined };
+  if (mayBeRecorded(failure)) {
+    if (at.unsure) return { ...at, text: t("web.approvals.unknown") };
+    if (now?.state === "waiting")
+      return { ...at, text: t("web.workOrderApproval.asked") };
+    return {
+      ...at,
+      text: stays
+        ? t("web.workOrderApproval.submitUnknown")
+        : t("web.workOrderApproval.submitMoved"),
+    };
+  }
+  switch (failure.error) {
+    case "approval_nothing_changed":
+      return { ...at, text: t("web.workOrderApproval.nothingChanged") };
+    case "role_refused":
+    case "person_only":
+    case "approval_needs_person":
+    case "server_error":
+    case "bad_request":
+      return { ...at, text: t("web.workOrderApproval.submitRefused") };
+    default:
+      return { ...at, text: t("web.workOrderApproval.submitMoved") };
+  }
 }

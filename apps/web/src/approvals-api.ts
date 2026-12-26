@@ -18,13 +18,37 @@ import * as api from "./api-call.ts";
 import { isObject } from "./conflicts-view.ts";
 
 type SignedOut = { error: "signed_out" | "session_ended" };
+/** Every approval route answers a key or an agent this way. */
+export type PersonOnly = { error: "person_only" };
 
 export type ApprovalError =
   | ApprovalDecisionError
   | ApprovalReassignError
+  | PersonOnly
   | SignedOut;
 export type ApprovalFailure = api.Failure<ApprovalError>;
 export type ApprovalResult<T> = api.Result<T, ApprovalError>;
+
+/**
+ * Whether the write may have been recorded all the same: no answer came, or
+ * none that can be read. A refusal is an answer, also in a word not known here.
+ */
+export const mayBeRecorded = (
+  failure: api.Failure<{ error: string }>,
+): boolean =>
+  failure.error === "no_connection" ||
+  (failure.error === "server_error" &&
+    !("status" in failure && failure.status >= 400 && failure.status < 500));
+
+/** Hum says this isn't the reader's to read or answer any more. */
+export const accessGone = ({ error }: { error: string }): boolean =>
+  [
+    "role_refused",
+    "not_found",
+    "person_only",
+    "approval_needs_person",
+    "approval_not_asked",
+  ].includes(error);
 
 /** Work orders waiting for a person's approval (#1488). */
 export interface ApprovalsApi {
@@ -49,6 +73,7 @@ const PLAIN = new Set([
   "not_found",
   "role_refused",
   "bad_request",
+  "person_only",
   "approval_needs_person",
   "approval_not_asked",
   "approval_own_request",

@@ -17,6 +17,7 @@ export function RejectedApproval({
   busy,
   problem,
   timeZone,
+  onCheck,
   onSubmitAgain,
   onCancel,
 }: {
@@ -29,6 +30,8 @@ export function RejectedApproval({
   busy: boolean;
   problem: string | null;
   timeZone: string;
+  /** Set while Hum couldn't say what came of the last submission. */
+  onCheck: (() => void) | null;
   onSubmitAgain: () => void;
   onCancel: () => void;
 }) {
@@ -68,7 +71,24 @@ export function RejectedApproval({
       ) : null}
       {holds && (again || mayCancel) ? (
         <div className="wo-rejected-actions">
-          {again ? (
+          {onCheck ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              disabled={!online}
+              aria-disabled={busy || undefined}
+              aria-busy={busy || undefined}
+              onClick={(e) => {
+                if (busy) return;
+                sends(e.currentTarget);
+                onCheck();
+              }}
+            >
+              {busy
+                ? t("web.approvals.checking")
+                : t("web.approvals.checkAgain")}
+            </button>
+          ) : again ? (
             <button
               type="button"
               className={`hum-btn hum-btn--${locked ? "secondary is-locked" : "primary"}`}
@@ -99,7 +119,7 @@ export function RejectedApproval({
               {t("web.workOrderApproval.cancelOrder")}
             </button>
           ) : null}
-          {locked ? (
+          {locked && !onCheck ? (
             <p id={lockedId} className="apv-quiet">
               {t("web.workOrderApproval.nothingChanged")}
             </p>

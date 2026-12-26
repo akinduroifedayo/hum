@@ -6,6 +6,7 @@ import {
   type ApprovalItem,
   type ApprovalQueue,
   type ApprovalQueueItem,
+  type ApprovalReassigned,
   type ApprovalReservedParts,
   approvalFacts,
   estimatedCostText,
@@ -44,10 +45,19 @@ export function withoutAnswered(
 ): ApprovalQueue {
   const gone = queue.items.filter((i) => answered.has(i.approval_id));
   if (gone.length === 0) return queue;
+  const items = queue.items.filter((i) => !answered.has(i.approval_id));
+  const count = Math.max(0, queue.count - gone.filter(waitsForReader).length);
   return {
     ...queue,
-    count: Math.max(0, queue.count - gone.filter(waitsForReader).length),
-    items: queue.items.filter((i) => !answered.has(i.approval_id)),
+    count,
+    // Hum's own age stands until the oldest itself is answered.
+    oldest_asked_at:
+      count === 0
+        ? null
+        : gone.some((i) => i.asked_at === queue.oldest_asked_at)
+          ? (items.find(waitsForReader)?.asked_at ?? null)
+          : queue.oldest_asked_at,
+    items,
   };
 }
 
@@ -56,10 +66,7 @@ export function approvalsWaiting(
   queue: ApprovalQueue | null,
 ): ApprovalsWaiting {
   if (!queue?.available) return null;
-  return {
-    count: queue.count,
-    oldest_at: queue.items.find(waitsForReader)?.asked_at ?? null,
-  };
+  return { count: queue.count, oldest_at: queue.oldest_asked_at };
 }
 
 export type AnsweredRow = {
@@ -300,15 +307,6 @@ function otherDecider(item: ApprovalItem, personId: string): string | null {
 const asksRole = ({ waits_for, you }: ApprovalItem) =>
   waits_for?.kind === "role" && you.as === "approver";
 
-/**
- * Emergency work starts without waiting. The item doesn't say whether this is
- * (#1488), so where it could be, the foot doesn't claim that nobody can start.
- */
-const mayNotWait = ({ facts }: ApprovalItem) =>
-  facts.urgency === "emergency" ||
-  facts.work_type === "breakdown" ||
-  facts.work_type === "safety";
-
 export function footOf(
   item: ApprovalItem,
   personId: string,
@@ -355,8 +353,8 @@ export function footOf(
       kind: "decide",
       text: item.started
         ? t("web.approvals.startedFoot")
-        : mayNotWait(item)
-          ? t("web.approvals.answerRecorded")
+        : item.emergency
+          ? t("web.approvals.emergencyFoot")
           : asksRole(item) && who
             ? t("web.approvals.nobodyStartsUntil", { who })
             : other
@@ -373,7 +371,7 @@ export function footOf(
     };
   if (item.you.barred_own_request) {
     const left =
-      item.waits_for?.kind === "role"
+      item.waits_for?.kind === "role" && item.you.as === "approver"
         ? t("web.approvals.anotherRole", {
             role: roleName(item.waits_for.role),
           })
@@ -511,37 +509,103 @@ export function changeLine(
     : t("web.approvals.changedSinceTo", { fact, value });
 }
 
+/** Who the approval's own record asks: a name, or any holder of a role. */
+export const askedApproverText = ({ asked: { approver } }: ApprovalItem) =>
+  approver.kind === "role"
+    ? t("web.approvals.anyRole", { role: roleName(approver.role) })
+    : approver.name;
+
+/** Whether two readings of one approval ask the same approver. */
+export const sameApprover = (a: ApprovalItem, b: ApprovalItem): boolean => {
+  const key = ({ asked: { approver } }: ApprovalItem) =>
+    approver.kind === "role" ? approver.role : approver.id;
+  return key(a) === key(b);
+};
+
+/** The approval once it moved, until it is read again. */
+export const movedTo = (
+  item: ApprovalItem,
+  { version, approver }: ApprovalReassigned,
+): ApprovalItem => ({
+  ...item,
+  version,
+  waits_for: { kind: "person", ...approver },
+  backup: item.asked.backup.can_decide ? item.asked.backup : null,
+  asked: {
+    ...item.asked,
+    approver: { kind: "person", ...approver, can_decide: true },
+  },
+  you:
+    item.you.as === "approver"
+      ? { ...item.you, may_decide: false, as: null, barred_own_request: false }
+      : item.you,
+});
+
+/** What the foot says, in one piece, for a screen reader to hear once. */
+export function footSays(
+  foot: Foot,
+  changes: readonly string[],
+  unsent: boolean,
+): string {
+  const left = unsent ? [t("web.approvals.unsent")] : [];
+  switch (foot.kind) {
+    case "over":
+      return [
+        `${foot.title}.`,
+        ...foot.lines,
+        ...(foot.reason
+          ? [t("web.approvals.quoted", { reason: foot.reason })]
+          : []),
+        ...left,
+      ].join(" ");
+    case "waits":
+      return [...changes, foot.text, ...left].join(" ");
+    case "decide":
+      return changes.join(" ");
+  }
+}
+
 export interface ReassignWords {
   intro: string;
-  /** Null when nobody could approve, so nobody is kept either. */
+  /** Null when the approver can't decide any more, so there is nobody to keep. */
   keep: string | null;
-  stays: string;
+  /** What doesn't change. Null when neither the backup nor the rule is left. */
+  stays: string | null;
   alreadyDecides: string | null;
 }
 
+/**
+ * Reassigning replaces the approver this approval asks, also while the backup
+ * stands in. The rule is as it is now, and may name someone else already.
+ */
 export function reassignWords(
   item: ApprovalItem,
   siteName: string,
 ): ReassignWords {
-  const { waits_for, backup } = item;
-  const rule = t("web.approvals.ruleStays", { rule: item.rule.name });
+  const { approver, backup } = item.asked;
   const role =
-    waits_for?.kind === "role"
-      ? t("web.approvals.roleHolders", { role: roleName(waits_for.role) })
+    approver.kind === "role"
+      ? t("web.approvals.roleHolders", { role: roleName(approver.role) })
       : null;
-  const name = waits_for?.kind === "person" ? waits_for.name : null;
+  const who = approver.kind === "role" ? (role ?? "") : approver.name;
+  const next = item.reassign?.rule;
+  const rule =
+    next &&
+    t("web.approvals.ruleGoesTo", {
+      rule: next.name,
+      who: whoDecides(next.approver) ?? "",
+    });
+  const kept = backup.can_decide ? { backup: backup.name } : null;
   return {
     intro: role
       ? t("web.approvals.reassignFromRole", { role, site: siteName })
-      : name
-        ? t("web.approvals.reassignFrom", { who: name })
-        : t("web.approvals.reassignFromNobody"),
-    keep:
-      (role ?? name) && t("web.approvals.keep", { who: role ?? name ?? "" }),
-    stays: backup
-      ? t("web.approvals.backupStays", { backup: backup.name, rule })
-      : rule,
-    alreadyDecides:
-      backup && t("web.approvals.backupDecides", { backup: backup.name }),
+      : t("web.approvals.reassignFrom", { who }),
+    keep: approver.can_decide ? t("web.approvals.keep", { who }) : null,
+    stays: kept
+      ? rule
+        ? t("web.approvals.backupStays", { ...kept, rule })
+        : t("web.approvals.backupKept", kept)
+      : (rule ?? null),
+    alreadyDecides: kept && t("web.approvals.backupDecides", kept),
   };
 }

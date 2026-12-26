@@ -17,18 +17,27 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
-import type { ApprovalFailure, ApprovalsApi } from "../approvals-api.ts";
+import {
+  type ApprovalFailure,
+  type ApprovalsApi,
+  accessGone,
+  mayBeRecorded,
+} from "../approvals-api.ts";
 import {
   type AnsweredRow,
   answeredRow,
   askedByText,
+  changeLine,
   costText,
   decidersText,
   footOf,
+  footSays,
+  movedTo,
   nextWaiting,
   type QueueRow,
   queueRows,
   type SeenChange,
+  sameApprover,
   seenChanges,
   startedText,
 } from "../approvals-model.ts";
@@ -57,8 +66,18 @@ const KEEP_MS = 150;
 const SETTLE_MS = 1_000;
 
 type Shown = { item: ApprovalItem; changes: SeenChange[] };
-/** Why there is no item: it couldn't be read, or it isn't theirs to read any more. */
-type Trouble = { id: string; kind: "failed" | "lost" };
+/**
+ * Why there is no item: it couldn't be read, or it isn't theirs to read any
+ * more. `after` is what they had just sent when Hum said so.
+ */
+type Trouble = {
+  id: string;
+  kind: "failed" | "lost";
+  after?: "answer" | "reassign";
+};
+
+const isLost = (trouble: Trouble | null, id: string) =>
+  trouble?.id === id && trouble.kind === "lost";
 
 /**
  * Conflict Inbox › `Approvals` (#1488, DESIGN.md "Where a person decides"):
@@ -123,7 +142,9 @@ export function ApprovalsInbox({
 
   // Rows only ever show under the words of the scope they were read for.
   const listed = queue?.scope === scope ? queue : null;
-  const rows = queueRows(listed?.items ?? [], done);
+  const rows = queueRows(listed?.items ?? [], done).filter(
+    ({ row }) => !(trouble?.kind === "lost" && trouble.id === row.approval_id),
+  );
   const waiting = rows.filter(({ decision }) => decision === null);
   const openId = compact && !pushed ? null : selected;
   const screen = inboxScreen(layout, pushed, selected !== null);
@@ -187,10 +208,23 @@ export function ApprovalsInbox({
   const signedOut = useRef(onSignedOut);
   signedOut.current = onSignedOut;
   const itemAsked = useRef(0);
+  const afterRefusal = useRef(false);
   const read = useCallback(
-    async (id: string, automatic = false): Promise<ApprovalItem | null> => {
+    async (
+      id: string,
+      {
+        automatic = false,
+        after,
+      }: Pick<Trouble, "after"> & {
+        automatic?: boolean;
+      } = {},
+    ): Promise<ApprovalItem | null> => {
+      // Its answer says what came of theirs, so no timer's read replaces it.
+      if (automatic && afterRefusal.current) return null;
       const mine = ++itemAsked.current;
+      if (after) afterRefusal.current = true;
       const result = await api.item(id, automatic);
+      if (after) afterRefusal.current = false;
       if (mine !== itemAsked.current || openNow.current !== id) return null;
       if (result.ok) {
         const next = result.value;
@@ -213,13 +247,18 @@ export function ApprovalsInbox({
       const { error } = result.error;
       if (error === "signed_out" || error === "session_ended")
         signedOut.current();
-      else if (error === "role_refused" || error === "not_found") {
+      else if (after || accessGone(result.error)) {
         // It isn't theirs to read any more, so its facts go at once.
         setShown(null);
-        setTrouble({ id, kind: "lost" });
+        // A later read says no more than the one that came of their answer.
+        setTrouble((was) =>
+          !after && isLost(was, id)
+            ? was
+            : { id, kind: "lost", ...(after && { after }) },
+        );
       } else if (shownNow.current?.item.approval_id !== id) {
         setShown(null);
-        setTrouble({ id, kind: "failed" });
+        setTrouble((was) => (isLost(was, id) ? was : { id, kind: "failed" }));
       }
       return null;
     },
@@ -259,7 +298,7 @@ export function ApprovalsInbox({
     void openId;
     const timer = setInterval(() => {
       if (document.visibilityState === "visible" && openNow.current)
-        void read(openNow.current, true);
+        void read(openNow.current, { automatic: true });
     }, POLL_MS);
     return () => clearInterval(timer);
   }, [online, openId, read]);
@@ -294,31 +333,119 @@ export function ApprovalsInbox({
     return () => clearTimeout(timer);
   }, [facts, itemId]);
 
-  // A dialog can't outlast the chance to answer. What was typed stays below it.
-  const dialogOver =
-    openId !== null &&
-    (trouble?.id === openId || (current !== null && !canAnswer));
-  useEffect(() => {
-    if (dialogOver) setRejecting(null);
-  }, [dialogOver]);
-  useEffect(() => {
-    if (trouble?.id === openId || (current && !current.reassign))
-      setReassigning(null);
-  }, [trouble, openId, current]);
-
-  const holding = rejecting !== null || typed !== "";
-  useEffect(() => hold(holding), [hold, holding]);
-
   /** Where focus goes next: an item's title once it shows, or the queue's. */
   const focusNext = useRef<{ id: string | null } | null>(null);
+  const lastFocus = useRef<HTMLElement | null>(null);
+
+  // A dialog can't outlast the chance to answer, nor the facts it was opened
+  // on. What was typed stays, below the item or for the next time it opens.
+  const answering = openId !== null && sending.has(openId);
+  const rejectOver =
+    rejecting !== null &&
+    openId !== null &&
+    (trouble?.id === openId ||
+      (current !== null &&
+        (!canAnswer ||
+          (!answering && current.facts_version !== rejecting.facts_version))));
   useEffect(() => {
+    if (!rejectOver) return;
+    setRejecting(null);
+    focusNext.current = { id: openId };
+  }, [rejectOver, openId]);
+  const reassignOver =
+    reassigning !== null &&
+    (trouble?.id === openId || (current !== null && !current.reassign));
+  const reassignedFirst =
+    reassigning !== null &&
+    !answering &&
+    !!current?.reassign &&
+    !sameApprover(reassigning, current);
+  const tell = useRef(notify);
+  tell.current = notify;
+  useEffect(() => {
+    if (!reassignOver && !reassignedFirst) return;
+    setReassigning(null);
+    focusNext.current = { id: openId };
+    if (reassignedFirst) tell.current(t("web.approvals.reassignedFirst"));
+  }, [reassignOver, reassignedFirst, openId]);
+
+  const lost = trouble?.id === openId && trouble?.kind === "lost";
+  const unsure = openId !== null && unknown.has(openId);
+  // What came of an answer stays to be read, also once the queue isn't theirs.
+  const holding =
+    rejecting !== null ||
+    typed !== "" ||
+    (lost && (unsure || trouble?.after !== undefined));
+  useEffect(() => hold(holding), [hold, holding]);
+
+  useEffect(() => {
+    const { activeElement, body } = document;
+    // The button they were on went with what it was for.
+    if (
+      lastFocus.current?.isConnected === false &&
+      (!activeElement || activeElement === body)
+    ) {
+      lastFocus.current = null;
+      focusNext.current ??= { id: openId };
+    }
     const next = focusNext.current;
     if (!next || document.querySelector("dialog[open]")) return;
     if (next.id === null) headingRef.current?.focus();
-    else if (next.id === itemId && titleRef.current) titleRef.current.focus();
+    else if (next.id === itemId || (lost && next.id === openId))
+      titleRef.current?.focus();
+    else if (next.id === trouble?.id)
+      mainRef.current
+        ?.querySelector<HTMLElement>(".state-failed button")
+        ?.focus();
     else return;
     focusNext.current = null;
   });
+
+  const lostText = unsure
+    ? t("web.approvals.lostUnknown")
+    : trouble?.after === "answer"
+      ? t("web.approvals.lostRefused")
+      : trouble?.after === "reassign"
+        ? t("web.approvals.reassignNotAllowed")
+        : t("web.approvals.lostBody");
+  const unsent = canAnswer ? "" : typed;
+  const says = lost
+    ? [
+        `${t("web.approvals.lost")}.`,
+        lostText,
+        ...(typed ? [t("web.approvals.unsent")] : []),
+      ].join(" ")
+    : !current || !foot
+      ? null
+      : foot.kind !== "over" && unsure
+        ? t("web.approvals.unknown")
+        : foot.kind !== "over" && refusals[current.approval_id]
+          ? t("web.approvals.notRecorded")
+          : footSays(
+              foot,
+              (shown?.changes ?? []).map((change) =>
+                changeLine(change, current, timeZone, now),
+              ),
+              unsent !== "",
+            );
+  /** The words already heard, or on screen when the item opened. */
+  const heard = useRef<{ id: string | null; text: string | null }>({
+    id: null,
+    text: null,
+  });
+  /** The next change was said another way. */
+  const quiet = useRef(false);
+  useEffect(() => {
+    // Nobody hears what changes behind an open dialog.
+    if (checking || answering || document.querySelector("dialog[open]")) return;
+    const was = heard.current;
+    const same = was.id === openId;
+    if (same && says === null) return;
+    heard.current = { id: openId, text: says };
+    if (!same || says === was.text) return;
+    if (says && !quiet.current && (was.text !== null || lost)) setSaid(says);
+    quiet.current = false;
+  }, [checking, answering, openId, says, lost, rejecting, reassigning]);
 
   const screenWas = useRef(screen);
   useLayoutEffect(() => {
@@ -369,16 +496,16 @@ export function ApprovalsInbox({
   const refused = async (asked: ApprovalItem, failure: ApprovalFailure) => {
     const id = asked.approval_id;
     const { title } = asked.work_order;
+    if (mayBeRecorded(failure)) {
+      setUnknown((was) => new Set([...was, id]));
+      if (away(id)) notify(t("web.approvals.lateUnknown", { title }));
+      else focusNext.current = { id };
+      return;
+    }
     switch (failure.error) {
       case "signed_out":
       case "session_ended":
         return onSignedOut();
-      case "no_connection":
-      case "server_error":
-      case "bad_request":
-        setUnknown((was) => new Set([...was, id]));
-        if (away(id)) notify(t("web.approvals.lateUnknown", { title }));
-        return;
       case "approval_decided": {
         const { decided } = failure;
         const over = { ...asked, state: decided.decision, decided };
@@ -392,27 +519,43 @@ export function ApprovalsInbox({
       default:
         break;
     }
-    if (away(id)) notify(t("web.approvals.lateRefused", { title }));
-    else {
-      if (failure.error !== "approval_decided") {
-        const told =
-          failure.error === "approval_work_changed" ? failure.changes : [];
-        refusalsNow.current = { ...refusalsNow.current, [id]: told };
-        setRefusals(refusalsNow.current);
-      }
-      setChecking(true);
-      const next = await read(id);
-      setChecking(false);
-      // The pressed button went with the facts it was for.
-      if (next || (!away(id) && refusalsNow.current[id]))
-        focusNext.current = { id };
+    if (away(id)) {
+      notify(t("web.approvals.lateRefused", { title }));
+      return reload();
     }
+    // The pressed button goes with the facts it was for.
+    focusNext.current = { id };
+    if (failure.error === "approval_decided") {
+      void read(id);
+      return reload();
+    }
+    const gone = accessGone(failure);
+    const told =
+      failure.error === "approval_work_changed" ? failure.changes : [];
+    if (gone) setShown(null);
+    else lockUntilRead(id, told);
+    setChecking(true);
+    const next = await read(id, gone ? { after: "answer" } : {});
+    setChecking(false);
+    if (away(id)) notify(t("web.approvals.lateRefused", { title }));
+    else if (
+      next?.state === "waiting" &&
+      (gone || (!told.length && next.facts_version === asked.facts_version))
+    )
+      // Nothing else on the page says so.
+      notify(t("web.approvals.notRecorded"));
     reload();
+  };
+  /** No answer on these facts until they are read again. */
+  const lockUntilRead = (id: string, told: readonly ApprovalFactChange[]) => {
+    refusalsNow.current = { ...refusalsNow.current, [id]: told };
+    setRefusals(refusalsNow.current);
   };
 
   const decide = async (asked: ApprovalItem, input: ApprovalDecisionInput) => {
     const id = asked.approval_id;
     if (!online || sending.has(id) || refusals[id]) return;
+    setSaid("");
     setSending((was) => new Set([...was, id]));
     const result = await api.decide(id, input);
     // A read asked before this answer would show the item as it was.
@@ -444,50 +587,77 @@ export function ApprovalsInbox({
     if (!next) return;
     setUnknown(without(openId));
     focusNext.current = { id: openId };
+    // Its buttons are back, which alone doesn't say what came of the answer.
+    if (next.you.may_decide) notify(t("web.approvals.notRecorded"));
     reload();
   };
 
   const reassign = async (asked: ApprovalItem, person: string) => {
     const id = asked.approval_id;
     if (!online || sending.has(id)) return;
+    setSaid("");
     setSending((was) => new Set([...was, id]));
     setReassignProblem(null);
     const result = await api.reassign(id, {
       version: asked.version,
       approver_person_id: person,
     });
-    setSending(without(id));
-    if (result.ok) {
+    // A read asked before this answer would show the item as it was.
+    if (openNow.current === id) itemAsked.current += 1;
+    const failure = result.ok ? null : result.error;
+    if (failure?.error === "signed_out" || failure?.error === "session_ended")
+      return onSignedOut();
+    if (failure?.error === "invalid" && failure.field === "approver") {
+      setSending(without(id));
+      setReassignProblem(
+        failure.problem === "cannot_decide"
+          ? t("web.approvals.cannotDecide")
+          : failure.problem === "already_decides"
+            ? t("web.approvals.personDecides")
+            : t("web.approvals.personAsked"),
+      );
+      if (openNow.current === id) await read(id);
+      return;
+    }
+    const gone = failure !== null && accessGone(failure);
+    if (gone) {
+      setShown(null);
       setReassigning(null);
+    } else if (failure?.error === "approval_decided") {
+      const { decided } = failure;
+      const over = { ...asked, state: decided.decision, decided };
+      learn(over);
+      if (!away(id)) setShown({ item: over, changes: [] });
+    } else if (failure?.error === "approval_ended") answered(id);
+    else if (result.ok && !away(id))
+      setShown({ item: movedTo(asked, result.value), changes: [] });
+    const next = away(id)
+      ? null
+      : await read(id, gone ? { after: "reassign" } : {});
+    setSending(without(id));
+    setReassigning(null);
+    if (!away(id)) focusNext.current = { id };
+    if (result.ok) {
+      quiet.current = true;
       notify(
         t("web.approvals.reassigned", { who: result.value.approver.name }),
         true,
       );
+    } else if (gone) {
+      if (next) notify(t("web.approvals.reassignNotAllowed"));
+    } else if (failure && mayBeRecorded(failure)) {
+      if (next || away(id)) notify(t("web.approvals.reassignFailed"));
+      else setUnknown((was) => new Set([...was, id]));
     } else {
-      const failure = result.error;
-      if (failure.error === "signed_out" || failure.error === "session_ended")
-        return onSignedOut();
-      if (failure.error === "invalid" && failure.field === "approver") {
-        setReassignProblem(
-          failure.problem === "cannot_decide"
-            ? t("web.approvals.cannotDecide")
-            : failure.problem === "already_decides"
-              ? t("web.approvals.personDecides")
-              : t("web.approvals.personAsked"),
-        );
-        return;
-      }
-      setReassigning(null);
-      if (failure.error === "approval_reassigned")
+      if (failure?.error === "approval_reassigned")
         notify(t("web.approvals.reassignedFirst"));
       else if (
-        failure.error === "no_connection" ||
-        failure.error === "server_error" ||
-        failure.error === "bad_request"
+        failure?.error !== "approval_decided" &&
+        failure?.error !== "approval_ended"
       )
-        notify(t("web.approvals.reassignFailed"));
+        notify(t("web.approvals.reassignRefused"));
+      if (!next && failure?.error !== "approval_decided") lockUntilRead(id, []);
     }
-    if (openNow.current === id) await read(id);
     reload();
   };
 
@@ -497,7 +667,6 @@ export function ApprovalsInbox({
     ? { onMove: move }
     : {};
   const next = nextWaiting(rows, openId);
-  const lost = trouble?.id === openId && trouble?.kind === "lost";
 
   const onArrow = (e: React.KeyboardEvent<HTMLUListElement>) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
@@ -589,9 +758,11 @@ export function ApprovalsInbox({
   const sheet = lost ? (
     <div className="inbox-sheet-body">
       {compact ? null : head}
-      <div role="status" className="apv-lost">
-        <h2 className="hum-type-title-section">{t("web.approvals.lost")}</h2>
-        <p>{t("web.approvals.lostBody")}</p>
+      <div className="apv-lost">
+        <h2 ref={titleRef} tabIndex={-1} className="hum-type-title-section">
+          {t("web.approvals.lost")}
+        </h2>
+        <p>{lostText}</p>
         {typed ? <UnsentReason reason={typed} /> : null}
       </div>
       {next && openId ? (
@@ -614,7 +785,12 @@ export function ApprovalsInbox({
       {compact ? null : head}
       <LoadFailed
         title={t("web.approvals.itemFailed")}
-        body={t("web.approvals.itemFailedBody")}
+        body={
+          unsure
+            ? t("web.approvals.unknown")
+            : t("web.approvals.itemFailedBody")
+        }
+        detail={typed ? <UnsentReason reason={typed} /> : undefined}
         offline={!online}
         onRetry={() => {
           setTrouble(null);
@@ -663,6 +839,9 @@ export function ApprovalsInbox({
       <main
         ref={mainRef}
         className={`shell-sheet inbox-sheet apv-sheet${screen === "split" ? "" : ` is-${screen}`}`}
+        onFocus={(e) => {
+          lastFocus.current = e.target;
+        }}
       >
         {online ? null : <OfflineNote body={t("web.approvals.offline")} />}
         {screen === "list" ? tray : null}
@@ -676,11 +855,11 @@ export function ApprovalsInbox({
             item={current}
             foot={foot}
             changes={shown?.changes ?? []}
-            unsent={canAnswer ? "" : typed}
+            unsent={unsent}
             timeZone={timeZone}
             online={online}
             sending={sending.has(current.approval_id)}
-            unknown={unknown.has(current.approval_id)}
+            unknown={unsure}
             notRecorded={refusals[current.approval_id] !== undefined}
             checking={checking}
             settling={settling}
@@ -720,7 +899,12 @@ export function ApprovalsInbox({
       ) : null}
       {rejecting ? (
         <RejectApproval
-          item={rejecting}
+          // Work can start while they type, and then a rejection stops nothing.
+          item={
+            current?.facts_version === rejecting.facts_version
+              ? current
+              : rejecting
+          }
           personId={personId}
           reason={reasons[rejecting.approval_id] ?? ""}
           busy={sending.has(rejecting.approval_id)}
@@ -738,7 +922,7 @@ export function ApprovalsInbox({
       ) : null}
       {reassigning ? (
         <ReassignApproval
-          item={reassigning}
+          item={current?.reassign ? current : reassigning}
           siteName={siteName}
           problem={reassignProblem}
           busy={sending.has(reassigning.approval_id)}

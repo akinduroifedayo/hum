@@ -29,6 +29,7 @@ const draw = (over: Props = {}) => {
     busy: false,
     problem: null,
     timeZone: "America/Chicago",
+    onCheck: null,
     onSubmitAgain: () => pressedOn.push("submit"),
     onCancel: () => pressedOn.push("cancel"),
     ...over,
@@ -61,6 +62,20 @@ describe("a rejection on the work order", () => {
     assert.deepEqual(locked.pressedOn, []);
   });
 
+  it("has only Check again while Hum couldn't say what came of it", () => {
+    let checks = 0;
+    const { buttons, pressedOn } = draw({
+      mayCancel: false,
+      onCheck: () => checks++,
+    });
+    assert.deepEqual(
+      buttons.map(({ props }) => props.children),
+      ["Check again"],
+    );
+    buttons[0]?.props.onClick(pressed());
+    assert.deepEqual([checks, pressedOn], [1, []]);
+  });
+
   it("asks for nothing once the work had started", () => {
     assert.equal(draw({ holds: false }).buttons.length, 0);
   });
@@ -77,6 +92,7 @@ describe("a rejection on the work order", () => {
       await answer(409, { error: "approval_nothing_changed" }),
       "approval_nothing_changed",
     );
+    assert.equal(await answer(403, { error: "person_only" }), "person_only");
     assert.equal(await answer(200, { outcome: "asked" }), "server_error");
   });
 });

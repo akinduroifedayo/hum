@@ -29,6 +29,10 @@ Preconditions: Ada switches approvals on at the site and adds a rule with an est
 6. Open an approval, then its work order, then the Inbox from the dock, and go Back and Forward: Needs review shows, not the approval. Switch site with an approval open: nothing from the first site shows.
 7. Give Mei the Admin role, choose `Waiting for: everyone`, then take the role away as Ada. Within 15 seconds the switch and the others' rows go, and Mei's own queue stays.
 8. Change the estimate as Priya while Mei has the item open, block the item's read, and approve: `Your answer wasn’t recorded.` shows with `Check again` alone. Unblock it and check again: the change shows and the buttons come back.
+9. Raise an emergency, a planned Breakdown and a job under a rule that names a role. The emergency's foot says `Emergency work doesn’t wait.` until it starts, the Breakdown's says nobody can start it, and rejecting the emergency before its start holds it like any other.
+10. As Ada open `Reassign…` on a rule for a person and one for a role: the last sentence says who the next one still goes to. Rename the rule and change its approver: the side column keeps who this approval asked, the dialog has the rule as it is now.
+11. Take the approver's role away while their answer is on its way (hold the request, change the role, let it go). The facts go at once, one sentence says the answer wasn't recorded, focus is on it, and a typed reason can be copied. Do the same to an Admin who is reassigning and to a planner who presses `Submit again`.
+12. Note the badge and `Waiting for you`, answer the oldest and hold the queue's next read: the count drops by one and the age is the next one's.
 
 ## Gotchas
 

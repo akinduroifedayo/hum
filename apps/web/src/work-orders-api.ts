@@ -51,6 +51,7 @@ import {
   type WorkType,
 } from "@hum/session";
 import * as api from "./api-call.ts";
+import type { PersonOnly } from "./approvals-api.ts";
 import {
   type ChecklistRecord,
   parseChecklistRecord,
@@ -356,15 +357,18 @@ function parseDeleteError(
   return error === "not_found" || error === "not_allowed" ? { error } : null;
 }
 
+type SubmitError = ApprovalSubmitError | PersonOnly;
+export type SubmitApprovalFailure = api.Failure<SubmitError>;
 export type SubmitApprovalResult = api.Result<
   { outcome: ApprovalSubmitOutcome; detail: WorkOrderDetail },
-  ApprovalSubmitError
+  SubmitError
 >;
 
 const SUBMIT_ERRORS = new Set([
   "not_found",
   "role_refused",
   "bad_request",
+  "person_only",
   "approval_needs_person",
   "approval_not_rejected",
   "approval_ended",
@@ -372,12 +376,12 @@ const SUBMIT_ERRORS = new Set([
   "approval_nothing_changed",
 ]);
 
-function parseSubmitError(body: unknown): ApprovalSubmitError | null {
+function parseSubmitError(body: unknown): SubmitError | null {
   if (typeof body !== "object" || body === null || !("error" in body))
     return null;
   const { error } = body;
   return typeof error === "string" && SUBMIT_ERRORS.has(error)
-    ? ({ error } as ApprovalSubmitError)
+    ? ({ error } as SubmitError)
     : null;
 }
 

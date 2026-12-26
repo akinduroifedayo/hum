@@ -2,13 +2,13 @@ import { t } from "@hum/i18n/web";
 import {
   type ApprovalItem,
   labourEstimateText,
-  roleName,
   siteDayTime,
   workTypeLabels,
 } from "@hum/session";
 import type { ReactNode, Ref } from "react";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import {
+  askedApproverText,
   askedByText,
   changeLine,
   costText,
@@ -21,7 +21,6 @@ import {
 import { CopyButton, copyText } from "../people/CopyLink.tsx";
 import { checkIcon, checkRows } from "../readiness-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { whoWaits } from "../work-order-approval-model.ts";
 import { codeOf } from "../work-orders-model.ts";
 
 /** One approval's facts, in the order DESIGN.md "The item" gives them. */
@@ -127,7 +126,7 @@ export function ApprovalAside({
   item: ApprovalItem;
   timeZone: string;
 }) {
-  const { you, waits_for, backup } = item;
+  const { you } = item;
   const asked = you.as !== null || you.barred_own_request;
   const matched = matchedLines(item);
   const readiness = readinessHeading(item);
@@ -149,20 +148,9 @@ export function ApprovalAside({
       t("web.approvals.asked"),
       `${item.asked_by.kind === "person" ? item.asked_by.name : askedByText(item)}, ${siteDayTime(item.asked_at, timeZone)}`,
     ],
-    ...(waits_for
-      ? ([
-          [
-            t("web.approvals.approver"),
-            waits_for.kind === "role"
-              ? t("web.approvals.anyRole", { role: roleName(waits_for.role) })
-              : (whoWaits({ waits_for }) ?? t("web.approvals.nobody")),
-          ],
-          [
-            t("web.approvals.backup"),
-            backup?.name ?? t("web.approvals.nobody"),
-          ],
-        ] as [string, ReactNode][])
-      : []),
+    // Who was asked, by the record. The foot says who can answer now.
+    [t("web.approvals.approver"), askedApproverText(item)],
+    [t("web.approvals.backup"), item.asked.backup.name],
   ];
   return (
     <>
@@ -220,7 +208,8 @@ export function UnsentReason({ reason }: { reason: string }) {
 
 /**
  * The foot stays in view and is the only place that answers. It has buttons
- * only while this person can decide the item above it.
+ * only while this person can decide the item above it. The page reads its
+ * changes out, so nothing here is a live region of its own.
  */
 export function ApprovalFoot({
   item,
@@ -267,7 +256,7 @@ export function ApprovalFoot({
   if (foot.kind === "over")
     return (
       <footer className="apv-foot">
-        <div className="apv-foot-text" role="status">
+        <div className="apv-foot-text">
           <p className="apv-foot-title">{foot.title}</p>
           {foot.lines.map((line) => (
             <p key={line}>{line}</p>
@@ -295,7 +284,7 @@ export function ApprovalFoot({
   if (unknown || notRecorded)
     return (
       <footer className="apv-foot">
-        <p className="apv-foot-text is-amber" role="alert">
+        <p className="apv-foot-text is-amber">
           {unknown
             ? t("web.approvals.unknown")
             : t("web.approvals.notRecorded")}
@@ -319,13 +308,11 @@ export function ApprovalFoot({
   return (
     <footer className="apv-foot">
       <div className="apv-foot-text">
-        <div role="status">
-          {changes.map((change) => (
-            <p key={change.field} className="apv-changed">
-              {changeLine(change, item, timeZone, now)}
-            </p>
-          ))}
-        </div>
+        {changes.map((change) => (
+          <p key={change.field} className="apv-changed">
+            {changeLine(change, item, timeZone, now)}
+          </p>
+        ))}
         {decides && foot.own ? <p>{t("web.approvals.own")}</p> : null}
         <p
           className={

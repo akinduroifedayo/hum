@@ -9757,7 +9757,6 @@ export const web = {
   "web.approvals.asked": "Asked",
   "web.approvals.approver": "Approver",
   "web.approvals.backup": "Backup",
-  "web.approvals.nobody": "Nobody",
   "web.approvals.untilYou": "Nobody can start this until you approve it.",
   "web.approvals.untilYouOr":
     "Nobody can start this until you or {who} approve it.",
@@ -9765,7 +9764,8 @@ export const web = {
     "Nobody can start this until {who} approves it.",
   "web.approvals.startedFoot":
     "Work has started and carries on. Your answer goes on the record.",
-  "web.approvals.answerRecorded": "Your answer goes on the record.",
+  "web.approvals.emergencyFoot":
+    "Emergency work doesn’t wait. Your answer goes on the record.",
   "web.approvals.own": "You asked for this yourself. The record will show it.",
   "web.approvals.ownBarred": "You asked for this, so {who} decides.",
   "web.approvals.anyRole": "Any {role}",
@@ -9791,6 +9791,10 @@ export const web = {
   "web.approvals.lost": "You can’t decide this approval any more",
   "web.approvals.lostBody":
     "It moved to someone else, or your access changed. Nothing was sent.",
+  "web.approvals.lostRefused":
+    "It moved to someone else, or your access changed. Your answer wasn’t recorded.",
+  "web.approvals.lostUnknown":
+    "It moved to someone else, or your access changed. Hum doesn’t know if this was recorded.",
   "web.approvals.unknown": "Not sent. Hum doesn’t know if this was recorded.",
   "web.approvals.notRecorded": "Your answer wasn’t recorded.",
   "web.approvals.checkAgain": "Check again",
@@ -9841,8 +9845,6 @@ export const web = {
     "{who} is no longer asked. The new approver is told now, and so are the planners. It goes on the work order’s record.",
   "web.approvals.reassignFromRole":
     "{role} at {site} are no longer asked. The new approver is told now, and so are the planners. It goes on the work order’s record.",
-  "web.approvals.reassignFromNobody":
-    "The new approver is told now, and so are the planners. It goes on the work order’s record.",
   "web.approvals.roleHolders": "{role}s",
   "web.approvals.newApprover": "New approver",
   "web.approvals.choosePerson": "Choose a person",
@@ -9854,7 +9856,9 @@ export const web = {
     "This person asked for the work, and the rule leaves it to someone else.",
   "web.approvals.backupDecides": "{backup} can already decide, as the backup.",
   "web.approvals.backupStays": "{backup} stays the backup. {rule}",
-  "web.approvals.ruleStays": "The rule “{rule}” doesn’t change.",
+  "web.approvals.backupKept": "{backup} stays the backup.",
+  "web.approvals.ruleGoesTo":
+    "The rule “{rule}” doesn’t change, so the next one still goes to {who}.",
   "web.approvals.keep": "Keep {who}",
   "web.approvals.reassign": "Reassign",
   "web.approvals.reassigning": "Reassigning…",
@@ -9863,6 +9867,9 @@ export const web = {
     "Another Admin reassigned this first. It shows who decides now.",
   "web.approvals.reassignFailed":
     "Hum doesn’t know if this was reassigned. Check who decides, then try again.",
+  "web.approvals.reassignNotAllowed":
+    "Your role no longer allows this. Nothing was changed.",
+  "web.approvals.reassignRefused": "Nothing was changed.",
   "web.approvals.fact.title": "the title",
   "web.approvals.fact.description": "the description",
   "web.approvals.fact.workType": "the work type",

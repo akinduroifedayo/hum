@@ -10,6 +10,7 @@ import {
 import { inboxBadge } from "../src/agent-proposals-model.ts";
 import {
   createApprovalsApi,
+  mayBeRecorded,
   parseApprovalError,
 } from "../src/approvals-api.ts";
 import {
@@ -33,6 +34,7 @@ import {
 import { waitingRows } from "../src/notifications-model.ts";
 import { checkRows } from "../src/readiness-model.ts";
 import {
+  afterSubmitAgain,
   approvalAction,
   approvalCheckLine,
   approvalHeldReason,
@@ -81,14 +83,32 @@ describe("who the foot says decides", () => {
     );
   });
 
-  it("doesn't say nobody can start work that may be an emergency", () => {
+  it("frees only an emergency, as Hum says it, and only while it waits", () => {
+    const says = (over: object) => (foot(over) as { text: string }).text;
     const { facts } = item("a1");
-    for (const over of [{ urgency: "emergency" }, { work_type: "breakdown" }])
+    assert.equal(
+      says({ emergency: true }),
+      "Emergency work doesn’t wait. Your answer goes on the record.",
+    );
+    // A Breakdown that isn't one, and an urgency an agent chose, wait.
+    for (const over of [
+      { work_type: "breakdown" },
+      { work_type: "safety" },
+      { urgency: "emergency" },
+    ])
       assert.equal(
-        (foot({ facts: { ...facts, ...over } as never }) as { text: string })
-          .text,
-        "Your answer goes on the record.",
+        says({ facts: { ...facts, ...over } }),
+        "Nobody can start this until you or Sam Kim approve it.",
       );
+    assert.equal(
+      says({ emergency: true, started: "emergency" }),
+      "Work has started and carries on. Your answer goes on the record.",
+    );
+    // Rejected before its start it is held like any other.
+    assert.match(
+      rejectIntro(item("a1", { emergency: true }), GRACE.id),
+      /It can’t start until someone changes it and you or Sam Kim approve it\.$/,
+    );
   });
 
   it("says started work carries on, in the foot and in the dialog", () => {
@@ -127,8 +147,24 @@ describe("who the foot says decides", () => {
       "You asked for this, so Sam Kim decides.",
     );
     assert.equal(
-      barred({ waits_for: { kind: "role", role: "Supervisor" } }),
+      barred({
+        waits_for: { kind: "role", role: "Supervisor" },
+        you: { ...own, as: "approver" },
+      }),
       "You asked for this, so another Supervisor or Sam Kim decides.",
+    );
+    // The backup asked for it and may hold no such role, so it isn't "another".
+    assert.equal(
+      barred({
+        waits_for: { kind: "role", role: "Supervisor" },
+        backup: null,
+        you: { ...own, as: "backup" },
+      }),
+      "You asked for this, so any Supervisor decides.",
+    );
+    assert.equal(
+      barred({ backup: null, you: { ...own, as: "backup" } }),
+      "You asked for this, so Grace Mensah decides.",
     );
     assert.deepEqual(
       foot({ you, waits_for: { kind: "nobody" }, backup: null }),
@@ -207,10 +243,45 @@ describe("the queue", () => {
       waits_for_me: false,
       waits_for: { kind: "nobody" },
     });
-    const admin = { ...queue([theirs, nobodys]), count: 1 };
+    const admin = {
+      ...queue([theirs, nobodys]),
+      count: 1,
+      oldest_asked_at: nobodys.asked_at,
+    };
     assert.equal(withoutAnswered(admin, new Set(["a1"])).count, 1);
     assert.equal(withoutAnswered(admin, new Set(["a2"])).count, 0);
     assert.equal(approvalsWaiting(admin)?.oldest_at, nobodys.asked_at);
+  });
+
+  it("keeps count and age in step after an answer, until it is read again", () => {
+    const after = (...ids: string[]) => {
+      const { count, oldest_at } =
+        approvalsWaiting(withoutAnswered(queue(items), new Set(ids))) ?? {};
+      return [count, oldest_at];
+    };
+    assert.deepEqual(after(), [3, items[0]?.asked_at]);
+    assert.deepEqual(after("a2"), [2, items[0]?.asked_at]);
+    assert.deepEqual(after("a1"), [2, items[1]?.asked_at], "not a1's age");
+    assert.deepEqual(after("a1", "a2", "a3"), [0, null]);
+  });
+
+  it("never gives an Admin the age of someone else's", () => {
+    const [first, second, third] = items;
+    assert.ok(first && second && third);
+    const everyone = {
+      ...queue([first, { ...second, waits_for_me: false }, third]),
+      count: 2,
+    };
+    const left = withoutAnswered(everyone, new Set(["a1"]));
+    assert.deepEqual([left.count, left.oldest_asked_at], [1, third.asked_at]);
+    const none = withoutAnswered(everyone, new Set(["a1", "a3"]));
+    assert.deepEqual([none.count, none.oldest_asked_at], [0, null]);
+  });
+
+  it("takes the oldest from Hum, not from the rows", () => {
+    const oldest_asked_at = "2026-12-01T09:00:00.000Z";
+    const read = { ...queue(items), oldest_asked_at };
+    assert.equal(approvalsWaiting(read)?.oldest_at, oldest_asked_at);
   });
 
   it("keeps an answered row in its place and goes on to the next that waits", () => {
@@ -384,6 +455,8 @@ describe("the readiness checks beside an approval", () => {
     const heading = (over: object) =>
       readinessHeading(item("a1", { readiness, ...over }));
     assert.equal(heading({}), "Before it can start");
+    // The checks hold an emergency too: only its approval doesn't.
+    assert.equal(heading({ emergency: true }), "Before it can start");
     assert.equal(heading({ started: "emergency" }), "1 check not met");
     assert.equal(heading({ started: "started", readiness: [] }), null);
     assert.equal(heading({ readiness: [] }), null);
@@ -420,28 +493,77 @@ describe("the words of an answer", () => {
     assert.equal(rejectProblem(` ${"x".repeat(500)} `), null);
   });
 
-  it("reassigns from a person, a role or nobody, without guessing the rule's approver", () => {
-    const words = reassignWords(item("a1"), "Dallas Plant 02");
+  const reassign = (over: object, rule: object | null = null) =>
+    reassignWords(
+      item("a1", { ...over, reassign: { people: [], rule } as never }),
+      "Dallas Plant 02",
+    );
+  const asked = item("a1").asked;
+  const supervisors = { kind: "role", role: "Supervisor" } as const;
+
+  it("reassigns from a person or a role, and names where the rule still goes", () => {
+    const big = { id: "r1", name: "Big jobs" };
+    const words = reassign(
+      {},
+      { ...big, approver: { kind: "person", ...GRACE } },
+    );
     assert.match(words.intro, /^Grace Mensah is no longer asked\./);
     assert.equal(words.keep, "Keep Grace Mensah");
     assert.equal(
       words.stays,
-      "Sam Kim stays the backup. The rule “Big jobs” doesn’t change.",
+      "Sam Kim stays the backup. The rule “Big jobs” doesn’t change, so the next one still goes to Grace Mensah.",
     );
-    const role = reassignWords(
-      item("a1", { waits_for: { kind: "role", role: "Supervisor" } }),
-      "Dallas Plant 02",
+    const role = reassign(
+      { asked: { ...asked, approver: { ...supervisors, can_decide: true } } },
+      { ...big, approver: { ...supervisors, holders: 2 } },
     );
     assert.match(role.intro, /^Supervisors at Dallas Plant 02 are no longer/);
     assert.equal(role.keep, "Keep Supervisors");
-    const none = reassignWords(
-      item("a1", { waits_for: { kind: "nobody" }, backup: null }),
-      "Dallas Plant 02",
+    assert.match(
+      role.stays ?? "",
+      /so the next one still goes to any Supervisor\.$/,
     );
-    assert.deepEqual(
-      [none.keep, none.stays, none.alreadyDecides],
-      [null, "The rule “Big jobs” doesn’t change.", null],
+  });
+
+  it("takes the rule as it is now, not from who this one asks", () => {
+    // Reassigned to Priya before, and the rule was renamed and given to Sam since.
+    const words = reassign(
+      {
+        asked: {
+          ...asked,
+          approver: { kind: "person", ...PRIYA, can_decide: true },
+        },
+      },
+      { id: "r1", name: "Large jobs", approver: { kind: "person", ...SAM } },
     );
+    assert.match(words.intro, /^Priya Nair is no longer asked/);
+    assert.match(
+      words.stays ?? "",
+      /The rule “Large jobs” doesn’t change, so the next one still goes to Sam Kim\.$/,
+    );
+  });
+
+  it("leaves out a rule that is gone and a backup who can't approve", () => {
+    assert.equal(reassign({}).stays, "Sam Kim stays the backup.");
+    const noBackup = { ...asked, backup: { ...SAM, can_decide: false } };
+    const words = reassign({ asked: noBackup, backup: null });
+    assert.deepEqual([words.stays, words.alreadyDecides], [null, null]);
+  });
+
+  it("replaces the approver, not the backup who stands in", () => {
+    const approver = { kind: "person", ...GRACE, can_decide: false } as const;
+    const words = reassign({
+      waits_for: { kind: "person", ...SAM },
+      backup: null,
+      asked: { ...asked, approver },
+    });
+    assert.match(words.intro, /^Grace Mensah is no longer asked/);
+    assert.equal(words.stays, "Sam Kim stays the backup.");
+    assert.equal(
+      words.alreadyDecides,
+      "Sam Kim can already decide, as the backup.",
+    );
+    assert.equal(words.keep, null, "Go back: Grace can't be kept deciding");
   });
 });
 
@@ -466,6 +588,7 @@ describe("what the approvals routes send and answer", () => {
     const decided = decision("a1");
     for (const body of [
       { error: "approval_not_asked" },
+      { error: "person_only" },
       { error: "invalid", field: "reason", problem: "too_long" },
       { error: "invalid", field: "approver", problem: "already_decides" },
       { error: "approval_decided", decided },
@@ -479,6 +602,63 @@ describe("what the approvals routes send and answer", () => {
       { error: "approval_decided", decided: {} },
     ])
       assert.equal(parseApprovalError(body), null);
+  });
+});
+
+describe("whether an answer may have been recorded", () => {
+  const may = (error: string, status?: number) =>
+    mayBeRecorded({ error, status } as never);
+
+  it("is only open when Hum gave no answer that can be read", () => {
+    assert.ok(may("no_connection"));
+    assert.ok(may("server_error", 500));
+    assert.ok(may("server_error", 200));
+    for (const refusal of ["person_only", "bad_request", "approval_ended"])
+      assert.equal(may(refusal), false, refusal);
+    assert.equal(may("server_error", 403), false, "a refusal in new words");
+  });
+});
+
+describe("a submission that didn't go through", () => {
+  const rejected = { id: "a1", state: "rejected" } as never;
+  const waiting = { id: "a2", state: "waiting" } as never;
+  const says = (error: string, now: never | null | undefined, status = 500) =>
+    afterSubmitAgain({ error, status } as never, now, "a1");
+
+  it("says who may, or what moved, and never that it can't tell", () => {
+    for (const refusal of ["role_refused", "person_only", "bad_request"])
+      assert.deepEqual(says(refusal, rejected), {
+        text: "You can’t submit this work order again.",
+        stays: true,
+        unsure: false,
+      });
+    for (const moved of ["approval_ended", "approval_not_rejected"]) {
+      const { text, stays } = says(moved, null);
+      assert.match(text, /^This approval changed before you submitted it/);
+      assert.equal(stays, false, "the panel is gone, so a toast says it");
+    }
+    assert.match(
+      says("work_order_started", null).text,
+      /^This approval changed/,
+    );
+    assert.match(
+      says("approval_nothing_changed", rejected).text,
+      /^Nothing has/,
+    );
+  });
+
+  it("offers no second try on facts it couldn't read again", () => {
+    const lost = says("no_connection", undefined);
+    assert.deepEqual([lost.stays, lost.unsure], [true, true]);
+    assert.equal(lost.text, "Not sent. Hum doesn’t know if this was recorded.");
+    assert.equal(says("role_refused", undefined).unsure, true);
+  });
+
+  it("says what came of a lost one once Hum does", () => {
+    assert.match(says("no_connection", waiting).text, /^Submitted again\./);
+    const still = says("no_connection", rejected);
+    assert.deepEqual([still.stays, still.unsure], [true, false]);
+    assert.match(still.text, /^Not sent\./);
   });
 });
 
