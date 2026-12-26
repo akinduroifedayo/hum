@@ -35467,6 +35467,29 @@
        }
       ]
      },
+     "409": {
+      "description": "`conflict`: This doesn’t fit what Hum holds now. Read the record again, then decide.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "conflict",
+        "fields": [
+         "max_file_bytes"
+        ]
+       }
+      ]
+     },
      "416": {
       "description": "`range_not_satisfiable`: The file has no bytes in that range.",
       "content": {
@@ -35484,6 +35507,29 @@
       "x-hum-errors": [
        {
         "code": "range_not_satisfiable"
+       }
+      ]
+     },
+     "422": {
+      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "bad_request",
+        "fields": [
+         "max_file_bytes"
+        ]
        }
       ]
      },
@@ -47881,6 +47927,13 @@
      "part_size": {
       "description": "The size of the parts the digest was taken over.",
       "type": "number"
+     },
+     "imported_text": {
+      "description": "A PM's safety text as an import brought it in, by Hum's own record of the import.",
+      "type": "boolean",
+      "enum": [
+       true
+      ]
      }
     },
     "required": [
@@ -50433,6 +50486,13 @@
      "part_size": {
       "description": "The size of the parts the digest was taken over.",
       "type": "number"
+     },
+     "imported_text": {
+      "description": "A PM's safety text as an import brought it in, by Hum's own record of the import.",
+      "type": "boolean",
+      "enum": [
+       true
+      ]
      }
     },
     "required": [
@@ -63324,6 +63384,13 @@
      "mime_type": {
       "description": "Its MIME type. Older phone answers and saved views can omit this field.",
       "type": "string"
+     },
+     "imported_text": {
+      "description": "As on its file: a PM's imported safety text.",
+      "type": "boolean",
+      "enum": [
+       true
+      ]
      },
      "approve": {
       "description": "The viewer may approve it now.",

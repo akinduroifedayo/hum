@@ -44,7 +44,7 @@ interface Original {
 
 const CELLS = {
   steps: "  1. Isolate Ω\r\n\t2. 锁定  ",
-  checklist: " \t\n ",
+  checklist: "\u00a0- Guard shut\t\r",
   procedure: "\ufeffRéviser 🛠️\n",
 };
 
@@ -223,19 +223,20 @@ const originalsOf = async (pm: string): Promise<Original[]> =>
     )
   ).rows;
 
-/**
- * An authorized person's approval of one exact version, written as the
- * approval route writes it. The route takes no plain text until the documents
- * lane lands, so only this test does it directly; the database's own approval
- * rules still apply.
- */
-const approve = (version: { id: string }, role: Role = "Supervisor") =>
-  withActor(h.appPool, personOf(role), async (tx) => {
-    await setAuditContext(tx, { role: { role, company: false } });
-    await updateRecord(tx, "document_version", version.id, {
-      approved_at: clock,
-    });
-  });
+/** A person's approval of one exact version, through the route, with the digest Hum recorded for it. */
+async function approve(version: { id: string }, role: Role = "Supervisor") {
+  const { rows } = await h.pool.query(
+    "SELECT digest FROM document_version WHERE id = $1",
+    [version.id],
+  );
+  const { status, body } = await as(
+    role,
+    "POST",
+    `/api/document-versions/${version.id}/approve`,
+    { digest: rows[0].digest },
+  );
+  if (status !== 200) throw new Error(`${status} ${body.error}`);
+}
 const archive = (document: string) =>
   withActor(h.appPool, h.admin, (tx) =>
     updateRecord(tx, "document", document, { archived_at: clock }),
@@ -312,17 +313,28 @@ const ordersOf = async (pm: string): Promise<string[]> =>
       [pm],
     )
   ).rows.map((r) => r.id);
-/** The exact files a work order was issued with, by the version each is a copy of. */
-const issued = async (order: string) =>
-  (
-    await h.pool.query(
-      `SELECT v.copied_from_id AS id, v.digest, p.data FROM document d
-       JOIN document_version v ON v.id = d.issued_version_id
-       JOIN document_part p ON p.version_id = v.copied_from_id
-       WHERE d.work_order_id = $1 AND d.archived_at IS NULL ORDER BY 1`,
-      [order],
-    )
-  ).rows;
+/** What a Technician downloads from a work order, by the version each file is a copy of. */
+const issued = async (order: string) => {
+  const { rows } = await h.pool.query(
+    `SELECT v.id AS copy, v.copied_from_id AS id, v.digest FROM document d
+     JOIN document_version v ON v.id = d.issued_version_id
+     WHERE d.work_order_id = $1 AND d.archived_at IS NULL ORDER BY 2`,
+    [order],
+  );
+  return Promise.all(
+    rows.map(async ({ copy, id, digest }) => {
+      const res = await h.app.request(
+        `/api/document-versions/${copy}/content`,
+        { headers: h.bearer(people.get("Technician")?.token ?? "") },
+      );
+      const data = Buffer.from(await res.arrayBuffer());
+      if (res.status !== 200)
+        return { id, refused: `${res.status} ${JSON.parse(`${data}`).error}` };
+      assert.match(res.headers.get("content-disposition") ?? "", /^attachment/);
+      return { id, digest, data };
+    }),
+  );
+};
 const exactly = (originals: Original[]) =>
   originals.map(({ id, digest, data }) => ({ id, digest, data }));
 async function sweep(n: number) {
@@ -420,10 +432,7 @@ it("only the roles that may approve and switch on can, as they are at that momen
   const pm = await imported(await makeAsset("Slitter"), { steps: "Lock out" });
   const [original] = pm.originals;
   assert.ok(original);
-  await assert.rejects(
-    approve(original, "Technician"),
-    /document_approval_role_refused/,
-  );
+  await assert.rejects(approve(original, "Technician"), /403 not_allowed/);
   const id = await h.person("Sample Former Planner");
   const membership = await member(id, "Planner");
   const { token } = await h.signIn(id);
@@ -438,6 +447,13 @@ it("only the roles that may approve and switch on can, as they are at that momen
   assert.equal(await switchOn(pm.id), "on");
 });
 
+/** Ways to lose an original's own stored bytes, which its issued copies share. */
+const BYTES_LOST = [
+  "stored bytes gone",
+  "stored bytes changed",
+  "bytes and digest changed together",
+  "document lost",
+];
 const losses: Record<
   string,
   (original: Original, pm: string) => Promise<unknown>
@@ -485,7 +501,7 @@ const losses: Record<
     }),
 };
 for (const [name, lose] of Object.entries(losses))
-  it(`${name}: an off PM can't be switched on, and one that is on goes off without another work order`, async () => {
+  it(`${name}: an off PM can't be switched on, and one that is on keeps the work order it issued and makes no other`, async () => {
     clock = day(0);
     const off = await imported(await makeAsset(`Off, ${name}`), CELLS);
     for (const original of off.originals) await approve(original);
@@ -497,7 +513,16 @@ for (const [name, lose] of Object.entries(losses))
     const [order] = await ordersOf(pm.id);
     assert.ok(order);
     const version = (await pmRow(pm.id)).schedule;
-    await lose(pm.originals[1] as Original, pm.id);
+    const lost = pm.originals[1] as Original;
+    await lose(lost, pm.id);
+    // Hum hands over a file it issued exactly, or not at all.
+    const kept = () =>
+      exactly(pm.originals).map((file) =>
+        file.id === lost.id && BYTES_LOST.includes(name)
+          ? { id: file.id, refused: "409 document_digest_mismatch" }
+          : file,
+      );
+    assert.deepEqual(await issued(order), kept());
     // The order already out ends as usual; the PM makes no next one.
     const { status } = await as(
       "Planner",
@@ -514,8 +539,80 @@ for (const [name, lose] of Object.entries(losses))
     await sweep(14);
     await sweep(28);
     assert.deepEqual(await ordersOf(pm.id), [order]);
+    assert.deepEqual(await issued(order), kept());
     assert.equal(await switchOn(pm.id), GONE);
   });
+
+it("a newer file nobody approved and a later PM version leave every work order with exactly the approved texts", async () => {
+  clock = day(0);
+  const pm = await ready("Newer file");
+  await sweep(7);
+  const [first] = await ordersOf(pm.id);
+  for (const { document } of pm.originals) await pdf(pm.id, document);
+  const edited = await as("Planner", "PATCH", pmPath(pm.id), {
+    version: (await pmRow(pm.id)).version,
+    title: "Oil both drives",
+  });
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+  await complete(first ?? "");
+  await sweep(14);
+  const [, second] = await ordersOf(pm.id);
+  assert.ok(second);
+  const { rows } = await h.pool.query(
+    `SELECT w.title, w.pm_version = (SELECT max(number) FROM pm_version WHERE pm_id = $1) AS newest
+     FROM work_order w WHERE w.pm_id = $1 ORDER BY w.pm_cycle_index`,
+    [pm.id],
+  );
+  assert.deepEqual(rows, [
+    { title: "Oil drive", newest: false },
+    { title: "Oil both drives", newest: true },
+  ]);
+  for (const order of [first ?? "", second])
+    assert.deepEqual(await issued(order), exactly(pm.originals));
+});
+
+it("retiring the asset ends its imported PMs, whether their texts wait, are approved or are lost, and nothing brings them back", async () => {
+  clock = day(0);
+  const asset = await makeAsset("Retiring");
+  const waiting = await imported(asset, CELLS);
+  const off = await imported(asset, CELLS);
+  const lost = await imported(asset, CELLS);
+  for (const pm of [off, lost])
+    for (const original of pm.originals) await approve(original);
+  assert.equal(await switchOn(lost.id), "on");
+  await sweep(7);
+  const orders = await ordersOf(lost.id);
+  assert.equal(orders.length, 1);
+  await archive(lost.originals[0]?.document ?? "");
+  // One no sweep has reached yet.
+  const fresh = await imported(asset, CELLS);
+
+  const { status, body } = await call(
+    (await h.signIn(h.admin)).token,
+    "POST",
+    `/api/assets/${asset}/retire`,
+    { reason: "Sold", children: "retire", child_ids: [] },
+  );
+  assert.equal(status, 200, JSON.stringify(body));
+  await approve(waiting.originals[0] as Original);
+  for (const pm of [waiting, off, lost, fresh]) {
+    assert.equal((await pmRow(pm.id)).schedule.ended, true);
+    assert.equal(await switchOn(pm.id), "409 pm_asset_retired");
+  }
+  await sweep(28);
+  for (const pm of [waiting, off, fresh])
+    assert.deepEqual(await ordersOf(pm.id), []);
+  assert.deepEqual(await ordersOf(lost.id), orders);
+});
+
+it("once its import is undone, a PM's texts can't be approved and it can't be switched on", async () => {
+  clock = day(0);
+  const pm = await imported(await makeAsset("Undone"), CELLS);
+  await withActor(h.appPool, h.admin, (tx) => undoPmImport(tx, site, pm.batch));
+  for (const original of pm.originals)
+    await assert.rejects(approve(original), /^Error: (404|409) /);
+  assert.equal(await switchOn(pm.id), "404 not_found");
+});
 
 it("the sweep, a raise, an edit and a new version on an open order all recheck, and an issued order keeps its texts", async () => {
   clock = day(0);

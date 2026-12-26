@@ -785,11 +785,16 @@ async function approvalRefusal(
   return null;
 }
 
-/** Whether the bytes Hum holds now still match the digest and size it recorded. */
+/**
+ * Whether the bytes Hum holds now still match the digest and size it
+ * recorded. A work order's copy shares the bytes of the version it was
+ * issued from.
+ */
 async function storedAsRecorded(db: Db, version: VersionRow): Promise<boolean> {
   const { rows } = await db.query<{ hash: Buffer; size: number }>(
     `SELECT sha256(data) AS hash, length(data) AS size FROM document_part
-     WHERE version_id = $1 ORDER BY part_index`,
+     WHERE version_id = (SELECT coalesce(copied_from_id, id) FROM document_version WHERE id = $1)
+     ORDER BY part_index`,
     [version.id],
   );
   return (
@@ -1560,6 +1565,14 @@ export function createDocumentsService({
         (!row.approved_at || document.issued_version_id !== row.id)
       )
         return { error: "not_found" };
+      // A reader can't tell altered safety text from the real one, so Hum
+      // gives out the exact file or none.
+      if (
+        document?.safety &&
+        row.mime_type === "text/plain" &&
+        !(await storedAsRecorded(pool, row))
+      )
+        return { error: "document_digest_mismatch" };
       return {
         id: row.id,
         file_name: row.file_name,
