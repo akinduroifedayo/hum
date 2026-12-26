@@ -1,8 +1,12 @@
 import { askInSheet } from "../shell/system-window.ts";
 import { revokeConfirm } from "./model.ts";
 
-export function askRevoke(name: string, onRevoke: () => void): void {
-  const words = revokeConfirm(name);
+export function askRevoke(
+  name: string,
+  waiting: number | undefined,
+  onRevoke: () => void,
+): void {
+  const words = revokeConfirm(name, waiting);
   void askInSheet({
     title: words.title,
     message: words.body,
