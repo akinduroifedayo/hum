@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/web";
 import {
   type ColumnRule,
   IMPORT_HEADER_ROWS,
+  type ImportBatchName,
   type ImportField,
   type ImportKind,
   type ImportMapping,
@@ -9,6 +10,7 @@ import {
   type ImportOutcome,
   type ImportPlacement,
   type ImportPreview,
+  type ImportRefusal,
   type ImportResult,
   type ImportSet,
   type ImportSource,
@@ -358,6 +360,14 @@ export function sourceProblem(source: ImportSource, items: OpenFiles["items"]) {
   return null;
 }
 
+/** Where the Admin says a file is from. */
+export interface SourceAnswer {
+  /** The import it continues, or null for a system new to Hum. */
+  continues: ImportBatchName | null;
+  /** The ID column they said is only renamed, and what that import called it. */
+  confirmed?: { column: number; was: string };
+}
+
 export interface Draft {
   columnTab?: ImportKind;
   split?: ImportSplit;
@@ -366,6 +376,8 @@ export interface Draft {
   upload: ImportUpload;
   table: ImportTable | null;
   matches: Matching[];
+  /** Undefined until the Admin has to say. `changeDraft` drops it. */
+  from?: SourceAnswer;
   /** The saved set it uses, null for none, undefined until the Admin says which of several. */
   saved?: SavedMatches | null;
 }
@@ -386,10 +398,90 @@ export function draftOf(
   return draft.table ? startFrom(draft, sets) : draft;
 }
 
+/**
+ * A file's answers, changed. Where it is from was said about the ones it had,
+ * so that goes, and changing back doesn't return it.
+ */
+export const changeDraft = (
+  drafts: readonly Draft[],
+  draft: Draft,
+  changes: Partial<Draft>,
+): Draft[] =>
+  drafts.map((d) => ({
+    ...d,
+    placements: undefined,
+    ...(d === draft ? { ...changes, from: undefined } : {}),
+  }));
+
+/** What the Admin has to say before Hum can check a file it couldn't place. */
+export type SourceAsk = { draft: Draft; kind: ImportKind } & (
+  | {
+      about: "source";
+      batches: ImportBatchName[];
+      /** What another file of the kind here is said to be, which this one can't mix with. */
+      other: "new" | "continues" | null;
+    }
+  | {
+      about: "ids";
+      column: number;
+      batch: number;
+      heading: string;
+      value: string;
+    }
+);
+
+/** The question a refusal leaves the Admin, or null when no answer would help. */
+export function sourceAsk(
+  drafts: readonly Draft[],
+  refusal: ImportRefusal,
+): SourceAsk | null {
+  const draft =
+    refusal.source === undefined && drafts.length === 1
+      ? drafts[0]
+      : drafts.find((d) => d.source.name === refusal.source);
+  const match = draft?.matches.find(
+    (m) => refusal.kind === undefined || m.kind === refusal.kind,
+  );
+  if (!draft || !match) return null;
+  const { kind, identify } = match;
+  const { from } = draft;
+  if (refusal.error === "source_unclear") {
+    const said = drafts.find(
+      (d) => d !== draft && d.from && d.matches.some((m) => m.kind === kind),
+    )?.from;
+    return {
+      about: "source",
+      draft,
+      kind,
+      // The one already chosen didn't settle it, so it wouldn't now.
+      batches: refusal.batches.filter((b) => b.id !== from?.continues?.id),
+      other: said ? (said.continues ? "continues" : "new") : null,
+    };
+  }
+  // One file takes one confirmed column, so another kind's would undo this one.
+  if (
+    refusal.error !== "identifier_unconfirmed" ||
+    !from?.continues ||
+    from.confirmed ||
+    typeof identify !== "number"
+  )
+    return null;
+  const { batch, heading, value } = refusal;
+  return {
+    about: "ids",
+    draft,
+    kind,
+    column: identify,
+    batch,
+    heading,
+    value,
+  };
+}
+
 export function requestOf(drafts: Draft[]): ImportSet | null {
   const uploads = new Map<ImportUpload, ImportSet["files"][number]>();
   for (const draft of drafts) {
-    const { table, upload, source, matches, split, placements } = draft;
+    const { table, upload, source, matches, split, placements, from } = draft;
     if (!table || (!matches.length && !split)) return null;
     if (split) {
       const groups = splitGroups(draft);
@@ -409,6 +501,10 @@ export function requestOf(drafts: Draft[]): ImportSet | null {
       header_row: table.header_row,
       ...(split ? { split: splitFor(table, split) } : {}),
       ...(placements?.length ? { placements } : {}),
+      ...(from ? { continues: from.continues?.id ?? null } : {}),
+      ...(from?.confirmed
+        ? { confirmed_id_column: from.confirmed.column }
+        : {}),
       mappings,
     });
     uploads.set(upload, file);

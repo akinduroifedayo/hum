@@ -408,6 +408,8 @@ export function ImportPage({
               compact={compact}
               narrow={narrow}
               heading={heading}
+              past={past.kind === "loaded" ? past.batches : []}
+              when={when}
               onAnother={leave.close}
               onLost={refuse}
               onDone={(report, singleKind) => {

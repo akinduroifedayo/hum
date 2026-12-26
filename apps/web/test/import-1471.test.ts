@@ -1230,7 +1230,7 @@ describe("a file Hum can’t tie to one source", () => {
         heading: "ID",
         value: "L9",
       },
-      /has no L9\..*name it ID in the file/,
+      /has no L9\..*check that the column holds the same IDs/,
     ],
   ];
   for (const [refusal, words] of refusals)

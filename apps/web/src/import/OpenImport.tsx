@@ -1,10 +1,12 @@
 import { t } from "@hum/i18n/web";
 import {
   countImport,
+  type ImportBatch,
   type ImportKind,
   type ImportPreview,
   type ImportRefusal,
   type ImportReport,
+  type ImportSet,
   type ImportTable,
   importKinds,
   importTotal,
@@ -34,6 +36,7 @@ import {
   assignColumn,
   type ColumnChoice,
   cellText,
+  changeDraft,
   choiceOf,
   chooseIdentifier,
   type Draft,
@@ -50,8 +53,10 @@ import {
   requestOf,
   rowsIn,
   type SaveOffer,
+  type SourceAnswer,
   saveOffers,
   sheetLines,
+  sourceAsk,
   sourceQuestions,
   splitGroups,
   splitMatches,
@@ -82,12 +87,15 @@ import {
 } from "./ImportSheet.tsx";
 import { type GridColumn, RecordGrid } from "./RecordGrid.tsx";
 import { SaveSets } from "./SaveSets.tsx";
+import { SameIdsQuestion, SourceQuestion } from "./SourceQuestions.tsx";
 import { ValueQuestion } from "./ValueQuestion.tsx";
 
 /** What Hum answered for one set of choices. */
 type Check = { key: string } & (
   | { state: "file"; text: string; source?: string }
   | { state: "failed" }
+  /** It can't use where the Admin said a file is from. */
+  | { state: "lost" }
   | { state: "refused"; refusal: ImportRefusal }
   | { state: "done"; preview: ImportPreview }
 );
@@ -110,6 +118,20 @@ const refusals: readonly string[] = [
 const isRefusal = (error: { error: string }): error is ImportRefusal =>
   refusals.includes(error.error);
 
+/** The request itself is never wrong, so a bad one means what it says of a source no longer holds. */
+const failedCheck = (
+  key: string,
+  request: ImportSet,
+  error: string,
+): Check => ({
+  key,
+  state:
+    error === "bad_request" &&
+    request.files.some((f) => f.sources.some((s) => s.continues !== undefined))
+      ? "lost"
+      : "failed",
+});
+
 /** What the Admin typed for one layout to save, over what Hum offers. */
 type Naming = { name?: string; update?: boolean };
 
@@ -123,6 +145,8 @@ export function OpenImport({
   compact,
   narrow,
   heading,
+  past = [],
+  when,
   onDone,
   onAnother,
   onLost,
@@ -136,6 +160,9 @@ export function OpenImport({
   compact: boolean;
   narrow: boolean;
   heading: RefObject<HTMLHeadingElement | null>;
+  /** The site's imports, where they have loaded, to tell one from another. */
+  past?: readonly ImportBatch[];
+  when: (iso: string) => string;
   onDone: (report: ImportReport, singleKind?: ImportKind) => void;
   onAnother: () => void;
   /** The person may not import here any more, or is signed out. */
@@ -163,13 +190,7 @@ export function OpenImport({
     draft && matching ? kindTable(draft, matching.kind) : draft?.table;
   const names = drafts.map((d) => d.source.name).join(", ");
   const replace = (d: Draft, changes: Partial<Draft>) =>
-    setDrafts(
-      drafts.map((v) => ({
-        ...v,
-        placements: undefined,
-        ...(v === d ? changes : {}),
-      })),
-    );
+    setDrafts(changeDraft(drafts, d, changes));
   const choices = drafts.flatMap((d) => d.matches.map((m) => ({ d, m })));
   const kinds = importKinds.filter((k) => choices.some((c) => c.m.kind === k));
   const singleKind = kinds.length === 1 ? kinds[0] : undefined;
@@ -180,7 +201,7 @@ export function OpenImport({
   const [filter, setFilter] = useState<Filter>("all");
   const [onlyToDecide, setOnlyToDecide] = useState(false);
   const [panel, setPanel] = useState<
-    "identify" | "decide" | "split" | "place" | number | null
+    "identify" | "decide" | "split" | "place" | "source" | number | null
   >(null);
   const [check, setCheck] = useState<Check | null>(null);
   const [again, setAgain] = useState(0);
@@ -195,7 +216,10 @@ export function OpenImport({
   const work = useRef<HTMLDivElement>(null);
   const records = useRef<HTMLElement>(null);
   /** What takes focus once it is drawn: a column's own `Select`, the old number's head, or the records. */
-  const focusNext = useRef<number | "identify" | "records" | null>(null);
+  const focusNext = useRef<number | "identify" | "records" | "ask" | null>(
+    null,
+  );
+  const askButton = useRef<HTMLButtonElement>(null);
 
   const mapping = requestOf(drafts);
   const toSave = (offer: SaveOffer): SaveMatches => {
@@ -221,7 +245,8 @@ export function OpenImport({
   useEffect(() => {
     if (!key || !online || held) return;
     const stop = new AbortController();
-    void api.preview(siteId, JSON.parse(key), stop.signal).then((result) => {
+    const request: ImportSet = JSON.parse(key);
+    void api.preview(siteId, request, stop.signal).then((result) => {
       if (stop.signal.aborted) return;
       if (result.ok) setCheck({ key, state: "done", preview: result.value });
       else if (result.error.error === "file") {
@@ -241,7 +266,7 @@ export function OpenImport({
         setCheck({ key, state: "refused", refusal: result.error });
       else {
         lost.current(result.error.error);
-        setCheck({ key, state: "failed" });
+        setCheck(failedCheck(key, request, result.error.error));
       }
     });
     return () => stop.abort();
@@ -255,6 +280,12 @@ export function OpenImport({
       focusNext.current = null;
       records.current.scrollIntoView({ block: "start" });
       records.current.focus({ preventScroll: true });
+      return;
+    }
+    if (next === "ask") {
+      if (!askButton.current) return;
+      focusNext.current = null;
+      askButton.current.focus();
       return;
     }
     const target = work.current?.querySelector<HTMLElement>(
@@ -480,11 +511,26 @@ export function OpenImport({
   const closeQuestion = () => {
     setPanel(null);
     focusNext.current =
-      typeof panel === "number"
-        ? panel
-        : panel === "split" && draft.split
-          ? draft.split.column
-          : "identify";
+      panel === "source"
+        ? "ask"
+        : typeof panel === "number"
+          ? panel
+          : panel === "split" && draft.split
+            ? draft.split.column
+            : "identify";
+  };
+  const ask =
+    current?.state === "refused" ? sourceAsk(drafts, current.refusal) : null;
+  const openAsk = () => {
+    if (!ask) return;
+    selectSource(ask.draft, ask.kind);
+    setPanel("source");
+  };
+  const answerAsk = (from: SourceAnswer) => {
+    setDrafts(drafts.map((d) => (d === ask?.draft ? { ...d, from } : d)));
+    setPanel(null);
+    setChanged(false);
+    focusNext.current = "identify";
   };
   const run = async (event: FormEvent) => {
     event.preventDefault();
@@ -520,7 +566,7 @@ export function OpenImport({
     } else if (isRefusal(error))
       setCheck({ key, state: "refused", refusal: error });
     else {
-      setCheck({ key, state: "failed" });
+      setCheck(failedCheck(key, mapping, error.error));
       lost.current(error.error);
     }
   };
@@ -587,7 +633,30 @@ export function OpenImport({
           </button>
         </>
       ) : null}
-      {current?.state === "refused" || (left === 0 && incoming === 0) ? (
+      {left === 0 && (ask || current?.state === "lost") ? (
+        <>
+          {narrow ? null : another(false)}
+          <button
+            ref={askButton}
+            type="button"
+            className="hum-btn hum-btn--primary"
+            onClick={
+              ask
+                ? openAsk
+                : () => {
+                    setDrafts(drafts.map((d) => ({ ...d, from: undefined })));
+                    focusNext.current = "ask";
+                  }
+            }
+          >
+            {!ask
+              ? t("web.import.from.again")
+              : ask.about === "source"
+                ? t("web.import.from.say")
+                : t("web.import.from.check")}
+          </button>
+        </>
+      ) : current?.state === "refused" || (left === 0 && incoming === 0) ? (
         another(true)
       ) : (
         <>
@@ -829,6 +898,37 @@ export function OpenImport({
           focusNext.current = undecidedColumns(next)[0] ?? "identify";
         }}
       />
+    ) : panel === "source" && ask?.draft === draft ? (
+      ask.about === "source" ? (
+        <SourceQuestion
+          key={current?.key}
+          file={name}
+          batches={ask.batches}
+          other={ask.other}
+          past={past}
+          when={when}
+          onClose={closeQuestion}
+          onConfirm={(continues) => answerAsk({ continues })}
+        />
+      ) : (
+        <SameIdsQuestion
+          key={current?.key}
+          file={name}
+          table={table}
+          column={ask.column}
+          batch={ask.batch}
+          heading={ask.heading}
+          value={ask.value}
+          onClose={closeQuestion}
+          onConfirm={() => {
+            if (draft.from)
+              answerAsk({
+                ...draft.from,
+                confirmed: { column: ask.column, was: ask.heading },
+              });
+          }}
+        />
+      )
     ) : null;
 
   const errors = (preview?.outcomes ?? []).filter(
@@ -896,7 +996,20 @@ export function OpenImport({
             current.refusal.kind ?? kind,
             siteName,
             refusedSource?.table?.headers ?? table.headers,
+            !!refusedSource?.from?.confirmed,
           )}
+        </ImportNote>
+      ) : null}
+      {current?.state === "lost" ? (
+        <ImportNote
+          title={t("web.import.from.lost", {
+            files: drafts
+              .filter((d) => d.from)
+              .map((d) => d.source.name)
+              .join(", "),
+          })}
+        >
+          {t("web.import.from.lostBody")}
         </ImportNote>
       ) : null}
       {current?.state === "failed" ? (
@@ -976,6 +1089,24 @@ export function OpenImport({
           {t("web.import.notThis")}
         </button>
         {layoutSelect(d)}
+        {d.from ? (
+          <>
+            {words.from(d.from, d.table?.headers ?? []).map((line) => (
+              <span key={line}>{line}</span>
+            ))}
+            <button
+              type="button"
+              className="ai-text-button"
+              aria-label={t("web.import.from.change", { file: d.source.name })}
+              onClick={() => {
+                replace(d, {});
+                setPanel(null);
+              }}
+            >
+              {t("web.import.change")}
+            </button>
+          </>
+        ) : null}
         {drafts.length > 1 &&
         (current?.state === "refused" || current?.state === "file") ? (
           <button

@@ -10109,8 +10109,42 @@ export const web = {
   "web.import.sourceUndecided":
     "Its columns don’t show which import it continues. Say if it continues {batches}, or comes from another system.",
   "web.import.unnamedColumn": "a column with no name",
-  "web.import.identifierUnconfirmed":
-    "Import {batch} used {heading} to identify each record, and has no {value}. Hum can’t tell a new record from another kind of number. If this column holds the same numbers, name it {heading} in the file.",
+  "web.import.from.unclear": "Where is {file} from?",
+  "web.import.from.checkColumn": "{file} needs its ID column checked",
+  "web.import.from.unconfirmed":
+    "{name} used {heading} to identify each record, and has no {value}. Hum can’t tell a new record from another kind of number, so check that the column holds the same IDs.",
+  "web.import.from.oneColumn":
+    "It needs another ID column checked too, and Hum takes one for each file. Leave one kind of record out, import the other, then choose the file again.",
+  "web.import.from.say": "Say where it’s from",
+  "web.import.from.check": "Check the ID column",
+  "web.import.from.which": "Which import does {file} continue?",
+  "web.import.from.whichBody":
+    "Hum matches its records to the ones that system brought in.",
+  "web.import.from.none": "None of these",
+  "web.import.from.noneBody":
+    "It’s from a system new to Hum. Every record in it comes in as new.",
+  "web.import.from.mixed":
+    "One import can’t bring in a new system and continue an earlier import for the same kind of record. Leave one of the files out and import it by itself.",
+  "web.import.from.same": "Does {now} hold the same IDs as {was}?",
+  "web.import.from.sameBody":
+    "If the column only has a new name, Hum matches by its IDs. If it holds another kind of number, the wrong records would change.",
+  "web.import.from.was": "ID column in {name}",
+  "web.import.from.now": "ID column in {file}",
+  "web.import.from.samples": "IDs in this file",
+  "web.import.from.unknown": "Not in {name}",
+  "web.import.from.tick": "{now} holds the same IDs as {was}",
+  "web.import.from.notYet":
+    "Nothing is imported yet. You see every change first.",
+  "web.import.from.confirm": "Confirm and see the changes",
+  "web.import.from.cancel": "Cancel",
+  "web.import.from.continues": "Continues {name}",
+  "web.import.from.new": "From a system new to Hum",
+  "web.import.from.sameIds": "{now} holds the IDs of {was}",
+  "web.import.from.change": "Change where {file} is from",
+  "web.import.from.lost": "Hum can’t use what you said about {files}",
+  "web.import.from.lostBody":
+    "Imports here may have changed since, such as after an undo. Nothing was saved.",
+  "web.import.from.again": "Choose again",
   "web.import.noSharedIds":
     "None of its old numbers came in with import {batch}, so it isn’t from the same system.",
   "web.import.ref.row": "row {row}",
