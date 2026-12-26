@@ -1154,7 +1154,7 @@ function SheetBar({
   dismiss,
   confirm,
 }: {
-  title: string;
+  title: string | null;
   cancel: () => void;
   dismiss?: SheetDismissal;
   confirm?: {
@@ -1184,17 +1184,21 @@ function SheetBar({
             />
           )}
         </View>
-        <HumText
-          type="title-section"
-          color={colors.textPrimary}
-          accessibilityRole="header"
-          // A bar title stays at native size on one line.
-          lines={{ normal: 1, large: 1 }}
-          maxScale={1}
-          style={[styles.fill, styles.centre]}
-        >
-          {title}
-        </HumText>
+        {title === null ? (
+          <View style={styles.fill} />
+        ) : (
+          <HumText
+            type="title-section"
+            color={colors.textPrimary}
+            accessibilityRole="header"
+            // A bar title stays at native size on one line.
+            lines={{ normal: 1, large: 1 }}
+            maxScale={1}
+            style={[styles.fill, styles.centre]}
+          >
+            {title}
+          </HumText>
+        )}
         <View style={[styles.barSide, styles.end]}>
           {confirm ? (
             confirm.busy ? (
@@ -1251,6 +1255,7 @@ export function FormHint({ children }: { children: string }) {
  */
 export function FormSheet({
   title,
+  titleInBody = false,
   confirm,
   confirmLook = "filled",
   dismiss,
@@ -1266,6 +1271,8 @@ export function FormSheet({
   children,
 }: {
   title: string;
+  /** The body renders the heading when it needs room to wrap. */
+  titleInBody?: boolean;
   /** Omit when the buttons are in `footer`. */
   confirm?: {
     label: string;
@@ -1377,7 +1384,7 @@ export function FormSheet({
           ]}
         >
           <SheetBar
-            title={title}
+            title={titleInBody ? null : title}
             cancel={onClose}
             dismiss={dismiss}
             confirm={confirm}
