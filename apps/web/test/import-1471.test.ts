@@ -839,16 +839,33 @@ describe("saved layout review", () => {
     },
     upload: { file_name: name, file: "" },
   });
-  it("reapplies the fitting set when the column names row is chosen again", (t) => {
-    t.after(unmountAll);
-    const page = mount(OpenImport as Drawn["type"], {
+  const openSaved = (narrow = false) =>
+    mount(OpenImport as Drawn["type"], {
       siteId: "site",
       siteName: "Plant",
       sets: [set],
       open: { items: [item(table)], issues: [] },
       online: false,
+      narrow,
       heading: { current: null },
     });
+  it("separates the column name from the count on a narrow screen", (t) => {
+    t.after(unmountAll);
+    const page = openSaved(true);
+    const head = elements(page.tree()).find(
+      ({ props }) => props["data-column"] === 2,
+    );
+    const label = one(head, "button")
+      .props.children.map((part: Drawn | string) =>
+        typeof part === "string" ? part : part.props.children,
+      )
+      .join("");
+    assert.equal(label, "Parent 2 values");
+  });
+
+  it("reapplies the fitting set when the column names row is chosen again", (t) => {
+    t.after(unmountAll);
+    const page = openSaved();
     button(page.tree(), "Change").props.onClick();
     one(page.tree(), "HeaderQuestion").props.onChoose(1);
     const saved = elements(page.tree()).find(

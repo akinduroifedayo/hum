@@ -607,7 +607,7 @@ export function OpenImport({
         aria-expanded={panel === index}
         onClick={() => setPanel(panel === index ? null : index)}
       >
-        {name}
+        {name}{" "}
         <span className={unplaced.has(index) ? "import-left" : undefined}>
           {pendingLabel(index)}
         </span>
