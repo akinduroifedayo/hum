@@ -128,7 +128,8 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     withheld: { secret: SECRET, secret_last4: SECRET },
   },
   site_webhook_setting: { group: null },
-  webhook: { group: null, withheld: { address: SECRET } },
+  // Either can hold a token: the host in one of its labels.
+  webhook: { group: null, withheld: { address: SECRET, address_host: SECRET } },
   site_mail_setting: { group: null, withheld: { password_ciphertext: SECRET } },
   ...record(
     "people",

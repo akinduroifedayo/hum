@@ -50,7 +50,7 @@ The CSV copies are for people. Their headings are field names. A cell that Excel
 Passwords, keys, secrets and sign-in sessions, in a record or in a copy of one.
 
 - **Kinds left out:** `webhook_secret`, `webhook_command`, `webhook_event`, `auth_session`, `sync_epoch`, `push_device`, `push_wake`, `mail_queue`, `hum_event_reader`, `hum_event_read`, `api_request`, `api_page`, `full_export`, `full_export_part` and `schema_migration`. `about.json` says why for each. `sync_epoch` is the install's identity, and the key behind its requesters' links. Its `base_seq` is the last change a phone downloads only once. A restored install gets its own; this one's is kept in `sync_era`, unless it is 0. `api_request` is receipts for calls made with a key, deleted after 24 hours. They hold saved answers, so the whole table stays out; what each call changed is in the records and the audit trail. `api_page` is the order of a list a key is paging through, deleted after an hour. Their `content_hash` and `list_hash` are checksums of a request and of a list, not credentials.
-- **Columns withheld:** listed under `records.<type>.withheld`. The settings around them stay: a mail service's host, port, username and sender; a site's AI mode and provider; each agent, its grants, and its keys without their hash.
+- **Columns withheld:** listed under `records.<type>.withheld`. The settings around them stay: a mail service's host, port, username and sender; a site's AI mode and provider; a webhook's name, events and account; each agent, its grants, and its keys without their hash.
 - **Copies.** `audit_entry`, `sync_change`, `sync_conflict`, `hum_event` and every other JSON value are written through the same list. A withheld column reads `[redacted]` at any depth, even in an entry written before Hum knew it was secret. The rest of the value is exact.
 - **Events.** `hum_event` is whole, with `made_at` and with `changes`, each record's values before and after. Only who has read each event is left out.
 - **Sign-in sessions in the audit trail.** Their entries stay, with who, when, from what and what happened. `before_value` and `after_value` are emptied. The same goes for the other kinds left out, except `full_export`.
@@ -71,7 +71,14 @@ What the restore can rely on, and what it has to settle:
 7. Bring back switched off: agents and keys, invitations, mail, and AI with an own key (rule 31).
 8. An `audit_export` comes back expired. Its file is made again from the audit trail.
 9. Send nothing. `hum_event` and `notification` are history, not work to do: load events with no reader registered, so none is handed to one.
-10. Restore webhooks switched off for restore. Issue a fresh signing secret at switch-on. Keep webhook history out of the live queue. For each distinct non-null `event_id` in the delivery file, load a `webhook_event` with empty subscriber lists, the earliest delivery time as `captured_at` and an all-zero UUID for `epoch`. Use that same inert UUID for `test_epoch` on test rows only. Set claims, leases and due times to null. Set waiting and retry rows to `skipped` with reason `off` and `stopped_by` set to `restore`. Load tries unchanged. Only deliveries from the new install can be sent again.
+10. Restore webhooks switched off, with no address:
+    - `webhook`: `address` and `address_host` are withheld, because either can hold a token, a host in one of its labels. (The comment in migration 0183 says an export holds the address. It can't be changed, and 0206 replaces it.) Load both as null, and in the same insert set `off_reason` to `restore` and `off_since` to now on every row without `deleted_at`: the database refuses any other row without an address. An Admin enters the address again, then switches the webhook on, which issues its only signing secret.
+    - `site_webhook_setting`: load as it is. Hum Cloud ignores it.
+    - `webhook_event`: for each distinct non-null `event_id` in the delivery file, make one with empty `subscribed` and `switched_off`, the earliest delivery time as `captured_at` and an all-zero UUID as `epoch`.
+    - `webhook_delivery`: use that same UUID as `test_epoch` on test rows only. Leave `claim`, `claimed_until` and `due_at` null. Set waiting and retry rows to `skipped`, with `skipped` as `off` and `stopped_by` as `restore`. The log shows only what the new install made, so nobody can send one of these again.
+    - `webhook_try`: load as it is.
+    - `agent` rows of kind `webhook` are loaded and made read-only with the others. A webhook only reads as its account, so it still sends.
+    - Keep the triggers off while `hum_event` loads. `hum_webhook_subscribers` would register the `webhooks` reader and hand it old events. Hum registers it itself at the first new event a webhook wants.
 11. Start with no `api_request` and no `api_page` rows. A new install's keys have made no calls yet.
 
 ## Limits and room
