@@ -557,6 +557,7 @@ export type WorkOrderDialog =
   | { kind: "readinessChoose"; id: string }
   | { kind: "readinessSetBack"; id: string; check: ReadinessCheckName }
   | { kind: "edit"; id: string }
+  | { kind: "estimate"; id: string }
   | { kind: "priority"; id: string }
   | {
       kind: "plan";

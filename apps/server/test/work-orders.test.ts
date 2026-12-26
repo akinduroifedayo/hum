@@ -751,3 +751,196 @@ test("work orders are a kind in the audit trail and show as Work on their asset'
   const own = await trail(`table=work_order&record=${order.id}`);
   assert.equal(own.length, 3);
 });
+
+test("estimated cost uses the existing estimate permission and keeps zero, omission and clearing distinct", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const order = (await s.create("Planner")).body.work_order;
+  assert.equal(order.estimated_cost, null);
+  const path = `/api/work-orders/${order.id}`;
+  const patch = (fields: unknown) => s.call("Planner", "PATCH", path, fields);
+  const phone = await s.h.device(
+    s.people.get("Planner") as string,
+    "older-estimate",
+  );
+  await phone.engine.syncUntilDrained();
+  phone.store.update("work_order", order.id, { estimated_hours: 7 });
+
+  for (const role of roles.filter((role) => role !== "Planner")) {
+    const expected = role === "Requester" ? 404 : 403;
+    assert.equal(
+      (await s.call(role, "PATCH", path, { estimated_cost: 15 })).status,
+      expected,
+    );
+    assert.equal(
+      (await s.call(role, "GET", `${path}/estimated-cost-suggestion`)).status,
+      expected,
+    );
+  }
+  for (const invalid of [-1, 1.005, 10_000_000_000, "0", true]) {
+    const saved = await patch({ estimated_cost: invalid, estimated_hours: 9 });
+    assert.equal(saved.status, 400);
+  }
+  assert.equal(
+    (await s.call("Planner", "GET", path)).body.work_order.estimated_hours,
+    2.5,
+  );
+
+  assert.equal(
+    (await patch({ estimated_cost: 0 })).body.work_order.estimated_cost,
+    0,
+  );
+  await phone.engine.syncUntilDrained();
+  assert.equal(
+    phone.store.record("work_order", order.id)?.data.estimated_cost,
+    0,
+  );
+  const afterPhone = await s.call("Viewer", "GET", path);
+  assert.equal(afterPhone.body.work_order.estimated_cost, 0);
+  assert.equal(afterPhone.body.work_order.estimated_hours, 7);
+  assert.equal(
+    (await patch({ estimated_hours: 8 })).body.work_order.estimated_cost,
+    0,
+  );
+  assert.equal(
+    (await patch({ estimated_cost: 438.27 })).body.work_order.estimated_cost,
+    438.27,
+  );
+  assert.equal((await patch({ estimated_cost: 438.27 })).status, 200);
+  assert.equal(
+    (await patch({ estimated_cost: null })).body.work_order.estimated_cost,
+    null,
+  );
+  await phone.engine.syncUntilDrained();
+  assert.equal(
+    phone.store.record("work_order", order.id)?.data.estimated_cost,
+    null,
+  );
+
+  const { rows: events } = await s.h.pool.query(
+    `SELECT changes #> '{0,fields,estimated_cost}' AS cost FROM hum_event
+     WHERE kind = 'estimated_cost_changed' AND record_id = $1 ORDER BY created_at`,
+    [order.id],
+  );
+  assert.deepEqual(
+    events.map((entry) => entry.cost),
+    [
+      { before: null, after: 0 },
+      { before: 0, after: 438.27 },
+      { before: 438.27, after: null },
+    ],
+  );
+  const audit = await s.call(
+    "Manager",
+    "GET",
+    `/api/sites/${s.site.id}/audit?table=work_order&record=${order.id}`,
+  );
+  assert.deepEqual(
+    audit.body.entries?.flatMap((entry) =>
+      entry.fields.filter((field) => field.name === "Estimated cost"),
+    ),
+    [
+      { name: "Estimated cost", before: "438.27", after: null },
+      { name: "Estimated cost", before: "0.00", after: "438.27" },
+      { name: "Estimated cost", before: null, after: "0.00" },
+    ],
+  );
+  assert.equal(
+    (
+      await s.move(
+        "Planner",
+        order.id,
+        "cancel",
+        "approved",
+        "Work no longer needed",
+      )
+    ).status,
+    200,
+  );
+  assert.equal((await patch({ estimated_cost: 0 })).status, 409);
+});
+
+test("the cost suggestion prices reserved stock and rounds the total once to cents", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const order = (await s.create("Planner", { planned_headcount: 5 })).body
+    .work_order;
+  const path = `/api/work-orders/${order.id}/estimated-cost-suggestion`;
+  assert.deepEqual((await s.call("Planner", "GET", path)).body, {
+    amount: null,
+    reserved_parts: 0,
+    unpriced_parts: 0,
+  });
+  await withActor(s.h.pool, s.h.admin, async (tx) => {
+    const site_id = s.site.id;
+    const room = await createRecord(tx, "storeroom", {
+      site_id,
+      name: "Tool Room",
+    });
+    const slot = await createRecord(tx, "storeroom_bin", {
+      site_id,
+      storeroom_id: room.id,
+      name: "A-1",
+    });
+    const vendor = await createRecord(tx, "vendor", {
+      site_id,
+      organisation_id: s.site.organisation_id,
+      name: "Example Gaskets",
+    });
+    async function reserve(name: string, reserved: number) {
+      const part = await createRecord(tx, "part", {
+        organisation_id: s.site.organisation_id,
+        name,
+        stock_unit: "metre",
+      });
+      const bin = await createRecord(tx, "part_bin", {
+        site_id,
+        storeroom_id: room.id,
+        bin_id: slot.id,
+        part_id: part.id,
+      });
+      await createRecord(tx, "work_order_part_reservation", {
+        id: randomUUID(),
+        site_id,
+        work_order_id: order.id,
+        part_bin_id: bin.id,
+        requested: 4,
+        reserved,
+      });
+      return part.id;
+    }
+    await reserve("Unpriced strip", 1);
+    await reserve("Unreserved strip", 0);
+    const partWithAverage = await reserve("Backing strip", 0.25);
+    const preferredOnly = await reserve("Facing strip", 0.25);
+    for (const [part_id, last_price] of [
+      [partWithAverage, "90.00"],
+      [preferredOnly, "0.03"],
+    ]) {
+      await createRecord(tx, "part_vendor", {
+        site_id,
+        part_id,
+        vendor_id: vendor.id,
+        pack_size: 3,
+        last_price,
+        is_preferred: true,
+      });
+    }
+    await createRecord(tx, "part_site_cost", {
+      site_id,
+      part_id: partWithAverage,
+      currency: s.site.currency,
+      on_hand: "1.000",
+      stock_value: "0.0100",
+      average_cost: "0.0100",
+      has_cost_basis: true,
+    });
+  });
+  assert.deepEqual((await s.call("Planner", "GET", path)).body, {
+    amount: 0.01,
+    reserved_parts: 3,
+    unpriced_parts: 1,
+  });
+  const detail = await s.call("Planner", "GET", `/api/work-orders/${order.id}`);
+  assert.equal(detail.body.work_order.estimated_cost, null);
+});

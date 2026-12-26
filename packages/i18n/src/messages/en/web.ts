@@ -3,6 +3,24 @@ import type { Catalog } from "../../index.ts";
 // English words for the web surface, keyed "web.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const web = {
+  "web.estimatedCost.label": "Estimated cost",
+  "web.estimatedCost.none": "None",
+  "web.estimatedCost.edit": "Edit estimate",
+  "web.estimatedCost.optionalLabel": "Estimated cost (optional)",
+  "web.estimatedCost.visibility":
+    "One figure for the whole job. Everyone who can open the work order sees it.",
+  "web.estimatedCost.invalid":
+    "Enter a nonnegative amount with up to two decimal places, below {limit}.",
+  "web.estimatedCost.reserved": "Reserved parts come to {amount}",
+  "web.estimatedCost.use": "Use {amount}",
+  "web.estimatedCost.noParts": "No parts reserved yet",
+  "web.estimatedCost.unpriced": {
+    one: "{count} reserved part has no price, so it isn’t counted.",
+    other: "{count} reserved parts have no price, so they aren’t counted.",
+  },
+  "web.estimatedCost.labour": "Labour hours {hours}, not in this amount",
+  "web.estimatedCost.loading": "Checking reserved parts…",
+  "web.estimatedCost.unavailable": "Couldn’t check the cost of reserved parts.",
   "web.register.preview": "Preview plan for {title}",
   "web.register.actions": "Actions for {code}",
   "web.register.open": "Open work order",

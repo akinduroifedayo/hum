@@ -303,6 +303,13 @@ export const NOTIFICATION_EVENTS = {
     tell: { kind: "lead" },
     what: "session.notifications.what.dueToday",
   },
+  estimated_cost_changed: {
+    record: "work_order",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.notifications.what.estimatedCostChanged",
+  },
   /** A PM work order Hum created (`persist` in the server's `pms.ts`); the daily PM summary (#524) counts it. */
   pm_work_order_created: {
     record: "work_order",

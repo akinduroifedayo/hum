@@ -711,6 +711,27 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     });
   });
 
+  it("returns a typed estimated cost on a permitted key read without granting edits", async () => {
+    const bot = as("Plant Copilot");
+    const wo = orders.get(north) as string;
+    const path = `/api/work-orders/${wo}`;
+    await startMinute((agents.get("Plant Copilot") as { keyId: string }).keyId);
+    const saved = await api(as("Priya"), "PATCH", path, { estimated_cost: 0 });
+    assert.equal(saved.status, 200);
+    const read = await tool(bot, "get_work_order", { work_order_id: wo });
+    assert.equal(read.isError, false);
+    assert.equal(read.body.work_order.estimated_cost, 0);
+    const refused = await api(bot, "PATCH", path, {
+      estimated_cost: 10,
+      ...why,
+    });
+    assert.equal(refused.status, 403);
+    const cleared = await api(as("Priya"), "PATCH", path, {
+      estimated_cost: null,
+    });
+    assert.equal(cleared.status, 200);
+  });
+
   it("shows labour money where the site opens it and hides it where it doesn't", async () => {
     const bot = as("Cost Bot");
     const open = await tool(bot, "get_work_order_labour", {

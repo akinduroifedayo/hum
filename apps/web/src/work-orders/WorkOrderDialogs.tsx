@@ -78,7 +78,7 @@ import {
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { RecordPicker } from "../shell/RecordPicker.tsx";
-import type { WorkOrdersResult } from "../work-orders-api.ts";
+import type { WorkOrdersApi, WorkOrdersResult } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
   backIntroOf,
@@ -109,6 +109,7 @@ import {
   type WorkOrderForm,
   withLead,
 } from "../work-orders-model.ts";
+import { EstimateSheet } from "./EstimateSheet.tsx";
 import { GuestInvite, type InviteGuest } from "./GuestInvite.tsx";
 import type { WorkOrders } from "./useWorkOrders.ts";
 
@@ -161,6 +162,9 @@ export function WorkOrderDialogs({
   setting,
   mayOverride,
   mayPlanLabour,
+  mayEditEstimate,
+  currency,
+  readCostSuggestion,
   timeZone,
   plan,
   onCreated,
@@ -178,6 +182,9 @@ export function WorkOrderDialogs({
   setting: PrioritySetting | null;
   mayOverride: boolean;
   mayPlanLabour: boolean;
+  mayEditEstimate: boolean;
+  currency: string;
+  readCostSuggestion: WorkOrdersApi["estimatedCostSuggestion"];
   timeZone: string;
   onCreated: (id: string) => void;
 }) {
@@ -201,6 +208,16 @@ export function WorkOrderDialogs({
       />
     );
   if (!order || !detail || order.id !== dialog.id) return null;
+  if (dialog.kind === "estimate")
+    return mayEditEstimate ? (
+      <EstimateSheet
+        key={order.id}
+        order={order}
+        currency={currency}
+        readSuggestion={readCostSuggestion}
+        {...shared}
+      />
+    ) : null;
   if (dialog.kind === "edit")
     return (
       <FormDialog

@@ -1308,6 +1308,9 @@ export function WorkOrdersPage({
       setting={view?.priority_setting ?? null}
       mayOverride={may("overridePriority")}
       mayPlanLabour={may("planWorkOrders")}
+      mayEditEstimate={detail !== null && mayEdit(detail.work_order, may)}
+      currency={site.currency}
+      readCostSuggestion={api.estimatedCostSuggestion}
       mayBuildChecklists={may("buildChecklists")}
       timeZone={site.time_zone}
       plan={plan}
@@ -2000,10 +2003,16 @@ export function WorkOrdersPage({
       given={detail ? humPriority(detail) : null}
       subTypes={subTypes}
       timeZone={site.time_zone}
+      currency={site.currency}
       placeText={placeText(order)}
       assetRetired={selectedAsset?.state === "retired"}
       inColumn={recordLayout.tabs === "column"}
       onEdit={editOrder}
+      onEditEstimate={
+        editOrder
+          ? () => openDialog({ kind: "estimate", id: order.id })
+          : undefined
+      }
       offline={!online}
       onActivity={showActivity}
     />

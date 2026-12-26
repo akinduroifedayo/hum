@@ -3,6 +3,9 @@ import {
   type Action,
   directPurchaseCopy,
   hoursText,
+  labourCopy,
+  labourEstimate,
+  movementMoney,
   type Priority,
   purchaseCopy,
   type ReadinessCheckName,
@@ -415,14 +418,19 @@ export function NeedsSchedule({ children }: { children: ReactNode }) {
 function RailValue({
   label,
   children,
+  action,
 }: {
   label: string;
   children: ReactNode;
+  action?: ReactNode;
 }) {
   return (
     <div>
       <dt>{label}</dt>
-      <dd>{children}</dd>
+      <dd className={action ? "nq-fact-actions" : undefined}>
+        {action ? <span>{children}</span> : children}
+        {action}
+      </dd>
     </div>
   );
 }
@@ -440,10 +448,12 @@ export function RecordDetails({
   given,
   subTypes,
   timeZone,
+  currency,
   placeText,
   assetRetired,
   inColumn,
   onEdit,
+  onEditEstimate,
   offline,
   onActivity,
 }: {
@@ -456,10 +466,12 @@ export function RecordDetails({
   given: Priority | null;
   subTypes: readonly WorkSubType[];
   timeZone: string;
+  currency: string;
   placeText: string;
   assetRetired: boolean;
   inColumn: boolean;
   onEdit: (() => void) | undefined;
+  onEditEstimate: (() => void) | undefined;
   offline: boolean;
   onActivity: () => void;
 }) {
@@ -472,6 +484,7 @@ export function RecordDetails({
   const commentLink = useRef<HTMLButtonElement>(null);
   useUnsavedDraft("record", typed);
   const stepsId = useId();
+  const labour = labourEstimate(order);
   const sub = subTypes.find((s) => s.id === order.sub_type_id);
   const mark = (field: string) => (
     <FieldMark
@@ -482,6 +495,14 @@ export function RecordDetails({
     />
   );
   const more: { label: string; value: ReactNode }[] = [
+    { label: words.with, value: schedule.with },
+    {
+      label: t("web.orderPage.estimate"),
+      value:
+        order.estimated_hours === null
+          ? words.none
+          : hoursText(order.estimated_hours),
+    },
     {
       label: words.workType,
       value: (
@@ -593,11 +614,29 @@ export function RecordDetails({
           </span>
         </RailValue>
         <RailValue label={words.lead}>{schedule.lead}</RailValue>
-        <RailValue label={words.with}>{schedule.with}</RailValue>
-        <RailValue label={t("web.orderPage.estimate")}>
-          {order.estimated_hours === null
+        <RailValue label={labourCopy.hours}>
+          {labour.kind === "missing"
             ? words.none
-            : hoursText(order.estimated_hours)}
+            : hoursText(labour.hundredths / 100)}
+        </RailValue>
+        <RailValue
+          label={t("web.estimatedCost.label")}
+          action={
+            onEditEstimate ? (
+              <button
+                type="button"
+                className="nq-link"
+                disabled={offline}
+                onClick={onEditEstimate}
+              >
+                {t("web.estimatedCost.edit")}
+              </button>
+            ) : null
+          }
+        >
+          {order.estimated_cost == null
+            ? t("web.estimatedCost.none")
+            : movementMoney(currency, order.estimated_cost)}
         </RailValue>
         {everything
           ? more.map((fact) => (
