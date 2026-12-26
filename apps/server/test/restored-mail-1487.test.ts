@@ -260,18 +260,32 @@ describe("emails of an export restored at first run (#1487)", () => {
     );
   });
 
-  it("sends none of them once mail is set up again", async () => {
-    await setUpMail(db.app);
+  /** A failed email that offers no retry, and gets none. */
+  async function noRetry(of: typeof flying) {
+    assert.deepEqual(await deliveriesOn(db.app, of), [
+      { state: "failed", id: of.mail, retryable: false },
+    ]);
     assert.deepEqual(
       await schedulesOn(db.app).retry(
         h.admin,
         site,
         report,
-        flying.schedule,
-        flying.mail,
+        of.schedule,
+        of.mail,
       ),
       { error: "not_retryable" },
     );
+  }
+
+  it("offers no retry of a report's failed email while mail is off", async () => {
+    await noRetry(flying);
+    await noRetry(trying);
+  });
+
+  it("sends none of them once mail is set up again", async () => {
+    await setUpMail(db.app);
+    await noRetry(flying);
+    await noRetry(trying);
     const settled = await mails(db.app);
     const sent: string[] = [];
     await dispatcherOn(db.app, async ({ recipient }) => {

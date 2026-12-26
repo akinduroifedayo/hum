@@ -53,18 +53,22 @@ async function plant() {
     `Example Bottling ${++plants}`,
     Object.values(people),
   );
-  const mail = await createMailSetup({
+  const setup = createMailSetup({
     pool: h.appPool,
     secretKey,
     sendTest: async () => null,
-  }).save(h.admin, site, {
-    host: "smtp.example.test",
-    port: 587,
-    security: "starttls",
-    from_name: "Sample Maintenance",
-    from_address: "maintenance@example.test",
   });
-  assert.ok("status" in mail, JSON.stringify(mail));
+  const setUpMail = async () => {
+    const mail = await setup.save(h.admin, site, {
+      host: "smtp.example.test",
+      port: 587,
+      security: "starttls",
+      from_name: "Sample Maintenance",
+      from_address: "maintenance@example.test",
+    });
+    assert.ok("status" in mail, JSON.stringify(mail));
+  };
+  await setUpMail();
   const report = randomUUID();
   const name = `Report ${report}`;
   const at = [people.owner, site, report] as const;
@@ -81,7 +85,11 @@ async function plant() {
   await share(people.reader);
   await share(people.second);
 
-  const state = { clock: MONDAY, failure: null as MailAttemptFailure | null };
+  const state = {
+    clock: MONDAY,
+    failure: null as MailAttemptFailure | null,
+    whileSending: async () => {},
+  };
   const schedules = createReportSchedules({
     pool: h.appPool,
     live: services(h.appPool).reportRuns.live,
@@ -98,6 +106,7 @@ async function plant() {
     send: async ({ text, recipient }) => {
       if (!text.includes(link)) return null;
       sent.push(recipient);
+      await state.whileSending();
       return state.failure;
     },
   });
@@ -132,6 +141,11 @@ async function plant() {
 
   return {
     site,
+    setUpMail,
+    turnMailOff: async () => {
+      const off = await setup.turnOff(h.admin, site);
+      assert.ok(!("error" in off), JSON.stringify(off));
+    },
     name,
     report,
     schedule,
@@ -364,3 +378,85 @@ it("refuses to retry for a person taken off the schedule", async () => {
   await p.dispatch();
   assert.equal(p.sent.length, 1);
 });
+
+/** Whether a failed email offers Retry, having checked that Retry does the same. */
+async function retries(p: Awaited<ReturnType<typeof plant>>) {
+  const { failed } = await p.deliveries();
+  assert.equal(failed.length, 1);
+  const result = await p.retry(failed[0]?.id ?? "");
+  if ("error" in result)
+    assert.deepEqual(result, { error: "not_retryable" }, "a retry's refusal");
+  assert.equal(failed[0]?.retryable, !("error" in result), "Retry's offer");
+  return failed[0]?.retryable;
+}
+
+it("offers a retry that then sends the email once", async () => {
+  const p = await plant();
+  await failedOnce(p);
+  assert.equal(await retries(p), true);
+  await p.dispatch();
+  assert.deepEqual(p.sent, [READER, READER]);
+  await p.dispatch();
+  assert.equal(p.sent.length, 2);
+});
+
+it("offers no retry of an email that may have arrived", async () => {
+  const p = await plant();
+  p.state.failure = { reason: "timeout", mayHaveLeft: true };
+  await p.comeDue();
+  await p.dispatch();
+  assert.equal(await retries(p), false);
+});
+
+it("offers no retry of a waiting email that turning mail off dropped", async () => {
+  const p = await plant();
+  await failedOnce(p);
+  await p.turnMailOff();
+  assert.equal(await retries(p), false);
+  await p.setUpMail();
+  assert.equal(await retries(p), false);
+  await p.dispatch();
+  assert.equal(p.sent.length, 1);
+});
+
+for (const [how, fail] of [
+  [
+    "that Hum had stopped sending",
+    async (p) => {
+      const delivery = await failedOnce(p);
+      await p.unshare(people.reader);
+      await h.pool.query(
+        "UPDATE mail_queue SET next_attempt_at = now() WHERE delivery_id = $1",
+        [delivery],
+      );
+      await p.dispatch();
+      await p.share(people.reader);
+      await p.turnMailOff();
+    },
+  ],
+  [
+    "that was being sent as mail was turned off",
+    async (p) => {
+      p.state.failure = { reason: "connect", mayHaveLeft: false };
+      p.state.whileSending = p.turnMailOff;
+      await p.comeDue();
+      await p.dispatch();
+      p.state.whileSending = async () => {};
+      p.state.failure = null;
+    },
+  ],
+] satisfies [string, (p: Awaited<ReturnType<typeof plant>>) => Promise<void>][])
+  it(`offers a retry of a failed email ${how} only while mail is on`, async () => {
+    const p = await plant();
+    await fail(p);
+    assert.equal(await retries(p), false);
+    await p.dispatch();
+    assert.equal(p.sent.length, 1);
+
+    await p.setUpMail();
+    assert.equal(await retries(p), true);
+    await p.dispatch();
+    assert.deepEqual(p.sent, [READER, READER]);
+    await p.dispatch();
+    assert.equal(p.sent.length, 2);
+  });
