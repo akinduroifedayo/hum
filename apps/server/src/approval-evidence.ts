@@ -113,6 +113,7 @@ export function createApprovalEvidence({
     const site = await approvalSite(pool, person, approval);
     if (!site) return { error: "not_found" };
     const held = await rolesAt(pool, person, site);
+    // i18n-ignore: a route key, not words
     const refused = refusedOn("GET /api/work-order-approvals/:id", held);
     if (refused) return { error: refused };
     const item = await approvalItem(pool, approval, { id: person, held });
