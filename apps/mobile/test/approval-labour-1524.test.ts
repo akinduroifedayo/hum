@@ -12,6 +12,7 @@ import {
   lines,
   listed,
   phone,
+  priced,
   screen,
   settle,
   unlaboured,
@@ -26,7 +27,6 @@ import { mount } from "./render-bar.ts";
 type Store = ReturnType<typeof approvalStore>;
 const open = { cost: true, version: 1 };
 const closed = { cost: false, version: 2 };
-const priced = /412|226/;
 const held = (store: Store) => JSON.stringify(store.state().evidence);
 /** Opens it with no signal: what this phone kept of it. */
 const kept = (store: Store, id: string) => {

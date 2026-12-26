@@ -6,7 +6,14 @@ import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { labourSeen } from "../src/approvals/labour.ts";
 import { trackWholeSites } from "../src/approvals/whole-sites.ts";
 import { RETRY_MS, syncLane } from "../src/sync/lane.ts";
-import { evidence, later, phone, tick, unlaboured } from "./approvals-scene.ts";
+import {
+  evidence,
+  later,
+  phone,
+  priced,
+  settle,
+  unlaboured,
+} from "./approvals-scene.ts";
 
 // When a site counts as whole, and so when an approval loses labour cost, over
 // the phone's own lane, transport and database (#1524). Only Hum is a stand-in.
@@ -14,11 +21,6 @@ import { evidence, later, phone, tick, unlaboured } from "./approvals-scene.ts";
 const SERVER = "https://plant.invalid";
 const SITE = "00000000-0000-4000-8000-0000000000f1";
 const OTHER = "00000000-0000-4000-8000-0000000000f2";
-const priced = /412|226/;
-/** A sync passes through more turns than an approval's own reads do. */
-const settle = async () => {
-  for (let i = 0; i < 40; i += 1) await tick();
-};
 const setting = (version: number, labour_cost_open: boolean) => ({
   table: "site_labour_setting",
   row: {

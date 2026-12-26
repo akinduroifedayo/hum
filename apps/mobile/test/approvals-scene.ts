@@ -17,6 +17,7 @@ import {
   approvalStore,
   canAnswer,
 } from "../src/approvals/store.ts";
+import { fixText } from "../src/work-orders/similar-fixes.ts";
 import { stage } from "./draw-part.ts";
 import { NOW, ZONE } from "./inbox-1352.ts";
 import { slot } from "./inbox-screen.ts";
@@ -149,6 +150,11 @@ export const work = (
     ...over,
   };
 };
+/**
+ * The amounts with labour in them, as Hum sends or says them. Never bare
+ * digits: `fetched_at` is in the same text, and `12:30:32.226Z` isn't a price.
+ */
+export const priced = /["$](412|226)\b/;
 /** The same work for someone who may not. */
 export const unlaboured = (n: number): SimilarWork => {
   const { labour: _, ...cost } = work(n).cost;
@@ -296,6 +302,7 @@ export function screen(
     extra: {
       ...stands,
       ...approvalWords,
+      fixText,
       LargeTitle: ({ text }: { text: string }) => {
         titles.push(text);
         return null;
