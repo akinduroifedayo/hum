@@ -82,6 +82,10 @@ interface Stored {
   previewed: string | null;
 }
 type Row = Stored & AutomationRuleInput;
+/** A row before its rule is read: a later Hum may have saved what this one can't. */
+type StoredRule = Stored &
+  Pick<AutomationRuleInput, "name"> &
+  Record<"event" | "conditions" | "actions", unknown>;
 
 /** A rule's own fields, from its row or from an audit entry of it. */
 function inputOf(id: string, value: unknown): AutomationRuleInput {
@@ -91,9 +95,9 @@ function inputOf(id: string, value: unknown): AutomationRuleInput {
   return read.rule;
 }
 
-/** The site's rules in the order they run. */
-async function rowsOf(db: Db, site: string): Promise<Row[]> {
-  const { rows } = await db.query<Stored>(
+/** The site's rules as they are stored, in the order they run. */
+async function storedAt(db: Db, site: string): Promise<StoredRule[]> {
+  const { rows } = await db.query<StoredRule>(
     `SELECT r.id, r.site_id, r.version, r.field_versions, r.position, r.name, r.event,
             r.conditions, r.actions, r.author_id, author.name AS author_name,
             author.deleted_at IS NULL AND author.access_ended_at IS NULL
@@ -110,10 +114,17 @@ async function rowsOf(db: Db, site: string): Promise<Row[]> {
      ORDER BY r.position`,
     [site, ruleBuilderRoles],
   );
-  return rows.map((row) => ({ ...row, ...inputOf(row.id, row) }));
+  return rows;
 }
 
-function stateOf(row: Row): AutomationRuleState {
+/** The same, each read: one that doesn't read stops them all. */
+const rowsOf = async (db: Db, site: string): Promise<Row[]> =>
+  (await storedAt(db, site)).map((row) => ({
+    ...row,
+    ...inputOf(row.id, row),
+  }));
+
+function stateOf(row: Stored): AutomationRuleState {
   if (!row.set_here) return { kind: "restored", at: null };
   const at = row.state_at?.toISOString() ?? "";
   const by = row.state_by_name ?? "";
@@ -568,13 +579,19 @@ const versionIn = (body: unknown): number | null => {
     : null;
 };
 
-export interface RunnableRule extends AutomationRuleInput {
+interface RuleOn {
   id: string;
   site_id: string;
   version: number;
   author_id: string;
   /** New at each switch-on, and at each edit of what it does while on. */
   switch_id: string;
+}
+export interface RunnableRule extends RuleOn, AutomationRuleInput {}
+/** A rule that was on for an event in a form this Hum can't read, so it can do nothing for it. */
+export interface UnreadableRule extends RuleOn {
+  name: string;
+  conditions: null;
 }
 
 /**
@@ -622,32 +639,43 @@ async function rulesAbove(db: Db, site: string, id: string | null) {
  * (`rules_on`), in list order. Each is as it was for that event: one edited
  * since keeps its old event, conditions, actions and version, from the audit
  * trail. `state_seq` is new at each switch-on, so one paused since isn't here,
- * even when it is on again.
+ * even when it is on again. Only the form an event was written under has to
+ * read: a rule whose form then doesn't is answered as such, never as it is now.
  */
 export async function rulesOnFor(
   db: Db,
   site: string,
   on: readonly string[],
-): Promise<RunnableRule[]> {
-  const rules = await runnableRules(db, site);
-  const known = new Set(rules.map((rule) => rule.switch_id));
-  if (on.every((id) => known.has(id)))
-    return rules.filter((rule) => on.includes(rule.switch_id));
-  const { rows } = await db.query<{ id: string; was: { version: number } }>(
-    `SELECT DISTINCT ON (r.id) r.id, e.after_value AS was
-     FROM automation_rule r
-     JOIN audit_entry e ON e.table_name = 'automation_rule' AND e.record_id = r.id
-     WHERE r.id = ANY ($1::uuid[])
-       AND (e.after_value ->> 'switch_id')::uuid = ANY ($2::uuid[])
-       AND (e.after_value ->> 'state_seq')::bigint = r.state_seq
-     ORDER BY r.id, e.id DESC`,
-    [rules.map((rule) => rule.id), on],
+): Promise<(RunnableRule | UnreadableRule)[]> {
+  const rules = (await storedAt(db, site)).filter(
+    (row) => stateOf(row).kind === "on",
   );
+  const known = new Set(rules.map((rule) => rule.switch_id));
+  const { rows } = on.every((id) => known.has(id))
+    ? { rows: [] }
+    : await db.query<{ id: string; was: { version: number } }>(
+        `SELECT DISTINCT ON (r.id) r.id, e.after_value AS was
+         FROM automation_rule r
+         JOIN audit_entry e ON e.table_name = 'automation_rule' AND e.record_id = r.id
+         WHERE r.id = ANY ($1::uuid[])
+           AND (e.after_value ->> 'switch_id')::uuid = ANY ($2::uuid[])
+           AND (e.after_value ->> 'state_seq')::bigint = r.state_seq
+         ORDER BY r.id, e.id DESC`,
+        [rules.map((rule) => rule.id), on],
+      );
   return rules.flatMap((rule) => {
-    const was = rows.find((row) => row.id === rule.id)?.was;
+    const { id, site_id, author_id, switch_id, name } = rule;
+    if (!switch_id) return [];
+    const was = on.includes(switch_id)
+      ? rule
+      : rows.find((row) => row.id === id)?.was;
     if (!was) return [];
-    const { event, conditions, actions } = inputOf(rule.id, was);
-    return [{ ...rule, event, conditions, actions, version: was.version }];
+    const { version } = was;
+    const then = { id, site_id, author_id, switch_id, version };
+    const read = readAutomationRuleInput(was);
+    return "field" in read
+      ? { ...then, name, conditions: null }
+      : { ...then, ...read.rule, name };
   });
 }
 

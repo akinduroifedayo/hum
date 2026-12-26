@@ -154,7 +154,8 @@ async function runRules(
   const tx: ActorTx = { actor: SYSTEM_AUTOMATION, client };
   await client.query("SELECT set_config('hum.actor', $1, true)", [tx.actor]);
   for (const rule of rules) {
-    if (matchesRule(rule.conditions, facts) !== true) continue;
+    if (rule.conditions && matchesRule(rule.conditions, facts) !== true)
+      continue;
     await setAuditContext(tx, {
       source: {
         kind: "automation_rule",
@@ -187,10 +188,12 @@ async function runRules(
     const id = rows[0]?.id;
     if (!id || (await pauseIfRunningTooOften(tx, rule, id))) continue;
     const did: Json[] = [];
-    for (const action of rule.actions) {
-      const done = await take(tx, { id, rule, event }, action);
-      if (done !== null) did.push(done);
-    }
+    if (!rule.conditions) did.push({ did: "nothing", why: "rule_unreadable" });
+    else
+      for (const action of rule.actions) {
+        const done = await take(tx, { id, rule, event }, action);
+        if (done !== null) did.push(done);
+      }
     if (did.length > 0)
       await client.query(
         "UPDATE automation_rule_run SET did = $2 WHERE id = $1",
