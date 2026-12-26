@@ -57,7 +57,6 @@ import {
 import {
   applyReadiness,
   isReady,
-  permitBlocksStart,
   type ReadinessCheck,
   type ReadinessCommand,
   readinessCommandProblem,
@@ -65,6 +64,7 @@ import {
   readinessWithBoughtServices,
   readinessWithPartsStock,
 } from "./work-order-readiness.ts";
+import { checkWorkOrderStart } from "./work-order-start.ts";
 import {
   type HoldCommand,
   type HoldReason,
@@ -1404,8 +1404,12 @@ export function applyWorkOrderCommands<W extends WorkOrder>(
   actor: WorkOrderActor,
   targets: TargetFinish,
   holdContext: QueuedHoldContext = { reasons: [], holds: [], personId: "" },
+  startedOrders: ReadonlySet<string> = new Set(),
 ): { orders: W[]; events: WorkOrderEvent[]; holds: WorkOrderHold[] } {
   const byId = new Map(orders.map((w) => [w.id, { ...w }]));
+  const started = new Set(startedOrders);
+  for (const order of orders)
+    if (order.status === "in_progress") started.add(order.id);
   const events: WorkOrderEvent[] = [];
   const holds = holdContext.holds.map((h) => ({ ...h }));
   const openHoldOf = (id: string) =>
@@ -1509,6 +1513,13 @@ export function applyWorkOrderCommands<W extends WorkOrder>(
     if (command.kind === "resume" || command.kind === "undo_hold") {
       const hold = openHoldOf(order.id);
       if (order.status !== "on_hold" || hold?.id !== command.hold_id) continue;
+      const start = checkWorkOrderStart({
+        from: order.status,
+        to: hold.from_status,
+        hasStarted: started.has(order.id) || hold.from_status === "in_progress",
+        readiness: order.readiness,
+      });
+      if ("error" in start) continue;
       endHold(hold, command.kind === "resume" ? "resumed" : "undone", at);
       events.push({
         ...event,
@@ -1518,14 +1529,20 @@ export function applyWorkOrderCommands<W extends WorkOrder>(
         reason: null,
       });
       order.status = hold.from_status;
+      if (order.status === "in_progress") started.add(order.id);
       order.status_since = at;
       continue;
     }
     if (order.status !== command.from) continue;
     const to = nextStatus(order.status, command.kind)?.to;
     if (!to) continue;
-    if (command.kind === "start" && permitBlocksStart(order.readiness))
-      continue;
+    const start = checkWorkOrderStart({
+      from: order.status,
+      to,
+      hasStarted: started.has(order.id),
+      readiness: order.readiness,
+    });
+    if ("error" in start) continue;
     events.push({
       ...event,
       kind: eventKindOf(order.status, to),
@@ -1536,6 +1553,7 @@ export function applyWorkOrderCommands<W extends WorkOrder>(
     const held = to === "cancelled" ? openHoldOf(order.id) : undefined;
     if (held) endHold(held, "cancelled", at);
     order.status = to;
+    if (order.status === "in_progress") started.add(order.id);
     order.status_since = at;
     if (command.from === "scheduled" && to === "planned")
       Object.assign(order, unscheduled);

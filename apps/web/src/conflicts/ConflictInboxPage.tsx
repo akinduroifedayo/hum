@@ -953,6 +953,7 @@ export function ConflictInboxPage({
         segments={segments}
         notify={notify}
         onOpenRecord={onOpenRecord}
+        waiting={proposals.count}
         onCountsChanged={proposals.onCountsChanged}
       />
     );

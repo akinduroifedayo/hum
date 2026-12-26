@@ -31,6 +31,7 @@ import {
   siteClock,
   siteDayTime,
   siteToday,
+  staleLine,
   type TriageKind,
   triageDecisionLine,
   triageDecisionOf,
@@ -233,17 +234,31 @@ export function tableKind(
   return view.rows.some((r) => r.changed_since) ? "stale" : "plain";
 }
 
-/** The row whose change the amber note names: the latest one. */
-export function latestStaleRow(
-  view: Pick<AgentProposalView, "rows">,
-): AgentProposalRow | null {
-  let latest: AgentProposalRow | null = null;
-  for (const r of view.rows) {
-    if (!r.changed_since) continue;
-    if (!latest?.changed_since || r.changed_since.at > latest.changed_since.at)
-      latest = r;
-  }
-  return latest;
+export function settledNote(
+  row: Pick<AgentProposalRow, "base" | "now">,
+): string {
+  return sameProposalValue(row.base?.value ?? null, row.now?.value ?? null)
+    ? copy.notChanged
+    : copy.alreadyMatches;
+}
+
+export function staleNote(view: AgentProposalView, timeZone: string): string {
+  const proposedAt = siteClock(view.created_at, timeZone);
+  return view.rows
+    .flatMap((row) =>
+      row.changed_since
+        ? [
+            staleLine(
+              row,
+              view.agent.name,
+              siteClock(row.changed_since.at, timeZone),
+              proposedAt,
+              view.kind,
+            ),
+          ]
+        : [],
+    )
+    .join(" ");
 }
 
 /** A field's control while editing: what is typed, before it is a value. */
@@ -679,19 +694,14 @@ export function trayRows(
     );
 }
 
-/**
- * The queue just read, with the open proposal kept when someone else decided
- * it: the block says who, and the person moves on when they're ready.
- */
 export function keepOpen(
   before: readonly AgentProposalQueueRow[],
   read: readonly AgentProposalQueueRow[],
   openId: string | null,
-): AgentProposalQueueRow[] {
-  const open = before.find((r) => r.id === openId);
-  return open && !read.some((r) => r.id === open.id)
-    ? [...read, open]
-    : [...read];
+): AgentProposalQueueRow | undefined {
+  return read.some((row) => row.id === openId)
+    ? undefined
+    : before.find((row) => row.id === openId);
 }
 
 /**
