@@ -313,4 +313,14 @@ describe("phones after a restore into a new cluster (#1487)", () => {
     assert.ok(later.pages.some(endsAtPhotoLimit));
     assert.deepEqual(ids(later.rows), added);
   });
+
+  it("still sends a waiting edit after the identity is written back unchanged", async () => {
+    const { cursors } = await download("Planner");
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "asset", packer, { name: "Packer waiting" }),
+    );
+    await h.pool.query("UPDATE sync_epoch SET id = id");
+    const { rows } = await download("Planner", cursors);
+    assert.ok(names(rows).includes("Packer waiting"));
+  });
 });

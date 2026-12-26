@@ -26,7 +26,10 @@ BEGIN
 END;
 $$;
 
+-- Only for a new identity: phones keep their cursors under an unchanged one, and
+-- a higher base_seq would skip rows they have not pulled yet.
 CREATE TRIGGER hum_sync_epoch_base BEFORE UPDATE OF id ON sync_epoch
-  FOR EACH ROW EXECUTE FUNCTION hum_sync_epoch_base();
+  FOR EACH ROW WHEN (NEW.id IS DISTINCT FROM OLD.id)
+  EXECUTE FUNCTION hum_sync_epoch_base();
 -- Also when a loader has turned ordinary triggers off for its session.
 ALTER TABLE sync_epoch ENABLE ALWAYS TRIGGER hum_sync_epoch_base;
