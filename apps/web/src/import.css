@@ -146,6 +146,7 @@
   padding-inline: var(--space-2xl);
 }
 .import-ask > .form-panel {
+  box-sizing: border-box;
   width: 100%;
 }
 .import-ask .form-panel .hum-btn {
