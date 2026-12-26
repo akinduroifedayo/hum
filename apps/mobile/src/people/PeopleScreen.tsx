@@ -9,6 +9,7 @@ import {
   type SessionView,
   signInLockedUntil,
   siteClock,
+  spokenText,
   withPerson,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
@@ -362,7 +363,7 @@ export function PeopleScreen({
                   <View
                     style={styles.statuses}
                     accessibilityRole="radiogroup"
-                    accessibilityLabel={t("mobile.people.status")}
+                    accessibilityLabel={spokenText(t("mobile.people.status"))}
                   >
                     {peopleStatuses.map(([value, label]) => (
                       <Chip
