@@ -20,6 +20,7 @@ import {
   type ImportRefusal,
   type ImportReport,
   type ImportUndo,
+  importDependencies,
   importFileNames,
   importKinds,
 } from "@hum/session";
@@ -48,6 +49,7 @@ import {
 } from "./import-matches.ts";
 import {
   type ImportPlan,
+  listOf,
   type ManualLocation,
   originKey,
   type PlannedRecord,
@@ -102,7 +104,10 @@ export interface ImportsService {
   ): Promise<ImportReport | ImportError>;
 }
 
-type Unnumbered<T> = Omit<T, "source_ids" | "source" | "batch" | "edited">;
+type Unnumbered<T> = Omit<
+  T,
+  "source_ids" | "source" | "lists" | "batch" | "edited"
+>;
 
 /** The site's locations and assets as an import of these kinds finds them, with what an undo hid. */
 async function siteRecords(
@@ -245,14 +250,14 @@ function unprovenAnswer(
     const { kind } = mapping;
     const given = new Set(
       site[`${kind}s`].flatMap((r) =>
-        r.source === from.source ? r.source_ids : [],
+        r.lists?.has(listOf(from)) ? r.source_ids : [],
       ),
     );
     return {
       ...answer,
       where: { source: name, kind },
       shares: numbersIn(kind, answer.files).some((n) => given.has(n.number)),
-      // A number its source didn't give, in a column it never named: a new
+      // A number its list didn't give, in a column it never named: a new
       // record's, or a number of another sort beside a chance match. Only the
       // Admin can say.
       unknown:
@@ -604,13 +609,20 @@ async function writeImport(
     sources: file.sources
       ? JSON.stringify(
           file.sources.map((source) => {
-            const from = files.find(
+            const read = files.find(
               (f) =>
                 f.name === source.name &&
                 f.mapping.kind === source.mapping?.kind,
-            )?.from;
-            return from
-              ? { ...source, first_import: from.source || null }
+            );
+            return read
+              ? {
+                  ...source,
+                  first_import: read.from.source || null,
+                  first_file: read.from.first_file,
+                  links_by_number: importDependencies[read.mapping.kind].filter(
+                    (to) => plan.numbered.get(to)?.has(read.name),
+                  ),
+                }
               : source;
           }),
         )

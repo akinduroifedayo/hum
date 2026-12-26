@@ -9,7 +9,12 @@ import {
   importKinds,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import type { FileSource, PlanSource, SiteRecord } from "./import-plan.ts";
+import {
+  type FileSource,
+  listOf,
+  type PlanSource,
+  type SiteRecord,
+} from "./import-plan.ts";
 
 type Db = Pool | PoolClient;
 
@@ -24,6 +29,16 @@ interface Loaded {
    * there in an import from before Hum kept it for each file.
    */
   first_import?: string | null;
+  /**
+   * The file of that first import its old numbers are with. Null where Hum
+   * kept none: all its files are then one list.
+   */
+  first_file: string | null;
+  /**
+   * The kinds its links named by old number. Not there where Hum didn't keep
+   * it.
+   */
+  links_by_number: ImportKind[] | null;
   /** Whether it made or refreshed any that are still in Hum. */
   holds: boolean;
   /** Whether any of its rows is a record in Hum, changed by it or not: its columns are then its source's. */
@@ -49,7 +64,7 @@ interface ImportAnswer {
    */
   unproven: string | null;
   /**
-   * The files that can show it holds the source's numbers. An export can be
+   * The files that can show it holds the list's numbers. An export can be
    * capped, so one page of it may hold only new records (rule 10). Under a new
    * heading, only files with the same identifying column can.
    */
@@ -123,6 +138,7 @@ async function loadedAt(
   >(
     `SELECT b.id, b.number, s ->> 'name' AS name, b.continues -> $2::text AS continues,
        CASE WHEN s ? 'first_import' THEN jsonb_build_object('id', s -> 'first_import') END AS first,
+       s ->> 'first_file' AS first_file, s -> 'links_by_number' AS links_by_number,
        coalesce(s -> 'headers', b.headers) AS headers,
        coalesce(s -> 'mapping' -> 'columns', b.columns) AS columns,
        CASE WHEN b.sources IS NULL THEN b.identify
@@ -148,6 +164,26 @@ function sourcesOf(loaded: readonly Loaded[]): Read[] {
     const at = loaded.find((l) => l.id === id && sources.has(l));
     return at && sources.get(at);
   };
+  const join = (from: ReadonlySet<string>, source: string) => {
+    for (const [l, was] of sources) if (from.has(was)) sources.set(l, source);
+  };
+  /**
+   * An import from before `continues` still ties the others with its columns
+   * once it has nothing left in Hum, when a later one names it as their first.
+   */
+  const joinAt = (first: string) => {
+    const at = loaded.filter((l) => l.id === first && l.continues === null);
+    const tied = new Set(
+      [...sources].flatMap(([l, source]) =>
+        l.continues === null && l.holds && at.some((f) => sameSource(f, l))
+          ? source
+          : [],
+      ),
+    );
+    if (tied.size === 0) return;
+    for (const l of at) sources.set(l, first);
+    join(tied, first);
+  };
   for (const id of new Set(loaded.map((l) => l.id))) {
     const own = loaded.filter((l) => l.id === id);
     const holding = own.filter((l) => l.holds);
@@ -155,6 +191,7 @@ function sourcesOf(loaded: readonly Loaded[]): Read[] {
       const firstOf = (l: Loaded) => l.first_import ?? id;
       for (const l of own) {
         const first = firstOf(l);
+        if (sourceAt(first) === undefined) joinAt(first);
         const source =
           sourceAt(first) ??
           (holding.some((h) => firstOf(h) === first) ? first : undefined);
@@ -181,8 +218,7 @@ function sourcesOf(loaded: readonly Loaded[]): Read[] {
     const [source = holding.length > 0 ? id : undefined] = from;
     if (source === undefined) continue;
     for (const l of own) sources.set(l, source);
-    if (holding.length > 0)
-      for (const [l, was] of sources) if (from.has(was)) sources.set(l, source);
+    if (holding.length > 0) join(from, source);
   }
   return loaded.flatMap((l) => {
     const source = sources.get(l);
@@ -190,36 +226,69 @@ function sourcesOf(loaded: readonly Loaded[]): Read[] {
   });
 }
 
-const sourcesIn = (reads: readonly Read[], batch: string) =>
-  new Set(reads.flatMap((l) => (l.id === batch ? l.source : [])));
+const listsIn = (reads: readonly Read[], batch: string) =>
+  new Set(reads.flatMap((l) => (l.id === batch ? listOf(l) : [])));
 
-/** For each source, an import that names it and no other one: the newest of `reads` first. */
+/**
+ * For each list, an import that names it and no other one: the newest of
+ * `reads` first. Lists that only ever came in together have the first import
+ * of both, which names the one whose columns a file has.
+ */
 function namesFor(
-  sources: Iterable<string>,
+  lists: Iterable<string>,
   reads: readonly Read[],
   all: readonly Read[],
 ): ImportBatchName[] {
-  return [...sources].flatMap((source) => {
-    const names = (l: Read) =>
-      l.source === source && sourcesIn(all, l.id).size === 1;
+  const names = new Map<string, ImportBatchName>();
+  for (const list of lists) {
+    const its = (l: Read) => listOf(l) === list;
+    const alone = (l: Read) => its(l) && listsIn(all, l.id).size === 1;
     const at =
-      reads.findLast(names) ??
-      all.findLast((l) => l.found && names(l)) ??
-      all.find(names);
-    return at ? [{ id: at.id, number: at.number }] : [];
-  });
+      reads.findLast(alone) ??
+      all.findLast((l) => l.found && alone(l)) ??
+      all.find(alone) ??
+      all.find(its);
+    if (at) names.set(at.id, { id: at.id, number: at.number });
+  }
+  return [...names.values()];
+}
+
+/**
+ * The files of one first import whose old numbers go together: those whose
+ * columns tie, in as many steps as it takes. Each list goes by its first
+ * file's name, so their order never matters.
+ */
+function listsOf(files: readonly PlanSource[]): Map<PlanSource, string> {
+  let lists: PlanSource[][] = [];
+  for (const file of files) {
+    const tied = lists.filter((list) =>
+      list.some((f) => sameSource(layoutOf(f), layoutOf(file))),
+    );
+    lists = [
+      ...lists.filter((list) => !tied.includes(list)),
+      [...tied.flat(), file],
+    ];
+  }
+  return new Map(
+    lists.flatMap((list) => {
+      const [first = ""] = list.map((f) => f.name).sort();
+      return list.map((file) => [file, first] as const);
+    }),
+  );
 }
 
 /**
  * The sources whose records of another kind a file's links mean, where
  * something proves it: its own sheet holds that kind, both kinds of the source
  * started in one import, one of its sheets held both before, or an import
- * brought both in while the site had one source of the other kind. Being sent
- * beside a file proves nothing, or X's places would become Y's.
+ * brought both in while the site had one source of the other kind, and it named
+ * those by old number. Being sent beside a file proves nothing, or X's places
+ * would become Y's.
  */
 function linkedSources(
   file: PlanSource,
   source: string,
+  kind: ImportKind,
   own: readonly Read[],
   linked: readonly Read[],
   here: readonly { name: string; source: string }[],
@@ -233,7 +302,8 @@ function linkedSources(
     its.some((i) => i.id === l.id && i.name === l.name),
   );
   if (sheets.length > 0) return new Set(sheets.map((l) => l.source));
-  for (const { id, number } of its) {
+  for (const { id, number, links_by_number } of its) {
+    if (links_by_number && !links_by_number.includes(kind)) continue;
     const then = linked.filter((l) => l.number <= number);
     const sources = new Set(then.map((l) => l.source));
     if (sources.size === 1 && then.some((l) => l.id === id)) return sources;
@@ -274,8 +344,9 @@ function otherIdColumn(
 }
 
 /**
- * Which source each file is from: as the Admin said, or by its columns. A file
- * that neither ties to one source is refused, never taken for a new one.
+ * Which source and list each file is from: as the Admin said, or by its
+ * columns. A file that neither ties to one list is refused, never taken for a
+ * new one.
  */
 export async function sourcesFor(
   db: Db,
@@ -303,7 +374,7 @@ export async function sourcesFor(
         !files.some(
           (f) =>
             f.continues === continues &&
-            sourcesIn(readsOf(f.mapping.kind), continues).size > 0,
+            listsIn(readsOf(f.mapping.kind), continues).size > 0,
         ),
     )
   )
@@ -318,18 +389,18 @@ export async function sourcesFor(
       .filter((f) => f.mapping.kind === kind)
       .sort((a, b) => (a.name < b.name ? -1 : 1));
     /**
-     * The sources the file can be from as the Admin said. An import of several
+     * The lists the file can be from as the Admin said. An import of several
      * names the one whose columns the file has. One that brought in none of
      * this kind is no answer for it.
      */
     const answerOf = (file: PlanSource) => {
       if (!file.continues) return file.continues === null ? null : undefined;
-      const named = sourcesIn(reads, file.continues);
+      const named = listsIn(reads, file.continues);
       if (named.size < 2) return named.size > 0 ? named : undefined;
       const fits = new Set(
         reads.flatMap((l) =>
           l.id === file.continues && sameSource(l, layoutOf(file))
-            ? l.source
+            ? listOf(l)
             : [],
         ),
       );
@@ -347,7 +418,7 @@ export async function sourcesFor(
       const said = answer !== undefined;
       if (answer === null || known.length === 0) {
         found.set(file, {
-          from: { source: "", said, links: new Map() },
+          from: { source: "", first_file: null, said, links: new Map() },
           answer: null,
         });
         continue;
@@ -367,23 +438,21 @@ export async function sourcesFor(
         };
       const from =
         answer ??
-        new Set((fits.length > 0 ? fits : known).map((l) => l.source));
-      const [source] = from;
-      if (
-        source === undefined ||
-        from.size > 1 ||
-        (!answer && (fits.length === 0 || own))
-      )
+        new Set((fits.length > 0 ? fits : known).map((l) => listOf(l)));
+      const [list] = from;
+      const read = reads.find((l) => listOf(l) === list);
+      if (!read || from.size > 1 || (!answer && (fits.length === 0 || own)))
         return {
           error: "source_unclear",
           batches: namesFor(from, answer ? known : fits, reads),
           ...where,
         };
-      const its = known.filter((l) => l.source === source);
+      const { source, first_file } = read;
+      const its = known.filter((l) => listOf(l) === list);
       const refusal = answer && otherIdColumn(layout, its);
       if (refusal) return { ...refusal, ...where };
       found.set(file, {
-        from: { source, said, links: new Map() },
+        from: { source, first_file, said, links: new Map() },
         answer: answer
           ? {
               batch: reads.find((l) => l.id === file.continues)?.number ?? 0,
@@ -395,6 +464,13 @@ export async function sourcesFor(
           : null,
       });
     }
+    const starting = listsOf(
+      group.filter((f) => found.get(f)?.from.source === ""),
+    );
+    for (const [file, first_file] of starting) {
+      const at = found.get(file);
+      if (at) at.from = { ...at.from, first_file };
+    }
   }
   const sourced = files.flatMap((file) => {
     const at = found.get(file);
@@ -403,7 +479,14 @@ export async function sourcesFor(
   const sourcedOf = (kind: ImportKind) =>
     sourced.flatMap((f) =>
       f.mapping.kind === kind
-        ? [{ name: f.name, source: f.from.source, layout: layoutOf(f) }]
+        ? [
+            {
+              name: f.name,
+              source: f.from.source,
+              list: listOf(f.from),
+              layout: layoutOf(f),
+            },
+          ]
         : [],
     );
   return {
@@ -415,6 +498,7 @@ export async function sourcesFor(
         const sources = linkedSources(
           file,
           from.source,
+          kind,
           readsOf(mapping.kind),
           readsOf(kind),
           sourcedOf(kind),
@@ -422,7 +506,7 @@ export async function sourcesFor(
         if (sources) links.set(kind, sources);
       }
       const files = sourcedOf(mapping.kind).flatMap((f) =>
-        f.source === from.source &&
+        f.list === listOf(from) &&
         (answer?.unproven === null || sameIdColumn(f.layout, layoutOf(file)))
           ? [f.name]
           : [],
@@ -436,23 +520,25 @@ export async function sourcesFor(
   };
 }
 
-/** The old number each record at a site came in under, and the source that gave it. */
+/**
+ * The old number each record at a site came in under, and the source and lists
+ * that gave it: several when files with other columns said the same of it.
+ */
 export async function numbersAt(
   db: Db,
   siteId: string,
   history: History,
 ): Promise<
-  (id: string) => Pick<SiteRecord, "source_ids" | "source" | "batch">
+  (id: string) => Pick<SiteRecord, "source_ids" | "source" | "lists" | "batch">
 > {
   const { rows } = await db.query<{
     record_id: string;
     kind: ImportKind;
-    file: string | null;
+    origins: { source: string }[] | null;
     source_id: string;
     batch: ImportBatchName;
   }>(
-    `SELECT r.record_id, coalesce(r.kind, b.kind) AS kind, r.source_id,
-       r.origins -> 0 ->> 'source' AS file,
+    `SELECT r.record_id, coalesce(r.kind, b.kind) AS kind, r.source_id, r.origins,
        jsonb_build_object('id', b.id, 'number', b.number) AS batch
      FROM import_batch b JOIN import_batch_row r ON r.batch_id = b.id
      WHERE b.site_id = $1 AND r.result = 'new' AND r.source_id IS NOT NULL`,
@@ -460,20 +546,29 @@ export async function numbersAt(
   );
   const keyOf = (kind: ImportKind, batch: string, file: string | null) =>
     JSON.stringify([kind, batch, file]);
-  const sources = new Map(
+  const files = new Map(
     [...history].flatMap(([kind, reads]) =>
-      reads.map((l) => [keyOf(kind, l.id, l.name), l.source] as const),
+      reads.map((l) => [keyOf(kind, l.id, l.name), l] as const),
     ),
   );
   const numbers = new Map(
-    rows.map(({ record_id, kind, file, source_id, batch }) => [
-      record_id,
-      {
-        source_ids: [source_id],
-        source: sources.get(keyOf(kind, batch.id, file)) ?? batch.id,
-        batch,
-      },
-    ]),
+    rows.map(({ record_id, kind, origins, source_id, batch }) => {
+      // The only file of an import that kept no list of them has no name.
+      const its = [null, ...(origins ?? []).map((o) => o.source)].flatMap(
+        (file) => files.get(keyOf(kind, batch.id, file)) ?? [],
+      );
+      const source = its[0]?.source ?? batch.id;
+      const lists = new Set(its.map((l) => listOf(l)));
+      return [
+        record_id,
+        {
+          source_ids: [source_id],
+          source,
+          lists: lists.size > 0 ? lists : new Set([listOf({ source })]),
+          batch,
+        },
+      ];
+    }),
   );
   return (id) => numbers.get(id) ?? { source_ids: [] };
 }

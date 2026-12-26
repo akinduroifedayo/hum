@@ -72,6 +72,22 @@ test("an import's source keeps the first import it was from", () => {
     assert.throws(() => read({ ...source, first_import }));
 });
 
+test("an import's source keeps the file it goes with and what it named by number", () => {
+  for (const kept of [
+    { first_file: "assets.csv", links_by_number: [] },
+    { first_file: null, links_by_number: ["location"] },
+  ]) {
+    const sent = { ...source, first_import: FIRST, ...kept };
+    assert.deepEqual(read(sent), sent);
+  }
+  for (const wrong of [
+    { first_file: 7 },
+    { links_by_number: null },
+    { links_by_number: ["person"] },
+  ])
+    assert.throws(() => read({ ...source, ...wrong }));
+});
+
 test("a confirmed ID column that can't be one is refused", () => {
   for (const confirmed_id_column of [null, -1, 0.5, 2, "0", true])
     assert.throws(() =>

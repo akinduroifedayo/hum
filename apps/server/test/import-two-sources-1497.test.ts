@@ -876,6 +876,31 @@ describe("files of two sources in one import (#1497)", () => {
       }
     });
 
+    it("assets that came in beside another source's places are tied to them only by old number", async () => {
+      const x = await run(...partsOf("x", { location: ROWS.x.location }));
+      const { rows } = await h.pool.query(
+        "SELECT code FROM location WHERE id = $1",
+        [await idOf("location", "x L1")],
+      );
+      const halls = part("x", "location", ROWS.x.location, {
+        continues: x.id,
+      });
+      await run(
+        halls,
+        part("y", "asset", [`A1,Mixer,${rows[0].code},,`, "A2,Motor,Dock,,"]),
+      );
+      const farm = part("y", "location", ROWS.y.location, own);
+      await run(farm);
+      const named = part("y", "asset", ["A1,Mixer,L1,,", "A3,Tap,K4,,"]);
+      const again = part("y", "location", ROWS.y.location);
+      for (const beside of [[], [again], [again, halls]])
+        for (const files of orders([named, ...beside]))
+          assert.deepEqual(said(await preview(...files)).slice(-2), [
+            "y A1 error ambiguous",
+            "y A3 new",
+          ]);
+    });
+
     it("a sheet that holds both kinds means its own places, even for a new source of assets", async () => {
       const x = await run(...partsOf("x", { location: ROWS.x.location }));
       const start = asSplit(partsOf("y", { location: ROWS.y.location }, own));
@@ -1055,9 +1080,9 @@ describe("files of two sources in one import (#1497)", () => {
       );
       await h.pool.query("ALTER TABLE import_batch DISABLE TRIGGER USER");
       await h.pool.query(
-        `UPDATE import_batch SET sources = (SELECT jsonb_agg(s - 'first_import')
+        `UPDATE import_batch SET sources = (SELECT jsonb_agg(s - $2::text[])
            FROM jsonb_array_elements(sources) s) WHERE site_id = $1`,
-        [site],
+        [site, ["first_import", "first_file", "links_by_number"]],
       );
       await h.pool.query("ALTER TABLE import_batch ENABLE TRIGGER USER");
       const rows = ["L1,Kiln Hall II,", "L3,Dock II,", "K4,Weighbridge III,"];
@@ -1072,6 +1097,43 @@ describe("files of two sources in one import (#1497)", () => {
         ]);
         assert.deepEqual(await missing(seen), ["x L2", "x X5", "y L2", "y Y5"]);
       }
+    });
+
+    it("older imports with the same columns stay one source once the first has nothing left", async () => {
+      const rows = ["N1,One,Hall,,", "N2,Two,Hall,,", "N3,Three,Hall,,"];
+      const made = await call("POST", `/api/sites/${site}/locations`, {
+        name: "Hall",
+      });
+      assert.equal(made.status, 201);
+      const batches = [
+        await run(part("x", "asset", rows.slice(0, 1))),
+        await run(part("x", "asset", rows.slice(0, 2))),
+      ];
+      await h.pool.query("ALTER TABLE import_batch DISABLE TRIGGER USER");
+      await h.pool.query(
+        `UPDATE import_batch SET continues = NULL,
+           sources = (SELECT jsonb_agg(s - $2::text[]) FROM jsonb_array_elements(sources) s)
+         WHERE site_id = $1`,
+        [site, ["first_import", "first_file", "links_by_number"]],
+      );
+      await h.pool.query("ALTER TABLE import_batch ENABLE TRIGGER USER");
+      batches.push(await run(part("x", "asset", rows)));
+      for (const key of ["x N2", "x N3"])
+        await withActor(h.pool, h.admin, async (tx) =>
+          updateRecord(tx, "asset", await idOf("asset", key), {
+            state: "retired",
+          }),
+        );
+      for (const { id } of batches.toReversed()) await undo(id);
+      for (const continues of [undefined, ...batches.map((b) => b.id)])
+        assert.deepEqual(
+          said(
+            await preview(
+              part("x", "asset", rows, continues ? { continues } : {}),
+            ),
+          ),
+          ["x N1 new", "x N2 refreshed", "x N3 refreshed"],
+        );
     });
   });
 
@@ -1378,6 +1440,686 @@ describe("files of two sources in one import (#1497)", () => {
       }
       await run(part("x", "location", ["N1,Yard,"], { continues: x.id }));
       assert.deepEqual(await rowsOf("y"), others);
+    });
+  });
+
+  describe("two systems that first came in together", () => {
+    /** No number is in both, so nothing says they are two. */
+    const FIRST = {
+      x: {
+        location: ["L1,Kiln Hall,", "L2,Coil Bay,L1"],
+        asset: ["A1,Press,L2,,S1", "A2,Guard,L2,A1,S2"],
+      },
+      y: {
+        location: ["1,Tank Farm,", "2,Gate,1"],
+        asset: ["11,Mixer,1,,Halden", "12,Motor,1,11,Halden"],
+      },
+    } satisfies Record<Source, Rows>;
+    /** Y's files again, each with a new row under a number only X gave. */
+    const TAKEN = {
+      location: [...FIRST.y.location, "L1,Slip,"],
+      asset: [...FIRST.y.asset, "A1,Winch,1,,Halden"],
+    };
+    const sentBy: Record<Way, (parts: readonly Part[]) => Promise<Sent[]>> = {
+      files: async (parts) => asFiles(parts),
+      sheets: asSheets,
+      "split sheets": async (parts) => asSplit(parts),
+    };
+    const joined = (
+      rows: Record<Source, Rows> = FIRST,
+      choice: Choice = {},
+      way: Way = "files",
+    ) =>
+      sentBy[way]([
+        ...partsOf("x", rows.x, choice),
+        ...partsOf("y", rows.y, choice),
+      ]).then(runSent);
+    const retire = (key: string) =>
+      withActor(h.pool, h.admin, async (tx) =>
+        updateRecord(tx, "asset", await idOf("asset", key), {
+          state: "retired",
+        }),
+      );
+
+    for (const way of ["files", "sheets", "split sheets"] as const)
+      for (const choice of [{}, own])
+        it(`a number only X gave isn't Y's, in ${way}${"continues" in choice ? " that each start a source" : ""}`, async () => {
+          const first = await joined(FIRST, choice, way);
+          const was = { x: await rowsOf("x"), all: await state() };
+          assert.equal(was.all.length, 8);
+          const beside = partsOf("x", FIRST.x);
+          for (const mine of [
+            partsOf("y", TAKEN),
+            ...(way === "split sheets"
+              ? []
+              : [
+                  [part("y", "location", TAKEN.location)],
+                  [part("y", "asset", TAKEN.asset)],
+                ]),
+          ])
+            for (const parts of [mine, ...orders([...mine, ...beside])]) {
+              const seen = await previewSent(await sentBy[way](parts));
+              for (const o of outcomesOf(seen, "y"))
+                if (/^[AL]/.test(o.source_id ?? "")) {
+                  assert.equal(o.result, "error");
+                  assert.ok(o.reason?.code === "source_unconfirmed");
+                  assert.deepEqual(o.reason.batch, { id: first.id, number: 1 });
+                } else assert.equal(o.result, "no_change", o.source_id ?? "");
+              for (const o of outcomesOf(seen, "x"))
+                if (o.kind === "location" || o.source_id === "A1")
+                  assert.equal(o.result, "no_change", o.source_id ?? "");
+              assert.deepEqual(seen.missing, []);
+            }
+          // Beside a change of its own, the rest of Y's file still comes in.
+          const moved = {
+            location: ["1,Tank Farm II,", "2,Gate,1", "L1,Slip,"],
+            asset: ["11,Mixer II,1,,Halden", "A1,Winch,1,,Halden"],
+          };
+          await runSent(await sentBy[way](partsOf("y", moved)));
+          assert.deepEqual(await rowsOf("x"), was.x);
+          assert.deepEqual(
+            await state("y"),
+            was.all
+              .filter((r) => r.includes("| y "))
+              .map((r) =>
+                r
+                  .replace("Mixer", "Mixer II")
+                  .replace("Tank Farm", "Tank Farm II"),
+              ),
+          );
+        });
+
+    it("the same values under a number only X gave change nothing, and make nothing", async () => {
+      await joined();
+      const was = await state();
+      const seen = await preview(
+        part("y", "location", ["1,Tank Farm,", "L1,Kiln Hall,"]),
+        part("y", "asset", ["11,Mixer,1,,Halden", "A1,Press,L2,,"]),
+      );
+      assert.deepEqual(said(seen), [
+        "y 1 no_change",
+        "y L1 no_change",
+        "y 11 no_change",
+        "y A1 no_change",
+      ]);
+      assert.deepEqual(await missing(seen), ["y 12", "y 2"]);
+      assert.deepEqual(await state(), was);
+    });
+
+    it("said to continue that import, a file is its columns' own, and the number is a new record", async () => {
+      const first = await joined();
+      const was = await rowsOf("x");
+      const mine = [
+        part("y", "location", TAKEN.location, { continues: first.id }),
+        part("y", "asset", TAKEN.asset, { continues: first.id }),
+      ];
+      const beside = partsOf("x", FIRST.x, { continues: first.id });
+      for (const parts of [
+        mine,
+        ...orders([...mine, ...beside]),
+        ...orders([...mine, ...partsOf("x", FIRST.x)]),
+      ]) {
+        const seen = await preview(...parts);
+        assert.deepEqual(said({ outcomes: outcomesOf(seen, "y") }), [
+          "y 1 no_change",
+          "y 2 no_change",
+          "y L1 new",
+          "y 11 no_change",
+          "y 12 no_change",
+          "y A1 new",
+        ]);
+        assert.deepEqual(seen.missing, []);
+      }
+      await run(...mine);
+      assert.deepEqual(await rowsOf("x"), was);
+      // Each file now has its own, with no answer.
+      for (const [source, rows] of [
+        ["x", ["L1,Kiln Hall II,", "L2,Coil Bay,"]],
+        ["y", ["L1,Slip II,", "1,Tank Farm,"]],
+      ] as const) {
+        const seen = await preview(part(source, "location", rows));
+        assert.equal(seen.outcomes[0]?.result, "refreshed");
+        assert.equal(
+          seen.outcomes[0]?.reason?.code === "refreshed" &&
+            seen.outcomes[0].reason.differences[0]?.hum,
+          source === "x" ? "Kiln Hall" : "Slip",
+        );
+      }
+    });
+
+    it("a renamed ID column is Y's once an answer names Y alone, and never X's", async () => {
+      const first = await joined();
+      const was = await rowsOf("x");
+      const renamed = (kind: Kind, continues: string, confirmed = true) =>
+        part("y", kind, TAKEN[kind], {
+          id: "Nr",
+          continues,
+          ...(confirmed && { confirmed_id_column: 0 }),
+        });
+      const unclear = (kind: Kind, ...batches: ImportReport[]) => ({
+        error: "source_unclear",
+        batches: batches.map(({ id, number }) => ({ id, number })),
+        source: `y-${kind}s.csv`,
+        kind,
+      });
+      // Nothing in it says which of the two it is, so not even a confirmation can.
+      for (const kind of ["location", "asset"] as const)
+        await refused(asFiles([renamed(kind, first.id)]), unclear(kind, first));
+      const alone = await run(
+        part("y", "location", ["1,Tank Farm II,"]),
+        part("y", "asset", ["11,Mixer II,1,,Halden"]),
+      );
+      for (const kind of ["location", "asset"] as const) {
+        await refused(
+          asFiles([renamed(kind, first.id)]),
+          unclear(kind, first, alone),
+        );
+        const number = kind === "asset" ? "A1" : "L1";
+        await refused(asFiles([renamed(kind, alone.id, false)]), {
+          error: "identifier_unconfirmed",
+          batch: 2,
+          heading: "Key",
+          value: number,
+          source: `y-${kind}s.csv`,
+          kind,
+        });
+        const beside = part("x", kind, FIRST.x[kind], { continues: first.id });
+        for (const parts of [
+          [renamed(kind, alone.id)],
+          ...orders([renamed(kind, alone.id), beside]),
+        ]) {
+          const seen = await preview(...parts);
+          assert.deepEqual(
+            outcomesOf(seen, "y").map((o) => o.result),
+            ["refreshed", "no_change", "new"],
+          );
+          assert.deepEqual(seen.missing, []);
+        }
+        await run(renamed(kind, alone.id));
+        // The new heading is Y's from now on.
+        const { choice, ...later } = renamed(kind, alone.id);
+        const seen = await preview({ ...later, choice: {} });
+        assert.equal(seen.counts.no_change, 3);
+      }
+      assert.deepEqual(await rowsOf("x"), was);
+    });
+
+    it("a number both gave the same is both's, and either file still changes it", async () => {
+      const first = await joined({
+        x: { location: ["S,Shared,", "L1,Kiln Hall,"], asset: ["S,Crane,S,,"] },
+        y: { location: ["S,Shared,", "1,Tank Farm,"], asset: ["S,Crane,S,,"] },
+      });
+      assert.equal((await state()).length, 4);
+      const id = await idOf("location", "x S");
+      let turn = 0;
+      for (const choice of [{}, { continues: first.id }])
+        for (const source of SOURCES) {
+          turn++;
+          const { outcomes, missing: gone } = await run(
+            part(source, "location", [`S,Shared ${turn},`], choice),
+            part(source, "asset", [`S,Crane ${turn},S,,`], choice),
+          );
+          assert.deepEqual(
+            outcomes.map((o) => o.result),
+            ["refreshed", "refreshed"],
+          );
+          assert.equal(await idOf("location", "x S"), id);
+          assert.deepEqual(
+            gone.map((m) => m.source_id),
+            [source === "x" ? "L1" : "1"],
+          );
+        }
+      for (const choice of [{}, { continues: first.id }]) {
+        const pair = (y: string) =>
+          orders([
+            part("x", "location", ["S,Shared hall,"], choice),
+            part("y", "location", [`S,${y},`], choice),
+          ]);
+        for (const files of pair("Shared hall")) {
+          const seen = await preview(...files);
+          assert.deepEqual(said(seen), ["x S refreshed"]);
+          assert.equal(seen.outcomes[0]?.origins?.length, 2);
+        }
+        for (const files of pair("Other hall"))
+          assert.deepEqual(said(await preview(...files)), [
+            "x S error rows_differ",
+          ]);
+        // Missing only when neither file has it, and then once.
+        const seen = await preview(
+          part("x", "location", ["L1,Kiln Hall,"], choice),
+          part("y", "location", ["1,Tank Farm,"], choice),
+        );
+        assert.deepEqual(await missing(seen), ["x S"]);
+        const held = await preview(
+          part("x", "location", [`S,Shared ${turn},`], choice),
+          part("y", "location", ["1,Tank Farm,"], choice),
+        );
+        assert.deepEqual(await missing(held), ["x L1"]);
+      }
+    });
+
+    it("a new number in both is one record or an error, as at first, until an answer says it is two", async () => {
+      const first = await joined();
+      const pair = (y: string, choice: Choice) =>
+        orders([
+          part("x", "location", ["L1,Kiln Hall,", "N1,Annex,"], choice),
+          part("y", "location", ["1,Tank Farm,", `N1,${y},`], choice),
+        ]);
+      for (const files of pair("Annex", {}))
+        assert.deepEqual(said(await preview(...files)), [
+          "x L1 no_change",
+          "x N1 new",
+          "y 1 no_change",
+        ]);
+      for (const files of pair("Yard", {}))
+        assert.deepEqual(said(await preview(...files)), [
+          "x L1 no_change",
+          "x N1 error rows_differ",
+          "y 1 no_change",
+        ]);
+      for (const files of pair("Yard", { continues: first.id }))
+        assert.deepEqual(said(await preview(...files)), [
+          "x L1 no_change",
+          "x N1 new",
+          "y 1 no_change",
+          "y N1 new",
+        ]);
+      await run(...(pair("Annex", {})[0] ?? []));
+      for (const source of SOURCES)
+        assert.deepEqual(
+          said(await preview(part(source, "location", ["N1,Annex II,"]))),
+          [`${source} N1 refreshed`],
+        );
+    });
+
+    it("each file misses only what files with its columns gave", async () => {
+      const first = await joined();
+      for (const choice of [{}, { continues: first.id }]) {
+        const x = part("x", "asset", ["A2,Guard,L2,,S2"], choice);
+        const y = part("y", "asset", ["12,Motor,1,,Halden"], choice);
+        assert.deepEqual(await missing(await preview(x)), ["x A1"]);
+        assert.deepEqual(await missing(await preview(y)), ["y 11"]);
+        for (const files of orders([x, y]))
+          assert.deepEqual(await missing(await preview(...files)), [
+            "x A1",
+            "y 11",
+          ]);
+        assert.deepEqual(
+          await missing(
+            await preview(part("y", "location", ["2,Gate,"], choice)),
+          ),
+          ["y 1"],
+        );
+      }
+      const { id } = await run(part("y", "asset", ["12,Motor II,1,,Halden"]));
+      const { rows } = await h.pool.query(
+        "SELECT source_id FROM import_batch_missing WHERE batch_id = $1",
+        [id],
+      );
+      assert.deepEqual(rows, [{ source_id: "11" }]);
+    });
+
+    it("one system's buildings and areas still name each other", async () => {
+      const buildings = (rows: readonly string[], choice: Choice = {}) => ({
+        ...part("x", "location", rows, { ...choice, id: "Building No" }),
+        name: "x-buildings",
+      });
+      const areas = (rows: readonly string[], choice: Choice = {}) => ({
+        ...part("x", "location", rows, { ...choice, id: "Area No" }),
+        name: "x-areas",
+      });
+      const kit = (rows: readonly string[]) => part("x", "asset", rows);
+      const first = await run(
+        buildings(["B1,Main building,", "B2,Annex,"]),
+        areas(["R1,Paint shop,B1", "R2,Store,Annex"]),
+        kit(["A1,Oven,R1,,", "A2,Hoist,B2,,"]),
+      );
+      assert.equal(first.counts.new, 6);
+      const later = [
+        areas(["R1,Paint shop,B2", "R3,Lab,B1", "R4,Loft,Annex"]),
+        kit(["A1,Oven,B1,,", "A3,Fan,R2,,", "A4,Lamp,Annex,,"]),
+      ];
+      for (const parts of [
+        later,
+        ...orders([...later, buildings(["B1,Main building,", "B2,Annex,"])]),
+      ]) {
+        const seen = await preview(...parts);
+        assert.deepEqual(
+          seen.outcomes
+            .filter((o) => !o.source_id?.startsWith("B"))
+            .map((o) => [o.source_id, o.result, o.parent ?? o.location]),
+          [
+            ["R1", "refreshed", "Annex"],
+            ["R3", "new", "Main building"],
+            ["R4", "new", "Annex"],
+            ["A1", "refreshed", "Main building"],
+            ["A3", "new", "Store"],
+            ["A4", "new", "Annex"],
+          ],
+        );
+      }
+      await run(...later);
+      // An area with a building's number may be that building.
+      const twin = ["R2,Store,Annex", "B1,Booth,", "R5,Vault,B1"];
+      const unsure = await preview(areas(twin));
+      assert.deepEqual(said(unsure), [
+        "x R2 no_change",
+        "x B1 error source_unconfirmed",
+        "x R5 error ambiguous",
+      ]);
+      const seen = await preview(
+        areas(twin, { continues: first.id }),
+        kit(["A5,Bench,B1,,"]),
+      );
+      assert.deepEqual(said(seen), [
+        "x R2 no_change",
+        "x B1 new",
+        "x R5 error ambiguous",
+        "x A5 error ambiguous",
+      ]);
+      await run(areas(twin, { continues: first.id }));
+      for (const file of [
+        areas(["R6,Attic,B1"]),
+        buildings(["B3,Shed,B1"]),
+        kit(["A5,Bench,B1,,"]),
+      ])
+        assert.deepEqual(
+          (await preview(file)).outcomes.map((o) => o.reason?.code),
+          ["ambiguous"],
+        );
+    });
+
+    it("pages and shorter files of one export are one list, whatever came in with them", async () => {
+      const full = "ID,Name,Parent";
+      const page = (n: number, csv: string[], choice: Choice = {}): Part => ({
+        name: `x-locations-${n}`,
+        kind: "location",
+        csv: csv.join("\n"),
+        choice,
+      });
+      const y = part("y", "location", FIRST.y.location);
+      const parts = [
+        page(1, [full, "L1,Kiln Hall,"]),
+        page(2, [full, "L2,Coil Bay,"]),
+        page(3, ["ID,Name", "L3,Dock"]),
+        y,
+      ];
+      for (const files of orders(parts)) {
+        site = await newSite();
+        await run(...files);
+        const { rows } = await h.pool.query(
+          `SELECT s ->> 'name' AS name, s -> 'first_import' AS first, s ->> 'first_file' AS file
+           FROM import_batch, jsonb_array_elements(sources) s WHERE site_id = $1 ORDER BY 1`,
+          [site],
+        );
+        assert.deepEqual(
+          rows,
+          [1, 2, 3]
+            .map((n) => `x-locations-${n}.csv`)
+            .concat("y-locations.csv")
+            .map((name) => ({
+              name,
+              first: null,
+              file: name.startsWith("x") ? "x-locations-1.csv" : name,
+            })),
+        );
+        const seen = await preview(
+          page(1, ["ID,Name", "L1,Kiln Hall II", "L2,Coil Bay", "L3,Dock II"]),
+        );
+        assert.deepEqual(said(seen), [
+          "x L1 refreshed",
+          "x L2 no_change",
+          "x L3 refreshed",
+        ]);
+        assert.deepEqual(seen.missing, []);
+        const short = await preview(page(9, [full, "L3,Dock III,"]));
+        assert.deepEqual(said(short), ["x L3 refreshed"]);
+        assert.deepEqual(await missing(short), ["x L1", "x L2"]);
+      }
+    });
+
+    it("a file both could have made is refused, and one neither made too", async () => {
+      const file = (name: string, csv: string, choice: Choice = {}): Part => ({
+        name,
+        kind: "asset",
+        csv,
+        choice,
+      });
+      await run(part("x", "location", ["L1,Kiln Hall,"]));
+      const first = await run(
+        file("x-kit", "ID,Name,Location,Make\nA1,Press,L1,Halden"),
+        file("y-kit", "ID,Name,Location,Parent\n1,Mixer,L1,"),
+      );
+      // These two tie, so they are one list, as any two such files are.
+      assert.deepEqual(
+        said(await preview(file("y-kit", "ID,Name,Location\nA1,Press II,L1"))),
+        ["y A1 refreshed"],
+      );
+      site = await newSite();
+      await run(part("x", "location", ["L1,Kiln Hall,"]));
+      const apart = await run(
+        file("x-kit", "ID,Name,Location,Under\nA1,Press,L1,"),
+        file("y-kit", "ID,Name,Location,Parent\n1,Mixer,L1,"),
+      );
+      const unclear = {
+        error: "source_unclear",
+        batches: [{ id: apart.id, number: 2 }],
+        source: "z-kit.csv",
+        kind: "asset",
+      };
+      for (const csv of [
+        "ID,Name,Location\nA1,Press II,L1",
+        "Code,Name,Location\nA1,Press II,L1",
+      ])
+        for (const choice of [{}, { continues: apart.id }])
+          await refused(asFiles([file("z-kit", csv, choice)]), unclear);
+      assert.notEqual(first.id, apart.id);
+    });
+
+    it("sent twice at once and once more later, it writes once", async () => {
+      const first = await joined();
+      const files = asFiles([
+        ...partsOf("x", FIRST.x, { continues: first.id }),
+        ...partsOf("y", TAKEN, { continues: first.id }),
+      ]);
+      const { digest } = await previewSent(files);
+      const id = randomUUID();
+      const sent = await Promise.all([
+        confirm(files, digest, id),
+        confirm(files, digest, id),
+      ]);
+      const was = await state();
+      sent.push(await confirm(files, digest, id));
+      for (const { status, body } of sent) {
+        assert.ok(status === 200 || status === 201, String(status));
+        const { sources } = parseImportReport(body);
+        assert.deepEqual(
+          sources?.map((s) => [
+            s.first_import,
+            s.first_file,
+            s.links_by_number,
+          ]),
+          [
+            [first.id, "x-locations.csv", []],
+            [first.id, "x-assets.csv", ["location"]],
+            [first.id, "y-locations.csv", []],
+            [first.id, "y-assets.csv", ["location"]],
+          ],
+        );
+      }
+      assert.deepEqual(await state(), was);
+      assert.equal(was.length, 10);
+    });
+
+    /** The same with no asset under another, so any of them can be Retired. */
+    const flat = (rows: Rows): Rows => ({
+      location: rows.location,
+      asset: rows.asset?.map((r) => r.replace(/,(A1|11),/, ",,")),
+    });
+    const FLAT = { x: flat(FIRST.x), y: flat(FIRST.y) };
+
+    it("undone, what each file left comes back with that file only", async () => {
+      const first = await joined(FLAT);
+      await retire("x A1");
+      await retire("y 11");
+      await undo(first.id);
+      // Each with the place it is in, and what that is in.
+      assert.equal((await state()).length, 5);
+      const was = await rowsOf("x");
+      const y = partsOf("y", flat(TAKEN));
+      const beside = partsOf("x", FLAT.x);
+      for (const parts of [y, ...orders([...y, ...beside])]) {
+        const its = outcomesOf(await preview(...parts), "y");
+        assert.deepEqual(said({ outcomes: its }), [
+          "y 1 refreshed",
+          "y 2 new",
+          "y L1 error kept_undone",
+          "y 11 refreshed",
+          "y 12 new",
+          "y A1 error kept_undone",
+        ]);
+      }
+      await run(...y);
+      assert.deepEqual(await rowsOf("x"), was);
+      const others = await rowsOf("y");
+      const seen = await run(...beside);
+      assert.deepEqual(said(seen), [
+        "x L1 refreshed",
+        "x L2 refreshed",
+        "x A1 refreshed",
+        "x A2 new",
+      ]);
+      assert.deepEqual(await rowsOf("y"), others);
+    });
+
+    it("undone with only X's kept, Y's file never takes them", async () => {
+      const first = await joined(FLAT);
+      await retire("x A1");
+      await undo(first.id);
+      const was = await rowsOf("x");
+      const batches = [{ id: first.id, number: 1 }];
+      const at = { source: "y-assets.csv", kind: "asset" };
+      await refused(asFiles([part("y", "asset", TAKEN.asset)]), {
+        error: "source_unclear",
+        batches,
+        ...at,
+      });
+      await refused(
+        asFiles([part("y", "asset", TAKEN.asset, { continues: first.id })]),
+        { error: "no_shared_ids", batch: 1, ...at },
+      );
+      await run(...partsOf("y", TAKEN, own));
+      assert.deepEqual(await rowsOf("x"), was);
+      assert.equal((await rowsOf("y")).length, 6);
+    });
+
+    it("whatever they hold, together is the same as one after the other, and neither writes the other's", async () => {
+      const seen = new Map<string, number>();
+      for (let seed = 1; seed <= 10; seed++) {
+        const random = randomFrom(seed);
+        const pick = <T>(of: readonly T[]) =>
+          of[Math.floor(random() * of.length)] as T;
+        const some = <T>(of: readonly T[]) => of.filter(() => random() < 0.7);
+        // Both use M1 to M3 and C1 to C4, but only name each other's own.
+        const rowsFor = (s: Source, numbers: readonly string[]): Rows => ({
+          location: [
+            `${s}H,${pick(["Hall", "Hall II"])},`,
+            ...some(numbers).map(
+              (n) => `M${n},${pick(["Bay", "Bay II"])},${pick(["", `${s}H`])}`,
+            ),
+          ],
+          asset: [
+            `${s}T,${pick(["Line", "Line II"])},${s}H,,`,
+            ...some([...numbers, "4"]).map(
+              (n) =>
+                `C${n},${pick(["Fan", "Fan II", ""])},${s}H,${pick(["", `${s}T`])},${pick(["", "S1"])}`,
+            ),
+          ],
+        });
+        const begin = { x: rowsFor("x", ["1"]), y: rowsFor("y", ["2"]) };
+        // The first import can't tell one number in two files apart.
+        begin.y.asset = begin.y.asset?.filter((r) => !r.startsWith("C4"));
+        const steps = Array.from({ length: 3 }, () => ({
+          x: rowsFor("x", ["1", "2", "3"]),
+          y: rowsFor("y", ["1", "2", "3"]),
+          edits: some(["x C1", "y C1", "x C2", "y C2"]).filter(
+            () => random() < 0.8,
+          ),
+        }));
+        const ends: unknown[] = [];
+        for (const how of ["apart", "together", "turned", "unsaid"] as const) {
+          site = await newSite();
+          const first = await joined(begin);
+          const told: string[] = [];
+          for (const [i, step] of steps.entries()) {
+            for (const key of step.edits)
+              if (
+                (await records()).some(
+                  (r) => r.kind === "asset" && r.key === key,
+                )
+              )
+                await rename("asset", key, `By hand ${i}`);
+            const choice = how === "unsaid" ? {} : { continues: first.id };
+            const parts = {
+              x: partsOf("x", step.x, choice),
+              y: partsOf("y", step.y, choice),
+            };
+            const all = [...parts.x, ...parts.y];
+            const sets =
+              how === "together"
+                ? [all]
+                : how === "turned"
+                  ? [all.toReversed()]
+                  : [parts.x, parts.y];
+            const did: Record<string, unknown> = {};
+            for (const files of sets) {
+              const other = files === parts.x ? "y" : "x";
+              const was = await rowsOf(other);
+              const plan = await preview(...files);
+              const here = await records();
+              for (const source of SOURCES) {
+                if (!files.some((p) => p.name.startsWith(source))) continue;
+                const its = outcomesOf(plan, source);
+                if (how === "together")
+                  for (const o of its)
+                    seen.set(o.result, (seen.get(o.result) ?? 0) + 1);
+                if (how === "unsaid")
+                  for (const o of its)
+                    if (o.reason?.code === "source_unconfirmed")
+                      seen.set("unsure", (seen.get("unsure") ?? 0) + 1);
+                did[source] = [
+                  its.map(({ reason, ...o }) => [
+                    o,
+                    reason?.code === "edited" ? { ...reason, at: "" } : reason,
+                  ]),
+                  plan.missing.flatMap((m) => {
+                    const key = here.find((r) => r.id === m.id)?.key ?? "";
+                    return key.startsWith(source) ? key : [];
+                  }),
+                ];
+              }
+              const sent = await confirm(asFiles(files), plan.digest);
+              if (sent.body.error !== "nothing_new")
+                assert.equal(sent.status, 201, JSON.stringify(sent.body));
+              if (sets.length === 2) assert.deepEqual(await rowsOf(other), was);
+            }
+            told.push(JSON.stringify(did).replace(/(ASSET|LOC)-\d+/g, "code"));
+          }
+          if (how !== "unsaid") ends.push({ told, state: await state() });
+        }
+        const [apart, together, turned] = ends;
+        assert.deepEqual(together, apart, `seed ${seed}`);
+        assert.deepEqual(turned, apart, `seed ${seed}, turned`);
+      }
+      for (const what of [
+        "new",
+        "refreshed",
+        "no_change",
+        "skipped",
+        "error",
+        "unsure",
+      ])
+        assert.ok((seen.get(what) ?? 0) > 10, `${what}: ${seen.get(what)}`);
     });
   });
 

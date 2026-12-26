@@ -44,8 +44,8 @@ interface SourceChoices {
    * earlier import from the same one, or null for a source of its own. Left
    * out, Hum goes by the file's columns, and refuses one they don't tie to
    * a single source once the kind has come in before. An import of several
-   * sources names the one whose columns the file has, and is refused as
-   * `source_unclear` where they don't tell.
+   * sources, or of files whose columns don't tie, names the ones whose columns
+   * the file has, and is refused as `source_unclear` where they don't tell.
    */
   continues?: string | null;
   /**
@@ -76,6 +76,14 @@ export interface ImportSourceInfo extends SourceChoices {
    * import can be from several sources.
    */
   first_import?: string | null;
+  /**
+   * The file of that first import whose old numbers its own go with. Two old
+   * systems can come in together for the first time, so a number is only sure
+   * among files whose columns tie. Null where that import kept none.
+   */
+  first_file?: string | null;
+  /** The kinds its links named by old number, which ties it to their source. */
+  links_by_number?: ImportKind[];
 }
 
 /** A workbook contributes one source name per sheet, repeated for each mapped kind. */
@@ -266,8 +274,9 @@ export type ImportRefusal = {
       heading: string;
     }
   /**
-   * Its columns don't tie it to one source. These imports are one of each it
-   * could be: `continues` names one, or null for a source of its own.
+   * Its columns don't tie it to one source, or to one export of it. These
+   * imports are one of each it could be: `continues` names one, or null for a
+   * source of its own. Exports that only came in together share an import.
    */
   | { error: "source_unclear"; batches: ImportBatchName[] }
   /**
@@ -788,6 +797,18 @@ function parseBatch(value: unknown, path: string): ImportBatch {
                       source.first_import === null
                         ? null
                         : recordId(source.first_import, path),
+                  }),
+              ...(source.first_file === undefined
+                ? {}
+                : {
+                    first_file: strOrNull(source.first_file, path),
+                  }),
+              ...(source.links_by_number === undefined
+                ? {}
+                : {
+                    links_by_number: list(source.links_by_number, path).map(
+                      (kind) => oneOf(importKinds, kind, path),
+                    ),
                   }),
               ...(source.confirmed_id_column === undefined
                 ? {}
