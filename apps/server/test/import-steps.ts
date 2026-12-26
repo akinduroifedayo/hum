@@ -8,7 +8,15 @@ import {
 } from "@hum/session";
 import { callHeaders, type SyncHarness } from "./sync-harness.ts";
 
-/** Assets brought in from a CSV file with ID, Name, Location and Parent, and undone, by the calls the Import page makes (#1478). */
+const FILES = {
+  asset: {
+    head: "ID,Name,Location,Parent",
+    columns: [null, "name", "location", "parent"],
+  },
+  location: { head: "ID,Name,Parent", columns: [null, "name", "parent"] },
+};
+
+/** Assets or locations brought in from a CSV file, and undone, by the calls the Import page makes (#1478). */
 export async function importSteps(h: SyncHarness, site: string) {
   const { token } = await h.signIn(h.admin);
   const call = async (method: string, path: string, body?: unknown) => {
@@ -33,17 +41,15 @@ export async function importSteps(h: SyncHarness, site: string) {
       );
   };
   return {
-    async bringIn(rows: string): Promise<ImportReport> {
+    async bringIn(
+      rows: string,
+      kind: keyof typeof FILES = "asset",
+    ): Promise<ImportReport> {
+      const { head, columns } = FILES[kind];
       const file = {
-        file_name: "assets.csv",
-        file: Buffer.from(`ID,Name,Location,Parent\n${rows}`).toString(
-          "base64",
-        ),
-        mapping: {
-          kind: "asset",
-          columns: [null, "name", "location", "parent"],
-          identify: 0,
-        },
+        file_name: `${kind}s.csv`,
+        file: Buffer.from(`${head}\n${rows}`).toString("base64"),
+        mapping: { kind, columns, identify: 0 },
       };
       const { digest } = parseImportPreview(
         await call("POST", `${imports}/preview`, file),
@@ -63,7 +69,7 @@ export async function importSteps(h: SyncHarness, site: string) {
   };
 }
 
-/** The asset a row of the file became. */
+/** The record a row of the file became. */
 export const importedAs = (report: ImportReport, source: string): string =>
   report.outcomes.find((o) => o.source_id === source)?.record_id ??
   assert.fail(`${source} should have come in`);

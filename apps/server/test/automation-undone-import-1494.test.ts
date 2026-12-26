@@ -15,9 +15,10 @@ import { importedAs, importSteps } from "./import-steps.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 /**
- * What rules make of an asset whose import was undone (#1478, #1494). The undo
- * keeps a Retired asset and the one it sits under, both hidden. That one is
- * still in service, so only the undo can be what takes it away here.
+ * What rules make of an asset or a location whose import was undone (#1478,
+ * #1494). The undo removes what it can. It keeps a Retired asset and the one
+ * that sits over it, both hidden: that one is still in service, so only the
+ * undo can be what takes it away here.
  */
 
 let h: SyncHarness;
@@ -29,42 +30,71 @@ after(() => h?.close());
 
 const FILE =
   "A1,Coil press,Line 3,\nA2,Coil pump,Line 3,Coil press\nA3,Quench fan,Line 3,\n";
-const ANY_CHANGE: Pick<AutomationRuleInput, "event" | "conditions"> = {
-  event: "asset_changed",
-  conditions: [],
-};
+const PLACES = "L1,Paint bay,\nL2,Paint booth,Paint bay\n";
+type Watched = Pick<AutomationRuleInput, "event" | "conditions">;
+const ANY_CHANGE: Watched = { event: "asset_changed", conditions: [] };
+const ANY_PLACE: Watched = { event: "location_changed", conditions: [] };
 
-/** A plant with a rule on any changed asset, and an import whose undo keeps `press`. */
+/**
+ * A plant with a rule on any changed asset and one on any changed location,
+ * and two imports. Their undo keeps `press`, and removes `fan` and `bay`.
+ * `pump` and `line` were never imported.
+ */
 async function plant() {
   const at = await automationPlant(h);
   const imports = await importSteps(h, at.site);
+  const places = await imports.bringIn(PLACES, "location");
   const batch = await imports.bringIn(FILE);
   const press = importedAs(batch, "A1");
+  const fan = importedAs(batch, "A3");
+  const bay = importedAs(places, "L1");
   await imports.retire(importedAs(batch, "A2"));
   const base = `/api/sites/${at.site}/automation-rules`;
-  const change = async (asset: string, name: string) =>
-    at.edit("asset", asset, { name }, at.planner);
+  const tableOf = (id: string) =>
+    id === bay || id === at.line ? "location" : "asset";
   return {
     ...at,
     base,
     imports,
+    places,
     batch,
     press,
-    fan: importedAs(batch, "A3"),
-    change,
+    fan,
+    bay,
+    tableOf,
+    change: (id: string, name: string) =>
+      at.edit(tableOf(id), id, { name }, at.planner),
     any: await at.addOn(at.planner, at.site, at.rule(ANY_CHANGE)),
-    runChanges: (...assets: string[]) => at.run(assets, "asset_changed"),
+    anyPlace: await at.addOn(
+      at.planner,
+      at.site,
+      at.rule({ ...ANY_PLACE, name: "Any location" }),
+    ),
+    /** Hands the engine the latest change of each. Returns how many it read. */
+    async runChanges(...records: string[]) {
+      let read = 0;
+      for (const id of records)
+        read += await at.run([id], `${tableOf(id)}_changed`);
+      return read;
+    },
     async undo() {
       await imports.undo(batch);
-      assert.deepEqual(await stateOf(press), {
-        state: "in_service",
+      await imports.undo(places);
+      const inService = { state: "in_service" };
+      assert.deepEqual(await stateOf("asset", press), {
+        ...inService,
         undone: true,
         removed: false,
       });
+      assert.deepEqual(await stateOf("asset", fan), {
+        ...inService,
+        undone: false,
+        removed: true,
+      });
+      assert.equal((await stateOf("location", bay)).removed, true);
     },
     list: async () => parseAutomationRules(await at.read(at.planner, base)),
-    async previewed(rule: typeof ANY_CHANGE) {
-      const { event, conditions } = rule;
+    async previewed({ event, conditions }: Watched) {
       const answer = await at.call(at.planner, "POST", `${base}/preview`, {
         event,
         conditions,
@@ -80,60 +110,78 @@ async function plant() {
   };
 }
 
-const stateOf = async (asset: string) =>
+const stateOf = async (table: "asset" | "location", id: string) =>
   (
     await h.pool.query(
-      `SELECT state, undone_at IS NOT NULL AS undone, deleted_at IS NOT NULL AS removed
-       FROM asset WHERE id = $1`,
-      [asset],
+      `SELECT deleted_at IS NOT NULL AS removed
+              ${table === "asset" ? ", state, undone_at IS NOT NULL AS undone" : ""}
+       FROM ${table} WHERE id = $1`,
+      [id],
     )
   ).rows[0];
-const runsOn = async (asset: string) =>
+const runsOn = async (record: string) =>
   (
     await h.pool.query(
       "SELECT * FROM automation_rule_run WHERE record_id = $1",
-      [asset],
+      [record],
     )
   ).rows;
-const noticesOn = async (asset: string) =>
+const noticesOn = async (record: string) =>
   (
     await h.pool.query(
       "SELECT id FROM hum_event WHERE record_id = $1 AND kind = 'automation_rule_notice'",
-      [asset],
+      [record],
     )
   ).rows.length;
 
-test("an asset an undone import kept is no choice, a rule that names it says it is gone, and one beside it stays", async () => {
+test("an asset or location an undo took is no choice, a rule that names it says it is gone, and one beside it stays", async () => {
   const at = await plant();
-  const naming = (asset: string) => [{ kind: "asset", value: asset } as const];
-  const rule = (name: string, asset: string) =>
-    at.rule({ ...ANY_CHANGE, name, conditions: naming(asset) });
-  const named = await at.addOn(at.planner, at.site, rule("Press", at.press));
-  const other = await at.addOn(at.planner, at.site, rule("Pump", at.pump));
-  const choices = async () =>
-    ((await at.list()).choices?.asset ?? []).map((choice) => choice.id);
+  const rule = (name: string, id: string) =>
+    at.rule({
+      ...(at.tableOf(id) === "asset" ? ANY_CHANGE : ANY_PLACE),
+      name,
+      conditions: [{ kind: at.tableOf(id), value: id }],
+    });
+  const naming = new Map<string, string>();
+  for (const id of [at.press, at.fan, at.bay, at.pump, at.line])
+    naming.set(id, await at.addOn(at.planner, at.site, rule(`On ${id}`, id)));
+  const choices = async () => {
+    const { choices } = await at.list();
+    return [...(choices?.asset ?? []), ...(choices?.location ?? [])]
+      .map((choice) => choice.id)
+      .filter((id) => id !== importedAs(at.places, "L2"))
+      .sort();
+  };
   const goneIn = async (id: string) =>
     (await at.list()).rules
-      .find((r) => r.id === id)
-      ?.refs.filter((ref) => ref.kind === "asset")
+      .find((r) => r.id === naming.get(id))
+      ?.refs.filter((ref) => ref.kind === at.tableOf(id))
       .map((ref) => [ref.name, ref.gone]);
   assert.deepEqual(
-    (await choices()).sort(),
-    [at.press, at.fan, at.pump].sort(),
+    await choices(),
+    [at.press, at.fan, at.bay, at.pump, at.line].sort(),
   );
-  assert.deepEqual(await goneIn(named), [["Coil press", false]]);
+  assert.deepEqual(await goneIn(at.press), [["Coil press", false]]);
+  assert.deepEqual(await goneIn(at.fan), [["Quench fan", false]]);
+  assert.deepEqual(await goneIn(at.bay), [["Paint bay", false]]);
 
   await at.undo();
-  assert.deepEqual(await choices(), [at.pump]);
-  assert.deepEqual(await goneIn(named), [["Coil press", true]]);
-  assert.deepEqual(await goneIn(other), [["Feed pump", false]]);
-  for (const [asset, status] of [
+  assert.deepEqual(await choices(), [at.pump, at.line].sort());
+  assert.deepEqual(await goneIn(at.press), [["Coil press", true]]);
+  assert.deepEqual(await goneIn(at.fan), [["Quench fan", true]]);
+  assert.deepEqual(await goneIn(at.bay), [["Paint bay", true]]);
+  assert.deepEqual(await goneIn(at.pump), [["Feed pump", false]]);
+  assert.deepEqual(await goneIn(at.line), [["Line 3", false]]);
+  for (const [id, status] of [
     [at.press, 400],
+    [at.fan, 400],
+    [at.bay, 400],
     [at.pump, 200],
+    [at.line, 200],
   ] as const) {
     const added = await at.call(at.planner, "POST", at.base, {
       id: randomUUID(),
-      ...rule("Another", asset),
+      ...rule("Another", id),
     });
     assert.equal(added.status, status, added.text);
   }
@@ -141,43 +189,59 @@ test("an asset an undone import kept is no choice, a rule that names it says it 
 
 test("its own events leave the preview, and what a rule did there leaves the list but not the count, the rows or the trail", async () => {
   const at = await plant();
-  await at.change(at.press, "Coil press 2");
-  await at.change(at.pump, "Feed pump 2");
-  await at.runChanges(at.press, at.pump);
-  const seen = async (...conditions: AutomationRuleInput["conditions"]) => {
-    const { ids, unknown } = await at.previewed({ ...ANY_CHANGE, conditions });
+  const gone = [at.press, at.fan, at.bay];
+  const all = [...gone, at.pump, at.line];
+  for (const id of all) await at.change(id, "Changed once");
+  await at.runChanges(...all);
+  const seen = async (rule: Watched) => {
+    const { ids, unknown } = await at.previewed(rule);
     assert.equal(unknown, 0);
     return ids;
   };
-  const first = await seen();
-  assert.ok(first.has(at.press) && first.has(at.pump));
-  assert.deepEqual(await at.did(at.any), [at.pump, at.press]);
-  const count = async () =>
-    (await at.list()).rules.find((r) => r.id === at.any)?.runs.week;
-  const runs = await runsOn(at.press);
-  assert.deepEqual([await count(), runs.length], [2, 1]);
-  const trails = () =>
+  const only = (id: string): Watched => ({
+    ...(at.tableOf(id) === "asset" ? ANY_CHANGE : ANY_PLACE),
+    conditions: [{ kind: at.tableOf(id), value: id }],
+  });
+  const first = new Set([
+    ...(await seen(ANY_CHANGE)),
+    ...(await seen(ANY_PLACE)),
+  ]);
+  for (const id of all) assert.ok(first.has(id));
+  assert.deepEqual(await at.did(at.any), [at.pump, at.fan, at.press]);
+  assert.deepEqual(await at.did(at.anyPlace), [at.line, at.bay]);
+  const counts = async () => {
+    const { rules } = await at.list();
+    return [at.any, at.anyPlace].map(
+      (id) => rules.find((r) => r.id === id)?.runs.week,
+    );
+  };
+  const runs = (await Promise.all(gone.map(runsOn))).flat();
+  assert.deepEqual([await counts(), runs.length], [[3, 2], 3]);
+  const kept = () =>
     Promise.all([
-      readAuditTrail(h.pool, "asset", at.press),
       readAuditTrail(h.pool, "automation_rule", at.any),
+      readAuditTrail(h.pool, "automation_rule", at.anyPlace),
       ...runs.map((run) =>
         readAuditTrail(h.pool, "automation_rule_run", run.id),
       ),
     ]);
-  const before = await trails();
+  const trailsOn = () =>
+    Promise.all(gone.map((id) => readAuditTrail(h.pool, at.tableOf(id), id)));
+  const before = [await kept(), await trailsOn()];
 
   await at.undo();
-  assert.deepEqual(await seen(), new Set([at.pump]));
-  assert.deepEqual(
-    await seen({ kind: "asset", value: at.press }),
-    new Set<string>(),
-  );
+  assert.deepEqual(await seen(ANY_CHANGE), new Set([at.pump]));
+  assert.deepEqual(await seen(ANY_PLACE), new Set([at.line]));
+  for (const id of gone)
+    assert.deepEqual(await seen(only(id)), new Set<string>());
   assert.deepEqual(await at.did(at.any), [at.pump]);
-  assert.equal(await count(), 2);
-  assert.deepEqual(await runsOn(at.press), runs);
-  const [onPress, ...others] = await trails();
-  assert.equal(onPress.pop()?.source, "import", "the undo itself, the last");
-  assert.deepEqual([onPress, ...others], before);
+  assert.deepEqual(await at.did(at.anyPlace), [at.line]);
+  assert.deepEqual(await counts(), [3, 2]);
+  assert.deepEqual((await Promise.all(gone.map(runsOn))).flat(), runs);
+  const onGone = await trailsOn();
+  for (const trail of onGone)
+    assert.equal(trail.pop()?.source, "import", "the undo itself, the last");
+  assert.deepEqual([await kept(), onGone], before);
 
   const { entries } = await at.read(
     h.admin,
@@ -204,16 +268,28 @@ test("its own events leave the preview, and what a rule did there leaves the lis
   assert.match(text, /"Line 3 breakdowns","Rule by Priya Sample","Planner"/);
 });
 
-test("an event still waiting when the import is undone runs nothing, and one beside it runs", async () => {
+test("an event still waiting when the import is undone runs nothing, and one beside it runs, on a Retired asset too", async () => {
   const at = await plant();
-  await at.change(at.press, "Coil press 2");
-  await at.change(at.pump, "Feed pump 2");
+  const scrapped = await at.make("asset", {
+    site_id: at.site,
+    name: "Old fan",
+    location_id: at.line,
+  });
+  const gone = [at.press, at.fan, at.bay];
+  const here = [at.pump, at.line, scrapped];
+  for (const id of [...gone, ...here]) await at.change(id, "Changed once");
+  await at.imports.retire(scrapped);
+  assert.equal((await stateOf("asset", scrapped)).state, "retired");
   await at.undo();
-  assert.equal(await at.runChanges(at.press, at.pump), 2, "both are read");
-  assert.deepEqual(await runsOn(at.press), []);
-  assert.equal(await noticesOn(at.press), 0);
-  assert.equal((await runsOn(at.pump)).length, 1);
-  assert.equal(await noticesOn(at.pump), 1);
+  assert.equal(await at.runChanges(...gone, ...here), 6, "all are read");
+  for (const id of gone) {
+    assert.deepEqual(await runsOn(id), []);
+    assert.equal(await noticesOn(id), 0);
+  }
+  for (const id of here) {
+    assert.equal((await runsOn(id)).length, 1);
+    assert.equal(await noticesOn(id), 1);
+  }
 });
 
 /** Holds back every writer of `table` until `count` sessions wait for a lock, then lets them all go on. */
@@ -245,25 +321,39 @@ async function holdingBack(
   return Promise.all(sent);
 }
 
-test("a run and an undo at the same moment take turns, whichever is first", async () => {
-  for (const [first, table, runs] of [
-    ["undo", "import_batch_kept", 0],
-    ["run", "automation_rule_run", 1],
-  ] as const) {
-    const at = await plant();
-    await at.change(at.press, "Coil press 2");
-    const undo = await at.imports.readyToUndo(at.batch);
-    const run = () => at.runChanges(at.press);
-    await holdingBack(table, first === "undo" ? [undo, run] : [run, undo]);
-    assert.equal((await stateOf(at.press)).undone, true, first);
-    assert.equal((await runsOn(at.press)).length, runs, first);
-    assert.equal(await noticesOn(at.press), runs, first);
-    assert.deepEqual(await at.did(at.any), [], first);
-  }
-});
+for (const which of ["press", "fan", "bay"] as const)
+  test(`a run and an undo at the same moment take turns, whichever is first: ${which}`, async () => {
+    for (const [first, table, runs] of [
+      ["undo", "import_batch_kept", 0],
+      ["run", "automation_rule_run", 1],
+    ] as const) {
+      const at = await plant();
+      const id = at[which];
+      await at.change(id, "Changed once");
+      // Only the latest import can be undone.
+      if (which === "bay") await at.imports.undo(at.batch);
+      const undo = await at.imports.readyToUndo(
+        which === "bay" ? at.places : at.batch,
+      );
+      const run = () => at.runChanges(id);
+      await holdingBack(table, first === "undo" ? [undo, run] : [run, undo]);
+      const after = await stateOf(at.tableOf(id), id);
+      assert.equal(which === "press" ? after.undone : after.removed, true);
+      assert.equal((await runsOn(id)).length, runs, first);
+      assert.equal(await noticesOn(id), runs, first);
+      const rule = which === "bay" ? at.anyPlace : at.any;
+      assert.deepEqual(await at.did(rule), [], first);
+    }
+  });
 
 test("a notice raised before the undo reaches no inbox or phone, and one already there opens nothing", async () => {
   const at = await plant();
+  const gone = [at.press, at.fan, at.bay];
+  const here = [at.pump, at.line];
+  const changeAll = async (name: string) => {
+    for (const id of [...gone, ...here]) await at.change(id, name);
+    await at.runChanges(...gone, ...here);
+  };
   const inbox = createNotificationsService({ pool: h.appPool });
   const { token } = await h.signIn(at.tech);
   const registered = await at.call(
@@ -278,61 +368,65 @@ test("a notice raised before the undo reaches no inbox or phone, and one already
   const recordsIn = async () => {
     const list = await inbox.list(at.tech, "all", null, at.site);
     assert.ok("notifications" in list);
-    return list.notifications.map((n) => n.record_id);
+    return list.notifications.map((n) => n.record_id).sort();
   };
   await sending();
-  await at.change(at.press, "Coil press 2");
-  await at.change(at.pump, "Feed pump 2");
-  await at.runChanges(at.press, at.pump);
+  await changeAll("Changed once");
   const sent = await sending();
-  assert.deepEqual(await recordsIn(), [at.pump, at.press]);
-  const onPress = sent.find((n) => n.record_id === at.press);
-  const onPump = sent.find((n) => n.record_id === at.pump);
-  assert.ok(onPress && onPump);
+  assert.deepEqual(await recordsIn(), [...gone, ...here].sort());
 
   // Raised, and not yet sent to anyone.
-  await at.addOn(
-    at.planner,
-    at.site,
-    at.rule({
-      ...ANY_CHANGE,
-      name: "Tells a Manager",
-      actions: [{ kind: "notify", people: [], roles: ["Manager"], crews: [] }],
-    }),
-  );
+  for (const rule of [ANY_CHANGE, ANY_PLACE])
+    await at.addOn(
+      at.planner,
+      at.site,
+      at.rule({
+        ...rule,
+        name: `Tells a Manager: ${rule.event}`,
+        actions: [
+          { kind: "notify", people: [], roles: ["Manager"], crews: [] },
+        ],
+      }),
+    );
   const manager = (await at.member("Mona Manager", "Manager")).person;
-  await at.change(at.press, "Coil press 3");
-  await at.change(at.pump, "Feed pump 3");
-  await at.runChanges(at.press, at.pump);
+  await changeAll("Changed twice");
 
   await at.undo();
   assert.deepEqual(
     (await sending())
       .filter((n) => n.person_id === manager)
-      .map((n) => n.record_id),
-    [at.pump],
+      .map((n) => n.record_id)
+      .sort(),
+    [...here].sort(),
   );
   const { rows: told } = await h.pool.query(
-    "SELECT record_id FROM notification WHERE person_id = $1",
+    "SELECT record_id FROM notification WHERE person_id = $1 ORDER BY record_id",
     [manager],
   );
-  assert.deepEqual(told, [{ record_id: at.pump }]);
+  assert.deepEqual(
+    told.map((n) => n.record_id),
+    [...here].sort(),
+  );
 
-  assert.deepEqual(await recordsIn(), [at.pump]);
-  assert.equal(await inbox.get(at.tech, onPress.notification_id), null);
-  const opened = await inbox.get(at.tech, onPump.notification_id);
-  assert.ok(opened && "record_id" in opened);
+  assert.deepEqual(await recordsIn(), [...here].sort());
+  for (const id of [...gone, ...here]) {
+    const notice = sent.find((n) => n.record_id === id);
+    assert.ok(notice);
+    const opened = await inbox.get(at.tech, notice.notification_id);
+    if (gone.includes(id)) assert.equal(opened, null);
+    else assert.ok(opened && "record_id" in opened);
+  }
   await h.push.dispatchReady();
   const { rows: wakes } = await h.pool.query(
     `SELECT n.record_id, w.sent_at IS NOT NULL AS sent
      FROM push_wake w JOIN notification n ON n.id = w.notification_id
-     WHERE w.person_id = $1 AND n.site_id = $2 ORDER BY sent`,
+     WHERE w.person_id = $1 AND n.site_id = $2`,
     [at.tech, at.site],
   );
-  assert.deepEqual(wakes, [
-    { record_id: at.press, sent: false },
-    { record_id: at.pump, sent: true },
-  ]);
+  assert.deepEqual(
+    new Map(wakes.map((w) => [w.record_id, w.sent])),
+    new Map([...gone, ...here].map((id) => [id, here.includes(id)])),
+  );
 });
 
 test("brought in again, a kept asset stays out and a removed one comes back as a new asset", async () => {
