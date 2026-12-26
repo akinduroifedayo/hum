@@ -26,7 +26,7 @@ import type {
 import type { PullResponse } from "@hum/sync";
 import pg from "pg";
 import { createAgentsService } from "../src/agents.ts";
-import { createAuditService } from "../src/audit.ts";
+import { createAuditService, readAuditEntry } from "../src/audit.ts";
 import { createPeopleService } from "../src/people.ts";
 import { peopleOf } from "../src/schedule.ts";
 import { createSitesService } from "../src/sites.ts";
@@ -278,6 +278,119 @@ describe("webhook setup", () => {
         }),
     };
   };
+
+  it("shows webhook lifecycle settings only to staff Admins in the trail and CSV", async () => {
+    const manager = await h.person("River Dale", "Manager");
+    const bot = await outsideAccount("Shift board", ["Admin"]);
+    const first = await saved(
+      create({ address: "https://relay.example.test/canary" }),
+    );
+    const { id } = first.webhook;
+    const edited = await saved(
+      edit(first.webhook, { events: ["work_reopened"] }),
+    );
+    const paused = await saved(
+      webhooks.changeState(
+        priya,
+        home,
+        id,
+        { intent: randomUUID(), version: edited.webhook.version },
+        "pause",
+      ),
+    );
+    await saved(
+      webhooks.changeState(
+        priya,
+        home,
+        id,
+        { intent: randomUUID(), version: paused.webhook.version },
+        "resume",
+      ),
+    );
+    const rotated = await saved(
+      webhooks.rotateSecret(h.admin, home, id, { intent: randomUUID() }),
+    );
+    await allow("https");
+    await allow("http");
+    await saved(webhooks.remove(h.admin, home, id, { intent: randomUUID() }));
+
+    const audit = createAuditService({ pool: h.appPool });
+    const filter = { kind: "Settings" } as const;
+    const { rows } = await h.pool.query<{ id: string }>(
+      `SELECT id::text FROM audit_entry WHERE site_id=$1
+       AND table_name IN ('webhook','webhook_secret','site_webhook_setting')`,
+      [home],
+    );
+    assert.equal(rows.length, 13);
+    const [sample] = rows;
+    assert.ok(sample);
+    const ids = new Set(rows.map((row) => row.id));
+    for (const [who, site, allowed] of [
+      [priya, home, true],
+      [h.admin, home, true],
+      [manager, home, false],
+      [bot, home, false],
+      [h.admin, east, false],
+    ] as const) {
+      const page = await saved(audit.page(who, site, filter));
+      const file = await saved(audit.startExport(who, site, filter));
+      assert.ok("csv" in file);
+      const entries = page.entries.filter((e) => ids.has(e.id));
+      assert.equal(entries.length, allowed ? ids.size : 0);
+      const entry = await readAuditEntry(h.appPool, who, site, sample.id, {
+        table: "site",
+        record: site,
+      });
+      assert.equal(entry !== null && !("error" in entry), allowed);
+      for (const text of [JSON.stringify(page), file.csv]) {
+        assert.doesNotMatch(
+          text,
+          /canary|relay\.example|hooks\.example|whsec_|ciphertext|last_intent|work_reopened|\[redacted\]/,
+        );
+        for (const secret of [first.secret, rotated.secret]) {
+          assert.ok(secret && !text.includes(secret));
+        }
+        for (const words of [
+          "Line board",
+          "Other board",
+          "Signing secret",
+          "Old secret works until",
+          "Private addresses",
+          "Paused",
+        ])
+          assert.equal(text.includes(words), allowed, words);
+      }
+      if (!allowed) continue;
+      assert.ok(
+        entries.every(
+          (e) =>
+            e.table === "site" &&
+            e.recordId === home &&
+            e.actorRole === "Admin",
+        ),
+      );
+      assert.ok(
+        entries.some((e) =>
+          e.fields.some((f) => f.name === "Address" && f.after === "Replaced"),
+        ),
+      );
+      assert.ok(
+        entries.some((e) => e.action === "Removed" && e.name === "Other board"),
+      );
+      assert.ok(
+        entries.some((e) =>
+          e.fields.some((f) => f.before === "Paused" && f.after === "On"),
+        ),
+      );
+      assert.ok(
+        entries.some((e) =>
+          e.fields.some(
+            (f) => f.before === "Line board" && f.after === "Other board",
+          ),
+        ),
+      );
+    }
+  });
 
   it("lets a site's Admins do everything, and nobody else do or read anything", async () => {
     const on = await made();

@@ -9,6 +9,7 @@ import {
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/server";
 import { recordKeyAt, recordText, t as sessionText } from "@hum/i18n/session";
+import { t as webText } from "@hum/i18n/web";
 import {
   type AgentKind,
   type AgentProposalField,
@@ -213,10 +214,15 @@ const PM_DRAFT_TABLES_SQL = "('pm_ai_draft', 'pm_ai_field')";
 const PM_DRAFT_SUBJECT_SQL = `hum_pm_ai_draft_subject(CASE WHEN e.table_name = 'pm_ai_draft' THEN e.record_id
   ELSE (e.after_value ->> 'draft_id')::uuid END)`;
 
+/** Webhook rule 6. The delivery log stays separate. */
+// i18n-ignore: SQL syntax and audit codes
+const WEBHOOK_SETTINGS_SQL =
+  "('webhook', 'webhook_secret', 'site_webhook_setting')";
+
 /** A site's settings and locked weeks (#175): their entries are about the site. */
 // i18n-ignore: SQL syntax and audit codes
 const SITE_SETTING_SQL =
-  "('site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'site_labour_setting', 'labour_rate', 'site_other_cost_setting', 'approval_rule')";
+  "('webhook', 'webhook_secret', 'site_webhook_setting', 'site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'site_labour_setting', 'labour_rate', 'site_other_cost_setting', 'approval_rule')";
 
 const SUBJECT_IS_ANOTHER_RECORD = [
   ...SUBJECT_IS_PERSON,
@@ -230,6 +236,9 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "pm_ai_field",
   "pm_procedure",
   "pm_interval_proposal",
+  "webhook",
+  "webhook_secret",
+  "site_webhook_setting",
   "site_ai_setting",
   "site_mail_setting",
   "site_priority_setting",
@@ -315,6 +324,8 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'location' THEN 'Locations' WHEN 'asset_type' THEN 'Asset types'
   WHEN 'site' THEN 'Sites' WHEN 'organisation' THEN 'Settings'
   WHEN 'full_export' THEN 'Settings'
+  WHEN 'webhook' THEN 'Settings' WHEN 'webhook_secret' THEN 'Settings'
+  WHEN 'site_webhook_setting' THEN 'Settings'
   WHEN 'site_ai_setting' THEN 'Settings' WHEN 'site_mail_setting' THEN 'Settings'
   WHEN 'site_priority_setting' THEN 'Settings' WHEN 'site_hold_reasons' THEN 'Settings'
   WHEN 'site_closeout_setting' THEN 'Settings'
@@ -707,6 +718,10 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
                                  'closeout_ai_field', 'pm_ai_field', 'pm_procedure',
                                  'site_labour_setting', 'labour_rate', 'work_order_time_cost', 'site_other_cost_setting', 'approval_rule',
                                  'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance', 'part_movement', 'part_transfer_site', 'part_bin_count', 'part_bin_count_reversal', 'part_stock_target', 'serial_spare_action', 'serial_spare_repair_cycle')
+            OR (e.site_id = ${site}::uuid AND e.table_name IN ${WEBHOOK_SETTINGS_SQL}
+                AND ${sql.add(mayDo(viewer.held, "setUpWebhooks"))}::boolean
+                AND EXISTS (SELECT 1 FROM login l WHERE l.person_id = ${me}::text::uuid
+                            AND l.kind = 'staff' AND l.deleted_at IS NULL))
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
             -- A proposal shows when made, decided for good or sent back,
@@ -799,6 +814,10 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
        OR (e.site_id IS NULL AND e.table_name IN ('part', 'vendor', 'document', 'document_version', 'document_note'))) AS company_wide,
       coalesce(a.code, l.code, s.code, w.code, pm.code, prt.code) AS code,
       CASE WHEN e.table_name = 'label_print' THEN 'QR labels'
+        WHEN e.table_name = 'webhook' THEN e.after_value ->> 'name'
+        WHEN e.table_name = 'webhook_secret' THEN
+          (SELECT wh.name FROM webhook wh WHERE wh.site_id = e.site_id
+           AND wh.id = (e.after_value ->> 'webhook_id')::uuid)
         ELSE coalesce(a.name, hum_location_name(l,${sql.add(sessionText("session.records.unplacedAssets"))}), s.name, t.name, o.name, p.name, f.name, w.title, pm.title, prt.name, sr.name, sb.name, v.name,
                       left(e.after_value ->> 'description', 80),
                       e.after_value -> 'proposed' ->> 'title',
@@ -943,6 +962,8 @@ function auditSnapshot(column: "before_value" | "after_value"): string {
   const snapshot = `e.${column}`;
   const through = column === "before_value" ? "e.id - 1" : "e.id";
   return `CASE
+    WHEN e.table_name = 'webhook' THEN ${snapshot} - 'address' - 'address_host'
+    WHEN e.table_name = 'webhook_secret' THEN ${snapshot} - 'secret_ciphertext'
     WHEN e.table_name = 'location' AND NOT (${snapshot} ? 'name_message_key')
     THEN ${snapshot} || jsonb_build_object('name_message_key', hum_legacy_unplaced_key(${snapshot}))
     WHEN e.table_name IN ('site_hold_reasons', 'site_closeout_setting')
@@ -1747,6 +1768,29 @@ function fieldsOf(
     row.changed.includes("default_pms")
   )
     return defaultPmFields(row);
+  if (row.table_name === "webhook" && row.action !== "update") {
+    const name = show("name", row.after_value.name);
+    return [
+      {
+        name: columnName("webhook", "name"),
+        before: row.action === "remove" ? name : null,
+        after: row.action === "remove" ? null : name,
+      },
+    ];
+  }
+  if (row.table_name === "webhook_secret") {
+    const until = show("works_until", row.after_value.works_until);
+    return [
+      {
+        name: columnName("webhook_secret", "works_until"),
+        before: null,
+        after:
+          row.action === "remove"
+            ? t("server.audit.actionOf.remove")
+            : (until ?? t("server.audit.actionOf.create")),
+      },
+    ];
+  }
   if (row.table_name === "site_ai_setting") return aiFields(row, show);
   if (row.table_name === "site_mail_setting") return mailFields(row, show);
   if (row.table_name === "site_priority_setting") return priorityFields(row);
@@ -1767,6 +1811,17 @@ function fieldsOf(
     ];
 
   const fields: AuditField[] = [];
+  // Both snapshots redact the address. Only its version tells us it changed.
+  if (
+    row.table_name === "webhook" &&
+    objectOf(row.before_value?.field_versions).address !==
+      objectOf(row.after_value.field_versions).address
+  )
+    fields.push({
+      name: webText("web.webhooks.field.address"),
+      before: null,
+      after: t("server.audit.flagFields.after.2"),
+    });
   if (row.action === "remove" || row.action === "restore") {
     const removed = row.action === "remove";
     fields.push({
@@ -1834,6 +1889,12 @@ function fieldsOf(
       continue;
     }
     const render = (snapshot: Record<string, unknown> | null) => {
+      if (
+        row.table_name === "webhook" &&
+        key === "off_reason" &&
+        snapshot?.off_reason === null
+      )
+        return t("server.audit.onOff.2");
       const words = showValue(
         row.table_name,
         key,

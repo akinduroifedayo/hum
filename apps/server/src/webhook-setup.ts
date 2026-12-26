@@ -1300,6 +1300,13 @@ export function createWebhookSetup({
           const row = await unchanged(db, siteId, webhookId);
           await clearSecrets(tx, await liveSecrets(db, webhookId));
           await removeRecord(tx, "webhook", webhookId, { last_intent: intent });
+          // Removal holds the webhook row against enqueue and finish. As for
+          // a pause, leave claims intact so an outstanding answer can land.
+          await db.query(
+            `UPDATE webhook_delivery SET state='skipped', skipped='removed', due_at=NULL
+             WHERE webhook_id=$1 AND due_at IS NOT NULL`,
+            [webhookId],
+          );
           if (row.dedicated) await endAccount(tx, siteId, row.account_id);
           return { replayed: false };
         });

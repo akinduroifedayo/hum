@@ -325,6 +325,74 @@ test("a removed current secret cannot fall back to the old rotating secret", asy
   assert.equal(sent.length, 0);
 });
 
+test("removing a webhook stops waiting deliveries and retries, preserving completed results", async () => {
+  const { id, site, emit, setup, io, log, detail, advance } = await fixture();
+  await emit();
+  await setup.drain();
+  const [accepted] = (await log()).deliveries;
+  assert.ok(accepted);
+  let sends = 0;
+  io.send = async () => {
+    sends++;
+    return { outcome: "not_accepted", status: 503 };
+  };
+  await emit();
+  await emit();
+  await setup.drain();
+  assert.equal((await log("?result=retry")).total, 2);
+  await setup.remove(h.admin, site, id, { intent: randomUUID() });
+  const rows = (await log()).deliveries;
+  assert.equal(rows.length, 3);
+  assert.ok(rows.every((row) => row.removed && row.next_try === null));
+  assert.equal((await log("?result=retry")).total, 0);
+  assert.equal((await detail(accepted.id)).delivery.result, "accepted");
+  const skipped = (await log("?result=skipped")).deliveries;
+  assert.equal(skipped.length, 2);
+  assert.ok(skipped.every((row) => row.skipped === "removed"));
+  const retry = skipped.find((row) => row.attempts === 1);
+  assert.ok(retry);
+  assert.equal((await detail(retry.id)).tries[0]?.status, 503);
+  advance(120000);
+  await setup.drain();
+  assert.equal(sends, 1);
+});
+
+test("removing a webhook during projection cancels the claimed retry before sending", async () => {
+  const { id, site, emit, setup, io, log, advance } = await fixture();
+  let sends = 0;
+  io.send = async () => {
+    sends++;
+    return { outcome: "no_answer" };
+  };
+  await emit();
+  await setup.drain();
+  advance(120000);
+  let retriesAtRemoval: number | undefined;
+  io.webhookPayload = async () => {
+    await setup.remove(h.admin, site, id, { intent: randomUUID() });
+    retriesAtRemoval = (await log("?result=retry")).total;
+    return {};
+  };
+  await setup.drain();
+  const [row] = (await log()).deliveries;
+  assert.equal(retriesAtRemoval, 0);
+  assert.ok(row?.removed && row.skipped === "removed" && row.next_try === null);
+  assert.equal(sends, 1);
+});
+
+test("removing a webhook during a send keeps its eventual acceptance", async () => {
+  const { id, site, emit, setup, io, log, detail } = await fixture();
+  io.send = async () => {
+    await setup.remove(h.admin, site, id, { intent: randomUUID() });
+    return { outcome: "accepted", status: 204 };
+  };
+  await emit();
+  await setup.drain();
+  const [row] = (await log()).deliveries;
+  assert.ok(row?.removed && row.result === "accepted" && row.next_try === null);
+  assert.equal((await detail(row.id)).tries[0]?.status, 204);
+});
+
 test("a pause while a try is in flight terminates retries and keeps the actual answer", async () => {
   const { id, emit, setup, io, call, log, detail } = await fixture();
   let count = 0;
