@@ -3,6 +3,7 @@ import {
   type ActorTx,
   createRecord,
   type RecordFields,
+  removeRecord,
   setAuditContext,
   updateRecord,
   withActor,
@@ -12,10 +13,11 @@ import {
   type AutomationRule,
   type AutomationRuleChoices,
   type AutomationRuleInput,
+  type AutomationRuleRun,
+  type AutomationRuleRuns,
   type AutomationRuleState,
   type AutomationRulesError,
   type AutomationRulesView,
-  type RuleCondition,
   type RulePreviewView,
   type RuleRef,
   readAutomationRuleInput,
@@ -25,15 +27,21 @@ import {
   ruleRecipientRoles,
   ruleRefKinds,
   ruleRefs,
+  siteToday,
+  siteWeekBounds,
   type WorkType,
+  weekStartOf,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import type { HeldRoles } from "./access.ts";
+import { type HeldRoles, workOrderVisibleTo } from "./access.ts";
+import { didText } from "./automation-did.ts";
 import { actingAs, previewRule, ruleAccess } from "./automation-match.ts";
 import { lockRuleAuthors } from "./automation-safety.ts";
 
 type Db = Pool | PoolClient;
 type Answer = AutomationRulesView | AutomationRulesError;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const NOT_FOUND = { error: "not_found" } as const;
 const ROLE_REFUSED = { error: "role_refused" } as const;
@@ -98,7 +106,7 @@ async function rowsOf(db: Db, site: string): Promise<Row[]> {
 }
 
 function stateOf(row: Row): AutomationRuleState {
-  if (!row.set_here) return { kind: "restored" };
+  if (!row.set_here) return { kind: "restored", at: null };
   const at = row.state_at?.toISOString() ?? "";
   const by = row.state_by_name ?? "";
   switch (row.state) {
@@ -119,20 +127,35 @@ function stateOf(row: Row): AutomationRuleState {
   }
 }
 
+const digest = (parts: unknown) =>
+  createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+
 /** Stands for exactly what decides a match: site, event and conditions, in any order. */
 function previewKey(
   site: string,
-  { event, conditions }: { event: string; conditions: RuleCondition[] },
+  { event, conditions }: Pick<AutomationRuleInput, "event" | "conditions">,
 ): string {
   const parts = conditions.map((c) => JSON.stringify([c.kind, c.value])).sort();
-  return createHash("sha256")
-    .update(JSON.stringify([site, event, parts]))
-    .digest("hex");
+  return digest([site, event, parts]);
 }
+
+/** Stands for a rule as its preview shows it: what it matches, and what its actions do. The order inside a list says nothing. */
+const previewedKey = (site: string, rule: AutomationRuleInput): string =>
+  digest([
+    previewKey(site, rule),
+    rule.actions.map((action) =>
+      Object.entries(action)
+        .map(([key, value]) => [
+          key,
+          Array.isArray(value) ? [...value].sort() : value,
+        ])
+        .sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
+    ),
+  ]);
 
 const needsPreview = (row: Row) =>
   stateOf(row).kind !== "paused" ||
-  row.previewed !== previewKey(row.site_id, row);
+  row.previewed !== previewedKey(row.site_id, row);
 
 interface Thing extends RuleRef {
   work_type: WorkType | null;
@@ -188,11 +211,65 @@ async function thingsAt(
   return rows;
 }
 
+/** Each rule's runs since the site's week began, and its last one. */
+async function runsOf(
+  db: Db,
+  rules: readonly string[],
+  timeZone: string,
+): Promise<Map<string, AutomationRule["runs"]>> {
+  const week = weekStartOf(siteToday(new Date(), timeZone));
+  const { rows } = await db.query<{
+    id: string;
+    week: number;
+    last: Date | null;
+  }>(
+    `SELECT rule.id,
+            (SELECT count(*)::int FROM automation_rule_run
+             WHERE rule_id = rule.id AND created_at >= $2) AS week,
+            (SELECT max(created_at) FROM automation_rule_run
+             WHERE rule_id = rule.id) AS last
+     FROM unnest($1::uuid[]) AS rule (id)`,
+    [rules, siteWeekBounds(week, timeZone).start],
+  );
+  return new Map(
+    rows.map(({ id, week, last }) => [
+      id,
+      { week, last: last?.toISOString() ?? null },
+    ]),
+  );
+}
+
+/** The site's day of the restore this install began with, or null when none was recorded. An entry from an earlier restore dates no later one. */
+async function restoredOn(db: Db, timeZone: string): Promise<string | null> {
+  const { rows } = await db.query<{ at: Date }>(
+    `SELECT a.created_at AS at FROM sync_epoch e JOIN audit_entry a
+       ON a.table_name = 'restore_completion' AND a.action = 'restore'
+      AND a.sync_seq <= e.base_seq
+     WHERE NOT EXISTS (SELECT 1 FROM sync_era x
+                       WHERE x.last_seq >= a.sync_seq AND x.last_seq < e.base_seq)
+     ORDER BY a.id DESC LIMIT 1`,
+  );
+  return rows[0] ? siteToday(rows[0].at, timeZone) : null;
+}
+
 async function viewOf(
   db: Db,
   site: string,
 ): Promise<{ rules: AutomationRule[] }> {
   const rows = await rowsOf(db, site);
+  const { rows: zones } = await db.query<{ time_zone: string }>(
+    "SELECT time_zone FROM site WHERE id = $1",
+    [site],
+  );
+  const timeZone = zones[0]?.time_zone ?? "UTC";
+  const runs = await runsOf(
+    db,
+    rows.map((row) => row.id),
+    timeZone,
+  );
+  const restored = rows.some((row) => !row.set_here)
+    ? await restoredOn(db, timeZone)
+    : null;
   const things = await thingsAt(
     db,
     site,
@@ -201,6 +278,7 @@ async function viewOf(
   return {
     rules: rows.map((row) => {
       const named = ruleRefs(row);
+      const state = stateOf(row);
       return {
         id: row.id,
         version: row.version,
@@ -209,7 +287,7 @@ async function viewOf(
         conditions: row.conditions,
         actions: row.actions,
         author: { id: row.author_id, name: row.author_name },
-        state: stateOf(row),
+        state: state.kind === "restored" ? { ...state, at: restored } : state,
         needs_preview: needsPreview(row),
         refs: things
           .filter((x) => named.some((n) => n.kind === x.kind && n.id === x.id))
@@ -220,9 +298,63 @@ async function viewOf(
             name,
             gone,
           })),
+        runs: runs.get(row.id) ?? { week: 0, last: null },
       };
     }),
   };
+}
+
+const RUNS_PAGE = 50;
+
+/**
+ * A page of the runs of a rule that did something, newest first, after the run
+ * `before`: only those on a record `actor` may open now, as `canRead` in
+ * `notifications.ts` decides it for someone who builds the site's rules.
+ */
+async function runsPage(
+  db: Db,
+  actor: string,
+  { id, site }: { id: string; site: string },
+  before: string | null,
+  limit: number,
+): Promise<AutomationRuleRuns> {
+  const { rows } = await db.query<
+    Omit<AutomationRuleRun, "at" | "did"> & { at: Date; did: unknown }
+  >(
+    `SELECT run.id, run.created_at AS at, run.record_table, run.record_id,
+            record.code, record.name, run.did
+     FROM automation_rule_run run
+     JOIN LATERAL (
+       SELECT w.code, w.title AS name FROM work_order w JOIN site s ON s.id = w.site_id
+       WHERE run.record_table = 'work_order' AND w.id = run.record_id
+         AND w.deleted_at IS NULL AND ${workOrderVisibleTo("$1")}
+       UNION ALL SELECT code, name FROM asset
+       WHERE run.record_table = 'asset' AND id = run.record_id AND deleted_at IS NULL
+       UNION ALL SELECT l.code, hum_location_name(l, $6) FROM location l
+       WHERE run.record_table = 'location' AND l.id = run.record_id AND l.deleted_at IS NULL
+       UNION ALL SELECT code, title FROM pm
+       WHERE run.record_table = 'pm' AND id = run.record_id AND deleted_at IS NULL
+     ) record ON true
+     WHERE run.rule_id = $2 AND run.site_id = $3 AND run.did <> '[]'
+       AND ($4::uuid IS NULL OR (run.created_at, run.id) <
+            (SELECT created_at, id FROM automation_rule_run WHERE id = $4 AND rule_id = $2))
+     ORDER BY run.created_at DESC, run.id DESC
+     LIMIT $5`,
+    [
+      actor,
+      id,
+      site,
+      before,
+      limit + 1,
+      sessionText("session.records.unplacedAssets"),
+    ],
+  );
+  const runs = rows.slice(0, limit).map((run) => ({
+    ...run,
+    at: run.at.toISOString(),
+    did: didText(run.did),
+  }));
+  return { runs, next: rows.length > limit ? (runs.at(-1)?.id ?? null) : null };
 }
 
 async function choicesAt(db: Db, site: string): Promise<AutomationRuleChoices> {
@@ -315,6 +447,23 @@ async function hereAndNow(db: Db): Promise<{ seq: string; at: Date }> {
     "SELECT nextval('hum_sync_seq') AS seq, clock_timestamp() AS at",
   );
   return rows[0] as { seq: string; at: Date };
+}
+
+/** Gives each rule its place in `order`, from 1. */
+async function place(tx: ActorTx, order: readonly Row[]): Promise<void> {
+  for (const [index, { id, position }] of order.entries())
+    if (position !== index + 1)
+      await updateRecord(tx, "automation_rule", id, { position: index + 1 });
+}
+
+/** The site had the rule and somebody removed it. */
+async function wasRemoved(db: Db, site: string, id: string): Promise<boolean> {
+  if (!UUID.test(id)) return false;
+  const { rows } = await db.query(
+    "SELECT 1 FROM automation_rule WHERE id = $1 AND site_id = $2 AND deleted_at IS NOT NULL",
+    [id, site],
+  );
+  return rows.length > 0;
 }
 
 const jsonColumns = (values: Partial<AutomationRuleInput>) =>
@@ -506,8 +655,9 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
 
     /**
      * Switches on a rule as it was at `version`, or resumes a paused one, from
-     * now: it runs for nothing that reached Hum before. `preview_key` is needed unless the rule is
-     * paused by a person with its conditions as they were last switched on.
+     * now: it runs for nothing that reached Hum before. `preview_key` is needed
+     * unless a person paused the rule and it still matches and does what it did
+     * when it was last switched on.
      */
     async switchOn(
       actor: string,
@@ -545,7 +695,7 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
           state_by: actor,
           switch_id: randomUUID(),
           state_seq: seq,
-          previewed: key,
+          previewed: previewedKey(rule.site_id, rule),
           // Rule 5, also when that author may build again since.
           ...(rule.author_builds && rule.hum_reason !== "author_gone"
             ? {}
@@ -594,13 +744,58 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
         const now = rules.map((r) => r.id);
         if (same(now, to)) return undefined;
         if (!same(now, from)) return { error: "automation_order_changed" };
-        for (const rule of rules) {
-          const position = to.indexOf(rule.id) + 1;
-          if (position !== rule.position)
-            await updateRecord(tx, "automation_rule", rule.id, { position });
-        }
+        await place(
+          tx,
+          to.flatMap((id) => rules.filter((r) => r.id === id)),
+        );
         return undefined;
       });
+    },
+
+    /** Takes a rule in any state off the list, as the person saw it at `version`. What it did stays. */
+    async remove(
+      actor: string,
+      site: string,
+      id: string,
+      body: unknown,
+    ): Promise<Answer> {
+      const version = versionIn(body);
+      if (version === null) return BAD_REQUEST;
+      return change(actor, site, async (tx, rules) => {
+        const rule = rules.find((r) => r.id === id);
+        if (!rule)
+          return (await wasRemoved(tx.client, site, id))
+            ? undefined
+            : NOT_FOUND;
+        const clash = await changedSince(tx.client, rule, FIELDS, version);
+        if (clash) return clash;
+        await removeRecord(tx, "automation_rule", id);
+        await place(
+          tx,
+          rules.filter((r) => r !== rule),
+        );
+        return undefined;
+      });
+    },
+
+    /** What a rule on the list did, a page at a time. */
+    async runs(
+      actor: string,
+      site: string,
+      id: string,
+      before: string | null,
+      limit = RUNS_PAGE,
+    ): Promise<AutomationRuleRuns | AutomationRulesError> {
+      const access = await ruleAccess(pool, actor, site);
+      if ("error" in access) return access;
+      if (before !== null && !UUID.test(before)) return BAD_REQUEST;
+      if (!UUID.test(id)) return NOT_FOUND;
+      const { rows } = await pool.query(
+        "SELECT 1 FROM automation_rule WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL",
+        [id, site],
+      );
+      if (rows.length === 0) return NOT_FOUND;
+      return runsPage(pool, actor, { id, site }, before, limit);
     },
   };
 }

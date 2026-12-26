@@ -592,18 +592,19 @@ test("a new install identity turns every rule off, and an Admin switches them on
   await switchOn(at.site, first);
   const { rows } = await h.pool.query("SELECT id FROM sync_epoch");
   await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+  const off = { kind: "restored", at: null };
   try {
     for (const id of [first, second])
-      assert.deepEqual(await stateAt(at.site, id), { kind: "restored" });
+      assert.deepEqual(await stateAt(at.site, id), off);
     assert.deepEqual(await runnableRules(h.appPool, at.site), []);
     const shown = await ruleAt(at.site, first);
     await view(
       rules.edit(planner, at.site, first, { ...shown, name: "Renamed" }),
     );
-    assert.deepEqual(await stateAt(at.site, first), { kind: "restored" });
+    assert.deepEqual(await stateAt(at.site, first), off);
     await switchOn(at.site, first, admin);
     assert.equal((await stateAt(at.site, first)).kind, "on");
-    assert.deepEqual(await stateAt(at.site, second), { kind: "restored" });
+    assert.deepEqual(await stateAt(at.site, second), off);
     assert.equal((await ruleAt(at.site, first)).author.id, planner);
   } finally {
     await h.pool.query("UPDATE sync_epoch SET id = $1", [rows[0].id]);

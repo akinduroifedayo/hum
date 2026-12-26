@@ -10,6 +10,10 @@
 .automation-head > div {
   flex: 1 1 0;
 }
+/* A long rule name gives way first; the way back to the list keeps its words. */
+.automation-crumbs li:not([aria-current]) {
+  flex-shrink: 0;
+}
 .automation-rule {
   display: flex;
   flex-wrap: wrap;
@@ -213,6 +217,7 @@
 .automation-preview > .automation-answer {
   font: 600 22px / 28px var(--font-sans);
 }
+.automation-did,
 .automation-preview > ul {
   display: grid;
   gap: var(--space-sm);
@@ -223,6 +228,21 @@
 }
 .automation-preview > :is(.at-link, .hum-btn) {
   justify-self: start;
+}
+/* What a rule did, in its dialog: the preview's examples as links. */
+.automation-did {
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.automation-did .at-link {
+  text-align: start;
+}
+.automation-did-more {
+  justify-self: start;
+}
+.automation-did-none {
+  margin: 0;
 }
 .automation-readback > p {
   margin: 0;
@@ -254,9 +274,20 @@
   }
 }
 @media (pointer: coarse) {
-  /* 44px to touch on a 20px line, so a row keeps its line height. */
+  /* 44px around one line. The margin gives the room back, so a row keeps its
+     line height. */
   .automation-name > button {
     position: relative;
     margin-block: -12px;
+    padding-block: 12px;
+    pointer-events: none;
+  }
+  /* What answers a touch: 44px, or a wrapped name's own lines when they are
+     more, so the state and the sentence under it stay clear. */
+  .automation-name > button::before {
+    position: absolute;
+    inset: min(12px, (100% - 44px) / 2) 0;
+    content: "";
+    pointer-events: auto;
   }
 }

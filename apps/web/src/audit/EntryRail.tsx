@@ -5,7 +5,7 @@ import {
   auditUnderGrant,
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
 import { markMotion } from "@/menu.tsx";
 import type { AuditEntryView } from "../audit-api.ts";
 import { auditCopy as words } from "../audit-copy.ts";
@@ -18,7 +18,14 @@ import {
   shownTime,
 } from "../audit-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { AuditFields, Marks, ProposedBy, SourceTile } from "./AuditEntry.tsx";
+import {
+  AuditFields,
+  Marks,
+  ProposedBy,
+  RuleLink,
+  SourceTile,
+} from "./AuditEntry.tsx";
+import { AuditContext } from "./RecordActivity.tsx";
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -51,6 +58,8 @@ export function EntryRail({
   useEffect(() => {
     if (overlay) closeRef.current?.focus();
   }, [overlay]);
+  const onOpenRule = useContext(AuditContext)?.onOpenRule;
+  const { ruleId } = entry;
   const role = roleText(entry);
   const sourceBy = auditSourceBy(entry);
   const underGrant = auditUnderGrant(entry);
@@ -120,7 +129,16 @@ export function EntryRail({
                   {auditSourceName(entry.source)}
                 </p>
                 {entry.source === "Hum" ? null : (
-                  <p className="audit-rail-sub">{entry.actorName}</p>
+                  <p className="audit-rail-sub">
+                    {ruleId && onOpenRule ? (
+                      <RuleLink
+                        name={entry.actorName}
+                        onOpen={() => onOpenRule(ruleId)}
+                      />
+                    ) : (
+                      entry.actorName
+                    )}
+                  </p>
                 )}
                 {sourceBy ? <p className="audit-rail-sub">{sourceBy}</p> : null}
               </div>

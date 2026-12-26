@@ -741,6 +741,17 @@ export function Shell({
     },
     [setPage],
   );
+  const [ruleOpening, setRuleOpening] = useState<{
+    rule: string | null;
+    visit: number;
+  }>({ rule: null, visit: 0 });
+  const openAutomationRules = useCallback(
+    (rule: string | null) => {
+      setRuleOpening((was) => ({ rule, visit: was.visit + (rule ? 1 : 0) }));
+      setPage("automation-rules");
+    },
+    [setPage],
+  );
   // Requesters and Viewers have no Conflict Inbox (Foundation rule 14),
   // except a Viewer, to discard their own changes Hum didn't apply (WO rule
   // 21, #259). Hum answers a Requester with no Conflict Inbox at all.
@@ -1042,7 +1053,7 @@ export function Shell({
       : undefined,
     onPurchasing: openPurchaseSettings,
     onAutomationRules: automation.builds
-      ? () => guard(() => setPage("automation-rules"))
+      ? () => guard(() => openAutomationRules(null))
       : undefined,
     onSites: managesSites(session)
       ? () => guard(() => setPage("sites"))
@@ -2534,6 +2545,9 @@ export function Shell({
                     });
                   })
               : undefined,
+            onOpenRule: automation.builds
+              ? (rule) => guard(() => openAutomationRules(rule))
+              : undefined,
             returning: activityHistory.returning,
             onReturned: activityHistory.returned,
           }
@@ -2553,6 +2567,8 @@ export function Shell({
       sites.onSitesChanged,
       mayTrail,
       openTrail,
+      automation.builds,
+      openAutomationRules,
     ],
   );
 
@@ -4099,9 +4115,19 @@ export function Shell({
             />
           ) : settings === "automation-rules" ? (
             <AutomationRulesPage
-              key={`automation-rules:${site.id}`}
+              key={`automation-rules:${site.id}:${ruleOpening.visit}`}
               site={site}
               access={automation}
+              initialRule={ruleOpening.rule}
+              onOpenRecord={({ record_table: kind, record_id: recordId }) => {
+                if (
+                  kind === "work_order" ||
+                  kind === "asset" ||
+                  kind === "location" ||
+                  kind === "pm"
+                )
+                  openTarget({ kind, id: recordId });
+              }}
               online={sites.online}
               compact={layout === "compact"}
               notify={notify}
@@ -4149,9 +4175,7 @@ export function Shell({
                 mayApprovalRules ? () => setPage("approval-rules") : undefined
               }
               onAutomationRules={
-                automation.builds
-                  ? () => setPage("automation-rules")
-                  : undefined
+                automation.builds ? () => openAutomationRules(null) : undefined
               }
               onPriority={mayPriority ? () => setPage("priority") : undefined}
               onHoldReasons={
@@ -4245,7 +4269,7 @@ export function Shell({
                     : mayLabour
                       ? () => setPage("labour")
                       : automation.builds
-                        ? () => setPage("automation-rules")
+                        ? () => openAutomationRules(null)
                         : undefined
               }
             />

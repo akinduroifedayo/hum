@@ -726,8 +726,9 @@ export const NOTIFICATION_EVENTS = {
     what: "session.notifications.what.pmChanged",
   },
   /**
-   * Rule 3: an automation rule's notify action (`payload.rule_id`), about the
-   * record of the event that started the rule (`payload.started_by`).
+   * Rule 3: an automation rule's notify action (`payload.rule_id`, with its
+   * name then as `payload.rule_name`), about the record of the event that
+   * started the rule (`payload.started_by`).
    */
   automation_rule_notice: {
     record: ["work_order", "asset", "location", "pm"],

@@ -219,7 +219,11 @@ async function whatOf(
     params.due = p.due === "overdue" ? "overdue" : "today";
     if (typeof p.more === "number" && p.more > 0) params.more = p.more;
   } else if (kind === "automation_rule_notice") {
-    params.rule = names.rules.get(String(p.rule_id)) ?? null;
+    // Its name when it was raised; notices from before that was kept have today's.
+    params.rule =
+      typeof p.rule_name === "string"
+        ? p.rule_name
+        : (names.rules.get(String(p.rule_id)) ?? null);
     params.started_by = isNotificationKind(p.started_by) ? p.started_by : null;
   } else if (kind === "automation_rule_paused") {
     params.rule = names.rules.get(item.record_id) ?? null;
@@ -456,7 +460,10 @@ async function load(
       crewIds.add(item.payload.crew_id);
     if (typeof item.payload.shift_id === "string")
       shiftIds.add(item.payload.shift_id);
-    if (typeof item.payload.rule_id === "string")
+    if (
+      typeof item.payload.rule_id === "string" &&
+      typeof item.payload.rule_name !== "string"
+    )
       ruleIds.add(item.payload.rule_id);
     if (item.kind === "automation_rule_paused") {
       ruleIds.add(item.record_id);

@@ -11,6 +11,7 @@ import { observeWrites } from "../src/api-call.ts";
 import { createAutomationRulesApi } from "../src/automation-rules-api.ts";
 import {
   addedByLostSave,
+  afterRemoved,
   conditionKinds,
   controlOf,
   draftOfRule,
@@ -25,11 +26,15 @@ import {
   parseAutomationRulesError,
   previewMissing,
   previewTexts,
+  quietText,
   type RuleDraft,
+  restoredText,
   ruleInput,
   ruleProblems,
   ruleSentence,
   ruleTrigger,
+  runText,
+  shownRuns,
   stateText,
 } from "../src/automation-rules-model.ts";
 
@@ -59,6 +64,7 @@ const rule = (over: Partial<AutomationRule> = {}): AutomationRule => ({
     { kind: "location", id: LINE, code: "L1", name: "Line 1", gone: false },
     { kind: "crew", id: CREW, code: null, name: "Crew B", gone: false },
   ],
+  runs: { week: 0, last: null },
   ...over,
 });
 const choice = (at: string, name: string): RuleChoice => ({
@@ -151,8 +157,12 @@ describe("a rule's state and its control", () => {
   it("says why a rule is off", () => {
     assert.equal(says({ kind: "on", by: "Grace", at }), null);
     assert.deepEqual(says({ kind: "new" }), { text: "Off", reason: null });
-    assert.deepEqual(says({ kind: "restored" }), {
+    assert.deepEqual(says({ kind: "restored", at: null }), {
       text: "Off since the restore",
+      reason: null,
+    });
+    assert.deepEqual(says({ kind: "restored", at: "2026-12-24" }), {
+      text: "Off since the restore on 24 Dec",
       reason: null,
     });
     assert.equal(
@@ -179,6 +189,37 @@ describe("a rule's state and its control", () => {
       },
     );
   });
+  it("says above the list which day everything went off", () => {
+    const restored = (at: string | null) =>
+      rule({ state: { kind: "restored", at } });
+    assert.equal(restoredText([rule()]), null);
+    assert.equal(
+      restoredText([rule(), restored("2026-12-24")]),
+      "Every rule came back switched off after the restore on 24 Dec. Look through each one, then switch it on.",
+    );
+    assert.equal(
+      restoredText([restored(null)]),
+      "Every rule came back switched off after the restore. Look through each one, then switch it on.",
+    );
+  });
+  it("says who wrote it and how often it ran, on the site's clock", () => {
+    const quiet = (week: number, last: string | null) =>
+      quietText(rule({ runs: { week, last } }), ZONE, NOW);
+    assert.equal(quiet(0, null), "By Grace Sample");
+    assert.equal(
+      quiet(6, "2026-12-24T14:05:00Z"),
+      "By Grace Sample · ran 6 times this week, last today 08:05",
+    );
+    // 23:30 the evening before at the site, today in UTC.
+    assert.equal(
+      quiet(1, "2026-12-24T05:30:00Z"),
+      "By Grace Sample · ran once this week, last 23 Dec 23:30",
+    );
+    assert.equal(
+      quiet(0, "2026-12-12T15:00:00Z"),
+      "By Grace Sample · last ran 12 Dec 2026",
+    );
+  });
   it("puts a review before anything that needs the preview", () => {
     const control = (
       state: AutomationRuleState,
@@ -194,8 +235,9 @@ describe("a rule's state and its control", () => {
       "review-resume",
     );
     assert.equal(control({ kind: "new" }), "review-on");
-    assert.equal(control({ kind: "restored" }), "admin-only");
-    assert.equal(control({ kind: "restored" }, true, true), "review-on");
+    const restored = { kind: "restored", at: null } as const;
+    assert.equal(control(restored), "admin-only");
+    assert.equal(control(restored, true, true), "review-on");
   });
   it("saves before it switches on, and waits for a preview of what is saved", () => {
     const foot = (
@@ -214,10 +256,14 @@ describe("a rule's state and its control", () => {
       foot({ state: paused, needs_preview: false }, { fresh: false }),
       { kind: "resume", waits: false },
     );
-    assert.deepEqual(foot({ state: { kind: "restored" } }), {
-      kind: "admin-only",
-    });
-    assert.deepEqual(foot({ state: { kind: "restored" } }, { admin: true }), {
+    // Its actions changed while it was paused, so what it does is looked at first.
+    assert.deepEqual(
+      foot({ state: paused, needs_preview: true }, { fresh: false }),
+      { kind: "resume", waits: true },
+    );
+    const restored = { kind: "restored", at: "2026-12-24" } as const;
+    assert.deepEqual(foot({ state: restored }), { kind: "admin-only" });
+    assert.deepEqual(foot({ state: restored }, { admin: true }), {
       kind: "switch-on",
       waits: false,
     });
@@ -364,6 +410,55 @@ describe("the preview", () => {
   });
 });
 
+describe("what a rule did", () => {
+  const run = {
+    id: id(30),
+    at: "2026-12-21T14:05:00Z",
+    record_table: "work_order",
+    record_id: id(21),
+    code: "WO-1067",
+    name: "Conveyor stopped",
+    did: "Notice raised",
+  };
+  it("reads as the preview's examples do", () => {
+    assert.equal(
+      runText(run, ZONE),
+      "WO-1067 · Mon 21 Dec, 08:05 · Notice raised",
+    );
+    assert.equal(
+      runText({ ...run, code: null }, ZONE),
+      "Conveyor stopped · Mon 21 Dec, 08:05 · Notice raised",
+    );
+  });
+  it("shows five, then the rest, then asks for another page", () => {
+    const runs = Array.from({ length: 7 }, () => run);
+    const step = (count: number, all: boolean, next: string | null) => {
+      const shown = shownRuns({ runs: runs.slice(0, count), next }, all);
+      return [shown.runs.length, shown.more];
+    };
+    assert.deepEqual(step(5, false, null), [5, null]);
+    assert.deepEqual(step(7, false, null), [5, "rest"]);
+    assert.deepEqual(step(7, true, null), [7, null]);
+    assert.deepEqual(step(7, true, "x"), [7, "page"]);
+  });
+});
+
+describe("focus after a rule is removed", () => {
+  it("goes to the rule that took its place, or the last one, or adding", () => {
+    const rules = ["a", "b", "c"].map((at) => rule({ id: at }));
+    const left = (gone: string) =>
+      afterRemoved(
+        rules,
+        rules.filter((r) => r.id !== gone),
+        gone,
+      );
+    assert.equal(left("a"), "b");
+    assert.equal(left("b"), "c");
+    assert.equal(left("c"), "b");
+    assert.equal(afterRemoved([rule({ id: "a" })], [], "a"), null);
+  });
+});
+
 describe("answers that refuse", () => {
   it("reads only the answers these calls give", () => {
     const changed = { error: "automation_rule_changed", by: null, at: "x" };
@@ -446,7 +541,9 @@ describe("the calls", () => {
   const answer = (path: string) =>
     path.endsWith("/preview")
       ? { key: "k", from: "x", days: 1, matches: [], unknown: 0 }
-      : { rules: [rule()], choices: CHOICES };
+      : path.includes("/runs")
+        ? { runs: [], next: null }
+        : { rules: [rule()], choices: CHOICES };
   let writes = 0;
   const api = createAutomationRulesApi(async (input, init) => {
     const path = String(input);
@@ -470,6 +567,9 @@ describe("the calls", () => {
     await api.switchOn("plant", rule(), "k");
     await api.switchOn("plant", rule(), null);
     await api.reorder("plant", { from: ["a"], to: ["a"] });
+    assert.ok((await api.remove("plant", rule())).ok);
+    assert.ok((await api.runs("plant", RULE, null)).ok);
+    assert.ok((await api.runs("plant", RULE, id(30))).ok);
     assert.deepEqual(sent, [
       ["GET", root, null],
       ["POST", `${root}/preview`, { event, conditions }],
@@ -479,8 +579,11 @@ describe("the calls", () => {
       ["POST", `${root}/${RULE}/switch-on`, { version: 3, preview_key: "k" }],
       ["POST", `${root}/${RULE}/switch-on`, { version: 3 }],
       ["PUT", `${root}/order`, { from: ["a"], to: ["a"] }],
+      ["DELETE", `${root}/${RULE}?version=3`, {}],
+      ["GET", `${root}/${RULE}/runs`, null],
+      ["GET", `${root}/${RULE}/runs?before=${id(30)}`, null],
     ]);
-    assert.equal(writes, 8);
+    assert.equal(writes, 11);
   });
   it("doesn't count a preview as a write", async () => {
     const { writeSignal } = await import("../src/api-call.ts");

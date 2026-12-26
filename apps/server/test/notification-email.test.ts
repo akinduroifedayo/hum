@@ -367,8 +367,7 @@ test("an automation rule's notice emails whoever chose it, once, and only them",
         },
       ],
     });
-  await add("Moved lines");
-  await add("Any line");
+  const rules = [await add("Moved lines"), await add("Any line")];
   const { rows } = await s.h.pool.query<{ id: string; code: string }>(
     "SELECT id, code FROM location WHERE site_id = $1 AND name = 'Line 3'",
     [s.site.id],
@@ -382,6 +381,10 @@ test("an automation rule's notice emails whoever chose it, once, and only them",
     [line.id],
   );
   await steps.deliver(events.map((e) => e.id));
+  for (const rule of rules)
+    await steps.edit(s.id("planner"), s.site.id, rule, {
+      name: `Renamed ${rules.indexOf(rule)}`,
+    });
   await s.dispatch();
   assert.deepEqual(
     (await s.queued()).map((r) => [

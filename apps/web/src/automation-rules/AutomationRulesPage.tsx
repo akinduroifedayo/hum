@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import type {
   AutomationRule,
+  AutomationRuleRun,
   AutomationRulesError,
   AutomationRulesView,
   Site,
@@ -18,6 +19,7 @@ import { MenuItem } from "@/menu.tsx";
 import { AiSwitch } from "../ai/AiSettingsPage.tsx";
 import type { Result } from "../api-call.ts";
 import { RowMore } from "../asset-types/RowMore.tsx";
+import { Modal, Primary, Secondary } from "../asset-types/TypeDialogs.tsx";
 import { SheetNote } from "../auth/Field.tsx";
 import {
   type AutomationRulesApi,
@@ -25,12 +27,15 @@ import {
   type RulesRefused,
 } from "../automation-rules-api.ts";
 import {
+  afterRemoved,
   controlOf,
   draftOfRule,
   failureText,
   goneTexts,
   latestView,
   movedTo,
+  quietText,
+  restoredText,
   ruleSentence,
   stateText,
 } from "../automation-rules-model.ts";
@@ -44,6 +49,7 @@ import { SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
 import { statesCopy } from "../states-copy.ts";
 import { useMedia } from "../use-media.ts";
+import { RuleDid } from "./RuleDid.tsx";
 import { RuleEditor } from "./RuleEditor.tsx";
 import { Warning } from "./RuleFields.tsx";
 
@@ -57,7 +63,9 @@ export function AutomationRulesPage({
   compact,
   tray,
   api = humApi,
+  initialRule = null,
   notify,
+  onOpenRecord,
   onDirty,
   onRefused,
 }: {
@@ -70,7 +78,10 @@ export function AutomationRulesPage({
     "current" | "notify" | "onClose"
   >;
   api?: AutomationRulesApi;
+  /** The rule a link elsewhere opens, once the list is read. */
+  initialRule?: string | null;
   notify: (message: string, done?: boolean) => void;
+  onOpenRecord: (run: AutomationRuleRun) => void;
   onDirty: (dirty: boolean) => void;
   onRefused: () => void;
 }) {
@@ -88,7 +99,15 @@ export function AutomationRulesPage({
   } | null>(null);
   const [dirty, setDirty] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  /** The dialog a row's More opened. */
+  const [dialog, setDialog] = useState<{
+    kind: "did" | "remove";
+    rule: AutomationRule;
+  } | null>(null);
   const moved = useRef<{ id: string; way: "up" | "down" } | null>(null);
+  /** Where focus goes once a dialog has closed: a rule's More, or `Add rule`. */
+  const landing = useRef<{ more: string | null } | null>(null);
+  const linked = useRef(initialRule);
   /** The rule whose page just closed; null when it was a new one. */
   const closed = useRef<{ id: string | null } | null>(null);
   const live = useRef(true);
@@ -96,6 +115,18 @@ export function AutomationRulesPage({
   const asked = useRef(0);
   const small = useMedia("(max-width: 767px)");
   const mayBuild = access.builds && !refused;
+
+  const lostRole = useCallback(
+    (error: RulesRefused) => {
+      if (error.error === "role_refused") setRefused(true);
+      if (
+        error.error === "role_refused" ||
+        (error.error === "server_error" && error.status === 401)
+      )
+        onRefused();
+    },
+    [onRefused],
+  );
 
   const ask = useCallback(
     async (
@@ -105,14 +136,8 @@ export function AutomationRulesPage({
       const answer = await call;
       if (!live.current) return { refused: { error: "no_connection" } };
       if (!answer.ok) {
-        const { error } = answer;
-        if (error.error === "role_refused") setRefused(true);
-        if (
-          error.error === "role_refused" ||
-          (error.error === "server_error" && error.status === 401)
-        )
-          onRefused();
-        return { refused: error };
+        lostRole(answer.error);
+        return { refused: answer.error };
       }
       if (mine === asked.current) {
         setView((was) => latestView(was, answer.value));
@@ -120,7 +145,7 @@ export function AutomationRulesPage({
       }
       return { view: answer.value };
     },
-    [onRefused],
+    [lostRole],
   );
 
   const reload = useCallback(async () => {
@@ -129,7 +154,18 @@ export function AutomationRulesPage({
   }, [ask, api, site.id]);
   const load = useCallback(async () => {
     setFailed(false);
-    if (!(await reload()) && live.current) setFailed(true);
+    const read = await reload();
+    if (!live.current) return;
+    if (!read) {
+      setFailed(true);
+      return;
+    }
+    const wanted = linked.current;
+    if (!wanted) return;
+    linked.current = null;
+    const rule = read.rules.find(({ id }) => id === wanted);
+    if (rule) setEditing({ rule });
+    else setProblem(t("web.automationRules.ruleGone"));
   }, [reload]);
 
   useEffect(() => {
@@ -154,24 +190,27 @@ export function AutomationRulesPage({
     };
   }, [unsaved, onDirty]);
 
+  const explain = async (refusal: RulesRefused) => {
+    const { error } = refusal;
+    // The list on screen is out of date, so what it says now comes with why.
+    if (error !== "no_connection" && error !== "server_error") await reload();
+    setProblem(failureText(refusal, site.time_zone));
+  };
+
+  /** The list after the change, or null when Hum refused it. */
   const send = async (
     rule: string,
     call: () => Promise<Result<AutomationRulesView, AutomationRulesError>>,
-  ): Promise<boolean> => {
-    if (sending) return false;
+  ): Promise<AutomationRulesView | null> => {
+    if (sending) return null;
     setSending(rule);
     setProblem(null);
     setSaid("");
     const answer = await ask(call());
-    if (!live.current) return false;
-    if ("refused" in answer) {
-      const { error } = answer.refused;
-      // The list on screen is out of date, so what it says now comes with why.
-      if (error !== "no_connection" && error !== "server_error") await reload();
-      setProblem(failureText(answer.refused, site.time_zone));
-    }
+    if (!live.current) return null;
+    if ("refused" in answer) await explain(answer.refused);
     setSending(null);
-    return "view" in answer;
+    return "view" in answer ? answer.view : null;
   };
 
   const rules = view?.rules ?? [];
@@ -217,6 +256,29 @@ export function AutomationRulesPage({
       );
   };
 
+  const closeDialog = (more: string | null) => {
+    landing.current = { more };
+    setDialog(null);
+  };
+  const remove = async (rule: AutomationRule) => {
+    const left = await send(rule.id, () => api.remove(site.id, rule));
+    if (!live.current) return;
+    closeDialog(left ? afterRemoved(rules, left.rules, rule.id) : rule.id);
+    if (left)
+      notify(t("web.automationRules.removed", { name: rule.name }), true);
+  };
+  useLayoutEffect(() => {
+    if (dialog || !landing.current) return;
+    const { more } = landing.current;
+    landing.current = null;
+    (
+      (more &&
+        document.querySelector<HTMLElement>(`[data-rule-more="${more}"]`)) ||
+      document.getElementById(`${id}-add`) ||
+      pageHeading()
+    )?.focus();
+  }, [dialog, id]);
+
   const open = (rule: AutomationRule | null) => {
     setProblem(null);
     setSaid("");
@@ -250,6 +312,7 @@ export function AutomationRulesPage({
   };
   const title = t("web.automationRules.title");
   const choices = view?.choices;
+  const restored = restoredText(rules);
   const editor = editing && mayBuild && choices ? editing : null;
   const editorTitle = editor?.rule?.name ?? t("web.automationRules.newTitle");
   const addButton = (label: string) => (
@@ -310,9 +373,9 @@ export function AutomationRulesPage({
               <Icon id="sidebar" size={16} />
             </button>
           ) : null}
-          <nav aria-label={copy.breadcrumb}>
+          <nav className="at-crumbs-nav" aria-label={copy.breadcrumb}>
             <ol
-              className={`sheet-crumbs is-chevron${editor ? " at-crumbs" : ""}`}
+              className={`sheet-crumbs is-chevron${editor ? " at-crumbs automation-crumbs" : ""}`}
             >
               <li>{site.name}</li>
               {editor ? (
@@ -322,7 +385,11 @@ export function AutomationRulesPage({
                       {title}
                     </button>
                   </li>
-                  <li aria-current="page">{editorTitle}</li>
+                  <li aria-current="page">
+                    <span className="at-crumb" title={editorTitle}>
+                      {editorTitle}
+                    </span>
+                  </li>
                 </>
               ) : (
                 <li aria-current="page">{title}</li>
@@ -377,13 +444,8 @@ export function AutomationRulesPage({
               {problem && mayBuild ? (
                 <SheetNote tone="redline" icon="alert" body={problem} />
               ) : null}
-              {mayBuild &&
-              rules.some((rule) => rule.state.kind === "restored") ? (
-                <SheetNote
-                  tone="neutral"
-                  icon="alert"
-                  body={t("web.automationRules.restored")}
-                />
+              {mayBuild && restored ? (
+                <SheetNote tone="neutral" icon="alert" body={restored} />
               ) : null}
               <p className="sr-only" role="status">
                 {said}
@@ -463,6 +525,8 @@ export function AutomationRulesPage({
                           }
                           onRunning={(on) => void setRunning(rule, on)}
                           onOpen={() => open(rule)}
+                          onDid={() => setDialog({ kind: "did", rule })}
+                          onRemove={() => setDialog({ kind: "remove", rule })}
                         />
                       ))}
                     </ol>
@@ -478,6 +542,52 @@ export function AutomationRulesPage({
           intro={leaveIntro("automation-rules", site.name)}
           onStay={() => setLeaving(false)}
           onLeave={() => close(editing?.rule?.id ?? null)}
+        />
+      ) : null}
+      {mayBuild && dialog?.kind === "did" ? (
+        <RuleDid
+          rule={dialog.rule}
+          site={site}
+          online={online}
+          api={api}
+          onOpen={onOpenRecord}
+          onRefused={(refusal) => {
+            lostRole(refusal);
+            closeDialog(dialog.rule.id);
+            void explain(refusal);
+          }}
+          onClose={() => closeDialog(dialog.rule.id)}
+        />
+      ) : null}
+      {mayBuild && dialog?.kind === "remove" ? (
+        <Modal
+          width={480}
+          className="at-confirm-sheet"
+          title={t("web.automationRules.removeTitle", {
+            name: dialog.rule.name,
+          })}
+          intro={t("web.automationRules.removeHelp")}
+          busy={sending === dialog.rule.id}
+          onClose={() => closeDialog(dialog.rule.id)}
+          onSubmit={() => void remove(dialog.rule)}
+          body={null}
+          note={null}
+          actions={
+            <>
+              <Secondary
+                busy={sending === dialog.rule.id}
+                label={t("web.automationRules.keep")}
+                onClick={() => closeDialog(dialog.rule.id)}
+              />
+              <Primary
+                busy={sending === dialog.rule.id}
+                online={online}
+                destructive
+                label={t("web.automationRules.removeRule")}
+                busyLabel={t("web.automationRules.removing")}
+              />
+            </>
+          }
         />
       ) : null}
     </>
@@ -497,6 +607,8 @@ function RuleRow({
   onMove,
   onRunning,
   onOpen,
+  onDid,
+  onRemove,
 }: {
   id: string;
   rule: AutomationRule;
@@ -511,9 +623,12 @@ function RuleRow({
   onMove: (way: "up" | "down") => void;
   onRunning: (on: boolean) => void;
   onOpen: () => void;
+  onDid: () => void;
+  onRemove: () => void;
 }) {
   const { name } = rule;
-  const state = stateText(rule, timeZone, new Date());
+  const now = new Date();
+  const state = stateText(rule, timeZone, now);
   const control = controlOf(rule, access.admin);
   const first = index === 0;
   const last = index === count - 1;
@@ -542,9 +657,7 @@ function RuleRow({
         </p>
         {state?.reason ? <Warning text={state.reason} /> : null}
         <p>{ruleSentence(draftOfRule(rule))}</p>
-        <p className="automation-quiet">
-          {t("web.automationRules.author", { name: rule.author.name })}
-        </p>
+        <p className="automation-quiet">{quietText(rule, timeZone, now)}</p>
         {goneTexts(rule).map((text) => (
           <Warning key={text} text={text} />
         ))}
@@ -575,10 +688,14 @@ function RuleRow({
               </button>
             </>
           )}
-          <RowMore label={t("web.automationRules.more", { name })}>
+          <RowMore
+            label={t("web.automationRules.more", { name })}
+            data-rule-more={rule.id}
+          >
             <MenuItem onAction={onOpen}>
               {t("web.automationRules.edit")}
             </MenuItem>
+            <MenuItem onAction={onDid}>{t("web.automationRules.did")}</MenuItem>
             {small ? (
               <MenuItem
                 isDisabled={locked || first}
@@ -595,6 +712,9 @@ function RuleRow({
                 {t("web.automationRules.moveDown")}
               </MenuItem>
             ) : null}
+            <MenuItem isDestructive isDisabled={locked} onAction={onRemove}>
+              {t("web.automationRules.remove")}
+            </MenuItem>
           </RowMore>
           {control === "pause" || control === "resume" ? (
             <AiSwitch
