@@ -58,7 +58,7 @@ Priya opens the rules by `Manage`, then `Manage` at the top of the page. They ha
 | Loading | Delay `GET /api/sites/*/automation-rules`: still rows. Delay `POST …/preview`: the last answer stays, with `Working it out…` |
 | Failure and recovery | Fail the list: `Couldn’t load the automation rules` and `Try again`. Fail the preview: `Couldn’t work this out` and `Try again`; `Switch on` waits and `Save rule` doesn't |
 | Offline | Go offline in the editor: the words stay, the foot says why it can't save. Come back: it can |
-| Permission lost | As Ada, take Planner from Priya while the editor is open: the page turns to plain values |
+| Permission lost | Do this last: it pauses the rules Priya built. As Ada, change Priya from Planner to Technician while Priya has a change unsaved. Nothing moves until Priya presses `Save rule`: then the list shows, with `You can’t build rules here`, and the change isn't saved. Make Priya a Planner again and load the page: the rules say `Paused by Hum`, why, and `Review and resume` |
 | Keyboard | Tab goes field by field, then `Close` and `Switch on`. On an order, Enter on the rule's name opens the rules; browser Back puts focus on the name again |
 | Screen reader | The answer and the amber line are one polite region: a change to either reads both |
 | Reduced motion | Nothing in the preview moves. Check the lists and menus |
