@@ -84,6 +84,9 @@ const OTHER_STATUSES = [
 
 /** Writes the guard can't read, each examined: none can put work In progress. */
 const EXAMINED = {
+  "an imported work order's priority and target dates": [
+    "apps/server/src/import-work-order-store.ts given = await givenPriority( tx.client, batch.site_id, order.asset_id, order.urgency, created_on ? new Date(siteDayBoundary(created_on, zone)) : null, )",
+  ],
   "the table is one of the report tables": [
     "apps/server/src/report-builder.ts fixed",
     "apps/server/src/report-builder.ts also",

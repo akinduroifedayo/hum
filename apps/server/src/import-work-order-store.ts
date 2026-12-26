@@ -82,7 +82,13 @@ export async function writeImportedWorkOrders(
       estimated_hours: order.estimated_hours,
       work_type: order.work_type,
       urgency: order.urgency,
-      status: order.status,
+      // Spelled out, so the guard on starting work (#1455) can read it.
+      status:
+        order.status === "approved"
+          ? "approved"
+          : order.status === "planned"
+            ? "planned"
+            : "closed",
       assignee_ids: JSON.stringify(order.assignee_ids),
       ...given,
       ...(due && { finish_by: siteInstantFrom(due, "23:59", zone) }),
