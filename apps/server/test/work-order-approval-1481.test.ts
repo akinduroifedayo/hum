@@ -398,6 +398,36 @@ it("keeps a start made with no signal, and refuses one made with it", async () =
   assert.deepEqual(await history(order), ["Everything waiting started"]);
 });
 
+it("answers a start sent twice with its first receipt, and changes nothing more", async () => {
+  const by = await rule("Everything");
+  const [refused, kept] = [await make(), await make()];
+  const sent = async (order: string, made_offline: boolean) => {
+    await schedule(order);
+    return {
+      change_id: randomUUID(),
+      made_at: new Date().toISOString(),
+      record_id: order,
+      fields: { kind: "start", from: "scheduled" },
+      made_offline,
+    };
+  };
+  const online = await sent(refused, false);
+  const offline = await sent(kept, true);
+  assert.equal((await push(online)).outcome, "refused");
+  assert.equal((await push(offline)).outcome, "applied");
+  await rules("PATCH", `/${by}`, { enabled: false });
+  const [first, second] = [await push(online), await push(offline)];
+  assert.deepEqual(
+    [first, second].map((r) => [r.outcome, r.replayed]),
+    [
+      ["refused", true],
+      ["applied", true],
+    ],
+  );
+  assert.equal(await statusOf(refused), "scheduled");
+  assert.deepEqual(await history(kept), ["Everything ended rule_off started"]);
+});
+
 it("checks a work order a phone makes, edits or settles a conflict on", async () => {
   await rule("Safety work", { work_type: "safety" });
   const order = randomUUID();
