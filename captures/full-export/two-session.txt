@@ -1,0 +1,247 @@
+Two Admins, one full export (#1603). Invented fixture data, a throwaway Hum.
+
+A = Ada Admin, B = Mei Tanaka, in two signed-in Chromium contexts, 1440 x 1000.
+Mei got the company-level role Admin through People & roles. The build was held
+with `LOCK TABLE full_export_part IN SHARE MODE` in the run's own database, then
+rolled back: no data changed. B was never reloaded, except where it says so.
+Times are seconds from the start of the script. "timer" reads carry
+x-hum-automatic-read, so they don't keep B signed in.
+
+== 1. aae6c6ce7, before the fix ==
+ 11.88s B opens Full export
+ 12.98s both open: A "Take everything as it is now", B "Take everything as it is now", API none
+ 12.98s B goes to Audit trail
+ 13.89s A selects Make a full export (build held by a lock)
+ 13.92s B comes back through Manage
+ 14.84s B is back: A "Building the export", B "Take everything as it is now", API building
+ 20.11s 5 s later: A "Building the export", B "Take everything as it is now", API building
+ 20.11s the build is let go
+ 27.05s build over, B untouched: A "Ready to download", B "Take everything as it is now", API ready
+ 27.06s toasts: A 1 B 0 | B's focus: BODY (not the title)
+ 36.20s after B reloads: A "Ready to download", B "Ready to download", API ready
+
+B's requests (s from start; answered after; who asked)
+ 11.88 -- B opens Full export
+ 12.25 GET /api/full-exports/contents  3 ms  person
+ 12.25 GET /api/full-exports/contents  3 ms  person
+ 12.98 -- B goes to Audit trail
+ 13.92 -- B comes back through Manage
+ 14.11 GET /api/full-exports/contents  7 ms  person
+ 14.11 GET /api/full-exports/contents  9 ms  person
+ 20.11 -- the build is let go
+ 29.22 GET /api/full-exports  22 ms  person
+ 29.22 GET /api/full-exports  20 ms  person
+overlapping reads: 1 of 2 | page errors: 0
+
+== 2. 0f525b6e9, the fix with main at 9f972a6 merged in ==
+13.33s B opens Full export
+ 14.55s both open: A "Take everything as it is now", B "Take everything as it is now", API none
+ 15.19s B goes to Audit trail
+ 16.22s A selects Make a full export (build held by a lock)
+ 16.23s B comes back through Manage
+ 17.25s B is back: A "Building the export", B "Building the export", API building
+ 18.64s the build is let go
+ 23.05s build over, B untouched: A "Ready to download", B "Ready to download", API ready
+ 23.07s toasts: A 1 B 0 | B's focus: BODY (not the title)
+ 24.48s B's Ready counts   ["11","7","8","0","0","0","104"]
+ 24.48s the file's records ["11","7","8","0","0","0","104"]
+ 24.49s Hum's counts now   ["11","7","8","0","0","0","105"]
+ 24.52s A selects Make a new one; B sits on the open panel
+ 25.95s B shows Building 1.3 s later, untouched; focus: BODY (not the title)
+ 29.08s second build over: A "Ready to download", B "Ready to download", API ready
+ 29.08s B leaves for Audit trail, nothing being built
+ 37.60s B comes back
+ 41.44s B goes offline
+ 49.45s offline panel: Ready to download | note: [
+  'Connections',
+  'No connection. An export that is being built goes on.',
+  'No connection'
+]
+ 49.46s B is back online
+ 53.48s end: A "Ready to download", B "Ready to download", API ready
+
+B's requests (s from start; answered after; who asked)
+ 13.33 -- B opens Full export
+ 13.72 GET /api/full-exports  23 ms  person
+ 13.74 GET /api/full-exports  14 ms  person
+ 13.79 GET /api/full-exports/contents  4 ms  person
+ 15.19 -- B goes to Audit trail
+ 16.23 -- B comes back through Manage
+ 16.52 GET /api/full-exports  7 ms  person
+ 16.52 GET /api/full-exports  14 ms  person
+ 18.64 -- the build is let go
+ 19.54 GET /api/full-exports  30 ms  timer
+ 22.57 GET /api/full-exports  8 ms  timer
+ 24.52 -- A selects Make a new one; B sits on the open panel
+ 25.59 GET /api/full-exports  7 ms  timer
+ 28.60 GET /api/full-exports  12 ms  timer
+ 29.08 -- B leaves for Audit trail, nothing being built
+ 37.60 -- B comes back
+ 37.92 GET /api/full-exports  2 ms  person
+ 37.92 GET /api/full-exports  25 ms  person
+ 40.95 GET /api/full-exports  6 ms  timer
+ 41.44 -- B goes offline
+ 49.46 -- B is back online
+ 49.55 GET /api/full-exports  26 ms  timer
+ 52.58 GET /api/full-exports  11 ms  timer
+overlapping reads: 0 of 13 | page errors: 0
+
+A development build runs React's StrictMode, which opens the panel twice: the
+pairs of reads on entry are that, one after the other.
+
+== 3. A real tab switch, same Hum, B's panel ==
+Headed Chromium over its own protocol, without Playwright, which pins every tab
+as visible. No read while the tab was hidden, and one at once when it came back.
+  4.12 -- B opens Full export
+  4.14 /api/full-exports  10 ms
+  4.18 /api/full-exports  8 ms
+  7.19 /api/full-exports  5 ms
+ 10.20 /api/full-exports  6 ms
+ 11.60 -- visibilitychange: hidden true
+ 21.64 /api/full-exports  17 ms
+ 21.64 -- visibilitychange: hidden false
+ 24.66 /api/full-exports  6 ms
+panel: Ready to download
+
+== 4. Module tests, two browsers against one fake server ==
+aae6c6ce7's timing behind the new interface: 3 pass, 14 fail. The A/B sequence:
+    not ok 1 - shows one who comes back what the other started meanwhile, to its end
+      ---
+      type: 'test'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        
+        'none' !== 'building'
+
+The new module: 17 pass, 0 fail.
+    ok 1 - shows one who comes back what the other started meanwhile, to its end
+    ok 2 - follows every state on a panel nobody touches
+    ok 1 - lands an answer slower than the wait between reads
+    ok 2 - reads again after one that began before the panel opened, and waits for it
+    ok 3 - reads again after one that began before the tab came back
+    ok 1 - drops the answer to a read sent before it, however late
+    ok 2 - sends no read until it has its answer
+    ok 3 - asks at once whether a start that failed reached Hum
+    ok 1 - keeps the last page through a failed read, and recovers by itself
+    ok 2 - pauses in a hidden tab or offline, and reads at once on return
+    ok 3 - stops when the panel closes with nothing being built, and drops a late answer
+    ok 4 - forgets everything when the role is lost, and tells nothing after
+    ok 5 - asks no more once Hum refuses or has signed the person out
+    ok 1 - comes once, to the Admin who started it, wherever they are
+    ok 1 - counts Hum once for a state with no file, never with an older visit's numbers
+    ok 2 - asks for none while a file is built or kept, and drops one on its way
+    ok 3 - marks every read a timer made, so an open panel keeps nobody signed in
+
+== 5. Other ways in ==
+start: B's earlier exports 1 API 1
+the address after opening ?page=full-export: /
+browser Back, from outside Hum: opens Home
+toast's Open: reads on entry 2 | A's earlier exports 2 | Ready to download
+the email's link: reads on entry 2 | Ready to download
+(Two reads each: StrictMode, as above.) Hum clears the address to "/" and its
+Settings pages add no history (code this round does not touch), so Back never lands
+on the panel.
+
+== 6. A read that never settles (3e0af4a06, 15 s limit on a read) ==
+Same two Admins. One GET /api/full-exports from B was held by a route that never
+answers while A started a build. Nothing was pressed in B.
+ 14.63s B on the open panel: "Take everything as it is now"
+ 17.05s B asks GET /api/full-exports
+ 17.05s   this one never gets an answer
+ 17.28s A starts a build (held by a lock)
+ 25.29s 8 s on, still stalled: B "Take everything as it is now"
+ 32.08s   given up: net::ERR_ABORTED
+ 35.05s B asks GET /api/full-exports
+ 35.07s   answered
+ 35.16s B shows "Building the export" by itself, 18.1 s after the stalled read began
+ 38.07s B asks GET /api/full-exports
+ 38.09s   answered
+ 38.48s B "Ready to download"
+
+Module tests, with limits of 20 and 40 ms. Before: the build never reached the
+screen, the start never ended, and a failed count stayed blank. After: all pass,
+35 with the page's own tests. A failed count is asked for once more after each
+good read, and never in a state with a file.
+
+== Not proved on a running Hum, up to here ==
+A stalled start (60 s limit), a failed count (now in 7), a read racing a start, a failed or
+expired export, and losing the role with the panel open: module tests only.
+
+== 7. Final code: e784c37dd, with main at 3421e3572 (#1609 and #1610) merged in ==
+Ada Admin (A) and Mei Tanaka (B), both company Admins, in two signed-in Chromium
+contexts. Builds were held with the same lock as in 1, then let go. Priya Nair,
+a Planner, added the work orders through the web app's own API routes. Ada added
+the integration the same way, and its change was sent with the key Hum issued
+it. The key is not written down here. The failed count and the stalled read
+were made in the browser, by a route that drops or never answers one request.
+Rows and audit entries were counted in the run's own database.
+
+-- a live count that fails, before any export
+ 12.53s after one failed GET /contents, A's counts: ["","","","","","",""]
+ 15.45s by itself, 3.0 s later: ["11","7","8","0","0","0","105"] | Hum's counts: ["11","7","8","0","0","0","105"]
+ 18.95s GET /contents in all, after another read: 2
+ 19.05s Priya Nair (Planner) adds WO-0005 "Replace the mixer seal", estimated cost 438.27: 201, 200
+ 19.13s Ada Admin adds the integration "Line gateway" and its grant: 201, 200; with its key it adds the location "Bay 7": 200
+
+-- double click on Make a full export
+ 23.27s A's panel: Building the export | It holds Hum as it was at 02:18. Everyone can keep working, and you can leave this page. Come back to this page when it’s ready. | Started 02:18 by Ada Admin | Building the export
+ 23.27s B's panel: Building the export | It holds Hum as it was at 02:18. Everyone can keep working, and you can leave this page. Come back to this page when it’s ready. | Started 02:18 by Ada Admin | Building the export
+ 27.05s POSTs 1 (A 202); full_export rows +1; audit entries +1; panels the same: true
+
+-- both Admins press Make a new one at once
+ 27.58s A's panel: Building the export | It holds Hum as it was at 02:18. Everyone can keep working, and you can leave this page. Come back to this page when it’s ready. | Started 02:18 by Mei Tanaka | Building the export
+ 27.58s B's panel: Building the export | It holds Hum as it was at 02:18. Everyone can keep working, and you can leave this page. Come back to this page when it’s ready. | Started 02:18 by Mei Tanaka | Building the export
+ 31.05s POSTs 2 (B 202,A 202), answered 0 ms apart, same export: true; full_export rows +1; audit entries +1; panels the same: true
+
+-- Ready counts, the file, and Hum moving on
+ 31.56s Priya Nair (Planner) adds WO-0006 "Check the conveyor guard", estimated cost 60.5: 201, 200
+ 32.76s A's Ready counts   ["12","8","9","0","0","0","114"]
+ 33.91s B's Ready counts   ["12","8","9","0","0","0","114"]
+ 33.91s the file's records ["12","8","9","0","0","0","114"]
+ 33.92s Hum's counts now   ["12","8","10","0","0","0","117"]
+records/work_order.jsonl: {"id":"8abcd44c-1ab8-45bd-b61f-d3892de0d753","code":"WO-0005","title":"Replace the mixer seal","estimated_cost":"438.27"}
+csv/work-orders.csv:      "estimated_hours","estimated_cost","scheduled_day" => "","438.27",""
+about.json: work_order count 5, lines 5; hum.migrations 161, the last 0161_api_repeats_and_pages.sql, 0162_change_sources.sql, 0163_full_export.sql, 0165_work_order_estimated_cost.sql; format_version 1
+the integration in the file: {"kind":"integration","fields of its agent_key":"id organisation_id agent_id last_four revoked_at revoked_by last_used_at window_started_at window_calls version field_versions sync_seq sync_txid deleted_at created_at created_by updated_at updated_by"}
+its change: {"source":"integration","actor_name":"Line gateway","made by the integration":true,"source_id":null,"source_name":null,"source_by_id":null,"source_by_name":null,"source_by_role":null,"source_by_company_role":null}
+the earlier export's own entry: [{"source":"person","actor_name":"Ada Admin","source_id":null,"source_name":null,"source_by_id":null,"source_by_name":null,"source_by_role":null,"source_by_company_role":null}]
+its key, the key's secret part and its hash, raw, hex and base64, in 161 unpacked files: 0 hold one
+
+-- a read that never settles
+ 36.49s one GET /api/full-exports from B gets no answer
+ 36.67s A starts another; B still says "Ready to download"
+ 54.62s B shows "Building the export" by itself, 18.1 s after that read began
+ 57.93s A "Ready to download", B "Ready to download" | page errors 0
+
+Pictures 21 to 23 were taken again on this code, because #1609 renamed a menu
+item to "Agents and integrations". They were taken just after the run above, so
+they list its exports. The times in 2 are of the first take. 20 is unchanged.
+
+== 8. The format bug, before and after ==
+A database with one earlier name missing from schema_migration, the same highest
+name. Before, both packages said the same:
+    Expected "actual" not to be strictly deep-equal to:
+    { schema: '0165_work_order_estimated_cost.sql', version: '0.0.0' }
+After, hum.migrations lists every name, and the missing one is missing.
+
+A database with every migration but 0163, 0162 and 0165 included: migrate()
+applied exactly 0163_full_export.sql. Its columns, constraints, triggers,
+functions and migration names were then the same as a fresh database's, and a
+second migrate() applied nothing (packages/db/test/late-migration.test.ts). That
+was already right, so it was never red.
+
+== 9. The integration's key, checked the other way ==
+With key_hash no longer withheld, the package test failed with "integration
+key's hash in records/agent_key.jsonl", and so did the guard. With it withheld,
+all 24 server tests pass.
+
+== 10. #1610 and reports ==
+No report table, definition or generated data changed. 0165 alters work_order
+alone. #1610 changed no report file. Report and backlog queries name their
+columns, none names estimated_cost, and none reads through work-orders.ts.
+
+== Still not proved on a running Hum ==
+A stalled start, a read racing a start, a failed or expired export, and losing
+the role with the panel open (module tests only). An upgrade of a running
+install from main (the migration test only).
