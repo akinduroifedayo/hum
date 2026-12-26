@@ -129,7 +129,7 @@ function setup(admin = false) {
       return result instanceof Response ? result : Response.json(result);
     },
   });
-  const store = approvalStore(api, "site");
+  const store = approvalStore(api, "site", "me");
   store.setRoles([admin ? "Admin" : "Supervisor"]);
   const close = store.activate();
   store.connect(true);
@@ -249,7 +249,8 @@ test("navigation and loss of permission invalidate late replies and cached items
   const offline = store.state().item;
   assert.ok(offline);
   await store.send(offline, { kind: "approve" });
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
+  assert.equal(calls.at(-1)?.path, approvalPaths.queue("site"));
   store.connect(true);
   server.get = () => Response.json({ error: "role_refused" }, { status: 403 });
   await store.load();
@@ -293,6 +294,41 @@ test("admin can reassign only a listed person using the approval version; barred
     ],
   );
 });
+function screen(
+  store: ReturnType<typeof approvalStore>,
+  platform: "ios" | "android" = "ios",
+  copied: string[] = [],
+  done: string[] = [],
+  over: Record<string, unknown> = {},
+) {
+  const draw = stage("approvals/ApprovalScreen.tsx", "ApprovalScreen", {
+    platform,
+    fontScale: 2,
+    more: files,
+    extra: {
+      ...stands,
+      FlatList: device.FlatList,
+      useTapGuard: () => false,
+      useSyncExternalStore: (_: unknown, get: () => unknown) => get(),
+      canAnswer,
+      Clipboard: { setString: (text: string) => copied.push(text) },
+      PinnedActionBar: slot(),
+    },
+  });
+  return () =>
+    draw({
+      phone: { store, queue: store.state().queue },
+      id: store.state().id,
+      zone: ZONE,
+      onOpen: () => {},
+      onChanged: () => {},
+      leave: (move: () => void) => move(),
+      siteName: "Maple Works",
+      onDone: (message: string) => done.push(message),
+      onOrder: () => {},
+      ...over,
+    });
+}
 for (const platform of ["ios", "android"] as const)
   test(
     platform +
@@ -301,29 +337,7 @@ for (const platform of ["ios", "android"] as const)
       const { store, server, calls } = setup();
       const copied: string[] = [];
       const done: string[] = [];
-      const draw = stage("approvals/ApprovalScreen.tsx", "ApprovalScreen", {
-        platform,
-        fontScale: 2,
-        more: files,
-        extra: {
-          ...stands,
-          FlatList: device.FlatList,
-          useTapGuard: () => false,
-          useSyncExternalStore: (_: unknown, get: () => unknown) => get(),
-          canAnswer,
-          Clipboard: { setString: (text: string) => copied.push(text) },
-          PinnedActionBar: slot(),
-        },
-      });
-      const show = () =>
-        draw({
-          phone: { store, queue: store.state().queue },
-          id: store.state().id,
-          zone: ZONE,
-          onOpen: () => {},
-          onDone: (message: string) => done.push(message),
-          onOrder: () => {},
-        });
+      const show = screen(store, platform, copied, done);
       await store.queue();
       const list = show();
       inside(list);
@@ -466,4 +480,153 @@ test("losing the role mid-rejection keeps only the writer's words and drops olde
   assert.equal(store.state().reason, reason);
   assert.equal(await store.send(before, { kind: "reject", reason }), false);
   assert.equal(calls.filter((call) => call.body).length, 0);
+});
+
+test("Check again identifies my recorded rejection and retires just its draft", async () => {
+  const { store, server } = setup();
+  store.open("a");
+  await tick();
+  const row = store.state().item;
+  assert.ok(row);
+  const reason = "  Seal kit wrong  ";
+  store.draft("a", reason);
+  server.post = async () => new Response(null, { status: 503 });
+  await store.send(row, { kind: "reject", reason });
+  server.get = () => ({
+    ...item(),
+    state: "rejected",
+    waits_for_me: false,
+    decided: {
+      ...decided,
+      by: { id: "me", name: "Ari West" },
+      reason: reason.trim(),
+    },
+  });
+  await store.load(true);
+  const page = screen(store)();
+  words(page, "Rejected");
+  assert.equal(store.state().reason, "");
+  assert.ok(
+    !pressable(page).some((p) => p.props.label === "Copy what I typed"),
+  );
+});
+test("closing Reject keeps the Inbox dirty and Next waits for permission to discard", async () => {
+  const { store } = setup();
+  await store.queue();
+  store.open("a");
+  await tick();
+  let changed = false;
+  const moves: (() => void)[] = [];
+  const show = screen(store, "ios", [], [], {
+    onChanged: (value: boolean) => {
+      changed = value;
+    },
+    leave: (move: () => void) => moves.push(move),
+  });
+  tap(button(show(), "Reject…"));
+  write(fieldNamed(show(), "Reason"), "Still writing");
+  tap(button(show(), "Go back"));
+  tap(button(show(), "Next approval"));
+  assert.equal(changed, true);
+  assert.equal(store.state().id, "a");
+  assert.equal(store.state().reason, "Still writing");
+  assert.equal(moves.length, 1);
+  moves[0]?.();
+  assert.equal(store.state().id, "b");
+});
+test("a refused cursor only resets the affected site, preserves the draft and reloads", async () => {
+  const { store, server } = setup();
+  await store.queue();
+  store.open("a");
+  await tick();
+  const before = store.state().item;
+  store.draft("a", "Reason");
+  store.refusedCursors(["other"]);
+  assert.equal(store.state().item, before);
+  server.get = () => ({ ...item(), version: 12 });
+  store.refusedCursors(["site"]);
+  assert.equal(store.state().item, null);
+  assert.equal(store.state().queue, null);
+  assert.equal(store.state().id, "a");
+  assert.equal(store.state().reason, "Reason");
+  await tick();
+  assert.equal(store.state().item?.version, 12);
+  assert.ok(store.state().queue);
+});
+test("an Admin outside the personal queue keeps seeing the item throughout refresh", async () => {
+  const { store, server } = setup(true);
+  server.get = () => ({
+    ...item(),
+    waits_for_me: false,
+    you: { ...item().you, may_decide: false, as: null },
+  });
+  store.open("a");
+  await tick();
+  server.list = () => ({
+    ...queue,
+    may_see_everyone: true,
+    items: [],
+    count: 0,
+  });
+  const seen: (string | undefined)[] = [];
+  store.subscribe(() => seen.push(store.state().item?.approval_id));
+  await store.queue();
+  await tick();
+  assert.ok(seen.length > 0 && seen.every((id) => id === "a"));
+});
+test("a failed poll leaves Reject open, a failed reconnect still prevents deciding", async () => {
+  const { store, server } = setup();
+  store.open("a");
+  await tick();
+  const show = screen(store);
+  tap(button(show(), "Reject…"));
+  write(fieldNamed(show(), "Reason"), "In progress");
+  server.get = () => new Response(null, { status: 503 });
+  await store.load();
+  assert.equal(store.state().failed, false);
+  assert.equal(fieldNamed(show(), "Reason").props.value, "In progress");
+  store.connect(false);
+  store.connect(true);
+  await store.load();
+  assert.ok(store.state().failed);
+});
+test("a reply after Back re-reads the list without changing the open item", async () => {
+  const { store, server } = setup();
+  await store.queue();
+  store.open("a");
+  await tick();
+  const row = store.state().item;
+  assert.ok(row);
+  const pending = Promise.withResolvers<Response>();
+  server.post = () => pending.promise;
+  const sent = store.send(row, { kind: "approve" });
+  store.open(null);
+  server.list = () => ({ ...queue, count: 1, items: queue.items.slice(1) });
+  pending.resolve(
+    Response.json({
+      decided: { ...decided, decision: "approved", reason: null },
+    }),
+  );
+  await sent;
+  await tick();
+  assert.equal(store.state().id, null);
+  assert.equal(store.state().queue?.count, 1);
+});
+test("429 is a retryable read or an uncertain decision, never a revocation", async () => {
+  const { store, server } = setup();
+  await store.queue();
+  store.open("a");
+  await tick();
+  const row = store.state().item;
+  assert.ok(row);
+  const limited = () =>
+    Response.json({ error: "rate_limited" }, { status: 429 });
+  server.get = limited;
+  await store.load();
+  assert.equal(store.state().denied, false);
+  assert.equal(store.state().item, row);
+  server.post = async () => limited();
+  await store.send(row, { kind: "approve" });
+  assert.ok(store.state().uncertain);
+  assert.ok(store.state().queue);
 });

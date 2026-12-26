@@ -52,7 +52,11 @@ export function canAnswer(item: ApprovalItem) {
   );
 }
 
-export function approvalStore(api: ApprovalApi, site: string) {
+export function approvalStore(
+  api: ApprovalApi,
+  site: string,
+  personId: string,
+) {
   let roles: string | null = null;
   let admin = false;
   let enabled = false;
@@ -88,6 +92,20 @@ export function approvalStore(api: ApprovalApi, site: string) {
       denied: true,
       failed: true,
     });
+  }
+  function refusedCursors(sites: readonly string[]) {
+    if (!active || !sites.includes(site)) return;
+    ++queueRead;
+    ++itemRead;
+    cache.clear();
+    set({
+      ...initial,
+      id: state.id,
+      reason: state.reason,
+      online: state.online,
+    });
+    void queue();
+    void load();
   }
   function connect(online: boolean) {
     if (state.online === online) return;
@@ -151,7 +169,6 @@ export function approvalStore(api: ApprovalApi, site: string) {
     set({
       queue: rows,
       ...(!state.id && { failed: false, denied: false }),
-      ...(missing && { item: null }),
     });
     if (missing) void load();
   }
@@ -170,7 +187,7 @@ export function approvalStore(api: ApprovalApi, site: string) {
     const result = await api.item(id);
     if (read !== itemRead) return;
     if (result.kind === "unreachable") {
-      set({ failed: true });
+      if (!state.item || state.checking) set({ failed: true });
       return;
     }
     if (result.kind === "refused" || result.value.approval_id !== id) {
@@ -197,6 +214,7 @@ export function approvalStore(api: ApprovalApi, site: string) {
     else cache.delete(id);
     set({
       item: next,
+      reason: remainingDraft(next.decided),
       denied: false,
       checking: false,
       failed: false,
@@ -221,11 +239,18 @@ export function approvalStore(api: ApprovalApi, site: string) {
     });
     if (id) void load();
   }
+  function remainingDraft(decision: ApprovalDecision | null) {
+    return decision?.by.id === personId &&
+      decision.reason === state.reason.trim()
+      ? ""
+      : state.reason;
+  }
   function record(item: ApprovalItem, decision: ApprovalDecision) {
     cache.delete(item.approval_id);
     const queue = state.queue;
     const row = queue?.items.find((r) => r.approval_id === item.approval_id);
     set({
+      reason: remainingDraft(decision),
       queue:
         queue && row
           ? {
@@ -291,7 +316,10 @@ export function approvalStore(api: ApprovalApi, site: string) {
                   reason: action.reason.trim(),
                 },
           );
-    if (read !== itemRead) return false;
+    if (read !== itemRead) {
+      if (active && state.id !== id) void queue();
+      return false;
+    }
     if (
       result.kind === "unreachable" ||
       (result.kind === "ok" &&
@@ -354,6 +382,8 @@ export function approvalStore(api: ApprovalApi, site: string) {
         state = initial;
       };
     },
+    personId,
+    refusedCursors,
     setRoles,
     connect,
     open,

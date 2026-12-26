@@ -3420,6 +3420,8 @@ function Frame({
             >
               <ApprovalScreen
                 phone={inbox.approvals}
+                onChanged={setInboxChanged}
+                leave={leaveInbox}
                 id={inboxId}
                 zone={site.time_zone}
                 onOpen={setInboxDetail}

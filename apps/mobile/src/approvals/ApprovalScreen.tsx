@@ -40,6 +40,7 @@ import { PinnedActionBar } from "../shell/pinned-bar";
 import { SkeletonBars } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
 import { useTapGuard } from "../shell/use-tap-guard.ts";
+import { useFormChanged } from "../sites/leave-form.ts";
 import { ListRow, Panel } from "../work-orders/blocks";
 import { ChoiceRow } from "../work-orders/step-blocks";
 import { type Action, type ApprovalState, canAnswer } from "./store.ts";
@@ -131,6 +132,8 @@ interface Props {
   phone?: PhoneApprovals | null;
   id: string | null;
   zone: string;
+  onChanged: (dirty: boolean) => void;
+  leave: (move: () => void) => void;
   onOpen: (id: string | null) => void;
   onDone: (message: string) => void;
   onOrder: (id: string, code: string) => void;
@@ -148,11 +151,14 @@ function ConnectedScreen({
   id,
   zone,
   onOpen,
+  onChanged,
+  leave,
   onDone,
   onOrder,
 }: Props & { phone: PhoneApprovals }) {
   const { store } = phone;
   const state = useSyncExternalStore(store.subscribe, store.state);
+  useFormChanged(!!state.reason, onChanged);
   useEffect(() => {
     if (!id) void store.queue();
   }, [store, id]);
@@ -168,7 +174,8 @@ function ConnectedScreen({
         key={id}
         phone={{ store, state }}
         zone={zone}
-        open={open}
+        open={(next) => leave(() => open(next))}
+        afterDecision={open}
         onOrder={onOrder}
         onDone={onDone}
       />
@@ -312,14 +319,28 @@ function Facts({ item, zone }: { item: ApprovalItem; zone: string }) {
   );
 }
 
-function Outcome({ item, zone }: { item: ApprovalItem; zone: string }) {
+function Outcome({
+  item,
+  zone,
+  mine,
+}: {
+  item: ApprovalItem;
+  zone: string;
+  mine: boolean;
+}) {
   const { decided, ended } = item;
   if (decided) {
     const name = decided.by.name,
       time = timeText(decided.at, new Date(), zone);
     return (
       <Panel style={styles.card}>
-        <Line heading>{t("mobile.approvals.first", { name })}</Line>
+        <Line heading>
+          {mine
+            ? decided.decision === "approved"
+              ? t("mobile.approvals.approvedResult")
+              : t("mobile.approvals.rejectedResult")
+            : t("mobile.approvals.first", { name })}
+        </Line>
         <Line>
           {decided.decision === "approved"
             ? t("mobile.approvals.approved", { name, time })
@@ -372,12 +393,14 @@ function Detail({
   phone,
   zone,
   open,
+  afterDecision,
   onDone,
   onOrder,
 }: {
   phone: LivePhone;
   zone: string;
   open: Props["onOpen"];
+  afterDecision: Props["onOpen"];
   onDone: Props["onDone"];
   onOrder: Props["onOrder"];
 }) {
@@ -389,6 +412,7 @@ function Detail({
   );
   const title = useRef<ViewInstance>(null);
   const order = item?.work_order;
+  const mine = item?.decided?.by.id === store.personId;
   useEffect(() => {
     if (!order?.id) return;
     const node = findNodeHandle(title.current);
@@ -439,7 +463,7 @@ function Detail({
             ? t("mobile.approvals.rejectedResult")
             : t("mobile.approvals.reassigned"),
       );
-      open(next ?? previous ?? null);
+      afterDecision(next ?? previous ?? null);
     }
   }
   const fields: Record<ApprovalFact, string> = {
@@ -486,8 +510,10 @@ function Detail({
           </>
         ) : null}
         {item && order ? <ApprovalTitle titleRef={title} item={item} /> : null}
-        {item ? <Outcome item={item} zone={zone} /> : null}
-        {sheet !== "reject" || !answer ? <Draft text={reason} /> : null}
+        {item ? <Outcome item={item} zone={zone} mine={mine} /> : null}
+        {!mine && (sheet !== "reject" || !answer) ? (
+          <Draft text={reason} />
+        ) : null}
         {item ? (
           <>
             {online ? (

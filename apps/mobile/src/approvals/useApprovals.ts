@@ -16,19 +16,16 @@ export function useApprovals(options: {
   personId: string;
   siteId: string | null;
   held: readonly Role[];
-  generation: number;
   online: boolean;
   syncedAt: number | string | null;
 }) {
-  const { server, token, siteId, held, online, syncedAt } = options;
+  const { server, token, personId, siteId, held, online, syncedAt } = options;
   const enabled = held.some((r) => can(r, "decideWorkOrderApproval"));
   const roles = held.join();
-  const scope = JSON.stringify([options.personId, options.generation]);
-  const store = useMemo(() => {
-    // A new session, site, role set or replacement sync copy owns no previous reads.
-    void scope;
-    return approvalStore(approvalApi(server, token), siteId ?? "");
-  }, [server, token, siteId, scope]);
+  const store = useMemo(
+    () => approvalStore(approvalApi(server, token), siteId ?? "", personId),
+    [server, token, siteId, personId],
+  );
   const queue = useSyncExternalStore(
     store.subscribe,
     () => store.state().queue,

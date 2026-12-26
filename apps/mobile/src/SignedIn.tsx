@@ -44,6 +44,7 @@ import { useNetworkState } from "expo-network";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -445,7 +446,9 @@ export function SignedIn({
     scope: string;
     saved: Saved<AssetTypesView> | null;
   } | null>(null);
-  const [approvalGeneration, setApprovalGeneration] = useState(0);
+  const resetApprovals = useRef<
+    ((sites: readonly string[]) => void) | undefined
+  >(undefined);
   /** Bumped after every local write and sync, so screens read the store again. */
   const [revision, setRevision] = useState(0);
   const refresh = useRef(() => {});
@@ -534,7 +537,7 @@ export function SignedIn({
               error instanceof TransportError &&
               error.refusedCursors?.length
             )
-              setApprovalGeneration((value) => value + 1);
+              resetApprovals.current?.(error.refusedCursors);
             throw error;
           }
         },
@@ -766,11 +769,13 @@ export function SignedIn({
     token,
     personId,
     held,
-    generation: approvalGeneration,
     siteId: ready && mayReadRecords && !guest && !role ? siteId : null,
     online: connection === "online" && !networkDown,
     syncedAt: profile.syncedAt,
   });
+  useLayoutEffect(() => {
+    resetApprovals.current = workApprovals?.store.refusedCursors;
+  }, [workApprovals?.store]);
   // Outside agents' proposals (#572), kept here for the Inbox row and badge on every tab.
   const agentProposals = useAgentProposals({
     server,

@@ -33,8 +33,19 @@ function refusal(body: unknown) {
       ].includes(String(body.error))
     )
       return { kind: "refresh" as const };
+    if (
+      [
+        "signed_out",
+        "session_ended",
+        "guest_access_ended",
+        "role_refused",
+        "not_found",
+        "approval_needs_person",
+      ].includes(String(body.error))
+    )
+      return { kind: "denied" as const };
   }
-  return { kind: "denied" as const };
+  return null;
 }
 
 export function approvalApi(
