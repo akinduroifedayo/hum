@@ -33,6 +33,8 @@ export interface SiteAsset extends SiteRecord, Nameplate {
 export interface SiteRecords {
   locations: readonly SiteRecord[];
   assets: readonly SiteAsset[];
+  /** What an undone import of this kind kept, out of everyday lists. */
+  undone?: readonly Pick<SiteRecord, "code" | "source_ids">[];
 }
 
 /** A record to write: its parent is in Hum already, or is another record of this import. */
@@ -175,6 +177,12 @@ export function planImport(
     for (const id of record.source_ids)
       bySource.set(id, [...(bySource.get(id) ?? []), record]);
 
+  const undone = new Map(
+    (site.undone ?? []).flatMap(({ code, source_ids }) =>
+      source_ids.map((id) => [id, code] as const),
+    ),
+  );
+
   const places = new Finder();
   for (const record of locations.values())
     places.add(namesOf(record), { id: record.id });
@@ -193,6 +201,9 @@ export function planImport(
         code: "source_id_ambiguous",
         matches: matches.map(({ code }) => ({ by: "code", value: code })),
       };
+    // Never a second copy of a kept record. A refresh is what brings it back.
+    const kept = undone.get(record.source_id ?? "");
+    if (kept) record.own ??= { code: "kept_undone", value: kept };
     record.existing = matches.length === 1 ? (matches[0] ?? null) : null;
     parents.add(
       [...record.names, ...(record.source_id ? [record.source_id] : [])],

@@ -246,6 +246,65 @@ describe("two restored writes that carry one transaction ID (#1487)", () => {
     ]);
   });
 
+  it("what an undone import removed or kept takes no reason from an earlier write", async () => {
+    const send = {
+      file_name: "assets.csv",
+      file: Buffer.from(
+        "ID,Name,Location\nA1,Spare Fan,Hall 1\nA2,Old Pump,Hall 1\n",
+      ).toString("base64"),
+      mapping: {
+        kind: "asset",
+        columns: [null, "name", "location"],
+        identify: 0,
+      },
+    };
+    const path = `/api/sites/${site}/imports`;
+    const { digest } = await api("Admin", "POST", `${path}/preview`, send);
+    const batch = await api("Admin", "POST", path, {
+      ...send,
+      id: randomUUID(),
+      digest,
+    });
+    const [fan, pump] = ["A1", "A2"].map(
+      (source) =>
+        batch.outcomes.find((o: Answer) => o.source_id === source).record_id,
+    );
+    const retire = (asset: string, reason: string) =>
+      api("Manager", "POST", `/api/assets/${asset}/retire`, {
+        reason,
+        children: "move_up",
+        child_ids: [],
+      });
+    await retire(pump, "Beyond repair");
+    const retired = await lastWrite(pump);
+    await restore();
+    await retire(fan, "On loan");
+    await api("Manager", "POST", `/api/assets/${fan}/restore`, {
+      reason: "Back from loan",
+    });
+    const back = await lastWrite(fan);
+    await restore();
+    const undo = `${path}/${batch.id}/undo`;
+    await api("Admin", "POST", undo, {
+      digest: (await api("Admin", "GET", undo)).digest,
+    });
+    const undone = await lastWrite(pump);
+    assert.equal(await lastWrite(fan), undone, "one transaction undoes both");
+    await sameId(retired, undone);
+    await sameId(back, undone);
+    const latest = async (asset: string) =>
+      (await activity("asset", asset))
+        .slice(0, 2)
+        .map((entry) => [entry.action, entry.reason ?? null]);
+    assert.deepEqual((await latest(fan))[0], [
+      "Removed by undoing an import",
+      null,
+    ]);
+    const [kept, before] = await latest(pump);
+    assert.deepEqual(kept, ["Kept, with its import undone", null]);
+    assert.equal(before?.[1], "Beyond repair");
+  });
+
   it("a person's own edit isn't shown as an agent's proposal, or in the agent's Activity", async () => {
     const order = await makeOrder();
     const proposed = await api("Agent", "PATCH", `/api/work-orders/${order}`, {
