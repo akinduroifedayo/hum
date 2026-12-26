@@ -74,7 +74,6 @@ const edit = (
   actor = h.admin,
 ) => as(actor, (tx) => updateRecord(tx, table, id, values));
 
-/** A site with a hall, a line in it and a pump on the line. */
 async function plant(name: string) {
   const site = (await h.createSite(name, [planner], ["Planner"], ZONE)).id;
   const hall = await make("location", { site_id: site, name: "Hall" });
