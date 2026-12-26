@@ -31,7 +31,6 @@ export interface ImportSheetMapping {
 /** The column that identifies each kind's records. Only a person picks it (Import rule 14). */
 export type ImportIdentify = Partial<Record<ImportKind, number | null>>;
 
-/** What a person chose for one sheet so far. */
 export interface ImportSheetChoices {
   /** Null until they say which row holds the headings. */
   header_row: number | null;
@@ -53,7 +52,7 @@ export interface ImportColumnMatch {
   index: number;
   id: string;
   heading: string;
-  /** Hum hides a word of the heading from the AI. Such a column is never sure. */
+  /** The heading isn't on Hum's list, so none of it is sent. Such a column is never sure. */
   heading_masked: boolean;
   decision: ImportAiDecision | null;
   /** Why Hum kept it from the AI. */
@@ -254,7 +253,6 @@ export type ImportFieldWord = {
   [K in ImportKind]: `${K}.${(typeof importFields)[K][number]}`;
 }[ImportKind];
 
-/** What a person decided for one sheet. */
 export interface ImportSheetDecisions {
   kinds: readonly ImportKind[];
   /** The kind column and what each of its values is. Needed for several kinds. */

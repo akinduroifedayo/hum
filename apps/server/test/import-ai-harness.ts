@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import http from "node:http";
-import type { AddressInfo } from "node:net";
 import { crc32 } from "node:zlib";
 import type { ImportUpload } from "@hum/session";
 import {
@@ -153,13 +152,15 @@ export async function startImportAi() {
     });
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
   const config: AiConfig = parseAiConfig(
     {
       local_servers: [
         {
           id: "plant-model",
           label: "Plant model server",
-          base_url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+          base_url: `http://127.0.0.1:${address.port}`,
           check_path: "/check",
           request_path: "/run",
           no_training: true,
@@ -186,7 +187,8 @@ export async function startImportAi() {
         res.end(typeof body === "string" ? body : JSON.stringify(body));
       };
     },
-    async newSite(): Promise<string> {
+    /** `matching: false` leaves import matching as every site starts: off. */
+    async newSite({ matching = true } = {}): Promise<string> {
       requests.length = 0;
       const site = await h.createSite(
         `Plant ${randomUUID().slice(0, 8)}`,
@@ -199,6 +201,7 @@ export async function startImportAi() {
         profile_id: "plant-model",
       });
       assert.ok(!("error" in on), JSON.stringify(on));
+      if (matching) await ai.setFeature(sam, site.id, "import_matching", true);
       return site.id;
     },
     match: (site: string, uploads: ImportAiUpload[]) =>

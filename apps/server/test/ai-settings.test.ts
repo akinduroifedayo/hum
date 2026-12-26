@@ -201,13 +201,16 @@ describe("AI settings (#164, AI rules 8 and 11)", () => {
     await h.close();
   });
 
-  it("starts Off on self-host with every feature on and nothing saved", async () => {
+  it("starts Off on self-host with every feature on but import matching, and nothing saved", async () => {
     const view = await settings();
     assert.equal(view.mode, "off");
     assert.deepEqual(view.status, { kind: "off" });
     assert.equal(view.version, 0);
     assert.equal(view.saved, null);
-    assert.ok(aiFeatures.every((f) => view.features[f]));
+    assert.deepEqual(
+      aiFeatures.filter((f) => !view.features[f]),
+      ["import_matching"],
+    );
     assert.deepEqual(
       view.catalog.providers.map((p) => p.label),
       ["Sample AI"],
@@ -557,6 +560,37 @@ describe("AI settings (#164, AI rules 8 and 11)", () => {
       ),
     );
     assert.doesNotMatch(JSON.stringify(page), /sk-sample|3F9a|redacted/);
+  });
+
+  it("shows import matching going from Off to On in the audit trail, and back", async () => {
+    const site = await h.createSite("Import Plant", []);
+    for (const on of [true, false]) {
+      const res = await call(
+        "PATCH",
+        `/api/sites/${site.id}/ai/features`,
+        adaWeb,
+        { feature: "import_matching", on },
+      );
+      assert.equal(res.status, 200, await res.clone().text());
+      const view = parseAiSettingsView(await res.json());
+      assert.equal(view.features.import_matching, on);
+    }
+    const res = await call(
+      "GET",
+      `/api/sites/${site.id}/audit?kind=Settings`,
+      adaWeb,
+    );
+    const page = (await res.json()) as {
+      entries: { action: string; fields: Record<string, unknown>[] }[];
+    };
+    assert.deepEqual(
+      page.entries
+        .filter(({ action }) => action === "AI settings changed")
+        .flatMap(({ fields }) => fields)
+        .filter(({ name }) => name === "Import matching")
+        .map(({ before, after }) => `${before} to ${after}`),
+      ["On to Off", "Off to On"],
+    );
   });
 
   it("sends only a feature's listed fields, and nothing for a feature that is off", async () => {

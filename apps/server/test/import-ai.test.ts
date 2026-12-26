@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import http from "node:http";
-import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { removeRecord, updateRecord, withActor } from "@hum/db";
 import {
@@ -162,13 +161,15 @@ describe("asking the site's AI to match an import (#1486)", () => {
       });
     });
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
     config = parseAiConfig(
       {
         local_servers: [
           {
             id: "plant-model",
             label: "Plant model server",
-            base_url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+            base_url: `http://127.0.0.1:${address.port}`,
             check_path: "/check",
             request_path: "/run",
             no_training: true,
@@ -196,6 +197,7 @@ describe("asking the site's AI to match an import (#1486)", () => {
       profile_id: "plant-model",
     });
     assert.ok(!("error" in on), JSON.stringify(on));
+    await ai.setFeature(sam, site, "import_matching", true);
   });
 
   it("sends exactly the request README documents, and places its reply", async () => {

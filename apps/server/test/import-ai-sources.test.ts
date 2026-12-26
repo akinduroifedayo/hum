@@ -59,7 +59,6 @@ const columnsOf = ({ columns }: ImportSheetMatch) =>
       : (decision?.group ?? manual),
   );
 
-/** The sheets with every AI answer taken out. */
 const unanswered = (result: ImportSourceMatches) =>
   sheetsOf(result).map((s) => ({
     ...s,
@@ -616,7 +615,7 @@ describe("import files on their way to the AI and back (#1486)", () => {
     );
   });
 
-  it("flags a heading that lost a word, and fills no field from any heading", async () => {
+  it("sends no part of an unlisted heading, and fills no field from any heading", async () => {
     const headings = [
       "Supervisor Name",
       "Name of supervisor",
@@ -644,14 +643,17 @@ describe("import files on their way to the AI and back (#1486)", () => {
     assert.deepEqual(flags(result), [flagged, flagged]);
     assert.ok(!t.requests.join().includes("heading_masked"));
     const asked = sheet(result, "f1s1");
-    assert.deepEqual(asked.columns[0]?.decision, {
-      group: "needs_a_look",
-      ...proposal("f1s1c1", "location.name"),
-      heading_masked: true,
-    });
+    assert.deepEqual(
+      sent().map(({ header }) => header),
+      ["asset name", "name"],
+    );
+    assert.ok("refused" in result);
+    assert.deepEqual(result.refused, [{ index: 0, why: "manual_only" }]);
+    assert.equal(asked.columns[0]?.decision, null);
     assert.deepEqual(columnsOf(asked), [
-      "location.name",
-      ...Array(6).fill("cant_place"),
+      ...Array(5).fill("unreadable"),
+      "cant_place",
+      "cant_place",
     ]);
 
     const location = { kinds: ["location"] } as const;
@@ -665,7 +667,11 @@ describe("import files on their way to the AI and back (#1486)", () => {
       ...Array(6).fill(null),
       "name",
     ]);
-    assert.deepEqual(columnsWith({ 0: "accept" }), [
+    assert.deepEqual(
+      draftImportMappings(asked, { ...location, columns: { 0: "accept" } }),
+      { refused: "nothing_to_accept", columns: [0] },
+    );
+    assert.deepEqual(columnsWith({ 0: { fields: ["location.name"] } }), [
       "name",
       ...Array(6).fill(null),
     ]);
