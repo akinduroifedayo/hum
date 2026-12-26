@@ -230,8 +230,12 @@ export async function stage(c: pg.PoolClient, names: readonly string[]) {
       Object.keys(EXPORT_RECORDS).length + Object.keys(LEFT_OUT).length,
     "not_migrated",
   );
+  // A reader's registration is not data. What waits for one still is.
   const empty = tables
-    .filter((t) => t !== "schema_migration" && t !== "sync_epoch")
+    .filter(
+      (t) =>
+        !["schema_migration", "sync_epoch", "hum_event_reader"].includes(t),
+    )
     .map((t) => `NOT EXISTS(SELECT FROM ${ident(t)})`);
   insist(
     (
@@ -320,6 +324,12 @@ export async function stage(c: pg.PoolClient, names: readonly string[]) {
       );
       await applyMigrations(c, new Set(files.filter((n) => !subset.has(n))));
       await c.query("SET CONSTRAINTS ALL IMMEDIATE");
+    },
+    // Keep this install's registrations. A migration may have added some again.
+    async keepReaders() {
+      await c.query(`INSERT INTO hum_event_reader(name,created_at)
+        SELECT name,created_at FROM hum_before_restore.hum_event_reader
+        ON CONFLICT(name) DO UPDATE SET created_at=excluded.created_at`);
     },
     compare,
   };

@@ -205,7 +205,10 @@ describe("owner restore", () => {
       { record: args.restoreId },
     );
     assert.ok("entries" in page);
-    assert.deepEqual(page.entries, []);
+    assert.deepEqual(
+      page.entries.map((e) => [e.action, e.actorId]),
+      [["Restored from an export", args.admin.personId]],
+    );
     assert.notEqual(await epoch(), first);
     assert.ok(await restoreCompleted(app, args.restoreId));
     await assert.rejects(app.query("SELECT FROM hum_before_restore.login"), {
@@ -708,7 +711,6 @@ describe("owner restore", () => {
         "REVOKE EXECUTE ON FUNCTION hum_record_stamp() FROM PUBLIC",
         "wrong_grants",
       ],
-      ["INSERT INTO hum_event_reader(name) VALUES('sample')", "not_clean"],
       [
         "ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE UPDATE ON TABLES FROM hum_app",
         "wrong_grants",
@@ -746,7 +748,7 @@ describe("owner restore", () => {
   it("a row under every public table name independently prevents staging", async (t) => {
     const { client, unchanged } = await target(t);
     const tables = await client.query(
-      "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT IN ('sync_epoch','schema_migration')",
+      "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT IN ('sync_epoch','schema_migration','hum_event_reader')",
     );
     assert.ok(tables.rowCount && tables.rowCount > 100);
     for (const { tablename } of tables.rows) {
