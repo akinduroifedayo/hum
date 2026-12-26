@@ -374,6 +374,7 @@ export type PmComplianceCycleStatus =
       by: PmCompliancePerson | null;
       at: string | null;
       reason: string | null;
+      imported?: true;
     }
   | { kind: "plain"; outcome: PmCycleOutcome };
 
@@ -425,6 +426,16 @@ function statusOf(c: PmComplianceCycle): PmComplianceCycleStatus {
     case "skipped":
     case "paused":
     case "switched_off":
+      if (c.outcome === "switched_off" && c.imported === true) {
+        return {
+          kind: "act",
+          outcome: c.outcome,
+          by: null,
+          at: c.at,
+          reason: null,
+          imported: true,
+        };
+      }
       return {
         kind: "act",
         outcome: c.outcome,
