@@ -127,9 +127,25 @@ To add or edit, send `body`, `reason` and, optionally, `mentions` and `sources`.
 - **Editing.** For 15 minutes after the comment was posted. Without the grant, a person's confirm must also reach Hum in that time; Hum may post the edit a few seconds later, once the person's Undo is over. After that the proposal closes. Its `closed_reason` says why: the time ran out, the comment was withdrawn or, for a confirm that came in time but couldn't be saved, what stopped it.
 - **Withdrawing.** At any time and at once, with no grant or proposal, unless the program is read-only. Send `{}` as JSON. It closes any waiting edit of that comment.
 
+## New requests
+
+`POST /api/sites/:siteId/requests`, or `propose_request` over MCP, reports a problem at a site where the key's role may send requests: `description`, up to 2,000 characters, `asset_id` or `location_id` but not both, `reason` and, optionally, `sources`. Anything else, such as an urgency, an email, a photo or an author, is refused with `bad_request`. The answer is a `proposal` a person confirms or, under the *Raise requests* grant, `written` with the request's id as `record_id`. Hum checks it as it checks a request a person sends, and again when a person confirms it: while requests are paused for the asset or location, or once it is removed or retired, the confirm is refused and the proposal keeps waiting. Either way the request shows as raised by the agent or integration, and a planner triages it like any other: only a person's approval makes it a work order. That work order carries `request_raised_by`, naming the program and who confirmed it, until someone changes its description. Wherever a title still quotes the request, `title_by` beside it (`name_by` beside a record's name) gives the program as `agent_name` and `kind`; it is left out for a person's words.
+
+What a key can read back, seen in a database test on 2026-12-26. It was the same for a confirmed request as for one sent under the grant, and the same through the API as over MCP:
+
+| Read | Technician or Viewer key | Requester key (sign-in required) |
+| --- | --- | --- |
+| `GET /api/sites/:siteId/requests/:id`, `get_request`: `state` | `approved` or `rejected` | The same, for its own requests only |
+| The same call: `reject_reason` | Yes | Yes |
+| The same call: `work_order_id` | Yes | `null` |
+| `GET /api/work-orders/:id`, `get_work_order`: `status` | Yes | `not_found` |
+| `GET /api/comments?table=request&record=:id`, `list_comments` with `record_type` and `record_id`: comments sent to the requester | Yes, with every other comment on the request | Yes, those alone |
+
+A Viewer key can't raise a request, but reads those of others. `GET /api/sites/:siteId/requests` (`list_requests`) follows the same rules. `GET /api/sites/:siteId/my-requests` answers any key `person_only`. A Requester key therefore learns that its request was approved, but not the work order or how far it is. `GET /api/agent-proposals/mine` says whether a proposed request was confirmed, not what triage decided; to a Requester key, `decided.by_name` is null for it.
+
 ## Later kinds of agent write
 
-For a person's session. A screen lists the later kinds of proposal it can read in `X-Hum-Agent-Writes`, for example `meter_reading,comment,comment_edit,status_move`. Without the kind, Hum leaves out those proposals and their grant, and a reading's source `api` comes as `sensor`. A key gets every kind.
+For a person's session. A screen lists the later kinds of proposal it can read in `X-Hum-Agent-Writes`, for example `meter_reading,comment,comment_edit,status_move,request_create`. Without the kind, Hum leaves out those proposals and their grant, and a reading's source `api` comes as `sensor`. A key gets every kind.
 
 On a status proposal, `move.blocked` gives the current reason Confirm is unavailable and `move.blocked_code` identifies the failed check. When that check passes, `blocked` is null and the code is absent. `move.returned` records why the last confirmation returned to the queue when Undo expired. It can remain after the check passes.
 
@@ -224,6 +240,9 @@ On a status proposal, `move.blocked` gives the current reason Confirm is unavail
 | `comment_not_author` | Only its author can edit or withdraw a comment. |
 | `comment_edit_window` | A comment can be edited for 15 minutes after it was posted. You can still withdraw it. |
 | `comment_withdrawn` | This comment was withdrawn, so it can’t change. |
+| `request_paused` | Requests are paused for this asset or location. |
+| `request_place_missing` | The asset or location isn’t at this site, or it was removed or retired. |
+| `request_limit_reached` | This place or this sender has reached the site’s limit of requests in an hour. Try again later. |
 | `request_decided` | This request was already decided. |
 | `request_reason_required` | A reject needs a reason for the requester. |
 | `request_work_order_missing` | The work order to merge into doesn’t exist at this site. |
