@@ -253,7 +253,11 @@ export function UndoImport({
         <Modal
           width={520}
           title={t("web.import.undo.blocked", { name })}
-          intro={t("web.import.undo.blockedIntro")}
+          intro={t(
+            report.counts.refreshed > 0
+              ? "web.import.undo.depends"
+              : "web.import.undo.blockedIntro",
+          )}
           busy={false}
           onClose={close}
           onSubmit={close}

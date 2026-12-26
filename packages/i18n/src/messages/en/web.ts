@@ -10206,6 +10206,7 @@ export const web = {
     other: "Hum removed {n} records the import added.",
   },
   "web.import.undo.blocked": "{name} can’t be undone",
+  "web.import.undo.depends": "These records depend on the import.",
   "web.import.undo.blockedIntro": "These were made since and depend on it.",
   "web.import.undo.on.location": {
     one: "On {n} imported location",

@@ -93,6 +93,7 @@ function draw(answers: [number, unknown][], report: object = REPORT) {
     opened,
     lost,
     tree: page.tree,
+    settle,
     dialog: () => one(page.tree(), "Modal").props,
     async ask() {
       button(page.tree(), "Undo Import 1").props.onClick();
@@ -143,11 +144,34 @@ describe("undoing an import from its report (#1478)", () => {
     assert.doesNotMatch(body(), /North pump/);
   });
 
+  it("checks again on click and names an edited blocker without calling it new", async () => {
+    const page = draw(
+      [
+        [200, { ...ready("a", 0), refreshes }],
+        [200, heldUpBy([asset(2, "North pump")])],
+      ],
+      refreshed,
+    );
+    page.tree();
+    await page.settle();
+    await page.ask();
+    assert.equal(page.dialog().intro, "These records depend on the import.");
+    assert.match(
+      text(page.dialog().body),
+      /1 asset On 1 imported assetAST-2North pumpNothing has changed/,
+    );
+    assert.equal(text(page.dialog().actions), "Close");
+    assert.deepEqual(
+      page.sent.map(([method]) => method),
+      ["GET", "GET"],
+    );
+  });
+
   it("shows the restore explanation without offering Undo", async () => {
     const page = draw([[200, { state: "unavailable" }]], refreshed);
     const message = () => text(page.tree());
     assert.doesNotMatch(message(), /Undo Import/);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await page.settle();
     assert.equal(
       message(),
       "Hum was restored from an export since Import 1, so this import can’t be undone.",
@@ -174,6 +198,7 @@ describe("undoing an import from its report (#1478)", () => {
       const page = mount(ImportReportView as Drawn["type"], {
         report: parseImportReport({
           ...refreshed,
+          counts: { ...refreshed.counts, new: kept.length ? 2 : 0 },
           refreshes,
           kept,
           undone: { at: REPORT.created_at, by: REPORT.created_by },
@@ -190,7 +215,10 @@ describe("undoing an import from its report (#1478)", () => {
         /1 refreshed record went back.*1 refreshed record stayed.*AST-2.*North pump/,
       );
       if (kept.length)
-        assert.match(html, /hidden from everyday lists.*Press.*Retired/);
+        assert.match(
+          html,
+          /Hum removed 1 record.*hidden from everyday lists.*Press.*Retired/,
+        );
     }
   });
 
