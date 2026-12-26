@@ -118,6 +118,14 @@ const glyphs = {
     strokeWidth: 1.75,
     shapes: [{ circle: [12, 12, 8.5] }, { d: "M8.25 12.25l2.5 2.5 5-5.25" }],
   },
+  "status-to-plan": {
+    strokeWidth: 1.75,
+    shapes: [
+      {
+        d: "M20.3 13.85A8.5 8.5 0 0 1 17.75 18.26M14.54 20.11A8.5 8.5 0 0 1 9.46 20.11M6.25 18.26A8.5 8.5 0 0 1 3.7 13.85M3.7 10.15A8.5 8.5 0 0 1 6.25 5.74M9.46 3.89A8.5 8.5 0 0 1 14.54 3.89M17.75 5.74A8.5 8.5 0 0 1 20.3 10.15",
+      },
+    ],
+  },
   "status-planned": {
     strokeWidth: 1.75,
     shapes: [
@@ -331,6 +339,21 @@ const glyphs = {
       { circle: [9.5, 12, 1.5] },
       { circle: [14.5, 12, 1.5] },
       { d: "M11 12h2" },
+    ],
+  },
+  "source-integration": {
+    strokeWidth: 1.75,
+    shapes: [
+      { d: "M9 3.5V8M15 3.5V8M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v3.5" },
+    ],
+  },
+  "source-automation": {
+    strokeWidth: 1.75,
+    shapes: [
+      { circle: [5, 12, 1.5] },
+      { circle: [18.5, 6.5, 1.5] },
+      { circle: [18.5, 17.5, 1.5] },
+      { d: "M6.5 12H11M17 6.5h-2a4 4 0 0 0-4 4v3a4 4 0 0 0 4 4h2" },
     ],
   },
   timer: {

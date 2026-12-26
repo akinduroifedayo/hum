@@ -19,8 +19,11 @@ export interface Traversal {
    * and the entries after it open nothing again.
    */
   left: () => void;
-  /** A `popstate` landed on `to`, or on an entry this Shell didn't stamp (null). */
-  popped: (to: Stamp | null) => void;
+  /**
+   * A `popstate` landed on `to`, or on an entry this Shell didn't stamp (null).
+   * An `addressed` entry names its record, so it opens even past the ceiling.
+   */
+  popped: (to: Stamp | null, addressed?: boolean) => void;
 }
 
 export function createTraversal(io: {
@@ -87,8 +90,9 @@ export function createTraversal(io: {
       away = true;
       ceiling = here.idx;
     },
-    popped(to) {
+    popped(to, addressed = false) {
       if (here === null) return;
+      if (addressed && to) ceiling = Math.max(ceiling, to.idx);
       const was = at;
       at = to;
       if (asking !== null) {

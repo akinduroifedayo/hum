@@ -316,6 +316,18 @@ describe("the pushed list (#572)", () => {
     assert.match(r.label, /^WO-1042, Filler 2 seal leak, /);
   });
 
+  it("speaks an integration's kind, as the row shows only its glyph (#1464)", () => {
+    const agent = {
+      id: "ag-2",
+      name: "Line Watch",
+      kind: "integration",
+    } as const;
+    const r = queueRowView(queueRow({ agent }), NOW);
+    assert.equal(r.kind, "integration");
+    assert.equal(r.meta, "Line Watch · 3 h");
+    assert.match(r.label, /, Integration Line Watch · 3 h$/);
+  });
+
   it("shows a create row with the neutral `New` chip and the place", () => {
     const r = queueRowView(
       queueRow({

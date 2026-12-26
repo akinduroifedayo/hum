@@ -55,7 +55,7 @@ const answer: ReportCombinationAnswer = {
     overlaps: [true, false],
     groups: [
       {
-        label: "Approved",
+        label: "To plan",
         figures: [count(1), noHours],
         assets: listOf(conveyor),
         work_orders: { count: 3, rows: [held, elsewhere] },
@@ -259,11 +259,11 @@ describe("combined records in a published report", () => {
     draw();
     const shown = await reply(ok);
     assert.equal(named(shown, "FormSheet").length, 0);
-    press(named(shown, "InfoRow").find(({ label }) => label === "Approved"));
+    press(named(shown, "InfoRow").find(({ label }) => label === "To plan"));
     const sheet = draw();
     assert.equal(
       named(sheet, "FormSheet")[0]?.title,
-      t("mobile.customReport.combined.records.for", { name: "Approved" }),
+      t("mobile.customReport.combined.records.for", { name: "To plan" }),
     );
     const [assets, orders] = named(sheet, "Section");
     assert.equal(assets?.count, 1);

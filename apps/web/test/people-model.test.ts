@@ -967,7 +967,7 @@ describe("End access names the agents that stop (#1008)", () => {
     );
     assert.equal(
       endAccessIntro({ ...lenaPage, agents: ["A bot", "B bot", "C bot"] }),
-      `${body} 3 agents that act for Lena stop working too, until access is restored.`,
+      `${body} 3 agents and integrations that act for Lena stop working too, until access is restored.`,
     );
   });
 });

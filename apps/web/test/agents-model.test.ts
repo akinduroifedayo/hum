@@ -10,6 +10,7 @@ import {
 } from "@hum/session";
 import {
   actsForChoices,
+  agentCount,
   agentFailureEffect,
   agentFilterRoles,
   agentFormReducer,
@@ -27,6 +28,7 @@ import {
   onlyAdminLine,
   openAgentForm,
   openAgentPage,
+  programSource,
   revokedDetail,
   rowKeyEnding,
   staleRolesMessage,
@@ -270,6 +272,26 @@ describe("which Admin may act on an agent (Foundation rule 10)", () => {
   });
 });
 
+describe("agents and integrations in one list (#1464)", () => {
+  const watch: AgentRow = {
+    ...copilot,
+    name: "Line Watch",
+    kind: "integration",
+  };
+
+  it("counts each kind, leaving out one with none", () => {
+    assert.equal(agentCount([copilot, watch]), "1 agent, 1 integration");
+    assert.equal(agentCount([copilot, assistant]), "2 agents");
+    assert.equal(agentCount([watch]), "1 integration");
+    assert.equal(agentCount([]), "0 agents");
+  });
+
+  it("reads a program from an older server as an agent", () => {
+    assert.equal(programSource(copilot), "Agent");
+    assert.equal(programSource(watch), "Integration");
+  });
+});
+
 describe("add agent form", () => {
   const answer: AgentWithKey = {
     agent: detail,
@@ -281,8 +303,26 @@ describe("add agent form", () => {
     },
   };
 
-  it("asks for a name first, then a role", () => {
-    let form = openAgentForm(D02);
+  const picked = agentFormReducer(openAgentForm(D02), {
+    type: "kind_picked",
+    kind: "integration",
+  });
+
+  it("asks what it is first, choosing nothing for the Admin (#1464)", () => {
+    const form = openAgentForm(D02);
+    assert.equal(form.values.kind, null);
+    assert.deepEqual(
+      agentFormReducer(form, { type: "submitted", online: true }).status,
+      {
+        kind: "editing",
+        problem: { field: "kind", problem: "blank" },
+        note: null,
+      },
+    );
+  });
+
+  it("asks for a name next, then a role", () => {
+    let form = picked;
     form = agentFormReducer(form, { type: "submitted", online: true });
     assert.deepEqual(form.status, {
       kind: "editing",
@@ -298,8 +338,8 @@ describe("add agent form", () => {
     );
   });
 
-  it("sends the name, who it acts for and the roles it picked", () => {
-    let form = openAgentForm(D02);
+  it("sends what it is, its name, who it acts for and its roles", () => {
+    let form = picked;
     form = agentFormReducer(form, {
       type: "named",
       value: "  Lena’s assistant ",
@@ -313,6 +353,7 @@ describe("add agent form", () => {
     form = agentFormReducer(form, { type: "submitted", online: true });
     assert.equal(form.status.kind, "adding");
     assert.deepEqual(agentRequest(form.values), {
+      kind: "integration",
       name: "Lena’s assistant",
       acts_for_id: LENA,
       sites: [{ site_id: D02, roles: ["Technician"] }],
@@ -321,7 +362,7 @@ describe("add agent form", () => {
   });
 
   it("holds the form offline and adds nothing", () => {
-    let form = openAgentForm(D02);
+    let form = picked;
     form = agentFormReducer(form, { type: "named", value: "Plant Copilot" });
     form = agentFormReducer(form, {
       type: "role_toggled",
@@ -376,7 +417,8 @@ describe("add agent form", () => {
   });
 
   it("words each problem", () => {
-    assert.equal(agentProblemMessage("name", "blank"), "Enter a name.");
+    assert.equal(agentProblemMessage("kind", "blank"), "Choose what it is.");
+    assert.equal(agentProblemMessage("name", "blank"), "Give it a name.");
     assert.equal(
       agentProblemMessage("acts_for", "acts_for_invalid"),
       "Pick someone from the list.",

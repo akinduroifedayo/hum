@@ -259,7 +259,7 @@ const recoveryApi = {
   }),
   confirm: lost,
 };
-/** One work order still Approved, which Hum moves to Planned when asked. */
+/** One work order still To plan, which Hum moves to Planned when asked. */
 const planFirstApi = () => {
   let status = "approved";
   const row = (kind: string) => ({

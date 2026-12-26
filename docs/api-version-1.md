@@ -2,17 +2,49 @@
 
 For an outside agent's key, over the API and over MCP (`specs/hum-v1.md`, *API and MCP rules* 3 to 5). README.md, *Connect an outside agent*, says how to get a key. A person's own session keeps the answers the web and phone apps read.
 
+Every Hum serves the full reference for its own version at `/api/docs`, and as OpenAPI at `/api/openapi.json`. It opens with the sections below, up to *Events and webhooks*, and `node scripts/api-docs.mjs` builds it from the code. [The changelog](api-changelog.md) starts with version 1.
+
+## The promise
+
+This is version 1 of Hum's API.
+
+- **Additions come at any time.** A new call, a new optional value, a new field in an answer, a new error code or a new event needs no notice. Write your program so that something it doesn't know is no surprise.
+- **Nothing is removed or changed without 90 days' notice** and an entry in the changelog.
+- Event names, and the format of webhook deliveries once Hum sends them, are under the same promise.
+
 ## Version
 
-Every answer to a key carries `X-Hum-Api-Version: 1`. Over MCP, the server's own version is also `1`.
+Responses to calls that use an API key carry `X-Hum-Api-Version: 1`, including refusals. Over MCP, the server's own version is also `1`. The public health and reference pages are served before the key is read.
+
+## Keys
+
+An Admin adds an agent under Manage, then Agents, on the web, and gives it a key, which Hum shows once. An agent here is any outside program: an AI assistant, or an integration that isn't AI. Send the key with every call:
+
+```sh
+curl -H "Authorization: Bearer $HUM_AGENT_KEY" https://<your hum>/api/sites
+```
+
+A key has no end date. An Admin can revoke it at any time, and its next call is refused. Keep it out of code and links: whoever holds it can do all that the agent may.
+
+## Roles
+
+An agent holds roles at its sites, the same roles people hold, and its key can never do more than they allow. Each call names the roles that may make it. A record the agent's roles can't read answers 404 `not_found`, as if it weren't there. Some things a person always does, whatever the role, such as deciding a proposal or approving a safety procedure: those calls answer 403 `person_only`. A write that agents can't make yet answers 403 `not_yet_for_agents`.
+
+## Proposals and direct writes
+
+A change sent with a key is a **proposal**. Hum answers 202 with `proposal`, and nothing changes until a person confirms it. `GET /api/agent-proposals/mine` shows what became of each one. Every proposal needs a `reason`, and can name the records it rests on as `sources`.
+
+An Admin can **grant** an agent direct writes, for one kind of change at one site. Hum then saves such a change at once and answers 200 with `written`. Each write names the grant that covers it. A new work order, a work order's title or description, and approving a request always wait for a person.
+
+An Admin can also make an agent read-only. It still reads, and every change it sends answers 403 `agent_read_only`.
 
 ## Errors
 
-Every error is JSON with `error`, a stable code to act on, and `message`, plain words to show. Some carry more, such as `field`, `max` or `detail`. Over MCP a refused tool call has `isError: true` and the same JSON as its text. Only MCP's own protocol errors keep JSON-RPC's shape.
+An API key refusal has `error`, a stable code to act on, and `message`, plain words to show. Some carry more, such as `field`, `max` or `detail`. A public link used without a key can have just `error`. Over MCP a refused tool call has `isError: true` and the same JSON as its text. MCP's own protocol errors keep JSON-RPC's shape.
 
 ## Slow down
 
-Each key may make 120 calls a minute, over the API and MCP together (`HUM_AGENT_CALLS_PER_MINUTE`). Past that, Hum answers 429 `too_many_requests`. `retry_after` in the body and the `Retry-After` header both give the seconds to wait.
+Each key may make 120 calls a minute, over the API and MCP together, unless whoever runs this Hum set another number (`HUM_AGENT_CALLS_PER_MINUTE`). Past that, Hum answers 429 `too_many_requests`. `retry_after` in the body and the `Retry-After` header both give the seconds to wait.
 
 ## Safe repeats
 
@@ -32,7 +64,7 @@ A small audit trail CSV is made afresh on a repeat, because Hum doesn't keep a c
 A list comes 100 items at a time (`HUM_API_PAGE_SIZE`). Ask for another number with `limit`, up to 500 (`HUM_API_PAGE_MAX`). Every answer with a list has `next_cursor` beside it: send it back as `cursor`, with the same path and filters, for the next page. `null` means that was the last one.
 
 - Records added while you read appear only when you start again. One that was removed, or that you may no longer read, is left out, so a page can be short: read until `next_cursor` is `null`.
-- A cursor works for one hour after its last use, then answers `cursor_expired`. One sent with another path or filter is refused with `cursor_invalid`. The six lists marked below keep their own cursor, which doesn't expire unless another list beside them is still being paged, and which they refuse in their own way.
+- A cursor works for one hour after its last use, then answers `cursor_expired`. One sent with another path or filter is refused with `cursor_invalid`. Six lists, such as the audit trail, keep their own cursor, which doesn't expire unless another list beside them is still being paged, and which they refuse in their own way.
 - When an answer has several lists, all of them move on together and one cursor serves them. A list that ends before the others is empty from then on. A list inside an item always comes whole with it.
 
 ### Every read, and how it is paged
@@ -50,6 +82,18 @@ Checked on a running Hum on 2026-12-26, against the 141 reads a key can call wit
 - No list in the answer: `/api/sites/:siteId/pm-tolerance`, `/api/sites/:siteId/backlog-limits`, `/api/sites/:siteId/metric-targets`, `/api/assets/:id`, `/api/sites/:siteId/nameplate-reads/availability`, `/api/sites/:siteId/audit/exports`, `/api/labels/:token`, `/api/work-orders/:id/cost`, `/api/sites/:siteId/time-sheet/exports`, `/api/sites/:siteId/part-kitting`, `/api/sites/:siteId/priority-setting`, `/api/sites/:siteId/ai`, `/api/sites/:siteId/requests/:id/email`. The lists inside `/api/assets/:id` and `/api/sites/:siteId/ai` are short fixed ones that belong to the record, and are paged only if longer than `limit`.
 - Files: `/api/assets/:id/main-photo/:photoId`, `/api/sites/:siteId/audit/exports/:id`, `/api/flag-photos/:id`, `/api/sites/:siteId/time-sheet/exports/:pressId`, `/api/media/:id/content`, `/api/media/:id/peaks`, `/api/document-versions/:id/content`. `peaks` is one waveform and comes whole.
 - `POST /api/sync/pull`, the phone's protocol, keeps its own pages of 500 rows a site.
+
+## MCP
+
+`POST /api/mcp` is an MCP server over Streamable HTTP, for AI assistants that take one. It uses the same key, roles, proposals and grants. Each tool makes one API call and gives back its JSON, and a write's request ID goes in `call_id`.
+
+## Events and webhooks
+
+Hum keeps one list of events: the things that happen in it that someone may need to know about. The names are listed here because they are under the promise above. **This version of Hum sends no webhooks**, so there is nothing to subscribe to and no delivery format yet. Both will be described here in the version that adds them.
+
+## Audit trail sources
+
+An audit trail entry's `source` says what made the change. List the sources you can read in `X-Hum-Audit-Sources`, for example `Person,Import,Sensor feed,Agent,Integration,Automation rule,Hum`. Without the header, `Integration` comes as `Agent` and `Automation rule` as `Hum`, in entries, counts, filters and an export's filter. The CSV always gives the exact source. A repeated export request gets the names its first answer used.
 
 ## Error codes
 

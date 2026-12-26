@@ -105,6 +105,7 @@ export function parseAuditEntry(
   const role = o.actorRole;
   const email = o.actorEmail;
   const ai = o.ai == null ? null : object(o.ai, `${path}.ai`);
+  const by = o.sourceBy == null ? null : object(o.sourceBy, `${path}.sourceBy`);
   const request =
     o.request == null ? null : object(o.request, `${path}.request`);
   return {
@@ -128,6 +129,21 @@ export function parseAuditEntry(
     companyRole: bool(o, "companyRole"),
     ...(typeof email === "string" ? { actorEmail: email } : {}),
     ...(typeof o.proposedBy === "string" ? { proposedBy: o.proposedBy } : {}),
+    ...(o.proposedByKind === "integration"
+      ? { proposedByKind: o.proposedByKind }
+      : {}),
+    ...(by
+      ? {
+          sourceBy: {
+            name: str(by, "name", `${path}.sourceBy`),
+            role:
+              by.role == null
+                ? null
+                : oneOf(roles, by.role, `${path}.sourceBy.role`),
+            company: bool(by, "company"),
+          },
+        }
+      : {}),
     ...(Array.isArray(o.underGrant) &&
     o.underGrant.every((row) => typeof row === "string")
       ? { underGrant: o.underGrant }

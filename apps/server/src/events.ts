@@ -11,7 +11,8 @@ import type { Pool, PoolClient } from "pg";
  * The one event list's writer (#413, Notifications rules 2, 12 and 13).
  * `emitEvent` writes a `hum_event` inside the authority function's own
  * transaction, so an event exists exactly when its change does, and a change
- * that rolls back raises nothing. Imports raise none (rule 12). Source
+ * that rolls back raises nothing. A quiet change, such as an import, raises
+ * none (rule 12, Event rules 5). Source
  * 'agent' is an outside agent acting with its key (#571), never Hum's own
  * AI, whose writes are a person's confirm or Hum's ('hum'); an outside
  * agent's granted write raises what a person's same change would, and its
@@ -28,12 +29,18 @@ export type Json =
   | readonly Json[]
   | { readonly [key: string]: Json };
 
+type RecordEventKind =
+  | "work_order_created"
+  | "work_order_status_moved"
+  | `${"asset" | "location" | "pm"}_${"created" | "changed"}`;
+type EmittedKind = Exclude<NotificationKind, RecordEventKind>;
+
 /** A kind whose event may be about more than one table names its table; any other may not. */
 type EventRecord = {
-  [K in NotificationKind]: (typeof NOTIFICATION_EVENTS)[K]["record"] extends readonly (infer T)[]
+  [K in EmittedKind]: (typeof NOTIFICATION_EVENTS)[K]["record"] extends readonly (infer T)[]
     ? { kind: K; recordTable: T }
     : { kind: K; recordTable?: never };
-}[NotificationKind];
+}[EmittedKind];
 
 /** Another record the event's change wrote in this transaction. */
 export interface ChangedRecord {
@@ -137,8 +144,8 @@ const CHANGES = `
 /**
  * Records an event in the transaction that made the change, after the change
  * is written. Reads the writer, role, source, offline mark and time on the
- * device from the audit context; a no-op when the source is an import
- * (rule 12).
+ * device from the audit context; a no-op when the change is quiet (rule 12,
+ * Event rules 5).
  */
 export async function emitEvent(
   tx: Pick<ActorTx, "client">,
@@ -162,8 +169,8 @@ export async function emitEvent(
            SELECT $6::uuid, NULL::uuid WHERE $1::uuid IS NULL) scope,
           (SELECT coalesce(current_setting('hum.actor', true), '') AS actor,
                   coalesce(NULLIF(current_setting('hum.source', true), ''),
-                           CASE WHEN hum_is_agent(current_setting('hum.actor', true)) THEN 'agent' ELSE 'person' END) AS source) a
-     WHERE a.source <> 'import'`,
+                           hum_actor_source(current_setting('hum.actor', true))) AS source) a
+     WHERE NOT hum_is_quiet()`,
     [
       event.siteId,
       event.kind,
