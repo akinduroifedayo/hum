@@ -9960,6 +9960,9 @@ export const web = {
     one: "Import {n} asset into {site}?",
     other: "Import {n} assets into {site}?",
   },
+  "web.import.undo.fromFiles": "From {n} files. Nobody is notified.",
+  "web.import.missingIdentifier":
+    "{file} needs a column that identifies each record",
   "web.import.dialogIntro": "From {file}. Nobody is notified.",
   "web.import.dialogErrors": {
     one: "{n} record with an error stays out. Its row and reason stay in the report.",

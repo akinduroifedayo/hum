@@ -724,13 +724,14 @@ export function OpenImport({
       ) : null}
       {current?.state === "refused" ? (
         <ImportNote
-          title={
-            current.refusal.error === "identified_by_other_column"
-              ? t("web.import.refusedFile", {
-                  file: current.refusal.source ?? name,
-                })
-              : t("web.import.again", { file: current.refusal.source ?? name })
-          }
+          title={words.refusalTitle(
+            current.refusal,
+            name,
+            choices.some(
+              ({ d, m }) =>
+                d !== refusedSource && m.kind === current.refusal.kind,
+            ),
+          )}
         >
           {words.refusal(
             current.refusal,

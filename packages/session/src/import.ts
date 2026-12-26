@@ -53,6 +53,21 @@ export interface ImportSourceInfo extends SourceChoices {
   mapping: ImportMapping | null;
 }
 
+/** A workbook contributes one source name per sheet, repeated for each mapped kind. */
+export function importFileNames(batch: {
+  file_name: string;
+  sources?: readonly ImportSourceInfo[] | null;
+}): string[] {
+  if (!batch.sources?.length) return [batch.file_name];
+  return [
+    ...new Set(
+      batch.sources.map(
+        ({ name }) => /^(.+?\.xlsx) › /i.exec(name)?.[1] ?? name,
+      ),
+    ),
+  ];
+}
+
 export const importFields = {
   location: ["name", "parent"],
   asset: [

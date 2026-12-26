@@ -247,6 +247,13 @@ describe("undoing an import (#1478)", () => {
     assert.ok(plan.state === "ready");
     assert.equal(plan.removed, 5);
     const done = await undo(first);
+    const audit = await h.pool.query(
+      "SELECT DISTINCT source_name FROM audit_entry WHERE source_id=$1 AND (table_name='import_batch' OR action='remove')",
+      [first.id],
+    );
+    assert.deepEqual(audit.rows, [
+      { source_name: "locations.csv, assets.csv" },
+    ]);
     assert.deepEqual(
       parseImportReport((await call(ada, "POST", imports(), request)).body),
       done,

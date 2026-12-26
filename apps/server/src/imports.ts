@@ -18,6 +18,7 @@ import {
   type ImportRefusal,
   type ImportReport,
   type ImportUndo,
+  importFileNames,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -445,7 +446,7 @@ async function writeImport(
   if (!first) throw new PlanRefused();
   const { kind, columns, identify } = first.mapping;
   const auditAs = (name: string) => nameSource(tx, role, id, name);
-  let sourceName = file.file_name;
+  let sourceName = importFileNames(file).join(", ");
   await auditAs(sourceName);
   const last = await tx.client.query<{ number: number }>(
     "SELECT coalesce(max(number), 0) AS number FROM import_batch WHERE site_id = $1",
@@ -686,7 +687,7 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
           return { error: "undo_changed", undo: plan.undo };
         const role = actingRole(at.held, "importRecords");
         if (!role) return { error: "role_refused" };
-        await nameSource(tx, role, batchId, before.file_name);
+        await nameSource(tx, role, batchId, importFileNames(before).join(", "));
         await writeUndo(tx, siteId, batchId, plan);
         const report = await readReport(tx.client, siteId, batchId);
         if (!report) throw new Error(`import ${batchId} is gone`);

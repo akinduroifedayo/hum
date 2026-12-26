@@ -3,6 +3,7 @@ import {
   type ImportBatchName,
   type ImportReport,
   type ImportUndo,
+  importFileNames,
   importKinds,
 } from "@hum/session";
 import { type FormEvent, useState } from "react";
@@ -44,6 +45,7 @@ export function UndoImport({
   const mixed = report.sources?.some(
     (s) => s.mapping && s.mapping.kind !== kind,
   );
+  const files = importFileNames(report);
   const name = words.batch(report.number);
   if (report.undone) return null;
 
@@ -112,7 +114,13 @@ export function UndoImport({
         <Modal
           width={520}
           title={t("web.import.undo.title", { name })}
-          intro={t("web.import.dialogIntro", { file: report.file_name })}
+          intro={
+            files.length > 1
+              ? t("web.import.undo.fromFiles", {
+                  n: words.number(files.length),
+                })
+              : t("web.import.dialogIntro", { file: report.file_name })
+          }
           busy={busy}
           onClose={close}
           onSubmit={undo}

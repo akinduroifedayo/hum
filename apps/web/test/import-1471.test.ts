@@ -776,3 +776,19 @@ it("names the kind when a source in a set was identified another way", () => {
     /Assets/,
   );
 });
+
+it("only calls a missing identifier a repeat when a previous import requires it", () => {
+  const refusal = {
+    error: "needs_identifying_column",
+    source: "good.csv",
+    kind: "location",
+  } as const;
+  assert.equal(
+    importCopy.refusalTitle(refusal, "other.csv", true),
+    "good.csv needs a column that identifies each record",
+  );
+  assert.equal(
+    importCopy.refusalTitle(refusal, "other.csv", false),
+    "good.csv can’t be imported again",
+  );
+});
