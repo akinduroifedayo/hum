@@ -66,6 +66,9 @@ const TOOLS = [
   "propose_triage",
   "propose_work_order",
   "propose_work_order_changes",
+  "propose_work_order_comment",
+  "propose_work_order_comment_edit",
+  "withdraw_work_order_comment",
 ].sort();
 
 describe("Hum's MCP server on the agent key (#574)", () => {
@@ -501,10 +504,11 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     assert.deepEqual(tools.map((t) => t.name).sort(), TOOLS);
     for (const t of tools) {
       const write = t.name.startsWith("propose_");
+      const final = t.name === "withdraw_work_order_comment";
       assert.deepEqual(
         t.annotations,
-        write
-          ? { readOnlyHint: false, destructiveHint: false }
+        write || final
+          ? { readOnlyHint: false, destructiveHint: final }
           : { readOnlyHint: true },
         t.name,
       );

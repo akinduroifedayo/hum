@@ -26,6 +26,7 @@ import {
   undoLine,
   withDecided,
 } from "../agent-proposals-model.ts";
+import { writeSignal } from "../api-call.ts";
 import { LoadFailed } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
 import { ProposalBlock } from "./ProposalBlock.tsx";
@@ -146,6 +147,12 @@ export function RecordProposals({
       reload();
       changed.current();
     },
+    onFinished: (saved) => {
+      writeSignal.announce();
+      if (saved) return;
+      reload();
+      onCountsChanged?.();
+    },
   });
 
   const put = (view: AgentProposalView) =>
@@ -176,7 +183,7 @@ export function RecordProposals({
       put(refusal.view);
       if (refusal.toast) notify(refusal.toast);
     } else if (refusal.kind === "decided")
-      put(withDecided(view, refusal.state, refusal.decided));
+      put(withDecided(view, refusal.state, refusal.decided, refusal.closed_as));
     else if (refusal.kind === "toast") say(refusal.text);
     else if (refusal.kind === "barred") {
       put(barredView(view));
