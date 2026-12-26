@@ -2459,6 +2459,7 @@ export const session = {
     "Approvals waiting for me",
   "session.notificationSettings.events.approvalOutcome":
     "Approved, rejected or reassigned",
+  "session.notificationSettings.rejectionsOnly": "Rejections only",
   "session.notificationSettings.events.document":
     "Document marked Needs update",
   "session.notificationSettings.events.mentioned": "I’m mentioned",

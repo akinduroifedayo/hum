@@ -26,6 +26,11 @@ export const notificationSettingsCopy = {
   event: t("session.notificationSettings.event"),
   channelFor: (channel: string, event: string) =>
     t("session.notificationSettings.channelFor", { channel, event }),
+  /** Stands beside the push switch of the one event that pushes for a rejection alone. */
+  pushNote: (kind: NotificationKind) =>
+    kind === "approval_rejected"
+      ? t("session.notificationSettings.rejectionsOnly")
+      : null,
   noMail: t("session.notificationSettings.noMail"),
   pushOff: t("session.notificationSettings.pushOff"),
   androidForceStop: t("session.notificationSettings.androidForceStop"),

@@ -7,14 +7,12 @@ import {
   type WaitingApproval,
   type WorkOrder,
 } from "@hum/session";
-import { inboxBadge } from "../src/agent-proposals-model.ts";
 import {
   createApprovalsApi,
   mayBeRecorded,
   parseApprovalError,
 } from "../src/approvals-api.ts";
 import {
-  approvalsWaiting,
   askedByText,
   changeLine,
   footOf,
@@ -31,7 +29,6 @@ import {
   startedText,
   withoutAnswered,
 } from "../src/approvals-model.ts";
-import { waitingRows } from "../src/notifications-model.ts";
 import { checkRows } from "../src/readiness-model.ts";
 import {
   afterSubmitAgain,
@@ -246,42 +243,9 @@ describe("the queue", () => {
     const admin = {
       ...queue([theirs, nobodys]),
       count: 1,
-      oldest_asked_at: nobodys.asked_at,
     };
     assert.equal(withoutAnswered(admin, new Set(["a1"])).count, 1);
     assert.equal(withoutAnswered(admin, new Set(["a2"])).count, 0);
-    assert.equal(approvalsWaiting(admin)?.oldest_at, nobodys.asked_at);
-  });
-
-  it("keeps count and age in step after an answer, until it is read again", () => {
-    const after = (...ids: string[]) => {
-      const { count, oldest_at } =
-        approvalsWaiting(withoutAnswered(queue(items), new Set(ids))) ?? {};
-      return [count, oldest_at];
-    };
-    assert.deepEqual(after(), [3, items[0]?.asked_at]);
-    assert.deepEqual(after("a2"), [2, items[0]?.asked_at]);
-    assert.deepEqual(after("a1"), [2, items[1]?.asked_at], "not a1's age");
-    assert.deepEqual(after("a1", "a2", "a3"), [0, null]);
-  });
-
-  it("never gives an Admin the age of someone else's", () => {
-    const [first, second, third] = items;
-    assert.ok(first && second && third);
-    const everyone = {
-      ...queue([first, { ...second, waits_for_me: false }, third]),
-      count: 2,
-    };
-    const left = withoutAnswered(everyone, new Set(["a1"]));
-    assert.deepEqual([left.count, left.oldest_asked_at], [1, third.asked_at]);
-    const none = withoutAnswered(everyone, new Set(["a1", "a3"]));
-    assert.deepEqual([none.count, none.oldest_asked_at], [0, null]);
-  });
-
-  it("takes the oldest from Hum, not from the rows", () => {
-    const oldest_asked_at = "2026-12-01T09:00:00.000Z";
-    const read = { ...queue(items), oldest_asked_at };
-    assert.equal(approvalsWaiting(read)?.oldest_at, oldest_asked_at);
   });
 
   it("keeps an answered row in its place and goes on to the next that waits", () => {
@@ -318,27 +282,6 @@ describe("the queue", () => {
     );
     assert.equal(startedText("emergency"), "Emergency, already started");
     assert.equal(startedText(null), null);
-  });
-
-  it("is hidden from who can't be asked, and never counts in red", () => {
-    assert.equal(approvalsWaiting({ ...queue([]), available: false }), null);
-    assert.deepEqual(inboxBadge(0, 4), { count: 4, alert: false });
-    assert.deepEqual(inboxBadge(2, 4), { count: 2, alert: true });
-    const rows = waitingRows(
-      { requests: { count: 1, oldest_age_seconds: 60 } } as never,
-      "Conflict Inbox",
-      NOW,
-      { count: 4, oldest_at: "2026-12-21T20:30:00.000Z" },
-    );
-    assert.deepEqual(
-      rows.map(({ key, tone }) => [key, tone]),
-      [
-        ["approvals", "neutral"],
-        ["requests", "neutral"],
-      ],
-    );
-    assert.equal(rows[0]?.sub, "4 waiting · oldest 2 d");
-    assert.deepEqual(waitingRows(null, "Conflict Inbox", NOW), []);
   });
 });
 

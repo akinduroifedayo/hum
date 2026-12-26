@@ -3,11 +3,7 @@ import { iconSize } from "@hum/tokens";
 import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import type { NotificationView } from "../notifications-api.ts";
 import { notificationsCopy as words } from "../notifications-copy.ts";
-import {
-  type ApprovalsWaiting,
-  PANEL_EXIT_MS,
-  type WaitingView,
-} from "../notifications-model.ts";
+import { PANEL_EXIT_MS, type WaitingView } from "../notifications-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { NotificationList } from "./NotificationList.tsx";
 import type { Notifications } from "./useNotifications.ts";
@@ -42,7 +38,6 @@ export function NotificationsPanel({
   onClose,
   onOpenFullList,
   onOpenRow,
-  approvals,
   onOpenWaiting,
   onOpenSettings,
 }: {
@@ -53,7 +48,6 @@ export function NotificationsPanel({
   onClose: () => void;
   onOpenFullList: () => void;
   onOpenRow: (row: NotificationView) => void;
-  approvals: ApprovalsWaiting;
   onOpenWaiting: (key: WaitingView["key"]) => void;
   onOpenSettings?: () => void;
 }) {
@@ -152,7 +146,6 @@ export function NotificationsPanel({
           notifications={notifications}
           timeZone={timeZone}
           onOpenRow={onOpenRow}
-          approvals={approvals}
           onOpenWaiting={onOpenWaiting}
           onOpenSettings={onOpenSettings}
         />

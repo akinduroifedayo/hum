@@ -65,6 +65,7 @@ import {
   TOP_LEVEL,
   undoChange,
 } from "../conflicts-model.ts";
+import type { Notifications } from "../notifications/useNotifications.ts";
 import {
   acceptsAsNote,
   decisionChange,
@@ -177,6 +178,7 @@ export function ConflictInboxPage({
     /** What opened this queue: one item, or the queue itself (`id` null). */
     opening: { id: string | null } | null;
     onOpenOrder: (orderId: string, approvalId: string) => void;
+    counts: Pick<Notifications, "reloadCounts" | "answeringApproval">;
     onOpened: () => void;
     onSignedOut: () => void;
   };
@@ -985,6 +987,7 @@ export function ConflictInboxPage({
         onOpened={approvals.onOpened}
         notify={notify}
         onOpenOrder={approvals.onOpenOrder}
+        counts={approvals.counts}
         onSignedOut={approvals.onSignedOut}
       />
     );

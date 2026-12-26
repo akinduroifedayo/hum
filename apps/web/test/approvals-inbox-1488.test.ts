@@ -78,6 +78,7 @@ function inbox(over: Partial<ApprovalsApi> = {}, props: Props = {}) {
   const approvals: Approvals = {
     queue: queue(Object.values(items) as never),
     shown: true,
+    known: true,
     failed: false,
     scope: "me",
     setScope() {},
@@ -115,6 +116,7 @@ function inbox(over: Partial<ApprovalsApi> = {}, props: Props = {}) {
     onOpened() {},
     notify: (text: string) => said.push(text),
     onOpenOrder() {},
+    counts: { reloadCounts() {}, answeringApproval: () => () => {} },
     onSignedOut: () => said.push("signed out"),
     ...props,
   };

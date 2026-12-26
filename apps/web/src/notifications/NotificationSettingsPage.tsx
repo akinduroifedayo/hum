@@ -507,46 +507,59 @@ export function NotificationSettingsPage({
                                   {words.inboxLocked}
                                 </span>
                               </td>
-                              {channels.map((channel) => (
-                                <td key={channel}>
-                                  <AiSwitch
-                                    id={`delivery-${event.kind}-${channel}`}
-                                    label={words.channelFor(
-                                      words[channel],
-                                      label,
-                                    )}
-                                    checked={event[channel]}
-                                    disabled={disabled}
-                                    onChange={(on) => {
-                                      if (editor.mode === "mine") {
-                                        const choices = editor.draft.choices;
-                                        edit({
-                                          ...editor,
-                                          draft: {
-                                            ...editor.draft,
-                                            choices: {
-                                              ...choices,
-                                              [event.kind]: {
-                                                ...choices[event.kind],
-                                                [channel]: on,
+                              {channels.map((channel) => {
+                                const note =
+                                  channel === "push"
+                                    ? words.pushNote(event.kind)
+                                    : null;
+                                const noteId = `delivery-${event.kind}-${channel}-note`;
+                                return (
+                                  <td key={channel}>
+                                    <AiSwitch
+                                      describedBy={note ? noteId : undefined}
+                                      id={`delivery-${event.kind}-${channel}`}
+                                      label={words.channelFor(
+                                        words[channel],
+                                        label,
+                                      )}
+                                      checked={event[channel]}
+                                      disabled={disabled}
+                                      onChange={(on) => {
+                                        if (editor.mode === "mine") {
+                                          const choices = editor.draft.choices;
+                                          edit({
+                                            ...editor,
+                                            draft: {
+                                              ...editor.draft,
+                                              choices: {
+                                                ...choices,
+                                                [event.kind]: {
+                                                  ...choices[event.kind],
+                                                  [channel]: on,
+                                                },
                                               },
                                             },
-                                          },
-                                        });
-                                      } else {
-                                        edit({
-                                          ...editor,
-                                          draft: editor.draft.map((row) =>
-                                            row.kind === event.kind
-                                              ? { ...row, [channel]: on }
-                                              : row,
-                                          ),
-                                        });
-                                      }
-                                    }}
-                                  />
-                                </td>
-                              ))}
+                                          });
+                                        } else {
+                                          edit({
+                                            ...editor,
+                                            draft: editor.draft.map((row) =>
+                                              row.kind === event.kind
+                                                ? { ...row, [channel]: on }
+                                                : row,
+                                            ),
+                                          });
+                                        }
+                                      }}
+                                    />
+                                    {note ? (
+                                      <span id={noteId} className="notif-note">
+                                        {note}
+                                      </span>
+                                    ) : null}
+                                  </td>
+                                );
+                              })}
                             </tr>
                           );
                         })}

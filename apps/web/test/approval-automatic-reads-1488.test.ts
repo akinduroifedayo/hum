@@ -82,6 +82,7 @@ async function opened(t: TestContext) {
     onOpened() {},
     notify() {},
     onOpenOrder() {},
+    counts: { reloadCounts() {}, answeringApproval: () => () => {} },
     onSignedOut: () => left.push("page"),
   });
   const inbox = mount(ApprovalsInbox as never, props());

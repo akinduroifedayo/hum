@@ -14,6 +14,8 @@ export interface Approvals {
    * a first read that fails is only asked again.
    */
   shown: boolean;
+  /** Hum has answered for the open site, or a first read failed. */
+  known: boolean;
   /** The last read of this scope failed. A queue of the scope before may be kept. */
   failed: boolean;
   scope: Scope;
@@ -32,8 +34,8 @@ export interface Approvals {
 const POLL_MS = 15_000;
 
 /**
- * The open site's approvals for the shell: the Inbox, its badge and `Waiting
- * for you` read one copy. It is asked again after every answer and every 15
+ * The open site's approvals: what the Inbox lists, and whether it has them at
+ * all. The badge and `Waiting for you` count for themselves. It is asked again after every answer and every 15
  * seconds while the page is visible.
  */
 export function useApprovals({
@@ -133,6 +135,7 @@ export function useApprovals({
   return {
     queue,
     shown: (here?.theirs ?? false) || held,
+    known: here !== null,
     failed: here?.failed === scope,
     scope,
     setScope,

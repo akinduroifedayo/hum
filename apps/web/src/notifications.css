@@ -682,6 +682,12 @@
   padding-block: 0;
   color: var(--text-secondary);
 }
+.notif-settings-matrix .notif-note {
+  display: block;
+  padding-block-end: var(--space-unit);
+  color: var(--text-muted);
+  font-size: var(--type-meta-size);
+}
 .notif-settings-matrix td > .shell-icon {
   display: block;
   margin-inline: auto;

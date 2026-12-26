@@ -20,7 +20,6 @@ import {
   workTypeLabels,
 } from "@hum/session";
 import { firstName } from "./device.ts";
-import type { ApprovalsWaiting } from "./notifications-model.ts";
 import { readinessCopy } from "./readiness-copy.ts";
 import { whoDecides } from "./work-order-approval-model.ts";
 
@@ -47,26 +46,7 @@ export function withoutAnswered(
   if (gone.length === 0) return queue;
   const items = queue.items.filter((i) => !answered.has(i.approval_id));
   const count = Math.max(0, queue.count - gone.filter(waitsForReader).length);
-  return {
-    ...queue,
-    count,
-    // Hum's own age stands until the oldest itself is answered.
-    oldest_asked_at:
-      count === 0
-        ? null
-        : gone.some((i) => i.asked_at === queue.oldest_asked_at)
-          ? (items.find(waitsForReader)?.asked_at ?? null)
-          : queue.oldest_asked_at,
-    items,
-  };
-}
-
-/** What waits for the reader, for `Waiting for you`. */
-export function approvalsWaiting(
-  queue: ApprovalQueue | null,
-): ApprovalsWaiting {
-  if (!queue?.available) return null;
-  return { count: queue.count, oldest_at: queue.oldest_asked_at };
+  return { ...queue, count, items };
 }
 
 export type AnsweredRow = {

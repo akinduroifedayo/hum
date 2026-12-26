@@ -51,7 +51,6 @@ import type { AiApi } from "../ai-api.ts";
 import { aiCopy } from "../ai-copy.ts";
 import { ApprovalRulesPage } from "../approval-rules/ApprovalRulesPage.tsx";
 import type { ApprovalsApi } from "../approvals-api.ts";
-import { approvalsWaiting } from "../approvals-model.ts";
 import { AskHumPanel, AskHumTrigger } from "../ask/AskHum.tsx";
 import { type AskLeaving, askLeave } from "../ask/ask-leave.ts";
 import {
@@ -812,6 +811,24 @@ export function Shell({
     setPage("conflicts");
     approvalVisit.open(id);
   };
+  // One a link asked for opens once Hum has said whether this person has
+  // approvals here. Its work order says who decides to someone who has none.
+  const [pendingApproval, setPendingApproval] = useState<{
+    siteId: string;
+    id: string;
+    orderId: string;
+  } | null>(null);
+  const openPendingRef = useRef<(id: string, orderId: string) => void>(
+    () => {},
+  );
+  openPendingRef.current = (id, orderId) =>
+    approvals.shown ? openApprovals(id) : openWorkOrder(orderId);
+  useEffect(() => {
+    if (!pendingApproval || !approvals.known) return;
+    setPendingApproval(null);
+    if (pendingApproval.siteId === site.id)
+      openPendingRef.current(pendingApproval.id, pendingApproval.orderId);
+  }, [pendingApproval, approvals.known, site.id]);
   const [reviewTarget, setReviewTarget] = useState<string | null>(null);
   const landed = useCallback(() => setReviewTarget(null), []);
   const reviewContext = useMemo<ReviewContextValue>(
@@ -1521,6 +1538,9 @@ export function Shell({
     switch (target.kind) {
       case "work_order":
         openWorkOrder(target.id);
+        return;
+      case "approval":
+        setPendingApproval({ siteId: site.id, ...target });
         return;
       case "document":
         setOpenDocument(target.id);
@@ -3038,7 +3058,8 @@ export function Shell({
             inbox={mayInbox}
             inboxBadge={inboxBadge(
               reviewCount,
-              (proposalCount ?? 0) + (approvals.queue?.count ?? 0),
+              (proposalCount ?? 0) +
+                (notifications.waiting?.approvals?.count ?? 0),
             )}
             onNotificationSettings={
               mayNotificationSettings ? openNotificationSettings : undefined
@@ -3792,6 +3813,7 @@ export function Shell({
                         );
                         openWorkOrder(orderId);
                       },
+                      counts: notifications,
                       onOpened: approvalVisit.onOpened,
                       onSignedOut: sites.onSitesChanged,
                     },
@@ -3815,7 +3837,6 @@ export function Shell({
               timeZone={site.time_zone}
               onBack={() => setPage(notificationsBack)}
               onOpenRow={openNotification}
-              approvals={approvalsWaiting(approvals.queue)}
               onOpenWaiting={openWaiting}
               onOpenSettings={openNotificationSettings}
             />
@@ -4444,7 +4465,6 @@ export function Shell({
               onClose={() => setPanelOpen(false)}
               onOpenFullList={openNotificationsPage}
               onOpenRow={openNotification}
-              approvals={approvalsWaiting(approvals.queue)}
               onOpenWaiting={openWaiting}
               onOpenSettings={openNotificationSettings}
             />

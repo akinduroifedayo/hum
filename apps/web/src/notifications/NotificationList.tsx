@@ -12,17 +12,16 @@ import {
 import type { NotificationView } from "../notifications-api.ts";
 import { notificationsCopy as words } from "../notifications-copy.ts";
 import {
-  type ApprovalsWaiting,
   badgeText,
   groupByDay,
   itemOpen,
   kindIcon,
+  metaWho,
   rowText,
   type WaitingView,
   waitingRows,
   whatText,
   whenText,
-  whoText,
 } from "../notifications-model.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -151,7 +150,7 @@ function Row({
             <ul id={updatesId} className="notif-items">
               {row.items.map((item, i) => {
                 const when = whenText(item.at, now, timeZone);
-                const who = whoText(item.actor);
+                const who = metaWho(item);
                 const parts = (
                   <>
                     <span className="notif-kind">
@@ -297,13 +296,11 @@ export function NotificationList({
   notifications: n,
   fullPage = false,
   timeZone,
-  approvals = null,
   onOpenRow,
   onOpenWaiting,
   onOpenSettings,
 }: {
   notifications: Notifications;
-  approvals?: ApprovalsWaiting;
   fullPage?: boolean;
   timeZone: string;
   onOpenRow: (row: NotificationView) => void;
@@ -321,7 +318,7 @@ export function NotificationList({
     filter === "unread" && unread
       ? words.unreadCount(unread)
       : words.filters[filter];
-  const waiting = waitingRows(n.waiting, copy.conflictInbox, now, approvals);
+  const waiting = waitingRows(n.waiting, copy.conflictInbox, now);
   const groups = groupByDay(feed.rows, now, timeZone);
   const queues =
     waiting.length > 0 ? (

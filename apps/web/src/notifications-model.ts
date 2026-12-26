@@ -72,6 +72,14 @@ export function whoText(actor: NotificationActor | null): string | null {
     : actor.name;
 }
 
+/** Who stands beside the time: nobody where the words name them already (`Rejected by Grace Mensah.`). */
+export function metaWho({
+  what,
+  actor,
+}: Pick<NotificationEntry, "what" | "actor">): string | null {
+  return what.params.by ? null : whoText(actor);
+}
+
 /** The day `iso` falls on at the site, `YYYY-MM-DD`. */
 function siteDay(iso: string, timeZone: string): string {
   return siteToday(new Date(iso), timeZone);
@@ -148,6 +156,10 @@ export function kindIcon(
     case "priority_one_created":
       return "alert";
     case "safety_procedure_waiting":
+    case "approval_waiting":
+    case "approval_approved":
+    case "approval_rejected":
+    case "approval_reassigned":
       return "approval";
     case "document_needs_update":
       return "doc";
@@ -193,7 +205,7 @@ export function rowText(
     grouped,
     // Due work and the PM summary come from Hum: `Hum · 06:00`.
     who:
-      whoText(row.actor) ??
+      metaWho(row) ??
       (row.what.kind === "work_due" ||
       row.what.kind === "pm_work_orders_summary"
         ? words.hum
@@ -201,12 +213,6 @@ export function rowText(
     when: whenText(row.at, now, timeZone),
   };
 }
-
-/** What waits for the reader in `Approvals`; null for who can't be asked. */
-export type ApprovalsWaiting = {
-  count: number;
-  oldest_at: string | null;
-} | null;
 
 export interface WaitingView {
   key: "approvals" | "requests" | "conflicts";
@@ -235,22 +241,24 @@ export function waitingRows(
   counts: WaitingCounts | null,
   conflictLabel: string,
   now: Date,
-  /** Read from the approvals queue itself (#1488). */
-  approvals: ApprovalsWaiting = null,
 ): WaitingView[] {
   const rows: WaitingView[] = [];
+  if (!counts) return rows;
+  const { approvals, requests, conflicts, review } = counts;
   if (approvals)
     rows.push({
       key: "approvals",
       label: t("web.approvals.title"),
-      sub: approvals.oldest_at
-        ? words.waitingSub(approvals.count, age(approvals.oldest_at, now))
-        : t("web.approvals.none"),
+      sub:
+        approvals.count > 0
+          ? words.waitingSub(
+              approvals.count,
+              oldestAge(approvals.oldest_age_seconds, now),
+            )
+          : t("web.approvals.none"),
       count: approvals.count,
       tone: "neutral",
     });
-  if (!counts) return rows;
-  const { requests, conflicts, review } = counts;
   if (requests)
     rows.push({
       key: "requests",
@@ -284,6 +292,8 @@ export function waitingRows(
  */
 export type RecordTarget =
   | { kind: "work_order"; id: string }
+  /** The approval that waits; its work order for who is asked nothing here any more (#1488). */
+  | { kind: "approval"; id: string; orderId: string }
   | { kind: "document"; id: string }
   | { kind: "asset"; id: string }
   /** The flag itself; its list when the flag can't be found. */
@@ -322,7 +332,10 @@ const RECORD_TARGETS: {
     id: row.record_id,
     siteId: row.site_id,
   }),
-  work_order: (row) => ({ kind: "work_order", id: row.record_id }),
+  work_order: (row) =>
+    row.kind === "approval_waiting" && row.approval_id
+      ? { kind: "approval", id: row.approval_id, orderId: row.record_id }
+      : { kind: "work_order", id: row.record_id },
   document: (row) => ({ kind: "document", id: row.record_id }),
   asset: (row) => ({ kind: "asset", id: row.record_id }),
   // A flag raised waits in Flags to handle; my handled flag is in Your flags.

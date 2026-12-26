@@ -43,6 +43,7 @@ import {
 } from "../approvals-model.ts";
 import { conflictsCopy } from "../conflicts-copy.ts";
 import { inboxScreen } from "../conflicts-model.ts";
+import type { Notifications } from "../notifications/useNotifications.ts";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, OfflineNote, QuietLine } from "../shell/States.tsx";
@@ -100,6 +101,7 @@ export function ApprovalsInbox({
   onOpened,
   notify,
   onOpenOrder,
+  counts,
   onSignedOut,
 }: {
   api: ApprovalsApi;
@@ -116,10 +118,15 @@ export function ApprovalsInbox({
   onOpened: () => void;
   notify: (text: string, done?: boolean) => void;
   onOpenOrder: (orderId: string, approvalId: string) => void;
+  /** The badge's own count, which an answer here changes. */
+  counts: Pick<Notifications, "reloadCounts" | "answeringApproval">;
   onSignedOut: () => void;
 }) {
-  const { queue, scope, reload, answered, hold, reasons, setReason } =
-    approvals;
+  const { queue, scope, answered, hold, reasons, setReason } = approvals;
+  const reload = () => {
+    approvals.reload();
+    counts.reloadCounts();
+  };
   const compact = layout === "compact";
   const [selected, setSelected] = useState<string | null>(null);
   const [pushed, setPushed] = useState(false);
@@ -204,6 +211,14 @@ export function ApprovalsInbox({
   };
   const learnNow = useRef(learn);
   learnNow.current = learn;
+  /** Someone answered one that this queue still counts. */
+  const recount = (next: ApprovalItem, automatic: boolean) => {
+    const { approval_id: id, state } = next;
+    if (state !== "waiting" && queue?.items.some((i) => i.approval_id === id))
+      counts.reloadCounts(automatic);
+  };
+  const recountNow = useRef(recount);
+  recountNow.current = recount;
 
   const signedOut = useRef(onSignedOut);
   signedOut.current = onSignedOut;
@@ -228,6 +243,7 @@ export function ApprovalsInbox({
       if (mine !== itemAsked.current || openNow.current !== id) return null;
       if (result.ok) {
         const next = result.value;
+        recountNow.current(next, automatic);
         learnNow.current(next);
         const told = refusalsNow.current[id] ?? [];
         setRefusals(({ [id]: _, ...rest }) => rest);
@@ -557,12 +573,14 @@ export function ApprovalsInbox({
     if (!online || sending.has(id) || refusals[id]) return;
     setSaid("");
     setSending((was) => new Set([...was, id]));
+    const taken = counts.answeringApproval();
     const result = await api.decide(id, input);
     // A read asked before this answer would show the item as it was.
     if (openNow.current === id) itemAsked.current += 1;
     setSending(without(id));
     setRejecting((was) => (was?.approval_id === id ? null : was));
     if (!result.ok) return refused(asked, result.error);
+    taken();
     finish(asked, result.value);
   };
   const finish = (asked: ApprovalItem, decision: ApprovalDecision) => {

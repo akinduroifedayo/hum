@@ -39,8 +39,14 @@ export interface Notifications {
   loadMore: () => void;
   markRead: (row: NotificationView) => void;
   markAllRead: () => void;
-  /** Asks for the badge and Waiting for you counts again now. */
-  reloadCounts: () => void;
+  /** Asks for the badge and Waiting for you counts again now; `automatic` when a timer led to it. */
+  reloadCounts: (automatic?: boolean) => void;
+  /**
+   * Call it as the person's answer to an approval goes, and what it gives once
+   * Hum took it: the count is one less at once, and nothing asked for before
+   * raises it again.
+   */
+  answeringApproval: () => () => void;
 }
 
 const noUnread = { count: 0, more: false };
@@ -179,9 +185,34 @@ export function useNotifications({
   const markAllRead = useCallback(() => {
     void inbox?.markRead("all");
   }, [inbox]);
-  const reloadCounts = useCallback(() => {
-    if (live) void inbox.refresh("counts");
-  }, [inbox, live]);
+  const reloadCounts = useCallback(
+    (automatic = false) => {
+      if (live)
+        void inbox.refresh("counts", automatic ? api?.automatic : undefined);
+    },
+    [api, inbox, live],
+  );
+  const answeringApproval = useCallback(() => {
+    const from = inbox?.snapshot();
+    return () => {
+      const now = inbox?.snapshot();
+      const was = from?.waiting?.approvals;
+      const waiting = now?.waiting;
+      if (!was || !waiting?.approvals || now?.siteId !== from.siteId) return;
+      // From the count before the answer: one read since may already leave it out.
+      const count = Math.min(
+        waiting.approvals.count,
+        Math.max(0, was.count - 1),
+      );
+      inbox?.reconcileWaiting({
+        ...waiting,
+        approvals:
+          count === 0
+            ? { count, oldest_at: null, oldest_age_seconds: null }
+            : { ...waiting.approvals, count },
+      });
+    };
+  }, [inbox]);
 
   return {
     inbox: api !== undefined && enabled && access !== "no_inbox",
@@ -196,5 +227,6 @@ export function useNotifications({
     markRead,
     markAllRead,
     reloadCounts,
+    answeringApproval,
   };
 }
