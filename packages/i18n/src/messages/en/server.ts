@@ -271,6 +271,14 @@ export const server = {
   "server.audit.fieldsOf.after.3": "Yes",
   "server.audit.fieldsOf.after.4": "No",
   "server.audit.readinessFields.name": "Note",
+  "server.audit.ruleAction.lead": "{name} assigned as lead by rule “{rule}”",
+  "server.audit.ruleAction.crew": "{name} assigned by rule “{rule}”",
+  "server.audit.ruleAction.subType": "Sub-type {name} set by rule “{rule}”",
+  "server.audit.ruleAction.readiness":
+    "Readiness checks chosen by rule “{rule}”: {checks}",
+  "server.audit.ruleAction.checklist":
+    "Checklist step added from {name} by rule “{rule}”",
+  "server.audit.ruleAction.step": "Checklist step added by rule “{rule}”",
   "server.audit.readinessAction": "Readiness checks changed",
   "server.audit.readinessAction.2": "Readiness check marked met",
   "server.audit.readinessAction.3": "Readiness check set back to not met",

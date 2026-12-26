@@ -31,6 +31,7 @@ import {
   auditSourceName,
   auditSources,
   type CloseOutRule,
+  checkList,
   closeOutFieldLabels,
   commandFields,
   conflictFieldLabel,
@@ -1975,6 +1976,50 @@ function readinessAction(was: unknown, now: unknown): string {
     : t("server.audit.readinessAction.3");
 }
 
+/**
+ * What an automation rule did to a work order, with its value and the rule's
+ * name as it was then (Automation rule 10); null for any other entry.
+ */
+function ruleAction(
+  row: Row,
+  names: ReadonlyMap<string, AuditName>,
+): string | null {
+  const rule = row.source_name;
+  if (row.source !== "Automation rule" || rule === null) return null;
+  const after = row.after_value;
+  const nameIn = (column: string) => {
+    const id = after[column];
+    return typeof id === "string" ? names.get(id)?.name : undefined;
+  };
+  if (row.table_name === "checklist_step" && row.action === "create") {
+    const name = nameIn("from_template_id");
+    return name
+      ? t("server.audit.ruleAction.checklist", { name, rule })
+      : t("server.audit.ruleAction.step", { rule });
+  }
+  if (row.table_name !== "work_order" || row.action !== "update") return null;
+  if (row.changed.includes("readiness")) {
+    const before = readinessOf(row.before_value?.readiness);
+    const checks = readinessOf(after.readiness)
+      .map(({ check }) => check)
+      .filter((check) => !before.some((c) => c.check === check));
+    return checks.length > 0
+      ? t("server.audit.ruleAction.readiness", {
+          rule,
+          checks: checkList(checks),
+        })
+      : null;
+  }
+  const lead = row.changed.includes("lead_id") && nameIn("lead_id");
+  if (lead) return t("server.audit.ruleAction.lead", { name: lead, rule });
+  const crew = row.changed.includes("crew_id") && nameIn("crew_id");
+  if (crew) return t("server.audit.ruleAction.crew", { name: crew, rule });
+  const subType = row.changed.includes("sub_type_id") && nameIn("sub_type_id");
+  if (subType)
+    return t("server.audit.ruleAction.subType", { name: subType, rule });
+  return null;
+}
+
 /** A flag's entry: what was sent, and how it was handled. A photo shows as words, never bytes. */
 function flagFields(row: Row, show: Show): AuditField[] {
   const before = row.action === "create" ? {} : (row.before_value ?? {});
@@ -3217,7 +3262,7 @@ function toView(
       ? t("server.audit.toView.action")
       : created && row.table_name === "asset" && location
         ? t("server.audit.toView.action.2", { location })
-        : actionOf(row, viewer);
+        : (ruleAction(row, names) ?? actionOf(row, viewer));
   return {
     id: row.id,
     table: subjectTable,
