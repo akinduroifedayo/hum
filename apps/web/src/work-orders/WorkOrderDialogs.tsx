@@ -109,9 +109,9 @@ import {
   type WorkOrderForm,
   withLead,
 } from "../work-orders-model.ts";
-import { LabourFields, type Shared, useSend } from "./dialog-parts.tsx";
-import { EstimateSheet } from "./EstimateSheet.tsx";
+import { EstimateSheet, LabourFields } from "./EstimateSheet.tsx";
 import { GuestInvite, type InviteGuest } from "./GuestInvite.tsx";
+import { type Shared, useSend } from "./useSend.ts";
 import type { WorkOrders } from "./useWorkOrders.ts";
 
 export interface WorkPlace {

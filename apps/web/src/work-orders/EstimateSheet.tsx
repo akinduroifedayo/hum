@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  calculatedLabourText,
   draftChanges,
   draftOf,
   type EstimatedCostSuggestion,
@@ -9,19 +10,107 @@ import {
   headcountTypedProblem,
   headcountValue,
   hoursText,
+  labourCopy,
   labourEstimate,
   movementMoney,
   validEstimatedCost,
   type WorkOrder,
   type WorkOrderDraft,
 } from "@hum/session";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { Row, Secondary } from "../asset-types/TypeDialogs.tsx";
 import { WeekSheet } from "../planner/WeekSheet.tsx";
 import type { WorkOrdersApi, WorkOrdersResult } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
-import { codeOf, formProblems } from "../work-orders-model.ts";
-import { LabourFields, type Shared, useSend } from "./dialog-parts.tsx";
+import {
+  codeOf,
+  type FormProblems,
+  formProblems,
+  type WorkOrderForm,
+} from "../work-orders-model.ts";
+import { type Shared, useSend } from "./useSend.ts";
+
+export function LabourFields({
+  form,
+  problems,
+  busy,
+  set,
+  children,
+}: {
+  form: WorkOrderForm;
+  problems: FormProblems;
+  busy: boolean;
+  set: (patch: Partial<WorkOrderForm>) => void;
+  /** Rows between crew size and labour hours. */
+  children?: ReactNode;
+}) {
+  const override = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <Row
+        label={labourCopy.crewSize}
+        help={labourCopy.crewSizeHelp}
+        error={problems.headcount}
+      >
+        {(control) => (
+          <div className="wo-hours">
+            <input
+              {...control}
+              className="hum-input"
+              inputMode="numeric"
+              value={form.headcount}
+              disabled={busy}
+              onChange={(e) => set({ headcount: e.target.value })}
+            />
+          </div>
+        )}
+      </Row>
+      {children}
+      <Row
+        label={labourCopy.overrideLabel}
+        help={labourCopy.overrideHelp(calculatedLabourText(form))}
+        error={problems.labour_override}
+      >
+        {(control) => (
+          <>
+            <div className="wo-hours">
+              <input
+                {...control}
+                ref={override}
+                className="hum-input"
+                inputMode="decimal"
+                value={form.labour_override}
+                disabled={busy}
+                onChange={(e) => set({ labour_override: e.target.value })}
+              />
+              <span>{words.hours}</span>
+            </div>
+            {form.labour_override.trim() === "" ? null : (
+              <button
+                type="button"
+                className="wo-link"
+                disabled={busy}
+                onClick={() => {
+                  set({ labour_override: "" });
+                  override.current?.focus();
+                }}
+              >
+                {labourCopy.useCalculated}
+              </button>
+            )}
+          </>
+        )}
+      </Row>
+    </>
+  );
+}
 
 /** The typed amount: null when blank, undefined when it isn't an amount. */
 function typedCost(text: string): number | null | undefined {
@@ -122,7 +211,7 @@ export function EstimateSheet({
     >
       <form
         id={formId}
-        className="wo-cost-estimate-form"
+        className={`wo-cost-estimate-form${busy ? " is-busy" : ""}`}
         noValidate
         onSubmit={save}
       >
