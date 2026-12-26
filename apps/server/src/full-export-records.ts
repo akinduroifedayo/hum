@@ -278,6 +278,9 @@ export const LEFT_OUT: Readonly<Record<string, LeftOut>> = {
   },
   full_export: { why: "full exports themselves", snapshots: "kept" },
   full_export_part: { why: "full exports themselves" },
+  restore_completion: {
+    why: "the receipt and import Undo cutoff belong to the receiving install",
+  },
   schema_migration: {
     why: "when this install applied each migration; about.json names them all as hum.migrations",
   },

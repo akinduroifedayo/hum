@@ -1,4 +1,12 @@
-export { MIGRATIONS_TABLE, migrate, migrationsDir } from "./migrate.ts";
+export {
+  applyMigrations,
+  ensureMigrationTable,
+  MIGRATE_LOCK,
+  MIGRATIONS_TABLE,
+  migrate,
+  migrationFiles,
+  migrationsDir,
+} from "./migrate.ts";
 export {
   type ActorTx,
   type AuditContext,

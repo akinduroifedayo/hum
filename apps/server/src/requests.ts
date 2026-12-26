@@ -532,7 +532,7 @@ async function installKey(db: Db): Promise<string> {
 }
 
 /** A request's link token: unguessable without the key, the same for the same id. */
-function tokenFor(key: string, requestId: string): string {
+export function tokenFor(key: string, requestId: string): string {
   return createHmac("sha256", key)
     .update(`request-link:${requestId}`)
     .digest()

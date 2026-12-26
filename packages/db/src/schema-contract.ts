@@ -47,6 +47,7 @@ export const BOOKKEEPING_TABLES: ReadonlyArray<string> = [
   "full_export",
   "full_export_part",
   "pm_interval_look",
+  "restore_completion",
 ];
 
 type Column = { type: string; nullable: boolean };

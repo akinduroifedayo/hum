@@ -92,7 +92,7 @@ const IDLE_LIMIT = "30 days";
 // last_seen_at can lag the last contact by up to this, so idle allows for it.
 const TOUCH_EVERY = "1 minute";
 // Any fixed number; serialises concurrent first runs.
-const SETUP_LOCK = 6_400_064;
+export const SETUP_LOCK = 6_400_064;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
 export function hashToken(token: string): string {
