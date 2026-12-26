@@ -27,6 +27,7 @@ import {
   deliveryOutcomes,
   NO_DELIVERY_FILTERS,
 } from "../delivery-log-api.ts";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { deliveryLogCopy as words } from "./copy.ts";
 import {
@@ -751,6 +752,7 @@ function RecordCell({
       {record.title ? (
         <span className="dlog-record-title">{record.title}</span>
       ) : null}
+      <WordsBy by={record.by} />
     </>
   );
   const target = record.target;

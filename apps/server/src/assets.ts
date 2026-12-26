@@ -68,7 +68,11 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
-import { agentFieldsOf, agentGrantFieldsOf } from "./agent-fields.ts";
+import {
+  agentFieldsOf,
+  agentGrantFieldsOf,
+  withTitleBy,
+} from "./agent-fields.ts";
 import { copyDefaultPms } from "./default-pm-copies.ts";
 import {
   type MainPhotoFile,
@@ -766,11 +770,12 @@ export function createAssetsService({
         id: string;
         added_at: Date;
         code: string | null;
+        order_id: string | null;
         title: string;
         title_message_key: string | null;
         number: number | null;
       }>(
-        `SELECT s.kind, s.id::text, s.added_at, w.code,
+        `SELECT s.kind, s.id::text, s.added_at, w.code, w.id::text AS order_id,
                 coalesce(w.title, d.title) AS title, d.title_message_key,
                 CASE WHEN m.id IS NULL THEN v.number ELSE ${workPhotoNumber("m")} END AS number
          FROM hum_asset_photo_sources($1::uuid) s
@@ -783,13 +788,16 @@ export function createAssetsService({
       );
       return {
         main_photo,
-        photos: res.rows.map((r) => ({
-          photo: { kind: r.kind, id: r.id },
-          title: recordText(r.title_message_key, r.title),
-          code: r.code,
-          number: r.number,
-          added_at: r.added_at.toISOString(),
-        })),
+        photos: (await withTitleBy(pool, res.rows, (r) => r.order_id)).map(
+          (r) => ({
+            photo: { kind: r.kind, id: r.id },
+            title: recordText(r.title_message_key, r.title),
+            ...(r.title_by && { title_by: r.title_by }),
+            code: r.code,
+            number: r.number,
+            added_at: r.added_at.toISOString(),
+          }),
+        ),
         may_edit,
       };
     },

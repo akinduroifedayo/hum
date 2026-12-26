@@ -14,6 +14,7 @@ import {
 } from "../audit/RecordActivity.tsx";
 import { RequestMark } from "../conflicts/AgentMark.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { requestViewCopy as words } from "../request-view-copy.ts";
 import {
   decidedBy,
@@ -224,7 +225,8 @@ function OrderRow({
         className="wo-link"
         onClick={() => onOpenOrder(order.id)}
       >
-        <span className="nq-code">{codeOf(order)}</span> {order.title}
+        <span className="nq-code">{codeOf(order)}</span> {order.title}{" "}
+        <WordsBy by={order.title_by} />
       </button>
       <span className="rq-order-state">
         <StatusPill status={order.status} />

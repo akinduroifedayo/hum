@@ -674,6 +674,7 @@ export function RequestSheet({
                     <InfoRow
                       key={w.id}
                       label={`${codeOf(w)} · ${w.title}`}
+                      by={w.title_by}
                       detail={[
                         workOrderStatusLabels[w.status],
                         t(

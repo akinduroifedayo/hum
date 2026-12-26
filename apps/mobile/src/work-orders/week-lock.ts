@@ -9,6 +9,7 @@ import {
   type NumberedBaseline,
   type PlannerWeekLock,
   type PlannerWeekModel,
+  type WordsBy as Program,
   placementFields,
   plannerWeekLockOf,
   type SiteCrew,
@@ -86,6 +87,7 @@ export interface ChangeRow {
   icon: "history" | "break-in" | "lock";
   code: string | null;
   title: string;
+  title_by?: Program | undefined;
   line: string;
   /** `Priya Nair · Sat 5 Dec 11:40`; null for a change still on the device. */
   who: string | null;
@@ -479,6 +481,7 @@ export function weekLockOf(input: WeekLockInput): WeekLockView {
       icon: added ? "break-in" : "history",
       code: order?.code ?? entry?.code ?? null,
       title: order?.title ?? entry?.title ?? "",
+      title_by: order ? order.title_by : entry?.title_by,
       line: moveText(
         {
           day: c.from_day,
@@ -523,6 +526,7 @@ export function weekLockOf(input: WeekLockInput): WeekLockView {
             icon: added ? "break-in" : "history",
             code: order.code,
             title: order.title,
+            title_by: order.title_by,
             line: moveText(placementOf(from), placementOf(order), input),
             who: null,
             reason: move.reason,

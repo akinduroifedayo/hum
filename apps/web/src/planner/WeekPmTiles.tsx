@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/web";
 import {
   type BacklogCard,
   type BacklogPmGroup,
+  creditedWords,
   estimateText,
   type ReadinessCheckName,
   readinessCheckLabels,
@@ -23,6 +24,7 @@ import {
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import type { DragEvent } from "react";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { plannerWeekCopy as words } from "../planner-week-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
@@ -239,6 +241,7 @@ export function WeekBlock({
   return (
     <span className="pw-block">
       <BlockName text={tile.order.title} />
+      <WordsBy by={tile.order.title_by} />
       <span className="pw-block-line">
         <span className="pw-hours">{hoursText(tile.hours)}</span>
         <BlockMark
@@ -303,7 +306,7 @@ export function WeekTile({
       data-dragging={dragging || undefined}
       title={
         hoverTitle
-          ? `${code} · ${tile.order.title}${tile.ready ? "" : ` · ${words.notReady}: ${tile.unmetLabels.join(", ")}`}`
+          ? `${code} · ${creditedWords(tile.order.title, tile.order.title_by)}${tile.ready ? "" : ` · ${words.notReady}: ${tile.unmetLabels.join(", ")}`}`
           : undefined
       }
       aria-description={
@@ -322,6 +325,7 @@ export function WeekTile({
         <span className="pw-hours">{hoursText(tile.hours)}</span>
       </div>
       <span className="pw-tile-title">{tile.order.title}</span>
+      <WordsBy by={tile.order.title_by} />
       <span className="pw-pm-id">{code}</span>
       {breakInName ? <BreakInMarker /> : null}
       {!tile.ready ? <NotReady labels={tile.unmetLabels} /> : null}
@@ -474,6 +478,7 @@ export function BacklogCardView({
       >
         {card.order.title}
       </button>
+      <WordsBy by={card.order.title_by} />
       {lines ? (
         <>
           <span className="pw-pm-id">

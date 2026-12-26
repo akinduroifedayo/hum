@@ -14,9 +14,10 @@ import {
   reserveReview,
 } from "./reservation-view.ts";
 import type { Action } from "./roles.ts";
+import type { TitleBy } from "./words-by.ts";
 import { isLocked, type WorkOrderStatus } from "./work-order-lifecycle.ts";
 
-type Job = {
+type Job = TitleBy & {
   id: string;
   site_id: string;
   status: WorkOrderStatus;

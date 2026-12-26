@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  creditedWords,
   dayIn,
   directPurchaseCopy as direct,
   MAX_PURCHASE_UNITS,
@@ -139,7 +140,7 @@ export function PurchaseDraftScreen({
 }: {
   api: PhonePurchases;
   parts: PartsApi;
-  jobs: readonly Pick<WorkOrder, "id" | "code" | "title">[];
+  jobs: readonly Pick<WorkOrder, "id" | "code" | "title" | "title_by">[];
   leave: PurchaseLeave;
   site: { id: string; name: string; timeZone: string };
   record: PurchaseRequestRecord | null;
@@ -656,7 +657,7 @@ export function PurchaseDraftScreen({
             title={direct.workDestination}
             options={jobs.map((job) => ({
               id: job.id,
-              label: job.title,
+              label: creditedWords(job.title, job.title_by),
               detail: job.code ?? "",
             }))}
             selected={destinationWork}
@@ -740,7 +741,7 @@ export function PurchaseDraftScreen({
           ? jobs.map((job) => (
               <PurchaseField
                 key={job.id}
-                label={`${job.code ?? job.title} · ${w.jobUnits}`}
+                label={`${job.code ?? creditedWords(job.title, job.title_by)} · ${w.jobUnits}`}
                 value={links[job.id] ?? ""}
                 change={(value) =>
                   setLinks((current) => ({ ...current, [job.id]: value }))

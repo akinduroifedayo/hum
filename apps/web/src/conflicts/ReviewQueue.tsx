@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/session";
 import {
+  creditedWords,
   isApprovalHold,
   isWorkOrderStatus,
   MAX_REJECT_REASON_LENGTH,
@@ -30,6 +31,7 @@ import {
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
 import { conflictTime as clock } from "../conflicts-model.ts";
 import { AssetStatePill } from "../locations/AssetStatePill.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import {
   acceptLabel,
   acceptsAsNote,
@@ -136,7 +138,7 @@ function lockedName(item: ReviewItem): string {
       typeof movementOrder === "string" &&
       movementOrder) ||
     (isLateCheckpoint(item) && item.record?.code) ||
-    recordName(item)
+    creditedWords(recordName(item), item.record?.name_by)
   );
 }
 
@@ -216,6 +218,7 @@ export function ReviewRows({
                     </span>
                     <span className="inbox-row-text">
                       <span className="inbox-name">{recordName(item)}</span>
+                      <WordsBy by={item.record?.name_by} />
                       <RowSecond
                         title={[
                           rowWhat(item),
@@ -298,7 +301,7 @@ export function ReviewTimeline({
         entry.late_reason === "retired"
           ? entry.table_name === "part_movement" ||
             WORK_ORDER_ENTRY_TABLES.includes(entry.table_name)
-            ? copy.workOrderAssetRetired(recordName(item))
+            ? copy.workOrderAssetRetired(lockedName(item))
             : retirement
               ? copy.byRetirer(retirement.actor, recordName(item))
               : copy.assetWasRetired(recordName(item))
@@ -523,6 +526,7 @@ export function ReviewSheet({
               <span className="hum-tag-id">{item.record.code}</span>
             ) : null}
             <span className="inbox-name">{record}</span>
+            <WordsBy by={item.record?.name_by} />
             {item.record?.state === "retired" ||
             (stock && item.record?.asset_retired) ? (
               <AssetStatePill state="retired" />

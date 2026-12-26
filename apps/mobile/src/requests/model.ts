@@ -11,7 +11,9 @@ import {
   requestPhotoOf,
   type SiteRequest,
   siteRequestOf,
+  type TitleBy,
   type TriageDecision,
+  titleFromRequest,
   triageFields,
   triageQueue,
   type WorkOrderStatus,
@@ -161,6 +163,20 @@ export function raisedOrders(
   return raised;
 }
 
+/**
+ * The program whose words a work order's title still is: while it is what Hum
+ * fills in from the request, by the server's own rule.
+ */
+export const quotedTitle = (
+  source: { description: string; by: ProblemRaisedBy } | undefined,
+  title: string,
+): TitleBy =>
+  source && titleFromRequest(source.description) === title
+    ? {
+        title_by: { agent_name: source.by.agent_name, kind: source.by.kind },
+      }
+    : {};
+
 /** Only the server-confirmed link carries photos. An offline merge can still be refused. */
 export function reportPhotoIds(
   store: Pick<DeviceStore, "confirmedRecords" | "mediaOn">,
@@ -241,7 +257,7 @@ export function decidedFirst(
 
 // Merge targets and the approve preview ------------------------------------------
 
-export interface TriageOrder {
+export interface TriageOrder extends TitleBy {
   id: string;
   code: string | null;
   title: string;

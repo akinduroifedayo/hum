@@ -1,5 +1,4 @@
 import { recordText } from "@hum/i18n/session";
-import type { MovementReviewDecision } from "@hum/session";
 import {
   type AcceptEffect,
   acceptEffect,
@@ -13,6 +12,8 @@ import {
   type Keep,
   type LateReason,
   MAX_CHECKLIST_NOTE,
+  type MovementReviewDecision,
+  type WordsBy as Program,
   parseConflictCommand,
   parseConflictRow,
   parseReviewRow,
@@ -25,6 +26,7 @@ import {
   type WasNow,
   WORK_ORDER_ENTRY_TABLES,
   wasNowOf,
+  wordsByOf,
 } from "@hum/session";
 import type { Json } from "@hum/sync";
 import type { DeviceStore, OutboxState, RefusedChange } from "@hum/sync/device";
@@ -32,13 +34,13 @@ import {
   type MovementBalanceReview,
   movementBalanceReview,
 } from "../parts/part-issue-review.ts";
-import { decidedFirst } from "../requests/model.ts";
+import { decidedFirst, quotedTitle, raisedOrders } from "../requests/model.ts";
 import { readingInputOf } from "../work-orders/checklist.ts";
 
 /** What the Inbox needs of the phone's sync store. */
 export type InboxStore = Pick<
   DeviceStore,
-  "records" | "record" | "outbox" | "notApplied"
+  "records" | "record" | "confirmedRecords" | "outbox" | "notApplied"
 >;
 
 export interface RecordRef {
@@ -47,6 +49,8 @@ export interface RecordRef {
   id: string;
   code: string | null;
   name: string;
+  /** The program whose words the name is. */
+  by?: Program | undefined;
 }
 
 /** A choice saved on this phone that Hum hasn't settled yet. */
@@ -135,6 +139,21 @@ export interface Inbox {
 
 export const SENT_SHOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
+/** The program a request's text or a work order's title still quotes (#1475). */
+function programOf(
+  store: InboxStore,
+  table: string,
+  data: Record<string, unknown>,
+  id: string,
+  siteId: string,
+): Program | undefined {
+  if (table === "request") return wordsByOf(data.raised_by);
+  return table === "work_order" && typeof data.title === "string"
+    ? (quotedTitle(raisedOrders(store, siteId).get(id), data.title).title_by ??
+        wordsByOf(data.title_by))
+    : undefined;
+}
+
 function recordRef(
   store: InboxStore,
   table: string,
@@ -142,9 +161,11 @@ function recordRef(
 ): RecordRef | null {
   const record = store.record(table, id);
   if (!record) return null;
+  const by = programOf(store, table, record.data, id, record.site_id);
   return {
     table,
     id,
+    ...(by && { by }),
     code: typeof record.data.code === "string" ? record.data.code : null,
     name:
       typeof record.data.name === "string"

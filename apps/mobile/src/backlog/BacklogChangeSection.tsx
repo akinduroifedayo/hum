@@ -235,6 +235,7 @@ export function Jobs({
                 key={order.id}
                 plain={!opens}
                 label={order.title}
+                by={order.title_by}
                 detail={jobDetail(compared, order)}
                 onPress={opens ? () => onOpenOrder(order.id) : undefined}
               />

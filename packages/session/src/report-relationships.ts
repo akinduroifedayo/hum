@@ -11,6 +11,7 @@ import {
 import { type AssetState, assetStateLabels, assetStates } from "./assets.ts";
 import { backlogPriorityText } from "./backlog.ts";
 import { roundTenThousandthsToCents, tenThousandths } from "./labour-cost.ts";
+import type { NameBy } from "./words-by.ts";
 import {
   type WorkOrderStatus,
   workOrderStatuses,
@@ -321,7 +322,7 @@ export interface ReportRow {
   values: AssetValues;
 }
 
-export interface ReportOrder extends ReportRow {
+export interface ReportOrder extends ReportRow, NameBy {
   /** The asset its labour belongs to; null for work on a location or route. */
   asset_id: string | null;
   /** Every asset it covers, each route checkpoint's included. */

@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  creditedWords,
   type DayAgendaCrew,
   type WeekGroupedPmTile,
   type WeekSingleTile,
@@ -13,6 +14,7 @@ import {
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
+import { WordsBy } from "../agents/WordsBy";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
@@ -119,7 +121,7 @@ export function AgendaRow({
     <WeekRow
       label={rowName({
         kind,
-        title: order.title,
+        title: creditedWords(order.title, order.title_by),
         code: codeOf(order),
         hours: tile.hours,
         status: lines?.status ?? null,
@@ -135,6 +137,7 @@ export function AgendaRow({
       <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
         {order.title}
       </HumText>
+      <WordsBy by={order.title_by} />
       <HumText
         type="meta"
         text={type.rowMeta}

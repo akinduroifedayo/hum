@@ -1,5 +1,9 @@
 import { t } from "@hum/i18n/mobile";
-import { spokenText, workOrderStatusLabels } from "@hum/session";
+import {
+  type WordsBy as Program,
+  spokenText,
+  workOrderStatusLabels,
+} from "@hum/session";
 import {
   iconSize,
   phoneSizes,
@@ -21,6 +25,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { AgentName } from "../agents/ui";
 import { AssetPicture } from "../assets/picture";
 import type { Pill } from "../locations/view.ts";
 import { dottedText } from "../primitives.ts";
@@ -51,6 +56,7 @@ import type { WorkAssetRef } from "./WorkOrdersScreen";
 export function RecordTitle({
   code,
   title,
+  by,
   titleRef,
   status,
   note,
@@ -59,6 +65,8 @@ export function RecordTitle({
   /** The ID when the bar can't hold it, or the words before Hum gives one. */
   code: { text: string; given: boolean } | null;
   title: string;
+  /** The program whose words the title is. */
+  by: Program | undefined;
   titleRef: Ref<HostInstance>;
   status: keyof typeof workOrderStatusIcon;
   note: string;
@@ -69,6 +77,7 @@ export function RecordTitle({
     <View style={styles.title}>
       {code ? <RecordCode code={code.text} given={code.given} /> : null}
       <LargeTitle ref={titleRef} text={unbroken(title)} kind="record" />
+      {by ? <AgentName kind={by.kind} name={by.agent_name} /> : null}
       <StatusLine
         icon={workOrderStatusIcon[status]}
         label={workOrderStatusLabels[status]}

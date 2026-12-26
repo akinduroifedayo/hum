@@ -33,6 +33,7 @@ import {
 import type { ReportEffectivePeriod } from "@hum/session/report-period";
 import type { Pool, PoolClient } from "pg";
 import { actAs, mayDo } from "./access.ts";
+import { withTitleBy } from "./agent-fields.ts";
 import type { AiGateway } from "./ai.ts";
 import { pmShared } from "./pms.ts";
 
@@ -146,7 +147,11 @@ async function ordersAt(
      WHERE status NOT IN ('closed', 'cancelled')`,
     [site, at],
   );
-  const members = found.rows.filter(isBacklogOrder);
+  const members = await withTitleBy(
+    db,
+    found.rows.filter(isBacklogOrder),
+    ({ id }) => id,
+  );
   const idsOf = (key: "id" | "asset_id" | "crew_id") => [
     ...new Set(members.map((order) => order[key]).filter((id) => id !== null)),
   ];

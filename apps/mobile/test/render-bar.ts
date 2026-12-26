@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { creditedWords } from "@hum/session";
 import * as tokens from "@hum/tokens";
 import ts from "typescript";
 import type { Node } from "yoga-layout";
@@ -465,6 +466,14 @@ function compiler(
           return ({ children }: { children: unknown }) => children;
         if (k === "SheetScrollView" && "ScrollView" in target)
           return target.ScrollView;
+        // The real one: it only joins text.
+        if (k === "creditedWords") return creditedWords;
+        // Nothing follows a person's words. A scene with a program's draws the file.
+        if (k === "WordsBy")
+          return ({ by }: { by: unknown }) => {
+            assert.equal(by, undefined, "draw agents/WordsBy.tsx here");
+            return null;
+          };
         assert.fail(`render-bar: ${file} uses ${k}, which has no stand-in`);
       },
     });

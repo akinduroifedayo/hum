@@ -4,6 +4,7 @@ import {
   backlogAssetText,
   backlogOrderCells,
   backlogReportCopy,
+  creditedWords,
   labourEstimateText,
   type PmComplianceCycle,
   pmComplianceCycleLine,
@@ -42,7 +43,7 @@ function orderRows(
     const opened = openedOn(order.id);
     return [
       codeOf(order),
-      order.title,
+      creditedWords(order.title, order.title_by),
       order.asset ? backlogAssetText(order.asset) : "",
       ...backlogOrderCells(order, ["priority", "assignee", "status"]).map(
         ({ text }) => text,

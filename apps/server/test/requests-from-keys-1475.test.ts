@@ -35,8 +35,37 @@ import {
 // injected clock. Keys stay in memory and are never printed.
 
 type Headers = Record<string, string>;
-// biome-ignore lint/suspicious/noExplicitAny: test answers vary by route
-type Answer = any;
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+/** What an answer holds at `path`; a step that isn't there fails the test. */
+function at(answer: unknown, ...path: string[]): unknown {
+  let here = answer;
+  for (const key of path) {
+    assert.ok(isObject(here), `no ${key} in ${JSON.stringify(answer)}`);
+    here = here[key];
+  }
+  return here;
+}
+
+function textAt(answer: unknown, ...path: string[]): string {
+  const text = at(answer, ...path);
+  assert.ok(typeof text === "string", `${path.join(".")} is not text`);
+  return text;
+}
+
+function listAt(answer: unknown, ...path: string[]): unknown[] {
+  const list = at(answer, ...path);
+  assert.ok(Array.isArray(list), `${path.join(".")} is not a list`);
+  return list;
+}
+
+const errorOf = (res: { body: unknown }) => at(res.body, "error");
+const proposalId = (res: { body: unknown }) =>
+  textAt(res.body, "proposal", "id");
+const writtenId = (res: { body: unknown }) =>
+  parseAgentWrittenAnswer(res.body).written.record_id;
 
 const ENV = { incoming: { socket: { remoteAddress: "192.0.2.10" } } };
 const NEW_CLIENT = { [AGENT_WRITES_HEADER]: agentWrites.join(",") };
@@ -77,10 +106,8 @@ describe("requests from a key (#1475)", () => {
       ENV,
     );
     const text = await res.text();
-    return {
-      status: res.status,
-      body: (text ? JSON.parse(text) : null) as Answer,
-    };
+    const answer: unknown = text ? JSON.parse(text) : null;
+    return { status: res.status, body: answer };
   }
 
   async function addProgram(
@@ -140,11 +167,10 @@ describe("requests from a key (#1475)", () => {
       .split("\n")
       .find((line) => line.startsWith("data: {"));
     assert.ok(data, `no MCP answer, status ${res.status}`);
-    const { result } = JSON.parse(data.slice(6));
-    return {
-      isError: result.isError as boolean,
-      body: JSON.parse(result.content[0].text) as Answer,
-    };
+    const answer: unknown = JSON.parse(data.slice(6));
+    const [content] = listAt(answer, "result", "content");
+    const body: unknown = JSON.parse(textAt(content, "text"));
+    return { isError: at(answer, "result", "isError"), body };
   }
 
   async function makeAsset(name: string, site = north) {
@@ -178,7 +204,7 @@ describe("requests from a key (#1475)", () => {
   async function propose(program: string, more: object = {}) {
     const res = await raise(program, more);
     assert.equal(res.status, 202, JSON.stringify(res.body));
-    return res.body.proposal.id as string;
+    return proposalId(res);
   }
 
   async function view(id: string, name = "Tess") {
@@ -220,7 +246,7 @@ describe("requests from a key (#1475)", () => {
   async function inTriage(id: string, name = "Priya") {
     const res = await call(as(name), "GET", `/api/sites/${north}/requests`);
     assert.equal(res.status, 200, JSON.stringify(res.body));
-    const found = res.body.requests.find((r: Answer) => r.id === id);
+    const found = listAt(res.body, "requests").find((r) => at(r, "id") === id);
     return found ? siteRequestOf(found) : undefined;
   }
 
@@ -307,12 +333,12 @@ describe("requests from a key (#1475)", () => {
 
     const done = await confirm(id);
     assert.equal(done.status, 200, JSON.stringify(done.body));
-    assert.deepEqual(done.body.record, {
+    assert.deepEqual(at(done.body, "record"), {
       target: "request",
       id,
       code: filler.code,
     });
-    assert.equal(done.body.proposal.undo_until, null, "no Undo");
+    assert.equal(at(done.body, "proposal", "undo_until"), null, "no Undo");
     assert.deepEqual(await requestRow(id), {
       asset_id: filler.id,
       location_id: bay,
@@ -329,7 +355,7 @@ describe("requests from a key (#1475)", () => {
       edited: false,
     });
     const undone = await decide(id, "undo");
-    assert.equal(undone.body.error, "undo_too_late");
+    assert.equal(errorOf(undone), "undo_too_late");
     assert.equal((await requestRow(id)).state, "sent");
 
     const own = parseAgentOwnProposals(
@@ -365,7 +391,7 @@ describe("requests from a key (#1475)", () => {
   it("says in the audit trail who raised it and who confirmed it, or the grant used", async () => {
     const id = await propose("Line Watch");
     await confirm(id, { edits: { description: "Bearing hot at the outfeed" } });
-    const direct = (await raise("Direct Watch")).body.written.record_id;
+    const direct = writtenId(await raise("Direct Watch"));
     const entries = async (record: string) =>
       (
         await call(
@@ -373,25 +399,26 @@ describe("requests from a key (#1475)", () => {
           "GET",
           `/api/sites/${north}/audit?table=request&record=${record}`,
         )
-      ).body.entries;
-    const raised = (await entries(id)).find(
-      (e: Answer) => e.action === "Request raised",
+      ).body;
+    const raised = listAt(await entries(id), "entries").find(
+      (e) => at(e, "action") === "Request raised",
     );
-    assert.equal(raised?.actorName, "Line Watch");
-    assert.equal(raised.source, "Integration");
-    assert.equal(raised.proposedBy, undefined);
+    assert.equal(at(raised, "actorName"), "Line Watch");
+    assert.equal(at(raised, "source"), "Integration");
+    assert.equal(at(raised, "proposedBy"), undefined);
     assert.ok(
-      raised.fields.some(
-        (f: Answer) =>
-          f.name === "Edited and confirmed by" && f.after === "Tess Sample",
+      listAt(raised, "fields").some(
+        (f) =>
+          at(f, "name") === "Edited and confirmed by" &&
+          at(f, "after") === "Tess Sample",
       ),
-      JSON.stringify(raised.fields),
+      JSON.stringify(raised),
     );
-    const granted = (await entries(direct)).find(
-      (e: Answer) => e.action === "Request raised",
+    const granted = listAt(await entries(direct), "entries").find(
+      (e) => at(e, "action") === "Request raised",
     );
-    assert.equal(granted?.actorName, "Direct Watch");
-    assert.deepEqual(granted.underGrant, ["Raise requests"]);
+    assert.equal(at(granted, "actorName"), "Direct Watch");
+    assert.deepEqual(at(granted, "underGrant"), ["Raise requests"]);
     assert.ok(!JSON.stringify(granted).includes("hash"));
     assert.equal((await inTriage(id))?.raised_by?.edited, true);
     assert.equal(
@@ -401,7 +428,7 @@ describe("requests from a key (#1475)", () => {
   });
 
   it("goes through triage as any other: a person's approve makes the work order", async () => {
-    const id = (await raise("Direct Watch")).body.written.record_id;
+    const id = writtenId(await raise("Direct Watch"));
     const order = randomUUID();
     const refused = await call(
       as("Tess"),
@@ -490,19 +517,23 @@ describe("requests from a key (#1475)", () => {
       `/api/sites/${north}/work-orders`,
       `/api/assets/${filler.id}/work-orders`,
     ]) {
-      const { work_orders } = (await call(as("Tess"), "GET", path)).body;
-      const row = work_orders.find((w: Answer) => w.id === order);
-      assert.equal(row?.request_raised_by?.agent_name, "Line Watch", path);
+      const { body } = await call(as("Tess"), "GET", path);
+      const row = listAt(body, "work_orders").find(
+        (w) => at(w, "id") === order,
+      );
+      assert.equal(
+        at(row, "request_raised_by", "agent_name"),
+        "Line Watch",
+        path,
+      );
     }
 
-    const direct = await approve(
-      (await raise("Direct Watch")).body.written.record_id,
-    );
+    const direct = await approve(writtenId(await raise("Direct Watch")));
     assert.equal((await raisedOn(direct))?.agent_name, "Direct Watch");
     assert.equal((await raisedOn(direct))?.confirmed_by_name, null);
 
     // A merge copies no words, so the order it goes into stays as it was.
-    const merged = (await raise("Direct Watch")).body.written.record_id;
+    const merged = writtenId(await raise("Direct Watch"));
     const own = randomUUID();
     const made = await call(
       as("Priya"),
@@ -535,9 +566,9 @@ describe("requests from a key (#1475)", () => {
         `/api/sites/${north}/audit?table=work_order&record=${record}`,
       );
       assert.equal(res.status, 200, JSON.stringify(res.body));
-      return res.body.entries
-        .filter((e: Answer) => e.action === "Request raised")
-        .map((e: Answer) => [e.actorName, e.source]);
+      return listAt(res.body, "entries")
+        .filter((e) => at(e, "action") === "Request raised")
+        .map((e) => [at(e, "actorName"), at(e, "source")]);
     };
     assert.deepEqual(await raisedIn(order), [["Line Watch", "Integration"]]);
     assert.deepEqual(await raisedIn(own), [["Direct Watch", "Integration"]]);
@@ -551,7 +582,7 @@ describe("requests from a key (#1475)", () => {
     assert.equal(rewritten.status, 200, JSON.stringify(rewritten.body));
     assert.equal(await raisedOn(order), undefined);
 
-    // A contractor guest sees no other person on the order, so not who confirmed it.
+    // A contractor guest is told the program, and no person who confirmed it.
     const invited = await call(ada, "POST", `/api/sites/${north}/guests`, {
       name: "Emery Contractor",
       email: "emery@example.test",
@@ -561,7 +592,7 @@ describe("requests from a key (#1475)", () => {
     const joined = await call(
       {},
       "POST",
-      `/api/links/${invited.body.link.token}`,
+      `/api/links/${textAt(invited.body, "link", "token")}`,
       {
         device_id: randomUUID(),
         client: "phone",
@@ -569,22 +600,26 @@ describe("requests from a key (#1475)", () => {
       },
     );
     assert.equal(joined.status, 200, JSON.stringify(joined.body));
-    who.set("Emery", { authorization: `Bearer ${joined.body.token}` });
+    who.set("Emery", {
+      authorization: `Bearer ${textAt(joined.body, "token")}`,
+    });
     const assigned = await call(
       as("Priya"),
       "PATCH",
       `/api/work-orders/${direct}`,
-      { assignee_ids: [invited.body.guest.id] },
+      { assignee_ids: [at(invited.body, "guest", "id")] },
     );
     assert.equal(assigned.status, 200, JSON.stringify(assigned.body));
-    assert.equal(await raisedOn(direct, "Emery"), undefined);
+    const told = await raisedOn(direct, "Emery");
+    assert.equal(told?.agent_name, "Direct Watch");
+    assert.equal(told?.confirmed_by_name, null);
   });
 
   it("names the program on every read of its request, decided or not, and on a phone with no signal", async () => {
     const waiting = await propose("Line Watch");
     await confirm(waiting);
-    const granted = (await raise("Direct Watch")).body.written.record_id;
-    const rejected = (await raise("Direct Watch")).body.written.record_id;
+    const granted = writtenId(await raise("Direct Watch"));
+    const rejected = writtenId(await raise("Direct Watch"));
     const decision = await call(
       as("Priya"),
       "POST",
@@ -592,12 +627,15 @@ describe("requests from a key (#1475)", () => {
       { kind: "reject", reason: "Already fixed" },
     );
     assert.equal(decision.status, 200, JSON.stringify(decision.body));
-    const listed = (
-      await call(as("Vic"), "GET", `/api/sites/${north}/requests`)
-    ).body.requests.map(siteRequestOf);
+    const vic = await call(as("Vic"), "GET", `/api/sites/${north}/requests`);
+    const listed = listAt(vic.body, "requests").map((row) => {
+      const request = siteRequestOf(row);
+      assert.ok(request);
+      return request;
+    });
     const programIds = [...programs.values()];
-    const theirs = listed.filter((r: Answer) =>
-      programIds.includes(r.created_by),
+    const theirs = listed.filter((r) =>
+      programIds.includes(r.created_by ?? ""),
     );
     assert.ok(theirs.length >= 3);
     for (const r of theirs) assert.ok(r.raised_by, `${r.state} ${r.id}`);
@@ -652,8 +690,8 @@ describe("requests from a key (#1475)", () => {
       },
     );
     assert.equal(order.status, 202, JSON.stringify(order.body));
-    assert.equal(order.body.proposal.state, "waiting");
-    const request = (await raise("Every Grant")).body.written.record_id;
+    assert.equal(at(order.body, "proposal", "state"), "waiting");
+    const request = writtenId(await raise("Every Grant"));
     const approve = await call(
       as("Every Grant"),
       "POST",
@@ -683,7 +721,7 @@ describe("requests from a key (#1475)", () => {
       if (action !== "sendAppRequest") await grant("Old Grants", action);
     assert.equal((await raise("Old Grants")).status, 202);
     assert.equal(
-      (await grant("Report Bot")).body.error,
+      errorOf(await grant("Report Bot")),
       "role_refused",
       "only where its role sends requests",
     );
@@ -712,7 +750,7 @@ describe("requests from a key (#1475)", () => {
       north,
       same,
     );
-    assert.equal(other.body.error, "request_id_reused");
+    assert.equal(errorOf(other), "request_id_reused");
 
     const waiting = await count("agent_proposal");
     const args = {
@@ -736,7 +774,7 @@ describe("requests from a key (#1475)", () => {
       sent.body,
     );
     assert.equal(await count("request"), requests + 2);
-    const made = await requestRow(sent.body.written.record_id);
+    const made = await requestRow(writtenId(sent));
     assert.equal(made.asset_id, null);
     assert.equal(made.location_id, bay);
   });
@@ -765,7 +803,7 @@ describe("requests from a key (#1475)", () => {
     clock += REVIEW_UNDO_GRACE_MS + 1;
     await proposals.finalizeDue();
     assert.equal((await view(id)).state, "rejected");
-    assert.equal((await confirm(id)).body.error, "already_decided");
+    assert.equal(errorOf(await confirm(id)), "already_decided");
     assert.equal(await requestRow(id), undefined);
   });
 
@@ -794,10 +832,10 @@ describe("requests from a key (#1475)", () => {
       for (const [more, status, error] of cases) {
         const res = await raise(program, more);
         assert.equal(res.status, status, JSON.stringify([more, res.body]));
-        assert.equal(res.body.error, error);
-        assert.ok(res.body.message, "plain words");
+        assert.equal(errorOf(res), error);
+        assert.ok(at(res.body, "message"), "plain words");
       }
-    assert.equal((await raise("Report Bot")).body.error, "role_refused");
+    assert.equal(errorOf(await raise("Report Bot")), "role_refused");
     assert.equal((await raise("Line Watch", {}, south)).status, 404);
     const person = await call(
       as("Tess"),
@@ -827,7 +865,7 @@ describe("requests from a key (#1475)", () => {
       "request_paused",
     );
     assert.equal(
-      (await raise("Line Watch", { asset_id: asset.id })).body.error,
+      errorOf(await raise("Line Watch", { asset_id: asset.id })),
       "request_paused",
     );
     assert.equal((await view(id)).state, "waiting");
@@ -868,14 +906,14 @@ describe("requests from a key (#1475)", () => {
     assert.equal((await confirm(id, {}, "Sol")).status, 404);
     assert.equal((await confirm(id, {}, "Vic")).status, 403);
     assert.equal(
-      (
+      errorOf(
         await call(
           as("Round Bot"),
           "POST",
           `/api/agent-proposals/${id}/confirm`,
           { seen: {} },
-        )
-      ).body.error,
+        ),
+      ),
       "person_only",
       "a program never confirms its own",
     );
@@ -899,7 +937,7 @@ describe("requests from a key (#1475)", () => {
     const agent = `/api/agents/${programs.get("Stop Bot")}`;
     await call(ada, "PUT", `${agent}/read-only`, { on: true });
     const before = await count("request");
-    assert.equal((await raise("Stop Bot")).body.error, "agent_read_only");
+    assert.equal(errorOf(await raise("Stop Bot")), "agent_read_only");
     await call(ada, "PUT", `${agent}/read-only`, { on: false });
     assert.equal((await raise("Stop Bot")).status, 200);
     await grant("Stop Bot", "sendAppRequest", false);
@@ -908,6 +946,126 @@ describe("requests from a key (#1475)", () => {
     assert.equal((await raise("Stop Bot")).status, 401);
     assert.equal((await confirm(id)).status, 200, "a person still decides it");
     assert.equal(await count("request"), before + 2);
+  });
+
+  it("lets a key read back what became of a request, as docs/api-version-1.md says", async () => {
+    const setting = (request_sign_in_required: boolean) =>
+      withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "site", north, { request_sign_in_required }),
+      );
+    const decision = async (id: string, body: object) => {
+      const res = await call(
+        as("Priya"),
+        "POST",
+        `/api/requests/${id}/decision`,
+        body,
+      );
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+    };
+    /** The same read through the API and through MCP, which agree. */
+    const both = async (
+      name: string,
+      path: string,
+      toolName: string,
+      args: object,
+    ) => {
+      const res = await call(as(name), "GET", path);
+      const said = await tool(toolName, args, as(name));
+      assert.equal(said.isError, res.status !== 200, `${name} ${path}`);
+      assert.deepEqual(said.body, res.body, `${name} ${path}`);
+      return res;
+    };
+    await setting(true);
+    await addProgram("Read Tech", ["Technician"]);
+    await addProgram("Read Requester", ["Requester"]);
+    for (const raiser of ["Read Tech", "Read Requester"])
+      for (const granted of [false, true]) {
+        await grant(raiser, "sendAppRequest", granted);
+        const ids: string[] = [];
+        for (const _ of ["approved", "rejected"]) {
+          const sent = await raise(raiser);
+          const id = granted ? writtenId(sent) : proposalId(sent);
+          if (!granted) assert.equal((await confirm(id)).status, 200);
+          ids.push(id);
+        }
+        const [approved = "", rejected = ""] = ids;
+        const order = randomUUID();
+        await decision(approved, {
+          kind: "approve",
+          work_order_id: order,
+          title: WRONG,
+          work_type: "corrective",
+          urgency: "normal",
+        });
+        await decision(rejected, { kind: "reject", reason: "Already fixed" });
+        const said = await call(as("Priya"), "POST", "/api/comments", {
+          id: randomUUID(),
+          table: "request",
+          record: approved,
+          body: "We come at noon",
+          mentions: [],
+          to_requester: true,
+          photos: [],
+        });
+        assert.equal(said.status, 201, JSON.stringify(said.body));
+
+        for (const reader of [raiser, "Report Bot"]) {
+          const requester = reader === "Read Requester";
+          const request = (id: string) =>
+            both(reader, `/api/sites/${north}/requests/${id}`, "get_request", {
+              site_id: north,
+              request_id: id,
+            });
+          const yes = at((await request(approved)).body, "request");
+          assert.equal(at(yes, "state"), "approved");
+          assert.equal(at(yes, "work_order_id"), requester ? null : order);
+          const no = at((await request(rejected)).body, "request");
+          assert.equal(at(no, "state"), "rejected");
+          assert.equal(at(no, "reject_reason"), "Already fixed");
+          const people = JSON.stringify([yes, no]);
+          assert.equal(people.includes("Sample"), !requester, people);
+
+          const work = await both(
+            reader,
+            `/api/work-orders/${order}`,
+            "get_work_order",
+            { work_order_id: order },
+          );
+          assert.equal(work.status, requester ? 404 : 200);
+          if (!requester)
+            assert.equal(at(work.body, "work_order", "status"), "to_plan");
+
+          const comments = await both(
+            reader,
+            `/api/comments?table=request&record=${approved}`,
+            "list_comments",
+            { record_type: "request", record_id: approved },
+          );
+          assert.deepEqual(
+            listAt(comments.body, "versions").map((v) => at(v, "body")),
+            ["We come at noon"],
+          );
+          const own = await call(
+            as(reader),
+            "GET",
+            `/api/sites/${north}/my-requests`,
+          );
+          assert.equal(errorOf(own), "person_only");
+        }
+      }
+    const others = await call(
+      as("Read Requester"),
+      "GET",
+      `/api/sites/${north}/requests`,
+    );
+    assert.deepEqual(
+      new Set(
+        listAt(others.body, "requests").map((row) => at(row, "created_by")),
+      ),
+      new Set([programs.get("Read Requester")]),
+      "a Requester's key reads its own only",
+    );
+    await setting(false);
   });
 
   it("lets a Requester's program raise one only where the site requires sign-in", async () => {
@@ -921,7 +1079,7 @@ describe("requests from a key (#1475)", () => {
     const first = await raise("Desk Bot", {}, north, same);
     assert.equal(first.status, 202, JSON.stringify(first.body));
     assert.deepEqual(await raise("Desk Bot", {}, north, same), first);
-    const id = first.body.proposal.id;
+    const id = proposalId(first);
     assert.equal((await confirm(id)).status, 200);
     assert.equal((await requestRow(id)).from_staff, false);
 
@@ -931,7 +1089,7 @@ describe("requests from a key (#1475)", () => {
     assert.equal(sent[0], 200);
     assert.equal(sent.at(-1), 429, "a Requester's hourly limit");
     await setting(false);
-    assert.equal((await raise("Desk Bot")).body.error, "role_refused");
+    assert.equal(errorOf(await raise("Desk Bot")), "role_refused");
   });
 
   it("keeps older clients whole: none sees the new kind, grant or write", async () => {
@@ -957,8 +1115,13 @@ describe("requests from a key (#1475)", () => {
     }
     assert.equal((await get(queue, READINGS_CLIENT)).status, 200);
     const waiting = async (headers: Headers) =>
-      (await get(`/api/notifications/waiting?site=${north}`, headers)).body
-        .agent_proposals.count;
+      Number(
+        at(
+          (await get(`/api/notifications/waiting?site=${north}`, headers)).body,
+          "agent_proposals",
+          "count",
+        ),
+      );
     assert.ok((await waiting(NEW_CLIENT)) > (await waiting(READINGS_CLIENT)));
     const seen = await call(
       { ...ada, ...NEW_CLIENT },

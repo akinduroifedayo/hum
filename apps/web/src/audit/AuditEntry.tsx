@@ -7,6 +7,7 @@ import {
   auditSourceName,
   auditUnderGrant,
   humMarkTiles,
+  type WordsBy as Program,
   type RequestState,
   siteClock,
 } from "@hum/session";
@@ -25,6 +26,7 @@ import {
   whoLine,
 } from "../audit-model.ts";
 import { ProgramName } from "../people/ProgramBadge.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { STATE_ICON } from "../requests/StatePill.tsx";
 import { HumMark } from "../shell/HumMark.tsx";
 import { Icon } from "../shell/Icon.tsx";
@@ -105,11 +107,13 @@ function Codes({ text }: { text: string }) {
 function Value({
   name,
   value,
+  by,
   strong,
   expanded = false,
 }: {
   name: string;
   value: string | null;
+  by: Program | undefined;
   strong: boolean;
   expanded?: boolean;
 }) {
@@ -123,7 +127,8 @@ function Value({
         className={`audit-value${auditMonoValue(name, shown.text) ? " is-mono" : ""}${strong ? " is-now" : ""}${long && !full ? " is-clamped" : ""}`}
       >
         <Codes text={shown.text} />
-      </span>
+      </span>{" "}
+      <WordsBy by={by} />
       {long && !full ? (
         <button
           type="button"
@@ -158,7 +163,13 @@ export function AuditFields({
             <div key={name}>
               <dt>{name}</dt>
               <dd>
-                <Value expanded={expanded} name={name} value={after} strong />
+                <Value
+                  expanded={expanded}
+                  name={name}
+                  value={after}
+                  by={undefined}
+                  strong
+                />
               </dd>
             </div>
           ))}
@@ -200,6 +211,7 @@ export function AuditFields({
                 expanded={expanded}
                 name={row.field.name}
                 value={row.field.before}
+                by={row.field.before_by}
                 strong={clash}
               />
             </dd>
@@ -212,6 +224,7 @@ export function AuditFields({
               expanded={expanded}
               name={row.field.name}
               value={row.field.after}
+              by={row.field.after_by}
               strong
             />
           </dd>
@@ -244,6 +257,34 @@ function MoreFields({ more }: { more: string | null }) {
   );
 }
 
+/** One value on that line. A program's name stays whole beside its cut words (#1475). */
+function InlineValue({
+  name,
+  text,
+  by,
+  was = false,
+}: {
+  name: string;
+  text: string;
+  by: Program | undefined;
+  was?: boolean;
+}) {
+  const value = (
+    <span
+      className={`${was ? "audit-inline-was" : "audit-inline-now"}${auditMonoValue(name, text) ? " is-mono" : ""}`}
+    >
+      {text}
+    </span>
+  );
+  return by ? (
+    <span className="audit-inline-credited">
+      {value} <WordsBy by={by} />
+    </span>
+  ) : (
+    value
+  );
+}
+
 /** The table row's one line: `old → new`, the old value muted, then any hidden fields. */
 export function InlineChange({ entry }: { entry: AuditEntryView }) {
   if (entry.ai?.summary)
@@ -264,11 +305,11 @@ export function InlineChange({ entry }: { entry: AuditEntryView }) {
       <span className="audit-inline">
         <span className="audit-inline-line">
           <span className="sr-only">{words.now} </span>
-          <span
-            className={`audit-inline-now${auditMonoValue(field.name, after.text) ? " is-mono" : ""}`}
-          >
-            {after.text}
-          </span>
+          <InlineValue
+            name={field.name}
+            text={after.text}
+            by={field.after_by}
+          />
         </span>
         <MoreFields more={more} />
       </span>
@@ -282,11 +323,12 @@ export function InlineChange({ entry }: { entry: AuditEntryView }) {
         {before.empty ? (
           <span className="audit-empty">{words.empty}</span>
         ) : (
-          <span
-            className={`${entry.clash ? "audit-inline-now" : "audit-inline-was"}${auditMonoValue(field.name, before.text) ? " is-mono" : ""}`}
-          >
-            {before.text}
-          </span>
+          <InlineValue
+            name={field.name}
+            text={before.text}
+            by={field.before_by}
+            was={!entry.clash}
+          />
         )}
         <span className="audit-inline-next">
           <span aria-hidden="true">{entry.clash ? " · " : " → "}</span>
@@ -296,11 +338,11 @@ export function InlineChange({ entry }: { entry: AuditEntryView }) {
           {after.empty ? (
             <span className="audit-empty">{words.empty}</span>
           ) : (
-            <span
-              className={`audit-inline-now${auditMonoValue(field.name, after.text) ? " is-mono" : ""}`}
-            >
-              {after.text}
-            </span>
+            <InlineValue
+              name={field.name}
+              text={after.text}
+              by={field.after_by}
+            />
           )}
         </span>
       </span>
@@ -323,16 +365,23 @@ export function StackedChange({ entry }: { entry: AuditEntryView }) {
   });
   const row = field ? auditFieldRows([field], entry.clash)[0] : undefined;
   if (!row) return null;
-  const value = (text: string | null, strong: boolean) => {
+  const value = (
+    text: string | null,
+    by: Program | undefined,
+    strong: boolean,
+  ) => {
     const shown = valueText(text);
     return shown.empty ? (
       <span className="audit-empty">{words.empty}</span>
     ) : (
-      <span
-        className={`audit-value is-clamped${auditMonoValue(row.field.name, shown.text) ? " is-mono" : ""}${strong ? " is-now" : ""}`}
-      >
-        {shown.text}
-      </span>
+      <>
+        <span
+          className={`audit-value is-clamped${auditMonoValue(row.field.name, shown.text) ? " is-mono" : ""}${strong ? " is-now" : ""}`}
+        >
+          {shown.text}
+        </span>
+        <WordsBy by={by} />
+      </>
     );
   };
   return (
@@ -344,12 +393,18 @@ export function StackedChange({ entry }: { entry: AuditEntryView }) {
         {row.beforeLabel !== null ? (
           <div>
             <dt>{row.beforeLabel}</dt>
-            <dd>{value(row.field.before, entry.clash === true)}</dd>
+            <dd>
+              {value(
+                row.field.before,
+                row.field.before_by,
+                entry.clash === true,
+              )}
+            </dd>
           </div>
         ) : null}
         <div>
           <dt>{row.afterLabel}</dt>
-          <dd>{value(row.field.after, true)}</dd>
+          <dd>{value(row.field.after, row.field.after_by, true)}</dd>
         </div>
       </dl>
       {more ? <p className="audit-stacked-more">{more}</p> : null}
@@ -507,8 +562,9 @@ export function ActivityEntry({
           <p className="activity-record">
             <span className="activity-code">{entry.code}</span>
             {entry.name && entry.name !== entry.code
-              ? ` · ${entry.name}`
+              ? ` · ${entry.name} `
               : null}
+            {entry.name === entry.code ? null : <WordsBy by={entry.name_by} />}
           </p>
         ) : null}
         {change ? <p className="activity-record is-change">{change}</p> : null}

@@ -8,10 +8,12 @@ import {
   type NotificationKind,
   type NotificationWhatParams,
   readsProposalKind,
+  type TitleBy,
   type WorkOrderStatus,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { heldAt, mayDo, type PersonRoles, rolesOf } from "./access.ts";
+import { wordsOfOrders } from "./agent-fields.ts";
 import { waitingProposals } from "./agent-proposals.ts";
 import {
   canRead,
@@ -46,7 +48,7 @@ export interface NotificationEntry {
   comment_id: string | null;
 }
 
-export interface NotificationView {
+export interface NotificationView extends TitleBy {
   allocated_order_id?: string;
   id: string;
   site_id: string | null;
@@ -476,7 +478,17 @@ async function load(
     byNotification.set(item.notification_id, list);
   }
   const notifications: NotificationView[] = [];
+  const words = await wordsOfOrders(
+    db,
+    shown.flatMap((row) =>
+      row.record_table === "work_order" ? [row.record_id] : [],
+    ),
+  );
   for (const row of shown) {
+    const title_by =
+      row.record_table === "work_order" && row.title !== null
+        ? words.title(row.record_id, row.title)
+        : undefined;
     const entries = byNotification.get(row.id) ?? [];
     const count = summaryCounts.get(row.id);
     if (count !== undefined)
@@ -500,6 +512,7 @@ async function load(
           : row.held_amendment_id && row.title
             ? t("session.purchase-exceptions.amendmentTo", { code: row.title })
             : recordText(row.document_title_message_key, row.title),
+      ...(title_by && { title_by }),
       what: latest?.what ?? {
         kind,
         key: NOTIFICATION_EVENTS[kind].what,

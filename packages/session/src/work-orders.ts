@@ -34,6 +34,7 @@ import {
   type WorkOrderPlan,
   workOrderPlanOf,
 } from "./schedule.ts";
+import { type TitleBy, titleByOf } from "./words-by.ts";
 import {
   isLocked,
   isWorkOrderStatus,
@@ -116,7 +117,7 @@ export interface OnTheSpotWork {
   machine_stopped: boolean;
 }
 
-export interface WorkOrder extends WorkOrderPlan {
+export interface WorkOrder extends WorkOrderPlan, TitleBy {
   purchase_services_booked?: boolean;
   /** True only when the technician created and started the work in one move. */
   unplanned?: boolean;
@@ -193,7 +194,8 @@ export interface WorkOrder extends WorkOrderPlan {
   /**
    * For the site's people: the agent or integration whose request its
    * description still quotes word for word (#1475). It goes once anyone
-   * changes the description. A phone reads it from its own request rows.
+   * changes the description. A phone reads it from its own request rows. A
+   * contractor guest gets it with no person.
    */
   request_raised_by?: ProblemRaisedBy;
 }
@@ -684,6 +686,7 @@ export function workOrderOf(row: unknown): WorkOrder | null {
       unplaced.length > 0 && { pm_unplaced_parts: unplaced }),
     location_id: location,
     title,
+    ...titleByOf(row),
     work_type: row.work_type,
     sub_type_id: id(row.sub_type_id),
     description: text(row.description),

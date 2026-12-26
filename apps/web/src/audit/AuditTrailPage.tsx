@@ -2,6 +2,7 @@ import {
   auditEntryTitle,
   auditKindName,
   auditSourceName,
+  creditedWords,
   currentSite,
   type Session,
 } from "@hum/session";
@@ -54,6 +55,7 @@ import {
 } from "../audit-model.ts";
 import type { KeyValueStore } from "../device.ts";
 import { ProgramName } from "../people/ProgramBadge.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { FilterFold, useFolded } from "../shell/FilterFold.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed } from "../shell/States.tsx";
@@ -945,7 +947,7 @@ export function AuditTrailPage({
                                   aria-label={[
                                     auditEntryTitle(entry, true),
                                     entry.code,
-                                    entry.name,
+                                    creditedWords(entry.name, entry.name_by),
                                     clockText(shownTime(entry), timeZone),
                                   ]
                                     .filter(Boolean)
@@ -975,6 +977,7 @@ export function AuditTrailPage({
                                 <span className="audit-record-name">
                                   {entry.name}
                                 </span>
+                                <WordsBy by={entry.name_by} />
                               </span>
                               <Marks entry={entry} />
                               <StackedChange entry={entry} />
@@ -1072,6 +1075,7 @@ export function AuditTrailPage({
                                 <span className="audit-record-name">
                                   {entry.name}
                                 </span>
+                                <WordsBy by={entry.name_by} />
                               </span>
                             </td>
                             <td>
@@ -1083,7 +1087,7 @@ export function AuditTrailPage({
                                   aria-label={[
                                     auditEntryTitle(entry, true),
                                     entry.code,
-                                    entry.name,
+                                    creditedWords(entry.name, entry.name_by),
                                     clockText(shownTime(entry), timeZone),
                                   ]
                                     .filter(Boolean)

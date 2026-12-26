@@ -347,10 +347,20 @@ button.ap-source:focus-visible {
   font-feature-settings: normal;
   overflow-wrap: anywhere;
 }
-:is(.triage-agent-waiting, .triage-raised-by) .shell-icon {
+:is(.triage-agent-waiting, .words-by) .shell-icon {
   display: inline-block;
   margin-inline-end: var(--space-unit);
   vertical-align: -1px;
+}
+
+/* After a program's words (#1475). The words are cut, never the name. */
+.words-by {
+  flex: none;
+  max-width: 100%;
+  color: var(--text-secondary);
+  font: 400 12px / 18px var(--font-sans);
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 @media (max-width: 767px) {

@@ -59,6 +59,7 @@ import { SourceGlyph } from "../audit/AuditEntry.tsx";
 import { conflictsCopy } from "../conflicts-copy.ts";
 import { inboxScreen } from "../conflicts-model.ts";
 import { ProgramBadge } from "../people/ProgramBadge.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
@@ -552,6 +553,7 @@ export function AgentProposalsInbox({
                   </span>
                   <span className="inbox-row-text">
                     <span className="inbox-name">{rowTitle(r)}</span>
+                    <WordsBy by={r.record?.title_by} />
                     <RowSecond
                       title={`${whatChanges(r.fields, r.kind)} · ${r.agent.name}`}
                     >
@@ -786,6 +788,7 @@ function RecordHeader({
             <span className="inbox-name">{title}</span>
           </SheetTitle>
         </span>
+        <WordsBy by={view.record?.title_by} />
         <span className="inbox-meta">{path}</span>
         {view.record ? (
           <button

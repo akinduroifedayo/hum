@@ -24,6 +24,7 @@ import {
 } from "../audit/RecordActivity.tsx";
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { AssetStatePill } from "../locations/AssetStatePill.tsx";
+import { ProgramName } from "../people/ProgramBadge.tsx";
 import { readinessCopy } from "../readiness-copy.ts";
 import {
   mayChooseChecks,
@@ -67,6 +68,12 @@ export function RecordTitle({
         {order.title}
       </h1>
       <p className="nq-record-meta">
+        {order.title_by ? (
+          <ProgramName
+            kind={order.title_by.kind}
+            name={order.title_by.agent_name}
+          />
+        ) : null}
         <span className="nq-code">{codeOf(order)}</span>
         <StatusPill status={order.status} />
         <span className={order.priority === 1 ? "is-first" : undefined}>

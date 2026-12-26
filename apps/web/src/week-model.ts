@@ -14,6 +14,7 @@ import {
   siteToday,
   WEEKDAY_SHORT,
   type WeekHistoryItem,
+  type WordsBy,
   type WorkOrder,
   weekTimeline,
 } from "@hum/session";
@@ -291,6 +292,7 @@ export type ScheduleChangeRow = {
       icon: "break-in" | "history";
       code: string;
       title: string;
+      title_by?: WordsBy | undefined;
       /** `Tue 8 · Day shift · Crew A → Thu 10 · Day shift · Crew B`. */
       move: string;
       breakIn: boolean;
@@ -366,6 +368,7 @@ export function scheduleChangesOf(
       icon: added ? "break-in" : "history",
       code: order?.code ?? entry?.code ?? "",
       title: order?.title ?? entry?.title ?? "",
+      title_by: order ? order.title_by : entry?.title_by,
       move: `${from} → ${to}`,
       by: words.byAt(c.actor_name, siteMoment(shownAt(c), timeZone)),
       reason: c.reason,

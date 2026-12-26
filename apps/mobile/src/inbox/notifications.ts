@@ -1,10 +1,12 @@
 import {
   can,
+  creditedWords,
   isRole,
   type NotificationEntry,
   type NotificationKind,
   type NotificationView,
   notificationWhat,
+  type WordsBy as Program,
   type Role,
   roleName,
   type SavedNotifications,
@@ -301,6 +303,8 @@ export interface RowText {
   /** The tag chip; null for a record with none (an equipment flag). */
   code: string | null;
   title: string;
+  /** The program whose words the title is. */
+  by?: Program | undefined;
   /** What happened, up to 2 lines. */
   what: string;
   /** `Priya Nair, Planner`, or every name on a grouped row. */
@@ -336,6 +340,7 @@ export function rowText(
     title:
       row.title ||
       (copy.nouns[row.record_table] ?? copy.nouns.work_order ?? ""),
+    ...(row.title_by && { by: row.title_by }),
     what: grouped ? copy.updatesLatest(row.update_count, latest) : latest,
     who: names,
     when: whenText(row.at, now, timeZone),
@@ -481,6 +486,7 @@ export function rowTarget(
     | "record_id"
     | "code"
     | "title"
+    | "title_by"
     | "comment_id"
     | "allocated_order_id"
   >,
@@ -499,12 +505,14 @@ export function rowTarget(
         : row.record_table,
       id: row.allocated_order_id ?? row.record_id,
       code: row.code,
-      name: row.title ?? "",
+      name: creditedWords(row.title ?? "", row.title_by),
       ...(row.record_table === "purchase_order" &&
         row.comment_id && { commentId: row.comment_id }),
     };
   if (!OPENS_BY_ID.includes(row.record_table)) return { kind: "none" };
-  const name = row.title || (copy.nouns[row.record_table] ?? "");
+  const name =
+    creditedWords(row.title ?? "", row.title_by) ||
+    (copy.nouns[row.record_table] ?? "");
   const ref = { table: row.record_table, id: row.record_id, name };
   return onPhone(row.record_table, row.record_id)
     ? { kind: "open", ...ref, code: row.code }
@@ -529,6 +537,7 @@ export function recordTarget(
       record_table: record.table,
       record_id: record.id,
       title: row?.title ?? null,
+      ...(row?.title_by && { title_by: row.title_by }),
       comment_id: row?.comment_id ?? null,
       ...(row?.allocated_order_id && {
         allocated_order_id: row.allocated_order_id,

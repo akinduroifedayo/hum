@@ -30,6 +30,7 @@ import {
   type ReliabilityMeasure,
   reliabilityEvidence,
 } from "./report-reliability.ts";
+import { type TitleBy, titleByOf } from "./words-by.ts";
 
 /** The six site measures, in the order that breaks a tie (Metric target rules). */
 export const SITE_MEASURES = [
@@ -129,7 +130,7 @@ export interface SiteGroup {
   values: Partial<Record<SiteFigureId, number | null>>;
 }
 
-export interface SiteJob {
+export interface SiteJob extends TitleBy {
   id: string;
   code: string | null;
   title: string;
@@ -714,6 +715,7 @@ export function parseSiteBreakdown(body: unknown): SiteBreakdown {
         id: str(job.id, "job.id"),
         code: orNull(str, job.code, "job.code"),
         title: str(job.title, "job.title"),
+        ...titleByOf(job),
       };
     },
     "jobs",

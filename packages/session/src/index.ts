@@ -192,6 +192,17 @@ export * from "./week-lock.ts";
 export * from "./week-pm-view.ts";
 export * from "./week-pms.ts";
 export * from "./week-pms-load.ts";
+export {
+  creditedWords,
+  type NameBy,
+  nameByOf,
+  type TitleBy,
+  titleByOf,
+  type WordsBy,
+  wordsByKind,
+  wordsByOf,
+  wordsByText,
+} from "./words-by.ts";
 export * from "./work-order-documents.ts";
 export * from "./work-order-lifecycle.ts";
 export * from "./work-order-priority.ts";

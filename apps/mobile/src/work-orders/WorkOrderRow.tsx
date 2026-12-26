@@ -1,5 +1,6 @@
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { Animated, StyleSheet, useWindowDimensions, View } from "react-native";
+import { WordsBy } from "../agents/WordsBy";
 import { Icon } from "../shell/icons";
 import {
   largeTextScale,
@@ -217,6 +218,11 @@ export function WorkOrderRow({
             {inCard && large ? null : day}
           </View>
         </View>
+        {row.title_by ? (
+          <View style={styles.under}>
+            <WordsBy by={row.title_by} />
+          </View>
+        ) : null}
         <View style={[styles.under, large ? styles.stack : styles.secondLine]}>
           <HumText
             type="body"

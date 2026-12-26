@@ -99,7 +99,7 @@ import type { Change, Json, RefusalReason } from "@hum/sync";
 import type { DeviceStore, SyncState } from "@hum/sync/device";
 import { newDeviceId } from "../auth/device-id.ts";
 import { hasCatalogueParts } from "../parts/part-issue-queue.ts";
-import { raisedOrders } from "../requests/model.ts";
+import { quotedTitle, raisedOrders } from "../requests/model.ts";
 import { checklistOf } from "./checklist.ts";
 
 const TABLE = "work_order";
@@ -226,6 +226,7 @@ export function workOrdersOf(
     const source = raised.get(order.id);
     nodes.push({
       ...order,
+      ...quotedTitle(source, order.title),
       // Until anyone changes the description, its words are the program's.
       ...(source?.description === order.description && {
         request_raised_by: source.by,

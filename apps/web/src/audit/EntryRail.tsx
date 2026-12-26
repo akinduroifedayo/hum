@@ -3,6 +3,7 @@ import {
   auditSourceBy,
   auditSourceName,
   auditUnderGrant,
+  creditedWords,
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import { useEffect, useRef } from "react";
@@ -17,6 +18,7 @@ import {
   roleText,
   shownTime,
 } from "../audit-model.ts";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { AuditFields, Marks, ProposedBy, SourceTile } from "./AuditEntry.tsx";
 
@@ -54,8 +56,12 @@ export function EntryRail({
   const role = roleText(entry);
   const sourceBy = auditSourceBy(entry);
   const underGrant = auditUnderGrant(entry);
-  const openLabel = words.open(entry.code || entry.name);
-  const target = entry.code ? `${openLabel} · ${entry.name}` : openLabel;
+  const openLabel = words.open(
+    entry.code || creditedWords(entry.name, entry.name_by),
+  );
+  const target = entry.code
+    ? `${openLabel} · ${creditedWords(entry.name, entry.name_by)}`
+    : openLabel;
   return (
     <aside
       ref={markMotion}
@@ -88,7 +94,9 @@ export function EntryRail({
           {entry.code ? (
             <span className={recordCodeClass(entry)}>{entry.code}</span>
           ) : null}
-          <span>{entry.name}</span>
+          <span>
+            {entry.name} <WordsBy by={entry.name_by} />
+          </span>
         </p>
         {isPerson(entry) ? (
           <section className="audit-rail-section">

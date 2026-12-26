@@ -64,6 +64,7 @@ import {
 } from "../agent-proposals-model.ts";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { ProgramBadge } from "../people/ProgramBadge.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { useFieldCheck } from "../shell/useFieldCheck.ts";
@@ -598,6 +599,7 @@ function SourceLine({ source }: { source: AgentProposalSource }) {
         <span className="hum-tag-id is-tray">{source.code}</span>
       ) : null}
       <span className="ap-source-title">{source.title}</span>
+      <WordsBy by={source.title_by} />
     </>
   );
 }

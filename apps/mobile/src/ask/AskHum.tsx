@@ -10,6 +10,7 @@ import {
   type BacklogOrder,
   backlogOrderFacts,
   can,
+  creditedWords,
   MAX_ASK_QUESTION_LENGTH,
   MAX_ASK_QUESTIONS,
   type Role,
@@ -40,6 +41,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { WordsBy } from "../agents/WordsBy";
 import { fieldBox, inputLineHeight } from "../auth/look.ts";
 import { TextButton } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
@@ -965,7 +967,14 @@ function JobRow({
   };
   return (
     <PanelRow
-      label={[order.title, order.code, facts, note].filter(Boolean).join(" · ")}
+      label={[
+        creditedWords(order.title, order.title_by),
+        order.code,
+        facts,
+        note,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
       hint={t("mobile.ask.openHint")}
       onPress={onOpen}
     >
@@ -977,6 +986,7 @@ function JobRow({
         >
           {order.title}
         </HumText>
+        <WordsBy by={order.title_by} />
         <HumText {...quiet}>
           {order.code ? (
             <HumText {...quiet} text={{ ...type.rowMeta, fontSize: 13 }} mono>

@@ -3,6 +3,8 @@ import {
   type NotificationKind,
   parseReportCadence,
   type ReportCadence,
+  type TitleBy,
+  titleByOf,
 } from "@hum/session";
 import * as api from "./api-call.ts";
 
@@ -38,7 +40,7 @@ export interface DeliveryRecordTarget {
   id: string;
 }
 
-export interface DeliveryRecord {
+export interface DeliveryRecord extends TitleBy {
   kind: DeliveryRecordKind;
   code: string | null;
   title: string | null;
@@ -214,6 +216,7 @@ function parseRecord(v: unknown): DeliveryRecord | null {
     kind: v.kind,
     code: textOrNull(v.code),
     title: textOrNull(v.title),
+    ...titleByOf(v),
     target,
   };
 }

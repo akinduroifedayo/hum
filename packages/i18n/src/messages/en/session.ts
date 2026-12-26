@@ -3807,4 +3807,6 @@ export const session = {
   "session.pm-recovery-plan.closes": "window closes {day}",
   "session.pm-recovery-plan.closed": "window closed {day}",
   "session.pm-recovery-plan.slot": "Suggested {place}",
+  "session.wordsBy.kind": "by {kind}",
+  "session.wordsBy.line": "by {kind} {name}",
 } as const satisfies Catalog;
