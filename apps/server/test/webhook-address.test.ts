@@ -24,7 +24,6 @@ const EVERY_POLICY = [
   selfHost("http"),
 ];
 
-/** What the check answers for a name that leads to these addresses. */
 async function check(
   policy: WebhookAddressPolicy,
   leadsTo: string[],

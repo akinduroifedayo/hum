@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
+import { once } from "node:events";
 import {
   mkdirSync,
   mkdtempSync,
@@ -15,7 +16,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, type TestContext, test } from "node:test";
 import tls from "node:tls";
+import type { WebhookAddressPolicy } from "../src/webhook-address.ts";
 import {
+  createWebhookSaveCheck,
   createWebhookSender,
   type WebhookDelivery,
 } from "../src/webhook-send.ts";
@@ -34,17 +37,31 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 const DAY_MS = 24 * 60 * 60_000;
 
 /** `openssl ca` takes dates, and unlike `x509 -days` they may be in the past. */
-function certificate(name: string, startDay: number, endDay: number) {
+function certificate(
+  name: string,
+  startDay: number,
+  endDay: number,
+  { issuer, authority = false }: { issuer?: string; authority?: boolean } = {},
+) {
   const own = path.join(dir, name);
   mkdirSync(own);
   const file = (part: string) => path.join(own, part);
   const openssl = (...args: string[]) =>
     execFileSync("openssl", args, { stdio: "pipe" });
-  const date = (day: number) =>
-    new Date(Date.now() + day * DAY_MS)
-      .toISOString()
-      .replace(/\.\d+|[-:T]/g, "");
-  writeFileSync(file("ext"), `subjectAltName=DNS:${HOST},IP:${PUBLIC}`);
+  const onDay = (day: number) => {
+    const at = new Date(Date.now() + day * DAY_MS);
+    at.setUTCMilliseconds(0);
+    return at;
+  };
+  const asn1 = (at: Date) => at.toISOString().replace(/\.\d+|[-:T]/g, "");
+  const endsAt = onDay(endDay);
+  const issuerFile = (part: string) => path.join(dir, issuer ?? name, part);
+  writeFileSync(
+    file("ext"),
+    authority
+      ? "basicConstraints=critical,CA:TRUE"
+      : `subjectAltName=DNS:${HOST},IP:${PUBLIC}`,
+  );
   writeFileSync(file("index.txt"), "");
   writeFileSync(file("serial"), "01\n");
   writeFileSync(
@@ -63,24 +80,45 @@ commonName=supplied
   );
   openssl("ecparam", "-name", "prime256v1", "-genkey", "-out", file("key"));
   openssl(
-    ...["req", "-new", "-key", file("key"), "-subj", `/CN=${HOST}`],
+    ...["req", "-new", "-key", file("key"), "-subj"],
+    ...[`/CN=${authority ? name : HOST}`],
     ...["-out", file("csr")],
   );
   openssl(
-    ...["ca", "-batch", "-notext", "-selfsign", "-config", file("ca.cnf")],
-    ...["-keyfile", file("key"), "-in", file("csr"), "-extfile", file("ext")],
-    ...["-startdate", date(startDay), "-enddate", date(endDay)],
+    ...["ca", "-batch", "-notext", "-config", file("ca.cnf")],
+    ...(issuer ? ["-cert", issuerFile("crt")] : ["-selfsign"]),
+    ...["-keyfile", issuerFile("key")],
+    ...["-in", file("csr"), "-extfile", file("ext")],
+    ...["-startdate", asn1(onDay(startDay)), "-enddate", asn1(endsAt)],
     ...["-out", file("crt")],
   );
   return {
     key: readFileSync(file("key"), "utf8"),
     cert: readFileSync(file("crt"), "utf8"),
+    endsAt,
   };
 }
 const valid = certificate("valid", -1, 2);
 const expired = certificate("expired", -2, -1);
 const untrusted = certificate("untrusted", -1, 2);
-tls.setDefaultCACertificates([valid.cert, expired.cert]);
+const notYetValid = certificate("not-yet-valid", 1, 2);
+const root = certificate("root", -3, 2, { authority: true });
+
+/** A valid certificate, sent with the intermediate that issued it. */
+function chained(name: string, intermediateEndDay: number) {
+  const issuer = `${name}-intermediate`;
+  const intermediate = certificate(issuer, -2, intermediateEndDay, {
+    issuer: "root",
+    authority: true,
+  });
+  const leaf = certificate(name, -1, 2, { issuer });
+  return { key: leaf.key, cert: leaf.cert + intermediate.cert };
+}
+const validChain = chained("valid-chain", 2);
+const expiredChain = chained("expired-chain", -1);
+tls.setDefaultCACertificates(
+  [valid, expired, notYetValid, root].map(({ cert }) => cert),
+);
 
 interface Received {
   method: string | undefined;
@@ -89,7 +127,11 @@ interface Received {
   body: Buffer;
 }
 
-/** A receiver on loopback, and a sender whose every connection lands on it. */
+/**
+ * A receiver on loopback, with a sender and a save check whose every connection
+ * lands on it. `settled` waits until the receiver has seen each one close, then
+ * says how many bytes it decrypted.
+ */
 async function setUp(
   t: TestContext,
   {
@@ -98,7 +140,7 @@ async function setUp(
     leadsTo = async () => [PUBLIC],
     deadlineMs,
   }: {
-    secure?: { key: string; cert: string } | null;
+    secure?: https.ServerOptions | null;
     answer?: (res: http.ServerResponse) => void;
     leadsTo?: (host: string) => Promise<string[]>;
     deadlineMs?: number;
@@ -115,6 +157,16 @@ async function setUp(
   const server = secure
     ? https.createServer(secure, listener)
     : http.createServer(listener);
+  let decrypted = 0;
+  server.on("secureConnection", (socket: tls.TLSSocket) => {
+    socket.on("data", (chunk) => {
+      decrypted += chunk.length;
+    });
+  });
+  const closed: Promise<unknown>[] = [];
+  server.on("connection", (socket) => {
+    closed.push(new Promise((done) => socket.once("close", done)));
+  });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   t.after(() => {
     server.closeAllConnections();
@@ -123,15 +175,28 @@ async function setUp(
   const { port } = server.address() as AddressInfo;
 
   const dialled: string[] = [];
-  const send = createWebhookSender({
+  const sockets: net.Socket[] = [];
+  const options = {
     resolve: leadsTo,
-    connect: (target) => {
+    connect: (target: { host: string; port: number }) => {
       dialled.push(`${target.host} ${target.port}`);
-      return net.connect({ host: "127.0.0.1", port });
+      const socket = net.connect({ host: "127.0.0.1", port });
+      sockets.push(socket);
+      return socket;
     },
     ...(deadlineMs === undefined ? {} : { deadlineMs }),
-  });
-  return { send, received, dialled, server };
+  };
+  const settled = async () => {
+    assert.ok(sockets.every((socket) => socket.destroyed));
+    assert.equal(closed.length, sockets.length);
+    await Promise.all(closed);
+    return decrypted;
+  };
+  return {
+    send: createWebhookSender(options),
+    check: createWebhookSaveCheck(options),
+    ...{ received, dialled, server, settled },
+  };
 }
 
 const newSecret = () => `whsec_${randomBytes(32).toString("base64")}`;
@@ -166,13 +231,14 @@ function signatures(secrets: string[], { headers, body }: Received) {
 }
 
 test("a delivery arrives whole, and its signature fits the bytes that arrived", async (t) => {
-  const { send, received, dialled } = await setUp(t);
+  const { send, received, dialled, settled } = await setUp(t);
 
   assert.deepEqual(await send(delivery()), {
     outcome: "accepted",
     status: 200,
   });
 
+  assert.ok((await settled()) > 0);
   assert.deepEqual(dialled, [`${PUBLIC} 443`]);
   assert.equal(received.length, 1);
   const [request] = received as [Received];
@@ -284,15 +350,15 @@ test("any answer outside 2xx is not accepted", async (t) => {
 test("a certificate that isn't valid for the name stops the send", async (t) => {
   const elsewhere = delivery({ address: "https://other.example.test/hum" });
   for (const [secure, problem, sent] of [
-    [expired, "expired", delivery()],
-    [untrusted, "untrusted", delivery()],
-    [valid, "wrong_name", elsewhere],
+    [expired, { problem: "expired", expiredAt: expired.endsAt }, delivery()],
+    [untrusted, { problem: "untrusted" }, delivery()],
+    [valid, { problem: "wrong_name" }, elsewhere],
   ] as const) {
     const { send, received } = await setUp(t, { secure });
     assert.deepEqual(await send(sent), {
       outcome: "refused",
       reason: "certificate",
-      problem,
+      ...problem,
     });
     assert.equal(received.length, 0);
   }
@@ -425,4 +491,125 @@ test("an answer that is too long still counts, and is cut off long before the de
     outcome: "accepted",
     status: 200,
   });
+});
+
+const CLOUD: WebhookAddressPolicy = { install: "cloud" };
+const ADDRESS = `https://${HOST}/in?token=a`;
+
+test("a save check completes a strict handshake with the checked IP and sends nothing", async (t) => {
+  for (const certificates of [valid, validChain])
+    for (const version of ["TLSv1.2", "TLSv1.3"] as const) {
+      const asked: string[] = [];
+      const { check, received, dialled, settled } = await setUp(t, {
+        secure: { ...certificates, minVersion: version, maxVersion: version },
+        leadsTo: async (host) => {
+          asked.push(host);
+          return [PUBLIC];
+        },
+      });
+      assert.deepEqual(await check(ADDRESS, CLOUD), { outcome: "ok" });
+      assert.equal(await settled(), 0);
+      assert.equal(received.length, 0);
+      assert.deepEqual(asked, [HOST]);
+      assert.deepEqual(dialled, [`${PUBLIC} 443`]);
+    }
+});
+
+test("a save check names the certificate problem, and dates only an expired leaf", async (t) => {
+  const elsewhere = "https://other.example.test/hum";
+  for (const [certificates, problem, address] of [
+    [expired, { problem: "expired", expiredAt: expired.endsAt }, ADDRESS],
+    [expiredChain, { problem: "expired" }, ADDRESS],
+    [notYetValid, { problem: "not_yet_valid" }, ADDRESS],
+    [untrusted, { problem: "untrusted" }, ADDRESS],
+    [valid, { problem: "wrong_name" }, elsewhere],
+  ] as const)
+    for (const version of ["TLSv1.2", "TLSv1.3"] as const) {
+      const { check, received, settled } = await setUp(t, {
+        secure: { ...certificates, minVersion: version, maxVersion: version },
+      });
+      assert.deepEqual(await check(address, CLOUD), {
+        outcome: "refused",
+        reason: "certificate",
+        ...problem,
+      });
+      assert.equal(await settled(), 0);
+      assert.equal(received.length, 0);
+    }
+});
+
+test("a save check dials nothing for a refused address or allowed plain http", async (t) => {
+  const missing = async () => {
+    throw Object.assign(new Error("no such name"), { code: "ENOTFOUND" });
+  };
+  const plain = `http://${HOST}/hum`;
+  const inside: WebhookAddressPolicy = {
+    install: "self_host",
+    privateAddresses: "http",
+  };
+  const refused = (reason: string) => ({ outcome: "refused", reason });
+  for (const [address, policy, leadsTo, result] of [
+    ["hooks", CLOUD, async () => [PUBLIC], refused("invalid_address")],
+    [plain, CLOUD, async () => [PUBLIC], refused("https_required")],
+    [ADDRESS, inside, async () => ["127.0.0.1"], refused("cloud_internal")],
+    [ADDRESS, CLOUD, async () => [PRIVATE], refused("private_address")],
+    [
+      ADDRESS,
+      inside,
+      async () => [PUBLIC, PRIVATE],
+      refused("unexpected_address"),
+    ],
+    [ADDRESS, CLOUD, missing, refused("not_found")],
+    [plain, inside, async () => [PRIVATE], { outcome: "ok" }],
+  ] as const) {
+    const { check, dialled } = await setUp(t, { leadsTo });
+    assert.deepEqual(await check(address, policy), result);
+    assert.deepEqual(dialled, []);
+  }
+});
+
+test("a save check has no answer when the lookup or the handshake can't finish", async (t) => {
+  const noAnswer = { outcome: "no_answer" };
+
+  const broken = await setUp(t, {
+    leadsTo: async () => {
+      throw Object.assign(new Error("try again"), { code: "EAI_AGAIN" });
+    },
+  });
+  assert.deepEqual(await broken.check(ADDRESS, CLOUD), noAnswer);
+
+  const slowLookup = await setUp(t, {
+    deadlineMs: 200,
+    leadsTo: () => new Promise(() => {}),
+  });
+  assert.deepEqual(await slowLookup.check(ADDRESS, CLOUD), noAnswer);
+  assert.deepEqual(slowLookup.dialled, []);
+
+  for (const [greet, deadlineMs] of [
+    [(socket: net.Socket) => socket.end("not TLS\r\n"), 15_000],
+    [() => {}, 200],
+    [null, 15_000],
+  ] as const) {
+    const listener = net.createServer((socket) => {
+      socket.on("error", () => {});
+      greet?.(socket);
+    });
+    listener.listen(0, "127.0.0.1");
+    await once(listener, "listening");
+    const { port } = listener.address() as AddressInfo;
+    if (greet) t.after(() => listener.close());
+    else await new Promise((done) => listener.close(done));
+
+    let socket: net.Socket | undefined;
+    const check = createWebhookSaveCheck({
+      resolve: async () => [PUBLIC],
+      connect: () => {
+        socket = net.connect({ host: "127.0.0.1", port });
+        return socket;
+      },
+      deadlineMs,
+    });
+    assert.deepEqual(await check(ADDRESS, CLOUD), noAnswer);
+    assert.equal(socket?.destroyed, true);
+  }
 });
