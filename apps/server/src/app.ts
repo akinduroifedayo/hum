@@ -153,6 +153,8 @@ import type {
 import type { AgentCaller, AgentsService } from "./agents.ts";
 import type { AiService } from "./ai.ts";
 import type { AiAcceptance } from "./ai-acceptance.ts";
+import { mountApprovalRuleRoutes } from "./approval-rule-routes.ts";
+import { createApprovalRulesService } from "./approval-rules.ts";
 import type { AskService } from "./ask.ts";
 import {
   type AssetTypesService,
@@ -4077,6 +4079,10 @@ export function createApp({
     mountReportCombinationRoutes(gate.routes, reportRelationships);
   if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
   if (chartInsights) mountChartInsightRoutes(gate.routes, chartInsights);
+  mountApprovalRuleRoutes(
+    gate.routes,
+    createApprovalRulesService({ pool: access }),
+  );
   if (sitePerformance) {
     mountSitePerformanceRoutes(gate.routes, sitePerformance);
     mountSiteTargetRoutes(

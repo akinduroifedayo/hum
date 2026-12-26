@@ -1985,6 +1985,8 @@ export const session = {
     "Set the site’s notification defaults",
   "session.roles.permissions.connectAgents.specLabel":
     "Connect outside agents: add agents, issue and revoke keys, grant direct writes, make an agent read-only",
+  "session.roles.permissions.setUpApprovalRules.specLabel":
+    "Set up approval rules and reassign a waiting approval",
   "session.roles.permissions.planWorkOrders.specLabel":
     "Create, assign and schedule work orders",
   "session.roles.permissions.lockWeek.specLabel":

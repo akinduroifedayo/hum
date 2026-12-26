@@ -20,17 +20,8 @@ import { Row, Secondary } from "../asset-types/TypeDialogs.tsx";
 import { WeekSheet } from "../planner/WeekSheet.tsx";
 import type { WorkOrdersApi, WorkOrdersResult } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
-import { codeOf, formProblems } from "../work-orders-model.ts";
+import { codeOf, formProblems, typedCost } from "../work-orders-model.ts";
 import { LabourFields, type Shared, useSend } from "./dialog-parts.tsx";
-
-/** The typed amount: null when blank, undefined when it isn't an amount. */
-function typedCost(text: string): number | null | undefined {
-  const typed = text.trim();
-  if (typed === "") return null;
-  if (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(typed)) return undefined;
-  const amount = Number(typed);
-  return validEstimatedCost(amount) ? amount : undefined;
-}
 
 export function EstimateSheet({
   order,

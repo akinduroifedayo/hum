@@ -469,6 +469,10 @@ export const permissions = perLanguage(
         specLabel: t("session.roles.permissions.connectAgents.specLabel"),
         allowed: ["Admin"],
       },
+      setUpApprovalRules: {
+        specLabel: t("session.roles.permissions.setUpApprovalRules.specLabel"),
+        allowed: ["Admin"],
+      },
     }) as const satisfies Record<string, Row>,
 );
 
