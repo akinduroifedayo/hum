@@ -358,15 +358,14 @@ export function createWebhookSetup({
   check: ReturnType<typeof createWebhookSaveCheck>;
   now?: () => Date;
 }) {
+  /** Hum Cloud allows none, whatever a stored or restored row says. */
   function policyOf(allowed: PrivateAddresses): WebhookAddressPolicy {
     return install === "cloud"
       ? { install }
       : { install, privateAddresses: allowed };
   }
 
-  /** Hum Cloud allows none, whatever a stored or restored row says. */
   async function allowedAt(db: Db, siteId: string): Promise<PrivateAddresses> {
-    if (install === "cloud") return "refused";
     return (await readSetting(db, siteId))?.private_addresses ?? "refused";
   }
 
