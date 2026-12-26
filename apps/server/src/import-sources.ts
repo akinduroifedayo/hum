@@ -62,7 +62,7 @@ async function readFile(
   }
   const result = await readXlsx(bytes, {
     ms: 30000,
-    heapMb: 768,
+    heapMb: 384,
     inputBytes: MAX_IMPORT_BYTES,
     outputBytes: MAX_IMPORT_BYTES * 8,
   });
