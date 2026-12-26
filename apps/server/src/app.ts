@@ -2670,12 +2670,12 @@ export function createApp({
     app.get("/api/sites/:siteId/work-orders", async (c) => {
       const req = await workOrderRequest(c, "siteId");
       if ("answer" in req) return req.answer;
-      // Only a key filters here; a session's `status` stays ignored.
-      const names = agentCallers.has(c.req.raw)
+      const keyStatusNames = agentCallers.has(c.req.raw)
         ? c.req.queries("status")
-        : null;
-      const asked = names ? askedStatuses(names) : undefined;
-      if (asked === null) return workOrderError(c, { error: "bad_request" });
+        : undefined;
+      const keyStatuses = keyStatusNames && askedStatuses(keyStatusNames);
+      if (keyStatuses === null)
+        return workOrderError(c, { error: "bad_request" });
       const result = await workOrders.list(
         req.personId,
         req.id,
@@ -2683,11 +2683,11 @@ export function createApp({
       );
       if ("error" in result) return workOrderError(c, result);
       return c.json(
-        asked
+        keyStatuses
           ? {
               ...result,
               work_orders: result.work_orders.filter((order) =>
-                asked.includes(order.status),
+                keyStatuses.includes(order.status),
               ),
             }
           : result,
