@@ -153,7 +153,12 @@ export function ProposalBlock({
   const [rejecting, setRejecting] = useState(false);
   const { sending, sends } = useSender(busy);
   const mode = blockMode(view, online, timeZone);
-  const pick: ProposalPick = { choices, drafts, urgency, mentions };
+  const pick: ProposalPick = {
+    choices,
+    drafts,
+    urgency,
+    ...(view.comment ? { mentions } : {}),
+  };
   const kind = tableKind(view);
   const deciding = mode.kind === "decide";
   const mayConfirm = deciding && !busy && confirmEnabled(view, online, pick);
