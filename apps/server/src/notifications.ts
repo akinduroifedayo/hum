@@ -247,9 +247,7 @@ async function recipientsOf(
     case "approvalWaits":
       return toldNow(db, event.payload, "waits");
     case "approvalsWait":
-      return siteId
-        ? [...(await summaryCounts(db, siteId, event.payload)).keys()]
-        : [];
+      return siteId ? [...(await summaryCounts(db, event.id)).keys()] : [];
     case "approvalOutcome":
       return toldNow(db, event.payload, "outcome");
     // Requesters and conflict authors are told elsewhere (status page,

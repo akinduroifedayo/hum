@@ -12,6 +12,7 @@ import {
   programInText,
   readsProposalKind,
   statusActions,
+  type UpgradeOrdersPage,
   type WorkOrderStatus,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
@@ -22,6 +23,7 @@ import {
   approvalWords,
   isApprovalKind,
   summaryCount,
+  upgradeOrders,
 } from "./approval-notices.ts";
 import { approvalsFor } from "./approvals-waiting.ts";
 import { readSnapshot } from "./backlog.ts";
@@ -133,6 +135,12 @@ export interface About {
 }
 
 export interface NotificationsService {
+  upgradeOrders(
+    person: string,
+    notification: string,
+    site: string,
+    after: string | null,
+  ): Promise<UpgradeOrdersPage | null | NotificationsError>;
   list(
     personId: string,
     filter: NotificationFilter,
@@ -498,7 +506,7 @@ async function load(
       ? []
       : (
           await db.query<ItemRow>(
-            `SELECT i.notification_id, e.payload, p.name AS actor_name,
+            `SELECT i.notification_id, CASE WHEN e.kind = 'approval_upgrade_summary' THEN '{}'::jsonb ELSE e.payload END AS payload, p.name AS actor_name,
                     ag.kind AS actor_program,
                     CASE WHEN n.kind = 'approval_waiting' THEN n.kind ELSE e.kind END AS kind,
                     e.actor_role, e.created_at
@@ -704,6 +712,11 @@ export function createNotificationsService({
         true,
       );
       return "error" in page ? page : (page.notifications[0] ?? null);
+    },
+
+    async upgradeOrders(person, notification, site, after) {
+      if (!(await inboxOwner(pool, person))) return { error: "no_inbox" };
+      return upgradeOrders(pool, person, notification, site, after);
     },
 
     async waiting(personId, site = null, writes = []) {

@@ -1,18 +1,22 @@
 import type { ActorTx } from "@hum/db";
-import type {
-  ApprovalDecision,
-  NotificationKind,
-  NotificationWhatParams,
+import {
+  type ApprovalDecision,
+  approvalRoles,
+  can,
+  type NotificationKind,
+  type NotificationWhatParams,
+  UPGRADE_PAGE_SIZE,
+  type UpgradeOrdersPage,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
+  ASKERS,
   askedByOf,
   EMERGENCY,
   RAISED_BY,
   RAISED_BY_FROM,
   type RaisedBy,
   STARTED,
-  waitingNow,
 } from "./approvals-waiting.ts";
 import { type ChangedRecord, emitEvent, emitForSender } from "./events.ts";
 import {
@@ -177,41 +181,100 @@ export const isApprovalKind = (kind: string): boolean =>
   APPROVAL_KINDS.includes(kind);
 
 /**
- * How many of an upgrade summary's approvals each person can decide now, of
- * those they could when it was written. Whoever has none is left out.
+ * Expand the original grants once inside Postgres. Intersect with live
+ * deciders (including the own-request bar) and readable work at this site.
+ * Guests cannot decide. Only the detail query fetches codes and titles.
  */
+const readableRoles = approvalRoles.filter((role) =>
+  can(role, "readSiteRecords"),
+);
+const eligible = `
+  SELECT p.id AS person, w.id
+  FROM summary e
+  CROSS JOIN LATERAL jsonb_each(e.payload -> 'approvals') grant_row
+  CROSS JOIN LATERAL jsonb_array_elements_text(grant_row.value) recipient(id)
+  JOIN work_order_approval a ON a.id = grant_row.key::uuid AND a.site_id = e.site_id
+  JOIN work_order w ON w.id = a.work_order_id AND w.site_id = a.site_id
+  JOIN site s ON s.id = w.site_id
+  JOIN person p ON p.id = recipient.id::uuid AND p.organisation_id = s.organisation_id
+  LEFT JOIN site_member m ON m.site_id = s.id AND m.person_id = recipient.id AND m.deleted_at IS NULL
+  CROSS JOIN LATERAL (SELECT array_append(m.roles, p.company_role) AS roles) held
+  WHERE a.state = 'waiting' AND s.deleted_at IS NULL AND w.deleted_at IS NULL
+    AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM agent ag WHERE ag.id = p.id)
+    AND held.roles && $2::text[]
+    AND (a.approver_person_id = p.id OR a.backup_person_id = p.id OR a.approver_role = ANY(held.roles))
+    AND (NOT a.forbid_own_request OR NOT (recipient.id = ANY(${ASKERS})))`;
+
 export async function summaryCounts(
   db: Db,
-  site: string,
-  payload: Record<string, unknown>,
+  event: string,
 ): Promise<Map<string, number>> {
-  const kept = (payload.approvals ?? {}) as Record<string, readonly string[]>;
-  const counts = new Map<string, number>();
-  for (const { approval, deciders } of await waitingNow(db, { site }))
-    for (const { id } of deciders)
-      if (kept[approval.id]?.includes(id))
-        counts.set(id, (counts.get(id) ?? 0) + 1);
-  return counts;
+  const { rows } = await db.query<{ person: string; count: number }>(
+    `WITH summary AS (SELECT site_id, payload FROM hum_event WHERE id = $1 AND kind = $3)
+     SELECT person, count(*)::int AS count FROM (${eligible}) orders GROUP BY person`,
+    [event, readableRoles, APPROVAL_UPGRADE_SUMMARY],
+  );
+  return new Map(rows.map((row) => [row.person, row.count]));
 }
 
-/** The same for one person's summary, by its notification. */
+const mine = `WITH summary AS (
+  SELECT e.site_id, e.payload FROM notification_item i
+  JOIN hum_event e ON e.id = i.event_id
+  WHERE i.notification_id = $1 AND i.person_id = $3 AND e.kind = $4
+), orders AS (${eligible} AND p.id = $3)`;
+
 export async function summaryCount(
   db: Db,
   person: string,
   notification: string,
 ): Promise<number> {
-  const { rows } = await db.query<{
-    site_id: string;
-    payload: Record<string, unknown>;
-  }>(
-    `SELECT e.site_id, e.payload
-     FROM notification_item i JOIN hum_event e ON e.id = i.event_id
-     WHERE i.notification_id = $1 AND i.person_id = $2 AND e.kind = $3`,
-    [notification, person, APPROVAL_UPGRADE_SUMMARY],
+  const { rows } = await db.query<{ count: number }>(
+    `${mine} SELECT count(*)::int AS count FROM orders`,
+    [notification, readableRoles, person, APPROVAL_UPGRADE_SUMMARY],
   );
-  const [row] = rows;
-  if (!row) return 0;
-  return (await summaryCounts(db, row.site_id, row.payload)).get(person) ?? 0;
+  return rows[0]?.count ?? 0;
+}
+
+export async function upgradeOrders(
+  db: Db,
+  person: string,
+  notification: string,
+  site: string,
+  after: string | null,
+): Promise<UpgradeOrdersPage | null> {
+  const { rows } = await db.query<{
+    count: number;
+    orders: UpgradeOrdersPage["orders"] | null;
+  }>(
+    `${mine}, page AS (
+       SELECT id FROM orders WHERE $6::uuid IS NULL OR id > $6 ORDER BY id LIMIT $7
+     )
+     SELECT (SELECT count(*)::int FROM orders) AS count,
+       (SELECT json_agg(link ORDER BY link.id) FROM (
+         SELECT w.id, w.code, w.title FROM page JOIN work_order w USING(id)
+       ) link) AS orders
+     WHERE EXISTS (SELECT 1 FROM summary WHERE site_id = $5)`,
+    [
+      notification,
+      readableRoles,
+      person,
+      APPROVAL_UPGRADE_SUMMARY,
+      site,
+      after,
+      UPGRADE_PAGE_SIZE + 1,
+    ],
+  );
+  const row = rows[0];
+  if (!row?.count) return null;
+  const orders = row.orders ?? [];
+  const more = orders.length > UPGRADE_PAGE_SIZE;
+  if (more) orders.pop();
+  return {
+    count: row.count,
+    orders,
+    next: more ? (orders.at(-1)?.id ?? null) : null,
+  };
 }
 
 /**

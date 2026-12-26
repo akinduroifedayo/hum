@@ -76,6 +76,54 @@ export interface NotificationPage {
   next: string | null;
 }
 
+export interface UpgradeOrder {
+  id: string;
+  code: string | null;
+  title: string;
+}
+
+export interface UpgradeOrdersPage {
+  count: number;
+  orders: UpgradeOrder[];
+  /** Last work order id, or null at the end. */
+  next: string | null;
+}
+
+export const UPGRADE_PAGE_SIZE = 25;
+
+export function upgradeOrdersPath(
+  notification: string,
+  site: string,
+  after: string | null = null,
+): string {
+  const query = new URLSearchParams({ site });
+  if (after !== null) query.set("after", after);
+  return `/api/notifications/${encodeURIComponent(notification)}/work-orders?${query}`;
+}
+
+export function parseUpgradeOrdersPage(value: unknown): UpgradeOrdersPage {
+  const { count, orders, next } = object(value);
+  if (
+    typeof count !== "number" ||
+    !Number.isSafeInteger(count) ||
+    count < 1 ||
+    !Array.isArray(orders) ||
+    orders.length > Math.min(count, UPGRADE_PAGE_SIZE) ||
+    (next !== null && (!uuidOf(next) || next !== orders.at(-1)?.id))
+  )
+    throw new BadAnswer();
+  return {
+    count,
+    orders: orders.map((value) => {
+      const order = object(value);
+      const id = uuidOf(order.id);
+      if (!id) throw new BadAnswer();
+      return { id, code: textOrNull(order.code), title: text(order.title) };
+    }),
+    next: textOrNull(next),
+  };
+}
+
 export interface WaitingRow {
   count: number;
   oldest_at: string | null;
@@ -125,8 +173,8 @@ function instant(v: unknown): string {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** A mention's comment id, or null: an older Hum sends none and a bad one lands nowhere. */
-function commentId(v: unknown): string | null {
+/** A record id, or null so a bad link lands nowhere. */
+function uuidOf(v: unknown): string | null {
   return typeof v === "string" && UUID.test(v) ? v.toLowerCase() : null;
 }
 
@@ -176,7 +224,7 @@ function entryOf(v: unknown): NotificationEntry | null {
     what,
     actor: actorOf(e.actor),
     at: instant(e.at),
-    comment_id: commentId(e.comment_id),
+    comment_id: uuidOf(e.comment_id),
   };
 }
 
@@ -213,7 +261,7 @@ function rowOf(v: unknown): NotificationView | null {
       const entry = entryOf(item);
       return entry ? [entry] : [];
     }),
-    comment_id: commentId(r.comment_id),
+    comment_id: uuidOf(r.comment_id),
   };
 }
 

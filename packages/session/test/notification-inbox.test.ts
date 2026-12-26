@@ -10,15 +10,40 @@ import {
   parseNotification,
   parseNotificationPage,
   parseSavedNotifications,
+  parseUpgradeOrdersPage,
   parseWaitingCounts,
   type SavedNotifications,
   savedNotificationsText,
+  upgradeOrdersPath,
 } from "../src/index.ts";
 
 const SITE = "00000000-0000-4000-8000-000000000d02";
 const OTHER = "00000000-0000-4000-8000-000000000d03";
 const COMMENT = "c0ffee00-0000-4000-8000-00000000000a";
 const NOW = Date.parse("2026-12-08T12:00:00Z");
+
+it("asks for one site and reads only work order links from a summary page", () => {
+  const order = { id: COMMENT, code: "WO-1234", title: "Repair pump" };
+  const page = { count: 1, orders: [order], next: null };
+  assert.equal(
+    upgradeOrdersPath(OTHER, SITE, COMMENT),
+    `/api/notifications/${OTHER}/work-orders?site=${SITE}&after=${COMMENT}`,
+  );
+  assert.deepEqual(
+    parseUpgradeOrdersPage({
+      ...page,
+      orders: [{ ...order, reason: "private" }],
+    }),
+    page,
+  );
+  for (const change of [
+    { count: 0 },
+    { orders: [{ ...order, id: "bad" }] },
+    { next: OTHER },
+    { orders: Array(26).fill(order), count: 26 },
+  ])
+    assert.throws(() => parseUpgradeOrdersPage({ ...page, ...change }));
+});
 
 /** A row as Hum sends it. */
 function wire(over: Record<string, unknown> = {}): Record<string, unknown> {
