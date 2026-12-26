@@ -10,6 +10,10 @@
 .automation-head > div {
   flex: 1 1 0;
 }
+/* A long rule name gives way first; the way back to the list keeps its words. */
+.automation-crumbs li:not([aria-current]) {
+  flex-shrink: 0;
+}
 .automation-rule {
   display: flex;
   flex-wrap: wrap;
