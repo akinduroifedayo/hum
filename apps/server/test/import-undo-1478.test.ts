@@ -9,6 +9,8 @@ import {
   type ImportField,
   type ImportReport,
   type ImportUndo,
+  type LabelRef,
+  labelToken,
   parseAgentWithKey,
   parseApprovalRules,
   parseAssetActivity,
@@ -21,6 +23,7 @@ import {
   parseLocationsView,
 } from "@hum/session";
 import type { Change, Json, Receipt } from "@hum/sync";
+import { PDFDocument } from "pdf-lib";
 import { assetEventsOf, placeNamesOf } from "../../mobile/src/assets/store.ts";
 import { parseAuditPage } from "../../mobile/src/audit/types.ts";
 import { parseConflictsView } from "../../web/src/conflicts-view.ts";
@@ -362,6 +365,218 @@ describe("undoing an import (#1478)", () => {
       blocked.dependents.map((d) => [d.kind, d.count, d.on]),
       [["asset", 2, 1]],
     );
+  });
+
+  const asset = (id: string): LabelRef => ({ kind: "asset", id });
+
+  /**
+   * Press over pump over seal, all under Line, with a fan beside them. The
+   * seal is Retired, so an undo keeps the three and removes the fan. Line,
+   * its hall, a part and an ordinary Retired valve aren't from the import.
+   */
+  async function family() {
+    const hall = await make("location", { name: "Kiln Hall" });
+    const line = await make("asset", { name: "Line", location_id: hall });
+    const valve = await make("asset", { name: "Valve", location_id: hall });
+    await retire(valve);
+    const { organisation_id } = (
+      await h.pool.query("SELECT organisation_id FROM site WHERE id = $1", [
+        site,
+      ])
+    ).rows[0];
+    const part = await make("part", {
+      organisation_id,
+      name: "Seal ring",
+      stock_unit: "each",
+    });
+    const pumps = await run(
+      "asset",
+      "ID,Name,Location,Parent\nA1,Coil press,Kiln Hall,Line\nA2,Coil pump,Kiln Hall,Coil press\nA3,Coil seal,Kiln Hall,Coil pump\nA4,Quench fan,Kiln Hall,\n",
+    );
+    const kept = ["A1", "A2", "A3"].map((id) => asset(idOf(pumps, id)));
+    const fan = asset(idOf(pumps, "A4"));
+    await retire(idOf(pumps, "A3"));
+    const live: LabelRef[] = [
+      asset(line),
+      asset(valve),
+      { kind: "location", id: hall },
+      { kind: "part", id: part },
+    ];
+    return { pumps, kept, fan, hidden: [...kept, fan], live };
+  }
+
+  async function undone() {
+    const made = await family();
+    await undo(made.pumps);
+    for (const { id } of made.kept) {
+      const row = await rowOf("asset", id);
+      assert.ok(row.undone_at && row.deleted_at === null);
+    }
+    assert.ok((await rowOf("asset", made.fan.id)).deleted_at);
+    return made;
+  }
+
+  const personWith = async (roles?: string[]): Promise<Headers> => {
+    const person = await h.person(`Tess ${randomUUID().slice(0, 6)}`);
+    if (roles) await make("site_member", { person_id: person, roles });
+    return h.bearer((await h.signIn(person)).token);
+  };
+
+  describe("QR labels of what an undo keeps", () => {
+    const UNKNOWN = { status: 200, body: { outcome: "unknown" } };
+
+    const lookup = (who: Headers, ref: LabelRef) =>
+      call(who, "GET", `/api/labels/${labelToken(ref)}`);
+    const outcomes = async (who: Headers, refs: LabelRef[]) =>
+      Promise.all(
+        refs.map(async (ref) => {
+          const { body } = await lookup(who, ref);
+          assert.ok(
+            typeof body === "object" && body !== null && "outcome" in body,
+          );
+          return body.outcome;
+        }),
+      );
+
+    /** The PDF's page count, one label to a page, or what refused it. */
+    async function print(who: Headers, refs: LabelRef[]) {
+      const res = await h.app.request(
+        `http://hum.test/api/sites/${site}/labels`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", ...who },
+          body: JSON.stringify({
+            entries: refs.map((ref) => ({ ...ref, copies: 1 })),
+            options: { size: "small", stock: "avery_l7173", cut_guides: false },
+            handoff: "print",
+          }),
+        },
+      );
+      if (res.headers.get("content-type") !== "application/pdf")
+        return { status: res.status, body: await res.json() };
+      const pdf = await PDFDocument.load(await res.arrayBuffer());
+      assert.equal(res.headers.get("x-hum-labels"), String(pdf.getPageCount()));
+      return { status: res.status, labels: pdf.getPageCount() };
+    }
+    const missing = (refs: LabelRef[]) => ({
+      status: 409,
+      body: { error: "labels_missing", missing: refs },
+    });
+
+    /** What a print leaves behind, with the PDFs saved for a key to ask for again. */
+    const written = async () =>
+      (
+        await h.pool.query(
+          `SELECT (SELECT count(*)::int FROM label_print) AS prints,
+             (SELECT count(*)::int FROM audit_entry WHERE table_name = 'label_print') AS audits,
+             (SELECT count(*)::int FROM hum_event) AS events,
+             (SELECT count(*)::int FROM notification) AS notifications,
+             (SELECT count(*)::int FROM api_request WHERE status = 200) AS answers`,
+        )
+      ).rows[0];
+
+    it("a scan finds none of them, as if they were all removed", async () => {
+      const { pumps, hidden } = await family();
+      assert.deepEqual(
+        await outcomes(ada, hidden),
+        hidden.map(() => "found"),
+      );
+      await undo(pumps);
+      for (const ref of hidden)
+        assert.deepEqual(await lookup(ada, ref), UNKNOWN);
+    });
+
+    it("someone away from the site learns nothing about a kept one either", async () => {
+      const { hidden, live } = await undone();
+      const away = await personWith();
+      for (const ref of hidden)
+        assert.deepEqual(await lookup(away, ref), UNKNOWN);
+      assert.deepEqual(
+        await outcomes(away, live),
+        live.map(() => "no_access"),
+      );
+    });
+
+    it("each alone is refused by name, and nothing is recorded", async () => {
+      const { hidden } = await undone();
+      const before = await written();
+      for (const ref of hidden)
+        assert.deepEqual(await print(ada, [ref]), missing([ref]));
+      assert.deepEqual(await written(), before);
+    });
+
+    it("a mixed batch is refused, naming only the kept and removed ones", async () => {
+      const { hidden, live } = await undone();
+      const before = await written();
+      assert.deepEqual(await print(ada, [...live, ...hidden]), missing(hidden));
+      assert.deepEqual(await written(), before);
+      assert.deepEqual(await print(ada, live), {
+        status: 200,
+        labels: live.length,
+      });
+      const { prints, audits } = await written();
+      assert.deepEqual(
+        [prints, audits],
+        [before.prints + 1, before.audits + 1],
+      );
+    });
+
+    it("a key is refused the same, however often it asks", async () => {
+      const { fan, hidden, live } = await undone();
+      const bot = await planningAgent();
+      const once = () => ({ ...bot, "x-hum-request-id": randomUUID() });
+      const { body } = await print(once(), [fan]);
+      assert.ok(typeof body === "object" && body !== null && "message" in body);
+      const { message } = body;
+      const before = await written();
+      for (const refs of [
+        ...hidden.map((ref) => [ref]),
+        [...live, ...hidden],
+      ]) {
+        const request = once();
+        const refused = {
+          status: 409,
+          body: {
+            error: "labels_missing",
+            missing: refs.filter((ref) => hidden.includes(ref)),
+            message,
+          },
+        };
+        assert.deepEqual(await print(request, refs), refused);
+        assert.deepEqual(await print(request, refs), refused);
+      }
+      assert.deepEqual(await written(), before);
+      const request = once();
+      const made = { status: 200, labels: live.length };
+      assert.deepEqual(await print(request, live), made);
+      assert.deepEqual(await print(request, live), made);
+      const { prints, answers } = await written();
+      assert.deepEqual(
+        [prints, answers],
+        [before.prints + 1, before.answers + 1],
+      );
+    });
+
+    it("everything else is still found and printed by who may", async () => {
+      const { live } = await undone();
+      const [viewer, tech] = [
+        await personWith(["Viewer"]),
+        await personWith(["Technician"]),
+      ];
+      for (const who of [ada, viewer, tech])
+        assert.deepEqual(
+          await outcomes(who, live),
+          live.map(() => "found"),
+        );
+      for (const ref of live)
+        assert.deepEqual(await print(tech, [ref]), { status: 200, labels: 1 });
+      const before = await written();
+      assert.deepEqual(await print(viewer, live), {
+        status: 403,
+        body: { error: "role_refused" },
+      });
+      assert.deepEqual(await written(), before);
+    });
   });
 
   it("an asset outside the import still moves and retires with a kept one under it", async () => {
