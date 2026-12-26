@@ -103,7 +103,14 @@ interface Destination {
   current: boolean;
   unbuilt: boolean;
   tooltip: Tooltip;
+  count?: InboxCount | null;
   go: () => void;
+}
+
+/** Crimson Needs review, else the neutral count of agent proposals (#554). */
+interface InboxCount {
+  count: number;
+  alert: boolean;
 }
 
 function DockButton({
@@ -357,6 +364,13 @@ function AccountMenu({
             {d.tooltip.badge ? (
               <span className="account-item-note">{d.tooltip.badge}</span>
             ) : null}
+            {d.count ? (
+              <span
+                className={`notif-count${d.count.alert ? " is-redline" : ""}`}
+              >
+                {d.count.count.toLocaleString("en-GB")}
+              </span>
+            ) : null}
           </span>
         </MenuItem>
       ))}
@@ -558,8 +572,7 @@ export function Dock({
   fixture?: { purchases: boolean; onPurchases: () => void };
   /** The Conflict Inbox destination, for roles that have one (Foundation rule 14). */
   inbox: boolean;
-  /** Crimson Needs review, else the neutral count of agent proposals (#554). */
-  inboxBadge?: { count: number; alert: boolean } | null;
+  inboxBadge?: InboxCount | null;
   bell?: DockBell | null;
   narrowStatus?: ReactNode;
   onNotificationSettings?: () => void;
@@ -626,6 +639,7 @@ export function Dock({
         current: section === "conflicts",
         unbuilt: false,
         tooltip: { title: copy.conflictInbox },
+        count: inboxBadge,
         go: () => onPage("conflicts"),
       }
     : null;
@@ -821,12 +835,12 @@ export function Dock({
     >
       <Icon id={d.icon} size={20} stroke={NAV_STROKE} />
       <span className="dock-label">{d.label}</span>
-      {d.key === "conflicts" && inboxBadge ? (
+      {d.count ? (
         <span
-          className={`notif-badge${inboxBadge.alert ? " is-alert" : ""}`}
+          className={`notif-badge${d.count.alert ? " is-alert" : ""}`}
           aria-hidden="true"
         >
-          {inboxBadge.count.toLocaleString("en-GB")}
+          {d.count.count.toLocaleString("en-GB")}
         </span>
       ) : null}
     </DockButton>
