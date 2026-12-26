@@ -55,7 +55,13 @@ describe("the audit trail for a client from before a source was added (#1464)", 
   let backgroundAudit: ReturnType<typeof createAuditService>;
   let token = "";
   let priyaToken = "";
+  let viewerToken = "";
+  let strangerToken = "";
+  let integration = "";
+  let rule: AuditContext = {};
+  let priya = "";
   let site = "";
+  let bay = "";
   let asset = "";
 
   async function call(
@@ -161,7 +167,9 @@ describe("the audit trail for a client from before a source was added (#1464)", 
     });
     token = (await h.signIn(h.admin)).token;
     site = (await h.createSite("North Works", [])).id;
-    const priya = await h.person("Priya Nair");
+    priya = await h.person("Priya Nair");
+    const viewer = await h.person("Omar Reed");
+    const stranger = await h.person("Lena Ortiz");
     const programs = { agent: "", integration: "" };
     await withActor(h.pool, h.admin, async (tx) => {
       const { rows } = await tx.client.query<{ organisation_id: string }>(
@@ -180,38 +188,42 @@ describe("the audit trail for a client from before a source was added (#1464)", 
         await createRecord(tx, "agent", { id, organisation_id, kind });
         programs[kind] = id;
       }
-      await createRecord(tx, "site_member", {
-        site_id: site,
-        person_id: priya,
-        roles: ["Planner"],
-      });
-      const bay = await createRecord(tx, "location", {
-        site_id: site,
-        name: "Bay 2",
-      });
+      for (const [person_id, role] of [
+        [priya, "Planner"],
+        [viewer, "Viewer"],
+      ])
+        await createRecord(tx, "site_member", {
+          site_id: site,
+          person_id,
+          roles: [role],
+        });
+      bay = (
+        await createRecord(tx, "location", { site_id: site, name: "Bay 2" })
+      ).id;
       asset = (
         await createRecord(tx, "asset", {
           site_id: site,
           name: "Filler F-12",
-          location_id: bay.id,
+          location_id: bay,
         })
       ).id;
     });
     priyaToken = (await h.signIn(priya)).token;
+    viewerToken = (await h.signIn(viewer)).token;
+    strangerToken = (await h.signIn(stranger)).token;
+    integration = programs.integration;
     const by = {
       personId: priya,
       role: { role: "Planner", company: false },
     } as const;
+    rule = {
+      source: { kind: "automation_rule", id: randomUUID(), name: RULE, by },
+    };
     const writers: [actor: string, context: AuditContext][] = [
       [priya, { role: { role: "Planner", company: false } }],
       [programs.agent, {}],
       [programs.integration, {}],
-      [
-        "system:sample-rules",
-        {
-          source: { kind: "automation_rule", id: randomUUID(), name: RULE, by },
-        },
-      ],
+      ["system:sample-rules", rule],
       [
         priya,
         { source: { kind: "import", id: randomUUID(), name: IMPORT, by } },
@@ -434,17 +446,58 @@ describe("the audit trail for a client from before a source was added (#1464)", 
     }
   });
 
-  it("asks the same permission of both and gives both the same rows", async () => {
-    for (const client of ["old", "new"] as const) {
-      const trail = await call(client, "/audit", { as: priyaToken });
-      assert.deepEqual(trail, {
-        status: 403,
-        answer: { error: "not_allowed" },
-      });
-    }
-    assert.deepEqual(
-      ids(await every("old", activityOf(), priyaToken)),
-      ids(await every("new", activityOf(), priyaToken)),
+  it("refuses whoever was refused before, the same way with the header", async () => {
+    const { rows } = await h.pool.query<{ id: string }>(
+      "SELECT id FROM audit_export WHERE person_id = $1 AND state = 'ready' LIMIT 1",
+      [h.admin],
     );
+    const file = `/audit/exports/${rows[0]?.id}`;
+    const own = `/audit?${new URLSearchParams(activityOf())}`;
+    const planner = [
+      ["/audit"],
+      ["/audit?source=Agent"],
+      ["/audit/exports"],
+      ["/audit/exports", {}],
+      [file],
+    ] as const;
+    for (const [as, status, asked] of [
+      ["not-a-session", 401, [...planner, [own]]],
+      [strangerToken, 404, [...planner, [own]]],
+      [priyaToken, 403, planner],
+    ] as const)
+      for (const [path, body] of asked) {
+        const without = await call("old", path, { as, body });
+        assert.equal(without.status, status, `${path} ${status}`);
+        assert.deepEqual(await call("new", path, { as, body }), without);
+      }
+  });
+
+  it("tells a viewer nothing of an entry they can't see, in rows or counts", async () => {
+    const read = async (as: string) => ({
+      old: await every("old", activityOf(), as),
+      new: await every("new", activityOf(), as),
+    });
+    const before = {
+      viewer: await read(viewerToken),
+      planner: await read(priyaToken),
+    };
+    for (const [actor, context] of [
+      [integration, {}],
+      ["system:sample-rules", rule],
+    ] as [string, AuditContext][])
+      await withActor(h.pool, actor, async (tx) => {
+        await setAuditContext(tx, context);
+        await createRecord(tx, "equipment_flag", {
+          site_id: site,
+          name: "Loose guard",
+          location_id: bay,
+          near_asset_id: asset,
+        });
+      });
+    assert.deepEqual(await read(viewerToken), before.viewer);
+    const planner = await read(priyaToken);
+    for (const client of ["old", "new"] as const)
+      assert.equal(planner[client].total, before.planner[client].total + 2);
+    assert.deepEqual(ids(planner.old), ids(planner.new));
   });
 });
