@@ -639,13 +639,8 @@ function ReadingTable({
 }) {
   const { meter, last, changed } = reading;
   const read = proposedReading(view);
-  // A flag for the first digits of a longer number would come and go.
-  const [settled, setSettled] = useState(typed);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(typed), 500);
-    return () => clearTimeout(timer);
-  }, [typed]);
-  const flag = readingFlagNote(view, typed === undefined ? typed : settled);
+  // Never held back while typing: it must match what Save and confirm sends.
+  const flag = readingFlagNote(view, typed);
   const { error, leave } = useLeftCheck(
     typed === undefined ? null : typedProblem("value", typed),
   );
@@ -706,10 +701,7 @@ function ReadingTable({
                   value={String(typed)}
                   disabled={busy}
                   onChange={(e) => onChange(e.target.value)}
-                  onBlur={() => {
-                    leave();
-                    setSettled(typed);
-                  }}
+                  onBlur={leave}
                 />
                 {error ? (
                   <span id={errorId} className="hum-field-error" role="alert">
