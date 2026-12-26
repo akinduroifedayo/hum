@@ -201,7 +201,7 @@ interface AgentRecord extends RoleHolder {
   read_only_by_name: string | null;
 }
 
-/** The agent in the actor's organisation, or undefined. */
+/** The agent in the actor's organisation, or undefined. An account made for a webhook isn't one (#1490). */
 async function readAgent(
   db: Db,
   actorId: string,
@@ -217,7 +217,7 @@ async function readAgent(
      LEFT JOIN person f ON f.id = a.acts_for_id
      LEFT JOIN person adder ON adder.id::text = a.created_by
      LEFT JOIN person ro ON ro.id = a.read_only_by
-     WHERE a.id = $2::uuid
+     WHERE a.id = $2::uuid AND a.kind <> 'webhook'
        AND a.organisation_id = (SELECT organisation_id FROM person WHERE id = $1::uuid)`,
     [actorId, agentId],
   );
@@ -544,7 +544,8 @@ export function createAgentsService({
          LEFT JOIN person f ON f.id = a.acts_for_id
          LEFT JOIN site_member m
            ON m.site_id = $2::uuid AND m.person_id = p.id::text AND m.deleted_at IS NULL
-         WHERE a.organisation_id = (SELECT organisation_id FROM person WHERE id = $1::uuid)
+         WHERE a.kind <> 'webhook'
+           AND a.organisation_id = (SELECT organisation_id FROM person WHERE id = $1::uuid)
            AND (cardinality(m.roles) > 0 OR p.company_role IS NOT NULL
                 OR NOT EXISTS (SELECT 1 FROM site_member r
                                WHERE r.person_id = p.id::text AND r.deleted_at IS NULL

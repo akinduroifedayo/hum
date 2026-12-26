@@ -2007,6 +2007,7 @@ export const session = {
     "Set up approval rules and reassign a waiting approval",
   "session.roles.permissions.buildAutomationRules.specLabel":
     "Build, switch on and pause automation rules",
+  "session.roles.permissions.setUpWebhooks.specLabel": "Set up webhooks",
   "session.roles.permissions.planWorkOrders.specLabel":
     "Create, assign and schedule work orders",
   "session.roles.permissions.lockWeek.specLabel":
@@ -2311,6 +2312,8 @@ export const session = {
   "session.comments.carriedFrom": "From request · {place}",
   "session.push.placeholder.title": "Hum",
   "session.push.placeholder.body": "New activity in Hum",
+  "session.notifications.what.webhookSwitchedOff":
+    "Webhook switched off after 3 days of failed deliveries",
   "session.notifications.what.assignedToYou": "Assigned to you",
   "session.notifications.what.assignedToCrew": "Assigned to {crew}",
   "session.notifications.what.onHold": "Put on hold",

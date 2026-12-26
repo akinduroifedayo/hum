@@ -89,11 +89,13 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "site_notification_setting",
     "site_other_cost_setting",
     "site_priority_setting",
+    "site_webhook_setting",
     "sync_change",
     "sync_conflict",
     "sync_era",
     "time_category_multiplier",
     "time_sheet_export",
+    "webhook",
     "work_sub_type",
   ),
   agent_key: { group: null, withheld: { key_hash: SECRET } },
@@ -276,6 +278,18 @@ export const LEFT_OUT: Readonly<Record<string, LeftOut>> = {
     why: "emails waiting to go, sealed with a key; mail_delivery has what became of each",
     secrets: ["payload_ciphertext", "link_hash"],
   },
+  webhook_secret: {
+    why: "the secrets that sign webhook deliveries; switching a webhook on after a restore makes a new one",
+    secrets: ["secret_ciphertext"],
+  },
+  webhook_event: {
+    why: "which webhooks each event was for, kept 30 days; a restore sends none again",
+  },
+  webhook_delivery: { why: "the webhook delivery log, kept 30 days" },
+  webhook_try: { why: "each try in the webhook delivery log" },
+  webhook_command: {
+    why: "receipts for an Admin's pauses, tests and resends, so the same one sent again does nothing, kept 30 days",
+  },
   api_request: {
     why: "receipts for calls made with a key, so the same request sent again changes nothing; they hold saved answers, belong to this install's keys and are deleted after 24 hours; the changes themselves are in the records and the audit trail",
   },
@@ -342,6 +356,10 @@ export const NOT_CREDENTIALS: Readonly<Record<string, string>> = {
   "work_order_other_cost.category_key": "the name of a category",
   "work_order_other_cost.category_message_key": "the name of Hum's own words",
   "work_order_time_cost.category_key": "the name of a category",
+  "site_webhook_setting.private_addresses":
+    "whether webhooks may send inside the site's own network",
+  "webhook.address":
+    "where an Admin has Hum send; a restore needs it, and the audit trail hides it",
 };
 
 const ident = (name: string) => `"${name.replace(/"/g, '""')}"`;
