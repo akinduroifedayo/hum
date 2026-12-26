@@ -35,6 +35,7 @@ import {
   conditionKinds,
   draftOfRule,
   emptyActions,
+  emptyCondition,
   eventGroups,
   failureText,
   footAction,
@@ -58,6 +59,7 @@ import {
   ChooseChecks,
   ConditionRow,
   FillBlanks,
+  RaiseWork,
   TellPeople,
   UseChecklist,
   Warning,
@@ -300,7 +302,7 @@ export function RuleEditor({
     const key = crypto.randomUUID();
     focusNext.current = `${id}-${key}`;
     set({
-      conditions: [...draft.conditions, { key, kind: "", value: "", name: "" }],
+      conditions: [...draft.conditions, { key, ...emptyCondition("") }],
     });
   };
   const addAction = (row: ActionRow) => {
@@ -492,6 +494,15 @@ export function RuleEditor({
                     choices={choices}
                     problem={problems.checklist}
                     onChange={(checklist) => set({ checklist })}
+                  />
+                ) : null}
+                {draft.raise ? (
+                  <RaiseWork
+                    {...actionRow("raise")}
+                    work={draft.raise}
+                    problems={problems}
+                    onChange={(raise) => set({ raise })}
+                    onTyping={setTyping}
                   />
                 ) : null}
                 {draft.notify ? (

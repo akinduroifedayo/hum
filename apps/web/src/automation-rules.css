@@ -156,6 +156,14 @@
 .automation-condition-parts > :not(:first-child, template, .hum-btn) {
   grid-area: 2 / 1;
 }
+.automation-reading {
+  display: grid;
+  align-items: start;
+  gap: var(--space-sm);
+}
+.automation-condition-parts > .automation-reading {
+  grid-column: 1 / -1;
+}
 .automation-action {
   display: grid;
   gap: var(--space-md);
@@ -256,6 +264,18 @@
   }
   .automation-condition-parts > :not(:first-child, template, .hum-btn) {
     grid-area: auto;
+  }
+}
+@container (width >= 480px) {
+  .automation-condition-parts:has(> .automation-reading) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .automation-condition-parts > .automation-reading {
+    grid-area: 2 / 1 / auto / -1;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .automation-reading > .at-help {
+    grid-column: 1 / -1;
   }
 }
 @container (width >= 672px) {

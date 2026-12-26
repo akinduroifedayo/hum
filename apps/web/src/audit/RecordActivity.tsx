@@ -542,14 +542,19 @@ export function RecordActivity({
     shownTime,
   );
   const composerOpen = composing !== false || controls.editing !== null;
+  const { returning } = activity;
+  // The name of the rule that raised the record is above, not in a line here.
+  const target =
+    returning && returning.anchor.kind !== "raised"
+      ? { ...returning, anchor: returning.anchor }
+      : null;
   useEffect(() => {
     if (composing !== undefined && composerOpen)
       headRef.current?.parentElement
         ?.querySelector<HTMLElement>(".comment-compose textarea")
         ?.focus();
   }, [composing, composerOpen]);
-  const short =
-    limit !== undefined && kind === null && activity.returning === null;
+  const short = limit !== undefined && kind === null && target === null;
   const listed = short ? combined.slice(0, limit) : combined;
   const days = groupBySiteDay(listed, activity.timeZone, now, (line) =>
     line.kind === "entry"
@@ -651,7 +656,6 @@ export function RecordActivity({
     : new Map<ActivityLine, string>();
   // Going back (#768): once the list is in, the opened link returns to its
   // height with focus on it, older pages loading until its event shows.
-  const target = activity.returning;
   const threadShown = !!thread && (kind === null || kind === "Comments");
   const entriesShown = kind !== "Comments";
   const threadRows = thread?.rows ?? null;

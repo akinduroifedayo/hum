@@ -65,12 +65,16 @@ const plainEntry = (id: string): AnchorLine => ({
 });
 const comment: AnchorLine = { kind: "comment" };
 
-const PLACE: ActivityPlace = {
+const PLACE = {
   kind: "Comments",
-  anchor: { kind: "carried", requestId: "r2", commentIds: ["c3", "c4"] },
+  anchor: {
+    kind: "carried" as const,
+    requestId: "r2",
+    commentIds: ["c3", "c4"],
+  },
   offset: 417,
   scrollTop: 2584,
-};
+} satisfies ActivityPlace;
 
 describe("history entries (one request entry per open)", () => {
   it("an open stamps the source in place, by id, then adds one request entry after it", () => {
@@ -1434,12 +1438,12 @@ describe("the crumb on a request Back or Forward reopens", () => {
 });
 
 describe("the automation rules, opened from a rule's name in Activity (#1501)", () => {
-  const NAMED: ActivityPlace = {
+  const NAMED = {
     kind: null,
     anchor: { kind: "rule", entryId: "e7" },
     offset: 120,
     scrollTop: 640,
-  };
+  } as const satisfies ActivityPlace;
 
   it("reads back a work order, an asset or a place, by the entry the name sat in", () => {
     for (const table of ["work_order", "asset", "location"] as const) {

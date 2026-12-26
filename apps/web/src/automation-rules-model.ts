@@ -10,13 +10,17 @@ import {
   isPlanningAction,
   isWorkOrderEvent,
   isWorkType,
+  type Meter,
   mayHere,
+  mayRaiseWork,
   NOTIFICATION_EVENTS,
+  numberInput,
   type PlanningAction,
   type PlanningOverlap,
   type PlanningRule,
   planningOverlaps,
   type ReadinessCheckName,
+  type ReadingTest,
   type Role,
   type RuleChoice,
   type RuleCondition,
@@ -36,11 +40,14 @@ import {
   siteClock,
   siteDay,
   siteDayTime,
+  type Urgency,
   urgencies,
   urgencyLabels,
+  type WorkType,
   workTypeLabels,
 } from "@hum/session";
 import type { Failure } from "./api-call.ts";
+import { readingText } from "./meters-copy.ts";
 
 /** What a preview is of. `id` is the rule whose place in the list it takes; without one it is last. */
 export type RulePreviewAsk = Pick<
@@ -48,7 +55,7 @@ export type RulePreviewAsk = Pick<
   "event" | "conditions" | "actions"
 > & { id?: string };
 type ConditionKind = RuleCondition["kind"];
-type ThingKind = Exclude<RuleRefKind, "person" | "lead" | "checklist_template">;
+type ThingKind = Extract<RuleRefKind, ConditionKind>;
 
 /** The blanks one `Then` row fills, each with the kind of thing it takes. */
 export const fillRefs = {
@@ -64,12 +71,31 @@ export interface Named {
   id: string;
   name: string;
 }
+/** What a reading is of, or null until it is chosen, and the limit as it is typed. */
+export interface ReadingDraft {
+  of:
+    | (({ meter_id: string } | { meter_kind: Meter["kind"] }) & {
+        /** The one it had when it was chosen. */
+        unit: string;
+      })
+    | null;
+  is: ReadingTest["is"];
+  limit: string;
+}
 export interface ConditionDraft {
   key: string;
   kind: ConditionKind | "";
+  /** Empty for a reading, which has `reading` instead. */
   value: string;
-  /** Of what an id stands for; empty for anything else. */
+  /** Of what an id or a reading stands for; empty for anything else. */
   name: string;
+  reading?: ReadingDraft;
+}
+/** The work order to raise, as it is typed and chosen. */
+export interface RaiseDraft {
+  title: string;
+  work_type: WorkType | "";
+  urgency: Urgency | "";
 }
 export interface RuleDraft {
   name: string;
@@ -81,12 +107,14 @@ export interface RuleDraft {
   fill: Record<FillKind, Named> | null;
   readiness: ReadinessCheckName[] | null;
   checklist: Named | null;
+  raise: RaiseDraft | null;
 }
-export type ActionRow = "fill" | "readiness" | "checklist" | "notify";
+export type ActionRow = "fill" | "readiness" | "checklist" | "raise" | "notify";
 const ACTION_ROWS: readonly ActionRow[] = [
   "fill",
   "readiness",
   "checklist",
+  "raise",
   "notify",
 ];
 
@@ -100,12 +128,14 @@ export const emptyActions = {
   },
   readiness: [],
   checklist: NOTHING,
+  raise: { title: "", work_type: "", urgency: "" },
 } satisfies Pick<RuleDraft, ActionRow>;
 
 export const actionLabels: Record<ActionRow, string> = {
   fill: t("web.automationRules.fill"),
   readiness: t("web.automationRules.readiness"),
   checklist: t("web.automationRules.checklist"),
+  raise: t("web.automationRules.raise"),
   notify: t("web.automationRules.tell"),
 };
 
@@ -126,6 +156,7 @@ const recordLabels = {
   asset: t("web.automationRules.group.assets"),
   location: t("web.automationRules.group.locations"),
   pm: t("web.automationRules.group.pms"),
+  meter_reading: t("web.automationRules.group.readings"),
 };
 export const eventGroups = Object.entries(recordLabels).map(
   ([record, label]) => ({
@@ -149,6 +180,7 @@ export const conditionLabels: Record<ConditionKind, string> = {
   shift: t("web.automationRules.kind.shift"),
   raised_by: t("web.automationRules.kind.raisedBy"),
   title_words: t("web.automationRules.kind.titleWords"),
+  reading: t("web.automationRules.kind.reading"),
 };
 const CONDITION_KINDS = Object.keys(conditionLabels) as ConditionKind[];
 
@@ -165,10 +197,132 @@ export const chooseLabels: Record<ConditionKind, string> = {
   shift: t("web.automationRules.choose.shift"),
   raised_by: t("web.automationRules.choose.raisedBy"),
   title_words: t("web.automationRules.choose.titleWords"),
+  reading: t("web.automationRules.choose.meter"),
 };
 
 export const thingKind = (kind: ConditionKind | ""): ThingKind | null =>
   ruleRefKinds.find((ref): ref is ThingKind => ref === kind) ?? null;
+
+/** One condition as it starts, or once its kind is chosen again. */
+export const emptyCondition = (
+  kind: ConditionDraft["kind"],
+): Omit<ConditionDraft, "key"> => ({
+  kind,
+  value: "",
+  name: "",
+  ...(kind === "reading"
+    ? { reading: { of: null, is: "over", limit: "" } }
+    : {}),
+});
+
+const meterName = (name: string, asset: string | null) =>
+  asset ? t("web.automationRules.meterOn", { meter: name, asset }) : name;
+/** Any meter of a kind, on its own and within a sentence. */
+const anyMeter = {
+  hours: [
+    t("web.automationRules.anyHours"),
+    t("web.automationRules.with.anyHours"),
+  ],
+  counter: [
+    t("web.automationRules.anyCounter"),
+    t("web.automationRules.with.anyCounter"),
+  ],
+} as const satisfies Record<Meter["kind"], readonly [string, string]>;
+
+type ReadingOf = NonNullable<ReadingDraft["of"]>;
+/** Something to choose for a reading. `name` is how a sentence says it. */
+export interface MeterOption {
+  id: string;
+  code: string | null;
+  name: string;
+  detail?: string;
+  of: ReadingOf;
+  says: string;
+}
+/** The unit is part of it: chosen in another unit, a limit means something else. */
+const optionId = (of: ReadingOf) =>
+  JSON.stringify(["meter_id" in of ? of.meter_id : of.meter_kind, of.unit]);
+
+/**
+ * What a reading can be of: every kind and unit the site has a meter of, then
+ * each meter by its asset's code. What the row has now stays among them.
+ */
+export function meterOptions(
+  { meter: meters }: AutomationRuleChoices,
+  row?: ConditionDraft,
+): { options: MeterOption[]; chosen: string | null; gone: boolean } {
+  const kinds = new Map<string, MeterOption>();
+  const each: MeterOption[] = [];
+  for (const { id, code, name, meter } of meters) {
+    if (!meter) continue;
+    const { kind, unit } = meter;
+    const all = { meter_kind: kind, unit };
+    kinds.set(optionId(all), {
+      id: optionId(all),
+      code: null,
+      name: anyMeter[kind][0],
+      detail: unit,
+      of: all,
+      says: anyMeter[kind][1],
+    });
+    const one = { meter_id: id, unit };
+    each.push({
+      id: optionId(one),
+      code,
+      name,
+      detail: unit,
+      of: one,
+      says: meterName(name, code),
+    });
+  }
+  const options = [
+    ...[...kinds.values()].sort((a, b) => a.id.localeCompare(b.id)),
+    ...each,
+  ];
+  const of = row?.reading?.of;
+  if (!row || !of) return { options, chosen: null, gone: false };
+  const chosen = optionId(of);
+  const gone = !options.some((option) => option.id === chosen);
+  if (gone)
+    options.unshift({
+      id: chosen,
+      code: null,
+      name: "meter_kind" in of ? anyMeter[of.meter_kind][0] : row.name,
+      detail: of.unit,
+      of,
+      says: row.name,
+    });
+  return { options, chosen, gone };
+}
+
+/** What is wrong with what a condition names, once it has left the site. */
+export function goneCondition(
+  row: ConditionDraft,
+  choices: AutomationRuleChoices,
+): string | null {
+  const { kind, value, name, reading } = row;
+  if (reading?.of) {
+    const { of } = reading;
+    if (!meterOptions(choices, row).gone) return null;
+    if ("meter_kind" in of)
+      return of.meter_kind === "hours"
+        ? t("web.automationRules.gone.hours")
+        : t("web.automationRules.gone.counter", { unit: of.unit });
+    const now = choices.meter.find((m) => m.id === of.meter_id)?.meter;
+    return now
+      ? t("web.automationRules.gone.meterUnit", { name, unit: now.unit })
+      : goneText("meter", name);
+  }
+  const thing = thingKind(kind);
+  return thing && isGone(choices, thing, value) ? goneText(thing, name) : null;
+}
+
+/** The limit in full, as a person would type it. */
+const limitText = (limit: number) =>
+  new Intl.NumberFormat("en-US", {
+    useGrouping: false,
+    maximumFractionDigits: 100,
+  }).format(limit);
 
 export function draftOfRule(rule: AutomationRule | null): RuleDraft {
   if (!rule)
@@ -180,6 +334,7 @@ export function draftOfRule(rule: AutomationRule | null): RuleDraft {
       fill: null,
       readiness: null,
       checklist: null,
+      raise: null,
     };
   const nameOf = (kind: RuleRefKind, id: string) =>
     rule.refs.find((ref) => ref.kind === kind && ref.id === id)?.name ??
@@ -198,10 +353,31 @@ export function draftOfRule(rule: AutomationRule | null): RuleDraft {
   const checks = rule.actions.flatMap((a) =>
     a.kind === "apply_readiness" ? a.checks : [],
   );
+  const work = rule.actions.find((a) => a.kind === "raise_work_order");
+  const readingOf = (test: ReadingTest): Omit<ConditionDraft, "key"> => {
+    const { is, unit } = test;
+    const limit = limitText(test.limit);
+    const drafted = (of: ReadingOf, name: string) => ({
+      ...emptyCondition("reading"),
+      name,
+      reading: { of, is, limit },
+    });
+    if ("meter_kind" in test) {
+      const { meter_kind } = test;
+      return drafted({ meter_kind, unit }, anyMeter[meter_kind][1]);
+    }
+    const { meter_id } = test;
+    const ref = rule.refs.find(({ id }) => id === meter_id);
+    const name = meterName(nameOf("meter", meter_id), ref?.code ?? null);
+    return drafted({ meter_id, unit }, name);
+  };
   return {
     name: rule.name,
     event: rule.event,
-    conditions: rule.conditions.map(({ kind, value }, index) => {
+    conditions: rule.conditions.map((condition, index) => {
+      if (condition.kind === "reading")
+        return { key: `saved-${index}`, ...readingOf(condition.value) };
+      const { kind, value } = condition;
       const thing = thingKind(kind);
       return {
         key: `saved-${index}`,
@@ -234,12 +410,23 @@ export function draftOfRule(rule: AutomationRule | null): RuleDraft {
     checklist: template
       ? { id: template, name: nameOf("checklist_template", template) }
       : null,
+    raise: work
+      ? { title: work.title, work_type: work.work_type, urgency: work.urgency }
+      : null,
   };
 }
 
-const rawCondition = ({ kind, value }: ConditionDraft) => ({
+const rawCondition = ({ kind, value, reading }: ConditionDraft) => ({
   kind,
-  value: kind === "priority" ? Number(value) : value,
+  value: reading
+    ? {
+        ...reading.of,
+        is: reading.is,
+        limit: numberInput(reading.limit) ?? reading.limit,
+      }
+    : kind === "priority"
+      ? Number(value)
+      : value,
 });
 
 /** What each action row would send, whether or not Hum would take it. */
@@ -255,6 +442,7 @@ const rawActions: {
   },
   readiness: (checks) => [{ kind: "apply_readiness", checks }],
   checklist: ({ id }) => [{ kind: "apply_checklist", value: id }],
+  raise: (work) => [{ kind: "raise_work_order", ...work }],
   notify: ({ people, roles, crews }) => [
     {
       kind: "notify",
@@ -309,7 +497,9 @@ export const misfits = ({ event, conditions }: RuleDraft): ConditionDraft[] =>
   conditions.filter(({ kind }) => event && kind && !fits(event, kind));
 
 const fitsAction = (event: RuleDraft["event"], row: ActionRow) =>
-  row === "notify" || !event || isWorkOrderEvent(event);
+  row === "notify" ||
+  !event ||
+  (row === "raise" ? mayRaiseWork(event) : isWorkOrderEvent(event));
 
 /** The actions the chosen event can't have. They stay until taken away. */
 export const actionMisfits = (draft: RuleDraft): ActionRow[] =>
@@ -352,11 +542,14 @@ export function conditionKinds(
 function conditionProblem(row: ConditionDraft): string | null {
   if (!row.kind) return t("web.automationRules.noKind");
   const alone = {
-    // Every condition fits this event, so only the value can be wrong.
-    event: "work_order_created",
+    // The condition fits its event, so only the value can be wrong.
+    event: row.reading ? "meter_reading_confirmed" : "work_order_created",
     conditions: [rawCondition(row)],
   };
-  return "trigger" in readRuleTrigger(alone) ? null : chooseLabels[row.kind];
+  if ("trigger" in readRuleTrigger(alone)) return null;
+  return row.reading?.of
+    ? t("web.automationRules.badLimit")
+    : chooseLabels[row.kind];
 }
 
 /** What is wrong, under `name`, `event`, `actions`, an action's row or a condition's own key. */
@@ -365,7 +558,8 @@ export function ruleProblems(
   choices?: AutomationRuleChoices,
 ): Record<string, string> {
   const problems: Record<string, string> = {};
-  const { name, event, conditions, notify, fill, readiness, checklist } = draft;
+  const { name, event, conditions, notify, fill, readiness, checklist, raise } =
+    draft;
   if (!name.trim()) problems.name = t("web.automationRules.noName");
   else {
     const read = readAutomationRuleInput(rawRule(draft));
@@ -399,6 +593,26 @@ export function ruleProblems(
     problems.readiness = t("web.automationRules.noChecks");
   if (checklist && !checklist.id)
     problems.checklist = t("web.automationRules.noChecklist");
+  if (raise) {
+    if (!raise.title.trim())
+      problems.raise_title = t("web.automationRules.noTitle");
+    else if (
+      // Everything else here is right, so only the title can be wrong.
+      !readRuleActions(
+        rawActions.raise({
+          title: raise.title,
+          work_type: "corrective",
+          urgency: "normal",
+        }),
+        "asset_changed",
+      )
+    )
+      problems.raise_title = t("web.automationRules.badTitle");
+    if (!raise.work_type)
+      problems.raise_work_type = t("web.automationRules.choose.workType");
+    if (!raise.urgency)
+      problems.raise_urgency = t("web.automationRules.choose.urgency");
+  }
   return problems;
 }
 
@@ -426,9 +640,20 @@ const eventPhrases: Record<RuleEventKind, string> = {
   location_changed: t("web.automationRules.when.locationChanged"),
   pm_created: t("web.automationRules.when.pmCreated"),
   pm_changed: t("web.automationRules.when.pmChanged"),
+  meter_reading_confirmed: t("web.automationRules.when.readingConfirmed"),
 };
 
-function detailPhrase({ kind, value, name }: ConditionDraft): string {
+function detailPhrase({ kind, value, name, reading }: ConditionDraft): string {
+  if (reading?.of) {
+    const limit = numberInput(reading.limit);
+    const past = {
+      name,
+      limit: limit === null ? "" : readingText(limit, reading.of.unit),
+    };
+    return reading.is === "over"
+      ? t("web.automationRules.with.over", past)
+      : t("web.automationRules.with.under", past);
+  }
   switch (kind) {
     case "work_type":
       return t("web.automationRules.with.workType", {
@@ -472,7 +697,7 @@ const toldNames = (
 ];
 
 /** What the rule does, one phrase for each action. */
-function doesPhrases({ fill, readiness, checklist, notify }: RuleDraft) {
+function doesPhrases({ fill, readiness, checklist, raise, notify }: RuleDraft) {
   const lead = fill?.fill_lead.name;
   const subType = fill?.fill_sub_type.name;
   const blanks = [
@@ -490,6 +715,13 @@ function doesPhrases({ fill, readiness, checklist, notify }: RuleDraft) {
       }),
     checklist &&
       t("web.automationRules.does.checklist", { name: checklist.name }),
+    raise?.work_type &&
+      raise.urgency &&
+      t("web.automationRules.does.raise", {
+        title: raise.title.trim(),
+        type: workTypeLabels[raise.work_type],
+        urgency: urgencyLabels[raise.urgency],
+      }),
     notify &&
       t("web.automationRules.does.tell", {
         who: andList(
@@ -505,7 +737,12 @@ function doesPhrases({ fill, readiness, checklist, notify }: RuleDraft) {
 export function ruleSentence(draft: RuleDraft): string | null {
   const { event } = draft;
   const problems = ruleProblems(draft);
-  if (!event || ["actions", ...ACTION_ROWS].some((row) => problems[row]))
+  // One action that isn't finished leaves the sentence out.
+  const parts = ["raise_title", "raise_work_type", "raise_urgency"];
+  if (
+    !event ||
+    ["actions", ...ACTION_ROWS, ...parts].some((part) => problems[part])
+  )
     return null;
   const rows = draft.conditions.filter((row) => !conditionProblem(row));
   const named = (...kinds: ConditionKind[]) =>
@@ -556,15 +793,26 @@ export function goneText(kind: RuleRefKind, name: string): string {
       return t("web.automationRules.gone.lead", { name });
     case "checklist_template":
       return t("web.automationRules.gone.checklist", { name });
+    case "meter":
+      return t("web.automationRules.gone.meter", { name });
     default:
       return t("web.automationRules.gone.person", { name });
   }
 }
 
-export const goneTexts = ({ refs }: AutomationRule): string[] => [
-  ...new Set(
-    refs.filter((ref) => ref.gone).map((ref) => goneText(ref.kind, ref.name)),
-  ),
+export const goneTexts = (
+  rule: AutomationRule,
+  choices?: AutomationRuleChoices | undefined,
+): string[] => [
+  ...new Set([
+    ...rule.refs
+      .filter((ref) => ref.gone && (ref.kind !== "meter" || !choices))
+      .map((ref) => goneText(ref.kind, ref.name)),
+    // A meter can still be there and count in another unit.
+    ...draftOfRule(rule).conditions.flatMap(
+      (row) => (choices && row.reading && goneCondition(row, choices)) || [],
+    ),
+  ]),
 ];
 
 /** Whether something the draft names has left the lists it is chosen from. */
@@ -668,8 +916,10 @@ export function footAction(
   }
 }
 
-export function previewTexts({ matches, days, unknown }: RulePreview): {
+export function previewTexts({ matches, days, unknown, raises }: RulePreview): {
   answer: string;
+  /** How much work it would have raised, at the least. */
+  raised: string | null;
   days: string | null;
   unknown: string | null;
 } {
@@ -679,6 +929,11 @@ export function previewTexts({ matches, days, unknown }: RulePreview): {
       count === 0
         ? t("web.automationRules.preview.none")
         : t("web.automationRules.preview.matched", { count }),
+    raised: !(raises && count)
+      ? null
+      : raises.at_least
+        ? t("web.automationRules.preview.raised", { count: raises.at_least })
+        : t("web.automationRules.preview.raisedNone"),
     days:
       days < 30 ? t("web.automationRules.preview.days", { count: days }) : null,
     unknown: unknown
@@ -704,8 +959,19 @@ function filledText(
   }
 }
 
+/** What raising would have done at one match. */
+function raiseText(raise: NonNullable<RuleMatch["raise"]>): string {
+  if (raise.did === "nothing")
+    return raise.why === "asset_retired"
+      ? t("web.automationRules.preview.assetRetired")
+      : t("web.automationRules.preview.noAsset");
+  return raise.did === "raised"
+    ? t("web.automationRules.preview.didRaise")
+    : t("web.automationRules.preview.didMatchAgain");
+}
+
 export function exampleText(
-  { code, title, at, planning }: RuleMatch,
+  { code, title, at, planning, reading, raise, voided_since }: RuleMatch,
   draft: RuleDraft,
   timeZone: string,
 ): string {
@@ -714,11 +980,15 @@ export function exampleText(
   const told = draft.notify ? toldNames(draft.notify, roleName).join(", ") : "";
   return [
     code ?? title ?? t("web.automationRules.unnamed"),
+    reading && code ? title : null,
     siteDayTime(at, timeZone),
+    reading ? readingText(reading.value, reading.unit) : null,
+    voided_since ? t("web.automationRules.preview.voided") : null,
     ...(plans && !planning.length
       ? [t("web.automationRules.preview.nothingToFill")]
       : filled),
-    told && plans
+    raise ? raiseText(raise) : null,
+    told && (plans || raise)
       ? t("web.automationRules.preview.tells", { who: told })
       : told,
   ]

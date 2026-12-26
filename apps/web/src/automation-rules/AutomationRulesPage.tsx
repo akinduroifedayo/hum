@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import type {
   AutomationRule,
+  AutomationRuleChoices,
   AutomationRulesError,
   AutomationRulesView,
   Site,
@@ -451,6 +452,7 @@ export function AutomationRulesPage({
                           key={rule.id}
                           id={`${id}-${rule.id}`}
                           rule={rule}
+                          choices={choices}
                           overlaps={overlaps?.get(rule.id) ?? []}
                           index={index}
                           count={rules.length}
@@ -492,6 +494,7 @@ export function AutomationRulesPage({
 function RuleRow({
   id,
   rule,
+  choices,
   overlaps,
   index,
   count,
@@ -506,6 +509,8 @@ function RuleRow({
 }: {
   id: string;
   rule: AutomationRule;
+  /** To tell what a rule names that can't be chosen any more. */
+  choices: AutomationRuleChoices | undefined;
   overlaps: readonly OverlapNote[];
   index: number;
   count: number;
@@ -555,7 +560,7 @@ function RuleRow({
         {overlaps.map(({ key, text }) => (
           <Warning key={key} text={text} />
         ))}
-        {goneTexts(rule).map((text) => (
+        {goneTexts(rule, choices).map((text) => (
           <Warning key={text} text={text} />
         ))}
       </div>

@@ -106,6 +106,7 @@ export function RulePreviewPanel({
       {failed ? <TryAgain onClick={again} disabled={!online} /> : null}
       {texts ? (
         <>
+          {texts.raised ? <p>{texts.raised}</p> : null}
           {texts.days ? <p>{texts.days}</p> : null}
           {matches.length > 0 ? (
             <ul>

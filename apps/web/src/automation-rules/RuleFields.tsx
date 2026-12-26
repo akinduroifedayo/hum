@@ -10,8 +10,10 @@ import {
   readinessChecks,
   roleName,
   ruleRecipientRoles,
+  type Urgency,
   urgencies,
   urgencyLabels,
+  type WorkType,
   workTypeLabels,
   workTypes,
 } from "@hum/session";
@@ -25,17 +27,23 @@ import {
   type ConditionDraft,
   chooseLabels,
   conditionLabels,
+  emptyCondition,
   type FillKind,
   fillRefs,
+  goneCondition,
   goneText,
   isGone,
+  meterOptions,
   type Named,
+  type RaiseDraft,
+  type ReadingDraft,
   type RuleDraft,
   subTypesOffered,
   thingKind,
 } from "../automation-rules-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { RecordPicker } from "../shell/RecordPicker.tsx";
+import { UnitInput } from "../shell/UnitInput.tsx";
 
 type Notify = NonNullable<RuleDraft["notify"]>;
 
@@ -46,6 +54,7 @@ const goneChoice = ({ id, name }: Named): RuleChoice => ({
   name,
   work_type: null,
   parent_id: null,
+  meter: null,
 });
 
 export function Warning({ id, text }: { id?: string; text: string }) {
@@ -102,13 +111,10 @@ export function ConditionRow({
   onTyping: (typing: boolean) => void;
   onRemove: () => void;
 }) {
-  const { kind, value } = row;
-  const thing = thingKind(kind);
+  const { kind, reading } = row;
   const warning = misfit
     ? t("web.automationRules.misfit")
-    : thing && isGone(choices, thing, value)
-      ? goneText(thing, row.name)
-      : null;
+    : goneCondition(row, choices);
   return (
     <div className="automation-condition">
       <div className="automation-condition-parts">
@@ -130,9 +136,10 @@ export function ConditionRow({
               disabled={disabled}
               onChange={(event) =>
                 onChange({
-                  kind: event.target.value as RuleCondition["kind"],
-                  value: "",
-                  name: "",
+                  reading: undefined,
+                  ...emptyCondition(
+                    event.target.value as RuleCondition["kind"],
+                  ),
                 })
               }
             >
@@ -147,7 +154,17 @@ export function ConditionRow({
             </Select>
           )}
         </Row>
-        {kind ? (
+        {reading ? (
+          <ReadingValue
+            row={row}
+            reading={reading}
+            choices={choices}
+            problem={problem}
+            disabled={disabled}
+            onChange={onChange}
+            onTyping={onTyping}
+          />
+        ) : kind ? (
           <ConditionValue
             row={{ ...row, kind }}
             choices={choices}
@@ -170,6 +187,81 @@ export function ConditionRow({
         />
       </div>
       {warning ? <Warning id={`${id}-warning`} text={warning} /> : null}
+    </div>
+  );
+}
+
+/** The meter or its kind, over or under, and the limit in its unit. */
+function ReadingValue({
+  row,
+  reading,
+  choices,
+  problem,
+  disabled,
+  onChange,
+  onTyping,
+}: {
+  row: ConditionDraft;
+  reading: ReadingDraft;
+  choices: AutomationRuleChoices;
+  problem: string | undefined;
+  disabled: boolean;
+  onChange: (patch: Partial<ConditionDraft>) => void;
+  onTyping: (typing: boolean) => void;
+}) {
+  const { options, chosen } = meterOptions(choices, row);
+  const set = (patch: Partial<ReadingDraft>, name = row.name) =>
+    onChange({ name, reading: { ...reading, ...patch } });
+  return (
+    <div className="automation-reading">
+      <RecordPicker
+        label={t("web.automationRules.meter")}
+        placeholder={t("web.automationRules.choose.meter")}
+        error={reading.of ? undefined : problem}
+        options={options}
+        value={chosen}
+        disabled={disabled}
+        onChange={(id) => {
+          const option = options.find((o) => o.id === id);
+          set({ of: option?.of ?? null }, option?.says ?? "");
+        }}
+      />
+      <Row label={t("web.automationRules.is")} hideLabel>
+        {(control) => (
+          <Select
+            {...control}
+            value={reading.is}
+            disabled={disabled}
+            onChange={({ target }) =>
+              set({ is: target.value === "under" ? "under" : "over" })
+            }
+          >
+            <option value="over">{t("web.automationRules.over")}</option>
+            <option value="under">{t("web.automationRules.under")}</option>
+          </Select>
+        )}
+      </Row>
+      <Row
+        label={t("web.automationRules.limit")}
+        hideLabel
+        error={reading.of ? problem : null}
+      >
+        {(control) => (
+          <UnitInput
+            {...control}
+            unit={reading.of?.unit}
+            inputMode="decimal"
+            value={reading.limit}
+            disabled={disabled}
+            onChange={({ target }) => {
+              onTyping(true);
+              set({ limit: target.value });
+            }}
+            onBlur={() => onTyping(false)}
+          />
+        )}
+      </Row>
+      <p className="at-help">{t("web.automationRules.readingHelp")}</p>
     </div>
   );
 }
@@ -492,6 +584,79 @@ export function UseChecklist({
       {gone ? (
         <Warning text={goneText("checklist_template", checklist.name)} />
       ) : null}
+    </ActionBox>
+  );
+}
+
+export function RaiseWork({
+  work,
+  problems,
+  onChange,
+  onTyping,
+  ...box
+}: Omit<ActionProps, "choices"> & {
+  work: RaiseDraft;
+  problems: Record<string, string>;
+  onChange: (work: RaiseDraft) => void;
+  onTyping: (typing: boolean) => void;
+}) {
+  const { disabled } = box;
+  return (
+    <ActionBox {...box} row="raise" help={t("web.automationRules.raiseHelp")}>
+      <Row
+        label={t("web.automationRules.raise.title")}
+        error={problems.raise_title}
+      >
+        {(control) => (
+          <input
+            {...control}
+            className="hum-input"
+            value={work.title}
+            disabled={disabled}
+            onChange={({ target }) => {
+              onTyping(true);
+              onChange({ ...work, title: target.value });
+            }}
+            onBlur={() => onTyping(false)}
+          />
+        )}
+      </Row>
+      <div className="automation-fill">
+        <Row label={conditionLabels.work_type} error={problems.raise_work_type}>
+          {(control) => (
+            <Select
+              {...control}
+              value={work.work_type}
+              disabled={disabled}
+              onChange={({ target }) =>
+                onChange({ ...work, work_type: target.value as WorkType })
+              }
+            >
+              <option value="" disabled>
+                {chooseLabels.work_type}
+              </option>
+              {optionsOf("work_type", [])}
+            </Select>
+          )}
+        </Row>
+        <Row label={conditionLabels.urgency} error={problems.raise_urgency}>
+          {(control) => (
+            <Select
+              {...control}
+              value={work.urgency}
+              disabled={disabled}
+              onChange={({ target }) =>
+                onChange({ ...work, urgency: target.value as Urgency })
+              }
+            >
+              <option value="" disabled>
+                {chooseLabels.urgency}
+              </option>
+              {optionsOf("urgency", [])}
+            </Select>
+          )}
+        </Row>
+      </div>
     </ActionBox>
   );
 }

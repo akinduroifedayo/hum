@@ -15,7 +15,10 @@ export type RequestAnchor =
   | { kind: "entry"; requestId: string; entryId: string };
 
 /** What was opened: a request link, or the rule's name in an entry's title (#1501). */
-export type ActivityAnchor = RequestAnchor | { kind: "rule"; entryId: string };
+export type EntryAnchor = RequestAnchor | { kind: "rule"; entryId: string };
+
+/** Or the name of the rule that raised the work order, above its Activity (#1502). */
+export type ActivityAnchor = EntryAnchor | { kind: "raised" };
 
 /** Where in a record's Activity a request, or the rules, were opened. */
 export interface ActivityPlace {
@@ -87,6 +90,7 @@ function anchorOf(v: unknown): ActivityAnchor | null {
   if (!isObject(v)) return null;
   if (v.kind === "rule" && isText(v.entryId))
     return { kind: "rule", entryId: v.entryId };
+  if (v.kind === "raised") return { kind: "raised" };
   if (!isText(v.requestId)) return null;
   if (
     v.kind === "carried" &&
@@ -236,7 +240,7 @@ export function findAnchor(
 /** Whether the line that was opened from is in the list. */
 export const hasAnchor = (
   lines: readonly AnchorLine[],
-  anchor: ActivityAnchor,
+  anchor: EntryAnchor,
 ): boolean =>
   anchor.kind === "rule"
     ? lines.some((l) => l.kind === "entry" && l.entry.id === anchor.entryId)
