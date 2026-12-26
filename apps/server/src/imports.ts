@@ -143,12 +143,19 @@ async function refusalOf(
     identify: number | null;
     same: boolean;
   }>(
-    `SELECT number, identify, headers = $3::jsonb AS same FROM import_batch
-     WHERE site_id = $1 AND kind = $2 AND sources IS NULL
-     UNION ALL
-     SELECT number,(s->'mapping'->>'identify')::int,s->'headers'=$3::jsonb
-     FROM import_batch CROSS JOIN LATERAL jsonb_array_elements(sources) s
-     WHERE site_id=$1 AND s->'mapping'->>'kind'=$2 ORDER BY number DESC`,
+    `SELECT b.number,
+       CASE WHEN b.sources IS NULL THEN b.identify ELSE (s->'mapping'->>'identify')::int END AS identify,
+       coalesce(s->'headers', b.headers) = $3::jsonb AS same
+     FROM import_batch b
+     LEFT JOIN LATERAL jsonb_array_elements(b.sources) s ON true
+     WHERE b.site_id = $1 AND coalesce(s->'mapping'->>'kind',b.kind) = $2
+       AND EXISTS (
+         SELECT 1 FROM import_batch_row r
+         WHERE r.batch_id=b.id AND r.result='new' AND coalesce(r.kind,b.kind)=$2
+           AND (b.sources IS NULL OR r.origins @> jsonb_build_array(jsonb_build_object('source',s->>'name')))
+           AND (b.undone_at IS NULL OR EXISTS (
+             SELECT 1 FROM import_batch_kept k WHERE k.batch_id=b.id AND k.record_id=r.record_id)))
+     ORDER BY b.number DESC`,
     [siteId, mapping.kind, JSON.stringify(table.headers)],
   );
   if (mapping.identify === null)
@@ -230,6 +237,14 @@ async function planFor(
   file: ReadSet,
 ): Promise<Planned | ImportRefusal | { error: "bad_request" }> {
   for (const source of file.files) {
+    const { kind, identify } = source.mapping;
+    if (
+      identify === null &&
+      file.files.some(
+        (other) => other !== source && other.mapping.kind === kind,
+      )
+    )
+      return { error: "needs_identifying_column", source: source.name, kind };
     const refusal = await refusalOf(db, siteId, source);
     if (refusal)
       return source.name
