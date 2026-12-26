@@ -1168,6 +1168,74 @@ describe("saved layout review", () => {
       assert.equal(file.off(), false, "so nothing holds the import up");
     });
 
+    it("keeps a refusal when another file stops updating the set of that name", async (t) => {
+      t.after(unmountAll);
+      const file = await changedFile({ error: "matches_taken", name: "Used" });
+      await file.values("Hall");
+      file.open();
+      const offer = file.sets()?.offers[0];
+      file.sets()?.onName(offer, { update: false, name: "Used" });
+      await file.press();
+      file
+        .sets()
+        ?.onName(
+          { sources: ["other.csv"], saved: { ...set, name: "Used" } },
+          { update: false },
+        );
+      assert.equal(file.off(), true, "the first file still has that name");
+      file.sets()?.onName(offer, { name: "Free" });
+      assert.equal(file.off(), false);
+    });
+
+    it("puts focus in the refused name", async (t) => {
+      t.after(unmountAll);
+      const { SaveSets } = await import("../src/import/SaveSets.tsx");
+      const focused: string[] = [];
+      const props = (taken: string | null) => ({
+        offers: ["one.csv", "two.csv"].map((name) => ({
+          sources: [name],
+          saved: null,
+        })),
+        saves: ["Used", "Free"].map((name) => ({ sources: [], name })),
+        typed: () => undefined,
+        changed: () => undefined,
+        save: true,
+        busy: false,
+        taken,
+      });
+      const names = mount(SaveSets as Drawn["type"], props(null), (e) => ({
+        focus: () => focused.push(e.props.value),
+      }));
+      names.tree();
+      assert.deepEqual(focused, []);
+      names.update(props("Used"));
+      names.tree();
+      assert.deepEqual(focused, ["Used"]);
+      names.update(props("Used"));
+      names.tree();
+      assert.deepEqual(focused, ["Used"], "only once for each refusal");
+    });
+
+    it("drops the changed set's message when the preview closes the dialog", async (t) => {
+      t.after(unmountAll);
+      const newer = { ...set, version: 4 };
+      const file = await changedFile(
+        { error: "matches_changed", id: "1", set: newer },
+        {
+          error: "preview_changed",
+          preview: { digest: "e", counts, outcomes: [] },
+        },
+      );
+      await file.values("Hall");
+      file.open();
+      await file.press();
+      const offer = file.sets()?.offers[0];
+      assert.match(file.sets()?.changed(offer), /changed while/);
+      await file.press();
+      file.open();
+      assert.equal(file.sets()?.changed(offer), undefined);
+    });
+
     it("says so when someone else saved the same change first", async (t) => {
       t.after(unmountAll);
       const rules = savedMapping.rules.map((rule) => ({

@@ -540,7 +540,7 @@ export function OpenImport({
       onSetChanged(id, set);
       return;
     }
-    setAsking(false);
+    closeDialog();
     if (error.error === "preview_changed") {
       setCheck({ key, state: "done", preview: error.preview });
       setChanged(true);
@@ -1246,7 +1246,8 @@ export function OpenImport({
               onName={(offer, change) => {
                 const at = offer.sources[0] ?? "";
                 setNaming({ ...naming, [at]: { ...naming[at], ...change } });
-                if (toSave(offer).name === taken) setTaken(null);
+                const { update, name } = toSave(offer);
+                if (!update && name === taken) setTaken(null);
               }}
             />
           ) : null}

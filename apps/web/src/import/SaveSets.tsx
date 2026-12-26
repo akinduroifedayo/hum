@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import type { SaveMatches } from "@hum/session";
+import { useEffect, useRef } from "react";
 import { Checkbox } from "@/checkbox.tsx";
 import { Select } from "@/select.tsx";
 import type { SaveOffer } from "../import-model.ts";
@@ -30,6 +31,11 @@ export function SaveSets({
     change: { name?: string; update?: boolean },
   ) => void;
 }) {
+  const refused = useRef<HTMLInputElement>(null);
+  // Import is off while a name is refused, so it can't keep the focus.
+  useEffect(() => {
+    if (taken !== null) refused.current?.focus();
+  }, [taken]);
   return (
     <>
       <Checkbox isSelected={save} isDisabled={busy} onChange={onSave}>
@@ -70,6 +76,7 @@ export function SaveSets({
                   <label>
                     {t("web.import.setName")}
                     <input
+                      ref={taken === name ? refused : undefined}
                       className="hum-input"
                       required
                       maxLength={200}
