@@ -62,6 +62,7 @@ import {
   samePmTriggers,
   settlePmMeter,
   siteToday,
+  startPm,
   startPmSchedule,
   stepPm,
   templateNameProblem,
@@ -1876,11 +1877,26 @@ export async function applyAssetStateToPms(
   for (const { id } of pms.rows) {
     const { order, meter } = await lockOrderAndMeter(tx, site, id);
     const pm = await readPm(tx.client, site, id, true);
-    const state = pm?.schedule;
-    if (!pm || !state || state.ended) continue;
+    if (!pm || pm.schedule?.ended) continue;
+    const state = pm.schedule;
+    if (!state && (pm.kind !== "asset" || assetStateOf(pm) !== "retired"))
+      continue;
     const today = localDay(now, pm);
     const made = madeAt ? Math.min(today, localDay(madeAt, pm)) : today;
     const facts = await factsOf(tx.client, pm, meter, now);
+    if (!state) {
+      // Starting on the retired asset ends the schedule before it can raise work.
+      const step = startPm(
+        planFor(pm),
+        startFacts(pm, made, facts?.last ?? null),
+      );
+      step.state.switched_off = pm.switched_off;
+      step.state.switched_off_reason = pm.switched_off_reason;
+      await persistSystem(tx, pm, step, null, undefined, {
+        ...(facts && { meter_adjustment: facts.history.rollover_adjustment }),
+      });
+      continue;
+    }
     const day = Math.max(state.day, made);
     const { step, columns } = stepWithMeter(
       pm,
