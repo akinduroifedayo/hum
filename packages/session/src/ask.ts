@@ -15,7 +15,12 @@ import { sitePhotoTime } from "./sites.ts";
 import { isPriority, type Priority } from "./work-order-priority.ts";
 import { titleProblem } from "./work-orders.ts";
 
-export const askFilterSources = ["home", "reports", "backlog"] as const;
+export const askFilterSources = [
+  "home",
+  "reports",
+  "backlog",
+  "first_week",
+] as const;
 export type AskFilterSource = (typeof askFilterSources)[number];
 
 /** The times a source shows. Hum reads both again for whoever asks. */
@@ -328,6 +333,7 @@ const askSources: Record<AskFilterSource, string> = perLanguage(() => ({
   home: t("session.ask.source.home"),
   reports: t("session.ask.source.reports"),
   backlog: t("session.ask.source.backlog"),
+  first_week: t("session.ask.source.firstWeek"),
 }));
 
 export const askCopy = perLanguage(() => ({

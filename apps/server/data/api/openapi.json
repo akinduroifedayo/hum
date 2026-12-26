@@ -38207,6 +38207,7 @@
                 "type": "string",
                 "enum": [
                  "ask_hum",
+                 "first_week_suggestions",
                  "nameplate_reading",
                  "pm_drafts",
                  "pm_interval_proposals",
@@ -41767,6 +41768,9 @@
        },
        "report_drafts": {
         "type": "boolean"
+       },
+       "first_week_suggestions": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -41778,7 +41782,8 @@
        "week_drafts",
        "purchase_suggestions",
        "nameplate_reading",
-       "report_drafts"
+       "report_drafts",
+       "first_week_suggestions"
       ]
      },
      "saved": {

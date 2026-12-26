@@ -9,8 +9,10 @@ import {
   type AskScope,
   askConversation,
   askCopy,
+  askScopeText,
   type BacklogOrder,
   openingBacklogView,
+  parseAskRequest,
   readAskQuestion,
   type Session,
   sampleSession,
@@ -244,7 +246,13 @@ describe("what an Ask Hum conversation is about", () => {
   });
 
   it("only suggests questions Hum can answer there", () => {
-    for (const scope of [line3, wholeSiteScope("home"), assetScope, jobScope])
+    for (const scope of [
+      line3,
+      wholeSiteScope("home"),
+      wholeSiteScope("first_week"),
+      assetScope,
+      jobScope,
+    ])
       for (const { text, fill } of askStarters(scope, true))
         assert.ok(
           readAskQuestion(
@@ -253,6 +261,14 @@ describe("what an Ask Hum conversation is about", () => {
           ),
           `${scope.source}: ${text}`,
         );
+  });
+
+  it("is about the first week when its list opened it (#1500)", () => {
+    const scope = wholeSiteScope("first_week");
+    assert.equal(askScopeText(scope, []), "Your first week");
+    const request = { scope, access: null, questions: [] };
+    assert.deepEqual(parseAskRequest(structuredClone(request)), request);
+    assert.equal(sameScope(scope, wholeSiteScope("home")), false);
   });
 
   it("offers a follow-up only on a job, to someone who may draft one", () => {

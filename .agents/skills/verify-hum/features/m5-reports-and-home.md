@@ -119,6 +119,9 @@ The first Admin of a company that set up on this version sees **Your first week*
 4. **Coming back.** Open a step and press the browser's Back: focus is on that step's row.
 5. **Finished.** With all six done, Home shows the closing words once. Go to another page and back: the panel is gone. The account menu still opens it, until you leave Home.
 6. **After a restore.** Leave Ada's Home open. On this throwaway Hum only, run `UPDATE sync_epoch SET id = gen_random_uuid()`, then press **Skip** on the open page. It says the change wasn't saved, reads the list again and skips nothing. Press it once more: now it is skipped.
+7. **The AI suggestion.** Point **AI settings** at a fake provider on loopback that logs each request and answers `{"fact":"<one it was offered>"}` (README, *Connect AI*). As Ada, with labels or PMs next, the open step shows **AI suggestion**, its words, links after **From** and the time. The provider got the step and counts, with no name or code. A link opens its record, and Back returns to the step. Reload, or wait over a minute: the provider isn't asked again until the step or its counts change.
+8. **Without a suggestion.** Delay the provider by 1.5 seconds: two still bars, then the words. Delay it by 5: the bars go after three seconds, and the words are there on the next visit. Answer an unknown fact, 503 or `{"fact":null}`, or switch **First week suggestions** off: the same list with no gap, and **Ask Hum** stays. With AI off at the site, or offline, there is no suggestion. AI off also takes **Ask Hum** out of the panel.
+9. **Ask Hum from the list.** Its button opens the panel about the site and **Your first week**, and sends no question. It answers about jobs only, so its suggested questions are the usual ones.
 
 ### Web
 

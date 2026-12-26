@@ -611,6 +611,8 @@ export const web = {
   "web.ai-copy.aiCopy.useFeature.nameplate_reading":
     "Use AI for nameplate reading",
   "web.ai-copy.aiCopy.useFeature.report_drafts": "Use AI for report drafts",
+  "web.ai-copy.aiCopy.useFeature.first_week_suggestions":
+    "Use AI for first week suggestions",
   "web.ai-copy.aiCopy.dataSent": "Data sent to {provider}",
   "web.ai-copy.aiCopy.saveFeature": "Save feature setting",
   "web.ai-copy.aiCopy.proposalNote":
@@ -10143,6 +10145,11 @@ export const web = {
   "web.firstWeek.close.doneToday": "{record}, by {name} today",
   "web.firstWeek.close.open": { one: "Open it", other: "Open the {shown}" },
   "web.firstWeek.close.openAll": "Open work orders",
+  "web.firstWeek.suggestion.chip": "AI suggestion",
+  "web.firstWeek.suggestion.from": "From",
+  "web.firstWeek.suggestion.more": "and {more} more",
+  "web.firstWeek.suggestion.today": "Today, {time}",
+  "web.firstWeek.suggestion.on": "{day}, {time}",
   "web.firstWeek.report.title": "Look at your first report",
   "web.firstWeek.report.none": "There’s something to read once work is closed",
   "web.firstWeek.report.closed": {

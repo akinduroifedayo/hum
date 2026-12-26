@@ -75,6 +75,7 @@ function server(start: FirstWeek | null) {
       }),
     reportOpened: (install, site, report) =>
       write(install, `report ${site} ${report}`, () => {}),
+    suggest: async () => answer(null),
   };
   return { world, api };
 }

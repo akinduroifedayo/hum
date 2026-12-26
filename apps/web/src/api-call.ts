@@ -45,6 +45,7 @@ function isNonMutatingPost(path: string): boolean {
     /^\/api\/sites\/[^/]+\/report-combinations$/.test(path) ||
     /^\/api\/sites\/[^/]+\/report-runs(\/[^/]+\/cancel)?$/.test(path) ||
     /^\/api\/sites\/[^/]+\/reports\/[^/]+\/schedules\/preview$/.test(path) ||
+    path === "/api/first-week/suggestion" ||
     path === "/api/notifications/read"
   );
 }
