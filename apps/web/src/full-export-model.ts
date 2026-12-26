@@ -271,21 +271,41 @@ export function earlierRows(
 
 /**
  * What to tell this person when an export they started was being built a
- * moment ago and no longer is. Nothing for another Admin, who didn't ask.
+ * moment ago and no longer is, or came and went before Hum answered the
+ * start that follows `sent.after`. Nothing for another Admin, who didn't ask.
  */
 export function finishedToast(
   was: FullExportPage | null,
   now: FullExportPage,
   personId: string,
+  sent?: { after: FullExport | null },
 ): { text: string; done: boolean } | null {
-  const before = was?.latest;
-  if (before?.state !== "building" || before.started_by.id !== personId)
-    return null;
-  const after = [now.latest, ...now.earlier].find((e) => e?.id === before.id);
+  const all = [now.latest, ...now.earlier];
+  const before =
+    was?.latest?.state === "building"
+      ? was.latest
+      : sent &&
+        all.find(
+          (e) =>
+            e?.started_by.id === personId &&
+            (!sent.after || e.started_at > sent.after.started_at),
+        );
+  if (before?.started_by.id !== personId) return null;
+  const after = all.find((e) => e?.id === before.id);
   if (after?.state === "building") return null;
   return after?.state === "ready"
     ? { text: t("web.fullExport.toast.ready"), done: true }
     : { text: t("web.fullExport.toast.failed"), done: false };
+}
+
+/** Whether a start that failed may be under way all the same: only a refusal says it isn't. */
+export function mayHaveStarted(failure: Failure<FullExportError>): boolean {
+  const effect = failureEffect(failure);
+  return (
+    failure.error !== "bad_request" &&
+    effect !== "signed_out" &&
+    effect !== "refused"
+  );
 }
 
 export function failureEffect(

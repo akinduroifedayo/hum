@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
-import { after, before, describe, it, test } from "node:test";
+import {
+  after,
+  afterEach,
+  before,
+  beforeEach,
+  describe,
+  it,
+  test,
+} from "node:test";
 import {
   createRecord,
   migrationsDir,
@@ -14,6 +22,8 @@ import {
 import {
   type AddAgentRequest,
   AGENT_KEY_PREFIX,
+  type ApprovalRuleInput,
+  type ApprovalRulesView,
   type FullExportContents,
   type FullExportPage,
   type ImportField,
@@ -21,6 +31,7 @@ import {
   type ImportPreview,
   type ImportReport,
   parseAgentWithKey,
+  parseApprovalRules,
   parseImportPreview,
   parseImportReport,
   type Role,
@@ -32,6 +43,7 @@ import { EXPORT_RECORDS, SECRET_KEYS } from "../src/full-export-records.ts";
 import { createFullExports } from "../src/full-exports.ts";
 import { createMailDispatcher } from "../src/mail-dispatch.ts";
 import { createMailSetup } from "../src/mail-setup.ts";
+import { MCP_TOOL_NAMES } from "../src/mcp.ts";
 import { mayEmail } from "../src/notification-mail.ts";
 import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
 import { sha256, unpack } from "./full-export-package.ts";
@@ -65,14 +77,31 @@ async function call(
   });
 }
 
-/** Starts an export as `token`'s person and waits for its end. */
-async function make(h: SyncHarness, token: string): Promise<FullExportPage> {
-  const res = await call(h, h.app, token, "POST", "/api/full-exports", {});
+async function pageOf(h: SyncHarness, token: string): Promise<FullExportPage> {
+  const res = await call(h, h.app, token, "GET", "/api/full-exports");
+  assert.equal(res.status, 200);
+  return (await res.json()) as FullExportPage;
+}
+
+/** Asks for the export that follows `after`, and answers with the page. */
+async function start(
+  h: SyncHarness,
+  token: string,
+  after: string | null,
+): Promise<FullExportPage> {
+  const res = await call(h, h.app, token, "POST", "/api/full-exports", {
+    site_id: null,
+    after,
+  });
   assert.equal(res.status, 202);
+  return (await res.json()) as FullExportPage;
+}
+
+/** Starts a new export from the page as it is now, and waits for its end. */
+async function make(h: SyncHarness, token: string): Promise<FullExportPage> {
+  await start(h, token, (await pageOf(h, token)).latest?.id ?? null);
   await h.fullExports.idle();
-  const page = await call(h, h.app, token, "GET", "/api/full-exports");
-  assert.equal(page.status, 200);
-  return (await page.json()) as FullExportPage;
+  return pageOf(h, token);
 }
 
 async function downloaded(h: SyncHarness, token: string, id: string) {
@@ -182,6 +211,21 @@ async function addMainPhoto(
   return version_id;
 }
 
+/** Sends one change to a site's approval rules, as the web app does. */
+async function changeRules(
+  h: SyncHarness,
+  token: string,
+  site: string,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<ApprovalRulesView> {
+  const at = `/api/sites/${site}/approval-rules${path}`;
+  const res = await call(h, h.app, token, method, at, body);
+  assert.equal(res.status, 200);
+  return parseApprovalRules(await res.json());
+}
+
 /** Runs `work` while every build waits at its first stored piece, its moment fixed. */
 async function whileBuilding<T>(
   h: SyncHarness,
@@ -219,6 +263,86 @@ function countsIn(made: ReturnType<typeof unpack>): FullExportContents {
       made.records("equipment_flag_photo").length,
     audit: made.records("audit_entry").length,
   };
+}
+
+/** Compares a table with its records, column by column in key order, and answers with them. */
+async function sameAsStored(
+  h: SyncHarness,
+  made: ReturnType<typeof unpack>,
+  table: string,
+  key = "id",
+) {
+  const { rows: columns } = await h.pool.query<{
+    name: string;
+    type: string;
+  }>(
+    `SELECT column_name AS name, data_type AS type FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = $1 ORDER BY ordinal_position`,
+    [table],
+  );
+  const { rows: stored } = await h.pool.query<Record<string, string | null>>(
+    `SELECT ${columns
+      .map(({ name, type }) =>
+        type === "timestamp with time zone"
+          ? `to_char("${name}" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') AS "${name}"`
+          : `"${name}"::text`,
+      )
+      .join(", ")} FROM "${table}" t ORDER BY t."${key}"`,
+  );
+  const written = made.records(table);
+  assert.equal(written.length, stored.length, table);
+  assert.equal(made.about.records[table]?.count, stored.length, table);
+  for (const [index, row] of written.entries()) {
+    assert.deepEqual(
+      Object.keys(row),
+      columns.map(({ name }) => name),
+    );
+    for (const { name, type } of columns) {
+      const text = stored[index]?.[name] ?? null;
+      const value = row[name];
+      const where = `${table}.${name}`;
+      if (text === null || value === null) assert.equal(value, text, where);
+      else if (type === "jsonb")
+        assert.deepEqual(value, JSON.parse(text), where);
+      else if (type === "timestamp with time zone") {
+        const [, second, micro = ""] =
+          /^(.{19})(?:\.(\d+))?\+00:00$/.exec(value) ?? [];
+        assert.equal(`${second}.${micro.padEnd(6, "0")}`, text, where);
+      } else assert.equal(String(value), text, where);
+    }
+  }
+  return written;
+}
+
+/** Where any of `secrets` turns up in a package: raw, in hex or in base64. */
+function foundIn(
+  made: ReturnType<typeof unpack>,
+  secrets: Record<string, string | Buffer>,
+): string[] {
+  const forms = Object.entries(secrets).map(([where, secret]) => {
+    const raw = Buffer.from(secret);
+    const digits = String(secret).replaceAll("-", "");
+    const bytes = /^([0-9a-f]{32}|[0-9a-f]{64})$/.test(digits)
+      ? Buffer.from(digits, "hex")
+      : null;
+    return {
+      where,
+      forms: [
+        raw,
+        Buffer.from(raw.toString("base64")),
+        Buffer.from(raw.toString("hex")),
+        ...(bytes
+          ? [bytes, Buffer.from(digits), Buffer.from(bytes.toString("base64"))]
+          : []),
+      ],
+    };
+  });
+  return made.paths.flatMap((file) => {
+    const bytes = made.read(file);
+    return forms
+      .filter((secret) => secret.forms.some((form) => bytes.includes(form)))
+      .map(({ where }) => `${where} in ${file}`);
+  });
 }
 
 /** Rows no service writes here, past their triggers and links. */
@@ -869,6 +993,51 @@ describe("a full export's package", () => {
       .toBuffer();
     ids.nameplate = await addMainPhoto(h, token, ids.mixer, nameplate);
 
+    // Approval rules at one site: two on, one off and one removed (#1476).
+    await changeRules(h, token, siteA, "PATCH", "", { on: true });
+    const rule: Omit<ApprovalRuleInput, "name"> = {
+      work_type: null,
+      cost_over: null,
+      location_id: null,
+      asset_id: null,
+      approver_person_id: planner,
+      approver_role: null,
+      backup_person_id: h.admin,
+      forbid_own_request: false,
+    };
+    const added: Record<string, ApprovalRuleInput> = {
+      limit: {
+        ...rule,
+        name: 'Big jobs, "größer" than most',
+        cost_over: 2500.5,
+        location_id: ids.hallA as string,
+      },
+      role: {
+        ...rule,
+        name: "Pump work",
+        work_type: "safety",
+        asset_id: ids.pump as string,
+        approver_person_id: null,
+        approver_role: "Manager",
+        backup_person_id: planner,
+        forbid_own_request: true,
+      },
+      off: { ...rule, name: "Dearest jobs", cost_over: 9999999999.99 },
+      gone: { ...rule, name: "No longer used" },
+    };
+    for (const [key, body] of Object.entries(added)) {
+      ids[key] = randomUUID();
+      const sent = { ...body, id: ids[key] };
+      await changeRules(h, token, siteA, "POST", "", sent);
+    }
+    const { limit, role, off, gone } = ids;
+    await changeRules(h, token, siteA, "PUT", "/order", {
+      from: [limit, role, off, gone],
+      to: [role, gone, limit, off],
+    });
+    await changeRules(h, token, siteA, "PATCH", `/${off}`, { enabled: false });
+    await changeRules(h, token, siteA, "DELETE", `/${gone}`);
+
     page = await make(h, token);
     assert.equal(page.latest?.state, "ready");
     ({ res: response, bytes: zipBytes } = await downloaded(
@@ -1083,48 +1252,8 @@ describe("a full export's package", () => {
       ["import_batch", 4],
       ["import_batch_row", 12],
     ] as const) {
-      const { rows: columns } = await h.pool.query<{
-        name: string;
-        type: string;
-      }>(
-        `SELECT column_name AS name, data_type AS type FROM information_schema.columns
-         WHERE table_schema = 'public' AND table_name = $1 ORDER BY ordinal_position`,
-        [table],
-      );
-      const { rows: stored } = await h.pool.query<
-        Record<string, string | null>
-      >(
-        `SELECT ${columns
-          .map(({ name, type }) =>
-            type === "timestamp with time zone"
-              ? `to_char("${name}" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') AS "${name}"`
-              : `"${name}"::text`,
-          )
-          .join(", ")} FROM "${table}" ORDER BY id`,
-      );
-      const written = made.records(table);
-      assert.equal(stored.length, rows);
-      assert.equal(written.length, rows);
-      assert.equal(made.about.records[table]?.count, rows);
-      for (const [index, row] of written.entries()) {
-        assert.deepEqual(
-          Object.keys(row),
-          columns.map(({ name }) => name),
-        );
-        for (const { name, type } of columns) {
-          const text = stored[index]?.[name] ?? null;
-          const value = row[name];
-          const where = `${table}.${name}`;
-          if (text === null || value === null) assert.equal(value, text, where);
-          else if (type === "jsonb")
-            assert.deepEqual(value, JSON.parse(text), where);
-          else if (type === "timestamp with time zone") {
-            const [, second, micro = ""] =
-              /^(.{19})(?:\.(\d+))?\+00:00$/.exec(value) ?? [];
-            assert.equal(`${second}.${micro.padEnd(6, "0")}`, text, where);
-          } else assert.equal(String(value), text, where);
-        }
-      }
+      const written = await sameAsStored(h, made, table);
+      assert.equal(written.length, rows, table);
     }
     const batches = new Map(
       made.records("import_batch").map((b) => [b.id, b] as const),
@@ -1235,6 +1364,85 @@ describe("a full export's package", () => {
     );
   });
 
+  it("holds a site's approval rules whole: on or off, their order and a removed one", async () => {
+    const rules = await sameAsStored(h, made, "approval_rule");
+    const byId = new Map(rules.map((r) => [r.id, r] as const));
+    assert.deepEqual(
+      [ids.role, ids.limit, ids.off, ids.gone].map((id) => {
+        const r = byId.get(id);
+        return [r?.name, r?.position, r?.cost_over, r?.enabled, r?.site_id];
+      }),
+      [
+        ["Pump work", 1, null, true, siteA],
+        ['Big jobs, "größer" than most', 2, "2500.5", true, siteA],
+        ["Dearest jobs", 3, "9999999999.99", false, siteA],
+        ["No longer used", 2, null, true, siteA],
+      ],
+    );
+    assert.equal(rules.length, 4);
+    assert.deepEqual(
+      rules.filter((r) => r.deleted_at !== null).map((r) => r.id),
+      [ids.gone],
+    );
+    const limit = byId.get(ids.limit);
+    assert.deepEqual(
+      [limit?.approver_person_id, limit?.approver_role, limit?.location_id],
+      [ids.planner, null, ids.hallA],
+    );
+    const role = byId.get(ids.role);
+    assert.deepEqual(
+      [role?.approver_person_id, role?.approver_role, role?.asset_id],
+      [null, "Manager", ids.pump],
+    );
+
+    const sites = await sameAsStored(h, made, "site");
+    assert.ok(sites.some((s) => s.id === siteB));
+    for (const { id, approval_rules_on } of sites)
+      assert.equal(approval_rules_on, id === siteA, id);
+    for (const name of ["0167_approval_rules.sql", "0178_sync_epoch_base.sql"])
+      assert.ok(made.about.hum.migrations.includes(name), name);
+  });
+
+  it("holds the history of each approval rule, and of the switch", () => {
+    const trail = made.records("audit_entry");
+    const history = (id: string | undefined) =>
+      trail
+        .filter((e) => e.table_name === "approval_rule" && e.record_id === id)
+        .map((e) => [e.action, e.after_value.position, e.after_value.enabled]);
+    assert.deepEqual(history(ids.limit), [
+      ["create", 1, true],
+      ["update", 3, true],
+      ["update", 2, true],
+    ]);
+    assert.deepEqual(history(ids.role), [
+      ["create", 2, true],
+      ["update", 1, true],
+    ]);
+    assert.deepEqual(history(ids.off), [
+      ["create", 3, true],
+      ["update", 4, true],
+      ["update", 4, false],
+      ["update", 3, false],
+    ]);
+    assert.deepEqual(history(ids.gone), [
+      ["create", 4, true],
+      ["update", 2, true],
+      ["remove", 2, true],
+    ]);
+    assert.deepEqual(
+      trail
+        .filter(
+          (e) =>
+            e.table_name === "site" &&
+            e.before_value &&
+            e.before_value.approval_rules_on !==
+              e.after_value.approval_rules_on,
+        )
+        .map((e) => [e.record_id, e.after_value.approval_rules_on]),
+      [[siteA, true]],
+    );
+  });
+
   it("holds every site's records, linked by Hum's own ids", () => {
     const assets = made.records("asset");
     assert.deepEqual(
@@ -1287,29 +1495,7 @@ describe("a full export's package", () => {
 
   it("never holds a key, secret, password or sign-in session, in any file or copy", async () => {
     assert.ok(Object.keys(canaries).length > 35);
-    const found: string[] = [];
-    for (const file of made.paths) {
-      const bytes = made.read(file);
-      for (const [where, canary] of Object.entries(canaries)) {
-        const raw = Buffer.from(canary);
-        const forms = [
-          raw,
-          Buffer.from(raw.toString("base64")),
-          Buffer.from(raw.toString("hex")),
-          ...(/^[0-9a-f]{64}$/.test(String(canary))
-            ? [
-                Buffer.from(String(canary), "hex"),
-                Buffer.from(
-                  Buffer.from(String(canary), "hex").toString("base64"),
-                ),
-              ]
-            : []),
-        ];
-        if (forms.some((form) => bytes.includes(form)))
-          found.push(`${where} in ${file}`);
-      }
-    }
-    assert.deepEqual(found, []);
+    assert.deepEqual(foundIn(made, canaries), []);
     assert.ok(
       made.read("records/asset.jsonl").includes(Buffer.from('"name":"Oven"')),
     );
@@ -1317,6 +1503,7 @@ describe("a full export's package", () => {
       assert.ok(!made.paths.includes(`records/${table}.jsonl`), table);
     assert.match(made.about.left_out.api_request ?? "", /saved answers/);
     assert.match(made.about.left_out.api_page ?? "", /paging/);
+    assert.match(made.about.left_out.sync_epoch ?? "", /base_seq/);
     for (const type of Object.keys(EXPORT_RECORDS))
       for (const line of made.lines(type))
         for (const [, name, value] of line.matchAll(
@@ -1346,7 +1533,7 @@ describe("a full export's package", () => {
       after: string;
     }>(
       `SELECT id::text, before_value::text AS before, after_value::text AS after FROM audit_entry
-       WHERE table_name IN ('asset', 'location', 'work_order', 'person', 'media', 'site') ORDER BY id`,
+       WHERE table_name IN ('asset', 'location', 'work_order', 'person', 'media', 'site', 'approval_rule') ORDER BY id`,
     );
     assert.ok(plain.rows.length > 10);
     const entries = new Map(made.records("audit_entry").map((e) => [e.id, e]));
@@ -1542,6 +1729,137 @@ describe("a full export's package", () => {
   });
 });
 
+describe("where each earlier restore happened (#1487)", () => {
+  /** One past the last whole number a double holds. */
+  const PAST_DOUBLE = "9007199254740993";
+  let h: SyncHarness;
+  let copy: SyncHarness;
+  let token = "";
+  /** Every identity either install has had. */
+  const identities: Record<string, string> = {};
+  const packages: {
+    id: string;
+    bytes: Uint8Array;
+    made: ReturnType<typeof unpack>;
+  }[] = [];
+
+  async function exported(from: SyncHarness, as: string) {
+    const id = (await make(from, as)).latest?.id as string;
+    const { bytes } = await downloaded(from, as, id);
+    const made = unpack(bytes);
+    packages.push({ id, bytes, made });
+    return { id, bytes, made };
+  }
+
+  async function noteIdentity(of: SyncHarness): Promise<string> {
+    const { rows } = await of.pool.query<{ id: string; base_seq: string }>(
+      "SELECT id::text, base_seq FROM sync_epoch",
+    );
+    identities[`identity ${Object.keys(identities).length}`] = rows[0]
+      ?.id as string;
+    return rows[0]?.base_seq as string;
+  }
+
+  /** What a restore does last; answers with the boundary it leaves. */
+  async function newIdentity(of: SyncHarness, last?: string): Promise<string> {
+    if (last)
+      await of.pool.query("SELECT setval('hum_sync_seq', $1::bigint)", [last]);
+    await of.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+    return noteIdentity(of);
+  }
+
+  const boundaries = async (
+    of: SyncHarness,
+    made: ReturnType<typeof unpack>,
+  ): Promise<string[]> =>
+    (await sameAsStored(of, made, "sync_era", "last_seq")).map(
+      (row) => row.last_seq,
+    );
+
+  before(async () => {
+    [h, copy] = await Promise.all([startSyncHarness(), startSyncHarness()]);
+    token = (await h.signIn(h.admin)).token;
+    await noteIdentity(h);
+    await noteIdentity(copy);
+  });
+  after(async () => {
+    for (const { made } of packages) made.remove();
+    await h?.close();
+    await copy?.close();
+  });
+
+  it("is an empty list on an install never restored", async () => {
+    const { made } = await exported(h, token);
+    assert.deepEqual(await boundaries(h, made), []);
+    assert.equal(made.read("records/sync_era.jsonl").length, 0);
+  });
+
+  it("is each one exactly, in number order, and a later export adds to it", async () => {
+    const early = ["9", "10", "100", PAST_DOUBLE];
+    for (const last of early) assert.equal(await newIdentity(h, last), last);
+    await h.createSite("Lakeside Plant 07", []);
+    const first = await exported(h, token);
+    assert.deepEqual(await boundaries(h, first.made), early);
+    assert.deepEqual(
+      first.made.lines("sync_era").at(-1),
+      `{"last_seq":"${PAST_DOUBLE}"}`,
+    );
+
+    const next = await newIdentity(h);
+    assert.ok(BigInt(next) > BigInt(PAST_DOUBLE));
+    const second = await exported(h, token);
+    assert.deepEqual(await boundaries(h, second.made), [...early, next]);
+    assert.deepEqual((await downloaded(h, token, first.id)).bytes, first.bytes);
+  });
+
+  it("goes on in a copy, which tells the package's rows apart the same way", async () => {
+    const { made } = packages[1] as (typeof packages)[number];
+    const older = made.records("sync_era").map((row) => row.last_seq);
+    const given = Object.keys(EXPORT_RECORDS)
+      .flatMap((type) => made.records(type))
+      .flatMap((row) => (row.sync_seq ? [row.sync_seq] : []));
+    await copy.pool.query(
+      `INSERT INTO sync_era SELECT (line::jsonb ->> 'last_seq')::bigint FROM unnest($1::text[]) line`,
+      [made.lines("sync_era")],
+    );
+    const highest = [...given, ...older]
+      .map(BigInt)
+      .sort((a, b) => Number(a - b))
+      .at(-1) as bigint;
+    const own = await newIdentity(copy, String(highest + 1n));
+    const next = await exported(copy, (await copy.signIn(copy.admin)).token);
+    assert.deepEqual(await boundaries(copy, next.made), [...older, own]);
+
+    const eras = async (of: SyncHarness) =>
+      (
+        await of.pool.query<{ seq: string; era: string }>(
+          `SELECT DISTINCT seq::text, hum_sync_era(seq)::text AS era
+           FROM unnest($1::bigint[]) seq ORDER BY 1`,
+          [given],
+        )
+      ).rows;
+    const there = await eras(copy);
+    assert.deepEqual(there, await eras(h));
+    assert.deepEqual([...new Set(there.map((row) => row.era))].sort(), [
+      "0",
+      "10",
+      "9",
+      PAST_DOUBLE,
+    ]);
+  });
+
+  it("comes without either install's identity, in any file", () => {
+    assert.equal(packages.length, 4);
+    assert.equal(new Set(Object.values(identities)).size, 8);
+    for (const { made } of packages) {
+      assert.deepEqual(foundIn(made, identities), []);
+      assert.ok(!made.paths.includes("records/sync_epoch.jsonl"));
+      assert.match(made.about.left_out.sync_epoch ?? "", /base_seq.*sync_era/);
+      assert.ok(made.about.hum.migrations.includes("0185_sync_era.sql"));
+    }
+  });
+});
+
 test("an export holds one moment while people keep working, and blocks none of them", async (t) => {
   const h = await startSyncHarness();
   t.after(() => h.close());
@@ -1553,15 +1871,7 @@ test("an export holds one moment while people keep working, and blocks none of t
     );
   const before = await place("BEFORE");
   const building = await whileBuilding(h, async () => {
-    const started = await call(
-      h,
-      h.app,
-      token,
-      "POST",
-      "/api/full-exports",
-      {},
-    );
-    const { latest } = (await started.json()) as FullExportPage;
+    const { latest } = await start(h, token, null);
     assert.equal(latest?.state, "building");
 
     await place("DURING");
@@ -1622,7 +1932,7 @@ test("only a company-level Admin starts, sees or downloads one, and only while t
   const statuses = async (token: string | null) => {
     const results = [];
     for (const [method, path, body] of [
-      ["POST", "/api/full-exports", {}],
+      ["POST", "/api/full-exports", { after: null }],
       ["GET", "/api/full-exports", undefined],
       ["GET", "/api/full-exports/contents", undefined],
       ["GET", `/api/full-exports/${id}/file`, undefined],
@@ -1639,31 +1949,97 @@ test("only a company-level Admin starts, sees or downloads one, and only while t
     assert.deepEqual(await statuses(tokens[role]), [404, 404, 404, 404], role);
   assert.deepEqual(await statuses(null), [401, 401, 401, 401]);
 
-  // An agent's key gets nothing, whatever its roles.
-  const added = parseAgentWithKey(
-    await (
-      await call(h, h.app, tokens.admin, "POST", "/api/agents", {
-        name: "Plant Copilot",
+  // HEAD answers as GET does, and sends no bytes.
+  const reads = [
+    "/api/full-exports",
+    "/api/full-exports/contents",
+    `/api/full-exports/${id}/file`,
+  ];
+  for (const [who, token, status] of [
+    ["admin", tokens.admin, 200],
+    ["manager", tokens.manager, 404],
+    ["siteAdmin", tokens.siteAdmin, 404],
+    ["technician", tokens.technician, 404],
+    ["signed out", null, 401],
+  ] as const)
+    for (const path of reads) {
+      const got = await call(h, h.app, token, "GET", path);
+      const bytes = (await got.arrayBuffer()).byteLength;
+      const head = await call(h, h.app, token, "HEAD", path);
+      assert.deepEqual([head.status, got.status], [status, status], who);
+      assert.equal((await head.arrayBuffer()).byteLength, 0, `${who} ${path}`);
+      assert.ok(bytes > 0);
+      if (status === 200 && path.endsWith("/file"))
+        assert.equal(head.headers.get("content-length"), String(bytes));
+    }
+
+  // A key gets nothing, whatever it is and whatever its roles.
+  const made = async () =>
+    (
+      await h.pool.query<{ exports: string; audit: string }>(
+        `SELECT (SELECT count(*) FROM full_export) AS exports,
+           (SELECT count(*) FROM audit_entry WHERE table_name = 'full_export') AS audit`,
+      )
+    ).rows[0];
+  const newest = (await pageOf(h, tokens.admin)).latest?.id;
+  for (const kind of ["agent", "integration"] as const)
+    for (const [held, company_role, sites] of [
+      ["site roles", null, [{ site_id: site.id, roles: ["Admin", "Manager"] }]],
+      ["a company-level Admin", "Admin", []],
+    ] satisfies [
+      string,
+      AddAgentRequest["company_role"],
+      AddAgentRequest["sites"],
+    ][]) {
+      const who = `${kind} with ${held}`;
+      const joined = await call(h, h.app, tokens.admin, "POST", "/api/agents", {
+        kind,
+        name: `Plant ${who}`,
         acts_for_id: null,
-        company_role: null,
-        sites: [{ site_id: site.id, roles: ["Admin"] }],
-      } satisfies AddAgentRequest)
-    ).json(),
-  );
-  for (const [method, path] of [
-    ["POST", "/api/full-exports"],
-    ["GET", "/api/full-exports"],
-    ["GET", "/api/full-exports/contents"],
-    ["GET", `/api/full-exports/${id}/file`],
-  ] as const) {
-    const res = await h.app.request(`http://hum.test${path}`, {
-      method,
-      headers: callHeaders({ authorization: `Bearer ${added.key.key}` }),
-      ...(method === "POST" ? { body: "{}" } : {}),
-    });
-    assert.equal(res.status, 403, path);
-    assert.match(await res.text(), /^\{"error":"person_only"/, path);
-  }
+        company_role,
+        sites,
+      } satisfies AddAgentRequest);
+      assert.equal(joined.status, 201, who);
+      const { key } = parseAgentWithKey(await joined.json()).key;
+      // The key works, so a refusal below is this rule's and no other's.
+      const known = await call(h, h.app, key, "GET", "/api/sites");
+      assert.equal(known.status, 200, who);
+      const was = await made();
+      for (const path of reads)
+        for (const method of ["GET", "HEAD"]) {
+          const res = await call(h, h.app, key, method, path);
+          assert.equal(res.status, 403, `${who}: ${method} ${path}`);
+          const text = await res.text();
+          if (method === "HEAD") assert.equal(text, "");
+          else assert.equal(JSON.parse(text).error, "person_only", who);
+        }
+      for (const after of [newest, null]) {
+        const res = await call(h, h.app, key, "POST", "/api/full-exports", {
+          site_id: null,
+          after,
+        });
+        assert.equal(res.status, 403, who);
+        assert.equal(JSON.parse(await res.text()).error, "person_only", who);
+      }
+      await h.fullExports.idle();
+      assert.deepEqual(await made(), was, who);
+
+      const list = await h.app.request("http://hum.test/api/mcp", {
+        method: "POST",
+        headers: {
+          ...h.bearer(key),
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": "2025-11-25",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      });
+      assert.equal(list.status, 200, who);
+      const answer = await list.text();
+      const names = MCP_TOOL_NAMES.filter((n) => answer.includes(`"${n}"`));
+      assert.deepEqual(names, [...MCP_TOOL_NAMES], who);
+      assert.doesNotMatch(answer, /full.?export/i, who);
+    }
 
   // The Admin who made it loses the role: the finished file is closed to them.
   const { body } = await call(
@@ -1713,18 +2089,159 @@ test("one is built at a time, and everyone sees the same one", async (t) => {
     (await h.signIn(other)).token,
   ];
   const pages = await whileBuilding(h, () => {
-    return Promise.all(
-      tokens.map(
-        async (token) =>
-          (
-            await call(h, h.app, token, "POST", "/api/full-exports", {})
-          ).json() as Promise<FullExportPage>,
-      ),
-    );
+    return Promise.all(tokens.map(async (token) => start(h, token, null)));
   });
   assert.equal(pages[0]?.latest?.id, pages[1]?.latest?.id);
   const { rows } = await h.pool.query("SELECT state FROM full_export");
   assert.deepEqual(rows, [{ state: "ready" }]);
+});
+
+describe("a start names the export it follows (#1466)", () => {
+  let h: SyncHarness;
+  let ada = "";
+  let bea = "";
+  /** How a test ends the newest export, so the next can follow it. */
+  const become = (state: "failed" | "expired") =>
+    h.pool.query(
+      state === "failed"
+        ? `UPDATE full_export SET state = 'failed', failure = 'unknown'
+           WHERE id = (SELECT id FROM full_export ORDER BY started_at DESC, id LIMIT 1)`
+        : `UPDATE full_export SET expires_at = now() - interval '1 second'
+           WHERE id = (SELECT id FROM full_export ORDER BY started_at DESC, id LIMIT 1)`,
+    );
+  /** Exports, and entries in the audit trail that one was made. */
+  const made = async () => {
+    const { rows } = await h.pool.query<{ exports: number; audit: number }>(
+      `SELECT (SELECT count(*)::integer FROM full_export) AS exports,
+         (SELECT count(*)::integer FROM audit_entry WHERE table_name = 'full_export') AS audit`,
+    );
+    return [rows[0]?.exports, rows[0]?.audit];
+  };
+  const begin = async (token: string, after: string | null) => {
+    const page = await start(h, token, after);
+    await h.fullExports.idle();
+    return page.latest?.id as string;
+  };
+
+  beforeEach(async () => {
+    h = await startSyncHarness();
+    ada = (await h.signIn(h.admin)).token;
+    bea = (await h.signIn(await h.person("Bea Second", "Admin"))).token;
+  });
+  afterEach(() => h.close());
+
+  it("starts nothing for the same request sent again, whatever became of the export", async () => {
+    const first = await begin(ada, null);
+    assert.deepEqual(await made(), [1, 1]);
+    const again = await begin(ada, null);
+    assert.deepEqual(await made(), [1, 1]);
+    assert.equal(again, first);
+    await become("failed");
+    assert.equal(await begin(ada, null), first);
+    assert.deepEqual(await made(), [1, 1]);
+  });
+
+  it("starts nothing from a page two exports old", async () => {
+    const first = await begin(ada, null);
+    await begin(ada, first);
+    const third = await begin(bea, (await pageOf(h, bea)).latest?.id as string);
+    assert.deepEqual(await made(), [3, 3]);
+    assert.equal(await begin(ada, first), third);
+    assert.equal(await begin(ada, null), third);
+    assert.deepEqual(await made(), [3, 3]);
+  });
+
+  it("starts one after a ready, a failed or an expired one, from a page that shows it", async () => {
+    let newest = await begin(ada, null);
+    for (const state of ["ready", "failed", "expired"] as const) {
+      if (state !== "ready") await become(state);
+      const { latest } = await pageOf(h, bea);
+      assert.deepEqual([latest?.id, latest?.state], [newest, state]);
+      const next = await begin(bea, newest);
+      assert.notEqual(next, newest);
+      newest = next;
+    }
+    assert.deepEqual(await made(), [4, 4]);
+  });
+
+  it("starts one for two Admins on the same page, at once or one after the other's has ended", async () => {
+    const together = await Promise.all([begin(ada, null), begin(bea, null)]);
+    assert.equal(together[0], together[1]);
+    assert.deepEqual(await made(), [1, 1]);
+
+    const next = await begin(ada, together[0]);
+    assert.equal((await pageOf(h, ada)).latest?.state, "ready");
+    assert.equal(await begin(bea, together[0]), next);
+    assert.deepEqual(await made(), [2, 2]);
+  });
+
+  it("compares only once no other start is under way", async () => {
+    const other = await h.pool.connect();
+    const lock = "hashtextextended('full_export_start', 0)";
+    try {
+      await other.query(`SELECT pg_advisory_lock(${lock})`);
+      let answered = false;
+      const waiting = start(h, ada, null).finally(() => {
+        answered = true;
+      });
+      const waits = async () =>
+        (
+          await h.pool.query(
+            "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted",
+          )
+        ).rowCount;
+      while (!answered && !(await waits()))
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      // Another one starts and ends while that request waits.
+      const { rows } = await h.pool.query<{ id: string }>(
+        `INSERT INTO full_export (organisation_id, person_id)
+         SELECT organisation_id, id FROM person WHERE id = $1
+         ON CONFLICT DO NOTHING RETURNING id::text`,
+        [h.admin],
+      );
+      await h.pool.query(
+        `UPDATE full_export SET state = 'failed', failure = 'unknown', finished_at = now()
+         WHERE id = $1`,
+        [rows[0]?.id],
+      );
+      await other.query(`SELECT pg_advisory_unlock(${lock})`);
+      const { latest } = await waiting;
+      await h.fullExports.idle();
+      assert.deepEqual([latest?.id, latest?.state], [rows[0]?.id, "failed"]);
+      assert.deepEqual(await made(), [1, 0]);
+    } finally {
+      other.release(true);
+    }
+  });
+
+  it("puts a new one after the one it follows, even once the server's clock went back", async () => {
+    const first = await begin(ada, null);
+    await h.pool.query(
+      "UPDATE full_export SET started_at = now() + interval '1 hour'",
+    );
+    const next = await begin(ada, first);
+    assert.notEqual(next, first);
+    assert.equal(await begin(ada, first), next);
+    assert.deepEqual(await made(), [2, 2]);
+  });
+
+  it("refuses a start that doesn't say what it follows", async () => {
+    for (const body of [
+      {},
+      { site_id: null },
+      { after: "" },
+      { after: "latest" },
+      { after: 1 },
+      { after: [randomUUID()] },
+      { after: null, site_id: "here" },
+      [],
+    ]) {
+      const res = await call(h, h.app, ada, "POST", "/api/full-exports", body);
+      assert.equal(res.status, 400, JSON.stringify(body));
+      assert.deepEqual(await res.json(), { error: "bad_request" });
+    }
+    assert.deepEqual(await made(), [0, 0]);
+  });
 });
 
 test("a file is kept 7 days, then its bytes are deleted; a newer one doesn't shorten that", async (t) => {
@@ -1818,7 +2335,7 @@ test("a build that can't finish leaves no bytes and says why", async (t) => {
 
   // The Admin who started it loses the role before it is done.
   await whileBuilding(h, async () => {
-    await call(h, h.app, otherToken, "POST", "/api/full-exports", {});
+    await start(h, otherToken, page.latest?.id ?? null);
     await withActor(h.pool, h.admin, (tx) =>
       updateRecord(tx, "person", other, { company_role: null }),
     );
@@ -1874,16 +2391,17 @@ test("the Admin who started it gets an email with a link to the page, unless the
   });
   const other = await h.person("Bea Second", "Admin");
   const token = (await h.signIn(other)).token;
-  const start = async () => {
+  const begin = async (after: string | null) => {
     const res = await call(h, app, token, "POST", "/api/full-exports", {
       site_id: quiet.id,
+      after,
     });
     assert.equal(res.status, 202);
     const page = (await res.json()) as FullExportPage;
     assert.equal(page.emails, true);
     await fullExports.idle();
   };
-  await start();
+  await begin(null);
   smtp.messages.length = 0;
   await dispatcher.dispatch();
   assert.equal(smtp.messages.length, 1);
@@ -1898,7 +2416,7 @@ test("the Admin who started it gets an email with a link to the page, unless the
   );
   assert.ok(!text.includes(rows[0]?.id as string));
 
-  await start();
+  await begin(rows[0]?.id as string);
   await withActor(h.pool, h.admin, (tx) =>
     updateRecord(tx, "person", other, { company_role: "Manager" }),
   );

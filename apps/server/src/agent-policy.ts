@@ -17,6 +17,7 @@
  *   report editing and personal runs, chart Insights, their own requests, links,
  *   guests and requesters, managing people and agents, deciding a proposal,
  *   importing records and reading past imports,
+ *   making, seeing and downloading a full export,
  *   the figure Hum suggests to a person typing a work order's estimated cost,
  *   and what a person always does (AI rule 5): choosing or marking readiness checks,
  *   approving a document or safety procedure, and comments. Refused whatever
