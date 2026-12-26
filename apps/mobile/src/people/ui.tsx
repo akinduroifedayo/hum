@@ -1,4 +1,3 @@
-import type { PersonAccess } from "@hum/session";
 import { iconSize, peopleStyle } from "@hum/tokens";
 import type { ReactNode } from "react";
 import { ActivityIndicator, Share, StyleSheet, View } from "react-native";
@@ -10,7 +9,7 @@ import { inSystemWindow } from "../shell/system-window.ts";
 import { HumText, useShell } from "../shell/ui";
 import { ScreenBar } from "../sites/ui";
 import { PanelRow } from "../work-orders/blocks";
-import type { Chip } from "./model.ts";
+import type { Chip, ListPerson } from "./model.ts";
 
 /**
  * Opens the system share sheet with a link; its Copy stands in for a
@@ -58,12 +57,12 @@ export function Avatar({
   variant = "row",
 }: {
   initials: string;
-  access?: PersonAccess;
+  access?: ListPerson["access"];
   variant?: keyof typeof peopleStyle.native.avatar;
 }) {
   const { colors, type } = useShell();
   const size = peopleStyle.native.avatar[variant];
-  const invited = access === "invited";
+  const invited = access === "invited" || access === "not_invited";
   return (
     <View
       accessible={false}

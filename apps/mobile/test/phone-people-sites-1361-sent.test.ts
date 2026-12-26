@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type Look, platforms } from "./draw-part.ts";
-import { shares } from "./phone-people-sites-1361-draw.ts";
+import { said, shares } from "./phone-people-sites-1361-draw.ts";
 import {
   added,
   adding,
@@ -13,8 +13,11 @@ import {
   grace,
   iris,
   link,
+  list,
+  listed,
   never,
   no,
+  ok,
   omar,
   person,
   roleLine,
@@ -493,3 +496,41 @@ describe("people and sites send what they sent", () => {
       }
   });
 });
+
+for (const platform of platforms) {
+  it(`${platform}: Not invited opens only the import note (#1519)`, async () => {
+    const calls: Sent = [];
+    const row = {
+      id: "import-2",
+      name: "Kai Moss",
+      initials: "KM",
+      email: null,
+      access: "not_invited",
+      import_number: 7,
+      imported_at: "2026-12-25T01:00:00Z",
+    } as const;
+    const screen = list(
+      { platform },
+      {
+        sent: calls,
+        api: { list: async () => ok({ ...listed, not_invited: [row] }) },
+      },
+    );
+    const words = said(await screen.show()).join(" ");
+    assert.ok(words.includes(`People · ${listed.people.length}`), words);
+    assert.ok(words.includes("1 not invited"), words);
+    const detail = await after(
+      screen,
+      "Not invited",
+      "Kai Moss, No role · no email, Not invited",
+    );
+    const note = said(detail).join(" ");
+    assert.match(note, /Not invited yet/);
+    assert.match(note, /Came in with Import 7 on 24 Dec/);
+    assert.doesNotMatch(
+      note,
+      /Sign-in and access|Invite link|Roles by site|Add an email/,
+    );
+    assert.deepEqual(calls, [["list", dallas]]);
+  });
+}

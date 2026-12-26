@@ -6,7 +6,7 @@ import {
   endAccessAgentsLine,
   type IssuedLink,
   type LinkKind,
-  type PeopleAndAgentsView,
+  type NotInvitedPerson,
   type PeopleError,
   type PersonDetail,
   type PersonRow,
@@ -15,7 +15,7 @@ import {
   type SessionView,
   signInLockedUntil,
 } from "@hum/session";
-import type { PeopleAnswer } from "./api.ts";
+import type { PeopleAnswer, PeopleList } from "./api.ts";
 import {
   addPerson,
   endAccess,
@@ -135,7 +135,7 @@ export function requesterRefused<T>(answer: PeopleAnswer<T>): boolean {
  * that with no connection or a failed load the last ones still show.
  */
 export interface PeopleMemory {
-  lists: Map<string, { view: PeopleAndAgentsView; at: number }>;
+  lists: Map<string, { view: PeopleList; at: number }>;
   people: Map<string, PersonDetail>;
   agents: Map<string, AgentDetail>;
 }
@@ -172,8 +172,32 @@ export function clock(ms: number): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+export type ListPerson = PersonRow | NotInvitedPerson;
+export type PeopleStatus = "all" | ListPerson["access"];
+
+export const peopleStatuses: [PeopleStatus, string][] = [
+  ["all", peopleScreen.all],
+  ["active", personScreen.active],
+  ["invited", peopleScreen.invited],
+  ["not_invited", peopleScreen.notInvited],
+  ["ended", peopleScreen.accessEnded],
+];
+
+export function importedNote(row: NotInvitedPerson, timeZone: string): string {
+  const day = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    day: "numeric",
+    month: "short",
+  }).format(new Date(row.imported_at));
+  return peopleScreen.importedNote(row.import_number, day, firstName(row.name));
+}
+
 /** The line under a name in the list: `Planner · Storekeeper`, `Manager · Every site`. */
-export function rowMeta(row: PersonRow): string {
+export function rowMeta(row: ListPerson): string {
+  if (row.access === "not_invited")
+    return row.email
+      ? peopleScreen.fromImport(row.import_number)
+      : peopleScreen.noEmail;
   const parts = row.company_role
     ? [row.company_role, peopleScreen.everySite]
     : [...row.roles];
@@ -198,14 +222,17 @@ export function pageMeta(
 }
 
 export function filterPeople(
-  rows: readonly PersonRow[],
+  rows: readonly ListPerson[],
   query: string,
-): PersonRow[] {
+  status: PeopleStatus = "all",
+): ListPerson[] {
   const q = query.trim().toLowerCase();
-  if (!q) return [...rows];
   return rows.filter(
     (r) =>
-      r.name.toLowerCase().includes(q) || r.email.toLowerCase().includes(q),
+      (status === "all" || r.access === status) &&
+      (!q ||
+        r.name.toLowerCase().includes(q) ||
+        r.email?.toLowerCase().includes(q)),
   );
 }
 

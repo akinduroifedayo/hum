@@ -19,6 +19,17 @@ export const peopleScreen = {
   loading: t("mobile.people.copy.peopleScreen.loading"),
   you: t("mobile.people.copy.peopleScreen.you"),
   invited: t("mobile.people.copy.peopleScreen.invited"),
+  all: t("mobile.people.copy.peopleScreen.all"),
+  notInvited: t("mobile.people.copy.peopleScreen.notInvited"),
+  separateCount: (count: number) =>
+    t("mobile.people.copy.peopleScreen.separateCount", { count }),
+  noEmail: t("mobile.people.copy.peopleScreen.noEmail"),
+  fromImport: (batch: number) =>
+    t("mobile.people.copy.peopleScreen.fromImport", { batch }),
+  notYet: t("mobile.people.copy.peopleScreen.notYet"),
+  importedNote: (batch: number, day: string, name: string) =>
+    t("mobile.people.copy.peopleScreen.importedNote", { batch, day, name }),
+  noStatusMatch: t("mobile.people.copy.peopleScreen.noStatusMatch"),
   guest: t("mobile.people.copy.peopleScreen.guest"),
   guestAt: (site: string, day: string) =>
     t("mobile.people.copy.peopleScreen.guestAt", { site, day }),

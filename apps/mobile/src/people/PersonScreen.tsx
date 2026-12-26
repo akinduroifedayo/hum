@@ -1,6 +1,7 @@
 import {
   dayWithYear,
   mayMakeRoleEdit,
+  type NotInvitedPerson,
   openRoleEdit,
   type PersonDetail,
   type PersonRow,
@@ -62,6 +63,7 @@ import {
   endingRoles,
   expiredInvite,
   firstName,
+  importedNote,
   linkUrl,
   mayEndAccess,
   type Outcome,
@@ -89,6 +91,93 @@ import { useMailOn } from "./useMailOn.ts";
 type Working = "link" | "end" | "restore" | "unlock" | "roles" | null;
 
 const NOTICE_MS = 4000;
+
+function PersonHeading({
+  shown,
+  role,
+}: {
+  shown: PersonDetail | PersonRow | NotInvitedPerson;
+  role?: string;
+}) {
+  const { colors, platform, type, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
+  const ios = platform === "ios";
+  return (
+    <View style={[styles.header, large && styles.stacked]}>
+      <Avatar
+        initials={shown.initials}
+        access={shown.access}
+        variant="detail"
+      />
+      <View style={[styles.who, large ? null : styles.fill]}>
+        <LargeTitle text={shown.name} kind="record" />
+        {role ? (
+          <HumText
+            type="body-large"
+            text={type.fact}
+            color={colors.textPrimary}
+          >
+            {role}
+          </HumText>
+        ) : null}
+        {shown.email ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {shown.email}
+          </HumText>
+        ) : null}
+        {shown.access === "invited" || shown.access === "not_invited" ? (
+          <Tag
+            icon="person-plus"
+            label={
+              shown.access === "invited"
+                ? peopleScreen.invited
+                : peopleScreen.notInvited
+            }
+          />
+        ) : shown.access === "active" && !ios ? (
+          <Tag icon="check" label={personScreen.active} />
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+export function ImportedPersonScreen({
+  row,
+  timeZone,
+  onBack,
+}: {
+  row: NotInvitedPerson;
+  timeZone: string;
+  onBack: () => void;
+}) {
+  const { colors, platform } = useShell();
+  const bottomInset = useBottomInset();
+  return (
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.canvas }]}>
+      <PeopleHeader
+        title={platform === "ios" ? null : personScreen.title}
+        backLabel={peopleScreen.title}
+        onBack={onBack}
+      />
+      <ScrollView
+        contentContainerStyle={[
+          styles.body,
+          { paddingBottom: bottomInset + spacing["3xl"] },
+        ]}
+      >
+        <PersonHeading shown={row} />
+        <Notice
+          icon="info"
+          color={colors.textPrimary}
+          iconColor={colors.textSecondary}
+          title={peopleScreen.notYet}
+          body={importedNote(row, timeZone)}
+        />
+      </ScrollView>
+    </View>
+  );
+}
 
 export function PersonScreen({
   id,
@@ -129,8 +218,7 @@ export function PersonScreen({
   /** Hum's audit trail at this site: the person's Activity. */
   audit?: AuditAccess | null;
 }) {
-  const { colors, platform, type, fontScale } = useShell();
-  const large = fontScale >= largeTextScale;
+  const { colors, platform } = useShell();
   const activity = useRecordActivity(audit, "person", id);
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
@@ -370,35 +458,7 @@ export function PersonScreen({
               { paddingBottom: clearance ?? bottomInset + spacing["3xl"] },
             ]}
           >
-            {shown ? (
-              <View style={[styles.header, large && styles.stacked]}>
-                <Avatar
-                  initials={shown.initials}
-                  access={shown.access}
-                  variant="detail"
-                />
-                <View style={[styles.who, large ? null : styles.fill]}>
-                  <LargeTitle text={shown.name} kind="record" />
-                  {role ? (
-                    <HumText
-                      type="body-large"
-                      text={type.fact}
-                      color={colors.textPrimary}
-                    >
-                      {role}
-                    </HumText>
-                  ) : null}
-                  <HumText type="body" color={colors.textSecondary}>
-                    {shown.email}
-                  </HumText>
-                  {shown.access === "invited" ? (
-                    <Tag icon="person-plus" label={peopleScreen.invited} />
-                  ) : shown.access === "active" && !ios ? (
-                    <Tag icon="check" label={personScreen.active} />
-                  ) : null}
-                </View>
-              </View>
-            ) : null}
+            {shown ? <PersonHeading shown={shown} role={role} /> : null}
             {lock ? (
               <LockCard
                 first={first}

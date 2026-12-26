@@ -2299,6 +2299,16 @@ export const mobile = {
   "mobile.people.copy.peopleScreen.loading": "Loading people",
   "mobile.people.copy.peopleScreen.you": "(you)",
   "mobile.people.copy.peopleScreen.invited": "Invited",
+  "mobile.people.status": "Status",
+  "mobile.people.copy.peopleScreen.all": "All",
+  "mobile.people.copy.peopleScreen.notInvited": "Not invited",
+  "mobile.people.copy.peopleScreen.separateCount": "{count} not invited",
+  "mobile.people.copy.peopleScreen.noEmail": "No role · no email",
+  "mobile.people.copy.peopleScreen.fromImport": "No role · from Import {batch}",
+  "mobile.people.copy.peopleScreen.notYet": "Not invited yet",
+  "mobile.people.copy.peopleScreen.importedNote":
+    "Came in with Import {batch} on {day}. {name} can't sign in and isn't offered for work.",
+  "mobile.people.copy.peopleScreen.noStatusMatch": "No one has this status.",
   "mobile.people.copy.peopleScreen.guest": "Guest",
   "mobile.people.copy.peopleScreen.guestAt":
     "Contractor guest at {site}. Access ends after {day}, or when their last assigned work order is closed.",

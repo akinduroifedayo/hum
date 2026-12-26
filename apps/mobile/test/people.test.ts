@@ -28,6 +28,7 @@ import {
   expiredInvite,
   filterPeople,
   firstName,
+  importedNote,
   linkStepOf,
   linkUrl,
   manageableSites,
@@ -242,12 +243,58 @@ describe("people API client", () => {
       await peopleApi(SERVER, "t-1", answer(200, view)).list(D02),
       {
         kind: "ok",
-        value: { ...view, sign_in_sites: [], agents: [] },
+        value: { ...view, sign_in_sites: [], agents: [], not_invited: [] },
       },
     );
-    assert.equal(calls[0]?.url, `${SERVER}/api/people?site=${D02}`);
+    assert.equal(
+      calls[0]?.url,
+      `${SERVER}/api/people?site=${D02}&include=not_invited`,
+    );
     assert.equal(calls[0]?.init.method, "GET");
     assert.deepEqual(calls[0]?.init.headers, { authorization: "Bearer t-1" });
+  });
+
+  it("keeps imported rows out of accounts and searches them by status, name or email", async () => {
+    const imported = {
+      id: "import-1",
+      name: "Nia Reed",
+      initials: "NR",
+      email: "nia@example.test",
+      access: "not_invited",
+      import_number: 7,
+      imported_at: "2026-12-25T01:00:00Z",
+    } as const;
+    const missing = {
+      ...imported,
+      id: "import-2",
+      name: "Kai Moss",
+      initials: "KM",
+      email: null,
+    };
+    const invited = row({ access: "invited" });
+    const view = {
+      people: [invited],
+      may_give_company_role: false,
+      not_invited: [imported, missing],
+    };
+    const result = await peopleApi(SERVER, "t", answer(200, view)).list(D02);
+    assert.equal(result.kind, "ok");
+    assert.deepEqual(result.value.people, [invited]);
+    assert.deepEqual(result.value.not_invited, [imported, missing]);
+    const rows = [...result.value.people, ...result.value.not_invited];
+    assert.deepEqual(filterPeople(rows, "", "invited"), [invited]);
+    assert.deepEqual(filterPeople(rows, "", "not_invited"), [
+      imported,
+      missing,
+    ]);
+    assert.deepEqual(filterPeople(rows, " MOSS ", "not_invited"), [missing]);
+    assert.deepEqual(filterPeople(rows, "NIA@"), [imported]);
+    assert.equal(rowMeta(imported), "No role · from Import 7");
+    assert.equal(rowMeta(missing), "No role · no email");
+    assert.equal(
+      importedNote(missing, "America/Chicago"),
+      "Came in with Import 7 on 24 Dec. Kai can't sign in and isn't offered for work.",
+    );
   });
 
   it("posts each change to its own route", async () => {

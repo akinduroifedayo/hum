@@ -1,7 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import {
   type AgentRow,
-  type PeopleAndAgentsView,
+  type NotInvitedPerson,
   type PersonDetail,
   type PersonRow,
   type PersonWithLink,
@@ -27,7 +27,7 @@ import {
   SkeletonRows,
   Tag,
 } from "../asset-types/ui";
-import type { AuditAccess } from "../audit/ui";
+import { type AuditAccess, Chip } from "../audit/ui";
 import { SearchField } from "../auth/ui";
 import { Layer as PageLayer } from "../pms/PmPages";
 import { useBack } from "../shell/back-handler.ts";
@@ -46,7 +46,7 @@ import { RETRY_MS, type Reach, sitesStatus } from "../sites/list.ts";
 import { Banner, Snackbar } from "../sites/ui";
 import { ListRow, Panel } from "../work-orders/blocks";
 import { AddPersonSheet } from "./AddPersonSheet";
-import { peopleApi } from "./api.ts";
+import { type PeopleList, peopleApi } from "./api.ts";
 import {
   loadError,
   noConnection,
@@ -57,19 +57,27 @@ import {
 import {
   clock,
   filterPeople,
+  type ListPerson,
   manageableSites,
   mayOpenPerson,
   outcome,
   type PeopleMemory,
+  type PeopleStatus,
+  peopleStatuses,
   rowMeta,
 } from "./model.ts";
 import { PersonAdded } from "./PersonAdded";
-import { PersonScreen, useLockExpiry } from "./PersonScreen";
+import {
+  ImportedPersonScreen,
+  PersonScreen,
+  useLockExpiry,
+} from "./PersonScreen";
 import { RolesMatrix } from "./RolesMatrix";
 import { Avatar, PeopleHeader, PinnedPrimary } from "./ui";
 
 /** What sits over the list, last on top. */
 type Layer =
+  | { kind: "imported"; row: NotInvitedPerson }
   | { kind: "person"; id: string; row: PersonRow | null }
   | { kind: "agent"; id: string; row: AgentRow | null }
   | { kind: "add" }
@@ -116,11 +124,12 @@ export function PeopleScreen({
   const api = useMemo(() => peopleApi(server, token), [server, token]);
   const agents = useMemo(() => agentsApi(server, token), [server, token]);
   const [list, setList] = useState<{
-    view: PeopleAndAgentsView;
+    view: PeopleList;
     at: number;
   } | null>(() => memory.lists.get(site.id) ?? null);
   const [reach, setReach] = useState<Reach>("asking");
   const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<PeopleStatus>("all");
   const [agentQuery, setAgentQuery] = useState("");
   const [permission, setPermission] = useState("");
   const [tab, setTab] = useState<Kind | "roles">(initialKind);
@@ -240,7 +249,9 @@ export function PeopleScreen({
     );
   const unreachable = () => setReach("unreachable");
 
-  const rows = list ? filterPeople(list.view.people, query) : [];
+  const imported = list?.view.not_invited ?? [];
+  const all = list ? [...list.view.people, ...imported] : [];
+  const rows = filterPeople(all, query, imported.length ? status : "all");
   const agentRows = list ? filterAgents(list.view.agents, agentQuery) : [];
   const showAgents = tab === "agents";
   const background = colors.canvas;
@@ -343,6 +354,29 @@ export function PeopleScreen({
                   label={peopleScreen.title}
                 />
               </View>
+              {tab === "people" && imported.length > 0 ? (
+                <View style={[styles.filter, !ios && styles.inset]}>
+                  <HumText type="body" color={colors.textSecondary} tabular>
+                    {peopleScreen.separateCount(imported.length)}
+                  </HumText>
+                  <View
+                    style={styles.statuses}
+                    accessibilityRole="radiogroup"
+                    accessibilityLabel={t("mobile.people.status")}
+                  >
+                    {peopleStatuses.map(([value, label]) => (
+                      <Chip
+                        key={value}
+                        label={label}
+                        chosen={status === value}
+                        radio
+                        wrap
+                        onPress={() => setStatus(value)}
+                      />
+                    ))}
+                  </View>
+                </View>
+              ) : null}
               {tab === "roles" ? (
                 <View style={[styles.roles, ios ? null : styles.inset]}>
                   <Filter
@@ -372,9 +406,7 @@ export function PeopleScreen({
                         <Filter
                           value={query}
                           onChange={setQuery}
-                          found={
-                            list ? leftOf(rows, list.view.people) : undefined
-                          }
+                          found={list ? leftOf(rows, all) : undefined}
                         />
                       )}
                     </View>
@@ -423,10 +455,12 @@ export function PeopleScreen({
                             row={row}
                             timeZone={site.time_zone}
                             onPress={
-                              mayOpenPerson(row.id, live, memory)
-                                ? () =>
-                                    push({ kind: "person", id: row.id, row })
-                                : undefined
+                              row.access === "not_invited"
+                                ? () => push({ kind: "imported", row })
+                                : mayOpenPerson(row.id, live, memory)
+                                  ? () =>
+                                      push({ kind: "person", id: row.id, row })
+                                  : undefined
                             }
                           />
                         ))}
@@ -434,11 +468,18 @@ export function PeopleScreen({
                     ) : (
                       <View style={ios ? null : styles.inset}>
                         <SearchEmpty
-                          title={peopleScreen.noMatch(query.trim())}
+                          title={
+                            query.trim() || !imported.length
+                              ? peopleScreen.noMatch(query.trim())
+                              : peopleScreen.noStatusMatch
+                          }
                           body={peopleScreen.searchScope(site.name)}
                           reset={{
                             label: peopleScreen.resetSearch,
-                            onPress: () => setQuery(""),
+                            onPress: () => {
+                              setQuery("");
+                              setStatus("all");
+                            },
                           }}
                         />
                       </View>
@@ -468,6 +509,13 @@ export function PeopleScreen({
           />
         ) : null}
       </PageLayer>
+      {top?.kind === "imported" ? (
+        <ImportedPersonScreen
+          row={top.row}
+          timeZone={site.time_zone}
+          onBack={pop}
+        />
+      ) : null}
       {top?.kind === "person" ? (
         <PersonScreen
           key={top.id}
@@ -547,15 +595,21 @@ function Row({
   timeZone,
   onPress,
 }: {
-  row: PersonRow;
+  row: ListPerson;
   timeZone: string;
   onPress?: () => void;
 }) {
   const meta = rowMeta(row);
-  const lockedUntil = signInLockedUntil(row, new Date());
-  const name = row.you ? `${row.name} ${peopleScreen.you}` : row.name;
-  const guest = row.login === "guest" ? peopleScreen.guest : null;
-  const invited = row.access === "invited" ? peopleScreen.invited : null;
+  const imported = row.access === "not_invited";
+  const lockedUntil = imported ? null : signInLockedUntil(row, new Date());
+  const name =
+    !imported && row.you ? `${row.name} ${peopleScreen.you}` : row.name;
+  const guest = !imported && row.login === "guest" ? peopleScreen.guest : null;
+  const invited = imported
+    ? peopleScreen.notInvited
+    : row.access === "invited"
+      ? peopleScreen.invited
+      : null;
   return (
     <ListRow
       leading={<Avatar initials={row.initials} access={row.access} />}
@@ -627,6 +681,7 @@ function Filter({
 }
 
 const styles = StyleSheet.create({
+  statuses: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   states: { flexDirection: "row", flexWrap: "wrap", columnGap: spacing.md },
   body: { gap: spacing.lg, paddingTop: spacing.sm },
   iosBody: { paddingHorizontal: screenMargin },
