@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { it } from "node:test";
-import { createRecord, removeRecord, updateRecord } from "@hum/db";
+import { removeRecord, updateRecord } from "@hum/db";
 import {
   approvalPaths,
   parseAgentWithKey,
@@ -24,11 +24,13 @@ import {
   cancel,
   decide,
   FINE,
+  fromRequestBy,
   good,
   item,
   latest,
   orderAs,
   queue,
+  reassign,
   reject,
   reserve,
   said,
@@ -59,13 +61,6 @@ import {
 
 const REFUSED = [403, "role_refused"] as const;
 const MISSING = [404, "not_found"] as const;
-const reassign = async (who: Caller, order: string, to: string) => {
-  const { id: approval, version } = await latest(order);
-  return ask(who, "POST", approvalPaths.reassign(approval), {
-    version,
-    approver_person_id: to,
-  });
-};
 /** Each route with a body that would work for someone it is open to. */
 async function calls(order: string) {
   const { approval_id, facts_version, version } = await item(order);
@@ -646,33 +641,6 @@ it("takes no notice of a new lead or a schedule, and refuses facts it never gave
     FINE,
   );
 });
-
-async function fromRequestBy(sender: string): Promise<string> {
-  const request = randomUUID();
-  await writeAs(sender, (tx) =>
-    createRecord(tx, "request", {
-      id: request,
-      site_id: site,
-      asset_id: press,
-      location_id: line,
-      description: "Seal is leaking",
-      token_hash: randomUUID().replaceAll("-", "").repeat(2),
-      device_hash: "b".repeat(64),
-      ip_hash: "b".repeat(64),
-    }),
-  );
-  const order = randomUUID();
-  await good(
-    ask("Planner", "POST", `/api/requests/${request}/decision`, {
-      kind: "approve",
-      work_order_id: order,
-      title: "Replace press seal",
-      work_type: "corrective",
-      urgency: "normal",
-    }),
-  );
-  return order;
-}
 
 it("never names who sent the request, and never says why they can't be asked", async () => {
   const sender = await someone("Quiet Sender", "Manager");

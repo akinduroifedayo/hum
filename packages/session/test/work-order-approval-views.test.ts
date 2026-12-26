@@ -51,6 +51,7 @@ const queue: ApprovalQueue = {
   available: true,
   may_see_everyone: false,
   count: 1,
+  oldest_asked_at: "2026-12-22T14:00:00.000Z",
   items: [
     {
       approval_id: "a1",
@@ -73,7 +74,12 @@ const item: ApprovalItem = {
   version: 2,
   facts_version: "abc",
   state: "ended",
+  emergency: true,
   waits_for: null,
+  asked: {
+    approver: { kind: "role", role: "Supervisor", can_decide: false },
+    backup: { id: "p2", name: "Sam Kim", can_decide: false },
+  },
   facts: {
     description: null,
     work_type: "corrective",
@@ -111,7 +117,10 @@ const item: ApprovalItem = {
     own_request: true,
     barred_own_request: true,
   },
-  reassign: { people: [grace] },
+  reassign: {
+    people: [grace],
+    rule: { ...rule, approver: { kind: "role", role: "Manager", holders: 2 } },
+  },
   decided,
   ended: { cause: "no_longer_needed", by: null, at: decided.at },
   history: [decided],
@@ -174,6 +183,76 @@ test("the queue and the item read back as sent, and refuse what they can't read"
   );
   assert.throws(
     () => parseApprovalItem({ ...item, state: "undecided" }),
+    SessionViewError,
+  );
+});
+
+test("how the work started and whom you decide as are null or a known word", () => {
+  for (const started of [null, "emergency", "started"] as const)
+    assert.equal(parseApprovalItem({ ...item, started }).started, started);
+  for (const as of [null, "approver", "backup"] as const)
+    assert.equal(
+      parseApprovalItem({ ...item, you: { ...item.you, as } }).you.as,
+      as,
+    );
+  for (const [odd, path] of [
+    [{ started: "planned" }, "started"],
+    [{ started: undefined }, "started"],
+    [{ you: { ...item.you, as: "planner" } }, "you.as"],
+    [{ you: { ...item.you, as: undefined } }, "you.as"],
+    [
+      {
+        matched: {
+          ...item.matched,
+          place: { ...grace, code: null, kind: "site" },
+        },
+      },
+      "matched.place.kind",
+    ],
+  ] as const)
+    assert.throws(
+      () => parseApprovalItem({ ...item, ...odd }),
+      new SessionViewError(`${path} is not readable`),
+    );
+});
+
+test("who is asked and the rule as it is now read back as sent, and nothing missing is guessed", () => {
+  const approver = { ...grace, kind: "person", can_decide: true };
+  const { backup } = item.asked;
+  const asked = { approver, backup };
+  const now = { ...rule, approver };
+  assert.deepEqual(parseApprovalItem({ ...item, asked }).asked, asked);
+  for (const rule of [now, null])
+    assert.deepEqual(
+      parseApprovalItem({ ...item, reassign: { people: [], rule } }).reassign,
+      { people: [], rule },
+    );
+  assert.equal(parseApprovalItem({ ...item, reassign: null }).reassign, null);
+  assert.equal(
+    parseApprovalQueue({ ...queue, oldest_asked_at: null }).oldest_asked_at,
+    null,
+  );
+  assert.deepEqual(
+    parseApprovalItem({ ...item, later: 1, asked: { ...asked, later: 1 } }),
+    { ...item, asked },
+    "a key it doesn't know is left out",
+  );
+  for (const odd of [
+    { emergency: undefined },
+    { asked: undefined },
+    { asked: { ...asked, approver: { ...approver, kind: "crew" } } },
+    { asked: { ...asked, approver: { ...approver, can_decide: undefined } } },
+    { asked: { approver } },
+    { reassign: { people: [] } },
+    { reassign: { people: [], rule: { ...now, approver: undefined } } },
+  ])
+    assert.throws(
+      () => parseApprovalItem({ ...item, ...odd }),
+      SessionViewError,
+      JSON.stringify(odd),
+    );
+  assert.throws(
+    () => parseApprovalQueue({ ...queue, oldest_asked_at: undefined }),
     SessionViewError,
   );
 });

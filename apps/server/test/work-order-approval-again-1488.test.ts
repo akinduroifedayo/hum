@@ -28,6 +28,7 @@ import {
   submit,
 } from "./approval-calls.ts";
 import {
+  as,
   cost,
   edit,
   endAccess,
@@ -38,8 +39,10 @@ import {
   rule,
   rules,
   schedule,
+  site,
   writeAs,
 } from "./approval-harness.ts";
+import { callHeaders } from "./sync-harness.ts";
 
 const SAME = [409, "approval_nothing_changed"] as const;
 const outcome = async (sent: ReturnType<typeof submit>) => {
@@ -404,8 +407,40 @@ it("keeps one Activity entry for each thing that happened, and the same in the e
   await good(cancel(other));
   const [ended] = await activity(other);
   assert.equal(ended?.action, "Approval ended");
-  assert.deepEqual(shown(ended), [
-    ["Rule", "Big jobs"],
-    ["Why", "The work order was cancelled"],
-  ]);
+  assert.deepEqual(shown(ended), [["Why", "The work order was cancelled"]]);
+});
+
+it("says in Activity and its export which rule went off, and that none matches any more", async () => {
+  const by = await rule("Big jobs");
+  const off = await make();
+  await rules("PATCH", `/${by}`, { enabled: false });
+  const { order: none, approval } = await rejectedWork();
+  for (const { id: left } of (await rules("GET")).rules)
+    await rules("DELETE", `/${left}`);
+  assert.equal(await outcome(submit(none, approval)), "no_longer_needed");
+  const res = await h.app.request(
+    `http://hum.test/api/sites/${site}/audit/exports`,
+    { method: "POST", headers: callHeaders(as("Admin")), body: "{}" },
+  );
+  assert.equal(res.status, 200);
+  const ends = (await res.text())
+    .split("\n")
+    .filter((line) => line.includes("Approval ended"));
+  for (const [order, why] of [
+    [off, "The rule “Big jobs” was switched off"],
+    [none, "It was submitted again, and no rule asks about it any more"],
+  ] as const) {
+    const entries = (await activity(order)).filter(
+      (e) => e.action === "Approval ended",
+    );
+    assert.deepEqual(
+      entries.map((e) => e.fields.map((f) => [f.name, f.after])),
+      [[["Why", why]]],
+    );
+    const { code } = await orderAs("Planner", order);
+    assert.ok(code);
+    const lines = ends.filter((line) => line.includes(code));
+    assert.equal(lines.length, 1, code);
+    assert.ok(lines[0]?.includes("Why") && lines[0].includes(why), lines[0]);
+  }
 });

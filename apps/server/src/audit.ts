@@ -1712,8 +1712,13 @@ function fieldsOf(
     ];
 
   const fields: AuditField[] = [];
-  // Whatever became of an approval, its entry names the rule that asked.
-  if (row.table_name === "work_order_approval" && row.action === "update")
+  // What becomes of an approval names the rule that asked. Why it ended says
+  // that in its own words.
+  if (
+    row.table_name === "work_order_approval" &&
+    row.action === "update" &&
+    row.after_value.state !== "ended"
+  )
     fields.push({
       name: columnName(row.table_name, "rule_name"),
       before: null,
