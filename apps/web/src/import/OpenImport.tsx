@@ -1005,6 +1005,7 @@ export function OpenImport({
           }
           offline={!online}
           onRetry={() => {
+            focusNext.current = tab === "whole" ? "state" : "identify";
             setCheck(null);
             setAgain(again + 1);
           }}
