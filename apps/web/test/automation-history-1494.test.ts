@@ -108,7 +108,11 @@ describe("what a rule did in a record's Activity", () => {
   });
   it("links the rule's name only for someone Hum sent the rule to", () => {
     const linked = activity(entry({ ruleId: RULE }), () => {});
-    assert.match(linked, LINK);
+    assert.match(
+      linked,
+      /by rule <button[^>]*role="link"[^>]*><span>“Line 3 breakdowns”<\/span><\/button>/,
+      "with its quote marks, so a long name never leaves them on lines of their own",
+    );
     assert.equal(linked.match(/role="link"/g)?.length, 1);
     assert.doesNotMatch(
       activity(entry(), () => {}),
@@ -125,7 +129,7 @@ describe("what a rule did in a record's Activity", () => {
       }),
       () => {},
     );
-    assert.match(html, /by rule “<button[^>]*><span>rule<\/span><\/button>”/);
+    assert.match(html, /by rule <button[^>]*><span>“rule”<\/span><\/button>/);
   });
 });
 

@@ -14,7 +14,6 @@ import { type ReactNode, useState } from "react";
 import type { AuditEntryView, AuditSource } from "../audit-api.ts";
 import { auditCopy as words } from "../audit-copy.ts";
 import {
-  aroundName,
   auditFieldRows,
   briefChange,
   changeSummary,
@@ -22,6 +21,7 @@ import {
   isPerson,
   shortWhen,
   shownTime,
+  splitAtName,
   valueText,
   whoLine,
 } from "../audit-model.ts";
@@ -479,13 +479,14 @@ function ActivityTitle({
   onOpenRule: ((ruleId: string) => void) | undefined;
 }) {
   const { ruleId, actorName } = entry;
-  const around = ruleId && onOpenRule ? aroundName(title, actorName) : null;
-  if (!ruleId || !onOpenRule || !around) return <Codes text={title} />;
+  const split = ruleId && onOpenRule ? splitAtName(title, actorName) : null;
+  if (!ruleId || !onOpenRule || !split) return <Codes text={title} />;
+  const [before, quoted, after] = split;
   return (
     <>
-      <Codes text={around[0]} />
-      <RuleLink name={actorName} onOpen={() => onOpenRule(ruleId)} />
-      <Codes text={around[1]} />
+      <Codes text={before} />
+      <RuleLink name={quoted} onOpen={() => onOpenRule(ruleId)} />
+      <Codes text={after} />
     </>
   );
 }
