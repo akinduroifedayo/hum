@@ -362,6 +362,7 @@ import {
 import { SimilarFixes } from "./SimilarFixes";
 import { ReadinessPreview, StatusChip } from "./StatusChip";
 import type { similarReader } from "./similar-fixes.ts";
+import type { Summaries } from "./similar-summary.ts";
 import { FieldLabel, StepButton, StepInput } from "./step-blocks";
 import type {
   CrewTime,
@@ -402,6 +403,8 @@ export interface WorkAssetRef {
 export interface PhoneWorkOrders {
   similar?: {
     reader: ReturnType<typeof similarReader>;
+    /** Without it, the AI lines don't show (#1520). */
+    summaries?: Summaries;
     completions: () => Map<string, string>;
   };
   partIssueAccess?: PhonePartIssueAccess;

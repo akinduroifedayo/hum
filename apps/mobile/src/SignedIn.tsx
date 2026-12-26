@@ -296,6 +296,8 @@ import {
   skipCheckpoint,
 } from "./work-orders/route-run.ts";
 import { completionDates, similarReader } from "./work-orders/similar-fixes.ts";
+import { onCursorRefused, summaryApi } from "./work-orders/similar-summary.ts";
+import { phoneSummaries } from "./work-orders/similar-summary-storage.ts";
 import {
   changeReadiness,
   closeOutDraftShown,
@@ -503,11 +505,14 @@ export function SignedIn({
       readAccess: () => opened.access(),
     });
     refreshKeptDocuments.current = keptDocuments.refresh;
-    const transport = httpTransport({
-      baseUrl: server,
-      token: () => token,
-      fetch: credentialFetch(server, devBuild),
-    });
+    const transport = onCursorRefused(
+      httpTransport({
+        baseUrl: server,
+        token: () => token,
+        fetch: credentialFetch(server, devBuild),
+      }),
+      () => phoneSummaries.clear(server, personId),
+    );
     const reports = resumeRequestSends(
       opened,
       personId,
@@ -758,6 +763,23 @@ export function SignedIn({
     loadDeviceId().then(setThisDevice, () => {});
   }, []);
   const similar = useMemo(() => similarReader(server, token), [server, token]);
+  const similarAccess = [guest, ...held].join("/");
+  const similarSummaries = useMemo(
+    () =>
+      siteId
+        ? {
+            api: summaryApi(server, token),
+            open: () =>
+              phoneSummaries.open({
+                server,
+                personId,
+                siteId,
+                access: similarAccess,
+              }),
+          }
+        : undefined,
+    [server, token, personId, siteId, similarAccess],
+  );
   // Money is read live per session and kept in memory only (#416); a new
   // token or server makes a new reader so old answers can't land.
   const costReader = useMemo(() => costApi(server, token), [server, token]);
@@ -2149,6 +2171,7 @@ export function SignedIn({
           orders: workOrderData.orders,
           similar: {
             reader: similar,
+            summaries: similarSummaries,
             completions: () => completionDates(opened, workOrderData.pending),
           },
           partIssueAccess: siteId

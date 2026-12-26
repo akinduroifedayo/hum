@@ -1,14 +1,18 @@
 import { t } from "@hum/i18n/mobile";
-import type { SimilarFix } from "@hum/session";
+import { type SimilarFix, spokenText } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import {
   type ReactNode,
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useWindowDimensions, View } from "react-native";
+import { SourceLink } from "../pms/drafts/ui";
+import { AiMark } from "../requests/AiMark";
+import { requestsCopy } from "../requests/copy.ts";
 import { SheetScrollView } from "../shell/DetentSheet";
 import { FullScreenTask, Screen, useBottomInset } from "../shell/frame";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
@@ -23,6 +27,14 @@ import {
   type similarReader,
   visibleOrders,
 } from "./similar-fixes.ts";
+import {
+  followSummary,
+  heldCopy,
+  holdsSame,
+  type Summaries,
+  type SummaryShown,
+  summaryTimes,
+} from "./similar-summary.ts";
 import { Lane, StepBones, StepButton } from "./step-blocks";
 import type { WorkOrderNode } from "./store.ts";
 import type { PhoneWorkOrders } from "./WorkOrdersScreen";
@@ -133,6 +145,7 @@ export function SimilarFixes({
     return () => onRecordOpen(false);
   }, [nested, onRecordOpen]);
   if (!allowed) return null;
+  const summaries = data.similar?.summaries;
   const title = t("mobile.similar.title");
   const count =
     fixes === undefined
@@ -197,6 +210,27 @@ export function SimilarFixes({
               zone={data.timeZone}
               retry={retry}
               select={select}
+              summary={
+                summaries && fixes?.length ? (
+                  online ? (
+                    <LiveSummary
+                      summaries={summaries}
+                      data={data}
+                      order={order}
+                      fixes={fixes}
+                      select={select}
+                    />
+                  ) : (
+                    <KeptSummary
+                      summaries={summaries}
+                      data={data}
+                      order={order}
+                      fixes={fixes}
+                      select={select}
+                    />
+                  )
+                ) : null
+              }
             />
           </Screen>
           {nested ? record(nested, () => select(null)) : null}
@@ -215,6 +249,7 @@ function FixList({
   zone,
   retry,
   select,
+  summary,
 }: {
   fixes: SimilarFix[] | null | undefined;
   online: boolean;
@@ -224,6 +259,8 @@ function FixList({
   zone: string;
   retry: () => void;
   select: (id: string) => void;
+  /** The AI lines, over the fixes. */
+  summary: ReactNode;
 }) {
   const { colors } = useShell();
   const bottom = useBottomInset();
@@ -256,6 +293,7 @@ function FixList({
           </HumText>
         </View>
       )}
+      {summary}
       {fixes === undefined ? (
         <StepBones label={t("mobile.similar.loading")} rows={3} />
       ) : fixes === null ? (
@@ -288,6 +326,150 @@ function FixList({
         ))
       )}
     </SheetScrollView>
+  );
+}
+
+interface SummaryProps {
+  summaries: Summaries;
+  data: PhoneWorkOrders;
+  order: WorkOrderNode;
+  fixes: SimilarFix[];
+  select: (id: string) => void;
+}
+
+/** The AI lines for the list Hum just gave. The list never waits for them. */
+function LiveSummary({ summaries, data, order, fixes, select }: SummaryProps) {
+  const list = JSON.stringify(fixes);
+  const noted = fixes.some((f) => f.cause || f.remedy || f.parts.length > 0);
+  const copy = useRef<() => string | null>(() => null);
+  copy.current = () => {
+    const held = heldFixes(data, order, new Date().toISOString());
+    return holdsSame(held, fixes) ? heldCopy(held, data.orders) : null;
+  };
+  const [found, setFound] = useState<{
+    summaries: Summaries;
+    list: string;
+    shown: SummaryShown;
+  } | null>(null);
+  useEffect(
+    () =>
+      followSummary({
+        summaries,
+        id: order.id,
+        list,
+        noted,
+        copy: () => copy.current(),
+        show: (shown) => setFound({ summaries, list, shown }),
+      }),
+    [summaries, order.id, list, noted],
+  );
+  const shown =
+    found?.summaries === summaries && found.list === list ? found.shown : null;
+  if (shown === "writing") return <SummaryBars />;
+  return shown ? (
+    <SummaryLines
+      text={shown.text}
+      times={summaryTimes(shown.written_at, null, data.timeZone, new Date())}
+      fixes={fixes}
+      select={select}
+    />
+  ) : null;
+}
+
+/** With no signal: the lines this phone fetched, over the same earlier work. */
+function KeptSummary({ summaries, data, order, fixes, select }: SummaryProps) {
+  const kept = useMemo(
+    () => summaries.open().read(order.id, heldCopy(fixes, data.orders)),
+    [summaries, order.id, fixes, data.orders],
+  );
+  return kept ? (
+    <SummaryLines
+      text={kept.text}
+      times={summaryTimes(
+        kept.written_at,
+        kept.fetched_at,
+        data.timeZone,
+        new Date(),
+      )}
+      fixes={fixes}
+      select={select}
+    />
+  ) : null;
+}
+
+function SummaryBars() {
+  const { colors, type, fontScale } = useShell();
+  const line = type.fact.lineHeight * fontScale;
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {(["100%", "60%"] as const).map((width) => (
+        <View key={width} style={{ height: line, justifyContent: "center" }}>
+          <View
+            style={{
+              width,
+              height: line / 2,
+              borderRadius: line / 4,
+              backgroundColor: colors.skeleton,
+            }}
+          />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function SummaryLines({
+  text,
+  times,
+  fixes,
+  select,
+}: {
+  text: string;
+  times: string[];
+  fixes: SimilarFix[];
+  select: (id: string) => void;
+}) {
+  const { colors, type } = useShell();
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <View
+        accessible
+        accessibilityLabel={spokenText(`${requestsCopy.ai}. ${text}`)}
+        style={{ gap: spacing.unit }}
+      >
+        <AiMark kind="chip" />
+        <HumText type="body" text={type.fact} color={colors.textPrimary}>
+          {text}
+        </HumText>
+      </View>
+      <View
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          alignItems: "center",
+          columnGap: spacing.md,
+        }}
+      >
+        <HumText type="body" color={colors.textSecondary}>
+          {t("mobile.similar.from")}
+        </HumText>
+        {fixes.map((fix) => (
+          <SourceLink
+            key={fix.id}
+            text={fix.code}
+            onPress={() => select(fix.id)}
+          />
+        ))}
+      </View>
+      {times.map((time) => (
+        <HumText key={time} type="meta" color={colors.textSecondary}>
+          {time}
+        </HumText>
+      ))}
+    </View>
   );
 }
 
