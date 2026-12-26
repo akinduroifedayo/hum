@@ -1,4 +1,5 @@
 import {
+  type NotificationActor,
   type NotificationFilter,
   notificationFilters,
   notificationSettingsCopy,
@@ -23,17 +24,31 @@ import {
   whenText,
   whoText,
 } from "../notifications-model.ts";
+import { ProgramName } from "../people/ProgramBadge.tsx";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed, TryAgain } from "../shell/States.tsx";
 import { copy } from "../shell-model.ts";
 import type { Notifications } from "./useNotifications.ts";
 
+/** A program by its badge and name (#1473); anyone else by `text`. */
+function Who({
+  actor,
+  text,
+}: {
+  actor: NotificationActor | null;
+  text: string;
+}) {
+  return actor?.program ? <ProgramName {...actor.program} /> : text;
+}
+
 /** Who · when, with the site clock in mono. */
 function Meta({
+  actor,
   who,
   when,
 }: {
+  actor: NotificationActor | null;
   who: string | null;
   when: { text: string; clock: boolean };
 }) {
@@ -46,7 +61,9 @@ function Meta({
     <span className="notif-meta">
       {who ? (
         <>
-          <span>{who}</span>
+          <span>
+            <Who actor={actor} text={who} />
+          </span>
           <span className="notif-divider">{" · "}</span>
           <span>{time}</span>
         </>
@@ -124,7 +141,7 @@ function Row({
           {text.grouped ? null : (
             <span className="notif-what">{text.what}</span>
           )}
-          <Meta who={text.who} when={text.when} />
+          <Meta actor={row.actor} who={text.who} when={text.when} />
         </span>
         <span className="notif-trail">
           {row.unread ? (
@@ -161,7 +178,11 @@ function Row({
                     </span>
                     <span className="notif-item-text">
                       <span className="notif-what">{whatText(item.what)}</span>
-                      {who ? <span className="notif-meta">{who}</span> : null}
+                      {who ? (
+                        <span className="notif-meta">
+                          <Who actor={item.actor} text={who} />
+                        </span>
+                      ) : null}
                     </span>
                     <span
                       className={`notif-meta${when.clock ? " notif-clock" : ""}`}

@@ -35,6 +35,11 @@ export const writeSignal = {
       writeListeners.delete(listener);
     };
   },
+  /** Something this screen decided earlier was saved in Hum just now, with no write of its own. */
+  announce(): void {
+    writes += 1;
+    for (const listener of writeListeners) listener();
+  },
 };
 
 function isNonMutatingPost(path: string): boolean {
@@ -64,8 +69,7 @@ export function observeWrites(fetchImpl: Fetch): Fetch {
     const path = new URL(url, "https://hum.invalid").pathname;
     if (method === "POST" && isNonMutatingPost(path)) return res;
 
-    writes += 1;
-    for (const listener of writeListeners) listener();
+    writeSignal.announce();
     return res;
   };
 }

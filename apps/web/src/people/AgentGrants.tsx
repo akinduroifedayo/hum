@@ -205,7 +205,7 @@ export function AgentGrants({
 }
 
 /** The rows a person always does, whatever the agent's role (#551). */
-export function AgentNeverGranted() {
+export function AgentNeverGranted({ agent }: { agent: AgentDetail }) {
   return (
     <section className="person-section">
       <div className="person-section-head">
@@ -213,11 +213,11 @@ export function AgentNeverGranted() {
       </div>
       <p className="access-row-help">{agentsCopy.neverGrantedHelp}</p>
       <ul className="person-rows">
-        {neverRows().map((row) => (
+        {neverRows(agent).map((row) => (
           <LockedRow
             key={row.action}
             label={row.label}
-            line={agentGrantCopy.neverLine}
+            line={row.line}
             word={agentGrantCopy.never}
           />
         ))}

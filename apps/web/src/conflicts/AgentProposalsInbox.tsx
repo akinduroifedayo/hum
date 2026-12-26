@@ -48,6 +48,7 @@ import {
   stillHidden,
   trayRows,
   undoLine,
+  undoOutcome,
   whenText,
   withDecided,
 } from "../agent-proposals-model.ts";
@@ -314,6 +315,12 @@ export function AgentProposalsInbox({
       reloadQueue();
       if (shownId) loadDetail(shownId, true);
       counts.current();
+      void undoOutcome(api, id).then((lost) => {
+        if (!lost) return;
+        notify(lost);
+        reloadQueue();
+        counts.current();
+      });
     },
   });
 

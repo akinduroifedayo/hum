@@ -24,8 +24,10 @@ import {
   refusalOf,
   startUndo,
   undoLine,
+  undoOutcome,
   withDecided,
 } from "../agent-proposals-model.ts";
+import { writeSignal } from "../api-call.ts";
 import { LoadFailed } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
 import { ProposalBlock } from "./ProposalBlock.tsx";
@@ -141,9 +143,16 @@ export function RecordProposals({
   const undoing = useProposalUndo({
     api,
     online,
-    onClosed: () => {
+    onClosed: (id) => {
       reload();
       changed.current();
+      void undoOutcome(api, id).then((lost) => {
+        writeSignal.announce();
+        if (!lost) return;
+        notify(lost);
+        reload();
+        onCountsChanged?.();
+      });
     },
   });
 

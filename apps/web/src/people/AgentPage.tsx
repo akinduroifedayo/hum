@@ -567,7 +567,7 @@ export function AgentPage({
         onSwitch={saveSwitch}
       />
 
-      <AgentNeverGranted />
+      <AgentNeverGranted agent={agent} />
 
       <section className="person-section">
         <div className="person-section-head">

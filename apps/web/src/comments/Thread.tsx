@@ -4,16 +4,15 @@ import {
   type CommentRecordRef,
   type CommentView,
   type CommentViewer,
-  commentMentionQuery,
   commentPhotoOf,
   commentProblem,
+  commentProgramLine,
   commentRowOf,
   commentThread,
   commentVersionRowOf,
   type EmailUpdates,
   type Mentionable,
   mentionSegments,
-  moveCommentMentions,
   partCountOf,
   roleName,
   siteClock,
@@ -28,12 +27,15 @@ import {
 } from "react";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import { createCaller, humFetch, writeSignal } from "../api-call.ts";
+import { SourceTile } from "../audit/AuditEntry.tsx";
+import { ProgramName } from "../people/ProgramBadge.tsx";
 import { requesterReach } from "../requester-reach.ts";
 import { preparePhoto } from "../requests/photo.ts";
 import { type DraftPhoto, partOf, sha256Hex } from "../requests-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SectionLoadFailed, TryAgain } from "../shell/States.tsx";
 import { VoiceNote } from "../work-orders/VoiceNote.tsx";
+import { MentionField, type MentionFieldActions } from "./MentionField.tsx";
 import "./comments.css";
 
 type ThreadRows = {
@@ -180,6 +182,33 @@ export function useCommentThread(
 
 export type WebThread = NonNullable<ReturnType<typeof useCommentThread>>;
 
+/** Who a comment on a work order may mention; none while Hum can't be reached. */
+export async function readMentionable(order: string): Promise<Mentionable[]> {
+  const result = await call(
+    `/api/comments?table=work_order&record=${encodeURIComponent(order)}`,
+    { method: "GET" },
+    parseThread,
+  );
+  return result.ok ? result.value.mentionable : [];
+}
+
+/** A comment's words, its mentions bold. */
+export function CommentText({
+  body,
+  mentions,
+}: {
+  body: string;
+  mentions: readonly CommentView["mentions"][number][];
+}) {
+  return mentionSegments(body, mentions).map((segment) =>
+    segment.mention ? (
+      <strong key={segment.mention.at}>{segment.text}</strong>
+    ) : (
+      segment.text
+    ),
+  );
+}
+
 function BrowserCommentPhoto({
   photo,
 }: {
@@ -250,28 +279,40 @@ export function CommentRow({
   brief?: boolean;
 }) {
   const when = (at: string) => siteClock(at, zone);
+  const { program } = comment;
   return (
     <article
       className={`comment-row${tinted ? " is-landed" : ""}`}
       id={`comment-${comment.id}`}
       tabIndex={landed ? -1 : undefined}
     >
-      <div className="comment-avatar" aria-hidden="true">
-        {comment.author.name
-          .split(/\s+/)
-          .slice(0, 2)
-          .map((s) => s[0])
-          .join("")}
-      </div>
+      {program ? (
+        <SourceTile
+          // i18n-ignore: the audit source its tile is drawn for
+          source={program.kind === "integration" ? "Integration" : "Agent"}
+        />
+      ) : (
+        <div className="comment-avatar" aria-hidden="true">
+          {comment.author.name
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((s) => s[0])
+            .join("")}
+        </div>
+      )}
       <div className="comment-content">
         <div className="comment-title">
           <span>
-            {[
-              comment.author.name,
-              comment.author.role
-                ? roleName(comment.author.role)
-                : t("web.comments.guest"),
-            ].join(" · ")}
+            {program ? (
+              <ProgramName kind={program.kind} name={comment.author.name} />
+            ) : (
+              [
+                comment.author.name,
+                comment.author.role
+                  ? roleName(comment.author.role)
+                  : t("web.comments.guest"),
+              ].join(" · ")
+            )}
           </span>
           <time dateTime={comment.madeAt}>{when(comment.madeAt)}</time>
           {edit || withdraw ? (
@@ -291,14 +332,10 @@ export function CommentRow({
         ) : (
           <>
             <p className="comment-text">
-              {mentionSegments(comment.body ?? "", comment.mentions).map(
-                (segment) =>
-                  segment.mention ? (
-                    <strong key={segment.mention.at}>{segment.text}</strong>
-                  ) : (
-                    segment.text
-                  ),
-              )}
+              <CommentText
+                body={comment.body ?? ""}
+                mentions={comment.mentions}
+              />
             </p>
             {comment.photos.length ? (
               <div className="comment-photos">
@@ -323,6 +360,7 @@ export function CommentRow({
               ? t("web.comments.uploading")
               : null,
             comment.edited ? t("web.comments.edited") : null,
+            commentProgramLine(comment),
             edit && !brief && comment.editLeftMs
               ? t("web.comments.editLeft", {
                   count: Math.ceil(comment.editLeftMs / 60_000),
@@ -401,7 +439,6 @@ export function CommentComposer({
     kept?.mentions ?? edit?.mentions ?? [],
   );
   const [toRequester, setToRequester] = useState(kept?.toRequester ?? false);
-  const [caret, setCaret] = useState(body.length);
   const [photos, setPhotos] = useState<DraftPhoto[]>(kept?.photos ?? []);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -433,25 +470,9 @@ export function CommentComposer({
     close();
   };
   const fieldId = useId();
-  const text = useRef<HTMLTextAreaElement>(null);
+  const words = useRef<MentionFieldActions>(null);
   const file = useRef<HTMLInputElement>(null);
   const ref = thread.ref;
-  const candidate = commentMentionQuery(body, caret);
-  const picks =
-    candidate && !mentions.some((m) => m.at === candidate.start)
-      ? (thread.rows?.mentionable
-          .filter((m) =>
-            m.name
-              .toLocaleLowerCase()
-              .includes(candidate.query.toLocaleLowerCase()),
-          )
-          .slice(0, 8) ?? [])
-      : [];
-  const change = (next: string, at: number) => {
-    setMentions(moveCommentMentions(body, next, mentions));
-    setBody(next);
-    setCaret(at);
-  };
   const draft = trimCommentDraft(body, mentions);
   const postFields = {
     [`${ref.table}_id`]: ref.id,
@@ -537,15 +558,22 @@ export function CommentComposer({
       <label htmlFor={fieldId} className="hum-label">
         {t("web.comments.label")}
       </label>
-      <textarea
-        ref={text}
+      <MentionField
         id={fieldId}
         className="hum-input"
-        value={body}
-        onChange={(event) =>
-          change(event.target.value, event.target.selectionStart)
+        body={body}
+        mentions={mentions}
+        mentionable={thread.rows?.mentionable ?? []}
+        canRead={
+          ref.table === "request"
+            ? t("web.comments.canReadRequest")
+            : t("web.comments.canRead", { record: label })
         }
-        onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+        actions={words}
+        onChange={(next, named) => {
+          setBody(next);
+          setMentions(named);
+        }}
         onKeyDown={(event) => {
           if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
             event.preventDefault();
@@ -553,47 +581,7 @@ export function CommentComposer({
           }
         }}
         readOnly={busy || saved}
-        placeholder={t("web.comments.write")}
       />
-      {candidate && picks.length ? (
-        <div className="comment-picks">
-          <p>
-            {ref.table === "request"
-              ? t("web.comments.canReadRequest")
-              : t("web.comments.canRead", { record: label })}
-          </p>
-          {picks.map((pick) => (
-            <button
-              type="button"
-              key={pick.id}
-              onClick={() => {
-                const token = `@${pick.name} `;
-                const next =
-                  body.slice(0, candidate.start) + token + body.slice(caret);
-                const at = candidate.start + token.length;
-                setMentions([
-                  ...moveCommentMentions(body, next, mentions),
-                  {
-                    kind: pick.kind,
-                    id: pick.id,
-                    label: pick.name,
-                    at: candidate.start,
-                  },
-                ]);
-                setBody(next);
-                setCaret(at);
-                requestAnimationFrame(() => {
-                  text.current?.focus();
-                  text.current?.setSelectionRange(at, at);
-                });
-              }}
-            >
-              {pick.name}
-              <small>{pick.detail}</small>
-            </button>
-          ))}
-        </div>
-      ) : null}
       {photos.map((photo) => (
         <div key={photo.id} className="comment-meta">
           {photo.name}{" "}
@@ -666,13 +654,7 @@ export function CommentComposer({
           className="hum-btn hum-btn--secondary"
           disabled={busy || saved}
           aria-label={t("web.comments.mention")}
-          onClick={() => {
-            change(
-              `${body}${body && !/\s$/.test(body) ? " " : ""}@`,
-              body.length + (body && !/\s$/.test(body) ? 2 : 1),
-            );
-            text.current?.focus();
-          }}
+          onClick={() => words.current?.mention()}
         >
           <span aria-hidden="true">@</span>
         </button>

@@ -1,10 +1,13 @@
+import { t } from "@hum/i18n/web";
 import {
   type AgentProposalField,
   type AgentProposalRow,
   type AgentProposalSource,
   type AgentProposalView,
+  type CommentMention,
   keyRevokedLine,
   MAX_PROPOSAL_REASON_LENGTH,
+  type Mentionable,
   type Priority,
   pausedLine,
   priorities,
@@ -24,6 +27,7 @@ import {
 } from "@hum/session";
 import {
   type FormEvent,
+  type ReactNode,
   type Ref,
   useEffect,
   useId,
@@ -49,6 +53,7 @@ import {
   editsOf,
   isEmptyValue,
   keyOffNote,
+  mayEdit,
   mergeNote,
   type ProposalPick,
   priorityChange,
@@ -57,10 +62,13 @@ import {
   staleNote,
   type Typed,
   tableKind,
+  tellsText,
   typedProblem,
   valueText,
 } from "../agent-proposals-model.ts";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
+import { MentionField } from "../comments/MentionField.tsx";
+import { CommentText, readMentionable } from "../comments/Thread.tsx";
 import { ProgramBadge } from "../people/ProgramBadge.tsx";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -133,13 +141,14 @@ export function ProposalBlock({
 }) {
   const [choices, setChoices] = useState<ProposalPick["choices"]>({});
   const [drafts, setDrafts] = useState<Drafts | null>(null);
+  const [mentions, setMentions] = useState<CommentMention[]>([]);
   const [urgency, setUrgency] = useState<Urgency | null>(null);
   /** The proposal as it was when the person picked the urgency. */
   const [pickedOn, setPickedOn] = useState(view);
   const [rejecting, setRejecting] = useState(false);
   const { sending, sends } = useSender(busy);
   const mode = blockMode(view, online, timeZone);
-  const pick: ProposalPick = { choices, drafts, urgency };
+  const pick: ProposalPick = { choices, drafts, urgency, mentions };
   const kind = tableKind(view);
   const deciding = mode.kind === "decide";
   const mayConfirm = deciding && !busy && confirmEnabled(view, online, pick);
@@ -164,6 +173,10 @@ export function ProposalBlock({
     row.field === "decision"
       ? (decisionText(view) ?? "")
       : valueText(row.field, value);
+  const spoken = (text: string, named: readonly CommentMention[] | null) =>
+    view.comment ? <CommentText body={text} mentions={named ?? []} /> : text;
+  const tells = tellsText(view, pick);
+  const until = mode.kind === "closed" ? null : view.comment?.confirm_until;
 
   const confirm = () => {
     if (!mayConfirm) return;
@@ -172,9 +185,10 @@ export function ProposalBlock({
     });
   };
   const edit = () => {
-    if (!deciding || busy || drafts) return;
+    if (!deciding || busy || drafts || !mayEdit(view)) return;
     onNeedOptions?.();
     setDrafts(draftsOf(view));
+    setMentions(view.comment?.mentions ?? []);
   };
   useImperativeHandle(keys, () => ({ confirm, edit }));
   // A proposal nobody can reject any more has no reject form: the line under
@@ -207,13 +221,21 @@ export function ProposalBlock({
     const typed = draftOf(row.field);
     const edited = (
       <span className="ap-small">
-        {copy.editedNote(view.agent.name, valueText(row.field, row.proposed))}
+        {view.comment
+          ? copy.editedComment
+          : copy.editedNote(
+              view.agent.name,
+              valueText(row.field, row.proposed),
+            )}
       </span>
     );
     if (typed === undefined) {
       const value = (
         <span className="ap-proposed">
-          {shown(row, row.saved ?? row.proposed)}
+          {spoken(
+            shown(row, row.saved ?? row.proposed),
+            view.comment?.mentions ?? null,
+          )}
         </span>
       );
       const under =
@@ -235,16 +257,30 @@ export function ProposalBlock({
       editsOf(view, { [row.field]: typed })[row.field] !== undefined;
     return (
       <span className="ap-edit">
-        <FieldControl
-          field={row.field}
-          label={label(row.field)}
-          typed={typed}
-          drafts={drafts ?? {}}
-          options={options}
-          today={siteToday(new Date(), timeZone)}
-          busy={busy}
-          onChange={(next) => setDraft(row.field, next)}
-        />
+        {row.field === "comment" && view.record ? (
+          <CommentControl
+            order={view.record}
+            label={label(row.field)}
+            body={String(typed)}
+            mentions={mentions}
+            busy={busy}
+            onChange={(body, named) => {
+              setDraft(row.field, body);
+              setMentions(named);
+            }}
+          />
+        ) : (
+          <FieldControl
+            field={row.field}
+            label={label(row.field)}
+            typed={typed}
+            drafts={drafts ?? {}}
+            options={options}
+            today={siteToday(new Date(), timeZone)}
+            busy={busy}
+            onChange={(next) => setDraft(row.field, next)}
+          />
+        )}
         {changed ? edited : null}
       </span>
     );
@@ -306,6 +342,13 @@ export function ProposalBlock({
         <p className="inbox-note is-amber">
           <Icon id="alert" size={16} />
           <span>{stale}</span>
+        </p>
+      ) : null}
+
+      {until ? (
+        <p className="inbox-note ap-note">
+          <Icon id="clock" size={16} />
+          <span>{copy.confirmUntil(at(until))}</span>
         </p>
       ) : null}
 
@@ -378,7 +421,10 @@ export function ProposalBlock({
                     </>
                   ) : (
                     <NowValue
-                      text={shown(row, row.now)}
+                      text={spoken(
+                        shown(row, row.now),
+                        view.comment?.now_mentions ?? null,
+                      )}
                       empty={isEmptyValue(row.now)}
                     />
                   )}
@@ -423,6 +469,12 @@ export function ProposalBlock({
             ) : null}
           </div>
         ))}
+        {tells ? (
+          <div className="ap-tr">
+            <span className="ap-field">{copy.tells}</span>
+            <span className="ap-tells">{tells}</span>
+          </div>
+        ) : null}
         {needsUrgency ? (
           <div className={`ap-tr${moved ? " is-changed" : ""}`}>
             <span className="ap-field">{proposalFieldLabel("priority")}</span>
@@ -530,14 +582,16 @@ export function ProposalBlock({
               >
                 {confirmLabel}
               </button>
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                disabled={busy}
-                onClick={edit}
-              >
-                {copy.edit}
-              </button>
+              {mayEdit(view) ? (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  disabled={busy}
+                  onClick={edit}
+                >
+                  {copy.edit}
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
@@ -597,11 +651,63 @@ const MONO_INPUTS: readonly AgentProposalField[] = [
 ];
 
 /** What a field holds now: struck, or plain words when it holds nothing. */
-function NowValue({ text, empty }: { text: string; empty: boolean }) {
+function NowValue({ text, empty }: { text: ReactNode; empty: boolean }) {
   return empty ? (
     <span className="ap-was">{text}</span>
   ) : (
     <s className="ap-was">{text}</s>
+  );
+}
+
+/** A new comment's words while a person edits them: they mention people as in any comment (#1473). */
+function CommentControl({
+  order,
+  label,
+  body,
+  mentions,
+  busy,
+  onChange,
+}: {
+  order: { id: string; code: string };
+  label: string;
+  body: string;
+  mentions: CommentMention[];
+  busy: boolean;
+  onChange: (body: string, mentions: CommentMention[]) => void;
+}) {
+  const { error, leave } = useLeftCheck(typedProblem("comment", body));
+  const errorId = useId();
+  const [mentionable, setMentionable] = useState<Mentionable[]>([]);
+  useEffect(() => {
+    let here = true;
+    void readMentionable(order.id).then((read) => {
+      if (here) setMentionable(read);
+    });
+    return () => {
+      here = false;
+    };
+  }, [order.id]);
+  return (
+    <>
+      <MentionField
+        aria-label={label}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        className="hum-input at-input asset-reason ap-text"
+        body={body}
+        mentions={mentions}
+        mentionable={mentionable}
+        canRead={t("web.comments.canRead", { record: order.code })}
+        disabled={busy}
+        onChange={onChange}
+        onBlur={leave}
+      />
+      {error ? (
+        <span id={errorId} className="hum-field-error" role="alert">
+          {error}
+        </span>
+      ) : null}
+    </>
   );
 }
 

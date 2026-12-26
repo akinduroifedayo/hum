@@ -130,6 +130,9 @@
 .ap-field {
   color: var(--text-secondary);
 }
+.ap-table.is-plain .ap-tells {
+  grid-column: 2 / -1;
+}
 .ap-tr > span {
   min-width: 0;
   overflow-wrap: anywhere;

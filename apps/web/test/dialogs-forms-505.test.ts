@@ -217,8 +217,13 @@ describe("dialog titles use title-section (#656)", () => {
 describe("comment composer follows Core Primitives › Inputs (#657)", () => {
   const thread = read("comments/Thread.tsx");
   it("is a hum-input with a visible label", () => {
-    const area = thread.match(/<textarea[\s\S]*?\/>/);
+    const area = thread.match(/<MentionField[\s\S]*?\n {6}\/>/);
     assert.ok(area);
+    assert.match(
+      read("comments/MentionField.tsx"),
+      /<textarea[\s\S]*?\{\.\.\.field\}/,
+      "it draws the words box, with what the composer gives it",
+    );
     assert.match(area[0], /className="hum-input\b/);
     assert.match(area[0], /id=\{/);
     assert.doesNotMatch(area[0], /aria-label=/);

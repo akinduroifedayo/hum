@@ -506,6 +506,23 @@ export const web = {
     "This is the priority saved.",
   "web.agent-proposals-copy.proposalsCopy.offline":
     "No connection since {time}. You can read proposals. Confirm, Edit and Reject come back when you reconnect, so a decision is never made on old data.",
+  "web.agent-proposals-copy.proposalsCopy.commentConfirmedToast":
+    "Confirmed {agent}’s comment on {code}",
+  "web.agent-proposals-copy.proposalsCopy.commentEditConfirmedToast":
+    "Confirmed {agent}’s edit to its comment on {code}",
+  "web.agent-proposals-copy.proposalsCopy.tells": "Tells",
+  "web.agent-proposals-copy.proposalsCopy.tellsYou":
+    "{names}, when you confirm",
+  "web.agent-proposals-copy.proposalsCopy.tellsOnce":
+    "{names}, once it’s confirmed",
+  "web.agent-proposals-copy.proposalsCopy.confirmUntil":
+    "Can be confirmed until {time}",
+  "web.agent-proposals-copy.proposalsCopy.editedComment":
+    "Edited before it was confirmed",
+  "web.agent-proposals-copy.proposalsCopy.commentTooLong":
+    "Use 4,000 characters or fewer.",
+  "web.agent-proposals-copy.proposalsCopy.mentionRefused":
+    "Someone this mentions can’t read the work order, so it can’t be posted.",
   "web.agent-proposals-copy.proposalsCopy.confirmedToast": {
     one: "Confirmed 1 change to {code}",
     other: "Confirmed {count} changes to {code}",

@@ -25,6 +25,7 @@ import {
   lateLine,
   madeRecord,
   makesRecord,
+  mayEdit,
   mayReadProposals,
   mergeNote,
   nextAfter,
@@ -39,8 +40,10 @@ import {
   staleNote,
   stillHidden,
   tableKind,
+  tellsText,
   trayRows,
   undoLine,
+  undoOutcome,
   valueText,
   whenText,
   withDecided,
@@ -1188,5 +1191,156 @@ describe("a proposal whose agent's person lost access (#1008)", () => {
     );
     assert.equal(keyOffNote(off({ key_off: null }), NOW), null);
     assert.equal(keyOffNote(view(), NOW), null);
+  });
+});
+
+describe("a program's comment on a work order (#1473)", () => {
+  const TEXT = "Same fault as last week. @Dana Reyes";
+  const dana = {
+    kind: "person" as const,
+    id: "00000000-0000-4000-8000-0000000000da",
+    label: "Dana Reyes",
+    at: 25,
+  };
+  const row = (over: Partial<AgentProposalRow> = {}): AgentProposalRow => ({
+    field: "comment",
+    base: null,
+    now: null,
+    proposed: { value: TEXT, names: [] },
+    changed_since: null,
+    saved: null,
+    outcome: null,
+    ...over,
+  });
+  const fresh = view({
+    kind: "comment",
+    rows: [row()],
+    seen: {},
+    comment: {
+      mentions: [dana],
+      now_mentions: null,
+      tells: ["Dana Reyes"],
+      confirm_until: null,
+    },
+  });
+  const change = view({
+    kind: "comment_edit",
+    rows: [row({ now: { value: "Same fault.", names: [] } })],
+    seen: { comment: 1 },
+    comment: {
+      mentions: [dana],
+      now_mentions: [],
+      tells: ["Dana Reyes"],
+      confirm_until: "2026-12-09T08:35:00.000Z",
+    },
+  });
+  const typing = (
+    comment: string,
+    mentions: ProposalPick["mentions"] = [],
+  ): ProposalPick => ({
+    choices: {},
+    urgency: null,
+    drafts: { comment },
+    mentions,
+  });
+
+  it("says who it tells, from the words typed while editing", () => {
+    const plain = { choices: {}, urgency: null, drafts: null };
+    assert.equal(tellsText(fresh, plain), "Dana Reyes, when you confirm");
+    assert.equal(
+      tellsText({ ...fresh, may_decide: false }, plain),
+      "Dana Reyes, once it’s confirmed",
+    );
+    assert.equal(tellsText(fresh, typing("Same fault as last week.")), null);
+    assert.equal(tellsText(view(), plain), null);
+  });
+
+  it("sends typed words trimmed with their mentions, and nothing when they are the program's", () => {
+    assert.deepEqual(confirmBody(fresh, typing(TEXT, [dana])), { seen: {} });
+    assert.deepEqual(
+      confirmBody(fresh, typing(`  ${TEXT}`, [{ ...dana, at: 27 }])),
+      { seen: {} },
+    );
+    assert.deepEqual(confirmBody(fresh, typing("Ask @Dana Reyes ")), {
+      seen: {},
+      edits: { comment: "Ask @Dana Reyes" },
+      mentions: [],
+    });
+    assert.deepEqual(confirmBody(fresh, typing(TEXT)), {
+      seen: {},
+      edits: { comment: TEXT },
+      mentions: [],
+    });
+    assert.equal(confirmEnabled(fresh, true, typing("  ")), false);
+    assert.equal(confirmEnabled(fresh, true, typing("x".repeat(4001))), false);
+  });
+
+  it("lets an edit of its own comment be confirmed or rejected, never edited", () => {
+    assert.equal(mayEdit(fresh), true);
+    assert.equal(mayEdit(change), false);
+    assert.equal(tableKind(fresh), "create");
+    assert.equal(tableKind(change), "plain");
+  });
+
+  it("says why a confirm was refused, and shows what closed", () => {
+    const closed = {
+      ...change,
+      state: "closed" as const,
+      closed_as: "comment_edit_window" as const,
+    };
+    const refusal = refusalOf({
+      error: "comment_edit_window",
+      proposal: closed,
+    });
+    assert.equal(refusal.kind, "replace");
+    assert.match(("toast" in refusal && refusal.toast) || "", /15 minutes/);
+    assert.deepEqual(refusalOf({ error: "mention_refused" }), {
+      kind: "toast",
+      text: "Someone this mentions can’t read the work order, so it can’t be posted.",
+    });
+  });
+
+  it("asks until Hum has finished, then says why it wasn't posted", async () => {
+    const decided = { by_name: "Priya Nair", at: "2026-12-09T08:14:00.000Z" };
+    const outcome = (...reads: AgentProposalView[]) =>
+      undoOutcome(
+        {
+          detail: async () => ({
+            ok: true,
+            value: {
+              proposal: reads.shift() as AgentProposalView,
+              earlier: [],
+            },
+          }),
+        },
+        fresh.id,
+        async () => {},
+      );
+    const pending = { ...fresh, decided };
+    assert.equal(
+      await outcome(pending, pending, {
+        ...fresh,
+        returned_as: "mention_refused",
+      }),
+      "Plant Copilot’s comment is waiting again. Someone it mentions can no longer read WO-1042, so nothing was posted.",
+    );
+    assert.equal(
+      await outcome(pending, {
+        ...fresh,
+        state: "confirmed",
+        decided,
+        final: true,
+      }),
+      null,
+    );
+    assert.match(
+      (await outcome({
+        ...change,
+        state: "closed",
+        closed_as: "comment_withdrawn",
+        final: true,
+      })) ?? "",
+      /withdrawn/,
+    );
   });
 });
