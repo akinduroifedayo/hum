@@ -694,6 +694,9 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                         ELSE (e.after_value ->> 'comment_id')::uuid END
     ) on_record ON true
     WHERE e.organisation_id = ${org}::uuid
+      -- Keys don't read approvals yet (issue 1488), nor who one waits for.
+      AND (e.table_name <> 'work_order_approval'
+        OR NOT EXISTS (SELECT 1 FROM agent a WHERE a.id::text = ${me}))
       AND (e.table_name <> 'document_note'
         OR CASE WHEN e.site_id IS NULL THEN ${editsCompanyDocuments}::boolean
                 ELSE ${editsSiteDocuments}::boolean END)

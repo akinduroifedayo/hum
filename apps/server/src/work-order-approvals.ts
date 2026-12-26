@@ -141,7 +141,7 @@ export async function askForApproval(
     await recordStartedBefore(tx, asked.id, order);
 }
 
-/** The approval a first start has to get past, or null when none waits. */
+/** The approval a start, or a resume before any start, has to get past; null when none waits. */
 export async function approvalAtStart(
   tx: ActorTx,
   site: string,
@@ -152,9 +152,11 @@ export async function approvalAtStart(
   const { rows } = await tx.client.query<{
     id: string;
     emergency: boolean;
+    started_before: boolean;
     offline: boolean;
   }>(
     `SELECT a.id, ${EMERGENCY} AS emergency,
+            a.started_event_id IS NOT NULL AS started_before,
             coalesce(current_setting('hum.made_offline', true) = 'true', false) AS offline
      FROM work_order_approval a JOIN work_order w ON w.id = a.work_order_id
      WHERE a.work_order_id = $1 AND a.state = 'waiting'`,
@@ -167,7 +169,7 @@ export async function approvalAtStart(
         approval: {
           state: "waiting",
           emergency: row.emergency,
-          started_before: false,
+          started_before: row.started_before,
         },
         offline: row.offline,
       }

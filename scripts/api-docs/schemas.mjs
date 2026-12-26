@@ -32,6 +32,13 @@ function asKeysRead(values) {
   return [...values.filter((v) => v !== "approved" || request), "to_plan"];
 }
 
+/** What key-status.ts takes out of every answer to a key: approvals are people's to read until #1488. */
+const NOT_FOR_KEYS = new Set([
+  "ApprovalWaiting",
+  "HeldApproval",
+  "WaitingApproval",
+]);
+
 /** @param {ts.TypeChecker} checker @param {string} root */
 export function createSchemas(checker, root) {
   /** @type {Record<string, any>} */
@@ -64,6 +71,14 @@ export function createSchemas(checker, root) {
       return symbol;
     return null;
   }
+
+  /** The name of an interface, or of the one a list holds. @param {ts.Type} type @returns {string} */
+  const nameIn = (type) =>
+    checker.isArrayType(type)
+      ? nameIn(
+          checker.getTypeArguments(/** @type {ts.TypeReference} */ (type))[0],
+        )
+      : (type.symbol?.name ?? "");
 
   /** @param {ts.Symbol} symbol */
   const wordsOf = (symbol) =>
@@ -201,6 +216,7 @@ export function createSchemas(checker, root) {
       const parts = held.isUnion() ? held.types : [held];
       const missing = ts.TypeFlags.Undefined | ts.TypeFlags.Never;
       if (parts.every((t) => t.flags & missing)) continue;
+      if (parts.some((t) => NOT_FOR_KEYS.has(nameIn(t)))) continue;
       const optional =
         (property.flags & ts.SymbolFlags.Optional) !== 0 ||
         parts.some((t) => t.flags & ts.TypeFlags.Undefined);

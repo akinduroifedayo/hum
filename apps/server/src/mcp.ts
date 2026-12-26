@@ -562,7 +562,7 @@ const TOOLS: readonly Tool[] = [
     name: "propose_work_order_status",
     title: "Move a work order’s status",
     description:
-      "Propose a move, or make it immediately with the status grant. Supply the current status as from (to_plan before planning). For hold supply reason_key and optionally note. For resume supply only the open hold_id instead of from. A person must satisfy permit and checklist gates.",
+      "Propose a move, or make it immediately with the status grant. Supply the current status as from (to_plan before planning). For hold supply reason_key and optionally note. For resume supply only the open hold_id instead of from. A person must satisfy permit and checklist gates. Work waiting for a person's approval can't start.",
     input: object(
       {
         work_order_id: workOrderId,

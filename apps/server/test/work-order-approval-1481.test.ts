@@ -218,17 +218,16 @@ it("holds work put on hold before any start, and never work that has started", a
     const { holds } = detailOf(
       await ok(call("Planner", "GET", `/api/work-orders/${order}`)),
     );
-    return detailOf(
-      await ok(
-        move("Technician", order, "resume", { hold_id: holds.at(-1)?.id }),
-      ),
+    return answer(
+      move("Technician", order, "resume", { hold_id: holds.at(-1)?.id }),
     );
   };
   await hold("scheduled");
-  assert.equal((await resume()).work_order.status, "scheduled");
-  assert.deepEqual(await answer(start(order)), WAITING);
+  assert.deepEqual(await resume(), WAITING);
+  assert.equal(await statusOf(order), "on_hold");
 
   await rules("PATCH", `/${off}`, { enabled: false });
+  assert.deepEqual(await resume(), [200, "scheduled"]);
   await ok(start(order));
   await rule("Safety work", { work_type: "safety" });
   await edit(order, { work_type: "safety" });
@@ -236,7 +235,7 @@ it("holds work put on hold before any start, and never work that has started", a
   assert.equal(asked?.started_before, true);
   assert.equal(approvalStopsStart(asked), false);
   await hold("in_progress");
-  assert.equal((await resume()).work_order.status, "in_progress");
+  assert.deepEqual(await resume(), [200, "in_progress"]);
   await ok(move("Technician", order, "complete", { from: "in_progress" }));
   await ok(
     move("Supervisor", order, "back", {

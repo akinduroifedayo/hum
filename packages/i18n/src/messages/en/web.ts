@@ -22,6 +22,7 @@ export const web = {
   "web.estimatedCost.loading": "Checking reserved parts…",
   "web.estimatedCost.unavailable": "Couldn’t check the cost of reserved parts.",
   "web.statusMove.permit": "Waits for the permit or lockout check",
+  "web.statusMove.approval": "Waits for approval",
   "web.statusMove.signoff": "Waits for checklist sign-off",
   "web.statusMove.closeout": "Waits for close-out",
   "web.statusMove.scheduleWait": "Needs a day and shift",
