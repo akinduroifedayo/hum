@@ -28,6 +28,9 @@ export const approvalPaths = {
   queue: (site: string, scope: ApprovalQueue["scope"] = "me") =>
     `/api/sites/${site}/work-order-approvals?for=${scope}`,
   item: (approval: string) => `/api/work-order-approvals/${approval}`,
+  evidence: (approval: string) =>
+    `/api/work-order-approvals/${approval}/evidence`,
+  brief: (approval: string) => `/api/work-order-approvals/${approval}/brief`,
   decision: (approval: string) =>
     `/api/work-order-approvals/${approval}/decision`,
   reassign: (approval: string) =>
