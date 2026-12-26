@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  matchesRule,
-  type RuleCondition,
-  type RuleFacts,
-} from "../src/automation-match.ts";
+import type { RuleCondition } from "@hum/session";
+import { matchesRule, type RuleFacts } from "../src/automation-match.ts";
 
 /** A model of running automation rules (#1494): order, one pass, no chains. The engine must behave as it does. */
 

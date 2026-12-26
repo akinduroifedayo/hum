@@ -13,6 +13,8 @@ import {
   addDays,
   parseAgentWithKey,
   type Role,
+  type RuleCondition,
+  type RuleEventKind,
   siteToday,
   type Urgency,
   type WorkType,
@@ -21,8 +23,6 @@ import {
 import {
   matchesRule,
   previewRule,
-  type RuleCondition,
-  type RuleEventKind,
   type RuleFacts,
 } from "../src/automation-match.ts";
 import { asSystem } from "../src/close-out.ts";

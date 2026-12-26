@@ -1,53 +1,29 @@
 import { MIGRATIONS_TABLE } from "@hum/db";
 import {
   addDays,
-  type CriticalityLevel,
   criticalityLevel,
   criticalityOf,
   daysBetween,
-  type Priority,
   type Role,
+  type RuleCondition,
+  type RuleEventKind,
+  type RulePreview,
+  roles,
+  ruleBuilderRoles,
   siteToday,
-  type Urgency,
-  type WorkType,
   wallInstant,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import { heldList, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
-import type { RecordEventKind } from "./events.ts";
+import { type HeldRoles, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
 
 /**
  * What starts an automation rule, and how often it would have matched
- * (#1494, Automation rules 2, 6 and 8). It reads only: no rule is stored,
- * run or switched on here.
+ * (#1494, Automation rules 2, 6 and 8). It reads only: `automation-rules.ts`
+ * keeps the rules, and nothing runs one yet.
  */
 
-/** The events a rule can start from so far: the ones migration 0164 raises. */
-export type RuleEventKind = RecordEventKind;
+/** What raises the events a rule can start from. */
 const EVENTS_SINCE = "0164_record_events.sql";
-
-/** One condition. Ids are the record's; "or" is a second rule (rule 2). */
-export type RuleCondition =
-  | { kind: "work_type"; value: WorkType }
-  | { kind: "priority"; value: Priority }
-  | { kind: "urgency"; value: Urgency }
-  | { kind: "criticality"; value: CriticalityLevel }
-  | {
-      kind:
-        | "sub_type"
-        | "asset"
-        | "asset_type"
-        /** The location and anything under it. */
-        | "location"
-        | "crew"
-        /** The shift the work is planned on. */
-        | "shift"
-        /** Who made the record, as `created_by` has it, not who caused the event. */
-        | "raised_by"
-        /** Every word, whole, in any order and letter case. */
-        | "title_words";
-      value: string;
-    };
 
 type Values = Record<string, unknown>;
 
@@ -197,30 +173,39 @@ async function startingEvents(
 }
 
 const PREVIEW_DAYS = 30;
-/** Automation rule 1. The role table's row comes with the code that saves a rule. */
-// i18n-ignore: role codes
-const RULE_BUILDERS: readonly Role[] = ["Planner", "Manager", "Admin"];
 
-/** An event the rule would have matched, with its record as it was then. */
-export interface RuleMatch {
-  event_id: string;
-  record_table: string;
-  record_id: string;
-  code: string | null;
-  title: string | null;
-  /** When the event reached Hum, which is when the rule would have run. */
-  at: string;
+/** The most senior of `allowed` held at the site, else the company role when it is one. */
+export function actingAs(
+  held: HeldRoles,
+  allowed: readonly Role[],
+): { role: Role; company: boolean } | null {
+  const site = roles.findLast(
+    (r) => held.site.includes(r) && allowed.includes(r),
+  );
+  if (site) return { role: site, company: false };
+  return held.company && allowed.includes(held.company)
+    ? { role: held.company, company: true }
+    : null;
 }
 
-export interface RulePreview {
-  /** The moment the preview starts from. */
-  from: string;
-  /** The site days it covers, today included: 30, or fewer while Hum has less history. */
-  days: number;
-  /** Newest first. */
-  matches: RuleMatch[];
-  /** Events whose recorded details can't settle a condition. They aren't matches. */
-  unknown: number;
+/** Someone who may look at a site's rules now, and whether they may build them (rule 1): an outside program may not. */
+export async function ruleAccess(
+  db: Pool | PoolClient,
+  personId: string,
+  siteId: string,
+): Promise<
+  { held: HeldRoles; builds: boolean } | { error: "not_found" | "role_refused" }
+> {
+  const { rows } = await db.query<{ program: boolean }>(
+    `SELECT hum_is_agent($1) AS program FROM site s
+     WHERE s.id = $2 AND ${siteVisibleTo("$1")}`,
+    [personId, siteId],
+  );
+  const held = await rolesAt(db, personId, siteId);
+  if (!rows[0] || !mayDo(held, "readSiteRecords"))
+    return { error: "not_found" };
+  if (!actingAs(held, ruleBuilderRoles)) return { error: "role_refused" };
+  return { held, builds: !rows[0].program };
 }
 
 const text = (value: unknown) => (typeof value === "string" ? value : null);
@@ -236,21 +221,21 @@ export async function previewRule(
   rule: { event: RuleEventKind; conditions: readonly RuleCondition[] },
   now: Date,
 ): Promise<RulePreview | { error: "not_found" | "role_refused" }> {
+  const access = await ruleAccess(db, personId, siteId);
+  if ("error" in access) return access;
+  if (!access.builds) return { error: "role_refused" };
   const found = await db.query<{
     time_zone: string;
     created_at: Date;
     events_since: Date | null;
   }>(
     `SELECT s.time_zone, s.created_at,
-            (SELECT applied_at FROM ${MIGRATIONS_TABLE} WHERE name = $3) AS events_since
-     FROM site s WHERE s.id = $2 AND ${siteVisibleTo("$1")}`,
-    [personId, siteId, EVENTS_SINCE],
+            (SELECT applied_at FROM ${MIGRATIONS_TABLE} WHERE name = $2) AS events_since
+     FROM site s WHERE s.id = $1`,
+    [siteId, EVENTS_SINCE],
   );
   const site = found.rows[0];
-  const held = await rolesAt(db, personId, siteId);
-  if (!site || !mayDo(held, "readSiteRecords")) return { error: "not_found" };
-  if (!heldList(held).some((role) => RULE_BUILDERS.includes(role)))
-    return { error: "role_refused" };
+  if (!site) return { error: "not_found" };
   if (!site.events_since) throw new Error(`${EVENTS_SINCE} is not applied`);
 
   const today = siteToday(now, site.time_zone);
