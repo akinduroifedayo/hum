@@ -120,6 +120,7 @@ const INVITED_HERE = `e.table_name = 'login' AND e.after_value ->> 'link_kind' =
   )})`;
 
 /** SQL: the format of a time in an answer. */
+// i18n-ignore: SQL syntax
 const ISO = `'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`;
 
 /** What does each step, as a condition on audit entry `e`, and its record. */
