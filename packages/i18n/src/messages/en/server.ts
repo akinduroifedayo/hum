@@ -415,6 +415,25 @@ export const server = {
   "server.audit.agentProposal.rejected": "Agent proposal rejected",
   "server.audit.agentProposal.closed": "Agent proposal closed",
   "server.audit.agentProposal.backToWaiting": "Agent proposal back to waiting",
+  "server.audit.integration.added": "Connected as an integration",
+  "server.audit.integration.keyIssued":
+    "Integration key issued, ending {lastFour}",
+  "server.audit.integration.keyRevoked":
+    "Integration key revoked, ending {lastFour}",
+  "server.audit.integration.named": "Integration {name}",
+  "server.audit.integration.reason": "Integration’s reason",
+  "server.audit.integrationProposal.made": {
+    one: "Integration proposal made · {count} field",
+    other: "Integration proposal made · {count} fields",
+  },
+  "server.audit.integrationProposal.confirmed":
+    "Integration proposal confirmed · {fields}",
+  "server.audit.integrationProposal.edited":
+    "Integration proposal edited · {fields}",
+  "server.audit.integrationProposal.rejected": "Integration proposal rejected",
+  "server.audit.integrationProposal.closed": "Integration proposal closed",
+  "server.audit.integrationProposal.backToWaiting":
+    "Integration proposal back to waiting",
   "server.audit.loginAction.invited": "Invite link copied",
   "server.audit.loginAction.resetLink": "Reset link copied",
   "server.audit.loginAction.inviteEmailed": "Invite emailed",

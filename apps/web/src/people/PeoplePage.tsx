@@ -40,12 +40,14 @@ import {
 } from "../agents-api.ts";
 import { agentsCopy } from "../agents-copy.ts";
 import {
+  agentCount,
   agentFailureEffect,
   agentFilterRoles,
   agentRoles,
   agentRowSubLine,
   filterAgents,
   type PeopleKind,
+  programSource,
   rowKeyEnding,
 } from "../agents-model.ts";
 import { SourceTile } from "../audit/AuditEntry.tsx";
@@ -90,6 +92,7 @@ import {
   PersonSkeleton,
   useLockExpiry,
 } from "./PersonPage.tsx";
+import { ProgramBadge } from "./ProgramBadge.tsx";
 import { RolesMatrix } from "./RolesMatrix.tsx";
 
 export interface PeoplePageProps {
@@ -200,10 +203,10 @@ function AgentListRow({
           .join(" · ")}
         onClick={onPick}
       >
-        <SourceTile source="Agent" />
+        <SourceTile source={programSource(row)} />
         <span className="person-row-text">
           <span className="person-row-name agent-row-name">
-            <Badge variant="agent">{agentsCopy.badge}</Badge>
+            <ProgramBadge kind={row.kind} />
             <span className="person-row-full">{row.name}</span>
           </span>
           <span className="person-row-meta">
@@ -339,13 +342,17 @@ function PeopleTray({
             onTab(next === "roles" ? "roles" : "people");
         })}
       >
-        <SegmentedControlItem id="people">
+        <SegmentedControlItem id="people" fitLabel>
           {roleMatrixCopy.people}
         </SegmentedControlItem>
-        <SegmentedControlItem id="agents">
-          {agentsCopy.agents}
+        <SegmentedControlItem
+          id="agents"
+          className="people-tab-programs"
+          fitLabel
+        >
+          {agentsCopy.programsTab}
         </SegmentedControlItem>
-        <SegmentedControlItem id="roles">
+        <SegmentedControlItem id="roles" fitLabel>
           {roleMatrixCopy.roles}
         </SegmentedControlItem>
       </SegmentedControl>
@@ -487,7 +494,7 @@ function PeopleTray({
                 )}
               </div>
             ) : agentsShown ? (
-              <ul aria-label={agentsCopy.agents}>
+              <ul aria-label={agentsCopy.programs}>
                 {agentRows.map((row) => (
                   <AgentListRow
                     key={row.id}
@@ -515,16 +522,18 @@ function PeopleTray({
             <div className="tray-foot">
               <span>
                 {agentsShown
-                  ? agentsCopy.agents
+                  ? agentCount(view.agents)
                   : peopleCopy.peopleAt(siteName)}
               </span>
-              <span className="tray-foot-count">
-                {shownCount !==
-                (agentsShown ? view.agents.length : view.people.length)
-                  ? `${shownCount} / `
-                  : ""}
-                {agentsShown ? view.agents.length : view.people.length}
-              </span>
+              {agentsShown && shownCount === view.agents.length ? null : (
+                <span className="tray-foot-count">
+                  {shownCount !==
+                  (agentsShown ? view.agents.length : view.people.length)
+                    ? `${shownCount} / `
+                    : ""}
+                  {agentsShown ? view.agents.length : view.people.length}
+                </span>
+              )}
             </div>
           ) : null}
         </>
@@ -570,7 +579,7 @@ function OnlyYou({
   );
 }
 
-/** No agents yet (DESIGN.md "States"): the header's `Add agent` stays the one primary. */
+/** No programs yet (DESIGN.md "States"): the header's `Add agent or integration` stays the one primary. */
 function AgentsEmpty() {
   return (
     <Empty>
@@ -823,13 +832,13 @@ export function PeoplePage({
       : shown?.kind === "add"
         ? peopleCopy.addPerson
         : shown?.kind === "add-agent"
-          ? agentsCopy.addAgent
+          ? agentsCopy.addTitle
           : shown?.kind === "added"
             ? shown.answer.person.name
             : shown?.kind === "agent"
-              ? (selectedAgent?.name ?? railAgent?.name ?? agentsCopy.agents)
+              ? (selectedAgent?.name ?? railAgent?.name ?? agentsCopy.programs)
               : kind === "agents"
-                ? agentsCopy.agents
+                ? agentsCopy.programs
                 : (selectedRow?.name ?? null);
   const showAdd =
     tab === "people" &&
@@ -1030,7 +1039,7 @@ export function PeoplePage({
               }
             >
               <Icon id="plus" size={iconSize.compact} />
-              {kind === "agents" ? agentsCopy.addAgent : peopleCopy.addPerson}
+              {kind === "agents" ? agentsCopy.addProgram : peopleCopy.addPerson}
             </button>
           ) : null}
         </header>

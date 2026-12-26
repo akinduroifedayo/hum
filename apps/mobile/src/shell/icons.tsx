@@ -333,6 +333,21 @@ const glyphs = {
       { d: "M11 12h2" },
     ],
   },
+  "source-integration": {
+    strokeWidth: 1.75,
+    shapes: [
+      { d: "M9 3.5V8M15 3.5V8M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v3.5" },
+    ],
+  },
+  "source-automation": {
+    strokeWidth: 1.75,
+    shapes: [
+      { circle: [5, 12, 1.5] },
+      { circle: [18.5, 6.5, 1.5] },
+      { circle: [18.5, 17.5, 1.5] },
+      { d: "M6.5 12H11M17 6.5h-2a4 4 0 0 0-4 4v3a4 4 0 0 0 4 4h2" },
+    ],
+  },
   timer: {
     strokeWidth: 1.75,
     shapes: [

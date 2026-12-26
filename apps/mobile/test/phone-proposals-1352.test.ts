@@ -456,7 +456,7 @@ describe("the list of proposals", () => {
       more: files,
     })({ proposals, siteName: "Riverside Plant", onOpen });
   const sub =
-    "Changes outside agents want to make at Riverside Plant. Nothing is saved until a person confirms.";
+    "What agents and integrations want to change at Riverside Plant. Nothing is saved until a person confirms.";
 
   it("reads as it did, in one card on both phones, and opens each", () => {
     for (const look of looks) {

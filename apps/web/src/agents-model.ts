@@ -5,9 +5,11 @@ import {
   type AgentField,
   type AgentGrantRefusal,
   type AgentKey,
+  type AgentKind,
   type AgentProblem,
   type AgentRow,
   type AgentWithKey,
+  type AuditSource,
   COMPANY_ROLES,
   firstNameOf,
   isAgentGrantCode,
@@ -63,6 +65,24 @@ export function agentFilterRoles(agents: readonly AgentRow[]): readonly Role[] {
   return agents.some((a) => a.roles.includes("Requester"))
     ? roles
     : COMPANY_ROLES;
+}
+
+/** The audit source a program's changes carry (#1464): its glyph and its word. */
+export function programSource(program: { kind?: AgentKind }): AuditSource {
+  // i18n-ignore: audit source codes
+  return program.kind === "integration" ? "Integration" : "Agent";
+}
+
+/** `3 agents, 2 integrations`; a kind with none is left out. */
+export function agentCount(agents: readonly { kind?: AgentKind }[]): string {
+  const integrations = agents.filter((a) => a.kind === "integration").length;
+  const ai = agents.length - integrations;
+  return [
+    ai > 0 || integrations === 0 ? agentsCopy.agentCount(ai) : null,
+    integrations > 0 ? agentsCopy.integrationCount(integrations) : null,
+  ]
+    .filter((part) => part !== null)
+    .join(", ");
 }
 
 /** `Service account · acts for nobody` or `Acts for Lena Okafor · own key`. */
@@ -229,6 +249,8 @@ export function roleHolder(
 /* The add form. */
 
 export interface AgentValues {
+  /** Null until the Admin chooses: nothing is chosen for them (#1462). */
+  kind: AgentKind | null;
   name: string;
   /** Null: a service account. */
   actsFor: string | null;
@@ -269,6 +291,7 @@ type RoleEvent = Extract<
 >;
 
 export type AgentAddEvent =
+  | { type: "kind_picked"; kind: AgentKind }
   | { type: "named"; value: string }
   | { type: "acts_for_picked"; personId: string | null }
   | RoleEvent
@@ -286,6 +309,7 @@ export function openAgentForm(
 ): AgentAddForm {
   return {
     values: {
+      kind: null,
       name: "",
       actsFor: null,
       sites: [{ site_id: siteId, roles: [] }],
@@ -298,6 +322,7 @@ export function openAgentForm(
 
 export function agentRequest(values: AgentValues): AddAgentRequest {
   return {
+    ...(values.kind ? { kind: values.kind } : {}),
     name: values.name.trim(),
     acts_for_id: values.actsFor,
     sites: values.sites
@@ -312,6 +337,7 @@ export function agentAddProblem(
   request: AddAgentRequest,
   signInSites: readonly string[],
 ): { field: AgentField; problem: AgentProblem } | null {
+  if (!request.kind) return { field: "kind", problem: "blank" };
   const name = nameProblem(request.name);
   if (name === "blank" || name === "too_long")
     return { field: "name", problem: name };
@@ -364,6 +390,7 @@ export function agentProblemMessage(
   problem: AgentProblem,
 ): string {
   if (problem === "acts_for_invalid") return agentsCopy.actsForInvalid;
+  if (field === "kind") return agentsCopy.kindBlank;
   if (field === "name" && problem === "blank") return agentsCopy.nameBlank;
   return personProblemMessage(field === "acts_for" ? "name" : field, problem);
 }
@@ -412,6 +439,8 @@ export function agentFormReducer(
 ): AgentAddForm {
   const { values, status } = form;
   switch (event.type) {
+    case "kind_picked":
+      return withValues(form, { ...values, kind: event.kind });
     case "named":
       return withValues(form, { ...values, name: event.value });
     case "acts_for_picked":

@@ -103,14 +103,22 @@ export function noMatchSentence(parts: {
 }): string {
   const when = filters.rangePhrase[parts.range];
   const auto = parts.sources.filter((s) => s !== "Person");
-  if (auto.length > 0 && auto.length === parts.sources.length && !parts.person)
-    return t("mobile.audit.copy.noMatchSentence.2", {
+  if (
+    auto.length > 0 &&
+    auto.length === parts.sources.length &&
+    !parts.person
+  ) {
+    const words = {
       join: auto
         .map((s) => s.toLowerCase())
         .join(t("mobile.audit.copy.noMatchSentence")),
       site: parts.site,
       value: when ? ` ${when}` : "",
-    });
+    };
+    return auto.every((s) => s === "Integration" || s === "Automation rule")
+      ? t("mobile.audit.copy.noMatchSentence.program", words)
+      : t("mobile.audit.copy.noMatchSentence.2", words);
+  }
   const bits = [
     parts.person
       ? t("mobile.audit.copy.noMatchSentence.bits", { person: parts.person })

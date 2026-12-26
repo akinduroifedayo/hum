@@ -4,6 +4,7 @@ import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
 import { recordText } from "@hum/i18n/session";
 import {
   type Action,
+  type AgentKind,
   type AgentOwnProposal,
   type AgentOwnProposals,
   type AgentProposalClosedAs,
@@ -193,6 +194,7 @@ interface ProposalRow {
   saved_versions: Record<string, number> | null;
   created_at: Date;
   agent_name: string;
+  agent_kind: AgentKind;
   key_ending: string;
   key_revoked_at: Date | null;
   read_only_at: Date | null;
@@ -220,7 +222,7 @@ interface ProposalRow {
   rq_asset_id: string | null;
 }
 
-const PROPOSAL_SQL = `SELECT p.*, a.name AS agent_name, k.last_four AS key_ending,
+const PROPOSAL_SQL = `SELECT p.*, a.name AS agent_name, ag.kind AS agent_kind, k.last_four AS key_ending,
     k.revoked_at AS key_revoked_at, ag.read_only_at, ro.name AS read_only_by_name,
     af.name AS acts_for_name, af.access_ended_at AS acts_for_ended_at,
     (SELECT count(*) FROM agent_key lk WHERE lk.agent_id = p.agent_id
@@ -1037,6 +1039,7 @@ async function viewOf(
     agent: {
       id: row.agent_id,
       name: row.agent_name,
+      kind: row.agent_kind,
       acting_role: row.acting_role,
       acting_company: row.acting_company,
       site_code: row.site_code,
@@ -3331,7 +3334,11 @@ export function createAgentProposalsService({
           fields: isCreateProposal(row.kind)
             ? fieldsOf(row).filter((f) => !leftEmpty(row.proposed[f]))
             : fieldsOf(row),
-          agent: { id: row.agent_id, name: row.agent_name },
+          agent: {
+            id: row.agent_id,
+            name: row.agent_name,
+            kind: row.agent_kind,
+          },
           created_at: row.created_at.toISOString(),
         });
       }

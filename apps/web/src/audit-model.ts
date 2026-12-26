@@ -629,7 +629,8 @@ const BRIEF_CHANGES = 2;
 
 /**
  * What a work order's short entry leaves unsaid: the check and its state, the
- * new status, or the step and its result. Names two changes, then `N more`.
+ * new status, the integration a decided proposal came from, or the step and
+ * its result. Names two changes, then `N more`.
  */
 export function briefChange(entry: AuditEntryView): string | null {
   const fields = auditDisplayFields(entry);
@@ -644,8 +645,9 @@ export function briefChange(entry: AuditEntryView): string | null {
   const checks = Object.values(readinessCheckLabels);
   const statuses = Object.values(workOrderStatusLabels);
   const title = auditEntryTitle(entry).toLowerCase();
-  const changes = fields.flatMap(({ name, after }) => {
+  const changes = fields.flatMap(({ name, after, program }) => {
     if (after === null) return [];
+    if (program === "integration") return `${name} ${after}`;
     const said = title.includes(after.toLowerCase());
     if (checks.includes(name))
       return said ? name : t("web.orderPage.change", { name, value: after });
@@ -832,21 +834,25 @@ export function emptyState(
   const s = words.filterSentence;
   const automatic =
     filters.sources.length > 0 && !filters.sources.includes("Person");
+  const sources = listWords(filters.sources.map((x) => x.toLowerCase()));
+  const plain =
+    !filters.kind &&
+    !filters.record &&
+    filters.sources.every(
+      (x) => x === "Integration" || x === "Automation rule",
+    );
   const who =
     automatic && filters.actor === null
-      ? s.noSource(
-          listWords(filters.sources.map((x) => x.toLowerCase())),
-          siteName,
-        )
+      ? plain
+        ? s.noProgram(sources, siteName)
+        : s.noSource(sources, siteName)
       : filters.actor
         ? s.person(personName(filters.actor) ?? words.person)
         : s.anyone;
   const body = [
     who,
     filters.kind ? s.kind(filters.kind) : "",
-    !automatic && filters.sources.length > 0
-      ? s.source(listWords(filters.sources.map((x) => x.toLowerCase())))
-      : "",
+    !automatic && filters.sources.length > 0 ? s.source(sources) : "",
     filters.record ? s.record(filters.record.label) : "",
     s.when[filters.date],
     ".",
