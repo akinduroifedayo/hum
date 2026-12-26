@@ -1901,10 +1901,11 @@ export function createWorkOrdersService({
       if (!site || !held) return { error: "not_found" };
       const below = await pool.query<{ id: string }>(
         `WITH RECURSIVE below AS (
-           SELECT a.id FROM asset a WHERE a.parent_id = $1 AND a.deleted_at IS NULL
+           SELECT a.id FROM asset a
+           WHERE a.parent_id = $1 AND a.deleted_at IS NULL AND a.undone_at IS NULL
            UNION ALL
            SELECT a.id FROM asset a JOIN below ON a.parent_id = below.id
-           WHERE a.deleted_at IS NULL)
+           WHERE a.deleted_at IS NULL AND a.undone_at IS NULL)
          SELECT id FROM below`,
         [assetId],
       );
