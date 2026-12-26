@@ -243,6 +243,7 @@ export async function requesterMessages(
   return (await requesterMessagesOf(db, [request])).map((m) => m.message);
 }
 
+/** A work order's comments for the close-out drafter; a program's names it as one. */
 export async function workCommentSources(db: Db, workOrder: string) {
   const { rows } = await db.query<{
     id: string;
@@ -250,7 +251,8 @@ export async function workCommentSources(db: Db, workOrder: string) {
     made_at: string;
     body: string;
   }>(
-    `SELECT c.id, c.author_name AS author, c.made_at::text, v.body
+    `SELECT c.id, coalesce(${programFields("c")} ->> 'author_name', c.author_name) AS author,
+            c.made_at::text, v.body
      FROM comment c JOIN comment_version v ON v.comment_id = c.id
      WHERE (c.work_order_id = $1 OR c.request_id IN
        (SELECT id FROM request WHERE work_order_id = $1 AND deleted_at IS NULL))

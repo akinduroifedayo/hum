@@ -126,6 +126,67 @@ describe("drafting a close-out from a recording (#165)", () => {
     );
   });
 
+  it("names the agent or integration that wrote a comment, never as a person (#1473)", async () => {
+    const wo = await f.inProgress();
+    const said = await f.call("Dana", "POST", "/api/comments", {
+      id: randomUUID(),
+      table: "work_order",
+      record: wo,
+      body: "Look at the worn seal",
+    });
+    assert.equal(said.status, 201);
+    for (const [kind, name] of [
+      ["agent", "Plant Copilot"],
+      ["integration", "Line Watch"],
+    ]) {
+      const program = await withActor(
+        f.h.pool,
+        "system:migration",
+        async (tx) => {
+          const { rows } = await tx.client.query<{ organisation_id: string }>(
+            "SELECT organisation_id FROM site WHERE id = $1",
+            [f.site.id],
+          );
+          const organisation_id = rows[0]?.organisation_id;
+          const { id } = await createRecord(tx, "person", {
+            organisation_id,
+            name,
+          });
+          await createRecord(tx, "agent", { id, organisation_id, kind });
+          return id;
+        },
+      );
+      await withActor(f.h.pool, program, async (tx) => {
+        const id = randomUUID();
+        await createRecord(tx, "comment", {
+          id,
+          site_id: f.site.id,
+          work_order_id: wo,
+          to_requester: false,
+        });
+        await createRecord(tx, "comment_version", {
+          id,
+          site_id: f.site.id,
+          comment_id: id,
+          number: 1,
+          kind: "post",
+          body: "Seal pressure fell overnight",
+          mentions: JSON.stringify([]),
+        });
+      });
+    }
+
+    await f.record(wo);
+    const request = f.sent.at(-1);
+    assert.ok(request);
+    assert.deepEqual(
+      (request.data.comments as string[]).map(
+        (source) => (JSON.parse(source) as { author: string }).author,
+      ),
+      ["Dana Reyes", "Agent Plant Copilot", "Integration Line Watch"],
+    );
+  });
+
   it("drafts once per recording: a second verify or Try again on a ready draft sends nothing", async () => {
     const wo = await f.inProgress();
     const note = await f.record(wo);
