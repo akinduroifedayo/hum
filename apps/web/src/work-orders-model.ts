@@ -710,6 +710,8 @@ export function refusalText(
         : words.refused.other;
     case "work_order_waiting_approval":
       return t("web.workOrderApproval.refused");
+    case "work_order_approval_rejected":
+      return t("web.workOrderApproval.refusedRejected");
     case "work_order_permit_not_met":
     case "work_order_readiness_not_applicable":
     case "work_order_readiness_choice_status":
@@ -774,6 +776,7 @@ export function refusalReloads(failure: WorkOrdersFailure): boolean {
     failure.error === "work_order_media_uploading" ||
     failure.error === "work_order_permit_not_met" ||
     failure.error === "work_order_waiting_approval" ||
+    failure.error === "work_order_approval_rejected" ||
     failure.error === "work_order_readiness_not_applicable" ||
     failure.error === "work_order_readiness_choice_status" ||
     failure.error === "work_order_readiness_not_assigned" ||

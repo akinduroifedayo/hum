@@ -5,42 +5,66 @@ import {
   updateRecord,
 } from "@hum/db";
 import {
+  type ApprovalRule,
   approvalStopsStart,
   type StartApproval,
-  type WaitingApproval,
   type WorkOrderApproval,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
+import type { HeldRoles } from "./access.ts";
 import {
   firstApprovalRule,
   lockApprovals,
   type RuledWork,
 } from "./approval-rules.ts";
 import { approvalsWaiting, EMERGENCY } from "./approvals-waiting.ts";
+import {
+  type ApprovalReader,
+  decidedApprovals,
+  LATEST,
+  tellRejections,
+} from "./work-order-approval-reads.ts";
 
 type Db = Pool | PoolClient;
 
-/** Work orders with what Hum finds of each one's approval, null for none, in one read. */
+/**
+ * Work orders with what this reader may see of each one's approval, null for
+ * none. It writes nothing: whoever sends the answer calls `tellRejections`.
+ */
+export async function readApprovals<W extends { id: string }>(
+  db: Db,
+  orders: readonly W[],
+  held: HeldRoles,
+): Promise<(W & { approval: WorkOrderApproval | null })[]> {
+  const ids = orders.map((order) => order.id);
+  const waiting = await approvalsWaiting(db, ids);
+  const decided = await decidedApprovals(db, ids, held);
+  return orders.map((order) => {
+    const approval = waiting.get(order.id) ?? decided.get(order.id) ?? null;
+    return {
+      ...order,
+      approval: held.guest ? guestApproval(approval) : approval,
+    };
+  });
+}
+
+/** `readApprovals` for an answer that is about to go, keeping who it tells of a rejection. */
 export async function withApprovals<W extends { id: string }>(
   db: Db,
   orders: readonly W[],
-): Promise<(W & { approval: WaitingApproval | null })[]> {
-  const waiting = await approvalsWaiting(
-    db,
-    orders.map((order) => order.id),
-  );
-  return orders.map((order) => ({
-    ...order,
-    approval: waiting.get(order.id) ?? null,
-  }));
+  reader: ApprovalReader,
+): Promise<(W & { approval: WorkOrderApproval | null })[]> {
+  const shown = await readApprovals(db, orders, reader.held);
+  await tellRejections(db, reader.id, shown);
+  return shown;
 }
 
 /**
  * An approval as a guest reads it: only that the start is held. Who decides,
  * by which rule and since when are staff's to see.
  */
-export function guestApproval(
-  approval: WorkOrderApproval | null | undefined,
+function guestApproval(
+  approval: WorkOrderApproval | null,
 ): WorkOrderApproval | null {
   return approvalStopsStart(approval) ? { state: "held" } : null;
 }
@@ -62,17 +86,29 @@ const sameWork = (a: RuledWork, b: RuledWork) =>
   a.location_id === b.location_id &&
   a.asset_id === b.asset_id;
 
-async function waitingOn(
+interface Latest {
+  id: string;
+  rule_id: string;
+  state: "waiting" | "approved" | "rejected" | "ended";
+}
+
+/** The approval its work order was last asked about in, whatever came of it. */
+async function latestOn(
   tx: ActorTx,
   order: string,
-): Promise<{ id: string; rule_id: string } | undefined> {
-  const { rows } = await tx.client.query<{ id: string; rule_id: string }>(
-    `SELECT id, rule_id FROM work_order_approval
-     WHERE work_order_id = $1 AND state = 'waiting'`,
+): Promise<Latest | undefined> {
+  const { rows } = await tx.client.query<Latest>(
+    `SELECT a.id, a.rule_id, a.state FROM work_order_approval a
+     WHERE a.work_order_id = $1 AND ${LATEST}`,
     [order],
   );
   return rows[0];
 }
+
+const waitingOn = async (tx: ActorTx, order: string) => {
+  const latest = await latestOn(tx, order);
+  return latest?.state === "waiting" ? latest : undefined;
+};
 
 /** Its first start, or null while it hasn't been In progress. */
 async function firstStart(tx: ActorTx, order: string): Promise<string | null> {
@@ -84,6 +120,9 @@ async function firstStart(tx: ActorTx, order: string): Promise<string | null> {
   );
   return rows[0]?.id ?? null;
 }
+
+export const hasStarted = async (tx: ActorTx, order: string) =>
+  (await firstStart(tx, order)) !== null;
 
 /**
  * Reads the site's rules after every write that makes a work order or
@@ -126,9 +165,20 @@ export async function askForApproval(
       state: "ended",
       end_cause: "replaced",
     });
+  await ask(tx, row.site_id, order, rule);
+}
+
+/** Asks whoever this rule names, and records a start that came first. */
+async function ask(
+  tx: ActorTx,
+  site: string,
+  order: string,
+  rule: ApprovalRule,
+  resubmittedFrom: string | null = null,
+): Promise<void> {
   const { approver } = rule;
   const asked = await createRecord<RecordFields>(tx, "work_order_approval", {
-    site_id: row.site_id,
+    site_id: site,
     work_order_id: order,
     rule_id: rule.id,
     rule_name: rule.name,
@@ -136,42 +186,97 @@ export async function askForApproval(
     approver_role: approver.kind === "role" ? approver.role : null,
     backup_person_id: rule.backup.id,
     forbid_own_request: rule.forbid_own_request,
+    resubmitted_from: resubmittedFrom,
   });
   if (await firstStart(tx, order))
     await recordStartedBefore(tx, asked.id, order);
 }
 
-/** The approval a first start has to get past, or null when none waits. */
+/**
+ * Reads the site's rules again for rejected work submitted again (rule 8):
+ * asks when one matches, and otherwise ends the approval, so the work can
+ * start. The caller holds the work order's row and `lockApprovals`.
+ */
+export async function askAgain(
+  tx: ActorTx,
+  site: string,
+  order: string,
+  rejected: string,
+): Promise<"asked" | "no_longer_needed"> {
+  const { rows } = await tx.client.query(
+    "SELECT work_type, estimated_cost, location_id, asset_id FROM work_order WHERE id = $1",
+    [order],
+  );
+  const rule = await firstApprovalRule(
+    tx.client,
+    site,
+    ruledWorkOf(rows[0] ?? {}),
+  );
+  if (rule) {
+    await ask(tx, site, order, rule, rejected);
+    return "asked";
+  }
+  await updateRecord(tx, "work_order_approval", rejected, {
+    state: "ended",
+    end_cause: "no_longer_needed",
+  });
+  return "no_longer_needed";
+}
+
+/**
+ * The approval a first start has to get past, or null when none waits or
+ * stands rejected. `offline`: the start was made with no signal and stands
+ * (rule 7). While it waits, that is the phone's word. Once it is rejected it
+ * also needs Hum not to have told this person, which the phone can't claim.
+ */
 export async function approvalAtStart(
   tx: ActorTx,
   site: string,
   order: string,
+  held: HeldRoles,
 ): Promise<{ id: string; approval: StartApproval; offline: boolean } | null> {
-  if (!(await waitingOn(tx, order))) return null;
+  const stops = (latest: Latest | undefined) =>
+    latest?.state === "waiting" || latest?.state === "rejected";
+  if (!stops(await latestOn(tx, order))) return null;
   await lockApprovals(tx, site, "work_order");
+  const latest = await latestOn(tx, order);
+  if (!latest || !stops(latest)) return null;
+  const { id } = latest;
+  const rejected = latest.state === "rejected";
+  // `tellRejections` holds this row until its answer can go: wait for it, then
+  // read who was told in a statement of its own.
+  if (rejected)
+    await tx.client.query(
+      "SELECT 1 FROM work_order_approval WHERE id = $1 FOR UPDATE",
+      [id],
+    );
   const { rows } = await tx.client.query<{
-    id: string;
     emergency: boolean;
     offline: boolean;
+    told: boolean;
   }>(
-    `SELECT a.id, ${EMERGENCY} AS emergency,
-            coalesce(current_setting('hum.made_offline', true) = 'true', false) AS offline
-     FROM work_order_approval a JOIN work_order w ON w.id = a.work_order_id
-     WHERE a.work_order_id = $1 AND a.state = 'waiting'`,
-    [order],
+    `SELECT ${EMERGENCY} AS emergency,
+            coalesce(current_setting('hum.made_offline', true) = 'true', false) AS offline,
+            hum_is_agent($3) OR EXISTS (SELECT 1 FROM work_order_approval_told t
+              WHERE t.approval_id = $2 AND t.person_id::text = $3) AS told
+     FROM work_order w WHERE w.id = $1`,
+    [order, id, tx.actor],
   );
-  const row = rows[0];
-  return row
-    ? {
-        id: row.id,
-        approval: {
-          state: "waiting",
-          emergency: row.emergency,
-          started_before: false,
-        },
-        offline: row.offline,
-      }
-    : null;
+  const { emergency = false, offline = false, told = true } = rows[0] ?? {};
+  if (!rejected)
+    return {
+      id,
+      approval: { state: "waiting", emergency, started_before: false },
+      offline,
+    };
+  return {
+    id,
+    // A guest hears only that the start is held.
+    approval: held.guest
+      ? { state: "held" }
+      : { state: "rejected", started_before: false },
+    offline: offline && !told,
+  };
 }
 
 /** Records that the work started before anyone decided (rules 6 and 7). */
@@ -185,17 +290,20 @@ export async function recordStartedBefore(
   });
 }
 
-/** Cancelling a work order ends its approval: nobody is asked any more. */
+/**
+ * Cancelling a work order ends an approval that waits or was rejected: nobody
+ * is asked any more. One already given keeps its record.
+ */
 export async function endCancelledApproval(
   tx: ActorTx,
   site: string,
   order: string,
 ): Promise<void> {
-  if (!(await waitingOn(tx, order))) return;
+  if (!(await latestOn(tx, order))) return;
   await lockApprovals(tx, site, "work_order");
-  const waiting = await waitingOn(tx, order);
-  if (waiting)
-    await updateRecord(tx, "work_order_approval", waiting.id, {
+  const latest = await latestOn(tx, order);
+  if (latest?.state === "waiting" || latest?.state === "rejected")
+    await updateRecord(tx, "work_order_approval", latest.id, {
       state: "ended",
       end_cause: "cancelled",
     });

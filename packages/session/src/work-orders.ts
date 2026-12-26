@@ -276,6 +276,7 @@ export const WORK_ORDER_REFUSALS = [
   "work_order_media_uploading",
   "work_order_permit_not_met",
   "work_order_waiting_approval",
+  "work_order_approval_rejected",
   "work_order_readiness_not_applicable",
   "work_order_readiness_choice_status",
   "work_order_readiness_needs_person",

@@ -9653,6 +9653,8 @@ export const web = {
   "web.workOrderApproval.refusedFrom":
     "This work order is waiting for approval from {who}.",
   "web.workOrderApproval.refused": "This work order is waiting for approval.",
+  "web.workOrderApproval.refusedRejected":
+    "This work order was rejected. It can’t start until it is approved.",
   "web.workOrderApproval.emergencyBefore":
     "Emergency work doesn’t wait. {who} is asked, and decides when they can.",
   "web.workOrderApproval.emergencyAfter":

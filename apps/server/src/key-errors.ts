@@ -140,6 +140,8 @@ const MESSAGES = {
     t("server.key-errors.workOrderNeedsSchedule"),
   work_order_waiting_approval: () =>
     t("server.key-errors.workOrderWaitingApproval"),
+  work_order_approval_rejected: () =>
+    t("server.key-errors.workOrderApprovalRejected"),
   work_order_shift_off: () => t("server.key-errors.workOrderShiftOff"),
   work_order_shift_invalid: () => t("server.key-errors.workOrderShiftInvalid"),
   work_order_crew_invalid: () => t("server.key-errors.workOrderCrewInvalid"),

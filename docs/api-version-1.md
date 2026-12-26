@@ -124,6 +124,7 @@ An audit trail entry's `source` says what made the change. List the sources you 
 | `work_order_schedule_incomplete` | A schedule needs both a day and a shift, and a start time needs them too. |
 | `work_order_needs_schedule` | A scheduled work order needs a day and a shift. |
 | `work_order_waiting_approval` | The work order is waiting for a person to approve it, so work can’t start. |
+| `work_order_approval_rejected` | A person rejected the work order, so work can’t start until it is submitted again and approved. |
 | `work_order_shift_off` | That shift doesn’t run on that day. |
 | `work_order_shift_invalid` | That shift doesn’t exist at this site. |
 | `work_order_crew_invalid` | That crew doesn’t exist at this site. |

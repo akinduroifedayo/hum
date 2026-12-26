@@ -439,6 +439,8 @@ export function refusalText(reason: string, detail?: string): string {
   if (detail === "conflict_changed") return copy.changed;
   if (detail === "work_order_waiting_approval")
     return t("web.workOrderApproval.refused");
+  if (detail === "work_order_approval_rejected")
+    return t("web.workOrderApproval.refusedRejected");
   if (detail === "undo_unavailable") return copy.tooLateToUndo;
   return reason === "settled_first" ? copy.settledFirstPill : copy.failed;
 }

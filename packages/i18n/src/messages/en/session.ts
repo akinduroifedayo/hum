@@ -1993,6 +1993,8 @@ export const session = {
     "Connect outside agents: add agents, issue and revoke keys, grant direct writes, make an agent read-only",
   "session.roles.permissions.setUpApprovalRules.specLabel":
     "Set up approval rules and reassign a waiting approval",
+  "session.roles.permissions.decideWorkOrderApproval.specLabel":
+    "Decide a work order approval a rule names you for",
   "session.roles.permissions.planWorkOrders.specLabel":
     "Create, assign and schedule work orders",
   "session.roles.permissions.lockWeek.specLabel":
@@ -2135,6 +2137,7 @@ export const session = {
   "session.work-order-priority.priorityRuleText":
     "Crit {level} with {urgencyLabels} urgency gives Priority {priority}.",
   "session.work-order-approval.waiting": "Waiting for approval",
+  "session.work-order-approval.rejected": "Rejected",
   "session.work-order-readiness.readinessCheckLabels.parts_kitted":
     "Parts kitted",
   "session.work-order-readiness.readinessCheckLabels.machine_available":
