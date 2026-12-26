@@ -563,6 +563,10 @@ function needsOf(entry: WritableTable, change: Change) {
   );
 }
 
+function replayPayload({ before_restore: _history, ...payload }: Change) {
+  return payload;
+}
+
 /** Whether a replay must be the very change Hum stored. */
 function exactReplay(change: Change): boolean {
   return adapterFor(change.table).push.exactReplay(change);
@@ -2118,8 +2122,9 @@ export function createSyncService({
       // saw someone else's Complete is late (WO rule 18).
       if (
         locked?.status === "complete" &&
-        change.seen_status !== undefined &&
-        change.seen_status !== locked.status_version
+        (change.before_restore ||
+          (change.seen_status !== undefined &&
+            change.seen_status !== locked.status_version))
       ) {
         const completed = await tx.client.query<{
           created_by: string;
@@ -3148,6 +3153,10 @@ export function createSyncService({
     if (!entry) return refuse(change, "unknown_table");
     if (!("needs" in entry) || !entry.ops.includes(change.op))
       return refuse(change, "op_not_allowed");
+    // Whole commands have no field merge. A matching precondition on a
+    // different history cannot authorise overwriting the restored record.
+    if (change.before_restore && change.op === "command")
+      return refuse(change, "op_not_allowed");
     if (change.op === "command")
       return entry.table === "sync_conflict"
         ? conflictCommand(tx, who, change, author)
@@ -3474,6 +3483,7 @@ export function createSyncService({
         deviceId: who.device_id,
         madeAt: deviceTime(change.made_at),
         seenStatus: change.seen_status,
+        beforeRestore: change.before_restore,
         ...(restored && { accessEndedAt: await accessEndedAt(tx, who, now) }),
       });
       if ("error" in applied) {
@@ -3549,7 +3559,10 @@ export function createSyncService({
         return stored.person_id === who.person_id &&
           stored.device_id === who.device_id &&
           (!(exactReplay(change) || exactReplay(stored.payload)) ||
-            isDeepStrictEqual(change, stored.payload))
+            isDeepStrictEqual(
+              replayPayload(change),
+              replayPayload(stored.payload),
+            ))
           ? { ...stored.response, replayed: true }
           : refuse(change, "change_id_taken");
 
@@ -3809,7 +3822,10 @@ export function createSyncService({
           stored.device_id === who.device_id &&
           kept.outcome === "late" &&
           (change.table !== "part_bin_count" ||
-            isDeepStrictEqual(change, stored.payload))
+            isDeepStrictEqual(
+              replayPayload(change),
+              replayPayload(stored.payload),
+            ))
           ? { ...bareLate(kept.change_id, kept.review_id), replayed: true }
           : null;
       }

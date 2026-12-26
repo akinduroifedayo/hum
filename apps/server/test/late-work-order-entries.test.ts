@@ -514,6 +514,12 @@ describe("an entry made before the device saw someone else's Complete (#177)", (
     });
     assert.equal((await review(lateId(access)))?.late_reason, "access_ended");
     await move("Supervisor", wo, "complete", { from: "in_progress" });
+    const coincident = await push(as("Dana"), {
+      ...manualTime(site, wo, id("Dana")),
+      before_restore: true,
+      seen_status: (await order(wo)).status_version,
+    });
+    assert.equal((await review(lateId(coincident)))?.late_reason, "completed");
     const status = await push(as("Dana"), {
       ...manualTime(site, wo, id("Dana")),
       seen_status: (await order(wo)).status_version + 1,

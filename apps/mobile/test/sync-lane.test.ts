@@ -1277,6 +1277,87 @@ describe("photos and recordings in the phone sync lane (#160)", () => {
     return { lane, seen, last: () => seen.at(-1), header };
   }
 
+  for (const snapshot of [
+    "with details",
+    "without details",
+    "without parent",
+  ]) {
+    it(`resumes a partially sent file from an export ${snapshot} (#1487)`, async () => {
+      const store = openStore();
+      store.beginSession("original");
+      const id = await photo(store);
+      const original = store.unansweredChanges(1)[0];
+      assert.ok(original);
+      const server = humWithFiles();
+      const send = server.fetch;
+      const pushed: string[] = [];
+      server.fetch = async (url, init) => {
+        if (url.endsWith("/push")) {
+          const [change] = JSON.parse(String(init.body)).changes;
+          pushed.push(change.change_id);
+          if (pushed.length === 2) {
+            assert.equal(change.before_restore, true);
+            if (snapshot === "without parent")
+              return Response.json({
+                receipts: [
+                  {
+                    change_id: change.change_id,
+                    outcome: "refused",
+                    reason: "unknown_record",
+                  },
+                ],
+              });
+            if (server.media.has(id))
+              return Response.json({
+                receipts: [
+                  {
+                    change_id: change.change_id,
+                    outcome: "applied",
+                    replayed: true,
+                    record_version: 1,
+                    field_versions: {},
+                    conflicts: [],
+                  },
+                ],
+              });
+          }
+        }
+        if (url.endsWith("/parts/1") && pushed.length === 1)
+          return Response.json({ error: "unavailable" }, { status: 503 });
+        return send(url, init);
+      };
+      const first = startWithFiles(store, server, true, "original");
+      first.lane.sync();
+      await settle();
+      first.lane.retire();
+      assert.deepEqual([...(server.media.get(id)?.parts ?? [])], [0]);
+      const pulled = await send(`${SERVER}/api/sync/pull`, { method: "POST" });
+      store.applyPull(await pulled.json());
+      if (snapshot !== "with details") server.media.clear();
+      server.log.length = 0;
+      const next = startWithFiles(store, server, true, "restored");
+      next.lane.sync();
+      await settle();
+      assert.deepEqual(pushed, [original.change_id, original.change_id]);
+      if (snapshot === "without parent") {
+        assert.equal(
+          store.notApplied()[0]?.change.change_id,
+          original.change_id,
+        );
+        assert.equal(
+          server.log.some((x) => x.includes("/parts")),
+          false,
+        );
+      } else {
+        assert.ok(server.media.get(id)?.verified);
+        assert.equal(
+          server.log.includes("PUT /api/media/:id/parts/0"),
+          snapshot === "without details",
+        );
+      }
+    });
+  }
+
   it("uses exactly push, media and pull on a normal versioned session (#1487)", async () => {
     const store = openStore();
     store.beginSession("unchanged");

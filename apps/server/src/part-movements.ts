@@ -73,6 +73,7 @@ interface Options {
   offline?: boolean;
   deviceId?: string;
   seenStatus?: number | undefined;
+  beforeRestore?: boolean | undefined;
   accessEndedAt?: Date;
 }
 
@@ -243,9 +244,10 @@ async function resolveTarget(
   if (
     !late &&
     order?.status === "complete" &&
-    options.seenStatus !== undefined &&
-    (options.seenStatus > order.status_version ||
-      (options.offline && options.seenStatus < order.status_version)) &&
+    (options.beforeRestore ||
+      (options.seenStatus !== undefined &&
+        (options.seenStatus > order.status_version ||
+          (options.offline && options.seenStatus < order.status_version)))) &&
     order.completed_by !== null &&
     order.completed_by !== tx.actor
   )

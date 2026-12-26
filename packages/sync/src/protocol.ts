@@ -60,7 +60,8 @@ export interface Change {
    * For an entry on a work order, the field version of its `status` the
    * device showed when the change was made (#177). A different version while
    * someone else marked it Complete: the author hadn't seen Complete, so the
-   * entry arrives late (WO rule 18). Absent: Hum takes it as seen.
+   * entry arrives late (WO rule 18). A pre-restore entry cannot have seen this Complete.
+   * Otherwise, absent means seen.
    */
   seen_status?: number;
   /**

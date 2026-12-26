@@ -1736,11 +1736,15 @@ export class DeviceStore {
         DELETE FROM server_record;
         DELETE FROM stock_count_copy;
         DELETE FROM assigned_bin_count_copy;
-        DELETE FROM request_copy WHERE awaiting_receipt = 0;
+        UPDATE outbox SET state = 'queued', receipt = NULL
+          WHERE table_name = 'media' AND state = 'sent'
+            AND json_extract(change, '$.op') = 'create'
+            AND json_extract(receipt, '$.outcome') IN ('applied','merged','late')
+            AND record_id IN (SELECT media_id FROM media_file WHERE state = 'sending');
         DELETE FROM sync_meta WHERE key = 'close_out_drafting';
         DELETE FROM outbox WHERE state = 'sent' AND json_extract(receipt, '$.outcome') <> 'refused';
         UPDATE outbox SET change = json_set(change, '$.before_restore', json('true'))
-          WHERE state <> 'sent' AND json_extract(change, '$.op') = 'update';
+          WHERE state <> 'sent';
         UPDATE media_file SET acked = 0 WHERE state = 'sending';
         DELETE FROM media_file WHERE state = 'verified' AND path = '';
         INSERT OR REPLACE INTO sync_meta (key,value) VALUES ('restore_pending','download');`);
@@ -1961,6 +1965,16 @@ export class DeviceStore {
       )
     )
       return true;
+    // Until the bytes verify a restore may still need the original create.
+    if (
+      change.table === "media" &&
+      change.op === "create" &&
+      this.db.get(
+        "SELECT 1 FROM media_file WHERE media_id = ? AND state = 'sending'",
+        [change.record_id],
+      )
+    )
+      return false;
     if (change.table === "media" && receipt?.outcome === "late") {
       const review = this.serverRecord("sync_conflict", receipt.review_id);
       const resolution = review?.row.resolution;

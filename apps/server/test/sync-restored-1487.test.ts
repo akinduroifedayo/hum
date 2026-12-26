@@ -415,6 +415,37 @@ describe("a phone returning to an export (#1487)", () => {
     assert.deepEqual(rows, [{ name: "Bay 1" }]);
   });
 
+  it("keeps a queued move and remove from overwriting restored records", async () => {
+    const remove = await push("Planner", {
+      table: "location",
+      record_id: bay,
+      op: "remove",
+      fields: {},
+      before_restore: true,
+    });
+    assert.equal(remove?.outcome, "refused");
+    const move = await push("Planner", {
+      table: "asset",
+      record_id: packer,
+      op: "command",
+      before_restore: true,
+      fields: {
+        kind: "move",
+        from: { location_id: bay, parent_id: null },
+        to: { location_id: dock, parent_id: null },
+      },
+    });
+    assert.equal(move?.outcome, "refused");
+    assert.equal(
+      (
+        await h.pool.query("SELECT location_id FROM asset WHERE id=$1", [
+          packer,
+        ])
+      ).rows[0]?.location_id,
+      bay,
+    );
+  });
+
   it("pulls all sites before retrying unanswered edits, including an existing receipt and matching or newer bases", async () => {
     const other = await h.createSite("Orchard", []);
     const d = await h.device(h.admin, "returning");
@@ -529,6 +560,7 @@ describe("a phone returning to an export (#1487)", () => {
       },
       async push(request) {
         assert.ok(complete);
+        assert.ok(request.changes.every((c) => c.before_restore));
         assert.ok(d.store.cursors()[other.id]);
         assert.ok(d.store.cursors()[site]);
         assert.ok(

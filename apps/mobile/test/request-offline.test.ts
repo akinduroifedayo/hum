@@ -62,6 +62,35 @@ function originalPhoto(byteSize = 65, partSize = 65536) {
   };
 }
 
+test("a restored report keeps Discard until its remaining photo verifies (#1487)", (t) => {
+  const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
+  t.after(() => store.close());
+  store.beginSession("first");
+  const id = randomUUID();
+  const photo = originalPhoto(64, 64);
+  store.saveRequest(site, id, [photo], fields);
+  store.applyReceipts(
+    store
+      .outbox()
+      .map(({ change }) => ({
+        change_id: change.change_id,
+        outcome: "applied",
+        record_version: 1,
+        field_versions: {},
+        conflicts: [],
+      })),
+  );
+  store.beginSession("restored");
+  assert.deepEqual(store.requestCopies()[0]?.paths, [photo.path]);
+  store.applyPull({ sites: [otherSite], pages: [] });
+  const copy = queuedRequests(store, otherSite, new Set([otherSite]))[0];
+  assert.ok(copy);
+  assert.equal(copy.id, id);
+  discardQueuedRequest(store, copy);
+  assert.deepEqual(store.requestCopies(), []);
+  assert.deepEqual(store.unansweredChanges(10), []);
+});
+
 test("submitting offline saves the report before its photos in one batch", (t) => {
   const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => false);
   t.after(() => store.close());
