@@ -67,7 +67,7 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 | `home_pin` | Record, `hum_a_home_pin_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
 | `home_start_choice` | Record, `hum_a_home_start_choice_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
 | `home_starting_layout` | Record, `hum_a_home_starting_layout_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
-| `hum_event` | `hum_event_to_readers` | No readers are restored. Mark old events dispatched without queuing deliveries. |
+| `hum_event` | `hum_event_to_readers` | The package’s readers aren’t restored, and this install’s own come back only after settlement, so no loaded event waits for one. Mark old events dispatched without queuing deliveries. |
 | `import_batch` | Record | Keep every column from 0166, including site and number, kind, file name, headers, mapping, identifier, digest, versions, stamps and deletion state. The digest identifies a preview. It grants no access. The original audit source refers to this ID. |
 | `import_batch_row` | Append | Keep all IDs, site, position, rows, source ID, name, result, reason, parent, location, record ID, failed cells and stamps. Validate the batch and site together. A historical target need no longer be live. Never rerun the import. |
 | `label_print` | Record, `hum_a_label_print_rules` | The row records a past print. No label job is submitted. |

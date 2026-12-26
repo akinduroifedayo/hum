@@ -115,6 +115,7 @@ export async function loadRestore({
     await progress("validate");
     await validateLoaded(c, organisation.id, person);
     await settle(c, person, admin.passwordHash);
+    await staged.keepReaders();
     await resetSequences(c);
     await progress("finish");
     await c.query(
