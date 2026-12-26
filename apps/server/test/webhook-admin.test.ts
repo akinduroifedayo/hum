@@ -453,3 +453,91 @@ test("a bulk resend starts independent receivers and preserves the requested ID 
   assert.deepEqual(result.sent, ids);
   assert.deepEqual(result.skipped, []);
 });
+
+test("a failed manual resend leaves all ten automatic retries on their original timeline", async () => {
+  const { emit, setup, io, call, log, detail, advance, alerts } =
+    await fixture();
+  io.send = async () => ({ outcome: "not_accepted", status: 503 });
+  await emit();
+  await setup.drain();
+  const [row] = (await log()).deliveries;
+  assert.ok(row?.next_try);
+  advance(30_000);
+  await call("/deliveries/resend", { intent: randomUUID(), ids: [row.id] });
+  const pending = await detail(row.id);
+  assert.equal(pending.delivery.result, "retry");
+  assert.equal(pending.delivery.next_try, row.next_try);
+  assert.deepEqual(
+    pending.tries.map((t) => t.manual),
+    [false, true],
+  );
+
+  let elapsed = 30_000;
+  let due = 0;
+  for (const minutes of [1, 4, 10, 15, 30, 60, 120, 480, 1440, 2160]) {
+    due += minutes * 60_000;
+    advance(due - elapsed - 1);
+    assert.equal(await setup.drain(), 0);
+    assert.equal(alerts.length, 0);
+    advance(1);
+    assert.equal(await setup.drain(), 1);
+    elapsed = due;
+  }
+  const failed = await detail(row.id);
+  assert.equal(failed.delivery.result, "failed");
+  assert.equal(failed.delivery.attempts, 12);
+  assert.equal(failed.tries.filter((t) => !t.manual).length, 11);
+  assert.equal(alerts.length, 1);
+});
+
+test("a successful manual resend cancels the pending retry", async () => {
+  const { emit, setup, io, call, log, detail, advance } = await fixture();
+  const accept = io.send;
+  io.send = async () => ({ outcome: "no_answer" });
+  await emit();
+  await setup.drain();
+  const [row] = (await log()).deliveries;
+  assert.ok(row?.next_try);
+  io.send = accept;
+  await call("/deliveries/resend", { intent: randomUUID(), ids: [row.id] });
+  advance(60_000);
+  assert.equal(await setup.drain(), 0);
+  const { delivery, tries } = await detail(row.id);
+  assert.equal(delivery.result, "accepted");
+  assert.equal(delivery.next_try, null);
+  assert.deepEqual(
+    tries.map((t) => t.manual),
+    [false, true],
+  );
+});
+
+for (const reason of ["paused", "failures"] as const) {
+  test(`a failed manual resend preserves the stop when the webhook is switched to ${reason} in flight`, async () => {
+    const { id, emit, setup, io, call, log, detail, advance } = await fixture();
+    io.send = async () => ({ outcome: "no_answer" });
+    await emit();
+    await setup.drain();
+    const [row] = (await log()).deliveries;
+    assert.ok(row?.next_try);
+    io.send = async () => {
+      if (reason === "paused") await call(`/${id}/pause`, by(1));
+      else
+        await withActor(h.appPool, "system:webhooks", (tx) =>
+          updateRecord(tx, "webhook", id, {
+            off_reason: reason,
+            off_since: new Date(),
+          }),
+        );
+      await call(`/${id}/resume`, by(2));
+      return { outcome: "not_accepted", status: 503 };
+    };
+    await call("/deliveries/resend", { intent: randomUUID(), ids: [row.id] });
+    const { delivery, tries } = await detail(row.id);
+    assert.equal(delivery.result, reason === "paused" ? "skipped" : "failed");
+    assert.equal(delivery.next_try, null);
+    assert.equal(tries[1]?.manual, true);
+    assert.equal(tries[1]?.status, 503);
+    advance(60_000);
+    assert.equal(await setup.drain(), 0);
+  });
+}

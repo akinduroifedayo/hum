@@ -43,6 +43,8 @@ interface Job {
   id: string;
   webhook_id: string;
   attempts: number;
+  automatic: number;
+  scheduled: boolean;
   claim: string;
   event: ReadEvent | null;
   created: Date;
@@ -90,8 +92,7 @@ async function claim({ pool, now }: WebhookQueue, resend?: Resend) {
     [at],
   );
   const { rows } = await pool.query<
-    Pick<Job, "webhook_id" | "attempts" | "claim"> &
-      ReadEvent & { delivery_id: string; created: Date }
+    Omit<Job, "id" | "event"> & ReadEvent & { delivery_id: string }
   >(
     `
     WITH candidates AS (
@@ -113,6 +114,9 @@ async function claim({ pool, now }: WebhookQueue, resend?: Resend) {
       RETURNING d.*
     )
     SELECT d.id delivery_id,d.created_at AS created,d.webhook_id,d.attempts,d.claim,
+           d.due_at IS NOT NULL AS scheduled,
+           (SELECT count(*)::int FROM webhook_try t
+            WHERE t.delivery_id=d.id AND NOT t.manual) AS automatic,
            e.id,e.organisation_id,e.site_id,e.kind,e.record_table,e.record_id,
            e.actor,e.actor_person_id,e.actor_role,e.source,e.made_offline,
            e.made_at,e.created_at,e.changes
@@ -120,10 +124,21 @@ async function claim({ pool, now }: WebhookQueue, resend?: Resend) {
     [at, resend?.deliveryId, resend?.siteId],
   );
   return rows.map(
-    ({ delivery_id, webhook_id, attempts, claim, created, ...event }) => ({
+    ({
+      delivery_id,
+      webhook_id,
+      attempts,
+      automatic,
+      scheduled,
+      claim,
+      created,
+      ...event
+    }) => ({
       id: delivery_id,
       webhook_id,
       attempts,
+      automatic,
+      scheduled,
       claim,
       created,
       event: event.id ? event : null,
@@ -277,7 +292,7 @@ async function finish(
     }
     const { at, result } = answer;
     const accepted = result.outcome === "accepted";
-    const gap = manual || accepted ? undefined : retryMinutes[job.attempts];
+    const gap = manual || accepted ? undefined : retryMinutes[job.automatic];
     const stop = !accepted && !manual && (hook.disabled || stopped);
     const due =
       gap && !stop ? new Date(q.now().getTime() + gap * 60_000) : null;
@@ -295,7 +310,9 @@ async function finish(
         refusal(result),
       ],
     );
-    if (stopped && !accepted) {
+    // A failed resend adds history only when automatic work was pending.
+    // Keep the live schedule or the stop trigger's decision, even after resume.
+    if (!accepted && (stopped || (manual && job.scheduled))) {
       await db.query(
         "UPDATE webhook_delivery SET attempts=attempts+1 WHERE id=$1",
         [id],
