@@ -144,7 +144,13 @@ import {
   leaveIntro,
   markDirty,
 } from "../leave-guard.ts";
-import { type EmailLink, emailLink } from "../links.ts";
+import {
+  type EmailLink,
+  emailLink,
+  type WorkOrderLink,
+  workOrderAddress,
+  workOrderLink,
+} from "../links.ts";
 import { AssetRail } from "../locations/AssetPage.tsx";
 import type { MainPhotoAccess } from "../locations/MainPhotoDialog.tsx";
 import { MoveDialog } from "../locations/MoveDialog.tsx";
@@ -180,6 +186,7 @@ import {
   recordTarget,
   type WaitingView,
 } from "../notifications-model.ts";
+import { clearAddress } from "../order-address.ts";
 import { PartsPage } from "../parts/PartsPage.tsx";
 import {
   AssetSparePartsSection,
@@ -1647,6 +1654,8 @@ export function Shell({
       }
     },
     showScreen: (shows) => {
+      const link = workOrderLink(window.location.search);
+      if (link && link.siteId !== site.id) return openLinkedOrder(link);
       const screen = screenOf(shows);
       if (shows === "part-activity") {
         if (activePartActivitySource) partActivityReturn();
@@ -1699,6 +1708,13 @@ export function Shell({
             : page,
     settling:
       workOrderOpening !== null || pendingAsset !== null || assets.rechecking,
+    order:
+      settings === "work-orders" &&
+      purchaseOrder?.siteId !== site.id &&
+      boardShown === "work_orders" &&
+      orderShown
+        ? workOrderAddress(site.id, orderShown)
+        : null,
   });
   const { opened: openedFromActivity } = activityHistory;
   /** Opens a record or Reports from Home, so its Back and the browser's both return. */
@@ -1814,6 +1830,13 @@ export function Shell({
     siteId: string;
     target: RecordTarget;
   } | null>(null);
+  const openLinkedOrder = ({ id, siteId }: WorkOrderLink) => {
+    const mine = session.sites.some((s) => s.id === siteId);
+    if (!mine) clearAddress();
+    if (!mine || siteId === site.id) return openWorkOrder(id);
+    setPendingRecord({ siteId, target: { kind: "work_order", id } });
+    sites.onSwitchSite(siteId);
+  };
   // A request page belongs to the site it opened at. This runs before a
   // pending record opens, so a request at the new site still opens.
   // Only a real switch closes it: a remount (React's dev double run) must not
@@ -2074,6 +2097,19 @@ export function Shell({
         openNotificationsPageRef.current();
     });
   }, [notificationsApi]);
+  // A work order's address opens it once, and stays while it shows (#1470).
+  const orderLinkRef = useRef(
+    emailLink(window.location.search)
+      ? null
+      : workOrderLink(window.location.search),
+  );
+  const openLinkedOrderRef = useRef(openLinkedOrder);
+  openLinkedOrderRef.current = openLinkedOrder;
+  useEffect(() => {
+    const link = orderLinkRef.current;
+    orderLinkRef.current = null;
+    if (link) openLinkedOrderRef.current(link);
+  }, []);
   const pressBell = () => {
     if (nav === "bar" || page === "notifications") openNotificationsPage();
     else setPanelOpen((open) => !open);
@@ -3253,6 +3289,16 @@ export function Shell({
               opening={workOrderOpening}
               onOpened={clearWorkOrderOpening}
               onSelected={setOrderShown}
+              onFollow={(source, destination) =>
+                activityHistory.openedScreens(
+                  `work_order:${source}`,
+                  `work_order:${destination}`,
+                  {
+                    source: workOrderAddress(site.id, source),
+                    destination: workOrderAddress(site.id, destination),
+                  },
+                )
+              }
               onBoard={setBoardShown}
               review={
                 // After the job it follows is on screen, so the form opens once.

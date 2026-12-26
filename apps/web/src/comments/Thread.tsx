@@ -33,6 +33,7 @@ import { preparePhoto } from "../requests/photo.ts";
 import { type DraftPhoto, partOf, sha256Hex } from "../requests-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SectionLoadFailed, TryAgain } from "../shell/States.tsx";
+import { useUnsavedDraft } from "../unsaved-draft.ts";
 import { VoiceNote } from "../work-orders/VoiceNote.tsx";
 import "./comments.css";
 
@@ -877,6 +878,8 @@ export function GuestCommentActivity({
     writes,
   );
   const controls = useCommentControls(thread);
+  const [typed, setTyped] = useState(false);
+  useUnsavedDraft("record", typed);
   if (!thread) return null;
   return (
     <section className="guest-panel">
@@ -902,6 +905,7 @@ export function GuestCommentActivity({
         label={label}
         edit={controls.editing}
         closeEdit={controls.clear}
+        onDraftChange={setTyped}
       />
     </section>
   );
