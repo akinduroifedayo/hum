@@ -7,12 +7,19 @@ import type {
   ImportFileProblem,
   ImportKeptReason,
   ImportKind,
+  ImportMissing,
+  ImportOutcome,
+  ImportReadAs,
   ImportReason,
   ImportRef,
-  ImportRefusal,
   ImportResult,
 } from "@hum/session";
-import { importResults } from "@hum/session";
+import { importResults, noImportCounts } from "@hum/session";
+import type {
+  FileRefusal,
+  SourceAnswer,
+  SourceChoices,
+} from "./import-model.ts";
 
 const number = (count: number) => count.toLocaleString("en-US");
 const counted = (count: number) => ({ count, n: number(count) });
@@ -33,7 +40,7 @@ function orList(items: readonly string[]): string {
     : t("web.import.listOr", { rest: items.slice(0, -1).join(", "), last });
 }
 
-const headingText = (heading: string): string =>
+export const headingText = (heading: string): string =>
   heading || t("web.import.unnamedColumn");
 
 const refText = (ref: ImportRef): string =>
@@ -52,17 +59,34 @@ export function importFieldName(
     : t(`web.import.field.${field}`);
 }
 
+const differenceWords = (
+  { field, hum, file }: ImportDifference,
+  kind: ImportKind,
+) => ({
+  field: importFieldName(field, kind),
+  hum: hum ?? t("web.import.blank"),
+  file: file ?? t("web.import.blank"),
+});
+
+/** Hum's value and the file's, side by side. */
 const differencesText = (
   differences: readonly ImportDifference[],
   kind: ImportKind,
 ) =>
   andList(
-    differences.map(({ field, hum, file }) =>
-      t("web.import.reason.difference", {
-        field: importFieldName(field, kind),
-        hum: hum ?? t("web.import.blank"),
-        file: file ?? t("web.import.blank"),
-      }),
+    differences.map((d) =>
+      t("web.import.reason.difference", differenceWords(d, kind)),
+    ),
+  );
+
+/** From Hum's value to the file's, which reads the same before and after a refresh. */
+const changesText = (
+  differences: readonly ImportDifference[],
+  kind: ImportKind,
+) =>
+  andList(
+    differences.map((d) =>
+      t("web.import.reason.change", differenceWords(d, kind)),
     ),
   );
 
@@ -119,16 +143,16 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
     case "child_elsewhere":
       return t("web.import.reason.child_elsewhere", { value: reason.value });
     case "source_unconfirmed":
-      return t("web.import.reason.source_unconfirmed", {
+      return t("web.import.reason.otherList", {
         value: reason.value,
         batch: importCopy.batch(reason.batch.number),
       });
     case "refreshed": {
-      const differences = differencesText(reason.differences, kind);
+      const changes = changesText(reason.differences, kind);
       if (!reason.revived)
-        return t("web.import.reason.refreshed", { differences });
+        return t("web.import.reason.fileChanges", { changes });
       return reason.differences.length > 0
-        ? t("web.import.reason.revivedWith", { differences })
+        ? t("web.import.reason.revivedChanges", { changes })
         : t("web.import.reason.revived");
     }
     case "edited": {
@@ -148,6 +172,27 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
       return t(`web.import.reason.${reason.code}`);
   }
 }
+
+/** What a list of its own says of a record: its reason, or its result where there is none. */
+export function importWhy(
+  { result, reason }: Pick<ImportOutcome, "result" | "reason">,
+  kind: ImportKind,
+): string {
+  if (reason) return importReason(reason, kind);
+  return result === "no_change"
+    ? t("web.import.reason.no_change")
+    : t(`web.import.result.${result}`);
+}
+
+/** Why a record the files don't hold stays as it is. */
+export const missingWhy = ({ hidden }: Pick<ImportMissing, "hidden">) =>
+  hidden
+    ? t("web.import.reason.missingHidden")
+    : t("web.import.reason.missing");
+
+/** How many records an import writes. */
+export const comingIn = (counts: ImportCounts): number =>
+  counts.new + counts.refreshed;
 
 const VALUE_SLOT = "\uFFFC";
 
@@ -172,21 +217,54 @@ export function importFileProblem(problem: ImportFileProblem): string {
     : t(`web.import.file.${problem.problem}`);
 }
 
+/** Every count above zero, such as `1 new and 2 refreshed`. */
+const resultParts = (counts: ImportCounts): string =>
+  andList(
+    importResults.flatMap((result) =>
+      counts[result] > 0
+        ? [
+            t("web.import.sumPart", {
+              n: number(counts[result]),
+              name: t(`web.import.sumWords.${result}`),
+            }),
+          ]
+        : [],
+    ),
+  );
+
 export const importCopy = {
   title: () => t("web.import.title"),
   number,
   columnName: (headers: readonly string[], index: number) =>
     headers[index] || t("web.import.column", { number: number(index + 1) }),
-  importAction: (kind: ImportKind, count: number) =>
-    t(`web.import.import.${kind}`, counted(count)),
+  /** Without a kind, the import holds more than one. */
+  importAction: (kind: ImportKind | undefined, counts: ImportCounts) =>
+    kind
+      ? t(`web.import.import.${kind}`, counted(comingIn(counts)))
+      : t("web.import.setAction", counted(comingIn(counts))),
   decisions: (count: number) => t("web.import.decisions", counted(count)),
   leaveRest: (count: number) => t("web.import.leaveRest", counted(count)),
   onlyToDecide: (count: number) => t("web.import.onlyToDecide", counted(count)),
   rowsRead: (count: number) => t("web.import.rowsRead", counted(count)),
   stateDecide: (kind: ImportKind, count: number) =>
     t(`web.import.stateDecide.${kind}`, counted(count)),
-  stateReady: (kind: ImportKind, count: number) =>
-    t(`web.import.stateReady.${kind}`, counted(count)),
+  /** Such as `2 new assets come in. 1 asset will be refreshed.` */
+  stateReady: (kind: ImportKind | undefined, counts: ImportCounts) => {
+    const fresh = counted(counts.new);
+    const refreshed = counted(counts.refreshed);
+    return [
+      fresh.count > 0 &&
+        (kind
+          ? t(`web.import.stateReady.${kind}`, fresh)
+          : t("web.import.setReady", fresh)),
+      refreshed.count > 0 &&
+        (kind
+          ? t(`web.import.refreshed.${kind}`, refreshed)
+          : t("web.import.refreshed.records", refreshed)),
+    ]
+      .filter(Boolean)
+      .join(" ");
+  },
   identifyErrors: (count: number) =>
     t("web.import.identifyErrors", counted(count)),
   sameRows: (count: number) => t("web.import.sameRows", counted(count)),
@@ -197,12 +275,41 @@ export const importCopy = {
     t(`web.import.dateHint.${order}`, { ...counted(count), value }),
   confirmIdentify: (kind: ImportKind, count: number) =>
     t(`web.import.confirmIdentify.${kind}`, counted(count)),
-  dialogTitle: (kind: ImportKind, count: number, site: string) =>
-    t(`web.import.dialogTitle.${kind}`, { ...counted(count), site }),
+  dialogTitle: (
+    kind: ImportKind | undefined,
+    counts: ImportCounts,
+    site: string,
+  ) => {
+    const what = { ...counted(comingIn(counts)), site };
+    return kind
+      ? t(`web.import.dialogTitle.${kind}`, what)
+      : t("web.import.setConfirm", what);
+  },
   dialogErrors: (count: number) => t("web.import.dialogErrors", counted(count)),
   dialogHere: (count: number) => t("web.import.dialogHere", counted(count)),
-  doneToast: (kind: ImportKind, count: number, site: string) =>
-    t(`web.import.doneToast.${kind}`, { ...counted(count), site }),
+  dialogEdited: (count: number) => t("web.import.dialogEdited", counted(count)),
+  dialogMissing: (count: number) =>
+    t("web.import.dialogMissing", counted(count)),
+  doneToast: (
+    kind: ImportKind | undefined,
+    batch: number,
+    counts: ImportCounts,
+    site: string,
+  ) => {
+    if (counts.refreshed > 0)
+      return t("web.import.doneRefreshed", {
+        name: importCopy.batch(batch),
+        parts: resultParts({
+          ...noImportCounts(),
+          new: counts.new,
+          refreshed: counts.refreshed,
+        }),
+      });
+    const what = { ...counted(counts.new), site };
+    return kind
+      ? t(`web.import.doneToast.${kind}`, what)
+      : t("web.import.setDone", what);
+  },
   batch: (batch: number) => t("web.import.name", { number: number(batch) }),
   undoGoes: (kind: ImportKind, count: number) =>
     t(`web.import.undo.goes.${kind}`, counted(count)),
@@ -218,7 +325,9 @@ export const importCopy = {
   }),
   moreDependents: (count: number) => t("web.import.undo.more", counted(count)),
   result: (result: ImportResult) => t(`web.import.result.${result}`),
-  filter: (filter: ImportResult | "all") => t(`web.import.filter.${filter}`),
+  filter: (filter: ImportResult | "all" | "missing") =>
+    t(`web.import.filter.${filter}`),
+  shownMissing: (count: number) => t("web.import.shownMissing", counted(count)),
   showMore: (count: number) => t("web.import.showMore", counted(count)),
   /** How the counts add up to the records in the file, in words. */
   sum: (counts: ImportCounts, total: number) => {
@@ -230,19 +339,79 @@ export const importCopy = {
           name: t(`web.import.sumWords.${only}`),
         })
       : t("web.import.sum", {
-          parts: andList(
-            some.map((result) =>
-              t("web.import.sumPart", {
-                n: number(counts[result]),
-                name: t(`web.import.sumWords.${result}`),
-              }),
-            ),
-          ),
+          parts: resultParts(counts),
           total: t("web.import.count.records", counted(total)),
         });
   },
-  refusalTitle: (refusal: ImportRefusal, name: string, sharedKind: boolean) => {
+  /** The file another continues, always with its import: one import can hold several systems. */
+  origin: (
+    { import: batch, file }: NonNullable<ImportReadAs["continues"]>,
+    files: readonly string[],
+  ): string => {
+    const name = importCopy.batch(batch.number);
+    const only = file ?? (files.length === 1 ? files[0] : undefined);
+    return only === undefined
+      ? t("web.import.from.allOf", { name })
+      : t("web.import.from.fileOf", { file: only, name });
+  },
+  /** File names, each once, and how many more past the third. */
+  files: (names: readonly string[]): string => {
+    const each = [...new Set(names)];
+    const more = each.length - 3;
+    return more > 0
+      ? t("web.import.from.more", {
+          files: each.slice(0, 3).join(", "),
+          ...counted(more),
+        })
+      : each.join(", ");
+  },
+  /** Where a file is from. Beside others it says when it stands apart from them. */
+  readAs: (
+    {
+      source,
+      continues,
+      files,
+    }: Pick<ImportReadAs, "source" | "continues" | "files">,
+    besideOthers: boolean,
+  ): string => {
+    if (continues)
+      return t("web.import.from.continuesFile", {
+        name: importCopy.origin(continues, files),
+      });
+    const others = files.filter((file) => file !== source);
+    if (others.length)
+      return t("web.import.from.newWith", { files: importCopy.files(others) });
+    return besideOthers
+      ? t("web.import.from.newAlone")
+      : t("web.import.from.new");
+  },
+  /** What stands between a file and its preview, before the Admin says where it is from. */
+  sourceNeeded: ({ draft, options, suggested, systems }: SourceChoices) => {
+    if (draft.from) return t("web.import.from.askedAgain");
+    if (suggested)
+      return t("web.import.from.suggested", {
+        name: importCopy.origin(suggested, suggested.files),
+      });
+    if (options.length)
+      return options.some(({ fits }) => fits)
+        ? t("web.import.from.severalFit")
+        : t("web.import.from.noneFit");
+    return t("web.import.from.beside", {
+      files: importCopy.files(systems.flatMap(({ files }) => files)),
+    });
+  },
+  sameIds: (
+    { column, was }: NonNullable<SourceAnswer["confirmed"]>,
+    headers: readonly string[],
+  ) =>
+    t("web.import.from.sameIds", {
+      now: importCopy.columnName(headers, column),
+      was: headingText(was),
+    }),
+  refusalTitle: (refusal: FileRefusal, name: string, sharedKind: boolean) => {
     const file = refusal.source ?? name;
+    if (refusal.error === "identifier_unconfirmed")
+      return t("web.import.from.checkColumn", { file });
     if (refusal.error === "needs_identifying_column" && sharedKind)
       return t("web.import.missingIdentifier", { file });
     return refusal.error === "needs_identifying_column" ||
@@ -251,10 +420,11 @@ export const importCopy = {
       : t("web.import.refusedFile", { file });
   },
   refusal: (
-    refusal: ImportRefusal,
+    refusal: FileRefusal,
     kind: ImportKind,
     site: string,
     headers: readonly string[],
+    from?: SourceAnswer,
   ): string => {
     const label = refusal.kind
       ? `${t(`web.import.kind.${refusal.kind}`)} · `
@@ -281,27 +451,25 @@ export const importCopy = {
                 column: importCopy.columnName(headers, refusal.column),
               }))
         );
-      case "source_unclear":
-        return (
-          label +
-          t("web.import.sourceUndecided", {
-            batches: orList(
-              refusal.batches.map((b) => importCopy.batch(b.number)),
-            ),
-          })
-        );
       case "no_shared_ids":
         return (
-          label + t("web.import.noSharedIds", { batch: number(refusal.batch) })
+          label +
+          t("web.import.from.noneShared", {
+            name: from?.continues
+              ? importCopy.origin(from.continues, from.continues.files)
+              : importCopy.batch(refusal.batch),
+          })
         );
       case "identifier_unconfirmed":
         return (
           label +
-          t("web.import.identifierUnconfirmed", {
-            batch: number(refusal.batch),
-            heading: headingText(refusal.heading),
-            value: refusal.value,
-          })
+          (from?.confirmed
+            ? // The file has one already, for another kind.
+              t("web.import.from.oneColumn")
+            : t("web.import.from.newNumber", {
+                heading: headingText(refusal.heading),
+                value: refusal.value,
+              }))
         );
     }
   },

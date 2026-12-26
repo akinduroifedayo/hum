@@ -1494,6 +1494,31 @@ It opens to the right of its column, or to the left if there is no room, or else
 
 **Second import.** Saved matches are reused, and the page says how many. Only what is new is asked. Skipped records show Hum's value and the file's value side by side. Records missing from the newer file are under `Not in this file`, and nothing happens to them.
 
+**Where a file is from.** An old number only means a record within the system that gave it. Hum suggests which system a file is from, and the Admin says so before Hum works out what the file changes (Ife, 2026-12-26). Until then nothing is counted, and the filled button is `Say where it's from`. It opens `Which system is assets.csv from?` as a question on that file's tab, one file at a time.
+
+- Hum asks only when there is something to tell apart: files of one kind that come in together for the first time, and any file once an import is in Hum. A first import with one file of each kind asks nothing.
+- The choices are radios, one for each system. A system Hum has is named by one of its files and the import that file came in with, such as `assets.csv from Import 1`, never by the import alone, because one import can hold files of several systems. Under it are its other files, who imported it and when, and `Same columns as this file` where that is so.
+- Next come the systems the other files here bring in, `The same system as pumps.csv`. Last is `Another system, new to Hum`, whose line says its records come in as new and aren't matched to any in Hum.
+- If the columns fit only one system, it stands first and is already chosen, so a routine file takes one `Confirm`. The question names it as a suggestion and says two systems can have the same columns. If they fit several or none, nothing is chosen and `Confirm` is disabled until something is.
+- When Hum has no import yet and two files hold the same kind, the question is `Is pumps.csv from the same system as assets.csv?`, with `The same system` and `A different system` and what each does with an old number that is in both. Nothing is chosen. With more files, Hum asks about each one after the first.
+- An import from before Hum asked can hold files of one system or of several. Hum doesn't guess or change what is there. Each of its files is a choice, and so is `All files from Import 1`, for when they came from one system.
+- The file's line then says `Continues assets.csv from Import 1`, or `From a system new to Hum`. Beside other files it adds `the same as pumps.csv` or `apart from the other files`. `Change` opens the same question with that answer chosen. `Cancel` and `Escape` leave it as it was. Another answer clears a confirmed ID column and the preview, and Hum checks the file again.
+- The answer is about the file, so matching its columns keeps it. Changing the header row clears it.
+- If Hum can't use an answer any more, such as after an undo, it says for which file and asks again, with nothing carried over.
+- A file that shares no number with the system chosen, or is identified by another of its columns, is refused as before, and the filled button is `Change where it's from`. A record whose old number another file gave is an error that says so, and `Change where it's from` stands above the sheet.
+- The report has `Where each file is from`, in the same words as the preview, also when it is opened again. For an import from before Hum asked, with several files of one kind, it says that Hum doesn't know if they are from one system.
+
+**A renamed ID column.** The Admin has said which system a file is from, but its identifying column has a new name and holds a number that system never gave. Hum doesn't guess that it is the same column. It requires an explicit confirmation, and shows the changes before the import (Ife, 2026-12-26).
+
+- The filled button is `Check the ID column`. It opens `Does Tag No hold the same IDs as Asset ID?` on that file's tab.
+- It shows the file it continues, the ID column's old name, the new one with its file, some IDs from the file, and the number Hum doesn't know.
+- Under them is one tick, never ticked for the Admin: `Tag No holds the same IDs as Asset ID`. `Confirm and see the changes` is disabled until it is ticked. A line says nothing is imported yet. `Cancel`, the close button and `Escape` leave everything as it was.
+- The preview then shows what is new, refreshed and skipped as for any file, and `Import N records` is still a step of its own.
+- The file's line says `Tag No holds the IDs of Asset ID`, beside the file it continues.
+- The confirmation is for that file or sheet, the file it continues and those choices only. Changing the header row, any column, the kind, the saved matches or where the file is from clears it, and changing back doesn't bring it back.
+- It answers nothing else. If the system used another column that is still in the file, had no IDs, or shares none with the file, Hum still refuses the file and says why.
+- One tick covers one column. Where a file's kinds have different ID columns, Hum says to leave one kind out, import the other, then choose the file again.
+
 **A file Hum refuses.** The first time a kind of record comes in, a file with no identifying column is accepted (`None of these`, above). Once records of that kind from an import are in Hum, a file of them with no identifying column is refused, because it can't be imported a second time. Hum says so once it has read the file, before any question about it. The file's line has the alert icon, `assets.csv can't be imported again`, and why: it has no column that identifies each asset, so Hum can't tell which ones are already here. `Leave it out` is its only action, and nothing from it is counted. The other files carry on. If it was the only file, there is no `Import`, and the filled button is `Choose files`.
 
 **Checklists and steps.** Hum proposes nothing here. Each column head has `Choose a field`, and one button uses the choice for every step. The words come in as they are in the file.

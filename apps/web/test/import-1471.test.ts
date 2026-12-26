@@ -8,7 +8,6 @@ import {
   type ImportPreview,
   type ImportReason,
   type ImportRef,
-  type ImportRefusal,
   type ImportTable,
   MAX_IMPORT_BYTES,
   MAX_IMPORT_COLUMNS,
@@ -29,6 +28,7 @@ import {
   chooseIdentifier,
   decisionsLeft,
   errorRows,
+  type FileRefusal,
   fieldChoices,
   identifierChoices,
   importFileName,
@@ -783,7 +783,7 @@ describe("narrow whole import", () => {
       assert.equal(facts.length, 4);
       assert.equal(
         nodes.filter((e) => e.type === "dt").length,
-        4 * (report ? 7 : 8),
+        4 * (report ? 8 : 9),
       );
       const total = facts.at(-1);
       const buttons = elements(total).filter((e) => e.type === "button");
@@ -1197,18 +1197,8 @@ it("names the kind when a source in a set was identified another way", () => {
 
 describe("a file Hum can’t tie to one source", () => {
   const where = { source: "press.csv", kind: "asset" } as const;
-  const refusals: [ImportRefusal, RegExp][] = [
-    [
-      {
-        error: "source_unclear",
-        batches: [
-          { id: "a", number: 1 },
-          { id: "b", number: 3 },
-        ],
-      },
-      /continues Import 1 or Import 3, or comes from another system/,
-    ],
-    [{ error: "no_shared_ids", batch: 2 }, /import 2/],
+  const refusals: [FileRefusal, RegExp][] = [
+    [{ error: "no_shared_ids", batch: 2 }, /Import 2/],
     [{ error: "imported_without_ids", batch: 1 }, /no identifying column/],
     [
       { error: "identified_by_other_column", batch: 1, column: 1 },
@@ -1230,7 +1220,7 @@ describe("a file Hum can’t tie to one source", () => {
         heading: "ID",
         value: "L9",
       },
-      /has no L9\..*name it ID in the file/,
+      /none had L9\..*check that the column holds the same IDs/,
     ],
   ];
   for (const [refusal, words] of refusals)
