@@ -2368,6 +2368,6 @@ describe("a route's cycles (#522, PM rules 7 to 9)", () => {
     const left = await h.pool.query("SELECT schedule FROM pm WHERE id = $1", [
       imported.id,
     ]);
-    assert.equal(left.rows[0].schedule, null);
+    assert.equal(left.rows[0].schedule?.ended, true);
   });
 });

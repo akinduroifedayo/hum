@@ -1881,16 +1881,14 @@ export async function applyAssetStateToPms(
     const state = pm.schedule;
     if (
       !state &&
-      (!pm.switched_off_by_import ||
-        pm.kind !== "asset" ||
-        assetStateOf(pm) !== "retired")
+      (!pm.switched_off_by_import || assetStateOf(pm) !== "retired")
     )
       continue;
     const today = localDay(now, pm);
     const made = madeAt ? Math.min(today, localDay(madeAt, pm)) : today;
     const facts = await factsOf(tx.client, pm, meter, now);
     if (!state) {
-      // Starting on the retired asset ends the schedule before it can raise work.
+      // Starting with only retired assets ends the schedule before it can raise work.
       const step = startPm(
         planFor(pm),
         startFacts(pm, made, facts?.last ?? null),
