@@ -3,8 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentProposalsApi } from "../agent-proposals-api.ts";
 import {
   type ProposalUndo,
-  returnedLine,
   SETTLE_MS,
+  undoOutcome,
 } from "../agent-proposals-model.ts";
 import type { Hold } from "../conflicts-model.ts";
 import {
@@ -18,19 +18,21 @@ import {
  * The Undo of the proposal decision this browser just made (#572), as
  * `useDecisionUndo` runs the late entry one: 10 seconds, paused while
  * hover or focus holds it, each hold sent to Hum in order. When it closes
- * `onClosed` reads the record again, once Hum has made the decision final;
- * a confirm Hum couldn't save then says why (#1472).
+ * `onClosed` reads the record again; once Hum has made the decision final
+ * `onFinished` runs, and a confirm Hum couldn't save says why (#1472).
  */
 export function useProposalUndo({
   api,
   online,
   notify,
   onClosed,
+  onFinished,
 }: {
   api: Pick<AgentProposalsApi, "holdUndo" | "detail">;
   online: boolean;
   notify: (text: string) => void;
   onClosed: (id: string) => void;
+  onFinished: (saved: boolean) => void;
 }) {
   const [undo, setUndoState] = useState<ProposalUndo | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -38,6 +40,8 @@ export function useProposalUndo({
   const toHum = useRef(Promise.resolve());
   const closed = useRef(onClosed);
   closed.current = onClosed;
+  const finished = useRef(onFinished);
+  finished.current = onFinished;
   const say = useRef(notify);
   say.current = notify;
   const settle = useRef(new Set<ReturnType<typeof setTimeout>>());
@@ -47,8 +51,8 @@ export function useProposalUndo({
       const timer = setTimeout(() => {
         settle.current.delete(timer);
         closed.current(id);
-        void api.detail(id).then((result) => {
-          const line = result.ok ? returnedLine(result.value.proposal) : null;
+        void undoOutcome(api, id).then((line) => {
+          finished.current(line === null);
           if (line) say.current(line);
         });
       }, SETTLE_MS);
