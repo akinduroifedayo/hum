@@ -3,7 +3,7 @@ import { type RuleAction, ruleBuilderRoles } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { rolesAt } from "./access.ts";
 import { actingAs, matchesRule } from "./automation-match.ts";
-import { type RunnableRule, runnableRules } from "./automation-rules.ts";
+import { type RunnableRule, rulesOnFor } from "./automation-rules.ts";
 import {
   lockRuleAuthors,
   pauseIfRunningTooOften,
@@ -14,9 +14,10 @@ import { emitEvent, type Json } from "./events.ts";
 
 /**
  * Runs automation rules (#1494, Automation rules 5 to 7, 9 and 10): each
- * committed event runs every rule that is on and matches it, once, in list
- * order. The runs, what their actions write and the event's mark are one
- * transaction, so a failure leaves none of them and the event is tried again.
+ * committed event runs every rule that was on for it, still is and matches it,
+ * once, in list order, as the rule was when the event was written. The runs,
+ * what their actions write and the event's mark are one transaction, so a
+ * failure leaves none of them and the event is tried again.
  */
 
 /** Its name in `hum_event_reader`, which migration 0205 adds, so no older event runs a rule. */
@@ -101,9 +102,7 @@ async function runRules(
     site,
   ]);
   await lockRuleAuthors(client, site);
-  const rules = (await runnableRules(client, site)).filter(
-    (rule) => rule.event === event.kind && on.includes(rule.switch_id),
-  );
+  const rules = await rulesOnFor(client, site, on);
   if (await recordGone(client, event)) return;
 
   const tx: ActorTx = { actor: SYSTEM_AUTOMATION, client };

@@ -3131,7 +3131,7 @@ function actionOf(row: Row, viewer: Viewer): string {
         return t("server.audit.automationRule.added", { rule });
       if (row.action === "remove")
         return t("server.audit.automationRule.removed", { rule });
-      if (changed.has("switch_id"))
+      if (changed.has("state_seq"))
         return row.first_switch_on
           ? t("server.audit.automationRule.on", { rule })
           : t("server.audit.automationRule.resumed", { rule });
