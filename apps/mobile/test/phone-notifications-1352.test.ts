@@ -28,6 +28,13 @@ import {
   texts,
   words,
 } from "./inbox-screen.ts";
+import {
+  credited,
+  LINE,
+  markFile,
+  markStands,
+  uncredited,
+} from "./program-mark.ts";
 import { h } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -99,8 +106,10 @@ function open(over: object = {}, props: object = {}, look: Look = {}) {
       ...states,
       ...still,
       copy: phone.notificationCopy,
+      ...look.extra,
     },
     more: [
+      ...(look.more ?? []),
       "auth/ui.tsx",
       "asset-types/ui.tsx",
       "shell/states.tsx",
@@ -415,6 +424,30 @@ describe("the Inbox tab on a phone", () => {
       const colors = humTheme[look.scheme];
       for (const part of texts(drawn))
         readable(part.props.color, [colors.surface, colors.canvas]);
+    }
+  });
+});
+
+describe("a program's words in a notification (#1475)", () => {
+  it("draws the name after the title, and none after a person's", () => {
+    const feed = (over: object, look: Look) =>
+      open(
+        {
+          state: {
+            saved: {
+              rows: [row({ title: "Outfeed bearing is hot", ...over })],
+              savedAt: NOW,
+            },
+            loading: false,
+            failed: false,
+          },
+        },
+        {},
+        { ...look, extra: markStands, more: [markFile] },
+      ).show();
+    for (const look of looks) {
+      credited(feed({ title_by: LINE }, look), "Outfeed bearing is hot");
+      uncredited(feed({}, look));
     }
   });
 });

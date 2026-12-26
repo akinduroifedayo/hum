@@ -38,6 +38,13 @@ import {
   typeName,
   words,
 } from "./phone-screen.ts";
+import {
+  credited,
+  LINE,
+  markFile,
+  markStands,
+  uncredited,
+} from "./program-mark.ts";
 import { type Drawn, h } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -1396,5 +1403,53 @@ describe("A record's Activity before its history loads", () => {
     const drawn = shown({}, "failed");
     assert.ok(texts(drawn).map(said).includes(auditCopy.trail.errorBody));
     button(drawn, auditCopy.trail.tryAgain);
+  });
+});
+
+describe("a program's words in the audit trail (#1475)", () => {
+  const row = (over: Partial<AuditEntryView>, look: Look) =>
+    stage("audit/ui.tsx", "EntryRow", {
+      ...look,
+      more: [...more, markFile],
+      extra: { ...phone, ...markStands },
+    })({
+      entry: entry({
+        code: "WO-0012",
+        name: "Outfeed bearing is hot",
+        ...over,
+      }),
+      timeZone: ZONE,
+      now: new Date(),
+      showRecord: true,
+      onPress: press,
+    });
+
+  it("draws the name under the record, and beside a changed value", () => {
+    const changed = field("Title", "Outfeed bearing is hot", "Swap it");
+    for (const look of looks) {
+      credited(row({ name_by: LINE }, look), "WO-0012 Outfeed bearing is hot");
+      credited(
+        row({ fields: [{ ...changed, before_by: LINE }] }, look),
+        "Outfeed bearing is hot",
+      );
+      uncredited(row({ fields: [changed] }, look));
+    }
+  });
+
+  it("says who confirmed a request a program raised", () => {
+    const drawn = row(
+      {
+        table: "request",
+        code: null,
+        action: "Request raised",
+        created: true,
+        source: "Integration",
+        actorName: "Line Watch",
+        actorRole: null,
+        fields: [field("Confirmed by", null, "Dana Reyes")],
+      },
+      {},
+    );
+    words(drawn, "Confirmed by Dana Reyes");
   });
 });
