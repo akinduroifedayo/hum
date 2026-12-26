@@ -213,7 +213,7 @@ const PM_DRAFT_SUBJECT_SQL = `hum_pm_ai_draft_subject(CASE WHEN e.table_name = '
 /** A site's settings and locked weeks (#175): their entries are about the site. */
 // i18n-ignore: SQL syntax and audit codes
 const SITE_SETTING_SQL =
-  "('site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'site_labour_setting', 'labour_rate', 'site_other_cost_setting')";
+  "('site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'site_labour_setting', 'labour_rate', 'site_other_cost_setting', 'approval_rule')";
 
 const SUBJECT_IS_ANOTHER_RECORD = [
   ...SUBJECT_IS_PERSON,
@@ -240,6 +240,7 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "labour_rate",
   "work_order_time_cost",
   "site_other_cost_setting",
+  "approval_rule",
   "work_order_other_cost",
   "work_order_part_reservation",
   "work_order_part_pick",
@@ -314,6 +315,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'site_shift' THEN 'Settings' WHEN 'site_crew' THEN 'Settings'
   WHEN 'site_labour_setting' THEN 'Settings' WHEN 'labour_rate' THEN 'Settings'
   WHEN 'work_order_time_cost' THEN 'Work orders'
+  WHEN 'approval_rule' THEN 'Settings'
   WHEN 'site_other_cost_setting' THEN 'Settings' WHEN 'work_order_other_cost' THEN 'Work orders'
   WHEN 'work_order_part_reservation' THEN 'Work orders'
   WHEN 'work_order_part_pick' THEN 'Work orders'
@@ -672,7 +674,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checklist_template',
                                  'checkpoint_result', 'asset_downtime', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field', 'pm_ai_field', 'pm_procedure',
-                                 'site_labour_setting', 'labour_rate', 'work_order_time_cost', 'site_other_cost_setting',
+                                 'site_labour_setting', 'labour_rate', 'work_order_time_cost', 'site_other_cost_setting', 'approval_rule',
                                  'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance', 'part_movement', 'part_transfer_site', 'part_bin_count', 'part_bin_count_reversal', 'part_stock_target', 'serial_spare_action', 'serial_spare_repair_cycle')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
@@ -2994,6 +2996,20 @@ function actionOf(row: Row, viewer: Viewer): string {
           : t("server.audit.actionOf.85", { thing });
       return t("server.audit.actionOf.86", { thing });
     }
+    case "approval_rule": {
+      const rule = String(after.name);
+      if (row.action === "create")
+        return t("server.audit.approvalRule.added", { rule });
+      if (row.action === "remove")
+        return t("server.audit.approvalRule.removed", { rule });
+      if (changed.has("position"))
+        return t("server.audit.approvalRule.moved", { rule });
+      if (changed.has("enabled"))
+        return after.enabled
+          ? t("server.audit.approvalRule.on", { rule })
+          : t("server.audit.approvalRule.off", { rule });
+      return t("server.audit.approvalRule.changed", { rule });
+    }
     case "sync_conflict":
       if (after.route === "review_queue") {
         const held = heldForApproval(after);
@@ -3034,7 +3050,10 @@ function actionOf(row: Row, viewer: Viewer): string {
         return t("server.audit.actionOf.98");
       return t("server.audit.actionOf.99");
     case "asset":
+      if (row.action === "remove" && row.source === "Import")
+        return t("server.audit.importUndo.removed");
       if (row.action !== "update") break;
+      if (changed.has("undone_at")) return t("server.audit.importUndo.kept");
       if (changed.has("state") && after.state === "retired")
         return t("server.audit.actionOf.100");
       if (changed.has("location_id") || changed.has("parent_id"))
@@ -3054,6 +3073,8 @@ function actionOf(row: Row, viewer: Viewer): string {
         return t("server.audit.partReservation.readinessChanged");
       break;
     case "location":
+      if (row.action === "remove" && row.source === "Import")
+        return t("server.audit.importUndo.removed");
       if (
         row.action === "update" &&
         changed.size > 0 &&

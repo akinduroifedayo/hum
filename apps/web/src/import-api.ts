@@ -5,10 +5,19 @@ import {
   type ImportPreview,
   type ImportReport,
   type ImportRequest,
+  type ImportSet,
+  type ImportSource,
+  type ImportUndo,
+  type ImportUpload,
   parseImportBatches,
   parseImportPreview,
   parseImportReport,
+  parseImportSources,
+  parseImportUndo,
+  parseSavedMatches,
   type RunImportRequest,
+  type SavedMatches,
+  type SaveMatches,
 } from "@hum/session";
 import * as api from "./api-call.ts";
 
@@ -21,7 +30,22 @@ function parseError(body: unknown): ImportCallError | null {
   if (typeof body !== "object" || body === null || !("error" in body))
     return null;
   const { batch, column, problem, row } = body as Record<string, unknown>;
+  const kind =
+    "kind" in body && (body.kind === "location" || body.kind === "asset")
+      ? body.kind
+      : undefined;
+  const from =
+    "source" in body && typeof body.source === "string"
+      ? { source: body.source, ...(kind ? { kind } : {}) }
+      : {};
   switch (body.error) {
+    case "matches_taken":
+      return {
+        error: "matches_taken",
+        ...("name" in body && typeof body.name === "string"
+          ? { name: body.name }
+          : {}),
+      };
     case "bad_request":
     case "not_found":
     case "role_refused":
@@ -30,20 +54,30 @@ function parseError(body: unknown): ImportCallError | null {
     case "id_taken":
     case "signed_out":
     case "session_ended":
-      return { error: body.error };
+      return { ...from, error: body.error };
     case "imported_without_ids":
-      return typeof batch === "number" ? { error: body.error, batch } : null;
+      return typeof batch === "number"
+        ? { ...from, error: body.error, batch }
+        : null;
     case "identified_by_other_column":
       return typeof batch === "number" && typeof column === "number"
-        ? { error: body.error, batch, column }
+        ? { ...from, error: body.error, batch, column }
         : null;
     case "preview_changed":
       return "preview" in body
-        ? { error: body.error, preview: parseImportPreview(body.preview) }
+        ? {
+            ...from,
+            error: body.error,
+            preview: parseImportPreview(body.preview),
+          }
+        : null;
+    case "undo_changed":
+      return "undo" in body
+        ? { error: body.error, undo: parseImportUndo(body.undo) }
         : null;
     case "file":
       return typeof problem === "string"
-        ? ({ error: "file", problem, row } as {
+        ? ({ ...from, error: "file", problem, row } as {
             error: "file";
           } & ImportFileProblem)
         : null;
@@ -55,16 +89,38 @@ function parseError(body: unknown): ImportCallError | null {
 export type ImportResultOf<T> = api.Result<T, ImportCallError>;
 
 export interface ImportApi {
+  read(
+    siteId: string,
+    request: ImportUpload,
+  ): Promise<ImportResultOf<ImportSource[]>>;
+  matches(
+    siteId: string,
+    edit?: { id: string; name: string | null },
+  ): Promise<ImportResultOf<SavedMatches[]>>;
   list(siteId: string): Promise<ImportResultOf<ImportBatch[]>>;
   report(siteId: string, id: string): Promise<ImportResultOf<ImportReport>>;
   preview(
     siteId: string,
-    request: ImportRequest,
+    request: ImportRequest | ImportSet,
     signal?: AbortSignal,
   ): Promise<ImportResultOf<ImportPreview>>;
   run(
     siteId: string,
-    request: RunImportRequest,
+    request:
+      | RunImportRequest
+      | (ImportSet & {
+          id: string;
+          digest: string;
+          save?: SaveMatches[];
+        }),
+  ): Promise<ImportResultOf<ImportReport>>;
+  /** What undoing it now would do. */
+  undoPlan(siteId: string, id: string): Promise<ImportResultOf<ImportUndo>>;
+  /** Undoes exactly what `digest` names. */
+  undo(
+    siteId: string,
+    id: string,
+    digest: string,
   ): Promise<ImportResultOf<ImportReport>>;
 }
 
@@ -74,14 +130,20 @@ export function createImportApi(
   const call = api.createCaller(fetchImpl, parseError);
   const at = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}/imports`;
+  const batch = (siteId: string, id: string) =>
+    `${at(siteId)}/${encodeURIComponent(id)}`;
   return {
+    read: (siteId, body) =>
+      call(`${at(siteId)}/read`, { method: "POST", body }, parseImportSources),
+    matches: (siteId, edit) =>
+      call(
+        `/api/sites/${encodeURIComponent(siteId)}/import-matches`,
+        edit ? { method: "POST", body: edit } : { method: "GET" },
+        parseSavedMatches,
+      ),
     list: (siteId) => call(at(siteId), { method: "GET" }, parseImportBatches),
     report: (siteId, id) =>
-      call(
-        `${at(siteId)}/${encodeURIComponent(id)}`,
-        { method: "GET" },
-        parseImportReport,
-      ),
+      call(batch(siteId, id), { method: "GET" }, parseImportReport),
     preview: (siteId, body, signal) =>
       call(
         `${at(siteId)}/preview`,
@@ -90,5 +152,13 @@ export function createImportApi(
       ),
     run: (siteId, body) =>
       call(at(siteId), { method: "POST", body }, parseImportReport),
+    undoPlan: (siteId, id) =>
+      call(`${batch(siteId, id)}/undo`, { method: "GET" }, parseImportUndo),
+    undo: (siteId, id, digest) =>
+      call(
+        `${batch(siteId, id)}/undo`,
+        { method: "POST", body: { digest } },
+        parseImportReport,
+      ),
   };
 }

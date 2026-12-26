@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { createRecord, updateRecord, withActor } from "@hum/db";
+import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
 import {
   type ImportField,
   type ImportPreview,
@@ -28,7 +28,9 @@ import {
 
 type Headers = Record<string, string>;
 type Send = Record<string, unknown>;
-type Answered = { status: number; body: unknown };
+// biome-ignore lint/suspicious/noExplicitAny: test answers vary by route
+type Answer = any;
+type Answered = { status: number; body: Answer };
 
 /** What a refused call answers, and the new preview it brings when the site changed. */
 function refused({ body }: Answered) {
@@ -140,12 +142,488 @@ describe("importing one CSV file by hand (#1471)", () => {
     request("location", fixture("atlas-location.csv"), "ID", "atlas.csv");
   const assetFile = () => request("asset", fixture("atlas-asset.csv"));
 
+  const part = (name: string, send: Send, header_row = 1) => ({
+    file_name: name,
+    file: send.file,
+    sources: [{ sheet: null, header_row, mappings: [send.mapping] }],
+  });
+  const bundle = () => ({
+    files: [
+      part("atlas-asset.csv", assetFile()),
+      part(
+        "duplicate-assets.csv",
+        request("asset", fixture("duplicate-assets.csv")),
+      ),
+      part("atlas-location.csv", locationFile()),
+    ],
+  });
+
+  it("reads an Admin's workbook without saving and refuses legacy files", async () => {
+    const before = await written();
+    const read = (file_name: string) =>
+      call(ada, "POST", imports() + "/read", {
+        file_name,
+        file: fixture("plant-review.xlsx").toString("base64"),
+      });
+    const result = await read("plant.xlsx");
+    assert.deepEqual(
+      result.body.sources.map((s: { name: string }) => s.name),
+      ["plant.xlsx › People", "plant.xlsx › Mixed"],
+    );
+    assert.equal((await read("old.xls")).body.problem, "xls");
+    assert.deepEqual(await written(), before);
+  });
+
+  it("one preview, one id and one report retain both rows of identical and conflicting records", async () => {
+    const send = bundle();
+    const p = await preview(send);
+    assert.deepEqual(p.counts, {
+      new: 4,
+      error: 3,
+      no_change: 0,
+      left_out: 0,
+      skipped: 0,
+    });
+    const id = randomUUID();
+    const first = await confirm(send, p.digest, { id });
+    assert.equal(first.status, 201);
+    const report = parseImportReport(first.body);
+    assert.deepEqual(
+      parseImportReport((await confirm(send, p.digest, { id })).body),
+      report,
+    );
+    const a1 = report.outcomes.find((o) => o.source_id === "A1");
+    assert.deepEqual(a1?.origins, [
+      { source: "atlas-asset.csv", row: 2 },
+      { source: "duplicate-assets.csv", row: 2 },
+    ]);
+    const a2 = report.outcomes.find((o) => o.source_id === "A2");
+    assert.equal(a2?.reason?.code, "rows_differ");
+    assert.equal(a2?.cells?.length, 2);
+    assert.equal((await atSite("asset")).length, 2);
+    assert.equal((await atSite("location")).length, 2);
+    assert.equal((await preview(send)).counts.no_change, 4);
+    const audit = await h.pool.query(
+      "SELECT table_name,source_name FROM audit_entry WHERE source_id=$1 AND table_name IN ('asset','location') ORDER BY table_name",
+      [id],
+    );
+    assert.deepEqual(
+      audit.rows.map((r) => r.source_name),
+      [
+        "atlas-asset.csv",
+        "atlas-asset.csv",
+        "atlas-location.csv",
+        "atlas-location.csv",
+      ],
+    );
+    const refused = await call(ada, "POST", `${imports()}/preview`, {
+      files: [
+        part(
+          "other.csv",
+          request("asset", "Name,Location Name\nCooler,Coil Bay", null),
+        ),
+      ],
+    });
+    assert.deepEqual(refused.body, {
+      error: "needs_identifying_column",
+      source: "other.csv",
+      kind: "asset",
+    });
+  });
+
+  it("uses the chosen header and links assets to one repeated location in a mixed sheet", async () => {
+    const file = Buffer.from(
+      "Mill log\n\nPlace,Machine\nDock,Arm\nDock,Lathe",
+    ).toString("base64");
+    const send = {
+      files: [
+        {
+          file_name: "mill.csv",
+          file,
+          sources: [
+            {
+              sheet: null,
+              header_row: 3,
+              mappings: [
+                { kind: "asset", columns: [null, "name"], identify: 1 },
+                { kind: "location", columns: ["name", null], identify: 0 },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const withDock = (id: string) => ({
+      files: [
+        ...send.files,
+        part("rooms.csv", request("location", `ID,Name\n${id},Dock`)),
+      ],
+    });
+    assert.equal((await preview(withDock("Dock"))).counts.new, 3);
+    assert.equal((await preview(withDock("L1"))).counts.new, 4);
+    const report = await run(send);
+    assert.equal(report.counts.new, 3);
+    assert.deepEqual(report.outcomes[0]?.rows, [4, 5]);
+    assert.equal((await preview(withDock("Dock"))).counts.no_change, 3);
+    assert.equal((await preview(withDock("L1"))).counts.new, 1);
+    const [dock] = await atSite("location");
+    assert.deepEqual(
+      (await atSite("asset")).map((a) => a.location_id),
+      [dock.id, dock.id],
+    );
+  });
+
+  it("a changed site invalidates the whole set", async () => {
+    const p = await preview(bundle());
+    await run(locationFile());
+    const before = await written();
+    const result = await confirm(bundle(), p.digest);
+    assert.equal(result.body.error, "preview_changed");
+    assert.equal(result.body.preview.counts.no_change, 2);
+    assert.deepEqual(await written(), before);
+  });
+
+  it("checks the row budget across files", async () => {
+    const send = {
+      files: ["a.csv", "b.csv"].map((name) =>
+        part(name, request("location", "ID,Name\n" + "1,Room\n".repeat(1001))),
+      ),
+    };
+    assert.equal(
+      (await call(ada, "POST", `${imports()}/preview`, send)).body.problem,
+      "too_many_rows",
+    );
+  });
+
+  const source = "plant-review.xlsx › Mixed";
+  const mixed = (target?: unknown) => {
+    const choices = [
+      ["Location", "location"],
+      ["Asset", "asset"],
+      ["Meter", "left_out"],
+      ["PM", "left_out"],
+    ].map(([value, kind]) => ({ value, kind }));
+    return {
+      file_name: "plant-review.xlsx",
+      file: fixture("plant-review.xlsx").toString("base64"),
+      sources: [
+        {
+          sheet: "Mixed",
+          header_row: 1,
+          split: { column: 0, choices },
+          mappings: ["location", "asset"].map((kind) => ({
+            kind,
+            identify: 1,
+            columns: [null, "name", null, null, null],
+          })),
+          ...(target ? { placements: [{ row: 3, target }] } : {}),
+        },
+      ],
+    };
+  };
+  it("splits Mixed before mapping, places only the missing asset and retains the full report", async () => {
+    const before = await preview({ files: [mixed()] });
+    assert.deepEqual(before.counts, {
+      new: 1,
+      no_change: 0,
+      skipped: 0,
+      left_out: 2,
+      error: 1,
+    });
+    assert.equal(
+      before.outcomes.find((o) => o.name === "Resin tumbler")?.reason?.code,
+      "location_missing",
+    );
+    const omit = await preview({ files: [mixed("left_out")] });
+    assert.equal(omit.counts.left_out, 3);
+    const target = { source, row: 2 };
+    const send = { files: [mixed(target)] };
+    const p = await preview(send);
+    assert.notEqual(p.digest, before.digest);
+    assert.equal(p.counts.new, 2);
+    assert.equal(importTotal(p.counts), 4);
+    const report = await run(send);
+    assert.deepEqual(
+      report.sources?.[0]?.split,
+      send.files[0]?.sources[0]?.split,
+    );
+    assert.deepEqual(
+      report.sources?.find((s) => s.mapping?.kind === "asset")?.placements,
+      [{ row: 3, target }],
+    );
+    assert.deepEqual(
+      report.outcomes.map((o) => [
+        o.name,
+        o.kind,
+        o.result,
+        !!o.record_id,
+        o.origins,
+      ]),
+      [
+        ["Resin Annex", "location", "new", true, [{ source, row: 2 }]],
+        ["Resin tumbler", "asset", "new", true, [{ source, row: 3 }]],
+        ["Meter", undefined, "left_out", false, [{ source, row: 4 }]],
+        ["PM", undefined, "left_out", false, [{ source, row: 5 }]],
+      ],
+    );
+    assert.equal(
+      (await atSite("asset"))[0].location_id,
+      (await atSite("location"))[0].id,
+    );
+    const reopened = await call(ada, "GET", imports() + "/" + report.id);
+    assert.deepEqual(parseImportReport(reopened.body), report);
+    assert.equal(
+      parseImportBatches((await call(ada, "GET", imports())).body)[0]?.counts
+        .left_out,
+      2,
+    );
+  });
+
+  it("refuses incomplete, invented or unsupported split decisions and bogus placements", async () => {
+    for (const edit of [
+      (s: Answer) => s.split.choices.pop(),
+      (s: Answer) => s.split.choices.push({ value: "Other", kind: "location" }),
+      (s: Answer) => (s.split.choices[0].kind = "thing"),
+      (s: Answer) => (s.split.choices[2].kind = "asset"),
+      (s: Answer) => (s.split.choices[3].kind = "location"),
+      (s: Answer) => s.mappings.pop(),
+      (s: Answer) => (s.split.column = 8),
+      (s: Answer) => (s.placements = [{ row: 2, target: "left_out" }]),
+      (s: Answer) => (s.placements = [{ row: 3, target: { source, row: 3 } }]),
+    ]) {
+      const f = mixed();
+      edit(f.sources[0]);
+      assert.deepEqual(
+        (await call(ada, "POST", imports() + "/preview", { files: [f] })).body,
+        { error: "bad_request" },
+        String(edit),
+      );
+    }
+  });
+
+  it("a left-out or errored location blocks its dependent, with no record id for errors", async () => {
+    const excluded = await preview({ files: [mixed({ source, row: 4 })] });
+    assert.equal(excluded.outcomes[1]?.reason?.code, "parent_error");
+    const rooms = part(
+      "rooms.csv",
+      request("location", "ID,Name,Parent Location\n1,Bay,Absent"),
+    );
+    const report = await run({
+      files: [rooms, mixed({ source: "rooms.csv", row: 2 })],
+    });
+    assert.equal(
+      report.outcomes.find((o) => o.kind === "asset")?.reason?.code,
+      "parent_error",
+    );
+    assert.ok(
+      report.outcomes.every((o) => !!o.record_id === (o.result === "new")),
+    );
+  });
+
+  it("keeps the same plan in every order of a split source and two other files", async () => {
+    const machine = mixed({ source, row: 2 });
+    const hall = part("rooms.csv", request("location", "ID,Name\nQ1,Quay"));
+    const fan = part(
+      "fans.csv",
+      request("asset", "ID,Name,Location Name\nQ2,Fan,Quay"),
+    );
+    const files = [machine, hall, fan];
+    const expected = await preview({ files });
+    assert.equal(expected.counts.new, 4);
+    for (const order of [files, [...files].reverse()]) {
+      for (let i = 0; i < 3; i++) {
+        const actual = await preview({
+          files: [...order.slice(i), ...order.slice(0, i)],
+        });
+        assert.deepEqual(actual.outcomes, expected.outcomes);
+      }
+    }
+  });
+
+  it("ignores placements on an asset with its own location but still validates target rows", async () => {
+    const hall = part("rooms.csv", request("location", "ID,Name\nQ1,Quay"));
+    const fan = part(
+      "fans.csv",
+      request("asset", "ID,Name,Location Name\nQ2,Fan,Quay"),
+    );
+    const placed = (target: unknown) => ({
+      files: [
+        hall,
+        {
+          ...fan,
+          sources: fan.sources.map((s) => ({
+            ...s,
+            placements: [{ row: 2, target }],
+          })),
+        },
+      ],
+    });
+    const p = await preview(placed("left_out"));
+    assert.deepEqual(
+      p.outcomes,
+      (await preview({ files: [hall, fan] })).outcomes,
+    );
+    assert.equal(p.outcomes[1]?.location, "Quay");
+    assert.equal(
+      (
+        await call(
+          ada,
+          "POST",
+          `${imports()}/preview`,
+          placed({ source: "fans.csv", row: 2 }),
+        )
+      ).body.error,
+      "bad_request",
+    );
+  });
+
+  it("a location from another site is indistinguishable from an unknown id", async () => {
+    const other = (await h.createSite("Other quay", [])).id;
+    await run(locationFile(), other);
+    const [away] = await atSite("location", other);
+    const unknown = await preview({ files: [mixed({ id: randomUUID() })] });
+    const foreign = await preview({ files: [mixed({ id: away.id })] });
+    assert.equal(unknown.outcomes[1]?.reason?.code, "location_missing");
+    assert.deepEqual(foreign.outcomes, unknown.outcomes);
+    assert.deepEqual(foreign.locations, []);
+    assert.deepEqual(foreign.counts, unknown.counts);
+  });
+
+  it("replans a placement after another import creates the same asset", async () => {
+    await run(request("location", "ID,Name\nL1,Hall"));
+    const [hall] = await atSite("location");
+    const upload = part(
+      "press.csv",
+      request("asset", "ID,Name,Location Name\nA1,Press,\nA2,Fan,Hall"),
+    );
+    const send = {
+      files: [
+        {
+          ...upload,
+          sources: upload.sources.map((s) => ({
+            ...s,
+            placements: [{ row: 2, target: { id: hall.id } }],
+          })),
+        },
+      ],
+    };
+    const first = await preview(send);
+    assert.equal(first.counts.new, 2);
+    assert.equal(first.outcomes[0]?.location, "Hall");
+    await run(request("asset", "ID,Name,Location Name\nA1,Press,Hall"));
+    const before = await written();
+    const id = randomUUID();
+    const stale = await confirm(send, first.digest, { id });
+    assert.equal(
+      stale.body.error,
+      "preview_changed",
+      JSON.stringify(stale.body),
+    );
+    assert.deepEqual(await written(), before);
+    const next = await preview(send);
+    assert.deepEqual(parseImportPreview(stale.body.preview), next);
+    assert.equal(next.counts.new, 1);
+    assert.equal(next.counts.no_change, 1);
+    const saved = await confirm(send, next.digest, { id });
+    assert.equal(saved.status, 201);
+    assert.deepEqual(parseImportReport(saved.body).counts, next.counts);
+    assert.equal((await atSite("asset")).length, 2);
+  });
+
+  it("a placement uses this site's exact id and a vanished target cancels confirmation", async () => {
+    await run(request("location", "ID,Name\n1,Hall"));
+    const [hall] = await atSite("location");
+    const send = { files: [mixed({ id: hall.id })] };
+    const p = await preview(send);
+    assert.equal(p.outcomes[1]?.location, "Hall");
+    await withActor(h.pool, h.admin, async (tx) => {
+      await removeRecord(tx, "location", hall.id);
+    });
+    const before = await written();
+    const stale = await confirm(send, p.digest);
+    assert.equal(stale.body.error, "preview_changed");
+    assert.equal(
+      stale.body.preview.outcomes[1].reason.code,
+      "location_missing",
+    );
+    assert.deepEqual(await written(), before);
+    const again = await preview(send);
+    assert.equal(again.digest, stale.body.preview.digest);
+    assert.equal((await confirm(send, again.digest)).status, 201);
+  });
+  it("previews every Mixed row as the chosen kind regardless of Record kind", async () => {
+    const before = await written();
+    const names = [
+      "Resin Annex",
+      "Resin tumbler",
+      "Tumbler cycles",
+      "Tumbler review",
+    ];
+    for (const kind of ["asset", "location"]) {
+      const result = await preview({
+        files: [
+          {
+            file_name: "plant-review.xlsx",
+            file: fixture("plant-review.xlsx").toString("base64"),
+            sources: [
+              {
+                sheet: "Mixed",
+                header_row: 1,
+                mappings: [
+                  {
+                    kind,
+                    identify: 1,
+                    columns: [null, "name", null, null, null],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+      assert.deepEqual(
+        result.outcomes.map((o) => [
+          o.name,
+          o.result,
+          o.reason?.code,
+          o.origins,
+        ]),
+        names.map((name, i) => [
+          name,
+          kind === "asset" ? "error" : "new",
+          kind === "asset" ? "location_missing" : undefined,
+          [{ source: "plant-review.xlsx › Mixed", row: i + 2 }],
+        ]),
+      );
+    }
+    assert.deepEqual(await written(), before);
+  });
+
+  it("accepts a 4 MiB CSV through both read and preview", async () => {
+    const notes = "a".repeat(4096);
+    const csv =
+      "ID,Name,Notes\n" +
+      Array.from(
+        { length: 1024 },
+        (_, i) => i + ",Dock " + i + "," + notes,
+      ).join("\n");
+    const upload = part("yards.csv", request("location", csv));
+    const read = await call(ada, "POST", imports() + "/read", {
+      file_name: upload.file_name,
+      file: upload.file,
+    });
+    assert.equal(read.status, 200);
+    assert.equal(read.body.sources[0].rows[1024].cells[2], notes);
+    assert.equal((await preview({ files: [upload] })).counts.new, 1024);
+  });
+
   it("brings in the location file, then the asset file, as their answer keys say", async () => {
     const first = await run(locationFile());
     assert.equal(first.number, 1);
     assert.deepEqual(first.counts, {
       new: 2,
       no_change: 0,
+      left_out: 0,
       skipped: 0,
       error: 0,
     });
@@ -215,6 +693,7 @@ describe("importing one CSV file by hand (#1471)", () => {
       created_at: made.created_at,
       created_by: "Ada Admin",
       counts: made.counts,
+      undone: null,
     });
     const again = await call(ada, "GET", `${imports()}/${made.id}`);
     assert.deepEqual(parseImportReport(again.body), made);
@@ -388,6 +867,13 @@ describe("importing one CSV file by hand (#1471)", () => {
         ["HEAD", imports()],
         ["GET", `${imports()}/${made.id}`],
         ["HEAD", `${imports()}/${made.id}`],
+        ["GET", `/api/sites/${site}/import-matches`],
+        ["HEAD", `/api/sites/${site}/import-matches`],
+        [
+          "POST",
+          `/api/sites/${site}/import-matches`,
+          { id: randomUUID(), name: null },
+        ],
         ["POST", `${imports()}/preview`, send],
         ["POST", imports(), { ...send, id: randomUUID(), digest }],
       ] as [string, string, Send?][]) {
@@ -424,6 +910,13 @@ describe("importing one CSV file by hand (#1471)", () => {
       for (const [method, path, sent] of [
         ["GET", imports(at), undefined],
         ["GET", `${imports(at)}/${made.id}`, undefined],
+        ["GET", `/api/sites/${at}/import-matches`, undefined],
+        [
+          "POST",
+          `/api/sites/${at}/import-matches`,
+          { id: randomUUID(), name: null },
+        ],
+        ["POST", `${imports(at)}/read`, send],
         ["POST", `${imports(at)}/preview`, send],
         ["POST", imports(at), body],
       ] as const)
@@ -488,6 +981,7 @@ describe("importing one CSV file by hand (#1471)", () => {
     assert.deepEqual(changed.preview?.counts, {
       new: 0,
       no_change: 2,
+      left_out: 0,
       skipped: 0,
       error: 0,
     });
@@ -526,12 +1020,24 @@ describe("importing one CSV file by hand (#1471)", () => {
     await run(request("asset", "ID,Name,Location Name\nQ1,Press,Coil Bay\n"));
     const [press] = await atSite("asset");
     const [hall] = await atSite("location");
-    const send = request(
-      "asset",
-      "ID,Name,Location Name,Parent Asset\nQ2,Guard,Coil Bay,\nQ3,Ram,Coil Bay,Press\n",
-    );
+    const send = {
+      files: [
+        mixed({ source, row: 2 }),
+        part(
+          "one.csv",
+          request("asset", "ID,Name,Location Name\nQ2,Guard,Coil Bay\n"),
+        ),
+        part(
+          "two.csv",
+          request(
+            "asset",
+            "ID,Name,Location Name,Parent Asset\nQ3,Ram,Coil Bay,Press\n",
+          ),
+        ),
+      ],
+    };
     const { digest } = await preview(send);
-    const before = (await written()).assets;
+    const before = await written();
     let running: ReturnType<typeof confirm> | undefined;
     await withActor(h.pool, h.admin, async (tx) => {
       await tx.client.query(
@@ -556,10 +1062,16 @@ describe("importing one CSV file by hand (#1471)", () => {
     const changed = refused(stale);
     assert.equal(changed.error, "preview_changed");
     assert.equal(
-      changed.preview?.outcomes[1]?.reason?.code,
+      changed.preview?.outcomes.find(({ name }) => name === "Ram")?.reason
+        ?.code,
       "parent_elsewhere",
     );
-    assert.equal((await written()).assets, before);
+    const after = await written();
+    // Only the separate move was committed.
+    assert.deepEqual(after, {
+      ...before,
+      audit: String(Number(before.audit) + 1),
+    });
   });
 
   it("a different file or mapping under a confirmed digest is never written", async () => {

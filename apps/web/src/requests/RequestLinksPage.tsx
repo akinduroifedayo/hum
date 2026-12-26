@@ -292,6 +292,7 @@ export function RequestLinksPage({
       count={null}
       notify={notify}
       onPurchasing={guarded(nav.onPurchasing)}
+      onApprovalRules={guarded(nav.onApprovalRules)}
       onSites={guarded(nav.onSites)}
       onAssetTypes={guarded(nav.onAssetTypes) ?? nav.onAssetTypes}
       onPeople={guarded(nav.onPeople)}

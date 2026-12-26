@@ -291,6 +291,18 @@ test("the 21st sheet of a file and every later one send no sample rows", () => {
   ]);
 });
 
+test("a sheet that isn't sent keeps its place and leaves its rows to the others", () => {
+  const long = numbered(30);
+  const input = projectFiles(
+    { sources: [null, long, null, long, null] },
+    { sources: [null] },
+    { sources: [long] },
+  );
+  assert.deepEqual(input.sheets, ["f1s2", "f1s4", "f3s1"]);
+  assert.deepEqual(input.columns, ["f1s2c1", "f1s4c1", "f3s1c1"]);
+  assert.deepEqual(samplesOf(input), [10, 10, 20].map(firstRows));
+});
+
 test("file and sheet names are never read, and repeated ones stay distinct", () => {
   const unread = {
     get(): never {
@@ -500,10 +512,45 @@ test("rows shorter or longer than the headings are read by position", () => {
   ]);
 });
 
+test("a heading that lost a word says so, and no pattern takes it for a known one", () => {
+  const headings = [
+    ["Supervisor Name", "[masked] name"],
+    ["Name of supervisor", "name of [masked]"],
+    ["SupervisorName", "[masked] name"],
+    ["Vexa status", "[masked] status"],
+    ["Asset name (Glintkiln)", "asset name [masked]"],
+    ["Vexa ID", "[masked] id"],
+    ["Serial number / Vexa", "serial number [masked]"],
+    ["🅰🅱 status", "[masked] status"],
+    ["Ⓥⓔⓧⓐ name", "[masked] name"],
+    ["Asset name", "asset name"],
+    ["Name", "name"],
+    ["Name *", "name"],
+  ];
+  const input = project(
+    table(
+      headings.map(([heading = ""]) => heading),
+      headings.map(() => "Open 1"),
+    ),
+  );
+  assert.deepEqual(
+    columnsOf(input),
+    headings.map(([, header], at) => ({
+      sheet: "f1s1",
+      id: `f1s1c${at + 1}`,
+      header,
+    })),
+  );
+  assert.deepEqual(
+    input.masked,
+    Array.from({ length: 9 }, (_, at) => `f1s1c${at + 1}`),
+  );
+});
+
 test("a malformed table refuses the whole input", () => {
   const good = table(["Status"], ["Open"]);
   for (const bad of [
-    null,
+    undefined,
     [],
     "Status",
     {},
@@ -551,9 +598,10 @@ const statusProposal = {
 const read = (...proposals: unknown[]) =>
   readImportAiReply(replySource, { proposals });
 
-const placed = <T extends object>(proposal: T) => ({
+const placed = <T extends { target: string }>(proposal: T) => ({
   ...proposal,
   group: "needs_a_look",
+  heading_masked: proposal.target.includes("c") ? false : null,
 });
 const unplaced = (target: string) => ({ target, group: "cant_place" });
 

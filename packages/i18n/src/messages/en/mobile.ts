@@ -1060,6 +1060,8 @@ export const mobile = {
   "mobile.assets.copy.lifecycleCopy.movedOut": "Moved out",
   "mobile.assets.copy.lifecycleCopy.movedOutRow":
     "→ {to} · {when} · {who} · Shows until {until}",
+  "mobile.assets.copy.lifecycleCopy.movedOutRow.2":
+    "{when} · {who} · Shows until {until}",
   "mobile.assets.copy.lifecycleCopy.movedOutNote":
     "Moved-out assets show here for 7 days. Their history went with them, and the move stays in Activity.",
   "mobile.assets.copy.lifecycleCopy.details": "Details",
@@ -2087,6 +2089,8 @@ export const mobile = {
   "mobile.inbox.copy.notAppliedReason.3":
     "Your role doesn’t allow settling this conflict.",
   "mobile.inbox.copy.notAppliedReason.4": "Hum couldn’t apply this choice.",
+  "mobile.inbox.copy.notAppliedReason.gone":
+    "This record is no longer available at this site.",
   "mobile.inbox.copy.settledFirstTitle": "Someone",
   "mobile.inbox.copy.settledFirstTitle.2": "{value} settled this first",
   "mobile.inbox.copy.settledFirstBody.who": "Someone",

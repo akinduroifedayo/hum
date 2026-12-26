@@ -84,10 +84,19 @@ const LABEL =
 const ACTION =
   /^\W*(?:(?:first|then|next|finally)\W+)?(?:always|apply|attach|check|clean|close|confirm|connect|disconnect|do not|drain|ensure|fit|inspect|install|isolate|lock|loosen|lubricate|measure|never|notify|open|press|put|record|release|remove|replace|restart|shut|start|stop|switch|tag|test|tighten|turn|vent|verify|wait|wear)\s+\p{L}/u;
 
-/** One file: a workbook's sheets in order, or a CSV's one table. */
+/**
+ * One file: a workbook's sheets in order, or a CSV's one table. A sheet that
+ * isn't sent is null, so the sheets after it keep their ids.
+ */
 export interface ImportAiFile {
-  sources: readonly ImportTable[];
+  sources: readonly (ImportTable | null)[];
 }
+
+/** Ids count from 1, by place: the first file's second sheet is `f1s2`. */
+export const sheetId = (file: number, sheet: number) =>
+  `f${file + 1}s${sheet + 1}`;
+export const columnId = (sheet: string, column: number) =>
+  `${sheet}c${column + 1}`;
 
 /** The fields of each kind of record an import fills, as `importFields` lists them. */
 export type ImportAiVocabulary = Readonly<Record<string, readonly string[]>>;
@@ -116,6 +125,8 @@ export interface ImportAiInput {
    */
   sheets: readonly string[];
   columns: readonly string[];
+  /** The columns whose heading lost a word to `[masked]`. Kept in Hum, never sent. */
+  masked: readonly string[];
   manual: readonly ManualColumn[];
 }
 
@@ -128,7 +139,14 @@ interface ImportAiProposal {
 
 /** What a person decides about one sheet or column. No reply can make Hum sure (Import rule 26). */
 export type ImportAiDecision =
-  | ({ group: "needs_a_look" } & ImportAiProposal)
+  | ({
+      group: "needs_a_look";
+      /**
+       * The column's heading lost a word, so what is left is incomplete
+       * evidence: it can never become Hum is sure. Null for a sheet.
+       */
+      heading_masked: boolean | null;
+    } & ImportAiProposal)
   | { group: "cant_place"; target: string };
 
 export interface RefusedImportAiProposal {
@@ -155,7 +173,7 @@ function safeWords(text: string): string {
   const source = plain(text).trim();
   if (source.length > MAX_TEXT_CHARS || source.includes("@")) return MASK;
   const words = (
-    source.replaceAll("#", " number ").match(/[\p{L}\p{N}]+/gu) ?? []
+    source.replaceAll("#", " number ").match(/[\p{Alphabetic}\p{N}]+/gu) ?? []
   ).flatMap((word) =>
     SAFE_WORDS.has(word.toLowerCase())
       ? word
@@ -166,6 +184,12 @@ function safeWords(text: string): string {
     .map((word) => (SAFE_WORDS.has(word) ? word : MASK))
     .filter((word, at, all) => word !== MASK || all[at - 1] !== MASK)
     .join(" ");
+}
+
+/** A heading as the AI gets it, and whether that hides a word of it. */
+export function projectHeading(source: string) {
+  const header = safeWords(source);
+  return { header, masked: header.includes(MASK) };
 }
 
 /** An ID, date or number with each letter as `A` and each digit as `#`. */
@@ -263,15 +287,15 @@ function isFile(value: unknown): value is ImportAiFile {
   return (
     isObject(value) &&
     Array.isArray(value.sources) &&
-    value.sources.every(isTable)
+    value.sources.every((source) => source === null || isTable(source))
   );
 }
 
 /** Each sheet's sample rows. The sheets take turns, so a long one can't use up the file's share. */
-function sampleRows(sheets: readonly ImportTable[]): ImportTable["rows"][] {
+function sampleRows(sheets: ImportAiFile["sources"]): ImportTable["rows"][] {
   const turns = sheets
-    .flatMap(({ rows }, sheet) =>
-      rows
+    .flatMap((table, sheet) =>
+      (table?.rows ?? [])
         .filter(({ cells }) => cells.some((cell) => cell.trim() !== ""))
         .slice(0, SAMPLE_ROWS)
         .map((row, turn) => ({ row, sheet, turn })),
@@ -297,16 +321,19 @@ export function importAiInput(
   if (!files.every(isFile)) return null;
   const sheets: string[] = [];
   const columns: string[] = [];
+  const masked: string[] = [];
   const manual: ManualColumn[] = [];
   const packet: string[] = [];
   for (const [fileAt, { sources }] of files.entries()) {
     const samples = sampleRows(sources);
-    for (const [sheetAt, { headers, rows }] of sources.entries()) {
-      const sheet = `f${fileAt + 1}s${sheetAt + 1}`;
+    for (const [sheetAt, table] of sources.entries()) {
+      if (!table) continue;
+      const { headers, rows } = table;
+      const sheet = sheetId(fileAt, sheetAt);
       const before = columns.length;
       for (const [at, source] of headers.entries()) {
-        const id = `${sheet}c${at + 1}`;
-        const header = safeWords(source);
+        const id = columnId(sheet, at);
+        const { header, masked: isMasked } = projectHeading(source);
         const cells = rows.map((row) => row.cells[at] ?? "");
         const known =
           CHOICE.test(header) || SHAPED.test(header) || TEXT.test(header);
@@ -323,6 +350,7 @@ export function importAiInput(
           continue;
         }
         columns.push(id);
+        if (isMasked) masked.push(id);
         packet.push(
           JSON.stringify({
             sheet,
@@ -351,6 +379,7 @@ export function importAiInput(
     },
     sheets,
     columns,
+    masked,
     manual,
   };
 }
@@ -362,7 +391,7 @@ export function fitsConfirmedKinds(
   confirmed: ConfirmedKinds,
 ): boolean {
   const sheets = files.flatMap(({ sources }, file) =>
-    sources.map((_, sheet) => `f${file + 1}s${sheet + 1}`),
+    sources.map((_, sheet) => sheetId(file, sheet)),
   );
   return Object.entries(confirmed).every(
     ([sheet, kinds]) =>
@@ -489,6 +518,9 @@ export function readImportAiReply(
             target,
             values: proposal.values,
             reason: proposal.reason,
+            heading_masked: isSheet(target)
+              ? null
+              : input.masked.includes(target),
           }
         : { group: "cant_place", target };
     }),

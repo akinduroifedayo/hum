@@ -3,14 +3,15 @@ import {
   currentSite,
   type ImportBatch,
   type ImportReport,
+  type ImportUpload,
   MAX_IMPORT_BYTES,
-  readImportCsv,
   type Session,
 } from "@hum/session";
 import {
   type KeyboardEvent,
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -19,7 +20,8 @@ import {
 import { shortWhen } from "../audit-model.ts";
 import type { ImportApi } from "../import-api.ts";
 import { importFileProblem, importCopy as words } from "../import-copy.ts";
-import { importFileName, toBase64 } from "../import-model.ts";
+import type { MatchLoad, OpenFiles } from "../import-model.ts";
+import { importFileName, sourceProblem, toBase64 } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, SkeletonLines } from "../shell/States.tsx";
 import { useLeaveAsk } from "../shell/useLeaveAsk.tsx";
@@ -30,11 +32,13 @@ import { statesCopy } from "../states-copy.ts";
 import { ImportNote } from "./ImportParts.tsx";
 import { ImportReportView } from "./ImportReportView.tsx";
 import { ImportStart, type Past } from "./ImportStart.tsx";
-import { type OpenFile, OpenImport } from "./OpenImport.tsx";
+import { OpenImport } from "./OpenImport.tsx";
+import { SavedList } from "./SavedList.tsx";
+import { UndoImport } from "./UndoImport.tsx";
 
 type View =
   | { kind: "start" }
-  | { kind: "file"; open: OpenFile }
+  | { kind: "file"; open: OpenFiles }
   | {
       kind: "report";
       batch: Pick<ImportBatch, "id" | "number">;
@@ -42,10 +46,7 @@ type View =
       report: ImportReport | "failed" | null;
     };
 
-/**
- * Settings › Import (#1471): one CSV file of assets or locations into the open
- * site, matched by hand. Mount it per site.
- */
+/** Mount per site so unsaved mappings stay with the selected site. */
 export function ImportPage({
   session,
   organisation,
@@ -69,13 +70,14 @@ export function ImportPage({
   notify: (message: string, done?: boolean) => void;
   nav: SettingsLinks;
   onDirty: (dirty: boolean) => void;
-  /** Records came in, so what the app has read of them is out of date. */
+  /** Records came in or went, so what the app has read of them is out of date. */
   onImported: () => void;
   onSignedOut: () => void;
   onRefused: () => void;
 }) {
   const site = currentSite(session);
   const [view, setView] = useState<View>({ kind: "start" });
+  const [sets, setSets] = useState<MatchLoad>("loading");
   const [past, setPast] = useState<Past>({ kind: "loading" });
   const [reading, setReading] = useState<string | null>(null);
   const [problem, setProblem] = useState<{ file: string; text: string } | null>(
@@ -107,7 +109,24 @@ export function ImportPage({
       }
     });
   }, [api, site.id, refuse]);
+  const latest = useRef(0);
+  const readSets = useCallback(() => {
+    const request = ++latest.current;
+    setSets("loading");
+    void api.matches(site.id).then((result) => {
+      if (request !== latest.current) return;
+      if (result.ok) setSets(result.value);
+      else {
+        refuse(result.error.error);
+        setSets("failed");
+      }
+    });
+  }, [api, site.id, refuse]);
   useEffect(readPast, [readPast]);
+  const loadInitialSets = useEffectEvent(readSets);
+  useEffect(() => {
+    loadInitialSets();
+  }, []);
 
   const dirty = view.kind === "file" && !refused;
   useEffect(() => {
@@ -135,6 +154,7 @@ export function ImportPage({
     setView({ kind: "start" });
     setProblem(null);
     readPast();
+    readSets();
   };
   const leave = useLeaveAsk({
     dirty,
@@ -143,24 +163,56 @@ export function ImportPage({
   });
 
   const openFile = async (files: readonly File[]) => {
-    const [file] = files;
-    if (!file) return;
-    const name = importFileName(file.name);
-    const refuseFile = (text: string) => setProblem({ file: name, text });
-    if (files.length > 1) return refuseFile(t("web.import.file.several"));
-    if (file.size > MAX_IMPORT_BYTES)
-      return refuseFile(importFileProblem({ problem: "too_large" }));
+    if (!files.length) return;
+    const open: OpenFiles = { items: [], issues: [] };
+    let total = 0;
     setProblem(null);
-    setReading(name);
-    const bytes = await file.arrayBuffer().then(
-      (buffer) => new Uint8Array(buffer),
-      () => null,
-    );
+    for (const file of files) {
+      const name = importFileName(file.name);
+      const fail = (text: string) => open.issues.push({ file: name, text });
+      if (file.size + total > MAX_IMPORT_BYTES) {
+        fail(t("web.import.setBytes"));
+        continue;
+      }
+      setReading(name);
+      const bytes = await file.arrayBuffer().then(
+        (b) => new Uint8Array(b),
+        () => null,
+      );
+      if (!bytes) {
+        fail(t("web.import.file.unreadable"));
+        continue;
+      }
+      const upload: ImportUpload = { file_name: name, file: toBase64(bytes) };
+      const result = await api.read(site.id, upload);
+      if (!result.ok) {
+        refuse(result.error.error);
+        fail(
+          result.error.error === "file"
+            ? importFileProblem(result.error)
+            : t("web.import.file.unreadable"),
+        );
+        continue;
+      }
+      const before = open.items.length;
+      for (const source of result.value) {
+        const problem = sourceProblem(source, open.items);
+        if (problem)
+          open.issues.push({
+            file: source.name,
+            text: importFileProblem({ problem }),
+          });
+        else open.items.push({ source, upload });
+      }
+      if (open.items.length > before) total += file.size;
+    }
     setReading(null);
-    if (!bytes) return refuseFile(t("web.import.file.unreadable"));
-    const table = readImportCsv(bytes);
-    if ("problem" in table) return refuseFile(importFileProblem(table));
-    setView({ kind: "file", open: { name, file: toBase64(bytes), table } });
+    if (open.items.length) setView({ kind: "file", open });
+    else
+      setProblem({
+        file: open.issues.map((i) => i.file).join(", "),
+        text: open.issues.map((i) => i.text).join(" "),
+      });
   };
 
   const openReport = (batch: Pick<ImportBatch, "id" | "number">) => {
@@ -175,6 +227,17 @@ export function ImportPage({
     });
   };
 
+  const matchStatus =
+    sets === "loading" ? (
+      <SkeletonLines rows={2} label={t("web.import.matches")} />
+    ) : sets === "failed" ? (
+      <LoadFailed
+        title={t("web.import.matchesFailed")}
+        body={t("web.import.matchesRetry")}
+        offline={!online}
+        onRetry={readSets}
+      />
+    ) : null;
   const when = (iso: string) => shortWhen(iso, site.time_zone, new Date());
   const compact = layout === "compact";
   // The sheet takes the page from edge to edge, so the sections move to a drawer.
@@ -195,7 +258,9 @@ export function ImportPage({
   );
   const crumb =
     view.kind === "file"
-      ? view.open.name
+      ? view.open.items.length > 1
+        ? t("web.import.wholeTab")
+        : (view.open.items[0]?.source.name ?? null)
       : view.kind === "report"
         ? words.batch(view.batch.number)
         : null;
@@ -270,7 +335,13 @@ export function ImportPage({
                       {t("web.import.title")}
                     </button>
                   </li>
-                  <li aria-current="page">{crumb}</li>
+                  <li
+                    aria-current="page"
+                    className="import-crumb"
+                    title={crumb}
+                  >
+                    {crumb}
+                  </li>
                 </>
               )}
             </ol>
@@ -284,6 +355,22 @@ export function ImportPage({
           </div>
         ) : view.kind === "start" ? (
           <ImportStart
+            saved={
+              typeof sets === "string" ? (
+                matchStatus
+              ) : (
+                <SavedList
+                  sets={sets}
+                  when={when}
+                  edit={async (id, name) => {
+                    const result = await api.matches(site.id, { id, name });
+                    if (result.ok) setSets(result.value);
+                    else refuse(result.error.error);
+                    return result.ok ? null : result.error.error;
+                  }}
+                />
+              )
+            }
             siteName={site.name}
             problem={problem}
             reading={reading}
@@ -299,26 +386,44 @@ export function ImportPage({
             }}
           />
         ) : view.kind === "file" ? (
-          <OpenImport
-            siteId={site.id}
-            siteName={site.name}
-            open={view.open}
-            api={api}
-            online={online}
-            compact={compact}
-            narrow={narrow}
-            heading={heading}
-            onAnother={leave.close}
-            onLost={refuse}
-            onDone={(report) => {
-              setView({ kind: "report", batch: report, report });
-              notify(
-                words.doneToast(report.kind, report.counts.new, site.name),
-                true,
-              );
-              onImported();
-            }}
-          />
+          typeof sets === "string" ? (
+            <div className="sites-body import-ask">
+              {matchStatus}
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={leave.close}
+              >
+                {t("web.import.otherFiles")}
+              </button>
+            </div>
+          ) : (
+            <OpenImport
+              sets={sets}
+              siteId={site.id}
+              siteName={site.name}
+              open={view.open}
+              api={api}
+              online={online}
+              compact={compact}
+              narrow={narrow}
+              heading={heading}
+              onAnother={leave.close}
+              onLost={refuse}
+              onDone={(report) => {
+                setView({ kind: "report", batch: report, report });
+                notify(
+                  t("web.import.setDone", {
+                    site: site.name,
+                    count: report.counts.new,
+                    n: words.number(report.counts.new),
+                  }),
+                  true,
+                );
+                onImported();
+              }}
+            />
+          )
         ) : view.report === null ? (
           <div className="sites-body import-ask" aria-busy="true">
             <SkeletonLines rows={6} label={words.batch(view.batch.number)} />
@@ -337,7 +442,31 @@ export function ImportPage({
         ) : (
           <ImportReportView
             report={view.report}
-            when={when(view.report.created_at)}
+            siteName={site.name}
+            when={when}
+            undo={
+              <UndoImport
+                key={view.report.id}
+                siteId={site.id}
+                siteName={site.name}
+                report={view.report}
+                api={api}
+                online={online}
+                onOpen={openReport}
+                onLost={refuse}
+                onDone={(report) => {
+                  setView({ kind: "report", batch: report, report });
+                  notify(
+                    t("web.import.undo.toast", {
+                      name: words.batch(report.number),
+                    }),
+                    true,
+                  );
+                  onImported();
+                  heading.current?.focus();
+                }}
+              />
+            }
             compact={compact}
             narrow={narrow}
             heading={heading}

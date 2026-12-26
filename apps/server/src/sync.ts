@@ -295,6 +295,17 @@ interface Cursor {
 const START: Cursor = { txidFloor: 0n, after: null, nextTxidFloor: null };
 
 /**
+ * The sync_seq a page starts after. Once a first download is done, that is at
+ * least `baseSeq`: rows up to it were there when this install got its sync
+ * identity, and after a restore their transaction IDs mean nothing here.
+ */
+function pageAfter(cursor: Cursor, baseSeq: bigint): string | null {
+  if (cursor.txidFloor === START.txidFloor) return cursor.after;
+  const after = BigInt(cursor.after ?? 0);
+  return String(after > baseSeq ? after : baseSeq);
+}
+
+/**
  * Flag photos are up to about 1 MB of base64 each (#98), so one pull carries
  * at most six, about 8.4 MB, whatever its page size; the rest come on the
  * pulls after it.
@@ -616,7 +627,8 @@ const REQUESTER_VIEWS: readonly RestrictedView[] = [
     row: `jsonb_build_object('id', x.id, 'site_id', x.site_id, 'kind', 'asset',
       'name', x.name, 'name_message_key', NULL, 'code', x.code,
       'parent_id', x.parent_id, 'location_id', x.location_id,
-      'requests_paused', x.requests_paused, 'deleted_at', x.deleted_at,
+      'requests_paused', x.requests_paused,
+      'deleted_at', coalesce(x.deleted_at, x.undone_at),
       'version', x.version, 'field_versions', '{}'::jsonb)`,
   },
   {
@@ -740,15 +752,27 @@ export function createSyncService({
     entry: SyncedTable,
     change: Change,
     row: JsonRow,
+    late = false,
   ): Promise<Receipt> {
     const write: Record<string, Json> = {};
     const clashes: Array<{ field: string; base: number; server: number }> = [];
+    // Undoing an import took the record away before this reached Hum (#1478).
+    // It has no page to show the edit on, so a person settles every value.
+    const gone =
+      (entry.table === "asset" || entry.table === "location") &&
+      Boolean(row.deleted_at ?? row.undone_at);
+    // A person is already settling a late one, and accepting it would write nothing.
+    if (gone && late) return refuse(change, "unknown_record");
     for (const [field, value] of Object.entries(change.fields)) {
       const server = row.field_versions[field] ?? 0;
       const base = change.base[field] ?? 0;
-      if (changedSinceSeenAndDiffers(base, server, row[field], value))
+      if (
+        gone
+          ? !isDeepStrictEqual(row[field], value)
+          : changedSinceSeenAndDiffers(base, server, row[field], value)
+      )
         clashes.push({ field, base, server });
-      else write[field] = value;
+      else if (!gone) write[field] = value;
     }
 
     let current: Pick<RecordFields, "version" | "field_versions"> = row;
@@ -1147,7 +1171,7 @@ export function createSyncService({
     if (record.scope !== change.site_id) return refuse(change, "wrong_site");
 
     if (change.op === "update")
-      return update(tx, who, entry, change, record.row);
+      return update(tx, who, entry, change, record.row, late);
 
     const removed =
       record.row.deleted_at === null
@@ -3984,6 +4008,7 @@ export function createSyncService({
     epoch: string,
     siteId: string,
     cursor: Cursor,
+    baseSeq: bigint,
     xmin: bigint,
     personId: string,
   ): Promise<PullPage> {
@@ -3994,7 +4019,7 @@ export function createSyncService({
     }>(sql, [
       siteId,
       String(cursor.txidFloor),
-      cursor.after,
+      pageAfter(cursor, baseSeq),
       pageSize + 1,
       personId,
     ]);
@@ -4028,6 +4053,7 @@ export function createSyncService({
     epoch: string,
     siteId: string,
     cursor: Cursor,
+    baseSeq: bigint,
     xmin: bigint,
     viewer: {
       personId: string;
@@ -4045,7 +4071,7 @@ export function createSyncService({
     }>(pageSql, [
       siteId,
       String(cursor.txidFloor),
-      cursor.after,
+      pageAfter(cursor, baseSeq),
       pageSize + 1,
       ...(projectsConflicts || projectsFlags ? [viewer.personId] : []),
       ...(projectsConflicts
@@ -4165,11 +4191,14 @@ export function createSyncService({
       const client = await pool.connect();
       try {
         await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-        const install = await client.query<{ id: string }>(
-          "SELECT id::text FROM sync_epoch",
+        const install = await client.query<{ id: string; base_seq: string }>(
+          "SELECT id::text, base_seq FROM sync_epoch",
         );
-        const epoch = install.rows[0]?.id;
-        if (!epoch) throw new Error("sync_epoch is empty; run the migrations");
+        const identity = install.rows[0];
+        if (!identity)
+          throw new Error("sync_epoch is empty; run the migrations");
+        const epoch = identity.id;
+        const baseSeq = BigInt(identity.base_seq);
         // A guest pulls only their site and their assigned work (#176).
         // Any change to which work orders are theirs changes the cursor
         // epoch, so the phone downloads the site again: work taken off
@@ -4206,6 +4235,7 @@ export function createSyncService({
                   guestEpoch,
                   site.site_id,
                   cursors.get(site.site_id)?.cursor ?? START,
+                  baseSeq,
                   xmin,
                   who.person_id,
                 ),
@@ -4300,6 +4330,7 @@ export function createSyncService({
                 siteEpoch(site),
                 site,
                 cursors.get(site)?.cursor ?? START,
+                baseSeq,
                 xmin,
                 who.person_id,
               ),
@@ -4311,6 +4342,7 @@ export function createSyncService({
             siteEpoch(site),
             site,
             cursors.get(site)?.cursor ?? START,
+            baseSeq,
             xmin,
             {
               personId: who.person_id,
