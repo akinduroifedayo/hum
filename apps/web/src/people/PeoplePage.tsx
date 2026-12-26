@@ -342,13 +342,17 @@ function PeopleTray({
             onTab(next === "roles" ? "roles" : "people");
         })}
       >
-        <SegmentedControlItem id="people">
+        <SegmentedControlItem id="people" fitLabel>
           {roleMatrixCopy.people}
         </SegmentedControlItem>
-        <SegmentedControlItem id="agents">
+        <SegmentedControlItem
+          id="agents"
+          className="people-tab-programs"
+          fitLabel
+        >
           {agentsCopy.programsTab}
         </SegmentedControlItem>
-        <SegmentedControlItem id="roles">
+        <SegmentedControlItem id="roles" fitLabel>
           {roleMatrixCopy.roles}
         </SegmentedControlItem>
       </SegmentedControl>

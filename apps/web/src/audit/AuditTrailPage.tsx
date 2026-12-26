@@ -293,7 +293,8 @@ export function MenuOption({
 function WhoCell({ entry }: { entry: AuditEntryView }) {
   if (entry.source === "Integration")
     return (
-      <span className="audit-who">
+      <span className="audit-who is-program">
+        <SourceGlyph source="Integration" />
         <ProgramName kind="integration" name={entry.actorName} />
       </span>
     );
@@ -301,7 +302,9 @@ function WhoCell({ entry }: { entry: AuditEntryView }) {
     return (
       <span className="audit-who">
         <SourceGlyph source={entry.source} />
-        <span>{auditSourceName(entry.source)}</span>
+        <span className="audit-who-source">
+          {auditSourceName(entry.source)}
+        </span>
         {entry.source === "Hum" ? null : (
           <span className="audit-muted"> · {entry.actorName}</span>
         )}
