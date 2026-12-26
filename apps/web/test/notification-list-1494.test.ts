@@ -110,7 +110,12 @@ it("a rule's notices (#1494) and an agent's mention (#1473) stand in one list, e
     mention.replace(/<svg.*?<\/svg>/g, "").replace(/<[^>]*>/g, ""),
     /Agent ?Plant Copilot mentioned you on WO-1042/,
   );
-  assert.ok(!mention.includes("Hum<") && !mention.includes(ruleIcon), mention);
+  assert.match(
+    mention,
+    /<span class="notif-meta"><span class="notif-clock">/,
+    "the time alone, with nobody named before it",
+  );
+  assert.ok(!mention.includes(ruleIcon), mention);
   assert.deepEqual(rows.map(recordTarget), [
     { kind: "location", id: "l1" },
     { kind: "work_order", id: "wo1" },
