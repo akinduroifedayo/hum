@@ -560,6 +560,18 @@
   padding: var(--space-md) var(--space-lg);
   border-block-start: 1px solid var(--border-hairline);
 }
+/* The names are the point here, so they read as text, and a long one wraps. */
+.import-same dd {
+  color: var(--text-primary);
+  text-align: end;
+}
+.import-facts.import-same {
+  margin: 0;
+}
+.import-question > footer > .import-question-note {
+  margin-block-end: var(--space-sm);
+  color: var(--text-secondary);
+}
 .import-choice {
   display: grid;
   gap: 2px;

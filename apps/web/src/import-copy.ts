@@ -15,6 +15,7 @@ import type {
   ImportResult,
 } from "@hum/session";
 import { importResults, noImportCounts } from "@hum/session";
+import type { SourceAnswer } from "./import-model.ts";
 
 const number = (count: number) => count.toLocaleString("en-US");
 const counted = (count: number) => ({ count, n: number(count) });
@@ -35,7 +36,7 @@ function orList(items: readonly string[]): string {
     : t("web.import.listOr", { rest: items.slice(0, -1).join(", "), last });
 }
 
-const headingText = (heading: string): string =>
+export const headingText = (heading: string): string =>
   heading || t("web.import.unnamedColumn");
 
 const refText = (ref: ImportRef): string =>
@@ -338,8 +339,31 @@ export const importCopy = {
           total: t("web.import.count.records", counted(total)),
         });
   },
+  /** What the Admin said of where a file is from, one line each. */
+  from: (
+    { continues, confirmed }: SourceAnswer,
+    headers: readonly string[],
+  ): string[] => [
+    continues
+      ? t("web.import.from.continues", {
+          name: importCopy.batch(continues.number),
+        })
+      : t("web.import.from.new"),
+    ...(confirmed
+      ? [
+          t("web.import.from.sameIds", {
+            now: importCopy.columnName(headers, confirmed.column),
+            was: headingText(confirmed.was),
+          }),
+        ]
+      : []),
+  ],
   refusalTitle: (refusal: ImportRefusal, name: string, sharedKind: boolean) => {
     const file = refusal.source ?? name;
+    if (refusal.error === "source_unclear")
+      return t("web.import.from.unclear", { file });
+    if (refusal.error === "identifier_unconfirmed")
+      return t("web.import.from.checkColumn", { file });
     if (refusal.error === "needs_identifying_column" && sharedKind)
       return t("web.import.missingIdentifier", { file });
     return refusal.error === "needs_identifying_column" ||
@@ -352,6 +376,8 @@ export const importCopy = {
     kind: ImportKind,
     site: string,
     headers: readonly string[],
+    /** The file already has a confirmed ID column, for another kind. */
+    confirmed = false,
   ): string => {
     const label = refusal.kind
       ? `${t(`web.import.kind.${refusal.kind}`)} · `
@@ -394,11 +420,13 @@ export const importCopy = {
       case "identifier_unconfirmed":
         return (
           label +
-          t("web.import.identifierUnconfirmed", {
-            batch: number(refusal.batch),
-            heading: headingText(refusal.heading),
-            value: refusal.value,
-          })
+          (confirmed
+            ? t("web.import.from.oneColumn")
+            : t("web.import.from.unconfirmed", {
+                name: importCopy.batch(refusal.batch),
+                heading: headingText(refusal.heading),
+                value: refusal.value,
+              }))
         );
     }
   },
