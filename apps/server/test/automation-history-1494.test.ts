@@ -436,13 +436,14 @@ test("what a rule matches and does reads as words, for things since removed too"
   });
   const [added, changed] = await historyOf(id);
   assert.deepEqual(fieldsOf(added).sort(), [
+    ["Event", null, "Work order created"],
     ["If all of these match", null, "Every time this happens at this site"],
     ["Place in the list", null, added?.fields.at(-1)?.after ?? null],
     ["Rule name", null, "In words"],
     ["Then", null, "Tell Terry Sample"],
-    ["When", null, "Work order created"],
   ]);
   assert.deepEqual(fieldsOf(changed).sort(), [
+    ["Event", "Work order created", "Work order status moved"],
     [
       "If all of these match",
       "Every time this happens at this site",
@@ -459,7 +460,6 @@ test("what a rule matches and does reads as words, for things since removed too"
       ].join(" · "),
     ],
     ["Then", "Tell Terry Sample", "Tell Crew B, every Manager, Olu Sample"],
-    ["When", "Work order created", "Work order status moved"],
   ]);
 });
 

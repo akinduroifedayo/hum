@@ -89,7 +89,7 @@ export const server = {
   "server.automationRules.did.notify": "Notice raised",
   "server.automationRules.name": "Rule name",
   "server.automationRules.position": "Place in the list",
-  "server.automationRules.event": "When",
+  "server.automationRules.event": "Event",
   "server.automationRules.conditions": "If all of these match",
   "server.automationRules.everyTime": "Every time this happens at this site",
   "server.automationRules.condition": "{label}: {value}",
