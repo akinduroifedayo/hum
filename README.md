@@ -4,6 +4,17 @@ Earlier code head 7c8cff6dcc58328fd3168c1517d804ac437f8b00 adds two route expect
 
 Before dcba0334ce27a034e7db0ce82f6d740e0614904d, after and recovery 19c94fc9094905fe761682a8069b9673ad77fd08. Fresh local verify-hum sites, invented data, Chromium. Full viewport PNGs, 850 px tall. Suffixes give width in px. Other frames are 1280 px unless marked.
 
+## Narrow and wide checks
+
+Code head 79f7d9e055fc58f7fedb1770bed1166b5a2117ca. The following captures replace or extend the earlier proof. Each new 390 px frame had a document width of 390 px and no horizontal overflow in any visible import table box. Frames with counts use vertical scrolling.
+
+- after/single and question — two locations, plain column names and the confirmation question.
+- after/people-left-out and people-summary390 — voluntary omission before mapping Mixed and in preview.
+- after/choices, meter-only, decided, locations, unplaced, place and targets — kind answers, filtered sheet, missing location and target choices.
+- after/ready, assets390, omitted390 and counts — stacked preview panels and the wide table.
+- after/batch, past, report-assets390, report-omitted390, past-total390 and the three detail views — completed batch, reopened report and original omitted rows.
+- recovery — fresh two-window race. Unsuffixed confirmed and replacement-preview are 390 px. Their 1280 counterparts show the same states.
+
 ## Before and after
 
 - start — Ada opens Import.
@@ -34,7 +45,7 @@ Before dcba0334ce27a034e7db0ce82f6d740e0614904d, after and recovery 19c94fc90949
 
 ## Failures and retries
 
-Final code head 0ed9e9c7249d9d95d31df48e414eca576575d850 moves an unchanged button rule to clear a CSS warning. These new 1280 px captures use this head. Chromium network interception simulated failures against a fresh local site.
+Earlier code head 0ed9e9c7249d9d95d31df48e414eca576575d850 moves an unchanged button rule to clear a CSS warning. These new 1280 px captures use this head. Chromium network interception simulated failures against a fresh local site.
 
 - read-timeout — the browser reports that it could not read yard.csv.
 - one-refusal — archive.xls is refused by name while yard.csv remains available.
