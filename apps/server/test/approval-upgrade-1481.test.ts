@@ -534,6 +534,32 @@ it("keeps whole work orders when it is killed part way, and several servers fini
   assert.deepEqual(await marks(orders), { rows: 6, entries: 6 });
   for (const order of orders)
     assert.deepEqual(await history(order), [`${COSTLY} waiting`]);
+  // Then one summary names all six, whichever server wrote it.
+  const naming = async () => {
+    const asked = await Promise.all(
+      orders.map(async (o) => (await latest(o)).id),
+    );
+    const { rows } = await h.pool.query<{ named: number }>(
+      `SELECT (SELECT count(*)::int FROM jsonb_object_keys(payload -> 'approvals') id
+               WHERE id = ANY ($1::text[])) AS named
+       FROM hum_event WHERE kind = 'approval_upgrade_summary' AND payload -> 'approvals' ?| $1::text[]`,
+      [asked],
+    );
+    return rows.map(({ named }) => named);
+  };
+  for (let i = 0; i < 50 && (await naming()).length === 0; i += 1)
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.deepEqual(await naming(), [6]);
+  // Killed once it is written: the next start writes no other.
+  for (const { child, exited } of servers) {
+    child.kill("SIGKILL");
+    await exited;
+  }
+  const next = startServer(url());
+  servers.push(next);
+  await next.listening;
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  assert.deepEqual(await naming(), [6]);
 });
 
 it("doesn't listen when it can't hold one, says which, and goes on once it can", async (t) => {
