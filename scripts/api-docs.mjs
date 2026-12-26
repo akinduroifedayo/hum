@@ -112,6 +112,11 @@ const PROPOSALS = {
     kind: "meter_reading",
     refusals: "ReadingError",
   },
+  "POST /api/sites/:siteId/requests": {
+    kind: "request_create",
+    refusals: "RequestRaiseError",
+    never: /id_taken/,
+  },
 };
 
 const BODIES = {

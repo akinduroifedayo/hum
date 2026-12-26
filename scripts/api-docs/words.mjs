@@ -348,6 +348,10 @@ export const AREAS = {
   },
   Requests: {
     "GET /api/sites/:siteId/requests": { is: "The site's requests." },
+    "POST /api/sites/:siteId/requests": {
+      is: "Raise a request about an asset or a location.",
+      more: "Send `asset_id` or `location_id`, not both. Any other field, such as an urgency, an email or a photo, is refused with `bad_request`. The request shows as raised by the agent or integration, and only a person's approval at triage makes it a work order.",
+    },
     "GET /api/sites/:siteId/requests/:id": {
       is: "One request the key can read at this site.",
       has: "request",

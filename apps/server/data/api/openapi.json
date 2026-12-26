@@ -5159,6 +5159,354 @@
     "x-hum-mcp-tools": [
      "list_requests"
     ]
+   },
+   "post": {
+    "operationId": "post-api-sites-siteid-requests",
+    "tags": [
+     "Requests"
+    ],
+    "summary": "Raise a request about an asset or a location.",
+    "description": "Send `asset_id` or `location_id`, not both. Any other field, such as an urgency, an email or a photo, is refused with `bad_request`. The request shows as raised by the agent or integration, and only a person's approval at triage makes it a work order.",
+    "parameters": [
+     {
+      "name": "siteId",
+      "in": "path",
+      "required": true,
+      "description": "The site's id, from `GET /api/sites`.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "X-Hum-Request-Id",
+      "in": "header",
+      "required": true,
+      "description": "Your own ID for this write: 1 to 128 visible ASCII characters with no spaces. Send the same one to repeat the same request safely.",
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "asset_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The asset with the problem. Leave location_id out."
+         },
+         "location_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Where the problem is, when it isn't one asset's. Leave asset_id out."
+         },
+         "description": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "What's wrong, in plain words. The request shows it as this agent's or integration's."
+         },
+         "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Why you want this, for the people who read or decide it. Every write needs one."
+         },
+         "sources": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Optional records you based this on.",
+          "items": {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "enum": [
+              "work_order",
+              "asset",
+              "location",
+              "document",
+              "request"
+             ]
+            },
+            "id": {
+             "type": "string",
+             "format": "uuid"
+            }
+           },
+           "required": [
+            "kind",
+            "id"
+           ],
+           "additionalProperties": false
+          }
+         }
+        },
+        "required": [
+         "description",
+         "reason"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "written": {
+             "$ref": "#/components/schemas/AgentWritten"
+            }
+           },
+           "required": [
+            "written"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "proposal": {
+             "$ref": "#/components/schemas/AgentOwnProposal"
+            }
+           },
+           "required": [
+            "proposal"
+           ]
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "202": {
+      "description": "Accepted: it isn't finished yet.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "proposal": {
+           "$ref": "#/components/schemas/AgentOwnProposal"
+          }
+         },
+         "required": [
+          "proposal"
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`reason_required`: Every proposal must say why. Send a reason.\n\n`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`invalid`: The value of undefined isn’t allowed.\n\n`source_refused`: A source isn’t a record you can read.\n\n`request_id_required`: Every write needs your own request ID: send X-Hum-Request-Id, or call_id in an MCP tool call.\n\n`request_id_invalid`: A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "reason_required",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "bad_request"
+       },
+       {
+        "code": "invalid",
+        "fields": [
+         "field",
+         "problem",
+         "problems"
+        ]
+       },
+       {
+        "code": "source_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "request_id_required"
+       },
+       {
+        "code": "request_id_invalid"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "403": {
+      "description": "`not_yet_for_agents`: Not yet for agents.\n\n`role_refused`: This agent’s role can’t make this change at this site.\n\n`agent_read_only`: This agent is read-only, so it makes no new changes or proposals. Reads still work.\n\n`person_only`: A person always does this.\n\n`grant_ended`: The direct-write grant this request used has ended, so Hum won’t repeat its answer.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_yet_for_agents",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "role_refused",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "agent_read_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "person_only",
+        "fields": [
+         "reason"
+        ]
+       },
+       {
+        "code": "grant_ended"
+       }
+      ]
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "409": {
+      "description": "`request_paused`: Requests are paused for this asset or location.\n\n`request_place_missing`: The asset or location isn’t at this site, or it was removed or retired.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "request_paused"
+       },
+       {
+        "code": "request_place_missing"
+       },
+       {
+        "code": "request_id_reused"
+       }
+      ]
+     },
+     "415": {
+      "description": "`unsupported_media_type`: Send the body as application/json.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "unsupported_media_type"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "sendAppRequest"
+     ],
+     "roles": [
+      "Requester",
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Storekeeper",
+      "Supervisor",
+      "Manager",
+      "Admin"
+     ],
+     "words": "“Send a request from the app”: Requester, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager or Admin.",
+     "grants": [
+      "sendAppRequest"
+     ],
+     "write": "A proposal, 202 with `proposal`, unless an Admin granted this agent the required direct writes at the site. Then it is saved at once: 200 with `written`. This change needs the “Raise requests” grant."
+    },
+    "x-hum-mcp-tools": [
+     "propose_request"
+    ]
    }
   },
   "/api/sites/{siteId}/requests/{id}": {
@@ -11754,6 +12102,9 @@
               },
               "name_message_key": {
                "type": "string"
+              },
+              "name_by": {
+               "$ref": "#/components/schemas/WordsBy"
               }
              },
              "required": [
@@ -13625,6 +13976,9 @@
               },
               "name_message_key": {
                "type": "string"
+              },
+              "name_by": {
+               "$ref": "#/components/schemas/WordsBy"
               }
              },
              "required": [
@@ -16758,6 +17112,9 @@
               },
               "name_message_key": {
                "type": "string"
+              },
+              "name_by": {
+               "$ref": "#/components/schemas/WordsBy"
               }
              },
              "required": [
@@ -26840,6 +27197,9 @@
                "destination": {
                 "type": "object",
                 "properties": {
+                 "work_order_title_by": {
+                  "$ref": "#/components/schemas/WordsBy"
+                 },
                  "work_order_code": {
                   "type": "string"
                  },
@@ -27121,6 +27481,9 @@
             "request": {
              "type": "object",
              "properties": {
+              "id": {
+               "type": "string"
+              },
               "code": {
                "type": "string"
               },
@@ -27143,9 +27506,6 @@
                 "pending",
                 "rejected"
                ]
-              },
-              "id": {
-               "type": "string"
               },
               "version": {
                "type": "number"
@@ -27337,6 +27697,9 @@
               "destination": {
                "type": "object",
                "properties": {
+                "work_order_title_by": {
+                 "$ref": "#/components/schemas/WordsBy"
+                },
                 "work_order_code": {
                  "type": "string"
                 },
@@ -27413,11 +27776,11 @@
               }
              },
              "required": [
+              "id",
               "code",
               "jobs",
               "site_id",
               "status",
-              "id",
               "version",
               "part_id",
               "available_actions",
@@ -27902,6 +28265,9 @@
             "request": {
              "type": "object",
              "properties": {
+              "id": {
+               "type": "string"
+              },
               "code": {
                "type": "string"
               },
@@ -27924,9 +28290,6 @@
                 "pending",
                 "rejected"
                ]
-              },
-              "id": {
-               "type": "string"
               },
               "version": {
                "type": "number"
@@ -28118,6 +28481,9 @@
               "destination": {
                "type": "object",
                "properties": {
+                "work_order_title_by": {
+                 "$ref": "#/components/schemas/WordsBy"
+                },
                 "work_order_code": {
                  "type": "string"
                 },
@@ -28194,11 +28560,11 @@
               }
              },
              "required": [
+              "id",
               "code",
               "jobs",
               "site_id",
               "status",
-              "id",
               "version",
               "part_id",
               "available_actions",
@@ -28496,6 +28862,9 @@
               "destination": {
                "type": "object",
                "properties": {
+                "work_order_title_by": {
+                 "$ref": "#/components/schemas/WordsBy"
+                },
                 "work_order_code": {
                  "type": "string"
                 },
@@ -29397,6 +29766,9 @@
                "destination": {
                 "type": "object",
                 "properties": {
+                 "work_order_title_by": {
+                  "$ref": "#/components/schemas/WordsBy"
+                 },
                  "work_order_code": {
                   "type": "string"
                  },
@@ -32036,6 +32408,9 @@
               },
               "name_message_key": {
                "type": "string"
+              },
+              "name_by": {
+               "$ref": "#/components/schemas/WordsBy"
               }
              },
              "required": [
@@ -33645,6 +34020,9 @@
                },
                "title": {
                 "type": "string"
+               },
+               "title_by": {
+                "$ref": "#/components/schemas/WordsBy"
                },
                "status": {
                 "type": "string",
@@ -40150,6 +40528,9 @@
        "work_order_lead_twice",
        "work_order_not_assigned",
        "meter_input_invalid",
+       "request_paused",
+       "request_place_missing",
+       "request_limit_reached",
        "request_decided",
        "request_reason_required",
        "request_work_order_missing",
@@ -40578,6 +40959,7 @@
        "overridePriority",
        "planWorkOrders",
        "recordMeterReading",
+       "sendAppRequest",
        "triageRequests"
       ]
      },
@@ -40677,6 +41059,7 @@
        "location_create",
        "meter_reading",
        "priority",
+       "request_create",
        "triage"
       ]
      },
@@ -41058,6 +41441,21 @@
      "id": {
       "type": "string"
      },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "asset_change",
+       "asset_create",
+       "change",
+       "create",
+       "location_change",
+       "location_create",
+       "meter_reading",
+       "priority",
+       "request_create",
+       "triage"
+      ]
+     },
      "record": {
       "type": [
        "object",
@@ -41203,21 +41601,21 @@
      "meter": {
       "type": "object",
       "properties": {
-       "name": {
-        "type": "string"
-       },
-       "id": {
-        "type": "string"
-       },
-       "unit": {
-        "type": "string"
-       },
        "kind": {
         "type": "string",
         "enum": [
          "counter",
          "hours"
         ]
+       },
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "unit": {
+        "type": "string"
        },
        "flag_multiple": {
         "type": "number"
@@ -41231,10 +41629,10 @@
        }
       },
       "required": [
-       "name",
-       "id",
-       "unit",
        "kind",
+       "id",
+       "name",
+       "unit",
        "flag_multiple",
        "recent_confirmed"
       ]
@@ -41316,6 +41714,9 @@
        "request",
        "work_order"
       ]
+     },
+     "title_by": {
+      "$ref": "#/components/schemas/WordsBy"
      }
     },
     "required": [
@@ -41496,6 +41897,9 @@
      },
      "id": {
       "type": "string"
+     },
+     "title_by": {
+      "$ref": "#/components/schemas/WordsBy"
      }
     },
     "required": [
@@ -41627,6 +42031,7 @@
        "location_create",
        "meter_reading",
        "priority",
+       "request_create",
        "triage"
       ]
      },
@@ -42076,6 +42481,7 @@
         "overridePriority",
         "planWorkOrders",
         "recordMeterReading",
+        "sendAppRequest",
         "triageRequests"
        ]
       }
@@ -43640,6 +44046,9 @@
      "added_at": {
       "description": "When Hum verified the file (ISO 8601).",
       "type": "string"
+     },
+     "title_by": {
+      "$ref": "#/components/schemas/WordsBy"
      }
     },
     "required": [
@@ -44573,6 +44982,9 @@
        "state",
        "sentAt"
       ]
+     },
+     "name_by": {
+      "$ref": "#/components/schemas/WordsBy"
      }
     },
     "required": [
@@ -44677,6 +45089,13 @@
       "enum": [
        "integration"
       ]
+     },
+     "before_by": {
+      "description": "The program whose words `before` or `after` still is.",
+      "$ref": "#/components/schemas/WordsBy"
+     },
+     "after_by": {
+      "$ref": "#/components/schemas/WordsBy"
      }
     },
     "required": [
@@ -44952,6 +45371,12 @@
        "string"
       ]
      },
+     "id": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
      "priority": {
       "type": "number",
       "enum": [
@@ -44960,9 +45385,6 @@
        3,
        4
       ]
-     },
-     "title": {
-      "type": "string"
      },
      "code": {
       "type": [
@@ -44984,8 +45406,8 @@
        "to_plan"
       ]
      },
-     "id": {
-      "type": "string"
+     "title_by": {
+      "$ref": "#/components/schemas/WordsBy"
      },
      "estimated_hours": {
       "type": [
@@ -45012,11 +45434,11 @@
      "asset",
      "locations",
      "assigned",
-     "priority",
+     "id",
      "title",
+     "priority",
      "code",
      "status",
-     "id",
      "estimated_hours",
      "scheduled_day",
      "scheduled_shift_id"
@@ -47425,6 +47847,9 @@
        "string"
       ]
      },
+     "title_by": {
+      "$ref": "#/components/schemas/WordsBy"
+     },
      "target": {
       "type": [
        "object",
@@ -47570,6 +47995,9 @@
        },
        "name_message_key": {
         "type": "string"
+       },
+       "name_by": {
+        "$ref": "#/components/schemas/WordsBy"
        }
       },
       "required": [
@@ -47793,6 +48221,9 @@
        },
        "name_message_key": {
         "type": "string"
+       },
+       "name_by": {
+        "$ref": "#/components/schemas/WordsBy"
        }
       },
       "required": [
@@ -50064,6 +50495,9 @@
        "field_version": {
         "description": "The field's version now: what a choice sends as `seen`.",
         "type": "number"
+       },
+       "name_by": {
+        "$ref": "#/components/schemas/WordsBy"
        }
       },
       "required": [
@@ -50514,14 +50948,14 @@
       "items": {
        "type": "object",
        "properties": {
+        "work_order_id": {
+         "type": "string"
+        },
         "code": {
          "type": [
           "null",
           "string"
          ]
-        },
-        "work_order_id": {
-         "type": "string"
         },
         "on": {
          "type": [
@@ -50540,8 +50974,8 @@
         }
        },
        "required": [
-        "code",
         "work_order_id",
+        "code",
         "on",
         "value",
         "outside"
@@ -53377,6 +53811,9 @@
        "type": "string"
       }
      },
+     "id": {
+      "type": "string"
+     },
      "link": {
       "anyOf": [
        {
@@ -53388,9 +53825,6 @@
       ]
      },
      "name": {
-      "type": "string"
-     },
-     "id": {
       "type": "string"
      },
      "login": {
@@ -53456,9 +53890,9 @@
      "may_edit_company_role",
      "addable_sites",
      "sign_in_sites",
+     "id",
      "link",
      "name",
-     "id",
      "access",
      "email",
      "initials",
@@ -55529,6 +55963,48 @@
      "low"
     ]
    },
+   "ProblemRaisedBy": {
+    "description": "Whose words a description is, when a program's request became the work order.",
+    "type": "object",
+    "properties": {
+     "raised_at": {
+      "description": "When the request was sent.",
+      "type": "string"
+     },
+     "agent_id": {
+      "type": "string"
+     },
+     "agent_name": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "agent",
+       "integration"
+      ]
+     },
+     "confirmed_by_name": {
+      "description": "Null when it was sent under a grant.",
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "edited": {
+      "description": "The person changed its words before they confirmed it.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "raised_at",
+     "agent_id",
+     "agent_name",
+     "kind",
+     "confirmed_by_name",
+     "edited"
+    ]
+   },
    "ProposalFieldValue": {
     "description": "An asset's `field_values` is one field: the type's extra fields by id.",
     "anyOf": [
@@ -55768,6 +56244,9 @@
      },
      "title": {
       "type": "string"
+     },
+     "title_by": {
+      "$ref": "#/components/schemas/WordsBy"
      }
     },
     "required": [
@@ -58522,6 +59001,16 @@
        ]
       }
      },
+     "mark": {
+      "type": "string",
+      "enum": [
+       "area",
+       "bar",
+       "gauge",
+       "line",
+       "slice"
+      ]
+     },
      "unit": {
       "type": "string",
       "enum": [
@@ -58536,16 +59025,6 @@
      },
      "of": {
       "$ref": "#/components/schemas/ReportSeriesSubject"
-     },
-     "mark": {
-      "type": "string",
-      "enum": [
-       "area",
-       "bar",
-       "gauge",
-       "line",
-       "slice"
-      ]
      },
      "color": {
       "type": "string",
@@ -58574,9 +59053,9 @@
     },
     "required": [
      "marks",
+     "mark",
      "unit",
      "of",
-     "mark",
      "color",
      "trend"
     ]
@@ -60127,6 +60606,43 @@
      "path"
     ]
    },
+   "RequestRaisedBy": {
+    "description": "The agent or integration that raised a request, and who confirmed it.",
+    "type": "object",
+    "properties": {
+     "agent_id": {
+      "type": "string"
+     },
+     "agent_name": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "agent",
+       "integration"
+      ]
+     },
+     "confirmed_by_name": {
+      "description": "Null when it was sent under a grant.",
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "edited": {
+      "description": "The person changed its words before they confirmed it.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "agent_id",
+     "agent_name",
+     "kind",
+     "confirmed_by_name",
+     "edited"
+    ]
+   },
    "RequestStatus": {
     "description": "`GET /api/public/requests/:token`: the requester's own request, nothing else.",
     "type": "object",
@@ -60315,6 +60831,9 @@
        },
        "asset_retired": {
         "type": "boolean"
+       },
+       "name_by": {
+        "$ref": "#/components/schemas/WordsBy"
        }
       },
       "required": [
@@ -60897,6 +61416,9 @@
          "null",
          "string"
         ]
+       },
+       "name_by": {
+        "$ref": "#/components/schemas/WordsBy"
        }
       },
       "required": [
@@ -60944,6 +61466,10 @@
      "problem": {
       "description": "The close-out's problem, or the work order's title when it has none.",
       "type": "string"
+     },
+     "problem_by": {
+      "description": "The program a title shown as the problem still quotes; absent for a person's words.",
+      "$ref": "#/components/schemas/WordsBy"
      },
      "cause": {
       "type": [
@@ -61462,6 +61988,9 @@
      },
      "title": {
       "type": "string"
+     },
+     "title_by": {
+      "$ref": "#/components/schemas/WordsBy"
      }
     },
     "required": [
@@ -61889,6 +62418,10 @@
      "agent_decision": {
       "description": "From the API only, for the site's people: the outside agent whose proposal or granted call made the decision. A Requester's answer and a pulled row never carry it.",
       "$ref": "#/components/schemas/RequestAgentDecision"
+     },
+     "raised_by": {
+      "description": "For the site's people, from the API and on a pulled row: the agent or integration that raised it. A Requester's answer never carries it.",
+      "$ref": "#/components/schemas/RequestRaisedBy"
      },
      "agent_waiting": {
       "description": "From the API only, for the site's people: on a Sent request, the oldest outside agent's triage proposal still waiting for a person, not one inside its Undo. A Requester's answer and a pulled row never carry it.",
@@ -63190,6 +63723,9 @@
        "null",
        "number"
       ]
+     },
+     "title_by": {
+      "$ref": "#/components/schemas/WordsBy"
      }
     },
     "required": [
@@ -63791,6 +64327,26 @@
      }
     ]
    },
+   "WordsBy": {
+    "description": "The agent or integration whose words a text still is, sent beside that text and absent for a person's. Never who confirmed them, so anyone who may read the text may read this.",
+    "type": "object",
+    "properties": {
+     "agent_name": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "agent",
+       "integration"
+      ]
+     }
+    },
+    "required": [
+     "agent_name",
+     "kind"
+    ]
+   },
    "WorkName": {
     "type": "object",
     "properties": {
@@ -63808,6 +64364,9 @@
        "null",
        "string"
       ]
+     },
+     "title_by": {
+      "$ref": "#/components/schemas/WordsBy"
      }
     },
     "required": [
@@ -64127,6 +64686,10 @@
      "version": {
       "type": "number"
      },
+     "request_raised_by": {
+      "description": "For the site's people: the agent or integration whose request its description still quotes word for word. It goes once anyone changes the description. A phone reads it from its own request rows. A contractor guest gets it with no person.",
+      "$ref": "#/components/schemas/ProblemRaisedBy"
+     },
      "lead_id": {
       "description": "The technician accountable for the work (not the Team lead role).",
       "type": [
@@ -64165,6 +64728,9 @@
        "null",
        "string"
       ]
+     },
+     "title_by": {
+      "$ref": "#/components/schemas/WordsBy"
      }
     },
     "required": [
@@ -65576,6 +66142,18 @@
   {
    "code": "meter_input_invalid",
    "message": "Send only a number in value, and the date, time and time zone it was read in recorded_at."
+  },
+  {
+   "code": "request_paused",
+   "message": "Requests are paused for this asset or location."
+  },
+  {
+   "code": "request_place_missing",
+   "message": "The asset or location isn’t at this site, or it was removed or retired."
+  },
+  {
+   "code": "request_limit_reached",
+   "message": "This place or this sender has reached the site’s limit of requests in an hour. Try again later."
   },
   {
    "code": "request_decided",
@@ -71019,6 +71597,85 @@
     ],
     "additionalProperties": false
    }
+  },
+  {
+   "name": "propose_request",
+   "title": "Propose a request",
+   "description": "Proposes a request that reports a problem with an asset or at a location, for a planner to triage. It isn't sent until a person confirms it, except where an Admin granted this agent or integration direct writes: then it goes straight to triage and the answer is `written`. Either way a person decides at triage whether it becomes a work order. A person sets the urgency there, so send none. Photos can't be sent.",
+   "call": "POST /api/sites/:siteId/requests",
+   "input": {
+    "type": "object",
+    "properties": {
+     "call_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Your own ID for this write, such as a new UUID. Send the same ID and content again if you didn't get the answer: Hum gives the first answer and changes nothing twice. Every write needs one."
+     },
+     "site_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The site's id, from list_sites."
+     },
+     "asset_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The asset with the problem. Leave location_id out."
+     },
+     "location_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Where the problem is, when it isn't one asset's. Leave asset_id out."
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "What's wrong, in plain words. The request shows it as this agent's or integration's."
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "description": "Why you want this, for the people who read or decide it. Every write needs one."
+     },
+     "sources": {
+      "type": "array",
+      "maxItems": 20,
+      "description": "Optional records you based this on.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "enum": [
+          "work_order",
+          "asset",
+          "location",
+          "document",
+          "request"
+         ]
+        },
+        "id": {
+         "type": "string",
+         "format": "uuid"
+        }
+       },
+       "required": [
+        "kind",
+        "id"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "call_id",
+     "site_id",
+     "description",
+     "reason"
+    ],
+    "additionalProperties": false
+   }
   }
  ],
  "x-hum-events": [
@@ -71563,7 +72220,7 @@
  "x-hum-changelog": [
   {
    "title": "Version 1",
-   "text": "The first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests and meter readings, audit trail exports, QR labels, and the MCP server."
+   "text": "The first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests and meter readings, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
   }
  ]
 }
