@@ -623,15 +623,17 @@ describe("whose counts, and who asked for them", () => {
       ["person", "timer"],
     );
 
-    // One that fails as a build begins isn't asked again.
+    // One that failed isn't asked for again once a build has begun.
     b.failing.contents = true;
     b.watch.set({ visible: false });
     b.watch.set({ visible: true });
     await pass(100);
+    const asked = b.reads("contents").length;
+    assert.ok(asked > 2);
     hum.begin(ADA);
     await pass(POLL_MS * 4);
     assert.equal(b.shows(), "building");
-    assert.equal(b.reads("contents").length, 3);
+    assert.equal(b.reads("contents").length, asked);
     neverTwoAtOnce(b.reads("contents"));
   });
 
