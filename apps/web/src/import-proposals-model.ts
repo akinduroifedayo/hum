@@ -347,15 +347,29 @@ export function questionAfter<T extends SourceQuestion & { d: Draft }>(
   return questions[here === -1 ? 0 : here];
 }
 
-/** The headings that went to the AI, for each sheet it was asked about. */
+/** The headings that went to the AI, for each sheet it was asked about, with the columns asked about later. */
 export const sentHeadings = (
   set: ProposalSet | null,
   drafts: readonly Draft[],
+  later: ReadonlyMap<Draft, number> = new Map(),
 ) =>
   drafts.flatMap((d) => {
-    const columns = sheetFor(set, d)?.columns.filter((c) => c.proposal) ?? [];
-    return columns.length
-      ? [{ file: d.source.name, headings: columns.map((c) => c.heading) }]
+    const columns = new Set(
+      sheetFor(set, d)
+        ?.columns.filter((c) => c.proposal)
+        .map((c) => c.index),
+    );
+    const also = later.get(d);
+    if (also !== undefined) columns.add(also);
+    return columns.size
+      ? [
+          {
+            file: d.source.name,
+            headings: [...columns]
+              .sort((a, b) => a - b)
+              .map((index) => d.table?.headers[index] ?? ""),
+          },
+        ]
       : [];
   });
 

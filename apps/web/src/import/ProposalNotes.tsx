@@ -4,9 +4,11 @@ import { aiCopy } from "../ai-copy.ts";
 import { importFileProblem } from "../import-copy.ts";
 import type { Draft } from "../import-model.ts";
 import { type Disclosure, sentHeadings } from "../import-proposals-model.ts";
+import { sentDates } from "../import-review-model.ts";
 import { AiMark } from "../pms/pm-drafts/AiMark.tsx";
 import { ImportNote } from "./ImportParts.tsx";
 import type { Proposals } from "./useProposals.ts";
+import type { Review } from "./useReview.ts";
 
 /** Before any file is chosen: what goes to the AI, in the words AI settings uses. */
 export function SentToAi({
@@ -106,15 +108,67 @@ export function ProposalStatus({ proposals }: { proposals: Proposals }) {
   );
 }
 
+/** The same line about asking which way round the dates are. */
+export function DatesStatus({ review }: { review: Review }) {
+  const { state, provider, again } = review;
+  // With nothing to ask, the question by hand says it all.
+  if (!state || state.is === "answered" || state.is === "nothing") return null;
+  if (state.is === "waiting")
+    return (
+      <p className="import-ai-waiting" role="status">
+        {t("web.import.ai.dates.waiting", { provider })}
+      </p>
+    );
+  const [title, body] =
+    state.is === "off"
+      ? [t("web.import.ai.offTitle"), t("web.import.ai.dates.off")]
+      : state.is === "down"
+        ? [
+            t("web.import.ai.downTitle"),
+            t("web.import.ai.dates.down", { provider }),
+          ]
+        : state.is === "misfit"
+          ? [
+              t("web.import.ai.misfitTitle"),
+              t("web.import.ai.dates.misfit", { provider }),
+            ]
+          : [
+              t("web.import.ai.changedTitle"),
+              state.is === "changed"
+                ? t("web.import.ai.dates.changed")
+                : t("web.import.ai.dates.unprepared", { provider }),
+            ];
+  return (
+    <ImportNote
+      title={title}
+      actions={
+        again ? (
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={again}
+          >
+            {t("web.import.ai.again")}
+          </button>
+        ) : undefined
+      }
+    >
+      {body}
+    </ImportNote>
+  );
+}
+
 /** On `Whole import`: which headings went to the AI. */
 export function WhatWasSent({
   proposals: { set, provider, sends },
+  review,
   drafts,
 }: {
   proposals: Proposals;
+  review: Review;
   drafts: readonly Draft[];
 }) {
-  const sent = sentHeadings(set, drafts);
+  const sent = sentHeadings(set, drafts, sentDates(review.set, drafts));
   if (!sent.length) return null;
   return (
     <section className="form-panel">

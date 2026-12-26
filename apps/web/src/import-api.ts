@@ -8,6 +8,9 @@ import {
   type ImportProposalsRequest,
   type ImportReport,
   type ImportRequest,
+  type ImportReviewed,
+  type ImportReviewRead,
+  type ImportReviewRequest,
   type ImportSet,
   type ImportSource,
   type ImportUndo,
@@ -17,6 +20,7 @@ import {
   parseImportProposalOffer,
   parseImportProposals,
   parseImportReport,
+  parseImportReview,
   parseImportSources,
   parseImportUndo,
   parseSavedMatches,
@@ -57,6 +61,7 @@ function parseError(body: unknown): ImportCallError | null {
     case "needs_identifying_column":
     case "nothing_new":
     case "proposals_mismatch":
+    case "review_mismatch":
     case "id_taken":
     case "signed_out":
     case "session_ended":
@@ -119,7 +124,7 @@ export interface ImportApi {
   report(siteId: string, id: string): Promise<ImportResultOf<ImportReport>>;
   preview(
     siteId: string,
-    request: ImportRequest | ImportSet,
+    request: ImportRequest | (ImportSet & { review?: ImportReviewed }),
     signal?: AbortSignal,
   ): Promise<ImportResultOf<ImportPreview>>;
   /** Asks the site's AI what the files hold. Sent again with the same id, it asks once. */
@@ -128,6 +133,12 @@ export interface ImportApi {
     request: ImportProposalsRequest,
     signal: AbortSignal,
   ): Promise<api.Result<ImportProposalsRead, ProposalsCallError>>;
+  /** Asks the site's AI which way round the files' dates are. Sent again with the same id, it asks once. */
+  review(
+    siteId: string,
+    request: ImportReviewRequest,
+    signal: AbortSignal,
+  ): Promise<api.Result<ImportReviewRead, ProposalsCallError>>;
   run(
     siteId: string,
     request:
@@ -138,6 +149,8 @@ export interface ImportApi {
           save?: SaveMatches[];
           /** The answered proposals the person decided on. */
           proposals?: string;
+          /** What they did with the proposals about values. */
+          review?: ImportReviewed;
         }),
   ): Promise<ImportResultOf<ImportReport>>;
   /** What undoing it now would do. */
@@ -182,6 +195,12 @@ export function createImportApi(
         `${at(siteId)}/proposals`,
         { method: "POST", body, signal },
         parseImportProposals,
+      ),
+    review: (siteId, body, signal) =>
+      askAi(
+        `${at(siteId)}/review`,
+        { method: "POST", body, signal },
+        parseImportReview,
       ),
     run: (siteId, body) =>
       call(at(siteId), { method: "POST", body }, parseImportReport),

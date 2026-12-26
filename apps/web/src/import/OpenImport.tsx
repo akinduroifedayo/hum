@@ -1,11 +1,13 @@
 import { t } from "@hum/i18n/web";
 import {
+  type ColumnRule,
   countImport,
   type ImportKind,
   type ImportPreview,
   type ImportRefusal,
   type ImportReport,
   type ImportTable,
+  type ImportVerdictWord,
   importKinds,
   importTotal,
   type SavedMatches,
@@ -76,9 +78,17 @@ import {
   sheetFor,
   systemFor,
 } from "../import-proposals-model.ts";
+import {
+  asksDates,
+  dateAsk,
+  type Verdicts,
+  verdictOn,
+  withoutOrders,
+} from "../import-review-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, OfflineNote } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
+import type { ProposalGate } from "./ask-ai.ts";
 import {
   HeaderQuestion,
   IdentifyQuestion,
@@ -95,7 +105,9 @@ import {
   RecordList,
   SheetFoot,
 } from "./ImportSheet.tsx";
+import { NotYet } from "./NotYet.tsx";
 import {
+  DatesStatus,
   LastAnswer,
   ProposalStatus,
   Unrecorded,
@@ -104,7 +116,8 @@ import {
 import { ColumnQuestion, HoldsQuestion } from "./ProposalQuestion.tsx";
 import { type GridColumn, RecordGrid } from "./RecordGrid.tsx";
 import { SaveSets } from "./SaveSets.tsx";
-import { type ProposalGate, useProposals } from "./useProposals.ts";
+import { useProposals } from "./useProposals.ts";
+import { useReview } from "./useReview.ts";
 import { ValueQuestion } from "./ValueQuestion.tsx";
 
 /** What Hum answered for one set of choices. */
@@ -135,8 +148,8 @@ type Panel =
 /** The last answer to a proposal, and how things stood before and after it. */
 interface Answered {
   said: string;
-  before: { drafts: Draft[]; rejected: Rejected };
-  after: { drafts: Draft[]; rejected: Rejected };
+  before: { drafts: Draft[]; rejected: Rejected; verdicts: Verdicts };
+  after: { drafts: Draft[]; rejected: Rejected; verdicts: Verdicts };
   at: { source: string; kind: ImportKind; panel: Panel } | null;
 }
 
@@ -203,6 +216,21 @@ export function OpenImport({
     onLost,
   });
   const { set: proposed, rejected } = proposals;
+  const refusedToAsk =
+    proposals.state?.is === "off" || proposals.state?.is === "changed";
+  const datesGate = refusedToAsk ? null : gate;
+  const review = useReview({
+    gate: datesGate,
+    siteId,
+    api,
+    online,
+    drafts,
+    onLost,
+  });
+  const { verdicts } = review;
+  // Hum asks about dates once every column has an answer, so they come last.
+  const datesLast =
+    !!datesGate && review.state?.is !== "off" && review.state?.is !== "changed";
   const waits = (d: Draft) => !d.matches.length && !d.split;
   // Hum asks about every file at once, so their header rows come first.
   const pending =
@@ -232,8 +260,17 @@ export function OpenImport({
   const choices = drafts.flatMap((d) => d.matches.map((m) => ({ d, m })));
   const kinds = importKinds.filter((k) => choices.some((c) => c.m.kind === k));
   const singleKind = kinds.length === 1 ? kinds[0] : undefined;
-  const questionsOf = (all: Draft[]) =>
-    all.flatMap((d) => sourceQuestions(d).map((q) => ({ d, ...q })));
+  const questionsOf = (all: Draft[]) => {
+    const found = all.flatMap((d) =>
+      sourceQuestions(d).map((q) => ({ d, ...q })),
+    );
+    return datesLast
+      ? [
+          ...found.filter((q) => !asksDates(q)),
+          ...found.filter((q) => asksDates(q)),
+        ]
+      : found;
+  };
   const questions = questionsOf(drafts);
   const left = questionCount(questions);
   const [filter, setFilter] = useState<Filter>("all");
@@ -273,12 +310,22 @@ export function OpenImport({
   };
   const offers = asking && mapping ? saveOffers(drafts) : [];
   const saves = save ? offers.map(toSave) : [];
-  const key = mapping && JSON.stringify(mapping);
+  const request = mapping && {
+    ...mapping,
+    ...(review.reviewed && { review: review.reviewed }),
+  };
+  const key = request && JSON.stringify(request);
   const current = check?.key === key ? check : null;
   const preview = current?.state === "done" ? current.preview : null;
   // Until its answer is known, what the import may have saved isn't asked about.
   const held = asking || unheard?.key === key;
 
+  /** The dates decided from a proposal need an answer again, or the audit trail would say it was by hand. */
+  const misfitDates = () => {
+    setDrafts(withoutOrders(drafts, verdicts));
+    review.onMisfit();
+  };
+  const refusedReview = useEffectEvent(misfitDates);
   const lost = useRef(onLost);
   lost.current = onLost;
   useEffect(() => {
@@ -302,6 +349,7 @@ export function OpenImport({
         });
       } else if (isRefusal(result.error))
         setCheck({ key, state: "refused", refusal: result.error });
+      else if (result.error.error === "review_mismatch") refusedReview();
       else {
         lost.current(result.error.error);
         setCheck({ key, state: "failed" });
@@ -398,19 +446,34 @@ export function OpenImport({
   useEffect(() => {
     if (proposed) say();
   }, [proposed]);
+  const sayDates = useEffectEvent(() => {
+    const found = drafts.filter((d) =>
+      d.matches.some((m) => {
+        const at = m.columns.indexOf("installed_on");
+        return dateAsk(review.set, d, at, verdicts)?.state === "proposed";
+      }),
+    ).length;
+    if (found) onSay?.(proposalCopy.arrived(found));
+  });
+  useEffect(() => {
+    if (review.set) sayDates();
+  }, [review.set]);
   /** Says what an answer to a proposal did, with the way back. */
   const answered = (
     said: string,
     after: Partial<Answered["after"]>,
     at: Answered["at"],
   ) => {
-    const before = { drafts, rejected };
+    const before = { drafts, rejected, verdicts };
     setLast({ said, before, after: { ...before, ...after }, at });
     if (after.rejected) proposals.setRejected(after.rejected);
+    if (after.verdicts) review.setVerdicts(after.verdicts);
     onSay?.(said);
   };
   const undoable =
-    last?.after.drafts === drafts && last.after.rejected === rejected;
+    last?.after.drafts === drafts &&
+    last.after.rejected === rejected &&
+    last.after.verdicts === verdicts;
   const lastAnswer = (
     <LastAnswer
       last={undoable ? last.said : null}
@@ -418,6 +481,7 @@ export function OpenImport({
         if (!last) return;
         setDrafts(last.before.drafts);
         proposals.setRejected(last.before.rejected);
+        review.setVerdicts(last.before.verdicts);
         setLast(null);
         setUndone(undone + 1);
         onSay?.(t("web.import.ai.saidUndone"));
@@ -636,9 +700,20 @@ export function OpenImport({
     else focusNext.current = target;
   };
   const asks = questions.filter(askAt);
+  const datesAt = (question: (typeof questions)[number]) =>
+    asksDates(question) && typeof question.target === "number"
+      ? dateAsk(review.set, question.d, question.target, verdicts)
+      : null;
+  const grouped = asks.length > 0 || questions.some(datesAt);
   const groupAt = (question: (typeof questions)[number]): ProposalGroup => {
     const ask = askAt(question);
-    return ask ? groupOf(ask) : "by_hand";
+    if (ask) return groupOf(ask);
+    const dates = datesAt(question);
+    return dates?.state === "proposed"
+      ? "needs_a_look"
+      : dates?.state === "cant_place"
+        ? "cant_place"
+        : "by_hand";
   };
   const openAsk =
     typeof panel === "string" && panel.startsWith("ask:")
@@ -674,7 +749,7 @@ export function OpenImport({
     const result: ImportResultOf<ImportReport> = await api.run(siteId, {
       id: attempt.id,
       digest: attempt.digest,
-      ...mapping,
+      ...request,
       ...(saves.length > 0 && { save: saves }),
       ...(attempt.proposals && { proposals: attempt.proposals }),
     });
@@ -692,6 +767,7 @@ export function OpenImport({
     }
     setAsking(false);
     if (error.error === "proposals_mismatch") return proposals.onMisfit();
+    if (error.error === "review_mismatch") return misfitDates();
     if (error.error === "preview_changed") {
       setCheck({ key, state: "done", preview: error.preview });
       setChanged(true);
@@ -801,7 +877,7 @@ export function OpenImport({
   const hasValues = (index: number) =>
     table.rows.some(({ cells }) => cells[index]?.trim());
   /** The file's own name for a column, which opens its values once it has a field. */
-  const review = (index: number) => {
+  const columnHead = (index: number) => {
     const name = (
       <span className="import-file" title={columnName(index)}>
         {columnName(index)}
@@ -833,7 +909,10 @@ export function OpenImport({
       >
         {name}{" "}
         <span className={unplaced.has(index) ? "import-left" : undefined}>
-          {pendingLabel(index)}
+          {unplaced.has(index) &&
+          dateAsk(review.set, draft, index, verdicts)?.state === "proposed"
+            ? t("web.import.ai.needs_a_look")
+            : pendingLabel(index)}
         </span>
       </button>
     );
@@ -884,7 +963,9 @@ export function OpenImport({
                 assignColumn([matching], index, kind, picked)[0] ?? matching,
               );
               setPanel(
-                picked === "installed_on" && hasValues(index) ? index : null,
+                picked === "installed_on" && hasValues(index) && !datesLast
+                  ? index
+                  : null,
               );
             }
             return;
@@ -900,7 +981,10 @@ export function OpenImport({
           setChanged(false);
           setFilter("all");
           setPanel(
-            group === kind && picked === "installed_on" && hasValues(index)
+            group === kind &&
+              picked === "installed_on" &&
+              hasValues(index) &&
+              !datesLast
               ? index
               : null,
           );
@@ -979,14 +1063,65 @@ export function OpenImport({
     );
     setChanged(false);
     const rest = questionsOf(next);
-    // Such as which way round its dates go.
-    const own = rest.find(
-      (q) => q.d.source.name === name && q.target === index && q.values,
-    );
-    const after = own ?? questionAfter(rest, { source: name, kind, index });
+    // Such as which way round its dates go, once they can be asked about.
+    const own = datesLast
+      ? undefined
+      : rest.find(
+          (q) => q.d.source.name === name && q.target === index && q.values,
+        );
+    goOn(rest, index, own);
+  };
+  /** To the question after this column's, with the dates after every column. */
+  const goOn = (
+    rest: typeof questions,
+    index: number,
+    own?: (typeof questions)[number],
+  ) => {
+    const columns = datesLast ? rest.filter((q) => !asksDates(q)) : rest;
+    const after =
+      own ??
+      questionAfter(columns.length ? columns : rest, {
+        source: name,
+        kind,
+        index,
+      });
     if (after) return decide(after);
     setPanel(null);
     focusNext.current = index;
+  };
+  const dates =
+    typeof panel === "number"
+      ? dateAsk(review.set, draft, panel, verdicts)
+      : null;
+  const verdictFor = (verdict: ImportVerdictWord) =>
+    dates ? new Map(verdicts).set(dates.key, verdict) : verdicts;
+  const confirmValues = (index: number, rule: ColumnRule) => {
+    const next: Matching = {
+      ...matching,
+      rules: [
+        ...(matching.rules ?? []).filter((r) => r.column !== index),
+        rule,
+      ],
+    };
+    const verdict =
+      dates && "order" in rule && rule.order
+        ? verdictOn(dates, rule.order)
+        : null;
+    if (!verdict || !("order" in rule) || !rule.order) {
+      change(next);
+      return closeQuestion();
+    }
+    const after = replace(draft, {
+      matches: draft.matches.map((m) => (m === matching ? next : m)),
+    });
+    answered(
+      t(`web.import.ai.saidDates.${rule.order}`, { column: columnName(index) }),
+      { drafts: after, verdicts: verdictFor(verdict) },
+      { source: name, kind, panel: index },
+    );
+    setChanged(false);
+    setFilter("all");
+    goOn(questionsOf(after), index);
   };
   const position = {
     at: asks.findIndex((q) => q.d === draft && q.target === openAsk),
@@ -1020,21 +1155,20 @@ export function OpenImport({
       />
     ) : typeof panel === "number" ? (
       <ValueQuestion
-        key={`${name} ${kind} ${panel}`}
+        key={`${name} ${kind} ${panel} ${undone}`}
         table={table}
         matching={matching}
         column={panel}
+        ask={dates}
+        onReject={() =>
+          answered(
+            t("web.import.ai.saidRejected", { column: columnName(panel) }),
+            { verdicts: verdictFor("reject") },
+            { source: name, kind, panel },
+          )
+        }
         onClose={closeQuestion}
-        onConfirm={(rule) => {
-          change({
-            ...matching,
-            rules: [
-              ...(matching.rules ?? []).filter((r) => r.column !== panel),
-              rule,
-            ],
-          });
-          closeQuestion();
-        }}
+        onConfirm={(rule) => confirmValues(panel, rule)}
       />
     ) : panel === "place" && preview ? (
       <PlaceQuestion
@@ -1133,6 +1267,7 @@ export function OpenImport({
     <>
       {fileProblem}
       <ProposalStatus proposals={proposals} />
+      <DatesStatus review={review} />
       {current?.state === "file" ? (
         <ImportNote title={current.source ?? t("web.import.wholeTab")}>
           {current.text}
@@ -1392,17 +1527,20 @@ export function OpenImport({
         ))}
       {counts ? <p>{words.sum(counts, importTotal(counts))}</p> : null}
       {together > 0 ? <p>{words.sameRows(together)}</p> : null}
-      {leftOut.length > 0 ? (
+      {leftOut.length > 0 || preview?.not_yet ? (
         <section className="form-panel">
           <h2>{t("web.import.leftOut")}</h2>
-          <p>
-            {t("web.import.leftOutBody", {
-              columns: leftOut.join(", "),
-            })}
-          </p>
+          {leftOut.length > 0 ? (
+            <p>
+              {t("web.import.leftOutBody", {
+                columns: leftOut.join(", "),
+              })}
+            </p>
+          ) : null}
+          <NotYet found={preview?.not_yet} drafts={drafts} />
         </section>
       ) : null}
-      <WhatWasSent proposals={proposals} drafts={drafts} />
+      <WhatWasSent proposals={proposals} review={review} drafts={drafts} />
       <div className="import-actions">
         {placeAction}
         {clearAction}
@@ -1412,7 +1550,8 @@ export function OpenImport({
   );
 
   // An import sent before keeps what it was sent with.
-  const unrecorded = unheard?.key === key ? false : proposals.unrecorded;
+  const unrecorded =
+    unheard?.key === key ? false : proposals.unrecorded || review.unrecorded;
   const dialog = asking && preview && mapping && (
     <Modal
       width={520}
@@ -1432,7 +1571,12 @@ export function OpenImport({
       body={
         <div className="import-dialog">
           {unrecorded ? (
-            <Unrecorded waiting={proposals.state?.is === "waiting"} />
+            <Unrecorded
+              waiting={
+                proposals.state?.is === "waiting" ||
+                review.state?.is === "waiting"
+              }
+            />
           ) : null}
           {leftOut.length > 0 ? (
             <p>
@@ -1441,6 +1585,7 @@ export function OpenImport({
               })}
             </p>
           ) : null}
+          <NotYet found={preview.not_yet} drafts={drafts} />
           {preview.counts.error > 0 ? (
             <p>{words.dialogErrors(preview.counts.error)}</p>
           ) : null}
@@ -1569,7 +1714,7 @@ export function OpenImport({
                     <li>{identifyHead}</li>
                     {table.headers.map((_, index) => (
                       <li key={index} data-column={index}>
-                        {review(index)}
+                        {columnHead(index)}
                         {columnSelect(index)}
                       </li>
                     ))}
@@ -1663,7 +1808,7 @@ export function OpenImport({
         head: (
           <div data-column={index}>
             {columnSelect(index)}
-            {review(index)}
+            {columnHead(index)}
           </div>
         ),
         cell: (at) => {
@@ -1737,7 +1882,7 @@ export function OpenImport({
               names={questions.map(({ d, kind, target, values }, at) => ({
                 key: JSON.stringify([d.source.name, kind, target, !!values]),
                 at,
-                ...(asks.length > 0 && {
+                ...(grouped && {
                   group: groupAt({ d, kind, target, values }),
                 }),
                 name: [
@@ -1747,7 +1892,7 @@ export function OpenImport({
                     ? t(`web.import.identify.${kind}`)
                     : words.columnName(d.table?.headers ?? [], target),
                   ...(values ? [words.valueCount(values)] : []),
-                  ...(asks.length > 0
+                  ...(grouped
                     ? [
                         proposalCopy.records(
                           kindTable(d, kind)?.rows.length ?? 0,

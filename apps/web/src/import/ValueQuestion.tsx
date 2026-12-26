@@ -12,7 +12,10 @@ import { Radio, RadioGroup } from "@/radio.tsx";
 import { Select } from "@/select.tsx";
 import { importCopy as words } from "../import-copy.ts";
 import { coveredRecords, type Matching } from "../import-model.ts";
+import type { DateAsk } from "../import-review-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { AiReason } from "./ProposalNotes.tsx";
+import { Answers, pressed } from "./ProposalQuestion.tsx";
 
 const keepOriginalValue = Symbol("keepOriginalValue");
 const format = new Intl.DateTimeFormat("en-GB", {
@@ -27,16 +30,22 @@ export function ValueQuestion({
   table,
   matching,
   column,
+  ask = null,
+  onReject,
   onClose,
   onConfirm,
 }: {
   table: ImportTable;
   matching: Matching;
   column: number;
+  /** What the AI said about this column's dates. It never picks a radio. */
+  ask?: DateAsk | null;
+  onReject?: () => void;
   onClose: () => void;
   onConfirm: (rule: ColumnRule) => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const id = useId();
   useEffect(() => title.current?.focus(), []);
   const dates = matching.columns[column] === "installed_on";
@@ -77,6 +86,26 @@ export function ValueQuestion({
           target === keepOriginalValue || target === null || !!target?.trim()
         );
       });
+  const proposal = ask?.state === "proposed" ? ask.proposed : null;
+  const confirm = () => {
+    if (ready)
+      onConfirm(
+        dates
+          ? { column, order }
+          : {
+              column,
+              matches: Array.from(targets, ([from, to]) => ({
+                from,
+                to: to === keepOriginalValue ? from : (to?.trim() ?? null),
+              })),
+            },
+      );
+  };
+  const reject = () => {
+    // `Reject` goes away with the proposal, so the answer takes the focus.
+    body.current?.querySelector<HTMLElement>("input[type=radio]")?.focus();
+    onReject?.();
+  };
   const assign = (
     value: string,
     to: string | null | typeof keepOriginalValue,
@@ -86,25 +115,16 @@ export function ValueQuestion({
       className="import-question"
       aria-labelledby={id}
       onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          onClose();
-        }
+        const key = pressed(event);
+        if (key === "escape") onClose();
+        else if (key === "c" && proposal) confirm();
+        else if (key === "r" && proposal) reject();
+        else return;
+        event.preventDefault();
       }}
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready)
-          onConfirm(
-            dates
-              ? { column, order }
-              : {
-                  column,
-                  matches: Array.from(targets, ([from, to]) => ({
-                    from,
-                    to: to === keepOriginalValue ? from : (to?.trim() ?? null),
-                  })),
-                },
-          );
+        confirm();
       }}
     >
       <header>
@@ -121,7 +141,18 @@ export function ValueQuestion({
           <Icon id="close" size={16} />
         </button>
       </header>
-      <div className="import-question-body">
+      <div ref={body} className="import-question-body">
+        {proposal ? (
+          <>
+            <p>
+              {t(`web.import.ai.dates.${proposal.order}`)}{" "}
+              {t("web.import.ai.dates.pick")}
+            </p>
+            <AiReason>{proposal.reason}</AiReason>
+          </>
+        ) : ask && ask.state !== "proposed" ? (
+          <p>{t(`web.import.ai.dates.${ask.state}`)}</p>
+        ) : null}
         <table className="import-table import-values">
           <thead>
             <tr>
@@ -233,15 +264,11 @@ export function ValueQuestion({
           </tbody>
         </table>
       </div>
-      <footer>
-        <button
-          type="submit"
-          className="hum-btn hum-btn--primary"
-          disabled={!ready}
-        >
-          {words.confirmValues(matching.kind, count)}
-        </button>
-      </footer>
+      <Answers
+        confirm={words.confirmValues(matching.kind, count)}
+        ready={ready}
+        onReject={proposal ? reject : undefined}
+      />
     </form>
   );
 }

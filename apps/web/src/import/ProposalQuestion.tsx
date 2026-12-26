@@ -42,13 +42,13 @@ import { AiReason, SystemHint } from "./ProposalNotes.tsx";
 
 const VALUES_SHOWN = 5;
 
-/** `C`, `E` and `R` press the three buttons, but not from a field. */
-function pressed(event: KeyboardEvent): string | null {
+/** `C`, `E` and `R` press the three buttons, but not from a field a person types in. */
+export function pressed(event: KeyboardEvent): string | null {
   if (event.metaKey || event.ctrlKey || event.altKey) return null;
   const on = event.target as Element;
   if (on.closest("[role=listbox]")) return null;
   if (event.key === "Escape") return "escape";
-  return on.closest("input, select, textarea, [data-field]")
+  return on.closest("input:not([type=radio]), select, textarea, [data-field]")
     ? null
     : event.key.toLowerCase();
 }
@@ -240,7 +240,9 @@ export function ColumnQuestion({
                     .join(", "),
                   column: words.columnName(table.headers, ask.by),
                 })
-              : t(`web.import.ai.why.${ask.state}`)}
+              : t(
+                  `web.import.ai.why.${ask.state === "procedure" ? "steps" : ask.state}`,
+                )}
           </p>
         )}
         {looking ? null : (
@@ -324,7 +326,7 @@ export function ColumnQuestion({
   );
 }
 
-function Answers({
+export function Answers({
   confirm,
   ready,
   onEdit,

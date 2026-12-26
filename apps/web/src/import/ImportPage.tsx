@@ -35,6 +35,7 @@ import { copy, type Layout } from "../shell-model.ts";
 import { type SettingsLinks, SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
 import { statesCopy } from "../states-copy.ts";
+import type { ProposalGate } from "./ask-ai.ts";
 import { ImportNote } from "./ImportParts.tsx";
 import { ImportReportView } from "./ImportReportView.tsx";
 import { ImportStart, type Past } from "./ImportStart.tsx";
@@ -42,7 +43,6 @@ import { OpenImport } from "./OpenImport.tsx";
 import { SentToAi } from "./ProposalNotes.tsx";
 import { SavedList } from "./SavedList.tsx";
 import { UndoImport } from "./UndoImport.tsx";
-import type { ProposalGate } from "./useProposals.ts";
 
 type View =
   | { kind: "start" }

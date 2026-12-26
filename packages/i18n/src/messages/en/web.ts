@@ -9962,6 +9962,24 @@ export const web = {
   "web.import.replaceValue": "Use another value",
   "web.import.leftOut": "Columns left out",
   "web.import.leftOutBody": "These columns don’t come in: {columns}.",
+  "web.import.notYet.steps":
+    "Hum can’t import steps, checklists or safety text yet: {columns}. Keep the file to add them yourself.",
+  "web.import.notYet.asset_type":
+    "Hum can’t import asset types yet: {columns}. Set them on each asset after the import.",
+  "web.import.notYet.asset_state":
+    "Hum can’t import the state of an asset yet: {columns}. Set it on each asset after the import.",
+  "web.import.notYet.pm":
+    "Hum can’t import PM schedules yet: {columns}. Make the PMs in Hum after the import.",
+  "web.import.notYet.parentsAsset": {
+    one: "{n} asset in {file} looks like it sits under another. It comes in without that parent.",
+    other:
+      "{n} assets in {file} look like they sit under another. They come in without that parent.",
+  },
+  "web.import.notYet.parentsLocation": {
+    one: "{n} location in {file} looks like it sits under another. It comes in without that parent.",
+    other:
+      "{n} locations in {file} look like they sit under another. They come in without that parent.",
+  },
   "web.import.sameRows": {
     one: "{n} row repeats another with the same old number, so they are one record.",
     other:
@@ -10300,11 +10318,32 @@ export const web = {
     "Hum has no field to propose for this column.",
   "web.import.ai.why.rejected":
     "You rejected what the AI proposed. This column still needs a field, or leave it out.",
-  "web.import.ai.why.procedure":
-    "This looks like steps, a checklist or safety text. The AI never proposes anything for those, and the column wasn’t sent. Match it yourself.",
+  "web.import.ai.why.steps":
+    "This looks like steps, a checklist or safety text. The AI never proposes anything for those, and the column wasn’t sent. Hum has no field for them in an import yet. Leave it out, or match it to a field that takes its words as they are.",
   "web.import.ai.why.unreadable":
     "Hum doesn’t know this heading, so it wasn’t sent. Match it yourself.",
   "web.import.ai.why.taken": "{field} is filled by {column} already.",
+  "web.import.ai.dates.day": "The AI reads these dates day first.",
+  "web.import.ai.dates.month": "The AI reads these dates month first.",
+  "web.import.ai.dates.pick": "Pick a reading to confirm it or change it.",
+  "web.import.ai.dates.cant_place":
+    "The AI couldn’t tell which way round these dates are.",
+  "web.import.ai.dates.rejected":
+    "You rejected what the AI proposed. Say which way round these dates are.",
+  "web.import.ai.dates.waiting":
+    "Asking {provider} which way round these dates are. You can say so yourself meanwhile.",
+  "web.import.ai.dates.down":
+    "What you decided stays. Say yourself how to read the dates, or ask {provider} again.",
+  "web.import.ai.dates.off":
+    "Hum shows no proposals. You say yourself how to read the dates.",
+  "web.import.ai.dates.changed":
+    "AI settings changed after you chose these files. Say yourself how to read the dates, or choose the files again to see what would be sent.",
+  "web.import.ai.dates.unprepared":
+    "Hum couldn’t ask {provider} about these dates. Say yourself how to read them.",
+  "web.import.ai.dates.misfit":
+    "Nothing was imported. Say again how Hum should read the dates, or ask {provider} again first.",
+  "web.import.ai.saidDates.day": "{column} is read day first.",
+  "web.import.ai.saidDates.month": "{column} is read month first.",
   "web.import.ai.fieldFor": "Field for {column}",
   "web.import.ai.proposed": "Proposed by Hum",
   "web.import.ai.moreValues": {

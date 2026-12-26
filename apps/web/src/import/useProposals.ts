@@ -1,42 +1,17 @@
-import type { ImportFileProblem } from "@hum/session";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
-import type { AiApi } from "../ai-api.ts";
 import type { ImportApi } from "../import-api.ts";
 import type { Draft } from "../import-model.ts";
-import { askedId, askedStore } from "../import-proposals-id.ts";
 import {
   type Asked,
   askOf,
   covers,
-  type Disclosure,
-  disclosureOf,
   fitsImport,
-  matchingDown,
   openProposals,
   type ProposalSet,
   type Rejected,
-  type Sheets,
   sameAsk,
-  sameDisclosure,
 } from "../import-proposals-model.ts";
-
-/** What lets this page ask: the words it showed before the files were chosen. */
-export interface ProposalGate {
-  disclosed: Disclosure;
-  sheets: Sheets;
-  ai: Pick<AiApi, "settings">;
-}
-
-/** What became of the last request. */
-export type AskState =
-  | { is: "waiting" }
-  | { is: "answered" }
-  /** Asked again, it keeps its id unless `fresh`. */
-  | { is: "down"; fresh: boolean }
-  /** The import refused the set. */
-  | { is: "misfit" }
-  | { is: "file"; problem: ImportFileProblem }
-  | { is: "off" | "changed" | "nothing" | "unprepared" | "saved" };
+import { type AskState, askAi, type ProposalGate } from "./ask-ai.ts";
 
 interface Attempt {
   asked: Asked;
@@ -63,31 +38,6 @@ export interface Proposals {
   again: (() => void) | null;
   onMisfit: () => void;
 }
-
-const settled = (
-  outcome: Awaited<ReturnType<ImportApi["propose"]>>,
-): AskState | "lost" => {
-  if (outcome.ok) {
-    const { why, offer } = outcome.value;
-    if (offer.try_again) return { is: "down", fresh: false };
-    return why === null
-      ? { is: "answered" }
-      : why === "ai_off"
-        ? { is: "off" }
-        : why === "nothing_to_send"
-          ? { is: "nothing" }
-          : { is: "unprepared" };
-  }
-  const { error } = outcome;
-  if (error.error === "no_connection" || error.error === "server_error")
-    return { is: "down", fresh: false };
-  if (error.error === "file") return { is: "file", problem: error };
-  if (!("offer" in error) || !error.offer) return "lost";
-  if (error.offer.try_again)
-    return { is: "down", fresh: error.error === "id_taken" };
-  if (error.error === "matches_taken") return { is: "saved" };
-  return error.offer.by_hand ? { is: "unprepared" } : "lost";
-};
 
 /**
  * Asks once for one set of files and header rows, and keeps the answer beside
@@ -149,40 +99,25 @@ export function useProposals({
   useEffect(() => {
     if (!gate || !asked || !waiting || !online) return;
     const stop = new AbortController();
+    const { files } = asked;
     const ask = async () => {
-      const now = await gate.ai.settings(siteId);
-      if (stop.signal.aborted) return;
-      if (!now.ok) {
-        const { error } = now.error;
-        if (error !== "no_connection" && error !== "server_error") lose(error);
-        return settle({ is: "down", fresh: false });
+      const done = await askAi({
+        gate,
+        siteId,
+        asked,
+        about: files,
+        fresh,
+        key: "hum.import.asked",
+        signal: stop.signal,
+        send: (id) => api.propose(siteId, { id, files }, stop.signal),
+        onLost: lose,
+      });
+      if (!done) return;
+      if (done.answer) {
+        const { id, read } = done.answer;
+        setSet({ asked: { ...asked, id }, read });
       }
-      const words = disclosureOf(now.value);
-      if (!words && matchingDown(now.value))
-        return settle({ is: "down", fresh: false });
-      if (!sameDisclosure(gate.disclosed, words))
-        return settle({ is: words ? "changed" : "off" });
-      const { files } = asked;
-      const { provider, sends } = gate.disclosed;
-      const store = askedStore();
-      let id = await askedId(store, siteId, provider + sends, asked, fresh);
-      if (stop.signal.aborted) return;
-      let result = await api.propose(siteId, { id, files }, stop.signal);
-      // Someone else asked with the id this tab remembers.
-      if (!result.ok && result.error.error === "id_taken" && id !== asked.id) {
-        id = await askedId(store, siteId, provider + sends, asked, true);
-        if (stop.signal.aborted) return;
-        result = await api.propose(siteId, { id, files }, stop.signal);
-      }
-      if (stop.signal.aborted) return;
-      const state = settled(result);
-      if (state === "lost") {
-        if (!result.ok) lose(result.error.error);
-        return settle({ is: "unprepared" });
-      }
-      if (result.ok && state.is === "answered")
-        setSet({ asked: { ...asked, id }, read: result.value });
-      settle(state);
+      settle(done.state);
     };
     // React's StrictMode mounts twice, and only the second may ask.
     const soon = setTimeout(() => void ask(), 0);

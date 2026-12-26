@@ -1,7 +1,7 @@
-import type { ImportProposalsRequest } from "@hum/session";
 import { hexOf } from "./documents-model.ts";
 
-const KEY = "hum.import.asked";
+/** What this tab asked last, about columns and about dates. */
+export type AskedKey = "hum.import.asked" | "hum.import.asked-dates";
 
 export type AskedStore = Pick<Storage, "getItem" | "setItem">;
 
@@ -22,8 +22,9 @@ export async function askedId(
   store: AskedStore | undefined,
   siteId: string,
   sends: string,
-  { id, files }: Pick<ImportProposalsRequest, "id" | "files">,
+  { id, files }: { id: string; files: unknown },
   fresh = false,
+  key: AskedKey = "hum.import.asked",
 ): Promise<string> {
   if (!store) return id;
   try {
@@ -33,9 +34,9 @@ export async function askedId(
     const about = hexOf(
       new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
     );
-    const [last, lastId] = (store.getItem(KEY) ?? "").split(" ");
+    const [last, lastId] = (store.getItem(key) ?? "").split(" ");
     if (!fresh && lastId && last === about) return lastId;
-    store.setItem(KEY, `${about} ${id}`);
+    store.setItem(key, `${about} ${id}`);
   } catch {
     // Without storage or a hash, a reload asks again.
   }
