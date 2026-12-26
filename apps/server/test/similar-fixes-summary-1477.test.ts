@@ -440,6 +440,43 @@ describe("what leaves Hum", () => {
       assert.match(typedOnly, /Drive belt/);
     });
 
+  for (const [language, amount] of [
+    ["en", "one million for the line"],
+    ["es", "un millón por la línea"],
+    ["fr", "un million pour la ligne"],
+    ["de", "eine Million für den Antrieb"],
+    ["pt", "um milhão pela linha"],
+    ["it", "un milione per la linea"],
+    ["nl", "een miljoen voor de lijn"],
+    ["pl", "milion za linię"],
+    ["en, after a price", "invoice paid, fifteen for the belt"],
+  ] as const)
+    it(`neither sends nor shows ${JSON.stringify(amount)} (${language})`, async () => {
+      const open = await job({ status: "in_progress", day: 20 });
+      await job({
+        title: `Belt slips, ${amount}`,
+        cause: `Fifteen bolts sheared, ${amount}`,
+        remedy: `Belt B-52 torqued to 45 Nm, ${amount}`,
+        parts: [{ name: `Drive belt, ${amount}`, quantity: 1 }],
+      });
+      answer = says(`Worn belt, ${amount}.`);
+      assert.deepEqual(await write(open), UNWRITTEN);
+      const { problem, cause, remedy, parts } = JSON.parse(
+        sent()[0].data.fixes[0],
+      );
+      assert.deepEqual(
+        [problem, cause, remedy, parts],
+        [
+          "Belt slips",
+          "Fifteen bolts sheared",
+          "Belt B-52 torqued to 45 Nm",
+          [{ name: "Drive belt", quantity: 1 }],
+        ],
+      );
+      answer = says("Fifteen bolts sheared; belt B-52 torqued to 45 Nm.");
+      assert.ok((await write(open)).summary);
+    });
+
   it("sends an Admin's request no rate, labour cost or total the site holds", async (t) => {
     const admin = (await h.signIn(h.admin)).token;
     people.set("Admin", { id: h.admin, token: admin });

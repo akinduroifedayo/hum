@@ -83,6 +83,28 @@ describe("typed text without its figures or money", () => {
     ["Riem vervangen voor vijfenveertig", "Riem vervangen"],
     ["Pasek wymieniony za czterdzieści pięć", "Pasek wymieniony"],
     ["Pasek wymieniony za piecdziesiat", "Pasek wymieniony"],
+    // A small number of nothing named goes only where the text names money.
+    ["Vendor invoiced us, fifteen for the belt", null],
+    ["Belt worn. Fifteen for the belt, plus VAT", "Belt worn"],
+    ["Belt worn, vendor paid: it was fifteen", "Belt worn"],
+    ["Vendor invoiced us, fifteen bolts sheared", "fifteen bolts sheared"],
+    [
+      "Vendor invoiced us, belt B-52 torqued to 45 Nm",
+      "belt B-52 torqued to 45 Nm",
+    ],
+    ["Correa gastada, factura: quince por la correa", "Correa gastada"],
+    ["Courroie usée, facture : quinze pour la courroie", "Courroie usée"],
+    [
+      "Riemen verschlissen, Rechnung: zwölf für den Riemen",
+      "Riemen verschlissen",
+    ],
+    [
+      "Correia gasta, fatura: doze pela peça, treze por correia",
+      "Correia gasta",
+    ],
+    ["Cinghia usurata, fattura: dodici per la cinghia", "Cinghia usurata"],
+    ["Riem versleten, factuur: twaalf voor de riem", "Riem versleten"],
+    ["Pasek zużyty, faktura: dwanaście za pasek", "Pasek zużyty"],
     // Neither a measurement nor a letter-led identifier can be an amount.
     [
       "Bolts torqued to 45 Nm, gap set to 0.25 mm",
@@ -132,9 +154,29 @@ describe("typed text without its figures or money", () => {
     "Replaced two bolts, three times",
     "Similar noise from the ventilation",
     "Refrigerant charge low",
+    "Fifteen bolts sheared",
+    "Fifteen bolts sheared, torqued to 45 Nm on belt B-52",
+    "Controllare il mio motore",
   ])
     it(`${JSON.stringify(typed)} is sent as typed`, () => {
       assert.equal(withoutMoney(typed), typed);
+    });
+
+  for (const [language, amounts] of Object.entries({
+    en: ["one million for the line", "two billion", "3 millions"],
+    es: ["un millón por la línea", "dos millones", "un billón"],
+    fr: ["un million pour la ligne", "deux millions", "un milliard"],
+    de: ["eine Million für den Antrieb", "zweimillionen", "zwei Milliarden"],
+    pt: ["um milhão pela linha", "dois milhões", "um bilhão", "um bilião"],
+    it: ["un milione per la linea", "due milioni", "due miliardi"],
+    nl: ["een miljoen voor de lijn", "tweemiljoen", "een miljard"],
+    pl: ["milion za linię", "pięć milionów", "dwa miliardy", "2 mln"],
+  }))
+    it(`takes out a million or more, and refuses it in an answer (${language})`, () => {
+      for (const amount of amounts) {
+        assert.equal(withoutMoney(`Belt worn, ${amount}`), "Belt worn", amount);
+        assert.ok(namesMoney(`Belt worn, ${amount}.`), amount);
+      }
     });
 
   it("can't be slowed down by 20,000 characters", () => {
@@ -157,6 +199,9 @@ describe("typed text without its figures or money", () => {
       "1,",
       "cento",
       "hundert",
+      "million",
+      "fifteen for ",
+      "VAT, two ",
       "USD ",
       "a grand ",
       "\uE001",
@@ -196,11 +241,22 @@ describe("typed text without its figures or money", () => {
       "About four hundred in all.",
       "About forty-five in all.",
       "Labour rate as before.",
+      "Worn belt, fifteen for the belt.",
+      "Quince por la correa.",
+      "Quinze pour la courroie.",
+      "Zwölf für den Riemen.",
+      "Treze por correia.",
+      "Doze pela peça.",
+      "Dodici per la cinghia.",
+      "Twaalf voor de riem.",
+      "Dwanaście za pasek.",
     ])
       assert.ok(namesMoney(answer), answer);
     for (const answer of [
       "Worn belt all three times; the fixes took 40, 45 and 50 min.",
       "Worn belt each time, three times in total.",
+      "Fifteen bolts sheared; a new one for the drive fixed it.",
+      "Belt B-52 torqued to 45 Nm.",
     ])
       assert.ok(!namesMoney(answer), answer);
   });

@@ -26,7 +26,7 @@ interface Written {
   written_at: string;
 }
 
-/** Typed text the AI may have: no amount or labour rate (AI rule 14), no safety step (rule 5). */
+/** Typed text for the AI, without the money `withoutMoney` finds (AI rule 14) or a safety step (rule 5). */
 function sendable(text: string | null): string | null {
   const kept = text && withoutMoney(text);
   return kept && !readsAsSafety(kept) ? kept : null;
