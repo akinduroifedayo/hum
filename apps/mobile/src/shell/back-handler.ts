@@ -6,6 +6,11 @@ import { createBackStack } from "./back.ts";
 const stack = createBackStack();
 let listening = false;
 
+/** A window hears Back in place of the app: this hands it to the screen on top. */
+export const goBack = () => {
+  stack.back();
+};
+
 /**
  * Android Back runs `onBack` while `enabled` and this screen is the top one
  * answering Back (see `back.ts`). A screen opened over this one takes Back
