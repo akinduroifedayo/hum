@@ -317,7 +317,9 @@ export function ImportCountsTable({
                 <span className="import-file">
                   {o.origins?.map((r) => originLabel("", r)).join(", ")}
                 </span>
-                <span>{t("web.import.reason.left_out")}</span>
+                <span>
+                  {o.reason && importReason(o.reason, o.kind ?? "location")}
+                </span>
               </li>
             ))}
           </ul>

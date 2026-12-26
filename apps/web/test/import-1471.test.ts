@@ -778,6 +778,33 @@ describe("narrow whole import", () => {
         elements(page.tree()).some((e) => e.props.children === "Plant · row 4"),
       );
     });
+
+  it("names the value that left a record out in the combined list, as the wide view does (#1480)", async () => {
+    const { ImportCountsTable } = await import("../src/import/ImportParts.tsx");
+    const why = { code: "left_out", value: "Scrapped" } as const;
+    const page = mount(ImportCountsTable as Drawn["type"], {
+      narrow: true,
+      groups: [],
+      total: { new: 0, no_change: 0, skipped: 0, left_out: 1, error: 0 },
+      outcomes: [
+        outcome([3], "left_out", {
+          name: "Old fan",
+          kind: "asset",
+          origins: [{ source: "Plant", row: 3 }],
+          reason: why,
+        }),
+      ],
+      onOpen: () => {},
+    });
+    const [count] = elements(page.tree()).filter((e) => e.type === "button");
+    count?.props.onClick();
+    const said = importReason(why, "asset");
+    assert.match(said, /Scrapped/);
+    assert.ok(
+      elements(page.tree()).some((e) => e.props.children === said),
+      said,
+    );
+  });
 });
 
 it("reuses only the ordered layout, including blanks, and clears decisions on a reassigned column", () => {
