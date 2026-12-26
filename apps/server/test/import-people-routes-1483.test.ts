@@ -52,6 +52,10 @@ const HEADS: Partial<Record<string, ImportField>> = {
   Under: "parent",
   At: "location",
   Unit: "stock_unit",
+  Store: "storeroom",
+  Bin: "bin",
+  Quantity: "quantity",
+  Cost: "unit_cost",
 };
 const WORKBOOK = readFileSync(
   new URL("./import-fixtures/plant-review.xlsx", import.meta.url),
@@ -63,7 +67,7 @@ const mapping = (kind: ImportKind, heads: readonly string[]) => {
     person: ["name", "email", "rate"],
     location: ["name", "parent"],
     asset: ["name", "parent", "location"],
-    part: ["name", "stock_unit"],
+    part: ["name", "stock_unit", "storeroom", "bin", "quantity", "unit_cost"],
   };
   return {
     kind,
@@ -359,6 +363,126 @@ describe("people in the guided import (#1483)", () => {
         { name: "Saige", source_name: "crew.csv" },
         { name: "Vexa Quillbeam", source_name: sheet },
       ],
+    );
+  });
+
+  it("gives the same records, people and stock whichever order the files are in", async () => {
+    const already = await h.person(`Asha ${people}`);
+    await withActor(h.pool, h.admin, async (tx) => {
+      await createRecord(tx, "site_member", {
+        site_id: site.id,
+        person_id: already,
+        roles: ["Technician"],
+      });
+      const room = await createRecord(tx, "storeroom", {
+        site_id: site.id,
+        name: "Main store",
+      });
+      await createRecord(tx, "storeroom_bin", {
+        site_id: site.id,
+        storeroom_id: room.id,
+        name: "A-01",
+      });
+    });
+    const files = [
+      file("places.csv", "ID,Name,Under\nL1,Shed,\nL2,Bay,L1\n", "location"),
+      file(
+        "machines.csv",
+        "ID,Name,At,Under\nA1,Mill,L2,\nA2,Pump,,A1\nA3,Fan,Nowhere,\n",
+        "asset",
+      ),
+      file(
+        "parts.csv",
+        "ID,Name,Unit,Store,Bin,Quantity,Cost\nP1,Belt,each,Main store,A-01,8,2.50\nP2,Seal,each,Main store,A-01,4,0\nP3,Ring,each,Main store,A-01,6,\n",
+        "part",
+      ),
+      file(
+        "crew.csv",
+        `Name,Email,Rate\nMoss B,moss11@example.test,\nIvy,,0\nAsha ${people},,40\nThorn,nope,\n`,
+      ),
+      file(
+        "agency.csv",
+        "Name,Email,Rate\nMoss,MOSS11@example.test,31.50\nMoss B,,\n",
+      ),
+    ];
+    const byText = <T>(rows: T[]) => rows.map((r) => JSON.stringify(r)).sort();
+    const theirs = await about([already, importer]);
+
+    /** What one order brought in, by name: ids, codes and times are new each time. */
+    async function outcome(order: File[]) {
+      const send = decided(order);
+      const seen = await preview(send);
+      const report = await load(send);
+      const stored = await Promise.all(
+        [
+          `SELECT p.name, i.email, i.rate FROM import_person i JOIN person p USING (id) WHERE i.batch_id = $1`,
+          `SELECT p.name, p.stock_unit, o.quantity, o.unit_cost, o.total_value, b.on_hand, c.stock_value, c.average_cost
+           FROM import_batch_row r JOIN part p ON p.id = r.record_id JOIN part_opening_balance o ON o.part_id = p.id
+           JOIN part_bin b ON b.part_id = p.id JOIN part_site_cost c ON c.part_id = p.id WHERE r.batch_id = $1`,
+          `SELECT a.name, l.name AS location, u.name AS parent FROM import_batch_row r JOIN asset a ON a.id = r.record_id
+           LEFT JOIN location l ON l.id = a.location_id LEFT JOIN asset u ON u.id = a.parent_id WHERE r.batch_id = $1`,
+          `SELECT l.name, u.name AS parent FROM import_batch_row r JOIN location l ON l.id = r.record_id
+           LEFT JOIN location u ON u.id = l.parent_id WHERE r.batch_id = $1`,
+        ].map((sql) => one(sql, report.id)),
+      );
+      return {
+        report,
+        same: {
+          counts: seen.counts,
+          reported: report.counts,
+          preview: byText(seen.outcomes),
+          report: byText(
+            report.outcomes.map(({ record_id, code, ...rest }) => ({
+              ...rest,
+              stored: record_id !== null,
+            })),
+          ),
+          stored: stored.map(byText),
+        },
+      };
+    }
+
+    const first = await outcome(files);
+    assert.deepEqual(first.same.counts, {
+      new: 8,
+      no_change: 1,
+      skipped: 0,
+      left_out: 0,
+      error: 3,
+    });
+    assert.deepEqual(first.same.stored[0], [
+      '{"name":"Ivy","email":null,"rate":"0.00"}',
+      '{"name":"Moss","email":"moss11@example.test","rate":"31.50"}',
+    ]);
+    assert.equal(first.same.stored[1]?.length, 2);
+    const undone = await sendUndo(first.report.id, await look(first.report.id));
+    assert.equal(undone.status, 200, JSON.stringify(undone.body));
+
+    const second = await outcome([...files].reverse());
+    assert.deepEqual(second.same, first.same);
+
+    const moss = (await waiting()).find((p) => p.name === "Moss");
+    assert.ok(moss);
+    assert.deepEqual(await invite([moss]), ["invited"]);
+    const kept = await about([moss.id]);
+    const again = await sendUndo(
+      second.report.id,
+      await look(second.report.id),
+    );
+    assert.equal(again.status, 200, JSON.stringify(again.body));
+    assert.deepEqual(
+      parseImportReport(again.body).kept.map((k) => [k.name, k.reason]),
+      [["Moss", "invited"]],
+    );
+    assert.deepEqual(await about([moss.id]), kept);
+    assert.deepEqual(await about([already, importer]), theirs);
+    assert.deepEqual(
+      await one(
+        `SELECT (SELECT count(*)::int FROM part WHERE id = r.record_id AND deleted_at IS NULL) AS parts
+         FROM import_batch_row r WHERE batch_id = $1 AND kind = 'part' AND record_id IS NOT NULL`,
+        second.report.id,
+      ),
+      [{ parts: 0 }, { parts: 0 }],
     );
   });
 
