@@ -135,7 +135,7 @@ export function RecordProposals({
   code,
   timeZone,
   lists,
-  reveal = false,
+  revealProposalId,
   onReveal,
   onOpenWorkOrder,
   toast,
@@ -148,8 +148,7 @@ export function RecordProposals({
   code: string;
   timeZone: string;
   lists: EditLists;
-  /** Opened from the Agent proposals list: scroll to the blocks once they show. */
-  reveal?: boolean;
+  revealProposalId?: string;
   onReveal?: (y: number) => void;
   onOpenWorkOrder?: (id: string) => void;
   /** The shell's toast, for a page under no sheet. */
@@ -176,7 +175,21 @@ export function RecordProposals({
   const here = useRef(true);
   const shown = useRef(views);
   shown.current = views;
-  const revealed = useRef(false);
+  const stackY = useRef<number | null>(null);
+  const targetY = useRef<{ id: string; y: number } | null>(null);
+  const revealed = useRef<string | null>(null);
+  const reveal = () => {
+    const target = targetY.current;
+    if (
+      !target ||
+      target.id !== revealProposalId ||
+      target.id === revealed.current ||
+      stackY.current === null
+    )
+      return;
+    revealed.current = target.id;
+    onReveal?.(stackY.current + target.y);
+  };
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => {
     here.current = true;
@@ -336,23 +349,27 @@ export function RecordProposals({
   };
 
   if (views.length === 0 && !failed && !undo && !missed) return null;
+  const undoBar = undo ? (
+    <PhoneHoldUndoBar
+      text={undo.text}
+      undoLabel={decisionCopy.undo}
+      onUndo={() => void undoNow(undo.view)}
+      onDismiss={() => setUndo(null)}
+    />
+  ) : null;
   return (
     <View
       style={styles.stack}
-      onLayout={(e) => {
-        if (!reveal || revealed.current || views.length === 0) return;
-        revealed.current = true;
-        onReveal?.(e.nativeEvent.layout.y);
-      }}
+      onLayout={
+        revealProposalId
+          ? (e) => {
+              stackY.current = e.nativeEvent.layout.y;
+              reveal();
+            }
+          : undefined
+      }
     >
-      {undo ? (
-        <PhoneHoldUndoBar
-          text={undo.text}
-          undoLabel={decisionCopy.undo}
-          onUndo={() => void undoNow(undo.view)}
-          onDismiss={() => setUndo(null)}
-        />
-      ) : null}
+      {views.some((view) => view.id === undo?.view.id) ? null : undoBar}
       {missed ? <Note tone="neutral" icon="alert" body={missed} /> : null}
       {failed || failedDecision ? (
         <Note
@@ -373,20 +390,33 @@ export function RecordProposals({
         />
       ) : null}
       {views.map((view) => (
-        <ProposalBlock
+        <View
           key={view.id}
-          view={view}
-          timeZone={timeZone}
-          online={proposals.online}
-          offlineSince={proposals.offlineSince}
-          busy={busy === view.id}
-          lists={lists}
-          problem={refused?.id === view.id ? refused.line : null}
-          note={priorityOf ? mergeNote(view, priorityOf) : null}
-          onConfirm={(pick) => void confirm(view, pick)}
-          onReject={(reason) => void reject(view, reason)}
-          onOpenWorkOrder={onOpenWorkOrder}
-        />
+          style={styles.stack}
+          onLayout={
+            view.id === revealProposalId
+              ? (e) => {
+                  targetY.current = { id: view.id, y: e.nativeEvent.layout.y };
+                  reveal();
+                }
+              : undefined
+          }
+        >
+          {view.id === undo?.view.id ? undoBar : null}
+          <ProposalBlock
+            view={view}
+            timeZone={timeZone}
+            online={proposals.online}
+            offlineSince={proposals.offlineSince}
+            busy={busy === view.id}
+            lists={lists}
+            problem={refused?.id === view.id ? refused.line : null}
+            note={priorityOf ? mergeNote(view, priorityOf) : null}
+            onConfirm={(pick) => void confirm(view, pick)}
+            onReject={(reason) => void reject(view, reason)}
+            onOpenWorkOrder={onOpenWorkOrder}
+          />
+        </View>
       ))}
     </View>
   );
