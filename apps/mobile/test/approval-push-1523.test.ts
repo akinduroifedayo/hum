@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import {
   type ApprovalItem,
+  NOTIFICATION_EVENTS,
   type NotificationEntry,
   type NotificationView,
   notificationWhat,
@@ -15,6 +17,7 @@ import * as notifications from "../src/inbox/notifications.ts";
 import {
   decide,
   notificationRequest,
+  TAP_DATA_KEYS,
   type TapTarget,
   tapTarget,
 } from "../src/push/receive.ts";
@@ -98,13 +101,79 @@ it("opens the work order for every other approval push, and for one with no appr
       notification: { ...record, id: "n1", kind },
     }),
   );
-  // An older Hum, and today's iPhone, whose extension passes no approval on.
+  // An older Hum, and one that names no approval a phone can read.
   taps.push(tapOf(sent()), tapOf(sent({ approval_id: 7 })));
   for (const tap of taps) {
     const { open } = tapPlan(tap, place());
     assert.ok(open?.kind === "open" && open.table === "work_order");
     assert.equal(open.id, "job");
   }
+});
+
+it("opens nothing of an approval whose site isn't known to be open or theirs", () => {
+  const top = {
+    switchSite: null,
+    tab: "inbox",
+    scrollToTop: true,
+    open: null,
+  };
+  // Access just given or just ended, and a push that names no site.
+  for (const site_id of ["site-9", null, undefined, " "]) {
+    const tap = tapOf(sent({ approval_id: "approval", site_id }));
+    assert.deepEqual(tapPlan(tap, place()), top, String(site_id));
+    // A record still opens at the open site.
+    const record = tapPlan(tapOf(sent({ site_id })), place());
+    assert.equal(record.open?.kind, "open", String(site_id));
+  }
+});
+
+// Only a Mac compiles the extension, so its source is held to receive.ts here.
+it("passes the same tap data on from the iPhone's extension, by the same rule", () => {
+  const swift = readFileSync(
+    new URL(
+      "../modules/hum-push/extension/NotificationService.swift",
+      import.meta.url,
+    ),
+    "utf8",
+  )
+    .replace(/^\s*\/\/.*$/gm, "")
+    .replace(/\s+/g, " ");
+  const show = swift.slice(
+    swift.indexOf("var tap = ["),
+    swift.indexOf('content.userInfo["body"] = tap'),
+  );
+  // The extension leaves the notification's own ID out.
+  const { notification: _, ...keys } = TAP_DATA_KEYS;
+  assert.deepEqual(
+    [...show.matchAll(/"(hum_\w+)"/g)].map(([, key]) => key).sort(),
+    Object.values(keys).sort(),
+  );
+  assert.ok(
+    show.includes(
+      `if let approvalId = text.approvalId { tap["${TAP_DATA_KEYS.approval}"] = approvalId }`,
+    ),
+  );
+  assert.ok(swift.includes("self.approvalId = filled(approvalId)"));
+  // Sealed text says it as sent; a fetched wake only for the one kind.
+  assert.ok(
+    swift.includes(
+      'self.init(text: json, record: json, approvalId: json["approval_id"])',
+    ),
+  );
+  const kind =
+    /self\.init\( ?text: text, record: record, approvalId: record\["kind"\] as\? String == "(\w+)" \? record\["approval_id"\] : nil\)/.exec(
+      swift,
+    )?.[1];
+  const { title, body, ...record } = sent({ approval_id: "approval" });
+  const carries = Object.keys(NOTIFICATION_EVENTS).filter((each) => {
+    const tap = tapOf(null, {
+      wake_id: "w1",
+      text: { title, body },
+      notification: { ...record, id: "n1", kind: each },
+    });
+    return tap.kind === "record" && tap.approvalId === "approval";
+  });
+  assert.deepEqual(carries, [kind]);
 });
 
 const SECRET = "Fix the hidden pump";

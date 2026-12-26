@@ -11,8 +11,9 @@ import type { TapTarget } from "./receive.ts";
  * again once the site is open. Then the Inbox opens: at the record, as its
  * feed row would (the rule 9 fetching state named by the push's code), at the
  * approval that a waiting one's push names (#1488), or,
- * for a placeholder or a record the phone opens no page for, at the top of
- * the feed.
+ * for a placeholder, a record the phone opens no page for, or an approval
+ * whose site is missing or not one it knows the person has, at the top of the
+ * feed.
  */
 export interface TapPlan {
   switchSite: string | null;
@@ -27,7 +28,7 @@ export interface TapPlan {
 export interface TapPlace {
   /** The open site. */
   siteId: string;
-  /** The sites the person has. */
+  /** The sites the person has, as this phone last heard. */
   sites: readonly { id: string; code: string }[];
   /** The open site's saved feed rows. */
   rows: readonly NotificationView[];
@@ -51,6 +52,9 @@ export function tapPlan(tap: TapTarget, here: TapPlace): TapPlan {
     tap.siteId !== null && tap.siteId !== here.siteId
       ? here.sites.find((site) => site.id === tap.siteId)
       : undefined;
+  // An approval opens by ID alone, so its site must be the open one.
+  if (target.kind === "approval" && !elsewhere && tap.siteId !== here.siteId)
+    return INBOX_TOP;
   if (elsewhere)
     return {
       switchSite: elsewhere.code,

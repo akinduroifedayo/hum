@@ -2746,9 +2746,9 @@ function Frame({
       : undefined;
   const closePurchase = () => {
     setPurchaseNotice(null);
+    void phoneHome?.site?.refresh();
     // A tapped push closes it on its way to what it opens.
     if (!pressedTap) feedOpened();
-    void phoneHome?.site?.refresh();
   };
   useEffect(() => {
     if (!homeOpeners) return;

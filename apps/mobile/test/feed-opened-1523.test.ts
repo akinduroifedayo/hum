@@ -377,7 +377,7 @@ it("is told of an opening by the shell's own ways to the feed, and by nothing el
     "leaveInbox(() => { feedOpened(); if (origin)",
     "if (plan.scrollToTop) setScrollTopAsked((n) => n + 1); feedOpened(); }",
     "setLater(null); feedOpened({ tryAgain: true });",
-    "setPurchaseNotice(null); // A tapped push closes it on its way to what it opens. if (!pressedTap) feedOpened();",
+    "void phoneHome?.site?.refresh(); // A tapped push closes it on its way to what it opens. if (!pressedTap) feedOpened();",
     "setInboxDetail(id); if (id === null) feedOpened();",
     "setFetching(null); feedOpened(); }}",
     "setWorkOrderOpen(null); feedOpened(); }}",

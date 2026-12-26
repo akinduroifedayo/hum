@@ -168,9 +168,9 @@ export const PLACEHOLDER_ID = "hum-placeholder";
 
 /**
  * The data a text push carries: its wake and notification row, and the
- * record its tap opens (`tapTarget`) with its site and code when Hum sent
- * them. A placeholder carries only the wake. iOS's extension writes the
- * record keys under `body` (`NotificationService.swift`).
+ * record its tap opens (`tapTarget`) with its site, code and waiting approval
+ * when Hum sent them. A placeholder carries only the wake. iOS's extension
+ * writes the record keys under `body` (`NotificationService.swift`).
  */
 export const TAP_DATA_KEYS = {
   notification: "hum_notification",
