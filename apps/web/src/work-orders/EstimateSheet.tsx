@@ -10,6 +10,7 @@ import {
   headcountTypedProblem,
   headcountValue,
   hoursText,
+  isLocked,
   labourCopy,
   labourEstimate,
   movementMoney,
@@ -33,6 +34,7 @@ import {
   codeOf,
   type FormProblems,
   formProblems,
+  refusalText,
   type WorkOrderForm,
 } from "../work-orders-model.ts";
 import { type Shared, useSend } from "./useSend.ts";
@@ -122,14 +124,18 @@ function typedCost(text: string): number | null | undefined {
 
 export function EstimateSheet({
   order,
+  mayEdit,
   currency,
   readSuggestion,
   ...shared
 }: Shared & {
   order: WorkOrder;
+  /** Can turn false while the sheet is open: someone closed the work order, or the role went. */
+  mayEdit: boolean;
   currency: string;
   readSuggestion: WorkOrdersApi["estimatedCostSuggestion"];
 }) {
+  const [allowed] = useState(mayEdit);
   const [initial] = useState(order);
   const [form, setForm] = useState(() => draftOf(initial));
   const [amount, setAmount] = useState(String(initial.estimated_cost ?? ""));
@@ -140,6 +146,7 @@ export function EstimateSheet({
   const titleId = useId();
   const formId = useId();
   useEffect(() => {
+    if (!mayEdit) return;
     let active = true;
     void readSuggestion(order.id).then((result) => {
       if (active) setSuggestion(result);
@@ -147,7 +154,7 @@ export function EstimateSheet({
     return () => {
       active = false;
     };
-  }, [order.id, readSuggestion]);
+  }, [mayEdit, order.id, readSuggestion]);
   const set = (patch: Partial<WorkOrderDraft>) =>
     setForm((previous) => ({ ...previous, ...patch }));
   const cost = typedCost(amount);
@@ -157,7 +164,7 @@ export function EstimateSheet({
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setTried(true);
-    if (!shared.online) return;
+    if (!mayEdit || !shared.online) return;
     if (cost === undefined || hours || headcount || labour_override) {
       const fields = event.currentTarget;
       requestAnimationFrame(() =>
@@ -180,6 +187,22 @@ export function EstimateSheet({
     );
   }
 
+  if (!allowed) return null;
+  // The reload after a refusal ends the right to edit, so the sheet stays to say why.
+  const refusal =
+    problem ??
+    (mayEdit
+      ? null
+      : refusalText(
+          {
+            error: isLocked(order.status)
+              ? "work_order_locked"
+              : "role_refused",
+          },
+          codeOf(order),
+          null,
+        ));
+
   return (
     <WeekSheet
       labelledBy={titleId}
@@ -200,7 +223,7 @@ export function EstimateSheet({
             type="submit"
             form={formId}
             className="hum-btn hum-btn--primary"
-            disabled={busy || !shared.online}
+            disabled={busy || !mayEdit || !shared.online}
             aria-busy={busy || undefined}
           >
             {busy ? words.saving : words.saveChanges}
@@ -235,21 +258,23 @@ export function EstimateSheet({
             )}
           </Row>
         </LabourFields>
-        <div className="wo-cost-suggestion" aria-live="polite">
-          {!suggestion ? (
-            <p>{t("web.estimatedCost.loading")}</p>
-          ) : suggestion.ok ? (
-            <Suggestion
-              {...suggestion.value}
-              currency={currency}
-              form={form}
-              busy={busy}
-              onUse={setAmount}
-            />
-          ) : (
-            <p>{t("web.estimatedCost.unavailable")}</p>
-          )}
-        </div>
+        {mayEdit ? (
+          <div className="wo-cost-suggestion" aria-live="polite">
+            {!suggestion ? (
+              <p>{t("web.estimatedCost.loading")}</p>
+            ) : suggestion.ok ? (
+              <Suggestion
+                {...suggestion.value}
+                currency={currency}
+                form={form}
+                busy={busy}
+                onUse={setAmount}
+              />
+            ) : (
+              <p>{t("web.estimatedCost.unavailable")}</p>
+            )}
+          </div>
+        ) : null}
         <Row
           label={t("web.estimatedCost.optionalLabel")}
           help={t("web.estimatedCost.visibility")}
@@ -272,7 +297,7 @@ export function EstimateSheet({
             />
           )}
         </Row>
-        {problem ? <p role="alert">{problem}</p> : null}
+        {refusal ? <p role="alert">{refusal}</p> : null}
       </form>
     </WeekSheet>
   );

@@ -1309,6 +1309,7 @@ export function WorkOrdersPage({
       setting={view?.priority_setting ?? null}
       mayOverride={may("overridePriority")}
       mayPlanLabour={may("planWorkOrders")}
+      viewerId={personId}
       mayEditEstimate={detail !== null && mayEdit(detail.work_order, may)}
       currency={site.currency}
       readCostSuggestion={api.estimatedCostSuggestion}

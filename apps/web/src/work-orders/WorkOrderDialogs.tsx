@@ -153,6 +153,7 @@ export function WorkOrderDialogs({
   setting,
   mayOverride,
   mayPlanLabour,
+  viewerId,
   mayEditEstimate,
   currency,
   readCostSuggestion,
@@ -173,6 +174,7 @@ export function WorkOrderDialogs({
   setting: PrioritySetting | null;
   mayOverride: boolean;
   mayPlanLabour: boolean;
+  viewerId: string;
   mayEditEstimate: boolean;
   currency: string;
   readCostSuggestion: WorkOrdersApi["estimatedCostSuggestion"];
@@ -200,15 +202,16 @@ export function WorkOrderDialogs({
     );
   if (!order || !detail || order.id !== dialog.id) return null;
   if (dialog.kind === "estimate")
-    return mayEditEstimate ? (
+    return (
       <EstimateSheet
-        key={order.id}
+        key={`${viewerId}:${order.id}`}
         order={order}
+        mayEdit={mayEditEstimate}
         currency={currency}
         readSuggestion={readCostSuggestion}
         {...shared}
       />
-    ) : null;
+    );
   if (dialog.kind === "edit")
     return (
       <FormDialog
