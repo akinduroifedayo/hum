@@ -5,7 +5,7 @@ import {
   importedTextOf,
   spokenText,
 } from "@hum/session";
-import { nativeTextStyle, phoneSizes, radius, spacing } from "@hum/tokens";
+import { phoneSizes, radius, spacing } from "@hum/tokens";
 import { Asset } from "expo-asset";
 import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
@@ -13,8 +13,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   StyleSheet,
-  // biome-ignore lint/style/noRestrictedImports: HumText rewords arrows and dashes for screen readers, and imported safety text is read word for word (#1484).
-  Text,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -22,7 +20,7 @@ import { WebView } from "react-native-webview";
 import { newDeviceId } from "../auth/device-id.ts";
 import { ActionButton } from "../shell/action-button";
 import { inSystemWindow } from "../shell/system-window.ts";
-import { HumText, useShell } from "../shell/ui";
+import { HumText, useShell, VerbatimText } from "../shell/ui";
 import { fileDigest } from "../work-orders/media.ts";
 import { readPart } from "../work-orders/media-files.ts";
 import type { DocumentsApi } from "./api.ts";
@@ -99,7 +97,6 @@ export function DocumentViewer({
   const [downloadError, setDownloadError] = useState(false);
   const [loadedUri, setLoadedUri] = useState<string | null>(null);
   const loaded = preview !== null && loadedUri === preview.uri;
-  const body = nativeTextStyle(platform, "body");
 
   const reachable = online || local !== null;
 
@@ -353,21 +350,15 @@ export function DocumentViewer({
           ]}
         >
           {preview?.text !== undefined ? (
-            <Text
-              selectable
+            <VerbatimText
+              color={colors.textPrimary}
+              zoom={textZoom}
+              style={styles.text}
               onLayout={() => setLoadedUri(preview.uri)}
-              style={[
-                body,
-                styles.text,
-                {
-                  color: colors.textPrimary,
-                  fontSize: body.fontSize * textZoom,
-                },
-              ]}
             >
               {/* A phone breaks a line only at a line feed. */}
               {preview.text.replace(/\r\n?/g, "\n")}
-            </Text>
+            </VerbatimText>
           ) : preview ? (
             <WebView<object>
               key={`${preview.uri}:${reset}`}
