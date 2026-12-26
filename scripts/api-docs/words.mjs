@@ -543,13 +543,15 @@ export const AREAS = {
   "Planning and performance": {
     "GET /api/sites/:siteId/reports": {
       is: "The site's published reports shared with the key's site or roles.",
+      more: "In each report definition, a combined record filter on `work_order.status` uses `to_plan` for To plan. Other filters keep their own values.",
     },
     "GET /api/sites/:siteId/reports/:id": {
       is: "The definition of a published report the key can read.",
+      more: "A combined record filter on `work_order.status` uses `to_plan` for To plan. Other filters keep their own values.",
     },
     "GET /api/sites/:siteId/reports/:id/numbers": {
       is: "The figures and breakdowns for a published report the key can read.",
-      more: "The report's figures follow the key's access to the underlying records. The answer includes comparisons when the report asks for one.",
+      more: "The figures and combined records follow the key's access to the underlying records. A combined record that cannot be calculated can give a problem under its own id. In backlog figures, the To plan status group uses the key `to_plan`. Other groups keep their own keys and labels. The answer includes comparisons when the report asks for one.",
     },
     "GET /api/sites/:siteId/schedule-setup": {
       is: "The site's shifts, crews and the people in them.",

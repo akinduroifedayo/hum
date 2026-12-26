@@ -3,7 +3,7 @@
  "info": {
   "title": "Hum API",
   "version": "1",
-  "description": "## The promise\n\nThis is version 1 of Hum's API.\n\n- **Additions come at any time.** A new call, a new optional value, a new field in an answer, a new error code or a new event needs no notice. Write your program so that something it doesn't know is no surprise.\n- **Nothing is removed or changed without 90 days' notice** and an entry in the changelog.\n- Event names, and the format of webhook deliveries once Hum sends them, are under the same promise.\n\n## Version\n\nEvery answer to a key carries `X-Hum-Api-Version: 1`. Over MCP, the server's own version is also `1`.\n\n## Keys\n\nAn Admin adds an agent under Manage, then Agents, on the web, and gives it a key, which Hum shows once. An agent here is any outside program: an AI assistant, or an integration that isn't AI. Send the key with every call:\n\n```sh\ncurl -H \"Authorization: Bearer $HUM_AGENT_KEY\" https://<your hum>/api/sites\n```\n\nA key has no end date. An Admin can revoke it at any time, and its next call is refused. Keep it out of code and links: whoever holds it can do all that the agent may.\n\n## Roles\n\nAn agent holds roles at its sites, the same roles people hold, and its key can never do more than they allow. Each call names the roles that may make it. A record the agent's roles can't read answers 404 `not_found`, as if it weren't there. Some things a person always does, whatever the role, such as deciding a proposal or approving a safety procedure: those calls answer 403 `person_only`. A write that agents can't make yet answers 403 `not_yet_for_agents`.\n\n## Proposals and direct writes\n\nA change sent with a key is a **proposal**. Hum answers 202 with `proposal`, and nothing changes until a person confirms it. `GET /api/agent-proposals/mine` shows what became of each one. Every proposal needs a `reason`, and can name the records it rests on as `sources`.\n\nAn Admin can **grant** an agent direct writes, for one kind of change at one site. Hum then saves such a change at once and answers 200 with `written`. Each write names the grant that covers it. A new work order, a work order's title or description, and approving a request always wait for a person.\n\nAn Admin can also make an agent read-only. It still reads, and every change it sends answers 403 `agent_read_only`.\n\n## Safe repeats\n\nEvery write needs your own request ID: 1 to 128 visible ASCII characters with no spaces, such as a new UUID. Send it as `X-Hum-Request-Id`, or as `call_id` in an MCP tool call. Hum refuses a write without one.\n\n- **No answer came back?** Send the same request with the same ID. You get the first answer, and Hum makes no second change, even if both arrive at once.\n- **Changed anything in the request?** Use a new ID. The same ID with other content is refused with `request_id_reused`.\n- **Refused with 400, 409 or 422?** That answer is remembered too, so use a new ID once you have fixed the cause. Other refusals are judged again each time.\n- Hum remembers an ID for **24 hours**, then forgets it, normally within the next hour. After that the same ID makes a new change.\n- IDs belong to the agent, so any of its keys, over the API or MCP, can finish a retry.\n- Before it repeats an answer, Hum checks that the agent may still have it. An agent that lost its site, role or grant, or was made read-only, gets that refusal instead.\n\nA small audit trail CSV is made afresh on a repeat, because Hum doesn't keep a copy. `POST /api/sync/pull` changes nothing and needs no ID.\n\n## Pages\n\nA list comes 100 items at a time (`HUM_API_PAGE_SIZE`). Ask for another number with `limit`, up to 500 (`HUM_API_PAGE_MAX`). Every answer with a list has `next_cursor` beside it: send it back as `cursor`, with the same path and filters, for the next page. `null` means that was the last one.\n\n- Records added while you read appear only when you start again. One that was removed, or that you may no longer read, is left out, so a page can be short: read until `next_cursor` is `null`.\n- A cursor works for one hour after its last use, then answers `cursor_expired`. One sent with another path or filter is refused with `cursor_invalid`. Six lists, such as the audit trail, keep their own cursor, which doesn't expire unless another list beside them is still being paged, and which they refuse in their own way.\n- When an answer has several lists, all of them move on together and one cursor serves them. A list that ends before the others is empty from then on. A list inside an item always comes whole with it.\n\n## Errors\n\nEvery error is JSON with `error`, a stable code to act on, and `message`, plain words to show. Some carry more, such as `field`, `max` or `detail`. Over MCP a refused tool call has `isError: true` and the same JSON as its text. Only MCP's own protocol errors keep JSON-RPC's shape.\n\n## Slow down\n\nEach key may make 120 calls a minute, over the API and MCP together, unless whoever runs this Hum set another number (`HUM_AGENT_CALLS_PER_MINUTE`). Past that, Hum answers 429 `too_many_requests`. `retry_after` in the body and the `Retry-After` header both give the seconds to wait.\n\n## Audit trail sources\n\nAn audit trail entry's `source` says what made the change. List the sources you can read in `X-Hum-Audit-Sources`, for example `Person,Import,Sensor feed,Agent,Integration,Automation rule,Hum`. Without the header, `Integration` comes as `Agent` and `Automation rule` as `Hum`, in entries, counts, filters and an export's filter. The CSV always gives the exact source. A repeated export request gets the names its first answer used.\n\n## MCP\n\n`POST /api/mcp` is an MCP server over Streamable HTTP, for AI assistants that take one. It uses the same key, roles, proposals and grants. Each tool makes one API call and gives back its JSON, and a write's request ID goes in `call_id`.\n\n## Events and webhooks\n\nHum keeps one list of events: the things that happen in it that someone may need to know about. The names are listed here because they are under the promise above. **This version of Hum sends no webhooks**, so there is nothing to subscribe to and no delivery format yet. Both will be described here in the version that adds them."
+  "description": "## The promise\n\nThis is version 1 of Hum's API.\n\n- **Additions come at any time.** A new call, a new optional value, a new field in an answer, a new error code or a new event needs no notice. Write your program so that something it doesn't know is no surprise.\n- **Nothing is removed or changed without 90 days' notice** and an entry in the changelog.\n- Event names, and the format of webhook deliveries once Hum sends them, are under the same promise.\n\n## Version\n\nResponses to calls that use an API key carry `X-Hum-Api-Version: 1`, including refusals. Over MCP, the server's own version is also `1`. The public health and reference pages are served before the key is read.\n\n## Keys\n\nAn Admin adds an agent under Manage, then Agents, on the web, and gives it a key, which Hum shows once. An agent here is any outside program: an AI assistant, or an integration that isn't AI. Send the key with every call:\n\n```sh\ncurl -H \"Authorization: Bearer $HUM_AGENT_KEY\" https://<your hum>/api/sites\n```\n\nA key has no end date. An Admin can revoke it at any time, and its next call is refused. Keep it out of code and links: whoever holds it can do all that the agent may.\n\n## Roles\n\nAn agent holds roles at its sites, the same roles people hold, and its key can never do more than they allow. Each call names the roles that may make it. A record the agent's roles can't read answers 404 `not_found`, as if it weren't there. Some things a person always does, whatever the role, such as deciding a proposal or approving a safety procedure: those calls answer 403 `person_only`. A write that agents can't make yet answers 403 `not_yet_for_agents`.\n\n## Proposals and direct writes\n\nA change sent with a key is a **proposal**. Hum answers 202 with `proposal`, and nothing changes until a person confirms it. `GET /api/agent-proposals/mine` shows what became of each one. Every proposal needs a `reason`, and can name the records it rests on as `sources`.\n\nAn Admin can **grant** an agent direct writes, for one kind of change at one site. Hum then saves such a change at once and answers 200 with `written`. Each write names the grant that covers it. A new work order, a work order's title or description, and approving a request always wait for a person.\n\nAn Admin can also make an agent read-only. It still reads, and every change it sends answers 403 `agent_read_only`.\n\n## Safe repeats\n\nEvery write needs your own request ID: 1 to 128 visible ASCII characters with no spaces, such as a new UUID. Send it as `X-Hum-Request-Id`, or as `call_id` in an MCP tool call. Hum refuses a write without one.\n\n- **No answer came back?** Send the same request with the same ID. You get the first answer, and Hum makes no second change, even if both arrive at once.\n- **Changed anything in the request?** Use a new ID. The same ID with other content is refused with `request_id_reused`.\n- **Refused with 400, 409 or 422?** That answer is remembered too, so use a new ID once you have fixed the cause. Other refusals are judged again each time.\n- Hum remembers an ID for **24 hours**, then forgets it, normally within the next hour. After that the same ID makes a new change.\n- IDs belong to the agent, so any of its keys, over the API or MCP, can finish a retry.\n- Before it repeats an answer, Hum checks that the agent may still have it. An agent that lost its site, role or grant, or was made read-only, gets that refusal instead.\n\nA small audit trail CSV is made afresh on a repeat, because Hum doesn't keep a copy. `POST /api/sync/pull` changes nothing and needs no ID.\n\n## Pages\n\nA list comes 100 items at a time (`HUM_API_PAGE_SIZE`). Ask for another number with `limit`, up to 500 (`HUM_API_PAGE_MAX`). Every answer with a list has `next_cursor` beside it: send it back as `cursor`, with the same path and filters, for the next page. `null` means that was the last one.\n\n- Records added while you read appear only when you start again. One that was removed, or that you may no longer read, is left out, so a page can be short: read until `next_cursor` is `null`.\n- A cursor works for one hour after its last use, then answers `cursor_expired`. One sent with another path or filter is refused with `cursor_invalid`. Six lists, such as the audit trail, keep their own cursor, which doesn't expire unless another list beside them is still being paged, and which they refuse in their own way.\n- When an answer has several lists, all of them move on together and one cursor serves them. A list that ends before the others is empty from then on. A list inside an item always comes whole with it.\n\n## Errors\n\nAn API key refusal has `error`, a stable code to act on, and `message`, plain words to show. Some carry more, such as `field`, `max` or `detail`. A public link used without a key can have just `error`. Over MCP a refused tool call has `isError: true` and the same JSON as its text. MCP's own protocol errors keep JSON-RPC's shape.\n\n## Slow down\n\nEach key may make 120 calls a minute, over the API and MCP together, unless whoever runs this Hum set another number (`HUM_AGENT_CALLS_PER_MINUTE`). Past that, Hum answers 429 `too_many_requests`. `retry_after` in the body and the `Retry-After` header both give the seconds to wait.\n\n## Audit trail sources\n\nAn audit trail entry's `source` says what made the change. List the sources you can read in `X-Hum-Audit-Sources`, for example `Person,Import,Sensor feed,Agent,Integration,Automation rule,Hum`. Without the header, `Integration` comes as `Agent` and `Automation rule` as `Hum`, in entries, counts, filters and an export's filter. The CSV always gives the exact source. A repeated export request gets the names its first answer used.\n\n## MCP\n\n`POST /api/mcp` is an MCP server over Streamable HTTP, for AI assistants that take one. It uses the same key, roles, proposals and grants. Each tool makes one API call and gives back its JSON, and a write's request ID goes in `call_id`.\n\n## Events and webhooks\n\nHum keeps one list of events: the things that happen in it that someone may need to know about. The names are listed here because they are under the promise above. **This version of Hum sends no webhooks**, so there is nothing to subscribe to and no delivery format yet. Both will be described here in the version that adds them."
  },
  "servers": [
   {
@@ -20144,6 +20144,7 @@
      "Planning and performance"
     ],
     "summary": "The site's published reports shared with the key's site or roles.",
+    "description": "In each report definition, a combined record filter on `work_order.status` uses `to_plan` for To plan. Other filters keep their own values.",
     "parameters": [
      {
       "name": "siteId",
@@ -20347,6 +20348,7 @@
      "Planning and performance"
     ],
     "summary": "The definition of a published report the key can read.",
+    "description": "A combined record filter on `work_order.status` uses `to_plan` for To plan. Other filters keep their own values.",
     "parameters": [
      {
       "name": "siteId",
@@ -20549,7 +20551,7 @@
      "Planning and performance"
     ],
     "summary": "The figures and breakdowns for a published report the key can read.",
-    "description": "The report's figures follow the key's access to the underlying records. The answer includes comparisons when the report asks for one.",
+    "description": "The figures and combined records follow the key's access to the underlying records. A combined record that cannot be calculated can give a problem under its own id. In backlog figures, the To plan status group uses the key `to_plan`. Other groups keep their own keys and labels. The answer includes comparisons when the report asks for one.",
     "parameters": [
      {
       "name": "siteId",
@@ -20951,11 +20953,126 @@
                "figures"
               ]
              }
+            },
+            "combined": {
+             "type": "array",
+             "items": {
+              "anyOf": [
+               {
+                "type": "object",
+                "properties": {
+                 "error": {
+                  "type": "string",
+                  "enum": [
+                   "bad_request"
+                  ]
+                 },
+                 "field": {
+                  "type": "string",
+                  "enum": [
+                   "period"
+                  ]
+                 },
+                 "id": {
+                  "type": "string"
+                 }
+                },
+                "required": [
+                 "error",
+                 "field",
+                 "id"
+                ]
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "error": {
+                  "type": "string",
+                  "enum": [
+                   "bad_request"
+                  ]
+                 },
+                 "field": {
+                  "type": "string"
+                 },
+                 "problem": {
+                  "type": "string",
+                  "enum": [
+                   "needs_ranges",
+                   "no_order",
+                   "not_a_number",
+                   "unknown_field"
+                  ]
+                 },
+                 "id": {
+                  "type": "string"
+                 }
+                },
+                "required": [
+                 "error",
+                 "field",
+                 "problem",
+                 "id"
+                ]
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "as_of": {
+                  "type": "string"
+                 },
+                 "period": {
+                  "type": "object",
+                  "properties": {
+                   "from": {
+                    "type": "string"
+                   },
+                   "to": {
+                    "type": "string"
+                   }
+                  },
+                  "required": [
+                   "from",
+                   "to"
+                  ]
+                 },
+                 "words": {
+                  "$ref": "#/components/schemas/ReportCombinationWords"
+                 },
+                 "figures": {
+                  "$ref": "#/components/schemas/CombinedAnswerFigures"
+                 },
+                 "credit": {
+                  "anyOf": [
+                   {
+                    "type": "null"
+                   },
+                   {
+                    "$ref": "#/components/schemas/CombinedAnswerCredit"
+                   }
+                  ]
+                 },
+                 "id": {
+                  "type": "string"
+                 }
+                },
+                "required": [
+                 "as_of",
+                 "period",
+                 "words",
+                 "figures",
+                 "credit",
+                 "id"
+                ]
+               }
+              ]
+             }
             }
            },
            "required": [
             "labour",
-            "results"
+            "results",
+            "combined"
            ]
           },
           {
@@ -43699,6 +43816,278 @@
      "version"
     ]
    },
+   "CombinedAnswerCredit": {
+    "type": "object",
+    "properties": {
+     "method": {
+      "type": "string",
+      "enum": [
+       "assigned",
+       "hours",
+       "lead",
+       "logged"
+      ]
+     },
+     "work_orders": {
+      "type": "number"
+     },
+     "credited": {
+      "type": "number"
+     },
+     "uncredited": {
+      "$ref": "#/components/schemas/CombinedRecordList"
+     },
+     "running": {
+      "description": "Work orders with a timer still running, whose shares can change.",
+      "type": "number"
+     },
+     "overlaps": {
+      "type": "boolean"
+     },
+     "people": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "credit": {
+         "description": "Work orders, or shares of them by hours. Not rounded.",
+         "type": "number"
+        },
+        "work_orders": {
+         "$ref": "#/components/schemas/CombinedRecordList"
+        }
+       },
+       "required": [
+        "id",
+        "name",
+        "credit",
+        "work_orders"
+       ]
+      }
+     }
+    },
+    "required": [
+     "method",
+     "work_orders",
+     "credited",
+     "uncredited",
+     "running",
+     "overlaps",
+     "people"
+    ]
+   },
+   "CombinedAnswerFigures": {
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "state": {
+        "type": "string",
+        "enum": [
+         "unavailable"
+        ]
+       },
+       "coverage": {
+        "anyOf": [
+         {
+          "type": "object",
+          "properties": {
+           "complete": {
+            "type": "boolean",
+            "enum": [
+             false
+            ]
+           },
+           "reason": {
+            "type": "string",
+            "enum": [
+             "restricted"
+            ]
+           }
+          },
+          "required": [
+           "complete",
+           "reason"
+          ]
+         },
+         {
+          "type": "object",
+          "properties": {
+           "complete": {
+            "type": "boolean",
+            "enum": [
+             false
+            ]
+           },
+           "reason": {
+            "type": "string",
+            "enum": [
+             "before_history"
+            ]
+           },
+           "recorded_from": {
+            "type": [
+             "null",
+             "string"
+            ]
+           }
+          },
+          "required": [
+           "complete",
+           "reason",
+           "recorded_from"
+          ]
+         }
+        ]
+       }
+      },
+      "required": [
+       "state",
+       "coverage"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "state": {
+        "type": "string",
+        "enum": [
+         "available"
+        ]
+       },
+       "coverage": {
+        "$ref": "#/components/schemas/ReportCoverage"
+       },
+       "totals": {
+        "description": "Each record once, so groups that overlap add up to more.",
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/CombinedReportFigure"
+        }
+       },
+       "overlaps": {
+        "description": "By measure: whether its groups can add up to more than the total.",
+        "type": "array",
+        "items": {
+         "type": "boolean"
+        }
+       },
+       "groups": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/CombinedAnswerGroup"
+        }
+       },
+       "groups_count": {
+        "description": "Every group there is; `groups` holds the first of them.",
+        "type": "number"
+       },
+       "assets": {
+        "$ref": "#/components/schemas/CombinedRecordList"
+       },
+       "work_orders": {
+        "$ref": "#/components/schemas/CombinedRecordList"
+       },
+       "left_out": {
+        "type": "object",
+        "properties": {
+         "labour": {
+          "type": "number"
+         },
+         "parts": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "labour",
+         "parts"
+        ]
+       }
+      },
+      "required": [
+       "state",
+       "coverage",
+       "totals",
+       "overlaps",
+       "groups",
+       "groups_count",
+       "assets",
+       "work_orders",
+       "left_out"
+      ]
+     }
+    ]
+   },
+   "CombinedAnswerGroup": {
+    "type": "object",
+    "properties": {
+     "label": {
+      "type": "string"
+     },
+     "figures": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/CombinedReportFigure"
+      }
+     },
+     "assets": {
+      "$ref": "#/components/schemas/CombinedRecordList"
+     },
+     "work_orders": {
+      "$ref": "#/components/schemas/CombinedRecordList"
+     }
+    },
+    "required": [
+     "label",
+     "figures",
+     "assets",
+     "work_orders"
+    ]
+   },
+   "CombinedRecord": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "code": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "code",
+     "name"
+    ]
+   },
+   "CombinedRecordList": {
+    "description": "Records behind a figure: how many there are, and the first of them.",
+    "type": "object",
+    "properties": {
+     "count": {
+      "type": "number"
+     },
+     "rows": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/CombinedRecord"
+      }
+     }
+    },
+    "required": [
+     "count",
+     "rows"
+    ]
+   },
    "CombinedReport": {
     "type": "object",
     "properties": {
@@ -43736,6 +44125,30 @@
      "filters",
      "group",
      "measures"
+    ]
+   },
+   "CombinedReportFigure": {
+    "type": "object",
+    "properties": {
+     "value": {
+      "description": "Hours to one decimal and money in minor units, each rounded once. Null when nothing recorded can answer, which is not zero.",
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "unit": {
+      "$ref": "#/components/schemas/CombinedReportUnit"
+     },
+     "missing": {
+      "description": "Records left out for want of a value: for hours, orders with none logged.",
+      "type": "number"
+     }
+    },
+    "required": [
+     "value",
+     "unit",
+     "missing"
     ]
    },
    "CombinedReportMeasure": {
@@ -43797,6 +44210,64 @@
       "required": [
        "kind",
        "field"
+      ]
+     }
+    ]
+   },
+   "CombinedReportUnit": {
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "count",
+         "hours"
+        ]
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "money"
+        ]
+       },
+       "currency": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "currency"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "quantity"
+        ]
+       },
+       "unit": {
+        "type": [
+         "null",
+         "string"
+        ]
+       }
+      },
+      "required": [
+       "kind",
+       "unit"
       ]
      }
     ]
@@ -54537,6 +55008,35 @@
      }
     ]
    },
+   "ReportCombinationWords": {
+    "type": "object",
+    "properties": {
+     "measures": {
+      "description": "In the order of the report's measures.",
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "group": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "filters": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "measures",
+     "group",
+     "filters"
+    ]
+   },
    "ReportComparison": {
     "anyOf": [
      {
@@ -55124,6 +55624,74 @@
      "dates",
      "sort",
      "columns"
+    ]
+   },
+   "ReportCoverage": {
+    "description": "Whether the reader sees every work order the period had.",
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "complete": {
+        "type": "boolean",
+        "enum": [
+         true
+        ]
+       }
+      },
+      "required": [
+       "complete"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "complete": {
+        "type": "boolean",
+        "enum": [
+         false
+        ]
+       },
+       "reason": {
+        "type": "string",
+        "enum": [
+         "restricted"
+        ]
+       }
+      },
+      "required": [
+       "complete",
+       "reason"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "complete": {
+        "type": "boolean",
+        "enum": [
+         false
+        ]
+       },
+       "reason": {
+        "type": "string",
+        "enum": [
+         "before_history"
+        ]
+       },
+       "recorded_from": {
+        "type": [
+         "null",
+         "string"
+        ]
+       }
+      },
+      "required": [
+       "complete",
+       "reason",
+       "recorded_from"
+      ]
+     }
     ]
    },
    "ReportDates": {
@@ -63540,7 +64108,7 @@
   {
    "name": "get_report_numbers",
    "title": "Get report numbers",
-   "description": "Current results for a shared report, without saving a run.",
+   "description": "Current results for a shared report's charts and combined records, without saving a run. A combined record Hum can't answer says why.",
    "call": "GET /api/sites/:siteId/reports/:id/numbers",
    "input": {
     "type": "object",

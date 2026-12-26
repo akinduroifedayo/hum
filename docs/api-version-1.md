@@ -14,7 +14,7 @@ This is version 1 of Hum's API.
 
 ## Version
 
-Every answer to a key carries `X-Hum-Api-Version: 1`. Over MCP, the server's own version is also `1`.
+Responses to calls that use an API key carry `X-Hum-Api-Version: 1`, including refusals. Over MCP, the server's own version is also `1`. The public health and reference pages are served before the key is read.
 
 ## Keys
 
@@ -40,7 +40,7 @@ An Admin can also make an agent read-only. It still reads, and every change it s
 
 ## Errors
 
-Every error is JSON with `error`, a stable code to act on, and `message`, plain words to show. Some carry more, such as `field`, `max` or `detail`. Over MCP a refused tool call has `isError: true` and the same JSON as its text. Only MCP's own protocol errors keep JSON-RPC's shape.
+An API key refusal has `error`, a stable code to act on, and `message`, plain words to show. Some carry more, such as `field`, `max` or `detail`. A public link used without a key can have just `error`. Over MCP a refused tool call has `isError: true` and the same JSON as its text. MCP's own protocol errors keep JSON-RPC's shape.
 
 ## Slow down
 

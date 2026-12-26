@@ -230,4 +230,32 @@ describe("the API reference (#1468)", () => {
     const envelope = request.responses[404].content["application/json"].schema;
     assert.deepEqual(envelope.anyOf[1].required, ["error"]);
   });
+
+  it("describes combined report results and key-facing status values", async () => {
+    const { paths } = await buildReference();
+    const report = "/api/sites/{siteId}/reports/{id}";
+    const numbers = paths[`${report}/numbers`].get;
+    assert.deepEqual(numbers["x-hum-mcp-tools"], ["get_report_numbers"]);
+    assert.match(numbers.description, /status group uses the key `to_plan`/);
+    assert.match(
+      paths[report].get.description,
+      /`work_order.status` uses `to_plan`/,
+    );
+    const result = numbers.responses[200].content["application/json"].schema;
+    const cases = result.allOf[0].properties.combined.items.anyOf;
+    assert.ok(
+      cases.some(
+        ({ required }) =>
+          required.includes("id") && required.includes("figures"),
+      ),
+    );
+    assert.ok(
+      cases.some(
+        ({ required, properties }) =>
+          required.includes("id") &&
+          required.includes("error") &&
+          properties.problem?.enum.includes("unknown_field"),
+      ),
+    );
+  });
 });
