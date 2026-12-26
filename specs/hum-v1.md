@@ -541,6 +541,7 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Build, change and switch PMs and routes on or off; approve an AI-drafted PM | no | no | no | no | yes | no | yes | yes | yes |
 | Skip a PM cycle, with a reason | no | no | no | yes | yes | no | yes | no | no |
 | Connect outside agents: add agents, issue and revoke keys, grant direct writes, make an agent read-only | no | no | no | no | no | no | no | no | yes |
+| Set up webhooks | no | no | no | no | no | no | no | no | yes |
 
 A PM's checklist steps follow the PM build row. Build checklists and save checklist templates stays Planner only.
 
@@ -548,9 +549,8 @@ The four work order rows are Ife's picks of 2026-12-03 (Q8: "Planner owns it"; c
 **Rows to add with their tickets (Atlas gaps, product lead's calls of 2026-12-07; Ife can overturn any of them).** Each row joins the table above in the same PR as the code that adds its action, as the table is checked against the code. Roles are listed by who gets "yes"; everyone else gets "no".
 - Build, switch on and pause automation rules (Automation rule 5): Planner, Manager, Admin.
 - Set, change and clear the site's metric targets (Metric target rule 9; added 2026-12-11): Admin.
-- Import records and undo an import batch (Import, export and restore rule 10; added 2026-12-24 with the next four): Admin.
+- Import records and undo an import batch (Import, export and restore rule 10; added 2026-12-24 with the next three): Admin.
 - Make and download a full export (Import, export and restore rule 30): Admin.
-- Set up webhooks (Webhook rule 1): Admin.
 - Set up approval rules and reassign a waiting approval (Approval rules 1 and 2): Admin.
 - Decide a work order approval a rule names you for (Approval rule 2): Technician, Team lead, Planner, Storekeeper, Supervisor, Manager, Admin.
 
