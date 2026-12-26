@@ -28,8 +28,10 @@ import { MCP_TOOL_NAMES, serveMcp } from "../apps/server/src/mcp.ts";
 import { ROUTE_RULES } from "../apps/server/src/permissions.ts";
 import {
   AUDIT_SOURCES_HEADER,
+  agentRowLabel,
   agentTextFields,
   GRANT_ACTIONS,
+  grantNeeds,
   NOTIFICATION_EVENTS,
   permissions,
   proposalActions,
@@ -107,6 +109,19 @@ const PROPOSALS = {
     refusals: "TriageError",
     never: /^work_order_|id_taken/,
   },
+  "POST /api/sites/:siteId/meters/:id/readings": {
+    kind: "meter_reading",
+    refusals: "ReadingError",
+  },
+  "POST /api/work-orders/:id/comments": {
+    kind: "comment",
+    refusals: "CommentRefusal",
+    never: /not_author|edit_window|withdrawn/,
+  },
+  "PATCH /api/work-orders/:id/comments/:commentId": {
+    kind: "comment_edit",
+    refusals: "CommentRefusal",
+  },
 };
 
 const BODIES = {
@@ -117,6 +132,7 @@ const BODIES = {
   },
   "POST /api/sites/:siteId/labels": { type: "LabelPrintRequest" },
   "POST /api/sync/pull": { type: "PullRequest" },
+  "POST /api/work-orders/:id/comments/:commentId/withdraw": { empty: true },
 };
 
 /** Answers whose type the route's own code doesn't say. */
@@ -239,6 +255,11 @@ function accessOf(call, rule, proposal, fields) {
   if (proposal) {
     const actions = proposalActions(proposal.kind, fields);
     const always = proposal.kind === "create";
+    const grants = always
+      ? []
+      : actions.flatMap((a) =>
+          GRANT_ACTIONS.filter((g) => grantNeeds(g) === a),
+        );
     return {
       actions,
       roles: rolesFor(actions),
@@ -253,13 +274,13 @@ function accessOf(call, rule, proposal, fields) {
               })
               .join(" ")
           : `“${labelOf(actions[0])}”: ${list(rolesFor(actions))}.`,
-      grants: always ? [] : actions.filter((a) => GRANT_ACTIONS.includes(a)),
+      grants,
       write: always
         ? "Always a proposal: 202 with `proposal`. No grant changes that."
         : `A proposal, 202 with \`proposal\`, unless an Admin granted this agent the required direct writes at the site. Then it is saved at once: 200 with \`written\`.${
             actions.length > 1
               ? " Each changed field needs the grant named for it under Role. If the changed fields need different grants, this call needs each of those grants."
-              : ` This change needs the “${labelOf(actions[0])}” grant.`
+              : ` This change needs the “${agentRowLabel(grants[0])}” grant.`
           }${
             fields.some(
               (f) => proposal.kind === "change" && agentTextFields.includes(f),
@@ -446,7 +467,7 @@ export async function buildReference({
         new Set([
           ...analyzer
             .errorsIn(analyzer.typeNamed(proposal.refusals))
-            .codes.filter((c) => !proposal.never.test(c)),
+            .codes.filter((c) => !proposal.never?.test(c)),
           ...analyzer.errorsIn(analyzer.typeNamed("AgentProposeError")).codes,
           "not_found",
         ]);
@@ -712,6 +733,7 @@ export async function buildReference({
     }
     const own = BODIES[key];
     if (!own) return null;
+    if (own.empty) return { required: true, schema: { type: "object" } };
     const { $ref } = schemaOf(analyzer.typeNamed(own.type));
     if (!own.without) return { required: true, schema: { $ref } };
     const { properties, ...rest } = shared[$ref.split("/").at(-1)];
@@ -774,7 +796,7 @@ export async function buildReference({
           shared[`${table}_row`] ??= {
             type: "object",
             description: `A \`${table}\` row, as Hum stores it.`,
-            properties: authored.ROWS[table],
+            properties: { ...authored.ROWS[table], ...authored.ADDED[table] },
           };
           schema.properties[field] = {
             type: "array",

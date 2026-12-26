@@ -1198,7 +1198,7 @@ export function createPartsService({ pool }: { pool: Pool }): PartsService {
         const assetRes = await tx.client.query<{ id: string; state: string }>(
           `SELECT id::text, state FROM asset
            WHERE id = $1::uuid AND site_id = $2::uuid AND deleted_at IS NULL
-             AND undone_at IS NULL`,
+             AND undone_at IS NULL FOR KEY SHARE`,
           [assetId, siteId],
         );
         const asset = assetRes.rows[0];

@@ -3,6 +3,7 @@ import {
   type AgentProposalField,
   type AgentProposalKind,
   assetProposalFields,
+  type CommentMention,
   locationProposalFields,
   type ProposalFieldValue,
   type ProposalOutcome,
@@ -17,6 +18,15 @@ import type { Pool, PoolClient } from "pg";
 
 type Db = Pool | PoolClient;
 
+/**
+ * What a proposal's row stores: the values of its fields, a create's asset and
+ * urgency and, beside them, who a comment mentions. `mentions` is not a field,
+ * so reading a row by field never gives one.
+ */
+export type StoredValues = {
+  [key in AgentProposalField | "asset_id" | "urgency"]?: ProposalFieldValue;
+} & { mentions?: CommentMention[] };
+
 const NAMED: Partial<Record<AgentProposalField, string>> = {
   sub_type_id: "work_sub_type",
   scheduled_shift_id: "site_shift",
@@ -26,6 +36,7 @@ const NAMED: Partial<Record<AgentProposalField, string>> = {
   asset_type_id: "asset_type",
   location_id: "location",
   merge_into: "work_order",
+  meter_id: "meter",
 };
 
 // i18n-ignore: SQL
@@ -124,7 +135,7 @@ export async function agentFieldsFor(
     kind: AgentProposalKind;
     agent_name: string;
     by_name: string | null;
-    proposed: Record<string, ProposalFieldValue>;
+    proposed: StoredValues;
     outcomes: Record<string, ProposalOutcome> | null;
     saved_versions: Record<string, number>;
     field_versions: Record<string, number>;

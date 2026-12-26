@@ -178,6 +178,32 @@ export const ROWS = {
   },
 };
 
+const programName =
+  "Reads `Agent` or `Integration` and then the name when a program wrote it.";
+ROWS.comment.author_name = { ...text, description: programName };
+ROWS.comment_version.author_name = { ...text, description: programName };
+
+/** What Hum adds to a stored row when an agent or integration wrote it. */
+export const ADDED = {
+  comment: {
+    program_name: {
+      ...text,
+      description:
+        "The program that wrote it, by its name alone. Absent for a person's comment.",
+    },
+    program_kind: oneOf(["agent", "integration"]),
+  },
+  comment_version: {
+    confirmed: {
+      type: "object",
+      description:
+        "Who confirmed these words, and whether they changed them first. Absent when they were written under a grant.",
+      properties: { by_name: text, edited: { type: "boolean" } },
+      required: ["by_name", "edited"],
+    },
+  },
+};
+
 /** What a path value names, by the word before it, or by its own name. */
 export const PATH_WORDS = {
   siteId: ["The site's id, from `GET /api/sites`.", id],
@@ -206,6 +232,7 @@ export const PATH_WORDS = {
   "main-photo": ["The photo's id, from the asset.", id],
   "flag-photos": ["The photo's id, from the flag.", id],
   "agent-proposals": ["The proposal's id.", id],
+  comments: ["The comment's id.", id],
   media: ["The photo's or recording's id.", id],
   documents: ["The document's id.", id],
   "document-versions": ["The document version's id.", id],
@@ -434,6 +461,10 @@ export const AREAS = {
       is: "An asset's spare parts list.",
     },
     "GET /api/sites/:siteId/meters/:id": { is: "One meter and its readings." },
+    "POST /api/sites/:siteId/meters/:id/readings": {
+      is: "Record a meter reading.",
+      more: "Hum checks it as it checks a person's reading. One that looks wrong is saved with its `flag`, and doesn't count towards PMs until a person confirms it. A late reading can be recorded and doesn't replace a newer one. Any other field, such as a `source`, an author or a work order, is refused with `meter_input_invalid`. Only a person can confirm or void a reading, or record a meter's rollover or replacement.",
+    },
     "GET /api/sites/:siteId/nameplate-reads/availability": {
       is: "Whether the site can read an asset's nameplate from a photo now.",
     },
@@ -501,6 +532,18 @@ export const AREAS = {
         versions: "comment_version",
         media: "media",
       },
+    },
+    "POST /api/work-orders/:id/comments": {
+      is: "Comment on a work order.",
+      more: "The comment shows as this agent's own, even when a person edits its words before confirming. Each mention is a person or crew from `mentionable` in `GET /api/comments`, with `at` the place of its `@` in `body`, counted in UTF-16 units from 0. Hum refuses a mention of anyone else. It tells the people only once the comment is posted. Any other field, such as an author, a photo or a requester, is refused with `comment_input_invalid`. Once a proposal is confirmed, `comment_id` in `GET /api/agent-proposals/mine` is the comment's id.",
+    },
+    "PATCH /api/work-orders/:id/comments/:commentId": {
+      is: "Edit this agent's own comment.",
+      more: "An edit is taken for 15 minutes after the comment was posted. Without the grant, a person's confirm must also reach Hum in that time. After that the proposal closes, and `closed_reason` in `GET /api/agent-proposals/mine` says why.",
+    },
+    "POST /api/work-orders/:id/comments/:commentId/withdraw": {
+      is: "Withdraw this agent's own comment.",
+      more: "It is done at once, at any time, and can't be undone. Send `{}` as the body. Any edit of the comment that still waits for a person closes.",
     },
   },
   "PMs and routes": {

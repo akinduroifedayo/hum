@@ -95,8 +95,9 @@ const proposals = {
     "overridePriority",
     "editAssetsAndLocations",
     "triageRequests",
+    "recordMeterReading",
   ],
-  why: "the same actions as the change by hand: planWorkOrders to create or plan, editWorkOrders for fields, overridePriority for priority (issue 572), editAssetsAndLocations for an asset or location, triageRequests for a request (issue 575)",
+  why: "the same actions as the change by hand: planWorkOrders to create or plan, editWorkOrders for fields, overridePriority for priority (issue 572), editAssetsAndLocations for an asset or location, triageRequests for a request (issue 575), recordMeterReading for a meter reading (issue 1472)",
 } as const;
 const proposalRead = {
   kind: "anyOf",
@@ -150,6 +151,8 @@ const reservationCommand = {
 const kitParts = { kind: "action", action: "kitPartReservations" } as const;
 const approvalRules = { kind: "action", action: "setUpApprovalRules" } as const;
 const siteSettings = { kind: "action", action: "editSites" } as const;
+/** A key's comment on a work order, within its role (#1473). */
+const comment = { kind: "action", action: "commentOnRecords" } as const;
 const readMeter = { kind: "action", action: "recordMeterReading" } as const;
 const notificationDefaults = {
   kind: "action",
@@ -426,6 +429,9 @@ export const ROUTE_RULES = {
     action: "commentOnRecords",
     guest: "assignedWorkOrder",
   },
+  "POST /api/work-orders/:id/comments": comment,
+  "PATCH /api/work-orders/:id/comments/:commentId": comment,
+  "POST /api/work-orders/:id/comments/:commentId/withdraw": comment,
   "GET /api/setup": firstRun,
   "POST /api/setup": firstRun,
   "POST /api/setup/restore/prepare": firstRestore,

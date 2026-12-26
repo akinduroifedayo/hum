@@ -9,6 +9,8 @@ import {
   type ImportField,
   type ImportReport,
   type ImportUndo,
+  type LabelRef,
+  labelToken,
   parseAgentWithKey,
   parseApprovalRules,
   parseAssetActivity,
@@ -21,6 +23,7 @@ import {
   parseLocationsView,
 } from "@hum/session";
 import type { Change, Json, Receipt } from "@hum/sync";
+import { PDFDocument } from "pdf-lib";
 import { assetEventsOf, placeNamesOf } from "../../mobile/src/assets/store.ts";
 import { parseAuditPage } from "../../mobile/src/audit/types.ts";
 import { parseConflictsView } from "../../web/src/conflicts-view.ts";
@@ -54,6 +57,8 @@ const JOB = {
   target_from: "2026-12-01T00:00:00Z",
   finish_by: "2026-12-31T00:00:00Z",
 };
+
+const NOT_FOUND = { status: 404, body: { error: "not_found" } };
 
 /** What a refused undo answers: what undoing it would do now. */
 function changed({ status, body }: Answered): ImportUndo {
@@ -362,6 +367,372 @@ describe("undoing an import (#1478)", () => {
       blocked.dependents.map((d) => [d.kind, d.count, d.on]),
       [["asset", 2, 1]],
     );
+  });
+
+  const asset = (id: string): LabelRef => ({ kind: "asset", id });
+
+  /**
+   * Press over pump over seal, all under Line, with a fan beside them. The
+   * seal is Retired, so an undo keeps the three and removes the fan. Line,
+   * its hall, a part and an ordinary Retired valve aren't from the import.
+   */
+  async function family() {
+    const hall = await make("location", { name: "Kiln Hall" });
+    const line = await make("asset", { name: "Line", location_id: hall });
+    const valve = await make("asset", { name: "Valve", location_id: hall });
+    await retire(valve);
+    const { organisation_id } = (
+      await h.pool.query("SELECT organisation_id FROM site WHERE id = $1", [
+        site,
+      ])
+    ).rows[0];
+    const part = await make("part", {
+      organisation_id,
+      name: "Seal ring",
+      stock_unit: "each",
+    });
+    const pumps = await run(
+      "asset",
+      "ID,Name,Location,Parent\nA1,Coil press,Kiln Hall,Line\nA2,Coil pump,Kiln Hall,Coil press\nA3,Coil seal,Kiln Hall,Coil pump\nA4,Quench fan,Kiln Hall,\n",
+    );
+    const kept = ["A1", "A2", "A3"].map((id) => asset(idOf(pumps, id)));
+    const fan = asset(idOf(pumps, "A4"));
+    await retire(idOf(pumps, "A3"));
+    const live: LabelRef[] = [
+      asset(line),
+      asset(valve),
+      { kind: "location", id: hall },
+      { kind: "part", id: part },
+    ];
+    return { pumps, kept, fan, hidden: [...kept, fan], live };
+  }
+
+  async function undone() {
+    const made = await family();
+    await undo(made.pumps);
+    for (const { id } of made.kept) {
+      const row = await rowOf("asset", id);
+      assert.ok(row.undone_at && row.deleted_at === null);
+    }
+    assert.ok((await rowOf("asset", made.fan.id)).deleted_at);
+    return made;
+  }
+
+  const personWith = async (roles?: string[]): Promise<Headers> => {
+    const person = await h.person(`Tess ${randomUUID().slice(0, 6)}`);
+    if (roles) await make("site_member", { person_id: person, roles });
+    return h.bearer((await h.signIn(person)).token);
+  };
+
+  describe("QR labels of what an undo keeps", () => {
+    const UNKNOWN = { status: 200, body: { outcome: "unknown" } };
+
+    const lookup = (who: Headers, ref: LabelRef) =>
+      call(who, "GET", `/api/labels/${labelToken(ref)}`);
+    const outcomes = async (who: Headers, refs: LabelRef[]) =>
+      Promise.all(
+        refs.map(async (ref) => {
+          const { body } = await lookup(who, ref);
+          assert.ok(
+            typeof body === "object" && body !== null && "outcome" in body,
+          );
+          return body.outcome;
+        }),
+      );
+
+    /** The PDF's page count, one label to a page, or what refused it. */
+    async function print(who: Headers, refs: LabelRef[]) {
+      const res = await h.app.request(
+        `http://hum.test/api/sites/${site}/labels`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", ...who },
+          body: JSON.stringify({
+            entries: refs.map((ref) => ({ ...ref, copies: 1 })),
+            options: { size: "small", stock: "avery_l7173", cut_guides: false },
+            handoff: "print",
+          }),
+        },
+      );
+      if (res.headers.get("content-type") !== "application/pdf")
+        return { status: res.status, body: await res.json() };
+      const pdf = await PDFDocument.load(await res.arrayBuffer());
+      assert.equal(res.headers.get("x-hum-labels"), String(pdf.getPageCount()));
+      return { status: res.status, labels: pdf.getPageCount() };
+    }
+    const missing = (refs: LabelRef[]) => ({
+      status: 409,
+      body: { error: "labels_missing", missing: refs },
+    });
+
+    /** What a print leaves behind, with the PDFs saved for a key to ask for again. */
+    const written = async () =>
+      (
+        await h.pool.query(
+          `SELECT (SELECT count(*)::int FROM label_print) AS prints,
+             (SELECT count(*)::int FROM audit_entry WHERE table_name = 'label_print') AS audits,
+             (SELECT count(*)::int FROM hum_event) AS events,
+             (SELECT count(*)::int FROM notification) AS notifications,
+             (SELECT count(*)::int FROM api_request WHERE status = 200) AS answers`,
+        )
+      ).rows[0];
+
+    it("a scan finds none of them, as if they were all removed", async () => {
+      const { pumps, hidden } = await family();
+      assert.deepEqual(
+        await outcomes(ada, hidden),
+        hidden.map(() => "found"),
+      );
+      await undo(pumps);
+      for (const ref of hidden)
+        assert.deepEqual(await lookup(ada, ref), UNKNOWN);
+    });
+
+    it("someone away from the site learns nothing about a kept one either", async () => {
+      const { hidden, live } = await undone();
+      const away = await personWith();
+      for (const ref of hidden)
+        assert.deepEqual(await lookup(away, ref), UNKNOWN);
+      assert.deepEqual(
+        await outcomes(away, live),
+        live.map(() => "no_access"),
+      );
+    });
+
+    it("each alone is refused by name, and nothing is recorded", async () => {
+      const { hidden } = await undone();
+      const before = await written();
+      for (const ref of hidden)
+        assert.deepEqual(await print(ada, [ref]), missing([ref]));
+      assert.deepEqual(await written(), before);
+    });
+
+    it("a mixed batch is refused, naming only the kept and removed ones", async () => {
+      const { hidden, live } = await undone();
+      const before = await written();
+      assert.deepEqual(await print(ada, [...live, ...hidden]), missing(hidden));
+      assert.deepEqual(await written(), before);
+      assert.deepEqual(await print(ada, live), {
+        status: 200,
+        labels: live.length,
+      });
+      const { prints, audits } = await written();
+      assert.deepEqual(
+        [prints, audits],
+        [before.prints + 1, before.audits + 1],
+      );
+    });
+
+    it("a key is refused the same, however often it asks", async () => {
+      const { fan, hidden, live } = await undone();
+      const bot = await planningAgent();
+      const once = () => ({ ...bot, "x-hum-request-id": randomUUID() });
+      const { body } = await print(once(), [fan]);
+      assert.ok(typeof body === "object" && body !== null && "message" in body);
+      const { message } = body;
+      const before = await written();
+      for (const refs of [
+        ...hidden.map((ref) => [ref]),
+        [...live, ...hidden],
+      ]) {
+        const request = once();
+        const refused = {
+          status: 409,
+          body: {
+            error: "labels_missing",
+            missing: refs.filter((ref) => hidden.includes(ref)),
+            message,
+          },
+        };
+        assert.deepEqual(await print(request, refs), refused);
+        assert.deepEqual(await print(request, refs), refused);
+      }
+      assert.deepEqual(await written(), before);
+      const request = once();
+      const made = { status: 200, labels: live.length };
+      assert.deepEqual(await print(request, live), made);
+      assert.deepEqual(await print(request, live), made);
+      const { prints, answers } = await written();
+      assert.deepEqual(
+        [prints, answers],
+        [before.prints + 1, before.answers + 1],
+      );
+    });
+
+    it("everything else is still found and printed by who may", async () => {
+      const { live } = await undone();
+      const [viewer, tech] = [
+        await personWith(["Viewer"]),
+        await personWith(["Technician"]),
+      ];
+      for (const who of [ada, viewer, tech])
+        assert.deepEqual(
+          await outcomes(who, live),
+          live.map(() => "found"),
+        );
+      for (const ref of live)
+        assert.deepEqual(await print(tech, [ref]), { status: 200, labels: 1 });
+      const before = await written();
+      assert.deepEqual(await print(viewer, live), {
+        status: 403,
+        body: { error: "role_refused" },
+      });
+      assert.deepEqual(await written(), before);
+    });
+  });
+
+  describe("what an undo keeps, named by its id", () => {
+    async function stocked() {
+      const made = await undone();
+      await make("site_member", {
+        person_id: h.admin,
+        roles: ["Planner", "Technician", "Storekeeper"],
+      });
+      const [line, , , part] = made.live;
+      assert.ok(line && part);
+      const room = await make("storeroom", { name: "Store" });
+      const bin = await make("storeroom_bin", {
+        storeroom_id: room,
+        name: "Bin 1",
+      });
+      const booked = await call(
+        ada,
+        "POST",
+        `/api/sites/${site}/parts/opening-balances`,
+        {
+          source: "person",
+          rows: [
+            {
+              part_id: part.id,
+              bin_id: bin,
+              quantity: 5,
+              unit_cost: 4,
+              source_ref: "count-1",
+            },
+          ],
+        },
+      );
+      assert.equal(booked.status, 200, JSON.stringify(booked.body));
+      const { rows } = await h.pool.query(
+        "SELECT id FROM part_bin WHERE site_id = $1",
+        [site],
+      );
+      const issue = (id: string) => ({
+        part_bin_id: rows[0].id,
+        asset_id: id,
+        quantity: 1,
+        seen_on_hand: null,
+        reason: "Repair",
+      });
+      return { ...made, line, issue };
+    }
+    const atSite = (table: string) =>
+      count(h.pool, `SELECT count(*) AS n FROM ${table} WHERE site_id = $1`, [
+        site,
+      ]);
+
+    it("has no comments to read, and takes none", async () => {
+      const { hidden, live } = await undone();
+      const read = (id: string) =>
+        call(ada, "GET", `/api/comments?table=asset&record=${id}`);
+      const post = (id: string) =>
+        call(ada, "POST", "/api/comments", {
+          id: randomUUID(),
+          table: "asset",
+          record: id,
+          body: "Loud today",
+          mentions: [],
+        });
+      for (const { id } of hidden) {
+        assert.deepEqual(await read(id), NOT_FOUND);
+        assert.deepEqual(await post(id), NOT_FOUND);
+      }
+      assert.equal(await atSite("comment"), 0);
+      const [line] = live;
+      assert.ok(line);
+      assert.equal((await post(line.id)).status, 201);
+      assert.equal((await read(line.id)).status, 200);
+    });
+
+    it("has no parts cost, and what it sits under still has one", async () => {
+      const { hidden, line } = await stocked();
+      const cost = (id: string) =>
+        call(ada, "GET", `/api/sites/${site}/part-costs?asset_id=${id}`);
+      for (const { id } of hidden) assert.deepEqual(await cost(id), NOT_FOUND);
+      assert.equal((await cost(line.id)).status, 200);
+    });
+
+    it("takes no part, from the web or a phone that queued it", async () => {
+      const { hidden, line, issue } = await stocked();
+      const movements = await atSite("part_movement");
+      const send = (id: string) =>
+        call(ada, "POST", `/api/sites/${site}/part-issues`, {
+          id: randomUUID(),
+          ...issue(id),
+        });
+      const { transport } = await h.device(h.admin, randomUUID());
+      for (const { id } of hidden) {
+        assert.deepEqual(await send(id), NOT_FOUND);
+        const change: Change = {
+          change_id: randomUUID(),
+          table: "part_movement",
+          record_id: randomUUID(),
+          site_id: site,
+          op: "create",
+          fields: issue(id),
+          base: {},
+          made_at: new Date().toISOString(),
+          made_offline: true,
+        };
+        const { receipts } = await transport.push({ changes: [change] });
+        assert.deepEqual(receipts, [
+          {
+            change_id: change.change_id,
+            outcome: "refused",
+            reason: "unknown_record",
+            detail: "not_found",
+          },
+        ]);
+      }
+      assert.equal(await atSite("part_movement"), movements);
+      assert.equal((await send(line.id)).status, 200);
+    });
+
+    it("takes no work order, from a person or an agent's proposal", async () => {
+      const { hidden, line } = await stocked();
+      const bot = await planningAgent();
+      const plan = async (who: Headers, id: string, more: Values = {}) => {
+        const { status, body } = await call(
+          who,
+          "POST",
+          `/api/sites/${site}/work-orders`,
+          {
+            title: JOB.title,
+            work_type: JOB.work_type,
+            urgency: JOB.urgency,
+            asset_id: id,
+            location_id: null,
+            ...more,
+          },
+        );
+        return [status, (body as Values).error];
+      };
+      const propose = (id: string) =>
+        plan({ ...bot, "x-hum-request-id": randomUUID() }, id, {
+          reason: "Seen on the last round",
+        });
+      const refused = [409, "work_order_asset_missing"];
+      for (const { id } of hidden) {
+        assert.deepEqual(await plan(ada, id), refused);
+        assert.deepEqual(await propose(id), refused);
+      }
+      assert.deepEqual(
+        [await atSite("work_order"), await atSite("agent_proposal")],
+        [0, 0],
+      );
+      assert.deepEqual(await plan(ada, line.id), [201, undefined]);
+      assert.deepEqual(await propose(line.id), [202, undefined]);
+    });
   });
 
   it("an asset outside the import still moves and retires with a kept one under it", async () => {
@@ -1075,16 +1446,28 @@ describe("undoing an import (#1478)", () => {
     }
   });
 
-  /** Until something at this database waits for a lock. */
-  const waiting = async () => {
-    while (
-      (await count(
-        h.pool,
-        `SELECT count(*) AS n FROM pg_locks WHERE NOT granted
-           AND (database IS NULL OR database = (SELECT oid FROM pg_database WHERE datname = current_database()))`,
-      )) === 0
-    )
+  /**
+   * Until this many sessions at this database wait for a lock. It gives up
+   * after 30 seconds and names what every session is doing: thrown inside
+   * `withActor`, that rolls its transaction back and lets the others finish.
+   */
+  const waiting = async (sessions = 1) => {
+    const until = Date.now() + 30_000;
+    for (;;) {
+      const { rows } = await h.pool.query<{ state: string; query: string }>(
+        `SELECT coalesce(wait_event_type || ':' || wait_event, state) AS state,
+           left(regexp_replace(query, '[[:space:]]+', ' ', 'g'), 160) AS query
+         FROM pg_stat_activity
+         WHERE datname = current_database() AND pid <> pg_backend_pid()`,
+      );
+      const held = rows.filter(({ state }) => state.startsWith("Lock:"));
+      if (held.length >= sessions) return;
+      if (Date.now() > until)
+        assert.fail(
+          `${held.length} of ${sessions} sessions wait for a lock: ${JSON.stringify(rows)}`,
+        );
       await new Promise((done) => setTimeout(done, 5));
+    }
   };
 
   it("a write that races the undo never lands on a removed record", async () => {
@@ -1127,6 +1510,235 @@ describe("undoing an import (#1478)", () => {
       await removeRecord(tx, "location", id);
     });
     assert.equal(await writing, "work_order_location_missing");
+  });
+
+  /** Sends the undo and holds it open once its records are gone, while `meanwhile` runs. */
+  async function undoingWhile(
+    batch: { id: string },
+    meanwhile: () => Promise<void>,
+  ): Promise<void> {
+    const ready = await look(batch);
+    let undoing: ReturnType<typeof send> | undefined;
+    await withActor(h.pool, h.admin, async (tx) => {
+      await tx.client.query("LOCK TABLE import_batch_kept IN SHARE MODE");
+      undoing = send(batch, ready);
+      await waiting();
+      await meanwhile();
+    });
+    assert.equal((await undoing)?.status, 200);
+  }
+
+  for (const { write, table, saved, leaves } of [
+    {
+      write: "a meter",
+      table: "meter",
+      saved: 200,
+      leaves: { rows: 1, readings: 0, trail: 1, events: 0 },
+    },
+    {
+      write: "a meter with a starting reading",
+      table: "meter",
+      saved: 200,
+      leaves: { rows: 1, readings: 1, trail: 2, events: 1 },
+    },
+    {
+      write: "a spare part",
+      table: "asset_part",
+      saved: 201,
+      leaves: { rows: 1, readings: 0, trail: 1, events: 1 },
+    },
+  ])
+    it(`${write} that races the undo is saved whole or not at all`, async () => {
+      // Recording a reading and listing a part take a role at the site.
+      await make("site_member", {
+        person_id: h.admin,
+        roles: ["Planner", "Technician", "Storekeeper"],
+      });
+      const { pumps, kept, fan, live } = await family();
+      const part_id = live.find((ref) => ref.kind === "part")?.id;
+      const add = (id: string) => {
+        const at = `/api/sites/${site}/assets/${id}`;
+        if (table === "asset_part")
+          return call(ada, "POST", `${at}/parts`, { part_id });
+        return call(ada, "POST", `${at}/meters`, {
+          name: "Running hours",
+          kind: "hours",
+          ...(leaves.readings > 0 && {
+            starting_reading: {
+              id: randomUUID(),
+              source: "typed",
+              recorded_at: new Date().toISOString(),
+              value: 40,
+            },
+          }),
+        });
+      };
+      const written = async () =>
+        (
+          await h.pool.query(
+            `SELECT (SELECT count(*)::int FROM ${table} WHERE site_id = $1) AS rows,
+               (SELECT count(*)::int FROM meter_reading WHERE site_id = $1) AS readings,
+               (SELECT count(*)::int FROM audit_entry WHERE site_id = $1
+                AND table_name IN ('meter', 'meter_reading', 'asset_part')) AS trail,
+               (SELECT count(*)::int FROM hum_event WHERE site_id = $1) AS events`,
+            [site],
+          )
+        ).rows[0];
+
+      // The undo holds its assets first: each write waits, then is refused.
+      const targets = [...kept, fan];
+      const before = await written();
+      let adding: ReturnType<typeof add>[] = [];
+      await undoingWhile(pumps, async () => {
+        adding = targets.map(({ id }) => add(id));
+        await waiting(1 + targets.length);
+      });
+      for (const answer of await Promise.all(adding))
+        assert.deepEqual(answer, NOT_FOUND);
+      for (const { id } of targets) assert.deepEqual(await add(id), NOT_FOUND);
+      assert.deepEqual(await written(), before);
+
+      // The write holds its asset first: the undo waits, then sees it.
+      const next = await run(
+        "asset",
+        "ID,Name,Location\nB1,Booster,Kiln Hall\n",
+      );
+      const booster = idOf(next, "B1");
+      const plan = await look(next);
+      let saving: ReturnType<typeof add> | undefined;
+      let undoing: ReturnType<typeof send> | undefined;
+      await withActor(h.pool, h.admin, async (tx) => {
+        await tx.client.query(`LOCK TABLE ${table} IN SHARE MODE`);
+        saving = add(booster);
+        await waiting();
+        undoing = send(next, plan);
+        await waiting(2);
+      });
+      assert.equal((await saving)?.status, saved);
+      const late = await undoing;
+      assert.ok(late);
+      const blocked = changed(late);
+      assert.ok(blocked.state === "blocked");
+      assert.deepEqual(
+        blocked.dependents.map((d) => [d.kind, d.count]),
+        [[table, 1]],
+      );
+      assert.equal((await rowOf("asset", booster)).deleted_at, null);
+      assert.equal((await rowOf("import_batch", next.id)).undone_at, null);
+      assert.deepEqual(await written(), {
+        rows: before.rows + leaves.rows,
+        readings: before.readings + leaves.readings,
+        trail: before.trail + leaves.trail,
+        events: before.events + leaves.events,
+      });
+    });
+
+  describe("pausing a label as its import is undone", () => {
+    const pause = (kind: Kind, id: string, paused = true) =>
+      call(ada, "PUT", `/api/${kind}s/${id}/requests-paused`, { paused });
+    /** Who the trail says paused what, once for each time. */
+    const pauses = async () =>
+      (
+        await h.pool.query(
+          `SELECT record_id FROM audit_entry
+           WHERE site_id = $1 AND action = 'update'
+             AND (after_value ->> 'requests_paused')::boolean
+             AND NOT (before_value ->> 'requests_paused')::boolean
+           ORDER BY record_id`,
+          [site],
+        )
+      ).rows.map((r) => r.record_id);
+
+    const cases = [
+      {
+        kind: "asset",
+        async imported() {
+          const { pumps, kept, fan } = await family();
+          return { batch: pumps, ids: [...kept, fan].map(({ id }) => id) };
+        },
+      },
+      {
+        kind: "location",
+        async imported() {
+          const batch = await run("location", HALLS);
+          return { batch, ids: ["L1", "L2"].map((id) => idOf(batch, id)) };
+        },
+      },
+    ] as const;
+
+    for (const { kind, imported } of cases) {
+      it(`${kind}: the undo first, and it is refused with nothing written`, async () => {
+        const { batch, ids } = await imported();
+        let pausing: ReturnType<typeof pause>[] = [];
+        await undoingWhile(batch, async () => {
+          pausing = ids.map((id) => pause(kind, id));
+          await waiting(1 + ids.length);
+        });
+        for (const answer of await Promise.all(pausing))
+          assert.deepEqual(answer, NOT_FOUND);
+        for (const id of ids) {
+          assert.deepEqual(await pause(kind, id), NOT_FOUND);
+          assert.equal((await rowOf(kind, id)).requests_paused, false);
+        }
+        assert.deepEqual(await pauses(), []);
+      });
+
+      it(`${kind}: pauses first, and they all finish before the undo`, async () => {
+        const { batch, ids } = await imported();
+        const [first, second] = ids;
+        assert.ok(first && second);
+        const accepted = async (sent: ReturnType<typeof pause>[]) => {
+          for (const { status, body } of await Promise.all(sent)) {
+            assert.equal(status, 200, JSON.stringify(body));
+            assert.equal((body as Values).paused, true);
+          }
+        };
+        /** Holds each pause once it has its record, as its trail entry waits. */
+        const together = (work: () => Promise<void>) =>
+          withActor(h.pool, h.admin, async (tx) => {
+            await tx.client.query("LOCK TABLE audit_entry IN SHARE MODE");
+            await work();
+          });
+
+        // Two people pause one label: the second finds it done.
+        let pausing: ReturnType<typeof pause>[] = [];
+        await together(async () => {
+          pausing = [pause(kind, first), pause(kind, first)];
+          await waiting(2);
+        });
+        await accepted(pausing);
+        assert.deepEqual(await pauses(), [first]);
+        assert.equal((await pause(kind, first, false)).status, 200);
+
+        // Two labels at once, and the undo behind them.
+        const ready = await look(batch);
+        let undoing: ReturnType<typeof send> | undefined;
+        await together(async () => {
+          pausing = [pause(kind, first), pause(kind, second)];
+          await waiting(2);
+          undoing = send(batch, ready);
+          await waiting(3);
+        });
+        await accepted(pausing);
+        assert.equal((await undoing)?.status, 200);
+        assert.deepEqual(await pauses(), [first, first, second].sort());
+        assert.deepEqual(await pause(kind, first, false), NOT_FOUND);
+        assert.equal((await rowOf(kind, first)).requests_paused, true);
+      });
+    }
+
+    it("a Retired asset people still see is paused and resumed as before", async () => {
+      const { live, hidden } = await family();
+      const [, valve] = live;
+      const seal = hidden[2];
+      assert.ok(valve && seal);
+      for (const { id } of [valve, seal])
+        for (const paused of [true, false]) {
+          const { status, body } = await pause("asset", id, paused);
+          assert.equal(status, 200, JSON.stringify(body));
+          assert.equal((await rowOf("asset", id)).requests_paused, paused);
+        }
+    });
   });
 
   it("an approval rule for an imported place stops it until the rule goes, and can't name a hidden or removed one", async () => {
