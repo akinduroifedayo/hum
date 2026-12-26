@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type AgentProposalConfirm,
   type AgentProposalDecided,
@@ -15,14 +16,18 @@ import {
   decidedLine,
   estimateProblem,
   estimateValue,
+  flagPreview,
+  forecastAt,
   hoursText,
   isCreateProposal,
   keyOffLine,
   mayConfirm,
+  numberInput,
   type Priority,
   type ProposalFieldValue,
   type ProposalTarget,
   type ProposalValue,
+  previewPoint,
   priorityChangedLine,
   proposalNeedsUrgency,
   requestDecidedLine,
@@ -46,6 +51,7 @@ import type { ProposalFailure } from "./agent-proposals-api.ts";
 import { proposalsCopy as copy } from "./agent-proposals-copy.ts";
 import { conflictsCopy } from "./conflicts-copy.ts";
 import type { Hold } from "./conflicts-model.ts";
+import { flagText } from "./meters-copy.ts";
 import { shortDay } from "./people-model.ts";
 import type { UndoTimer } from "./review-undo.ts";
 import { triageCopy } from "./triage-copy.ts";
@@ -283,6 +289,8 @@ const NOT_TYPED: readonly AgentProposalField[] = [
   "field_values",
   "decision",
   "merge_into",
+  "meter_id",
+  "recorded_at",
 ];
 
 export function draftsOf(view: Pick<AgentProposalView, "rows">): Drafts {
@@ -314,6 +322,7 @@ export function typedValue(
   if (Array.isArray(typed)) return typed;
   if (field === "estimated_hours") return estimateValue(typed);
   if (field === "priority") return Number(typed);
+  if (field === "value") return numberInput(typed);
   if (field === "description") return typed.trim() === "" ? null : typed;
   if (NULLABLE.includes(field) && typed === "") return null;
   return typed;
@@ -334,6 +343,8 @@ export function typedProblem(
     return typed.trim() === "" ? conflictsCopy.correctedProblem : null;
   if (field === "estimated_hours")
     return estimateProblem(typed) ? words.hoursProblem : null;
+  if (field === "value")
+    return numberInput(typed) === null ? t("web.meters.numberError") : null;
   return null;
 }
 
@@ -501,6 +512,56 @@ export function undoLine(
   return say()(recordName(view), view.agent.name);
 }
 
+/** Why a decision just taken came back to the queue, once its Undo closed; null when it was saved. */
+export function returnedLine(view: AgentProposalView): string | null {
+  return view.state === "waiting" && !view.decided && view.returned_as
+    ? copy.returnedToast(view.returned_as, recordName(view), view.agent.name)
+    : null;
+}
+
+/**
+ * The flag a waiting reading would be saved with, in words: as proposed, or
+ * as typed while editing. Null when it would count at once.
+ */
+export function readingFlagNote(
+  view: AgentProposalView,
+  typed: Typed | undefined,
+): string | null {
+  if (!view.reading || view.state !== "waiting" || view.decided) return null;
+  const { meter } = view.reading;
+  const { value, at } = proposedReading(view);
+  const checked = typeof typed === "string" ? numberInput(typed) : value;
+  const flag = checked === null ? null : flagPreview(meter, checked, at);
+  if (checked === null || !flag) return null;
+  return copy.ifFlagged(
+    flagText(
+      flag,
+      meter,
+      previewPoint(meter, at),
+      forecastAt(meter.recent_confirmed, at).average,
+      checked,
+      at,
+    ),
+    view.may_decide,
+  );
+}
+
+/** The value and time a program read, with the value a person saved in its place. */
+export function proposedReading(view: Pick<AgentProposalView, "rows">): {
+  value: number;
+  at: string;
+  saved: number;
+} {
+  const row = (field: AgentProposalField) =>
+    view.rows.find((r) => r.field === field);
+  const value = Number(row("value")?.proposed.value);
+  return {
+    value,
+    at: String(row("recorded_at")?.proposed.value),
+    saved: Number(row("value")?.saved?.value ?? value),
+  };
+}
+
 const recordName = (view: AgentProposalView) =>
   view.record?.code ?? newRecordWord(view.kind);
 
@@ -618,6 +679,8 @@ export function decisionToast(
     case "reject":
       return triageCopy.rejected(place);
   }
+  if (view.reading)
+    return copy.confirmedReading(view.reading.meter.name, place);
   if (isCreateProposal(view.kind) && made)
     return copy.createdToast(made.code, view.agent.name);
   const { choices, drafts } = decision.pick;
@@ -656,27 +719,14 @@ export function startUndo(
  */
 export const SETTLE_MS = 1_500;
 
-/** One agent filter chip: `All agents 4`, then each agent with a waiting proposal. */
-export interface AgentChip {
-  id: string | null;
-  name: string;
-  count: number;
-}
-
-export function agentChips(
-  rows: readonly AgentProposalQueueRow[],
-): AgentChip[] {
-  const byAgent = new Map<string, AgentChip>();
-  for (const r of rows) {
-    const chip = byAgent.get(r.agent.id);
-    if (chip) chip.count += 1;
-    else
-      byAgent.set(r.agent.id, { id: r.agent.id, name: r.agent.name, count: 1 });
-  }
-  return [
-    { id: null, name: copy.allAgents, count: rows.length },
-    ...byAgent.values(),
-  ];
+/** The programs with a proposal in the tray, for its `From: everyone` select. */
+export function proposers(
+  rows: readonly Pick<AgentProposalQueueRow, "agent">[],
+): { id: string; name: string }[] {
+  const byId = new Map(rows.map((r) => [r.agent.id, r.agent.name]));
+  return [...byId]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
 /** The tray's rows: oldest first, without those decided here, for one agent or all. */

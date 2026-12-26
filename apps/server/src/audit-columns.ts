@@ -599,6 +599,8 @@ export const AUDIT_COLUMNS = perLanguage(
           "asset_id",
           "location_id",
           "request_id",
+          "meter_id",
+          "returned_as",
           "base_versions",
           "sources",
           "status",
@@ -1912,6 +1914,7 @@ export const AUDIT_COLUMNS = perLanguage(
           scanned: t("server.meter.scanned"),
           route_checkpoint: t("server.meter.route_checkpoint"),
           sensor: t("server.meter.sensor"),
+          api: t("server.meter.api"),
         }),
         recorded_at: siteTime(t("server.meter.recorded_at")),
         flag: oneOf(t("server.meter.flag"), {

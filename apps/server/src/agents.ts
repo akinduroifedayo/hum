@@ -31,11 +31,13 @@ import {
   type GrantAction,
   type IssuedAgentKey,
   isRole,
+  type LaterWrite,
   nameProblem,
   type PeopleError,
   type PersonSite,
   type Role,
   type RoleChange,
+  readsGrant,
   rolesProblem,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
@@ -107,28 +109,41 @@ export interface AgentsService {
    */
   authenticate(key: string): Promise<AgentUse>;
   /** The agents beside the people of `GET /api/people?site=`; call after that list allowed it. */
-  rowsAt(actorId: string, siteId: string): Promise<AgentRow[]>;
-  detail(actorId: string, agentId: string): Promise<AgentDetail | AgentError>;
+  rowsAt(
+    actorId: string,
+    siteId: string,
+    reads?: readonly LaterWrite[],
+  ): Promise<AgentRow[]>;
+  /** `reads`, here and below: the later kinds of write the client can read (`AGENT_WRITES_HEADER`). */
+  detail(
+    actorId: string,
+    agentId: string,
+    reads?: readonly LaterWrite[],
+  ): Promise<AgentDetail | AgentError>;
   /** The agent and its first key in one transaction; the key is shown only here. */
   add(
     actorId: string,
     request: AddAgentRequest,
+    reads?: readonly LaterWrite[],
   ): Promise<AgentWithKey | AgentError>;
   /** As a person's role change: sending the roles it holds changes nothing. */
   changeRoles(
     actorId: string,
     agentId: string,
     change: RoleChange,
+    reads?: readonly LaterWrite[],
   ): Promise<AgentAnswer | AgentError>;
   issueKey(
     actorId: string,
     agentId: string,
+    reads?: readonly LaterWrite[],
   ): Promise<AgentWithKey | AgentError>;
   /** Revoking a revoked key changes nothing. */
   revokeKey(
     actorId: string,
     agentId: string,
     keyId: string,
+    reads?: readonly LaterWrite[],
   ): Promise<AgentAnswer | AgentError>;
   /**
    * Gives or removes one grant at one site, by an Admin of that site (#573).
@@ -139,12 +154,14 @@ export interface AgentsService {
     actorId: string,
     agentId: string,
     request: AgentGrantRequest,
+    reads?: readonly LaterWrite[],
   ): Promise<AgentAnswer | AgentError>;
   /** As revoking a key: whoever may act on the agent. Sending the state it is in changes nothing. */
   setReadOnly(
     actorId: string,
     agentId: string,
     request: AgentReadOnlyRequest,
+    reads?: readonly LaterWrite[],
   ): Promise<AgentAnswer | AgentError>;
 }
 
@@ -263,6 +280,7 @@ async function grantsOf(
   target: PersonRoles,
   agentId: string,
   sites: readonly PersonSite[],
+  reads: readonly LaterWrite[],
 ): Promise<AgentSiteGrants[]> {
   const theirs = sites.filter(
     (s) =>
@@ -289,23 +307,23 @@ async function grantsOf(
     return {
       site_id: site.id,
       code: site.code,
-      grants: GRANT_ACTIONS.filter((a) => agentHolds(held, a)).flatMap(
-        (action) => {
-          const g = res.rows.find(
-            (r) => r.site_id === site.id && r.action === action,
-          );
-          return g
-            ? [
-                {
-                  action,
-                  given_at: g.given_at.toISOString(),
-                  given_by_name: g.given_by_name,
-                  given_by_you: g.given_by === actorId,
-                },
-              ]
-            : [];
-        },
-      ),
+      grants: GRANT_ACTIONS.filter(
+        (a) => agentHolds(held, a) && readsGrant(reads, a),
+      ).flatMap((action) => {
+        const g = res.rows.find(
+          (r) => r.site_id === site.id && r.action === action,
+        );
+        return g
+          ? [
+              {
+                action,
+                given_at: g.given_at.toISOString(),
+                given_by_name: g.given_by_name,
+                given_by_you: g.given_by === actorId,
+              },
+            ]
+          : [];
+      }),
     };
   });
 }
@@ -314,6 +332,7 @@ async function readDetail(
   db: Db,
   actorId: string,
   agentId: string,
+  reads: readonly LaterWrite[],
 ): Promise<AgentDetail | AgentError> {
   const seen = await visibleAgent(db, actorId, agentId);
   if ("error" in seen) return seen;
@@ -386,10 +405,10 @@ async function readDetail(
           by_name: record.read_only_by_name,
         }
       : null,
-    grants: await grantsOf(db, actorId, actor, target, agentId, sites),
-    activity: await agentActivity(db, actor, agentId),
+    grants: await grantsOf(db, actorId, actor, target, agentId, sites, reads),
+    activity: await agentActivity(db, actor, agentId, reads),
     revoked_keys: active.length > 0 && active.length < keys.rows.length,
-    waiting_proposals: await waitingAgentProposals(db, actor, agentId),
+    waiting_proposals: await waitingAgentProposals(db, actor, agentId, reads),
   };
 }
 
@@ -453,9 +472,10 @@ export function createAgentsService({
     actorId: string,
     agentId: string,
     issued: IssuedAgentKey | AgentError,
+    reads: readonly LaterWrite[],
   ): Promise<AgentWithKey | AgentError> {
     if ("error" in issued) return issued;
-    const agent = await readDetail(pool, actorId, agentId);
+    const agent = await readDetail(pool, actorId, agentId, reads);
     return "error" in agent ? agent : { agent, key: issued };
   }
 
@@ -463,8 +483,9 @@ export function createAgentsService({
   async function answer(
     actorId: string,
     agentId: string,
+    reads: readonly LaterWrite[],
   ): Promise<AgentAnswer | AgentError> {
-    const agent = await readDetail(pool, actorId, agentId);
+    const agent = await readDetail(pool, actorId, agentId, reads);
     if (!("error" in agent)) return { agent };
     return agent.error === "not_found" ? { agent: null } : agent;
   }
@@ -515,7 +536,7 @@ export function createAgentsService({
       });
     },
 
-    async rowsAt(actorId, siteId) {
+    async rowsAt(actorId, siteId, reads = []) {
       const actor = await personRoles(pool, actorId);
       const res = await pool.query<{
         id: string;
@@ -577,6 +598,7 @@ export function createAgentsService({
                   ? GRANT_ACTIONS.filter(
                       (a) =>
                         row.grants.includes(a) &&
+                        readsGrant(reads, a) &&
                         agentHolds(heldAt(target, siteId), a),
                     ).length
                   : null,
@@ -590,11 +612,11 @@ export function createAgentsService({
       );
     },
 
-    detail(actorId, agentId) {
-      return readDetail(pool, actorId, agentId);
+    detail(actorId, agentId, reads = []) {
+      return readDetail(pool, actorId, agentId, reads);
     },
 
-    async add(actorId, request) {
+    async add(actorId, request, reads = []) {
       const actor = await personRoles(pool, actorId);
       if (!managesAnyone(actor) || (await isAgent(pool, actorId)))
         return NOT_ALLOWED;
@@ -691,10 +713,10 @@ export function createAgentsService({
           return createKey(tx, organisationId, agentId);
         },
       );
-      return withKey(actorId, agentId, added);
+      return withKey(actorId, agentId, added, reads);
     },
 
-    async changeRoles(actorId, agentId, change) {
+    async changeRoles(actorId, agentId, change, reads = []) {
       const done = await withActor(
         pool,
         actorId,
@@ -737,10 +759,10 @@ export function createAgentsService({
           return refused && agentError(refused);
         },
       );
-      return done ?? answer(actorId, agentId);
+      return done ?? answer(actorId, agentId, reads);
     },
 
-    async issueKey(actorId, agentId) {
+    async issueKey(actorId, agentId, reads = []) {
       const issued = await withActor(
         pool,
         actorId,
@@ -757,10 +779,10 @@ export function createAgentsService({
           return createKey(tx, record.organisation_id, agentId);
         },
       );
-      return withKey(actorId, agentId, issued);
+      return withKey(actorId, agentId, issued, reads);
     },
 
-    async revokeKey(actorId, agentId, keyId) {
+    async revokeKey(actorId, agentId, keyId, reads = []) {
       const done = await withActor(
         pool,
         actorId,
@@ -793,9 +815,9 @@ export function createAgentsService({
           return null;
         },
       );
-      return done ?? answer(actorId, agentId);
+      return done ?? answer(actorId, agentId, reads);
     },
-    async setGrant(actorId, agentId, request) {
+    async setGrant(actorId, agentId, request, reads = []) {
       const done = await withActor(
         pool,
         actorId,
@@ -863,10 +885,10 @@ export function createAgentsService({
           return null;
         },
       );
-      return done ?? answer(actorId, agentId);
+      return done ?? answer(actorId, agentId, reads);
     },
 
-    async setReadOnly(actorId, agentId, request) {
+    async setReadOnly(actorId, agentId, request, reads = []) {
       const done = await withActor(
         pool,
         actorId,
@@ -898,7 +920,7 @@ export function createAgentsService({
           return null;
         },
       );
-      return done ?? answer(actorId, agentId);
+      return done ?? answer(actorId, agentId, reads);
     },
   };
 }
