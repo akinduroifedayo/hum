@@ -26,6 +26,45 @@ export function similarReader(
     );
 }
 
+// The lane emits status before each pull and again just before onSynced.
+// A queued rerun starts before the next timer turn, superseding that success.
+export function fixSync(start: () => void) {
+  const waiting = new Set<(success: boolean) => void>();
+  let settle: ReturnType<typeof setTimeout> | undefined;
+  let failure: number | null = null;
+  function notify(success: boolean) {
+    if (!waiting.size) return;
+    clearTimeout(settle);
+    settle = setTimeout(() => {
+      for (const done of waiting) done(success);
+    }, 0);
+  }
+  return {
+    status(id: number | null) {
+      clearTimeout(settle);
+      if (id !== null && id !== failure) notify(false);
+      failure = id;
+    },
+    synced: () => notify(true),
+    sync(signal: AbortSignal) {
+      return new Promise<boolean>((resolve) => {
+        const abort = () => done(false);
+        const limit = setTimeout(abort, 30000);
+        function done(success: boolean) {
+          clearTimeout(limit);
+          waiting.delete(done);
+          if (!waiting.size) clearTimeout(settle);
+          signal.removeEventListener("abort", abort);
+          resolve(success);
+        }
+        signal.addEventListener("abort", abort);
+        waiting.add(done);
+        start();
+      });
+    },
+  };
+}
+
 type Source = Pick<
   PhoneWorkOrders,
   | "orders"

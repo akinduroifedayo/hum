@@ -567,3 +567,97 @@ for (const platform of ["ios", "android"] as const)
       );
     });
   }
+
+for (const outcome of [
+  "caught up",
+  "missing",
+  "failed",
+  "partial",
+  "offline",
+]) {
+  it(`waits for one sync before resolving fresh missing fixes: ${outcome}`, async () => {
+    const draw = screen();
+    let syncs = 0,
+      reads = 0,
+      finish = () => {};
+    let signal: AbortSignal | undefined;
+    const sync = (s: AbortSignal) =>
+      new Promise<boolean>((resolve) => {
+        syncs++;
+        signal = s;
+        finish = () => resolve(outcome !== "failed");
+      });
+    const data = {
+      ...source([current, job(2)]),
+      similar: { sync, completions: () => new Map() },
+    };
+    const props = {
+      data,
+      online: true,
+      reader: async () => {
+        reads++;
+        return {
+          kind: "ok",
+          value:
+            outcome === "partial" ? [fix(job(1)), fix(job(2))] : [fix(job(1))],
+        };
+      },
+    };
+    tap(draw(props), "Similar past fixes, Looking for similar work");
+    await Promise.resolve();
+    const waiting = draw(props);
+    assert.equal(syncs, 1);
+    assert.doesNotMatch(words(waiting), /No similar|Belt slipping/);
+    if (outcome === "offline") props.online = false;
+    if (outcome === "caught up")
+      props.data = { ...data, orders: [...data.orders, job(1)] };
+    draw(props);
+    if (outcome === "offline") assert.ok(signal?.aborted);
+    finish();
+    await new Promise((resolve) => setImmediate(resolve));
+    const answer = draw(props);
+    assert.equal(syncs, 1);
+    assert.equal(
+      reads,
+      outcome === "caught up" || outcome === "offline" ? 1 : 2,
+    );
+    if (outcome === "offline") assert.match(words(answer), /No signal/);
+    else if (outcome === "caught up" || outcome === "partial") {
+      assert.match(words(answer), /Belt slipping/);
+      assert.ok(
+        answer.parts.some((p) => p.props.spoken === "Similar past fixes, 1"),
+      );
+      props.data = { ...data, orders: [current] };
+      assert.match(words(draw(props)), /No similar work finished yet/);
+      assert.equal(syncs, 1);
+    } else assert.match(words(answer), /Couldn’t look/);
+  });
+}
+
+it("the end of a pull in flight cannot settle the requested rerun", async () => {
+  let calls = 0;
+  const lane = model.fixSync(() => calls++);
+  const control = new AbortController();
+  let done = false;
+  lane.status(null);
+  const result = lane.sync(control.signal).then((ok) => {
+    done = true;
+    return ok;
+  });
+  lane.status(null);
+  lane.synced();
+  await Promise.resolve();
+  lane.status(null);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(done, false);
+  lane.status(null);
+  lane.synced();
+  assert.equal(await result, true);
+  assert.equal(calls, 1);
+  const failed = lane.sync(control.signal);
+  lane.status(1);
+  assert.equal(await failed, false);
+  const cancelled = lane.sync(control.signal);
+  control.abort();
+  assert.equal(await cancelled, false);
+});

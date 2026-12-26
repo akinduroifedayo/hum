@@ -296,7 +296,11 @@ import {
   routeRunOf,
   skipCheckpoint,
 } from "./work-orders/route-run.ts";
-import { completionDates, similarReader } from "./work-orders/similar-fixes.ts";
+import {
+  completionDates,
+  fixSync,
+  similarReader,
+} from "./work-orders/similar-fixes.ts";
 import {
   changeReadiness,
   closeOutDraftShown,
@@ -452,6 +456,7 @@ export function SignedIn({
   );
   const recentChoices = useRef<RecentChoices>(new Map());
   const lane = useRef<SyncLane | null>(null);
+  const [similarSync] = useState(() => fixSync(() => lane.current?.sync()));
   const linkUp = useRef(!networkDown);
   linkUp.current = !networkDown;
   const offlineAtEdit = useRef(false);
@@ -526,11 +531,13 @@ export function SignedIn({
       active:
         AppState.currentState == null || AppState.currentState === "active",
       onStatus: (status) => {
+        similarSync.status(status.failureId);
         setStoreStatus({ status: "ready", pending: status.pending });
         setSyncStatus(status);
         setRevision((r) => r + 1);
       },
       onSynced: () => {
+        similarSync.synced();
         callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() }));
         // Roles changed elsewhere reach this phone with its next sync (#67).
         ask();
@@ -2156,6 +2163,7 @@ export function SignedIn({
           orders: workOrderData.orders,
           similar: {
             reader: similar,
+            sync: similarSync.sync,
             completions: () => completionDates(opened, workOrderData.pending),
           },
           partIssueAccess: siteId

@@ -6,6 +6,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useWindowDimensions, View } from "react-native";
@@ -34,7 +35,14 @@ function useFixes(
   order: WorkOrderNode,
   online: boolean,
   viewer: string,
+  visible: ReadonlyMap<string, WorkOrderNode>,
+  sync: NonNullable<PhoneWorkOrders["similar"]>["sync"],
 ) {
+  const pending = useRef<AbortController | null>(null);
+  const held = useRef(visible);
+  useLayoutEffect(() => {
+    held.current = visible;
+  }, [visible]);
   const [attempt, retry] = useState(0);
   const { id, site_id, asset_id, location_id, work_type, status } = order;
   const synced = order.version > 0;
@@ -74,15 +82,29 @@ function useFixes(
     const { reader, id, synced } = request.question;
     if (!request.online || !synced) return;
     const control = new AbortController();
-    void reader(id, control.signal).then((answer) => {
-      if (!control.signal.aborted)
-        setLoaded({
-          request,
-          fixes: answer.kind === "ok" ? answer.value : null,
-        });
+    pending.current = control;
+    const { signal } = control;
+    const missing = (fixes: SimilarFix[]) =>
+      fixes.some((f) => !held.current.has(f.id));
+    void reader(id, signal).then(async (answer) => {
+      if (signal.aborted) return;
+      let fixes = answer.kind === "ok" ? answer.value : null;
+      if (fixes && missing(fixes)) {
+        const synced = await sync?.(signal);
+        if (signal.aborted) return;
+        if (!synced || missing(fixes)) {
+          const again = await reader(id, signal);
+          if (signal.aborted) return;
+          fixes = again.kind === "ok" ? again.value : null;
+          if (fixes?.length && fixes.every((f) => !held.current.has(f.id)))
+            fixes = null;
+        }
+      }
+      pending.current = null;
+      setLoaded({ request, fixes });
     });
     return () => control.abort();
-  }, [request]);
+  }, [request, sync]);
   return {
     result: !synced
       ? []
@@ -92,6 +114,10 @@ function useFixes(
           loaded?.request.question === question
           ? (loaded.fixes ?? undefined)
           : undefined,
+    cancel: () => pending.current?.abort(),
+    resume: () => {
+      if (pending.current?.signal.aborted) retry((n) => n + 1);
+    },
     retry: () => retry((n) => n + 1),
   };
 }
@@ -116,11 +142,13 @@ export function SimilarFixes({
   const [selected, select] = useState<string | null>(null);
   const visible = useMemo(() => visibleOrders(data, order), [data, order]);
   const allowed = visible.has(order.id);
-  const { result, retry } = useFixes(
+  const { result, retry, cancel, resume } = useFixes(
     reader,
     order,
     online && allowed,
     [data.personId, data.guest, ...data.roles].join("/"),
+    visible,
+    data.similar?.sync,
   );
   const fixes = useMemo(
     () =>
@@ -147,6 +175,7 @@ export function SimilarFixes({
           ? t("mobile.similar.empty")
           : String(fixes.length);
   const close = () => {
+    cancel();
     select(null);
     setOpen(false);
   };
@@ -164,7 +193,13 @@ export function SimilarFixes({
       : (place?.code ?? place?.name ?? noun);
   return (
     <>
-      <FactBox spoken={`${title}, ${count}`} onPress={() => setOpen(true)}>
+      <FactBox
+        spoken={`${title}, ${count}`}
+        onPress={() => {
+          resume();
+          setOpen(true);
+        }}
+      >
         <Lane icon="history" line={type.fact.lineHeight} />
         <HumText
           type="body"

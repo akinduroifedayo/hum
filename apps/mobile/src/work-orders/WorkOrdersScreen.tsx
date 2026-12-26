@@ -404,6 +404,7 @@ export interface WorkAssetRef {
 export interface PhoneWorkOrders {
   similar?: {
     reader: ReturnType<typeof similarReader>;
+    sync?: (signal: AbortSignal) => Promise<boolean>;
     completions: () => Map<string, string>;
   };
   partIssueAccess?: PhonePartIssueAccess;
