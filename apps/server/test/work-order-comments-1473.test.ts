@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 import {
-  type ActorTx,
   createRecord,
   type RecordFields,
   removeRecord,
@@ -34,7 +33,9 @@ import {
 import { parseAuditPage } from "../../mobile/src/audit/types.ts";
 import { createAgentsService } from "../src/agents.ts";
 import { createApp } from "../src/app.ts";
+import { notificationMessage } from "../src/notification-mail.ts";
 import { dispatchEvents } from "../src/notifications.ts";
+import { wakeText } from "../src/push.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import {
   callHeaders,
@@ -105,7 +106,8 @@ describe("comments on work orders from a key (#1473)", () => {
       ENV,
     );
     const text = await res.text();
-    return { status: res.status, body: text ? JSON.parse(text) : null };
+    const json = res.headers.get("content-type")?.includes("json");
+    return { status: res.status, body: json ? JSON.parse(text) : text };
   }
 
   async function addProgram(
@@ -441,11 +443,28 @@ describe("comments on work orders from a key (#1473)", () => {
       (n) => n.record_id === order.id,
     );
     assert.equal(row?.kind, "mentioned");
-    assert.equal(row?.actor?.name, "Integration Line Watch");
-    assert.deepEqual(row?.actor?.program, {
+    assert.equal(row.actor?.name, "Integration Line Watch");
+    assert.deepEqual(row.actor.program, {
       name: "Line Watch",
       kind: "integration",
     });
+    assert.deepEqual(wakeText(row), {
+      title: `${order.code} Guard sensor trips`,
+      body: "Integration Line Watch mentioned you",
+    });
+    const mail = notificationMessage(
+      row,
+      {
+        organisation_name: "Sample Works",
+        site_name: "North",
+        time_zone: "UTC",
+      },
+      "https://hum.example.test",
+    );
+    assert.match(
+      mail.text,
+      /Mentioned you by Integration Line Watch, Technician, at /,
+    );
   });
 
   it("saves nothing when the person undoes it, and can confirm it again", async () => {
@@ -959,6 +978,111 @@ describe("comments on work orders from a key (#1473)", () => {
     assert.ok(
       direct.every((e) => !e.fields.some((f) => f.name === "Confirmed by")),
     );
+  });
+
+  it("names a comment in the audit trail by its work order, only for those who read its history", async () => {
+    const order = await makeOrder("Chain guard rattles");
+    const comment = await posted("Line Watch", order.id, "Guard rattles");
+    const id = proposed(
+      await edit("Line Watch", order.id, comment, "Guard B rattles"),
+    );
+    await confirm(id);
+    await pastUndo();
+    const trail = (name: string, query: string) =>
+      call(
+        {
+          ...(name === "Ada" ? ada : as(name)),
+          "x-hum-audit-sources":
+            "Person,Import,Sensor feed,Agent,Integration,Automation rule,Hum",
+        },
+        "GET",
+        `/api/sites/${north}/audit${query}`,
+      );
+    const read = async (name: string, query = "") => {
+      const res = await trail(name, query);
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      return parseAuditPage(res.body).entries;
+    };
+    const all = await read("Ada");
+    assert.deepEqual(
+      all.filter((e) => e.kind === "Comments" && e.name === "Unknown record"),
+      [],
+    );
+    const byProgram = all.filter(
+      (e) =>
+        e.actorName === "Line Watch" &&
+        e.table.startsWith("comment") &&
+        e.code === order.code,
+    );
+    assert.deepEqual(
+      new Set(byProgram.map((e) => [e.table, e.code, e.recordId].join())),
+      new Set([
+        ["comment", order.code, order.id].join(),
+        ["comment_version", order.code, order.id].join(),
+      ]),
+    );
+    const edited = byProgram.find((e) =>
+      e.fields.some((f) => f.after === "Guard B rattles"),
+    );
+    assert.equal(edited?.source, "Integration");
+    const confirmed = edited?.fields.find((f) => f.name === "Confirmed by");
+    assert.equal(confirmed?.after, "Tess Sample");
+    assert.ok(
+      byProgram
+        .filter((e) => e !== edited)
+        .every((e) => e.underGrant?.includes("Comment on work orders")),
+    );
+    const decision = all.find(
+      (e) =>
+        e.actorName === "Tess Sample" &&
+        e.kind === "Work orders" &&
+        e.code === order.code,
+    );
+    assert.deepEqual(
+      [decision?.name, decision?.code, decision?.source],
+      ["Chain guard rattles", order.code, "Person"],
+    );
+    // Found by the work order's code and title, as its other entries are.
+    for (const q of [order.code, "Chain guard"])
+      assert.ok(
+        (await read("Ada", `?q=${encodeURIComponent(q)}`)).some(
+          (e) => e.id === edited?.id,
+        ),
+        q,
+      );
+    const exported = await call(
+      ada,
+      "POST",
+      `/api/sites/${north}/audit/exports`,
+      {
+        q: "Chain guard",
+      },
+    );
+    const file = String(exported.body);
+    const lines = file
+      .split("\r\n")
+      .filter((l) => l.includes("Guard B rattles"));
+    for (const who of ["Line Watch", "Tess Sample"])
+      assert.ok(
+        lines.some(
+          (l) =>
+            l.includes(`"${who}"`) &&
+            l.includes(`"${order.code}","Chain guard rattles"`),
+        ),
+        `${who} in ${file}`,
+      );
+    assert.doesNotMatch(file, /Unknown record/);
+    // Who couldn't read a comment's history still gets none of its entries.
+    for (const name of ["Marco", "Vic"])
+      for (const query of ["", `?record=${order.id}`, "?q=Chain%20guard"]) {
+        const res = await trail(name, query);
+        if (res.status !== 200) continue;
+        const seen = JSON.stringify(res.body);
+        assert.doesNotMatch(seen, /Guard (B )?rattles/, `${name} ${query}`);
+        assert.ok(
+          parseAuditPage(res.body).entries.every((e) => e.kind !== "Comments"),
+        );
+      }
   });
 
   it("stops a read-only or revoked program, while a person can still confirm its comment", async () => {
@@ -1557,6 +1681,8 @@ describe("comments on work orders from a key (#1473)", () => {
           mentions?: object;
         },
         actor = bot(),
+        /** Set on the proposal by whoever decided it, just before the write. */
+        decided?: Record<string, unknown>,
       ) {
         let said = "";
         await withActor(h.appPool, actor, async (tx) => {
@@ -1565,6 +1691,8 @@ describe("comments on work orders from a key (#1473)", () => {
             [write.wordsOf ?? write.id],
           );
           const words = rows[0].proposed;
+          if (decided)
+            await updateRecord(tx, "agent_proposal", write.id, decided);
           try {
             await tx.client.query(
               `INSERT INTO comment_version (id, site_id, comment_id, kind, body, mentions, made_at, created_at)
@@ -1643,6 +1771,14 @@ describe("comments on work orders from a key (#1473)", () => {
             }),
         ],
         [
+          "a decision that isn't the proposal's words",
+          () =>
+            tries({
+              id: at("other words").id,
+              comment: at("other words").comment,
+            }),
+        ],
+        [
           "a reject",
           () =>
             tries({ id: at("rejected").id, comment: at("rejected").comment }),
@@ -1660,6 +1796,16 @@ describe("comments on work orders from a key (#1473)", () => {
             tries({
               id: at("confirmed by a program").id,
               comment: at("confirmed by a program").comment,
+            }),
+        ],
+        [
+          "a proposal marked confirmed with nothing saved",
+          () =>
+            tries(open(), bot(), {
+              status: "confirmed",
+              pending: null,
+              undo_until: null,
+              undo_held_until: null,
             }),
         ],
         [

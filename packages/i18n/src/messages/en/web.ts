@@ -5732,6 +5732,7 @@ export const web = {
     one: "{count} update",
     other: "{count} updates",
   },
+  "web.notifications.programMentioned": "{program} mentioned you on {code}",
   "web.notifications.who": "{name}, {role}",
   "web.notifications.unread": "Unread",
   "web.notifications.everyDevice": "Reading one marks it read on every device",

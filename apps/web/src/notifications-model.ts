@@ -1,4 +1,5 @@
 import {
+  type CommentProgram,
   isRole,
   type NotificationActor,
   type NotificationEntry,
@@ -61,6 +62,30 @@ export function whatText(what: {
   params: NotificationWhatParams;
 }): string {
   return notificationWhat(what.kind, what.params);
+}
+
+/** A sentence with a program in it: the row draws the badge and name between the words. */
+export interface ProgramSentence {
+  before: string;
+  program: CommentProgram;
+  after: string;
+}
+
+/**
+ * `[Agent] Plant Copilot mentioned you on WO-1042` (DESIGN.md, *Comment*):
+ * a program's mention, which then needs no who line. Null for anything else.
+ */
+export function programMention(
+  row: Pick<NotificationView, "code">,
+  { what, actor }: Pick<NotificationEntry, "what" | "actor">,
+): ProgramSentence | null {
+  if (what.kind !== "mentioned" || !actor?.program || !row.code) return null;
+  // The whole sentence is one message, so a translation may put the program anywhere.
+  const place = "\u0000";
+  const [before = "", after = ""] = words
+    .programMentioned(place, row.code)
+    .split(place);
+  return { before, program: actor.program, after };
 }
 
 /** `Priya Nair, Planner`, the name alone without a known role, or null for Hum itself. */
@@ -173,6 +198,8 @@ export interface RowText {
   title: string;
   /** What happened, or `N updates` for a grouped row. */
   what: string;
+  /** In place of `what`, on a single row about a program's mention. */
+  mention: ProgramSentence | null;
   grouped: boolean;
   who: string | null;
   when: { text: string; clock: boolean };
@@ -184,19 +211,22 @@ export function rowText(
   timeZone: string,
 ): RowText {
   const grouped = row.update_count > 1;
+  const mention = grouped ? null : programMention(row, row);
   return {
     icon: kindIcon(row.what.kind, row.what.params),
     code: row.code,
     title: row.title ?? row.code ?? "",
     what: grouped ? words.updates(row.update_count) : whatText(row.what),
+    mention,
     grouped,
     // Due work and the PM summary come from Hum: `Hum · 06:00`.
-    who:
-      whoText(row.actor) ??
-      (row.what.kind === "work_due" ||
-      row.what.kind === "pm_work_orders_summary"
-        ? words.hum
-        : null),
+    who: mention
+      ? null
+      : (whoText(row.actor) ??
+        (row.what.kind === "work_due" ||
+        row.what.kind === "pm_work_orders_summary"
+          ? words.hum
+          : null)),
     when: whenText(row.at, now, timeZone),
   };
 }

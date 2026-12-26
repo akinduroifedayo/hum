@@ -85,6 +85,7 @@ describe("rows", () => {
       code: "WO-1051",
       title: "Boiler B-1 low water trip",
       what: "Assigned to you",
+      mention: null,
       grouped: false,
       who: "Priya Nair, Planner",
       when: { text: "09:41", clock: true },

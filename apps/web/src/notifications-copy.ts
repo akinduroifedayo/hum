@@ -24,6 +24,9 @@ export const notificationsCopy = {
   earlier: t("web.notifications.earlier"),
   yesterday: t("web.notifications.yesterday"),
   updates: (count: number) => t("web.notifications.updates", { count }),
+  /** `program` is the badge and name, which the row draws in its place. */
+  programMentioned: (program: string, code: string) =>
+    t("web.notifications.programMentioned", { program, code }),
   who: (name: string, role: string) =>
     t("web.notifications.who", { name, role }),
   /** Who, on a row Hum itself sent: due or overdue work (#748 ruling). */

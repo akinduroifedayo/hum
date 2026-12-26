@@ -596,6 +596,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                   WHERE e.after_value ->> 'table_name' = 'sync_conflict' AND x.id = e.record_id),
                  e.after_value ->> 'table_name') END
            WHEN e.table_name IN ('serial_spare_action', 'serial_spare_repair_cycle') THEN 'work_order'
+           WHEN on_record.id IS NOT NULL THEN on_record.kind
            WHEN e.table_name = 'part_movement' THEN
              CASE WHEN e.after_value ->> 'work_order_id' IS NOT NULL THEN 'work_order'
                   WHEN e.after_value ->> 'asset_id' IS NOT NULL THEN 'asset'
@@ -617,6 +618,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name = 'serial_spare_action' THEN
              (SELECT c.repair_work_order_id::text FROM serial_spare_repair_cycle c
               WHERE c.id = (e.after_value ->> 'cycle_id')::uuid AND c.site_id = e.site_id)
+           WHEN on_record.id IS NOT NULL THEN on_record.id::text
            WHEN e.table_name = 'part_movement' THEN coalesce(e.after_value ->> 'work_order_id',
              e.after_value ->> 'asset_id', e.after_value ->> 'part_id')
            WHEN e.table_name IN ('asset_downtime','meter') THEN e.after_value ->> 'asset_id'
@@ -669,6 +671,16 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
         AND e.after_value ->> 'table_name' = 'part_movement'
         AND c.id = e.record_id AND c.site_id = e.site_id
     ) late_work ON true
+    -- What a comment, or a version of one, is on (issue 1473).
+    LEFT JOIN LATERAL (
+      SELECT coalesce(c.work_order_id, c.request_id, c.asset_id) AS id,
+        CASE WHEN c.work_order_id IS NOT NULL THEN 'work_order'
+             WHEN c.request_id IS NOT NULL THEN 'request' ELSE 'asset' END AS kind
+      FROM comment c
+      WHERE e.table_name IN ('comment', 'comment_version') AND c.site_id = e.site_id
+        AND c.id = CASE WHEN e.table_name = 'comment' THEN e.record_id
+                        ELSE (e.after_value ->> 'comment_id')::uuid END
+    ) on_record ON true
     WHERE e.organisation_id = ${org}::uuid
       AND (e.table_name <> 'document_note'
         OR CASE WHEN e.site_id IS NULL THEN ${editsCompanyDocuments}::boolean
@@ -783,7 +795,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     LEFT JOIN storeroom sr ON e.subject_table = 'storeroom' AND sr.id = e.subject_uuid AND sr.site_id = ${site}::uuid
     LEFT JOIN storeroom_bin sb ON e.subject_table = 'storeroom_bin' AND sb.id = e.subject_uuid AND sb.site_id = ${site}::uuid
     LEFT JOIN vendor v ON e.subject_table = 'vendor' AND v.id = e.subject_uuid AND v.organisation_id = ${org}::uuid AND (v.site_id IS NULL OR v.site_id = ${site}::uuid)
-    LEFT JOIN request rq ON e.subject_table = 'request' AND e.table_name = 'agent_proposal'
+    LEFT JOIN request rq ON e.subject_table = 'request' AND e.table_name IN ('agent_proposal', 'comment', 'comment_version')
       AND rq.id = e.subject_uuid AND rq.site_id = ${site}::uuid
   )`;
 }

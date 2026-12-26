@@ -17,6 +17,8 @@ import {
   groupByDay,
   itemOpen,
   kindIcon,
+  type ProgramSentence,
+  programMention,
   rowText,
   type WaitingView,
   waitingRows,
@@ -40,6 +42,29 @@ function Who({
   text: string;
 }) {
   return actor?.program ? <ProgramName {...actor.program} /> : text;
+}
+
+/** What happened; a program's mention names it by its badge inside the sentence. */
+function What({
+  mention,
+  text,
+}: {
+  mention: ProgramSentence | null;
+  text: string;
+}) {
+  return (
+    <span className="notif-what">
+      {mention ? (
+        <>
+          {mention.before}
+          <ProgramName {...mention.program} />
+          {mention.after}
+        </>
+      ) : (
+        text
+      )}
+    </span>
+  );
 }
 
 /** Who · when, with the site clock in mono. */
@@ -105,7 +130,7 @@ function moveInFeed(event: KeyboardEvent<HTMLButtonElement>) {
   items[next]?.focus();
 }
 
-function Row({
+export function Row({
   row,
   now,
   timeZone,
@@ -139,7 +164,7 @@ function Row({
             <span className="notif-title">{text.title}</span>
           </span>
           {text.grouped ? null : (
-            <span className="notif-what">{text.what}</span>
+            <What mention={text.mention} text={text.what} />
           )}
           <Meta actor={row.actor} who={text.who} when={text.when} />
         </span>
@@ -167,7 +192,8 @@ function Row({
             <ul id={updatesId} className="notif-items">
               {row.items.map((item, i) => {
                 const when = whenText(item.at, now, timeZone);
-                const who = whoText(item.actor);
+                const mention = programMention(row, item);
+                const who = mention ? null : whoText(item.actor);
                 const parts = (
                   <>
                     <span className="notif-kind">
@@ -177,7 +203,7 @@ function Row({
                       />
                     </span>
                     <span className="notif-item-text">
-                      <span className="notif-what">{whatText(item.what)}</span>
+                      <What mention={mention} text={whatText(item.what)} />
                       {who ? (
                         <span className="notif-meta">
                           <Who actor={item.actor} text={who} />
