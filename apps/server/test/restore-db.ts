@@ -3,7 +3,10 @@ import pg from "pg";
 import { startEphemeralPostgres } from "../../../scripts/postgres.mjs";
 
 // Dedicated trust-authenticated cluster, with the two self-host logins.
-export async function restoreDatabase(dir?: string) {
+export async function restoreDatabase(
+  dir?: string,
+  setup: "compose" | "readme" = "compose",
+) {
   const cluster = await startEphemeralPostgres();
   const root = new pg.Client({ connectionString: cluster.databaseUrl });
   await root.connect();
@@ -14,8 +17,10 @@ export async function restoreDatabase(dir?: string) {
   const url = new URL(cluster.databaseUrl);
   url.pathname = "/target";
   const admin = new pg.Pool({ connectionString: url.href });
-  await admin.query(`REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-    GRANT USAGE, CREATE ON SCHEMA public TO hum_owner;
+  if (setup === "compose")
+    await admin.query(`REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+    GRANT USAGE, CREATE ON SCHEMA public TO hum_owner`);
+  await admin.query(`
     GRANT USAGE ON SCHEMA public TO hum_app;
     ALTER DEFAULT PRIVILEGES FOR ROLE hum_owner IN SCHEMA public GRANT SELECT, INSERT, UPDATE ON TABLES TO hum_app;
     ALTER DEFAULT PRIVILEGES FOR ROLE hum_owner IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO hum_app`);
