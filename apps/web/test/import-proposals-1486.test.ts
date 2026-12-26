@@ -22,11 +22,16 @@ import {
   button,
   type Drawn,
   elements,
+  type Mounted,
   mount,
   unmountAll,
 } from "./drive-component.ts";
 
+const { ImportPage } = await import("../src/import/ImportPage.tsx");
+const { ImportStart } = await import("../src/import/ImportStart.tsx");
 const { OpenImport } = await import("../src/import/OpenImport.tsx");
+
+const settle = () => new Promise((done) => setTimeout(done, 5));
 
 const OFF = {
   mode: "on",
@@ -518,6 +523,109 @@ describe("reading the answer", () => {
   });
 });
 
+describe("what lets the page ask", () => {
+  const input = (page: Mounted) =>
+    elements(page.tree()).find((e) => e.type === "input")?.props;
+  const picks = (page: Mounted) =>
+    input(page)?.onChange({ target: { files: ["tern.csv"], value: "" } });
+
+  it("is the words shown when the person began to choose, not when they finished", () => {
+    for (const [atOpen, atChoice] of [
+      [true, true],
+      [false, true],
+      [true, false],
+      [false, false],
+    ]) {
+      const heard: boolean[] = [];
+      const props = {
+        heading: { current: null },
+        siteName: "Osier Plant",
+        online: true,
+        reading: null,
+        problem: null,
+        past: { kind: "loaded", batches: [] },
+        asks: atOpen,
+        onFiles: (_: unknown, told: boolean) => heard.push(told),
+        onOpen: () => {},
+        onRetry: () => {},
+      };
+      const page = mount(ImportStart as Drawn["type"], props);
+      button(page.tree(), "Choose files").props.onClick();
+      page.update({ ...props, asks: atChoice });
+      picks(page);
+      assert.deepEqual(heard, [atOpen && atChoice]);
+    }
+  });
+
+  it("is what this page showed for this site, and nothing when the state can't be read", async () => {
+    const gateAfter = async (
+      first: () => unknown,
+      later: () => unknown = first,
+    ) => {
+      let read = first;
+      const site = { id: "s1", code: "OP1", name: "Osier Plant" };
+      const page = mount(ImportPage as Drawn["type"], {
+        session: { sites: [site], currentSiteCode: "OP1" },
+        organisation: "Reed Foods",
+        api: {
+          list: async () => ({ ok: true, value: [] }),
+          matches: async () => ({ ok: true, value: [] }),
+          read: async () => ({
+            ok: true,
+            value: [source("tern.csv", null, "Name,Area", "Tern,Bay").source],
+          }),
+        },
+        ai: { settings: async () => read() },
+        online: true,
+        layout: "wide",
+        narrow: false,
+        notify: () => {},
+        nav: {},
+        onDirty: () => {},
+        onImported: () => {},
+        onSignedOut: () => {},
+        onRefused: () => {},
+      });
+      page.tree();
+      await settle();
+      read = later;
+      const start = () => {
+        const found = elements(page.tree()).find((e) => e.type === ImportStart);
+        assert.ok(found, "Start is drawn");
+        return found.props;
+      };
+      const { asks } = start();
+      start().onFiles([new File(["Name\nTern"], "tern.csv")], asks);
+      await settle();
+      await settle();
+      const open = elements(page.tree()).find((e) => e.type === OpenImport);
+      assert.ok(open, "the file opens");
+      return open.props.gate;
+    };
+    const target = new EventTarget();
+    Object.assign(globalThis, { window: target });
+    try {
+      const on = () => ({ ok: true, value: view() });
+      const off = () => ({ ok: true, value: OFF });
+      assert.deepEqual(
+        (await gateAfter(on))?.disclosed,
+        model.disclosureOf(view()),
+      );
+      assert.equal(await gateAfter(off), null);
+      assert.equal(await gateAfter(off, on), null);
+      assert.equal(
+        await gateAfter(() => ({
+          ok: false,
+          error: { error: "server_error" },
+        })),
+        null,
+      );
+    } finally {
+      Reflect.deleteProperty(globalThis, "window");
+    }
+  });
+});
+
 describe("the id this tab asks with", () => {
   const files = (cell: string) => [
     {
@@ -568,7 +676,6 @@ describe("the id this tab asks with", () => {
 
 describe("the open import with the AI", () => {
   afterEach(unmountAll);
-  const settle = () => new Promise((done) => setTimeout(done, 5));
   const READY: ImportPreview = {
     outcomes: [],
     counts: { new: 2, no_change: 0, skipped: 0, left_out: 0, error: 0 },
