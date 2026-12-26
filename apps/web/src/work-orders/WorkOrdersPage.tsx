@@ -3957,6 +3957,7 @@ function WorkOrderSheet({
         may={mayForOrder(order, may, viewer, plan.crews)}
         online={online}
         timeZone={timeZone}
+        currency={currency}
         onMarkMet={onMarkMet}
         onSetBack={onSetBack}
         onChooseChecks={onChooseChecks}

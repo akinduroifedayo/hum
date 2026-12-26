@@ -1,4 +1,8 @@
 import {
+  type ApprovalAskedAgain,
+  askedAgainOf,
+} from "./approval-asked-again.ts";
+import {
   amount,
   bool,
   isObject,
@@ -38,6 +42,8 @@ export interface WaitingApproval {
   waits_for: ApprovalWaitsFor;
   /** Who can also decide now. Null when nobody else can. */
   backup: { id: string; name: string } | null;
+  /** Why it was asked again. Missing on a first ask, and where Hum doesn't know. */
+  asked_again?: ApprovalAskedAgain;
 }
 
 /** A decision that stands beside a work order's status (Approval rules 4 to 8). */
@@ -194,6 +200,7 @@ export function workOrderApprovalOf(value: unknown): WorkOrderApproval | null {
     if (value.state === "approved" || value.state === "rejected")
       return decidedOf(value, value.state);
     if (value.state !== "waiting") return { state: "held" };
+    const asked_again = askedAgainOf(value.asked_again);
     return {
       id: str(value.id, "approval.id"),
       version: amount(value.version, "approval.version"),
@@ -205,6 +212,7 @@ export function workOrderApprovalOf(value: unknown): WorkOrderApproval | null {
       waits_for: waitsForOf(object(value.waits_for, "waits_for")),
       backup:
         value.backup === null ? null : named(value.backup, "approval.backup"),
+      ...(asked_again && { asked_again }),
     };
   } catch (error) {
     if (error instanceof SessionViewError) return { state: "held" };

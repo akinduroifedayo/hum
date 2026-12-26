@@ -167,6 +167,9 @@ test("the queue and the item read back as sent, and refuse what they can't read"
       asked_by,
     );
   assert.equal(parseApprovalItem({ ...item, matched: null }).matched, null);
+  const asked_again = { estimated_cost: { from: 2400, to: 4850 } };
+  const matched = { ...item.matched, asked_again };
+  assert.deepEqual(parseApprovalItem({ ...item, matched }).matched, matched);
   for (const odd of [
     { matched: { ...item.matched, work: null } },
     { matched: { ...item.matched, work_type: "unknown" } },

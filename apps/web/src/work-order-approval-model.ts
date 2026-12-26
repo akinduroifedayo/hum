@@ -9,6 +9,7 @@ import {
   approvalDeciders,
   approvalRuleAsked,
   approvalStopsStart,
+  askedAgainText,
   dayLabel,
   estimatedCostText,
   hasUnmetChecks,
@@ -192,6 +193,15 @@ export function approvalCheckLine(order: Approved, timeZone: string): string {
         backup: waiting.backup.name,
       })
     : t("web.workOrderApproval.since", { who, day });
+}
+
+/** Why the approval was asked again, after its check's line; null when it wasn't or Hum doesn't know. */
+export function approvalAgainLine(
+  order: Approved,
+  currency: string,
+): string | null {
+  const again = waitingOf(order)?.asked_again;
+  return again ? askedAgainText(again, currency) : null;
 }
 
 /** Why Start work is locked by an approval, the same for every role; null when it isn't. */

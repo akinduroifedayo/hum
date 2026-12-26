@@ -1,10 +1,20 @@
+import { t } from "@hum/i18n/session";
+import {
+  type ApprovalAskedAgain,
+  type ApprovalWorkSeen,
+  askedAgainOf,
+  workTypeOf,
+} from "./approval-asked-again.ts";
 import { type ApprovalApprover, approvalApproverOf } from "./approval-rules.ts";
 import type { LabourPlan } from "./labour-estimate.ts";
 import {
   amount,
+  amountOrNull,
   bool,
+  codedOrNull,
   list,
   named,
+  namedOrNull,
   object,
   oneOf,
   role,
@@ -25,7 +35,12 @@ import {
   type Urgency,
 } from "./work-order-priority.ts";
 import { type Readiness, readinessOf } from "./work-order-readiness.ts";
-import { isWorkType, type WorkType } from "./work-orders.ts";
+import {
+  estimatedCostText,
+  isWorkType,
+  type WorkType,
+  workTypeLabels,
+} from "./work-orders.ts";
 
 /** The paths of an approval (#1488). A key or an agent is refused on each. */
 export const approvalPaths = {
@@ -116,12 +131,9 @@ export interface ApprovalMatch {
     code: string | null;
     name: string;
   } | null;
-  work: {
-    work_type: WorkType;
-    estimated_cost: number | null;
-    asset: { id: string; code: string | null; name: string } | null;
-    location: { id: string; name: string } | null;
-  };
+  work: ApprovalWorkSeen;
+  /** Only where an edit crossed a rule after someone had decided. */
+  asked_again?: ApprovalAskedAgain;
 }
 
 /**
@@ -207,17 +219,6 @@ function askedByOf(value: unknown): AskedBy {
   return kind === "hum" ? { kind } : { kind, ...named(sent, "asked_by") };
 }
 
-const namedOrNull = (value: unknown, path: string) =>
-  value === null ? null : named(value, path);
-const amountOrNull = (value: unknown, path: string) =>
-  value === null ? null : amount(value, path);
-
-const codedOrNull = (value: unknown, path: string) => {
-  if (value === null) return null;
-  const sent = object(value, path);
-  return { ...named(sent, path), code: strOrNull(sent.code, `${path}.code`) };
-};
-
 function summaryOf(sent: Record<string, unknown>): ApprovalSummary {
   const order = object(sent.work_order, "work_order");
   return {
@@ -301,16 +302,12 @@ function factsOf(value: unknown): ApprovalItem["facts"] {
   };
 }
 
-function workTypeOf(value: unknown, path: string): WorkType {
-  if (!isWorkType(value)) throw new SessionViewError(`${path} is not known`);
-  return value;
-}
-
 function matchOf(value: unknown): ApprovalMatch | null {
   if (value === null || value === undefined) return null;
   const sent = object(value, "matched");
   const work = object(sent.work, "matched.work");
   const place = codedOrNull(sent.place, "matched.place");
+  const asked_again = askedAgainOf(sent.asked_again);
   return {
     work_type:
       sent.work_type === null
@@ -334,6 +331,7 @@ function matchOf(value: unknown): ApprovalMatch | null {
       asset: codedOrNull(work.asset, "matched.work.asset"),
       location: namedOrNull(work.location, "matched.work.location"),
     },
+    ...(asked_again && { asked_again }),
   };
 }
 
@@ -438,4 +436,63 @@ export function parseApprovalSubmitOutcome(
     ["asked", "no_longer_needed"],
     "outcome",
   );
+}
+
+/** `Asked again because the estimated cost went from $2,400 to $4,850.` */
+export function askedAgainText(
+  again: ApprovalAskedAgain,
+  currency: string,
+): string {
+  const { estimated_cost, work_type, asset, location } = again;
+  const cost = (value: number | null) =>
+    value === null
+      ? t("session.approvalAskedAgain.noEstimate")
+      : estimatedCostText(currency, value);
+  const place = (value: { name: string } | null) =>
+    value?.name ?? t("session.approvalAskedAgain.noPlace");
+  const causes = [
+    ...(estimated_cost
+      ? [
+          t("session.approvalAskedAgain.estimatedCost", {
+            from: cost(estimated_cost.from),
+            to: cost(estimated_cost.to),
+          }),
+        ]
+      : []),
+    ...(work_type
+      ? [
+          t("session.approvalAskedAgain.workType", {
+            from: workTypeLabels[work_type.from],
+            to: workTypeLabels[work_type.to],
+          }),
+        ]
+      : []),
+    ...(asset
+      ? [
+          t("session.approvalAskedAgain.asset", {
+            from: place(asset.from),
+            to: place(asset.to),
+          }),
+        ]
+      : []),
+    ...(location
+      ? [
+          t("session.approvalAskedAgain.location", {
+            from: place(location.from),
+            to: place(location.to),
+          }),
+        ]
+      : []),
+  ];
+  const last = causes.at(-1) ?? "";
+  return t("session.approvalAskedAgain.because", {
+    cause:
+      causes.length < 2
+        ? last
+        : t("session.approvalAskedAgain.and", {
+            // The phone's Hermes has no Intl.ListFormat (#501).
+            first: causes.slice(0, -1).join(", "),
+            last,
+          }),
+  });
 }

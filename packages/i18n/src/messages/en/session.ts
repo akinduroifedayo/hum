@@ -3810,4 +3810,15 @@ export const session = {
   "session.pm-recovery-plan.closes": "window closes {day}",
   "session.pm-recovery-plan.closed": "window closed {day}",
   "session.pm-recovery-plan.slot": "Suggested {place}",
+  "session.approvalAskedAgain.because": "Asked again because {cause}.",
+  "session.approvalAskedAgain.estimatedCost":
+    "the estimated cost went from {from} to {to}",
+  "session.approvalAskedAgain.noEstimate": "no estimate",
+  "session.approvalAskedAgain.workType":
+    "the work type changed from {from} to {to}",
+  "session.approvalAskedAgain.asset": "the asset changed from {from} to {to}",
+  "session.approvalAskedAgain.location":
+    "the location changed from {from} to {to}",
+  "session.approvalAskedAgain.noPlace": "none",
+  "session.approvalAskedAgain.and": "{first} and {last}",
 } as const satisfies Catalog;
