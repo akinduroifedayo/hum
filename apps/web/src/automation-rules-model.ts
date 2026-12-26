@@ -10,6 +10,7 @@ import {
   type AutomationRulesView,
   intervalDay,
   isWorkType,
+  MOST_RUNS_AN_HOUR,
   mayHere,
   NOTIFICATION_EVENTS,
   type Role,
@@ -518,12 +519,34 @@ export function footAction(
   }
 }
 
-export function previewTexts({ matches, days, unknown }: RulePreview): {
+const HOUR = 3_600_000;
+
+/** The most matches within one hour, and when the last of them was. */
+function busiestHour(matches: RuleMatch[]): { count: number; at: string } {
+  const times = matches.map(({ at }) => ({ at, ms: Date.parse(at) }));
+  let busiest = { count: 0, at: "" };
+  let first = 0;
+  // Newest first, so `first` is the end of the hour that `ms` begins.
+  for (const [i, { ms }] of times.entries()) {
+    while ((times[first]?.ms ?? ms) - ms >= HOUR) first++;
+    const count = i - first + 1;
+    if (count > busiest.count)
+      busiest = { count, at: times[first]?.at ?? busiest.at };
+  }
+  return busiest;
+}
+
+export function previewTexts(
+  { matches, days, unknown }: RulePreview,
+  timeZone: string,
+): {
   answer: string;
   days: string | null;
+  tooOften: string | null;
   unknown: string | null;
 } {
   const count = matches.length;
+  const busiest = busiestHour(matches);
   return {
     answer:
       count === 0
@@ -531,6 +554,14 @@ export function previewTexts({ matches, days, unknown }: RulePreview): {
         : t("web.automationRules.preview.matched", { count }),
     days:
       days < 30 ? t("web.automationRules.preview.days", { count: days }) : null,
+    tooOften:
+      busiest.count > MOST_RUNS_AN_HOUR
+        ? t("web.automationRules.preview.tooOften", {
+            count: busiest.count,
+            day: intervalDay(busiest.at, { year: false, timeZone }),
+            most: MOST_RUNS_AN_HOUR,
+          })
+        : null,
     unknown: unknown
       ? t("web.automationRules.preview.unknown", { count: unknown })
       : null,

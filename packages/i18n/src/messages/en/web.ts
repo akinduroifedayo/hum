@@ -10562,6 +10562,8 @@ export const web = {
     one: "Hum has kept events for {count} day, so this covers {count} day.",
     other: "Hum has kept events for {count} days, so this covers {count} days.",
   },
+  "web.automationRules.preview.tooOften":
+    "Would have run {count} times in one hour on {day}. Hum pauses a rule at {most}.",
   "web.automationRules.preview.unknown": {
     one: "{count} more event can’t be judged. Hum didn’t record enough about it.",
     other:

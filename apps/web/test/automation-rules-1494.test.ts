@@ -5,6 +5,7 @@ import type {
   AutomationRuleChoices,
   AutomationRuleState,
   RuleChoice,
+  RuleMatch,
   RulePreviewView,
 } from "@hum/session";
 import { observeWrites } from "../src/api-call.ts";
@@ -382,21 +383,45 @@ describe("the preview", () => {
   });
   it("answers, and says when it covers less than 30 days", () => {
     assert.equal(
-      previewTexts(view({ matches: [match] })).answer,
+      previewTexts(view({ matches: [match] }), ZONE).answer,
       "Would have matched once",
     );
     assert.equal(
-      previewTexts(view({ matches: [match, match] })).answer,
+      previewTexts(view({ matches: [match, match] }), ZONE).answer,
       "Would have matched 2 times",
     );
-    assert.deepEqual(previewTexts(view({ days: 12, unknown: 3 })), {
+    assert.deepEqual(previewTexts(view({ days: 12, unknown: 3 }), ZONE), {
       answer:
         "Would not have matched anything. Check the conditions, or switch it on for what comes next.",
       days: "Hum has kept events for 12 days, so this covers 12 days.",
+      tooOften: null,
       unknown:
         "3 more events can’t be judged. Hum didn’t record enough about them.",
     });
-    assert.equal(previewTexts(view()).days, null);
+    assert.equal(previewTexts(view(), ZONE).days, null);
+  });
+  it("warns of an hour with more matches than a rule may run", () => {
+    /** `n` matches, newest first, `gap` seconds apart up to a moment. */
+    const every = (n: number, gap: number, last: string) =>
+      Array.from({ length: n }, (_, i) => ({
+        ...match,
+        at: new Date(Date.parse(last) - i * gap * 1000).toISOString(),
+      }));
+    const warning = (matches: RuleMatch[]) =>
+      previewTexts(view({ matches, days: 30 }), ZONE).tooOften;
+    // 23:59:30 on the 12th in Chicago.
+    const busy = every(130, 27, "2026-12-13T05:59:30Z");
+    assert.equal(
+      warning([...every(60, 60, "2026-12-21T15:00:00Z"), ...busy]),
+      "Would have run 130 times in one hour on 12 Dec. Hum pauses a rule at 100.",
+    );
+    assert.equal(warning(every(100, 1, NOW.toISOString())), null);
+    assert.equal(
+      warning(every(101, 36, NOW.toISOString())),
+      null,
+      "the 101st is a full hour before the newest",
+    );
+    assert.ok(warning(every(101, 35, NOW.toISOString())));
   });
   it("shows an example with its record, its time and who it would tell", () => {
     assert.equal(

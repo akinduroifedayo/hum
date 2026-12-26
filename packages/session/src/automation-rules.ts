@@ -36,6 +36,9 @@ export const ruleRecipientRoles: readonly Role[] = roles.filter(
   (r) => r !== "Requester",
 );
 
+/** Hum pauses a rule that runs more often than this in an hour (rule 9). */
+export const MOST_RUNS_AN_HOUR = 100;
+
 const AUTOMATION_RULE_NAME_MAX = 100;
 const RULE_TITLE_WORDS_MAX = 200;
 /** The most conditions, actions, or people in one action. */

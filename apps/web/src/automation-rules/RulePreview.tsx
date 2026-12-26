@@ -10,6 +10,7 @@ import {
   type RuleTrigger,
 } from "../automation-rules-model.ts";
 import { TryAgain } from "../shell/States.tsx";
+import { Warning } from "./RuleFields.tsx";
 
 /**
  * What the rule on screen would have matched. `key` is null unless the answer
@@ -80,7 +81,8 @@ export function RulePreviewPanel({
   timeZone: string;
 }) {
   const [all, setAll] = useState(false);
-  const texts = view && !failed && !missing ? previewTexts(view) : null;
+  const texts =
+    view && !failed && !missing ? previewTexts(view, timeZone) : null;
   const matches = texts && view ? view.matches : [];
   const progress =
     missing ??
@@ -106,6 +108,7 @@ export function RulePreviewPanel({
       {texts ? (
         <>
           {texts.days ? <p>{texts.days}</p> : null}
+          {texts.tooOften ? <Warning text={texts.tooOften} /> : null}
           {matches.length > 0 ? (
             <ul>
               {(all ? matches : matches.slice(0, EXAMPLES)).map((match) => (
