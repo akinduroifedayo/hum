@@ -1,0 +1,598 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, beforeEach, describe, it } from "node:test";
+import { createRecord, updateRecord, withActor } from "@hum/db";
+import {
+  AI_FEATURES,
+  type AutomationRuleChoices,
+  aiFeatures,
+  type Role,
+} from "@hum/session";
+import { createAiGateway, parseAiConfig } from "../src/ai.ts";
+import {
+  createRuleDraftProofs,
+  createRuleDrafts,
+  type RuleDraftReply,
+} from "../src/automation-draft.ts";
+import {
+  type RuleDraftAnswer,
+  readRuleDraftAnswer,
+  readRuleRequest,
+  settleRuleDraft,
+} from "../src/automation-draft-answer.ts";
+import { createAutomationRulesService } from "../src/automation-rules.ts";
+import { insertWorkOrder } from "../src/work-orders.ts";
+import { count, type SyncHarness, startSyncHarness } from "./sync-harness.ts";
+
+const ASKED = "When a breakdown is created on Line 3, tell Crew B";
+type Draft = Extract<RuleDraftAnswer, { outcome: "draft" }>;
+const answer = (over: Partial<Draft> = {}): Draft => ({
+  outcome: "draft",
+  name: "Line 3 breakdowns",
+  event: { value: "work_order_created", said: "is created" },
+  conditions: [
+    { kind: "work_type", value: "breakdown", said: "breakdown" },
+    { kind: "location", said: "Line 3" },
+  ],
+  actions: [
+    {
+      kind: "notify",
+      said: "tell",
+      recipients: [{ kind: "crew", said: "Crew B" }],
+    },
+  ],
+  ...over,
+});
+const MANAGED = parseAiConfig(
+  {
+    install: "cloud",
+    managed: {
+      id: "sample",
+      label: "Sample provider",
+      base_url: "https://ai.example.test",
+      check_path: "/check",
+      request_path: "/run",
+      no_training: true,
+    },
+  },
+  { HUM_AI_MANAGED_KEY: "sample-key" },
+);
+
+describe("the words, before anything is sent", () => {
+  for (const [words, reason] of [
+    ["When a breakdown is created, close it and tell Crew B", "status"],
+    ["When a breakdown is created, clo\u200Bse it", "status"],
+    ["When a breakdown is created, mark it complete", "status"],
+    ["When a breakdown is created then set its priority to P1", "priority"],
+    ["When a PM is created, mark the permit as met", "readiness_met"],
+    ["When an asset is changed, reduce the stock of seals", "stock"],
+    ["When a breakdown is created, order a new seal", "purchasing"],
+    ["When a location is created, approve all requests", "request_decision"],
+    ["When an asset is changed, delete its PMs", "delete"],
+    ["When an asset is changed, overwrite the crew", "overwrite"],
+    ["When a breakdown is created, skip the lockout step", "safety"],
+    ["When a breakdown is created, call https://hook.example.test/x", "secret"],
+    ["Tell Crew B, the password is sample123", "secret"],
+  ] as const)
+    it(`declines "${words}" as ${reason}`, () => {
+      assert.deepEqual(readRuleRequest(words), { refused: reason });
+    });
+
+  it("reads what a rule may do, and refuses what isn't words", () => {
+    for (const words of [
+      ASKED,
+      "Tell the Planner whenever a work order is closed on Line 3",
+      "When an emergency work order is raised, notify Dana Sample",
+      "When a priority 1 work order is created, raise a work order",
+      "When a pump is changed, suggest a purchase request for a seal",
+    ])
+      assert.deepEqual(readRuleRequest(words), { request: words });
+    for (const words of [null, 7, "", "  ", "123", "a".repeat(1001)])
+      assert.equal(readRuleRequest(words), null);
+  });
+});
+
+describe("the provider's answer", () => {
+  const thing = (name: string, code: string | null = null) => ({
+    id: randomUUID(),
+    code,
+    name,
+    work_type: null,
+  });
+  const line = thing("Line 3");
+  const packer = thing("Line 3 packer", "P-101");
+  const crew = thing("Crew B");
+  const choices: AutomationRuleChoices = {
+    sub_type: [],
+    asset: [packer],
+    asset_type: [],
+    location: [line, thing("Line 4"), thing("Store"), thing("Store")],
+    crew: [crew],
+    shift: [],
+    raised_by: [],
+    person: [],
+  };
+  const settle = (request: string, over: Partial<Draft>) =>
+    settleRuleDraft(request, answer(over), choices);
+
+  it("is refused whole for an extra key, advice, an ID or an unknown action", () => {
+    assert.ok(readRuleDraftAnswer(answer()));
+    for (const raw of [
+      null,
+      "Tell Crew B",
+      { ...answer(), advice: "Isolate the pump first" },
+      { ...answer(), state: "on" },
+      { outcome: "declined", reason: "Because" },
+      { outcome: "declined", reason: "status", advice: "Close it by hand" },
+      { ...answer(), actions: [{ kind: "close_work_order", said: "tell" }] },
+      { ...answer(), actions: [{ kind: "notify", said: "tell" }] },
+      { ...answer(), conditions: [{ kind: "crew", id: crew.id, said: "x" }] },
+      { ...answer(), actions: undefined },
+    ])
+      assert.equal(readRuleDraftAnswer(raw), null, JSON.stringify(raw));
+  });
+
+  it("is refused whole for a quote not in the words, or a value no rule has", () => {
+    for (const over of [
+      { event: { value: "work_order_created", said: "is finished" } },
+      { event: { value: "stock_changed", said: "is created" } },
+      {
+        conditions: [{ kind: "work_type", value: "magic", said: "breakdown" }],
+      },
+      { conditions: [{ kind: "stock", value: "0", said: "breakdown" }] },
+      { conditions: [{ kind: "location", value: line.id, said: "Line 3" }] },
+      { conditions: [{ kind: "title_words", value: "leak", said: "Line 3" }] },
+      {
+        actions: [
+          {
+            kind: "notify" as const,
+            said: "tell",
+            recipients: [{ kind: "role", value: "Requester", said: "Crew B" }],
+          },
+        ],
+      },
+    ])
+      assert.equal(settle(ASKED, over), null, JSON.stringify(over));
+  });
+
+  const reasons = (request: string, over: Partial<Draft>) =>
+    settle(request, over)?.unsettled.map((u) => [u.field, u.kind, u.reason]);
+
+  it("leaves a record it can't tell apart, or can't find, to the person", () => {
+    const at = (said: string) => ({ conditions: [{ kind: "location", said }] });
+    const on = (place: string) =>
+      `a breakdown is created on ${place}, tell Crew B`;
+    assert.deepEqual(reasons(on("Store"), { ...at("Store"), name: null }), [
+      ["conditions", "location", "ambiguous"],
+      ["name", null, "missing"],
+      ["request", null, "not_used"],
+    ]);
+    for (const place of ["Line 9", "Line 3 packer"])
+      assert.deepEqual(
+        reasons(on(place), {
+          ...at(place),
+          conditions: [
+            ...at(place).conditions,
+            { kind: "work_type", value: "breakdown", said: "breakdown" },
+          ],
+          name: "Breakdowns",
+        }),
+        [["conditions", "location", "not_found"]],
+        place,
+      );
+  });
+
+  it("says so for an “or”, a condition that doesn't fit, one status and words left over", () => {
+    assert.deepEqual(
+      settle("When a work order is created on Line 3 or Line 4, tell Crew B", {
+        name: null,
+        event: { value: "work_order_created", said: "work order is created" },
+        conditions: [
+          { kind: "location", said: "Line 3" },
+          { kind: "location", said: "Line 4" },
+        ],
+      }),
+      {
+        draft: {
+          name: null,
+          event: "work_order_created",
+          conditions: [],
+          actions: [
+            { kind: "notify", people: [], roles: [], crews: [crew.id] },
+          ],
+        },
+        unsettled: [
+          ["conditions", "location", "Line 3", "more_than_one"],
+          ["conditions", "location", "Line 4", "more_than_one"],
+          ["name", null, null, "missing"],
+          ["request", null, "or", "not_used"],
+        ].map(([field, kind, said, reason]) => ({ field, kind, said, reason })),
+      },
+    );
+    assert.deepEqual(
+      reasons("When an asset is changed by Crew B, tell Crew B", {
+        name: "Asset changed",
+        event: { value: "asset_changed", said: "asset is changed by" },
+        conditions: [{ kind: "crew", said: "Crew B" }],
+      }),
+      [["conditions", "crew", "does_not_fit_event"]],
+    );
+    assert.deepEqual(
+      reasons("When a work order is Closed except on Line 3, tell Crew B", {
+        name: "Closed",
+        event: {
+          value: "work_order_status_moved",
+          said: "work order is Closed",
+        },
+        conditions: [],
+      }),
+      [
+        ["event", null, "any_status"],
+        ["request", null, "not_used"],
+      ],
+    );
+  });
+
+  it("never drafts a webhook, or an action rules don't have yet", () => {
+    const request =
+      "When a breakdown is created, fill in Crew B and call Line board";
+    const settled = settle(request, {
+      name: null,
+      conditions: [
+        { kind: "work_type", value: "breakdown", said: "breakdown" },
+      ],
+      actions: [
+        { kind: "fill_blanks", said: "fill in Crew B" },
+        { kind: "call_webhook", said: "call Line board" },
+      ],
+    });
+    assert.deepEqual(settled?.draft.actions, []);
+    assert.deepEqual(
+      settled?.unsettled.map((u) => [u.kind, u.reason]),
+      [
+        ["fill_blanks", "not_available"],
+        ["call_webhook", "by_hand"],
+        [null, "missing"],
+      ],
+    );
+  });
+
+  it("keeps a name only in the person's own words", () => {
+    const name = (value: string) => settle(ASKED, { name: value })?.draft.name;
+    assert.equal(name("Line 3 breakdowns"), "Line 3 breakdowns");
+    assert.equal(name("Isolate the pump first"), null);
+  });
+});
+
+describe("drafting at a site", () => {
+  let h: SyncHarness;
+  let rules: ReturnType<typeof createAutomationRulesService>;
+  let sent: { feature: string; data: Record<string, unknown> }[];
+  let reply: () => Response | Promise<Response>;
+  let drafts: ReturnType<typeof createRuleDrafts>;
+  let people = 0;
+  const unregistered = !(aiFeatures as readonly string[]).includes(
+    "rule_drafts",
+  );
+
+  const make = (table: string, values: Record<string, unknown>) =>
+    withActor(
+      h.appPool,
+      h.admin,
+      async (tx) => (await createRecord(tx, table, values)).id,
+    );
+  const edit = (table: string, id: string, values: Record<string, unknown>) =>
+    withActor(h.appPool, h.admin, (tx) => updateRecord(tx, table, id, values));
+  async function plant(...held: Role[]) {
+    const person = await h.person(`Sample Builder ${++people}`);
+    const { id: site } = await h.createSite(`Example Plant ${people}`, []);
+    const member = await make("site_member", {
+      site_id: site,
+      person_id: person,
+      roles: held,
+    });
+    const line = await make("location", { site_id: site, name: "Line 3" });
+    const crew = await make("site_crew", { site_id: site, name: "Crew B" });
+    return { person, site, member, line, crew };
+  }
+  const written = () => count(h.pool, "SELECT count(*) AS n FROM audit_entry");
+  const isDraft = (r: unknown): Extract<RuleDraftReply, { kind: "draft" }> => {
+    const got = r as RuleDraftReply;
+    assert.equal(got.kind, "draft", JSON.stringify(r));
+    return got as Extract<RuleDraftReply, { kind: "draft" }>;
+  };
+
+  before(async () => {
+    h = await startSyncHarness();
+    rules = createAutomationRulesService({ pool: h.appPool });
+    drafts = createRuleDrafts({
+      rules,
+      gateway: createAiGateway({
+        pool: h.appPool,
+        config: MANAGED,
+        fetch: async (_url, init) => {
+          sent.push(JSON.parse(String(init?.body)));
+          return reply();
+        },
+      }),
+    });
+  });
+  after(() => h?.close());
+  beforeEach(() => {
+    sent = [];
+    reply = () => Response.json(answer());
+  });
+
+  it("sends nothing while the gateway doesn't list the feature", {
+    skip: !unregistered && "rule_drafts is registered",
+  }, async () => {
+    const at = await plant("Planner");
+    assert.deepEqual(await drafts.draft(at.person, at.site, ASKED), {
+      kind: "none",
+      reason: "ai_off",
+    });
+    assert.deepEqual(sent, []);
+  });
+
+  describe("once the feature is listed", () => {
+    before(() => {
+      if (!unregistered) return;
+      (aiFeatures as unknown as string[]).push("rule_drafts");
+      (AI_FEATURES as Record<string, unknown>).rule_drafts = {
+        label: "Rule drafts",
+        sends: ["request", "work_types", "crews", "places", "assets"].map(
+          (field) => ({ field, label: field }),
+        ),
+      };
+    });
+    after(() => {
+      if (!unregistered) return;
+      (aiFeatures as unknown as string[]).pop();
+      delete (AI_FEATURES as Record<string, unknown>).rule_drafts;
+    });
+
+    it("drafts with a preview, writes nothing, and a confirmed draft is saved off", async () => {
+      const at = await plant("Planner");
+      await withActor(h.appPool, at.person, (tx) =>
+        insertWorkOrder(tx, at.person, at.site, {
+          asset_id: null,
+          location_id: at.line,
+          title: "Seal leaks",
+          work_type: "breakdown",
+          sub_type_id: null,
+          description: null,
+          estimated_hours: null,
+          urgency: "normal",
+        }),
+      );
+      const before = await written();
+      const got = isDraft(await drafts.draft(at.person, at.site, ASKED));
+      assert.equal(await written(), before);
+      assert.deepEqual(got.unsettled, []);
+      assert.deepEqual(got.draft, {
+        name: "Line 3 breakdowns",
+        event: "work_order_created",
+        conditions: [
+          { kind: "work_type", value: "breakdown" },
+          { kind: "location", value: at.line },
+        ],
+        actions: [{ kind: "notify", people: [], roles: [], crews: [at.crew] }],
+      });
+      assert.deepEqual(
+        got.preview?.matches.map((m) => m.title),
+        ["Seal leaks"],
+      );
+
+      const { proof } = got;
+      const rule = { ...got.draft, id: randomUUID() };
+      const review = (body: unknown) =>
+        drafts.review(at.person, at.site, { proof, rule: body });
+      const accepted = await review({ ...rule, state: "on" });
+      assert.ok("decision" in accepted && accepted.decision === "accepted");
+      assert.deepEqual(accepted.edited, []);
+      const edited = await review({ ...rule, name: "My rule" });
+      assert.ok("decision" in edited && edited.decision === "edited");
+      assert.deepEqual(edited.edited, ["name"]);
+      assert.equal(edited.draft_id, accepted.draft_id);
+      assert.deepEqual(await review(null), {
+        draft_id: accepted.draft_id,
+        drafted: got.draft,
+        decision: "rejected",
+      });
+      assert.deepEqual(await review({ ...rule, event: "stock_changed" }), {
+        error: "invalid",
+        field: "event",
+      });
+      assert.equal(await written(), before);
+
+      const saved = await rules.add(at.person, at.site, accepted.rule);
+      assert.ok("rules" in saved);
+      assert.deepEqual(
+        saved.rules.map((r) => r.state),
+        [{ kind: "new" }],
+      );
+    });
+
+    it("sends the words and only this site's names that stand in them", async () => {
+      const at = await plant("Manager");
+      const other = await plant("Planner");
+      await make("site_crew", { site_id: at.site, name: "Crew Unnamed" });
+      await make("site_crew", { site_id: other.site, name: "Crew Far" });
+      const dana = await h.person("Dana Example");
+      await make("site_member", {
+        site_id: at.site,
+        person_id: dana,
+        roles: ["Technician"],
+      });
+      const request = `${ASKED}, Crew Far and Dana Example`;
+      await drafts.draft(at.person, at.site, request);
+      assert.deepEqual(sent, [
+        {
+          feature: "rule_drafts",
+          data: {
+            request,
+            work_types: [],
+            crews: ["Crew B"],
+            places: ["Line 3"],
+            assets: [],
+          },
+        },
+      ]);
+    });
+
+    it("can't name another site's crew", async () => {
+      const at = await plant("Planner");
+      const other = await plant("Planner");
+      await make("site_crew", { site_id: other.site, name: "Crew Far" });
+      reply = () =>
+        Response.json(
+          answer({
+            actions: [
+              {
+                kind: "notify",
+                said: "tell",
+                recipients: [{ kind: "crew", said: "Crew Far" }],
+              },
+            ],
+          }),
+        );
+      const got = isDraft(
+        await drafts.draft(
+          at.person,
+          at.site,
+          ASKED.replace("Crew B", "Crew Far"),
+        ),
+      );
+      assert.deepEqual(got.draft.actions, []);
+      assert.deepEqual(got.unsettled, [
+        {
+          field: "actions",
+          kind: "crew",
+          said: "Crew Far",
+          reason: "not_found",
+        },
+      ]);
+    });
+
+    it("sends nothing for a refused demand, and passes on the provider's refusal", async () => {
+      const at = await plant("Admin");
+      assert.deepEqual(
+        await drafts.draft(at.person, at.site, `${ASKED} and close it`),
+        { kind: "declined", reason: "status" },
+      );
+      assert.deepEqual(sent, []);
+      reply = () => Response.json({ outcome: "declined", reason: "stock" });
+      assert.deepEqual(
+        await drafts.draft(at.person, at.site, "Pon el almacén a cero"),
+        { kind: "declined", reason: "stock" },
+      );
+    });
+
+    it("answers only someone who may build rules at the site", async () => {
+      const at = await plant("Technician");
+      const other = await plant("Planner");
+      const refused = [
+        [at.person, "role_refused"],
+        [other.person, "not_found"],
+      ] as const;
+      for (const [person, error] of refused) {
+        assert.deepEqual(await drafts.draft(person, at.site, ASKED), { error });
+        assert.deepEqual(
+          await drafts.review(person, at.site, { proof: "x", rule: null }),
+          { error },
+        );
+      }
+      assert.deepEqual(sent, []);
+    });
+
+    it("checks the role, the switches and the records again after the answer", async () => {
+      const at = await plant("Planner");
+      const after = (change: () => Promise<unknown>) => {
+        reply = async () => {
+          await change();
+          return Response.json(answer());
+        };
+        return drafts.draft(at.person, at.site, ASKED);
+      };
+      const gone = isDraft(
+        await after(() =>
+          edit("site_crew", at.crew, { archived_at: new Date() }),
+        ),
+      );
+      assert.deepEqual(gone.draft.actions, []);
+      assert.deepEqual(
+        gone.unsettled.map((u) => u.reason),
+        ["not_found"],
+      );
+      assert.deepEqual(
+        await after(() =>
+          edit("site_member", at.member, { roles: ["Technician"] }),
+        ),
+        { error: "role_refused" },
+      );
+    });
+
+    it("offers no draft with AI off, the switch off or the provider down", async () => {
+      const at = await plant("Planner");
+      const ask = () => drafts.draft(at.person, at.site, ASKED);
+      const none = (reason: string) => ({ kind: "none", reason });
+      for (const down of [
+        () => Promise.reject(new Error("unreachable")),
+        () => new Response("busy", { status: 503 }),
+        () => new Response("Tell Crew B yourself"),
+        () => Response.json({ ...answer(), advice: "Tell them yourself" }),
+      ]) {
+        reply = down;
+        assert.deepEqual(await ask(), none("unavailable"));
+      }
+      const setting = await make("site_ai_setting", {
+        site_id: at.site,
+        mode: "on",
+        features: { rule_drafts: false },
+      });
+      sent = [];
+      assert.deepEqual(await ask(), none("ai_off"));
+      await edit("site_ai_setting", setting, { features: {}, mode: "off" });
+      assert.deepEqual(await ask(), none("ai_off"));
+      assert.deepEqual(sent, []);
+      assert.ok("rules" in (await rules.list(at.person, at.site)));
+    });
+
+    it("takes a decision only on a draft Hum made for that person and site", async () => {
+      const at = await plant("Planner");
+      const mate = await h.person("Sample Mate");
+      const { id: second } = await h.createSite(
+        "Example Second",
+        [at.person],
+        ["Planner"],
+      );
+      await make("site_member", {
+        site_id: at.site,
+        person_id: mate,
+        roles: ["Planner"],
+      });
+      const { proof, draft } = isDraft(
+        await drafts.draft(at.person, at.site, ASKED),
+      );
+      const [body = "", mac = ""] = proof.split(".");
+      const forged = Buffer.from(
+        JSON.stringify({
+          ...JSON.parse(Buffer.from(body, "base64url").toString()),
+          draft: { ...draft, name: "Forged" },
+        }),
+      ).toString("base64url");
+      const other = createRuleDraftProofs().seal(at.person, at.site, draft);
+      for (const [person, site, token] of [
+        [mate, at.site, proof],
+        [at.person, second, proof],
+        [at.person, at.site, `${forged}.${mac}`],
+        [at.person, at.site, other],
+        [at.person, at.site, null],
+      ] as const)
+        assert.deepEqual(
+          await drafts.review(person, site, { proof: token, rule: null }),
+          { error: "draft_not_found" },
+        );
+    });
+  });
+});
