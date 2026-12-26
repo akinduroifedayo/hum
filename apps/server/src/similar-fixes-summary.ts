@@ -6,7 +6,7 @@ import {
 } from "@hum/session";
 import type { Pool } from "pg";
 import type { AiGateway } from "./ai.ts";
-import { namesMoney, withoutMoney } from "./money-text.ts";
+import { countsWereSent, namesMoney, withoutMoney } from "./money-text.ts";
 import { supportedAnswer } from "./report-summary.ts";
 import type { WorkOrdersService } from "./work-orders.ts";
 
@@ -89,6 +89,7 @@ function summaryText(
     text.length <= MAX_CHARS &&
     text.split(/\s*\n\s*/).length <= 2 &&
     !namesMoney(text) &&
+    countsWereSent(text, fixes) &&
     !readsAsSafety(text)
     ? text.replace(/\s+/g, " ")
     : null;

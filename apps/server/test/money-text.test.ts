@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { namesMoney, withoutMoney } from "../src/money-text.ts";
+import { countsWereSent, namesMoney, withoutMoney } from "../src/money-text.ts";
 
 describe("typed text without its figures or money", () => {
   for (const [typed, kept] of [
@@ -83,7 +83,13 @@ describe("typed text without its figures or money", () => {
     ["Riem vervangen voor vijfenveertig", "Riem vervangen"],
     ["Pasek wymieniony za czterdzieści pięć", "Pasek wymieniony"],
     ["Pasek wymieniony za piecdziesiat", "Pasek wymieniony"],
-    // A small number of nothing named goes only where the text names money.
+    // A small number that counts nothing named can't be told from an amount.
+    ["fifteen for the belt", null],
+    ["Belt worn, fifteen for the belt", "Belt worn"],
+    ["The belt came to fifteen", null],
+    ["Correa gastada, once por la correa", "Correa gastada"],
+    ["Roulement usé, neuf pour la courroie", "Roulement usé"],
+    ["Cinghia usurata, due per la cinghia", "Cinghia usurata"],
     ["Vendor invoiced us, fifteen for the belt", null],
     ["Belt worn. Fifteen for the belt, plus VAT", "Belt worn"],
     ["Belt worn, vendor paid: it was fifteen", "Belt worn"],
@@ -155,6 +161,10 @@ describe("typed text without its figures or money", () => {
     "Similar noise from the ventilation",
     "Refrigerant charge low",
     "Fifteen bolts sheared",
+    "Failed due to a worn belt",
+    "Tightened once",
+    "Roulement remplacé par un neuf",
+    "Fitted a new one for the drive",
     "Fifteen bolts sheared, torqued to 45 Nm on belt B-52",
     "Controllare il mio motore",
   ])
@@ -241,6 +251,8 @@ describe("typed text without its figures or money", () => {
       "About four hundred in all.",
       "About forty-five in all.",
       "Labour rate as before.",
+      "The belt came to fifteen.",
+      "The belt came to fifteen, as before.",
       "Worn belt, fifteen for the belt.",
       "Quince por la correa.",
       "Quinze pour la courroie.",
@@ -257,7 +269,32 @@ describe("typed text without its figures or money", () => {
       "Worn belt each time, three times in total.",
       "Fifteen bolts sheared; a new one for the drive fixed it.",
       "Belt B-52 torqued to 45 Nm.",
+      "A worn belt once, then two bolts due to wear.",
     ])
       assert.ok(!namesMoney(answer), answer);
+  });
+
+  it("knows a small number in an answer that wasn't sent", () => {
+    const fix =
+      '{"remedy":"Fifteen bolts sheared","parts":[{"name":"Belt","quantity":3}]}';
+    const plain = '{"remedy":"Belt replaced","parts":[]}';
+    for (const [answer, sent] of [
+      ["The belt came to fifteen overall.", [plain, plain, plain]],
+      ["La correa salió por quince pesetas.", [plain]],
+      ["Dodici in tutto.", [plain, plain]],
+      ["Worn belt three times.", [plain, plain]],
+      ["Two bolts sheared.", [plain]],
+    ] as const)
+      assert.ok(!countsWereSent(answer, sent), answer);
+    for (const [answer, sent] of [
+      ["Fifteen bolts sheared.", [fix]],
+      ["Three belts fitted.", [fix]],
+      ["Worn belt three times, two bolts sheared.", [plain, plain, plain]],
+      ["Tres veces la correa.", [plain, plain, plain]],
+      ["Dwa razy pasek.", [plain, plain]],
+      ["Failed once due to wear; a new one for the drive.", [plain]],
+      ["Belt B-52 torqued to 45 Nm.", [plain]],
+    ] as const)
+      assert.ok(countsWereSent(answer, sent), answer);
   });
 });

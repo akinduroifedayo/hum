@@ -1,8 +1,8 @@
 /**
  * Takes amounts and labour rates out of typed text for an AI, in the languages
  * a site can use (en es fr de pt it nl pl). A bare 420 can't be told from a
- * model number, so it goes. Some amounts in words can't be told from a count:
- * `fifteen for the belt` goes only where the same text names money.
+ * model number, so it goes, and so does a clause such as `fifteen for the belt`,
+ * whose number counts nothing named.
  */
 
 const either = (...parts: RegExp[]) =>
@@ -44,7 +44,7 @@ const SMALL = word(
   /una?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci\p{L}+/u,
   /une|deux|trois|quatre|cinq|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize/u,
   /eins?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|(?:drei|vier|fünf|sech|sieb|acht|neun)zehn/u,
-  /uma?|dois|duas|três|sete|oito|nove|dez|doze|treze|catorze|dez[ae]\p{L}+|uno|due|tre|quattro|cinque|sei|sette|otto|dieci|undici|\p{L}+dici/u,
+  /uma?|dois|duas|três|sete|oito|nove|dez|doze|treze|catorze|dez[ae]ss?e(?:is|te)|dezoito|dez[ae]nove|uno|due|tre|quattro|cinque|sei|sette|otto|dieci|(?:un|do|tre|quattor|quin|se)dici|dici(?:assette|otto|annove)/u,
   /een|één|twee|drie|vijf|zes|zeven|negen|tien|twaalf|(?:der|veer|vijf|zes|zeven|ach|negen)tien/u,
   /jeden|dwa|dwie|trzy|cztery|pi[eę][cć]|sze[sś][cć]|siedem|osiem|dziewi[eę][cć]|dziesi[eę][cć]|\p{L}+na[sś]cie/u,
 );
@@ -104,16 +104,16 @@ const SHARED = new RegExp(
   String.raw`${EACH}\s+(?:${LINK}\s+)?${AFTER}|${BEFORE}\s*${EACH}`,
   "iu",
 );
-/** `fifteen for the belt`, not `fifteen bolts`: a small number of nothing named. */
+/** One is also an article, and once, neuf and due have another meaning. */
+const NOT_A_COUNT = String.raw`(?!(?:one|un[aeo]?|uma?|eins?|een|één|jeden|once(?!\s+por)|neuf(?!\s+pour)|due\s+to)(?!\p{L}))`;
+/** `fifteen for the belt` or `came to fifteen`, not `fifteen bolts`. */
 const UNCOUNTED = new RegExp(
-  String.raw`${SMALL}(?:[^\p{L}]*$|\s+${LINK})`,
+  String.raw`${NOT_A_COUNT}${SMALL}(?:[^\p{L}]*$|\s+${LINK})`,
   "iu",
 );
-/** `one for` is left out: an answer may well say `a new one for the drive`. */
-const COUNT_FOR = new RegExp(
-  String.raw`(?!(?:one|un[aeo]?|uma?|eins?|een|één|jeden)(?!\p{L}))${SMALL}\s+(?:for|por|pel[ao]|pour|für|per|voor|za)(?!\p{L})`,
-  "iu",
-);
+const COUNTS = new RegExp(`${NOT_A_COUNT}${SMALL}`, "giu");
+const TWO = /^(?:two|dos|deux|zwei|dois|duas|due|twee|dwa|dwie)$/u;
+const THREE = /^(?:three|tres|trois|drei|três|tre|drie|trzy)$/u;
 const LOOSE = new RegExp(
   String.raw`^(?:[^\p{L}\p{Co}@]*${LINK}(?!\S)){1,4}|^[^\p{L}\p{Co}]+|(?:\s${LINK}[^\p{L}\p{Co}@]*){1,4}$|(?<![^\p{L}\p{M}\p{Co}])[^\p{L}\p{M}\p{Co}]+$`,
   "giu",
@@ -122,11 +122,34 @@ const CLAUSES = /[;:\n()!?–—]+|(?<!\p{N})[,.]|[,.](?!\p{N})|\s-+\s/u;
 
 const priced = (text: string) => PRICED.test(text) || CODED.test(text);
 
+const words = (text: string) => text.normalize("NFKC").replace(/\s+/gu, " ");
+
 /** Whether an answer names money, a labour rate or an amount-like number in words. */
 export const namesMoney = (text: string): boolean => {
-  const plain = text.normalize("NFKC").replace(/\s+/gu, " ");
-  return priced(plain) || IN_WORDS.test(plain) || COUNT_FOR.test(plain);
+  const plain = words(text);
+  return (
+    priced(plain) ||
+    IN_WORDS.test(plain) ||
+    plain.split(CLAUSES).some((clause) => UNCOUNTED.test(clause))
+  );
 };
+
+/**
+ * Whether each small number in words in an answer was sent, as that word or as
+ * a part's quantity, or is no more than the number of repairs.
+ */
+export function countsWereSent(answer: string, sent: readonly string[]) {
+  const source = words(sent.join(" ")).toLowerCase();
+  const typed = new Set(source.match(COUNTS));
+  const known = (count: number) =>
+    count <= sent.length || source.includes(`"quantity":${count}}`);
+  return (words(answer).toLowerCase().match(COUNTS) ?? []).every(
+    (word) =>
+      typed.has(word) ||
+      (TWO.test(word) && known(2)) ||
+      (THREE.test(word) && known(3)),
+  );
+}
 
 // While the rest is taken out, a kept figure is written in private characters.
 const KEPT = "0123456789.,";
@@ -139,8 +162,8 @@ const show = (text: string) =>
 
 /**
  * The text without a clause that names money or a labour rate, and without
- * figures but a measurement's or an identifier's. Where a clause names money,
- * one with a small number of nothing named goes too. Null when nothing is left.
+ * figures but a measurement's or an identifier's. A clause whose small number
+ * counts nothing named goes too. Null when nothing is left.
  */
 export function withoutMoney(text: string): string | null {
   // JSON would write a control character as an escape, which can hold a digit.
@@ -154,11 +177,10 @@ export function withoutMoney(text: string): string | null {
     .replace(MEASURED, hide)
     .replace(IDENTIFIER, hide)
     .split(CLAUSES);
-  const aboutMoney = clauses.some(priced);
   const kept = clauses.map((clause) => {
     if (priced(clause) || SHARED.test(clause)) return "";
-    if (aboutMoney && UNCOUNTED.test(clause)) return "";
     const bare = clause.replace(FIGURES, " ");
+    if (UNCOUNTED.test(bare)) return "";
     if (bare === clause) return /\p{N}/u.test(clause) ? "" : clause.trim();
     return bare.replace(/\s+/g, " ").trim().replace(LOOSE, "").trim();
   });

@@ -449,7 +449,7 @@ describe("what leaves Hum", () => {
     ["it", "un milione per la linea"],
     ["nl", "een miljoen voor de lijn"],
     ["pl", "milion za linię"],
-    ["en, after a price", "invoice paid, fifteen for the belt"],
+    ["en, a small amount", "fifteen for the belt"],
   ] as const)
     it(`neither sends nor shows ${JSON.stringify(amount)} (${language})`, async () => {
       const open = await job({ status: "in_progress", day: 20 });
@@ -665,6 +665,12 @@ describe("the summary", () => {
     ["names a labour rate", says("A new belt, at the labour rate.")],
     ["names an amount in words", says("A new belt, forty-five in all.")],
     ["names a cost in words", says("A new belt cost four hundred.")],
+    ["ends on a number", says("The belt came to fifteen")],
+    [
+      "holds a count the list doesn't",
+      says("The belt came to fifteen overall."),
+    ],
+    ["counts more repairs than there are", says("Worn belt three times.")],
     ["holds a number the list doesn't", says("Three belts in 77 min.")],
     ["names a work order", says("See WO-1012 for the belt.")],
     ["holds a link", says("Read https://example.test/belt now.")],
@@ -695,6 +701,21 @@ describe("the summary", () => {
         [newer, older],
       );
     });
+
+  it("shows the counts, parts and measurements it was sent", async () => {
+    const open = await job({ status: "in_progress", day: 20 });
+    for (const day of [2, 5, 9])
+      await job({
+        day,
+        cause: "Two bolts loose",
+        remedy: "Torqued to 45 Nm",
+        parts: [{ name: "Drive belt B-52", quantity: 1 }],
+      });
+    const text =
+      "Two bolts loose three times. Belt B-52, a new one for the drive, torqued to 45 Nm.";
+    answer = says(text);
+    assert.equal((await write(open)).summary?.text, text);
+  });
 
   it("gives up on an AI that doesn't answer, while the list is served", async () => {
     freshApp(200);
