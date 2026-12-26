@@ -9,6 +9,7 @@ import {
   updateRecord,
   withActor,
 } from "@hum/db";
+import { type ImportedInviteResult, parseImportedPeople } from "@hum/session";
 import {
   mergePeople,
   type PersonMention,
@@ -466,6 +467,95 @@ describe("People in an import transaction (#1483)", () => {
       [[fern.id, pine.id, lily.id]],
     );
     assert.equal(after.rowCount, 2);
+  });
+
+  it("keeps one identity from the store to the list, first sign-in and history, and changes nobody it matched", async () => {
+    const email = "teasel@example.invalid";
+    const matched = () =>
+      Promise.all(
+        [
+          "SELECT * FROM person WHERE id=$1::uuid",
+          "SELECT * FROM login WHERE person_id=$1::uuid",
+          "SELECT * FROM site_member WHERE person_id::text=$1::text ORDER BY id",
+          "SELECT * FROM labour_rate WHERE person_id::text=$1::text ORDER BY id",
+          "SELECT * FROM audit_entry WHERE record_id::text IN (SELECT $1::text UNION ALL SELECT id::text FROM login WHERE person_id=$1::uuid) ORDER BY id",
+        ].map(async (sql) => (await h.pool.query(sql, [admin])).rows),
+      );
+    const token = (await h.signIn(admin)).token;
+    const call = (path: string, method = "GET", body?: unknown, as = token) =>
+      h.app.request(`http://hum.test/api${path}`, {
+        method,
+        headers: { "content-type": "application/json", ...h.bearer(as) },
+        ...(body !== undefined && { body: JSON.stringify(body) }),
+      });
+    const before = await matched();
+    const batchId = randomUUID();
+    const reviewed = previewPeople(
+      [
+        mention("Teasel", 2, email),
+        mention("Teasel", 3, null, "completed_by"),
+        mention("Sorrel", 4, "sorrel@example.test"),
+      ],
+      [{ id: admin, name: "Sorrel", email: "sorrel@example.test" }],
+    ).map((match) => ({ match, rate: match.email === email ? "61.23" : null }));
+    const { id, order } = await run(async (tx) => {
+      await batch(tx, batchId);
+      const stored = await storeReviewedPeople(tx, site, batchId, reviewed);
+      const added = stored.find((p) => p.action === "new");
+      assert.ok(added);
+      return { id: added.id, order: await historicalOrder(tx, site, added.id) };
+    });
+    assert.deepEqual(await matched(), before);
+
+    const listed = await call(`/people?site=${site}&include=not_invited`);
+    const waiting = parseImportedPeople(await listed.json());
+    assert.equal(waiting.find((p) => p.name === "Teasel")?.id, id);
+    const history = async () => ({
+      order: await (await call(`/work-orders/${order}`)).json(),
+      audit: await readAuditTrail(h.pool, "work_order", order),
+    });
+    const was = await history();
+    assert.equal(
+      (was.order as { work_order: { lead_id: string } }).work_order.lead_id,
+      id,
+    );
+    assert.doesNotMatch(JSON.stringify(was), /teasel@example|61\.23/);
+
+    const issued = await call(`/sites/${site}/people/invite`, "POST", {
+      site_id: site,
+      roles: ["Technician"],
+      people: [{ id, email }],
+    });
+    assert.equal(issued.status, 200);
+    const [result] = (
+      (await issued.json()) as { results: ImportedInviteResult[] }
+    ).results;
+    assert.ok(result?.status === "invited");
+    const joined = await call(`/links/${result.link.token}`, "POST", {
+      password: "invented valley cable latch",
+      client: "phone",
+      device_id: randomUUID(),
+    });
+    assert.equal(joined.status, 200);
+    const session = await call(
+      "/session",
+      "GET",
+      undefined,
+      ((await joined.json()) as { token: string }).token,
+    );
+    const { person } = (await session.json()) as {
+      person: { id: string; name: string };
+    };
+    assert.deepEqual([person.id, person.name], [id, "Teasel"]);
+    assert.deepEqual(await history(), was);
+    // Every login's own audit row has its email; no other copy may.
+    const copies = await h.pool.query(
+      `SELECT to_jsonb(a) AS copy FROM audit_entry a WHERE table_name <> 'login'
+       UNION ALL SELECT to_jsonb(e) FROM hum_event e`,
+    );
+    const text = JSON.stringify(copies.rows);
+    assert.ok(text.includes(id));
+    assert.ok(!text.includes(email) && !text.includes(result.link.token));
   });
 
   it("allows exactly one of a racing invitation and removal to commit", async () => {
