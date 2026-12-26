@@ -37,6 +37,25 @@ export type WorkOrderStartCheck =
       reasonKey: "session.work-order-readiness.startPermit";
     };
 
+/** Why this approval refuses a first start, or a resume before any; null when it doesn't. */
+export function approvalStartRefusal(
+  approval: StartApproval | null | undefined,
+): Extract<
+  WorkOrderStartCheck,
+  { error: "work_order_waiting_approval" | "work_order_approval_rejected" }
+> | null {
+  if (!approvalStopsStart(approval)) return null;
+  return approval.state === "rejected"
+    ? {
+        error: "work_order_approval_rejected",
+        reasonKey: "session.work-order-approval.rejected",
+      }
+    : {
+        error: "work_order_waiting_approval",
+        reasonKey: "session.work-order-approval.waiting",
+      };
+}
+
 /** Whether work may start, or carry on. Every write of In progress asks it first. */
 export function checkWorkOrderStart({
   from,
@@ -47,16 +66,8 @@ export function checkWorkOrderStart({
   offline = false,
 }: WorkOrderStartInput): WorkOrderStartCheck {
   if (to !== "in_progress") return { start: null };
-  if (!hasStarted && !offline && approvalStopsStart(approval))
-    return approval?.state === "rejected"
-      ? {
-          error: "work_order_approval_rejected",
-          reasonKey: "session.work-order-approval.rejected",
-        }
-      : {
-          error: "work_order_waiting_approval",
-          reasonKey: "session.work-order-approval.waiting",
-        };
+  const refused = hasStarted || offline ? null : approvalStartRefusal(approval);
+  if (refused) return refused;
   const startsScheduledWork = from === "scheduled";
   if (startsScheduledWork && permitBlocksStart(readiness))
     return {

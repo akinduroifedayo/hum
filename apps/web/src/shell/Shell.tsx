@@ -6,6 +6,7 @@ import { PurchaseApprovalSettingsPage } from "../PurchaseApprovalSettingsPage.ts
 import { PurchaseOrderPage } from "../PurchaseOrderPage.tsx";
 import { shouldResetPurchasesOnNav } from "../purchase-stock-alert.ts";
 import "../delivery-log.css";
+import "../import.css";
 import "../request-view.css";
 import {
   type AssetFlagsView,
@@ -128,12 +129,19 @@ import type { FlagsApi } from "../flags-api.ts";
 import { flagsCopy } from "../flags-copy.ts";
 import { assetFlagsFor, flagListFor } from "../flags-model.ts";
 import { pageHeading, returnTarget } from "../focus-return.ts";
+import { FullExportPage } from "../full-export/FullExportPage.tsx";
+import { useFullExport } from "../full-export/useFullExport.ts";
+import { createFullExportApi } from "../full-export-api.ts";
+import { mayMakeFullExport } from "../full-export-model.ts";
 import { HoldReasonsPage } from "../hold-reasons/HoldReasonsPage.tsx";
 import { HomeScreen } from "../home/HomeScreen.tsx";
 import type { PinReport } from "../home/home-model.ts";
 import { siteVisitKey } from "../home/site-visit.ts";
 import { createHomeVisits } from "../home/useHome.ts";
 import { webHomeDestinations } from "../home-shortcuts.ts";
+import { ImportPage } from "../import/ImportPage.tsx";
+import { ImportTrayContext } from "../import/ImportTray.tsx";
+import { createImportApi } from "../import-api.ts";
 import { QrCard } from "../labels/QrCard.tsx";
 import { type ShellLabels, useLabels } from "../labels/useLabels.tsx";
 import { LabourSettingsPage } from "../labour/LabourSettingsPage.tsx";
@@ -380,6 +388,7 @@ export type ShellSites = Omit<
   | "onCrews"
   | "onLabour"
   | "onNotificationDefaults"
+  | "onFullExport"
   | "onPurchasing"
   | "onApprovalRules"
 > & {
@@ -983,6 +992,44 @@ export function Shell({
     }
     mailSiteWas.current = site.id;
   }, [lostMail, notify, session, site.id, site.name, setPage]);
+  // Settings › Import (#1471) is an Admin's too.
+  const importApi = useMemo(() => createImportApi(), []);
+  const mayImport = mayHere(session, "importRecords");
+  const lostImport = page === "import" && !mayImport;
+  const importSiteWas = useRef(site.id);
+  useEffect(() => {
+    if (lostImport) {
+      if (importSiteWas.current === site.id)
+        notify(t("web.import.refused", { site: site.name }));
+      setPage(managesSites(session) ? "sites" : "assets");
+    }
+    importSiteWas.current = site.id;
+  }, [lostImport, notify, session, site.id, site.name, setPage]);
+  // Settings › Full export (#1466) covers every site, so only an Admin of all
+  // sites has it, and switching site changes nothing.
+  const fullExportApi = useMemo(() => createFullExportApi(), []);
+  const mayFullExport = mayMakeFullExport(session);
+  const lostFullExport = page === "full-export" && !mayFullExport;
+  useEffect(() => {
+    if (!lostFullExport) return;
+    notify(t("web.fullExport.lostAccess"));
+    setPage(managesSites(session) ? "sites" : "assets");
+  }, [lostFullExport, notify, session, setPage]);
+  const openFullExport = useCallback(
+    () => guard(() => setPage("full-export")),
+    [guard, setPage],
+  );
+  const fullExports = useFullExport({
+    api: fullExportApi,
+    personId: assetTypes.identity.personId,
+    siteId: site.id,
+    enabled: mayFullExport,
+    online: sites.online,
+    notify,
+    onOpen: openFullExport,
+    onSignedOut: sites.onSitesChanged,
+    onRefused: sites.onSitesChanged,
+  });
   const [workOrderOpening, setWorkOrderOpening] = useState<string | null>(null);
   const partActivityReturn = () => {
     if (!activePartActivitySource) return;
@@ -1050,6 +1097,7 @@ export function Shell({
     onNotificationDefaults: mayNotificationDefaults
       ? () => guard(() => setPage("notification-defaults"))
       : undefined,
+    onFullExport: mayFullExport ? openFullExport : undefined,
   };
   const settings = requestView
     ? ("request" as const)
@@ -1072,6 +1120,8 @@ export function Shell({
                         !mayNotificationDefaults) ||
                       (page === "ai" && !mayAi) ||
                       (page === "mail-service" && !mayMail) ||
+                      (page === "import" && !mayImport) ||
+                      (page === "full-export" && !mayFullExport) ||
                       (page === "priority" && !mayPriority) ||
                       (page === "hold-reasons" && !mayPriority) ||
                       (page === "close-out" && !mayPriority) ||
@@ -1106,6 +1156,7 @@ export function Shell({
       settings === "close-out" ||
       settings === "approval-rules" ||
       settings === "request-links" ||
+      settings === "import" ||
       settings === "crews");
   useEffect(() => {
     if (!readsMailTray) return;
@@ -2084,6 +2135,8 @@ export function Shell({
   openNotificationSettingsRef.current = mayNotificationSettings
     ? openNotificationSettings
     : null;
+  const openFullExportRef = useRef(mayFullExport ? openFullExport : null);
+  openFullExportRef.current = mayFullExport ? openFullExport : null;
   const landReport = (landing: ReportLanding) => {
     if (landing.kind === "stay") {
       notify(landing.message);
@@ -2120,6 +2173,10 @@ export function Shell({
     window.history.replaceState(null, "", "/");
     if (link.kind === "notification-settings") {
       openNotificationSettingsRef.current?.();
+      return;
+    }
+    if (link.kind === "full-export") {
+      openFullExportRef.current?.();
       return;
     }
     if (link.kind === "report") {
@@ -2999,6 +3056,10 @@ export function Shell({
         : null,
     [mayMail, mailTray, site.id, guard, setPage],
   );
+  const importTrayRow = useMemo(
+    () => (mayImport ? { onOpen: () => guard(() => setPage("import")) } : null),
+    [mayImport, guard, setPage],
+  );
   const agentsTrayRow = useMemo(
     () =>
       mayPeople
@@ -3020,9 +3081,10 @@ export function Shell({
         review={reviewContext}
         mailTray={mailTrayRow}
         agentsTray={agentsTrayRow}
+        importTray={importTrayRow}
       >
         <div
-          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" || settings === "approval-rules" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "import" || settings === "full-export" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" || settings === "approval-rules" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
           <Dock
             session={session}
@@ -3948,6 +4010,34 @@ export function Shell({
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
             />
+          ) : settings === "import" ? (
+            <ImportPage
+              key={site.id}
+              session={session}
+              organisation={sites.organisation}
+              api={importApi}
+              online={sites.online}
+              layout={layout}
+              narrow={nav === "bar"}
+              notify={notify}
+              nav={settingsLinks}
+              onDirty={dirtyFor.import}
+              onImported={() => {
+                assets.reload();
+              }}
+              onSignedOut={sites.onSitesChanged}
+              onRefused={sites.onSitesChanged}
+            />
+          ) : settings === "full-export" ? (
+            <FullExportPage
+              exports={fullExports}
+              organisation={sites.organisation}
+              siteName={site.name}
+              timeZone={site.time_zone}
+              online={sites.online}
+              layout={layout}
+              nav={settingsLinks}
+            />
           ) : settings === "request-links" ? (
             <RequestLinksPage
               key={site.id}
@@ -4111,6 +4201,9 @@ export function Shell({
                 mayNotificationDefaults
                   ? () => setPage("notification-defaults")
                   : undefined
+              }
+              onFullExport={
+                mayFullExport ? () => setPage("full-export") : undefined
               }
             />
           ) : settings === "asset-types" ? (
@@ -4398,6 +4491,7 @@ export function Shell({
                         () => {
                           assets.reload();
                           assets.reloadDetail();
+                          meters.list.reload();
                         },
                       )
                   : undefined
@@ -4659,6 +4753,7 @@ function ShellContexts({
   review,
   mailTray,
   agentsTray,
+  importTray,
   children,
 }: {
   account: {
@@ -4669,13 +4764,16 @@ function ShellContexts({
   review: ReviewContextValue;
   mailTray: ContextType<typeof MailServiceTrayContext>;
   agentsTray: ContextType<typeof AgentsTrayContext>;
+  importTray: ContextType<typeof ImportTrayContext>;
   children: ReactNode;
 }) {
   return (
     <ReviewContext.Provider value={review}>
       <MailServiceTrayContext.Provider value={mailTray}>
         <AgentsTrayContext.Provider value={agentsTray}>
-          <ProfileProvider {...account}>{children}</ProfileProvider>
+          <ImportTrayContext.Provider value={importTray}>
+            <ProfileProvider {...account}>{children}</ProfileProvider>
+          </ImportTrayContext.Provider>
         </AgentsTrayContext.Provider>
       </MailServiceTrayContext.Provider>
     </ReviewContext.Provider>

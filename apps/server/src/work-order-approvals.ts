@@ -7,11 +7,13 @@ import {
 import { t as sessionText } from "@hum/i18n/session";
 import {
   type ApprovalAskedAgain,
+  type ApprovalAsksOn,
   type ApprovalFactRead,
   type ApprovalMatch,
   type ApprovalRule,
   type ApprovalWorkSeen,
   approvalStopsStart,
+  awaitsSubmitAgain,
   type StartApproval,
   type WorkOrderApproval,
 } from "@hum/session";
@@ -125,6 +127,29 @@ export const hasStarted = async (tx: ActorTx, order: string) =>
   (await firstStart(tx, order)) !== null;
 
 /**
+ * Which edits ask about this work: only one that crosses a rule while its
+ * latest approval waits or stands decided (rule 9), or when an import made it
+ * (rule 4), else any that changes what the rules read, however old the rule is
+ * (rule 1). A latest one that ended leaves no decision standing, even when a
+ * person decided on the work before it. Work rejected before its start asks
+ * nobody at all: `awaitsSubmitAgain` reads that from the approval itself.
+ */
+export async function approvalAsksOn(
+  db: Db,
+  order: string,
+): Promise<ApprovalAsksOn> {
+  const { rows } = await db.query<{ crossing: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM work_order_approval a
+                    WHERE a.work_order_id = $1 AND a.state <> 'ended' AND ${LATEST})
+         OR EXISTS (SELECT 1 FROM audit_entry
+                    WHERE table_name = 'work_order' AND record_id = $1
+                      AND action = 'create' AND source = 'import') AS crossing`,
+    [order],
+  );
+  return rows[0]?.crossing === false ? "change" : "crossing";
+}
+
+/**
  * Reads the site's rules after every write that makes a work order or
  * changes what the rules read of one, and asks the approver when one now
  * matches (rules 3, 4 and 9). `before` is the work order as it was, or null
@@ -149,16 +174,26 @@ export async function askForApproval(
   const row = rows[0];
   if (!row) return;
   const work = ruledWorkOf(row);
-  // An import asks nobody, for work it brings or changes (rule 4).
+  // An import asks nobody, for work it brings or changes (rule 4). The rules
+  // needn't be read for an edit that leaves alone what they read.
   if (row.imported || (before && sameWork(before, work))) return;
   await lockApprovals(tx, row.site_id, "work_order");
   const latest = await latestOn(tx, order);
-  if (latest?.state === "rejected" && !(await hasStarted(tx, order))) return;
+  if (
+    latest?.state === "rejected" &&
+    awaitsSubmitAgain({
+      state: "rejected",
+      started_before: await hasStarted(tx, order),
+    })
+  )
+    return;
   const asking = await firstApprovalRule(
     tx.client,
     row.site_id,
     work,
-    before ?? undefined,
+    before
+      ? { before, asks_on: await approvalAsksOn(tx.client, order) }
+      : undefined,
   );
   if (!asking) return;
   const { rule, crossed } = asking;
@@ -294,7 +329,7 @@ export async function askAgain(
 }
 
 /**
- * The approval a first start has to get past, or null when none waits or
+ * The approval a start, or a resume before any start, has to get past, or null when none waits or
  * stands rejected. `offline`: the start was made with no signal and stands
  * (rule 7). While it waits, that is the phone's word. Once it is rejected it
  * also needs Hum not to have told this person, which the phone can't claim.
@@ -322,29 +357,38 @@ export async function approvalAtStart(
     );
   const { rows } = await tx.client.query<{
     emergency: boolean;
+    started_before: boolean;
     offline: boolean;
     told: boolean;
   }>(
     `SELECT ${EMERGENCY} AS emergency,
+            a.started_event_id IS NOT NULL AS started_before,
             coalesce(current_setting('hum.made_offline', true) = 'true', false) AS offline,
             hum_is_agent($3) OR EXISTS (SELECT 1 FROM work_order_approval_told t
               WHERE t.approval_id = $2 AND t.person_id::text = $3) AS told
-     FROM work_order w WHERE w.id = $1`,
+     FROM work_order_approval a JOIN work_order w ON w.id = a.work_order_id
+     WHERE a.work_order_id = $1 AND a.id = $2`,
     [order, id, tx.actor],
   );
-  const { emergency = false, offline = false, told = true } = rows[0] ?? {};
+  const {
+    emergency = false,
+    started_before = false,
+    offline = false,
+    told = true,
+  } = rows[0] ?? {};
   if (!rejected)
     return {
       id,
-      approval: { state: "waiting", emergency, started_before: false },
+      approval: { state: "waiting", emergency, started_before },
       offline,
     };
   return {
     id,
     // A guest hears only that the start is held.
-    approval: held.guest
-      ? { state: "held" }
-      : { state: "rejected", started_before: false },
+    approval:
+      held.guest && !started_before
+        ? { state: "held" }
+        : { state: "rejected", started_before },
     offline: offline && !told,
   };
 }

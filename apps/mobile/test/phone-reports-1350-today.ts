@@ -38,15 +38,15 @@ Compared with 29 Sept 2026
 # Open work
 [Open Backlog]
 [Replace the infeed belt, WO-2601, Open 2 days, P1, In progress, 1.5 h, CS-3 Case Sealer CS-3, Line 3]
-[Clean the vacuum pump, WO-2606, Open 27 days, P1, Approved, Needs a duration, Line 4]
-[Reset the light curtain, WO-2611, Open 52 days, P1, Approved, 11.5 h, PL-1 Palletizer 1, Line 4]
-[Fix the leak on the filler, WO-2602, Open 7 days, P2, Approved, 2.5 h, Line 4]
-[Align the outfeed rollers, WO-2603, Open 12 days, P2, Approved, 3.5 h, PL-1 Palletizer 1, Line 4]
+[Clean the vacuum pump, WO-2606, Open 27 days, P1, To plan, Needs a duration, Line 4]
+[Reset the light curtain, WO-2611, Open 52 days, P1, To plan, 11.5 h, PL-1 Palletizer 1, Line 4]
+[Fix the leak on the filler, WO-2602, Open 7 days, P2, To plan, 2.5 h, Line 4]
+[Align the outfeed rollers, WO-2603, Open 12 days, P2, To plan, 3.5 h, PL-1 Palletizer 1, Line 4]
 [Swap the photo eye, WO-2607, Open 32 days, P2, In progress, 7.5 h, PL-1 Palletizer 1, Line 3]
-[Grease the lift bearing, WO-2608, Open 37 days, P2, Approved, 8.5 h, Line 4]
-Change the pusher seal, WO-2612, Open 57 days, P2, Approved, 12.5 h, Line 4
+[Grease the lift bearing, WO-2608, Open 37 days, P2, To plan, 8.5 h, Line 4]
+Change the pusher seal, WO-2612, Open 57 days, P2, To plan, 12.5 h, Line 4
 [Replace a guard switch, WO-2604, Open 17 days, P3, In progress, 4.5 h, Line 3]
-[Check the pallet stops, WO-2609, Open 42 days, P3, Approved, 9.5 h, CS-3 Case Sealer CS-3, Line 4]
+[Check the pallet stops, WO-2609, Open 42 days, P3, To plan, 9.5 h, CS-3 Case Sealer CS-3, Line 4]
 12 work orders, Labour hours: 77.5 h
 [Show all 12]
 Every work order that is approved, scheduled or in progress. Target: at most 10 work orders. Target: at most 60.0 labour hours. Last refreshed 22 Dec 2026, 09:00
@@ -195,14 +195,14 @@ P4, 2 work orders
 14 work orders
 WO-2601 Replace the infeed belt, Priority: P1, Status: In progress, Estimated labour: 1.5 h, Asset: CV-01 Conveyor 1, Location: Line 3, Assignee: Packaging crew
 WO-2601 Replace the infeed belt, Priority: P1, Status: In progress, Estimated labour: 1.5 h, Asset: CV-13 Conveyor 13, Location: Line 3, Assignee: Packaging crew
-WO-2606 Clean the vacuum pump, Priority: P1, Status: Approved, Estimated labour: Needs a duration, Asset: CV-06 Conveyor 6, Location: Line 4
-WO-2611 Reset the light curtain, Priority: P1, Status: Approved, Estimated labour: 11.5 h, Asset: CV-11 Conveyor 11, Location: Line 4
-WO-2602 Fix the leak on the filler, Priority: P2, Status: Approved, Estimated labour: 2.5 h, Asset: CV-02 Conveyor 2, Location: Line 4
-WO-2602 Fix the leak on the filler, Priority: P2, Status: Approved, Estimated labour: 2.5 h, Asset: CV-14 Conveyor 14, Location: Line 4
-WO-2603 Align the outfeed rollers, Priority: P2, Status: Approved, Estimated labour: 3.5 h, Asset: CV-03 Conveyor 3, Location: Line 4
+WO-2606 Clean the vacuum pump, Priority: P1, Status: To plan, Estimated labour: Needs a duration, Asset: CV-06 Conveyor 6, Location: Line 4
+WO-2611 Reset the light curtain, Priority: P1, Status: To plan, Estimated labour: 11.5 h, Asset: CV-11 Conveyor 11, Location: Line 4
+WO-2602 Fix the leak on the filler, Priority: P2, Status: To plan, Estimated labour: 2.5 h, Asset: CV-02 Conveyor 2, Location: Line 4
+WO-2602 Fix the leak on the filler, Priority: P2, Status: To plan, Estimated labour: 2.5 h, Asset: CV-14 Conveyor 14, Location: Line 4
+WO-2603 Align the outfeed rollers, Priority: P2, Status: To plan, Estimated labour: 3.5 h, Asset: CV-03 Conveyor 3, Location: Line 4
 WO-2607 Swap the photo eye, Priority: P2, Status: In progress, Estimated labour: 7.5 h, Asset: CV-07 Conveyor 7, Location: Line 3, Assignee: Packaging crew
-WO-2608 Grease the lift bearing, Priority: P2, Status: Approved, Estimated labour: 8.5 h, Asset: CV-08 Conveyor 8, Location: Line 4
-WO-2612 Change the pusher seal, Priority: P2, Status: Approved, Estimated labour: 12.5 h, Asset: CV-12 Conveyor 12, Location: Line 4
+WO-2608 Grease the lift bearing, Priority: P2, Status: To plan, Estimated labour: 8.5 h, Asset: CV-08 Conveyor 8, Location: Line 4
+WO-2612 Change the pusher seal, Priority: P2, Status: To plan, Estimated labour: 12.5 h, Asset: CV-12 Conveyor 12, Location: Line 4
 4 more records in the report
 [View records behind The records]
 [Pin The records to Home]
@@ -322,14 +322,14 @@ P4, 2 work orders
 14 work orders
 WO-2601 Replace the infeed belt, Priority: P1, Status: In progress, Estimated labour: 1.5 h, Asset: CV-01 Conveyor 1, Location: Line 3, Assignee: Packaging crew
 WO-2601 Replace the infeed belt, Priority: P1, Status: In progress, Estimated labour: 1.5 h, Asset: CV-13 Conveyor 13, Location: Line 3, Assignee: Packaging crew
-WO-2606 Clean the vacuum pump, Priority: P1, Status: Approved, Estimated labour: Needs a duration, Asset: CV-06 Conveyor 6, Location: Line 4
-WO-2611 Reset the light curtain, Priority: P1, Status: Approved, Estimated labour: 11.5 h, Asset: CV-11 Conveyor 11, Location: Line 4
-WO-2602 Fix the leak on the filler, Priority: P2, Status: Approved, Estimated labour: 2.5 h, Asset: CV-02 Conveyor 2, Location: Line 4
-WO-2602 Fix the leak on the filler, Priority: P2, Status: Approved, Estimated labour: 2.5 h, Asset: CV-14 Conveyor 14, Location: Line 4
-WO-2603 Align the outfeed rollers, Priority: P2, Status: Approved, Estimated labour: 3.5 h, Asset: CV-03 Conveyor 3, Location: Line 4
+WO-2606 Clean the vacuum pump, Priority: P1, Status: To plan, Estimated labour: Needs a duration, Asset: CV-06 Conveyor 6, Location: Line 4
+WO-2611 Reset the light curtain, Priority: P1, Status: To plan, Estimated labour: 11.5 h, Asset: CV-11 Conveyor 11, Location: Line 4
+WO-2602 Fix the leak on the filler, Priority: P2, Status: To plan, Estimated labour: 2.5 h, Asset: CV-02 Conveyor 2, Location: Line 4
+WO-2602 Fix the leak on the filler, Priority: P2, Status: To plan, Estimated labour: 2.5 h, Asset: CV-14 Conveyor 14, Location: Line 4
+WO-2603 Align the outfeed rollers, Priority: P2, Status: To plan, Estimated labour: 3.5 h, Asset: CV-03 Conveyor 3, Location: Line 4
 WO-2607 Swap the photo eye, Priority: P2, Status: In progress, Estimated labour: 7.5 h, Asset: CV-07 Conveyor 7, Location: Line 3, Assignee: Packaging crew
-WO-2608 Grease the lift bearing, Priority: P2, Status: Approved, Estimated labour: 8.5 h, Asset: CV-08 Conveyor 8, Location: Line 4
-WO-2612 Change the pusher seal, Priority: P2, Status: Approved, Estimated labour: 12.5 h, Asset: CV-12 Conveyor 12, Location: Line 4
+WO-2608 Grease the lift bearing, Priority: P2, Status: To plan, Estimated labour: 8.5 h, Asset: CV-08 Conveyor 8, Location: Line 4
+WO-2612 Change the pusher seal, Priority: P2, Status: To plan, Estimated labour: 12.5 h, Asset: CV-12 Conveyor 12, Location: Line 4
 4 more records in the report
 [View records behind The records]
 [How this is worked out]
@@ -346,17 +346,17 @@ Nothing matches these settings.
 # Work orders in the backlog
 [Replace the infeed belt, WO-2601 · In progress · CV-01 Conveyor 1]
 Replace the infeed belt, WO-2601, In progress, CV-13 Conveyor 13
-[Clean the vacuum pump, WO-2606 · Approved · CV-06 Conveyor 6]
-[Reset the light curtain, WO-2611 · Approved · CV-11 Conveyor 11]
-[Fix the leak on the filler, WO-2602 · Approved · CV-02 Conveyor 2]
-Fix the leak on the filler, WO-2602, Approved, CV-14 Conveyor 14
-[Align the outfeed rollers, WO-2603 · Approved · CV-03 Conveyor 3]
+[Clean the vacuum pump, WO-2606 · To plan · CV-06 Conveyor 6]
+[Reset the light curtain, WO-2611 · To plan · CV-11 Conveyor 11]
+[Fix the leak on the filler, WO-2602 · To plan · CV-02 Conveyor 2]
+Fix the leak on the filler, WO-2602, To plan, CV-14 Conveyor 14
+[Align the outfeed rollers, WO-2603 · To plan · CV-03 Conveyor 3]
 [Swap the photo eye, WO-2607 · In progress · CV-07 Conveyor 7]
-[Grease the lift bearing, WO-2608 · Approved · CV-08 Conveyor 8]
-Change the pusher seal, WO-2612, Approved, CV-12 Conveyor 12
+[Grease the lift bearing, WO-2608 · To plan · CV-08 Conveyor 8]
+Change the pusher seal, WO-2612, To plan, CV-12 Conveyor 12
 [Replace a guard switch, WO-2604 · In progress · CV-04 Conveyor 4]
-[Check the pallet stops, WO-2609 · Approved · CV-09 Conveyor 9]
-[Tighten the chain guard, WO-2605 · Approved · CV-05 Conveyor 5]
+[Check the pallet stops, WO-2609 · To plan · CV-09 Conveyor 9]
+[Tighten the chain guard, WO-2605 · To plan · CV-05 Conveyor 5]
 [Repair the glue nozzle, WO-2610 · In progress · CV-10 Conveyor 10]
 A work order opens here once it’s on this phone.
 `,
@@ -789,8 +789,8 @@ P4, now 0, 29 Sept 2026 2
 # Open work
 [Open Backlog]
 [Replace the infeed belt, WO-2601, Open 2 days, P1, In progress, 1.5 h, CS-3 Case Sealer CS-3, Line 3]
-[Fix the leak on the filler, WO-2602, Open 7 days, P2, Approved, 2.5 h, Line 4]
-[Align the outfeed rollers, WO-2603, Open 12 days, P2, Approved, 3.5 h, PL-1 Palletizer 1, Line 4]
+[Fix the leak on the filler, WO-2602, Open 7 days, P2, To plan, 2.5 h, Line 4]
+[Align the outfeed rollers, WO-2603, Open 12 days, P2, To plan, 3.5 h, PL-1 Palletizer 1, Line 4]
 3 work orders, Labour hours: 7.5 h
 Every work order that is approved, scheduled or in progress. Last refreshed 22 Dec 2026, 09:00
 `,
@@ -899,11 +899,11 @@ Compared with 29 Sept 2026
 [Remove filter, P2]
 # Open work
 [Open Backlog]
-[Fix the leak on the filler, WO-2602, Open 7 days, P2, Approved, 2.5 h, Line 4]
-[Align the outfeed rollers, WO-2603, Open 12 days, P2, Approved, 3.5 h, PL-1 Palletizer 1, Line 4]
+[Fix the leak on the filler, WO-2602, Open 7 days, P2, To plan, 2.5 h, Line 4]
+[Align the outfeed rollers, WO-2603, Open 12 days, P2, To plan, 3.5 h, PL-1 Palletizer 1, Line 4]
 [Swap the photo eye, WO-2607, Open 32 days, P2, In progress, 7.5 h, PL-1 Palletizer 1, Line 3]
-[Grease the lift bearing, WO-2608, Open 37 days, P2, Approved, 8.5 h, Line 4]
-Change the pusher seal, WO-2612, Open 57 days, P2, Approved, 12.5 h, Line 4
+[Grease the lift bearing, WO-2608, Open 37 days, P2, To plan, 8.5 h, Line 4]
+Change the pusher seal, WO-2612, Open 57 days, P2, To plan, 12.5 h, Line 4
 5 work orders, Labour hours: 34.5 h
 Every work order that is approved, scheduled or in progress. Target: at most 10 work orders. Target: at most 60.0 labour hours. Last refreshed 22 Dec 2026, 09:00
 []
@@ -1382,9 +1382,9 @@ Dallas Plant 02 · Figures from 22 Dec 2026, 09:00
 (PM compliance in A report, its second page, again)
 # By line and status
 14 work orders
-Total, Total: 14 work orders, Approved: 9 work orders, In progress: 5 work orders
-[Line 3, Total: 5 work orders · Approved: 0 work orders · In progress: 5 work orders]
-[Line 4, Total: 9 work orders · Approved: 9 work orders · In progress: 0 work orders]
+Total, Total: 14 work orders, To plan: 9 work orders, In progress: 5 work orders
+[Line 3, Total: 5 work orders · To plan: 0 work orders · In progress: 5 work orders]
+[Line 4, Total: 9 work orders · To plan: 9 work orders · In progress: 0 work orders]
 [View records behind By line and status]
 [Pin By line and status to Home]
 [How this is worked out]
@@ -1423,8 +1423,8 @@ Shows only your choice.
 4 work orders
 WO-2601 Replace the infeed belt, Priority: P1, Status: In progress, Estimated labour: 1.5 h, Asset: CV-01 Conveyor 1, Location: Line 3, Assignee: Packaging crew
 WO-2601 Replace the infeed belt, Priority: P1, Status: In progress, Estimated labour: 1.5 h, Asset: CV-13 Conveyor 13, Location: Line 3, Assignee: Packaging crew
-WO-2606 Clean the vacuum pump, Priority: P1, Status: Approved, Estimated labour: Needs a duration, Asset: CV-06 Conveyor 6, Location: Line 4
-WO-2611 Reset the light curtain, Priority: P1, Status: Approved, Estimated labour: 11.5 h, Asset: CV-11 Conveyor 11, Location: Line 4
+WO-2606 Clean the vacuum pump, Priority: P1, Status: To plan, Estimated labour: Needs a duration, Asset: CV-06 Conveyor 6, Location: Line 4
+WO-2611 Reset the light curtain, Priority: P1, Status: To plan, Estimated labour: 11.5 h, Asset: CV-11 Conveyor 11, Location: Line 4
 [View records behind The records]
 [Pin The records to Home]
 [How this is worked out]
@@ -1486,13 +1486,13 @@ Dallas Plant 02 · Figures from 22 Dec 2026, 09:00
 (PM compliance in A report, its second page, again)
 # By line and status
 14 work orders
-Total, Total: 14 work orders, Approved: 9 work orders, In progress: 5 work orders
-[Line 3, Total: 5 work orders · Approved: 0 work orders · In progress: 5 work orders]
-[Line 4, Total: 9 work orders · Approved: 9 work orders · In progress: 0 work orders]
-P1, Total: 2 work orders, Approved: 2 work orders, In progress: 0 work orders
-P2, Total: 5 work orders, Approved: 5 work orders, In progress: 0 work orders
-P3, Total: 1 work order, Approved: 1 work order, In progress: 0 work orders
-P4, Total: 1 work order, Approved: 1 work order, In progress: 0 work orders
+Total, Total: 14 work orders, To plan: 9 work orders, In progress: 5 work orders
+[Line 3, Total: 5 work orders · To plan: 0 work orders · In progress: 5 work orders]
+[Line 4, Total: 9 work orders · To plan: 9 work orders · In progress: 0 work orders]
+P1, Total: 2 work orders, To plan: 2 work orders, In progress: 0 work orders
+P2, Total: 5 work orders, To plan: 5 work orders, In progress: 0 work orders
+P3, Total: 1 work order, To plan: 1 work order, In progress: 0 work orders
+P4, Total: 1 work order, To plan: 1 work order, In progress: 0 work orders
 [View records behind By line and status]
 [Pin By line and status to Home]
 [How this is worked out]
@@ -1603,8 +1603,8 @@ P1, 4 work orders
 4 work orders
 WO-2601 Replace the infeed belt, Priority: P1, Status: In progress, Estimated labour: 1.5 h, Asset: CV-01 Conveyor 1, Location: Line 3, Assignee: Packaging crew
 WO-2601 Replace the infeed belt, Priority: P1, Status: In progress, Estimated labour: 1.5 h, Asset: CV-13 Conveyor 13, Location: Line 3, Assignee: Packaging crew
-WO-2606 Clean the vacuum pump, Priority: P1, Status: Approved, Estimated labour: Needs a duration, Asset: CV-06 Conveyor 6, Location: Line 4
-WO-2611 Reset the light curtain, Priority: P1, Status: Approved, Estimated labour: 11.5 h, Asset: CV-11 Conveyor 11, Location: Line 4
+WO-2606 Clean the vacuum pump, Priority: P1, Status: To plan, Estimated labour: Needs a duration, Asset: CV-06 Conveyor 6, Location: Line 4
+WO-2611 Reset the light curtain, Priority: P1, Status: To plan, Estimated labour: 11.5 h, Asset: CV-11 Conveyor 11, Location: Line 4
 [View records behind The records]
 [Pin The records to Home]
 [How this is worked out]
@@ -1716,14 +1716,14 @@ Couldn’t check this chart for Insights.
 14 work orders
 WO-2601 Replace the infeed belt, Priority: P1, Status: In progress, Estimated labour: 1.5 h, Asset: CV-01 Conveyor 1, Location: Line 3, Assignee: Packaging crew
 WO-2601 Replace the infeed belt, Priority: P1, Status: In progress, Estimated labour: 1.5 h, Asset: CV-13 Conveyor 13, Location: Line 3, Assignee: Packaging crew
-WO-2606 Clean the vacuum pump, Priority: P1, Status: Approved, Estimated labour: Needs a duration, Asset: CV-06 Conveyor 6, Location: Line 4
-WO-2611 Reset the light curtain, Priority: P1, Status: Approved, Estimated labour: 11.5 h, Asset: CV-11 Conveyor 11, Location: Line 4
-WO-2602 Fix the leak on the filler, Priority: P2, Status: Approved, Estimated labour: 2.5 h, Asset: CV-02 Conveyor 2, Location: Line 4
-WO-2602 Fix the leak on the filler, Priority: P2, Status: Approved, Estimated labour: 2.5 h, Asset: CV-14 Conveyor 14, Location: Line 4
-WO-2603 Align the outfeed rollers, Priority: P2, Status: Approved, Estimated labour: 3.5 h, Asset: CV-03 Conveyor 3, Location: Line 4
+WO-2606 Clean the vacuum pump, Priority: P1, Status: To plan, Estimated labour: Needs a duration, Asset: CV-06 Conveyor 6, Location: Line 4
+WO-2611 Reset the light curtain, Priority: P1, Status: To plan, Estimated labour: 11.5 h, Asset: CV-11 Conveyor 11, Location: Line 4
+WO-2602 Fix the leak on the filler, Priority: P2, Status: To plan, Estimated labour: 2.5 h, Asset: CV-02 Conveyor 2, Location: Line 4
+WO-2602 Fix the leak on the filler, Priority: P2, Status: To plan, Estimated labour: 2.5 h, Asset: CV-14 Conveyor 14, Location: Line 4
+WO-2603 Align the outfeed rollers, Priority: P2, Status: To plan, Estimated labour: 3.5 h, Asset: CV-03 Conveyor 3, Location: Line 4
 WO-2607 Swap the photo eye, Priority: P2, Status: In progress, Estimated labour: 7.5 h, Asset: CV-07 Conveyor 7, Location: Line 3, Assignee: Packaging crew
-WO-2608 Grease the lift bearing, Priority: P2, Status: Approved, Estimated labour: 8.5 h, Asset: CV-08 Conveyor 8, Location: Line 4
-WO-2612 Change the pusher seal, Priority: P2, Status: Approved, Estimated labour: 12.5 h, Asset: CV-12 Conveyor 12, Location: Line 4
+WO-2608 Grease the lift bearing, Priority: P2, Status: To plan, Estimated labour: 8.5 h, Asset: CV-08 Conveyor 8, Location: Line 4
+WO-2612 Change the pusher seal, Priority: P2, Status: To plan, Estimated labour: 12.5 h, Asset: CV-12 Conveyor 12, Location: Line 4
 4 more records in the report
 [View records behind The records]
 [Pin The records to Home]
@@ -1875,7 +1875,7 @@ Priority: 1
 Figures from 22 Dec 2026, 09:00
 Assets, 2
 Hours worked, 14.5 h, 1 work order has no time logged
-[Approved, Assets: 1 · Hours worked: Not recorded]
+[To plan, Assets: 1 · Hours worked: Not recorded]
 [In progress, Assets: 1 · Hours worked: 14.5 h]
 A record can be in more than one group, so the groups can add up to more than the total for: Assets.
 # Work credit: Share of hours worked
@@ -1930,7 +1930,7 @@ These records aren’t available to you. Ask an Admin for access.
   "Combined records, the work behind one": `
 (over the page)
 [Close]
-# Records for Approved
+# Records for To plan
 # Assets · 2
 Case Sealer CS-3, CS-3
 Palletizer 1, PL-1

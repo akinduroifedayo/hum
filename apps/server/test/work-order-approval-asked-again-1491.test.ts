@@ -548,14 +548,17 @@ it("tells each reader only what they already read", async () => {
   const byAgent = await reads(byKey());
   assert.deepEqual(
     byAgent,
-    { order: false, list: false, asset: false, item: 403, activity: true },
-    "a key reads no approval, and in Activity every estimate already",
+    { order: false, list: false, asset: false, item: 403, activity: false },
+    "a key reads no approval, in Activity either",
   );
   const { body: log } = await good(ask(byKey(), "GET", paths.activity));
   const costs = listAt(log, "entries").filter((entry) =>
     listAt(entry, "fields").some((f) => f.name === "Estimated cost"),
   );
-  assert.ok(costs.length >= 3, "the same figures, from the edits themselves");
+  assert.ok(
+    costs.length >= 3,
+    "it reads the estimates, from the edits themselves",
+  );
 
   const guest = await guestOn(order);
   const jobs = await guest.call("GET", "/api/guest/work-orders");

@@ -4,6 +4,17 @@ import { partIssue } from "./part-issue.ts";
 // English words for the session surface, keyed "session.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const session = {
+  "session.statusMove.grant": "Move a work order’s status",
+  "session.statusMove.promise":
+    "Moves it as far as {role} may. Every check a person’s move passes still applies.",
+  "session.statusMove.roles":
+    "Moves it as far as its roles allow. Every check a person’s move passes still applies.",
+  "session.statusMove.toast":
+    "{agent} now moves work order status directly at {site}. Every check still applies.",
+  "session.statusMove.status": "Status",
+  "session.statusMove.move_reason": "Reason",
+  "session.statusMove.reason_key": "Hold reason",
+  "session.statusMove.note": "Note",
   "session.report-cost.kind.labour": "Labour",
   "session.report-cost.kind.parts": "Parts",
   "session.report-cost.kind.services": "Services",
@@ -714,6 +725,13 @@ export const session = {
   "session.ai.reportDrafts.equipmentTypes":
     "names of the site’s equipment types",
   "session.ai.reportDrafts.language": "the site’s language",
+  "session.ai.similarFixes.label": "Similar past fixes",
+  "session.ai.similarFixes.workOrders": "the number of earlier work orders",
+  "session.ai.similarFixes.sameCause": "how many share a cause",
+  "session.ai.similarFixes.sameRemedy": "how many share a remedy",
+  "session.ai.similarFixes.samePart": "how many share a part",
+  "session.ai.similarFixes.sameAsset": "how many are on the same asset",
+  "session.ai.similarFixes.usualMinutes": "their usual time",
   "session.ai.AI_MODE_LABELS.on": "On",
   "session.ai.AI_MODE_LABELS.own_key": "Own key",
   "session.ai.AI_MODE_LABELS.own_agent": "Own agent",
@@ -1630,6 +1648,7 @@ export const session = {
   "session.conflicts.FIELD_LABELS.work_order.description": "Description",
   "session.conflicts.FIELD_LABELS.work_order.estimated_hours":
     "Estimated duration",
+  "session.conflicts.FIELD_LABELS.work_order.estimated_cost": "Estimated cost",
   "session.conflicts.FIELD_LABELS.work_order.status": "Status",
   "session.conflicts.FIELD_LABELS.work_order.lead_id": "Lead",
   "session.conflicts.FIELD_LABELS.work_order.assignee_ids": "Other technicians",
@@ -1972,6 +1991,8 @@ export const session = {
     "See the audit trail on a record",
   "session.roles.permissions.exportAuditTrail.specLabel":
     "Export the audit trail",
+  "session.roles.permissions.makeFullExport.specLabel":
+    "Make and download a full export",
   "session.roles.permissions.settleOwnConflict.specLabel":
     "Settle a conflict on their own edit",
   "session.roles.permissions.editDocuments.specLabel":
@@ -1991,6 +2012,8 @@ export const session = {
     "Set the site’s notification defaults",
   "session.roles.permissions.connectAgents.specLabel":
     "Connect outside agents: add agents, issue and revoke keys, grant direct writes, make an agent read-only",
+  "session.roles.permissions.importRecords.specLabel":
+    "Import records and undo an import batch",
   "session.roles.permissions.setUpApprovalRules.specLabel":
     "Set up approval rules and reassign a waiting approval",
   "session.roles.permissions.decideWorkOrderApproval.specLabel":
@@ -2113,7 +2136,6 @@ export const session = {
   "session.work-order-documents.instructionRow.waiting":
     "v{number} waiting for approval",
   "session.work-order-lifecycle.workOrderStatusLabels.requested": "Requested",
-  "session.work-order-lifecycle.workOrderStatusLabels.approved": "Approved",
   "session.work-order-lifecycle.workOrderStatusLabels.to_plan": "To plan",
   "session.work-order-lifecycle.workOrderStatusLabels.planned": "Planned",
   "session.work-order-lifecycle.workOrderStatusLabels.scheduled": "Scheduled",
@@ -2300,6 +2322,11 @@ export const session = {
     other: "{count} people",
   },
   "session.comments.carriedFrom": "From request · {place}",
+  "session.comments.agentNamed": "Agent {name}",
+  "session.comments.integrationNamed": "Integration {name}",
+  "session.comments.confirmedBy": "Confirmed by {name}",
+  "session.comments.editedAndConfirmedBy": "Edited and confirmed by {name}",
+  "session.comments.underGrant": "Written under grant",
   "session.push.placeholder.title": "Hum",
   "session.push.placeholder.body": "New activity in Hum",
   "session.notifications.what.assignedToYou": "Assigned to you",
@@ -2535,6 +2562,14 @@ export const session = {
     "Reserved parts picked to staging",
   "session.notifications.what.workPartsKitReady": "Parts kit marked ready",
   "session.notifications.what.reportReady": "Your report is ready",
+  "session.notifications.what.workOrderCreated": "Work order created",
+  "session.notifications.what.workOrderStatusMoved": "Work order status moved",
+  "session.notifications.what.assetCreated": "Asset created",
+  "session.notifications.what.assetChanged": "Asset changed",
+  "session.notifications.what.locationCreated": "Location created",
+  "session.notifications.what.locationChanged": "Location changed",
+  "session.notifications.what.pmCreated": "PM created",
+  "session.notifications.what.pmChanged": "PM changed",
   "session.notifications.what.reportFailed": "Your report couldn't be prepared",
   "session.notifications.what.reportExportReady": "Your report file is ready",
   "session.notifications.what.reportExportFailed":
@@ -2566,6 +2601,13 @@ export const session = {
   "session.agentProposals.field.decision": "Decision",
   "session.agentProposals.field.mergeInto": "Merge into",
   "session.agentProposals.field.requesterReason": "Reason the requester sees",
+  "session.agentProposals.field.meter": "Meter",
+  "session.agentProposals.field.newReading": "New reading",
+  "session.agentProposals.field.readAt": "Read at",
+  "session.agentProposals.field.comment": "Comment",
+  "session.agentProposals.newReadingOf": "New reading, {meter}",
+  "session.agentProposals.newComment": "New comment",
+  "session.agentProposals.editComment": "Edit a comment",
   "session.agentProposals.inList.title": "title",
   "session.agentProposals.inList.workType": "work type",
   "session.agentProposals.inList.subType": "sub-type",
@@ -2593,6 +2635,10 @@ export const session = {
   "session.agentProposals.inList.decision": "decision",
   "session.agentProposals.inList.mergeInto": "merge target",
   "session.agentProposals.inList.requesterReason": "reason the requester sees",
+  "session.agentProposals.inList.meter": "meter",
+  "session.agentProposals.inList.newReading": "new reading",
+  "session.agentProposals.inList.readAt": "time read",
+  "session.agentProposals.inList.comment": "comment",
   "session.agentProposals.stale.title": "changed the title",
   "session.agentProposals.stale.workType": "changed the work type",
   "session.agentProposals.stale.subType": "changed the sub-type",
@@ -2619,6 +2665,10 @@ export const session = {
   "session.agentProposals.stale.extraFields": "changed the extra fields",
   "session.agentProposals.stale.decision": "decided the request",
   "session.agentProposals.stale.mergeInto": "changed the merge target",
+  "session.agentProposals.stale.meter": "changed the meter",
+  "session.agentProposals.stale.newReading": "recorded a newer reading",
+  "session.agentProposals.stale.readAt": "changed the time it was read",
+  "session.agentProposals.stale.comment": "changed the comment",
   "session.agentProposals.stale.requesterReason":
     "changed the reason the requester sees",
   "session.agentProposals.role.requester": "a Requester",
@@ -2668,6 +2718,18 @@ export const session = {
     "{code} is Cancelled, so this can’t be confirmed. Nothing changed.",
   "session.agentProposals.closed.retired":
     "{code} is Retired, so this can’t be confirmed. Nothing changed.",
+  "session.agentProposals.closed.commentWithdrawn":
+    "The comment was withdrawn, so this edit can’t be confirmed. Nothing changed.",
+  "session.agentProposals.closed.commentEditWindow":
+    "The 15 minutes to edit the comment ran out, so this can’t be confirmed. Nothing changed.",
+  "session.agentProposals.closed.commentChanged":
+    "The comment changed before this edit was saved, so this can’t be confirmed. Nothing changed.",
+  "session.agentProposals.closed.roleRefused":
+    "The person who confirmed this edit can’t save it any more, so it closed. Nothing changed.",
+  "session.agentProposals.closed.mentionRefused":
+    "Someone this edit mentions can no longer read the work order, so it closed. Nothing changed.",
+  "session.agentProposals.closed.notSaved":
+    "Hum couldn’t save this edit, so it closed. Nothing changed.",
   "session.agentProposals.closed.requestDecided":
     "This request was already decided by {name}.",
   "session.agentProposals.requestDecided.approved":
@@ -2731,6 +2793,8 @@ export const session = {
     "{first} and {second} stop working too, until access is restored.",
   "session.agents.endAccess.manyPrograms":
     "{count} agents and integrations that act for {name} stop working too, until access is restored.",
+  "session.agentGrants.readings": "Record meter readings",
+  "session.agentGrants.comments": "Comment on work orders",
   "session.agentGrants.approveDocument": "Approve a document",
   "session.agentGrants.refused.never":
     "A person always does this, so it can’t be granted.",
@@ -2740,12 +2804,12 @@ export const session = {
     "The agent makes this read whenever its role allows, so it needs no grant.",
   "session.agentGrants.refused.role":
     "The agent’s role at this site can’t do this. A grant never goes past the agent’s role.",
-  "session.agentGrants.title": "Direct-write grants",
-  "session.agentGrants.titleAt": "Direct-write grants at {site}",
-  "session.agentGrants.help":
-    "A grant lets the agent write directly instead of proposing. One grant is one thing its role may do, at one site. It never goes past the agent’s role.",
-  "session.agentGrants.helpIntegration":
-    "A grant lets the integration write directly instead of proposing. One grant is one thing its role may do, at one site. It never goes past the integration’s role.",
+  "session.agentGrants.mayDo": "What {agent} may do directly",
+  "session.agentGrants.mayDoHelp":
+    "At {site}. Anything switched off still works, but waits for a person to confirm it.",
+  "session.agentGrants.group.workOrders": "Work orders",
+  "session.agentGrants.group.requests": "Requests",
+  "session.agentGrants.group.assets": "Assets and meters",
   "session.agentGrants.pausedHelp": "Paused while {agent} is read-only.",
   "session.agentGrants.proposalsOnly": "Proposals only",
   "session.agentGrants.paused": "Paused",
@@ -2762,6 +2826,8 @@ export const session = {
     other: "{count} more {role} can do · not yet for integrations",
   },
   "session.agentGrants.neverLine": "A person always does this",
+  "session.agentGrants.neverLineExceptWorkOrders":
+    "A person always does this, except on a work order, which has its own grant above.",
   "session.agentGrants.never": "Can’t be granted",
   "session.agentGrants.noSite":
     "You’re not Admin at any of {agent}’s sites, so you can’t change its grants.",
@@ -2780,6 +2846,14 @@ export const session = {
     "Writes directly. The main photo is always set by a person.",
   "session.agentGrants.on.triage":
     "Merges and rejects directly. Approving a request is still a proposal.",
+  "session.agentGrants.on.readings":
+    "Records them directly. A reading that looks wrong is still flagged for a person.",
+  "session.agentGrants.on.comments":
+    "Posts directly, marked as written by {agent}. People it mentions are told.",
+  "session.agentGrants.toast.comments":
+    "{agent} now comments on work orders directly at {site}.",
+  "session.agentGrants.toast.readings":
+    "{agent} now records meter readings directly at {site}.",
   "session.agentGrants.toast.plan":
     "{agent} now assigns and schedules work orders directly at {site}. New work orders are still proposals.",
   "session.agentGrants.toast.edit":
@@ -2822,6 +2896,17 @@ export const session = {
   "session.agentGrants.outcome.rejected": "Rejected by {name}",
   "session.agentGrants.outcome.closed": "Closed with the work order",
   "session.agentGrants.outcome.closedRecord": "Closed",
+  "session.agentGrants.outcome.commentWithdrawn":
+    "Closed when the comment was withdrawn",
+  "session.agentGrants.outcome.commentEditWindow":
+    "Closed when the 15 minutes to edit ran out",
+  "session.agentGrants.outcome.commentChanged":
+    "Closed because the comment changed",
+  "session.agentGrants.outcome.roleRefused":
+    "Closed because who confirmed it can’t save it any more",
+  "session.agentGrants.outcome.mentionRefused":
+    "Closed because someone it mentions can’t read the work order",
+  "session.agentGrants.outcome.notSaved": "Closed because Hum couldn’t save it",
   "session.notificationSettings.events.pmSummary":
     "Daily summary of PM work orders",
   "session.pm-meter.trigger.time": "Time",

@@ -8,6 +8,7 @@ import {
 import { currentLocale } from "@hum/i18n";
 import { forReader } from "@hum/i18n/server";
 import {
+  approvalStartRefusal,
   checkWorkOrderStart,
   defaultHoldReasons,
   type HoldCommand,
@@ -47,6 +48,7 @@ import {
 import { emitEvent } from "./events.ts";
 import { crewsOf } from "./schedule.ts";
 import { REVIEW_UNDO_GRACE_MS } from "./undo-time.ts";
+import { approvalAtStart } from "./work-order-approvals.ts";
 
 // On hold with reasons, and each person's time (#158; WO rules 8, 9, 24).
 // One authority each for the API and sync: `applyHoldCommand` and
@@ -264,7 +266,8 @@ async function logsTime(
  * row naming the hold, written by the person putting it on hold.
  *
  * Resume: back to the status the hold left (WO rule 24). It starts no timer,
- * the resumer's included: each person starts their own again.
+ * the resumer's included: each person starts their own again. Work held
+ * before it ever started stays held while its approval stops the start.
  *
  * Undo: only by whoever put it on hold, within Hum's Undo time, and only if
  * nobody changed the work order or started or stopped a timer on it since;
@@ -365,10 +368,14 @@ export async function applyHoldCommand(
     const changed = await tx.client.query(
       `SELECT 1 FROM work_order w, work_order_hold h
        WHERE w.id = $1 AND h.id = $2
-         AND (w.sync_txid <> h.sync_txid OR EXISTS (
+         AND ((w.sync_txid, hum_sync_era(w.sync_seq))
+                <> (h.sync_txid, hum_sync_era(h.sync_seq))
+              OR EXISTS (
            SELECT 1 FROM work_order_time t
            WHERE t.work_order_id = w.id AND t.kind IN ('start', 'stop')
-             AND t.sync_txid <> h.sync_txid AND t.created_at >= h.created_at))`,
+             AND (t.sync_txid, hum_sync_era(t.sync_seq))
+                   <> (h.sync_txid, hum_sync_era(h.sync_seq))
+             AND t.created_at >= h.created_at))`,
       [id, open.id],
     );
     if ((changed.rowCount ?? 0) > 0)
@@ -394,6 +401,11 @@ export async function applyHoldCommand(
   if (!rule || !mayDo(held, rule.action)) return { error: "role_refused" };
   if (rule.assigned && !(await logsTime(tx, order, held, personId)))
     return { error: "work_order_not_assigned" };
+  const waiting = await approvalAtStart(tx, order.site_id, id, held);
+  const refused = waiting?.offline
+    ? null
+    : approvalStartRefusal(waiting?.approval);
+  if (refused) return { error: refused.error };
   const start = checkWorkOrderStart({
     from: order.status,
     to: open.from_status,

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { after, before, beforeEach, it } from "node:test";
+import { after, before, beforeEach, describe, it } from "node:test";
 import {
   createRecord,
   type RecordFields,
@@ -440,6 +440,147 @@ it("keeps one order through moves made at the same time", async () => {
     rows.map((r) => r.position),
     [1, 2, 3, 4, 5],
   );
+});
+
+it("puts a saved rule above the one named, wherever that one is by then", async () => {
+  const [inspection, all] = (await add("Inspection", "All")).rules;
+  // Someone else moves All to the top while a new rule is being typed.
+  await ok(
+    rules("PUT", "/order", {
+      from: [inspection?.id, all?.id],
+      to: [all?.id, inspection?.id],
+    }),
+  );
+  const added = await ok(
+    rules("POST", "", { ...rule({ name: "Safety" }), above: all?.id }),
+  );
+  assert.deepEqual(namesOf(added), ["Safety", "All", "Inspection"]);
+
+  const safety = added.rules[0];
+  const save = (of: typeof safety, above: string | undefined, over = {}) =>
+    rules("PUT", `/${of?.id}`, {
+      ...rule({ name: of?.name, ...over }),
+      version: of?.version,
+      above,
+    });
+  const kept = await ok(save(safety, inspection?.id));
+  assert.deepEqual(
+    namesOf(kept),
+    ["Safety", "All", "Inspection"],
+    "a rule already above it stays where it is",
+  );
+  const moved = await ok(save(kept.rules[2], all?.id, { cost_over: 50 }));
+  assert.deepEqual(namesOf(moved), ["Safety", "Inspection", "All"]);
+  assert.equal(moved.rules[1]?.cost_over, 50);
+});
+
+it("changes nothing when the rule to go above is gone", async () => {
+  const [kept, gone] = (await add("Kept", "Gone")).rules;
+  await ok(rules("DELETE", `/${gone?.id}`));
+  const before = await ok(rules("GET"));
+  for (const sent of [
+    rules("POST", "", { ...rule({ name: "New" }), above: gone?.id }),
+    rules("PUT", `/${kept?.id}`, {
+      ...rule({ name: "Renamed" }),
+      version: kept?.version,
+      above: gone?.id,
+    }),
+  ]) {
+    const { status, data } = await sent;
+    assert.equal(status, 409, JSON.stringify(data));
+    assert.deepEqual(data, { error: "approval_order_changed" });
+  }
+  const wrong = await rules("POST", "", { ...rule(), above: 1 });
+  assert.equal(wrong.status, 400);
+  assert.deepEqual(await ok(rules("GET")), before);
+});
+
+describe("an add sent again after its answer was lost", () => {
+  const creates = async (id: string) =>
+    (
+      await h.pool.query(
+        `SELECT 1 FROM audit_entry
+         WHERE table_name = 'approval_rule' AND record_id = $1 AND action = 'create'`,
+        [id],
+      )
+    ).rows.length;
+
+  it("adds the rule once, where it was put, and leaves later edits alone", async () => {
+    const [all] = (await add("All")).rules;
+    const id = randomUUID();
+    const body = { ...rule({ name: "Safety", cost_over: 99.5 }), id };
+    const sent = { ...body, above: all?.id };
+    const first = await ok(rules("POST", "", sent));
+    assert.deepEqual(namesOf(first), ["Safety", "All"]);
+    assert.equal(first.rules[0]?.id, id);
+    assert.deepEqual(await ok(rules("POST", "", sent)), first);
+    assert.equal(await creates(id), 1);
+
+    await ok(
+      rules("PUT", `/${id}`, { ...body, name: "Safety jobs", version: 1 }),
+    );
+    const again = await ok(rules("POST", "", sent));
+    assert.deepEqual(namesOf(again), ["Safety jobs", "All"]);
+
+    await ok(rules("DELETE", `/${all?.id}`));
+    assert.deepEqual(namesOf(await ok(rules("POST", "", sent))), [
+      "Safety jobs",
+    ]);
+    await ok(rules("DELETE", `/${id}`));
+    const gone = await rules("POST", "", sent);
+    assert.equal(gone.status, 404);
+    assert.deepEqual((await ok(rules("GET"))).rules, []);
+  });
+
+  it("adds once when both arrive together, and twice under two ids", async () => {
+    const id = randomUUID();
+    const both = await Promise.all([
+      rules("POST", "", { ...rule(), id }),
+      rules("POST", "", { ...rule(), id }),
+    ]);
+    assert.deepEqual(
+      both.map((r) => r.status),
+      [200, 200],
+    );
+    assert.equal((await ok(rules("GET"))).rules.length, 1);
+    const other = await ok(rules("POST", "", { ...rule(), id: randomUUID() }));
+    assert.deepEqual(namesOf(other), ["Big jobs", "Big jobs"]);
+    assert.equal((await rules("POST", "", { ...rule(), id: "1" })).status, 400);
+  });
+
+  it("refuses the id for anything but the same add", async () => {
+    const [all] = (await add("All")).rules;
+    const id = randomUUID();
+    const before = await ok(rules("POST", "", { ...rule(), id }));
+    const taken = { error: "id_taken" };
+    for (const body of [
+      { ...rule({ name: "Bigger jobs" }), id },
+      { ...rule({ cost_over: 5 }), id },
+      { ...rule(), id, above: all?.id },
+    ]) {
+      const { status, data } = await rules("POST", "", body);
+      assert.equal(status, 409);
+      assert.deepEqual(data, taken);
+    }
+    const far = {
+      ...rule({
+        approver_person_id: outsider,
+        backup_person_id: companyManager,
+      }),
+      id,
+    };
+    const { status, data } = await call(
+      otherAdmin,
+      "POST",
+      "approval-rules",
+      far,
+      elsewhere,
+    );
+    assert.equal(status, 409);
+    assert.deepEqual(data, taken, "nothing about the other site's rule");
+    assert.deepEqual(await ok(rules("GET")), before);
+    assert.equal(await creates(id), 1);
+  });
 });
 
 it("refuses a save over someone else's change, but not over a move", async () => {

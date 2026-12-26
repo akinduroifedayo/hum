@@ -33,7 +33,7 @@ export function RequestPhotos({
   content: PhotoSource;
   online: boolean;
 }) {
-  const { colors, reduceMotion, type } = useShell();
+  const { colors, type } = useShell();
   const [active, setActive] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const index = active ? Math.max(0, ids.indexOf(active)) : 0;
@@ -103,10 +103,7 @@ export function RequestPhotos({
         )}
       </Press>
       {active && source ? (
-        <FullScreenTask
-          animationType={reduceMotion ? "none" : "fade"}
-          onRequestClose={close}
-        >
+        <FullScreenTask animationType="fade" onRequestClose={close}>
           <GestureHandlerRootView
             style={[styles.flex, { backgroundColor: colors.canvas }]}
           >

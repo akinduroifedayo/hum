@@ -4,6 +4,27 @@ import type { Catalog } from "../../index.ts";
 // change meaning: give changed words a new key so translations can't go stale.
 export const server = {
   "server.audit-columns.work_order.estimatedCost": "Estimated cost",
+  "server.statusMove.checklist_not_signed":
+    "The checklist isn’t signed off yet.",
+  "server.statusMove.work_order_permit_not_met":
+    "A person must meet the permit or lockout check before work starts.",
+  "server.statusMove.work_order_closeout_no_checklist":
+    "Attach a checklist before completing this work order.",
+  "server.statusMove.work_order_closeout_incomplete":
+    "Fill in the required close-out fields and checklist steps first.",
+  "server.statusMove.work_order_closeout_unconfirmed":
+    "Confirm the close-out before moving this work order.",
+  "server.statusMove.work_order_media_uploading":
+    "Wait for the files to finish uploading before closing this work order.",
+  "server.statusMove.work_order_move_invalid":
+    "This work order can’t move to that status from here.",
+  "server.statusMove.work_order_hold_changed":
+    "The hold changed. Check the current hold.",
+  "server.statusMove.work_order_hold_reason_invalid":
+    "Choose a current hold reason.",
+  "server.statusMove.work_order_checkpoints_undecided":
+    "Finish the route checkpoints first.",
+  "server.statusMove.work_order_reason_required": "Give a reason for the move.",
   "server.audit.partReservation.created": "Part reservation made",
   "server.audit.partReservation.moved": "Part reservation moved here",
   "server.audit.partReservation.changed": "Part reservation changed",
@@ -165,6 +186,7 @@ export const server = {
   "server.meter.scanned": "Scanned",
   "server.meter.route_checkpoint": "Route checkpoint",
   "server.meter.sensor": "Sensor",
+  "server.meter.api": "API",
   "server.meter.flag": "Flag reason",
   "server.meter.lower": "Reading below zero or the last confirmed reading",
   "server.meter.high_use": "More than the usual daily use",
@@ -429,6 +451,8 @@ export const server = {
     one: "Agent proposal made · {count} field",
     other: "Agent proposal made · {count} fields",
   },
+  "server.audit.reading.confirmedBy": "Confirmed by",
+  "server.audit.reading.editedAndConfirmedBy": "Edited and confirmed by",
   "server.audit.agentProposal.confirmed": "Agent proposal confirmed · {fields}",
   "server.audit.agentProposal.edited": "Agent proposal edited · {fields}",
   "server.audit.agentProposal.rejected": "Agent proposal rejected",
@@ -459,6 +483,8 @@ export const server = {
   "server.audit.loginAction.resetEmailed": "Reset link emailed",
   "server.audit.loginAction.passwordReset": "Password set from a reset link",
   "server.audit.loginAction.emailChanged": "Email changed",
+  "server.audit.fullExport.made": "Full export made",
+  "server.audit-columns.AUDIT_COLUMNS.full_export.byte_size": "Size",
   "server.audit.actionOf.53": "Sign-in locked after 10 wrong tries",
   "server.audit.actionOf.54": "AI settings changed",
   "server.audit.actionOf.55": "Work priority changed",
@@ -554,6 +580,8 @@ export const server = {
   "server.audit.auditCsv.header.18": "AI decision",
   "server.audit.auditCsv.header.19": "Reason",
   "server.audit.auditCsv.role": " (company)",
+  "server.audit.auditCsv.underGrant": "Under grant",
+  "server.audit.agentProposal.closedAs": "Why it closed",
   "server.audit.auditCsv": "Yes",
   "server.audit.auditCsv.2": "No",
   "server.audit-columns.NOT_AVAILABLE": "Not available",
@@ -1109,6 +1137,8 @@ export const server = {
   "server.labour.timeSheet.noRate": "No rate",
   "server.labour.timeSheet.yes": "Yes",
   "server.labour.timeSheet.no": "No",
+  "server.report-numbers.recordNotHere":
+    "This chart filters by a record that isn’t at this site any more, so it has no figures.",
   "server.report-export.measure.backlog_count": "Backlog work orders",
   "server.report-export.measure.backlog_hours": "Backlog labour hours",
   "server.report-export.measure.pm_compliance": "PM compliance",
@@ -1402,6 +1432,13 @@ export const server = {
     "AI wrote this. Check it against the figures in the report.",
   "server.mail.report.signIn":
     "You’ll be asked to sign in. The report shows what you can see when you open it.",
+  "server.mail.fullExport.ready.subject": "The full export is ready",
+  "server.mail.fullExport.ready.line":
+    "Download it by {time}. After that Hum deletes the file.",
+  "server.mail.fullExport.failed.subject": "Couldn’t finish the full export",
+  "server.mail.fullExport.failed.line":
+    "Nothing in Hum changed, and the unfinished file was deleted. Open Hum to see what happened and try again.",
+  "server.mail.fullExport.signIn": "You’ll be asked to sign in.",
   "server.mail.requester.place": "{organisation} · {site}",
   "server.mail.requester.subject.approved":
     "Your request about {about} was approved",
@@ -1623,6 +1660,18 @@ export const server = {
     "The lead can’t also be listed as an assignee.",
   "server.key-errors.workOrderNotAssigned":
     "This agent isn’t assigned to the work order.",
+  "server.key-errors.meterInputInvalid":
+    "Send only a number in value, and the date, time and time zone it was read in recorded_at.",
+  "server.key-errors.commentInputInvalid":
+    "Send only the comment’s text in body, and each mention’s kind, id, label and place in the text.",
+  "server.key-errors.mentionRefused":
+    "Someone this mentions can’t be mentioned on this work order. Mention only people and crews from its comments’ mentionable list.",
+  "server.key-errors.commentNotAuthor":
+    "Only its author can edit or withdraw a comment.",
+  "server.key-errors.commentEditWindow":
+    "A comment can be edited for 15 minutes after it was posted. You can still withdraw it.",
+  "server.key-errors.commentWithdrawn":
+    "This comment was withdrawn, so it can’t change.",
   "server.key-errors.requestDecided": "This request was already decided.",
   "server.key-errors.requestReasonRequired":
     "A reject needs a reason for the requester.",
@@ -1638,4 +1687,16 @@ export const server = {
     one: "Slow down. Try again in {count} second.",
     other: "Slow down. Try again in {count} seconds.",
   },
+  "server.similarFixes.sameCause":
+    "The same cause was recorded on {count} of {all} work orders.",
+  "server.similarFixes.sameRemedy":
+    "The same remedy was recorded on {count} of {all} work orders.",
+  "server.similarFixes.samePart":
+    "The same part was used on {count} of {all} work orders.",
+  "server.similarFixes.sameAsset":
+    "{count} of {all} work orders were on this asset.",
+  "server.similarFixes.usualTime": "Work usually took about {time}.",
+  "server.similarFixes.minutes": "{minutes} min",
+  "server.similarFixes.hours": "{hours} h",
+  "server.similarFixes.hoursMinutes": "{hours} h {minutes} min",
 } as const satisfies Catalog;

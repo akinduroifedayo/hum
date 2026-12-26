@@ -422,14 +422,19 @@ for (const started of [false, true])
     assert.ok(approval?.state === "waiting");
     assert.equal(approval.started_before, started);
     const { holds } = detailIn(held.what, held.body);
-    await good(
-      ask("Technician", "POST", `${path}/resume`, {
-        hold_id: holds.at(-1)?.id,
-      }),
-    );
+    const resume = () =>
+      said(
+        ask("Technician", "POST", `${path}/resume`, {
+          hold_id: holds.at(-1)?.id,
+        }),
+      );
+    if (!started) {
+      assert.deepEqual(await resume(), HELD);
+      assert.equal(await statusOf(order), "on_hold");
+      assert.deepEqual(await said(approve("Manager", order)), FINE);
+    }
+    assert.deepEqual(await resume(), FINE);
     assert.equal(await statusOf(order), status);
-    if (!started)
-      assert.deepEqual(await said(begin("Technician", order)), HELD);
   });
 
 const crossing = (order: string): Sent => ({
@@ -661,8 +666,12 @@ it("reads the site's own tree when a place changes", async () => {
     bay: placed(null, bay),
   };
   const moved = async (from: keyof typeof P, to: keyof typeof P) =>
-    (await firstApprovalRule(h.appPool, site, P[to], P[from]))?.rule.name ??
-    null;
+    (
+      await firstApprovalRule(h.appPool, site, P[to], {
+        before: P[from],
+        asks_on: "crossing",
+      })
+    )?.rule.name ?? null;
   await rule("Press work", { asset_id: press });
   assert.equal(await moved("shelf", "press"), "Press work");
   assert.equal(await moved("line", "pump"), "Press work", "under the press");

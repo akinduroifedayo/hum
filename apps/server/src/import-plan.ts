@@ -1,0 +1,417 @@
+import {
+  assetNameProblem,
+  type ImportDifference,
+  type ImportField,
+  type ImportLink,
+  type ImportMapping,
+  type ImportOutcome,
+  type ImportReason,
+  type ImportRef,
+  type ImportTable,
+  importFields,
+  locationNameProblem,
+  MAX_NAMEPLATE_LENGTH,
+  type Nameplate,
+  nameplateFields,
+  nameplateProblem,
+} from "@hum/session";
+
+export interface SiteRecord {
+  id: string;
+  code: string;
+  name: string;
+  parent_id: string | null;
+  /** The old numbers it came in under. */
+  source_ids: readonly string[];
+}
+
+export interface SiteAsset extends SiteRecord, Nameplate {
+  location_id: string;
+  retired: boolean;
+}
+
+export interface SiteRecords {
+  locations: readonly SiteRecord[];
+  assets: readonly SiteAsset[];
+}
+
+/** A record to write: its parent is in Hum already, or is another record of this import. */
+export interface PlannedRecord extends Nameplate {
+  outcome: number;
+  name: string;
+  parent: { id: string } | { outcome: number } | null;
+  location_id: string | null;
+}
+
+export interface ImportPlan {
+  outcomes: ImportOutcome[];
+  /** The Hum record each outcome is, for those already here. */
+  existing: (string | null)[];
+  /** What to write, each parent before what goes under it. */
+  records: PlannedRecord[];
+}
+
+type Values = Partial<Record<ImportField, string>>;
+
+interface FileRecord {
+  rows: number[];
+  source_id: string | null;
+  values: Values;
+  /** Every name its rows give it: more than one only when they differ. */
+  names: Set<string>;
+  own: ImportReason | null;
+  existing: SiteRecord | SiteAsset | null;
+}
+
+type Target = { id: string } | { index: number };
+
+const isAsset = (record: SiteRecord): record is SiteAsset =>
+  "location_id" in record;
+
+/** The file's records as mapped: identical rows of one old number are one record, others stay apart. */
+function recordsOf(table: ImportTable, mapping: ImportMapping): FileRecord[] {
+  const records: FileRecord[] = [];
+  const identified = new Map<string, { record: FileRecord; key: string }>();
+  for (const { row, cells } of table.rows) {
+    const cell = (index: number) => (cells[index] ?? "").trim();
+    const values: Values = {};
+    mapping.columns.forEach((field, index) => {
+      if (field && cell(index) !== "") values[field] = cell(index);
+    });
+    const source_id =
+      mapping.identify === null ? null : cell(mapping.identify) || null;
+    const extra = cells
+      .slice(table.headers.length)
+      .some((c) => c.trim() !== "");
+    const own = ownProblem(mapping, source_id, values, extra);
+    const key = JSON.stringify([values, extra]);
+    const earlier = source_id === null ? undefined : identified.get(source_id);
+    if (earlier) {
+      earlier.record.rows.push(row);
+      if (values.name) earlier.record.names.add(values.name);
+      if (earlier.key !== key || earlier.record.own?.code === "rows_differ")
+        earlier.record.own = { code: "rows_differ", rows: earlier.record.rows };
+      continue;
+    }
+    const record: FileRecord = {
+      rows: [row],
+      source_id,
+      values,
+      names: new Set(values.name ? [values.name] : []),
+      own,
+      existing: null,
+    };
+    records.push(record);
+    if (source_id !== null) identified.set(source_id, { record, key });
+  }
+  return records;
+}
+
+function ownProblem(
+  mapping: ImportMapping,
+  source_id: string | null,
+  values: Values,
+  extra: boolean,
+): ImportReason | null {
+  if (extra) return { code: "extra_cells" };
+  if (mapping.identify !== null && source_id === null)
+    return { code: "source_id_missing" };
+  if (source_id !== null && [...source_id].length > MAX_NAMEPLATE_LENGTH)
+    return { code: "too_long", field: "source_id" };
+  const name = (
+    mapping.kind === "asset" ? assetNameProblem : locationNameProblem
+  )(values.name ?? "");
+  if (name === "blank") return { code: "name_missing" };
+  if (name === "too_long") return { code: "too_long", field: "name" };
+  for (const field of nameplateFields) {
+    const value = values[field] ?? "";
+    const problem = nameplateProblem(field, value);
+    if (problem === "bad_date") return { code: "bad_date", value };
+    if (problem === "too_long") return { code: "too_long", field };
+  }
+  return null;
+}
+
+class Finder {
+  readonly #targets = new Map<string, Map<string, Target>>();
+
+  add(names: Iterable<string>, target: Target) {
+    const key = "id" in target ? target.id : `#${target.index}`;
+    for (const name of names) {
+      const found = this.#targets.get(name) ?? new Map<string, Target>();
+      found.set(key, target);
+      this.#targets.set(name, found);
+    }
+  }
+
+  find(value: string): Target[] {
+    return [...(this.#targets.get(value)?.values() ?? [])];
+  }
+}
+
+const namesOf = (record: SiteRecord) => [
+  ...record.source_ids,
+  record.code,
+  record.name,
+];
+
+/**
+ * Works out what importing a file would do at one site, and changes nothing.
+ * A record that came in before by the same old number is never written again:
+ * where the file says something else, Hum's own values stay.
+ */
+export function planImport(
+  table: ImportTable,
+  mapping: ImportMapping,
+  site: SiteRecords,
+): ImportPlan {
+  const { kind } = mapping;
+  const records = recordsOf(table, mapping);
+  const here = new Map(site[`${kind}s`].map((r) => [r.id, r] as const));
+  const locations = new Map(site.locations.map((l) => [l.id, l] as const));
+
+  const bySource = new Map<string, (SiteRecord | SiteAsset)[]>();
+  for (const record of here.values())
+    for (const id of record.source_ids)
+      bySource.set(id, [...(bySource.get(id) ?? []), record]);
+
+  const places = new Finder();
+  for (const record of locations.values())
+    places.add(namesOf(record), { id: record.id });
+  const parents = kind === "location" ? places : new Finder();
+  if (kind === "asset")
+    for (const record of here.values())
+      parents.add(namesOf(record), { id: record.id });
+  // A file's own names stand in the same list as the site's, so a name that
+  // two records share is never settled by which of them came first.
+  records.forEach((record, index) => {
+    const matches = record.source_id
+      ? (bySource.get(record.source_id) ?? [])
+      : [];
+    if (matches.length > 1)
+      record.own ??= {
+        code: "source_id_ambiguous",
+        matches: matches.map(({ code }) => ({ by: "code", value: code })),
+      };
+    record.existing = matches.length === 1 ? (matches[0] ?? null) : null;
+    parents.add(
+      [...record.names, ...(record.source_id ? [record.source_id] : [])],
+      record.existing ? { id: record.existing.id } : { index },
+    );
+  });
+  const indexOf = new Map(
+    records.flatMap(({ existing }, index) =>
+      existing ? [[existing.id, index] as const] : [],
+    ),
+  );
+
+  const refOf = (target: Target): ImportRef => {
+    const index = "index" in target ? target.index : indexOf.get(target.id);
+    const record = index === undefined ? undefined : records[index];
+    if (record?.source_id) return { by: "source", value: record.source_id };
+    if ("id" in target)
+      return {
+        by: "code",
+        value: (here.get(target.id) ?? locations.get(target.id))?.code ?? "",
+      };
+    return { by: "row", value: record?.rows[0] ?? 0 };
+  };
+
+  const settled: ({
+    outcome: ImportOutcome;
+    record: PlannedRecord | null;
+  } | null)[] = records.map(() => null);
+  const written: PlannedRecord[] = [];
+
+  /** The record of this file that `index` goes under, which has to be settled first. */
+  const parentIn = (index: number): number | null => {
+    const record = records[index];
+    if (!record || record.own || !record.values.parent) return null;
+    const found = parents.find(record.values.parent);
+    const [target] = found;
+    if (found.length !== 1 || !target) return null;
+    return "index" in target ? target.index : (indexOf.get(target.id) ?? null);
+  };
+
+  function settle(index: number, inLoop: boolean) {
+    const file = records[index];
+    if (!file) return;
+    const { values, existing } = file;
+    let reason = file.own;
+    let parent: Target | null = null;
+    let parentLocation: string | null = null;
+    let location: string | null = null;
+    const names = { parent: null, location: null } as Record<
+      ImportLink,
+      string | null
+    >;
+
+    const place = (field: ImportLink, from: Finder): Target | null => {
+      const value = values[field];
+      if (reason || !value) return null;
+      const found = from.find(value);
+      if (found.length === 1) return found[0] ?? null;
+      reason =
+        found.length === 0
+          ? { code: "unknown", field, value }
+          : { code: "ambiguous", field, value, matches: found.map(refOf) };
+      return null;
+    };
+
+    parent = place("parent", parents);
+    if (parent && values.parent) {
+      const value = values.parent;
+      const at = parentIn(index);
+      const above = at === null ? null : settled[at];
+      if (inLoop) reason = { code: "parent_loop", value };
+      else if (above?.outcome.result === "error")
+        reason = { code: "parent_error", value, parent: refOf(parent) };
+      else if ("id" in parent) {
+        const inHum = here.get(parent.id);
+        names.parent = inHum?.name ?? null;
+        if (inHum && isAsset(inHum)) {
+          parentLocation = inHum.location_id;
+          if (inHum.retired && existing?.parent_id !== parent.id)
+            reason = { code: "parent_retired", value };
+        }
+      } else {
+        names.parent = above?.outcome.name ?? null;
+        parentLocation = above?.record?.location_id ?? null;
+      }
+    }
+    if (kind === "asset") {
+      const placed = place("location", places);
+      location = placed && "id" in placed ? placed.id : parentLocation;
+      if (!existing) {
+        if (!location) reason ??= { code: "location_missing" };
+        else if (parentLocation && parentLocation !== location)
+          reason ??= { code: "parent_elsewhere", value: values.parent ?? "" };
+      }
+      names.location =
+        (location === null ? null : locations.get(location)?.name) ?? null;
+    }
+
+    const differences =
+      existing && !reason
+        ? differencesFrom(existing, mapping, values, {
+            parent: parent && "id" in parent ? parent.id : null,
+            above: parent !== null,
+            location,
+            names,
+            nameOf: (id) => (here.get(id) ?? locations.get(id))?.name ?? null,
+          })
+        : [];
+    if (differences.length > 0) reason = { code: "differs", differences };
+    const result = existing
+      ? !reason
+        ? "no_change"
+        : reason.code === "differs"
+          ? "skipped"
+          : "error"
+      : reason
+        ? "error"
+        : "new";
+    const record: PlannedRecord | null =
+      result === "new"
+        ? {
+            outcome: index,
+            name: values.name ?? "",
+            parent:
+              parent && "index" in parent ? { outcome: parent.index } : parent,
+            location_id: location,
+            serial_number: values.serial_number ?? null,
+            make: values.make ?? null,
+            model: values.model ?? null,
+            installed_on: values.installed_on ?? null,
+          }
+        : null;
+    settled[index] = {
+      outcome: {
+        rows: file.rows,
+        source_id: file.source_id,
+        name: values.name ?? "",
+        result,
+        reason,
+        ...names,
+      },
+      record,
+    };
+    if (record) written.push(record);
+  }
+
+  // Each record waits for the one it goes under. A walk that comes back to
+  // itself is a loop, and what hangs off a loop errors with it.
+  for (let start = 0; start < records.length; start++) {
+    const path: number[] = [];
+    const onPath = new Map<number, number>();
+    let at: number | null = start;
+    while (at !== null && !settled[at] && !onPath.has(at)) {
+      onPath.set(at, path.length);
+      path.push(at);
+      at = parentIn(at);
+    }
+    const loopFrom = at === null ? undefined : onPath.get(at);
+    for (let i = path.length - 1; i >= 0; i--)
+      settle(path[i] ?? 0, loopFrom !== undefined && i >= loopFrom);
+  }
+
+  return {
+    outcomes: settled.flatMap((s) => (s ? [s.outcome] : [])),
+    existing: records.map(({ existing }) => existing?.id ?? null),
+    records: written,
+  };
+}
+
+/** What a file says differently of a record already in Hum. Only matched columns count. */
+function differencesFrom(
+  existing: SiteRecord | SiteAsset,
+  mapping: ImportMapping,
+  values: Values,
+  file: {
+    /** The Hum record it goes under, or null when that one is new or there is none. */
+    parent: string | null;
+    /** Whether the file puts it under anything. */
+    above: boolean;
+    location: string | null;
+    names: Record<ImportLink, string | null>;
+    nameOf: (id: string) => string | null;
+  },
+): ImportDifference[] {
+  const differences: ImportDifference[] = [];
+  for (const field of importFields[mapping.kind]) {
+    if (!mapping.columns.includes(field)) continue;
+    if (field === "parent") {
+      const same = file.above
+        ? file.parent !== null && existing.parent_id === file.parent
+        : existing.parent_id === null;
+      if (!same)
+        differences.push({
+          field,
+          hum: existing.parent_id && file.nameOf(existing.parent_id),
+          file: file.names.parent,
+        });
+    } else if (field === "name") {
+      if (existing.name !== values.name)
+        differences.push({
+          field,
+          hum: existing.name,
+          file: values.name ?? null,
+        });
+    } else if (isAsset(existing)) {
+      if (field === "location") {
+        if (file.location !== null && existing.location_id !== file.location)
+          differences.push({
+            field,
+            hum: file.nameOf(existing.location_id),
+            file: file.names.location,
+          });
+      } else if (existing[field] !== (values[field] ?? null))
+        differences.push({
+          field,
+          hum: existing[field],
+          file: values[field] ?? null,
+        });
+    }
+  }
+  return differences;
+}

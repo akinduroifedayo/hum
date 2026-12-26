@@ -1,4 +1,8 @@
-import { AUTOMATIC_READ_HEADER } from "@hum/session";
+import {
+  AGENT_WRITES_HEADER,
+  AUTOMATIC_READ_HEADER,
+  agentWrites,
+} from "@hum/session";
 
 export type Failure<E> =
   | E
@@ -31,6 +35,11 @@ export const writeSignal = {
       writeListeners.delete(listener);
     };
   },
+  /** Something this screen decided earlier was saved in Hum just now, with no write of its own. */
+  announce(): void {
+    writes += 1;
+    for (const listener of writeListeners) listener();
+  },
 };
 
 function isNonMutatingPost(path: string): boolean {
@@ -40,6 +49,7 @@ function isNonMutatingPost(path: string): boolean {
     /^\/api\/sites\/[^/]+\/pm-compliance\/recovery\/review$/.test(path) ||
     /^\/api\/sites\/[^/]+\/backlog\/history$/.test(path) ||
     /^\/api\/sites\/[^/]+\/ask$/.test(path) ||
+    /^\/api\/sites\/[^/]+\/imports\/preview$/.test(path) ||
     /^\/api\/sites\/[^/]+\/report-drafts\/ask$/.test(path) ||
     /^\/api\/sites\/[^/]+\/report-combinations$/.test(path) ||
     /^\/api\/sites\/[^/]+\/report-runs(\/[^/]+\/cancel)?$/.test(path) ||
@@ -60,8 +70,7 @@ export function observeWrites(fetchImpl: Fetch): Fetch {
     const path = new URL(url, "https://hum.invalid").pathname;
     if (method === "POST" && isNonMutatingPost(path)) return res;
 
-    writes += 1;
-    for (const listener of writeListeners) listener();
+    writeSignal.announce();
     return res;
   };
 }
@@ -76,6 +85,15 @@ export function automaticReads(fetchImpl: Fetch): Fetch {
   return (input, init) => {
     const headers = new Headers(init?.headers);
     headers.set(AUTOMATIC_READ_HEADER, "1");
+    return fetchImpl(input, { ...init, headers });
+  };
+}
+
+/** `fetchImpl` for answers that hold agents' proposals or grants, saying which later kinds the web reads. */
+export function readingAgentWrites(fetchImpl: Fetch): Fetch {
+  return (input, init) => {
+    const headers = new Headers(init?.headers);
+    headers.set(AGENT_WRITES_HEADER, agentWrites.join(","));
     return fetchImpl(input, { ...init, headers });
   };
 }

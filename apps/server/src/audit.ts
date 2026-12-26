@@ -24,6 +24,7 @@ import {
   type AuditKind,
   type AuditPage,
   type AuditSource,
+  agentProposalClosedAs,
   agentProposalKinds,
   agentRowLabel,
   askedAgainOf,
@@ -35,6 +36,7 @@ import {
   auditSourceName,
   auditSources,
   type CloseOutRule,
+  closedLine,
   closeOutFieldLabels,
   commandFields,
   conflictFieldLabel,
@@ -50,6 +52,7 @@ import {
   type HoldReason,
   isAgentListAction,
   isApprovalHold,
+  isCommentProposal,
   isCreateProposal,
   isProposalFieldOf,
   isRole,
@@ -259,6 +262,8 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "serial_spare_repair_cycle",
   // An agent's proposal belongs to its record's Activity (#572, #575).
   "agent_proposal",
+  // It holds every site, so its entry is about the organisation (#1466).
+  "full_export",
   ...DOCUMENT_TABLES,
 ];
 /** Labour cost entries (#416): worded for each reader by rule 7. */
@@ -317,6 +322,7 @@ const SOURCE_SQL = `CASE WHEN e.source = 'hum' OR e.table_name = 'sign_in_failur
 const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print' THEN 'Assets'
   WHEN 'location' THEN 'Locations' WHEN 'asset_type' THEN 'Asset types'
   WHEN 'site' THEN 'Sites' WHEN 'organisation' THEN 'Settings'
+  WHEN 'full_export' THEN 'Settings'
   WHEN 'site_ai_setting' THEN 'Settings' WHEN 'site_mail_setting' THEN 'Settings'
   WHEN 'site_priority_setting' THEN 'Settings' WHEN 'site_hold_reasons' THEN 'Settings'
   WHEN 'site_closeout_setting' THEN 'Settings'
@@ -343,6 +349,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'agent_proposal' THEN CASE
     WHEN e.after_value ->> 'kind' IN ('asset_create', 'asset_change') THEN 'Assets'
     WHEN e.after_value ->> 'kind' IN ('location_create', 'location_change') THEN 'Locations'
+    WHEN e.after_value ->> 'kind' = 'meter_reading' THEN 'Readings'
     ELSE 'Work orders' END
   WHEN 'work_order_time' THEN 'Work orders' WHEN 'work_order_closeout' THEN 'Work orders'
   WHEN 'checklist_step' THEN 'Work orders' WHEN 'checklist_result' THEN 'Work orders'
@@ -376,9 +383,11 @@ const PROPOSAL_LINK_SQL = `CASE e.table_name WHEN 'work_order' THEN p.work_order
 /** The Activity kind of an entry; `changed` is its changed columns. */
 // i18n-ignore: SQL syntax and audit codes
 const ACTIVITY_SQL = `CASE
-  WHEN e.table_name IN ('meter','meter_reading','meter_decision') THEN 'Readings'
+  WHEN e.table_name IN ('meter','meter_reading','meter_decision')
+       OR e.table_name = 'agent_proposal' AND e.after_value ->> 'kind' = 'meter_reading' THEN 'Readings'
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
-  WHEN e.table_name IN ('comment', 'comment_version') THEN 'Comments'
+  WHEN e.table_name IN ('comment', 'comment_version')
+       OR e.table_name = 'agent_proposal' AND e.after_value ->> 'kind' IN ('comment', 'comment_edit') THEN 'Comments'
   WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'pm_interval_proposal', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
                         'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result',
                         'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
@@ -500,6 +509,10 @@ interface Row {
   copied_pm_count: number | null;
   /** A work order change a person confirmed from an agent's proposal: the agent (#572). */
   proposed_by: { name: string; kind: AgentKind } | null;
+  /** Who confirmed the program's proposal a reading came from (#1472). */
+  confirmed_by: { name: string; edited: boolean } | null;
+  /** Whether the comment a version is of is a message to the requester; null for other entries. */
+  to_requester: boolean | null;
   /** What the outside program an entry is about is (#1464); null for other entries. */
   program_kind: AgentKind | null;
   /** The automation rule or import that made it, as kept then (#1464). */
@@ -601,12 +614,14 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                   WHERE e.after_value ->> 'table_name' = 'sync_conflict' AND x.id = e.record_id),
                  e.after_value ->> 'table_name') END
            WHEN e.table_name IN ('serial_spare_action', 'serial_spare_repair_cycle') THEN 'work_order'
+           WHEN on_record.id IS NOT NULL THEN on_record.kind
            WHEN e.table_name = 'part_movement' THEN
              CASE WHEN e.after_value ->> 'work_order_id' IS NOT NULL THEN 'work_order'
                   WHEN e.after_value ->> 'asset_id' IS NOT NULL THEN 'asset'
                   ELSE 'part' END
            WHEN e.table_name IN ('part_bin_count', 'part_bin_count_reversal',
                                  'part_vendor', 'part_transfer_site', 'part_stock_target', 'part_bin', 'part_site_cost', 'part_opening_balance', 'asset_part', 'asset_type_part') THEN 'part'
+           WHEN e.table_name = 'full_export' THEN 'organisation'
            ELSE e.table_name END AS subject_table,
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest')
              THEN e.after_value ->> 'person_id'
@@ -622,6 +637,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name = 'serial_spare_action' THEN
              (SELECT c.repair_work_order_id::text FROM serial_spare_repair_cycle c
               WHERE c.id = (e.after_value ->> 'cycle_id')::uuid AND c.site_id = e.site_id)
+           WHEN on_record.id IS NOT NULL THEN on_record.id::text
            WHEN e.table_name = 'part_movement' THEN coalesce(e.after_value ->> 'work_order_id',
              e.after_value ->> 'asset_id', e.after_value ->> 'part_id')
            WHEN e.table_name IN ('asset_downtime','meter') THEN e.after_value ->> 'asset_id'
@@ -647,6 +663,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
               WHERE b.id = (e.after_value ->> 'part_bin_id')::uuid AND b.site_id = e.site_id)
            WHEN e.table_name IN ('part_vendor', 'part_transfer_site', 'part_stock_target', 'part_bin', 'part_site_cost', 'part_opening_balance', 'asset_part', 'asset_type_part')
              THEN e.after_value ->> 'part_id'
+           WHEN e.table_name = 'full_export' THEN e.organisation_id::text
            ELSE e.record_id::text END AS subject_id,
       (SELECT coalesce(array_agg(k.key ORDER BY k.key), '{}')
        FROM jsonb_each(e.after_value) k
@@ -674,7 +691,20 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
         AND e.after_value ->> 'table_name' = 'part_movement'
         AND c.id = e.record_id AND c.site_id = e.site_id
     ) late_work ON true
+    -- What a comment, or a version of one, is on (issue 1473).
+    LEFT JOIN LATERAL (
+      SELECT coalesce(c.work_order_id, c.request_id, c.asset_id) AS id,
+        CASE WHEN c.work_order_id IS NOT NULL THEN 'work_order'
+             WHEN c.request_id IS NOT NULL THEN 'request' ELSE 'asset' END AS kind
+      FROM comment c
+      WHERE e.table_name IN ('comment', 'comment_version') AND c.site_id = e.site_id
+        AND c.id = CASE WHEN e.table_name = 'comment' THEN e.record_id
+                        ELSE (e.after_value ->> 'comment_id')::uuid END
+    ) on_record ON true
     WHERE e.organisation_id = ${org}::uuid
+      -- Keys don't read approvals: not who one waits for, nor who decided and why.
+      AND (e.table_name NOT IN ('work_order_approval', 'work_order_approval_decision')
+        OR NOT EXISTS (SELECT 1 FROM agent a WHERE a.id::text = ${me}))
       -- The decision is its own entry, so the approval it moves on isn't one.
       AND NOT (e.table_name = 'work_order_approval' AND e.action = 'update'
                AND e.before_value ->> 'state' = 'waiting'
@@ -703,7 +733,9 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                      OR coalesce(e.after_value ->> 'work_order_id', e.after_value ->> 'asset_id',
                                  e.after_value ->> 'location_id') IS NOT NULL
                      OR (e.after_value ->> 'kind' = 'create' AND ${plans}::boolean)
-                     OR (e.after_value ->> 'kind' <> 'create' AND ${editsRecords}::boolean)))
+                     OR (e.after_value ->> 'kind' <> 'create' AND ${editsRecords}::boolean))
+                -- A comment's words: whoever its own entries are for (issue 1473).
+                AND (e.after_value ->> 'kind' NOT IN ('comment', 'comment_edit') OR ${comments}::boolean))
             -- An AI draft shows only when a person dismisses it (issue 165): its
             -- confirm is the ledger's entries, and Hum's drafting isn't a decision.
             OR (e.site_id = ${site}::uuid AND e.table_name = 'closeout_draft' AND e.action = 'update'
@@ -716,11 +748,19 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
             AND ${comments}::boolean
             AND NOT EXISTS (SELECT 1 FROM comment c WHERE c.purchase_order_id IS NOT NULL
               AND c.id::text = CASE WHEN e.table_name = 'comment'
-                THEN e.record_id::text ELSE e.after_value ->> 'comment_id' END))
+                THEN e.record_id::text ELSE e.after_value ->> 'comment_id' END)
+            -- Posting writes the comment and its first version, with one id in one
+            -- transaction. The version shows for both: it holds the words, and who
+            -- confirmed them (issue 1473). Both stay stored.
+            AND NOT (e.table_name = 'comment' AND e.action = 'create' AND EXISTS (
+              SELECT 1 FROM audit_entry v WHERE v.table_name = 'comment_version' AND v.record_id = e.record_id
+                AND v.sync_txid = e.sync_txid AND hum_sync_era(v.sync_seq) = hum_sync_era(e.sync_seq)
+                AND v.organisation_id = e.organisation_id AND v.site_id = e.site_id
+                AND v.action = 'create' AND v.after_value ->> 'kind' = 'post')))
         -- A grant is that site's Admins' business only.
         OR (${people}::boolean AND e.site_id = ${site}::uuid AND e.table_name = 'agent_grant')
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
-        OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person', 'agent',
+        OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'full_export', 'person', 'agent',
                                                    'part', 'asset_type_part', 'vendor', 'document', 'document_version', 'document_note'))
         OR (${people}::boolean AND e.site_id IS NULL
             AND (
@@ -767,7 +807,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   ),
   entries AS (
     SELECT e.*, ${KIND_SQL} AS kind, ${ACTIVITY_SQL} AS activity, ${SOURCE_SQL} AS source_label,
-      (e.table_name IN ('asset_type', 'asset_type_part', 'organisation')
+      (e.table_name IN ('asset_type', 'asset_type_part', 'organisation', 'full_export')
        OR (e.site_id IS NULL AND e.table_name IN ('part', 'vendor', 'document', 'document_version', 'document_note'))) AS company_wide,
       coalesce(a.code, l.code, s.code, w.code, pm.code, prt.code) AS code,
       CASE WHEN e.table_name = 'label_print' THEN 'QR labels'
@@ -790,7 +830,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     LEFT JOIN storeroom sr ON e.subject_table = 'storeroom' AND sr.id = e.subject_uuid AND sr.site_id = ${site}::uuid
     LEFT JOIN storeroom_bin sb ON e.subject_table = 'storeroom_bin' AND sb.id = e.subject_uuid AND sb.site_id = ${site}::uuid
     LEFT JOIN vendor v ON e.subject_table = 'vendor' AND v.id = e.subject_uuid AND v.organisation_id = ${org}::uuid AND (v.site_id IS NULL OR v.site_id = ${site}::uuid)
-    LEFT JOIN request rq ON e.subject_table = 'request' AND e.table_name = 'agent_proposal'
+    LEFT JOIN request rq ON e.subject_table = 'request' AND e.table_name IN ('agent_proposal', 'comment', 'comment_version')
       AND rq.id = e.subject_uuid AND rq.site_id = ${site}::uuid
   )`;
 }
@@ -884,6 +924,7 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
         SELECT 1 FROM agent_proposal p
         JOIN audit_entry pe ON pe.table_name = 'agent_proposal' AND pe.record_id = p.id
           AND pe.sync_txid = e.sync_txid
+          AND hum_sync_era(pe.sync_seq) = hum_sync_era(e.sync_seq)
         WHERE ${PROPOSAL_LINK_SQL} = e.record_id AND p.site_id = e.site_id
           AND p.agent_id::text = ${actor})))`;
   }
@@ -950,10 +991,20 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
     SELECT jsonb_build_object('name', pa.name, 'kind', ag.kind) FROM agent_proposal p
     JOIN audit_entry pe ON pe.table_name = 'agent_proposal' AND pe.record_id = p.id
       AND pe.sync_txid = e.sync_txid
+      AND hum_sync_era(pe.sync_seq) = hum_sync_era(e.sync_seq)
     JOIN person pa ON pa.id = p.agent_id
     JOIN agent ag ON ag.id = p.agent_id
     WHERE ${PROPOSAL_LINK_SQL} = e.record_id AND p.site_id = e.site_id
     LIMIT 1) END AS proposed_by,
+  CASE WHEN e.table_name = 'meter_reading' AND e.after_value ->> 'source' = 'api'
+         OR e.table_name IN ('comment', 'comment_version') THEN (
+    SELECT jsonb_build_object('name', d.name, 'edited', EXISTS (
+      SELECT 1 FROM jsonb_each_text(p.decision -> 'outcomes') o WHERE o.value <> 'unchanged'))
+    FROM agent_proposal p JOIN person d ON d.id = p.decided_by
+    WHERE p.id = e.record_id AND p.status = 'confirmed') END AS confirmed_by,
+  CASE WHEN e.table_name = 'comment_version' THEN (
+    SELECT c.to_requester FROM comment c
+    WHERE c.id = (e.after_value ->> 'comment_id')::uuid) END AS to_requester,
   CASE WHEN e.table_name IN ('agent', 'agent_key', 'agent_proposal') THEN (
     SELECT ag.kind FROM agent ag
     WHERE ag.id::text = coalesce(e.after_value ->> 'agent_id', e.record_id::text)) END AS program_kind,
@@ -961,12 +1012,14 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
     THEN (SELECT d.kind FROM meter_decision d
           WHERE d.site_id = e.site_id AND d.meter_id = (e.after_value ->> 'meter_id')::uuid
             AND d.sync_txid = (e.after_value ->> 'sync_txid')::xid8
+            AND hum_sync_era(d.sync_seq) = hum_sync_era((e.after_value ->> 'sync_seq')::bigint)
           ORDER BY d.kind IN ('rollover', 'replacement') DESC, d.sync_seq DESC LIMIT 1) END AS meter_decision`;
 
 const JOIN_WORK_ORDER_EVENT_OF_STATUS_CHANGE = `LEFT JOIN LATERAL (
        SELECT x.kind, x.reason, x.reason_message_key, x.role, x.company_role, x.actor_name FROM work_order_event x
        WHERE e.table_name = 'work_order' AND x.work_order_id = e.record_id
          AND x.sync_txid = e.sync_txid
+         AND hum_sync_era(x.sync_seq) = hum_sync_era(e.sync_seq)
          AND CASE WHEN e.action = 'create' THEN x.kind = 'created'
                   WHEN e.before_value ->> 'status' IS DISTINCT FROM e.after_value ->> 'status'
                     THEN x.kind NOT IN ('created', 'priority_changed')
@@ -1009,6 +1062,7 @@ async function readRows(
      LEFT JOIN LATERAL (
        SELECT x.kind, x.reason, x.role, x.company_role, x.actor_name FROM asset_event x
        WHERE e.table_name = 'asset' AND x.asset_id = e.record_id AND x.sync_txid = e.sync_txid
+         AND hum_sync_era(x.sync_seq) = hum_sync_era(e.sync_seq)
        LIMIT 1) ev ON true
      ${JOIN_WORK_ORDER_EVENT_OF_STATUS_CHANGE}
      LEFT JOIN person ap
@@ -1448,6 +1502,9 @@ function proposalColumn(
   field: AgentProposalField,
   value: unknown,
 ): { table: string; column: string; value: unknown } {
+  if (kind === "meter_reading") return { table: kind, column: field, value };
+  if (isCommentProposal(kind))
+    return { table: "comment_version", column: "body", value };
   const target = proposalTarget(kind);
   if (target !== "request") return { table: target, column: field, value };
   switch (field) {
@@ -1518,6 +1575,15 @@ function proposalFields(row: Row, context: ShowContext): AuditField[] {
   if (row.before_value?.status === after.status) return [];
   if (after.status === "rejected")
     return [own("agent_id"), own("decision_reason")];
+  const closedAs = agentProposalClosedAs.find((c) => c === after.closed_as);
+  if (isCommentProposal(kind) && closedAs)
+    return [
+      {
+        name: t("server.audit.agentProposal.closedAs"),
+        before: null,
+        after: closedLine(row.code ?? "", closedAs),
+      },
+    ];
   if (after.status !== "confirmed") return [];
   const decision = objectOf(after.decision);
   const saved = objectOf(decision.values);
@@ -1822,6 +1888,14 @@ function fieldsOf(
           : column.name;
     fields.push({ name, before, after, ...auditFieldFormat(key) });
   }
+  if (row.confirmed_by)
+    fields.push({
+      name: row.confirmed_by.edited
+        ? t("server.audit.reading.editedAndConfirmedBy")
+        : t("server.audit.reading.confirmedBy"),
+      before: null,
+      after: row.confirmed_by.name,
+    });
   const ledger = nameplateOf(row);
   return ledger ? nameplateFields(row, ledger, fields, context) : fields;
 }
@@ -2650,14 +2724,13 @@ function actionOf(row: Row, viewer: Viewer): string {
   }
   switch (row.table_name) {
     case "comment":
-      return after.to_requester === true
-        ? t("server.audit.comments.messagePosted")
-        : t("server.audit.comments.posted");
     case "comment_version":
       if (after.kind === "withdraw")
         return t("server.audit.comments.withdrawn");
       if (after.kind === "edit") return t("server.audit.comments.edited");
-      return t("server.audit.comments.posted");
+      return (row.to_requester ?? after.to_requester) === true
+        ? t("server.audit.comments.messagePosted")
+        : t("server.audit.comments.posted");
     case "equipment_flag":
       if (row.action === "create") return t("server.audit.actionOf.6");
       if (changed.has("status")) {
@@ -2796,6 +2869,8 @@ function actionOf(row: Row, viewer: Viewer): string {
           : t("server.audit.agent.keyRevoked", { lastFour });
       break;
     }
+    case "full_export":
+      return t("server.audit.fullExport.made");
     case "sign_in_failure":
       return t("server.audit.actionOf.53");
     case "site_ai_setting":
@@ -3285,7 +3360,13 @@ function toView(
   const created =
     row.action === "create" &&
     row.table_name === subjectTable &&
-    row.table_name !== "agent_proposal";
+    row.table_name !== "agent_proposal" &&
+    // The apps show no fields for a new record; these say who confirmed it, or its words.
+    !row.confirmed_by &&
+    !(
+      row.table_name === "comment_version" &&
+      row.after_value.kind !== "withdraw"
+    );
   const place = row.after_value.location_id;
   const location = typeof place === "string" ? names.get(place)?.name : null;
   const context = contextOf(row, names, viewer);
@@ -3498,7 +3579,10 @@ const csvNameplateDecision = perLanguage(
     }) satisfies Record<NonNullable<AuditField["nameplate"]>, string>,
 );
 
-/** The export (DESIGN.md, Export CSV dialog): one row per field changed, never grouped. */
+/**
+ * The export (DESIGN.md, Export CSV dialog): one row per field changed, never
+ * grouped. A write under a grant names it as a field too, as `Confirmed by` is.
+ */
 export function auditCsv(
   entries: readonly AuditEntryView[],
   timeZone: string,
@@ -3546,7 +3630,19 @@ export function auditCsv(
     const who = e.sourceBy
       ? auditSourceBy({ ...e, sourceBy: { ...e.sourceBy, role: null } })
       : e.actorName;
-    const fields = e.fields.length > 0 ? e.fields : [null];
+    const said: AuditField[] = e.underGrant?.length
+      ? [
+          ...e.fields,
+          {
+            name: t("server.audit.auditCsv.underGrant"),
+            before: null,
+            after: e.underGrant.join(
+              sessionText("session.audit.auditUnderGrantJoin"),
+            ),
+          },
+        ]
+      : e.fields;
+    const fields = said.length > 0 ? said : [null];
     for (const field of fields)
       lines.push(
         [

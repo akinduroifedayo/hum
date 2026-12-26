@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  type ApprovalAsksOn,
   calculatedLabourText,
   draftChanges,
   draftOf,
@@ -28,6 +29,7 @@ import {
 } from "react";
 import { Row, Secondary } from "../asset-types/TypeDialogs.tsx";
 import { WeekSheet } from "../planner/WeekSheet.tsx";
+import { useUnsavedDraft } from "../unsaved-draft.ts";
 import type { WorkOrdersApi, WorkOrdersResult } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
@@ -126,10 +128,12 @@ export function EstimateSheet({
   currency,
   readSuggestion,
   asker,
+  asksOn,
   started,
   ...shared
 }: Shared & {
   asker: ApprovalAsker;
+  asksOn?: ApprovalAsksOn;
   started: boolean;
   order: WorkOrder;
   /** Can turn false while the sheet is open: someone closed the work order, or the role went. */
@@ -160,11 +164,16 @@ export function EstimateSheet({
   const set = (patch: Partial<WorkOrderDraft>) =>
     setForm((previous) => ({ ...previous, ...patch }));
   const cost = typedCost(amount);
+  // What Save sends. Text that can't be read counts as changed, and Save stops on it.
+  const changes = draftChanges(form, initial);
+  if (cost !== (initial.estimated_cost ?? null)) changes.estimated_cost = cost;
+  const changed = Object.keys(changes).length > 0;
   const asks = useApprovalAsk({
     asker,
     order: initial,
+    asksOn,
     started,
-    work: { ...initial, estimated_cost: cost ?? null },
+    work: cost === undefined ? initial : { ...initial, estimated_cost: cost },
     emergency: initial.urgency === "emergency",
   });
   const { hours, headcount, labour_override } = formProblems(form, true);
@@ -183,10 +192,7 @@ export function EstimateSheet({
       );
       return;
     }
-    const changes = draftChanges(form, initial);
-    if (cost !== (initial.estimated_cost ?? null))
-      changes.estimated_cost = cost;
-    if (Object.keys(changes).length === 0) {
+    if (!changed) {
       shared.onClose();
       return;
     }
@@ -195,6 +201,9 @@ export function EstimateSheet({
       (saved) => words.saved(codeOf(saved)),
     );
   }
+
+  // "Use $…" and "Use calculated hours" fire no input event, so the window can't notice them.
+  useUnsavedDraft("record", changed);
 
   if (!allowed) return null;
   // The reload after a refusal ends the right to edit, so the sheet stays to say why.

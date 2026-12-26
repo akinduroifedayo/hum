@@ -232,22 +232,23 @@ async function liveActor(
   db: PurchaseDb,
   personId: string,
   siteId: string,
-  write = false,
+  lock = false,
+  write = lock,
 ) {
   // i18n-ignore: SQL row lock clause
-  const lockClause = write ? "FOR SHARE OF s, p" : "";
+  const lockClause = lock ? "FOR SHARE OF s, p" : "";
   const site = (
     await db.query<{ currency: string; time_zone: string }>(
       `SELECT s.currency, s.time_zone FROM site s
      JOIN person p ON p.id = $1 AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
      WHERE s.id = $2 AND ${siteVisibleTo("$1")}
-       AND NOT EXISTS (SELECT 1 FROM agent a WHERE a.id = p.id)
+       AND (NOT $3::boolean OR NOT EXISTS (SELECT 1 FROM agent a WHERE a.id = p.id))
      ${lockClause}`,
-      [personId, siteId],
+      [personId, siteId, write],
     )
   ).rows[0];
   if (!site) return null;
-  if (write) {
+  if (lock) {
     await db.query(
       `SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2
        AND deleted_at IS NULL FOR SHARE`,
@@ -1241,7 +1242,7 @@ export function createPurchasingService({
         // serialize transitions, including the move from demand to outstanding stock.
         await lockPurchasing(tx, site, write);
         const actor = requirePurchase(
-          await liveActor(tx.client, person, site, true),
+          await liveActor(tx.client, person, site, true, write),
           "not_found",
         );
         if (write) {
@@ -2427,7 +2428,12 @@ export function createPurchasingService({
       return { receipt: result.receipts[0] };
     },
 
-    receivableOrders(person: string, site: string, search: string) {
+    receivableOrders(
+      person: string,
+      site: string,
+      search: string,
+      limit: number | null = 50,
+    ) {
       return transact(person, site, false, async ({ client }, actor) => {
         requirePurchase(
           actor.held.site.some((role) => can(role, PURCHASE_ACTIONS.receive)),
@@ -2476,7 +2482,7 @@ export function createPurchasingService({
             vendor: row.vendor,
             due: row.due,
           });
-          if (orders.length === 50) break;
+          if (orders.length === limit) break;
         }
         return { orders };
       });

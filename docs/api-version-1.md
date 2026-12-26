@@ -2,17 +2,49 @@
 
 For an outside agent's key, over the API and over MCP (`specs/hum-v1.md`, *API and MCP rules* 3 to 5). README.md, *Connect an outside agent*, says how to get a key. A person's own session keeps the answers the web and phone apps read.
 
+Every Hum serves the full reference for its own version at `/api/docs`, and as OpenAPI at `/api/openapi.json`. It opens with the sections below, up to *Events and webhooks*, and `node scripts/api-docs.mjs` builds it from the code. [The changelog](api-changelog.md) starts with version 1.
+
+## The promise
+
+This is version 1 of Hum's API.
+
+- **Additions come at any time.** A new call, a new optional value, a new field in an answer, a new error code or a new event needs no notice. Write your program so that something it doesn't know is no surprise.
+- **Nothing is removed or changed without 90 days' notice** and an entry in the changelog.
+- Event names, and the format of webhook deliveries once Hum sends them, are under the same promise.
+
 ## Version
 
-Every answer to a key carries `X-Hum-Api-Version: 1`. Over MCP, the server's own version is also `1`.
+Responses to calls that use an API key carry `X-Hum-Api-Version: 1`, including refusals. Over MCP, the server's own version is also `1`. The public health and reference pages are served before the key is read.
+
+## Keys
+
+An Admin adds an agent under Manage, then Agents, on the web, and gives it a key, which Hum shows once. An agent here is any outside program: an AI assistant, or an integration that isn't AI. Send the key with every call:
+
+```sh
+curl -H "Authorization: Bearer $HUM_AGENT_KEY" https://<your hum>/api/sites
+```
+
+A key has no end date. An Admin can revoke it at any time, and its next call is refused. Keep it out of code and links: whoever holds it can do all that the agent may.
+
+## Roles
+
+An agent holds roles at its sites, the same roles people hold, and its key can never do more than they allow. Each call names the roles that may make it. A record the agent's roles can't read answers 404 `not_found`, as if it weren't there. Some things a person always does, whatever the role, such as deciding a proposal or approving a safety procedure: those calls answer 403 `person_only`. A write that agents can't make yet answers 403 `not_yet_for_agents`.
+
+## Proposals and direct writes
+
+A change sent with a key is a **proposal**. Hum answers 202 with `proposal`, and nothing changes until a person confirms it. `GET /api/agent-proposals/mine` shows what became of each one. Every proposal needs a `reason`, and can name the records it rests on as `sources`.
+
+An Admin can **grant** an agent direct writes, for one kind of change at one site. Hum then saves such a change at once and answers 200 with `written`. Each write names the grant that covers it. No grant covers a kind of change added later: an Admin turns that one on by itself. A new work order, a work order's title or description, and approving a request always wait for a person.
+
+An Admin can also make an agent read-only. It still reads, and every change it sends answers 403 `agent_read_only`.
 
 ## Errors
 
-Every error is JSON with `error`, a stable code to act on, and `message`, plain words to show. Some carry more, such as `field`, `max` or `detail`. Over MCP a refused tool call has `isError: true` and the same JSON as its text. Only MCP's own protocol errors keep JSON-RPC's shape.
+An API key refusal has `error`, a stable code to act on, and `message`, plain words to show. Some carry more, such as `field`, `max` or `detail`. A public link used without a key can have just `error`. Over MCP a refused tool call has `isError: true` and the same JSON as its text. MCP's own protocol errors keep JSON-RPC's shape.
 
 ## Slow down
 
-Each key may make 120 calls a minute, over the API and MCP together (`HUM_AGENT_CALLS_PER_MINUTE`). Past that, Hum answers 429 `too_many_requests`. `retry_after` in the body and the `Retry-After` header both give the seconds to wait.
+Each key may make 120 calls a minute, over the API and MCP together, unless whoever runs this Hum set another number (`HUM_AGENT_CALLS_PER_MINUTE`). Past that, Hum answers 429 `too_many_requests`. `retry_after` in the body and the `Retry-After` header both give the seconds to wait.
 
 ## Safe repeats
 
@@ -32,12 +64,12 @@ A small audit trail CSV is made afresh on a repeat, because Hum doesn't keep a c
 A list comes 100 items at a time (`HUM_API_PAGE_SIZE`). Ask for another number with `limit`, up to 500 (`HUM_API_PAGE_MAX`). Every answer with a list has `next_cursor` beside it: send it back as `cursor`, with the same path and filters, for the next page. `null` means that was the last one.
 
 - Records added while you read appear only when you start again. One that was removed, or that you may no longer read, is left out, so a page can be short: read until `next_cursor` is `null`.
-- A cursor works for one hour after its last use, then answers `cursor_expired`. One sent with another path or filter is refused with `cursor_invalid`. The six lists marked below keep their own cursor, which doesn't expire unless another list beside them is still being paged, and which they refuse in their own way.
+- A cursor works for one hour after its last use, then answers `cursor_expired`. One sent with another path or filter is refused with `cursor_invalid`. Six lists, such as the audit trail, keep their own cursor, which doesn't expire unless another list beside them is still being paged, and which they refuse in their own way.
 - When an answer has several lists, all of them move on together and one cursor serves them. A list that ends before the others is empty from then on. A list inside an item always comes whole with it.
 
 ### Every read, and how it is paged
 
-Checked on a running Hum on 2026-12-26, against the 142 reads a key can call with a role.
+Checked on a running Hum on 2026-12-26, against the 141 reads a key can call with a role.
 
 **The list's own query pages (6):** `/api/sites/:siteId/audit`, `/api/agent-proposals/mine`, `/api/sites/:siteId/delivery-log`, `/api/push/log`, `/api/sites/:siteId/parts/:partId/usage`, `/api/sites/:siteId/purchase-requests`. `people` on the audit trail and `schedules` on the delivery log are paged beside them, so an entry's schedule can be on another page.
 
@@ -45,20 +77,78 @@ Checked on a running Hum on 2026-12-26, against the 142 reads a key can call wit
 
 **Paged the same way, but the sample data had no such record or the call needed more (49):** `/api/sites/:siteId/pms/:id`, `/api/sites/:siteId/pms/:id/versions`, `/api/sites/:siteId/pms/:id/versions/:number`, `/api/sites/:siteId/pms/:id/interval-proposal`, `/api/sites/:siteId/pm-drafts/:id`, `/api/sites/:siteId/routes/:id`, `/api/sites/:siteId/performance/:measure`, `/api/sites/:siteId/home-defaults/:id`, `/api/comments`, `/api/people`, `/api/agents/:id`, `/api/sites/:siteId/meters/:id`, `/api/sites/:siteId/weeks/:weekStart/draft`, `/api/sites/:siteId/weeks/:weekStart/recovery-plan`, `/api/agent-proposals/:id`, `/api/sites/:siteId/time-sheet`, `/api/sites/:siteId/time-sheet/people`, `/api/assets/:id/cost`, `/api/locations/:id/cost`, `/api/sites/:siteId/weeks/:weekStart`, `/api/sites/:siteId/weeks/:weekStart/pms`, `/api/sites/:siteId/mail-service`, `/api/sites/:siteId/mail-service/waiting`, `/api/push/mode`, `/api/media/:id/parts`, `/api/pms/:id/documents`, `/api/parts/:id/documents`, `/api/documents/:id`, `/api/document-versions/:id/parts`, `/api/public/requests/:token/refusals`, `/api/sites/:siteId/part-bins/:binId/available-serials`, `/api/sites/:siteId/parts/:partId/serial-spares`, `/api/sites/:siteId/serial-spare-cycles/:cycleId`, `/api/sites/:siteId/part-issues/:issueId`, `/api/sites/:siteId/part-costs`, `/api/sites/:siteId/parts/:id`, `/api/sites/:siteId/stock-alerts/:alertId`, `/api/sites/:siteId/parts/:partId/stock-target-suggestion`, `/api/sites/:siteId/purchase-approval-settings`, `/api/sites/:siteId/purchase-requests/:requestId`, `/api/sites/:siteId/purchase-orders/receivable`, `/api/sites/:siteId/purchase-orders/:orderId`, `/api/sites/:siteId/purchase-orders/:orderId/receipts/:receiptId/held-amendment`, `/api/sites/:siteId/purchase-allocated-orders/:requestId`, `/api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/receipts/:receiptId/held-amendment`, `/api/sites/:siteId/vendors/:id`, `/api/sites/:siteId/parts/:id/vendors`, `/api/sites/:siteId/part-transfers`, `/api/sites/:siteId/part-transfers/:id`. A few of these hold no list.
 
+**Added since that check:** `/api/work-orders/:id/similar-fixes`, paged the same way, and `/api/work-orders/:id/similar-fixes/summary`, the AI lines already written over that list. The list they come with is paged only if longer than `limit`. A key reads the lines where it reads the list, and never has the AI write them: `POST` to that address is refused with `not_yet_for_agents`, or `agent_read_only` for a read-only agent.
+
 **Not paged:**
 
 - No list in the answer: `/api/sites/:siteId/pm-tolerance`, `/api/sites/:siteId/backlog-limits`, `/api/sites/:siteId/metric-targets`, `/api/assets/:id`, `/api/sites/:siteId/nameplate-reads/availability`, `/api/sites/:siteId/audit/exports`, `/api/labels/:token`, `/api/work-orders/:id/cost`, `/api/sites/:siteId/time-sheet/exports`, `/api/sites/:siteId/part-kitting`, `/api/sites/:siteId/priority-setting`, `/api/sites/:siteId/ai`, `/api/sites/:siteId/requests/:id/email`. The lists inside `/api/assets/:id` and `/api/sites/:siteId/ai` are short fixed ones that belong to the record, and are paged only if longer than `limit`.
 - Files: `/api/assets/:id/main-photo/:photoId`, `/api/sites/:siteId/audit/exports/:id`, `/api/flag-photos/:id`, `/api/sites/:siteId/time-sheet/exports/:pressId`, `/api/media/:id/content`, `/api/media/:id/peaks`, `/api/document-versions/:id/content`. `peaks` is one waveform and comes whole.
 - `POST /api/sync/pull`, the phone's protocol, keeps its own pages of 500 rows a site.
 
+## MCP
+
+`POST /api/mcp` is an MCP server over Streamable HTTP, for AI assistants that take one. It uses the same key, roles, proposals and grants. Each tool makes one API call and gives back its JSON, and a write's request ID goes in `call_id`.
+
+## Events and webhooks
+
+Hum keeps one list of events: the things that happen in it that someone may need to know about. The names are listed here because they are under the promise above. **This version of Hum sends no webhooks**, so there is nothing to subscribe to and no delivery format yet. Both will be described here in the version that adds them.
+
 ## Audit trail sources
 
 An audit trail entry's `source` says what made the change. List the sources you can read in `X-Hum-Audit-Sources`, for example `Person,Import,Sensor feed,Agent,Integration,Automation rule,Hum`. Without the header, `Integration` comes as `Agent` and `Automation rule` as `Hum`, in entries, counts, filters and an export's filter. The CSV always gives the exact source. A repeated export request gets the names its first answer used.
+
+## Work order status
+
+Send `POST /api/work-orders/:id/:move` with `X-Hum-Request-Id`. The MCP tool `propose_work_order_status` takes the same fields plus `work_order_id`, `move` and `call_id`. Use the same ID and content to retry.
+
+- Send `from` (the current status), `reason` and optional `sources`. Moves are `plan`, `schedule`, `start`, `hold`, `resume`, `complete`, `back`, `cancel`, `close` and `reopen`. For example, send `{"from":"to_plan","reason":"Crew confirmed availability"}` to `/api/work-orders/:id/plan`.
+- For `hold`, add a current `reason_key` from `list_hold_reasons` and an optional `note`. For `resume`, replace `from` with the open `hold_id` from `get_work_order`. Resume restores the previous status. Each person restarts their own timer.
+- A `202` returns a `status_move` proposal. After a person confirms, Hum waits through Undo and checks the move again. A `200` with `written` uses the separate `moveWorkOrderStatus` grant. Planning and editing grants never cover a move.
+- A schedule needs its day and shift already set. Complete and Close use the existing close-out and checklist. A person must sign the checklist and meet any permit or lockout check. The key cannot supply those checks or attestations.
+- Work waiting for a person's approval can be planned, scheduled and put on hold, but not started. `start` is refused with `work_order_waiting_approval`, and so is `resume` when the work was put on hold before it ever started. Work a person rejected is refused the same way with `work_order_approval_rejected`, until it is submitted again and approved. Hum gives either answer again for the same request ID, so ask with a new ID once the approval is given or ends.
+
+## Meter readings
+
+`POST /api/sites/:siteId/meters/:id/readings`, or `propose_meter_reading` over MCP, sends one reading: `value` in the meter's unit, `recorded_at` with its time zone, `reason` and, optionally, `sources`. Anything else, such as a `source`, an author or a work order, is refused with `meter_input_invalid`. The answer is a `proposal` a person confirms or, under the *Record meter readings* grant, `written` with the reading's `id` and `flag`. Hum checks it as it checks a person's: a flagged reading is saved, but doesn't count towards PMs until a person confirms it.
+
+## Comments on work orders
+
+A key comments on a work order its role may comment on, and on no other record. Every comment shows as written by that agent or integration, even when a person edits its words before confirming.
+
+| To | API | MCP |
+| --- | --- | --- |
+| Add a comment | `POST /api/work-orders/:id/comments` | `propose_work_order_comment` |
+| Edit its own | `PATCH /api/work-orders/:id/comments/:commentId` | `propose_work_order_comment_edit` |
+| Withdraw its own | `POST /api/work-orders/:id/comments/:commentId/withdraw` | `withdraw_work_order_comment` |
+
+To add or edit, send `body`, `reason` and, optionally, `mentions` and `sources`. Anything else, such as an author, a photo or a requester, is refused with `comment_input_invalid`.
+
+- **Mentions.** Each is `{ "kind", "id", "label", "at" }`: a `person` or `crew` from `mentionable` in `GET /api/comments`, the name as `body` writes it after the `@`, and the place of that `@` in `body`, counted in UTF-16 units from 0. A mention of anyone not in `mentionable` is refused with `mention_refused`, never left out. The people are told only once the comment is posted.
+- **Answer.** A `proposal` that a person confirms or, under the *Comment on work orders* grant, `written` with `comment.id`. No earlier grant covers comments. Once a proposal is confirmed, its `comment_id` in `GET /api/agent-proposals/mine` is the comment's.
+- **Editing.** For 15 minutes after the comment was posted. Without the grant, a person's confirm must also reach Hum in that time; Hum may post the edit a few seconds later, once the person's Undo is over. After that the proposal closes. Its `closed_reason` says why: the time ran out, the comment was withdrawn or, for a confirm that came in time but couldn't be saved, what stopped it.
+- **Withdrawing.** At any time and at once, with no grant or proposal, unless the program is read-only. Send `{}` as JSON. It closes any waiting edit of that comment.
+
+## Later kinds of agent write
+
+For a person's session. A screen lists the later kinds of proposal it can read in `X-Hum-Agent-Writes`, for example `meter_reading,comment,comment_edit,status_move`. Without the kind, Hum leaves out those proposals and their grant, and a reading's source `api` comes as `sensor`. A key gets every kind.
+
+On a status proposal, `move.blocked` gives the current reason Confirm is unavailable and `move.blocked_code` identifies the failed check. When that check passes, `blocked` is null and the code is absent. `move.returned` records why the last confirmation returned to the queue when Undo expired. It can remain after the check passes.
 
 ## Error codes
 
 | Code | Message |
 | --- | --- |
+| `checklist_not_signed` | The checklist isn’t signed off yet. |
+| `work_order_permit_not_met` | A person must meet the permit or lockout check before work starts. |
+| `work_order_closeout_no_checklist` | Attach a checklist before completing this work order. |
+| `work_order_closeout_incomplete` | Fill in the required close-out fields and checklist steps first. |
+| `work_order_closeout_unconfirmed` | Confirm the close-out before moving this work order. |
+| `work_order_media_uploading` | Wait for the files to finish uploading before closing this work order. |
+| `work_order_move_invalid` | This work order can’t move to that status from here. |
+| `work_order_hold_changed` | The hold changed. Check the current hold. |
+| `work_order_hold_reason_invalid` | Choose a current hold reason. |
+| `work_order_checkpoints_undecided` | Finish the route checkpoints first. |
+| `work_order_reason_required` | Give a reason for the move. |
 | `key_refused` | This key isn’t valid: it was revoked or never issued. |
 | `person_access_ended` | The person this agent acts for no longer has access to Hum. This key works again if an Admin restores their access. |
 | `too_many_requests` | Slow down. Try again in 12 seconds. |
@@ -131,6 +221,12 @@ An audit trail entry's `source` says what made the change. List the sources you 
 | `work_order_person_invalid` | One of these people can’t be assigned at this site. |
 | `work_order_lead_twice` | The lead can’t also be listed as an assignee. |
 | `work_order_not_assigned` | This agent isn’t assigned to the work order. |
+| `meter_input_invalid` | Send only a number in value, and the date, time and time zone it was read in recorded_at. |
+| `comment_input_invalid` | Send only the comment’s text in body, and each mention’s kind, id, label and place in the text. |
+| `mention_refused` | Someone this mentions can’t be mentioned on this work order. Mention only people and crews from its comments’ mentionable list. |
+| `comment_not_author` | Only its author can edit or withdraw a comment. |
+| `comment_edit_window` | A comment can be edited for 15 minutes after it was posted. You can still withdraw it. |
+| `comment_withdrawn` | This comment was withdrawn, so it can’t change. |
 | `request_decided` | This request was already decided. |
 | `request_reason_required` | A reject needs a reason for the requester. |
 | `request_work_order_missing` | The work order to merge into doesn’t exist at this site. |

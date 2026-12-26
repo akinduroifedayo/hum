@@ -1,5 +1,4 @@
 import { radius, spacing } from "@hum/tokens";
-import { StyleSheet } from "react-native";
 import { HumText, useShell } from "../shell/ui";
 import { requestsCopy } from "./copy.ts";
 
@@ -15,7 +14,6 @@ export function AiMark({
   return (
     <HumText
       type={kind === "label" ? "body" : "meta"}
-      mono={kind === "chip"}
       color={colors.focus}
       style={
         kind === "chip"
@@ -24,7 +22,7 @@ export function AiMark({
               borderRadius: radius.xs,
               paddingHorizontal: spacing.unit,
               borderColor: colors.focus,
-              borderWidth: StyleSheet.hairlineWidth,
+              borderWidth: 1,
               backgroundColor: colors.surface,
               fontWeight: "700",
             }

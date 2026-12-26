@@ -486,6 +486,9 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet"],
     ),
   ],
+  "full-export/FullExportPage.tsx": [
+    settingsPanel("Full export", "full-export/FullExportPage.tsx"),
+  ],
   "hold-reasons/HoldReasonsPage.tsx": [
     settingsPanel("Hold reasons", "hold-reasons/HoldReasonsPage.tsx"),
   ],
@@ -596,6 +599,25 @@ const hosts: Record<string, Host[]> = {
         /detail\.state === "loading" \? \(\s*<SkeletonLines/,
       ],
     ),
+  ],
+  "import/ImportPage.tsx": [
+    own(
+      "A past import opening on the page",
+      [
+        [
+          "sites.css",
+          /\n\.shell-sheet\.sites-sheet,[^{}]*\{\s*background:\s*var\(--bg-ground\)/,
+        ],
+        [
+          "import/ImportPage.tsx",
+          /shell-sheet sites-sheet[\s\S]*?className="sites-body import-ask" aria-busy="true">\s*<SkeletonLines/,
+        ],
+      ],
+      ["bg-ground"],
+    ),
+  ],
+  "import/ImportStart.tsx": [
+    settingsPanel("Past imports", "import/ImportStart.tsx"),
   ],
   "labour/LabourSettingsPage.tsx": [
     settingsPanel("Labour settings", "labour/LabourSettingsPage.tsx"),

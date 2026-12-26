@@ -72,16 +72,6 @@ export function pickedGrantSite(
   return sites.find((s) => s.site_id === picked) ?? sites[0] ?? null;
 }
 
-/** With one site the control is hidden and the title names the site. */
-export function grantsTitle(
-  sites: readonly GrantSite[],
-  site: GrantSite | null,
-): string {
-  return sites.length === 1 && site
-    ? agentGrantCopy.titleAt(site.name)
-    : agentGrantCopy.title;
-}
-
 /** Whether the agent holds any role, so `noSite` means the reader is no Admin of them. */
 export function holdsAnyRole(
   agent: Pick<AgentDetail, "company_role" | "sites">,
@@ -114,7 +104,7 @@ export interface GrantRow {
  */
 export function grantRows(
   site: GrantSite,
-  agent: Pick<AgentDetail, "read_only">,
+  agent: Pick<AgentDetail, "read_only" | "name">,
   saving: AgentSwitch | null,
   now: Date,
   timeZone: string,
@@ -139,6 +129,8 @@ export function grantRows(
               "en-GB",
               timeZone,
             ),
+            agent.name,
+            site.list.moveRole,
           )
         : agentGrantCopy.proposalsOnly;
     return { action, label, on, line, saving: mine };
@@ -155,9 +147,23 @@ export function notYetSummary(
     : null;
 }
 
-/** The locked rows, the same whatever the agent's role. */
-export function neverRows(): AgentGrantList["never"] {
-  return agentGrantList({ company: null, site: [] }).never;
+/**
+ * The locked rows, the same whatever the agent's role. Commenting has one
+ * exception, named only while its grant shows above (#1473).
+ */
+export function neverRows(
+  agent: AgentDetail,
+): (AgentGrantList["never"][number] & { line: string })[] {
+  const mayComment = grantSites(agent).some((site) =>
+    site.list.grants.some((g) => g.action === "commentOnWorkOrders"),
+  );
+  return agentGrantList({ company: null, site: [] }).never.map((row) => ({
+    ...row,
+    line:
+      row.action === "commentOnRecords" && mayComment
+        ? agentGrantCopy.neverLineExceptWorkOrders
+        : agentGrantCopy.neverLine,
+  }));
 }
 
 /** The roles row's count, only at a site whose grants the reader sees. */

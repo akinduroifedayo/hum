@@ -489,7 +489,16 @@ export function mountPurchasingRoutes(
     handler(async (c, person, site) => {
       const search = c.req.query("search")?.trim() ?? "";
       if (search.length > 200) return bad(c);
-      return send(c, await service.receivableOrders(person, site, search));
+      // The search picker stops at 50. Key pages need the entire matching list.
+      return send(
+        c,
+        await service.receivableOrders(
+          person,
+          site,
+          search,
+          c.get("permit").agent ? null : 50,
+        ),
+      );
     }),
   );
 

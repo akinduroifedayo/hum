@@ -3,11 +3,18 @@ import { describe, it } from "node:test";
 import {
   type ApprovalRule,
   type ApprovalWork,
+  emptyDraft,
   emptyPlan,
   type ReadinessCheck,
   type WaitingApproval,
   type WorkOrder,
+  type WorkOrderApproval,
 } from "@hum/session";
+import {
+  type ApprovalEditCase,
+  approvalEditCases,
+  ruleName,
+} from "../../../packages/session/test/approval-edit-cases.ts";
 import { startPrompt } from "../src/readiness-model.ts";
 import { leadBlockOf, leadStateOf } from "../src/record-page-model.ts";
 import {
@@ -22,9 +29,11 @@ import {
   orderState,
   placesAbove,
   rowShowsChecks,
+  workOfForm,
 } from "../src/work-order-approval-model.ts";
 import { rowState } from "../src/work-orders/row-state.ts";
 import { moveOptions } from "../src/work-orders-model.ts";
+import { decision } from "./approval-items.ts";
 
 // A work order's approval on the web (#1481). All names are invented.
 
@@ -261,6 +270,30 @@ describe("the held start", () => {
   });
 });
 
+/** What the work order's detail says of an approval that stands this way. */
+const standing = ({
+  rule: name,
+  stands,
+}: NonNullable<ApprovalEditCase["asked"]>): WorkOrderApproval | null => {
+  const rule = { id: name, name };
+  if (stands === "ended") return null;
+  if (stands === "waiting") return { ...waiting, rule };
+  const started_before = stands === "rejected_started";
+  const state = stands === "approved" ? "approved" : "rejected";
+  return {
+    id: "a1",
+    state,
+    started_before,
+    rule,
+    decided: decision("a1", {
+      decision: state,
+      reason: state === "rejected" ? "Too dear this month" : null,
+      rule,
+      started_before,
+    }),
+    submit_again: null,
+  };
+};
 describe("the line above a save", () => {
   const rule = (over: Partial<ApprovalRule> = {}): ApprovalRule => ({
     id: "r1",
@@ -295,12 +328,82 @@ describe("the line above a save", () => {
       view: { on, currency: "USD", rules },
       work: work(),
       before: work({ estimated_cost: null }),
-      waitingRule: null,
+      approval: null,
+      asksOn: "crossing",
       raisedBy: "someone",
       started: false,
       emergency: false,
       ...over,
     });
+
+  it("says what the server does, over the edits both are tested on", () => {
+    for (const row of approvalEditCases) {
+      const rules = row.rules.map((one, index) => {
+        const name = ruleName(one);
+        return rule({
+          id: name,
+          name,
+          enabled: !row.off?.includes(index),
+          cost_over: null,
+          approver: { kind: "person", id: name, name, can_decide: true },
+          ...one,
+        });
+      });
+      const started = row.asked?.stands === "rejected_started";
+      const said = line(rules, {
+        work: work({ ...row.before, ...row.edit }),
+        before: work(row.before),
+        asksOn: row.asks_on,
+        approval: row.asked && standing(row.asked),
+        started,
+        emergency: started,
+      });
+      if (row.asks === null) assert.equal(said, null, row.name);
+      else
+        assert.ok(
+          said?.includes(`asks ${row.asks} to`),
+          `${row.name}: ${said}`,
+        );
+    }
+  });
+
+  it("goes by a crossing when Hum doesn't say which edits ask", () => {
+    const cheaper = { before: work({ estimated_cost: 2600 }) };
+    assert.ok(line([rule()], { ...cheaper, asksOn: "change" }));
+    assert.equal(line([rule()], { ...cheaper, asksOn: undefined }), null);
+    assert.ok(line([rule()], { asksOn: undefined }));
+  });
+
+  it("reads an order being edited where it is, wherever its asset is now", () => {
+    const form = { ...emptyDraft(), on: "asset", asset_id: "press" } as const;
+    const assets = [{ id: "press", location_id: "store" }];
+    const made = order({
+      work_type: "corrective",
+      estimated_cost: 3000,
+      asset_id: "press",
+      location_id: "line",
+    });
+    assert.deepEqual(
+      workOfForm({ ...form, work_type: "safety" }, made, assets),
+      {
+        work_type: "safety",
+        estimated_cost: 3000,
+        asset_id: "press",
+        location_id: "line",
+      },
+    );
+    assert.deepEqual(workOfForm(form, null, assets), {
+      work_type: form.work_type,
+      estimated_cost: null,
+      asset_id: "press",
+      location_id: "store",
+    });
+    assert.equal(
+      workOfForm({ ...form, on: "location", location_id: "yard" }, null, assets)
+        .location_id,
+      "yard",
+    );
+  });
 
   it("names the reason and who, for an edit that crosses a rule and not for one that doesn't", () => {
     assert.equal(
@@ -309,7 +412,7 @@ describe("the line above a save", () => {
     );
     assert.equal(line([rule()], { before: work() }), null);
     assert.equal(line([rule()], { work: work({ estimated_cost: 9 }) }), null);
-    assert.equal(line([rule()], { waitingRule: "r1" }), null);
+    assert.equal(line([rule()], over({})), null);
     assert.equal(line([rule({ enabled: false })]), null);
     assert.equal(line([rule()], {}, false), null, "the site asks nobody");
     assert.equal(
@@ -317,7 +420,7 @@ describe("the line above a save", () => {
         view: null,
         work: work(),
         before: null,
-        waitingRule: null,
+        approval: null,
         raisedBy: "",
         started: false,
         emergency: false,

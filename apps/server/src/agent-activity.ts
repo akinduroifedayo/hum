@@ -2,14 +2,19 @@ import {
   type AgentActivity,
   type AgentActivityItem,
   type AgentActivityOutcome,
+  type AgentProposalClosedAs,
   type AgentProposalField,
   type AgentProposalKind,
+  agentWrites,
   assetProposalFields,
+  commentProposalFields,
   isProposalFieldOf,
+  type LaterWrite,
   locationProposalFields,
   type ProposalOutcome,
   type ProposalTarget,
   proposalTarget,
+  readingProposalFields,
   sortProposalFields,
   workOrderProposalFields,
 } from "@hum/session";
@@ -41,16 +46,26 @@ const FIELDS: Record<
   Exclude<ProposalTarget, "request">,
   readonly AgentProposalField[]
 > = {
-  work_order: workOrderProposalFields,
+  work_order: [...workOrderProposalFields, "status"],
   asset: assetProposalFields,
   location: locationProposalFields,
 };
 
+type WroteTable = ProposalTarget | "meter_reading" | "comment_version";
+
+/** The record a granted write shows on: a reading's is its meter's asset. */
+function wroteOn(table: WroteTable): ProposalTarget {
+  if (table === "meter_reading") return "asset";
+  return table === "comment_version" ? "work_order" : table;
+}
+
 /** A granted write's changed columns, as the fields its record shows. */
 function wroteFields(
-  target: ProposalTarget,
+  target: WroteTable,
   keys: readonly string[],
 ): AgentProposalField[] {
+  if (target === "meter_reading") return [...readingProposalFields];
+  if (target === "comment_version") return [...commentProposalFields];
   // A request changes as one decision: what it carries is named beside it.
   if (target === "request")
     return [
@@ -77,6 +92,7 @@ function outcomeOf(row: {
   status: string;
   outcomes: Record<string, ProposalOutcome> | null;
   by_name: string | null;
+  closed_as: AgentProposalClosedAs | null;
 }): AgentActivityOutcome | null {
   switch (row.status) {
     case "confirmed":
@@ -89,13 +105,17 @@ function outcomeOf(row: {
     case "rejected":
       return { state: "rejected", by_name: row.by_name };
     case "closed":
-      return { state: "closed", by_name: null };
+      return {
+        state: "closed",
+        by_name: null,
+        ...(row.closed_as ? { closed_as: row.closed_as } : {}),
+      };
     default:
       return null;
   }
 }
 
-/** The agent's proposals `viewer` can read: $1 is the agent, $2–$7 from `readableParams`. */
+/** The agent's proposals `viewer` and their client can read: $1 is the agent, $2–$8 from `readableParams`. */
 const READABLE_PROPOSALS = `FROM agent_proposal p
      JOIN site s ON s.id = p.site_id
      LEFT JOIN work_order w ON w.id = p.work_order_id
@@ -113,9 +133,14 @@ const READABLE_PROPOSALS = `FROM agent_proposal p
        AND (p.kind <> 'create' OR p.status = 'confirmed'
             OR $4::boolean OR p.site_id = ANY($5::uuid[]))
        AND (p.kind NOT IN ('asset_create', 'location_create') OR p.status = 'confirmed'
-            OR $6::boolean OR p.site_id = ANY($7::uuid[]))`;
+            OR $6::boolean OR p.site_id = ANY($7::uuid[]))
+       AND p.kind <> ALL ($8::text[])`;
 
-function readableParams(viewer: PersonRoles, agentId: string) {
+function readableParams(
+  viewer: PersonRoles,
+  agentId: string,
+  reads: readonly LaterWrite[],
+) {
   const sites = readerSites(viewer);
   return [
     agentId,
@@ -125,6 +150,7 @@ function readableParams(viewer: PersonRoles, agentId: string) {
     sites.creates,
     sites.allRecordCreates,
     sites.recordCreates,
+    agentWrites.filter((w) => !reads.includes(w)),
   ];
 }
 
@@ -133,13 +159,14 @@ export async function waitingAgentProposals(
   db: Db,
   viewer: PersonRoles,
   agentId: string,
+  reads: readonly LaterWrite[],
 ): Promise<number> {
   const res = await db.query<{ count: number }>(
     `SELECT count(*)::int AS count
      ${READABLE_PROPOSALS}
        AND p.status = 'waiting' AND p.pending IS NULL
        AND (p.kind <> 'triage' OR q.state = 'sent')`,
-    readableParams(viewer, agentId),
+    readableParams(viewer, agentId, reads),
   );
   return res.rows[0]?.count ?? 0;
 }
@@ -154,39 +181,61 @@ export async function agentActivity(
   db: Db,
   viewer: PersonRoles,
   agentId: string,
+  reads: readonly LaterWrite[],
 ): Promise<AgentActivity> {
   const sites = readerSites(viewer);
   // Only the granted record itself (#573, #575), not what its write touches
   // on the way, such as an asset's copied PMs.
   const wrote = await db.query<{
     id: string;
-    table_name: ProposalTarget;
+    table_name: WroteTable;
     record_id: string;
     code: string | null;
     at: Date;
     changed: string[] | null;
   }>(
     `SELECT g.id::text, g.table_name, g.record_id, g.code, g.at, g.changed FROM (
-       SELECT min(e.id) AS id, e.table_name, e.record_id,
+       SELECT min(e.id) AS id, e.table_name, coalesce(m.asset_id, c.work_order_id, e.record_id) AS record_id,
               coalesce(w.code, a.code, l.code) AS code, min(e.created_at) AS at,
               array_agg(DISTINCT k.key) FILTER (WHERE k.key IS NOT NULL) AS changed
        FROM audit_entry e
-       LEFT JOIN work_order w ON e.table_name = 'work_order' AND w.id = e.record_id
-       LEFT JOIN asset a ON e.table_name = 'asset' AND a.id = e.record_id
+       LEFT JOIN comment_version cv ON e.table_name = 'comment_version' AND cv.id = e.record_id
+       LEFT JOIN comment c ON c.id = cv.comment_id
+       LEFT JOIN work_order w ON w.id = CASE e.table_name
+         WHEN 'work_order' THEN e.record_id WHEN 'comment_version' THEN c.work_order_id END
+       LEFT JOIN meter_reading mr ON e.table_name = 'meter_reading' AND mr.id = e.record_id
+       LEFT JOIN meter m ON m.id = mr.meter_id
+       LEFT JOIN asset a ON a.id = CASE e.table_name
+         WHEN 'asset' THEN e.record_id WHEN 'meter_reading' THEN m.asset_id END
        LEFT JOIN location l ON e.table_name = 'location' AND l.id = e.record_id
        LEFT JOIN request q ON e.table_name = 'request' AND q.id = e.record_id
        JOIN site s ON s.id = coalesce(w.site_id, a.site_id, l.site_id, q.site_id)
        LEFT JOIN LATERAL jsonb_each(e.after_value -> 'field_versions') k
          ON (e.before_value -> 'field_versions' -> k.key) IS DISTINCT FROM k.value
        WHERE e.created_by = $1 AND e.grant_actions IS NOT NULL
-         AND e.table_name IN ('work_order', 'asset', 'location', 'request')
+         AND e.table_name = ANY ($4::text[])
+         AND ($5::boolean OR NOT ('moveWorkOrderStatus' = ANY(e.grant_actions)))
          AND coalesce(w.deleted_at, a.deleted_at, l.deleted_at, q.deleted_at) IS NULL
          AND s.deleted_at IS NULL
          AND ($2::boolean OR s.id = ANY($3::uuid[]))
-       GROUP BY e.sync_txid, e.table_name, e.record_id, w.code, a.code, l.code
+       GROUP BY e.sync_txid, hum_sync_era(e.sync_seq), e.table_name, e.record_id, m.asset_id,
+                c.work_order_id, w.code, a.code, l.code
      ) g
      ORDER BY g.at DESC, g.id DESC LIMIT ${RECENT}`,
-    [agentId, sites.all, sites.read],
+    [
+      agentId,
+      sites.all,
+      sites.read,
+      [
+        "work_order",
+        "asset",
+        "location",
+        "request",
+        ...(reads.includes("meter_reading") ? ["meter_reading"] : []),
+        ...(reads.includes("comment") ? ["comment_version"] : []),
+      ],
+      reads.includes("status_move"),
+    ],
   );
   const proposed = await db.query<{
     id: string;
@@ -199,24 +248,26 @@ export async function agentActivity(
     status: string;
     outcomes: Record<string, ProposalOutcome> | null;
     by_name: string | null;
+    closed_as: AgentProposalClosedAs | null;
   }>(
     `SELECT p.id, p.kind,
             coalesce(p.request_id, p.asset_id, p.location_id, p.work_order_id)::text AS record_id,
             p.work_order_id, coalesce(w.code, a.code, l.code) AS code,
-            p.created_at AS at, p.proposed, p.status,
+            p.created_at AS at, p.proposed, p.status, p.closed_as,
             p.decision -> 'outcomes' AS outcomes, d.name AS by_name
      ${READABLE_PROPOSALS}
      ORDER BY p.created_at DESC, p.id DESC LIMIT ${RECENT}`,
-    readableParams(viewer, agentId),
+    readableParams(viewer, agentId, reads),
   );
   const recent: AgentActivityItem[] = [
     ...wrote.rows.map(
       (r): AgentActivityItem => ({
         kind: "wrote",
         id: r.id,
-        target: r.table_name,
+        target: wroteOn(r.table_name),
         record_id: r.record_id,
-        work_order_id: r.table_name === "work_order" ? r.record_id : null,
+        work_order_id:
+          wroteOn(r.table_name) === "work_order" ? r.record_id : null,
         code: r.code,
         fields: wroteFields(r.table_name, r.changed ?? []),
         at: r.at.toISOString(),

@@ -431,7 +431,7 @@ describe("the Backlog sheet", () => {
       const colors = humTheme[scheme];
       const drawn = await opened({ scheme }, {}, BACKLOG);
       for (const [word, icon] of [
-        ["Approved", "status-approved"],
+        ["To plan", "status-to-plan"],
         ["Planned", "status-planned"],
       ] as const) {
         const status = line(drawn, word);

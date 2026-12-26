@@ -80,6 +80,16 @@ export interface SaysApproval {
   approval?: WorkOrderApproval | null;
 }
 
+/**
+ * Which edits of a work order ask for approval: any that changes what the
+ * rules read, or only one that crosses into a rule (rules 1, 4 and 9). While
+ * its approval is `awaitsSubmitAgain`, no edit asks, whatever this says.
+ */
+export type ApprovalAsksOn = "change" | "crossing";
+
+export const approvalAsksOnOf = (value: unknown): ApprovalAsksOn | undefined =>
+  value === "change" || value === "crossing" ? value : undefined;
+
 /** What a start reads of an approval. */
 export type StartApproval =
   | HeldApproval
@@ -106,6 +116,11 @@ export function approvalStopsStart<A extends StartApproval>(
       });
   }
 }
+
+/** Rejected before any start: an edit asks nobody until it is submitted again (rule 8). */
+export const awaitsSubmitAgain = (
+  approval: StartApproval | null | undefined,
+): boolean => approval?.state === "rejected" && approvalStopsStart(approval);
 
 /**
  * The work order that arrived, for a reader that keeps a copy: where it

@@ -51,7 +51,6 @@ const call = createCaller(humFetch, parseApprovalRulesError);
 
 type Refused = Failure<ApprovalRulesError>;
 
-/** Settings › Approval rules (#1476): which work needs a yes, and from whom. */
 export function ApprovalRulesPage({
   site,
   online,
@@ -76,7 +75,6 @@ export function ApprovalRulesPage({
   const addButton = useRef<HTMLButtonElement>(null);
   const [view, setView] = useState<ApprovalRulesView | null>(null);
   const [failed, setFailed] = useState(false);
-  /** What is being sent: `site`, or a rule's id. */
   const [sending, setSending] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [said, setSaid] = useState("");
@@ -85,7 +83,6 @@ export function ApprovalRulesPage({
   );
   const [removing, setRemoving] = useState<ApprovalRule | null>(null);
   const [ending, setEnding] = useState<Ending | null>(null);
-  /** The rule just moved, whose button gets focus back. */
   const moved = useRef<{ id: string; way: "up" | "down" } | null>(null);
   const live = useRef(true);
   /** Counts answers, so a slower, older one never replaces a newer list. */
@@ -128,7 +125,6 @@ export function ApprovalRulesPage({
     };
   }, [load]);
 
-  /** Sends one change from the list; a refusal is told above it. */
   const send = async (what: string, path: string, init: Request) => {
     if (sending) return false;
     setSending(what);
@@ -181,27 +177,24 @@ export function ApprovalRulesPage({
   const save = async (
     rule: ApprovalRule | null,
     input: ApprovalRuleInput,
-    index: number | null,
+    above: string | null,
+    newId: string,
   ): Promise<Refused | null> => {
     const answer = await ask(
       rule ? `/${rule.id}` : "",
       rule
-        ? { method: "PUT", body: { ...input, version: rule.version } }
-        : { method: "POST", body: input },
+        ? { method: "PUT", body: { ...input, version: rule.version, above } }
+        : { method: "POST", body: { ...input, id: newId, above } },
     );
     if ("refused" in answer) {
-      if (answer.refused.error === "invalid") await ask("", { method: "GET" });
+      const { error } = answer.refused;
+      if (error === "invalid" || error === "approval_order_changed")
+        await ask("", { method: "GET" });
       return answer.refused;
     }
     setSheet(null);
     setProblem(null);
     notify(t("web.approvalRules.saved", { name: input.name }), true);
-    const saved = rule?.id ?? answer.view.rules.at(-1)?.id;
-    if (index !== null && saved)
-      await send(saved, "/order", {
-        method: "PUT",
-        body: movedTo(answer.view.rules, saved, index),
-      });
     return null;
   };
 
@@ -462,7 +455,11 @@ export function ApprovalRulesPage({
             const answer = await ask("", { method: "GET" });
             return "view" in answer ? answer.view : null;
           }}
-          onClose={() => setSheet(null)}
+          onClose={() => {
+            setSheet(null);
+            // A save whose answer was lost may still have been made.
+            void ask("", { method: "GET" });
+          }}
         />
       ) : null}
       {ending && view ? (

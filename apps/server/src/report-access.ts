@@ -30,13 +30,26 @@ export async function openReports(
   db: Pool | PoolClient,
   person: string,
   site: string,
-  ids: readonly string[],
+  ids: readonly string[] | null,
 ): Promise<Map<string, SavedReport>> {
   const { rows } = await db.query<ReportRow>(
     `SELECT r.id, r.version, r.name, r.definition, may.access
-     FROM report r, hum_report_access(r.id, $3) AS may(access)
-     WHERE r.id = ANY($1::uuid[]) AND r.site_id = $2
-       AND may.access IS NOT NULL`,
+     FROM report r, LATERAL (
+       -- hum_report_reach deliberately leaves agents out of the people roster.
+       -- A key gets only published site and role audiences, never its sponsor's grants.
+       SELECT CASE WHEN EXISTS (SELECT 1 FROM agent WHERE id = $3) THEN
+         CASE WHEN r.deleted_at IS NULL AND EXISTS (
+           SELECT 1 FROM report_audience a
+           JOIN site_member m ON m.site_id = a.site_id AND m.person_id = $3::uuid::text
+           WHERE a.report_id = r.id AND a.site_id = r.site_id AND a.deleted_at IS NULL
+             AND m.deleted_at IS NULL AND cardinality(m.roles) > 0
+             AND (a.audience = 'site' OR (a.audience = 'role' AND a.role = ANY(m.roles)))
+         ) AND NOT EXISTS (SELECT 1 FROM report_block b WHERE b.report_id = r.id
+           AND b.person_id = $3 AND b.deleted_at IS NULL) THEN 'viewer' END
+       ELSE hum_report_access(r.id, $3) END AS access
+     ) may
+     WHERE ($1::uuid[] IS NULL OR r.id = ANY($1)) AND r.site_id = $2
+       AND may.access IS NOT NULL ORDER BY lower(r.name), r.id`,
     [ids, site, person],
   );
   return new Map(rows.map((row) => [row.id, reportOf(row)]));

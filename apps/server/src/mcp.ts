@@ -10,6 +10,7 @@ import {
   type planFields,
   priorities,
   urgencies,
+  workOrderMoveKinds,
   workTypes,
 } from "@hum/session";
 import {
@@ -20,9 +21,10 @@ import {
   type jsonSchemaValidator,
   McpServer,
 } from "@modelcontextprotocol/server";
-import { API_VERSION } from "./key-errors.ts";
+import { API_VERSION, keyError } from "./key-errors.ts";
 import { REQUEST_ID } from "./key-requests.ts";
 import { keyWorkOrderStatuses } from "./key-status.ts";
+import { MCP_READS, type ReadTool } from "./mcp-reads.ts";
 
 /**
  * Hum's MCP server (#574). Each tool is one existing `/api` call, made by
@@ -41,6 +43,8 @@ interface Tool {
   description: string;
   input: JsonSchemaType;
   read: boolean;
+  /** What it does is done at once and can't be undone. */
+  final?: true;
   call: (args: Args) => ApiCall;
 }
 
@@ -93,6 +97,40 @@ const why: Record<string, JsonSchemaType> = {
         id: uuid,
       },
       ["kind", "id"],
+    ),
+  },
+};
+
+// i18n-ignore: protocol text for a program, not words for a person
+const ownCommentId = {
+  ...uuid,
+  description:
+    "The comment's id, from `written`, list_my_proposals or list_comments.",
+};
+
+// i18n-ignore: protocol text for a program, not words for a person
+const commentWords: Record<string, JsonSchemaType> = {
+  body: { type: "string", minLength: 1, description: "The comment's text." },
+  mentions: {
+    type: "array",
+    description:
+      "Optional people and crews to tell, from `mentionable` in list_comments for this work order. Naming anyone else is refused.",
+    items: object(
+      {
+        kind: { type: "string", enum: ["person", "crew"] },
+        id: uuid,
+        label: {
+          type: "string",
+          description: "The name exactly as the text has it after the @.",
+        },
+        at: {
+          type: "integer",
+          minimum: 0,
+          description:
+            "Where that @ is in the text, counted in UTF-16 units from 0.",
+        },
+      },
+      ["kind", "id", "label", "at"],
     ),
   },
 };
@@ -183,109 +221,73 @@ const fieldValues: JsonSchemaType = {
   additionalProperties: { type: ["string", "number", "boolean"] },
 };
 
-function bodyOf(args: Args, pathArg: string) {
-  const { [pathArg]: _, call_id: __, ...body } = args;
-  return body;
+function bodyOf(args: Args, ...pathArgs: string[]) {
+  return Object.fromEntries(
+    Object.entries(args).filter(
+      ([name]) => name !== "call_id" && !pathArgs.includes(name),
+    ),
+  );
 }
+
+function readTool({
+  name,
+  path,
+  id,
+  query = [],
+  required = [],
+  values = {},
+  description,
+}: ReadTool): Tool {
+  const fields: Record<string, JsonSchemaType> = {};
+  const filters = [...required, ...query];
+  const needed = [...required];
+  const argument = (key: string) =>
+    key === "id" && id
+      ? id
+      : key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+  for (const [, key] of path.matchAll(/:(\w+)/g))
+    if (key) needed.push(argument(key));
+  for (const key of [...needed, ...query])
+    fields[key] = key.endsWith("_id")
+      ? uuid
+      : { type: "string", ...(values[key] && { enum: [...values[key]] }) };
+  const words = name.replaceAll("_", " ");
+  const title = `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+  return {
+    name,
+    title,
+    description: description ?? `${title}.`,
+    read: true,
+    input: object(fields, needed),
+    call(args) {
+      const route = path.replace(/:(\w+)/g, (_, key: string) => {
+        const value = args[argument(key)];
+        if (key === "number" && Number.isSafeInteger(value))
+          return String(value);
+        if (
+          key === "token" ||
+          key === "measure" ||
+          key === "weekStart" ||
+          key === "number"
+        )
+          return typeof value === "string" && /^[a-zA-Z0-9_-]+$/.test(value)
+            ? value
+            : "invalid";
+        return pathId(value);
+      });
+      const params = Object.fromEntries(
+        filters.map((k) => [k === "site_id" ? "site" : k, args[k]]),
+      );
+      return { method: "GET", path: withQuery(route, params) };
+    },
+  };
+}
+
+const statusMoves: string[] = [...workOrderMoveKinds, "hold", "resume"];
 
 // i18n-ignore: protocol text for a program, not words for a person
 const TOOLS: readonly Tool[] = [
-  {
-    name: "list_sites",
-    title: "List sites",
-    description: "The sites this agent can read, with their ids.",
-    input: object({}),
-    read: true,
-    call: () => ({ method: "GET", path: "/api/sites" }),
-  },
-  {
-    name: "list_work_orders",
-    title: "List work orders",
-    description:
-      "A site's work orders. Also returns the site's shifts, crews, people and sub-types, for planning proposals.",
-    input: object(
-      {
-        site_id: siteId,
-        status: {
-          type: "string",
-          enum: [...keyWorkOrderStatuses],
-          description: "Optional. Only the work orders in this status.",
-        },
-      },
-      ["site_id"],
-    ),
-    read: true,
-    call: (a) => ({
-      method: "GET",
-      path: withQuery(`/api/sites/${pathId(a.site_id)}/work-orders`, {
-        status: a.status,
-      }),
-    }),
-  },
-  {
-    name: "get_work_order",
-    title: "Get a work order",
-    description: "One work order in full.",
-    input: object({ work_order_id: workOrderId }, ["work_order_id"]),
-    read: true,
-    call: (a) => ({
-      method: "GET",
-      path: `/api/work-orders/${pathId(a.work_order_id)}`,
-    }),
-  },
-  {
-    name: "get_work_order_labour",
-    title: "Get a work order's labour",
-    description:
-      "Time logged on a work order. Labour cost shows only where this agent's role may see money at the site.",
-    input: object({ work_order_id: workOrderId }, ["work_order_id"]),
-    read: true,
-    call: (a) => ({
-      method: "GET",
-      path: `/api/work-orders/${pathId(a.work_order_id)}/labour`,
-    }),
-  },
-  {
-    name: "list_assets",
-    title: "List assets",
-    description: "A site's assets.",
-    input: object({ site_id: siteId }, ["site_id"]),
-    read: true,
-    call: (a) => ({
-      method: "GET",
-      path: `/api/sites/${pathId(a.site_id)}/assets`,
-    }),
-  },
-  {
-    name: "get_asset",
-    title: "Get an asset",
-    description: "One asset in full.",
-    input: object({ asset_id: assetId }, ["asset_id"]),
-    read: true,
-    call: (a) => ({ method: "GET", path: `/api/assets/${pathId(a.asset_id)}` }),
-  },
-  {
-    name: "list_locations",
-    title: "List locations",
-    description: "A site's locations.",
-    input: object({ site_id: siteId }, ["site_id"]),
-    read: true,
-    call: (a) => ({
-      method: "GET",
-      path: `/api/sites/${pathId(a.site_id)}/locations`,
-    }),
-  },
-  {
-    name: "list_requests",
-    title: "List requests",
-    description: "A site's maintenance requests.",
-    input: object({ site_id: siteId }, ["site_id"]),
-    read: true,
-    call: (a) => ({
-      method: "GET",
-      path: `/api/sites/${pathId(a.site_id)}/requests`,
-    }),
-  },
+  ...MCP_READS.map(readTool),
   {
     name: "list_comments",
     title: "List comments",
@@ -304,23 +306,6 @@ const TOOLS: readonly Tool[] = [
         table: a.record_type,
         record: a.record_id,
       }),
-    }),
-  },
-  {
-    name: "list_my_proposals",
-    title: "List my proposals",
-    description:
-      "This agent's own proposals, newest first, each with its outcome once a person decides.",
-    input: object({
-      before: {
-        ...uuid,
-        description: "For the next page: the id of the last proposal you have.",
-      },
-    }),
-    read: true,
-    call: (a) => ({
-      method: "GET",
-      path: withQuery("/api/agent-proposals/mine", { before: a.before }),
     }),
   },
   {
@@ -573,11 +558,125 @@ const TOOLS: readonly Tool[] = [
       body: bodyOf(a, "request_id"),
     }),
   },
+  {
+    name: "propose_work_order_status",
+    title: "Move a work order’s status",
+    description:
+      "Propose a move, or make it immediately with the status grant. Supply the current status as from (to_plan before planning). For hold supply reason_key and optionally note. For resume supply only the open hold_id instead of from. A person must satisfy permit and checklist gates. Work waiting for a person's approval, or rejected, can't start.",
+    input: object(
+      {
+        work_order_id: workOrderId,
+        move: {
+          type: "string",
+          enum: statusMoves,
+        },
+        from: { type: "string", enum: keyWorkOrderStatuses },
+        reason_key: { type: "string" },
+        note: { type: "string" },
+        hold_id: uuid,
+        ...why,
+      },
+      ["work_order_id", "move", "reason"],
+    ),
+    read: false,
+    call: (a) => ({
+      method: "POST",
+      path: `/api/work-orders/${pathId(a.work_order_id)}/${encodeURIComponent(String(a.move))}`,
+      body: bodyOf(a, "work_order_id", "move"),
+    }),
+  },
+  {
+    name: "propose_meter_reading",
+    title: "Propose a meter reading",
+    description:
+      "Proposes a reading for a meter on an asset. It isn't recorded until a person confirms it, except where an Admin granted this agent or integration direct writes: then it is recorded at once and the answer is `written`. A reading that looks wrong is still recorded, flagged for a person to check, and doesn't count towards PMs until they do.",
+    input: object(
+      {
+        site_id: siteId,
+        meter_id: {
+          ...uuid,
+          description: "The meter's id, from list_meters.",
+        },
+        value: {
+          type: "number",
+          description: "What the meter showed, in the meter's own unit.",
+        },
+        recorded_at: {
+          type: "string",
+          format: "date-time",
+          description: "When it was read, with its time zone.",
+        },
+        ...why,
+      },
+      ["site_id", "meter_id", "value", "recorded_at", "reason"],
+    ),
+    read: false,
+    call: (a) => ({
+      method: "POST",
+      path: `/api/sites/${pathId(a.site_id)}/meters/${pathId(a.meter_id)}/readings`,
+      body: bodyOf(a, "site_id", "meter_id"),
+    }),
+  },
+  {
+    name: "propose_work_order_comment",
+    title: "Propose a comment on a work order",
+    description:
+      "Proposes a comment on a work order. It isn't posted, and nobody it mentions is told, until a person confirms it, except where an Admin granted this agent or integration direct writes: then it is posted at once and the answer is `written`. Either way it shows as written by this agent or integration.",
+    input: object({ work_order_id: workOrderId, ...commentWords, ...why }, [
+      "work_order_id",
+      "body",
+      "reason",
+    ]),
+    read: false,
+    call: (a) => ({
+      method: "POST",
+      path: `/api/work-orders/${pathId(a.work_order_id)}/comments`,
+      body: bodyOf(a, "work_order_id"),
+    }),
+  },
+  {
+    name: "propose_work_order_comment_edit",
+    title: "Propose an edit of your comment",
+    description:
+      "Proposes new words for a comment this agent or integration wrote on a work order, within 15 minutes of it being posted. A person must confirm the edit inside the same 15 minutes, except where an Admin granted direct writes: then it is saved at once and the answer is `written`.",
+    input: object(
+      {
+        work_order_id: workOrderId,
+        comment_id: ownCommentId,
+        ...commentWords,
+        ...why,
+      },
+      ["work_order_id", "comment_id", "body", "reason"],
+    ),
+    read: false,
+    call: (a) => ({
+      method: "PATCH",
+      path: `/api/work-orders/${pathId(a.work_order_id)}/comments/${pathId(a.comment_id)}`,
+      body: bodyOf(a, "work_order_id", "comment_id"),
+    }),
+  },
+  {
+    name: "withdraw_work_order_comment",
+    title: "Withdraw your comment",
+    description:
+      "Withdraws a comment this agent or integration wrote on a work order. It is done at once, at any time, and can't be undone. Any edit of it still waiting for a person closes.",
+    input: object({ work_order_id: workOrderId, comment_id: ownCommentId }, [
+      "work_order_id",
+      "comment_id",
+    ]),
+    read: false,
+    final: true,
+    call: (a) => ({
+      method: "POST",
+      path: `/api/work-orders/${pathId(a.work_order_id)}/comments/${pathId(a.comment_id)}/withdraw`,
+      body: {},
+    }),
+  },
 ];
 
 // i18n-ignore: protocol text for a program, not words for a person
 const INSTRUCTIONS =
-  "Hum is a maintenance management system (CMMS) for plant maintenance teams: sites, work orders, assets, locations, requests and comments. Each tool makes one Hum API call as this agent, within its roles at each site, and returns the API's JSON answer. A write (a work order, an asset, a location, their changes, a priority or a triage decision on a request) becomes a proposal that a person confirms or rejects, and list_my_proposals shows the outcome. Where an Admin granted this agent direct writes for that kind of change at that site, it is saved at once instead; a request approved as a work order always waits for a person. While an Admin has set this agent to read-only, every write is refused. Every write needs a reason and your own call_id; sources are optional. Other writes are not yet for agents. This is version 1 of Hum's API. Lists come in pages: when next_cursor isn't null, send it as cursor for the next items. An error has a stable code in `error` and plain words in `message`; over the call limit, wait `retry_after` seconds.";
+  "Hum is a maintenance management system (CMMS) for plant maintenance teams: sites, work orders, assets, locations, requests and comments. Each tool makes one Hum API call as this agent, within its roles at each site, and returns the API's JSON answer. A write (a work order, an asset, a location, their changes, a status move, a priority, a triage decision on a request, a meter reading or a comment on a work order) becomes a proposal that a person confirms or rejects, and list_my_proposals shows the outcome. Where an Admin granted this agent direct writes for that kind of change at that site, it is saved at once instead; a request approved as a work order always waits for a person. While an Admin has set this agent to read-only, every write is refused. This agent can also withdraw its own comment, which is done at once. Every write needs your own call_id and, except a withdrawal, a reason; sources are optional. Other writes are not yet for agents. This is version 1 of Hum's API. Lists come in pages: when next_cursor isn't null, send it as cursor for the next items. An error has a stable code in `error` and plain words in `message`; over the call limit, wait `retry_after` seconds.";
 
 /** Every tool's name, in the order Hum lists them; the README lists the same. */
 export const MCP_TOOL_NAMES: readonly string[] = TOOLS.map((t) => t.name);
@@ -642,10 +741,20 @@ function server(callApi: CallApi) {
         inputSchema: fromJsonSchema<Args>(inputOf(tool), acceptAll),
         annotations: tool.read
           ? { readOnlyHint: true }
-          : { readOnlyHint: false, destructiveHint: false },
+          : { readOnlyHint: false, destructiveHint: tool.final === true },
       },
       async (args) => {
         const sent = argsOf(args);
+        if (
+          tool.name === "propose_work_order_status" &&
+          (typeof sent.move !== "string" || !statusMoves.includes(sent.move))
+        )
+          return {
+            content: [
+              { type: "text", text: JSON.stringify(keyError("bad_request")) },
+            ],
+            isError: true,
+          };
         const call = tool.call(sent);
         const res = await callApi(
           tool.read

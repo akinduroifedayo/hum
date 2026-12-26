@@ -48,8 +48,7 @@ import { pmShared } from "./pms.ts";
 import {
   fieldsOf,
   openReport,
-  type ReportRow,
-  reportOf,
+  openReports,
   type SavedRow,
   shareReports,
 } from "./report-access.ts";
@@ -610,14 +609,8 @@ export function createReportBuilderService({ pool }: { pool: Pool }) {
       site: string,
     ): Promise<{ reports: SavedReport[] } | ReportRefusal> {
       if (!(await readablePmSite(pool, person, site))) return NOT_FOUND;
-      const { rows } = await pool.query<ReportRow>(
-        `SELECT r.id, r.version, r.name, r.definition, may.access
-         FROM report r, hum_report_access(r.id, $2) AS may(access)
-         WHERE r.site_id = $1 AND may.access IS NOT NULL
-         ORDER BY lower(r.name), r.id`,
-        [site, person],
-      );
-      return { reports: rows.map(reportOf) };
+      const reports = await openReports(pool, person, site, null);
+      return { reports: [...reports.values()] };
     },
 
     async open(

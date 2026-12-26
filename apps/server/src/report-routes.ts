@@ -491,6 +491,16 @@ export function mountReportTrashRoutes(
 }
 
 export function mountReportRunRoutes(gate: RouteGate, runs: ReportRunsService) {
+  gate.get(
+    "/api/sites/:siteId/reports/:id/numbers",
+    async (c, { actor, siteId }) => {
+      const id = idAt(c, "id");
+      return id
+        ? answer(c, await runs.numbers(actor, siteId, id))
+        : notFound(c);
+    },
+  );
+
   gate.post("/api/sites/:siteId/report-runs", (c, { actor, siteId }) =>
     withBody(c, parseStartReportRun, async ({ id, source }) =>
       answer(c, await runs.start(actor, siteId, id, source), 202),

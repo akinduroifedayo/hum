@@ -1,5 +1,6 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
+import type { GrantAction } from "./agent-grants.ts";
 import { type AgentCallCode, type AgentKind, programKind } from "./agents.ts";
 import type { AssetValues } from "./asset-types.ts";
 import {
@@ -8,7 +9,9 @@ import {
   assetStates,
   isAssetRefusal,
 } from "./assets.ts";
+import { type CommentMention, commentMentionsOf } from "./comments.ts";
 import { type LocationError, TREE_REFUSALS } from "./locations.ts";
+import type { MeterPoint, MeterSummary } from "./meters.ts";
 import { bool, isObject, role, SessionViewError, str } from "./parse.ts";
 import { type RequestState, requestStates } from "./requests.ts";
 import { rejectReasonProblem } from "./review.ts";
@@ -21,6 +24,7 @@ import {
   type TriageKind,
 } from "./triage.ts";
 import {
+  isWorkOrderStatus,
   MAX_WORK_ORDER_REASON_LENGTH,
   moveReasonProblem,
   type ReasonProblem,
@@ -61,7 +65,13 @@ export type AgentProposalKind =
   | "asset_change"
   | "location_create"
   | "location_change"
-  | "triage";
+  | "triage"
+  /** A reading for a meter on the asset it links (#1472). */
+  | "meter_reading"
+  /** A new comment on the work order it links, and an edit of the program's own (#1473). */
+  | "comment"
+  | "comment_edit"
+  | "status_move";
 
 export const agentProposalKinds: readonly AgentProposalKind[] = [
   "create",
@@ -72,7 +82,60 @@ export const agentProposalKinds: readonly AgentProposalKind[] = [
   "location_create",
   "location_change",
   "triage",
+  "meter_reading",
+  "comment",
+  "comment_edit",
+  "status_move",
 ];
+
+/**
+ * The proposal kinds added since #1472, each with the grant that lets a
+ * program make that change directly. A client refuses a whole list over one
+ * kind or grant it doesn't know, so it names the kinds it reads in
+ * `AGENT_WRITES_HEADER`, and the server leaves the others out of its answers.
+ */
+export const laterWrites = {
+  meter_reading: "recordMeterReading",
+  comment: "commentOnWorkOrders",
+  comment_edit: "commentOnWorkOrders",
+  status_move: "moveWorkOrderStatus",
+} as const satisfies Partial<Record<AgentProposalKind, GrantAction>>;
+export type LaterWrite = keyof typeof laterWrites;
+export const agentWrites = Object.keys(laterWrites) as readonly LaterWrite[];
+
+/** The client's own `agentWrites`, sent on every call the web makes. */
+export const AGENT_WRITES_HEADER = "x-hum-agent-writes";
+
+export function readableAgentWrites(
+  header: string | undefined,
+): readonly LaterWrite[] {
+  const listed = new Set(header?.split(",").map((name) => name.trim()));
+  return agentWrites.filter((w) => listed.has(w));
+}
+
+/** Whether a client that reads `reads` can read this kind of proposal. */
+export function readsProposalKind(
+  reads: readonly LaterWrite[],
+  kind: AgentProposalKind,
+): boolean {
+  return !(kind in laterWrites) || (reads as readonly string[]).includes(kind);
+}
+
+/** Whether a client that reads `reads` can read this grant. */
+export function readsGrant(
+  reads: readonly LaterWrite[],
+  action: GrantAction,
+): boolean {
+  const kinds = agentWrites.filter((w) => laterWrites[w] === action);
+  return kinds.length === 0 || kinds.some((w) => reads.includes(w));
+}
+
+/** Whether a program proposes to write or edit its own comment (#1473). */
+export function isCommentProposal(
+  kind: AgentProposalKind,
+): kind is "comment" | "comment_edit" {
+  return kind === "comment" || kind === "comment_edit";
+}
 
 /** The record a proposal is about (#575). */
 export type ProposalTarget = "work_order" | "asset" | "location" | "request";
@@ -81,6 +144,7 @@ export function proposalTarget(kind: AgentProposalKind): ProposalTarget {
   switch (kind) {
     case "asset_create":
     case "asset_change":
+    case "meter_reading":
       return "asset";
     case "location_create":
     case "location_change":
@@ -144,11 +208,30 @@ export const triageProposalFields = [
   "requester_reason",
 ] as const;
 
+/** A meter reading (#1472). A person may edit only its value. */
+export const readingProposalFields = [
+  "meter_id",
+  "value",
+  "recorded_at",
+] as const;
+
+export const statusProposalFields = [
+  "status",
+  "move_reason",
+  "reason_key",
+  "note",
+] as const;
+/** A comment's words (#1473). Who it mentions comes beside them, on `AgentProposalView.comment`. */
+export const commentProposalFields = ["comment"] as const;
+
 export type AgentProposalField =
+  | (typeof statusProposalFields)[number]
   | (typeof workOrderProposalFields)[number]
   | (typeof assetProposalFields)[number]
   | (typeof locationProposalFields)[number]
-  | (typeof triageProposalFields)[number];
+  | (typeof triageProposalFields)[number]
+  | (typeof readingProposalFields)[number]
+  | (typeof commentProposalFields)[number];
 
 /** Every field any proposal can carry. */
 export const agentProposalFields: readonly AgentProposalField[] = [
@@ -157,6 +240,9 @@ export const agentProposalFields: readonly AgentProposalField[] = [
     ...assetProposalFields,
     ...locationProposalFields,
     ...triageProposalFields,
+    ...readingProposalFields,
+    ...statusProposalFields,
+    ...commentProposalFields,
   ]),
 ];
 
@@ -191,6 +277,13 @@ export function proposalFieldsOf(
       return locationProposalFields;
     case "triage":
       return triageProposalFields;
+    case "meter_reading":
+      return readingProposalFields;
+    case "status_move":
+      return statusProposalFields;
+    case "comment":
+    case "comment_edit":
+      return commentProposalFields;
     default:
       return workOrderProposalFields;
   }
@@ -338,13 +431,31 @@ export type AgentProposalClosedAs =
   | "closed"
   | "cancelled"
   | "retired"
-  | "request_decided";
+  | "request_decided"
+  /** An edit whose comment the program withdrew, or whose time ran out (#1473). */
+  | "comment_withdrawn"
+  | "comment_edit_window"
+  /**
+   * An edit confirmed in time that couldn't be saved, once its 15 minutes were
+   * over: the comment changed, who confirmed it can't save it any more, someone
+   * it mentions can't read the work order, or Hum couldn't.
+   */
+  | "comment_changed"
+  | "role_refused"
+  | "mention_refused"
+  | "not_saved";
 
 export const agentProposalClosedAs: readonly AgentProposalClosedAs[] = [
   "closed",
   "cancelled",
   "retired",
   "request_decided",
+  "comment_withdrawn",
+  "comment_edit_window",
+  "comment_changed",
+  "role_refused",
+  "mention_refused",
+  "not_saved",
 ];
 
 /** How a request was decided by a person while a triage proposal waited. */
@@ -377,6 +488,49 @@ export interface AgentProposalUrgency {
   rescored: { asset_code: string; at: string } | null;
 }
 
+/** A proposed reading's meter, so a client runs the usual flag check on it (#1472). */
+export interface AgentProposalReading {
+  meter: Pick<
+    MeterSummary,
+    "id" | "name" | "kind" | "unit" | "flag_multiple" | "recent_confirmed"
+  >;
+  /** The newest confirmed reading; null when there is none. */
+  last: Pick<MeterPoint, "value" | "at"> | null;
+  /** `last` isn't the one there was when the program proposed. */
+  changed: boolean;
+}
+
+/** What a comment proposal carries beside its row (#1473). */
+export interface AgentProposalComment {
+  /** The mentions in the words the row shows as proposed, or saved once confirmed. */
+  mentions: CommentMention[];
+  /** The mentions in the words an edit replaces; null for a new comment. */
+  now_mentions: CommentMention[] | null;
+  /** Who is told once it is confirmed: for an edit, only those it adds. */
+  tells: string[];
+  /** Until when an edit can be confirmed; null for a new comment. */
+  confirm_until: string | null;
+}
+
+/**
+ * Why a confirmed proposal went back to waiting when its Undo closed: the
+ * decider can no longer make the change, the reading would now be flagged
+ * otherwise than they saw, someone the comment mentions can no longer read
+ * the work order, or it can't be saved.
+ */
+export type AgentProposalReturnedAs =
+  | "role_refused"
+  | "flag_changed"
+  | "mention_refused"
+  | "not_saved";
+
+export const agentProposalReturnedAs: readonly AgentProposalReturnedAs[] = [
+  "role_refused",
+  "flag_changed",
+  "mention_refused",
+  "not_saved",
+];
+
 export interface AgentProposalDecided {
   by_name: string | null;
   at: string;
@@ -384,6 +538,13 @@ export interface AgentProposalDecided {
 
 /** One proposal as a person reads it: on the record, in the tab or the preview. */
 export interface AgentProposalView {
+  move?: {
+    targets: WorkOrderStatus[];
+    reasons: { key: string; name: string; active: boolean }[];
+    blocked: string | null;
+    blocked_code?: string;
+    returned: string | null;
+  };
   id: string;
   kind: AgentProposalKind;
   site_id: string;
@@ -421,6 +582,12 @@ export interface AgentProposalView {
   urgency: AgentProposalUrgency | null;
   /** A triage proposal closed because a person decided the request: who, how and when (#575). */
   request_decision?: AgentProposalRequestDecision | null;
+  /** Only on a meter reading (#1472). */
+  reading?: AgentProposalReading;
+  /** Only on a comment or an edit of one (#1473). */
+  comment?: AgentProposalComment;
+  /** Set while it waits again after a confirm Hum couldn't finish (#1472). */
+  returned_as?: AgentProposalReturnedAs | null;
 }
 
 /** One row of the `Agent proposals` tab and the phone list. */
@@ -432,6 +599,9 @@ export interface AgentProposalQueueRow {
   /** A create's asset or location name. */
   place_name: string | null;
   fields: AgentProposalField[];
+  /** Only on a meter reading, for `New reading, Run hours` (#1472). */
+  meter_name?: string;
+  move?: string;
   agent: { id: string; name: string; kind?: AgentKind };
   created_at: string;
 }
@@ -481,6 +651,8 @@ export interface AgentOwnProposal {
   /** The work order it is about or made (a confirmed triage approve's too). */
   work_order_id: string | null;
   work_order_code: string | null;
+  /** The comment an edit is of, or that a confirmed new one made (#1473). */
+  comment_id?: string | null;
   state: AgentProposalState;
   created_at: string;
   reason: string;
@@ -522,6 +694,8 @@ export interface AgentProposalConfirm {
   /** A work order create or triage approve: the urgency the person picked, and the priority they saw for it. */
   urgency?: Urgency;
   priority?: Priority;
+  /** A new comment whose words the person changed: who they mention (#1473). */
+  mentions?: CommentMention[];
 }
 
 export const MAX_PROPOSAL_REASON_LENGTH = MAX_WORK_ORDER_REASON_LENGTH;
@@ -555,16 +729,39 @@ export interface AgentProposeError {
   reason: string;
 }
 
+/** Why a program's comment, edit or withdrawal can't be taken (#1473). */
+export type CommentRefusal = {
+  error:
+    | "comment_input_invalid"
+    /** Someone it mentions can't read the work order. */
+    | "mention_refused"
+    /** The program didn't write that comment. */
+    | "comment_not_author"
+    | "comment_edit_window"
+    | "comment_withdrawn";
+};
+
 export type AgentProposalError =
   | WorkOrderError
   /** The asset's, location's or request's own rules refused the change (#575). */
   | AssetError
   | LocationError
   | TriageError
+  | { error: "checklist_not_signed" }
+  /** The value isn't one a meter takes (#1472). */
+  | { error: "meter_input_invalid" }
+  | CommentRefusal
+  /** The edit's comment was withdrawn, or its time ran out, while it waited: it closed. */
+  | {
+      error: "comment_withdrawn" | "comment_edit_window";
+      proposal: AgentProposalView;
+    }
   | {
       error: "already_decided";
       state: AgentProposalState;
       decided: AgentProposalDecided;
+      /** Why it closed, when it did. */
+      closed_as?: AgentProposalClosedAs;
     }
   | { error: "proposal_changed"; proposal: AgentProposalView }
   | { error: "priority_changed"; proposal: AgentProposalView }
@@ -586,7 +783,14 @@ export type AgentProposalError =
 export function proposalActions(
   kind: AgentProposalKind,
   fields: readonly string[],
+  moveAction?: Action,
 ): Action[] {
+  if (kind === "status_move") {
+    if (!moveAction) throw new Error("missing status action");
+    return [moveAction];
+  }
+  if (kind === "meter_reading") return ["recordMeterReading"];
+  if (isCommentProposal(kind)) return ["commentOnRecords"];
   const target = proposalTarget(kind);
   if (target === "asset" || target === "location")
     return ["editAssetsAndLocations"];
@@ -632,6 +836,14 @@ const FIELD_LABELS: Record<AgentProposalField, string> = perLanguage(() => ({
   decision: t("session.agentProposals.field.decision"),
   merge_into: t("session.agentProposals.field.mergeInto"),
   requester_reason: t("session.agentProposals.field.requesterReason"),
+  meter_id: t("session.agentProposals.field.meter"),
+  value: t("session.agentProposals.field.newReading"),
+  status: t("session.statusMove.status"),
+  move_reason: t("session.statusMove.move_reason"),
+  reason_key: t("session.statusMove.reason_key"),
+  note: t("session.statusMove.note"),
+  recorded_at: t("session.agentProposals.field.readAt"),
+  comment: t("session.agentProposals.field.comment"),
 }));
 
 const FIELD_IN_LIST: Record<AgentProposalField, string> = perLanguage(() => ({
@@ -661,6 +873,14 @@ const FIELD_IN_LIST: Record<AgentProposalField, string> = perLanguage(() => ({
   decision: t("session.agentProposals.inList.decision"),
   merge_into: t("session.agentProposals.inList.mergeInto"),
   requester_reason: t("session.agentProposals.inList.requesterReason"),
+  meter_id: t("session.agentProposals.inList.meter"),
+  value: t("session.agentProposals.inList.newReading"),
+  status: t("session.statusMove.status"),
+  move_reason: t("session.statusMove.move_reason"),
+  reason_key: t("session.statusMove.reason_key"),
+  note: t("session.statusMove.note"),
+  recorded_at: t("session.agentProposals.inList.readAt"),
+  comment: t("session.agentProposals.inList.comment"),
 }));
 
 const STALE_CHANGE: Record<AgentProposalField, string> = perLanguage(() => ({
@@ -690,6 +910,14 @@ const STALE_CHANGE: Record<AgentProposalField, string> = perLanguage(() => ({
   decision: t("session.agentProposals.stale.decision"),
   merge_into: t("session.agentProposals.stale.mergeInto"),
   requester_reason: t("session.agentProposals.stale.requesterReason"),
+  meter_id: t("session.agentProposals.stale.meter"),
+  value: t("session.agentProposals.stale.newReading"),
+  status: t("session.statusMove.status"),
+  move_reason: t("session.statusMove.move_reason"),
+  reason_key: t("session.statusMove.reason_key"),
+  note: t("session.statusMove.note"),
+  recorded_at: t("session.agentProposals.stale.readAt"),
+  comment: t("session.agentProposals.stale.comment"),
 }));
 
 // A location's parent is a location; an asset's is an asset.
@@ -748,7 +976,7 @@ export function sortProposalFields<T extends string>(
 }
 
 // The phone's Hermes has no Intl.ListFormat (#501), so the catalog joins.
-function andList(items: readonly string[]): string {
+export function andList(items: readonly string[]): string {
   const last = items.at(-1) ?? "";
   if (items.length < 2) return last;
   if (items.length === 2)
@@ -759,11 +987,18 @@ function andList(items: readonly string[]): string {
   });
 }
 
-/** What changes, for a tab row: `Scheduled, shift and lead`. */
+/** What changes, for a tab row: `Scheduled, shift and lead`, `New reading, Run hours` or `Edit a comment`. */
 export function whatChanges(
   fields: readonly AgentProposalField[],
   kind?: AgentProposalKind,
+  meterName?: string,
 ): string {
+  if (kind === "meter_reading" || fields.includes("value"))
+    return meterName === undefined
+      ? FIELD_LABELS.value
+      : t("session.agentProposals.newReadingOf", { meter: meterName });
+  if (kind === "comment") return t("session.agentProposals.newComment");
+  if (kind === "comment_edit") return t("session.agentProposals.editComment");
   const [first, ...rest] = sortProposalFields(fields, kind);
   if (!first) return "";
   return andList([
@@ -885,6 +1120,18 @@ export function closedLine(
       return t("session.agentProposals.closed.requestDecided", {
         name: decidedBy ?? t("session.agentProposals.someone"),
       });
+    case "comment_withdrawn":
+      return t("session.agentProposals.closed.commentWithdrawn");
+    case "comment_edit_window":
+      return t("session.agentProposals.closed.commentEditWindow");
+    case "comment_changed":
+      return t("session.agentProposals.closed.commentChanged");
+    case "role_refused":
+      return t("session.agentProposals.closed.roleRefused");
+    case "mention_refused":
+      return t("session.agentProposals.closed.mentionRefused");
+    case "not_saved":
+      return t("session.agentProposals.closed.notSaved");
   }
 }
 
@@ -1032,18 +1279,14 @@ export function proposalOutcome(
   return sameProposalValue(proposed, saved) ? "unchanged" : "edited";
 }
 
-/** Numbers with units and times read in mono (DESIGN.md #554). */
-export function isMonoProposalField(field: AgentProposalField): boolean {
-  return field === "estimated_hours" || field === "scheduled_start_time";
-}
-
 /** Shows a decision made elsewhere on the view in hand until a fresh read lands. */
 export function withDecided(
   view: AgentProposalView,
   state: AgentProposalState,
   decided: AgentProposalDecided,
+  closedAs: AgentProposalClosedAs | null = view.closed_as,
 ): AgentProposalView {
-  return { ...view, state, decided, undo_until: null };
+  return { ...view, state, decided, closed_as: closedAs, undo_until: null };
 }
 
 /** A confirm where any field ended other than as proposed reads Edited. */
@@ -1192,6 +1435,7 @@ function isFieldValue(
   value: unknown,
   field?: AgentProposalField,
 ): value is ProposalFieldValue {
+  if (field === "status") return isWorkOrderStatus(value);
   if (field === "field_values") return isValues(value);
   return (
     value === null ||
@@ -1217,7 +1461,14 @@ export function parseConfirmRequest(
   body: unknown,
 ): AgentProposalConfirm | null {
   if (!isObject(body)) return null;
-  const allowed = ["seen", "edits", "choices", "urgency", "priority"];
+  const allowed = [
+    "seen",
+    "edits",
+    "choices",
+    "urgency",
+    "priority",
+    "mentions",
+  ];
   if (Object.keys(body).some((k) => !allowed.includes(k))) return null;
   const seen = versions(body.seen);
   if (!seen) return null;
@@ -1248,6 +1499,11 @@ export function parseConfirmRequest(
   if (body.priority !== undefined) {
     if (!isPriority(body.priority)) return null;
     out.priority = body.priority;
+  }
+  if (body.mentions !== undefined) {
+    const mentions = commentMentionsOf(body.mentions);
+    if (!mentions) return null;
+    out.mentions = mentions;
   }
   return out;
 }
@@ -1551,6 +1807,106 @@ export function parseAgentProposalView(
       };
     }),
     ...(requestDecision ? { request_decision: requestDecision } : {}),
+    ...(kind === "status_move" ? { move: readMove(body.move, path) } : {}),
+    ...(kind === "meter_reading"
+      ? { reading: proposedReading(body.reading, `${path}.reading`) }
+      : {}),
+    ...(isCommentProposal(kind)
+      ? { comment: proposedComment(body.comment, `${path}.comment`) }
+      : {}),
+    ...(body.returned_as === undefined
+      ? {}
+      : {
+          returned_as: nullable(body.returned_as, (v) =>
+            oneOf(v, agentProposalReturnedAs, `${path}.returned_as`),
+          ),
+        }),
+  };
+}
+
+function finite(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value))
+    throw new SessionViewError(`${path} is not a number`);
+  return value;
+}
+
+function readMove(value: unknown, path: string) {
+  const m = object(value, path);
+  return {
+    targets: list(m.targets, path, (v, p) => oneOf(v, workOrderStatuses, p)),
+    reasons: list(m.reasons, path, (v, p) => {
+      const r = object(v, p);
+      return {
+        key: str(r.key, p),
+        name: str(r.name, p),
+        active: bool(r.active, p),
+      };
+    }),
+    blocked: nullable(m.blocked, (v) => str(v, path)),
+    ...(m.blocked_code === undefined
+      ? {}
+      : { blocked_code: str(m.blocked_code, path) }),
+    returned: nullable(m.returned, (v) => str(v, path)),
+  };
+}
+
+function proposedReading(value: unknown, path: string): AgentProposalReading {
+  const body = object(value, path);
+  const meter = object(body.meter, `${path}.meter`);
+  return {
+    meter: {
+      id: str(meter.id, `${path}.meter.id`),
+      name: str(meter.name, `${path}.meter.name`),
+      kind: oneOf(
+        meter.kind,
+        ["hours", "counter"] as const,
+        `${path}.meter.kind`,
+      ),
+      unit: str(meter.unit, `${path}.meter.unit`),
+      flag_multiple: finite(meter.flag_multiple, `${path}.meter.flag_multiple`),
+      recent_confirmed: list(
+        meter.recent_confirmed,
+        `${path}.meter.recent_confirmed`,
+        (v, at) => {
+          const point = object(v, at);
+          return {
+            id: str(point.id, `${at}.id`),
+            value: finite(point.value, `${at}.value`),
+            at: str(point.at, `${at}.at`),
+            adjustment: finite(point.adjustment, `${at}.adjustment`),
+            reset: bool(point.reset, `${at}.reset`),
+          };
+        },
+      ),
+    },
+    last: nullable(body.last, (v) => {
+      const last = object(v, `${path}.last`);
+      return {
+        value: finite(last.value, `${path}.last.value`),
+        at: str(last.at, `${path}.last.at`),
+      };
+    }),
+    changed: bool(body.changed, `${path}.changed`),
+  };
+}
+
+function mentionList(value: unknown, path: string): CommentMention[] {
+  const mentions = commentMentionsOf(value);
+  if (!mentions) throw new SessionViewError(`${path} is not mentions`);
+  return mentions;
+}
+
+function proposedComment(value: unknown, path: string): AgentProposalComment {
+  const body = object(value, path);
+  return {
+    mentions: mentionList(body.mentions, `${path}.mentions`),
+    now_mentions: nullable(body.now_mentions, (v) =>
+      mentionList(v, `${path}.now_mentions`),
+    ),
+    tells: list(body.tells, `${path}.tells`, str),
+    confirm_until: nullable(body.confirm_until, (v) =>
+      str(v, `${path}.confirm_until`),
+    ),
   };
 }
 
@@ -1614,6 +1970,10 @@ export function parseAgentProposalQueue(value: unknown): AgentProposalQueue {
         }),
         place_name: nullable(r.place_name, (n) => str(n, `${path}.place_name`)),
         fields: list(r.fields, `${path}.fields`, field),
+        ...(r.move === undefined ? {} : { move: str(r.move, path) }),
+        ...(r.meter_name === undefined
+          ? {}
+          : { meter_name: str(r.meter_name, `${path}.meter_name`) }),
         agent: {
           id: str(agent.id, `${path}.agent.id`),
           name: str(agent.name, `${path}.agent.name`),
@@ -1725,6 +2085,13 @@ function ownProposal(value: unknown, path: string): AgentOwnProposal {
           }),
     work_order_id: workOrderId,
     work_order_code: workOrderCode,
+    ...(body.comment_id === undefined
+      ? {}
+      : {
+          comment_id: nullable(body.comment_id, (v) =>
+            str(v, `${path}.comment_id`),
+          ),
+        }),
     state: oneOf(body.state, STATES, `${path}.state`),
     created_at: str(body.created_at, `${path}.created_at`),
     reason: str(body.reason, `${path}.reason`),
@@ -1798,6 +2165,15 @@ export function parseAgentProposalError(
           error: "already_decided",
           state: oneOf(body.state, STATES, "state"),
           decided: decided(body.decided, "decided"),
+          ...(body.closed_as === undefined
+            ? {}
+            : {
+                closed_as: oneOf(
+                  body.closed_as,
+                  agentProposalClosedAs,
+                  "closed_as",
+                ),
+              }),
         };
       case "proposal_changed":
       case "priority_changed":
@@ -1815,11 +2191,24 @@ export function parseAgentProposalError(
               error: body.error,
               proposal: parseAgentProposalView(body.proposal),
             };
+      case "comment_edit_window":
+      case "comment_withdrawn":
+        return body.proposal === undefined
+          ? { error: body.error }
+          : {
+              error: body.error,
+              proposal: parseAgentProposalView(body.proposal),
+            };
+      case "comment_input_invalid":
+      case "mention_refused":
+      case "comment_not_author":
       case "undo_too_late":
       case "undo_unavailable":
       case "not_found":
       case "role_refused":
       case "bad_request":
+      case "checklist_not_signed":
+      case "meter_input_invalid":
         return { error: body.error };
       case "person_only":
         return { error: "person_only", reason: str(body.reason, "reason") };

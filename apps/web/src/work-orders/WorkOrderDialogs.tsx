@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  type ApprovalAsksOn,
   type AskDraft,
   type AssetDowntime,
   type ChecklistFollowUp,
@@ -78,7 +79,10 @@ import {
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { RecordPicker } from "../shell/RecordPicker.tsx";
-import { approvalHeldReason } from "../work-order-approval-model.ts";
+import {
+  approvalHeldReason,
+  workOfForm,
+} from "../work-order-approval-model.ts";
 import type { WorkOrdersApi, WorkOrdersResult } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
@@ -221,6 +225,7 @@ export function WorkOrderDialogs({
     return (
       <EstimateSheet
         asker={asker}
+        asksOn={detail.approval_asks_on}
         started={started}
         key={`${viewerId}:${order.id}`}
         order={order}
@@ -235,6 +240,7 @@ export function WorkOrderDialogs({
       <FormDialog
         {...shared}
         asker={asker}
+        asksOn={detail.approval_asks_on}
         started={started}
         order={order}
         subTypes={subTypes}
@@ -296,6 +302,7 @@ export function WorkOrderDialogs({
 }
 
 function FormDialog({
+  asksOn,
   order,
   source,
   stepFollowUp,
@@ -312,6 +319,7 @@ function FormDialog({
   ...shared
 }: Shared & {
   asker: ApprovalAsker;
+  asksOn?: ApprovalAsksOn;
   started: boolean;
   order: WorkOrder | null;
   source?: WorkOrder;
@@ -377,16 +385,9 @@ function FormDialog({
   const asks = useApprovalAsk({
     asker,
     order,
+    asksOn,
     started,
-    work: {
-      work_type: form.work_type,
-      estimated_cost: order?.estimated_cost ?? null,
-      asset_id: form.on === "asset" ? form.asset_id : null,
-      location_id:
-        form.on === "asset"
-          ? (chosenAsset?.location_id ?? null)
-          : form.location_id,
-    },
+    work: workOfForm(form, order, assets),
     emergency: form.urgency === "emergency",
   });
 

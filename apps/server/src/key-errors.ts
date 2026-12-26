@@ -58,6 +58,26 @@ type WriteCode = Exclude<
 type Detail = Record<string, unknown>;
 
 const MESSAGES = {
+  checklist_not_signed: () => t("server.statusMove.checklist_not_signed"),
+  work_order_permit_not_met: () =>
+    t("server.statusMove.work_order_permit_not_met"),
+  work_order_closeout_no_checklist: () =>
+    t("server.statusMove.work_order_closeout_no_checklist"),
+  work_order_closeout_incomplete: () =>
+    t("server.statusMove.work_order_closeout_incomplete"),
+  work_order_closeout_unconfirmed: () =>
+    t("server.statusMove.work_order_closeout_unconfirmed"),
+  work_order_media_uploading: () =>
+    t("server.statusMove.work_order_media_uploading"),
+  work_order_move_invalid: () => t("server.statusMove.work_order_move_invalid"),
+  work_order_hold_changed: () => t("server.statusMove.work_order_hold_changed"),
+  work_order_hold_reason_invalid: () =>
+    t("server.statusMove.work_order_hold_reason_invalid"),
+  work_order_checkpoints_undecided: () =>
+    t("server.statusMove.work_order_checkpoints_undecided"),
+  work_order_reason_required: () =>
+    t("server.statusMove.work_order_reason_required"),
+
   key_refused: () => agentCallReason("key_refused"),
   person_access_ended: () => agentCallReason("person_access_ended"),
   too_many_requests: (d) =>
@@ -149,6 +169,12 @@ const MESSAGES = {
     t("server.key-errors.workOrderPersonInvalid"),
   work_order_lead_twice: () => t("server.key-errors.workOrderLeadTwice"),
   work_order_not_assigned: () => t("server.key-errors.workOrderNotAssigned"),
+  meter_input_invalid: () => t("server.key-errors.meterInputInvalid"),
+  comment_input_invalid: () => t("server.key-errors.commentInputInvalid"),
+  mention_refused: () => t("server.key-errors.mentionRefused"),
+  comment_not_author: () => t("server.key-errors.commentNotAuthor"),
+  comment_edit_window: () => t("server.key-errors.commentEditWindow"),
+  comment_withdrawn: () => t("server.key-errors.commentWithdrawn"),
   request_decided: () => t("server.key-errors.requestDecided"),
   request_reason_required: () => t("server.key-errors.requestReasonRequired"),
   request_work_order_missing: () =>

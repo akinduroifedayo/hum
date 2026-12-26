@@ -1,3 +1,4 @@
+import { workOrderMoveKinds } from "@hum/session";
 /**
  * What a call made with an outside agent's key may do (#571, AI rule 7).
  * Keyed on the route Hono matched (its registered pattern, `routePath`), so
@@ -7,15 +8,18 @@
  *
  * - `read`: GET and HEAD, unless listed below.
  * - `write_allowed`: the writes an agent may make: an audit export, a label
- *   print and the phone's pull (A1), the work order create, edit and
+ *   print and the phone's pull (A1), the work order create, edit, status move and
  *   priority override, each of which becomes a proposal for a person to
  *   confirm (#572) or is saved under an Admin's grant (#573), the asset and
  *   location create and edit and a request's triage decision, the same way
- *   (#575), and the MCP endpoint (#574).
+ *   (#575), a meter reading, the same way (#1472), and the MCP endpoint
+ *   (#574).
  * - `person_only`: sign-in, a person's own account, devices, inbox and saved
  *   Backlog and PM compliance views, everything on their Home and Monitor,
- *   reports and their formulas, chart Insights, their own requests, links,
+ *   report editing and personal runs, chart Insights, their own requests, links,
  *   guests and requesters, managing people and agents, deciding a proposal,
+ *   importing records and reading past imports,
+ *   making, seeing and downloading a full export,
  *   the figure Hum suggests to a person typing a work order's estimated cost,
  *   and what a person always does (AI rule 5): choosing or marking readiness checks,
  *   approving a document or safety procedure, and comments. Refused whatever
@@ -32,6 +36,10 @@ const WRITES_ALLOWED: ReadonlySet<string> = new Set([
   "POST /api/sites/:siteId/labels",
   // i18n-ignore: a route; it reads the site's records, and its only writes are Hum's own (finalizing due conflicts)
   "POST /api/sync/pull",
+  // i18n-ignore: route patterns
+  ...[...workOrderMoveKinds, "hold", "resume"].map(
+    (kind) => `POST /api/work-orders/:id/${kind}`,
+  ),
   // i18n-ignore: a route; with an agent's key it makes a proposal (#572)
   "POST /api/sites/:siteId/work-orders",
   // i18n-ignore: a route; with an agent's key it makes a proposal (#572)
@@ -48,6 +56,14 @@ const WRITES_ALLOWED: ReadonlySet<string> = new Set([
   "PATCH /api/locations/:id",
   // i18n-ignore: a route; with an agent's key it makes a proposal, or under a grant saves a merge or reject (#575)
   "POST /api/requests/:id/decision",
+  // i18n-ignore: a route; with an agent's key it makes a proposal or, under a grant, saves the reading (#1472)
+  "POST /api/sites/:siteId/meters/:id/readings",
+  // i18n-ignore: a route; with an agent's key it makes a proposal or, under a grant, posts the comment (#1473)
+  "POST /api/work-orders/:id/comments",
+  // i18n-ignore: a route; with an agent's key it makes a proposal or, under a grant, edits its own comment (#1473)
+  "PATCH /api/work-orders/:id/comments/:commentId",
+  // i18n-ignore: a route; with an agent's key it withdraws its own comment (#1473)
+  "POST /api/work-orders/:id/comments/:commentId/withdraw",
   // i18n-ignore: a route; the MCP endpoint writes nothing itself, and each tool call inside it is judged here as its own /api call (#574)
   "POST /api/mcp",
 ]);
@@ -61,14 +77,17 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/notifications(?:\/|$)/,
   /^\/api\/notification-settings$/,
   /^\/api\/push\/device$/,
+  /^\/api\/full-exports(?:\/|$)/,
   /^\/api\/push\/wakes\//,
   /^\/api\/sync\/ended-guest$/,
   /^\/api\/guest\//,
   /^\/api\/requester\//,
+  /^\/api\/public\/requests\/:token\/refusals$/,
   /^\/api\/sites\/:siteId\/my-requests(?:\/|$)/,
   /^\/api\/people\/:id\/(?:link|end-access|unlock|restore)$/,
   /^\/api\/sites\/:siteId\/agent-proposals$/,
   /^\/api\/sites\/:siteId\/(?:backlog|pm-compliance|report-overview)-views(?:\/|$)/,
+  /^\/api\/sites\/:siteId\/imports(?:\/|$)/,
   /^\/api\/sites\/:siteId\/home-(?:pins|report-pins|filters|widgets|layouts|layout-names|start|starting-layout)(?:\/|$)/,
   /^\/api\/sites\/:siteId\/monitor\//,
   /^\/api\/sites\/:siteId\/report(?:s|-drafts|-templates|-formulas|-combinations|-runs|-handovers|-snapshots|-library|-folders|-transfers|-activity|-trash)(?:\/|$)/,
@@ -115,6 +134,11 @@ export function agentCall(method: string, route: string | null): AgentCall {
   const verb = method.toUpperCase();
   const read = verb === "GET" || verb === "HEAD";
   if (route !== null) {
+    if (
+      read &&
+      /^\/api\/sites\/:siteId\/reports(?:\/:id(?:\/numbers)?)?$/.test(route)
+    )
+      return "read";
     if (PERSON_ONLY_ROUTES.some((r) => r.test(route))) return "person_only";
     if (PERSON_ONLY_CALLS.some((r) => r.test(`${verb} ${route}`)))
       return "person_only";

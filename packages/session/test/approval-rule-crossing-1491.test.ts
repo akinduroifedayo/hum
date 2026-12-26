@@ -44,11 +44,17 @@ const MOVES: [
   ["within a location", "location", "line", "line", "press", false],
   ["nowhere, at a location", "location", "line", "line", "line", false],
 ];
+/** An edit of this work that only a crossing asks about (rule 9). */
+const crossing = (before: ApprovalWork) => ({
+  before,
+  asks_on: "crossing" as const,
+});
+
 for (const [what, kind, place, from, to, asks] of MOVES)
   test(`work moved ${what} ${asks ? "is" : "isn't"} asked about`, () => {
     const rule = placed(kind, place);
     assert.equal(
-      approvalRuleAsked([rule], PLACES[to], PLACES[from]),
+      approvalRuleAsked([rule], PLACES[to], crossing(PLACES[from])),
       asks ? rule : null,
     );
     assert.deepEqual(
@@ -61,7 +67,7 @@ test("the first rule that matches asks, whichever rule the edit crossed", () => 
   const everything = { ...placed("location", "plant"), name: "All work" };
   const press = placed("asset", "press");
   const asked = (rules: (typeof press)[]) =>
-    approvalRuleAsked(rules, PLACES.press, PLACES.shelf)?.name;
+    approvalRuleAsked(rules, PLACES.press, crossing(PLACES.shelf))?.name;
   assert.equal(asked([everything, press]), "All work");
   assert.equal(asked([press, everything]), "Work under press");
   assert.equal(asked([{ ...everything, enabled: false }, press]), press.name);
@@ -110,8 +116,8 @@ test("a fact that crossed nothing is no cause", () => {
     ],
     ["the same work", [[ANY, over(2500)], dear, dear]],
   ];
-  for (const [what, args] of none) {
-    assert.deepEqual(approvalFactsCrossed(...args), [], what);
-    assert.equal(approvalRuleAsked(...args), null, what);
+  for (const [what, [rules, now, before]] of none) {
+    assert.deepEqual(approvalFactsCrossed(rules, now, before), [], what);
+    assert.equal(approvalRuleAsked(rules, now, crossing(before)), null, what);
   }
 });

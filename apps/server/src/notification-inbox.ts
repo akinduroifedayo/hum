@@ -1,11 +1,17 @@
 import { recordText, t } from "@hum/i18n/session";
 import {
+  type AgentKind,
   isNotificationKind,
+  type LaterWrite,
   MENTION_KINDS,
   NOTIFICATION_EVENTS,
+  type NotificationActor,
   type NotificationFilter,
   type NotificationKind,
   type NotificationWhatParams,
+  programInText,
+  readsProposalKind,
+  statusActions,
   type WorkOrderStatus,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
@@ -42,7 +48,7 @@ export interface NotificationWhat {
 
 export interface NotificationEntry {
   what: NotificationWhat;
-  actor: { name: string; role: string | null } | null;
+  actor: NotificationActor | null;
   at: string;
   /** The comment a mention names, so a link lands on it (#706); null for any other event. */
   comment_id: string | null;
@@ -62,7 +68,7 @@ export interface NotificationView {
   /** A work order or document title, a flag's or asset's name, or a request's asset or location. */
   title: string | null;
   what: NotificationWhat;
-  actor: { name: string; role: string | null } | null;
+  actor: NotificationActor | null;
   at: string;
   first_at: string;
   unread: boolean;
@@ -142,6 +148,8 @@ export interface NotificationsService {
   waiting(
     personId: string,
     site?: InboxSite,
+    /** The later kinds of proposal the client can read; others aren't counted (#1472). */
+    writes?: readonly LaterWrite[],
   ): Promise<WaitingCounts | NotificationsError>;
   markRead(
     personId: string,
@@ -210,6 +218,7 @@ interface ItemRow {
   payload: Record<string, unknown>;
   actor_name: string | null;
   actor_role: string | null;
+  actor_program: AgentKind | null;
   created_at: Date;
 }
 
@@ -251,6 +260,19 @@ async function whatOf(
     if (typeof p.more === "number" && p.more > 0) params.more = p.more;
   }
   return { kind, key: NOTIFICATION_EVENTS[kind].what, params };
+}
+
+/** Who did it. A comment an agent or integration wrote never reads as a person's (Comments rule 10). */
+function actorOf(item: ItemRow): NotificationEntry["actor"] {
+  if (!item.actor_name) return null;
+  const actor = { name: item.actor_name, role: item.actor_role };
+  if (
+    !item.actor_program ||
+    (item.kind !== "mentioned" && item.kind !== "work_commented")
+  )
+    return actor;
+  const program = { name: item.actor_name, kind: item.actor_program };
+  return { ...actor, name: programInText(program), program };
 }
 
 /** The comment a mention event names (`comments.ts` writes its id), else null. */
@@ -466,12 +488,14 @@ async function load(
       : (
           await db.query<ItemRow>(
             `SELECT i.notification_id, e.payload, p.name AS actor_name,
+                    ag.kind AS actor_program,
                     CASE WHEN n.kind = 'approval_waiting' THEN n.kind ELSE e.kind END AS kind,
                     e.actor_role, e.created_at
              FROM notification_item i
              JOIN notification n ON n.id = i.notification_id
              JOIN hum_event e ON e.id = i.event_id
              LEFT JOIN person p ON p.id = e.actor_person_id
+             LEFT JOIN agent ag ON ag.id = e.actor_person_id
              WHERE i.notification_id = ANY($1::uuid[])
                AND ($2::text IS NULL OR e.kind = $2)
              ORDER BY e.created_at DESC, e.id DESC`,
@@ -524,9 +548,7 @@ async function load(
     const list = byNotification.get(item.notification_id) ?? [];
     list.push({
       what,
-      actor: item.actor_name
-        ? { name: item.actor_name, role: item.actor_role }
-        : null,
+      actor: actorOf(item),
       at: item.created_at.toISOString(),
       comment_id: mentionedComment(item),
     });
@@ -671,7 +693,7 @@ export function createNotificationsService({
       return "error" in page ? page : (page.notifications[0] ?? null);
     },
 
-    async waiting(personId, site = null) {
+    async waiting(personId, site = null, writes = []) {
       const person = await inboxOwner(pool, personId);
       if (!person) return { error: "no_inbox" };
       if (site !== null && !UUID_TEXT.test(site))
@@ -762,6 +784,18 @@ export function createNotificationsService({
         override: confirms("overridePriority"),
         assets: confirms("editAssetsAndLocations"),
         triage: confirms("triageRequests"),
+        moves: readsProposalKind(writes, "status_move")
+          ? Object.fromEntries(statusActions.map((a) => [a, confirms(a)]))
+          : {},
+        readings: readsProposalKind(writes, "meter_reading")
+          ? confirms("recordMeterReading")
+          : [],
+        comments: readsProposalKind(writes, "comment")
+          ? confirms("commentOnRecords")
+          : [],
+        commentEdits: readsProposalKind(writes, "comment_edit")
+          ? confirms("commentOnRecords")
+          : [],
       });
       const approvals = await readSnapshot(pool, async (db) => {
         let shown = false;

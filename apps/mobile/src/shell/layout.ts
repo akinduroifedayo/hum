@@ -191,7 +191,7 @@ export const chip = {
  * in points, on Android 1.3×. A long press shows the full label.
  */
 export const barLabels = {
-  pill: { type: "meta", mono: true, ios: 15 },
+  pill: { type: "meta", mono: false, ios: 15 },
   // iOS ignores a maxFontSizeMultiplier below 1. Keep the 16pt telemetry size.
   siteChip: { type: "telemetry", mono: true, ios: 16 },
   scanTitle: { type: "body", mono: false, ios: 17 },
@@ -225,9 +225,8 @@ export const barScale = (
  */
 export const pill = {
   height: 32,
-  dot: 6,
+  icon: 15,
   gap: 6,
-  padX: 12,
   shrink: 0,
 };
 /** The quiet line, measured (DESIGN.md › Quiet and empty states, #822). */
@@ -284,11 +283,9 @@ const monoWidth = (chars: number, size: number, scale: number) =>
 /** `word` shows the pill's state word alone: `Uploading` for `Uploading · 0 of 2`. */
 export type PillFit = "full" | "word";
 
-/** The sync pill around its words: padding, the dot and the gap after it. */
+/** The sync pill before its words: the icon and the gap after it. */
 export function syncPillChrome(platform: NativePlatform, fontScale: number) {
-  return (
-    pill.padX * 2 + pill.dot + pill.gap * barScale(platform, "pill", fontScale)
-  );
+  return (pill.icon + pill.gap) * barScale(platform, "pill", fontScale);
 }
 
 /** The sync pill's width before its words are measured: an estimate. */

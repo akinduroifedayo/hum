@@ -160,6 +160,7 @@ import {
 } from "./week-lock.ts";
 import { approvalRefusedStart, toldOf } from "./work-order-approval-reads.ts";
 import {
+  approvalAsksOn,
   approvalAtStart,
   askForApproval,
   endCancelledApproval,
@@ -445,6 +446,7 @@ async function readDetail(
   });
   return {
     work_order: approved as WorkOrder,
+    approval_asks_on: await approvalAsksOn(db, id),
     events: events.rows.map(toEvent),
     media: media.rows.map(mediaOf).filter((m): m is Media => m !== null),
     holds: await holdsOf(db, id),
@@ -470,7 +472,12 @@ async function readGuestDetail(
   guestId: string,
   automatic = false,
 ): Promise<WorkOrderDetail> {
-  const full = await readDetail(db, id, guestId, automatic);
+  const { approval_asks_on: _, ...full } = await readDetail(
+    db,
+    id,
+    guestId,
+    automatic,
+  );
   const assignedBinCount = (
     await db.query<NonNullable<WorkOrderDetail["assigned_bin_count"]>>(
       `SELECT a.id, b.id AS bin_id, p.name AS part_name,
@@ -1355,7 +1362,9 @@ export function createWorkOrdersService({
          SELECT jsonb_build_object('priority', event.to_priority, 'reason', event.reason)
          FROM work_order_event event
          WHERE event.work_order_id = made.record_id
-           AND event.sync_txid = made.sync_txid AND event.kind = 'priority_changed'
+           AND event.sync_txid = made.sync_txid
+           AND hum_sync_era(event.sync_seq) = hum_sync_era(made.sync_seq)
+           AND event.kind = 'priority_changed'
        ) AS override
        FROM audit_entry made
        WHERE made.table_name = 'work_order' AND made.record_id = $1 AND made.action = 'create'`,

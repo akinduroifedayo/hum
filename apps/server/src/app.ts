@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   AGENT_KEY_PREFIX,
+  AGENT_WRITES_HEADER,
   type AgentCallCode,
   type AgentError,
   type AgentProposalError,
@@ -18,6 +19,7 @@ import {
   type AuthError,
   agentCallReason,
   agentProposeReason,
+  agentWrites,
   assetCommandKinds,
   auditExportAs,
   auditPageAs,
@@ -104,6 +106,7 @@ import {
   parseTriageDecision,
   parseWorkOrderMove,
   type RequestSendError,
+  readableAgentWrites,
   readableAuditSources,
   SCHEDULE_REFUSALS,
   type ScheduleError,
@@ -147,6 +150,7 @@ import { csrf } from "hono/csrf";
 import { matchedRoutes } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Pool } from "pg";
+import { parseProgramWords } from "./agent-comments.ts";
 import { agentCall, needsRequestId } from "./agent-policy.ts";
 import type {
   AgentProposalsService,
@@ -154,9 +158,11 @@ import type {
   RequesterReasonError,
   TargetError,
 } from "./agent-proposals.ts";
+import { parseStatusMove } from "./agent-status.ts";
 import type { AgentCaller, AgentsService } from "./agents.ts";
 import type { AiService } from "./ai.ts";
 import type { AiAcceptance } from "./ai-acceptance.ts";
+import { mountApiDocs } from "./api-docs.ts";
 import { mountApprovalRuleRoutes } from "./approval-rule-routes.ts";
 import { createApprovalRulesService } from "./approval-rules.ts";
 import type { AskService } from "./ask.ts";
@@ -199,6 +205,8 @@ import {
   readUseVersion,
 } from "./documents.ts";
 import { type FlagsService, readNewFlag } from "./flags.ts";
+import { mountFullExportRoutes } from "./full-export-routes.ts";
+import type { FullExportsService } from "./full-exports.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
 import { mountHomeDefaultRoutes } from "./home-default-routes.ts";
 import type { HomeDefaultsService } from "./home-defaults.ts";
@@ -214,6 +222,8 @@ import {
   mountHomeWidgetRoutes,
 } from "./home-widget-routes.ts";
 import type { HomeWidgetsService } from "./home-widgets.ts";
+import { mountImportRoutes } from "./import-routes.ts";
+import type { ImportsService } from "./imports.ts";
 import { keyAnswers } from "./key-errors.ts";
 import {
   API_PAGE_MAX,
@@ -236,7 +246,7 @@ import type { MailSetup } from "./mail-setup.ts";
 import type { MainPhotoFile } from "./main-photo.ts";
 import { serveMcp } from "./mcp.ts";
 import { MAX_RANGE_BYTES, type MediaService } from "./media.ts";
-import type { createMetersService } from "./meters.ts";
+import { type createMetersService, parseProgramReading } from "./meters.ts";
 import { createMonitorService } from "./monitor.ts";
 import { mountMonitorRoutes } from "./monitor-routes.ts";
 import type { NameplateService } from "./nameplate.ts";
@@ -350,6 +360,7 @@ import { registerSerialSpareInspectionRoutes } from "./serial-spare-inspection-r
 import type { SerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
 import { mountShortageRoutes } from "./shortage-routes.ts";
 import { createShortagesService } from "./shortages.ts";
+import type { createSimilarFixSummaries } from "./similar-fixes-summary.ts";
 import type { SitePerformanceService } from "./site-performance.ts";
 import { mountSitePerformanceRoutes } from "./site-performance-routes.ts";
 import { mountSiteTargetRoutes } from "./site-target-routes.ts";
@@ -672,6 +683,13 @@ const AGENT_PROPOSAL_STATUS = {
   asset_retired: 409,
   request_decided: 409,
   person_only: 403,
+  meter_input_invalid: 400,
+  checklist_not_signed: 409,
+  comment_input_invalid: 400,
+  mention_refused: 409,
+  comment_not_author: 403,
+  comment_edit_window: 409,
+  comment_withdrawn: 409,
 } as const satisfies Record<AgentProposalError["error"], ContentfulStatusCode>;
 
 const AGENT_PROPOSE_STATUS = {
@@ -1024,6 +1042,12 @@ function credential(c: Context): string | undefined {
 /** Who each call made with an agent's key acts as, once its key and route allowed it. */
 const agentCallers = new WeakMap<Request, AgentCaller>();
 
+/** The later kinds of agent write the client can read; a key reads them all (`docs/api-version-1.md`). */
+const agentReads = (c: Context) =>
+  agentCallers.has(c.req.raw)
+    ? agentWrites
+    : readableAgentWrites(c.req.header(AGENT_WRITES_HEADER));
+
 /** Whether a call carries an agent's key, valid or not. */
 const sendsKey = (request: Request) =>
   (request.headers.get("authorization") ?? "").includes(AGENT_KEY_PREFIX);
@@ -1154,6 +1178,8 @@ export function createApp({
     /** Without it, the equipment flag routes don't exist. */
     flags?: FlagsService;
     workOrders?: WorkOrdersService;
+    /** Without it, the AI lines over Similar past fixes don't exist (#1477). */
+    similarFixSummaries?: ReturnType<typeof createSimilarFixSummaries>;
     /** Without it, the media routes don't exist. */
     media?: MediaService;
     /** Without it, the document routes don't exist. */
@@ -1168,6 +1194,7 @@ export function createApp({
     weekPms?: WeekPmsService;
     backlog?: BacklogService;
     backlogViews?: BacklogViewsService;
+    imports?: ImportsService;
     homePins?: HomePinsService;
     homeReportPins?: HomeReportPinsService;
     homeFilters?: HomeFiltersService;
@@ -1188,6 +1215,7 @@ export function createApp({
     sitePerformance?: SitePerformanceService;
     reportHandovers?: ReportHandoversService;
     reportExports?: ReportExportsService;
+    fullExports?: FullExportsService;
     reportSchedules?: ReportSchedulesService;
     reportSharing?: ReportSharingService;
     reportSnapshots?: ReportSnapshotsService;
@@ -1231,6 +1259,7 @@ export function createApp({
       return c.json(body, body.ok ? 200 : 503);
     });
   }
+  mountApiDocs(app);
 
   if (!services) return app;
   const {
@@ -1258,6 +1287,7 @@ export function createApp({
     ai,
     flags,
     workOrders,
+    similarFixSummaries,
     media,
     documents,
     requests,
@@ -1268,6 +1298,7 @@ export function createApp({
     backlog,
     backlogViews,
     homePins,
+    imports,
     homeReportPins,
     homeFilters,
     homeWidgets,
@@ -1286,6 +1317,7 @@ export function createApp({
     sitePerformance,
     reportHandovers,
     reportExports,
+    fullExports,
     reportSchedules,
     reportSharing,
     reportSnapshots,
@@ -1701,7 +1733,7 @@ export function createApp({
     if ("error" in list || !agents) return peopleAnswer(c, list);
     return c.json({
       ...list,
-      agents: await agents.rowsAt(actorId, site.toLowerCase()),
+      agents: await agents.rowsAt(actorId, site.toLowerCase(), agentReads(c)),
     });
   });
 
@@ -1928,26 +1960,43 @@ export function createApp({
       if ("error" in request) return agentAnswer(c, request);
       return agentAnswer(
         c,
-        await agents.add(who.identity.person_id, request),
+        await agents.add(who.identity.person_id, request, agentReads(c)),
         201,
       );
     });
-    app.get("/api/agents/:id", agentRoute(agents.detail));
+    app.get(
+      "/api/agents/:id",
+      agentRoute((actorId, agentId, c) =>
+        agents.detail(actorId, agentId, agentReads(c)),
+      ),
+    );
     app.patch(
       "/api/agents/:id/roles",
       agentRoute(async (actorId, agentId, c) => {
         const change = parseRoleChange(await readBody(c));
         if ("error" in change) return change;
-        return agents.changeRoles(actorId, agentId, change);
+        return agents.changeRoles(actorId, agentId, change, agentReads(c));
       }),
     );
-    app.post("/api/agents/:id/keys", agentRoute(agents.issueKey, 201));
+    app.post(
+      "/api/agents/:id/keys",
+      agentRoute(
+        (actorId, agentId, c) =>
+          agents.issueKey(actorId, agentId, agentReads(c)),
+        201,
+      ),
+    );
     app.post(
       "/api/agents/:id/keys/:keyId/revoke",
       agentRoute((actorId, agentId, c) => {
         const keyId = c.req.param("keyId") ?? "";
         return UUID.test(keyId)
-          ? agents.revokeKey(actorId, agentId, keyId.toLowerCase())
+          ? agents.revokeKey(
+              actorId,
+              agentId,
+              keyId.toLowerCase(),
+              agentReads(c),
+            )
           : Promise.resolve({ error: "not_found" } as const);
       }),
     );
@@ -1956,7 +2005,7 @@ export function createApp({
       agentRoute(async (actorId, agentId, c) => {
         const request = parseAgentGrantRequest(await readBody(c));
         if ("error" in request) return request;
-        return agents.setGrant(actorId, agentId, request);
+        return agents.setGrant(actorId, agentId, request, agentReads(c));
       }),
     );
     app.put(
@@ -1964,7 +2013,7 @@ export function createApp({
       agentRoute(async (actorId, agentId, c) => {
         const request = parseAgentReadOnlyRequest(await readBody(c));
         if ("error" in request) return request;
-        return agents.setReadOnly(actorId, agentId, request);
+        return agents.setReadOnly(actorId, agentId, request, agentReads(c));
       }),
     );
   }
@@ -2032,9 +2081,8 @@ export function createApp({
         );
 
   /**
-   * An agent's create, edit, priority or triage call becomes a proposal, or
-   * under an Admin's grant is saved at once; an agent never changes a record
-   * otherwise (#572, #573, #575).
+   * A program's write becomes a proposal, or under an Admin's grant is saved
+   * at once; it never changes a record otherwise (#572, #573, #575, #1472).
    */
   const propose = async (
     c: Context,
@@ -2065,14 +2113,22 @@ export function createApp({
   const locationError = (c: Context, error: LocationError) =>
     c.json(error, LOCATION_STATUS[error.error]);
 
-  app.get("/api/sites/:siteId/locations", async (c) => {
+  const readLocations = async (c: Context) => {
     const who = await identify(c);
     if (!who.ok) return deny(c, who.error, 401);
-    const siteId = c.req.param("siteId");
-    if (!UUID.test(siteId)) return locationError(c, { error: "not_found" });
-    const result = await locations.list(who.identity.person_id, siteId);
+    const siteId = c.req.param("siteId") ?? "";
+    const id = c.req.param("id");
+    if (!UUID.test(siteId) || (id !== undefined && !UUID.test(id)))
+      return locationError(c, { error: "not_found" });
+    const result = await locations.list(who.identity.person_id, siteId, id);
+    if (id && !("error" in result))
+      return result.locations[0]
+        ? c.json({ location: result.locations[0] })
+        : locationError(c, { error: "not_found" });
     return "error" in result ? locationError(c, result) : c.json(result);
-  });
+  };
+  app.get("/api/sites/:siteId/locations", readLocations);
+  app.get("/api/sites/:siteId/locations/:id", readLocations);
 
   app.post("/api/sites/:siteId/locations", async (c) => {
     const who = await identify(c);
@@ -2396,15 +2452,84 @@ export function createApp({
         meters.save(person, site, id, true, body),
       ),
     );
-    app.get(detail, meterRoute(meters.detail));
+    app.get(detail, (c) =>
+      meterRoute((person, site, id) =>
+        meters.detail(person, site, id, agentReads(c)),
+      )(c),
+    );
     app.patch(
       detail,
       meterRoute((person, site, id, body) =>
         meters.save(person, site, id, false, body),
       ),
     );
-    app.post(`${detail}/readings`, meterRoute(meters.record));
+    app.post(`${detail}/readings`, (c) => {
+      const caller = agentCallers.get(c.req.raw);
+      if (caller) {
+        const { siteId = "", id = "" } = c.req.param();
+        return propose(c, caller, (rest, why) => {
+          if (!UUID.test(siteId) || !UUID.test(id))
+            return { error: "not_found" };
+          const reading = parseProgramReading(id, rest);
+          return reading
+            ? {
+                kind: "meter_reading",
+                siteId: siteId.toLowerCase(),
+                reading,
+                ...why,
+              }
+            : { error: "meter_input_invalid" };
+        });
+      }
+      return meterRoute(meters.record)(c);
+    });
     app.post(`${detail}/decisions`, meterRoute(meters.decide));
+  }
+
+  if (agentProposals) {
+    // A key's own comments on a work order (#1473). A person's are `/api/comments`.
+    const list = "/api/work-orders/:id/comments";
+    const words = (
+      c: Context,
+      rest: Record<string, unknown>,
+      why: Pick<ProposeCall, "reason" | "sources">,
+    ): ProposeCall | ProposeRefusal => {
+      const { id = "", commentId: key } = c.req.param();
+      if (!UUID.test(id) || (key !== undefined && !UUID.test(key)))
+        return { error: "not_found" };
+      const read = parseProgramWords(rest);
+      if (!read) return { error: "comment_input_invalid" };
+      const call = { workOrderId: id.toLowerCase(), words: read, ...why };
+      return key === undefined
+        ? { kind: "comment", ...call }
+        : { kind: "comment_edit", commentId: key.toLowerCase(), ...call };
+    };
+    const write = async (c: Context) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const caller = agentCallers.get(c.req.raw);
+      return caller
+        ? propose(c, caller, (rest, why) => words(c, rest, why))
+        : proposeError(c, { error: "not_found" });
+    };
+    app.post(list, write);
+    // i18n-ignore: a route
+    app.patch(`${list}/:commentId`, write);
+    // i18n-ignore: a route
+    app.post(`${list}/:commentId/withdraw`, async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const caller = agentCallers.get(c.req.raw);
+      const { id, commentId: key } = c.req.param();
+      if (!caller || !UUID.test(id) || !UUID.test(key))
+        return proposeError(c, { error: "not_found" });
+      const result = await agentProposals.withdrawComment(
+        caller,
+        id.toLowerCase(),
+        key.toLowerCase(),
+      );
+      return "error" in result ? proposeError(c, result) : c.json(result, 200);
+    });
   }
 
   if (assets) {
@@ -2639,14 +2764,22 @@ export function createApp({
     app.get("/api/sites/:siteId/agent-proposals", async (c) => {
       const req = await proposalRequest(c, "siteId");
       if ("answer" in req) return req.answer;
-      const result = await agentProposals.queue(req.personId, req.id);
+      const result = await agentProposals.queue(
+        req.personId,
+        req.id,
+        agentReads(c),
+      );
       return "error" in result ? proposalError(c, result) : c.json(result);
     });
 
     app.get("/api/agent-proposals/:id", async (c) => {
       const req = await proposalRequest(c, "id");
       if ("answer" in req) return req.answer;
-      const result = await agentProposals.detail(req.personId, req.id);
+      const result = await agentProposals.detail(
+        req.personId,
+        req.id,
+        agentReads(c),
+      );
       return "error" in result ? proposalError(c, result) : c.json(result);
     });
 
@@ -2663,6 +2796,7 @@ export function createApp({
           req.personId,
           target,
           req.id,
+          agentReads(c),
         );
         return "error" in result ? proposalError(c, result) : c.json(result);
       });
@@ -2672,7 +2806,12 @@ export function createApp({
       if ("answer" in req) return req.answer;
       const body = parseConfirmRequest(await readBody(c));
       if (!body) return proposalError(c, { error: "bad_request" });
-      const result = await agentProposals.confirm(req.personId, req.id, body);
+      const result = await agentProposals.confirm(
+        req.personId,
+        req.id,
+        body,
+        agentReads(c),
+      );
       return "error" in result ? proposalError(c, result) : c.json(result);
     });
 
@@ -2685,6 +2824,7 @@ export function createApp({
         req.personId,
         req.id,
         body.reason,
+        agentReads(c),
       );
       return "error" in result ? proposalError(c, result) : c.json(result);
     });
@@ -2692,7 +2832,11 @@ export function createApp({
     app.post("/api/agent-proposals/:id/undo", async (c) => {
       const req = await proposalRequest(c, "id");
       if ("answer" in req) return req.answer;
-      const result = await agentProposals.undo(req.personId, req.id);
+      const result = await agentProposals.undo(
+        req.personId,
+        req.id,
+        agentReads(c),
+      );
       return "error" in result ? proposalError(c, result) : c.json(result);
     });
 
@@ -2862,6 +3006,24 @@ export function createApp({
       return "error" in result ? workOrderError(c, result) : c.json(result);
     });
 
+    if (similarFixSummaries)
+      for (const [method, act] of [
+        ["GET", similarFixSummaries.read],
+        ["POST", similarFixSummaries.write],
+      ] as const)
+        app.on(
+          method,
+          "/api/work-orders/:id/similar-fixes/summary",
+          async (c) => {
+            const req = await workOrderRequest(c, "id");
+            if ("answer" in req) return req.answer;
+            const result = await act(req.personId, req.id);
+            return "error" in result
+              ? workOrderError(c, result)
+              : c.json(result);
+          },
+        );
+
     app.get("/api/work-orders/:id/bin-count-assignment", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
@@ -2929,10 +3091,24 @@ export function createApp({
       return "error" in result ? workOrderError(c, result) : c.json(result);
     });
 
+    const proposeMove = (
+      c: Context,
+      caller: AgentCaller,
+      workOrderId: string,
+      kind: string,
+    ) =>
+      propose(c, caller, (rest, why) => {
+        const move = parseStatusMove(kind, rest, why.reason);
+        return move
+          ? { kind: "status_move", workOrderId, move, ...why }
+          : { error: "bad_request" };
+      });
     for (const kind of workOrderMoveKinds)
       app.post(`/api/work-orders/:id/${kind}`, async (c) => {
         const req = await workOrderRequest(c, "id");
         if ("answer" in req) return req.answer;
+        const caller = agentCallers.get(c.req.raw);
+        if (caller) return proposeMove(c, caller, req.id, kind);
         const body = await readBody(c);
         const move = parseWorkOrderMove(
           body !== null && typeof body === "object" && !Array.isArray(body)
@@ -2975,6 +3151,8 @@ export function createApp({
         async (c) => {
           const req = await workOrderRequest(c, "id");
           if ("answer" in req) return req.answer;
+          const caller = agentCallers.get(c.req.raw);
+          if (caller) return proposeMove(c, caller, req.id, kind);
           const body = await readBody(c);
           const command = parseHoldCommand(
             isObject(body)
@@ -4093,6 +4271,7 @@ export function createApp({
     );
   }
 
+  if (imports) mountImportRoutes(gate.routes.forbidAgents(), imports);
   if (reportBuilder) mountReportBuilderRoutes(gate.routes, reportBuilder);
   if (reportDraftAsks) mountReportDraftAskRoutes(gate.routes, reportDraftAsks);
   if (reportFormulas) mountReportFormulaRoutes(gate.routes, reportFormulas);
@@ -4121,6 +4300,13 @@ export function createApp({
   }
   if (reportHandovers) mountReportHandoverRoutes(gate.routes, reportHandovers);
   if (reportExports) mountReportExportRoutes(gate.routes, reportExports);
+  if (fullExports)
+    mountFullExportRoutes(
+      gate.routes.forbidAgents(),
+      access,
+      fullExports,
+      readBody,
+    );
   if (reportSchedules) mountReportScheduleRoutes(gate.routes, reportSchedules);
   if (reportSharing) mountReportSharingRoutes(gate.routes, reportSharing);
   if (reportSnapshots) mountReportSnapshotRoutes(gate.routes, reportSnapshots);
@@ -4636,19 +4822,28 @@ export function createApp({
       return c.body(new Uint8Array(bytes), 200);
     });
 
-    app.get("/api/sites/:siteId/requests", async (c) => {
+    const readRequests = async (c: Context) => {
       const who = await identify(c);
       if (!who.ok) return deny(c, who.error, 401);
-      const siteId = c.req.param("siteId");
-      if (!UUID.test(siteId)) return requestsError(c, { error: "not_found" });
+      const siteId = c.req.param("siteId") ?? "";
+      const id = c.req.param("id");
+      if (!UUID.test(siteId) || (id !== undefined && !UUID.test(id)))
+        return requestsError(c, { error: "not_found" });
       const result = await requests.list(
         who.identity.person_id,
         siteId.toLowerCase(),
+        id,
       );
+      if (id && !("error" in result))
+        return result[0]
+          ? c.json({ request: result[0] })
+          : requestsError(c, { error: "not_found" });
       return "error" in result
         ? requestsError(c, result)
         : c.json({ requests: result });
-    });
+    };
+    app.get("/api/sites/:siteId/requests", readRequests);
+    app.get("/api/sites/:siteId/requests/:id", readRequests);
 
     app.get("/api/sites/:siteId/my-requests", async (c) => {
       const who = await identify(c);
@@ -4928,7 +5123,11 @@ export function createApp({
       c.header("Cache-Control", "no-store");
       const site = siteOf(c.req.query("site"));
       if (site === false) return c.json({ error: "bad_request" }, 400);
-      const result = await notifications.waiting(who.identity.person_id, site);
+      const result = await notifications.waiting(
+        who.identity.person_id,
+        site,
+        agentReads(c),
+      );
       return "error" in result ? answer(c, result) : c.json(result);
     });
 
@@ -6006,9 +6205,10 @@ export function createApp({
   }
 
   if (partTransfers)
-    mountPartTransferRoutes(gate.routes.forbidAgents(), partTransfers);
+    mountPartTransferRoutes(gate.routes.forbidAgentWrites(), partTransfers);
 
-  if (purchasing) mountPurchasingRoutes(gate.routes.forbidAgents(), purchasing);
+  if (purchasing)
+    mountPurchasingRoutes(gate.routes.forbidAgentWrites(), purchasing);
 
   if (vendors) {
     const VENDORS_STATUS = {

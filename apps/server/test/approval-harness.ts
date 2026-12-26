@@ -20,6 +20,7 @@ import {
   type WorkOrderDetail,
 } from "@hum/session";
 import type { Change, Receipt } from "@hum/sync";
+import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import {
   callHeaders,
   noCloseOutRequired,
@@ -44,6 +45,12 @@ export const NAMES = {
 export type Who = keyof typeof NAMES;
 
 export let h: SyncHarness;
+let ahead = 0;
+/** The server's clock, moved past the time a person has to undo a decision. */
+export const pastUndo = async () => {
+  ahead += REVIEW_UNDO_GRACE_MS + 1;
+  await h.agentProposals.finalizeDue();
+};
 export let site = "";
 export let line = "";
 export let store = "";
@@ -302,7 +309,7 @@ export const writeAs = <T>(who: string, fn: (tx: ActorTx) => Promise<T>) =>
   withActor(h.appPool, who, fn);
 
 before(async () => {
-  h = await startSyncHarness();
+  h = await startSyncHarness({ now: () => Date.now() + ahead });
   people.set("Admin", h.admin);
   for (const who of ["Manager", "Supervisor", "Planner", "Technician"] as const)
     people.set(who, await h.person(NAMES[who]));

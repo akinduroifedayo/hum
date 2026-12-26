@@ -117,6 +117,12 @@ export interface AuditContext {
    * import is a bare "import" only when it has no batch.
    */
   source?: "person" | "import" | "sensor_feed" | "agent" | NamedSource;
+  /**
+   * The rest of the transaction raises no event and is still audited (Event
+   * rules 5): for the undo of an import or a refresh, and a restore. An
+   * import is always quiet.
+   */
+  quiet?: true;
   /** A change a device queued: the session's device, and its time on the device. */
   device?: {
     id: string;
@@ -173,6 +179,7 @@ export async function setAuditContext(
   context: AuditContext,
 ): Promise<void> {
   const settings: Array<[string, string]> = [];
+  let quiet = context.quiet === true;
   if (context.role)
     settings.push(
       ["hum.actor_role", context.role.role],
@@ -181,8 +188,9 @@ export async function setAuditContext(
   if (context.source) {
     const { source } = context;
     const named = typeof source === "string" ? null : source;
+    const kind = typeof source === "string" ? source : source.kind;
     settings.push(
-      ["hum.source", typeof source === "string" ? source : source.kind],
+      ["hum.source", kind],
       [
         "hum.source_named",
         named
@@ -197,6 +205,13 @@ export async function setAuditContext(
           : "",
       ],
     );
+    quiet ||= kind === "import";
+  }
+  if (quiet) {
+    // The writes so far raise their events now, before a quiet write to the
+    // same record can reach them.
+    await tx.client.query("SET CONSTRAINTS hum_record_event IMMEDIATE");
+    settings.push(["hum.quiet", "true"]);
   }
   if (context.device) {
     const made = context.device.madeAt;

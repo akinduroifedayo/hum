@@ -284,8 +284,35 @@ describe("the feed", () => {
     assert.match(earlier.when, /· 08:05$/);
   });
 
+  it("names a program's kind with its name where a person's would be (#1473)", () => {
+    const what = { kind: "mentioned" as const, key: "mentioned", params: {} };
+    const actor = {
+      name: "Integration Line Watch",
+      role: "Technician",
+      program: { name: "Line Watch", kind: "integration" as const },
+    };
+    const mention = row({ kind: "mentioned", what, actor });
+    const single = rowText(mention, new Date(NOW), UTC);
+    assert.deepEqual(
+      [single.what, single.who],
+      ["Mentioned you", "Integration Line Watch, Technician"],
+    );
+    const item = { what, actor, at: mention.at, comment_id: null };
+    const grouped = rowText(
+      { ...mention, update_count: 2, items: [item, item] },
+      new Date(NOW),
+      UTC,
+    );
+    assert.equal(grouped.who, "Integration Line Watch");
+  });
+
   it("names each kind's icon", () => {
     assert.equal(kindIcon("work_on_hold"), "hold");
+    assert.equal(
+      notificationWhat("work_moved_back", { status: "approved" }),
+      "Moved back to To plan",
+    );
+    assert.equal(kindIcon("work_moved_back", "approved"), "status-to-plan");
     assert.equal(kindIcon("work_moved_back", "planned"), "status-planned");
     assert.equal(kindIcon("work_moved_back"), "history");
     assert.equal(kindIcon("breakdown_on_the_spot"), "downtime");

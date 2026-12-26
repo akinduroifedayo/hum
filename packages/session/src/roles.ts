@@ -469,9 +469,19 @@ export const permissions = perLanguage(
         specLabel: t("session.roles.permissions.connectAgents.specLabel"),
         allowed: ["Admin"],
       },
+      importRecords: {
+        specLabel: t("session.roles.permissions.importRecords.specLabel"),
+        allowed: ["Admin"],
+      },
       setUpApprovalRules: {
         specLabel: t("session.roles.permissions.setUpApprovalRules.specLabel"),
         allowed: ["Admin"],
+      },
+      makeFullExport: {
+        specLabel: t("session.roles.permissions.makeFullExport.specLabel"),
+        allowed: ["Admin"],
+        level: "company",
+        specRule: "Import, export and restore rule 30",
       },
       // The approval must also ask them (Approval rule 2).
       decideWorkOrderApproval: {
