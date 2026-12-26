@@ -58,9 +58,19 @@
 .form-panel.import-ai .import-question-body {
   padding: var(--space-sm) 0 0;
 }
+.form-panel.import-ai > p:first-child {
+  margin-block-start: var(--space-lg);
+}
 .form-panel.import-ai h2 {
+  margin: var(--space-unit) 0 0;
+  padding: 0;
   overflow-wrap: anywhere;
 }
+:is(.import-start-side, .import-whole) .form-panel > :is(p, ul) + p,
+.import-start-side .form-panel > p + :is(p, button) {
+  margin-block-start: var(--space-sm);
+}
+.import-state:focus,
 .form-panel.import-ai h2:focus {
   outline: none;
 }
@@ -81,6 +91,10 @@
   line-height: 18px;
   overflow-wrap: anywhere;
 }
+.import-decide-lines {
+  min-height: 0;
+  overflow-y: auto;
+}
 .import-decide h3 {
   margin: 0;
   padding: var(--space-md) var(--space-lg) 0;
@@ -92,19 +106,32 @@
 
 /* A question is the page here, with its three buttons in sight. */
 .import-narrow .import-ai-answers {
-  position: sticky;
-  z-index: 1;
   inset-block-end: calc(-1 * var(--space-lg));
   display: grid;
-  background: var(--bg-sheet);
+  background: var(--bg-ground);
 }
-@media (max-height: 599px) {
-  .import-narrow .import-ai-answers {
-    position: static;
+@media (max-width: 767px) and (min-height: 600px) {
+  .import-ai-answers {
+    position: sticky;
+    z-index: 1;
+    inset-block-end: 0;
   }
 }
 @media (max-width: 767px) {
   .form-panel .import-ai-answers {
     display: grid;
+    margin-block-start: var(--space-sm);
+    padding-block: var(--space-sm);
+    background: var(--bg-sheet);
+  }
+  .import-ask .form-panel .import-ai-answers .hum-btn {
+    min-height: 44px;
+    margin-block: 0;
+  }
+  .import-ai .import-table.import-values th:nth-child(2) {
+    width: 56px;
+  }
+  .import-ai .import-table.import-values th:last-child {
+    width: 42%;
   }
 }

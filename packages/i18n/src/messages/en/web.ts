@@ -10293,7 +10293,7 @@ export const web = {
   },
   "web.import.ai.splitWhy":
     "Every filled cell under {column} is a word for a kind of record. Hum found this itself.",
-  "web.import.ai.splitBlank": "Say what the rows with nothing there are.",
+  "web.import.ai.splitBlank": "Say what the blank rows are.",
   "web.import.ai.system": "It may come from {name}.",
   "web.import.ai.cantHold": "Hum can’t tell what this file holds.",
   "web.import.ai.why.cant_place":

@@ -253,7 +253,12 @@ export function OpenImport({
   const work = useRef<HTMLDivElement>(null);
   const records = useRef<HTMLElement>(null);
   /** What takes focus once it is drawn: a column's own `Select`, the old number's head, or the records. */
-  const focusNext = useRef<number | "identify" | "records" | null>(null);
+  // A question that Undo brings back takes the focus again.
+  const [undone, setUndone] = useState(0);
+  const stateLine = useRef<HTMLParagraphElement>(null);
+  const focusNext = useRef<
+    number | "identify" | "records" | "whole" | `ask:${number}` | null
+  >(null);
 
   const mapping = requestOf(drafts);
   const toSave = (offer: SaveOffer): SaveMatches => {
@@ -315,9 +320,15 @@ export function OpenImport({
       records.current.focus({ preventScroll: true });
       return;
     }
-    const target = work.current?.querySelector<HTMLElement>(
-      `[data-column="${next}"] button`,
-    );
+    const asked = typeof next === "string" && next.startsWith("ask:");
+    const target =
+      next === "whole"
+        ? stateLine.current
+        : work.current?.querySelector<HTMLElement>(
+            asked
+              ? `[data-column="${next.slice(4)}"] .import-value-button`
+              : `[data-column="${next}"] button`,
+          );
     if (!target) return;
     focusNext.current = null;
     target.focus();
@@ -408,6 +419,7 @@ export function OpenImport({
         setDrafts(last.before.drafts);
         proposals.setRejected(last.before.rejected);
         setLast(null);
+        setUndone(undone + 1);
         onSay?.(t("web.import.ai.saidUndone"));
         if (!last.at) return setPanel(null);
         setActive(last.at.source);
@@ -431,7 +443,7 @@ export function OpenImport({
       setActive(source.name);
       setSelected(kinds[0] ?? "location");
       setTab(drafts.length > 1 ? "whole" : "sheet");
-      focusNext.current = "identify";
+      focusNext.current = drafts.length > 1 ? "whole" : "identify";
     };
     const kindQuestion = table ? (
       <KindQuestion
@@ -466,7 +478,7 @@ export function OpenImport({
             />
           ) : draft.saved === undefined ? null : gate ? (
             <HoldsQuestion
-              key={source.name}
+              key={`${source.name} ${undone}`}
               file={source.name}
               table={table}
               ask={holds}
@@ -642,7 +654,9 @@ export function OpenImport({
         ? panel
         : panel === "split" && draft.split
           ? draft.split.column
-          : (openAsk ?? "identify");
+          : openAsk !== null
+            ? `ask:${openAsk}`
+            : "identify";
   };
   const run = async (event: FormEvent) => {
     event.preventDefault();
@@ -750,7 +764,7 @@ export function OpenImport({
           )}
           <button
             type="button"
-            className="hum-btn hum-btn--primary"
+            className={`hum-btn hum-btn--${openAsk === null ? "primary" : "secondary"}`}
             onClick={decideFirst}
           >
             {t("web.import.decideFirst")}
@@ -981,7 +995,7 @@ export function OpenImport({
   const question =
     openAsk !== null && ask ? (
       <ColumnQuestion
-        key={`${name} ${kind} ${openAsk}`}
+        key={`${name} ${kind} ${openAsk} ${undone}`}
         draft={draft}
         table={table}
         kind={kind}
@@ -1347,7 +1361,7 @@ export function OpenImport({
   ) : null;
   const whole = (
     <div className="import-whole">
-      <p className="import-state" role="status">
+      <p ref={stateLine} className="import-state" role="status" tabIndex={-1}>
         {state}
       </p>
       {notes}
@@ -1852,23 +1866,25 @@ function DecideList({
         if (event.key === "Escape") onClose();
       }}
     >
-      {proposalGroups.map((group) => {
-        const lines = names.filter((n) => n.group === group);
-        return lines.length ? (
-          <div key={group ?? ""}>
-            {group ? <h3>{t(`web.import.ai.${group}`)}</h3> : null}
-            <ul>
-              {lines.map(({ key, name, at }) => (
-                <li key={key}>
-                  <button type="button" onClick={() => onDecide(at)}>
-                    {name}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null;
-      })}
+      <div className="import-decide-lines">
+        {proposalGroups.map((group) => {
+          const lines = names.filter((n) => n.group === group);
+          return lines.length ? (
+            <div key={group ?? ""}>
+              {group ? <h3>{t(`web.import.ai.${group}`)}</h3> : null}
+              <ul>
+                {lines.map(({ key, name, at }) => (
+                  <li key={key}>
+                    <button type="button" onClick={() => onDecide(at)}>
+                      {name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null;
+        })}
+      </div>
       {rest > 0 ? (
         <footer>
           <button
