@@ -36,6 +36,8 @@ const NOT_REACHED = "AI provider couldn’t be reached";
 const BY_HAND = "Close-out and other work are still available by hand.";
 const WEB =
   "Provider setup is on the web. Open Hum in a browser to choose or change the provider.";
+const REMOVED =
+  "Shed server is no longer offered on this installation, so nothing is sent. Choose another provider.";
 const RETRY = "[Try again]";
 
 const SHED = { id: "shed", label: "Shed server" };
@@ -50,6 +52,8 @@ const lost = ai({
   saved: null,
   catalog,
 });
+/** The same, once this install no longer offers that server. */
+const gone = { ...lost, status: unavailable("profile_removed") };
 const ready = ai({
   mode: "local",
   status: { kind: "ready", provider: SHED },
@@ -77,10 +81,7 @@ const cases: Record<string, [AiSettingsView, Shown]> = {
     { ...ready, status: unavailable("profile_removed") },
     notReached,
   ],
-  "a local model without its token, no longer offered": [
-    { ...lost, status: unavailable("profile_removed") },
-    notReached,
-  ],
+  "a local model without its token, no longer offered": [gone, again],
   "an own key, not reached": [
     ai({ status: unavailable("unreachable") }),
     notReached,
@@ -186,6 +187,32 @@ describe("A local model that lost its token, on the phone", () => {
       assert.ok(says.includes(AGAIN));
       assert.ok(!says.includes(RETRY));
       assert.equal(sent.length, 1);
+    });
+
+    it(`says why, and never asks by itself, when its server is no longer offered, ${platform}`, async () => {
+      freshClock();
+      const next = {
+        ...gone,
+        version: 4,
+        features: { ...gone.features, ask_hum: false },
+      };
+      const { state, routes } = hum(gone, {
+        [`PATCH ${AI}/features`]: ok(next),
+      });
+      const screen = await showAi(look, routes);
+      const tells = () => {
+        const says = screen.says();
+        assert.equal(says[says.indexOf(AGAIN) + 1], REMOVED);
+        assert.ok(!says.includes(NOT_REACHED));
+        assert.ok(!says.includes(RETRY));
+      };
+      tells();
+      mock.timers.tick(10 * 60_000);
+      await screen.with({});
+      assert.equal(state.reads, 1);
+      await screen.tap("Ask Hum");
+      tells();
+      assert.equal(state.reads, 1);
     });
 
     it(`says AI is on once a feature save finds it set up, ${platform}`, async () => {

@@ -57,15 +57,15 @@ export function aiBanner(view: AiSettingsView): {
   retry: boolean;
 } {
   const { status } = view;
+  // Hum isn't calling that server, so asking again can't help (#1487).
+  if (awaitsSetup(view))
+    return { icon: "alert", title: aiCopy.setUpAgainTitle, retry: false };
   if (status.kind !== "unavailable")
     return {
       icon: "info",
       title: status.kind === "off" ? aiCopy.offTitle : aiCopy.onTitle,
       retry: false,
     };
-  // Hum isn't calling that server, so asking again can't help (#1487).
-  if (status.reason === "unreachable" && awaitsSetup(view))
-    return { icon: "alert", title: aiCopy.setUpAgainTitle, retry: false };
   return { icon: "alert", title: aiCopy.unavailableTitle, retry: true };
 }
 
