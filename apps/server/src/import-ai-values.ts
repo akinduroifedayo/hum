@@ -1,7 +1,9 @@
 import { isAssetDate } from "@hum/session";
 import {
+  type ImportName,
   type ImportQuestion,
   type ImportScope,
+  nameText,
   openColumn,
   sentValue,
 } from "./import-ai-proposals.ts";
@@ -18,19 +20,26 @@ export function valueQuestions(
   scope: ImportScope,
   {
     column: id,
-    field,
-    options,
-  }: { column: string; field: string; options: readonly string[] },
+    field: fieldName,
+    options: names,
+  }: { column: string; field: ImportName; options: readonly ImportName[] },
 ): ImportQuestion[] | null {
   const column = openColumn(scope, id);
   if (!column) return null;
   const { sent, sheet, heading, cells } = column;
+  const field = nameText(fieldName);
+  const optionOf = (name: ImportName) => `${field}:${nameText(name)}`;
+  const sendable =
+    typeof fieldName === "string"
+      ? []
+      : names.filter((name) => typeof name !== "string").map(optionOf);
   const rows = new Map<string, number[]>();
   for (const { row, text } of cells)
     if (text !== "") rows.set(text, [...(rows.get(text) ?? []), row]);
 
   const askAbout = (value: string): ImportQuestion["ask"] => {
     if (!sent) return { kept: "heading_masked" };
+    if (sendable.length === 0) return { kept: "site_names" };
     if (Object.values(SEPARATORS).some((mark) => value.includes(mark)))
       return { kept: "several_values" };
     const text = sentValue(heading, value);
@@ -42,9 +51,11 @@ export function valueQuestions(
     id: `${id}:${field}:${at + 1}`,
     job: "values",
     sheet,
+    column: id,
     about: value,
     ask: askAbout(value),
-    options: options.map((option) => `${field}:${option}`),
+    options: names.map(optionOf),
+    sendable,
     rowsFor: () => held,
     supports: () => true,
   }));
@@ -73,11 +84,13 @@ function fixQuestion(
     id: `${id}:${ask}`,
     job: "fixes",
     sheet,
+    column: id,
     about: heading,
     ask: sent
       ? { packet: { ...sent, id: `${id}:${ask}`, ask } }
       : { kept: "heading_masked" },
     options: [...rows.keys()],
+    sendable: [...rows.keys()],
     rowsFor: (option) => rows.get(option) ?? [],
     supports: (option) => option === `${ask}:${supported}`,
   };

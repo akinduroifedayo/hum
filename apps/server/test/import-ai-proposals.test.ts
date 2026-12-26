@@ -4,7 +4,11 @@ import { readFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, it } from "node:test";
-import { type ImportTable, readImportCsv } from "@hum/session";
+import {
+  assetTypeDrawings,
+  type ImportTable,
+  readImportCsv,
+} from "@hum/session";
 import {
   createAiGateway,
   createAiService,
@@ -107,12 +111,12 @@ function decided(question: ImportQuestion, verdict: ImportVerdict) {
   return decision;
 }
 
-const statuses = ["Closed", "To plan", "Planned"];
+const statuses = ["Closed", "To plan", "Planned"].map((hum) => ({ hum }));
 const statusOf = (scope: ImportScope) =>
   asked(
     valueQuestions(scope, {
       column: "f1s1c2",
-      field: "status",
+      field: { hum: "status" },
       options: statuses,
     }),
   );
@@ -234,7 +238,11 @@ describe("import proposals for values, types, parents and PMs (#1495)", () => {
     );
     for (const column of ["f1s1c2", "f1s1c3", "f1s1c4", "f2s1c1", "f0s1c1", ""])
       assert.equal(
-        valueQuestions(scope, { column, field: "status", options: statuses }),
+        valueQuestions(scope, {
+          column,
+          field: { hum: "status" },
+          options: statuses,
+        }),
         null,
       );
     assert.equal(assetTypeQuestions(scope, { column: "f1s1c3", types }), null);
@@ -294,6 +302,109 @@ describe("import proposals for values, types, parents and PMs (#1495)", () => {
         claim(two, "status:To plan"),
       ]),
       ["status:To plan", "status:To plan"],
+    );
+  });
+
+  it("lets two sheets answer the same value differently", () => {
+    const sheet = table(["ID", "Status"], ["1", "active"]);
+    const scope = open(sheet, sheet);
+    const questions = [
+      ["f1s1c2", "In service"],
+      ["f1s2c2", "To plan"],
+    ].flatMap(([column = "", hum = ""]) =>
+      asked(
+        valueQuestions(scope, {
+          column,
+          field: { hum: "status" },
+          options: [{ hum }],
+        }),
+      ),
+    );
+    assert.deepEqual(
+      outcomes(scope, questions, [
+        claim("f1s1c2:status:1", "status:In service"),
+        claim("f1s2c2:status:1", "status:To plan"),
+      ]),
+      ["status:In service", "status:To plan"],
+    );
+  });
+
+  it("never sends a name the site wrote, and takes no answer with one", () => {
+    const scope = open(
+      table(["Name", "Category"], ["Coil pump", "open"], ["Vexa rig", "done"]),
+    );
+    const wire = (questions: ImportQuestion[]) =>
+      JSON.stringify(proposalInput(scope, questions));
+    const crew = "category:Vexa Quillbeam crew";
+    const mixed = asked(
+      valueQuestions(scope, {
+        column: "f1s1c2",
+        field: { hum: "category" },
+        options: ["Vexa Quillbeam crew", { hum: "Inspection" }],
+      }),
+    );
+    assert.match(wire(mixed), /category:Inspection/);
+    assert.doesNotMatch(wire(mixed), /vexa|quillbeam|crew/i);
+    const [first, second] = mixed.map(({ id }) => id);
+    assert.deepEqual(
+      outcomes(scope, mixed, [
+        claim(first ?? "", crew),
+        claim(second ?? "", "category:Inspection"),
+      ]),
+      ["no_answer", "category:Inspection"],
+    );
+    const question = asked(mixed[0] ?? null);
+    assert.equal(decided(question, { edit: crew }).decided, crew);
+    const forged = {
+      group: "needs_a_look",
+      target: question.id,
+      about: question.about,
+      option: crew,
+      reason: "It fits.",
+      rows: [2],
+    } as const;
+    assert.deepEqual(decideImport(question, forged, "accept"), {
+      refused: "not_an_option",
+    });
+
+    for (const named of [
+      { field: { hum: "category" }, options: ["Vexa Quillbeam crew"] },
+      { field: "Vexa Quillbeam rating", options: [{ hum: "High" }] },
+    ]) {
+      const own = asked(valueQuestions(scope, { column: "f1s1c2", ...named }));
+      assert.equal(proposalInput(scope, own), null);
+      assert.equal(own[0]?.options.length, 1);
+    }
+  });
+
+  it("sends a type only by the name Hum ships, also after a site renames a starter", () => {
+    const scope = open(
+      table(["Name"], ["Coil pump"], ["Vexa Quillbeam rig"], ["Motor"]),
+    );
+    // Motor's own row, renamed: a starter key doesn't prove a name.
+    const renamed = { starter_key: "01", name: "Vexa Quillbeam rig" };
+    const questions = asked(
+      assetTypeQuestions(scope, {
+        column: "f1s1c1",
+        types: [renamed, { name: "Pump" }],
+      }),
+    );
+    const input = asked(proposalInput(scope, questions));
+    assert.deepEqual(input.data.kinds, ["type:Pump"]);
+    assert.deepEqual(
+      input.data.columns.map((text) => JSON.parse(text).contains),
+      ["pump"],
+    );
+    assert.doesNotMatch(JSON.stringify(input), /vexa|quillbeam|rig/i);
+    const rig = asked(
+      questions.find(({ about }) => about === "vexa quillbeam rig") ?? null,
+    );
+    assert.deepEqual(decided(rig, { edit: `type:${renamed.name}` }).rows, [3]);
+    assert.deepEqual(
+      readProposals(input, questions, {
+        proposals: [claim("f1s1c1:type:1", `type:${renamed.name}`)],
+      })?.proposals.map((p) => p.group),
+      ["cant_place", "cant_place"],
     );
   });
 
@@ -578,6 +689,10 @@ describe("import proposals for values, types, parents and PMs (#1495)", () => {
   it("goes out through the site's AI setting, and not at all when the feature is off", async (t) => {
     const h = await startSyncHarness();
     t.after(() => h.close());
+    const shipped = await h.pool.query(
+      "SELECT key AS id, name FROM hum_starter_asset_types() ORDER BY key",
+    );
+    assert.deepEqual(shipped.rows, [...assetTypeDrawings]);
     const requests: string[] = [];
     const scope = open(table(["ID", "Status"], ["1", "done"]));
     const questions = statusOf(scope);
@@ -685,8 +800,8 @@ describe("the import proposal jobs on the test bench (#1465)", () => {
       questions: asked(
         valueQuestions(workOrders.scope, {
           column: "f1s1c4",
-          field: "priority",
-          options: ["High", "Normal", "Low"],
+          field: { hum: "priority" },
+          options: ["High", "Normal", "Low"].map((hum) => ({ hum })),
         }),
       ),
       answers: {
