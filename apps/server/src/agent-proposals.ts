@@ -68,6 +68,7 @@ import {
   type RequestState,
   type Role,
   rolesThatConfirm,
+  sameProposalValue,
   sortProposalFields,
   type TriageDecision,
   type TriageError,
@@ -383,6 +384,27 @@ function fieldsOf(
   return sortProposalFields(
     Object.keys(row.proposed).filter((f) => isProposalFieldOf(row.kind, f)),
     row.kind,
+  );
+}
+
+function leftEmpty(value: ProposalFieldValue | undefined): boolean {
+  return (
+    value == null ||
+    (typeof value === "object" && Object.keys(value).length === 0)
+  );
+}
+
+function changedSince(
+  row: ProposalRow,
+  current: Pick<OrderRow, "field_versions" | "values">,
+  field: AgentProposalField,
+): boolean {
+  return (
+    (current.field_versions[field] ?? 0) > (row.base_versions[field] ?? 0) &&
+    !sameProposalValue(
+      current.values[field] ?? null,
+      row.proposed[field] ?? null,
+    )
   );
 }
 
@@ -970,7 +992,7 @@ async function viewOf(
   for (const field of fields) {
     let changed: AgentProposalRow["changed_since"] = null;
     const version = current?.field_versions[field] ?? 0;
-    if (current && !written && version > (row.base_versions[field] ?? 0)) {
+    if (current && !written && changedSince(row, current, field)) {
       // Later edits to other fields carry this version too: the first entry made it.
       const by = await db.query<{ by_name: string | null; at: Date }>(
         `SELECT e.actor_name AS by_name, e.created_at AS at FROM audit_entry e
@@ -2410,7 +2432,7 @@ export function createAgentProposalsService({
     const values: Record<string, ProposalFieldValue> = {};
     const outcomes: Record<string, ProposalOutcome> = {};
     for (const field of fields) {
-      const stale = (seen[field] ?? 0) > (row.base_versions[field] ?? 0);
+      const stale = changedSince(row, order, field);
       const edit = body.edits?.[field];
       const choice = stale ? body.choices?.[field] : undefined;
       if (stale && edit === undefined && choice === undefined)
@@ -2662,7 +2684,7 @@ export function createAgentProposalsService({
     const values: Record<string, ProposalFieldValue> = {};
     const outcomes: Record<string, ProposalOutcome> = {};
     for (const field of fields) {
-      const stale = (seen[field] ?? 0) > (row.base_versions[field] ?? 0);
+      const stale = changedSince(row, current, field);
       const edit = body.edits?.[field];
       const choice = stale ? body.choices?.[field] : undefined;
       if (stale && edit === undefined && choice === undefined)
@@ -3306,7 +3328,9 @@ export function createAgentProposalsService({
             ? { id: record.id, code: record.code, title: record.title }
             : null,
           place_name: place ? (place.asset?.name ?? place.location.name) : null,
-          fields: fieldsOf(row),
+          fields: isCreateProposal(row.kind)
+            ? fieldsOf(row).filter((f) => !leftEmpty(row.proposed[f]))
+            : fieldsOf(row),
           agent: { id: row.agent_id, name: row.agent_name },
           created_at: row.created_at.toISOString(),
         });

@@ -44,11 +44,13 @@ export function SheetHead({
           ))}
         </ol>
       )}
-      {position && onMove ? (
+      {onMove ? (
         <>
-          <span className="inbox-position">
-            {copy.of(position.at, position.total)}
-          </span>
+          {position ? (
+            <span className="inbox-position">
+              {copy.of(position.at, position.total)}
+            </span>
+          ) : null}
           <button
             type="button"
             className="hum-btn hum-btn--secondary inbox-step is-back"
