@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { setAuditContext, updateRecord } from "@hum/db";
 import {
@@ -8,7 +9,6 @@ import {
   type WorkOrder,
 } from "@hum/session";
 import { type Json, SYNC_REGISTRY } from "@hum/sync";
-import { lockApprovals } from "../src/approval-rules.ts";
 import { runPmSweep } from "../src/pms.ts";
 import {
   applyWorkOrderCommand,
@@ -29,6 +29,7 @@ import {
   input,
   line,
   make,
+  member,
   move,
   NAMES,
   ok,
@@ -39,6 +40,7 @@ import {
   rules,
   schedule,
   send,
+  setRoles,
   shelf,
   site,
   start,
@@ -586,11 +588,6 @@ it("leaves nothing waiting under a rule switched off while it asked", async () =
   });
   await off;
   assert.deepEqual(await history(order), ["Everything ended rule_off"]);
-
-  await writeAs(id("Admin"), async (tx) => {
-    await lockApprovals(tx, site, "work_order");
-    await make();
-  });
 });
 
 it("says in Activity who was asked, that work started first, and why it ended", async () => {
@@ -624,4 +621,133 @@ it("says in Activity who was asked, that work started first, and why it ended", 
       (f) => f.name === "Why" && f.after === "The rule was switched off",
     ),
   );
+});
+
+it("keeps one approval through cost changes, under the first rule that matches", async () => {
+  await rule("Big jobs", { cost_over: 2500 });
+  const order = await make();
+  const waits: [number | null, string[]][] = [
+    [2500, []],
+    [2500.01, ["Big jobs waiting"]],
+    [100, ["Big jobs waiting"]],
+    [null, ["Big jobs waiting"]],
+  ];
+  for (const [amount, expected] of waits) {
+    await cost(order, amount);
+    assert.deepEqual(await history(order), expected, String(amount));
+  }
+  const asked = await approvalOf(order);
+  await edit(order, { title: "Replace press seal, both sides" });
+  await edit(order, { lead_id: id("Technician") });
+  assert.deepEqual(await approvalOf(order), asked, "not asked again");
+
+  await rule("Safety work", { work_type: "safety" });
+  await cost(order, 3000);
+  await edit(order, { work_type: "safety" });
+  assert.deepEqual(await approvalOf(order), asked, "Big jobs is still first");
+});
+
+it("answers a start by someone who may no longer start as it did before", async () => {
+  await rule("Improvements", { work_type: "improvement" });
+  const person = await member("Kofi Sample", "Technician");
+  const { token } = await h.signIn(person);
+  const waiting = await make({ work_type: "improvement" });
+  const free = await make();
+  for (const order of [waiting, free]) {
+    await schedule(order);
+    await edit(order, { lead_id: person });
+  }
+  const tries = async () => {
+    const seen = [];
+    for (const order of [waiting, free]) {
+      const { status, body } = await send(
+        h.bearer(token),
+        "POST",
+        `/api/work-orders/${order}/start`,
+        { from: "scheduled" },
+      );
+      seen.push([status, body.error]);
+    }
+    return seen;
+  };
+  await setRoles(person, "Viewer");
+  const [asWaiting, asFree] = await tries();
+  assert.deepEqual(asWaiting, asFree);
+  assert.deepEqual(asWaiting, [403, "role_refused"]);
+  await setRoles(person);
+  assert.deepEqual(await tries(), [
+    [404, "not_found"],
+    [404, "not_found"],
+  ]);
+});
+
+/**
+ * Everything that makes a work order. Its urgency and `unplanned` never
+ * change after (`work_order_kept`), so an emergency that nobody confirmed
+ * could only come from here.
+ */
+const WORK_ORDER_MAKERS: Record<string, string> = {
+  "work-orders.ts": "insertWorkOrder, the person who calls it",
+  "sync.ts": "on-the-spot work from a person's own phone",
+};
+const INSERT_CALLERS: Record<string, string> = {
+  "work-orders.ts": "a person's create",
+  "close-out.ts": "a follow-up, always normal",
+  "pms.ts": "a PM's own urgency, set by a person",
+  "triage.ts": "a person's approve",
+  "agent-proposals.ts":
+    "an agent's create, tried and undone, and a person's confirm",
+};
+
+it("lets no agent or key make an emergency by itself", async () => {
+  const folder = new URL("../src/", import.meta.url);
+  const files = (await readdir(folder, { recursive: true })).filter((f) =>
+    f.endsWith(".ts"),
+  );
+  const makers = new Set<string>();
+  const callers = new Set<string>();
+  for (const file of files) {
+    const text = await readFile(new URL(file, folder), "utf8");
+    if (
+      /create(?:Synced)?Record(?:<[^(]*>)?\(\s*\w+,\s*"work_order"/.test(text)
+    )
+      makers.add(file);
+    if (/INSERT INTO work_order\b(?!_)/.test(text)) makers.add(file);
+    if (/insertWorkOrder\(/.test(text)) callers.add(file);
+  }
+  assert.deepEqual([...makers].sort(), Object.keys(WORK_ORDER_MAKERS).sort());
+  assert.deepEqual([...callers].sort(), Object.keys(INSERT_CALLERS).sort());
+
+  await rule("Everything");
+  for (const action of ["planWorkOrders", "overridePriority", "triageRequests"])
+    await call("Admin", "PUT", `/api/agents/${agent}/grants`, {
+      site_id: site,
+      action,
+      on: true,
+    });
+  const count = async () =>
+    (
+      await h.pool.query<{ n: number }>(
+        "SELECT count(*)::int AS n FROM work_order",
+      )
+    ).rows[0]?.n;
+  const order = await make();
+  const before = await count();
+  const made = await send(byKey(), "POST", `/api/sites/${site}/work-orders`, {
+    ...input({ urgency: "emergency" }),
+    id: randomUUID(),
+    reason: "Leak",
+  });
+  assert.equal(made.status, 202, "a proposal, whatever the agent holds");
+  const spot = await send(byKey(), "POST", "/api/sync/push", { changes: [] });
+  assert.equal(spot.status, 403, JSON.stringify(spot.body));
+  for (const change of [{ urgency: "emergency" }, { unplanned: true }]) {
+    const sent = await send(byKey(), "PATCH", `/api/work-orders/${order}`, {
+      ...change,
+      reason: "Leak",
+    });
+    assert.equal(sent.status, 400, JSON.stringify(sent.body));
+  }
+  assert.equal(await count(), before);
+  assert.equal((await approvalOf(order))?.emergency, false);
 });
