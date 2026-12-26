@@ -1,0 +1,271 @@
+import { createHash } from "node:crypto";
+import type { PoolClient } from "pg";
+import type { PackageFile } from "./full-export-build.ts";
+import { EXPORT_RECORDS, LEFT_OUT } from "./full-export-records.ts";
+import { tokenFor } from "./requests.ts";
+import { parseObject, uuid } from "./restore-manifest.ts";
+import type { RestoreCheck } from "./restore-reader.ts";
+import { ident, insist, LoadRefusal } from "./restore-stage.ts";
+
+interface Column {
+  name: string;
+  generated: boolean;
+  bytes: boolean;
+}
+type Checked = Extract<RestoreCheck, { ok: true }>;
+// i18n-ignore: SQL hash expression
+const randomHash = "encode(sha256(uuid_send(gen_random_uuid())), 'hex')";
+// Values that cannot wait until after INSERT because of CHECK or NOT NULL.
+const replacements: Record<string, Record<string, string>> = {
+  login: {
+    link_kind: "NULL",
+    link_expires_at: "NULL",
+    link_emailed_at: "NULL",
+  },
+  request: {
+    token_hash: "($2::text[])[src.n]",
+    device_hash: randomHash,
+    ip_hash: randomHash,
+  },
+  agent_key: { key_hash: randomHash },
+  site_mail_setting: {
+    host: "NULL",
+    port: "NULL",
+    security: "NULL",
+    username: "NULL",
+    password_generation: "NULL",
+    from_name: "NULL",
+    from_address: "NULL",
+    deleted_at: "coalesce(r.deleted_at,now())",
+  },
+  site_ai_setting: Object.fromEntries(
+    [
+      "mode",
+      "slot_mode",
+      "profile_id",
+      "profile_label",
+      "resume_mode",
+      "secret_replaced_at",
+    ].map((name) => [
+      name,
+      // i18n-ignore: SQL enum expression
+      `CASE WHEN r.slot_mode IN ('own_key','own_agent') THEN ${name === "mode" ? "'off'" : "NULL"} ELSE r.${ident(name)} END`,
+    ]),
+  ),
+};
+
+async function plans(c: PoolClient, check: Checked) {
+  const tables = new Map<string, Column[]>();
+  const result = await c.query<
+    Column & { table_name: string }
+  >(`SELECT relname AS table_name,attname AS name,attgenerated<>'' AS generated,atttypid='bytea'::regtype AS bytes
+    FROM pg_class JOIN pg_attribute ON attrelid=pg_class.oid
+    WHERE relnamespace='public'::regnamespace AND relkind='r' AND attnum>0 AND NOT attisdropped ORDER BY relname,attnum`);
+  for (const col of result.rows) {
+    const name = col.table_name;
+    if (Object.hasOwn(LEFT_OUT, name)) continue;
+    insist(Object.hasOwn(EXPORT_RECORDS, name));
+    if (!tables.has(name)) tables.set(name, []);
+    tables.get(name)?.push(col);
+  }
+  insist(tables.size === Object.keys(check.manifest.records).length);
+  return new Map(
+    [...tables].map(([table, cols]) => {
+      const rule = EXPORT_RECORDS[table],
+        info = check.manifest.records[table];
+      insist(rule && info);
+      const excluded = new Set([
+        ...Object.keys(rule.withheld ?? {}),
+        ...Object.keys(rule.inFiles ?? {}),
+      ]);
+      const expected = cols.filter((col) => !excluded.has(col.name));
+      const generated = cols.filter((col) => col.generated);
+      const insert = cols.filter((col) => !col.generated);
+      const select = insert.map(({ name, bytes }) => {
+        const fixed = replacements[table]?.[name];
+        if (fixed) return fixed;
+        if (excluded.has(name)) return "NULL";
+        if (bytes)
+          // i18n-ignore: SQL binary conversion
+          return `decode(convert_from(r.${ident(name)},'UTF8'),'base64')`;
+        // SQL NULL and a JSON null both export as null. The conflict route
+        // determines which fields must carry an explicit JSON value.
+        if (
+          table === "sync_conflict" &&
+          [
+            "base_value",
+            "server_value",
+            "client_value",
+            "resolved_value",
+          ].includes(name)
+        ) {
+          const condition =
+            name === "resolved_value"
+              ? "r.status='resolved'"
+              : "r.route='conflict_inbox'";
+          return `CASE WHEN ${condition} THEN coalesce(r.${ident(name)},'null'::jsonb) ELSE r.${ident(name)} END`;
+        }
+        return `r.${ident(name)}`;
+      });
+      const sql = `INSERT INTO ${ident(table)} (${insert.map((col) => ident(col.name)).join(",")}) OVERRIDING SYSTEM VALUE
+      SELECT ${select.join(",")} FROM json_array_elements($1::json) WITH ORDINALITY src(doc,n)
+      CROSS JOIN LATERAL json_populate_record(NULL::${ident(table)},src.doc) r
+      ${generated.length ? `RETURNING ${generated.map((col) => ident(col.name)).join(",")}` : ""}`;
+      return [table, { sql, expected, generated, remaining: info.count }];
+    }),
+  );
+}
+
+function fileWriter(c: PoolClient) {
+  let part: Buffer | undefined,
+    used = 0,
+    index = 0,
+    remaining = 0,
+    partSize = 0;
+  let current: string | undefined;
+  async function write(file: PackageFile, chunk: Uint8Array) {
+    const owner = file.record;
+    insist(owner);
+    const flag = owner.type === "equipment_flag_photo";
+    const media = owner.type === "media";
+    if (current !== file.path) {
+      insist(!remaining);
+      current = file.path;
+      remaining = file.bytes;
+      index = owner.part_index ?? 0;
+      if (flag) {
+        insist(remaining > 0 && remaining <= 1050000);
+        partSize = remaining;
+      } else {
+        const { rows } = await c.query<{ part_size: number }>(
+          media
+            ? "SELECT part_size FROM media WHERE id=$1 AND purged_at IS NULL"
+            : "SELECT part_size FROM document_version WHERE id=$1",
+          [owner.id],
+        );
+        insist(rows[0]);
+        partSize = rows[0].part_size;
+      }
+    }
+    for (let pos = 0; pos < chunk.length; ) {
+      insist(remaining > 0);
+      part ??= Buffer.allocUnsafe(Math.min(partSize, remaining));
+      const n = Math.min(chunk.length - pos, part.length - used);
+      part.set(chunk.subarray(pos, pos + n), used);
+      used += n;
+      pos += n;
+      remaining -= n;
+      if (used === part.length) {
+        const result = flag
+          ? await c.query(
+              "UPDATE equipment_flag_photo SET data=$2 WHERE id=$1",
+              [owner.id, part.toString("base64")],
+            )
+          : await c.query(
+              media
+                ? "UPDATE media_part SET data=$3 WHERE media_id=$1 AND part_index=$2"
+                : "UPDATE document_part SET data=$3 WHERE version_id=$1 AND part_index=$2",
+              [owner.id, index, part],
+            );
+        insist(result.rowCount === 1);
+        index++;
+        used = 0;
+        part = undefined;
+      }
+    }
+  }
+  return {
+    write,
+    async finish() {
+      insist(!remaining);
+      insist(
+        !(
+          await c.query(`SELECT FROM media_part p JOIN media m ON m.id=p.media_id
+      WHERE (m.purged_at IS NULL)<>(p.data IS NOT NULL) OR octet_length(p.data)<>p.byte_size OR p.site_id<>m.site_id
+      UNION ALL SELECT FROM document_part p JOIN document_version v ON v.id=p.version_id
+      WHERE p.data IS NULL OR octet_length(p.data)<>p.byte_size OR p.site_id IS DISTINCT FROM v.site_id OR p.organisation_id<>v.organisation_id
+      UNION ALL SELECT FROM equipment_flag_photo WHERE data IS NULL LIMIT 1`)
+        ).rowCount,
+      );
+    },
+  };
+}
+
+export async function loadContent(
+  c: PoolClient,
+  check: Checked,
+  epoch: string,
+  admin: string,
+  checkpoint: () => void,
+) {
+  const tables = await plans(c, check);
+  const writer = fileWriter(c);
+  let table = "",
+    bytes = 0,
+    records = 0;
+  const lines: string[] = [],
+    tokens: string[] = [],
+    generated: Record<string, unknown>[] = [];
+  async function flush() {
+    if (!lines.length) return;
+    const plan = tables.get(table);
+    insist(plan);
+    const params: unknown[] = [`[${lines.join(",")}]`];
+    if (table === "request") params.push(tokens);
+    const result = await c.query(plan.sql, params);
+    insist(result.rowCount === lines.length);
+    for (const [i, row] of generated.entries())
+      for (const { name } of plan.generated)
+        insist(row[name] === result.rows[i]?.[name]);
+    lines.length = tokens.length = generated.length = bytes = 0;
+  }
+  const result = await check.replay({
+    async record(name, line) {
+      checkpoint();
+      if (
+        table !== name ||
+        bytes + Buffer.byteLength(line) > 1024 * 1024 ||
+        lines.length >= 1000
+      )
+        await flush();
+      table = name;
+      const plan = tables.get(name);
+      insist(plan && plan.remaining-- > 0);
+      let row: Record<string, unknown>;
+      try {
+        row = parseObject(line);
+      } catch {
+        throw new LoadRefusal({ kind: "invalid_data" });
+      }
+      insist(
+        Object.keys(row).length === plan.expected.length &&
+          plan.expected.every((col) => Object.hasOwn(row, col.name)),
+      );
+      if (name === "login" && row.person_id === admin)
+        insist(
+          row.link_kind === null || row.link_kind === "reset",
+          "admin_not_eligible",
+        );
+      if (name === "request") {
+        insist(uuid(row.id));
+        tokens.push(
+          createHash("sha256").update(tokenFor(epoch, row.id)).digest("hex"),
+        );
+      }
+      if (plan.generated.length) generated.push(row);
+      lines.push(line);
+      bytes += Buffer.byteLength(line);
+      records++;
+    },
+    async file(file, chunk) {
+      checkpoint();
+      await flush();
+      await writer.write(file, chunk);
+    },
+  });
+  if (!result.ok) throw new LoadRefusal(result.failure);
+  await flush();
+  insist([...tables.values()].every((p) => p.remaining === 0));
+  await writer.finish();
+  return records;
+}

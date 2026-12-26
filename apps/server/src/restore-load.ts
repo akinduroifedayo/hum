@@ -1,0 +1,155 @@
+import { randomUUID } from "node:crypto";
+import { MIGRATE_LOCK } from "@hum/db";
+import pg from "pg";
+import { loadContent } from "./restore-content.ts";
+import { resetSequences, settle, validateLoaded } from "./restore-finish.ts";
+import { uuid } from "./restore-manifest.ts";
+import type { RestoreCheck } from "./restore-reader.ts";
+import { insist, LoadRefusal, type Refused, stage } from "./restore-stage.ts";
+
+export interface RestoreInput {
+  client: pg.PoolClient;
+  check: Extract<RestoreCheck, { ok: true }>;
+  admin: { personId: string; passwordHash: string };
+  restoreId: string;
+  beforeCommit?(client: pg.PoolClient): Promise<void>;
+  onProgress?(
+    step: "stage" | "load" | "migrate" | "validate" | "finish",
+  ): void | Promise<void>;
+  signal?: AbortSignal;
+}
+export type LoadResult =
+  | { ok: true; records: number; files: number }
+  | { ok: false; failure: Refused };
+export class RestoreCommitUnknown extends Error {
+  constructor() {
+    super("restore_commit_unknown");
+  }
+}
+
+export async function restoreCompleted(
+  client: pg.PoolClient,
+  restoreId: string,
+) {
+  // A new connection may arrive before the lost COMMIT finishes. Take a
+  // fresh snapshot only after that transaction has released its lock.
+  if (client.getTransactionStatus() !== "I") throw new Error("busy");
+  await client.query("SELECT pg_advisory_xact_lock($1)", [MIGRATE_LOCK]);
+  return (
+    (
+      await client.query(
+        "SELECT 1 FROM public.restore_completion WHERE restore_id=$1",
+        [restoreId],
+      )
+    ).rowCount === 1
+  );
+}
+
+function passwordShape(hash: string) {
+  const [, salt, key] =
+    /^scrypt\$32768\$8\$3\$([A-Za-z0-9+/]{22}==)\$([A-Za-z0-9+/]{43}=)$/.exec(
+      hash,
+    ) ?? [];
+  return (
+    salt &&
+    key &&
+    [salt, key].every((v) => Buffer.from(v, "base64").toString("base64") === v)
+  );
+}
+
+function refused(e: unknown): LoadResult {
+  if (e instanceof LoadRefusal) return { ok: false, failure: e.failure };
+  if (e instanceof pg.DatabaseError) {
+    const code = e.code ?? "";
+    if (code === "55P03" || code === "40P01")
+      return { ok: false, failure: { kind: "busy" } };
+    if (/^(22|23|P0|21|42P01|42703)/.test(code))
+      return { ok: false, failure: { kind: "invalid_data" } };
+    if (code === "42501")
+      return { ok: false, failure: { kind: "wrong_grants" } };
+    // Keep the driver's error identity and SQLSTATE without any parameter text.
+    e.message = code;
+    e.stack = undefined;
+    e.detail = e.where = e.internalQuery = e.hint = undefined;
+  }
+  throw e;
+}
+
+export async function loadRestore({
+  client: c,
+  check,
+  admin,
+  restoreId,
+  beforeCommit,
+  onProgress,
+  signal,
+}: RestoreInput): Promise<LoadResult> {
+  if (c.getTransactionStatus() !== "I")
+    return { ok: false, failure: { kind: "busy" } };
+  const checkpoint = () => signal?.throwIfAborted();
+  const progress = async (
+    step: Parameters<NonNullable<RestoreInput["onProgress"]>>[0],
+  ) => {
+    checkpoint();
+    await onProgress?.(step);
+    checkpoint();
+  };
+  let committing = false;
+  await c.query("BEGIN");
+  try {
+    insist(uuid(restoreId) && passwordShape(admin.passwordHash));
+    const person = admin.personId;
+    insist(
+      uuid(person) && check.preview.admins.some((a) => a.id === person),
+      "admin_not_eligible",
+    );
+    const { hum, made_at, organisation } = check.manifest;
+    await progress("stage");
+    const staged = await stage(c, hum.migrations);
+    const epoch = randomUUID();
+    await progress("load");
+    const records = await loadContent(c, check, epoch, person, checkpoint);
+    await progress("migrate");
+    await staged.forward();
+    await progress("validate");
+    await validateLoaded(c, organisation.id, person);
+    await settle(c, person, admin.passwordHash);
+    const { sync, audit } = await resetSequences(c);
+    await progress("finish");
+    await c.query(
+      "SELECT set_config('hum.actor',$1,true),set_config('hum.actor_role','Admin',true),set_config('hum.actor_company_role','true',true)",
+      [person],
+    );
+    await c.query(
+      `INSERT INTO audit_entry(organisation_id,table_name,record_id,action,after_value,sync_seq,created_at,created_by)
+      VALUES($1,'restore_completion',$2,'restore',jsonb_build_object('package_at',$3::text,'version',$4::text),nextval('hum_sync_seq'),clock_timestamp(),$5)`,
+      [organisation.id, restoreId, made_at, hum.version, person],
+    );
+    await c.query(
+      `INSERT INTO restore_completion(restore_id,restored_at,package_at,package_version,restored_sync_seq,restored_audit_id,undo_cutoff)
+      VALUES($1,clock_timestamp(),$2,$3,$4,$5,clock_timestamp())`,
+      [restoreId, made_at, hum.version, sync, audit],
+    );
+    await beforeCommit?.(c);
+    checkpoint();
+    await staged.compare();
+    insist(
+      (await c.query("UPDATE sync_epoch SET id=$1", [epoch])).rowCount === 1,
+    );
+    checkpoint();
+    committing = true;
+    const commit = await c.query("COMMIT");
+    if (commit.command !== "COMMIT") throw new RestoreCommitUnknown();
+    return { ok: true, records, files: check.preview.files };
+  } catch (error) {
+    if (
+      committing &&
+      (!(error instanceof pg.DatabaseError) ||
+        error.code?.startsWith("08") ||
+        error.severity === "FATAL")
+    )
+      throw new RestoreCommitUnknown();
+    await c.query("ROLLBACK").catch(() => {});
+    return refused(error);
+  }
+}
