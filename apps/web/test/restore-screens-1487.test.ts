@@ -229,6 +229,19 @@ describe("restoring", () => {
     }
   });
 
+  it("says it checks the files, and no share, before it knows how much there is", () => {
+    const at = (completed: number, total: number) =>
+      sheet({
+        at: "restoring",
+        progress: { state: "restoring", completed, total },
+        trouble: null,
+      });
+    const none = at(0, 0);
+    assert.ok(words(none).includes("|Checking the files|"), words(none));
+    assert.doesNotMatch(none, /<progress[^>]* value=/);
+    assert.match(at(1, 4), /<progress[^>]* value="25"/);
+  });
+
   it("names no company to another browser", () => {
     const text = words(
       sheet(

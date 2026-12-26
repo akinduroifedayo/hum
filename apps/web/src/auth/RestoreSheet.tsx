@@ -317,7 +317,7 @@ function Bar({
   line,
 }: {
   label: string;
-  value: number;
+  value: number | undefined;
   line: string | null;
 }) {
   return (

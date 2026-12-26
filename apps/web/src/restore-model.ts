@@ -281,7 +281,8 @@ export interface RestoringRow {
 
 export function restoringView(progress: RestoringProgress | null): {
   title: string;
-  percent: number;
+  /** Undefined until Hum knows how much there is. */
+  percent: number | undefined;
   /** Under the bar. */
   left: string | null;
   /** For a screen reader: a change of kind or of phase, and not every number. */
@@ -315,7 +316,9 @@ export function restoringView(progress: RestoringProgress | null): {
     title: details?.organisation
       ? t("web.restore.busy.title", { organisation: details.organisation })
       : t("web.restore.busy.titleOther"),
-    percent: progress ? percent(progress.completed, progress.total) : 0,
+    percent: progress?.total
+      ? percent(progress.completed, progress.total)
+      : undefined,
     left:
       phase ??
       (seconds === undefined
