@@ -47,6 +47,10 @@ export type RouteRule =
   | { kind: "endedGuest"; why: string };
 
 const health = { kind: "public", why: "health check, no data" } as const;
+const apiDocs = {
+  kind: "public",
+  why: "the API reference built from the code, no data",
+} as const;
 const firstRun = {
   kind: "public",
   why: "first run, refused once the organisation exists",
@@ -58,6 +62,7 @@ const link = {
 const people = { kind: "action", action: "managePeople" } as const;
 // Given by the same rows as managePeople (#571): an agent's roles follow the people rules.
 const agents = { kind: "action", action: "connectAgents" } as const;
+const imports = { kind: "action", action: "importRecords" } as const;
 const heldAmendment = {
   kind: "anyOf",
   actions: ["resolvePurchaseDelivery", "decidePurchases"],
@@ -74,6 +79,8 @@ function purchase(requires: Parameters<PurchasingPolicy["authorize"]>[1]) {
     requires,
   } as const;
 }
+
+const fullExport = { kind: "action", action: "makeFullExport" } as const;
 
 const read = { kind: "action", action: "readSiteRecords" } as const;
 const proposals = {
@@ -137,6 +144,7 @@ const reservationCommand = {
   why: "issue 1106: reserve and move each require their own action, including previews",
 } as const;
 const kitParts = { kind: "action", action: "kitPartReservations" } as const;
+const approvalRules = { kind: "action", action: "setUpApprovalRules" } as const;
 const siteSettings = { kind: "action", action: "editSites" } as const;
 const readMeter = { kind: "action", action: "recordMeterReading" } as const;
 const notificationDefaults = {
@@ -234,6 +242,13 @@ export const ROUTE_RULES = {
   // The cost target is left out for whoever may not see labour cost, by `site-targets.ts`.
   "GET /api/sites/:siteId/metric-targets": read,
   "PATCH /api/sites/:siteId/metric-targets": siteSettings,
+  "GET /api/sites/:siteId/approval-rules": read,
+  "PATCH /api/sites/:siteId/approval-rules": approvalRules,
+  "POST /api/sites/:siteId/approval-rules": approvalRules,
+  "PUT /api/sites/:siteId/approval-rules/order": approvalRules,
+  "PUT /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
+  "PATCH /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
+  "DELETE /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
   "GET /api/sites/:siteId/backlog/change": read,
   "PUT /api/sites/:siteId/backlog/dismissal": read,
   "PUT /api/sites/:siteId/backlog/insights": read,
@@ -246,6 +261,10 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/pm-compliance-views": read,
   "PUT /api/sites/:siteId/pm-compliance-views/:id": read,
   "DELETE /api/sites/:siteId/pm-compliance-views/:id": read,
+  "GET /api/sites/:siteId/imports": imports,
+  "GET /api/sites/:siteId/imports/:id": imports,
+  "POST /api/sites/:siteId/imports": imports,
+  "POST /api/sites/:siteId/imports/preview": imports,
   "GET /api/sites/:siteId/report-overview-views": read,
   "PUT /api/sites/:siteId/report-overview-views/:id": read,
   "DELETE /api/sites/:siteId/report-overview-views/:id": read,
@@ -287,6 +306,7 @@ export const ROUTE_RULES = {
   "PUT /api/sites/:siteId/home-start": read,
   "GET /api/sites/:siteId/reports": read,
   "GET /api/sites/:siteId/reports/:id": read,
+  "GET /api/sites/:siteId/reports/:id/numbers": read,
   "PUT /api/sites/:siteId/reports/:id": read,
   "GET /api/sites/:siteId/reports/:id/views": read,
   "PUT /api/sites/:siteId/reports/:id/views/:viewId": read,
@@ -387,6 +407,8 @@ export const ROUTE_RULES = {
   },
   "GET /health": health,
   "GET /api/health": health,
+  "GET /api/docs": apiDocs,
+  "GET /api/openapi.json": apiDocs,
   "GET /api/comments": { ...readAssigned, requestOwner: true },
   "POST /api/comments": {
     kind: "action",
@@ -417,6 +439,10 @@ export const ROUTE_RULES = {
     kind: "identity",
     why: "the sites the person belongs to (Foundation rule 7)",
   },
+  "GET /api/full-exports": fullExport,
+  "GET /api/full-exports/contents": fullExport,
+  "POST /api/full-exports": fullExport,
+  "GET /api/full-exports/:id/file": fullExport,
   "POST /api/sites": { kind: "action", action: "editSites" },
   "PATCH /api/sites/:id": { kind: "action", action: "editSites" },
   "GET /api/people": people,
@@ -445,6 +471,7 @@ export const ROUTE_RULES = {
   "GET /api/links/:token": link,
   "POST /api/links/:token": link,
   "GET /api/sites/:siteId/locations": read,
+  "GET /api/sites/:siteId/locations/:id": read,
   "POST /api/sites/:siteId/locations": masterData,
   "PATCH /api/locations/:id": masterData,
   "GET /api/sites/:siteId/asset-types": read,
@@ -554,6 +581,11 @@ export const ROUTE_RULES = {
     why: "an assigned Technician records the restart, and a Supervisor corrects the times with a reason (WO rule 14, issue 170)",
   },
   "GET /api/work-orders/:id": readAssigned,
+  "GET /api/work-orders/:id/similar-fixes": readAssigned,
+  "GET /api/work-orders/:id/estimated-cost-suggestion": read,
+  "GET /api/work-orders/:id/similar-fixes/summary": readAssigned,
+  // Has the AI write the lines over that list (#1477). It saves nothing on a record.
+  "POST /api/work-orders/:id/similar-fixes/summary": readAssigned,
   "GET /api/work-orders/:id/bin-count-assignment": {
     kind: "action",
     action: "assignGuestBinCount",
@@ -885,6 +917,7 @@ export const ROUTE_RULES = {
   "PUT /api/public/requests/:token/photos/:id/parts/:index": requestLink,
   "GET /api/public/requests/:token/photos/:id/content": requestLink,
   "GET /api/sites/:siteId/requests": { ...read, requestOwner: true },
+  "GET /api/sites/:siteId/requests/:id": { ...read, requestOwner: true },
   "GET /api/sites/:siteId/my-requests": ownRequests,
   "GET /api/sites/:siteId/my-requests/labels": ownRequests,
   // The spec has no row; DESIGN.md shows a requester's email to an Admin only.

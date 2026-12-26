@@ -1,6 +1,6 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
-import type { AgentCallCode } from "./agents.ts";
+import { type AgentCallCode, type AgentKind, programKind } from "./agents.ts";
 import type { AssetValues } from "./asset-types.ts";
 import {
   type AssetError,
@@ -292,6 +292,8 @@ export interface AgentProposalSource extends AgentProposalSourceRef {
 export interface AgentProposalAgent {
   id: string;
   name: string;
+  /** As in `AgentRow`: none from a server before #1464. */
+  kind?: AgentKind;
   /** The role it acted as (AI rule 7): `acting as Planner at D02`. */
   acting_role: Role;
   /** Whether that role is its company-level role. */
@@ -430,7 +432,7 @@ export interface AgentProposalQueueRow {
   /** A create's asset or location name. */
   place_name: string | null;
   fields: AgentProposalField[];
-  agent: { id: string; name: string };
+  agent: { id: string; name: string; kind?: AgentKind };
   created_at: string;
 }
 
@@ -1423,6 +1425,7 @@ export function parseAgentProposalView(
     agent: {
       id: str(agent.id, `${path}.agent.id`),
       name: str(agent.name, `${path}.agent.name`),
+      ...programKind(agent.kind, `${path}.agent.kind`),
       acting_role: role(agent.acting_role, `${path}.agent.acting_role`),
       acting_company: bool(
         agent.acting_company,
@@ -1609,6 +1612,7 @@ export function parseAgentProposalQueue(value: unknown): AgentProposalQueue {
         agent: {
           id: str(agent.id, `${path}.agent.id`),
           name: str(agent.name, `${path}.agent.name`),
+          ...programKind(agent.kind, `${path}.agent.kind`),
         },
         created_at: str(r.created_at, `${path}.created_at`),
       };

@@ -1,0 +1,123 @@
+import { type PartUsed, type SimilarFix, timeSheet } from "@hum/session";
+import type { Pool, PoolClient } from "pg";
+import { workOrderVisibleTo } from "./access.ts";
+import { workOrderStockPartRows } from "./part-cost.ts";
+import { holdsOf, timeOf } from "./work-order-time.ts";
+
+const MAX_FIXES = 3;
+
+/** SQL: when work order `w` was completed. Work imported as Closed has only its status date. */
+const completedAt = (w: string) => `coalesce(
+  (SELECT least(coalesce(e.made_at, e.created_at), e.created_at)
+   FROM work_order_event e
+   WHERE e.work_order_id = ${w}.id AND e.kind = 'moved' AND e.to_status = 'complete'
+   ORDER BY e.created_at DESC, e.id DESC LIMIT 1),
+  ${w}.status_since)`;
+
+interface Row {
+  id: string;
+  code: string;
+  problem: string;
+  cause: string | null;
+  remedy: string | null;
+  parts_used: PartUsed[] | null;
+  completed_at: Date;
+  asset_code: string | null;
+  asset_name: string | null;
+  other: boolean;
+}
+
+async function stockUsed(
+  db: Pool | PoolClient,
+  ids: readonly string[],
+): Promise<Map<string, SimilarFix["parts"]>> {
+  const used = new Map<string, Map<string, number>>();
+  for (const line of await workOrderStockPartRows(db, ids)) {
+    const parts = used.get(line.work_order_id) ?? new Map<string, number>();
+    used.set(line.work_order_id, parts);
+    const change = line.returned ? -line.quantity : line.quantity;
+    parts.set(line.name, (parts.get(line.name) ?? 0) + change);
+  }
+  return new Map(
+    [...used].map(([id, parts]) => [
+      id,
+      [...parts]
+        .map(([name, sum]) => ({
+          name,
+          quantity: Math.round(sum * 1000) / 1000,
+        }))
+        .filter((part) => part.quantity > 0),
+    ]),
+  );
+}
+
+/**
+ * Up to three earlier finished work orders most like this one (AI rule 14):
+ * its own asset first, then others of the type at its site; in each, the same
+ * work type first, then the newest. Work on a location matches that location.
+ * The caller has checked that the person may read the work order. A guest gets
+ * only work assigned to them, and only their own time on it.
+ */
+export async function readSimilarFixes(
+  db: Pool | PoolClient,
+  personId: string,
+  workOrderId: string,
+  { guest, now }: { guest: boolean; now: number },
+): Promise<SimilarFix[]> {
+  const { rows } = await db.query<Row>(
+    `SELECT w.id, w.code, coalesce(c.problem ->> 'text', w.title) AS problem,
+            c.cause ->> 'text' AS cause, c.remedy ->> 'text' AS remedy, c.parts_used,
+            done.at AS completed_at, a.code AS asset_code, a.name AS asset_name,
+            w.asset_id IS DISTINCT FROM o.asset_id AS other
+     FROM work_order o
+     JOIN site s ON s.id = o.site_id
+     CROSS JOIN LATERAL (
+       SELECT array_agg(near.id) AS assets
+       FROM asset mine JOIN asset near ON near.id = mine.id
+         OR (near.asset_type_id = mine.asset_type_id AND near.site_id = o.site_id
+             AND near.deleted_at IS NULL)
+       WHERE mine.id = o.asset_id
+     ) alike
+     CROSS JOIN LATERAL (SELECT ${completedAt("o")} AS at) own
+     JOIN work_order w ON w.site_id = o.site_id AND w.id <> o.id
+       AND (w.asset_id = ANY(alike.assets)
+            OR (o.asset_id IS NULL AND w.asset_id IS NULL AND w.location_id = o.location_id))
+     CROSS JOIN LATERAL (SELECT ${completedAt("w")} AS at) done
+     LEFT JOIN asset a ON a.id = w.asset_id
+     LEFT JOIN work_order_closeout c ON c.id = w.id AND c.deleted_at IS NULL
+     WHERE o.id = $2::uuid AND w.status IN ('complete', 'closed') AND w.deleted_at IS NULL
+       AND ${workOrderVisibleTo("$1")}
+       AND (o.status NOT IN ('complete', 'closed') OR (done.at, w.id) < (own.at, o.id))
+     ORDER BY other, (w.work_type = o.work_type) DESC, done.at DESC, w.id DESC
+     LIMIT ${MAX_FIXES}`,
+    [personId, workOrderId],
+  );
+  const ids = rows.map((row) => row.id);
+  if (ids.length === 0) return [];
+  const [time, holds, stock] = await Promise.all([
+    timeOf(db, ids, guest ? personId : undefined),
+    holdsOf(db, ids),
+    guest ? new Map<string, SimilarFix["parts"]>() : stockUsed(db, ids),
+  ]);
+  const at = new Date(now).toISOString();
+  return rows.map((row) => ({
+    id: row.id,
+    code: row.code,
+    problem: row.problem,
+    cause: row.cause,
+    remedy: row.remedy,
+    parts: row.parts_used?.length
+      ? row.parts_used.map(({ name, quantity }) => ({ name, quantity }))
+      : (stock.get(row.id) ?? []),
+    worked_ms: timeSheet(
+      time.filter((entry) => entry.work_order_id === row.id),
+      holds.filter((hold) => hold.work_order_id === row.id),
+      at,
+    ).worked_ms,
+    completed_at: row.completed_at.toISOString(),
+    other_asset:
+      row.other && row.asset_name !== null
+        ? { code: row.asset_code, name: row.asset_name }
+        : null,
+  }));
+}

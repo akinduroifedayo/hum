@@ -1177,6 +1177,8 @@ export const mobile = {
   "mobile.audit.copy.noMatchSentence": " or ",
   "mobile.audit.copy.noMatchSentence.2":
     "No {join} has made changes at {site}{value}.",
+  "mobile.audit.copy.noMatchSentence.program":
+    "No {join} has changed anything at {site}{value}.",
   "mobile.audit.copy.noMatchSentence.bits": "by {person}",
   "mobile.audit.copy.noMatchSentence.bits.2": "to {toLowerCase}",
   "mobile.audit.copy.noMatchSentence.bits.3": "on {record}",
@@ -2533,8 +2535,8 @@ export const mobile = {
     "Pick an urgency to approve.",
   "mobile.requests.copy.requestsCopy.priorityLine":
     "Priority {p} · Crit {level} with {urgency} urgency.",
-  "mobile.requests.copy.requestsCopy.startsApproved":
-    "The new work order starts Approved.",
+  "mobile.requests.copy.requestsCopy.startsToPlan":
+    "The new work order starts as To plan.",
   "mobile.requests.copy.requestsCopy.approveAndCreate":
     "Approve and create work order",
   "mobile.requests.copy.requestsCopy.pickTarget":
@@ -3096,8 +3098,8 @@ export const mobile = {
     "Code given when it uploads",
   "mobile.work-orders.copy.workOrderCopy.noCodeYet": "No code yet",
   "mobile.work-orders.copy.workOrderCopy.noOpenTitle": "All caught up",
-  "mobile.work-orders.copy.workOrderCopy.noOpenBody":
-    "No open work orders at {site}. New work shows up here as Approved.",
+  "mobile.work-orders.copy.workOrderCopy.noOpenBodyToPlan":
+    "No open work orders at {site}. New work shows up here as To plan.",
   "mobile.work-orders.copy.workOrderCopy.noClosedTitle":
     "Nothing closed or cancelled yet",
   "mobile.work-orders.copy.workOrderCopy.noClosedBody":
@@ -3118,8 +3120,8 @@ export const mobile = {
     "Follow-up of {code} {title}",
   "mobile.work-orders.copy.workOrderCopy.followUpAsset":
     "Same asset as {code}. You can change it.",
-  "mobile.work-orders.copy.workOrderCopy.followUpLinks":
-    "Linked both ways. The new work order lands in the planner’s queue as Approved.",
+  "mobile.work-orders.copy.workOrderCopy.followUpLinksToPlan":
+    "Linked both ways. The new work order lands in the planner’s queue as To plan.",
   "mobile.work-orders.copy.workOrderCopy.status": "Status",
   "mobile.work-orders.copy.workOrderCopy.since": "since {when}",
   "mobile.work-orders.copy.workOrderCopy.locked": "locked",
@@ -3375,8 +3377,8 @@ export const mobile = {
   "mobile.work-orders.copy.workOrderCopy.alreadyPast": "That’s already past.",
   "mobile.work-orders.copy.workOrderCopy.priorityToast":
     "{code} is Priority {n}.",
-  "mobile.work-orders.copy.workOrderCopy.formFooter":
-    "Starts as Approved, open in the planner’s queue. Saved on this phone first, then synced.",
+  "mobile.work-orders.copy.workOrderCopy.formFooterToPlan":
+    "Starts as To plan, open in the planner’s queue. Saved on this phone first, then synced.",
   "mobile.work-orders.copy.workOrderCopy.editFooter":
     "Saved on this phone first, then synced. Changes go in Activity.",
   "mobile.work-orders.copy.workOrderCopy.createdToast":
@@ -4525,6 +4527,24 @@ export const mobile = {
   "mobile.home.m5.start.offline": "Connect to Hum to change how Home opens.",
   "mobile.pms.previewAfterOpenOrder":
     "Applies after the open work order, due {date}",
+  "mobile.estimate.none": "None",
+  "mobile.estimate.parts": "Reserved parts, {amount}",
+  "mobile.estimate.hours": "Labour hours {hours}, not in this amount",
+  "mobile.estimate.noParts": "No parts reserved yet",
+  "mobile.estimate.unpriced": {
+    one: "{count} reserved part has no price, so it isn’t counted.",
+    other: "{count} reserved parts have no price, so they aren’t counted.",
+  },
+  "mobile.estimate.use": "Use it",
+  "mobile.estimate.offline": "No signal since {time}",
+  "mobile.estimate.wait": "What you save here goes when you’re back.",
+  "mobile.estimate.asOf": "As of {time}, before the signal went.",
+  "mobile.estimate.save": "Save on this phone",
+  "mobile.estimate.invalid":
+    "Enter an amount from 0 to 9,999,999,999.99 with up to two decimal places.",
+  "mobile.estimate.changed":
+    "The estimated cost changed. Close and reopen to see it.",
+  "mobile.estimate.unavailable": "The reserved parts total is unavailable.",
   "mobile.work-orders.otherCost.open": "Add other cost",
   "mobile.work-orders.otherCost.title": "Other cost",
   "mobile.work-orders.otherCost.close": "Close",
@@ -5092,11 +5112,10 @@ export const mobile = {
     "Couldn’t reach Hum. Save the PM tolerance again when you’re connected.",
   "mobile.pms.copy.siteToleranceFailed":
     "Hum didn’t save the PM tolerance. Try again.",
-  "mobile.shell.copy.sheet.agents": "Agents",
-  "mobile.agents.copy.kindFilter.label": "Kind",
-  "mobile.agents.copy.kindFilter.people": "People",
-  "mobile.agents.copy.kindFilter.agents": "Agents",
+  "mobile.shell.copy.sheet.programs": "Agents and integrations",
+  "mobile.agents.copy.kindFilter.programs": "Agents & integrations",
   "mobile.agents.copy.agentRow.badge": "Agent",
+  "mobile.agents.copy.agentRow.integrationBadge": "Integration",
   "mobile.agents.copy.agentRow.serviceAccount":
     "Service account · acts for nobody",
   "mobile.agents.copy.agentRow.actsFor": "Acts for {name} · own key",
@@ -5107,11 +5126,12 @@ export const mobile = {
   "mobile.agents.copy.agentRow.keyEnding": "…{lastFour}",
   "mobile.agents.copy.agentRow.noKey": "—",
   "mobile.agents.copy.agentRow.everySite": "{role} · Every site",
-  "mobile.agents.copy.agentsEmpty.title": "No agents connected",
-  "mobile.agents.copy.agentsEmpty.body":
-    "Add an agent to give it a role and a key. It can read what that role can and propose changes for a person to confirm.",
-  "mobile.agents.copy.agentsEmpty.web": "Agents are added on the web.",
-  "mobile.agents.copy.agentScreen.title": "Agent",
+  "mobile.agents.copy.agentsEmpty.titleV2":
+    "No agents or integrations connected",
+  "mobile.agents.copy.agentsEmpty.bodyV2":
+    "Add one to give it a role and a key. It can read what that role can and propose changes for a person to confirm.",
+  "mobile.agents.copy.agentsEmpty.webV2":
+    "Agents and integrations are added on the web.",
   "mobile.agents.copy.agentScreen.loading": "Loading agent",
   "mobile.agents.copy.agentScreen.loadFailed": "Couldn’t load this agent.",
   "mobile.agents.copy.agentScreen.roles": "Roles",
@@ -5133,8 +5153,8 @@ export const mobile = {
     "Key revoked · {name} · {time} · its calls are refused.",
   "mobile.agents.copy.agentScreen.lastActivity": "Last activity",
   "mobile.agents.copy.agentScreen.keyLastUsed": "Key last used",
-  "mobile.agents.copy.agentScreen.webOnlyGrants":
-    "Agents, grants and new keys are set on the web.",
+  "mobile.agents.copy.agentScreen.webOnlyGrantsV2":
+    "Agents, integrations, grants and new keys are set on the web.",
   "mobile.agents.copy.onlyAdmin.sites":
     "Only an Admin at {sites} can change {name}’s key.",
   "mobile.agents.copy.onlyAdmin.company":
@@ -5149,17 +5169,21 @@ export const mobile = {
   "mobile.agents.copy.onlyAdmin.listTwo": "{first} and {last}",
   "mobile.agents.copy.onlyAdmin.listMany": "{rest} and {last}",
   "mobile.agents.copy.revokeKey.refused": "revoke this agent’s key",
+  "mobile.agents.copy.revokeKey.refusedIntegration":
+    "revoke this integration’s key",
   "mobile.agents.copy.readOnly.refused": "change this agent’s read-only",
+  "mobile.agents.copy.readOnly.refusedIntegration":
+    "change this integration’s read-only",
   "mobile.agents.copy.readOnly.failed": "Hum couldn’t save that. Try again.",
   "mobile.agent-proposals.copy.queue.title": "Agent proposals",
-  "mobile.agent-proposals.copy.queue.sub":
-    "Changes outside agents want to make at {site}. Nothing is saved until a person confirms.",
+  "mobile.agent-proposals.copy.queue.subV2":
+    "What agents and integrations want to change at {site}. Nothing is saved until a person confirms.",
   "mobile.agent-proposals.copy.queue.newChip": "New",
   "mobile.agent-proposals.copy.queue.newWorkOrder": "New work order · {place}",
   "mobile.agent-proposals.copy.queue.meta": "{agent} · {age}",
   "mobile.agent-proposals.copy.queue.emptyTitle": "Nothing to review",
-  "mobile.agent-proposals.copy.queue.emptyBody":
-    "New agent proposals show up here and in your Inbox.",
+  "mobile.agent-proposals.copy.queue.emptyBodyV2":
+    "New proposals show up here and in your Inbox.",
   "mobile.agent-proposals.copy.queue.failed": "Couldn’t load proposals",
   "mobile.agent-proposals.copy.queue.snackbar": "Couldn’t refresh proposals.",
   "mobile.agent-proposals.copy.queue.tryAgain": "Try again",

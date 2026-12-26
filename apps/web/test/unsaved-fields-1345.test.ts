@@ -434,6 +434,8 @@ describe("writing a comment", () => {
           subTypes: [],
           timeZone: "Europe/London",
           placeText: "Line 3",
+          currency: "GBP",
+          onEditEstimate: undefined,
           assetRetired: false,
           inColumn,
           onEdit: undefined,

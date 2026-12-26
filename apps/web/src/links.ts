@@ -46,6 +46,7 @@ export function linkUrl(origin: string, link: IssuedLink): string {
  * row does, and `?page=notification-settings` opens the person's settings.
  * A request's link adds `record=request` and, for a mention, `comment=<id>`
  * (#706), so the read-only request page opens and lands on that comment.
+ * `?page=full-export` opens Settings › Full export (#1466).
  * `?report=<id>&site=<id>` is a scheduled report's link (`reportLink`, #1299).
  */
 export type EmailLink =
@@ -55,7 +56,8 @@ export type EmailLink =
       request?: { commentId: string | null };
     }
   | { kind: "report"; id: string; siteId: string }
-  | { kind: "notification-settings" };
+  | { kind: "notification-settings" }
+  | { kind: "full-export" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -81,8 +83,27 @@ export function emailLink(search: string): EmailLink | null {
         }
       : null;
   }
-  return query.get("page") === "notification-settings"
-    ? { kind: "notification-settings" }
+  const page = query.get("page");
+  return page === "notification-settings" || page === "full-export"
+    ? { kind: page }
+    : null;
+}
+
+/** A work order's address (#1470). Ids only: it opens through the usual read and grants nothing. */
+export interface WorkOrderLink {
+  id: string;
+  siteId: string;
+}
+
+export const workOrderAddress = (siteId: string, id: string): string =>
+  `/?work-order=${id}&site=${siteId}`;
+
+export function workOrderLink(search: string): WorkOrderLink | null {
+  const query = new URLSearchParams(search);
+  const id = query.get("work-order") ?? "";
+  const site = query.get("site") ?? "";
+  return UUID.test(id) && UUID.test(site)
+    ? { id: id.toLowerCase(), siteId: site.toLowerCase() }
     : null;
 }
 

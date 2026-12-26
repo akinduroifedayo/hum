@@ -4,6 +4,7 @@ import {
   createRecord,
   type RecordFields,
   removeRecord,
+  setAuditContext,
   updateRecord,
   withActor,
 } from "@hum/db";
@@ -867,6 +868,7 @@ export async function meterInfoOf(db: Db, pm: OnMeter, now: Date) {
 type AuditedPm = PmMeterSide & {
   next_due_reading: number | null;
   sync_txid: string;
+  sync_seq: number;
 };
 
 /**
@@ -904,8 +906,9 @@ async function meterNote(db: Db, pm: PmRow): Promise<PmMeterNote | null> {
   }>(
     `SELECT kind, effective_at, new_start, created_at FROM meter_decision
       WHERE site_id=$1 AND meter_id=$2 AND sync_txid=$3::xid8
+        AND hum_sync_era(sync_seq)=hum_sync_era($4)
       ORDER BY kind IN ('rollover','replacement') DESC, sync_seq DESC LIMIT 1`,
-    [pm.site_id, pm.meter_id, after.sync_txid],
+    [pm.site_id, pm.meter_id, after.sync_txid, after.sync_seq],
   );
   const decision = decided.rows[0];
   if (change.kind === "meter_reset") {
@@ -931,8 +934,9 @@ async function meterNote(db: Db, pm: PmRow): Promise<PmMeterNote | null> {
     const late = await db.query<{ created_at: Date }>(
       `SELECT created_at FROM meter_reading
         WHERE site_id=$1 AND meter_id=$2 AND sync_txid=$3::xid8
+          AND hum_sync_era(sync_seq)=hum_sync_era($4)
         ORDER BY sync_seq DESC LIMIT 1`,
-      [pm.site_id, pm.meter_id, after.sync_txid],
+      [pm.site_id, pm.meter_id, after.sync_txid, after.sync_seq],
     );
     confirmed = late.rows[0]?.created_at ?? found.created_at;
   }
@@ -2036,6 +2040,8 @@ export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
       await tx.client.query("SELECT set_config('hum.source', 'hum', true)");
       const facts = await factsOf(tx.client, pm, meter, now);
       if (!state) {
+        if (pm.switched_off_by_import)
+          await setAuditContext(tx, { quiet: true });
         const { step, columns } = stepWithMeter(pm, null, facts, day);
         await persist(tx, pm, step, null, columns);
       } else {

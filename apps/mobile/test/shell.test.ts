@@ -234,7 +234,7 @@ describe("site & account sheet", () => {
           [
             "Sites",
             "People & roles",
-            "Agents",
+            "Agents and integrations",
             "Audit trail",
             "Labour and cost",
             "AI settings",

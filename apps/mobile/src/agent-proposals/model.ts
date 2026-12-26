@@ -63,6 +63,7 @@ import {
   workTypes,
   writtenUnderGrantLine,
 } from "@hum/session";
+import { agentRow } from "../agents/copy.ts";
 import { whenText } from "../agents/model.ts";
 import type { Answer } from "../auth/api.ts";
 import { ageText } from "../inbox/notifications.ts";
@@ -170,6 +171,7 @@ export interface QueueRowView {
   title: string;
   what: string;
   meta: string;
+  kind: AgentProposalQueueRow["agent"]["kind"];
   /** One screen-reader stop for the row. */
   label: string;
   target: QueueTarget;
@@ -191,7 +193,15 @@ export function queueRowView(
     title,
     what,
     meta,
-    label: [code ?? queueCopy.newChip, title, what, meta]
+    kind: row.agent.kind,
+    label: [
+      code ?? queueCopy.newChip,
+      title,
+      what,
+      row.agent.kind === "integration"
+        ? `${agentRow.badge(row.agent.kind)} ${meta}`
+        : meta,
+    ]
       .filter(Boolean)
       .join(", "),
     target: queueTarget(row),

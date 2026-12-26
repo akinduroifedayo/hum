@@ -7,7 +7,7 @@
 
 export const parts: Record<string, string> = {
   "the agent's last activity": `
-Agents, grants and new keys are set on the web.
+Agents, integrations, grants and new keys are set on the web.
 # Last activity
 Last change
 Proposed a change to WO-1042 · 08:12
@@ -242,6 +242,7 @@ Week drafts, On
 Purchase suggestions, On
 Nameplate reading, On
 Report drafts, On
+Similar past fixes, On
 Dallas Plant 02 · seen by Managers and Admins
 `,
   "recordings, dimmed": `
@@ -324,7 +325,7 @@ Optional. Planners set the maker’s schedule before switching each PM on.
 [Quarterly roller and bearing check, Every 90 days · Opens 7 days before · No steps]
 `,
   "the agent's last activity, no key": `
-Agents, grants and new keys are set on the web.
+Agents, integrations, grants and new keys are set on the web.
 # Last activity
 Last change
 Proposed a change to WO-1042 · 08:12
@@ -2322,7 +2323,7 @@ Issued 2 Dec by Priya Natarajan · no expiry · works for the API and the MCP se
 Key ending in x4Tz
 Issued 2 Dec by Priya Natarajan · no expiry · works for the API and the MCP server · Not used yet
 [Revoke key]
-Agents, grants and new keys are set on the web.
+Agents, integrations, grants and new keys are set on the web.
 # Last activity
 Last change
 Proposed a change to WO-1042 · 08:12
@@ -2348,7 +2349,7 @@ Issued 2 Dec by Priya Natarajan · no expiry · works for the API and the MCP se
 Key ending in x4Tz
 Issued 2 Dec by Priya Natarajan · no expiry · works for the API and the MCP server · Not used yet
 [Revoke key]
-Agents, grants and new keys are set on the web.
+Agents, integrations, grants and new keys are set on the web.
 # Last activity
 Last change
 Proposed a change to WO-1042 · 08:12
@@ -2503,7 +2504,7 @@ Stops every write and every new proposal. Grants are paused and come back when y
 Key ending in x4Tz
 Issued 2 Dec by Priya Natarajan · no expiry · works for the API and the MCP server · Not used yet
 [Revoke key]
-Agents, grants and new keys are set on the web.
+Agents, integrations, grants and new keys are set on the web.
 # Last activity
 Last change: none yet
 Key last used
@@ -2521,7 +2522,7 @@ Stops every write and every new proposal. Grants are paused and come back when y
 Key ending in x4Tz
 Issued 2 Dec by Priya Natarajan · no expiry · works for the API and the MCP server · Not used yet
 [Revoke key]
-Agents, grants and new keys are set on the web.
+Agents, integrations, grants and new keys are set on the web.
 # Last activity
 Last change: none yet
 Key last used
@@ -2534,7 +2535,7 @@ Viewer, Applies at every site
 Dallas Plant 02, Planner, Storekeeper
 (the agent's key)
 [Revoke key]
-Agents, grants and new keys are set on the web.
+Agents, integrations, grants and new keys are set on the web.
 # Last activity
 Key last used
 …7Q2m · 08:12
@@ -2546,7 +2547,7 @@ Viewer, Applies at every site
 Dallas Plant 02, Planner, Storekeeper
 (the agent's key)
 [Revoke key]
-Agents, grants and new keys are set on the web.
+Agents, integrations, grants and new keys are set on the web.
 # Last activity
 Key last used
 …7Q2m · 08:12
@@ -2792,6 +2793,9 @@ Hum couldn’t save that. Try again.
   "Agents in People, one": `
 [Agent, Plant Copilot, Service account · acts for nobody, Planner · Viewer · Every site, 2 direct-write grants, …7Q2m]
 `,
+  "Agents in People, an integration": `
+[Integration, Line Watch, Service account · acts for nobody, Planner · Viewer · Every site, 2 direct-write grants, …7Q2m]
+`,
   "Agents in People, read-only": `
 [Agent, Plant Copilot, Service account · acts for nobody, Planner · Viewer · Every site, Read-only, …7Q2m]
 `,
@@ -2805,13 +2809,16 @@ Hum couldn’t save that. Try again.
 Agent, Plant Copilot, Service account, acts for nobody, Planner, Viewer, Every site, 2 direct-write grants, …7Q2m
 `,
   "Agents in People, none": `
-# No agents connected
-Add an agent to give it a role and a key. It can read what that role can and propose changes for a person to confirm.
-Agents are added on the web.
+# No agents or integrations connected
+Add one to give it a role and a key. It can read what that role can and propose changes for a person to confirm.
+Agents and integrations are added on the web.
 `,
   "AI settings": `
 (AI settings, an Admin)
 [Report drafts] chosen
+Similar past fixes
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
+[Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -2849,6 +2856,8 @@ Nameplate reading
 [Nameplate reading] dimmed
 Report drafts
 [Report drafts] dimmed
+Similar past fixes
+[Similar past fixes] dimmed
 Sends nothing while AI is off at this site. Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -2896,6 +2905,9 @@ Sends nothing while the provider is unavailable.
 Report drafts
 Sends nothing while the provider is unavailable.
 [Report drafts] chosen
+Similar past fixes
+Sends nothing while the provider is unavailable.
+[Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -2926,6 +2938,9 @@ Connect to load AI settings.
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen dimmed
+Similar past fixes
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
+[Similar past fixes] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, dimmed)
 `,
@@ -2940,11 +2955,17 @@ You no longer manage AI settings at Dallas Plant 02. Ask an Admin there if you n
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen dimmed
+Similar past fixes
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
+[Similar past fixes] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 `,
   "AI settings, recordings kept until confirmed": `
 (AI settings, an Admin)
 [Report drafts] chosen
+Similar past fixes
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
+[Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save]
@@ -2952,6 +2973,9 @@ Dallas Plant 02 · seen by Managers and Admins
   "AI settings, a site they may not edit": `
 (AI settings, an Admin)
 [Report drafts] chosen
+Similar past fixes
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
+[Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -2999,6 +3023,9 @@ Sends nameplate photo and asset type names and their fields.
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen
+Similar past fixes
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
+[Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -3009,6 +3036,9 @@ Dallas Plant 02 · seen by Managers and Admins
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen dimmed
+Similar past fixes
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
+[Similar past fixes] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, dimmed)
 > PATCH /api/sites/s-1/ai/features {"feature":"ask_hum","on":false}
@@ -3047,6 +3077,8 @@ Nameplate reading
 [Nameplate reading] dimmed
 Report drafts
 [Report drafts] dimmed
+Similar past fixes
+[Similar past fixes] dimmed
 Sends nothing while AI is off at this site. Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -3057,6 +3089,9 @@ Sends nothing while AI is off at this site. Dallas Plant 02 · seen by Managers 
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen dimmed
+Similar past fixes
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
+[Similar past fixes] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, dimmed)
 > POST /api/sites/s-1/ai/provider {"version":3,"mode":"off"}
@@ -3064,6 +3099,9 @@ Dallas Plant 02 · seen by Managers and Admins
   "AI settings, new days": `
 (AI settings, an Admin)
 [Report drafts] chosen
+Similar past fixes
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
+[Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
 [For a set time] chosen
@@ -3079,6 +3117,9 @@ Hum drafts close-out fields in this language. People can speak in any language; 
   "AI settings, wrong days": `
 (AI settings, an Admin)
 [Report drafts] chosen
+Similar past fixes
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
+[Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
 [For a set time] chosen
@@ -3094,6 +3135,9 @@ Hum drafts close-out fields in this language. People can speak in any language; 
   "AI settings, days saved": `
 (AI settings, an Admin)
 [Report drafts] chosen
+Similar past fixes
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
+[Similar past fixes] chosen
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
 [For a set time] chosen
@@ -3113,6 +3157,9 @@ Recording settings saved for Dallas Plant 02.
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
 [Report drafts] chosen dimmed
+Similar past fixes
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
+[Similar past fixes] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
 [For a set time] chosen dimmed

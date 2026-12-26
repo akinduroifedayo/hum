@@ -1,19 +1,21 @@
 import { t } from "@hum/i18n/web";
+import type { AgentKind } from "@hum/session";
 
 /**
- * Every word outside agents show in People (DESIGN.md "Outside agents:
+ * Every word outside agents and integrations show in People (DESIGN.md "Outside agents:
  * proposals and agent settings", #554). A key works for the API and the MCP
  * server (#574); the grant and read-only words are the session's
  * (`agentGrantCopy`, #573).
  */
 export const agentsCopy = {
-  agents: t("web.agents-copy.agentsCopy.agents"),
-  kind: t("web.agents-copy.agentsCopy.kind"),
-  kinds: {
-    people: t("web.agents-copy.agentsCopy.kinds.people"),
-    agents: t("web.agents-copy.agentsCopy.kinds.agents"),
-  },
+  programs: t("web.agents-copy.agentsCopy.programs"),
+  programsTab: t("web.agents-copy.agentsCopy.programsTab"),
+  agentCount: (count: number) =>
+    t("web.agents-copy.agentsCopy.agentCount", { count }),
+  integrationCount: (count: number) =>
+    t("web.agents-copy.agentsCopy.integrationCount", { count }),
   badge: t("web.agents-copy.agentsCopy.badge"),
+  integrationBadge: t("web.agents-copy.agentsCopy.integrationBadge"),
   serviceAccount: t("web.agents-copy.agentsCopy.serviceAccount"),
   actsFor: (name: string) => t("web.agents-copy.agentsCopy.actsFor", { name }),
   keyRevoked: t("web.agents-copy.agentsCopy.keyRevoked"),
@@ -27,16 +29,31 @@ export const agentsCopy = {
   noKey: t("web.agents-copy.agentsCopy.noKey"),
   ending: (last: string) => t("web.agents-copy.agentsCopy.ending", { last }),
 
-  emptyTitle: t("web.agents-copy.agentsCopy.emptyTitle"),
-  emptyBody: t("web.agents-copy.agentsCopy.emptyBody"),
+  emptyTitle: t("web.agents-copy.agentsCopy.emptyTitleV2"),
+  emptyBody: t("web.agents-copy.agentsCopy.emptyBodyV2"),
 
-  addAgent: t("web.agents-copy.agentsCopy.addAgent"),
-  addAndIssue: t("web.agents-copy.agentsCopy.addAndIssue"),
+  addProgram: t("web.agents-copy.agentsCopy.addProgram"),
+  addTitle: t("web.agents-copy.agentsCopy.addTitle"),
+  whatIsIt: t("web.agents-copy.agentsCopy.whatIsIt"),
+  whatIsItHelp: t("web.agents-copy.agentsCopy.whatIsItHelp"),
+  kindHelp: {
+    agent: t("web.agents-copy.agentsCopy.kindHelp.agent"),
+    integration: t("web.agents-copy.agentsCopy.kindHelp.integration"),
+  },
+  kindBlank: t("web.agents-copy.agentsCopy.kindBlank"),
+  markHelp: t("web.agents-copy.agentsCopy.markHelp"),
+  addAndIssue: {
+    none: t("web.agents-copy.agentsCopy.addAndIssueKey"),
+    agent: t("web.agents-copy.agentsCopy.addAndIssue"),
+    integration: t("web.agents-copy.agentsCopy.addIntegrationAndIssue"),
+  },
+  notAdded: (name: string) =>
+    t("web.agents-copy.agentsCopy.notAdded", { name }),
   name: t("web.agents-copy.agentsCopy.name"),
   actsForLabel: t("web.agents-copy.agentsCopy.actsForLabel"),
-  nobody: t("web.agents-copy.agentsCopy.nobody"),
+  nobody: t("web.agents-copy.agentsCopy.nobodyV2"),
   roles: t("web.agents-copy.agentsCopy.roles"),
-  nameBlank: t("web.agents-copy.agentsCopy.nameBlank"),
+  nameBlank: t("web.agents-copy.agentsCopy.nameBlankV2"),
   actsForInvalid: t("web.agents-copy.agentsCopy.actsForInvalid"),
 
   addedBy: (name: string, day: string) =>
@@ -79,6 +96,13 @@ export const agentsCopy = {
   readOnlyOn: t("web.agents-copy.agentsCopy.readOnlyOn"),
   readOnlyOff: t("web.agents-copy.agentsCopy.readOnlyOff"),
   neverGranted: t("web.agents-copy.agentsCopy.neverGranted"),
-  refusedGrants: t("web.agents-copy.agentsCopy.refusedGrants"),
-  refusedReadOnly: t("web.agents-copy.agentsCopy.refusedReadOnly"),
+  neverGrantedHelp: t("web.agents-copy.agentsCopy.neverGrantedHelp"),
+  refusedGrants: (kind: AgentKind | undefined) =>
+    kind === "integration"
+      ? t("web.agents-copy.agentsCopy.refusedGrantsIntegration")
+      : t("web.agents-copy.agentsCopy.refusedGrants"),
+  refusedReadOnly: (kind: AgentKind | undefined) =>
+    kind === "integration"
+      ? t("web.agents-copy.agentsCopy.refusedReadOnlyIntegration")
+      : t("web.agents-copy.agentsCopy.refusedReadOnly"),
 } as const;

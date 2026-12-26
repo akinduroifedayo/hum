@@ -2,22 +2,30 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { after, before, describe, it } from "node:test";
-import { createRecord, withActor } from "@hum/db";
+import { createRecord, removeRecord, withActor } from "@hum/db";
 import {
   type AddAgentRequest,
   AGENT_KEY_PREFIX,
   agentCallReason,
   dayIn,
   labelToken,
+  newReportChart,
   parseAgentWithKey,
   type Role,
 } from "@hum/session";
 import { createAgentsService } from "../src/agents.ts";
 import { createAiService, loadAiConfig } from "../src/ai.ts";
 import { createApp, SESSION_COOKIE } from "../src/app.ts";
+import { createAssetTypesService } from "../src/asset-types.ts";
 import { MCP_TOOL_NAMES } from "../src/mcp.ts";
+import { MCP_READS } from "../src/mcp-reads.ts";
+import {
+  createPurchasingService,
+  signedInPurchasing,
+} from "../src/purchasing.ts";
 import { createTimeSheetExports } from "../src/time-sheet-exports.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
+import { purchasePhoneData } from "./purchase-phone-data.ts";
 import {
   callHeaders,
   noonZone,
@@ -47,16 +55,8 @@ const minutesAgo = (n: number) =>
   new Date(Date.now() - n * 60_000).toISOString();
 
 const TOOLS = [
-  "get_asset",
-  "get_work_order",
-  "get_work_order_labour",
-  "list_assets",
+  ...MCP_READS.map((t) => t.name),
   "list_comments",
-  "list_locations",
-  "list_my_proposals",
-  "list_requests",
-  "list_sites",
-  "list_work_orders",
   "propose_asset",
   "propose_asset_changes",
   "propose_location",
@@ -65,7 +65,7 @@ const TOOLS = [
   "propose_triage",
   "propose_work_order",
   "propose_work_order_changes",
-];
+].sort();
 
 describe("Hum's MCP server on the agent key (#574)", () => {
   let h: SyncHarness;
@@ -194,11 +194,16 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     return { status: res.status, body: data.at(-1) as Answer };
   }
 
-  async function tool(who: Headers, name: string, args?: unknown) {
-    const res = await modern(who, "tools/call", {
-      name,
-      ...(args === undefined ? {} : { arguments: args }),
-    });
+  async function tool(who: Headers, name: string, args?: unknown, on = app) {
+    const res = await modern(
+      who,
+      "tools/call",
+      {
+        name,
+        ...(args === undefined ? {} : { arguments: args }),
+      },
+      on,
+    );
     assert.equal(res.status, 200, JSON.stringify(res.body));
     const result = res.body.result;
     assert.equal(result.content.length, 1);
@@ -308,6 +313,7 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     const { relay: _, ...rest } = svc;
     const base = {
       ...rest,
+      assetTypes: createAssetTypesService({ pool: h.appPool }),
       timeSheetExports: createTimeSheetExports({ pool: h.appPool }),
       ai: createAiService({
         pool: h.appPool,
@@ -729,6 +735,35 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     assert.deepEqual([away.isError, away.body.error], [true, "not_found"]);
   });
 
+  it("returns a typed estimated cost on a permitted key read without granting edits", async () => {
+    const bot = as("Plant Copilot");
+    const wo = orders.get(north) as string;
+    const path = `/api/work-orders/${wo}`;
+    await startMinute((agents.get("Plant Copilot") as { keyId: string }).keyId);
+    const saved = await api(as("Priya"), "PATCH", path, { estimated_cost: 0 });
+    assert.equal(saved.status, 200);
+    const read = await tool(bot, "get_work_order", { work_order_id: wo });
+    assert.equal(read.isError, false);
+    assert.equal(read.body.work_order.estimated_cost, 0);
+    // The suggestion helps a person type; a key hears so, on GET and HEAD.
+    const offered = await api(bot, "GET", `${path}/estimated-cost-suggestion`);
+    assert.deepEqual(
+      [offered.status, offered.body.error],
+      [403, "person_only"],
+    );
+    const head = await api(bot, "HEAD", `${path}/estimated-cost-suggestion`);
+    assert.equal(head.status, 403);
+    const refused = await api(bot, "PATCH", path, {
+      estimated_cost: 10,
+      ...why,
+    });
+    assert.equal(refused.status, 403);
+    const cleared = await api(as("Priya"), "PATCH", path, {
+      estimated_cost: null,
+    });
+    assert.equal(cleared.status, 200);
+  });
+
   it("shows labour money where the site opens it and hides it where it doesn't", async () => {
     const bot = as("Cost Bot");
     const open = await tool(bot, "get_work_order_labour", {
@@ -787,7 +822,7 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     ["list_my_proposals", {}, "/api/agent-proposals/mine"],
   ];
 
-  it("answers every read tool exactly as its API call, and hides emails as the API does", async () => {
+  it("answers the original read tools exactly as their API calls, and hides emails as the API does", async () => {
     for (const agent of ["Plant Copilot", "Manager Bot", "Cost Bot"]) {
       const bot = as(agent);
       for (const [name, args, path] of reads()) {
@@ -1246,11 +1281,11 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     const section = readme.slice(
       readme.indexOf("Its tools, each one API call"),
     );
-    const listed = section
-      .split("\n")
-      .filter((line) => /^- (Reads|Writes): /.test(line))
-      .slice(0, 2)
-      .flatMap((line) => [...line.matchAll(/`([a-z_]+)`/g)].map((m) => m[1]));
+    const listed = [
+      ...section
+        .slice(0, section.indexOf("\n\nThe purchase request list"))
+        .matchAll(/`([a-z_]+)`/g),
+    ].map((m) => m[1]);
     assert.deepEqual([...listed].sort(), [...MCP_TOOL_NAMES].sort());
     assert.deepEqual([...MCP_TOOL_NAMES].sort(), TOOLS);
   });
@@ -1469,5 +1504,439 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     });
     assert.equal(made.isError, false, JSON.stringify(made.body));
     assert.equal(aiCalls, 0);
+  });
+  it("matches the Planner session across record families and follows pages after deletion (#1467)", async () => {
+    const bot = as("Plant Copilot"),
+      person = as("Priya");
+    const root = `/api/sites/${north}`;
+    const request = (await api(person, "GET", `${root}/requests`)).body
+      .requests[0].id;
+    const order = orders.get(north);
+    const { type, document } = await withActor(h.pool, h.admin, async (tx) => {
+      const { organisation_id } = (
+        await tx.client.query("SELECT organisation_id FROM site WHERE id=$1", [
+          north,
+        ])
+      ).rows[0];
+      const type = await createRecord(tx, "asset_type", {
+        organisation_id,
+        name: "Rotary filler",
+      });
+      const document = await createRecord(tx, "document", {
+        id: randomUUID(),
+        organisation_id,
+        site_id: north,
+        work_order_id: order,
+        kind: "instruction",
+        safety: false,
+        title: "Filler inspection",
+      });
+      return { type, document };
+    });
+    const meter = (
+      await api(person, "POST", `${root}/assets/${filler}/meters`, {
+        name: "Drive hours",
+        kind: "hours",
+        unit: "hr",
+      })
+    ).body.meter.id;
+    for (const value of [1, 2]) {
+      const sent = await api(
+        as("Dan"),
+        "POST",
+        `${root}/meters/${meter}/readings`,
+        {
+          id: randomUUID(),
+          value,
+          recorded_at: minutesAgo(5 - value),
+          source: "typed",
+        },
+      );
+      assert.ok(sent.status < 300, JSON.stringify(sent.body));
+    }
+    const pm = await api(person, "POST", `${root}/pms`, {
+      asset_id: filler,
+      title: "Review drive",
+      interval_days: 10,
+      start_on: dayIn(zone, new Date()),
+      lead_days: 4,
+    });
+    assert.equal(pm.status, 201, JSON.stringify(pm.body));
+    for (const path of [
+      `${root}/work-orders`,
+      `/api/work-orders/${order}`,
+      `/api/comments?table=work_order&record=${order}`,
+      `${root}/requests`,
+      `${root}/requests/${request}`,
+      `${root}/locations`,
+      `${root}/locations/${bay}`,
+      `${root}/assets`,
+      `/api/assets/${filler}`,
+      `${root}/asset-types`,
+      `${root}/asset-types/${type.id}`,
+      `${root}/pms`,
+      `${root}/pms/${pm.body.pm.id}`,
+      `${root}/assets/${filler}/meters`,
+      `${root}/meters/${meter}`,
+      `/api/work-orders/${order}/documents`,
+      `/api/documents/${document.id}`,
+      `${root}/part-transfers`,
+    ]) {
+      const human = await api(person, "GET", path);
+      const key = await api(bot, "GET", path);
+      assert.equal(human.status, 200, path);
+      assert.equal(key.status, 200, path);
+      const { next_cursor, ...data } = key.body;
+      assert.ok(next_cursor == null, path);
+      // Work orders and PMs name the stored `approved` to_plan for a key (#1453).
+      const named = path.includes("/work-orders") || path.includes("/pms");
+      assert.deepEqual(
+        named
+          ? JSON.parse(
+              JSON.stringify(data).replaceAll('"to_plan"', '"approved"'),
+            )
+          : data,
+        human.body,
+        path,
+      );
+    }
+    const args = { site_id: north, meter_id: meter, limit: 1 };
+    const first = await tool(bot, "get_meter", args);
+    assert.equal(first.body.readings.length, 1);
+    assert.ok(first.body.next_cursor);
+    const second = await tool(bot, "get_meter", {
+      ...args,
+      cursor: first.body.next_cursor,
+    });
+    assert.equal(second.body.next_cursor, null);
+    assert.deepEqual(
+      [...first.body.readings, ...second.body.readings],
+      (await api(person, "GET", `${root}/meters/${meter}`)).body.readings,
+    );
+    assert.equal(
+      (await tool(bot, "get_meter", { ...args, limit: 501 })).body.error,
+      "page_limit_invalid",
+    );
+    assert.equal(
+      (await tool(bot, "get_meter", { ...args, site_id: south })).body.error,
+      "not_found",
+    );
+    const locations = await withActor(h.pool, h.admin, async (tx) => {
+      const ids = [];
+      for (const name of ["000 Fixture", "001 Fixture", "002 Fixture"])
+        ids.push(
+          (await createRecord(tx, "location", { name, site_id: north })).id,
+        );
+      return ids;
+    });
+    const page = await tool(bot, "list_locations", {
+      site_id: north,
+      limit: 1,
+    });
+    assert.equal(page.body.locations[0].id, locations[0]);
+    await withActor(h.pool, h.admin, (tx) =>
+      removeRecord(tx, "location", locations[1] as string),
+    );
+    const next = await tool(bot, "list_locations", {
+      site_id: north,
+      limit: 2,
+      cursor: page.body.next_cursor,
+    });
+    assert.deepEqual(
+      next.body.locations.map((l: Answer) => l.id),
+      [locations[2]],
+    );
+    assert.equal(
+      (
+        await tool(bot, "get_location", {
+          site_id: north,
+          location_id: locations[1],
+        })
+      ).body.error,
+      "not_found",
+    );
+  });
+
+  it("reads published numbers only while the role is in the audience, without storing runs (#1467)", async () => {
+    const report = randomUUID(),
+      root = `/api/sites/${north}/reports`,
+      path = `${root}/${report}`;
+    const bot = as("Plant Copilot"),
+      actor = as("Priya");
+    const made = await api(as("Mona"), "PUT", path, {
+      revision: 0,
+      name: "Drive totals",
+      definition: {
+        charts: [
+          newReportChart(randomUUID(), "backlog_count"),
+          newReportChart(randomUUID(), "cost_total"),
+        ],
+      },
+    });
+    assert.equal(made.status, 200, JSON.stringify(made.body));
+    const args = { site_id: north, report_id: report };
+    const numbers = () => tool(bot, "get_report_numbers", args);
+    assert.equal((await numbers()).body.error, "not_found");
+    assert.equal(
+      (await tool(bot, "list_reports", args)).body.reports.length,
+      0,
+    );
+    const share = async (access: string | null) => {
+      const res = await api(as("Mona"), "PUT", `${path}/audiences`, {
+        audience: { kind: "role", role: "Planner" },
+        access,
+      });
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+    };
+    await share("viewer");
+    const mark = await auditMark();
+    const human = await api(actor, "GET", `${path}/numbers`);
+    assert.equal(human.status, 200, JSON.stringify(human.body));
+    assert.equal(human.body.results.length, 2);
+    assert.equal(human.body.results[0].measure, "backlog_count");
+    assert.equal(typeof human.body.results[0].figures.total.value, "number");
+    const page = await tool(bot, "get_report_numbers", { ...args, limit: 1 });
+    assert.equal(page.body.results.length, 1);
+    assert.ok(page.body.next_cursor);
+    const rest = await tool(bot, "get_report_numbers", {
+      ...args,
+      limit: 1,
+      cursor: page.body.next_cursor,
+    });
+    assert.deepEqual(rest.body.results, human.body.results.slice(1));
+    assert.equal(rest.body.next_cursor, null);
+    assert.deepEqual((await numbers()).body, {
+      ...human.body,
+      next_cursor: null,
+    });
+    assert.equal(human.body.labour, "cost");
+    assert.deepEqual(
+      (await tool(bot, "list_reports", args)).body.reports,
+      (await api(actor, "GET", root)).body.reports,
+    );
+    assert.equal(
+      (await tool(as("Round Bot"), "get_report_numbers", args)).body.error,
+      "not_found",
+    );
+    assert.equal(
+      (await tool(bot, "get_report_numbers", { ...args, site_id: south })).body
+        .error,
+      "not_found",
+    );
+    assert.equal(
+      (await api(bot, "GET", `/api/sites/${north}/report-drafts`)).body.error,
+      "person_only",
+    );
+    assert.equal(
+      (
+        await h.pool.query("SELECT 1 FROM report_run WHERE report_id=$1", [
+          report,
+        ])
+      ).rowCount,
+      0,
+    );
+    assert.deepEqual(await auditMark(), mark);
+    await share(null);
+    assert.equal((await numbers()).body.error, "not_found");
+    assert.equal(
+      (
+        await tool(bot, "get_report_numbers", {
+          ...args,
+          cursor: page.body.next_cursor,
+        })
+      ).body.error,
+      "not_found",
+    );
+  });
+
+  it("excludes labour from site-shared numbers when the site keeps it private (#1467)", async () => {
+    const id = randomUUID();
+    const path = `/api/sites/${south}/reports/${id}`;
+    const report = await api(ada, "PUT", path, {
+      revision: 0,
+      name: "Packing costs",
+      definition: { charts: [newReportChart(randomUUID(), "cost_labour")] },
+    });
+    assert.equal(report.status, 200, JSON.stringify(report.body));
+    const share = await api(ada, "PUT", `${path}/audiences`, {
+      audience: { kind: "site" },
+      access: "viewer",
+    });
+    assert.equal(share.status, 200, JSON.stringify(share.body));
+    const byHand = await api(as("Priya"), "GET", `${path}/numbers`);
+    const key = await tool(as("Plant Copilot"), "get_report_numbers", {
+      site_id: south,
+      report_id: id,
+    });
+    assert.deepEqual(key.body, { ...byHand.body, next_cursor: null });
+    assert.equal(key.body.labour, "none");
+    assert.equal(key.body.results[0].figures.total.value, null);
+  });
+
+  it("matches site Admin people and Manager rates, keeping Planner restrictions (#1467)", async () => {
+    const administrator = await h.person("Aria Vale");
+    people.set("Aria", administrator);
+    await member(north, "Aria", ["Admin"]);
+    const human = h.bearer((await h.signIn(administrator)).token);
+    await addAgent("Directory Reader", [{ site_id: north, roles: ["Admin"] }]);
+    const key = as("Directory Reader");
+    const list = await tool(key, "list_people", { site_id: north });
+    assert.equal(list.isError, false, JSON.stringify(list.body));
+    const person = id("Dan");
+    const expected = await api(human, "GET", `/api/people?site=${north}`);
+    assert.ok(list.body.people.some((p: Answer) => p.id === person));
+    assert.deepEqual(
+      list.body.people.find((p: Answer) => p.id === person),
+      expected.body.people.find((p: Answer) => p.id === person),
+    );
+    const detail = await tool(key, "get_person", { person_id: person });
+    assert.equal(detail.isError, false);
+    const { next_cursor, ...data } = detail.body;
+    assert.deepEqual(
+      data,
+      (await api(human, "GET", `/api/people/${person}`)).body,
+    );
+    const rates = await tool(as("Manager Bot"), "get_site_labour", {
+      site_id: north,
+    });
+    assert.deepEqual(
+      rates.body.rates,
+      (await api(as("Mona"), "GET", `/api/sites/${north}/labour`)).body.rates,
+    );
+    assert.ok(rates.body.rates.length);
+    for (const name of ["list_people", "get_site_labour"]) {
+      const denied = await tool(as("Plant Copilot"), name, { site_id: north });
+      assert.ok(denied.isError && denied.body.error && denied.body.message);
+      assert.equal(denied.body.rates, undefined);
+      assert.equal(denied.body.people, undefined);
+    }
+  });
+
+  it("reads stock and the purchasing queue and order as a Manager, never as a Technician (#1467)", async () => {
+    const {
+      h: db,
+      site,
+      buyer,
+      reviewer,
+      lead,
+      fixture,
+      other,
+    } = await purchasePhoneData();
+    try {
+      const pool = db.appPool;
+      const purchasing = createPurchasingService({
+        pool,
+        policy: signedInPurchasing,
+      });
+      const svc = services(
+        pool,
+        undefined,
+        undefined,
+        Date.now,
+        undefined,
+        purchasing,
+      );
+      const server = createApp({
+        checkDatabase: async () => ({ version: "test" }),
+        services: { ...svc, purchasing },
+      });
+      const submitted = await purchasing.submit(buyer, site.id, {
+        part_bin_id: fixture.placement.id,
+        part_vendor_id: fixture.first.id,
+        units: 8,
+        jobs: [],
+      });
+      assert.ok("request" in submitted, JSON.stringify(submitted));
+      const request = submitted.request;
+      const approved = await purchasing.decideRequest(
+        reviewer,
+        site.id,
+        request.id,
+        request.version,
+        { decision: "approve", reason: null },
+      );
+      assert.ok("request" in approved);
+      const created = await purchasing.createOrder(
+        buyer,
+        site.id,
+        request.id,
+        approved.request.version,
+      );
+      assert.ok("request" in created && created.request.order);
+      const order = created.request.order;
+      const root = `/api/sites/${site.id}`;
+      for (const [role, person] of [
+        ["Manager", reviewer],
+        ["Technician", lead],
+      ] as const) {
+        const agent = await svc.agents.add(db.admin, {
+          name: `${role} Reader`,
+          acts_for_id: null,
+          sites: [{ site_id: site.id, roles: [role] }],
+          company_role: null,
+        });
+        assert.ok("key" in agent);
+        const key = db.bearer(agent.key.key);
+        const session = db.bearer((await db.signIn(person)).token);
+        for (const [name, path, params] of [
+          ["list_parts", "parts", {}],
+          [
+            "get_part",
+            `parts/${fixture.part.id}`,
+            { part_id: fixture.part.id },
+          ],
+          ["list_storerooms", "storerooms", {}],
+          ["list_purchase_requests", "purchase-requests", {}],
+          [
+            "get_purchase_request",
+            `purchase-requests/${request.id}`,
+            { request_id: request.id },
+          ],
+          [
+            "get_purchase_order",
+            `purchase-orders/${order.id}`,
+            { order_id: order.id },
+          ],
+        ] as const) {
+          const url = `${root}/${path}`;
+          const byHand = await api(session, "GET", url, undefined, server);
+          const byKey = await api(key, "GET", url, undefined, server);
+          assert.equal(byKey.status, byHand.status, path);
+          const byTool = await tool(
+            key,
+            name,
+            { site_id: site.id, ...params },
+            server,
+          );
+          assert.deepEqual(byTool, asTool(byKey), name);
+          if (role === "Technician" && path.startsWith("purchase")) {
+            assert.ok(byTool.isError && byTool.body.message);
+            assert.ok(!JSON.stringify(byTool.body).includes(order.code));
+          } else {
+            assert.equal(byKey.status, 200, path);
+            const { next_cursor, ...data } = byKey.body;
+            assert.deepEqual(data, byHand.body, name);
+          }
+        }
+        assert.equal(
+          (
+            await tool(
+              key,
+              "get_purchase_order",
+              { site_id: other.id, order_id: order.id },
+              server,
+            )
+          ).body.error,
+          "not_found",
+        );
+        assert.equal(
+          (await api(key, "POST", `${root}/purchase-requests`, {}, server))
+            .status,
+          403,
+        );
+      }
+    } finally {
+      await db.close();
+    }
   });
 });

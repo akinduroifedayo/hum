@@ -21,6 +21,8 @@ export function RecordPicker({
   error,
   options,
   value,
+  typed,
+  onType,
   onChange,
 }: {
   label: string;
@@ -30,6 +32,10 @@ export function RecordPicker({
   error?: string;
   options: readonly Option[];
   value: string | null;
+  /** With `onType`, the form keeps the typed text: null shows the choice. */
+  typed?: string | null;
+  /** Typing then leaves the choice alone, and leaving reports it again. */
+  onType?: (text: string) => void;
   onChange: (id: string | null) => void;
 }) {
   const [query, setQuery] = useState<string>();
@@ -40,15 +46,18 @@ export function RecordPicker({
       className="record-picker"
       popoverClassName="record-options"
       value={value}
-      inputValue={query ?? (selected ? optionText(selected) : "")}
+      inputValue={typed ?? query ?? (selected ? optionText(selected) : "")}
+      // Otherwise the list reopens over text that is left in the field.
+      allowsCustomValue={!!onType && value === null}
       onInputChange={(text) => {
+        if (onType) return onType(text);
         setQuery(text);
         if (value !== null) onChange(null);
       }}
       onChange={(key) => {
         setQuery(undefined);
         const next = key === null ? null : String(key);
-        if (next !== value) onChange(next);
+        if (onType || next !== value) onChange(next);
       }}
       defaultFilter={containsRecordText}
       isDisabled={disabled}

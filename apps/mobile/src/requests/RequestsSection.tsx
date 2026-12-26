@@ -631,7 +631,7 @@ export function RequestSheet({
                 text={type.rowMeta}
                 color={colors.textSecondary}
               >
-                {words.startsApproved}
+                {words.startsToPlan}
               </HumText>
             </>
           ) : panel === "merge" ? (

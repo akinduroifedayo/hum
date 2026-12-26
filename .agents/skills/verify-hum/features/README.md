@@ -39,6 +39,7 @@ Start each journey on the named site and check the role before acting. On a phon
 | [Assets](assets.md) | Find one seeded motor, edit and audit it from each platform |
 | [Asset types](asset-types.md) | Create a custom type and find it in the asset picker |
 | [Locations](locations.md) | Add a child location and verify its issued code and path |
+| [Import](import.md) | Bring locations and assets in from CSV files, and read the errors |
 | [QR labels](qr-labels.md) | Download a label and resolve its asset |
 | [Flags](flags.md) | Report equipment and return a handler’s decision to the reporter |
 | [Sync and offline](sync-and-offline.md) | Save offline, reopen, reconnect and confirm the server copy |
@@ -46,6 +47,7 @@ Start each journey on the named site and check the role before acting. On a phon
 | [Review queue](review-queue.md) | Decide an edit that reached Hum after retirement |
 | [Audit trail](audit-trail.md) | Trace an edit from record Activity to the ledger and CSV |
 | [AI settings](ai-settings.md) | Inspect site controls and the persisted provider mode |
+| [Full export](full-export.md) | Make one, download it and check its files against Hum |
 | [Work orders](work-orders.md) | Create work on the motor and advance its status |
 | [PMs](pms.md) | Create a PM, check its due dates, skip a cycle and switch it off |
 | [Meters](meters.md) | Record a reading and decide one that needs checking |

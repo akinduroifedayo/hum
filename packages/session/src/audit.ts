@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/session";
+import { roleName } from "./code-words.ts";
 import type { Role } from "./roles.ts";
 
 /**
@@ -26,16 +27,34 @@ export const auditKinds = [
 ] as const;
 export type AuditKind = (typeof auditKinds)[number];
 
-/** Every entry's source. In the foundation only people make changes. */
+/**
+ * Every entry's source, in the source filter's order. An outside program is
+ * an Agent or an Integration by its kind (#1464).
+ */
 // i18n-ignore: audit source codes stored in records and compared in code; screens show them through a catalog lookup
 export const auditSources = [
   "Person",
   "Import",
   "Sensor feed",
   "Agent",
+  "Integration",
+  "Automation rule",
   "Hum",
 ] as const;
 export type AuditSource = (typeof auditSources)[number];
+
+/**
+ * The client's own `auditSources`, sent on every audit call. A client refuses
+ * a whole page over one source it doesn't know, so the server sends it only
+ * the sources it lists, and any other as its older category.
+ */
+export const AUDIT_SOURCES_HEADER = "x-hum-audit-sources";
+
+// i18n-ignore: audit source codes compared in code; screens show them through a catalog lookup
+const olderSource: Partial<Record<AuditSource, AuditSource>> = {
+  Integration: "Agent",
+  "Automation rule": "Hum",
+};
 
 /** The records an Activity tab can open on. */
 export const auditTables = [
@@ -128,6 +147,8 @@ export interface AuditField {
   after: string | null;
   format?: "code";
   nameplate?: AuditNameplateMark;
+  /** Sent only when `after` names an integration (#1464). */
+  program?: "integration";
 }
 
 export interface AuditEntryView {
@@ -154,6 +175,7 @@ export interface AuditEntryView {
   clash?: true;
   fields: AuditField[];
   actorId: string;
+  /** Who made it. An automation rule's or a named import's is the rule's or the file's name. */
   actorName: string;
   /** The role held when the change was made; null when Hum doesn't know it. */
   actorRole: Role | null;
@@ -168,9 +190,17 @@ export interface AuditEntryView {
   /** The device's time was later than when Hum received it, so `madeAt` is `receivedAt`. */
   clockAhead: boolean;
   source: AuditSource;
+  /**
+   * The person behind an automation rule or a named import, with the role
+   * they held (#1464): the rule's author, or who ran the import. Not who
+   * made the change.
+   */
+  sourceBy?: { name: string; role: Role | null; company: boolean };
   reason: string | null;
   /** A work order change confirmed from an agent's proposal: the agent's name (#572). */
   proposedBy?: string;
+  /** Sent only when `proposedBy` is an integration (#1464). */
+  proposedByKind?: "integration";
   /** A change an agent wrote under grants: each Role table row it used, in words (#573). */
   underGrant?: string[];
   /**
@@ -242,11 +272,40 @@ export function auditEntryTitle(entry: AuditEntryView, ledger = false): string {
   return t("session.audit.auditEntryTitle.3", { length: entry.fields.length });
 }
 
-/** `Proposed by Plant Copilot`, the detail line of a confirmed proposal. */
+/**
+ * `Proposed by Plant Copilot`, the detail line of a confirmed proposal. An
+ * integration's name never stands without its word: `Proposed by Integration
+ * Line Watch`.
+ */
 export function auditProposedBy(entry: AuditEntryView): string | null {
-  return entry.proposedBy
-    ? t("session.audit.auditProposedBy", { agent: entry.proposedBy })
-    : null;
+  if (!entry.proposedBy) return null;
+  return t(
+    entry.proposedByKind === "integration"
+      ? "session.audit.auditProposedByIntegration"
+      : "session.audit.auditProposedBy",
+    { agent: entry.proposedBy },
+  );
+}
+
+/** `Rule by Priya Nair, Planner`, or `Started by` for an import (#1464); null when nobody is named. */
+export function auditSourceBy(entry: AuditEntryView): string | null {
+  const by = entry.sourceBy;
+  if (!by) return null;
+  const rule = entry.source === "Automation rule";
+  if (!by.role)
+    return t(
+      rule ? "session.audit.sourceBy.rule" : "session.audit.sourceBy.import",
+      { name: by.name },
+    );
+  const role = by.company
+    ? t("session.audit.sourceBy.companyRole", { role: roleName(by.role) })
+    : roleName(by.role);
+  return t(
+    rule
+      ? "session.audit.sourceBy.ruleRole"
+      : "session.audit.sourceBy.importRole",
+    { name: by.name, role },
+  );
 }
 
 /** `Under grant: Create, assign and schedule work orders`, the detail line of a granted write. */
@@ -273,6 +332,7 @@ export function auditDisplayFields(
     after: auditValueText(field.name, field.after),
     ...(field.format ? { format: field.format } : {}),
     ...(field.nameplate ? { nameplate: field.nameplate } : {}),
+    ...(field.program ? { program: field.program } : {}),
   }));
 }
 
@@ -322,6 +382,71 @@ export type AuditExport = {
   finishedAt: string | null;
   filter?: AuditFilter;
 };
+
+export function readableAuditSources(
+  header: string | undefined,
+): readonly AuditSource[] {
+  const listed = new Set(header?.split(",").map((name) => name.trim()));
+  return auditSources.filter((s) => !olderSource[s] || listed.has(s));
+}
+
+const sourceAs = (source: AuditSource, readable: readonly AuditSource[]) =>
+  readable.includes(source) ? source : (olderSource[source] ?? source);
+
+const isSource = (name: string): name is AuditSource =>
+  (auditSources as readonly string[]).includes(name);
+
+/** Null for a source the client hasn't said it can read: a server before that source refused it too. */
+export function exactAuditFilter(
+  filter: AuditFilter,
+  readable: readonly AuditSource[],
+): AuditFilter | null {
+  if (!filter.source) return filter;
+  const picked = filter.source.split(",").filter(isSource);
+  if (!picked.every((s) => readable.includes(s))) return null;
+  return {
+    ...filter,
+    source: picked
+      .flatMap((pick) =>
+        auditSources.filter((s) => sourceAs(s, readable) === pick),
+      )
+      .join(","),
+  };
+}
+
+export function auditPageAs(
+  page: AuditPage,
+  readable: readonly AuditSource[],
+): AuditPage {
+  const activityCounts: Record<string, number> = {};
+  for (const [key, n] of Object.entries(page.activityCounts)) {
+    const as = isSource(key) ? sourceAs(key, readable) : key;
+    activityCounts[as] = (activityCounts[as] ?? 0) + n;
+  }
+  return {
+    ...page,
+    entries: page.entries.map((e) => ({
+      ...e,
+      source: sourceAs(e.source, readable),
+    })),
+    activityCounts,
+  };
+}
+
+export function auditExportAs(
+  job: AuditExport,
+  readable: readonly AuditSource[],
+): AuditExport {
+  if (!job.filter?.source) return job;
+  const sources = job.filter.source
+    .split(",")
+    .filter(isSource)
+    .map((s) => sourceAs(s, readable));
+  return {
+    ...job,
+    filter: { ...job.filter, source: [...new Set(sources)].join(",") },
+  };
+}
 
 export type AuditError =
   | { error: "bad_request" }
