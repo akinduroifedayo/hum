@@ -542,6 +542,7 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Skip a PM cycle, with a reason | no | no | no | yes | yes | no | yes | no | no |
 | Connect outside agents: add agents, issue and revoke keys, grant direct writes, make an agent read-only | no | no | no | no | no | no | no | no | yes |
 | Set up approval rules and reassign a waiting approval | no | no | no | no | no | no | no | no | yes |
+| Decide a work order approval a rule names you for (Approval rule 2) | no | no | yes | yes | yes | yes | yes | yes | yes |
 
 A PM's checklist steps follow the PM build row. Build checklists and save checklist templates stays Planner only.
 
@@ -552,7 +553,6 @@ The four work order rows are Ife's picks of 2026-12-03 (Q8: "Planner owns it"; c
 - Import records and undo an import batch (Import, export and restore rule 10; added 2026-12-24 with the next four): Admin.
 - Make and download a full export (Import, export and restore rule 30): Admin.
 - Set up webhooks (Webhook rule 1): Admin.
-- Decide a work order approval a rule names you for (Approval rule 2): Technician, Team lead, Planner, Storekeeper, Supervisor, Manager, Admin.
 
 ## Documents and work instructions rules
 

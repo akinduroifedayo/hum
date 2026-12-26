@@ -1737,6 +1737,8 @@ export const web = {
     "That photo is larger than this site takes.",
   "web.guest-copy.guestCopy.refused":
     "Hum didn’t take that. Reload and try again.",
+  "web.guest-copy.guestCopy.startHeld":
+    "Can’t start yet. This is waiting for approval.",
   "web.guest-copy.guestCopy.back": "Back to Today",
   "web.guest-copy.guestCopy.site": "Contractor at {site}",
   "web.guest-copy.guestCopy.endsOn":
@@ -9629,6 +9631,88 @@ export const web = {
   "web.orderPage.leaveTyping":
     "What you typed on this work order isn’t saved. Leaving discards it.",
   "web.leaveAsk.entered": "What you entered isn’t saved. Leaving discards it.",
+  "web.workOrderApproval.waiting": "Waiting for approval",
+  "web.workOrderApproval.startedBefore": "Started before approval",
+  "web.workOrderApproval.waitingFrom": "Waiting for approval from {who}",
+  "web.workOrderApproval.anyRole": "any {role}",
+  "web.workOrderApproval.anyRoleFirst": "Any {role}",
+  "web.workOrderApproval.short": "Approval",
+  "web.workOrderApproval.check": "Approval",
+  "web.workOrderApproval.since": "Waiting for {who} since {day}.",
+  "web.workOrderApproval.sinceBackup":
+    "Waiting for {who} since {day}. {backup} is the backup.",
+  "web.workOrderApproval.nobody":
+    "Nobody can decide this one. An Admin has to reassign it.",
+  "web.workOrderApproval.held":
+    "Can’t start yet. This is waiting for approval from {who}.",
+  "web.workOrderApproval.heldNobody":
+    "Can’t start yet. This is waiting for approval. Nobody can decide this one. An Admin has to reassign it.",
+  "web.workOrderApproval.heldUnsaid":
+    "Can’t start yet. This is waiting for approval.",
+  "web.workOrderApproval.heldPermitToo": "{reason} 1 more check stops it too.",
+  "web.workOrderApproval.refusedFrom":
+    "This work order is waiting for approval from {who}.",
+  "web.workOrderApproval.refused": "This work order is waiting for approval.",
+  "web.workOrderApproval.refusedRejected":
+    "This work order was rejected. It can’t start until it is approved.",
+  "web.workOrderApproval.emergencyBefore":
+    "Emergency work doesn’t wait. {who} is asked, and decides when they can.",
+  "web.workOrderApproval.emergencyAfter":
+    "Emergency work doesn’t wait. {who} still decides, and either answer goes on the record. Work carries on.",
+  "web.workOrderApproval.emergencyNobody":
+    "Emergency work doesn’t wait. Nobody can decide this one. An Admin has to reassign it.",
+  "web.workOrderApproval.because.every": "A rule covers every work order here",
+  "web.workOrderApproval.because.type": "{type} work",
+  "web.workOrderApproval.because.place": "Work on {place}",
+  "web.workOrderApproval.because.cost": "Over {amount}",
+  "web.workOrderApproval.because.typePlace": "{type} work on {place}",
+  "web.workOrderApproval.because.typeCost": "{type} work over {amount}",
+  "web.workOrderApproval.because.placeCost": "Work on {place} over {amount}",
+  "web.workOrderApproval.because.typePlaceCost":
+    "{type} work on {place} over {amount}",
+  "web.workOrderApproval.asks":
+    "{because}, so saving asks {who} to approve it before work starts.",
+  "web.workOrderApproval.asksStarted":
+    "{because}, so saving asks {who} to approve it. The work carries on.",
+  "web.workOrderApproval.asksEmergency":
+    "{because}, so saving asks {who} to approve it. Emergency work doesn’t wait.",
+  "web.workOrderApproval.asksNobody":
+    "{because}, so saving asks for an approval. Nobody can decide it until an Admin chooses someone.",
+  "web.approvalRules.waiting": "{count} waiting",
+  "web.approvalRules.offTitle": "Switch off “{name}”?",
+  "web.approvalRules.offSiteTitle": "Switch off approvals at {site}?",
+  "web.approvalRules.endsFor": {
+    one: "{count} work order is waiting for {who} under this rule. Its approval ends now, and the work can start once its other checks are met.",
+    other:
+      "{count} work orders are waiting for {who} under this rule. Their approvals end now, and the work can start once its other checks are met.",
+  },
+  "web.approvalRules.ends": {
+    one: "{count} work order is waiting for approval under this rule. Its approval ends now, and the work can start once its other checks are met.",
+    other:
+      "{count} work orders are waiting for approval under this rule. Their approvals end now, and the work can start once its other checks are met.",
+  },
+  "web.approvalRules.endsSite": {
+    one: "{count} work order is waiting for approval. Its approval ends now, and the work can start once its other checks are met.",
+    other:
+      "{count} work orders are waiting for approval. Their approvals end now, and the work can start once its other checks are met.",
+  },
+  "web.approvalRules.endsMore": "{count} more",
+  "web.approvalRules.endsKeeps":
+    "What was already approved or rejected keeps its record.",
+  "web.approvalRules.endsKeepsRule":
+    "What was already approved or rejected keeps its record. Switching the rule on again asks only for work created or edited after that.",
+  "web.approvalRules.endsKeepsSite":
+    "What was already approved or rejected keeps its record. Switching approvals on again asks only for work created or edited after that.",
+  "web.approvalRules.keepOn": "Keep it on",
+  "web.approvalRules.offEnds": {
+    one: "Switch off and end {count} approval",
+    other: "Switch off and end {count} approvals",
+  },
+  "web.approvalRules.removeEnds": {
+    one: "Remove and end {count} approval",
+    other: "Remove and end {count} approvals",
+  },
+  "web.approvalRules.switchingOff": "Switching off…",
   "web.approvalRules.title": "Approval rules",
   "web.approvalRules.intro":
     "Work that matches a rule can be planned, but it can’t start until one person approves it.",

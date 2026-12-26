@@ -355,6 +355,10 @@ export function holdFailureMessage(failure: WorkOrdersFailure): string {
       return words.statusChangedError;
     case "work_order_locked":
       return words.lockedError;
+    case "work_order_waiting_approval":
+      return t("web.workOrderApproval.refused");
+    case "work_order_approval_rejected":
+      return t("web.workOrderApproval.refusedRejected");
     case "role_refused":
       return words.roleRefusedError;
     case "work_order_hold_reason_invalid":

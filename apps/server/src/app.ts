@@ -369,6 +369,8 @@ import { isAssetPath, type WebApp, type WebAppFile } from "./web-app.ts";
 import { readDraftConfirm, type WeekDraftsService } from "./week-draft.ts";
 import type { WeekLockError } from "./week-lock.ts";
 import type { WeekPmsService } from "./week-pms.ts";
+import { createWorkOrderApprovalDecisionsService } from "./work-order-approval-decisions.ts";
+import { mountWorkOrderApprovalRoutes } from "./work-order-approval-routes.ts";
 import {
   readNewWorkOrder,
   readWorkOrderChanges,
@@ -4093,6 +4095,12 @@ export function createApp({
     gate.routes,
     createApprovalRulesService({ pool: access }),
   );
+  if (workOrders)
+    mountWorkOrderApprovalRoutes(gate.routes, {
+      pool: access,
+      decisions: createWorkOrderApprovalDecisionsService({ pool: access }),
+      workOrders,
+    });
   if (sitePerformance) {
     mountSitePerformanceRoutes(gate.routes, sitePerformance);
     mountSiteTargetRoutes(

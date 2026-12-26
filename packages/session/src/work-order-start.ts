@@ -1,3 +1,7 @@
+import {
+  approvalStopsStart,
+  type StartApproval,
+} from "./work-order-approval.ts";
 import type { WorkOrderStatus } from "./work-order-lifecycle.ts";
 import { permitBlocksStart, type Readiness } from "./work-order-readiness.ts";
 
@@ -9,14 +13,12 @@ export interface WorkOrderStartInput {
   hasStarted: boolean;
   readiness: Readiness;
   /**
-   * The approval that waits, or null for none (Approval rules 5 to 7). Left
+   * The approval that waits or was decided, or null for none (Approval rules 5 to 7). Left
    * out where it isn't known: a phone's own replay, which the server checks.
    */
-  approval?: {
-    emergency: boolean;
-    /** Made with no signal, so the work was already done when Hum heard. */
-    offline: boolean;
-  } | null;
+  approval?: StartApproval | null;
+  /** Made with no signal, so the work was already done when Hum heard. */
+  offline?: boolean;
 }
 
 export type WorkOrderStartCheck =
@@ -25,6 +27,10 @@ export type WorkOrderStartCheck =
   | {
       error: "work_order_waiting_approval";
       reasonKey: "session.work-order-approval.waiting";
+    }
+  | {
+      error: "work_order_approval_rejected";
+      reasonKey: "session.work-order-approval.rejected";
     }
   | {
       error: "work_order_permit_not_met";
@@ -37,14 +43,20 @@ export function checkWorkOrderStart({
   to,
   hasStarted,
   readiness,
-  approval = null,
+  approval,
+  offline = false,
 }: WorkOrderStartInput): WorkOrderStartCheck {
   if (to !== "in_progress") return { start: null };
-  if (approval && !hasStarted && !approval.emergency && !approval.offline)
-    return {
-      error: "work_order_waiting_approval",
-      reasonKey: "session.work-order-approval.waiting",
-    };
+  if (!hasStarted && !offline && approvalStopsStart(approval))
+    return approval?.state === "rejected"
+      ? {
+          error: "work_order_approval_rejected",
+          reasonKey: "session.work-order-approval.rejected",
+        }
+      : {
+          error: "work_order_waiting_approval",
+          reasonKey: "session.work-order-approval.waiting",
+        };
   const startsScheduledWork = from === "scheduled";
   if (startsScheduledWork && permitBlocksStart(readiness))
     return {

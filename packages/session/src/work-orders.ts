@@ -34,7 +34,7 @@ import {
   workOrderPlanOf,
 } from "./schedule.ts";
 import {
-  type WorkOrderApproval,
+  type SaysApproval,
   workOrderApprovalOf,
 } from "./work-order-approval.ts";
 import {
@@ -119,7 +119,7 @@ export interface OnTheSpotWork {
   machine_stopped: boolean;
 }
 
-export interface WorkOrder extends WorkOrderPlan {
+export interface WorkOrder extends WorkOrderPlan, SaysApproval {
   purchase_services_booked?: boolean;
   /** True only when the technician created and started the work in one move. */
   unplanned?: boolean;
@@ -149,8 +149,6 @@ export interface WorkOrder extends WorkOrderPlan {
   finish_by: string;
   /** The readiness checks that apply, met or not (#159); none is Ready. */
   readiness: ReadinessCheck[];
-  /** The approval that waits, or null. Left out where nobody read it: phones and keys. */
-  approval?: WorkOrderApproval | null;
   /** Staged kit summary when parts have been staged or marked ready (#1107). */
   parts_kit?: {
     staging_spot: string | null;
@@ -278,6 +276,7 @@ export const WORK_ORDER_REFUSALS = [
   "work_order_media_uploading",
   "work_order_permit_not_met",
   "work_order_waiting_approval",
+  "work_order_approval_rejected",
   "work_order_readiness_not_applicable",
   "work_order_readiness_choice_status",
   "work_order_readiness_needs_person",
@@ -735,7 +734,9 @@ export function workOrderOf(row: unknown): WorkOrder | null {
           ),
           row.purchase_services_booked,
         ),
-    ...("approval" in row && { approval: workOrderApprovalOf(row.approval) }),
+    ...(row.approval !== undefined && {
+      approval: workOrderApprovalOf(row.approval),
+    }),
     ...(typeof row.purchase_services_booked === "boolean" && {
       purchase_services_booked: row.purchase_services_booked,
     }),

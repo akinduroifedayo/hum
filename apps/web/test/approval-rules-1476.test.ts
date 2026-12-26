@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { ApprovalPlace, ApprovalRule } from "@hum/session";
+import type {
+  ApprovalPlace,
+  ApprovalRule,
+  ApprovalWaiting,
+} from "@hum/session";
 import {
   decidesText,
   draftConditions,
   draftOfRule,
+  endingWords,
   failureText,
   goneText,
   matchesText,
@@ -15,6 +20,7 @@ import {
   ruleInput,
   ruleProblems,
   typedPlace,
+  waitingUnder,
 } from "../src/approval-rules-model.ts";
 
 const GRACE = { id: "grace", name: "Grace Sample", can_decide: true };
@@ -218,5 +224,64 @@ it("names who changed the rule, at the site's own time", () => {
       "America/Chicago",
     ),
     "Ada Admin changed this rule at 09:20.",
+  );
+});
+
+it("says which approvals a switch or a removal ends (#1481)", () => {
+  const grace = { kind: "person", id: "grace", name: "Grace Sample" } as const;
+  const waits = (id: string, over: Partial<ApprovalWaiting> = {}) => ({
+    rule_id: "one",
+    id,
+    code: `WO-${id}`,
+    title: "Rebuild the gearbox",
+    estimated_cost: 3000,
+    waits_for: grace,
+    ...over,
+  });
+  const other = waits("9", {
+    rule_id: "two",
+    waits_for: { kind: "role", role: "Supervisor" },
+  });
+  const waiting = [waits("1"), waits("2"), other];
+  const view = { on: true, currency: "USD", rules: [rule()] };
+  assert.deepEqual(waitingUnder(view, rule()), [], "an older server says none");
+  const under = waitingUnder({ ...view, waiting }, rule());
+  assert.deepEqual(under, waiting.slice(0, 2));
+
+  const off = endingWords({ kind: "off", rule: rule() }, under);
+  assert.deepEqual(
+    [off.title, off.body, off.cancel, off.confirm],
+    [
+      "Switch off “Big jobs”?",
+      "2 work orders are waiting for Grace Sample under this rule. Their approvals end now, and the work can start once its other checks are met.",
+      "Keep it on",
+      "Switch off and end 2 approvals",
+    ],
+  );
+  assert.match(
+    off.keeps,
+    /^What was .* its record\. Switching the rule on again/,
+  );
+
+  const gone = endingWords({ kind: "remove", rule: rule() }, [waits("1")]);
+  assert.deepEqual(
+    [gone.title, gone.keeps, gone.cancel, gone.confirm],
+    [
+      "Remove “Big jobs”?",
+      "What was already approved or rejected keeps its record.",
+      "Keep it",
+      "Remove and end 1 approval",
+    ],
+  );
+  const site = endingWords(
+    { kind: "site", site: "Dallas Plant 02" },
+    waitingUnder({ ...view, waiting }, null),
+  );
+  assert.equal(site.title, "Switch off approvals at Dallas Plant 02?");
+  assert.match(site.body, /^3 work orders are waiting for approval\. /);
+  assert.match(
+    endingWords({ kind: "off", rule: rule() }, waiting).body,
+    /^3 work orders are waiting for approval under this rule\. /,
+    "they don't all wait for the same person",
   );
 });

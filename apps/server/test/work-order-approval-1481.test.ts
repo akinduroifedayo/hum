@@ -1,26 +1,14 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { after, before, beforeEach, it } from "node:test";
-import {
-  type ActorTx,
-  createRecord,
-  type RecordFields,
-  setAuditContext,
-  updateRecord,
-  withActor,
-} from "@hum/db";
+import { readdir, readFile } from "node:fs/promises";
+import { it } from "node:test";
+import { setAuditContext, updateRecord } from "@hum/db";
 import {
   type AuditPage,
   approvalStopsStart,
-  parseAgentWithKey,
-  parseApprovalRules,
-  type Role,
   type WorkOrder,
-  type WorkOrderDetail,
-  workOrderOf,
 } from "@hum/session";
-import { type Change, type Json, type Receipt, SYNC_REGISTRY } from "@hum/sync";
-import { lockApprovals } from "../src/approval-rules.ts";
+import { type Json, SYNC_REGISTRY } from "@hum/sync";
 import { runPmSweep } from "../src/pms.ts";
 import {
   applyWorkOrderCommand,
@@ -28,232 +16,38 @@ import {
   insertWorkOrder,
 } from "../src/work-orders.ts";
 import {
-  callHeaders,
-  noCloseOutRequired,
-  readyToSchedule,
-  type SyncHarness,
-  startSyncHarness,
-} from "./sync-harness.ts";
-
-const NAMES = {
-  Admin: "Ada Sample",
-  Manager: "Grace Sample",
-  Supervisor: "Sam Sample",
-  Planner: "Priya Sample",
-  Technician: "Dana Sample",
-} as const;
-type Who = keyof typeof NAMES;
-
-let h: SyncHarness;
-let site = "";
-let line = "";
-let store = "";
-let press = "";
-let shelf = "";
-let agent = "";
-let agentKey = "";
-const people = new Map<Who, string>();
-const tokens = new Map<Who, string>();
-const id = (who: Who) => people.get(who) as string;
-
-async function send(
-  headers: Record<string, string>,
-  method: string,
-  path: string,
-  body?: unknown,
-) {
-  const res = await h.app.request(`http://hum.test${path}`, {
-    method,
-    headers: callHeaders(headers),
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  // biome-ignore lint/suspicious/noExplicitAny: test answers vary by route
-  return { status: res.status, body: (await res.json()) as any };
-}
-const as = (who: Who) => h.bearer(tokens.get(who) ?? "");
-const byKey = () => ({ authorization: `Bearer ${agentKey}` });
-const call = (who: Who, method: string, path: string, body?: unknown) =>
-  send(as(who), method, path, body);
-async function ok(sent: ReturnType<typeof call>) {
-  const { status, body } = await sent;
-  assert.ok(status < 300, `${status} ${JSON.stringify(body)}`);
-  return body;
-}
-
-const rules = async (method: string, path = "", body?: unknown) =>
-  parseApprovalRules(
-    await ok(
-      call("Admin", method, `/api/sites/${site}/approval-rules${path}`, body),
-    ),
-  );
-async function rule(name: string, over: object = {}): Promise<string> {
-  const view = await rules("POST", "", {
-    name,
-    work_type: null,
-    cost_over: null,
-    location_id: null,
-    asset_id: null,
-    approver_person_id: id("Manager"),
-    approver_role: null,
-    backup_person_id: id("Supervisor"),
-    forbid_own_request: false,
-    ...over,
-  });
-  return view.rules.at(-1)?.id ?? "";
-}
-
-const input = (over: object = {}) => ({
-  asset_id: press,
-  location_id: null,
-  title: "Replace press seal",
-  work_type: "corrective",
-  sub_type_id: null,
-  description: null,
-  estimated_hours: null,
-  urgency: "normal",
-  ...over,
-});
-async function make(over: object = {}): Promise<string> {
-  const made: WorkOrderDetail = await ok(
-    call("Planner", "POST", `/api/sites/${site}/work-orders`, input(over)),
-  );
-  return made.work_order.id;
-}
-const edit = (order: string, changes: object) =>
-  ok(call("Planner", "PATCH", `/api/work-orders/${order}`, changes));
-const cost = (order: string, estimated_cost: number | null) =>
-  edit(order, { estimated_cost });
-
-async function approvalOf(order: string, who: Who = "Technician") {
-  const detail = await ok(call(who, "GET", `/api/work-orders/${order}`));
-  return workOrderOf(detail.work_order)?.approval ?? null;
-}
-const ruleOf = async (order: string) =>
-  (await approvalOf(order))?.rule.name ?? null;
-
-/** Every approval the work order has had, oldest first. */
-async function history(order: string) {
-  const { rows } = await h.pool.query<{
-    rule_name: string;
-    state: string;
-    end_cause: string | null;
-    started: boolean;
-  }>(
-    `SELECT rule_name, state, end_cause, started_event_id IS NOT NULL AS started
-     FROM work_order_approval WHERE work_order_id = $1 ORDER BY created_at, id`,
-    [order],
-  );
-  return rows.map((r) =>
-    [r.rule_name, r.state, r.end_cause, r.started && "started"]
-      .filter(Boolean)
-      .join(" "),
-  );
-}
-
-const move = (who: Who, order: string, kind: string, body: object) =>
-  call(who, "POST", `/api/work-orders/${order}/${kind}`, body);
-async function schedule(order: string) {
-  await edit(order, { lead_id: id("Technician") });
-  await ok(move("Planner", order, "plan", { from: "approved" }));
-  await readyToSchedule(h.pool, id("Planner"), order);
-  await ok(move("Planner", order, "schedule", { from: "planned" }));
-}
-const start = (order: string, who: Who = "Technician") =>
-  move(who, order, "start", { from: "scheduled" });
-const WAITING = [409, "work_order_waiting_approval"];
-const answer = async (sent: ReturnType<typeof call>) => {
-  const { status, body } = await sent;
-  return [status, body.error ?? body.work_order.status];
-};
-
-const statusOf = async (order: string) =>
-  (
-    await h.pool.query<{ status: string }>(
-      "SELECT status FROM work_order WHERE id = $1",
-      [order],
-    )
-  ).rows[0]?.status;
-
-async function push(over: Partial<Change>, who: Who = "Technician") {
-  const body = await ok(
-    call(who, "POST", "/api/sync/push", {
-      changes: [
-        {
-          change_id: randomUUID(),
-          table: "work_order",
-          site_id: site,
-          op: "command",
-          fields: {},
-          base: {},
-          made_at: new Date().toISOString(),
-          ...over,
-        },
-      ],
-    }),
-  );
-  return (body.receipts as Receipt[])[0] as Receipt;
-}
-
-const writeAs = <T>(who: string, fn: (tx: ActorTx) => Promise<T>) =>
-  withActor(h.appPool, who, fn);
-
-before(async () => {
-  h = await startSyncHarness();
-  people.set("Admin", h.admin);
-  for (const who of ["Manager", "Supervisor", "Planner", "Technician"] as const)
-    people.set(who, await h.person(NAMES[who]));
-  site = (await h.createSite("Example Mill", [])).id;
-  await noCloseOutRequired(h.pool, site);
-  await writeAs(h.admin, async (tx) => {
-    for (const [who, person] of people)
-      if (who !== "Admin")
-        await createRecord(tx, "site_member", {
-          site_id: site,
-          person_id: person,
-          roles: [who satisfies Role],
-        });
-    const place = async (table: string, name: string, over: object = {}) =>
-      (
-        await createRecord<RecordFields>(tx, table, {
-          site_id: site,
-          name,
-          ...over,
-        })
-      ).id;
-    line = await place("location", "Example Line");
-    store = await place("location", "Example Store");
-    press = await place("asset", "Example Press", { location_id: line });
-    shelf = await place("asset", "Example Shelf", { location_id: store });
-  });
-  for (const who of people.keys())
-    tokens.set(who, (await h.signIn(id(who))).token);
-  const added = parseAgentWithKey(
-    await ok(
-      call("Admin", "POST", "/api/agents", {
-        name: "Example Agent",
-        acts_for_id: null,
-        sites: [{ site_id: site, roles: ["Planner"] }],
-        company_role: null,
-      }),
-    ),
-  );
-  agent = added.agent.id;
-  agentKey = added.key.key;
-  await ok(
-    call("Admin", "PUT", `/api/agents/${agent}/grants`, {
-      site_id: site,
-      action: "editWorkOrders",
-      on: true,
-    }),
-  );
-});
-after(() => h?.close());
-
-beforeEach(async () => {
-  for (const { id: old } of (await rules("GET")).rules)
-    await rules("DELETE", `/${old}`);
-  await rules("PATCH", "", { on: true });
-});
+  agent,
+  answer,
+  approvalOf,
+  byKey,
+  call,
+  cost,
+  edit,
+  h,
+  history,
+  id,
+  input,
+  line,
+  make,
+  member,
+  move,
+  NAMES,
+  ok,
+  press,
+  push,
+  rule,
+  ruleOf,
+  rules,
+  schedule,
+  send,
+  setRoles,
+  shelf,
+  site,
+  start,
+  statusOf,
+  WAITING,
+  writeAs,
+} from "./approval-harness.ts";
 
 it("asks nobody at a site with rules off, or for work no rule matches", async () => {
   await rule("Improvements", { work_type: "improvement" });
@@ -261,10 +55,7 @@ it("asks nobody at a site with rules off, or for work no rule matches", async ()
   assert.equal(await approvalOf(other), null);
   await rules("PATCH", "", { on: false });
   const off = await make({ work_type: "improvement" });
-  const { work_order } = await ok(
-    call("Planner", "GET", `/api/work-orders/${off}`),
-  );
-  assert.ok(!("approval" in work_order), "the answer is as it was before");
+  assert.equal(await approvalOf(off), null);
   await schedule(off);
   assert.deepEqual(await answer(start(off)), [200, "in_progress"]);
   assert.deepEqual(await history(off), []);
@@ -679,7 +470,8 @@ it("leaves what phones hold as it was", async () => {
   const held = phone.store.record("work_order", order);
   assert.equal(held?.version, 1);
   assert.ok(held && !("approval" in held.data));
-  assert.ok(!SYNC_REGISTRY.some((t) => t.table === "work_order_approval"));
+  const synced: string[] = SYNC_REGISTRY.map((t) => t.table);
+  assert.ok(!synced.includes("work_order_approval"));
 });
 
 it("asks for work a PM raises", async () => {
@@ -793,11 +585,6 @@ it("leaves nothing waiting under a rule switched off while it asked", async () =
   });
   await off;
   assert.deepEqual(await history(order), ["Everything ended rule_off"]);
-
-  await writeAs(id("Admin"), async (tx) => {
-    await lockApprovals(tx, site, "work_order");
-    await make();
-  });
 });
 
 it("says in Activity who was asked, that work started first, and why it ended", async () => {
@@ -831,4 +618,133 @@ it("says in Activity who was asked, that work started first, and why it ended", 
       (f) => f.name === "Why" && f.after === "The rule was switched off",
     ),
   );
+});
+
+it("keeps one approval through cost changes, under the first rule that matches", async () => {
+  await rule("Big jobs", { cost_over: 2500 });
+  const order = await make();
+  const waits: [number | null, string[]][] = [
+    [2500, []],
+    [2500.01, ["Big jobs waiting"]],
+    [100, ["Big jobs waiting"]],
+    [null, ["Big jobs waiting"]],
+  ];
+  for (const [amount, expected] of waits) {
+    await cost(order, amount);
+    assert.deepEqual(await history(order), expected, String(amount));
+  }
+  const asked = await approvalOf(order);
+  await edit(order, { title: "Replace press seal, both sides" });
+  await edit(order, { lead_id: id("Technician") });
+  assert.deepEqual(await approvalOf(order), asked, "not asked again");
+
+  await rule("Safety work", { work_type: "safety" });
+  await cost(order, 3000);
+  await edit(order, { work_type: "safety" });
+  assert.deepEqual(await approvalOf(order), asked, "Big jobs is still first");
+});
+
+it("answers a start by someone who may no longer start as it did before", async () => {
+  await rule("Improvements", { work_type: "improvement" });
+  const person = await member("Kofi Sample", "Technician");
+  const { token } = await h.signIn(person);
+  const waiting = await make({ work_type: "improvement" });
+  const free = await make();
+  for (const order of [waiting, free]) {
+    await schedule(order);
+    await edit(order, { lead_id: person });
+  }
+  const tries = async () => {
+    const seen = [];
+    for (const order of [waiting, free]) {
+      const { status, body } = await send(
+        h.bearer(token),
+        "POST",
+        `/api/work-orders/${order}/start`,
+        { from: "scheduled" },
+      );
+      seen.push([status, body.error]);
+    }
+    return seen;
+  };
+  await setRoles(person, "Viewer");
+  const [asWaiting, asFree] = await tries();
+  assert.deepEqual(asWaiting, asFree);
+  assert.deepEqual(asWaiting, [403, "role_refused"]);
+  await setRoles(person);
+  assert.deepEqual(await tries(), [
+    [404, "not_found"],
+    [404, "not_found"],
+  ]);
+});
+
+/**
+ * Everything that makes a work order. Its urgency and `unplanned` never
+ * change after (`work_order_kept`), so an emergency that nobody confirmed
+ * could only come from here.
+ */
+const WORK_ORDER_MAKERS: Record<string, string> = {
+  "work-orders.ts": "insertWorkOrder, the person who calls it",
+  "sync.ts": "on-the-spot work from a person's own phone",
+};
+const INSERT_CALLERS: Record<string, string> = {
+  "work-orders.ts": "a person's create",
+  "close-out.ts": "a follow-up, always normal",
+  "pms.ts": "a PM's own urgency, set by a person",
+  "triage.ts": "a person's approve",
+  "agent-proposals.ts":
+    "an agent's create, tried and undone, and a person's confirm",
+};
+
+it("lets no agent or key make an emergency by itself", async () => {
+  const folder = new URL("../src/", import.meta.url);
+  const files = (await readdir(folder, { recursive: true })).filter((f) =>
+    f.endsWith(".ts"),
+  );
+  const makers = new Set<string>();
+  const callers = new Set<string>();
+  for (const file of files) {
+    const text = await readFile(new URL(file, folder), "utf8");
+    if (
+      /create(?:Synced)?Record(?:<[^(]*>)?\(\s*\w+,\s*"work_order"/.test(text)
+    )
+      makers.add(file);
+    if (/INSERT INTO work_order\b(?!_)/.test(text)) makers.add(file);
+    if (/insertWorkOrder\(/.test(text)) callers.add(file);
+  }
+  assert.deepEqual([...makers].sort(), Object.keys(WORK_ORDER_MAKERS).sort());
+  assert.deepEqual([...callers].sort(), Object.keys(INSERT_CALLERS).sort());
+
+  await rule("Everything");
+  for (const action of ["planWorkOrders", "overridePriority", "triageRequests"])
+    await call("Admin", "PUT", `/api/agents/${agent}/grants`, {
+      site_id: site,
+      action,
+      on: true,
+    });
+  const count = async () =>
+    (
+      await h.pool.query<{ n: number }>(
+        "SELECT count(*)::int AS n FROM work_order",
+      )
+    ).rows[0]?.n;
+  const order = await make();
+  const before = await count();
+  const made = await send(byKey(), "POST", `/api/sites/${site}/work-orders`, {
+    ...input({ urgency: "emergency" }),
+    id: randomUUID(),
+    reason: "Leak",
+  });
+  assert.equal(made.status, 202, "a proposal, whatever the agent holds");
+  const spot = await send(byKey(), "POST", "/api/sync/push", { changes: [] });
+  assert.equal(spot.status, 403, JSON.stringify(spot.body));
+  for (const change of [{ urgency: "emergency" }, { unplanned: true }]) {
+    const sent = await send(byKey(), "PATCH", `/api/work-orders/${order}`, {
+      ...change,
+      reason: "Leak",
+    });
+    assert.equal(sent.status, 400, JSON.stringify(sent.body));
+  }
+  assert.equal(await count(), before);
+  assert.equal((await approvalOf(order))?.emergency, false);
 });

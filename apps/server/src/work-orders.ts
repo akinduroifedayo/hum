@@ -143,6 +143,7 @@ import {
   setReserveAsKitted,
 } from "./part-reservation-store.ts";
 import { checkPmCompletion, endPmWorkOrder } from "./pms.ts";
+import { reservedParts } from "./reserved-parts.ts";
 import {
   createScheduleService,
   crewsOf,
@@ -156,13 +157,14 @@ import {
   createWeekLockService,
   type WeekLockService,
 } from "./week-lock.ts";
+import { approvalRefusedStart, toldOf } from "./work-order-approval-reads.ts";
 import {
   approvalAtStart,
-  approvalsWaiting,
   askForApproval,
   endCancelledApproval,
   recordStartedBefore,
   ruledWorkOf,
+  withApprovals,
 } from "./work-order-approvals.ts";
 import { effectiveWorkOrderReadiness } from "./work-order-readiness.ts";
 import {
@@ -410,7 +412,11 @@ async function readRow(db: Db, id: string): Promise<WorkOrderRow> {
   return toRow(res.rows[0]);
 }
 
-async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
+async function readDetail(
+  db: Db,
+  id: string,
+  personId: string,
+): Promise<WorkOrderDetail> {
   const events = await db.query(
     `SELECT ${EVENT_COLUMNS} FROM work_order_event e
      WHERE e.work_order_id = $1 ORDER BY e.created_at, e.id`,
@@ -426,12 +432,13 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
      ORDER BY m.created_at, m.id`,
     [id],
   );
-  const approval = (await approvalsWaiting(db, [id])).get(id);
+  const order = toOrder(await readRow(db, id));
+  const [approved] = await withApprovals(db, [order], {
+    id: personId,
+    held: await rolesOnWorkOrder(db, personId, order),
+  });
   return {
-    work_order: {
-      ...toOrder(await readRow(db, id)),
-      ...(approval && { approval }),
-    },
+    work_order: approved as WorkOrder,
     events: events.rows.map(toEvent),
     media: media.rows.map(mediaOf).filter((m): m is Media => m !== null),
     holds: await holdsOf(db, id),
@@ -456,9 +463,7 @@ async function readGuestDetail(
   id: string,
   guestId: string,
 ): Promise<WorkOrderDetail> {
-  const full = await readDetail(db, id);
-  // Who an approval waits for is staff's to see, as with an agent's proposal.
-  const { approval: _, ...order } = full.work_order;
+  const full = await readDetail(db, id, guestId);
   const assignedBinCount = (
     await db.query<NonNullable<WorkOrderDetail["assigned_bin_count"]>>(
       `SELECT a.id, b.id AS bin_id, p.name AS part_name,
@@ -510,7 +515,7 @@ async function readGuestDetail(
     ...full,
     guest_rejections: rejected.rows,
     ...(assignedBinCount ? { assigned_bin_count: assignedBinCount } : {}),
-    work_order: guestView(order, guestId),
+    work_order: guestView(full.work_order, guestId),
     events: [],
     holds: [],
     time: full.time.filter((t) => t.person_id === guestId),
@@ -519,6 +524,21 @@ async function readGuestDetail(
     agent_fields: [],
     agent_grant_fields: [],
   };
+}
+
+/** What a person's own write answers: a guest gets no more than a read gives them. */
+async function readDetailFor(
+  tx: ActorTx,
+  id: string,
+  personId: string,
+): Promise<WorkOrderDetail> {
+  const { rows } = await tx.client.query<{ guest: boolean }>(
+    `SELECT ${guestAssigned("w", "$2")} AS guest FROM work_order w WHERE w.id = $1`,
+    [id, personId],
+  );
+  return rows[0]?.guest
+    ? readGuestDetail(tx.client, id, personId)
+    : readDetail(tx.client, id, personId);
 }
 
 /** Its late close-out edits and confirms, open or decided, oldest first (WO rule 18, #162). */
@@ -855,9 +875,9 @@ export async function applyWorkOrderCommand(
     )
   )
     return { error: "work_order_not_assigned" };
-  const approval =
+  const asked =
     step.to === "in_progress"
-      ? await approvalAtStart(tx, current.site_id, id)
+      ? await approvalAtStart(tx, current.site_id, id, held)
       : null;
   const start = checkWorkOrderStart({
     from: current.status,
@@ -865,7 +885,8 @@ export async function applyWorkOrderCommand(
     hasStarted:
       step.to === "in_progress" && (await hasWorkOrderStarted(tx.client, id)),
     readiness: readinessOf(current.readiness),
-    approval,
+    approval: asked?.approval ?? null,
+    offline: asked?.offline ?? false,
   });
   if ("error" in start) return { error: start.error };
 
@@ -915,8 +936,8 @@ export async function applyWorkOrderCommand(
     status: step.to,
     ...(move.from === "scheduled" && step.to === "planned" ? unscheduled : {}),
   });
-  if (approval && start.start === "first")
-    await recordStartedBefore(tx, approval.id, id);
+  if (asked && start.start === "first")
+    await recordStartedBefore(tx, asked.id, id);
   if (draftPending) await setDraftPending(tx, "");
   await setReason(tx, "");
   // Notifications rule 3: the people on the work hear of these moves.
@@ -1358,7 +1379,7 @@ export function createWorkOrdersService({
     )
       return { error: "id_taken" };
     return {
-      detail: await readDetail(pool, input.id as string),
+      detail: await readDetail(pool, input.id as string, personId),
       created: false,
     };
   }
@@ -1390,8 +1411,8 @@ export function createWorkOrdersService({
     checklists: createChecklistsService({ pool }),
 
     async list(personId, siteId, includeBreakIn) {
-      if (!(await readableSite(pool, personId, siteId)))
-        return { error: "not_found" };
+      const held = await readableSite(pool, personId, siteId);
+      if (!held) return { error: "not_found" };
       const subTypes = await pool.query(
         `SELECT t.id, t.organisation_id, t.work_type, t.name, t.deleted_at
          FROM work_sub_type t JOIN site s ON s.organisation_id = t.organisation_id
@@ -1399,15 +1420,8 @@ export function createWorkOrdersService({
         [siteId],
       );
       const orders = await workOrdersAt(pool, siteId);
-      const approvals = await approvalsWaiting(
-        pool,
-        orders.map((order) => order.id),
-      );
       return {
-        work_orders: orders.map((order) => {
-          const approval = approvals.get(order.id);
-          return approval ? { ...order, approval } : order;
-        }),
+        work_orders: await withApprovals(pool, orders, { id: personId, held }),
         ...(includeBreakIn
           ? {
               break_in_work_order_ids: await breakInWorkOrderIds(
@@ -1489,33 +1503,16 @@ export function createWorkOrdersService({
       if (!visible) return { error: "not_found" };
       if (!mayDo(visible.held, "editWorkOrders"))
         return { error: "role_refused" };
-      const {
-        rows: [suggestion],
-      } = await pool.query<EstimatedCostSuggestion>(
-        `WITH reserved AS (
-           SELECT bin.part_id, sum(r.reserved) AS quantity
-           FROM work_order_part_reservation r
-           JOIN part_bin bin ON bin.id = r.part_bin_id AND bin.site_id = r.site_id
-           WHERE r.site_id = $1 AND r.work_order_id = $2
-             AND r.deleted_at IS NULL AND r.reserved > 0
-           GROUP BY bin.part_id
-         ), priced AS (
-           SELECT r.quantity, coalesce(book.average_cost,
-             round(preferred.last_price / preferred.pack_size, 4)) AS price
-           FROM reserved r
-           LEFT JOIN part_site_cost book ON book.site_id = $1 AND book.part_id = r.part_id
-             AND book.has_cost_basis AND book.deleted_at IS NULL
-           LEFT JOIN part_vendor preferred ON preferred.site_id = $1 AND preferred.part_id = r.part_id
-             AND preferred.is_preferred AND preferred.deleted_at IS NULL
-             AND EXISTS (SELECT 1 FROM vendor v WHERE v.id = preferred.vendor_id AND v.deleted_at IS NULL)
-         )
-         SELECT round(sum(round(quantity * price, 4)), 2)::float8 AS amount,
-           count(*)::int AS reserved_parts,
-           count(*) FILTER (WHERE price IS NULL)::int AS unpriced_parts
-         FROM priced`,
-        [visible.site_id, id],
+      const { lines, amount, unpriced } = await reservedParts(
+        pool,
+        visible.site_id,
+        id,
       );
-      return suggestion ?? { error: "not_found" };
+      return {
+        amount,
+        reserved_parts: lines.length,
+        unpriced_parts: unpriced,
+      };
     },
 
     async binCountAssignmentOptions(personId, id) {
@@ -1655,14 +1652,19 @@ export function createWorkOrdersService({
          ORDER BY w.priority, w.code, w.id`,
         [personId],
       );
-      return { work_orders: res.rows };
+      return {
+        work_orders: await withApprovals(pool, res.rows, {
+          id: personId,
+          held: { company: null, site: [], guest: true },
+        }),
+      };
     },
 
     async detail(personId, id) {
       const visible = await visibleOrder(personId, id);
       if (!visible) return { error: "not_found" };
       if (visible.held.guest) return readGuestDetail(pool, id, personId);
-      const detail = await readDetail(pool, id);
+      const detail = await readDetail(pool, id, personId);
       const photos = await pool.query<{ id: string }>(
         `SELECT m.id FROM request r
          JOIN media m ON m.request_id = r.id AND m.site_id = r.site_id
@@ -1731,7 +1733,7 @@ export function createWorkOrdersService({
             location_id: locationId,
           });
           return {
-            detail: await readDetail(tx.client, made.id),
+            detail: await readDetail(tx.client, made.id, personId),
             created: true,
           };
         });
@@ -1752,7 +1754,9 @@ export function createWorkOrdersService({
           changes,
           reason,
         );
-        return "error" in updated ? updated : readDetail(tx.client, id);
+        return "error" in updated
+          ? updated
+          : readDetail(tx.client, id, personId);
       });
     },
 
@@ -1808,7 +1812,10 @@ export function createWorkOrdersService({
           now,
           drafting,
         );
-        return "error" in applied ? applied : readDetail(tx.client, id);
+        if (!("error" in applied)) return readDetailFor(tx, id, personId);
+        if (approvalRefusedStart(applied.error))
+          await toldOf(tx.client, personId, [id]);
+        return applied;
       });
       return "error" in result && result.error === "wrong_site"
         ? { error: "not_found" }
@@ -1820,7 +1827,10 @@ export function createWorkOrdersService({
         const logged = await applyTimeEntry(tx, personId, id, entry, { now });
         return "error" in logged
           ? logged
-          : { time: logged.time, detail: await readDetail(tx.client, id) };
+          : {
+              time: logged.time,
+              detail: await readDetailFor(tx, id, personId),
+            };
       });
       return "error" in result && result.error === "wrong_site"
         ? { error: "not_found" }
@@ -1834,7 +1844,7 @@ export function createWorkOrdersService({
         const edited = await applyCloseOutEdit(tx, personId, id, changes);
         return "error" in edited
           ? edited
-          : { ...edited, detail: await readDetail(tx.client, id) };
+          : { ...edited, detail: await readDetailFor(tx, id, personId) };
       });
       return closeOutAnswer(result);
     },
@@ -1844,7 +1854,7 @@ export function createWorkOrdersService({
         const confirmed = await applyCloseOutCommand(tx, personId, id, command);
         return "error" in confirmed
           ? confirmed
-          : { ...confirmed, detail: await readDetail(tx.client, id) };
+          : { ...confirmed, detail: await readDetailFor(tx, id, personId) };
       });
       return closeOutAnswer(result);
     },
@@ -1953,7 +1963,11 @@ export function createWorkOrdersService({
          ORDER BY e.work_order_id, e.created_at DESC`,
         [site, ids],
       );
-      const workOrders = orders.rows.map((r) => toOrder(toRow(r)));
+      const workOrders = await withApprovals(
+        pool,
+        orders.rows.map((r) => toOrder(toRow(r))),
+        { id: personId, held },
+      );
       const crews = mayDo(held, "recordAssetDowntime")
         ? await crewsOf(pool, site)
         : [];

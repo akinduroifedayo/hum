@@ -104,12 +104,18 @@ const ANSWERS: Readonly<Record<string, (body: Answer) => void>> = {
     statuses(body.work_orders);
     each(body.work_orders, withoutApproval);
   },
-  "/api/assets/:id/work-orders": (body) => statuses(body.work_orders),
+  "/api/assets/:id/work-orders": (body) => {
+    statuses(body.work_orders);
+    each(body.work_orders, withoutApproval);
+  },
   "/api/work-orders/:id": (body) => {
     withoutApproval(body.work_order);
     rename(body.work_order, "status");
     each(body.events, (event) => rename(event, "from_status", "to_status"));
     each(body.holds, (hold) => rename(hold, "from_status"));
+  },
+  "/api/sites/:siteId/approval-rules": (body) => {
+    delete body.waiting;
   },
   "/api/sites/:siteId/backlog": (body) => statuses(body.orders),
   "/api/sites/:siteId/backlog/change": (body) => {

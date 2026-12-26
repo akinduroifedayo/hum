@@ -26,12 +26,14 @@ import {
 } from "../api-call.ts";
 import {
   decidesText,
+  type Ending,
   failureText,
   goneText,
   matchesText,
   movedTo,
   overlapAbove,
   parseApprovalRulesError,
+  waitingUnder,
 } from "../approval-rules-model.ts";
 import { RowMore } from "../asset-types/RowMore.tsx";
 import { Modal, Primary, Secondary } from "../asset-types/TypeDialogs.tsx";
@@ -42,6 +44,7 @@ import { copy } from "../shell-model.ts";
 import { SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
 import { statesCopy } from "../states-copy.ts";
+import { EndApprovals } from "./EndApprovals.tsx";
 import { RuleSheet } from "./RuleSheet.tsx";
 
 const call = createCaller(humFetch, parseApprovalRulesError);
@@ -81,6 +84,7 @@ export function ApprovalRulesPage({
     null,
   );
   const [removing, setRemoving] = useState<ApprovalRule | null>(null);
+  const [ending, setEnding] = useState<Ending | null>(null);
   /** The rule just moved, whose button gets focus back. */
   const moved = useRef<{ id: string; way: "up" | "down" } | null>(null);
   const live = useRef(true);
@@ -200,6 +204,32 @@ export function ApprovalRulesPage({
       });
     return null;
   };
+
+  /**
+   * Asks first when approvals would end. What waits is read again, because
+   * the list may have been open for a while.
+   */
+  const end = async (next: Ending) => {
+    if (sending) return;
+    const rule = next.kind === "site" ? null : next.rule;
+    setSending(rule?.id ?? "site");
+    setProblem(null);
+    const answer = await ask("", { method: "GET" });
+    if (!live.current) return;
+    setSending(null);
+    if ("refused" in answer)
+      setProblem(failureText(answer.refused, site.time_zone));
+    else if (waitingUnder(answer.view, rule).length > 0) setEnding(next);
+    else if (next.kind === "remove") setRemoving(next.rule);
+    else await switchOff(next);
+  };
+  const switchOff = (next: Ending) =>
+    next.kind === "site"
+      ? send("site", "", { method: "PATCH", body: { on: false } })
+      : send(next.rule.id, `/${next.rule.id}`, {
+          method: "PATCH",
+          body: { enabled: false },
+        });
 
   const remove = async (rule: ApprovalRule) => {
     const done = await send(rule.id, `/${rule.id}`, { method: "DELETE" });
@@ -332,10 +362,12 @@ export function ApprovalRulesPage({
                         disabled={locked}
                         busy={sending === "site"}
                         onChange={(on) =>
-                          void send("site", "", {
-                            method: "PATCH",
-                            body: { on },
-                          })
+                          void (on
+                            ? send("site", "", {
+                                method: "PATCH",
+                                body: { on },
+                              })
+                            : end({ kind: "site", site: site.name }))
                         }
                       />
                     </div>
@@ -394,13 +426,15 @@ export function ApprovalRulesPage({
                             busy={sending === rule.id}
                             onMove={(way) => void move(rule, index, way)}
                             onEnabled={(enabled) =>
-                              void send(rule.id, `/${rule.id}`, {
-                                method: "PATCH",
-                                body: { enabled },
-                              })
+                              void (enabled
+                                ? send(rule.id, `/${rule.id}`, {
+                                    method: "PATCH",
+                                    body: { enabled },
+                                  })
+                                : end({ kind: "off", rule }))
                             }
                             onEdit={() => setSheet({ rule })}
-                            onRemove={() => setRemoving(rule)}
+                            onRemove={() => void end({ kind: "remove", rule })}
                           />
                         ))}
                       </ol>
@@ -429,6 +463,26 @@ export function ApprovalRulesPage({
             return "view" in answer ? answer.view : null;
           }}
           onClose={() => setSheet(null)}
+        />
+      ) : null}
+      {ending && view ? (
+        <EndApprovals
+          ending={ending}
+          waiting={waitingUnder(
+            view,
+            ending.kind === "site" ? null : ending.rule,
+          )}
+          currency={view.currency}
+          busy={sending !== null}
+          online={online}
+          onClose={() => setEnding(null)}
+          onEnd={() =>
+            void (async () => {
+              if (ending.kind === "remove") await remove(ending.rule);
+              else await switchOff(ending);
+              if (live.current) setEnding(null);
+            })()
+          }
         />
       ) : null}
       {removing ? (
@@ -488,6 +542,7 @@ function RuleRow({
   onRemove: () => void;
 }) {
   const { name } = rule;
+  const waiting = waitingUnder(view, rule).length;
   const higher = overlapAbove(
     view.rules,
     rule,
@@ -507,6 +562,11 @@ function RuleRow({
       <div className="approval-text">
         <p className="approval-name">
           {name}
+          {waiting > 0 ? (
+            <span className="is-waiting">
+              {t("web.approvalRules.waiting", { count: waiting })}
+            </span>
+          ) : null}
           {rule.enabled ? null : <span>{t("web.approvalRules.off")}</span>}
         </p>
         <p>{matchesText(rule, view.currency)}</p>

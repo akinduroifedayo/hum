@@ -1,0 +1,311 @@
+import type { LabourPlan } from "./labour-estimate.ts";
+import {
+  amount,
+  bool,
+  list,
+  named,
+  object,
+  oneOf,
+  SessionViewError,
+  str,
+  strOrNull,
+} from "./parse.ts";
+import { type ApprovalWaitsFor, waitsForOf } from "./work-order-approval.ts";
+import {
+  type ApprovalDecision,
+  parseApprovalDecision,
+} from "./work-order-approval-decision.ts";
+import {
+  isPriority,
+  isUrgency,
+  type Priority,
+  type Urgency,
+} from "./work-order-priority.ts";
+import { isWorkType, type WorkType } from "./work-orders.ts";
+
+/** The paths of an approval (#1488). A key or an agent is refused on each. */
+export const approvalPaths = {
+  queue: (site: string, scope: ApprovalQueue["scope"] = "me") =>
+    `/api/sites/${site}/work-order-approvals?for=${scope}`,
+  item: (approval: string) => `/api/work-order-approvals/${approval}`,
+  decision: (approval: string) =>
+    `/api/work-order-approvals/${approval}/decision`,
+  reassign: (approval: string) =>
+    `/api/work-order-approvals/${approval}/reassign`,
+  submitAgain: (workOrder: string) =>
+    `/api/work-orders/${workOrder}/submit-approval`,
+};
+
+/** Who raised the work order: for work from a request, the planner who accepted it. */
+export type AskedBy =
+  | { kind: "person"; id: string; name: string }
+  | { kind: "pm"; id: string; name: string }
+  | { kind: "agent"; id: string; name: string }
+  | { kind: "hum" };
+
+/** What the queue and the item both say of an approval. */
+interface ApprovalSummary {
+  approval_id: string;
+  work_order: { id: string; code: string | null; title: string };
+  asset: { id: string; code: string | null; name: string } | null;
+  location: { id: string; name: string } | null;
+  asked_at: string;
+  asked_by: AskedBy;
+  estimated_cost: number | null;
+  currency: string;
+  /** Null while the work has not started. */
+  started: "emergency" | "started" | null;
+  /** Who can also decide now. Null when nobody else can. */
+  backup: { id: string; name: string } | null;
+  /** The reader can decide it now. */
+  waits_for_me: boolean;
+}
+
+export interface ApprovalQueueItem extends ApprovalSummary {
+  waits_for: ApprovalWaitsFor;
+}
+
+/** The approvals that wait at one site, oldest first. */
+export interface ApprovalQueue {
+  scope: "me" | "everyone";
+  /** The reader is someone who can be asked, so the queue is theirs to see. */
+  available: boolean;
+  may_see_everyone: boolean;
+  /**
+   * What waits for the reader, whatever the scope. For an Admin it also
+   * counts, and `me` also lists, what nobody is left to decide.
+   */
+  count: number;
+  items: ApprovalQueueItem[];
+}
+
+export interface ApprovalReservedParts {
+  lines: { part_id: string; name: string; quantity: number; unit: string }[];
+  /** What the priced ones come to; null when none has a price. */
+  amount: number | null;
+  /** How many have no price, so aren't in `amount`. */
+  unpriced: number;
+}
+
+export type ApprovalEndCause =
+  | "cancelled"
+  | "rule_off"
+  | "rule_removed"
+  | "site_off"
+  /** Another rule asked about it instead. */
+  | "replaced"
+  /** Submitted again, and no rule asks about it any more. */
+  | "no_longer_needed";
+
+/** One approval, as the person deciding it reads it. */
+export interface ApprovalItem extends ApprovalSummary {
+  /** Sent back to reassign it. */
+  version: number;
+  /** Sent back with a decision. It changes with any fact, and means nothing else. */
+  facts_version: string;
+  state: "waiting" | ApprovalDecision["decision"] | "ended";
+  /** Null once nobody is asked any more. */
+  waits_for: ApprovalWaitsFor | null;
+  facts: {
+    description: string | null;
+    work_type: WorkType;
+    priority: Priority;
+    urgency: Urgency;
+    finish_by: string;
+    /** Read with `labourEstimateText`, which also says what is missing. */
+    labour_hours: LabourPlan;
+    estimated_cost: number | null;
+    reserved_parts: ApprovalReservedParts;
+  };
+  rule: { id: string; name: string };
+  you: {
+    may_decide: boolean;
+    as: ApprovalDecision["decided_as"] | null;
+    own_request: boolean;
+    /** They asked for the work, and the rule leaves it to someone else. */
+    barred_own_request: boolean;
+  };
+  /** Who it can go to. Only for the site's Admins, while it waits. */
+  reassign: { people: { id: string; name: string }[] } | null;
+  decided: ApprovalDecision | null;
+  ended: {
+    cause: ApprovalEndCause;
+    by: { id: string; name: string } | null;
+    at: string;
+  } | null;
+  /** Earlier decisions on this work order, newest first. */
+  history: ApprovalDecision[];
+}
+
+function askedByOf(value: unknown): AskedBy {
+  const sent = object(value, "asked_by");
+  const kind = oneOf(
+    sent.kind,
+    ["person", "pm", "agent", "hum"],
+    "asked_by.kind",
+  );
+  return kind === "hum" ? { kind } : { kind, ...named(sent, "asked_by") };
+}
+
+const namedOrNull = (value: unknown, path: string) =>
+  value === null ? null : named(value, path);
+const amountOrNull = (value: unknown, path: string) =>
+  value === null ? null : amount(value, path);
+
+function summaryOf(sent: Record<string, unknown>): ApprovalSummary {
+  const order = object(sent.work_order, "work_order");
+  const asset = sent.asset === null ? null : object(sent.asset, "asset");
+  return {
+    approval_id: str(sent.approval_id, "approval_id"),
+    work_order: {
+      id: str(order.id, "work_order.id"),
+      code: strOrNull(order.code, "work_order.code"),
+      title: str(order.title, "work_order.title"),
+    },
+    asset: asset && {
+      ...named(asset, "asset"),
+      code: strOrNull(asset.code, "asset.code"),
+    },
+    location: namedOrNull(sent.location, "location"),
+    asked_at: str(sent.asked_at, "asked_at"),
+    asked_by: askedByOf(sent.asked_by),
+    estimated_cost: amountOrNull(sent.estimated_cost, "estimated_cost"),
+    currency: str(sent.currency, "currency"),
+    started:
+      sent.started === null
+        ? null
+        : oneOf(sent.started, ["emergency", "started"], "started"),
+    backup: namedOrNull(sent.backup, "backup"),
+    waits_for_me: bool(sent.waits_for_me, "waits_for_me"),
+  };
+}
+
+export function parseApprovalQueue(body: unknown): ApprovalQueue {
+  const queue = object(body, "approval_queue");
+  return {
+    scope: oneOf(queue.scope, ["me", "everyone"], "scope"),
+    available: bool(queue.available, "available"),
+    may_see_everyone: bool(queue.may_see_everyone, "may_see_everyone"),
+    count: amount(queue.count, "count"),
+    items: list(queue.items, "items").map((raw) => {
+      const item = object(raw, "item");
+      return {
+        ...summaryOf(item),
+        waits_for: waitsForOf(object(item.waits_for, "waits_for")),
+      };
+    }),
+  };
+}
+
+function factsOf(value: unknown): ApprovalItem["facts"] {
+  const facts = object(value, "facts");
+  const { work_type, priority, urgency } = facts;
+  if (!isWorkType(work_type) || !isPriority(priority) || !isUrgency(urgency))
+    throw new SessionViewError("facts are not readable");
+  const labour = object(facts.labour_hours, "labour_hours");
+  const parts = object(facts.reserved_parts, "reserved_parts");
+  return {
+    description: strOrNull(facts.description, "description"),
+    work_type,
+    priority,
+    urgency,
+    finish_by: str(facts.finish_by, "finish_by"),
+    labour_hours: {
+      estimated_hours: amountOrNull(labour.estimated_hours, "estimated_hours"),
+      planned_headcount: amountOrNull(
+        labour.planned_headcount,
+        "planned_headcount",
+      ),
+      labour_hours_override: amountOrNull(
+        labour.labour_hours_override,
+        "labour_hours_override",
+      ),
+    },
+    estimated_cost: amountOrNull(facts.estimated_cost, "estimated_cost"),
+    reserved_parts: {
+      lines: list(parts.lines, "lines").map((raw) => {
+        const line = object(raw, "line");
+        return {
+          part_id: str(line.part_id, "line.part_id"),
+          name: str(line.name, "line.name"),
+          quantity: amount(line.quantity, "line.quantity"),
+          unit: str(line.unit, "line.unit"),
+        };
+      }),
+      amount: amountOrNull(parts.amount, "amount"),
+      unpriced: amount(parts.unpriced, "unpriced"),
+    },
+  };
+}
+
+export function parseApprovalItem(body: unknown): ApprovalItem {
+  const item = object(body, "approval_item");
+  const you = object(item.you, "you");
+  const reassign =
+    item.reassign === null ? null : object(item.reassign, "reassign");
+  const ended = item.ended === null ? null : object(item.ended, "ended");
+  return {
+    ...summaryOf(item),
+    version: amount(item.version, "version"),
+    facts_version: str(item.facts_version, "facts_version"),
+    state: oneOf(
+      item.state,
+      ["waiting", "approved", "rejected", "ended"],
+      "state",
+    ),
+    waits_for:
+      item.waits_for === null
+        ? null
+        : waitsForOf(object(item.waits_for, "waits_for")),
+    facts: factsOf(item.facts),
+    rule: named(item.rule, "rule"),
+    you: {
+      may_decide: bool(you.may_decide, "you.may_decide"),
+      as:
+        you.as === null
+          ? null
+          : oneOf(you.as, ["approver", "backup"], "you.as"),
+      own_request: bool(you.own_request, "you.own_request"),
+      barred_own_request: bool(
+        you.barred_own_request,
+        "you.barred_own_request",
+      ),
+    },
+    reassign: reassign && {
+      people: list(reassign.people, "people").map((person) =>
+        named(person, "person"),
+      ),
+    },
+    decided: item.decided === null ? null : parseApprovalDecision(item.decided),
+    ended: ended && {
+      cause: oneOf(
+        ended.cause,
+        [
+          "cancelled",
+          "rule_off",
+          "rule_removed",
+          "site_off",
+          "replaced",
+          "no_longer_needed",
+        ],
+        "ended.cause",
+      ),
+      by: namedOrNull(ended.by, "ended.by"),
+      at: str(ended.at, "ended.at"),
+    },
+    history: list(item.history, "history").map(parseApprovalDecision),
+  };
+}
+
+/** What submitting a rejected work order again came to. */
+export type ApprovalSubmitOutcome = "asked" | "no_longer_needed";
+
+export function parseApprovalSubmitOutcome(
+  body: unknown,
+): ApprovalSubmitOutcome {
+  return oneOf(
+    object(body, "submitted").outcome,
+    ["asked", "no_longer_needed"],
+    "outcome",
+  );
+}

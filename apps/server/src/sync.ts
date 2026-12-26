@@ -162,6 +162,7 @@ import {
 } from "./sync/index.ts";
 import type { TriageCommandError } from "./triage.ts";
 import { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS } from "./undo-time.ts";
+import { approvalRefusedStart, toldOf } from "./work-order-approval-reads.ts";
 import { askForApproval, ruledWorkOf } from "./work-order-approvals.ts";
 import { applyTimeEntry, switchTimersForStart } from "./work-order-time.ts";
 import {
@@ -3550,6 +3551,8 @@ export function createSyncService({
         },
       });
       const receipt = await decide(tx, who, change, person);
+      if (receipt.outcome === "refused" && approvalRefusedStart(receipt.detail))
+        await toldOf(tx.client, who.person_id, [change.record_id]);
       await tx.client.query(
         `INSERT INTO sync_change (change_id, site_id, device_id, person_id,
                                   table_name, record_id, outcome, response, payload)

@@ -10,6 +10,7 @@ import {
   str,
 } from "./parse.ts";
 import { type Role, roles } from "./roles.ts";
+import { type ApprovalWaitsFor, waitsForOf } from "./work-order-approval.ts";
 import {
   isWorkType,
   validEstimatedCost,
@@ -82,6 +83,19 @@ export interface ApprovalRulesView {
   rules: ApprovalRule[];
   /** Only for someone who may set the rules up. */
   choices?: ApprovalChoices;
+  /** What waits under each rule now, oldest first. Only with `choices`. */
+  waiting?: ApprovalWaiting[];
+}
+
+/** A work order that waits under a rule, as its setup lists it. */
+export interface ApprovalWaiting {
+  rule_id: string;
+  /** The work order's. */
+  id: string;
+  code: string | null;
+  title: string;
+  estimated_cost: number | null;
+  waits_for: ApprovalWaitsFor;
 }
 
 export interface ApprovalRuleInput {
@@ -186,6 +200,27 @@ export function approvalRuleMatches(
       (work.estimated_cost !== null && work.estimated_cost > rule.cost_over)) &&
     (rule.place === null || work.within.has(rule.place.id))
   );
+}
+
+/**
+ * The rule that asks about this work: the first that is on and matches (rule
+ * 3), or null. For an edit, `before` is the work as it was, and a rule asks
+ * only when one matches now that didn't then, so no rule reaches back to work
+ * it already covered (rule 9). `rules` are in the site's order.
+ */
+export function approvalRuleAsked<
+  R extends Conditions & Pick<ApprovalRule, "enabled">,
+>(
+  rules: readonly R[],
+  work: ApprovalWork,
+  before: ApprovalWork | null = null,
+): R | null {
+  const matching = rules.filter(
+    (rule) => rule.enabled && approvalRuleMatches(rule, work),
+  );
+  if (before && matching.every((rule) => approvalRuleMatches(rule, before)))
+    return null;
+  return matching[0] ?? null;
 }
 
 /** The place itself and all that sits under it, at any depth. */
@@ -312,6 +347,21 @@ function parseChoices(value: unknown): ApprovalChoices {
   };
 }
 
+function parseWaiting(value: unknown): ApprovalWaiting {
+  const row = object(value, "waiting");
+  return {
+    rule_id: str(row.rule_id, "waiting.rule_id"),
+    id: str(row.id, "waiting.id"),
+    code: row.code === null ? null : str(row.code, "waiting.code"),
+    title: str(row.title, "waiting.title"),
+    estimated_cost:
+      row.estimated_cost === null
+        ? null
+        : amount(row.estimated_cost, "waiting.estimated_cost"),
+    waits_for: waitsForOf(object(row.waits_for, "waits_for")),
+  };
+}
+
 export function parseApprovalRules(body: unknown): ApprovalRulesView {
   const view = object(body, "approval_rules");
   return {
@@ -321,5 +371,8 @@ export function parseApprovalRules(body: unknown): ApprovalRulesView {
     ...(view.choices === undefined
       ? {}
       : { choices: parseChoices(view.choices) }),
+    ...(view.waiting === undefined
+      ? {}
+      : { waiting: list(view.waiting, "waiting").map(parseWaiting) }),
   };
 }

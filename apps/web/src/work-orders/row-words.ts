@@ -57,6 +57,8 @@ export function rowStateWord(state: RowState): string {
   switch (state.kind) {
     case "status":
       return workOrderStatusLabels[state.status];
+    case "approval":
+      return state.mark.text;
     case "needsDay":
       return t("web.orderPage.needsDay");
     case "checks":

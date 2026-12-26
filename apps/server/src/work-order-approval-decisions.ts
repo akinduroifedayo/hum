@@ -6,16 +6,21 @@ import {
   updateRecord,
   withActor,
 } from "@hum/db";
-import { approvalRoles, type Role, roles } from "@hum/session";
 import {
   type ApprovalDecision,
   type ApprovalDecisionError,
   type ApprovalReassignError,
   type ApprovalReassigned,
+  type ApprovalSubmitError,
+  type ApprovalSubmitOutcome,
+  approvalRoles,
+  type Role,
   readApprovalDecision,
   readApprovalReassign,
-} from "@hum/session/work-order-approval-decision";
-import type { Pool, PoolClient } from "pg";
+  readApprovalSubmit,
+  roles,
+} from "@hum/session";
+import type { Pool } from "pg";
 import {
   actAs,
   type HeldRoles,
@@ -25,30 +30,18 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 import { lockApprovals } from "./approval-rules.ts";
-
-type Db = Pool | PoolClient;
+import { ASKERS, type AskedOf, barredFrom } from "./approvals-waiting.ts";
+import { lockPartReservations } from "./part-reservation-store.ts";
+import {
+  changedFacts,
+  decisionOn,
+  LATEST,
+  MAY_SUBMIT_AGAIN,
+  toldOf,
+} from "./work-order-approval-reads.ts";
+import { askAgain, hasStarted } from "./work-order-approvals.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/**
- * What an approver goes by. A change to one of them after they looked asks
- * them to look again. Labour hours are the planner's own, else duration times
- * crew size. Reserved parts are in their own table, so they aren't covered.
- */
-const DECIDED_ON = [
-  "title",
-  "description",
-  "work_type",
-  "asset_id",
-  "location_id",
-  "urgency",
-  "priority",
-  "finish_by",
-  "estimated_cost",
-  "estimated_hours",
-  "planned_headcount",
-  "labour_hours_override",
-] as const;
 
 const APPROVER = ["approver_person_id", "approver_role"] as const;
 
@@ -59,129 +52,80 @@ const changedSince = (
   seen: number,
 ) => fields.some((field) => (versions[field] ?? 1) > seen);
 
-async function decisionsWhere(
-  db: Db,
-  where: string,
-  ids: readonly string[],
-): Promise<ApprovalDecision[]> {
-  const { rows } = await db.query<
-    Omit<ApprovalDecision, "by" | "at" | "rule"> & {
-      by_id: string;
-      by_name: string;
-      at: Date;
-      rule_id: string;
-      rule_name: string;
-    }
-  >(
-    `SELECT d.approval_id, d.work_order_id, d.decision, d.reason, d.decided_as,
-            d.own_request, d.estimated_cost::float8 AS estimated_cost,
-            d.rule_id, d.rule_name, d.created_at AS at, p.id AS by_id, p.name AS by_name,
-            a.started_event_id IS NOT NULL AS started_before
-     FROM work_order_approval_decision d
-     JOIN work_order_approval a ON a.id = d.approval_id
-     JOIN person p ON p.id = d.created_by::uuid
-     WHERE ${where}`,
-    [ids],
-  );
-  return rows.map(({ by_id, by_name, at, rule_id, rule_name, ...decided }) => ({
-    ...decided,
-    by: { id: by_id, name: by_name },
-    at: at.toISOString(),
-    rule: { id: rule_id, name: rule_name },
-  }));
-}
-
-/**
- * The decision that stands on each of these work orders, by work order. None
- * while an approval waits, or once the latest one has ended.
- */
-export async function standingDecisions(
-  db: Db,
-  orders: readonly string[],
-): Promise<Map<string, ApprovalDecision>> {
-  const decided = await decisionsWhere(
-    db,
-    `a.work_order_id = ANY ($1::uuid[]) AND a.state = d.decision
-     AND NOT EXISTS (SELECT 1 FROM work_order_approval later
-                     WHERE later.work_order_id = a.work_order_id
-                       AND (later.created_at, later.id) > (a.created_at, a.id))`,
-    orders,
-  );
-  return new Map(decided.map((d) => [d.work_order_id, d]));
-}
-
-interface Asked {
+interface Asked extends AskedOf {
   id: string;
   site_id: string;
   work_order_id: string;
   state: "waiting" | ApprovalDecision["decision"] | "ended";
   version: number;
   field_versions: FieldVersions;
-  approver_person_id: string | null;
-  approver_role: Role | null;
-  backup_person_id: string;
-  forbid_own_request: boolean;
-  work_versions: FieldVersions;
+  /** Who raised the work order. The rest of `askers` sent the request it came from. */
+  raised_by: string;
 }
 
-type OpenError = { error: "not_found" | "approval_needs_person" };
+type HeldError = { error: "not_found" | "approval_needs_person" };
 
 /**
- * The approval as it is now, held still until the transaction ends: the
- * people first, as a role change takes them, then the work order, as a start
- * does, then the site's rules (`lockApprovals`).
+ * A work order about to be answered on, held still until the transaction
+ * ends: the people first, as a role change takes them, then the site's
+ * reserved parts and the work order, as a reservation does, then the site's
+ * rules (`lockApprovals`). No agent gets past the first line (rule 12).
  */
-async function open(
+async function holdWork(
   tx: ActorTx,
-  approval: string,
+  order: { id: string } | { approval: string },
   people: readonly string[],
-): Promise<{ asked: Asked; held: HeldRoles } | OpenError> {
-  const id = UUID.test(approval) ? approval : null;
-  const found = await tx.client.query<{ agent: boolean; order: string | null }>(
-    `SELECT hum_is_agent($1) AS agent,
-            (SELECT work_order_id FROM work_order_approval WHERE id = $2) AS "order"`,
-    [tx.actor, id],
+): Promise<{ id: string; site: string; held: HeldRoles } | HeldError> {
+  const { rows: caller } = await tx.client.query<{ agent: boolean }>(
+    "SELECT hum_is_agent($1) AS agent",
+    [tx.actor],
   );
-  const { agent, order } = found.rows[0] ?? {};
-  if (agent) return { error: "approval_needs_person" };
-  if (!order) return { error: "not_found" };
+  if (caller[0]?.agent) return { error: "approval_needs_person" };
+  const sent = "id" in order ? order.id : order.approval;
+  if (!UUID.test(sent)) return { error: "not_found" };
+  const found = await tx.client.query<{ id: string; site_id: string }>(
+    `SELECT w.id, w.site_id FROM work_order w JOIN site s ON s.id = w.site_id
+     WHERE ${"id" in order ? "w.id = $2" : "w.id = (SELECT work_order_id FROM work_order_approval WHERE id = $2)"}
+       AND ${siteVisibleTo("$1")}`,
+    [tx.actor, sent],
+  );
+  if (!found.rows[0]) return { error: "not_found" };
+  const { id, site_id: site } = found.rows[0];
   await tx.client.query(
     "SELECT 1 FROM person WHERE id = ANY ($1::uuid[]) ORDER BY id FOR SHARE",
     [people],
   );
-  const seen = await tx.client.query<{ site_id: string }>(
-    `SELECT w.site_id FROM work_order w JOIN site s ON s.id = w.site_id
+  await lockPartReservations(tx, site);
+  const seen = await tx.client.query(
+    `SELECT 1 FROM work_order w JOIN site s ON s.id = w.site_id
      WHERE w.id = $2 AND w.deleted_at IS NULL AND ${siteVisibleTo("$1")}
      FOR NO KEY UPDATE OF w`,
-    [tx.actor, order],
+    [tx.actor, id],
   );
-  const site = seen.rows[0]?.site_id;
-  if (!site) return { error: "not_found" };
+  if (seen.rows.length === 0) return { error: "not_found" };
   const held = await rolesAt(tx.client, tx.actor, site);
   if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
   await lockApprovals(tx, site, "work_order");
+  return { id, site, held };
+}
+
+/** The approval as it is now, with its work order held (`holdWork`). */
+async function open(
+  tx: ActorTx,
+  approval: string,
+  people: readonly string[],
+): Promise<{ asked: Asked; held: HeldRoles } | HeldError> {
+  const work = await holdWork(tx, { approval }, people);
+  if ("error" in work) return work;
   const { rows } = await tx.client.query<Asked>(
     `SELECT a.id, a.site_id, a.work_order_id, a.state, a.version, a.field_versions,
             a.approver_person_id, a.approver_role, a.backup_person_id,
-            a.forbid_own_request, w.field_versions AS work_versions
+            a.forbid_own_request, ${ASKERS} AS askers, w.created_by AS raised_by
      FROM work_order_approval a JOIN work_order w ON w.id = a.work_order_id
      WHERE a.id = $1`,
-    [id],
-  );
-  return { asked: rows[0] as Asked, held };
-}
-
-async function decisionOn(
-  tx: ActorTx,
-  approval: string,
-): Promise<ApprovalDecision> {
-  const [decided] = await decisionsWhere(
-    tx.client,
-    "d.approval_id = ANY ($1::uuid[])",
     [approval],
   );
-  if (!decided) throw new Error(`no decision for approval ${approval}`);
-  return decided;
+  return { asked: rows[0] as Asked, held: work.held };
 }
 
 /** Why an approval that no longer waits can't be answered, or null while it waits. */
@@ -195,23 +139,11 @@ async function over(
 > {
   if (asked.state === "waiting") return null;
   if (asked.state === "ended") return { error: "approval_ended" };
-  return { error: "approval_decided", decided: await decisionOn(tx, asked.id) };
-}
-
-/** Whether the person raised the work order, or sent the request it came from. */
-async function askedForWork(
-  tx: ActorTx,
-  order: string,
-  person: string,
-): Promise<boolean> {
-  const { rows } = await tx.client.query(
-    `SELECT 1 FROM work_order w WHERE w.id = $1 AND w.created_by = $2
-     UNION ALL
-     SELECT 1 FROM request r
-     WHERE r.work_order_id = $1 AND r.state = 'approved' AND r.created_by = $2`,
-    [order, person],
-  );
-  return rows.length > 0;
+  await toldOf(tx.client, tx.actor, [asked.work_order_id]);
+  return {
+    error: "approval_decided",
+    decided: await decisionOn(tx.client, asked.id),
+  };
 }
 
 /** The role a person decides in: the one the rule names, else their most senior that may. */
@@ -238,9 +170,10 @@ export type WorkOrderApprovalDecisionsService = ReturnType<
 >;
 
 /**
- * Decides and reassigns work order approvals (#1488, Approval rules 2, 5, 6, 8
- * and 10 to 13). The first decision stands; sending the same one again answers
- * it and writes nothing. No decision moves a work order's status.
+ * Decides, reassigns and submits again work order approvals (#1488, Approval
+ * rules 2, 5, 6, 8 and 10 to 13). The first decision stands; sending the same
+ * one again answers it and writes nothing. No decision moves a work order's
+ * status.
  */
 export function createWorkOrderApprovalDecisionsService({
   pool,
@@ -276,20 +209,26 @@ export function createWorkOrderApprovalDecisionsService({
           return { error: "approval_not_asked" };
         const role = decidingRole(held, byRole ? asked.approver_role : null);
         if (!role) return { error: "role_refused" };
-        const own = await askedForWork(tx, asked.work_order_id, actor);
-        if (own && asked.forbid_own_request)
-          return { error: "approval_own_request" };
-        if (changedSince(asked.work_versions, DECIDED_ON, input.version))
-          return { error: "approval_work_changed" };
+        if (barredFrom(asked, actor)) return { error: "approval_own_request" };
+        const changes = await changedFacts(
+          tx.client,
+          asked.site_id,
+          asked.work_order_id,
+          input.facts_version,
+        );
+        if (!changes) return { error: "bad_request" };
+        if (changes.length > 0)
+          return { error: "approval_work_changed", changes };
         await setAuditContext(tx, { role });
         await createRecord<RecordFields>(tx, "work_order_approval_decision", {
           approval_id: asked.id,
           decision: input.decision,
           reason,
           decided_as: isApprover ? "approver" : "backup",
-          own_request: own,
+          own_request: asked.askers.includes(actor),
         });
-        return { decided: await decisionOn(tx, asked.id) };
+        await toldOf(tx.client, actor, [asked.work_order_id]);
+        return { decided: await decisionOn(tx.client, asked.id) };
       });
     },
 
@@ -323,11 +262,11 @@ export function createWorkOrderApprovalDecisionsService({
         const name = rows[0]?.name;
         if (name === undefined || !decidingRole(theirs, null))
           return refuse("cannot_decide");
-        if (
-          asked.forbid_own_request &&
-          (await askedForWork(tx, asked.work_order_id, person))
-        )
-          return refuse("own_request");
+        // Who sent the request stays unsaid, so only who raised the work is named.
+        if (barredFrom(asked, person))
+          return refuse(
+            person === asked.raised_by ? "own_request" : "cannot_decide",
+          );
         let { version } = asked;
         if (asked.approver_person_id !== person) {
           if (
@@ -353,6 +292,51 @@ export function createWorkOrderApprovalDecisionsService({
             approver: { id: person, name },
           },
         };
+      });
+    },
+
+    /**
+     * Asks again about work that was rejected before it started (rule 8).
+     * Sending the same one twice answers what the first came to.
+     */
+    submitAgain(
+      actor: string,
+      order: string,
+      body: unknown,
+    ): Promise<{ outcome: ApprovalSubmitOutcome } | ApprovalSubmitError> {
+      return withActor(pool, actor, async (tx) => {
+        const work = await holdWork(tx, { id: order }, [actor]);
+        if ("error" in work) return work;
+        const { id, site, held } = work;
+        if (!mayDo(held, "planWorkOrders")) return { error: "role_refused" };
+        const input = readApprovalSubmit(body);
+        if ("error" in input) return input;
+        const { rows } = await tx.client.query<{
+          state: Asked["state"];
+          end_cause: string | null;
+          latest: boolean;
+          again: boolean;
+          resubmitted: boolean;
+        }>(
+          `SELECT a.state, a.end_cause, ${LATEST} AS latest, ${MAY_SUBMIT_AGAIN} AS again,
+                  EXISTS (SELECT 1 FROM work_order_approval next
+                          WHERE next.resubmitted_from = a.id) AS resubmitted
+           FROM work_order_approval a JOIN work_order w ON w.id = a.work_order_id
+           WHERE a.id = $1 AND w.id = $2`,
+          [input.approval_id, id],
+        );
+        const asked = rows[0];
+        if (!asked) return { error: "not_found" };
+        if (asked.resubmitted) return { outcome: "asked" };
+        if (asked.end_cause === "no_longer_needed")
+          return { outcome: "no_longer_needed" };
+        if (asked.state === "ended") return { error: "approval_ended" };
+        if (asked.state !== "rejected" || !asked.latest)
+          return { error: "approval_not_rejected" };
+        if (await hasStarted(tx, id)) return { error: "work_order_started" };
+        if (!asked.again) return { error: "approval_nothing_changed" };
+        await actAs(tx, held, "planWorkOrders");
+        return { outcome: await askAgain(tx, site, id, input.approval_id) };
       });
     },
   };
