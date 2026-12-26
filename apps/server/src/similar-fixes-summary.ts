@@ -80,8 +80,10 @@ function mostAlike(
 }
 
 /**
- * The middle time to the nearest five minutes, when at least two work orders
- * took about that long: 40 min and 200 min have no usual time.
+ * The middle time, when at least two work orders took about that long: 40 min
+ * and 200 min have no usual time. Under half an hour it keeps the minute, since
+ * five minutes would change what it says. The rounded time has to hold too: 1
+ * min and 2 min are not "about 2 min", and half a minute is not "about 1 min".
  */
 function usualMinutes(fixes: readonly SimilarFix[]): number | undefined {
   const times = fixes
@@ -93,10 +95,12 @@ function usualMinutes(fixes: readonly SimilarFix[]): number | undefined {
     Math.floor(times.length / 2) + 1,
   );
   const usual = middle.reduce((sum, time) => sum + time, 0) / middle.length;
-  const near = times.filter(
-    (time) => time >= usual / 1.5 && time <= usual * 1.5,
+  const step = usual < 30 ? 1 : 5;
+  const shown = Math.round(usual / step) * step;
+  const near = times.filter((time) =>
+    [usual, shown].every((about) => time >= about / 1.5 && time <= about * 1.5),
   );
-  return pattern(near.length) && Math.max(1, Math.round(usual / 5)) * 5;
+  return pattern(near.length) && shown;
 }
 
 /** What the listed work orders have in common, or null when Hum can't tell. */
