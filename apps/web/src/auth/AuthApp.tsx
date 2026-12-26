@@ -257,7 +257,6 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
     continueSignedIn?.();
   }, [continueSignedIn]);
 
-  // The work order an address names is gone with the session that showed it.
   const signedIn = screen.kind === "signed_in";
   const wasSignedIn = useRef(false);
   useEffect(() => {

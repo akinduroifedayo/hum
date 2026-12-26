@@ -12,10 +12,12 @@ export function fakeTab({ navigation = true, start = "/" } = {}) {
   });
   let entries = [entry(start, null)];
   let index = 0;
+  let pops = 0;
   const now = () => entries[index] as Entry;
   const go = (delta: number) => {
     if (!entries[index + delta] || delta === 0) return;
     index += delta;
+    pops += 1;
     page.dispatchEvent(
       Object.assign(new Event("popstate"), { state: now().state }),
     );
@@ -72,6 +74,9 @@ export function fakeTab({ navigation = true, start = "/" } = {}) {
   Object.assign(globalThis, { window: page, history });
   return {
     go,
+    get pops() {
+      return pops;
+    },
     /** Every entry's address, with the tab's own marked. */
     get urls() {
       return entries.map(({ url }, i) => (i === index ? `>${url}` : url));

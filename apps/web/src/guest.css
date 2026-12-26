@@ -86,7 +86,6 @@
   padding: 7px var(--nq-pad);
   border-bottom: 1px solid var(--border-hairline);
 }
-/* Similar past fixes, spaced as on the record page. */
 .guest-main > .nq-similar > .wo-plan-head {
   justify-content: flex-start;
   margin-bottom: 12px;

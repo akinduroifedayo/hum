@@ -105,7 +105,7 @@ export function GuestShell({
     if (requestLink) window.history.replaceState(null, "", "/");
   }, [requestLink]);
   const site = currentSite(session);
-  const { open, setOpen, follow } = useGuestOrder(
+  const { open, setOpen, follow, leaving } = useGuestOrder(
     site.id,
     page !== "today" || requestLink,
     useCallback(() => {
@@ -197,6 +197,13 @@ export function GuestShell({
         </div>
       </main>
       {nav === "bar" ? null : statusBar}
+      {leaving ? (
+        <LeaveDialog
+          intro={draftLeaveIntro(unsavedDraft() ?? "close-out")}
+          onStay={leaving.stay}
+          onLeave={leaving.go}
+        />
+      ) : null}
       <ToastRegion />
       <Toast message={toast} onDone={() => setToast(null)} />
     </div>
@@ -369,8 +376,6 @@ function Work({
   const photoInput = useRef<HTMLInputElement>(null);
   const [countForm, setCountForm] = useState<AssignedBinCount | null>(null);
   const [openingCount, setOpeningCount] = useState(false);
-  /** The fix a link asked for while the close-out holds unsaved typing. */
-  const [following, setFollowing] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const got = await works.detail(id);
@@ -675,15 +680,8 @@ function Work({
         scope={similarScopeOf(order, undefined)}
         timeZone={site.time_zone}
         online={online}
-        onOpen={(id) => (unsavedDraft() ? setFollowing(id) : onFollow(id))}
+        onOpen={onFollow}
       />
-      {following ? (
-        <LeaveDialog
-          intro={draftLeaveIntro(unsavedDraft() ?? "close-out")}
-          onStay={() => setFollowing(null)}
-          onLeave={() => onFollow(following)}
-        />
-      ) : null}
 
       <GuestCommentActivity
         record={order.id}

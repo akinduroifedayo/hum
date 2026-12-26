@@ -140,7 +140,6 @@ function shellOn(tab: ReturnType<typeof fakeTab>) {
       then(() => now.show("work-orders", id, now.site))(),
     page: (name: string) => then(() => now.show(name, null, now.site))(),
     site: (site: string) => then(() => now.show("work-orders", null, site))(),
-    /** A plain click on a fix's code, from the record on screen. */
     follow: (id: string) =>
       then(() => {
         const from = now.order as string;
@@ -150,7 +149,6 @@ function shellOn(tab: ReturnType<typeof fakeTab>) {
         });
         now.show("work-orders", id, now.site);
       })(),
-    /** A request opened from the Activity of the record on screen. */
     request: then(() => {
       const source = {
         table: "work_order",

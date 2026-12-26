@@ -51,7 +51,7 @@ interface TabNavigation {
  * rather than by a distance. Without it Hum stamps nothing and Back and
  * Forward stay the browser's own.
  */
-const tabNavigation = () =>
+export const tabNavigation = () =>
   (window as { navigation?: TabNavigation }).navigation ?? null;
 
 export interface ActivityHistory {

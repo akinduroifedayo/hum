@@ -12,7 +12,7 @@ import {
 import { fakeTab } from "./fake-tab.ts";
 
 fakeTab();
-const { holdDraft, unsavedDraft } = await import("../src/unsaved-draft.ts");
+const { holdDraft } = await import("../src/unsaved-draft.ts");
 const { GuestShell } = await import("../src/guest/GuestShell.tsx");
 
 const A = "a0000000-0000-4000-8000-00000000000a";
@@ -20,6 +20,10 @@ const B = "b0000000-0000-4000-8000-00000000000b";
 const NOT_THEIRS = "c0000000-0000-4000-8000-00000000000c";
 const SITE = "50000000-0000-4000-8000-000000000001";
 const at = (id: string) => `/?work-order=${id}&site=${SITE}`;
+let saved = () => {};
+const typed = () => {
+  saved = holdDraft("close-out");
+};
 const land = () => new Promise((done) => setImmediate(done));
 
 /** A guest's web on `tab`: A and B are assigned to them, nothing else is. */
@@ -100,20 +104,8 @@ function guestOn(
       await land();
       return work.tree();
     },
-    /** Presses a fix's link with a close-out typed and not saved. */
-    async followDirty(id: string) {
-      const { type, props } = one(page.tree(), "Work");
-      const work = mount(type, props);
-      work.tree();
-      await land();
-      const release = holdDraft("close-out");
-      const ask = () => {
-        one(work.tree(), "SimilarFixes").props.onOpen(id);
-        return one(work.tree(), "LeaveDialog").props;
-      };
-      const asking = () =>
-        elements(work.tree()).some((e) => nameOf(e) === "LeaveDialog");
-      return { ask, asking, release };
+    get leaving() {
+      return drawn("LeaveDialog")?.props ?? null;
     },
     async follow(id: string) {
       one(await this.work(), "SimilarFixes").props.onOpen(id);
@@ -164,7 +156,10 @@ describe("Similar past fixes on a guest's work order", () => {
 });
 
 describe("a guest's address", () => {
-  afterEach(unmountAll);
+  afterEach(() => {
+    saved();
+    unmountAll();
+  });
   const followed = async () => {
     const tab = fakeTab();
     const guest = guestOn(tab);
@@ -193,22 +188,19 @@ describe("a guest's address", () => {
     const tab = fakeTab();
     const guest = guestOn(tab);
     guest.today(A);
-    const { ask, asking, release } = await guest.followDirty(B);
-    try {
-      const first = ask();
-      assert.match(first.intro, /close-out/i);
-      assert.equal(guest.order, A);
-      first.onStay();
-      assert.equal(asking(), false);
-      assert.equal(guest.order, A);
-      assert.deepEqual(tab.urls, [">/"]);
-      assert.equal(unsavedDraft(), "close-out");
-      ask().onLeave();
-      assert.equal(guest.order, B);
-      assert.deepEqual(tab.urls, [at(A), `>${at(B)}`]);
-    } finally {
-      release();
-    }
+    typed();
+    await guest.follow(B);
+    assert.match(guest.leaving?.intro, /close-out/i);
+    assert.equal(guest.order, A);
+    guest.leaving?.onStay();
+    assert.equal(guest.leaving, null);
+    assert.equal(guest.order, A);
+    assert.deepEqual(tab.urls, [">/"]);
+    await guest.follow(B);
+    guest.leaving?.onLeave();
+    assert.equal(guest.leaving, null);
+    assert.equal(guest.order, B);
+    assert.deepEqual(tab.urls, [at(A), `>${at(B)}`]);
   });
 
   for (const [how, leave] of [
@@ -226,4 +218,114 @@ describe("a guest's address", () => {
       guest.go(1);
       assert.equal(guest.order, null);
     });
+});
+
+describe("Back and Forward over a guest's unsaved close-out", () => {
+  afterEach(() => {
+    saved();
+    unmountAll();
+  });
+  /** Entries A, B and A again, with the tab on `index` and typing on it. */
+  const typedOn = async (index: number, options = {}) => {
+    const tab = fakeTab(options);
+    const guest = guestOn(tab);
+    guest.today(A);
+    guest.tree();
+    await guest.follow(B);
+    await guest.follow(A);
+    guest.go(index - 2);
+    guest.tree();
+    typed();
+    return { tab, guest };
+  };
+  const discard = (guest: ReturnType<typeof guestOn>) => {
+    saved();
+    guest.leaving?.onLeave();
+    guest.tree();
+  };
+
+  for (const [press, from, to] of [
+    ["Forward", 0, 1],
+    ["Back", 2, 1],
+  ] as const) {
+    it(`Keep editing after ${press} goes back to the entry left, once`, async () => {
+      const { tab, guest } = await typedOn(from);
+      const { pops, urls } = tab;
+      guest.go(to - from);
+      assert.equal(guest.order, A);
+      assert.match(guest.leaving?.intro, /close-out/i);
+      guest.leaving?.onStay();
+      await land();
+      assert.equal(guest.leaving, null, "its own way back asks nothing");
+      assert.equal(guest.order, A);
+      assert.deepEqual(tab.urls, urls);
+      assert.equal(tab.pops, pops + 2, "the press, then one move back");
+      guest.go(to - from);
+      assert.ok(guest.leaving, "the next press asks again");
+    });
+
+    it(`Discard after ${press} shows the entry landed on and moves nothing`, async () => {
+      const { tab, guest } = await typedOn(from);
+      guest.go(to - from);
+      const { pops, urls } = tab;
+      discard(guest);
+      await land();
+      assert.equal(guest.leaving, null);
+      assert.equal(guest.order, B);
+      assert.deepEqual([tab.pops, tab.urls], [pops, urls]);
+      guest.go(from - to);
+      assert.equal(guest.leaving, null);
+      assert.equal(guest.order, A, "a later press is a move of its own");
+    });
+  }
+
+  it("Discard after two presses shows the last entry landed on", async () => {
+    const tab = fakeTab();
+    const guest = guestOn(tab);
+    guest.today(B);
+    guest.tree();
+    await guest.follow(A);
+    await guest.follow(B);
+    await guest.follow(NOT_THEIRS);
+    guest.go(-2);
+    guest.tree();
+    typed();
+    guest.go(1);
+    guest.go(1);
+    discard(guest);
+    assert.equal(guest.order, NOT_THEIRS);
+    assert.equal(tab.urls[3], `>${at(NOT_THEIRS)}`);
+  });
+
+  it("pressing back to the entry left closes the question and keeps the typing", async () => {
+    const { guest } = await typedOn(0);
+    guest.go(1);
+    assert.ok(guest.leaving);
+    guest.go(-1);
+    assert.equal(guest.leaving, null);
+    assert.equal(guest.order, A);
+  });
+
+  it("asks about the press alone when a link was already asking", async () => {
+    const { tab, guest } = await typedOn(0);
+    await guest.follow(B);
+    guest.go(1);
+    guest.leaving?.onStay();
+    await land();
+    assert.equal(guest.leaving, null);
+    assert.deepEqual(tab.urls, [`>${at(A)}`, at(B), at(A)]);
+  });
+
+  it("without the Navigation API, Keep editing keeps the page and its address", async () => {
+    const { tab, guest } = await typedOn(0, { navigation: false });
+    guest.go(1);
+    guest.leaving?.onStay();
+    await land();
+    assert.equal(guest.order, A);
+    assert.equal(tab.urls[1], `>${at(A)}`);
+    guest.go(-1);
+    assert.equal(guest.leaving, null, "the same work order loses nothing");
+    guest.go(2);
+    assert.equal(guest.order, A);
+  });
 });
