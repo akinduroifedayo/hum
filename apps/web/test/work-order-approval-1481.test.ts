@@ -8,8 +8,10 @@ import {
   type ReadinessCheck,
   type WaitingApproval,
   type WorkOrder,
+  type WorkOrderApproval,
 } from "@hum/session";
 import {
+  type ApprovalEditCase,
   approvalEditCases,
   ruleName,
 } from "../../../packages/session/test/approval-edit-cases.ts";
@@ -31,6 +33,7 @@ import {
 } from "../src/work-order-approval-model.ts";
 import { rowState } from "../src/work-orders/row-state.ts";
 import { moveOptions } from "../src/work-orders-model.ts";
+import { decision } from "./approval-items.ts";
 
 // A work order's approval on the web (#1481). All names are invented.
 
@@ -267,6 +270,30 @@ describe("the held start", () => {
   });
 });
 
+/** What the work order's detail says of an approval that stands this way. */
+const standing = ({
+  rule: name,
+  stands,
+}: NonNullable<ApprovalEditCase["asked"]>): WorkOrderApproval | null => {
+  const rule = { id: name, name };
+  if (stands === "ended") return null;
+  if (stands === "waiting") return { ...waiting, rule };
+  const started_before = stands === "rejected_started";
+  const state = stands === "approved" ? "approved" : "rejected";
+  return {
+    id: "a1",
+    state,
+    started_before,
+    rule,
+    decided: decision("a1", {
+      decision: state,
+      reason: state === "rejected" ? "Too dear this month" : null,
+      rule,
+      started_before,
+    }),
+    submit_again: null,
+  };
+};
 describe("the line above a save", () => {
   const rule = (over: Partial<ApprovalRule> = {}): ApprovalRule => ({
     id: "r1",
@@ -301,7 +328,7 @@ describe("the line above a save", () => {
       view: { on, currency: "USD", rules },
       work: work(),
       before: work({ estimated_cost: null }),
-      waitingRule: null,
+      approval: null,
       asksOn: "crossing",
       raisedBy: "someone",
       started: false,
@@ -322,11 +349,14 @@ describe("the line above a save", () => {
           ...one,
         });
       });
+      const started = row.asked?.stands === "rejected_started";
       const said = line(rules, {
         work: work({ ...row.before, ...row.edit }),
         before: work(row.before),
         asksOn: row.asks_on,
-        waitingRule: row.waits,
+        approval: row.asked && standing(row.asked),
+        started,
+        emergency: started,
       });
       if (row.asks === null) assert.equal(said, null, row.name);
       else
@@ -382,7 +412,7 @@ describe("the line above a save", () => {
     );
     assert.equal(line([rule()], { before: work() }), null);
     assert.equal(line([rule()], { work: work({ estimated_cost: 9 }) }), null);
-    assert.equal(line([rule()], { waitingRule: "r1" }), null);
+    assert.equal(line([rule()], over({})), null);
     assert.equal(line([rule({ enabled: false })]), null);
     assert.equal(line([rule()], {}, false), null, "the site asks nobody");
     assert.equal(
@@ -390,7 +420,7 @@ describe("the line above a save", () => {
         view: null,
         work: work(),
         before: null,
-        waitingRule: null,
+        approval: null,
         raisedBy: "",
         started: false,
         emergency: false,

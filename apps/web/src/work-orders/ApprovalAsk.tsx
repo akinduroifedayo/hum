@@ -56,13 +56,12 @@ export function useApprovalAsk({
     estimated_cost: at.estimated_cost ?? null,
     within: within(at),
   });
-  const approval = order?.approval;
   return approvalAskLine({
     view,
     work: read(work),
     before: order && read(order),
     asksOn,
-    waitingRule: approval?.state === "waiting" ? approval.rule.id : null,
+    approval: order?.approval,
     raisedBy: order?.created_by ?? viewerId,
     started,
     emergency,

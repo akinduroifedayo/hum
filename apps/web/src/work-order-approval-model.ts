@@ -11,6 +11,7 @@ import {
   approvalRuleAsked,
   approvalStopsStart,
   askedAgainText,
+  awaitsSubmitAgain,
   dayLabel,
   estimatedCostText,
   hasUnmetChecks,
@@ -20,6 +21,7 @@ import {
   siteToday,
   type WaitingApproval,
   type WorkOrder,
+  type WorkOrderApproval,
   type WorkOrderDraft,
   type WorkOrderStatus,
   workTypeLabels,
@@ -385,8 +387,8 @@ export interface ApprovalAsk {
   before: ApprovalWork | null;
   /** What Hum said of it. Undefined, when it said nothing, reads as a crossing. */
   asksOn?: ApprovalAsksOn;
-  /** The rule its approval already waits under. */
-  waitingRule: string | null;
+  /** Its approval as it stands: it may wait under the rule, or be rejected. */
+  approval: WorkOrderApproval | null | undefined;
   raisedBy: string;
   started: boolean;
   emergency: boolean;
@@ -397,14 +399,16 @@ export interface ApprovalAsk {
  * It informs and never blocks: Hum reads the rules again as it saves.
  */
 export function approvalAskLine(ask: ApprovalAsk): string | null {
-  const { view, work, before, asksOn, waitingRule, raisedBy } = ask;
-  if (!view?.on) return null;
+  const { view, work, before, asksOn, approval, raisedBy } = ask;
+  if (!view?.on || awaitsSubmitAgain(approval)) return null;
   const rule = approvalRuleAsked(
     view.rules,
     work,
     before && { before, asks_on: asksOn ?? "crossing" },
   );
-  if (!rule || rule.id === waitingRule) return null;
+  if (!rule) return null;
+  if (approval?.state === "waiting" && approval.rule.id === rule.id)
+    return null;
   const words = { because: because(rule, view.currency) };
   const who = whoDecides(askedBy(rule, raisedBy));
   if (!who) return t("web.workOrderApproval.asksNobody", words);

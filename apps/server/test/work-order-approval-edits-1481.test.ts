@@ -6,8 +6,10 @@ import {
   type ApprovalEditCase,
   approvalEditCases,
   ruleName,
+  type Standing,
 } from "../../../packages/session/test/approval-edit-cases.ts";
 import { applyWorkOrderUpdate, insertWorkOrder } from "../src/work-orders.ts";
+import { approve, good, reject } from "./approval-calls.ts";
 import {
   agent,
   at,
@@ -43,7 +45,7 @@ import {
 
 // Which edits ask (Approval rules 1, 3, 4 and 9; #1481): any change to what
 // the rules read of work nobody decided on, and only a crossing for imported
-// work or work that waits already. Invented data.
+// work, or work that waits or was decided on. Invented data.
 
 const imports = <T>(fn: Parameters<typeof writeAs<T>>[1]) =>
   writeAs<T>(id("Planner"), async (tx) => {
@@ -93,8 +95,40 @@ const WAYS = {
   },
 };
 
+const switchOffAndOn = async () => {
+  for (const { id: one, enabled } of (await rules("GET")).rules)
+    if (enabled) {
+      await rules("PATCH", `/${one}`, { enabled: false });
+      await rules("PATCH", `/${one}`, { enabled: true });
+    }
+};
+/** What becomes of a waiting approval, and how `history` then says it. */
+const STANDINGS: Record<
+  Standing,
+  { says: string; bring: (order: string) => Promise<unknown> }
+> = {
+  waiting: { says: "waiting", bring: async () => {} },
+  approved: {
+    says: "approved",
+    bring: (order) => good(approve("Manager", order)),
+  },
+  rejected: {
+    says: "rejected",
+    bring: (order) => good(reject("Manager", order)),
+  },
+  rejected_started: {
+    says: "rejected started",
+    bring: async (order) => {
+      await schedule(order);
+      await ok(start(order));
+      await good(reject("Manager", order));
+    },
+  },
+  ended: { says: "ended rule_off", bring: switchOffAndOn },
+};
+
 for (const [way, save] of Object.entries(WAYS))
-  for (const { name, ...row } of approvalEditCases)
+  for (const { name, asked, ...row } of approvalEditCases)
     it(`${row.asks === null ? "asks nobody" : "asks"} from the ${way}: ${name}`, async () => {
       const setUp = async () => {
         for (const [index, one] of row.rules.entries()) {
@@ -104,18 +138,36 @@ for (const [way, save] of Object.entries(WAYS))
         }
       };
       const { work_type, estimated_cost } = row.before;
+      const started = asked?.stands === "rejected_started";
       const raise = async () => {
         assert.ok(work_type === "corrective" || work_type === "safety");
-        if (row.origin === "imported")
+        if (row.origin === "imported" && !asked)
           return bring(work_type, estimated_cost ?? undefined);
-        const order = await make({ work_type });
+        // Only an edit in Hum asks about an imported order, so its cost is one.
+        const order =
+          row.origin === "imported"
+            ? await bring(work_type)
+            : await make({
+                work_type,
+                // Only an emergency starts before someone decides.
+                ...(started && { urgency: "emergency" }),
+              });
         await cost(order, estimated_cost);
         return order;
       };
-      if (row.waits) await setUp();
+      if (asked) await setUp();
       const order = await raise();
-      if (!row.waits) await setUp();
-      const was = row.waits ? [`${row.waits} waiting`] : [];
+      if (!asked) await setUp();
+      if (asked) await STANDINGS[asked.stands].bring(order);
+      if (row.origin === "refreshed")
+        await imports((tx) =>
+          applyWorkOrderUpdate(tx, id("Planner"), order, {
+            title: "Refreshed by an import",
+          }),
+        );
+      const was = asked
+        ? [`${asked.rule} ${STANDINGS[asked.stands].says}`]
+        : [];
       assert.deepEqual(await history(order), was, "before the edit");
       assert.equal(at(await read(order), "approval_asks_on"), row.asks_on);
 
@@ -125,13 +177,21 @@ for (const [way, save] of Object.entries(WAYS))
         row.asks === null
           ? was
           : [
-              ...(row.waits ? [`${row.waits} ended replaced`] : []),
-              `${row.asks} waiting`,
+              ...(asked?.stands === "waiting"
+                ? [`${asked.rule} ended replaced`]
+                : was),
+              `${row.asks} waiting${started ? " started" : ""}`,
             ],
       );
+      const now = await read(order);
       assert.equal(
-        at(await read(order), "approval_asks_on"),
+        at(now, "approval_asks_on"),
         row.asks === null ? row.asks_on : "crossing",
+      );
+      const { approval } = detailOf(now).work_order;
+      assert.deepEqual(
+        approval?.state === "waiting" ? approval.asked_again : undefined,
+        row.again,
       );
     });
 

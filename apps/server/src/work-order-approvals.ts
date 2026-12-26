@@ -13,6 +13,7 @@ import {
   type ApprovalRule,
   type ApprovalWorkSeen,
   approvalStopsStart,
+  awaitsSubmitAgain,
   type StartApproval,
   type WorkOrderApproval,
 } from "@hum/session";
@@ -125,20 +126,20 @@ export const hasStarted = async (tx: ActorTx, order: string) =>
   (await firstStart(tx, order)) !== null;
 
 /**
- * Which edits ask about this work: only one that crosses a rule once its
- * approval waits (rule 9) or when an import made it (rule 4), else any that
- * changes what the rules read, however old the rule is (rule 1). An approval
- * that ended was never decided. What a decision changes belongs here: decided
- * work asks on a crossing (#1488), and work rejected before its start asks
- * nobody until it is submitted again (#1491).
+ * Which edits ask about this work: only one that crosses a rule while its
+ * latest approval waits or stands decided (rule 9), or when an import made it
+ * (rule 4), else any that changes what the rules read, however old the rule is
+ * (rule 1). A latest one that ended leaves no decision standing, even when a
+ * person decided on the work before it. Work rejected before its start asks
+ * nobody at all: `awaitsSubmitAgain` reads that from the approval itself.
  */
 export async function approvalAsksOn(
   db: Db,
   order: string,
 ): Promise<ApprovalAsksOn> {
   const { rows } = await db.query<{ crossing: boolean }>(
-    `SELECT EXISTS (SELECT 1 FROM work_order_approval
-                    WHERE work_order_id = $1 AND state = 'waiting')
+    `SELECT EXISTS (SELECT 1 FROM work_order_approval a
+                    WHERE a.work_order_id = $1 AND a.state <> 'ended' AND ${LATEST})
          OR EXISTS (SELECT 1 FROM audit_entry
                     WHERE table_name = 'work_order' AND record_id = $1
                       AND action = 'create' AND source = 'import') AS crossing`,
@@ -177,7 +178,14 @@ export async function askForApproval(
   if (row.imported || (before && sameWork(before, work))) return;
   await lockApprovals(tx, row.site_id, "work_order");
   const latest = await latestOn(tx, order);
-  if (latest?.state === "rejected" && !(await hasStarted(tx, order))) return;
+  if (
+    latest?.state === "rejected" &&
+    awaitsSubmitAgain({
+      state: "rejected",
+      started_before: await hasStarted(tx, order),
+    })
+  )
+    return;
   const asking = await firstApprovalRule(
     tx.client,
     row.site_id,
