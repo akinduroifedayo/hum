@@ -98,13 +98,14 @@ export function hum(list: FirstWeek | null = week()) {
   const held = {
     list,
     calls: [] as string[],
-    /** What the next calls of a kind meet instead of an answer. */
+    reads: () => held.calls.filter((call) => call === "read").length,
     fail: {} as Partial<
       Record<"read" | "write", "lost-reply" | "no-connection" | string>
     >,
     refuseReport: false,
     /** Holds writes until it is called. */
     gate: null as Promise<void> | null,
+    readGate: null as Promise<void> | null,
   };
   const saved = async (call: string, change: () => string | undefined) => {
     held.calls.push(call);
@@ -126,6 +127,7 @@ export function hum(list: FirstWeek | null = week()) {
   const api: FirstWeekApi = {
     read: async () => {
       held.calls.push("read");
+      if (held.readGate) await held.readGate;
       const fail = held.fail.read;
       if (fail === "no-connection") return { kind: "unreachable" };
       if (fail) return { kind: "refused", error: { error: fail } };
@@ -194,10 +196,20 @@ export function open(
   return Object.assign(world, {
     store,
     files,
-    /** A sync that ended well, as the app hears of it. */
     sync: async () => {
       store.setOnline(true);
       store.synced();
+      await settle();
+    },
+    /** A sync that brought rows of these tables. */
+    bring: async (tables: string[], site = SITE) => {
+      store.pulled([{ site, tables }]);
+      store.synced();
+      await settle();
+    },
+    /** The app comes back from the background. */
+    back: async () => {
+      store.refresh();
       await settle();
     },
   });

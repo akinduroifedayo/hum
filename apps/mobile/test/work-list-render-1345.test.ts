@@ -62,6 +62,7 @@ function mounted(
     name,
     {
       ...list,
+      workOrderStatusLabels: session.workOrderStatusLabels,
       t,
       workOrderCopy,
       formatPhoneDuration,
@@ -631,6 +632,73 @@ describe("the work list", () => {
     pressOf(list.show(), "Filter work");
   });
 
+  for (const platform of platforms)
+    it(`${platform}: a visit for complete work is its own, and leaves the person's choice alone`, () => {
+      const orders = [
+        order("1"),
+        order("2", { status: "complete" }),
+        order("3", { status: "complete" }),
+      ];
+      const list = page({ data: site(orders) }, { platform });
+      const choose = (over: object) => {
+        const { onChange, choice } = sheet(list.show()).props as {
+          onChange: (c: unknown) => void;
+          choice: object;
+        };
+        onChange({ ...choice, ...over });
+      };
+      press(pressOf(list.show(), "Filter work"));
+      choose({ sort: "title", plan: true });
+      const mine = sheet(list.show()).props.choice;
+
+      const visit = {};
+      let drawn = list.show({ visit });
+      assert.deepEqual(rowIds(drawn).toSorted(), ["2", "3"]);
+      textOf(drawn, "2 of 3");
+      pressOf(drawn, "Filter work, 1 on");
+      assert.equal(
+        (sheet(drawn).props.choice as { complete: boolean }).complete,
+        true,
+      );
+      const chip = pressOf(drawn, "Remove Complete");
+      assert.ok(frame(chip.node).height + 16 >= 44);
+      press(chip);
+      drawn = list.show({ visit });
+      assert.equal(rowIds(drawn).length, 3);
+      pressOf(drawn, "Filter work");
+
+      assert.deepEqual(
+        rowIds(list.show({ visit: {} })).toSorted(),
+        ["2", "3"],
+        "a second visit starts narrowed again",
+      );
+      assert.deepEqual(sheet(list.show()).props.choice, mine);
+    });
+
+  it("says so when the last complete one is closed, with a way to clear", () => {
+    const visit = {};
+    const list = page({ visit, data: site([order("1")]) });
+    let drawn = list.show();
+    assert.deepEqual(rowIds(drawn), []);
+    textOf(drawn, "No work orders match these filters");
+    textOf(drawn, "0 of 1");
+    press(pressOf(drawn, "Clear filters"));
+    drawn = list.show();
+    assert.deepEqual(rowIds(drawn), ["1"]);
+    assert.equal(has(drawn, "Remove Complete"), false);
+  });
+
+  it("cuts nothing on a narrowed list at the largest text", () => {
+    for (const platform of platforms) {
+      const drawn = page(
+        { visit: {}, data: site([order("1", { status: "complete" })]) },
+        { platform, fontScale: 3.1 },
+      ).show();
+      const label = frame(textOf(drawn, "Complete").node);
+      assert.ok(label.x >= 0 && label.x + label.width <= width);
+    }
+  });
+
   it("shows the job my own timer runs on, and no gap without one", () => {
     const running = {
       data: site([order("1", { status: "in_progress" }), order("2")], {
@@ -772,7 +840,8 @@ describe("the filter sheet", () => {
           sort: choice.sort ?? list.defaultSort(choice.tab),
           mine: 2,
           unplanned: 1,
-          offers: { mine: true, unplanned: false },
+          complete: 3,
+          offers: { mine: true, unplanned: false, complete: choice.complete },
         },
         onChange: (next: list.ListChoice) => changes.push(next),
         onClose: () => {},
@@ -780,6 +849,20 @@ describe("the filter sheet", () => {
       .at(-1) as Drawn;
     return { drawn, changes };
   }
+
+  it("agrees with the Complete chip, and clears it", () => {
+    for (const platform of platforms) {
+      const { drawn, changes } = filter({ complete: true }, { platform });
+      const box = pressOf(drawn, "Complete, 3");
+      assert.equal(box.props.role, "checkbox");
+      assert.deepEqual(box.props.state, { checked: true });
+      assert.ok(frame(box.node).height >= (platform === "ios" ? 44 : 48));
+      press(box);
+      press(pressOf(drawn, "Clear filters and sort"));
+      assert.deepEqual(changes, [list.startingChoice, list.startingChoice]);
+      assert.equal(has(filter({}, { platform }).drawn, "Complete, 3"), false);
+    }
+  });
 
   it("holds the four sorts, and only the filters worth offering", () => {
     const { drawn, changes } = filter();

@@ -1,8 +1,15 @@
 import { t } from "@hum/i18n/mobile";
 import { type FirstWeekStep, spokenText } from "@hum/session";
 import { phoneSizes, radius, spacing } from "@hum/tokens";
-import { useState } from "react";
-import { Animated, StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import {
+  AccessibilityInfo,
+  Animated,
+  findNodeHandle,
+  type HostInstance,
+  StyleSheet,
+  View,
+} from "react-native";
 import { FormSheet } from "../asset-types/ui";
 import { TextButton } from "../auth/ui";
 import { shareLink } from "../people/ui";
@@ -19,6 +26,16 @@ export interface FirstWeekActions {
   onSkip: (step: FirstWeekStep, skipped: boolean) => void;
   onHide: (hidden: boolean) => void;
   onRetry: () => void;
+}
+
+/** Moves a screen reader to where the person left this list for a step's tab. */
+export function useArriving(arriving: boolean) {
+  const at = useRef<HostInstance>(null);
+  useEffect(() => {
+    const node = arriving ? findNodeHandle(at.current) : null;
+    if (node) AccessibilityInfo.setAccessibilityFocus(node);
+  }, [arriving]);
+  return at;
 }
 
 /** It says where a step stands and can't be pressed; the row says it aloud. */
@@ -163,17 +180,24 @@ function ImportSheet({
 export function StepRow({
   row,
   server,
+  arriving,
   onOpen,
   onSkip,
   onRetry,
-}: { row: FirstWeekRow; server: string } & Omit<FirstWeekActions, "onHide">) {
+}: {
+  row: FirstWeekRow;
+  server: string;
+  arriving: boolean;
+} & Omit<FirstWeekActions, "onHide">) {
   const { colors, fontScale, platform } = useShell();
   const opacity = useDisclosure(row.next);
+  const at = useArriving(arriving);
   const large = fontScale >= largeTextScale;
   const skipped = row.state === "skipped";
   return (
     <View style={row.next ? { backgroundColor: colors.focusBg } : null}>
       <Press
+        ref={at}
         label={row.spoken}
         onPress={() => onOpen(row.step)}
         pressedStyle={{ backgroundColor: colors.surfaceElevated }}

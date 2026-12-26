@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/mobile";
+import type { FirstWeekStep } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
@@ -10,11 +11,17 @@ import { HumText, useShell } from "../shell/ui";
 import { MoreControl } from "../sites/ui";
 import { Notice, Panel } from "../work-orders/blocks";
 import { type FirstWeekActions, StepRow } from "./FirstWeekParts";
-import type { FirstWeekView } from "./model.ts";
+import { WaitingSteps } from "./FirstWeekWaiting";
+import type { FirstWeekRow, FirstWeekView, Waiting } from "./model.ts";
+
+const noRows: FirstWeekRow[] = [];
 
 /** All six steps, over Home or More so Back returns there (#1517). */
 export function FirstWeekPage({
   view,
+  waiting,
+  retrying,
+  arriving,
   hidden,
   left,
   server,
@@ -27,7 +34,12 @@ export function FirstWeekPage({
   onHide,
   onRetry,
 }: {
-  view: FirstWeekView;
+  /** Null until this phone has the list, and `waiting` says why. */
+  view: FirstWeekView | null;
+  waiting: Waiting | null;
+  retrying: boolean;
+  /** The step whose tab the person comes back from. */
+  arriving: FirstWeekStep | null;
   hidden: boolean;
   /** Seen finished, so it has left Today for good. */
   left: boolean;
@@ -40,8 +52,8 @@ export function FirstWeekPage({
   const { colors } = useShell();
   const pad = usePad();
   const [choosing, setChoosing] = useState(false);
-  const { rows, count, notice, end } = view;
-  useStepNews(view, covered);
+  const { rows = noRows, count = null, notice = null, end = null } = view ?? {};
+  useStepNews(rows, count, covered);
   const change = hidden
     ? t("mobile.firstWeek.show")
     : t("mobile.firstWeek.hide");
@@ -52,7 +64,7 @@ export function FirstWeekPage({
         detail={siteName}
         back={{ label: backLabel, onPress: onClose }}
         trailing={
-          left ? undefined : (
+          left || !view ? undefined : (
             <MoreControl
               label={t("mobile.firstWeek.actions")}
               onPress={() => setChoosing(true)}
@@ -104,18 +116,27 @@ export function FirstWeekPage({
               )}
             </>
           ) : null}
-          <Panel>
-            {rows.map((row) => (
-              <StepRow
-                key={row.step}
-                row={row}
-                server={server}
-                onOpen={onOpen}
-                onSkip={onSkip}
-                onRetry={onRetry}
-              />
-            ))}
-          </Panel>
+          {view ? (
+            <Panel>
+              {rows.map((row) => (
+                <StepRow
+                  key={row.step}
+                  row={row}
+                  server={server}
+                  arriving={arriving === row.step}
+                  onOpen={onOpen}
+                  onSkip={onSkip}
+                  onRetry={onRetry}
+                />
+              ))}
+            </Panel>
+          ) : waiting ? (
+            <WaitingSteps
+              waiting={waiting}
+              retrying={retrying}
+              onRetry={onRetry}
+            />
+          ) : null}
         </View>
       </PushedPage>
       {choosing ? (
@@ -134,7 +155,11 @@ export function FirstWeekPage({
 }
 
 /** Says once what changed on the page: a step skipped, put back or done. */
-function useStepNews({ rows, count }: FirstWeekView, covered: boolean) {
+function useStepNews(
+  rows: FirstWeekRow[],
+  count: string | null,
+  covered: boolean,
+) {
   const was = useRef(rows);
   useEffect(() => {
     const before = was.current;
@@ -142,7 +167,7 @@ function useStepNews({ rows, count }: FirstWeekView, covered: boolean) {
     if (covered || count === null) return;
     for (const [at, row] of rows.entries()) {
       const old = before[at]?.state;
-      if (old === row.state || old === "unknown") continue;
+      if (!old || old === row.state || old === "unknown") continue;
       const said = { step: row.title, progress: count };
       const news =
         row.state === "done"

@@ -27,6 +27,8 @@ import { formatPhoneDuration } from "./hold-model.ts";
 import {
   activeFilters,
   clockText,
+  completeWork,
+  isNarrowed,
   type ListChoice,
   runningJobOf,
   startingChoice,
@@ -338,6 +340,7 @@ export function WorkOrderList({
   offline,
   failure,
   add,
+  visit = null,
   onOpen,
   onOpenWeek,
 }: {
@@ -351,12 +354,26 @@ export function WorkOrderList({
   failure: { body: string; label: string; retry: () => void } | null;
   /** Offered when no work is open. */
   add: { label: string; onPress: () => void } | null;
+  /**
+   * The person came for the complete work only. The visit has its own choice,
+   * starting there, and their own is as they left it once it ends.
+   */
+  visit?: object | null;
   onOpen: (id: string) => void;
   onOpenWeek?: () => void;
 }) {
   const { colors, type, platform, fontScale } = useShell();
   const large = fontScale >= largeTextScale;
-  const [choice, setChoice] = useState<ListChoice>(startingChoice);
+  const [own, setOwn] = useState<ListChoice>(startingChoice);
+  const [visited, setVisited] = useState({ visit, choice: completeWork });
+  const choice =
+    visit === null
+      ? own
+      : visited.visit === visit
+        ? visited.choice
+        : completeWork;
+  const setChoice = (next: ListChoice) =>
+    visit === null ? setOwn(next) : setVisited({ visit, choice: next });
   const [searching, setSearching] = useState(false);
   const [filtering, setFiltering] = useState(false);
   const field = useRef<TextInputInstance>(null);
@@ -365,7 +382,7 @@ export function WorkOrderList({
   const list = workListOf(data, choice, now);
   const on = activeFilters(choice);
   const query = choice.query.trim();
-  const narrowed = choice.mine || choice.unplanned;
+  const narrowed = isNarrowed(choice);
   const running = runningJobOf(data.orders, data.personId, (id) =>
     data.timeSheetOf(id, new Date(now).toISOString()),
   );
@@ -388,7 +405,13 @@ export function WorkOrderList({
       action={{
         label: t("mobile.workQueue.clear"),
         onPress: () =>
-          setChoice({ ...choice, query: "", mine: false, unplanned: false }),
+          setChoice({
+            ...choice,
+            query: "",
+            mine: false,
+            unplanned: false,
+            complete: false,
+          }),
       }}
     />
   ) : query ? (

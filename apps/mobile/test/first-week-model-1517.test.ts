@@ -23,6 +23,8 @@ const read = (
       failed: false,
       lastCount: null,
       onHome: true,
+      known: null,
+      retrying: false,
       ...change,
     },
     TZ,

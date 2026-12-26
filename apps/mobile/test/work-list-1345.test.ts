@@ -237,6 +237,30 @@ describe("tabs, search and filters", () => {
     assert.deepEqual(ids(orders, { query: "gearbox" }), []);
   });
 
+  it("narrows to complete work, with the search, the sort and the tabs", () => {
+    const all = [
+      ...orders,
+      order({ id: "b", code: "WO-8", title: "B belt", status: "complete" }),
+      order({ id: "a", code: "WO-9", title: "A belt", status: "complete" }),
+    ];
+    const shown = (over: Partial<ListChoice>) =>
+      ids(all, { complete: true, ...over });
+    assert.deepEqual(shown({ sort: "title" }), ["a", "b"]);
+    assert.deepEqual(shown({ query: "wo-8" }), ["b"]);
+    assert.deepEqual(shown({ tab: "closed" }), []);
+    const list = workListOf(site(all), choice({ query: "belt" }), NOW);
+    assert.deepEqual([list.complete, list.offers.complete], [2, true]);
+    assert.equal(
+      workListOf(site(orders), choice(), NOW).offers.complete,
+      false,
+    );
+    assert.equal(
+      workListOf(site([]), choice({ complete: true }), NOW).offers.complete,
+      true,
+      "stays to be taken off",
+    );
+  });
+
   it("counts a filter with the search and the other filter on", () => {
     const list = workListOf(site(orders), choice({ unplanned: true }), NOW);
     assert.equal(list.mine, 1);
@@ -246,8 +270,16 @@ describe("tabs, search and filters", () => {
   it("offers a filter only where it finds something, and never Mine to a guest", () => {
     const offers = (over: Partial<ListSite>, tab: ListChoice["tab"]) =>
       workListOf(site(orders, over), choice({ tab }), NOW).offers;
-    assert.deepEqual(offers({}, "open"), { mine: true, unplanned: true });
-    assert.deepEqual(offers({}, "closed"), { mine: false, unplanned: false });
+    assert.deepEqual(offers({}, "open"), {
+      mine: true,
+      unplanned: true,
+      complete: false,
+    });
+    assert.deepEqual(offers({}, "closed"), {
+      mine: false,
+      unplanned: false,
+      complete: false,
+    });
     assert.equal(offers({ guest: true }, "open").mine, false);
   });
 
@@ -256,6 +288,7 @@ describe("tabs, search and filters", () => {
     const all = choice({
       mine: true,
       unplanned: true,
+      complete: true,
       sort: "title",
       plan: true,
       query: "pump",
@@ -263,10 +296,16 @@ describe("tabs, search and filters", () => {
     const on = activeFilters(all);
     assert.deepEqual(
       on.map((f) => f.label),
-      ["Mine", "Unplanned", "Sorted by Title", "Plan and readiness"],
+      [
+        "Mine",
+        "Unplanned",
+        "Complete",
+        "Sorted by Title",
+        "Plan and readiness",
+      ],
     );
     assert.deepEqual(on[0]?.without, { ...all, mine: false });
-    assert.deepEqual(on[2]?.without, { ...all, sort: null });
+    assert.deepEqual(on[3]?.without, { ...all, sort: null });
     assert.deepEqual(
       withoutFilters({ ...all, tab: "waiting" }),
       choice({ tab: "waiting", query: "pump" }),

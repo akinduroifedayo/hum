@@ -240,9 +240,15 @@ export function App() {
             state={state}
             deviceId={deviceId}
             dispatch={dispatch}
-            onSignedIn={(server, answer, siteCode) =>
-              signedIn(server, answer, "setup", siteCode)
-            }
+            onSignedIn={(server, answer, siteCode) => {
+              const { person, sites } = answer.session;
+              const first = sites.find(({ code }) => code === siteCode);
+              // First run makes this person's first week at that site.
+              phoneFirstWeek
+                .open(server, person.id)
+                .saveKnown(first?.id ?? null);
+              return signedIn(server, answer, "setup", siteCode);
+            }}
           />
         );
       case "sign-in":

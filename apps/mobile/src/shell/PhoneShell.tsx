@@ -91,11 +91,13 @@ import type { BacklogChangeStore } from "../backlog/change-store.ts";
 import type { BacklogStore } from "../backlog/store.ts";
 import { FirstWeekCard } from "../first-week/FirstWeekCard";
 import { FirstWeekPage } from "../first-week/FirstWeekPage";
-import { firstWeekView } from "../first-week/model.ts";
+import { WaitingCard } from "../first-week/FirstWeekWaiting";
+import { firstWeekView, waitingFor } from "../first-week/model.ts";
 import {
   afterTab,
   type FirstWeekPlace,
   openStep,
+  type ReadyWork,
 } from "../first-week/place.ts";
 import { reportInFront } from "../first-week/report.ts";
 import { type FirstWeekStore, firstWeekSite } from "../first-week/store.ts";
@@ -1460,6 +1462,7 @@ function Frame({
 
   const [firstWeekIn, setFirstWeekIn] = useState<FirstWeekPlace | null>(null);
   const firstWeekState = useFirstWeekState(firstWeek?.store ?? null);
+  const [readyWork, setReadyWork] = useState<ReadyWork | null>(null);
 
   const site = currentSite(session);
   const held = session.rolesAt[session.currentSiteCode] ?? [];
@@ -1602,6 +1605,7 @@ function Frame({
     setWorkOrderOpenIn(open ? { open, siteId: site.id } : null);
   useEffect(() => {
     setWorkOrderOpenIn((was) => (was && was.siteId !== site.id ? null : was));
+    setReadyWork((was) => (was?.siteId === site.id ? was : null));
   }, [site.id]);
   const pmTrail = pms && pmTrailIn?.siteId === site.id ? pmTrailIn.pms : [];
   const readsCompliance = compliance !== null;
@@ -1912,6 +1916,7 @@ function Frame({
       if (id !== "home") setHomeLeft(null);
     }
     setFirstWeekIn((was) => afterTab(was, id));
+    setReadyWork(null);
     setTab(id);
     setListScrolled(false);
     setLater(null);
@@ -2158,6 +2163,7 @@ function Frame({
     if (customOpen) reader?.leave();
     setCustomIn(null);
     setFirstWeekIn(null);
+    setReadyWork(null);
     setScannedStockActive(false);
     parts?.onClearOpenPart();
     assets.show(null);
@@ -2703,6 +2709,7 @@ function Frame({
             }
           : null
       }
+      visit={tab === "work" ? readyWork : null}
       onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
       onOpenWeek={() => setWorkOrderOpen({ kind: "week" })}
     />
@@ -2998,24 +3005,28 @@ function Frame({
     firstWeek && weekSite && firstWeekState
       ? firstWeekView(firstWeekState, weekSite.time_zone, Date.now())
       : null;
+  const weekWaiting =
+    weekSite && firstWeekState ? waitingFor(firstWeekState) : null;
   const firstWeekOpen =
     weekHere && firstWeekIn?.siteId === site.id && !firstWeekIn.away;
   const openFirstWeek = () => {
     if (!weekSite || (!weekHere && !onSiteChange(weekSite.code))) return;
     setSheetOpen(false);
-    setFirstWeekIn({ siteId: weekSite.id, from: tab, away: false });
+    setFirstWeekIn({ siteId: weekSite.id, from: tab, away: false, step: null });
   };
   const openWeekStep = (step: FirstWeekStep) => {
     const openTab = (id: TabId, open = () => selectTab(id)) => {
       const offset = { x: 0, y: homeScroll.current };
       open();
       if (tab === "home" && reaches(layout, id))
-        setHomeLeft({ siteId: site.id, tab: id, offset });
+        setHomeLeft({ siteId: site.id, tab: id, offset, step });
       if (firstWeekOpen)
-        setFirstWeekIn({ siteId: site.id, from: tab, away: true });
+        setFirstWeekIn({ siteId: site.id, from: tab, away: true, step });
     };
     const back = firstWeekOpen ? t("mobile.firstWeek.title") : tabLabels[tab];
-    openStep(step, {
+    const state = firstWeekState?.list?.steps.find((at) => at.step === step);
+    if (!state) return;
+    openStep(state, {
       addAsset: () => openTab("assets", () => runAdd("asset")),
       printLabels: () => locations.labels?.print?.([]),
       people: () => openScreen("people"),
@@ -3025,6 +3036,11 @@ function Frame({
           pms: [{ pmId: null, order: null, back }],
         }),
       tab: (id) => openTab(id),
+      ready: () =>
+        openTab("work", () => {
+          selectTab("work");
+          setReadyWork({ siteId: site.id });
+        }),
     });
   };
   const hideFirstWeek = (hidden: boolean) => {
@@ -3043,14 +3059,18 @@ function Frame({
     });
   };
   const retryFirstWeek = () => firstWeek?.store.refresh();
-  const firstWeekRow = weekView ? (
-    <SheetButton
-      label={t("mobile.firstWeek.title")}
-      detail={weekView.count ?? undefined}
-      icon={moreIcon("check")}
-      onPress={openFirstWeek}
-    />
-  ) : null;
+  const firstWeekRow =
+    weekView || (weekWaiting && weekWaiting !== "offline") ? (
+      <SheetButton
+        label={t("mobile.firstWeek.title")}
+        detail={weekView?.count ?? undefined}
+        icon={moreIcon("check")}
+        onPress={openFirstWeek}
+      />
+    ) : null;
+  // Only once the page of all six isn't over it.
+  const fromStep =
+    !firstWeekOpen && homeLeft?.siteId === site.id && homeLeft.step != null;
   /** Filled only where Home has no filled button before it (DESIGN.md, Home). */
   const firstWeekCard = (homeFilled: boolean) =>
     firstWeek && weekHere && weekView && firstWeekState?.onHome ? (
@@ -3058,9 +3078,17 @@ function Frame({
         view={weekView}
         server={firstWeek.server}
         filled={!homeFilled}
+        arriving={fromStep}
         onSeeAll={openFirstWeek}
         onOpen={openWeekStep}
         onHide={hideFirstWeek}
+        onRetry={retryFirstWeek}
+      />
+    ) : weekHere && weekWaiting && weekWaiting !== "offline" ? (
+      <WaitingCard
+        waiting={weekWaiting}
+        retrying={firstWeekState?.retrying ?? false}
+        onSeeAll={openFirstWeek}
         onRetry={retryFirstWeek}
       />
     ) : null;
@@ -3091,19 +3119,26 @@ function Frame({
     overReports;
   const firstWeekStore = firstWeek?.store;
   const overPage = pmTrail.length > 0 || workOrderOpen !== null || reportOpen;
-  const homeInView =
-    tab === "home" &&
-    weekHere &&
-    !rootCovered &&
-    !screen &&
-    !accessibilityHidden;
-  const firstWeekInView =
-    homeInView ||
-    (firstWeekOpen && !overPage && !screen && !accessibilityHidden);
-  // A step done on its own screen shows as soon as the person is back.
+  const weekPlace =
+    screen || accessibilityHidden
+      ? null
+      : showingSheet
+        ? "sheet"
+        : firstWeekOpen
+          ? overPage
+            ? null
+            : "page"
+          : rootCovered
+            ? null
+            : tab === "home"
+              ? "today"
+              : tab === "more"
+                ? "more"
+                : null;
+  const homeInView = weekHere && weekPlace === "today";
   useEffect(() => {
-    if (firstWeekInView) firstWeekStore?.refresh();
-  }, [firstWeekStore, firstWeekInView]);
+    firstWeekStore?.inFront(weekPlace && { place: weekPlace, site: site.id });
+  }, [firstWeekStore, weekPlace, site.id]);
   // A finished list stays up through this visit to Home, whatever covers it.
   useEffect(() => {
     if (homeInView) firstWeekStore?.homeShown(true);
@@ -4020,12 +4055,18 @@ function Frame({
           onClose={() => setInsightIn(null)}
         />
       ) : null}
-      {firstWeek && weekView && firstWeekState?.list && firstWeekOpen ? (
+      {firstWeek && firstWeekState && firstWeekOpen ? (
         <FirstWeekPage
           key={`first-week:${site.id}`}
           view={weekView}
-          hidden={firstWeekState.list.hidden}
-          left={firstWeekState.list.completion_seen && !firstWeekState.onHome}
+          waiting={weekWaiting}
+          retrying={firstWeekState.retrying}
+          arriving={firstWeekIn.step}
+          hidden={firstWeekState.list?.hidden ?? false}
+          left={
+            firstWeekState.list?.completion_seen === true &&
+            !firstWeekState.onHome
+          }
           server={firstWeek.server}
           siteName={site.name}
           backLabel={tabLabels[tab]}

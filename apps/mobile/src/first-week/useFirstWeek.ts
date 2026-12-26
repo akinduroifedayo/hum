@@ -1,6 +1,7 @@
 import type { Session } from "@hum/session";
 import type { DeviceStore } from "@hum/sync/device";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { AppState } from "react-native";
 import { firstWeekApi } from "./api.ts";
 import { phoneFirstWeek } from "./storage.ts";
 import {
@@ -10,6 +11,7 @@ import {
   installOf,
   isAdminSomewhere,
 } from "./store.ts";
+import { onReturn } from "./sync.ts";
 
 /** The signed-in Admin's first week store; null for everyone else. */
 export function useFirstWeek({
@@ -47,7 +49,14 @@ export function useFirstWeek({
     [admin, server, token, personId],
   );
   useEffect(() => () => store?.close(), [store]);
+  useEffect(() => {
+    if (session) store?.signedInAs(session);
+  }, [store, session]);
   useEffect(() => store?.setOnline(online), [store, online]);
+  useEffect(
+    () => (store ? onReturn(AppState, store.refresh) : undefined),
+    [store],
+  );
   useEffect(() => {
     if (admin === false) phoneFirstWeek.forget(server, personId);
   }, [admin, server, personId]);

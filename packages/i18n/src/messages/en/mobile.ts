@@ -6624,6 +6624,7 @@ export const mobile = {
   "mobile.firstWeek.skippedFact": "Skipped. {fact}",
   "mobile.firstWeek.unknown": "The count didn’t load",
   "mobile.firstWeek.tryAgain": "Try again",
+  "mobile.firstWeek.loading": "Loading your first week",
   "mobile.firstWeek.failed": "Your first week didn’t load",
   "mobile.firstWeek.failed.kept": "This is the list this phone last had.",
   "mobile.firstWeek.skip": "Skip",

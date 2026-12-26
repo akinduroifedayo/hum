@@ -6,7 +6,7 @@ import * as session from "@hum/session";
 import { humTheme } from "@hum/tokens";
 import * as typeCopy from "../src/asset-types/copy.ts";
 import { firstWeekApi } from "../src/first-week/api.ts";
-import { firstWeekView } from "../src/first-week/model.ts";
+import { firstWeekView, waitingFor } from "../src/first-week/model.ts";
 import { afterTab, openStep } from "../src/first-week/place.ts";
 import {
   type FirstWeekState,
@@ -17,7 +17,13 @@ import {
 import * as shellCopy from "../src/shell/copy.ts";
 import { filterOptions } from "../src/shell/filter-options.ts";
 import * as sheetRows from "../src/shell/sheet.ts";
-import { type Look, platforms, stage, styleOf } from "./draw-part.ts";
+import {
+  type Look,
+  type Part,
+  platforms,
+  stage,
+  styleOf,
+} from "./draw-part.ts";
 import {
   allDone,
   by,
@@ -42,13 +48,15 @@ import {
   tap,
   texts,
   words,
+  said as wordsOf,
 } from "./phone-screen.ts";
 import { type Drawn, h } from "./render-bar.ts";
-import { flat } from "./yoga-style.ts";
+import { flat, frame } from "./yoga-style.ts";
 
 const NOW = Date.parse("2026-12-30T20:00:00.000Z");
 const shared: object[] = [];
 const said: string[] = [];
+const landed: unknown[] = [];
 const extra = {
   ...session,
   ...device,
@@ -66,6 +74,7 @@ const extra = {
   },
   AccessibilityInfo: {
     announceForAccessibility: (text: string) => void said.push(text),
+    setAccessibilityFocus: (node: unknown) => void landed.push(node),
   },
   KeyboardRoom: slot(),
   Animated: { View: "View" },
@@ -80,6 +89,7 @@ const extra = {
 };
 const more = [
   "first-week/FirstWeekParts.tsx",
+  "first-week/FirstWeekWaiting.tsx",
   "pms/PmPages.tsx",
   "asset-types/ui.tsx",
   "people/ui.tsx",
@@ -97,6 +107,8 @@ const stateOf = (
   failed: false,
   lastCount: null,
   onHome: true,
+  known: null,
+  retrying: false,
   ...change,
 });
 const viewOf = (list: session.FirstWeek, change?: Partial<FirstWeekState>) =>
@@ -117,7 +129,19 @@ const card = (look: Look, props: object) =>
     ...look,
     extra,
     more,
-  })({ server: SERVER, filled: true, ...actions, ...props });
+  })({ server: SERVER, filled: true, arriving: false, ...actions, ...props });
+const waiting = (look: Look) => {
+  const draw = stage("first-week/FirstWeekWaiting.tsx", "WaitingCard", {
+    ...look,
+    extra,
+    more,
+  });
+  return (props: object): Drawn => draw({ ...actions, ...props });
+};
+const loading = (drawn: Drawn) =>
+  drawn.parts.filter((p) => p.props.accessibilityRole === "progressbar");
+/** The height a card or row takes, once drawn. */
+const heightOf = (drawn: Drawn) => frame((drawn.parts[0] as Part).node).height;
 const page = (look: Look) => {
   const draw = stage("first-week/FirstWeekPage.tsx", "FirstWeekPage", {
     ...look,
@@ -130,6 +154,8 @@ const page = (look: Look) => {
       siteName: "Dallas Plant 02",
       backLabel: "More",
       covered: false,
+      arriving: null,
+      waiting: null,
       hidden: false,
       left: false,
       ...actions,
@@ -322,6 +348,89 @@ for (const platform of platforms)
       assert.deepEqual(did(), ["hide"]);
     });
 
+    it("holds the card's place while a known list loads", () => {
+      const drawn = waiting({ platform })({ waiting: "loading" });
+      assert.deepEqual(screen(drawn), [
+        "Your first week",
+        "[See all six steps]",
+      ]);
+      assert.deepEqual(
+        loading(drawn).map((p) => [
+          p.props.accessible,
+          p.props.accessibilityLabel,
+          p.props.accessibilityState,
+        ]),
+        [[true, "Loading your first week", { busy: true }]],
+      );
+      assert.equal(
+        heightOf(drawn),
+        heightOf(card({ platform }, { view: viewOf(second) })),
+      );
+      tap(button(drawn, "See all six steps"));
+      assert.deepEqual(did(), ["see all"]);
+    });
+
+    it("holds six rows on the page, with no count", () => {
+      const show = page({ platform });
+      const drawn = show({ view: null, waiting: "loading" });
+      assert.equal(loading(drawn).length, 1);
+      assert.equal(
+        loading(drawn)[0]?.props.accessibilityLabel,
+        "Loading your first week",
+      );
+      assert.equal(
+        drawn.parts.filter((p) => p.props.testID === "first-week-bone").length,
+        6,
+      );
+      assert.ok(!texts(drawn).some((p) => /of 6/.test(wordsOf(p))));
+      said.length = 0;
+      show({ view: viewOf(second) });
+      assert.deepEqual(said, [], "steps already done aren't news");
+    });
+
+    it("says a first read failed in its own place, and tries again there", () => {
+      const show = waiting({ platform });
+      const drawn = show({ waiting: "failed", retrying: false });
+      assert.deepEqual(screen(drawn), [
+        "Your first week",
+        "Your first week didn’t load",
+        "[Try again]",
+      ]);
+      assert.equal(loading(drawn).length, 0);
+      tap(button(drawn, "Try again"));
+      assert.deepEqual(did(), ["retry"]);
+      const again = show({ waiting: "failed", retrying: true });
+      assert.equal(
+        button(again, "Try again").path,
+        button(drawn, "Try again").path,
+      );
+      assert.deepEqual(button(again, "Try again").props.state, {
+        disabled: true,
+        busy: true,
+      });
+      const all = page({ platform })({ view: null, waiting: "failed" });
+      words(all, "Your first week didn’t load");
+      tap(button(all, "Try again"));
+      assert.deepEqual(did(), ["retry"]);
+      const offline = page({ platform })({ view: null, waiting: "offline" });
+      assert.equal(loading(offline).length, 0);
+      assert.ok(!pressable(offline).some((p) => p.props.label === "Try again"));
+    });
+
+    it("lands a screen reader where the person left, once", () => {
+      landed.length = 0;
+      const show = page({ platform });
+      show({ view: viewOf(second), arriving: "close" });
+      show({ view: viewOf(second), arriving: "close" });
+      assert.equal(landed.length, 1);
+      card({ platform }, { view: viewOf(second), arriving: true });
+      card({ platform }, { view: viewOf(week(allDone)), arriving: true });
+      assert.equal(landed.length, 3);
+      card({ platform }, { view: viewOf(second) });
+      page({ platform })({ view: viewOf(second) });
+      assert.equal(landed.length, 3);
+    });
+
     it("has its row straight above Settings", () => {
       const rows = stage("shell/SiteSheet.tsx", "SheetRows", {
         platform,
@@ -344,6 +453,17 @@ for (const platform of platforms)
       assert.ok(settings);
     });
   });
+
+it("cuts nothing and keeps every target while a list loads or has failed", () => {
+  for (const look of looks)
+    for (const drawn of [
+      waiting(look)({ waiting: "loading" }),
+      waiting(look)({ waiting: "failed", retrying: false }),
+    ]) {
+      inside(drawn);
+      for (const part of pressable(drawn)) isTarget(part, look.platform);
+    }
+});
 
 it("cuts nothing and keeps every target, at every size", () => {
   for (const look of looks)
@@ -381,8 +501,10 @@ describe("where the list goes and whose it is (#1517)", () => {
   it("opens each step's own screen", () => {
     const opened: string[] = [];
     const note = (what: string) => () => void opened.push(what);
-    for (const step of session.firstWeekSteps)
+    const { steps } = week({ close: { counts: { complete: 0 } } });
+    for (const step of steps)
       openStep(step, {
+        ready: note("ready"),
         addAsset: note("add asset"),
         printLabels: note("print"),
         people: note("people"),
@@ -399,8 +521,45 @@ describe("where the list goes and whose it is (#1517)", () => {
     ]);
   });
 
+  it("opens only the complete ones when there are any", () => {
+    const opened: string[] = [];
+    const never = () => assert.fail("not this step's screen");
+    const [, , , , close] = week().steps;
+    const [, , , , unknown] = week({ close: "unknown" }).steps;
+    for (const step of [close, unknown])
+      openStep(step, {
+        addAsset: never,
+        printLabels: never,
+        people: never,
+        pms: never,
+        tab: (id) => void opened.push(id),
+        ready: () => void opened.push("ready"),
+      });
+    assert.deepEqual(opened, ["ready", "work"]);
+  });
+
+  it("knows the site of a list it hasn't read yet", () => {
+    const admin = session.withRole(session.sampleSession, "Admin");
+    const here = session.currentSite(admin);
+    const state = { ...stateOf(week()), list: null, known: here.id };
+    assert.equal(firstWeekSite(state, admin)?.id, here.id);
+    assert.equal(waitingFor(state), "loading");
+    assert.equal(waitingFor({ ...state, failed: true }), "failed");
+    assert.equal(
+      waitingFor({ ...state, failed: true, online: false }),
+      "offline",
+    );
+    assert.equal(waitingFor({ ...state, known: null }), null);
+    assert.equal(waitingFor(stateOf(week())), null);
+  });
+
   it("comes back to the page from a step's tab, and closes on any other tab", () => {
-    const away = { siteId: SITE, from: "more", away: true } as const;
+    const away = {
+      siteId: SITE,
+      from: "more",
+      away: true,
+      step: "close",
+    } as const;
     assert.deepEqual(afterTab(away, "more"), { ...away, away: false });
     assert.deepEqual(afterTab(away, "inbox"), away);
     assert.equal(afterTab({ ...away, away: false }, "inbox"), null);
@@ -508,6 +667,20 @@ describe("the first week in the shell (#1517)", () => {
       /\{firstWeek\} <RoleSections/,
     );
     assert.equal(shell.split("overSettings={firstWeekRow}").length, 3);
+  });
+
+  it("ends a visit for complete work with any press of a tab, or another site", () => {
+    const selectTab = shell.slice(
+      shell.indexOf("const selectTab ="),
+      shell.indexOf("const leaveHome ="),
+    );
+    assert.ok(selectTab.includes("setReadyWork(null);"));
+    assert.ok(
+      shell.includes(
+        "setReadyWork((was) => (was?.siteId === site.id ? was : null)); }, [site.id]);",
+      ),
+    );
+    assert.ok(shell.includes('visit={tab === "work" ? readyWork : null}'));
   });
 
   it("tells Hum only of the report in front of the person", () => {

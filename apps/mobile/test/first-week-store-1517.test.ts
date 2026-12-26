@@ -251,7 +251,7 @@ describe("the first week on a phone (#1517)", () => {
 
   it("tells Hum of a report only at the list's site, and only until the step is done", async () => {
     const server = hum(week());
-    const { store, sync } = open(server);
+    const { store, sync, back } = open(server);
     await sync();
     store.reportOpened(OTHER_SITE, null);
     await settle();
@@ -260,7 +260,7 @@ describe("the first week on a phone (#1517)", () => {
     await settle();
     assert.deepEqual(server.writes(), ["report here null"]);
     server.list = week({ report: { done: by("2026-12-30T13:00:00.000Z") } });
-    await sync();
+    await back();
     store.reportOpened(SITE, null);
     await settle();
     assert.equal(server.writes().length, 1);
@@ -299,13 +299,13 @@ describe("the first week on a phone (#1517)", () => {
 
   it("follows a list hidden or finished on the web", async () => {
     const server = hum(week());
-    const { store, sync } = open(server);
+    const { store, sync, back } = open(server);
     await sync();
     server.list = week({}, { hidden: true });
-    await sync();
+    await back();
     assert.equal(store.state().onHome, false);
     server.list = week(allDone, { completion_seen: true });
-    await sync();
+    await back();
     assert.equal(store.state().onHome, false);
   });
 
@@ -313,19 +313,20 @@ describe("the first week on a phone (#1517)", () => {
     const server = hum(
       week({ data: { done: by("2026-12-21T15:00:00.000Z") } }),
     );
-    const { store, sync } = open(server);
+    const { store, sync, back } = open(server);
     await sync();
     server.list = week({ labels: "unknown" });
-    await sync();
+    await back();
+    assert.ok(!store.state().list?.steps[1].known);
     assert.deepEqual(store.state().lastCount, { done: 1, skipped: 0 });
   });
 
   it("says a read failed and keeps the list, then tries again", async () => {
     const server = hum(week());
-    const { store, sync } = open(server);
+    const { store, sync, back } = open(server);
     await sync();
     server.fail.read = "no-connection";
-    await sync();
+    await back();
     assert.equal(store.state().failed, true);
     assert.deepEqual(store.state().list, week());
     server.fail = {};

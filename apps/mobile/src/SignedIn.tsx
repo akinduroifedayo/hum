@@ -125,6 +125,7 @@ import {
   useRefusedDocumentNotes,
 } from "./documents/offline-notes.ts";
 import type { FirstWeekStore } from "./first-week/store.ts";
+import { pulledFrom } from "./first-week/sync.ts";
 import { useFirstWeek } from "./first-week/useFirstWeek.ts";
 import { assetFlagsOf, flagPhotoSource } from "./flags/api.ts";
 import type { PhoneFlags } from "./flags/FlagsScreen";
@@ -520,7 +521,14 @@ export function SignedIn({
     reportSends.current = reports;
     const started = syncLane({
       store: opened,
-      transport,
+      transport: {
+        ...transport,
+        async pull(request, signal) {
+          const answer = await transport.pull(request, signal);
+          firstWeekNow.current?.pulled(pulledFrom(answer));
+          return answer;
+        },
+      },
       readPart,
       deleteFile,
       linkUp: linkUp.current,

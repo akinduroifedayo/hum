@@ -49,6 +49,8 @@ export interface ListChoice {
   sort: ListSort | null;
   mine: boolean;
   unplanned: boolean;
+  /** Only work that is complete, so ready to close. */
+  complete: boolean;
   plan: boolean;
 }
 
@@ -58,8 +60,14 @@ export const startingChoice: ListChoice = {
   sort: null,
   mine: false,
   unplanned: false,
+  complete: false,
   plan: false,
 };
+
+export const completeWork: ListChoice = { ...startingChoice, complete: true };
+
+export const isNarrowed = (choice: ListChoice): boolean =>
+  choice.mine || choice.unplanned || choice.complete;
 
 /** What the rows need to know of the site. `PhoneWorkOrders` has it all. */
 export interface ListSite {
@@ -146,11 +154,12 @@ export interface WorkList {
   rows: WorkOrderNode[];
   counts: Record<ListTab, number>;
   sort: ListSort;
-  /** How many each filter leaves, with the search and the other filter on. */
+  /** How many each filter leaves, with the search and the other filters on. */
   mine: number;
   unplanned: number;
+  complete: number;
   /** Whether the filter is worth offering on this tab. */
-  offers: { mine: boolean; unplanned: boolean };
+  offers: { mine: boolean; unplanned: boolean; complete: boolean };
 }
 
 export function workListOf(
@@ -169,10 +178,14 @@ export function workListOf(
   });
   const mine = (w: WorkOrderNode) =>
     isAssignedTo(w, site.personId, site.schedule.crews);
-  const rows = found.filter(
-    (w) =>
-      (!choice.mine || mine(w)) && (!choice.unplanned || Boolean(w.unplanned)),
-  );
+  const keeps = (on: Pick<ListChoice, "mine" | "unplanned" | "complete">) =>
+    found.filter(
+      (w) =>
+        (!on.mine || mine(w)) &&
+        (!on.unplanned || Boolean(w.unplanned)) &&
+        (!on.complete || w.status === "complete"),
+    );
+  const rows = keeps(choice);
   const sort = choice.sort ?? defaultSort(choice.tab);
   if (sort === "finish") rows.sort(byFinish(now));
   if (sort === "priority") rows.sort((a, b) => a.priority - b.priority);
@@ -189,13 +202,13 @@ export function workListOf(
       closed: closed.length,
     },
     sort,
-    mine: found.filter((w) => mine(w) && (!choice.unplanned || w.unplanned))
-      .length,
-    unplanned: found.filter((w) => w.unplanned && (!choice.mine || mine(w)))
-      .length,
+    mine: keeps({ ...choice, mine: true }).length,
+    unplanned: keeps({ ...choice, unplanned: true }).length,
+    complete: keeps({ ...choice, complete: true }).length,
     offers: {
       mine: !site.guest && (choice.mine || inTab.some(mine)),
       unplanned: choice.unplanned || inTab.some((w) => w.unplanned),
+      complete: choice.complete || inTab.some((w) => w.status === "complete"),
     },
   };
 }
@@ -211,7 +224,7 @@ export const withoutFilters = (choice: ListChoice): ListChoice => ({
   query: choice.query,
 });
 
-export type FilterKey = "sort" | "mine" | "unplanned" | "plan";
+export type FilterKey = "sort" | "mine" | "unplanned" | "complete" | "plan";
 
 /** What is on, as its removable chip says it. Marks the filter icon too. */
 export function activeFilters(
@@ -229,6 +242,12 @@ export function activeFilters(
       key: "unplanned",
       label: t("mobile.work-orders.list.unplanned"),
       without: { ...choice, unplanned: false },
+    });
+  if (choice.complete)
+    on.push({
+      key: "complete",
+      label: workOrderStatusLabels.complete,
+      without: { ...choice, complete: false },
     });
   if (choice.sort !== null && choice.sort !== defaultSort(choice.tab))
     on.push({

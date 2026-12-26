@@ -188,6 +188,21 @@ function factOf(step: FirstWeekStepState, day: DayOf): string {
   }
 }
 
+/**
+ * Why a list this phone knows of isn't on it: the first read runs, it failed,
+ * or there is no signal to read it with. Null with a list, and for everyone
+ * this phone knows of none for.
+ */
+export type Waiting = "loading" | "failed" | "offline";
+export const waitingFor = (state: FirstWeekState): Waiting | null =>
+  state.list || state.known === null
+    ? null
+    : !state.online
+      ? "offline"
+      : state.failed
+        ? "failed"
+        : "loading";
+
 export function firstWeekView(
   { list, readAt, online, failed, lastCount }: FirstWeekState,
   timeZone: string,

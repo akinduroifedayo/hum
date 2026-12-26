@@ -9,7 +9,8 @@ import { storeFileName } from "../sync/person-store.ts";
 /**
  * The first week list as Hum last gave it, and the choices Hum doesn't have
  * yet (#1517), in one file per server and person. Signing out forgets the
- * list; the choices stay, as queued work does, until that person is back.
+ * list; the choices stay, as queued work does, until that person is back. So
+ * does the site of a list Today would show, and nothing else about it.
  */
 
 export type Choice =
@@ -18,12 +19,18 @@ export type Choice =
   | { kind: "completion-seen" }
   | { kind: "report"; report: string | null };
 
-/** A choice and where it was made, so it never reaches another list. */
-export interface Waiting {
-  choice: Choice;
-  site: string;
+/** Where, on which Hum and by whom a choice was made. */
+export interface Made {
   /** The Hum behind the address, or null when the phone couldn't tell. */
   install: string | null;
+  site: string;
+  person: string;
+}
+
+/** It is only ever sent to the list it was made about. */
+export interface Waiting {
+  choice: Choice;
+  made: Made;
 }
 
 export interface Count {
@@ -46,10 +53,14 @@ export interface FirstWeekFile {
 }
 
 export interface FirstWeekSaved {
+  person: string;
   list(): SavedList | null;
   queue(): Waiting[];
   saveList(saved: SavedList | null): void;
   saveQueue(queue: readonly Waiting[]): void;
+  /** The site of a list Today would show, where this phone knows of one. */
+  known(): string | null;
+  saveKnown(site: string | null): void;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -73,13 +84,21 @@ function choiceOf(value: unknown): Choice | null {
   return null;
 }
 
+function madeOf(value: unknown): Made | null {
+  if (!isObject(value)) return null;
+  const { install, site, person } = value;
+  return (install === null || typeof install === "string") &&
+    typeof site === "string" &&
+    typeof person === "string"
+    ? { install, site, person }
+    : null;
+}
+
 function waitingOf(value: unknown): Waiting[] {
-  if (!isObject(value) || typeof value.site !== "string") return [];
-  const { site, install } = value;
+  if (!isObject(value)) return [];
   const choice = choiceOf(value.choice);
-  return choice && (install === null || typeof install === "string")
-    ? [{ choice, site, install }]
-    : [];
+  const made = madeOf(value.made);
+  return choice && made ? [{ choice, made }] : [];
 }
 
 export function firstWeekShelf(open: (name: string) => FirstWeekFile | null) {
@@ -105,7 +124,10 @@ export function firstWeekShelf(open: (name: string) => FirstWeekFile | null) {
       };
       const write = (key: string, value: unknown) =>
         open(name)?.set(key, JSON.stringify({ server, person, value }));
+      // An answer that lands after signing out keeps nothing.
+      const signedIn = () => (forgotten.get(name) ?? 0) === since;
       return {
+        person,
         list() {
           const value = read("list");
           if (!isObject(value) || typeof value.readAt !== "number") return null;
@@ -124,10 +146,16 @@ export function firstWeekShelf(open: (name: string) => FirstWeekFile | null) {
           return Array.isArray(value) ? value.flatMap(waitingOf) : [];
         },
         saveList(saved) {
-          // An answer that lands after signing out keeps nothing.
-          if ((forgotten.get(name) ?? 0) === since) write("list", saved);
+          if (signedIn()) write("list", saved);
         },
         saveQueue: (queue) => write("queue", queue),
+        known() {
+          const site = read("known");
+          return typeof site === "string" ? site : null;
+        },
+        saveKnown(site) {
+          if (signedIn()) write("known", site);
+        },
       };
     },
     forgetList(server: string, person: string) {
@@ -138,7 +166,9 @@ export function firstWeekShelf(open: (name: string) => FirstWeekFile | null) {
     /** For a person who is no longer an Admin anywhere: nothing waits. */
     forget(server: string, person: string) {
       this.forgetList(server, person);
-      open(nameOf(server, person))?.set("queue", "null");
+      const file = open(nameOf(server, person));
+      file?.set("queue", "null");
+      file?.set("known", "null");
     },
   };
 }

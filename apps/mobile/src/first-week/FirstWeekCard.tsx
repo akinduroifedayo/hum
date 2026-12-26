@@ -8,7 +8,12 @@ import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
 import { Panel, PanelRow } from "../work-orders/blocks";
-import { type FirstWeekActions, ImportRow, StepWords } from "./FirstWeekParts";
+import {
+  type FirstWeekActions,
+  ImportRow,
+  StepWords,
+  useArriving,
+} from "./FirstWeekParts";
 import type { FirstWeekView } from "./model.ts";
 
 /** The list on Today: the count, the next step and its button (#1517). */
@@ -16,6 +21,7 @@ export function FirstWeekCard({
   view: { rows, count, next, end },
   server,
   filled,
+  arriving,
   onSeeAll,
   onOpen,
   onHide,
@@ -25,10 +31,13 @@ export function FirstWeekCard({
   server: string;
   /** Home has no filled button before this one. */
   filled: boolean;
+  /** The person comes back from the tab its button opened. */
+  arriving: boolean;
   onSeeAll: () => void;
 } & Omit<FirstWeekActions, "onSkip">) {
   const { colors, type, fontScale } = useShell();
   const large = fontScale >= largeTextScale;
+  const at = useArriving(arriving);
   // An unknown step may be the next one, so the card says it didn't load.
   const shown = next ?? rows.find((row) => row.state === "unknown") ?? null;
   return (
@@ -39,6 +48,7 @@ export function FirstWeekCard({
           text={{ ...type.rowTitle, fontWeight: "600" }}
           color={colors.textPrimary}
           accessibilityRole="header"
+          ref={shown?.next ? undefined : at}
           style={large ? null : styles.fill}
         >
           {t("mobile.firstWeek.title")}
@@ -99,6 +109,7 @@ export function FirstWeekCard({
           </View>
           {shown.next ? (
             <ActionButton
+              ref={at}
               label={shown.button}
               tone={filled ? "primary" : "secondary"}
               size="list"

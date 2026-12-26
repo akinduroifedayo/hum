@@ -1,4 +1,4 @@
-import type { FirstWeekStep } from "@hum/session";
+import type { FirstWeekStep, FirstWeekStepState } from "@hum/session";
 import type { TabId } from "../shell/tabs.ts";
 
 /** The page of all six steps, and where it was opened. */
@@ -7,6 +7,13 @@ export interface FirstWeekPlace {
   from: TabId;
   /** A step's own tab is up instead. Going back to `from` brings it back. */
   away: boolean;
+  /** The step whose tab was opened, to come back to. */
+  step: FirstWeekStep | null;
+}
+
+/** A visit to Work for its complete work orders. Each press makes a new one. */
+export interface ReadyWork {
+  siteId: string;
 }
 
 export const afterTab = (
@@ -15,18 +22,19 @@ export const afterTab = (
 ): FirstWeekPlace | null =>
   was?.away ? { ...was, away: to !== was.from } : null;
 
-/** Opens the screen where a step is done. */
 export function openStep(
-  step: FirstWeekStep,
+  step: FirstWeekStepState,
   screens: {
     addAsset: () => void;
     printLabels: () => void;
     people: () => void;
     pms: () => void;
     tab: (id: TabId) => void;
+    /** Work, with only its complete work orders. */
+    ready: () => void;
   },
 ): void {
-  switch (step) {
+  switch (step.step) {
     case "data":
       screens.addAsset();
       break;
@@ -40,7 +48,8 @@ export function openStep(
       screens.pms();
       break;
     case "close":
-      screens.tab("work");
+      if (step.known && step.counts.complete > 0) screens.ready();
+      else screens.tab("work");
       break;
     case "report":
       screens.tab("reports");

@@ -10,9 +10,11 @@ import type {
   Choice,
   Count,
   FirstWeekSaved,
+  Made,
   SavedList,
   Waiting,
 } from "./saved.ts";
+import { countsIn, type Pulled } from "./sync.ts";
 
 /**
  * The first Admin's list on this phone (#1517): what Hum last said, with the
@@ -30,15 +32,31 @@ export interface FirstWeekState {
   lastCount: Count | null;
   /** The card is on Home: not hidden, and not already seen finished. */
   onHome: boolean;
+  /** The site of a list this phone knows of, whether or not it has it now. */
+  known: string | null;
+  /** Hum is being asked again after it answered nothing usable. */
+  retrying: boolean;
+}
+
+/** Where the list, or its row, can be what the person has in front of them. */
+export interface Front {
+  place: "today" | "page" | "more" | "sheet";
+  site: string;
 }
 
 export interface FirstWeekStore {
   state(): FirstWeekState;
   subscribe(listener: () => void): () => void;
   setOnline(online: boolean): void;
+  /** Whose roles and sites these are, now and at each change. */
+  signedInAs(session: Session): void;
+  /** What a sync's answers had rows for. */
+  pulled(pulled: readonly Pulled[]): void;
   /** A sync ended well, so the phone knows which Hum it is talking to. */
   synced(): void;
+  /** Reads the list again, unless this person has none. */
   refresh(): void;
+  inFront(front: Front | null): void;
   skip(step: FirstWeekStep, skipped: boolean): void;
   setHidden(hidden: boolean): void;
   /** Home opened or was left. A finished list shows there once. */
@@ -71,14 +89,25 @@ const isAdminAt = (session: Session, code: string): boolean =>
 export const isAdminSomewhere = (session: Session): boolean =>
   session.sites.some(({ code }) => isAdminAt(session, code));
 
-/** The list's own site, while the person is still an Admin there. */
+/** The list's own site, read yet or not, while the person is still an Admin there. */
 export const firstWeekSite = (
   state: FirstWeekState | null,
   session: Session,
 ): Session["sites"][number] | null =>
   session.sites.find(
-    ({ id, code }) => id === state?.list?.site_id && isAdminAt(session, code),
+    ({ id, code }) =>
+      id === (state?.list?.site_id ?? state?.known) && isAdminAt(session, code),
   ) ?? null;
+
+/** Changes only when the person's roles or sites do. */
+const accessOf = (session: Session): string =>
+  JSON.stringify([
+    session.companyRole,
+    session.guest !== undefined,
+    session.sites
+      .map(({ id, code }) => [id, [...(session.rolesAt[code] ?? [])].sort()])
+      .sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
+  ]);
 
 const RETRY_MS = 30_000;
 
@@ -128,12 +157,27 @@ export function firstWeekStore({
 }): FirstWeekStore {
   let kept: SavedList | null = saved.list();
   let queue: Waiting[] = saved.queue();
+  let known = saved.known();
   let online = false;
   let failed = false;
   /** A sync ended since the phone was last offline. */
   let proven = false;
-  /** Hum has to be read before anything is sent or trusted. */
-  let stale = true;
+  /** Hum was read since the phone was last offline. */
+  let heard = false;
+  /** Hum is to be read as soon as it can be. */
+  let wanted = true;
+  /** Something was sent since the last read. */
+  let sent = false;
+  /** Hum said this person has no list, so there is nothing to ask. */
+  let none = false;
+  let reading = false;
+  /** The list went out of view during this read. */
+  let left = false;
+  /** The sites where what a step counts changed since the last read. */
+  const changed = new Set<string>();
+  let front: Front | null = null;
+  let access: string | null = null;
+  let adminAt = (_site: string): boolean => true;
   let running = false;
   let closed = false;
   /** Home shows the finished list until the person leaves it. */
@@ -145,7 +189,7 @@ export function firstWeekStore({
     const list =
       kept &&
       queue
-        .filter(({ site }) => site === kept?.list.site_id)
+        .filter(({ made }) => made.site === kept?.list.site_id)
         .reduce((made, { choice }) => withChoice(made, choice), kept.list);
     return {
       list,
@@ -155,12 +199,25 @@ export function firstWeekStore({
       lastCount: kept?.lastCount ?? null,
       onHome:
         list !== null && !list.hidden && (finishing || !list.completion_seen),
+      known,
+      retrying: failed && reading,
     };
+  };
+  const setKnown = (site: string | null) => {
+    if (site === known) return;
+    known = site;
+    saved.saveKnown(site);
   };
   let state = read();
   const show = () => {
     if (closed) return;
     state = read();
+    if (state.list) {
+      const { site_id, hidden, completion_seen } = state.list;
+      const shows = !hidden && !completion_seen && adminAt(site_id);
+      setKnown(shows ? site_id : null);
+      state = { ...state, known };
+    }
     for (const listener of listeners) listener();
   };
 
@@ -173,21 +230,29 @@ export function firstWeekStore({
     saved.saveList(kept);
   };
 
+  const madeAt = (site: string): Made => ({
+    install: install(site),
+    site,
+    person: saved.person,
+  });
+
   /** Drops what was chosen for another list or another Hum, unsent. */
   const prune = () => {
     const list = kept?.list;
-    const left = queue.filter(
-      ({ choice, site, install: madeAt }) =>
+    const now = madeAt(list?.site_id ?? "");
+    const stays = queue.filter(
+      ({ choice, made }) =>
         list !== undefined &&
-        site === list.site_id &&
-        madeAt !== null &&
-        madeAt === install(site) &&
+        made.install !== null &&
+        made.install === now.install &&
+        made.site === now.site &&
+        made.person === now.person &&
         !(choice.kind === "report" && reportDone(list)),
     );
-    if (left.length < queue.length) setQueue(left);
+    if (stays.length < queue.length) setQueue(stays);
   };
 
-  const send = ({ choice, site }: Waiting) => {
+  const send = ({ choice, made }: Waiting) => {
     switch (choice.kind) {
       case "step":
         return api.skip(choice.step, choice.skipped);
@@ -196,7 +261,7 @@ export function firstWeekStore({
       case "completion-seen":
         return api.completionSeen();
       case "report":
-        return api.reportOpened(site, choice.report);
+        return api.reportOpened(made.site, choice.report);
     }
   };
 
@@ -205,8 +270,15 @@ export function firstWeekStore({
 
   /** Reads the list. True once it is Hum's own now. */
   async function readList(): Promise<boolean> {
-    stale = false;
+    wanted = false;
+    sent = false;
+    left = false;
+    changed.clear();
+    heard = true;
+    reading = true;
+    if (failed) show();
     const answer = await api.read();
+    reading = false;
     if (closed) return false;
     if (answer.kind === "ok") {
       const { done, skipped } = firstWeekProgress(answer.value.steps);
@@ -223,12 +295,14 @@ export function firstWeekStore({
     }
     if (answer.kind === "refused" && answer.error.error === "not_found") {
       failed = false;
+      none = true;
       setKept(null);
+      setKnown(null);
       setQueue([]);
       return false;
     }
-    stale = true;
-    failed = true;
+    heard = false;
+    failed = online || kept !== null;
     if (answer.kind === "refused" && isLost(answer.error.error))
       onLost(answer.error.error);
     return false;
@@ -248,7 +322,7 @@ export function firstWeekStore({
     // Changed while it was on its way, the newer one still goes. A refusal
     // drops it: reading the list again says what is so.
     setQueue(queue.filter((each) => each !== waiting));
-    stale = true;
+    sent = true;
     return true;
   }
 
@@ -258,19 +332,23 @@ export function firstWeekStore({
     running = true;
     clearTimeout(timer);
     try {
-      while (!closed && online && proven) {
-        if (stale) {
-          const isNow = await readList();
-          show();
-          if (!isNow) break;
+      while (!closed && online && !none) {
+        if (proven && heard) {
+          prune();
+          const [first] = queue;
+          if (first) {
+            const went = await sendFirst(first);
+            show();
+            if (!went) break;
+            continue;
+          }
+          if (sent) wanted = true;
         }
-        prune();
-        const [first] = queue;
-        if (first) {
-          const went = await sendFirst(first);
-          show();
-          if (!went) break;
-        } else if (!stale) break;
+        const holdsUp = proven && !heard && queue.length > 0;
+        if (!wanted && !holdsUp) break;
+        const isNow = await readList();
+        show();
+        if (!isNow) break;
       }
     } finally {
       running = false;
@@ -280,13 +358,25 @@ export function firstWeekStore({
     }
   }
 
+  /** The list, its card or its row is in front of the person. */
+  const inView = (): boolean =>
+    front !== null &&
+    (kept === null ||
+      front.place !== "today" ||
+      (front.site === kept.list.site_id && state.onHome));
+
+  const ask = () => {
+    wanted = true;
+    void run();
+  };
+
   const choose = (choice: Choice, site: string) => {
     const slot = slotOf(choice);
     setQueue([
       ...queue.filter(
-        (each) => each.site !== site || slotOf(each.choice) !== slot,
+        (each) => each.made.site !== site || slotOf(each.choice) !== slot,
       ),
-      { choice, site, install: install(site) },
+      { choice, made: madeAt(site) },
     ]);
     show();
     void run();
@@ -316,21 +406,45 @@ export function firstWeekStore({
       online = next;
       if (!online) {
         proven = false;
-        stale = true;
+        heard = false;
+        if (!kept) failed = false;
         clearTimeout(timer);
       }
       show();
       // A sync's end can be heard before the connection's return.
-      void run();
+      if (online) ask();
+    },
+    signedInAs(session) {
+      const was = access;
+      access = accessOf(session);
+      if (access === was) return;
+      const sites = session.sites.filter(({ code }) =>
+        isAdminAt(session, code),
+      );
+      adminAt = (site) => sites.some(({ id }) => id === site);
+      const listed = kept?.list.site_id ?? known;
+      const lost = listed !== null && !adminAt(listed);
+      if (lost) setKnown(null);
+      show();
+      if (was === null || !(none || lost)) return;
+      none = false;
+      ask();
+    },
+    pulled(pulled) {
+      for (const each of pulled) if (countsIn(each)) changed.add(each.site);
     },
     synced() {
       proven = true;
-      stale = true;
+      if (kept && changed.has(kept.list.site_id) && inView()) wanted = true;
       void run();
     },
-    refresh() {
-      stale = true;
-      void run();
+    refresh: ask,
+    inFront(next) {
+      if (next?.place === front?.place && next?.site === front?.site) return;
+      front = next;
+      if (!next) left = true;
+      // A read already on its way answers for someone who stayed.
+      else if (inView() && (!reading || left)) ask();
     },
     skip(step, skipped) {
       if (kept) choose({ kind: "step", step, skipped }, kept.list.site_id);
@@ -345,6 +459,7 @@ export function firstWeekStore({
       show();
     },
     reportOpened(site, report) {
+      if (none) return;
       if (kept && (kept.list.site_id !== site || reportDone(kept.list))) return;
       choose({ kind: "report", report }, site);
     },
