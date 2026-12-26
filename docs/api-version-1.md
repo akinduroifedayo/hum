@@ -34,7 +34,7 @@ An agent holds roles at its sites, the same roles people hold, and its key can n
 
 A change sent with a key is a **proposal**. Hum answers 202 with `proposal`, and nothing changes until a person confirms it. `GET /api/agent-proposals/mine` shows what became of each one. Every proposal needs a `reason`, and can name the records it rests on as `sources`.
 
-An Admin can **grant** an agent direct writes, for one kind of change at one site. Hum then saves such a change at once and answers 200 with `written`. Each write names the grant that covers it. A new work order, a work order's title or description, and approving a request always wait for a person.
+An Admin can **grant** an agent direct writes, for one kind of change at one site. Hum then saves such a change at once and answers 200 with `written`. Each write names the grant that covers it. No grant covers a kind of change added later: an Admin turns that one on by itself. A new work order, a work order's title or description, and approving a request always wait for a person.
 
 An Admin can also make an agent read-only. It still reads, and every change it sends answers 403 `agent_read_only`.
 

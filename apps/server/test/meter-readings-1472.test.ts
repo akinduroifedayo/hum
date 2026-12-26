@@ -615,6 +615,58 @@ describe("meter readings from a key (#1472)", () => {
     assert.equal((await rows(meter)).length, 1);
   });
 
+  it("leaves every decision about a reading, a meter and a proposal to a person", async () => {
+    const { asset, meter } = await makeMeter("Filler F-24");
+    await grant("Round Bot", "recordMeterReading");
+    assert.equal((await send("Round Bot", meter, 1054)).status, 200);
+    await grant("Round Bot", "recordMeterReading", false);
+    const id = await propose("Round Bot", meter, 1010);
+    const before = await rows(meter);
+    const flagged = before.find((r) => r.value === 1054);
+    const meters = `/api/sites/${north}/meters/${meter}`;
+    for (const [path, body, error] of [
+      [`${meters}/decisions`, { kind: "confirm", reading_id: flagged?.id }],
+      [`${meters}/decisions`, { kind: "void", reading_id: flagged?.id }],
+      [`${meters}/decisions`, { kind: "rollover" }],
+      [
+        `/api/sites/${north}/assets/${asset}/meters/readings`,
+        { readings: [{ meter_id: meter, value: 1011 }] },
+      ],
+      [`/api/agent-proposals/${id}/confirm`, { seen: null }, "person_only"],
+      [`/api/agent-proposals/${id}/reject`, { reason: "No" }, "person_only"],
+      [`/api/agent-proposals/${id}/undo`, {}, "person_only"],
+    ] as [string, object, string?][]) {
+      const res = await call(as("Round Bot"), "POST", path, body);
+      assert.equal(res.status, 403, `${path}: ${JSON.stringify(res.body)}`);
+      if (error) assert.equal(res.body.error, error);
+    }
+    assert.deepEqual(await rows(meter), before);
+    assert.equal((await view(id)).state, "waiting");
+  });
+
+  it("saves one reading when a person's Confirm is sent again", async () => {
+    const { meter } = await makeMeter("Filler F-25");
+    const id = await propose("Round Bot", meter, 1010);
+    const { seen } = await view(id);
+    const press = () =>
+      call(
+        { ...as("Tess"), ...NEW_CLIENT },
+        "POST",
+        `/api/agent-proposals/${id}/confirm`,
+        { seen },
+      );
+    assert.equal((await press()).status, 200);
+    const again = await press();
+    assert.equal(again.status, 409, JSON.stringify(again.body));
+    assert.equal(again.body.error, "already_decided");
+    await pastUndo();
+    await pastUndo();
+    assert.deepEqual(
+      (await rows(meter)).map((r) => r.value),
+      [1000, 1010],
+    );
+  });
+
   it("stops a read-only or revoked program, while its waiting reading can still be confirmed", async () => {
     await addProgram("Night Bot", ["Technician"]);
     await grant("Night Bot", "recordMeterReading");
@@ -744,14 +796,24 @@ describe("meter readings from a key (#1472)", () => {
          FROM work_order WHERE pm_id = $1 ORDER BY pm_cycle_index`,
         [pm.body.pm.id],
       );
-      return rows;
+      const raised = await h.pool.query(
+        `SELECT e.kind, e.actor, e.source FROM hum_event e
+         JOIN work_order w ON w.id = e.record_id
+         WHERE w.pm_id = $1 ORDER BY e.kind`,
+        [pm.body.pm.id],
+      );
+      return { orders: rows, events: raised.rows };
     };
     for (const [value, made] of [
       [1016, 1],
       [1054, 0],
     ] as const) {
       const typed = await orders("typed", value);
-      assert.equal(typed.length, made);
+      assert.equal(typed.orders.length, made);
+      assert.equal(
+        typed.events.filter((e) => e.kind === "work_order_created").length,
+        made,
+      );
       assert.deepEqual(await orders("direct", value), typed);
       assert.deepEqual(await orders("confirmed", value), typed);
     }

@@ -28,6 +28,7 @@ import { MCP_TOOL_NAMES, serveMcp } from "../apps/server/src/mcp.ts";
 import { ROUTE_RULES } from "../apps/server/src/permissions.ts";
 import {
   AUDIT_SOURCES_HEADER,
+  agentRowLabel,
   agentTextFields,
   GRANT_ACTIONS,
   NOTIFICATION_EVENTS,
@@ -106,6 +107,10 @@ const PROPOSALS = {
     kind: "triage",
     refusals: "TriageError",
     never: /^work_order_|id_taken/,
+  },
+  "POST /api/sites/:siteId/meters/:id/readings": {
+    kind: "meter_reading",
+    refusals: "ReadingError",
   },
 };
 
@@ -259,7 +264,7 @@ function accessOf(call, rule, proposal, fields) {
         : `A proposal, 202 with \`proposal\`, unless an Admin granted this agent the required direct writes at the site. Then it is saved at once: 200 with \`written\`.${
             actions.length > 1
               ? " Each changed field needs the grant named for it under Role. If the changed fields need different grants, this call needs each of those grants."
-              : ` This change needs the “${labelOf(actions[0])}” grant.`
+              : ` This change needs the “${agentRowLabel(actions[0])}” grant.`
           }${
             fields.some(
               (f) => proposal.kind === "change" && agentTextFields.includes(f),
@@ -446,7 +451,7 @@ export async function buildReference({
         new Set([
           ...analyzer
             .errorsIn(analyzer.typeNamed(proposal.refusals))
-            .codes.filter((c) => !proposal.never.test(c)),
+            .codes.filter((c) => !proposal.never?.test(c)),
           ...analyzer.errorsIn(analyzer.typeNamed("AgentProposeError")).codes,
           "not_found",
         ]);
