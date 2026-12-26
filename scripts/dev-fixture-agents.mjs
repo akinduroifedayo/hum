@@ -8,6 +8,7 @@
 // Then asset, location and triage proposals and grants (#575).
 import { createHash, randomUUID } from "node:crypto";
 import pg from "pg";
+import { proposedThenMoved, workday } from "./sample-days.mjs";
 
 const { createRecord, updateRecord, withActor } = await import(
   "../packages/db/src/index.ts"
@@ -19,12 +20,13 @@ const databaseUrl =
   process.env.DATABASE_URL ?? "postgres://hum@127.0.0.1:54329/hum_dev";
 const password = "sample dev password 155";
 
-async function api(path, { token, body, method = "POST" } = {}) {
+async function api(path, { token, body, method = "POST", requestId } = {}) {
   const res = await fetch(`${server}${path}`, {
     method,
     headers: {
       "content-type": "application/json",
       ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(requestId ? { "x-hum-request-id": requestId } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -184,13 +186,7 @@ const people = (
   await api(`/api/people?site=${d02.id}`, { token, method: "GET" })
 ).json;
 const dana = people.people.find((p) => p.name === "Dana Reyes");
-/** A day the sample Day shift works: the weekday on or after `days` from now. */
-const workday = (days) => {
-  const day = new Date(Date.now() + days * 86_400_000);
-  while ([0, 6].includes(day.getUTCDay())) day.setUTCDate(day.getUTCDate() + 1);
-  return day.toISOString().slice(0, 10);
-};
-const nextWeek = workday(7);
+const { proposed: nextWeek, moved: movedDay } = proposedThenMoved();
 const onShift = ids.shift ? { scheduled_shift_id: ids.shift } : {};
 const order = (n) => ids.orders[n % Math.max(ids.orders.length, 1)];
 
@@ -203,7 +199,12 @@ async function asAgent(name, calls) {
   const key = issued.json.key;
   try {
     for (const [what, path, body, method = "POST"] of calls) {
-      const res = await api(path, { token: key.key, body, method });
+      const res = await api(path, {
+        token: key.key,
+        body,
+        method,
+        requestId: randomUUID(),
+      });
       console.log(
         res.status === 202
           ? `${name} proposed ${what}`
@@ -314,7 +315,7 @@ if (ids.orders.length > 0 && !ids.made.has("Plant Copilot")) {
     const moved = await api(`/api/work-orders/${order(3).id}`, {
       token: priya.json.token,
       method: "PATCH",
-      body: { scheduled_day: workday(9), ...onShift },
+      body: { scheduled_day: movedDay, ...onShift },
     });
     console.log(
       `Priya Nair moved the scheduled date after it: ${moved.status}`,
@@ -353,7 +354,12 @@ async function withKey(agent, calls) {
   const key = issued.json.key;
   try {
     for (const [what, path, body, method = "POST"] of calls) {
-      const res = await api(path, { token: key.key, body, method });
+      const res = await api(path, {
+        token: key.key,
+        body,
+        method,
+        requestId: randomUUID(),
+      });
       console.log(
         res.json?.written
           ? `${agent.name} wrote ${what} under grant`
