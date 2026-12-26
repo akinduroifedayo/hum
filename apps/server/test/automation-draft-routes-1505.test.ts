@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
+import { createRecord, withActor } from "@hum/db";
 import {
   type AutomationRuleInput,
   aiFeatures,
@@ -244,7 +245,21 @@ describe("who may draft and decide", () => {
     });
     assert.equal(made.status, 201, made.text);
     const key = h.bearer(parseAgentWithKey(made.json()).key.key);
-    const nowhere = `/api/sites/${randomUUID()}/automation-rules`;
+    // Another organisation, with a site of its own.
+    const theirs = await withActor(h.pool, h.admin, async (tx) => {
+      const { id: organisation_id } = await createRecord(tx, "organisation", {
+        name: "Other Example Ltd",
+      });
+      const site = await createRecord(tx, "site", {
+        organisation_id,
+        name: "Their Mill",
+        code: "THEIR",
+        time_zone: "Europe/Berlin",
+        currency: "EUR",
+      });
+      return site.id;
+    });
+    const nowhere = `/api/sites/${theirs}/automation-rules`;
     for (const [path, body] of [
       ["/draft", { request: ASKED }],
       ["/draft/decision", { proof: "x", rule: null }],

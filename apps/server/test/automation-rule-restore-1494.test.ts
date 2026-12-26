@@ -9,6 +9,10 @@ import { freshDatabase } from "@hum/db/testing";
 import type { AuditFilter, AutomationRuleInput, Role } from "@hum/session";
 import type { Pool } from "pg";
 import { createAuditService } from "../src/audit.ts";
+import {
+  createRuleDraftProofs,
+  createRuleDrafts,
+} from "../src/automation-draft.ts";
 import { createAutomationRulesService } from "../src/automation-rules.ts";
 import { writePackage } from "../src/full-export-build.ts";
 import { dispatchEvents } from "../src/notifications.ts";
@@ -458,6 +462,95 @@ test("what rules did and what was done to them reads the same after a restore, w
   for (const id of [identity, await identityOf(db.pool)])
     assert.ok(!JSON.stringify([was, now, list]).includes(id));
 });
+
+test("what a person decided about a drafted rule is in the package, and reads and answers the same after a restore (#1505)", async () => {
+  const at = await automationPlant(h, "Third Mill");
+  const reader = (await at.member("Mona Manager", "Manager")).person;
+  const proofs = createRuleDraftProofs();
+  const on = (pool: Pool) => {
+    const rules = createAutomationRulesService({ pool });
+    const gateway = {
+      ready: async () => false,
+      send: () => assert.fail("a decision sends nothing"),
+    };
+    return { rules, drafts: createRuleDrafts({ gateway, rules, proofs }) };
+  };
+  const here = on(h.appPool);
+  const drafted = at.rule({ name: "Drafted" });
+  const open = {
+    field: "conditions",
+    kind: "location",
+    said: "Line 9",
+    reason: "not_found",
+  } as const;
+  const confirm = {
+    proof: proofs.seal(at.planner, at.site, drafted, []),
+    rule: { ...drafted, id: randomUUID() },
+    preview_key: "",
+  };
+  const reject = {
+    proof: proofs.seal(at.planner, at.site, drafted, [open]),
+    rule: null,
+  };
+  const preview = await here.rules.preview(at.planner, at.site, drafted);
+  assert.ok("key" in preview);
+  confirm.preview_key = preview.key;
+  for (const body of [confirm, reject])
+    assert.ok(
+      "decision" in (await here.drafts.decide(at.planner, at.site, body)),
+    );
+
+  const made = await exported(h.pool);
+  const rows = made
+    .records("automation_rule_draft_decision")
+    .sort((a, b) => (a.decision < b.decision ? -1 : 1));
+  assert.deepEqual(
+    rows.map((r) => [r.decision, r.rule_id, r.drafted_name, r.unsettled]),
+    [
+      ["accepted", confirm.rule.id, "Drafted", []],
+      [
+        "rejected",
+        null,
+        "Drafted",
+        [{ field: "conditions", kind: "location", reason: "not_found" }],
+      ],
+    ],
+  );
+  for (const { proof } of [confirm, reject])
+    assert.deepEqual(holding(made, proof), []);
+
+  const db = await restored(made);
+  const trail = async (pool: Pool) => {
+    const read = await createAuditService({ pool }).page(reader, at.site, {});
+    assert.ok("entries" in read);
+    return read.entries.filter((e) => e.action.startsWith("Rule draft"));
+  };
+  const was = await trail(h.appPool);
+  assert.equal(was.length, 2);
+  assert.deepEqual(await trail(db.appPool), was);
+  const there = on(db.appPool);
+  const before = await rulesOf(db.pool);
+  for (const [body, decision] of [
+    [confirm, "accepted"],
+    [reject, "rejected"],
+  ] as const) {
+    const again = await there.drafts.decide(at.planner, at.site, body);
+    assert.ok("decision" in again && again.decision === decision);
+    assert.deepEqual(
+      again.rules.map((r) => r.state.kind),
+      ["restored"],
+    );
+  }
+  assert.deepEqual(await rulesOf(db.pool), before);
+});
+const rulesOf = async (pool: Pool) =>
+  (
+    await pool.query(
+      `SELECT (SELECT count(*) FROM automation_rule) AS rules,
+              (SELECT count(*) FROM automation_rule_draft_decision) AS decisions,
+              (SELECT count(*) FROM audit_entry) AS entries`,
+    )
+  ).rows;
 
 test("a rule from before its state had a number is off", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-0193-"));
