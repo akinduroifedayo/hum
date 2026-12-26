@@ -1,7 +1,13 @@
 import { execFile } from "node:child_process";
+import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { deserialize, serialize } from "node:v8";
-import readExcelFile, { InvalidInputError } from "read-excel-file/node";
+import {
+  isMainThread,
+  parentPort,
+  Worker,
+  workerData,
+} from "node:worker_threads";
 
 export interface XlsxLimits {
   inputBytes: number;
@@ -22,11 +28,21 @@ type XlsxResult =
   | { problem: "xls" | "invalid" | "limit" };
 
 async function parse(bytes: Buffer): Promise<XlsxResult> {
+  const { default: readExcelFile, InvalidInputError } = await import(
+    "read-excel-file/node"
+  );
   try {
     const sheets = await readExcelFile(bytes, {
       detailed: true,
       trim: false,
-      parseNumber: (value) => value,
+      parseNumber: (value) => {
+        if (
+          !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value) ||
+          !Number.isFinite(Number(value))
+        )
+          throw new TypeError();
+        return value;
+      },
     });
     if (!sheets.length) return { problem: "invalid" };
     return {
@@ -48,7 +64,37 @@ async function parse(bytes: Buffer): Promise<XlsxResult> {
 
 // Unpacking and padding sparse sheets can dwarf the upload. Keep that work
 // outside the server heap. V8 serialization preserves dates across the pipe.
+let reading = false;
+const waiting: (() => void)[] = [];
 export async function readXlsx(
+  bytes: Uint8Array,
+  limits: XlsxLimits,
+): Promise<XlsxResult> {
+  if (reading) {
+    const turn = await new Promise<boolean>((resolve) => {
+      const next = () => {
+        clearTimeout(timer);
+        resolve(true);
+      };
+      const timer = setTimeout(() => {
+        waiting.splice(waiting.indexOf(next), 1);
+        resolve(false);
+      }, limits.ms);
+      waiting.push(next);
+    });
+    if (!turn) return { problem: "limit" };
+  }
+  reading = true;
+  try {
+    return await isolated(bytes, limits);
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else reading = false;
+  }
+}
+
+async function isolated(
   bytes: Uint8Array,
   limits: XlsxLimits,
 ): Promise<XlsxResult> {
@@ -63,7 +109,11 @@ export async function readXlsx(
     const child = execFile(
       process.execPath,
       // i18n-ignore: Node heap flag for the isolated reader.
-      [`--max-old-space-size=${limits.heapMb}`, fileURLToPath(import.meta.url)],
+      [
+        `--max-old-space-size=${limits.heapMb}`,
+        fileURLToPath(import.meta.url),
+        String(limits.heapMb),
+      ],
       {
         env: {},
         encoding: "buffer",
@@ -93,7 +143,40 @@ export async function readXlsx(
   });
 }
 
+// The V8 heap limit excludes decompressed buffers. Monitor both while the
+// parser is busy, as for PDF text, and discard the whole process on excess.
+async function guard(memoryMb: number) {
+  const bytes = new Uint8Array(Buffer.concat(await process.stdin.toArray()));
+  const thread = new Worker(new URL(import.meta.url), {
+    workerData: bytes,
+    transferList: [bytes.buffer],
+    resourceLimits: { maxOldGenerationSizeMb: Math.floor(memoryMb / 2) },
+  });
+  let done = false;
+  function finish(answer: XlsxResult) {
+    if (done) return;
+    done = true;
+    process.stdout.write(serialize(answer), () => process.exit());
+  }
+  thread.once("message", finish);
+  thread.once("error", (e: NodeJS.ErrnoException) =>
+    finish({
+      problem: e.code === "ERR_WORKER_OUT_OF_MEMORY" ? "limit" : "invalid",
+    }),
+  );
+  thread.once("exit", () => finish({ problem: "invalid" }));
+  while (!done) {
+    const stats = await thread.getHeapStatistics().catch(() => null);
+    if (
+      stats &&
+      stats.total_heap_size + stats.external_memory > memoryMb * 1024 * 1024
+    )
+      finish({ problem: "limit" });
+    await pause(10);
+  }
+}
+
 if (import.meta.main) {
-  const bytes = Buffer.concat(await process.stdin.toArray());
-  process.stdout.write(serialize(await parse(bytes)));
+  if (isMainThread) await guard(Number(process.argv[2]));
+  else parentPort?.postMessage(await parse(Buffer.from(workerData.buffer)));
 }

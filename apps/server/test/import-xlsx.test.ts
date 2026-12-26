@@ -62,16 +62,10 @@ function withRows(...sheets: string[]) {
     );
     const end = bytes.indexOf("</worksheet>", start) + "</worksheet>".length;
     const xml = bytes.subarray(start, end);
-    const checksum = Buffer.alloc(4);
-    checksum.writeUInt32LE(crc32(xml));
     const changed = xml
       .toString()
       .replace(/<sheetData>.*<\/sheetData>/s, `<sheetData>${rows}</sheetData>`);
-    assert.ok(changed.length <= xml.length);
-    xml.write(changed.padEnd(xml.length));
-    const sum = crc32(xml);
-    bytes.writeUInt32LE(sum, bytes.indexOf(checksum));
-    bytes.writeUInt32LE(sum, bytes.lastIndexOf(checksum));
+    replaceXml(bytes, xml, changed);
     offset = end;
   }
   return bytes;
@@ -138,4 +132,72 @@ test("refuses over-budget input and output without returning partial sheets", as
       problem: "limit",
     });
   }
+});
+
+test("malformed numeric cells are invalid", async () => {
+  assert.deepEqual(
+    await readXlsx(
+      withRows('<row r="1"><c r="A1"><v>abc</v></c></row>'),
+      limits,
+    ),
+    { problem: "invalid" },
+  );
+});
+
+test("Excel errors are indistinguishable from blanks", async () => {
+  const result = await readXlsx(
+    withRows(
+      '<row r="1"><c r="A1" t="e"><v>#REF!</v></c><c r="B1" t="e"><v>#DIV/0!</v></c><c r="C1"><v>4</v></c></row>',
+    ),
+    limits,
+  );
+  assert.deepEqual("sheets" in result && result.sheets[0]?.rows, [
+    [null, null, "4"],
+  ]);
+});
+
+test("chart-only relationships make the workbook unreadable", async () => {
+  const bytes = Buffer.from(workbook);
+  const start = bytes.lastIndexOf(
+    "<?xml",
+    bytes.lastIndexOf("<Relationships "),
+  );
+  const xml = bytes.subarray(
+    start,
+    bytes.indexOf("</Relationships>", start) + 16,
+  );
+  replaceXml(
+    bytes,
+    xml,
+    xml
+      .toString()
+      .replace('/worksheet"', '/chartsheet"')
+      .replace(' encoding="UTF-8"', ""),
+  );
+  assert.deepEqual(await readXlsx(bytes, limits), { problem: "invalid" });
+});
+
+function replaceXml(bytes: Buffer, xml: Buffer, changed: string) {
+  const checksum = Buffer.alloc(4);
+  checksum.writeUInt32LE(crc32(xml));
+  assert.ok(changed.length <= xml.length);
+  xml.write(changed.padEnd(xml.length));
+  const sum = crc32(xml);
+  bytes.writeUInt32LE(sum, bytes.indexOf(checksum));
+  bytes.writeUInt32LE(sum, bytes.lastIndexOf(checksum));
+}
+
+test("sparse and impossible rows cannot exhaust the caller", async () => {
+  for (const row of [
+    '<row r="1048576"><c r="XFD1048576"><v>1</v></c></row>',
+    '<row r="999999999999"/>',
+  ]) {
+    const result = await readXlsx(withRows(row), {
+      ...limits,
+      heapMb: 32,
+      ms: 1500,
+    });
+    assert.ok("problem" in result && result.problem !== "xls");
+  }
+  assert.ok("sheets" in (await readXlsx(workbook, limits)));
 });
