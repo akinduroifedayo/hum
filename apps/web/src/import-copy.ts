@@ -32,7 +32,9 @@ function orList(items: readonly string[]): string {
 
 const refText = (ref: ImportRef): string =>
   ref.by === "row"
-    ? t("web.import.ref.row", { row: number(ref.value) })
+    ? [ref.source, t("web.import.ref.row", { row: number(ref.value) })]
+        .filter(Boolean)
+        .join(" · ")
     : ref.value;
 
 export function importFieldName(
@@ -49,7 +51,10 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
   switch (reason.code) {
     case "rows_differ":
       return t("web.import.reason.rows_differ", {
-        rows: andList(reason.rows.map(number)),
+        rows: andList(
+          reason.origins?.map((o) => `${o.source} · ${number(o.row)}`) ??
+            reason.rows.map(number),
+        ),
       });
     case "source_id_ambiguous":
       return t("web.import.reason.source_id_ambiguous", {

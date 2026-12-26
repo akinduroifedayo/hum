@@ -337,7 +337,7 @@ describe("what is sent", () => {
   it("reads a changed preview and a file's problem out of a refusal", async () => {
     const preview = {
       outcomes: [],
-      counts: { new: 0, no_change: 0, skipped: 0, error: 0 },
+      counts: { new: 0, no_change: 0, skipped: 0, left_out: 0, error: 0 },
       digest: "d",
     };
     const answer = (body: unknown) =>
@@ -386,7 +386,7 @@ describe("below 768", () => {
   it("opens a count's list: its records come into view with focus", async () => {
     const preview: ImportPreview = {
       outcomes: [outcome([2], "error", { reason: { code: "name_missing" } })],
-      counts: { new: 0, no_change: 0, skipped: 0, error: 1 },
+      counts: { new: 0, no_change: 0, skipped: 0, left_out: 0, error: 1 },
       digest: "d",
     };
     const api = createImportApi(async () => Response.json(preview));

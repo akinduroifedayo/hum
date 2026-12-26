@@ -224,3 +224,49 @@ test("empty files and files past a limit say so", () => {
     problem: "too_many_columns",
   });
 });
+
+test("a sure header needs distinct text labels and a second row of the same width", async () => {
+  const { readImportRows, importTable, suggestedHeader } = await import(
+    "../src/import-csv.ts"
+  );
+  const rows = readImportRows(Buffer.from("Plant log\n\nID,Name\n1,Mill"));
+  assert.ok(Array.isArray(rows));
+  assert.equal(suggestedHeader(rows), null);
+  assert.equal(suggestedHeader(rows.slice(1)), 3);
+  assert.deepEqual(table(importTable(rows, 3)).rows, [
+    { row: 4, cells: ["1", "Mill"] },
+  ]);
+});
+
+test("a title above a semicolon file leaves its columns intact", async () => {
+  const { readImportRows } = await import("../src/import-csv.ts");
+  assert.deepEqual(
+    readImportRows(Buffer.from("Dock export\nID;Name\n1;Press")),
+    [
+      { row: 1, cells: ["Dock export"] },
+      { row: 2, cells: ["ID", "Name"] },
+      { row: 3, cells: ["1", "Press"] },
+    ],
+  );
+});
+
+for (const [title, separator] of [
+  ["Quay yard", ";"],
+  ["Quay yard", "\t"],
+  ["Quay yard, 2026 export", ";"],
+] as const) {
+  test(`choosing row two below ${title} with ${JSON.stringify(separator)}`, async () => {
+    const { readImportRows, importTable } = await import(
+      "../src/import-csv.ts"
+    );
+    const rows = readImportRows(
+      new TextEncoder().encode(
+        `${title}\nID${separator}Name\n007${separator}Press`,
+      ),
+    );
+    assert.ok(!("problem" in rows));
+    const result = table(importTable(rows, 2));
+    assert.deepEqual(result.headers, ["ID", "Name"]);
+    assert.deepEqual(result.rows, [{ row: 3, cells: ["007", "Press"] }]);
+  });
+}

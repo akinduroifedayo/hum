@@ -2,13 +2,17 @@ import {
   assetNameProblem,
   type ImportDifference,
   type ImportField,
+  type ImportKind,
   type ImportLink,
   type ImportMapping,
+  type ImportOrigin,
   type ImportOutcome,
   type ImportReason,
   type ImportRef,
   type ImportTable,
+  importDependencies,
   importFields,
+  importKinds,
   locationNameProblem,
   MAX_NAMEPLATE_LENGTH,
   type Nameplate,
@@ -38,6 +42,7 @@ export interface SiteRecords {
 /** A record to write: its parent is in Hum already, or is another record of this import. */
 export interface PlannedRecord extends Nameplate {
   outcome: number;
+  locationOutcome?: number;
   name: string;
   parent: { id: string } | { outcome: number } | null;
   location_id: string | null;
@@ -53,7 +58,17 @@ export interface ImportPlan {
 
 type Values = Partial<Record<ImportField, string>>;
 
+export interface PlanSource {
+  byValue?: boolean;
+  name: string;
+  table: ImportTable;
+  mapping: ImportMapping;
+}
 interface FileRecord {
+  mapping: ImportMapping;
+  origins: ImportOrigin[];
+  mixedLocation?: string;
+  leftOut?: boolean;
   rows: number[];
   source_id: string | null;
   values: Values;
@@ -69,40 +84,67 @@ const isAsset = (record: SiteRecord): record is SiteAsset =>
   "location_id" in record;
 
 /** The file's records as mapped: identical rows of one old number are one record, others stay apart. */
-function recordsOf(table: ImportTable, mapping: ImportMapping): FileRecord[] {
+function recordsOf(
+  sources: PlanSource[],
+  mixed: Map<string, Map<number, string>>,
+): FileRecord[] {
   const records: FileRecord[] = [];
   const identified = new Map<string, { record: FileRecord; key: string }>();
-  for (const { row, cells } of table.rows) {
-    const cell = (index: number) => (cells[index] ?? "").trim();
-    const values: Values = {};
-    mapping.columns.forEach((field, index) => {
-      if (field && cell(index) !== "") values[field] = cell(index);
-    });
-    const source_id =
-      mapping.identify === null ? null : cell(mapping.identify) || null;
-    const extra = cells
-      .slice(table.headers.length)
-      .some((c) => c.trim() !== "");
-    const own = ownProblem(mapping, source_id, values, extra);
-    const key = JSON.stringify([values, extra]);
-    const earlier = source_id === null ? undefined : identified.get(source_id);
-    if (earlier) {
-      earlier.record.rows.push(row);
-      if (values.name) earlier.record.names.add(values.name);
-      if (earlier.key !== key || earlier.record.own?.code === "rows_differ")
-        earlier.record.own = { code: "rows_differ", rows: earlier.record.rows };
-      continue;
+  for (const { name, table, mapping } of sources) {
+    const links = mixed.get(name);
+    for (const { row, cells } of table.rows) {
+      const cell = (index: number) => (cells[index] ?? "").trim();
+      const values: Values = {};
+      mapping.columns.forEach((field, index) => {
+        if (field && cell(index) !== "") values[field] = cell(index);
+      });
+      const source_id =
+        mapping.identify === null ? null : cell(mapping.identify) || null;
+      if (links && !source_id && !Object.keys(values).length) continue;
+      const mixedLocation =
+        mapping.kind === "asset" ? links?.get(row) : undefined;
+      const extra = cells
+        .slice(table.headers.length)
+        .some((c) => c.trim() !== "");
+      const own = ownProblem(mapping, source_id, values, extra);
+      const key = JSON.stringify([
+        importFields[mapping.kind].map((f) => values[f]),
+        extra,
+        mixedLocation,
+      ]);
+      const identity =
+        source_id !== null
+          ? `id:${source_id}`
+          : links && mapping.identify === null && values.name
+            ? `name:${values.name}`
+            : null;
+      const earlier = identity === null ? undefined : identified.get(identity);
+      if (earlier) {
+        earlier.record.rows.push(row);
+        if (name) earlier.record.origins.push({ source: name, row });
+        if (values.name) earlier.record.names.add(values.name);
+        if (earlier.key !== key || earlier.record.own?.code === "rows_differ")
+          earlier.record.own = {
+            code: "rows_differ",
+            rows: earlier.record.rows,
+            ...(name ? { origins: earlier.record.origins } : {}),
+          };
+        continue;
+      }
+      const record: FileRecord = {
+        rows: [row],
+        mapping,
+        origins: name ? [{ source: name, row }] : [],
+        mixedLocation,
+        source_id,
+        values,
+        names: new Set(values.name ? [values.name] : []),
+        own,
+        existing: null,
+      };
+      records.push(record);
+      if (identity !== null) identified.set(identity, { record, key });
     }
-    const record: FileRecord = {
-      rows: [row],
-      source_id,
-      values,
-      names: new Set(values.name ? [values.name] : []),
-      own,
-      existing: null,
-    };
-    records.push(record);
-    if (source_id !== null) identified.set(source_id, { record, key });
   }
   return records;
 }
@@ -165,23 +207,122 @@ export function planImport(
   mapping: ImportMapping,
   site: SiteRecords,
 ): ImportPlan {
-  const { kind } = mapping;
-  const records = recordsOf(table, mapping);
+  return planImportSet([{ name: "", table, mapping }], site);
+}
+
+export type ManualLocation =
+  | { id: string }
+  | { error: ImportReason }
+  | "left_out";
+export const originKey = ({ source, row }: ImportOrigin) =>
+  JSON.stringify([source, row]);
+
+export function planImportSet(
+  sources: PlanSource[],
+  site: SiteRecords,
+  placements?: Map<string, ManualLocation>,
+): ImportPlan {
+  const plan: ImportPlan = { outcomes: [], existing: [], records: [] };
+  const places = new Finder();
+  const locations = new Map(site.locations.map((l) => [l.id, l]));
+  for (const location of site.locations)
+    places.add(namesOf(location), { id: location.id });
+  // A new location has no database id until the batch runs. Its temporary
+  // key cannot collide with a UUID.
+  const locationOutcomes = new Map<string, number>();
+  const mixed = new Map<string, Map<number, string>>();
+  const seen = new Set<string>();
+  for (const { name, byValue } of sources) {
+    if (byValue) continue;
+    if (seen.has(name)) mixed.set(name, new Map());
+    seen.add(name);
+  }
+  const done = new Set<ImportKind>();
+  function add(kind: ImportKind) {
+    if (done.has(kind)) return;
+    for (const dependency of importDependencies[kind]) add(dependency);
+    done.add(kind);
+    const group = sources
+      .filter((s) => s.mapping.kind === kind)
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    if (!group.length) return;
+    const records = recordsOf(group, mixed);
+    if (kind === "asset" && placements) {
+      for (const record of records) {
+        const origin = record.origins[0];
+        const choice = origin && placements.get(originKey(origin));
+        if (!choice) continue;
+        if (choice === "left_out") record.leftOut = true;
+        else if ("error" in choice) record.own = choice.error;
+        else record.mixedLocation = choice.id;
+      }
+    }
+    const offset = plan.outcomes.length;
+    const part = planKind(
+      kind,
+      records,
+      site,
+      locations,
+      places,
+      plan,
+      locationOutcomes,
+    );
+    if (kind === "location")
+      records.forEach((record, i) => {
+        const id = record.existing?.id ?? `@${offset + i}`;
+        locationOutcomes.set(id, offset + i);
+        places.add(
+          [...record.names, ...(record.source_id ? [record.source_id] : [])],
+          { id },
+        );
+        if (!record.existing)
+          locations.set(id, {
+            id,
+            name: record.values.name ?? "",
+            source_ids: [],
+            parent_id: null,
+            code: "",
+          });
+        for (const origin of record.origins)
+          mixed.get(origin.source)?.set(origin.row, id);
+      });
+    for (const record of part.records) {
+      record.outcome += offset;
+      if (record.parent && "outcome" in record.parent)
+        record.parent.outcome += offset;
+      if (record.location_id?.startsWith("@")) {
+        record.locationOutcome = Number(record.location_id.slice(1));
+        record.location_id = null;
+      }
+    }
+    plan.outcomes.push(...part.outcomes);
+    plan.existing.push(...part.existing);
+    plan.records.push(...part.records);
+  }
+  for (const kind of importKinds) add(kind);
+  return plan;
+}
+
+function planKind(
+  kind: ImportKind,
+  records: FileRecord[],
+  site: SiteRecords,
+  locations: Map<string, SiteRecord>,
+  places: Finder,
+  prior: ImportPlan,
+  locationOutcomes: Map<string, number>,
+): ImportPlan {
   const here = new Map(site[`${kind}s`].map((r) => [r.id, r] as const));
-  const locations = new Map(site.locations.map((l) => [l.id, l] as const));
 
   const bySource = new Map<string, (SiteRecord | SiteAsset)[]>();
   for (const record of here.values())
     for (const id of record.source_ids)
       bySource.set(id, [...(bySource.get(id) ?? []), record]);
 
-  const places = new Finder();
-  for (const record of locations.values())
-    places.add(namesOf(record), { id: record.id });
-  const parents = kind === "location" ? places : new Finder();
-  if (kind === "asset")
-    for (const record of here.values())
-      parents.add(namesOf(record), { id: record.id });
+  const parents = new Finder();
+
+  for (const record of here.values())
+    parents.add(namesOf(record), { id: record.id });
   // A file's own names stand in the same list as the site's, so a name that
   // two records share is never settled by which of them came first.
   records.forEach((record, index) => {
@@ -206,6 +347,17 @@ export function planImport(
   );
 
   const refOf = (target: Target): ImportRef => {
+    const priorIndex =
+      "id" in target ? locationOutcomes.get(target.id) : undefined;
+    if (priorIndex !== undefined) {
+      const outcome = prior.outcomes[priorIndex];
+      if (outcome?.source_id) return { by: "source", value: outcome.source_id };
+      return {
+        by: "row",
+        value: outcome?.rows[0] ?? 0,
+        source: outcome?.origins?.[0]?.source,
+      };
+    }
     const index = "index" in target ? target.index : indexOf.get(target.id);
     const record = index === undefined ? undefined : records[index];
     if (record?.source_id) return { by: "source", value: record.source_id };
@@ -214,7 +366,11 @@ export function planImport(
         by: "code",
         value: (here.get(target.id) ?? locations.get(target.id))?.code ?? "",
       };
-    return { by: "row", value: record?.rows[0] ?? 0 };
+    return {
+      by: "row",
+      value: record?.rows[0] ?? 0,
+      ...(record?.origins.length ? { source: record.origins[0]?.source } : {}),
+    };
   };
 
   const settled: ({
@@ -236,7 +392,7 @@ export function planImport(
   function settle(index: number, inLoop: boolean) {
     const file = records[index];
     if (!file) return;
-    const { values, existing } = file;
+    const { values, existing, mapping } = file;
     let reason = file.own;
     let parent: Target | null = null;
     let parentLocation: string | null = null;
@@ -264,7 +420,10 @@ export function planImport(
       const at = parentIn(index);
       const above = at === null ? null : settled[at];
       if (inLoop) reason = { code: "parent_loop", value };
-      else if (above?.outcome.result === "error")
+      else if (
+        above?.outcome.result === "error" ||
+        above?.outcome.result === "left_out"
+      )
         reason = { code: "parent_error", value, parent: refOf(parent) };
       else if ("id" in parent) {
         const inHum = here.get(parent.id);
@@ -280,8 +439,21 @@ export function planImport(
       }
     }
     if (kind === "asset") {
-      const placed = place("location", places);
+      const placed = file.mixedLocation
+        ? { id: file.mixedLocation }
+        : place("location", places);
       location = placed && "id" in placed ? placed.id : parentLocation;
+      const at = location ? locationOutcomes.get(location) : undefined;
+      if (
+        location &&
+        at !== undefined &&
+        prior.outcomes[at]?.result === "error"
+      )
+        reason ??= {
+          code: "parent_error",
+          value: values.location ?? "",
+          parent: refOf({ id: location }),
+        };
       if (!existing) {
         if (!location) reason ??= { code: "location_missing" };
         else if (parentLocation && parentLocation !== location)
@@ -302,15 +474,18 @@ export function planImport(
           })
         : [];
     if (differences.length > 0) reason = { code: "differs", differences };
-    const result = existing
-      ? !reason
-        ? "no_change"
-        : reason.code === "differs"
-          ? "skipped"
-          : "error"
-      : reason
-        ? "error"
-        : "new";
+    if (file.leftOut) reason = { code: "left_out" };
+    const result = file.leftOut
+      ? "left_out"
+      : existing
+        ? !reason
+          ? "no_change"
+          : reason.code === "differs"
+            ? "skipped"
+            : "error"
+        : reason
+          ? "error"
+          : "new";
     const record: PlannedRecord | null =
       result === "new"
         ? {
@@ -328,6 +503,7 @@ export function planImport(
     settled[index] = {
       outcome: {
         rows: file.rows,
+        ...(file.origins.length ? { kind, origins: file.origins } : {}),
         source_id: file.source_id,
         name: values.name ?? "",
         result,
@@ -379,7 +555,11 @@ function differencesFrom(
 ): ImportDifference[] {
   const differences: ImportDifference[] = [];
   for (const field of importFields[mapping.kind]) {
-    if (!mapping.columns.includes(field)) continue;
+    if (
+      !mapping.columns.includes(field) &&
+      !(field === "location" && file.location?.startsWith("@"))
+    )
+      continue;
     if (field === "parent") {
       const same = file.above
         ? file.parent !== null && existing.parent_id === file.parent

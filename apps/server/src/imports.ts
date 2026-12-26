@@ -13,14 +13,9 @@ import {
   type ImportCounts,
   type ImportError,
   type ImportKind,
-  type ImportMapping,
   type ImportPreview,
   type ImportRefusal,
   type ImportReport,
-  type ImportTable,
-  MAX_IMPORT_FILE_NAME,
-  readImportCsv,
-  readImportMapping,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -33,12 +28,16 @@ import {
 import { assetCreateValues, assetRefusal, writeNewAsset } from "./assets.ts";
 import {
   type ImportPlan,
+  type ManualLocation,
+  originKey,
   type PlannedRecord,
-  planImport,
+  type PlanSource,
+  planImportSet,
   type SiteAsset,
   type SiteRecord,
   type SiteRecords,
 } from "./import-plan.ts";
+import { type ReadSet, readRequest, readSources } from "./import-sources.ts";
 import { treeRefusal, writeNewLocation } from "./locations.ts";
 import { processNameplateProofs } from "./nameplate.ts";
 
@@ -46,10 +45,8 @@ type Db = Pool | PoolClient;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 export interface ImportsService {
+  read: typeof readSources;
   /** What importing the file would do. Saves nothing. */
   preview(siteId: string, body: unknown): Promise<ImportPreview | ImportError>;
   /** Imports the file exactly as the preview its digest names, or saves nothing. */
@@ -62,48 +59,10 @@ export interface ImportsService {
   report(siteId: string, id: string): Promise<ImportReport | null>;
 }
 
-interface ReadFile {
-  file_name: string;
-  sha256: string;
-  table: ImportTable;
-  mapping: ImportMapping;
-}
-
-/** The file and mapping of a request, read again here: what a client says of them is never taken. */
-function readRequest(
-  body: unknown,
-  keys: readonly string[],
-): ReadFile | ImportError {
-  const bad = { error: "bad_request" } as const;
-  if (!isObject(body) || Object.keys(body).some((k) => !keys.includes(k)))
-    return bad;
-  const { file, file_name, mapping } = body;
-  if (typeof file !== "string" || typeof file_name !== "string") return bad;
-  const name = file_name.trim();
-  if (
-    name === "" ||
-    [...name].length > MAX_IMPORT_FILE_NAME ||
-    /\p{Cc}/u.test(name)
-  )
-    return bad;
-  const bytes = Buffer.from(file, "base64");
-  if (bytes.toString("base64") !== file) return bad;
-  const table = readImportCsv(bytes);
-  if ("problem" in table) return { error: "file", ...table };
-  const read = readImportMapping(mapping, table.headers.length);
-  if (!read) return bad;
-  return {
-    file_name: name,
-    sha256: createHash("sha256").update(bytes).digest("hex"),
-    table,
-    mapping: read,
-  };
-}
-
 const SOURCES = `ARRAY(SELECT r.source_id FROM import_batch_row r
     JOIN import_batch b ON b.id = r.batch_id
     WHERE r.record_id = t.id AND r.result = 'new' AND r.source_id IS NOT NULL
-      AND b.kind = $2) AS source_ids`;
+      AND coalesce(r.kind,b.kind) = $2) AS source_ids`;
 
 async function siteRecords(
   db: Db,
@@ -142,7 +101,7 @@ async function siteRecords(
 async function refusalOf(
   db: Db,
   siteId: string,
-  { table, mapping }: ReadFile,
+  { table, mapping }: PlanSource,
 ): Promise<ImportRefusal | null> {
   const earlier = await db.query<{
     number: number;
@@ -150,7 +109,11 @@ async function refusalOf(
     same: boolean;
   }>(
     `SELECT number, identify, headers = $3::jsonb AS same FROM import_batch
-     WHERE site_id = $1 AND kind = $2 ORDER BY number DESC`,
+     WHERE site_id = $1 AND kind = $2 AND sources IS NULL
+     UNION ALL
+     SELECT number,(s->'mapping'->>'identify')::int,s->'headers'=$3::jsonb
+     FROM import_batch CROSS JOIN LATERAL jsonb_array_elements(sources) s
+     WHERE site_id=$1 AND s->'mapping'->>'kind'=$2 ORDER BY number DESC`,
     [siteId, mapping.kind, JSON.stringify(table.headers)],
   );
   if (mapping.identify === null)
@@ -175,24 +138,109 @@ interface Planned {
   preview: ImportPreview;
 }
 
+// Check eligibility before applying any placement so one answer cannot
+// change which other answers are valid.
+function resolvePlacements(file: ReadSet, site: SiteRecords, plan: ImportPlan) {
+  const answers = new Map<string, ManualLocation>();
+  const sources = file.sources?.filter((s) => s.placements?.length);
+  if (!sources?.length) return answers;
+  const assets = new Map<string, { key: string; missing: boolean }>();
+  const locations = new Map<string, ManualLocation>();
+  const ids = new Set(site.locations.map((l) => l.id));
+  for (const [i, o] of plan.outcomes.entries()) {
+    const first = o.origins?.[0];
+    if (!first) continue;
+    for (const origin of o.origins ?? []) {
+      if (o.kind === "asset")
+        assets.set(originKey(origin), {
+          key: originKey(first),
+          missing: o.reason?.code === "location_missing",
+        });
+      if (o.kind === "location")
+        locations.set(originKey(origin), { id: plan.existing[i] ?? `@${i}` });
+    }
+  }
+  const omitted = new Set(
+    file.omitted.flatMap((o) => o.origins?.map(originKey) ?? []),
+  );
+  for (const source of sources)
+    for (const { row, target } of source.placements ?? []) {
+      const asset = assets.get(originKey({ source: source.name, row }));
+      if (!asset || answers.has(asset.key)) return null;
+      let placement: ManualLocation;
+      if (target === "left_out") placement = target;
+      else if ("id" in target) {
+        if (!ids.has(target.id)) continue;
+        placement = target;
+      } else {
+        const where = originKey(target);
+        const location = locations.get(where);
+        if (!location && !omitted.has(where)) return null;
+        placement = location ?? {
+          error: {
+            code: "parent_error",
+            value: "",
+            parent: { by: "row", source: target.source, value: target.row },
+          },
+        };
+      }
+      if (asset.missing) answers.set(asset.key, placement);
+    }
+  return answers;
+}
+
 async function planFor(
   db: Db,
   siteId: string,
-  file: ReadFile,
-): Promise<Planned | ImportRefusal> {
-  const refusal = await refusalOf(db, siteId, file);
-  if (refusal) return refusal;
-  const plan = planImport(
-    file.table,
-    file.mapping,
-    await siteRecords(db, siteId, file.mapping.kind),
+  file: ReadSet,
+): Promise<Planned | ImportRefusal | { error: "bad_request" }> {
+  for (const source of file.files) {
+    const refusal = await refusalOf(db, siteId, source);
+    if (refusal)
+      return source.name
+        ? { ...refusal, source: source.name, kind: source.mapping.kind }
+        : refusal;
+  }
+  const site = await siteRecords(
+    db,
+    siteId,
+    file.files.some((f) => f.mapping.kind === "asset") ? "asset" : "location",
   );
+  const initial = planImportSet(file.files, site);
+  const placements = resolvePlacements(file, site, initial);
+  if (!placements) return { error: "bad_request" };
+  const plan = placements.size
+    ? planImportSet(file.files, site, placements)
+    : initial;
+  for (const o of file.omitted.sort((a, b) =>
+    (a.origins?.[0]?.source ?? "").localeCompare(b.origins?.[0]?.source ?? ""),
+  )) {
+    plan.outcomes.push(o);
+    plan.existing.push(null);
+  }
   const digest = createHash("sha256")
-    .update(JSON.stringify([siteId, file.sha256, file.mapping, plan]))
+    .update(
+      JSON.stringify([
+        siteId,
+        file.file_name,
+        file.hashes,
+        file.sources ?? file.files[0]?.mapping,
+        plan,
+      ]),
+    )
     .digest("hex");
   return {
     plan,
     preview: {
+      ...(plan.outcomes.some((o) => o.reason?.code === "location_missing")
+        ? {
+            locations: site.locations.map(({ id, name, code }) => ({
+              id,
+              name,
+              code,
+            })),
+          }
+        : {}),
       outcomes: plan.outcomes,
       counts: countImport(plan.outcomes),
       digest,
@@ -200,12 +248,13 @@ async function planFor(
   };
 }
 
-const BATCH_COLUMNS = `b.id, b.number, b.kind, b.file_name, b.created_at,
+const BATCH_COLUMNS = `b.id, b.number, b.kind, b.sources, b.file_name, b.created_at,
   p.name AS created_by, b.headers, b.digest, b.created_by AS person_id`;
 // i18n-ignore: SQL syntax
 const BATCHES = `import_batch b JOIN person p ON p.id::text = b.created_by`;
 
 interface DbBatch {
+  sources: ReadSet["sources"];
   id: string;
   number: number;
   kind: ImportKind;
@@ -219,6 +268,7 @@ interface DbBatch {
 
 const toBatch = (row: DbBatch, counts: ImportCounts): ImportBatch => ({
   id: row.id,
+  ...(row.sources ? { sources: row.sources } : {}),
   number: row.number,
   kind: row.kind,
   file_name: row.file_name,
@@ -239,7 +289,7 @@ async function readReport(
   const batch = found.rows[0];
   if (!batch) return null;
   const outcomes = await db.query<ImportBatchOutcome>(
-    `SELECT r.rows, r.source_id, r.name, r.result, r.reason, r.parent,
+    `SELECT r.rows,r.origins,r.kind, r.source_id, r.name, r.result, r.reason, r.parent,
             r.location, r.record_id, r.cells, coalesce(a.code, l.code) AS code
      FROM import_batch_row r
      LEFT JOIN asset a ON a.id = r.record_id
@@ -298,7 +348,7 @@ async function writeImport(
   held: HeldRoles,
   site: { id: string; organisation_id: string },
   id: string,
-  file: ReadFile,
+  file: ReadSet,
   { plan, preview }: Planned,
 ): Promise<void> {
   const role = actingRole(held, "importRecords");
@@ -307,16 +357,21 @@ async function writeImport(
   const acting: HeldRoles = role.company
     ? { company: role.role, site: [] }
     : { company: null, site: [role.role] };
-  const { kind, columns, identify } = file.mapping;
-  await setAuditContext(tx, {
-    role,
-    source: {
-      kind: "import",
-      id,
-      name: file.file_name,
-      by: { personId: tx.actor, role },
-    },
-  });
+  const first = file.files[0];
+  if (!first) throw new PlanRefused();
+  const { kind, columns, identify } = first.mapping;
+  const auditAs = (name: string) =>
+    setAuditContext(tx, {
+      role,
+      source: {
+        kind: "import",
+        id,
+        name,
+        by: { personId: tx.actor, role },
+      },
+    });
+  let sourceName = file.file_name;
+  await auditAs(sourceName);
   const last = await tx.client.query<{ number: number }>(
     "SELECT coalesce(max(number), 0) AS number FROM import_batch WHERE site_id = $1",
     [site.id],
@@ -327,13 +382,20 @@ async function writeImport(
     number: (last.rows[0]?.number ?? 0) + 1,
     kind,
     file_name: file.file_name,
-    headers: JSON.stringify(file.table.headers),
+    headers: JSON.stringify(first.table.headers),
+    sources: file.sources ? JSON.stringify(file.sources) : null,
     columns: JSON.stringify(columns),
     identify,
     digest: preview.digest,
   });
   const ids = [...plan.existing];
   for (const record of plan.records) {
+    const outcome = plan.outcomes[record.outcome];
+    const source = outcome?.origins?.[0]?.source ?? file.file_name;
+    if (source !== sourceName) {
+      await auditAs(source);
+      sourceName = source;
+    }
     const { parent } = record;
     const parentId =
       parent && ("id" in parent ? parent.id : (ids[parent.outcome] ?? null));
@@ -342,21 +404,26 @@ async function writeImport(
       tx,
       acting,
       site,
-      kind,
-      record,
+      outcome?.kind ?? kind,
+      record.locationOutcome === undefined
+        ? record
+        : { ...record, location_id: ids[record.locationOutcome] ?? null },
       parentId,
     );
   }
   const cellsOf = new Map(
-    file.table.rows.map(({ row, cells }) => [row, cells]),
+    file.files.map((f) => [
+      JSON.stringify([f.name, f.mapping.kind]),
+      new Map(f.table.rows.map((r) => [r.row, r.cells])),
+    ]),
   );
   await tx.client.query(
-    `INSERT INTO import_batch_row (site_id, batch_id, position, rows, source_id,
+    `INSERT INTO import_batch_row (site_id, batch_id, position, rows,kind,origins, source_id,
        name, result, reason, parent, location, record_id, cells)
-     SELECT $1, $2, r.position, r.rows, r.source_id, r.name, r.result,
+     SELECT $1, $2, r.position, r.rows,r.kind,r.origins, r.source_id, r.name, r.result,
             nullif(r.reason, 'null'::jsonb), r.parent, r.location, r.record_id,
             nullif(r.cells, 'null'::jsonb)
-     FROM jsonb_to_recordset($3::jsonb) AS r (position integer, rows jsonb,
+     FROM jsonb_to_recordset($3::jsonb) AS r (position integer, rows jsonb,kind text,origins jsonb,
        source_id text, name text, result text, reason jsonb, parent text,
        location text, record_id uuid, cells jsonb)
      ORDER BY r.position`,
@@ -367,10 +434,23 @@ async function writeImport(
         plan.outcomes.map((outcome, position) => ({
           ...outcome,
           position,
-          record_id: ids[position],
+          record_id:
+            outcome.result === "error" || outcome.result === "left_out"
+              ? null
+              : ids[position],
           cells:
             outcome.result === "error"
-              ? outcome.rows.map((row) => cellsOf.get(row) ?? [])
+              ? outcome.rows.map(
+                  (row, i) =>
+                    cellsOf
+                      .get(
+                        JSON.stringify([
+                          outcome.origins?.[i]?.source ?? "",
+                          outcome.kind ?? kind,
+                        ]),
+                      )
+                      ?.get(row) ?? [],
+                )
               : null,
         })),
       ),
@@ -380,21 +460,16 @@ async function writeImport(
 
 export function createImportsService({ pool }: { pool: Pool }): ImportsService {
   return {
+    read: readSources,
     async preview(siteId, body) {
-      const file = readRequest(body, ["file", "file_name", "mapping"]);
+      const file = await readRequest(body);
       if ("error" in file) return file;
       const planned = await planFor(pool, siteId, file);
       return "error" in planned ? planned : planned.preview;
     },
 
     async run(personId, siteId, body) {
-      const file = readRequest(body, [
-        "file",
-        "file_name",
-        "mapping",
-        "id",
-        "digest",
-      ]);
+      const file = await readRequest(body, true);
       if ("error" in file) return file;
       const { id, digest } = body as Record<string, unknown>;
       if (
@@ -470,6 +545,7 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
            SELECT count(*) FILTER (WHERE r.result = 'new')::int AS new,
                   count(*) FILTER (WHERE r.result = 'no_change')::int AS no_change,
                   count(*) FILTER (WHERE r.result = 'skipped')::int AS skipped,
+                  count(*) FILTER (WHERE r.result = 'left_out')::int AS left_out,
                   count(*) FILTER (WHERE r.result = 'error')::int AS error
            FROM import_batch_row r WHERE r.batch_id = b.id
          ) n
@@ -482,6 +558,7 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
             new: row.new,
             no_change: row.no_change,
             skipped: row.skipped,
+            left_out: row.left_out,
             error: row.error,
           }),
         ),
