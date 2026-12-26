@@ -197,12 +197,9 @@ export const importCopy = {
     const file = refusal.source ?? name;
     if (refusal.error === "needs_identifying_column" && sharedKind)
       return t("web.import.missingIdentifier", { file });
-    return t(
-      refusal.error === "identified_by_other_column"
-        ? "web.import.refusedFile"
-        : "web.import.again",
-      { file },
-    );
+    return refusal.error === "identified_by_other_column"
+      ? t("web.import.refusedFile", { file })
+      : t("web.import.again", { file });
   },
   refusal: (
     refusal: ImportRefusal,
