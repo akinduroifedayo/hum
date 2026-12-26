@@ -4,23 +4,33 @@ import { readFileSync } from "node:fs";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
-  type AuditEntryView,
   type ImportField,
   type ImportPreview,
   type ImportReport,
   importTotal,
+  parseAssetsView,
   parseImportBatches,
   parseImportPreview,
   parseImportReport,
   type Role,
 } from "@hum/session";
+import { parseAuditPage } from "../../mobile/src/audit/types.ts";
 import { fixtures } from "./import-fixtures/cases.ts";
 import { count, type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 type Headers = Record<string, string>;
 type Send = Record<string, unknown>;
-// biome-ignore lint/suspicious/noExplicitAny: test answers vary by route
-type Answer = any;
+type Answered = { status: number; body: unknown };
+
+/** What a refused call answers, and the new preview it brings when the site changed. */
+function refused({ body }: Answered) {
+  assert.ok(typeof body === "object" && body !== null, JSON.stringify(body));
+  assert.ok("error" in body, JSON.stringify(body));
+  return {
+    error: body.error,
+    preview: "preview" in body ? parseImportPreview(body.preview) : null,
+  };
+}
 
 const fixture = (name: string) =>
   readFileSync(new URL(`./import-fixtures/${name}`, import.meta.url));
@@ -57,13 +67,18 @@ describe("importing one CSV file by hand (#1471)", () => {
   let ada: Headers;
   let site: string;
 
-  async function call(who: Headers, method: string, path: string, body?: Send) {
+  async function call(
+    who: Headers,
+    method: string,
+    path: string,
+    body?: Send,
+  ): Promise<Answered> {
     const res = await h.app.request(`http://hum.test${path}`, {
       method,
       headers: { "content-type": "application/json", ...who },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    return { status: res.status, body: (await res.json()) as Answer };
+    return { status: res.status, body: await res.json() };
   }
 
   const imports = (at = site) => `/api/sites/${at}/imports`;
@@ -242,7 +257,7 @@ describe("importing one CSV file by hand (#1471)", () => {
       "GET",
       `/api/sites/${site}/audit?source=Import`,
     );
-    const shown = trail.body.entries as AuditEntryView[];
+    const shown = parseAuditPage(trail.body).entries;
     assert.equal(shown.length, 2);
     assert.equal(shown[0]?.sourceBy?.name, "Ada Admin");
   });
@@ -282,7 +297,7 @@ describe("importing one CSV file by hand (#1471)", () => {
     assert.deepEqual(held("asset"), ["Coil pump", "Coil pump", "Quench fan"]);
 
     const listed = await call(ada, "GET", `/api/sites/${site}/assets`);
-    assert.equal(listed.body.assets.length, 3);
+    assert.equal(parseAssetsView(listed.body).assets.length, 3);
     const [fan] = (await atSite("asset")).slice(-1);
     const labels = await h.app.request(
       `http://hum.test/api/sites/${site}/labels`,
@@ -340,7 +355,7 @@ describe("importing one CSV file by hand (#1471)", () => {
     const sol = h.bearer((await h.signIn(person)).token);
     const send = locationFile();
     const seen = await call(sol, "POST", `${imports(plant.id)}/preview`, send);
-    const made = await confirm(send, seen.body.digest, {
+    const made = await confirm(send, parseImportPreview(seen.body).digest, {
       at: plant.id,
       who: sol,
     });
@@ -348,7 +363,7 @@ describe("importing one CSV file by hand (#1471)", () => {
     const roles = await h.pool.query(
       `SELECT DISTINCT actor_role, actor_company_role, source_by_role
        FROM audit_entry WHERE source_id = $1`,
-      [made.body.id],
+      [parseImportReport(made.body).id],
     );
     assert.deepEqual(roles.rows, [
       {
@@ -371,20 +386,22 @@ describe("importing one CSV file by hand (#1471)", () => {
       both.map((r) => r.status),
       [201, 201],
     );
-    assert.deepEqual(both[0].body, both[1].body);
+    const [one, two] = both.map((r) => parseImportReport(r.body));
+    assert.deepEqual(one, two);
 
     const tab = await confirm(send, digest);
     assert.equal(tab.status, 409);
-    assert.equal(tab.body.error, "preview_changed");
-    assert.deepEqual(tab.body.preview.counts, {
+    const changed = refused(tab);
+    assert.equal(changed.error, "preview_changed");
+    assert.deepEqual(changed.preview?.counts, {
       new: 0,
       no_change: 2,
       skipped: 0,
       error: 0,
     });
     assert.equal((await atSite("location")).length, 2);
-    const none = await confirm(send, tab.body.preview.digest);
-    assert.equal(none.body.error, "nothing_new");
+    const none = await confirm(send, changed.preview?.digest ?? "");
+    assert.equal(refused(none).error, "nothing_new");
   });
 
   it("a batch id that names another import is refused", async () => {
@@ -406,8 +423,9 @@ describe("importing one CSV file by hand (#1471)", () => {
     const before = await written();
     const stale = await confirm(send, digest);
     assert.equal(stale.status, 409);
-    assert.equal(stale.body.error, "preview_changed");
-    assert.equal(stale.body.preview.counts.new, 0);
+    const changed = refused(stale);
+    assert.equal(changed.error, "preview_changed");
+    assert.equal(changed.preview?.counts.new, 0);
     assert.deepEqual(await written(), before);
   });
 
@@ -441,10 +459,12 @@ describe("importing one CSV file by hand (#1471)", () => {
       await updateRecord(tx, "asset", press.id, { location_id: hall.id });
     });
     const stale = await running;
-    assert.equal(stale?.status, 409, JSON.stringify(stale?.body));
-    assert.equal(stale?.body.error, "preview_changed");
+    assert.ok(stale);
+    assert.equal(stale.status, 409, JSON.stringify(stale.body));
+    const changed = refused(stale);
+    assert.equal(changed.error, "preview_changed");
     assert.equal(
-      stale?.body.preview.outcomes[1].reason.code,
+      changed.preview?.outcomes[1]?.reason?.code,
       "parent_elsewhere",
     );
     assert.equal((await written()).assets, before);
@@ -461,7 +481,7 @@ describe("importing one CSV file by hand (#1471)", () => {
     };
     for (const body of [otherFile, otherMatch, send])
       assert.equal(
-        (await confirm(body, body === send ? "0".repeat(64) : digest)).body
+        refused(await confirm(body, body === send ? "0".repeat(64) : digest))
           .error,
         "preview_changed",
       );
