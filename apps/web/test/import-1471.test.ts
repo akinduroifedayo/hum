@@ -1152,6 +1152,21 @@ describe("saved layout review", () => {
       };
     }
 
+    it("keeps Save as a new set when the Admin chooses Not yet", async (t) => {
+      t.after(unmountAll);
+      const file = await changedFile();
+      await file.values("Hall");
+      file.open();
+      const offer = file.sets()?.offers[0];
+      file.sets()?.onName(offer, { update: false, name: "Annex" });
+      file.modal().onClose();
+      file.page.tree();
+      file.open();
+      assert.deepEqual(file.sets()?.saves, [
+        { sources: ["rooms.csv"], name: "Annex" },
+      ]);
+    });
+
     it("forgets a refused name once nothing on screen uses it", async (t) => {
       t.after(unmountAll);
       const file = await changedFile({ error: "matches_taken", name: "Used" });

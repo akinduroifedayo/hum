@@ -176,6 +176,39 @@ describe("answers an Admin gave by hand", () => {
     );
   });
 
+  it("focus the active file heading when a saved set replaces the Assets tab", () => {
+    const focused: string[] = [];
+    const page = mount(
+      OpenImport as Drawn["type"],
+      {
+        siteId: "site",
+        siteName: "Plant",
+        sets: [rooms, fans, { ...fans, id: "other" }],
+        open: { items: [ROOMS, FANS], issues: [] },
+        online: false,
+        narrow: true,
+        heading: { current: null },
+      },
+      (e) =>
+        e.type === "h1"
+          ? { focus: () => focused.push(e.props.children) }
+          : null,
+    );
+    const choose = (label: string, value: string) =>
+      elements(page.tree())
+        .find((e) => e.props["aria-label"] === label)
+        ?.props.onChange({ target: { value } });
+    choose("Saved matches", fans.id);
+    choose("Show", "asset");
+    page.tree();
+    focused.length = 0;
+    // The outgoing picker can still have focus when React commits the change.
+    Object.assign(document, { activeElement: {} });
+    choose("Saved matches", "other");
+    page.tree();
+    assert.deepEqual(focused, ["fans.csv"]);
+  });
+
   it("keep every file's placements when a value is confirmed again", async () => {
     const asked: ImportSet[] = [];
     const page = mount(OpenImport as Drawn["type"], {

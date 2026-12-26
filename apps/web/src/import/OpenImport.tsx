@@ -287,8 +287,8 @@ export function OpenImport({
     if (next === null) return;
     if (next === "set") {
       focusNext.current = null;
-      // The list of sets keeps the focus unless its page went with the answer.
-      if (document.activeElement === document.body) heading.current?.focus();
+      // The outgoing picker may still own focus as its tab disappears.
+      heading.current?.focus();
       return;
     }
     if (next === "records") {
@@ -565,7 +565,10 @@ export function OpenImport({
   };
   const closeDialog = () => {
     setAsking(false);
-    setUpdates({});
+    // Keep save-new decisions, but require a fresh choice to overwrite.
+    setUpdates(
+      Object.fromEntries(Object.keys(updates).map((key) => [key, null])),
+    );
     setSetChanges({});
   };
   const run = async (event: FormEvent) => {
