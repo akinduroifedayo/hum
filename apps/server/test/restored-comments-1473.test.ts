@@ -8,13 +8,16 @@ import { after, before, describe, it } from "node:test";
 import { dropDatabase } from "@hum/db/testing";
 import {
   AGENT_WRITES_HEADER,
+  type AuditEntryView,
   agentWrites,
   COMMENT_EDIT_MS,
 } from "@hum/session";
 import pg from "pg";
 import { findPostgresBin } from "../../../scripts/postgres.mjs";
+import { parseAuditPage } from "../../mobile/src/audit/types.ts";
 import { createApp } from "../src/app.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
+import { type Answer, errorOf, objectOf, read } from "./answers.ts";
 import { type ProgramComments, programComments } from "./program-comments.ts";
 import {
   callHeaders,
@@ -26,9 +29,6 @@ import {
 // A program's comments and proposals after a real backup and restore, as
 // README.md runs one: `pg_dump -Fc`, `pg_restore --exit-on-error` into a new,
 // empty database, then a new install identity (#1473, #1487). Invented data.
-
-// biome-ignore lint/suspicious/noExplicitAny: answers of several routes
-type Answer = any;
 
 const bin = (name: string) => path.join(findPostgresBin() ?? "", name);
 const urlOf = (pool: pg.Pool, database?: string): string => {
@@ -87,7 +87,7 @@ describe("a program's comments after a backup and restore (#1473)", () => {
   let proposals: ReturnType<typeof services>["agentProposals"];
   let contentBefore: Record<string, string>;
   let contentAfter: Record<string, string>;
-  let trailBefore: Answer[];
+  let trailBefore: Answer;
   let listing: string[];
   let stamp: Date;
 
@@ -97,7 +97,7 @@ describe("a program's comments after a backup and restore (#1473)", () => {
     method: string,
     to: string,
     body?: object,
-  ): Promise<{ status: number; body: Answer }> {
+  ): Promise<Answer> {
     const res = await on.request(`http://hum.test${to}`, {
       method,
       headers: callHeaders({
@@ -106,20 +106,26 @@ describe("a program's comments after a backup and restore (#1473)", () => {
       }),
       ...(body && { body: JSON.stringify(body) }),
     });
-    return { status: res.status, body: await res.json() };
+    return {
+      from: `${who}: ${method} ${to}`,
+      status: res.status,
+      body: await res.json(),
+    };
   }
   /** What the site's audit trail says of comments. */
-  async function trail(on: Parameters<typeof send>[0]): Promise<Answer[]> {
-    const { status, body } = await send(
+  async function trail(on: Parameters<typeof send>[0]): Promise<Answer> {
+    const page = await send(
       on,
       "Ada",
       "GET",
       `/api/sites/${ids.site}/audit?kind=Comments`,
     );
-    assert.equal(status, 200);
-    assert.equal(body.nextCursor, null);
-    return body.entries;
+    assert.equal(page.status, 200);
+    assert.equal(objectOf(page.body, page.from).nextCursor, null);
+    return page;
   }
+  const rawEntries = ({ from, body }: Answer) => objectOf(body, from).entries;
+  const entriesOf = (page: Answer) => read(page, parseAuditPage).entries;
   const row = async (id: string) =>
     (await copy.query("SELECT * FROM agent_proposal WHERE id = $1", [id]))
       .rows[0];
@@ -203,11 +209,11 @@ describe("a program's comments after a backup and restore (#1473)", () => {
 
   it("shows each post once in the trail, with its own program, grant or confirmer", async () => {
     const now = await trail(app);
-    assert.deepEqual(now, trailBefore);
-    const field = (entry: Answer, name: string) =>
-      entry.fields.find((f: Answer) => f.name === name)?.after ?? null;
+    assert.deepEqual(rawEntries(now), rawEntries(trailBefore));
+    const field = (entry: AuditEntryView, name: string) =>
+      entry.fields.find((f) => f.name === name)?.after ?? null;
     const said = (words: string) =>
-      now
+      entriesOf(now)
         .filter((e) => field(e, "Comment") === words)
         .map((e) => [
           e.action,
@@ -238,7 +244,7 @@ describe("a program's comments after a backup and restore (#1473)", () => {
       { seen: { comment: 1 } },
     );
     assert.deepEqual(
-      [late.status, late.body.error],
+      [late.status, errorOf(late)],
       [409, "comment_edit_window"],
     );
     const { status, closed_as } = await row(ids.oldEdit);
@@ -287,13 +293,13 @@ describe("a program's comments after a backup and restore (#1473)", () => {
     ]);
     assert.deepEqual(rows, []);
 
-    const posts = (await trail(app)).filter(
+    const posts = entriesOf(await trail(app)).filter(
       (e) =>
         e.action === "Comment posted" &&
         JSON.stringify(e.fields).includes(words),
     );
     assert.equal(posts.length, 1);
-    assert.match(JSON.stringify(posts[0].fields), /Tess Sample/);
+    assert.match(JSON.stringify(posts[0]?.fields), /Tess Sample/);
   });
 
   it("lets the program withdraw an old comment, and never edit one late, even under its grant", async () => {
@@ -311,7 +317,7 @@ describe("a program's comments after a backup and restore (#1473)", () => {
       reason: "The first words named the wrong belt",
     });
     assert.deepEqual(
-      [late.status, late.body.error],
+      [late.status, errorOf(late)],
       [409, "comment_edit_window"],
     );
     const gone = await send(app, "Line Watch", "POST", `${at}/withdraw`);

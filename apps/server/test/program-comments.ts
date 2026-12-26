@@ -8,10 +8,18 @@ import {
   agentWrites,
   COMMENT_EDIT_MS,
   type CommentMention,
+  parseAgentProposalDetail,
   parseAgentWithKey,
   type Role,
 } from "@hum/session";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
+import {
+  type Answer,
+  commentIn,
+  proposalIn,
+  read,
+  workOrderIn,
+} from "./answers.ts";
 import { callHeaders, type SyncHarness, services } from "./sync-harness.ts";
 
 /** Words a person might paste: shaped like a key, and no key. */
@@ -20,8 +28,6 @@ export const LIKE_A_KEY = `The panel shows ${AGENT_KEY_PREFIX}SampleOnlyNotAKey0
 /** How long ago the older comments were made. */
 const OLD_MS = COMMENT_EDIT_MS + 60_000;
 
-// biome-ignore lint/suspicious/noExplicitAny: answers of several routes
-type Answer = any;
 interface Caller {
   id: string;
   /** What signs them in: a session's token, or a program's key. */
@@ -54,7 +60,7 @@ export async function programComments(h: SyncHarness, time: { now: number }) {
     path: string,
     body?: object,
     headers: Record<string, string> = {},
-  ): Promise<{ status: number; text: string; body: Answer }> {
+  ): Promise<Answer & { text: string }> {
     const res = await h.app.request(`http://hum.test${path}`, {
       method,
       headers: callHeaders({
@@ -65,12 +71,17 @@ export async function programComments(h: SyncHarness, time: { now: number }) {
       ...(body && { body: JSON.stringify(body) }),
     });
     const text = await res.text();
-    return { status: res.status, text, body: JSON.parse(text) };
+    return {
+      from: `${who}: ${method} ${path}`,
+      status: res.status,
+      text,
+      body: JSON.parse(text),
+    };
   }
   async function ok(...call: Parameters<typeof send>): Promise<Answer> {
     const res = await send(...call);
     assert.ok(res.status < 300, `${call[1]} ${call[2]}: ${res.text}`);
-    return res.body;
+    return res;
   }
 
   const staff: [string, Role][] = [
@@ -95,7 +106,7 @@ export async function programComments(h: SyncHarness, time: { now: number }) {
   const hall = await withActor(h.pool, h.admin, (tx) =>
     createRecord(tx, "location", { site_id: site, name: "Bay 2" }),
   );
-  const added = parseAgentWithKey(
+  const added = read(
     await ok("Ada", "POST", "/api/agents", {
       kind: "integration",
       name: "Line Watch",
@@ -103,6 +114,7 @@ export async function programComments(h: SyncHarness, time: { now: number }) {
       sites: [{ site_id: site, roles: ["Technician"] }],
       company_role: null,
     } satisfies AddAgentRequest),
+    parseAgentWithKey,
   );
   const program = added.agent.id;
   callers["Line Watch"] = { id: program, secret: added.key.key };
@@ -116,7 +128,7 @@ export async function programComments(h: SyncHarness, time: { now: number }) {
     }));
   const words = (body: string) => ({ body, mentions: mentionsIn(body) });
   const makeOrder = async (title: string): Promise<string> =>
-    (
+    workOrderIn(
       await ok("Priya", "POST", `/api/sites/${site}/work-orders`, {
         asset_id: null,
         location_id: hall.id,
@@ -126,8 +138,8 @@ export async function programComments(h: SyncHarness, time: { now: number }) {
         description: null,
         estimated_hours: null,
         urgency: "normal",
-      })
-    ).work_order.id;
+      }),
+    );
   const grant = (on: boolean) =>
     ok("Ada", "PUT", `/api/agents/${program}/grants`, {
       site_id: site,
@@ -138,19 +150,20 @@ export async function programComments(h: SyncHarness, time: { now: number }) {
     `/api/work-orders/${order}/comments${comment ? `/${comment}` : ""}`;
   const reason = "The run log shows the same fault twice";
   const propose = async (order: string, body: string): Promise<string> =>
-    (await ok("Line Watch", "POST", at(order), { ...words(body), reason }))
-      .proposal.id;
+    proposalIn(
+      await ok("Line Watch", "POST", at(order), { ...words(body), reason }),
+    );
   const proposeEdit = async (
     order: string,
     comment: string,
     body: string,
   ): Promise<string> =>
-    (
+    proposalIn(
       await ok("Line Watch", "PATCH", at(order, comment), {
         ...words(body),
         reason,
-      })
-    ).proposal.id;
+      }),
+    );
   const direct = async (order: string, body: string): Promise<string> => {
     await grant(true);
     const res = await ok("Line Watch", "POST", at(order), {
@@ -158,13 +171,16 @@ export async function programComments(h: SyncHarness, time: { now: number }) {
       reason,
     });
     await grant(false);
-    return res.written.comment.id;
+    return commentIn(res);
   };
   const withdraw = (order: string, comment: string) =>
     ok("Line Watch", "POST", `${at(order, comment)}/withdraw`);
   async function confirm(id: string, more: object = {}, who = "Tess") {
     const path = `/api/agent-proposals/${id}`;
-    const { proposal } = await ok(who, "GET", path);
+    const { proposal } = read(
+      await ok(who, "GET", path),
+      parseAgentProposalDetail,
+    );
     return ok(who, "POST", `${path}/confirm`, { seen: proposal.seen, ...more });
   }
   const reject = (id: string) =>
@@ -209,22 +225,20 @@ export async function programComments(h: SyncHarness, time: { now: number }) {
     mentions: [],
   });
 
-  // Sent twice with one request ID: one comment, and one saved answer.
   await grant(true);
   const requestId = randomUUID();
-  const sent = [];
-  for (let n = 0; n < 2; n++)
-    sent.push(
-      await send(
-        "Line Watch",
-        "POST",
-        at(order),
-        { ...words("Belt slips again. @Owen Sample"), reason },
-        { "x-hum-request-id": requestId },
-      ),
+  const post = () =>
+    send(
+      "Line Watch",
+      "POST",
+      at(order),
+      { ...words("Belt slips again. @Owen Sample"), reason },
+      { "x-hum-request-id": requestId },
     );
-  assert.deepEqual([sent[0]?.status, sent[1]?.text], [200, sent[0]?.text]);
-  const granted: string = sent[0]?.body.written.comment.id;
+  const sent = await post();
+  const again = await post();
+  assert.deepEqual([sent.status, again.text], [200, sent.text]);
+  const granted = commentIn(sent);
   await ok("Line Watch", "PATCH", at(order, granted), {
     ...words("Belt slips again at 60 Hz. @Owen Sample"),
     reason,
@@ -339,7 +353,7 @@ export async function programComments(h: SyncHarness, time: { now: number }) {
     orders: { order, order2, goneOrder },
     requestId,
     /** The answer both sends of the granted comment got. */
-    answer: sent[0]?.text as string,
+    answer: sent.text,
     byPerson,
     granted,
     withdrawn,

@@ -47,6 +47,7 @@ import { notificationMessage } from "../src/notification-mail.ts";
 import { dispatchEvents } from "../src/notifications.ts";
 import { wakeText } from "../src/push.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
+import { errorOf, objectOf } from "./answers.ts";
 import {
   callHeaders,
   type SyncHarness,
@@ -65,15 +66,6 @@ interface Answer {
   status: number;
   body: unknown;
 }
-
-/** An answer's object, or one inside it. */
-function objectOf(value: unknown): Record<string, unknown> {
-  assert.ok(typeof value === "object" && value !== null, String(value));
-  return { ...value };
-}
-
-/** The code an answer refused with; undefined when it didn't. */
-const errorOf = (res: Pick<Answer, "body">) => objectOf(res.body).error;
 
 const MINUTE = 60_000;
 const ENV = { incoming: { socket: { remoteAddress: "192.0.2.10" } } };
@@ -151,7 +143,6 @@ describe("comments on work orders from a key (#1473)", () => {
       on,
     });
 
-  /** One JSON-RPC tool call over the MCP endpoint. */
   async function tool(name: string, args: object, headers: Headers) {
     const res = await app.request(
       "http://hum.test/api/mcp",
@@ -1543,7 +1534,6 @@ describe("comments on work orders from a key (#1473)", () => {
       }),
     );
 
-  /** A proposal as PostgreSQL holds it. */
   const proposalRow = async (id: string) =>
     (
       await h.pool.query(
@@ -1607,7 +1597,6 @@ describe("comments on work orders from a key (#1473)", () => {
     return id;
   }
 
-  /** The CSV's rows as cells, without the header. */
   const csvRows = (csv: string) =>
     csv
       .trim()
@@ -3280,7 +3269,6 @@ describe("comments on work orders from a key (#1473)", () => {
             "Comment edited",
             "Comment posted",
           ]);
-          // The same ID never stands for other words.
           for (const one of [post, change])
             refused(await one.other(), 409, "request_id_reused");
 

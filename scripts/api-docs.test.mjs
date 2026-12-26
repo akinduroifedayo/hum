@@ -12,6 +12,17 @@ import { createAnalyzer } from "./api-docs/analyze.mjs";
 import { AREAS, EVENTS } from "./api-docs/words.mjs";
 import { buildFiles, buildReference, outOfDate } from "./api-docs.mjs";
 
+/**
+ * What one call in the reference answers, by status. A refusal every call
+ * shares is only a `$ref`.
+ * @typedef {object} Reply
+ * @property {string} [$ref]
+ * @property {Record<string, { schema: object, example?: unknown }>} [content]
+ * @property {{ code: string, fields?: string[] }[]} [x-hum-errors]
+ *
+ * @typedef {{ responses: Record<string, Reply> }} Call
+ */
+
 describe("the API reference (#1468)", () => {
   it("ties work order direct-write grants to the fields in the request", async () => {
     const { paths } = await buildReference();
@@ -334,13 +345,13 @@ describe("the API reference (#1468)", () => {
     const post = paths[comments].post;
     const edit = paths[`${comments}/{commentId}`].patch;
     const withdraw = paths[`${comments}/{commentId}/withdraw`].post;
-    const refs = (/** @type {any} */ call, /** @type {number} */ status) =>
+    const refs = (/** @type {Call} */ call, /** @type {number} */ status) =>
       [
         ...JSON.stringify(call.responses[status]?.content ?? "").matchAll(
           /"(written|proposal)":\{"\$ref":"#\/components\/schemas\/(\w+)"/g,
         ),
       ].map(([, name, type]) => `${name}: ${type}`);
-    const codes = (/** @type {any} */ call) =>
+    const codes = (/** @type {Call} */ call) =>
       Object.values(call.responses)
         .flatMap((r) => r["x-hum-errors"] ?? [])
         .map((e) => e.code)
@@ -354,7 +365,6 @@ describe("the API reference (#1468)", () => {
         call["x-hum-access"].write,
         /needs the “Comment on work orders” grant/,
       );
-      // A person's own answer never shows in a key's reference.
       assert.ok(!JSON.stringify(call.responses).includes("AgentProposalView"));
     }
     const posts = [

@@ -39,7 +39,6 @@ async function schemaOf(pool: pg.Pool, part: string) {
   );
 }
 
-/** The values a check lists. */
 async function listed(pool: pg.Pool, check: string): Promise<string[]> {
   const { rows } = await pool.query<{ made: string }>(
     "SELECT pg_get_constraintdef(oid) AS made FROM pg_constraint WHERE conname = $1",
