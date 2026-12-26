@@ -57,7 +57,7 @@ import {
   type WorkOrderDocumentsInput,
   workOrderDocumentsView,
 } from "@hum/session";
-import type { Change, Receipt } from "@hum/sync";
+import { type Change, mediaDigest, type Receipt } from "@hum/sync";
 import pg, { type Pool, type PoolClient } from "pg";
 import {
   accessEndedAt,
@@ -780,7 +780,23 @@ async function approvalRefusal(
   if (fileViewOf(version) === "download") return "document_not_approvable";
   if (!version.verified_at) return "document_version_unverified";
   if (digest !== version.digest) return "document_digest_mismatch";
+  if (version.imported_text && !(await storedAsRecorded(db, version)))
+    return "document_digest_mismatch";
   return null;
+}
+
+/** Whether the bytes Hum holds now still match the digest and size it recorded. */
+async function storedAsRecorded(db: Db, version: VersionRow): Promise<boolean> {
+  const { rows } = await db.query<{ hash: Buffer; size: number }>(
+    `SELECT sha256(data) AS hash, length(data) AS size FROM document_part
+     WHERE version_id = $1 ORDER BY part_index`,
+    [version.id],
+  );
+  return (
+    mediaDigest(rows.map((part) => part.hash)) === version.digest &&
+    rows.reduce((total, part) => total + part.size, 0) ===
+      Number(version.byte_size)
+  );
 }
 
 async function partsOf(db: Db, row: VersionRow): Promise<MediaParts> {
