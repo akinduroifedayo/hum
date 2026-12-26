@@ -217,6 +217,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "POST /api/sites/:siteId/imports",
         "POST /api/sites/:siteId/imports/:id/undo",
         "POST /api/sites/:siteId/imports/preview",
+        "POST /api/sites/:siteId/imports/read",
         "POST /api/sites/:siteId/report-combinations",
         "POST /api/sites/:siteId/report-drafts/:id/publish",
         "POST /api/sites/:siteId/report-drafts/ask",
@@ -442,6 +443,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "POST /api/sites/:siteId/imports",
         "POST /api/sites/:siteId/imports/:id/undo",
         "POST /api/sites/:siteId/imports/preview",
+        "POST /api/sites/:siteId/imports/read",
       ],
     );
     for (const { method, path } of own)

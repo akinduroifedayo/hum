@@ -9631,6 +9631,63 @@ export const web = {
   "web.orderPage.leaveTyping":
     "What you typed on this work order isn’t saved. Leaving discards it.",
   "web.leaveAsk.entered": "What you entered isn’t saved. Leaving discards it.",
+  "web.import.filesHelp":
+    "Bring in assets and locations from CSV and Excel files",
+  "web.import.dropFiles": "Drop CSV or Excel files here",
+  "web.import.filesBody":
+    "Bring in assets and locations together. Up to 5 MB and 2,000 data rows across all files.",
+  "web.import.chooseFiles": "Choose files",
+  "web.import.nextFiles": "Import the next files",
+  "web.import.otherFiles": "Choose other files",
+  "web.import.localRead":
+    "Hum reads these files on your server. You match the columns by hand.",
+  "web.import.dependencies":
+    "An asset can use a location in these files or one already in Hum. Excel error cells and formulas without a saved result appear blank.",
+  "web.import.filesOffline": "Connect to read your files and check the import.",
+  "web.import.file.no_header":
+    "Move the column names into the first ten rows and try again.",
+  "web.import.file.workbook_limit":
+    "Hum ran out of time or memory reading this workbook. Save the data sheets as CSV and try again.",
+  "web.import.file.xls": "Save this file as .xlsx or CSV and choose it again.",
+  "web.import.file.sheet":
+    "Hum couldn’t read this sheet. Save it as CSV and try again.",
+  "web.import.file.workbook":
+    "Hum couldn’t read this workbook. A chart on its own sheet can cause this. Save the data sheets as CSV and try again.",
+  "web.import.file.duplicate_file":
+    "Two files have the same name. Rename one and try again.",
+  "web.import.setBytes": "Choose files that total 5 MB or less.",
+  "web.import.setRows": "Choose up to 2,000 data rows across all files.",
+  "web.import.fileChoice":
+    "Choose one kind first. You can add another kind for other columns.",
+  "web.import.addKind": "Add another kind",
+  "web.import.notThis": "Not this?",
+  "web.import.header": "Column names in row {row}",
+  "web.import.headerAsk": "Which row holds the column names in {file}?",
+  "web.import.above": {
+    one: "{n} row above it left alone",
+    other: "{n} rows above it left alone",
+  },
+  "web.import.confirmRow": "Confirm row {row}",
+  "web.import.omit": "Leave this sheet out",
+  "web.import.excluded": "Left out of this import",
+  "web.import.source": "File or sheet",
+  "web.import.total": "Total",
+  "web.import.setAction": {
+    one: "Import {n} record",
+    other: "Import {n} records",
+  },
+  "web.import.setConfirm": {
+    one: "Import {n} record into {site}?",
+    other: "Import {n} records into {site}?",
+  },
+  "web.import.setReady": {
+    one: "{n} new record comes in.",
+    other: "{n} new records come in.",
+  },
+  "web.import.setDone": {
+    one: "Imported {n} record into {site}.",
+    other: "Imported {n} records into {site}.",
+  },
   "web.import.title": "Import",
   "web.import.scope":
     "Records go into {site}, and nothing is saved until you confirm.",
@@ -9706,6 +9763,30 @@ export const web = {
   "web.import.onImport": "On import",
   "web.import.result.new": "New",
   "web.import.result.no_change": "No change",
+  "web.import.result.left_out": "Left out",
+  "web.import.filter.left_out": "Left out",
+  "web.import.none.left_out": "No records left out.",
+  "web.import.sumWords.left_out": "left out",
+  "web.import.reason.left_out": "You chose to leave these records out.",
+  "web.import.kindColumn": "What each row is",
+  "web.import.kindQuestion": "What does each value in {column} mean?",
+  "web.import.kindExplanation":
+    "Choose what to import for each value. Each record belongs to one kind.",
+  "web.import.unsupported":
+    "Hum can’t import {value} yet. Leave these records out.",
+  "web.import.skipRecords": "Leave these records out",
+  "web.import.inFile": "In the file",
+  "web.import.choose": "Choose",
+  "web.import.editKinds": "Edit kinds",
+  "web.import.place": "Place assets",
+  "web.import.placeQuestion": "Where are these assets?",
+  "web.import.placeBody":
+    "Choose a location for each asset you want to import. An asset without a location stays in Errors.",
+  "web.import.clearPlaces": "Clear placements",
+  "web.import.confirmRecords": {
+    one: "Confirm for {n} record",
+    other: "Confirm for {n} records",
+  },
   "web.import.result.skipped": "Skipped",
   "web.import.result.error": "Error",
   "web.import.filter.all": "All",
