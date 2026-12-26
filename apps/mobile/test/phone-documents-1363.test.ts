@@ -66,7 +66,6 @@ class PhoneFile {
   bytes = async () => arrived;
   write = (text: string) => written.push(text);
 }
-/** What a downloaded file holds. */
 let arrived: Uint8Array = new Uint8Array();
 /** What was written for the frame to open. */
 const written: string[] = [];
@@ -84,7 +83,6 @@ type Shown = {
   online?: boolean;
   local?: string | null;
   approving?: boolean;
-  /** Fields of the version's own. */
   file?: Record<string, unknown>;
 };
 const viewer = (

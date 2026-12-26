@@ -12,6 +12,7 @@ import {
   type PmState,
   pmDay,
   type Role,
+  readPm,
   startPmSchedule,
   stepPm,
 } from "@hum/session";
@@ -23,6 +24,7 @@ import {
 } from "../src/import-pm-writes.ts";
 import { mapPmRecord } from "../src/import-pms.ts";
 import { runPmSweep, settleMeterPms } from "../src/pms.ts";
+import { isObject, refusalOf } from "./answers.ts";
 import {
   noCloseOutRequired,
   readyToSchedule,
@@ -33,8 +35,6 @@ import {
 // #1484: an imported PM is on, and makes work orders, only with every
 // original safety text approved and intact. All names are invented.
 
-// biome-ignore lint/suspicious/noExplicitAny: the helper exercises several HTTP response shapes
-type Answer = Record<string, any>;
 interface Original {
   id: string;
   document: string;
@@ -107,7 +107,8 @@ async function call(
     headers: { ...h.bearer(token), "content-type": "application/json" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  return { status: res.status, body: (await res.json()) as Answer };
+  const answer: unknown = await res.json();
+  return { status: res.status, body: answer };
 }
 const as = (role: Role, method: string, path: string, body?: unknown) =>
   call(people.get(role)?.token ?? "", method, path, body);
@@ -118,7 +119,7 @@ const switchOn = async (id: string) => {
     "POST",
     `${pmPath(id)}/switch-on`,
   );
-  return status === 200 ? "on" : `${status} ${body.error}`;
+  return status === 200 ? "on" : `${status} ${refusalOf(body)}`;
 };
 const WAITS = "409 pm_procedures_unapproved";
 const GONE = "409 pm_procedures_missing";
@@ -235,7 +236,7 @@ async function approve(version: { id: string }, role: Role = "Supervisor") {
     `/api/document-versions/${version.id}/approve`,
     { digest: rows[0].digest },
   );
-  if (status !== 200) throw new Error(`${status} ${body.error}`);
+  if (status !== 200) throw new Error(`${status} ${refusalOf(body)}`);
 }
 const archive = (document: string) =>
   withActor(h.appPool, h.admin, (tx) =>
@@ -329,7 +330,10 @@ const issued = async (order: string) => {
       );
       const data = Buffer.from(await res.arrayBuffer());
       if (res.status !== 200)
-        return { id, refused: `${res.status} ${JSON.parse(`${data}`).error}` };
+        return {
+          id,
+          refused: `${res.status} ${refusalOf(JSON.parse(`${data}`))}`,
+        };
       assert.match(res.headers.get("content-disposition") ?? "", /^attachment/);
       return { id, digest, data };
     }),
@@ -389,7 +393,7 @@ it("stays off by every route until each original text is approved, then only a p
   });
   assert.equal(edited.status, 400);
   assert.equal(
-    (await as("Planner", "POST", `${pmPath(pm.id)}/raise`)).body.error,
+    refusalOf((await as("Planner", "POST", `${pmPath(pm.id)}/raise`)).body),
     "pm_switched_off",
   );
   for (const [i, original] of pm.originals.entries()) {
@@ -437,7 +441,7 @@ it("only the roles that may approve and switch on can, as they are at that momen
   const membership = await member(id, "Planner");
   const { token } = await h.signIn(id);
   const tryOn = () => call(token, "POST", `${pmPath(pm.id)}/switch-on`);
-  assert.equal((await tryOn()).body.error, "pm_procedures_unapproved");
+  assert.equal(refusalOf((await tryOn()).body), "pm_procedures_unapproved");
   await approve(original);
   await withActor(h.appPool, h.admin, (tx) =>
     updateRecord(tx, "site_member", membership, { roles: ["Viewer"] }),
@@ -644,7 +648,7 @@ it("the sweep, a raise, an edit and a new version on an open order all recheck, 
   const raised = await ready("Raised");
   await archive(raised.originals[0]?.document ?? "");
   assert.equal(
-    (await as("Planner", "POST", `${pmPath(raised.id)}/raise`)).body.error,
+    refusalOf((await as("Planner", "POST", `${pmPath(raised.id)}/raise`)).body),
     "pm_switched_off",
   );
   await gone(raised.id);
@@ -657,7 +661,7 @@ it("the sweep, a raise, an edit and a new version on an open order all recheck, 
     version,
     lead_days: 3,
   });
-  assert.equal(stale.body.error, "pm_changed");
+  assert.equal(refusalOf(stale.body), "pm_changed");
   await gone(edited.id);
   assert.deepEqual(await ordersOf(edited.id), []);
 
@@ -675,7 +679,7 @@ it("the sweep, a raise, an edit and a new version on an open order all recheck, 
     pm_version: latest.rows[0].n,
     work_order_id: order,
   });
-  assert.equal(answer.body.error, "pm_procedures_missing");
+  assert.equal(refusalOf(answer.body), "pm_procedures_missing");
   assert.deepEqual(await issued(order), exactly(applied.originals));
 });
 
@@ -823,7 +827,6 @@ it("due points a reading passed while the PM was on are overdue, by a person's s
     const after = (await pmRow(pm.id)).schedule as PmState;
     assert.equal(after.switched_off, true);
     assert.equal(after.open?.next_grid, 650);
-    // Nor does one make an order once the open one is done.
     const [order] = await ordersOf(pm.id);
     await complete(order ?? "");
     clock = day(3);
@@ -920,7 +923,9 @@ it("other PMs and other procedures are left as they were", async () => {
     lead_days: 0,
   });
   assert.equal(made.status, 201, JSON.stringify(made.body));
-  const hand = made.body.pm.id;
+  const saved = isObject(made.body) ? readPm(made.body.pm) : null;
+  assert.ok(saved, `not a PM: ${JSON.stringify(made.body)}`);
+  const hand = saved.id;
   const sheet = await pdf(hand);
   await as("Planner", "POST", `${pmPath(hand)}/switch-off`, {
     reason: "Line stop",

@@ -8,17 +8,76 @@ import {
   updateRecord,
   withActor,
 } from "@hum/db";
-import { type Role, roles } from "@hum/session";
+import {
+  type DocumentDetail,
+  type InstructionFile,
+  type InstructionRow,
+  isRole,
+  parseMediaParts,
+  type Role,
+  roles,
+  type WaitingVersion,
+} from "@hum/session";
 import { mediaDigest, sha256 } from "@hum/sync";
 import { writeImportedPm } from "../src/import-pm-writes.ts";
 import { mapPmRecord } from "../src/import-pms.ts";
+import { isObject, refusalOf } from "./answers.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 // #1484: a person reads and approves a PM's imported safety text, exactly as
 // the file gave it. All names and steps are invented.
 
-// biome-ignore lint/suspicious/noExplicitAny: test answers are read loosely
-type Answer = any;
+// The fields of Hum's answers these tests read, each checked before use.
+type File = Pick<
+  InstructionFile,
+  "id" | "mime_type" | "digest" | "imported_text"
+>;
+type State =
+  | {
+      kind: "issued";
+      issued: Pick<InstructionFile, "approval">;
+      waiting: WaitingVersion | null;
+    }
+  | { kind: "unapproved"; waiting: WaitingVersion };
+type Row = Pick<InstructionRow, "id"> & { open: File; state: State };
+type Detail = Pick<DocumentDetail, "id"> & { versions: File[] };
+
+const isImportedMark = (v: unknown) => v === undefined || v === true;
+const isFile = (v: unknown): v is File =>
+  isObject(v) &&
+  typeof v.id === "string" &&
+  typeof v.mime_type === "string" &&
+  typeof v.digest === "string" &&
+  isImportedMark(v.imported_text);
+const isWaiting = (v: unknown): v is WaitingVersion =>
+  isObject(v) &&
+  typeof v.version_id === "string" &&
+  typeof v.number === "number" &&
+  (v.mime_type === undefined || typeof v.mime_type === "string") &&
+  isImportedMark(v.imported_text) &&
+  typeof v.approve === "boolean";
+const isApproval = (v: unknown): v is InstructionFile["approval"] =>
+  v === null ||
+  (isObject(v) &&
+    typeof v.at === "string" &&
+    typeof v.by_name === "string" &&
+    typeof v.role === "string" &&
+    isRole(v.role));
+const isState = (v: unknown): v is State =>
+  isObject(v) &&
+  (v.kind === "issued"
+    ? isObject(v.issued) &&
+      isApproval(v.issued.approval) &&
+      (v.waiting === null || isWaiting(v.waiting))
+    : v.kind === "unapproved" && isWaiting(v.waiting));
+const isRow = (v: unknown): v is Row =>
+  isObject(v) && typeof v.id === "string" && isFile(v.open) && isState(v.state);
+const isRows = (v: unknown): v is Row[] => Array.isArray(v) && v.every(isRow);
+const isDetail = (v: unknown): v is Detail =>
+  isObject(v) &&
+  typeof v.id === "string" &&
+  Array.isArray(v.versions) &&
+  v.versions.every(isFile);
 
 const PART = 4_194_304;
 const APPROVERS: Role[] = ["Supervisor", "Manager", "Admin"];
@@ -94,12 +153,8 @@ async function call(
   });
   const bytes = Buffer.from(await res.arrayBuffer());
   const json = res.headers.get("content-type")?.includes("json");
-  return {
-    status: res.status,
-    headers: res.headers,
-    bytes,
-    body: (json ? JSON.parse(bytes.toString()) : {}) as Answer,
-  };
+  const answer: unknown = json ? JSON.parse(bytes.toString()) : {};
+  return { status: res.status, headers: res.headers, bytes, body: answer };
 }
 
 /** What the import runner does around the writes: the batch and its audit source. */
@@ -161,15 +216,27 @@ async function imported(steps: string) {
     writeImportedPm(tx, site, mapped, new Date()),
   );
   assert.ok("id" in made, JSON.stringify(made));
-  const [row] = await instructions(made.id);
-  return { pm: made.id, document: row.id as string, file: row.open as Answer };
+  const row = await firstRow(made.id);
+  return { pm: made.id, document: row.id, file: row.open };
 }
 
 const instructions = async (pm: string, token = as("Supervisor")) => {
   const answer = await call(token, "GET", `/api/pms/${pm}/documents`);
   assert.equal(answer.status, 200, JSON.stringify(answer.body));
-  return answer.body.instructions as Answer[];
+  const rows = isObject(answer.body) ? answer.body.instructions : null;
+  assert.ok(isRows(rows), `not instructions: ${JSON.stringify(answer.body)}`);
+  return rows;
 };
+async function firstRow(pm: string, token?: string) {
+  const [row] = await instructions(pm, token);
+  assert.ok(row, "the PM shows no instruction");
+  return row;
+}
+/** The version `row` shows as waiting for approval. */
+function waitingIn({ state }: Row) {
+  assert.ok(state.waiting, `nothing waits: ${JSON.stringify(state)}`);
+  return state.waiting;
+}
 
 const content = (token: string, version: string) =>
   call(token, "GET", `/api/document-versions/${version}/content`);
@@ -186,7 +253,7 @@ async function refused(
   version: string,
 ) {
   assert.equal(answer.status, status, JSON.stringify(answer.body));
-  assert.equal(answer.body.error, error);
+  assert.equal(refusalOf(answer.body), error);
   const { rows } = await h.pool.query(
     "SELECT approved_at FROM document_version WHERE id = $1",
     [version],
@@ -231,7 +298,7 @@ async function upload(
     bytes,
     { "x-hum-part-sha256": Buffer.from(sha256(bytes)).toString("hex") },
   );
-  assert.ok(sent.body.verified_at, JSON.stringify(sent.body));
+  assert.ok(parseMediaParts(sent.body)?.verified_at, JSON.stringify(sent.body));
   return file;
 }
 
@@ -248,7 +315,7 @@ for (const [name, cell] of Object.entries(CELLS))
     const { pm, document, file } = await imported(cell);
     assert.equal(file.mime_type, "text/plain");
     assert.equal(file.imported_text, true);
-    const [waiting] = await instructions(pm);
+    const waiting = await firstRow(pm);
     assert.deepEqual(waiting.state, {
       kind: "unapproved",
       waiting: {
@@ -271,12 +338,14 @@ for (const [name, cell] of Object.entries(CELLS))
       digestOf(got.bytes),
     );
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
-    assert.equal(answer.body.id, document);
-    assert.equal(answer.body.versions[0].imported_text, true);
-    const [approved] = await instructions(pm);
-    assert.equal(approved.state.kind, "issued");
-    assert.equal(approved.state.issued.approval.role, "Supervisor");
-    assert.equal(approved.state.waiting, null);
+    const detail = answer.body;
+    assert.ok(isDetail(detail), `not a document: ${JSON.stringify(detail)}`);
+    assert.equal(detail.id, document);
+    assert.equal(detail.versions[0]?.imported_text, true);
+    const { state } = await firstRow(pm);
+    assert.ok(state.kind === "issued", JSON.stringify(state));
+    assert.equal(state.issued.approval?.role, "Supervisor");
+    assert.equal(state.waiting, null);
     const { rows } = await h.pool.query(
       `SELECT source, actor_role, created_by, after_value ->> 'approved_role' AS role
        FROM audit_entry WHERE table_name = 'document_version' AND record_id = $1
@@ -315,13 +384,10 @@ it("only a Supervisor, Manager or Admin of the PM's own site approves it, and a 
   assert.equal((await content(outsider, file.id)).status, 404);
   assert.equal((await content(as("Technician"), file.id)).status, 404);
   assert.deepEqual(await instructions(pm, as("Technician")), []);
-  const [planner] = await instructions(pm, as("Planner"));
-  assert.equal(planner.state.waiting.approve, false);
+  const planner = await firstRow(pm, as("Planner"));
+  assert.equal(waitingIn(planner).approve, false);
   for (const role of APPROVERS)
-    assert.equal(
-      (await instructions(pm, as(role)))[0].state.waiting.approve,
-      true,
-    );
+    assert.equal(waitingIn(await firstRow(pm, as(role))).approve, true);
 
   const person = await h.person("Former Supervisor");
   const member = await withActor(h.pool, h.admin, (tx) =>
@@ -436,9 +502,9 @@ it("the stored bytes are hashed, not the hash kept beside them", async () => {
 it("a replacement sent while the text is open needs its own PDF or image, and the text on screen is what gets approved", async () => {
   const { pm, document, file } = await imported("1. Lock out the drive");
   const text = await upload({ document }, Buffer.from("1. Skip the lock"));
-  const [row] = await instructions(pm);
-  assert.equal(row.state.waiting.version_id, text.version_id);
-  assert.equal("imported_text" in row.state.waiting, false);
+  const waiting = waitingIn(await firstRow(pm));
+  assert.equal(waiting.version_id, text.version_id);
+  assert.equal("imported_text" in waiting, false);
   await refused(
     await approve(as("Supervisor"), text.version_id, text.digest),
     409,
@@ -464,8 +530,8 @@ it("a replacement sent while the text is open needs its own PDF or image, and th
   assert.equal(both[0].status, 200, JSON.stringify(both[0].body));
   const stale = both[1];
   if (stale.status !== 200)
-    assert.equal(stale.body.error, "document_version_not_waiting");
-  const [after] = await instructions(pm);
+    assert.equal(refusalOf(stale.body), "document_version_not_waiting");
+  const after = await firstRow(pm);
   assert.equal(after.open.id, pdf.version_id);
 
   const next = await imported("1. Lock out the drive");
