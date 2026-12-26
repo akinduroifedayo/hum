@@ -141,6 +141,7 @@ export function RecordProposals({
   const undoing = useProposalUndo({
     api,
     online,
+    notify,
     onClosed: () => {
       reload();
       changed.current();

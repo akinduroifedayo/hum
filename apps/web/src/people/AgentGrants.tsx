@@ -1,4 +1,4 @@
-import { type AgentDetail, agentGrantCopy } from "@hum/session";
+import { type AgentDetail, agentGrantCopy, grantGroups } from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import { useId, useState } from "react";
 import {
@@ -9,7 +9,6 @@ import {
   type AgentSwitch,
   grantRows,
   grantSites,
-  grantsTitle,
   holdsAnyRole,
   neverRows,
   notYetSummary,
@@ -97,9 +96,9 @@ export function AgentReadOnly({
 }
 
 /**
- * Direct-write grants (#551, #573): one switch per Role table row the agent's
- * role holds at the picked site, the writes agents can't make yet collapsed
- * under them.
+ * Direct-write grants (#551, #573, #1462): one switch per Role table row the
+ * program's role holds at the picked site, grouped, with the writes it can't
+ * make yet collapsed under them.
  */
 export function AgentGrants({
   agent,
@@ -120,7 +119,7 @@ export function AgentGrants({
   const sites = grantSites(agent);
   const [picked, setPicked] = useState<string | null>(null);
   const site = pickedGrantSite(sites, picked);
-  const title = grantsTitle(sites, site);
+  const title = agentGrantCopy.title(agent.name);
   const paused = readOnlyOn(agent, saving);
   const rows = site ? grantRows(site, agent, saving, new Date(), timeZone) : [];
   const more = site ? notYetSummary(site, agent.kind) : null;
@@ -142,40 +141,50 @@ export function AgentGrants({
           </SegmentedControl>
         ) : null}
       </div>
-      <p id={help} className="access-row-help">
-        {agentGrantCopy.help(agent.kind)}
-        {paused && site ? ` ${agentGrantCopy.pausedHelp(agent.name)}` : null}
-      </p>
+      {site ? (
+        <p className="access-row-help">
+          {agentGrantCopy.help(site.name)}
+          {paused ? ` ${agentGrantCopy.pausedHelp(agent.name)}` : null}
+        </p>
+      ) : null}
       {!site && holdsAnyRole(agent) ? (
         <p className="person-note">{agentGrantCopy.noSite(agent.name)}</p>
       ) : null}
-      {rows.length > 0 ? (
-        <ul className="person-rows">
-          {rows.map((row) => (
-            <li key={row.action} className="access-row agent-grant-row">
-              <div className="agent-key-text">
-                <p className="access-row-title">{row.label}</p>
-                <p className="access-row-help">{row.line}</p>
-              </div>
-              <AiSwitch
-                label={row.label}
-                checked={row.on}
-                disabled={disabled || !online || paused}
-                busy={row.saving}
-                onChange={(on) =>
-                  site &&
-                  onSwitch({
-                    kind: "grant",
-                    site_id: site.site_id,
-                    action: row.action,
-                    on,
-                  })
-                }
-              />
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      {grantGroups(rows).map(({ group, rows: under }) => (
+        <div key={group}>
+          <h3 id={`${help}-${group}`} className="agent-grant-group">
+            {agentGrantCopy.groups[group]}
+          </h3>
+          <ul className="person-rows" aria-labelledby={`${help}-${group}`}>
+            {under.map((row) => (
+              <li key={row.action} className="access-row agent-grant-row">
+                <div className="agent-key-text">
+                  <p className="access-row-title">{row.label}</p>
+                  <p id={`${help}-${row.action}`} className="access-row-help">
+                    {row.line}
+                  </p>
+                </div>
+                <AiSwitch
+                  label={row.label}
+                  describedBy={`${help}-${row.action}`}
+                  checked={row.on}
+                  disabled={disabled || !online || paused}
+                  busy={row.saving}
+                  onChange={(on) =>
+                    site &&
+                    onSwitch({
+                      kind: "grant",
+                      site_id: site.site_id,
+                      action: row.action,
+                      on,
+                    })
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
       {site && more ? (
         <details className="agent-not-yet">
           <summary>{more}</summary>
