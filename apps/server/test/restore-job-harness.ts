@@ -132,7 +132,7 @@ export async function install(t: TestContext) {
     options: {
       around?: Around;
       progress?: Around;
-      room?(size: number): Promise<{ needed: number; free: number }>;
+      room?: Parameters<typeof createRestoreRunner>[0]["room"];
     } = {},
   ) {
     const abort = new AbortController();

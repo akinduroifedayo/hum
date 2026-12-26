@@ -10,7 +10,7 @@ import {
   RestoreCommitUnknown,
   type RestoreInput,
 } from "./restore-load.ts";
-import type { HumBuild } from "./restore-manifest.ts";
+import type { HumBuild, RestoreManifest } from "./restore-manifest.ts";
 import {
   checkRestore,
   type RestoreLimits,
@@ -217,8 +217,11 @@ export function createRestoreRunner({
   owner: pg.Pool;
   build: HumBuild;
   limits: RestoreLimits;
-  /** As in `createRestoreSetup`, asked again just before the restore. */
-  room?(size: number): Promise<{ needed: number; free: number }>;
+  /**
+   * What the restore needs beside its stored file, and what is free. Asked
+   * just before the restore, once the check has read what the file holds.
+   */
+  room?(manifest: RestoreManifest): Promise<{ needed: number; free: number }>;
   pollMs?: number;
 }) {
   if ((owner.options.max ?? 10) < RUNNER_CONNECTIONS)
@@ -247,12 +250,6 @@ export function createRestoreRunner({
       const upload = await claimedUploadSource(owner, job.claim_id);
       if ((await upload.identity()) !== job.upload_id)
         throw new UploadUnavailable("unknown");
-      if (room) {
-        const found = await room(upload.size);
-        needed = found.needed;
-        if (needed > found.free)
-          return { reason: "no_room", neededBytes: needed };
-      }
       const source: RestoreSource = {
         ...upload,
         read(offset, length) {
@@ -264,6 +261,12 @@ export function createRestoreRunner({
       if (!check.ok) {
         console.error("restore refused:", check.failure.kind);
         return { reason: "failed" };
+      }
+      if (room) {
+        const found = await room(check.manifest);
+        needed = found.needed;
+        if (needed > found.free)
+          return { reason: "no_room", neededBytes: needed };
       }
       const progress = meter(owner, job.restore_id, check);
       await progress.write();

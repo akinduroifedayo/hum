@@ -292,7 +292,7 @@ describe("carrying out a restore as the owner", {
     const logged = t.mock.method(console, "error", () => {});
     const runner = i.runner({
       around: (...args) => around(...args),
-      room: async (size) => ({ needed: size * 2, free }),
+      room: async ({ files }) => ({ needed: files.length, free }),
     });
     async function stops(as: object, by: Around) {
       around = by;
@@ -306,7 +306,9 @@ describe("carrying out a restore as the owner", {
     const noRoom = {
       ...interrupted,
       reason: "no_room",
-      neededBytes: zip.length * 2,
+      neededBytes: JSON.parse(
+        new TextDecoder().decode(archive.get("about.json")),
+      ).files.length,
     };
     free = 1;
     await stops(noRoom, (_, run) => run());
