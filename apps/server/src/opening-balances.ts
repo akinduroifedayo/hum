@@ -65,6 +65,11 @@ export interface OpeningBalanceBooking {
   batchId: string;
   source: OpeningBalanceSource;
   rows: readonly OpeningBalanceRowInput[];
+  /**
+   * Books an import's rows that have no source ID. Only for a caller whose
+   * batch can't run twice: nothing else would stop such a row booking again.
+   */
+  sourceRefOptional?: boolean;
 }
 
 export type OpeningBalanceWithholdReason =
@@ -261,7 +266,7 @@ export async function bookOpeningRows(
   tx: ActorTx,
   held: HeldRoles,
   siteId: string,
-  { batchId, source, rows }: OpeningBalanceBooking,
+  { batchId, source, rows, sourceRefOptional = false }: OpeningBalanceBooking,
 ): Promise<OpeningBalanceBatchResult | OpeningBalanceError> {
   const site = await visibleSite(tx.client, tx.actor, siteId);
   if (!site) return { error: "not_found" };
@@ -327,7 +332,8 @@ export async function bookOpeningRows(
 
         if (
           (rawSourceRef === null &&
-            (source === "import" || raw?.source_ref != null)) ||
+            ((source === "import" && !sourceRefOptional) ||
+              raw?.source_ref != null)) ||
           (rawSourceRef !== null && rawSourceRef.length > 200)
         ) {
           outcomes.push(withhold("invalid_source_ref"));

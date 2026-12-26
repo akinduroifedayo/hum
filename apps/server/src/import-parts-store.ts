@@ -6,7 +6,12 @@ import {
 } from "@hum/db";
 import type { Pool, PoolClient } from "pg";
 import { actAs, type HeldRoles, mayDo, siteVisibleTo } from "./access.ts";
-import type { PartSite, PlannedPart, SiteBin } from "./import-parts.ts";
+import type {
+  OpeningStock,
+  PartSite,
+  PlannedPart,
+  SiteBin,
+} from "./import-parts.ts";
 import {
   bookOpeningRows,
   type OpeningBalanceRowOutcome,
@@ -21,7 +26,8 @@ export type PartImportRefusal =
   | { code: "source_id_taken"; source_ids: string[] }
   | {
       code: "stock_not_booked";
-      source_id: string;
+      /** The planned part's place in the plan's outcomes. */
+      outcome: number;
       reason: OpeningBalanceRowOutcome["reason"];
     };
 
@@ -57,13 +63,13 @@ export async function readPartSite(
     [siteId],
   );
   const taken = await db.query<PartSite["taken"][number]>(
-    `SELECT source_ref AS source_id, part_id FROM part_opening_balance
+    `SELECT source_ref AS source_id, part_id, 'opening' AS origin FROM part_opening_balance
      WHERE site_id = $1 AND source_ref IS NOT NULL AND deleted_at IS NULL
      UNION
-     SELECT r.source_id, p.id FROM import_batch_row r
+     SELECT r.source_id, p.id, 'import' FROM import_batch_row r
      JOIN part p ON p.id = r.record_id AND p.deleted_at IS NULL
      WHERE r.site_id = $1 AND r.result = 'new' AND r.source_id IS NOT NULL
-     ORDER BY 1, 2`,
+     ORDER BY 1, 2, 3`,
     [siteId],
   );
   return { bins: bins.rows, taken: taken.rows };
@@ -123,10 +129,7 @@ export async function writePartImport(
 
   await actAs(tx, held, "editParts");
   const written: WrittenPart[] = [];
-  const stocked: {
-    part: WrittenPart;
-    planned: Extract<PlannedPart, { stock: object }>;
-  }[] = [];
+  const stocked: { part: WrittenPart; stock: OpeningStock }[] = [];
   for (const planned of records) {
     const { outcome, source_id } = planned;
     const { id: part_id } = await createRecord(tx, "part", {
@@ -140,15 +143,16 @@ export async function writePartImport(
     });
     const part = { outcome, source_id, part_id, entry_id: null };
     written.push(part);
-    if (planned.stock) stocked.push({ part, planned });
+    if (planned.stock) stocked.push({ part, stock: planned.stock });
   }
   if (!stocked.length) return written;
 
   const booked = await bookOpeningRows(tx, held, siteId, {
     batchId,
     source: "import",
-    rows: stocked.map(({ part, planned: { source_id, stock } }) => ({
-      source_ref: source_id,
+    sourceRefOptional: true,
+    rows: stocked.map(({ part, stock }) => ({
+      source_ref: part.source_id,
       part_id: part.part_id,
       bin_id: stock.bin_id,
       quantity: stock.quantity,
@@ -159,12 +163,12 @@ export async function writePartImport(
     throw new PartImportRefused({
       code: booked.error === "not_found" ? "not_found" : "role_refused",
     });
-  stocked.forEach(({ part, planned }, i) => {
+  stocked.forEach(({ part }, i) => {
     const row = booked.rows[i];
     if (row?.status !== "posted" || row.part_id !== part.part_id)
       throw new PartImportRefused({
         code: "stock_not_booked",
-        source_id: planned.source_id,
+        outcome: part.outcome,
         reason: row?.reason ?? null,
       });
     part.entry_id = row.entry_id;

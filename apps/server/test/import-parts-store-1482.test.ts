@@ -113,7 +113,9 @@ describe("writing and undoing a parts import (#1482)", () => {
             columns: table.headers.map(
               (header) => FIELDS[header as keyof typeof FIELDS] ?? null,
             ),
-            identify: table.headers.indexOf("ID"),
+            identify: table.headers.includes("ID")
+              ? table.headers.indexOf("ID")
+              : null,
           },
         },
       ],
@@ -289,6 +291,36 @@ describe("writing and undoing a parts import (#1482)", () => {
     assert.deepEqual(await stock(), []);
   });
 
+  it("books each stocked row of a file with no IDs, and undoes them", async () => {
+    const batchId = randomUUID();
+    const row = ["Sample gasket", "8", "2.50"];
+    const { records } = await plan(place, {
+      headers: ["Name", "Quantity", "Cost"],
+      header_row: 1,
+      rows: [
+        { row: 2, cells: row },
+        { row: 3, cells: row },
+      ],
+    });
+    const written = await write(batchId, records);
+    assert.ok(written.every((w) => w.source_id === null && w.entry_id));
+    const booked = {
+      name: "Sample gasket",
+      stock_unit: "each",
+      on_hand: 8,
+      value: 20,
+      source_ref: null,
+      batch_id: batchId,
+    };
+    assert.deepEqual(await stock(), [booked, booked]);
+    const undone = await undo(
+      batchId,
+      written.map(({ part_id }) => part_id),
+    );
+    assert.equal(undone.result === "undone" && undone.part_ids.length, 2);
+    assert.deepEqual(await stock(), []);
+  });
+
   it("refuses a chosen bin that is deleted, or on another site", async () => {
     const elsewhere = await newBin((await h.createSite("South Mill", [])).id);
     const { records } = await plan(place);
@@ -370,17 +402,25 @@ describe("writing and undoing a parts import (#1482)", () => {
     );
     assert.deepEqual(await state(), untouched);
 
-    // Planned again, the ID is the part it was booked to.
+    // Planned again, the booking alone doesn't prove the file means that part.
+    const again = await plan(place);
     assert.deepEqual(
-      (await plan(place)).outcomes.map((o) =>
-        o.result === "already_here" ? o.part_id : o.result,
-      ),
-      ["new", earlier.id, "error"],
+      again.outcomes.map((o) => (o.result === "error" ? o.reason : o.result)),
+      [
+        "new",
+        { code: "source_id_booked", part_id: earlier.id },
+        { code: "missing_cost" },
+      ],
+    );
+    assert.deepEqual(
+      again.records.map((r) => r.source_id),
+      ["P1"],
     );
   });
 
-  it("knows a part from an earlier import that has no stock", async () => {
-    const { first } = await imported();
+  it("knows a part by the ID an earlier import gave it, and won't write that ID again", async () => {
+    const fresh = await plan(place);
+    const { first, second } = await imported();
     // Stands in for a batch: it can't hold the part kind before the wiring adds it.
     await withActor(h.pool, h.admin, async (tx) => {
       const batch = await createRecord(tx, "import_batch", {
@@ -394,15 +434,30 @@ describe("writing and undoing a parts import (#1482)", () => {
       });
       await tx.client.query(
         `INSERT INTO import_batch_row (site_id, batch_id, position, rows, source_id, name, result, record_id)
-         VALUES ($1, $2, 0, '[2]', 'OLD-1', 'Coil seal', 'new', $3)`,
+         VALUES ($1, $2, 0, '[2]', 'OLD-1', 'Coil seal', 'new', $3),
+                ($1, $2, 1, '[3]', 'P1', 'Coil seal', 'new', $3)`,
         [site.id, batch.id, first],
       );
     });
     const { taken } = await readPartSite(h.appPool, site.id);
-    assert.deepEqual(
-      taken.find(({ source_id }) => source_id === "OLD-1"),
-      { source_id: "OLD-1", part_id: first },
+    assert.deepEqual(taken, [
+      { source_id: "OLD-1", part_id: first, origin: "import" },
+      { source_id: "P1", part_id: first, origin: "import" },
+      { source_id: "P1", part_id: first, origin: "opening" },
+      { source_id: "P2", part_id: second, origin: "opening" },
+    ]);
+    const [again] = (await plan(place)).outcomes;
+    assert.equal(again?.result === "already_here" && again.part_id, first);
+
+    const untouched = await state();
+    await assert.rejects(
+      write(
+        randomUUID(),
+        fresh.records.map((r) => ({ ...r, source_id: "OLD-1" })),
+      ),
+      refusedWith("source_id_taken"),
     );
+    assert.deepEqual(await state(), untouched);
   });
 
   it("throws when a row's stock isn't booked for the part just created", async () => {

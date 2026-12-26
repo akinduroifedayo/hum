@@ -321,6 +321,26 @@ describe("opening stock inside one guided import (#1482)", () => {
     assert.deepEqual(await written(), before);
   });
 
+  it("still withholds a posted import row with no source ID, and books nothing", async () => {
+    const part = await withActor(h.pool, h.admin, (tx) =>
+      newPart(tx, "Coil seal", site.id),
+    );
+    const row = { part_id: part.id, bin_id: bin, quantity: 8, unit_cost: 2.5 };
+    const before = await written();
+    const result = await createOpeningBalancesService({
+      pool: h.pool,
+    }).postBatch(importer, site.id, {
+      source: "import",
+      rows: [row, { ...row, source_ref: null }, { ...row, source_ref: " " }],
+    });
+    assert.ok(!("error" in result));
+    assert.deepEqual(
+      result.rows.map((r) => [r.status, r.reason]),
+      Array.from({ length: 3 }, () => ["withheld", "invalid_source_ref"]),
+    );
+    assert.deepEqual(await written(), before);
+  });
+
   it("keeps a posted batch as it was: its own transaction, a bare import source and 1,000 rows at most", async () => {
     const service = createOpeningBalancesService({ pool: h.pool });
     const part = await withActor(h.pool, h.admin, (tx) =>
