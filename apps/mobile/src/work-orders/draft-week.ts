@@ -558,7 +558,7 @@ export function confirmedText(scheduled: number, left: number): string {
   });
 }
 
-/** Nothing to draft: no Approved or Planned work waits in the backlog. */
+/** Nothing to draft: no To plan or Planned work waits in the backlog. */
 export function hasDraftableWork(backlog: readonly WorkOrder[]): boolean {
   return backlog.some((o) => o.status === "approved" || o.status === "planned");
 }

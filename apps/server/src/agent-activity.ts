@@ -217,7 +217,8 @@ export async function agentActivity(
          AND coalesce(w.deleted_at, a.deleted_at, l.deleted_at, q.deleted_at) IS NULL
          AND s.deleted_at IS NULL
          AND ($2::boolean OR s.id = ANY($3::uuid[]))
-       GROUP BY e.sync_txid, e.table_name, e.record_id, m.asset_id, c.work_order_id, w.code, a.code, l.code
+       GROUP BY e.sync_txid, hum_sync_era(e.sync_seq), e.table_name, e.record_id, m.asset_id,
+                c.work_order_id, w.code, a.code, l.code
      ) g
      ORDER BY g.at DESC, g.id DESC LIMIT ${RECENT}`,
     [

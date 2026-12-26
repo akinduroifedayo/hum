@@ -1,12 +1,63 @@
 import { t } from "@hum/i18n/web";
-import type { AgentKind } from "@hum/session";
+import type { AgentKind, AgentProposalReturnedAs } from "@hum/session";
 
 /** Every word the web shows for outside agents' proposals (DESIGN.md "Outside agents: proposals and agent settings"). */
 export const proposalsCopy = {
   segment: t("web.agent-proposals-copy.proposalsCopy.segment"),
   intro: (site: string) =>
     t("web.agent-proposals-copy.proposalsCopy.introV2", { site }),
-  allAgents: t("web.agent-proposals-copy.proposalsCopy.allAgents"),
+  from: t("web.agent-proposals-copy.proposalsCopy.from"),
+  fromEveryone: t("web.agent-proposals-copy.proposalsCopy.fromEveryone"),
+  fromProgram: (agent: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.fromProgram", { agent }),
+  confirmedReading: (meter: string, code: string) =>
+    t("web.agent-proposals-copy.proposalsCopy.confirmedReading", {
+      meter,
+      code,
+    }),
+  meter: t("web.agent-proposals-copy.proposalsCopy.meter"),
+  lastReading: t("web.agent-proposals-copy.proposalsCopy.lastReading"),
+  newReading: t("web.agent-proposals-copy.proposalsCopy.newReading"),
+  ifFlagged: (flag: string, mayDecide: boolean) =>
+    mayDecide
+      ? t("web.agent-proposals-copy.proposalsCopy.ifFlagged", { flag })
+      : t("web.agent-proposals-copy.proposalsCopy.ifFlaggedReader", { flag }),
+  returned: {
+    role_refused: t("web.agent-proposals-copy.proposalsCopy.returned.role"),
+    flag_changed: t("web.agent-proposals-copy.proposalsCopy.returned.flag"),
+    mention_refused: t(
+      "web.agent-proposals-copy.proposalsCopy.returned.mention",
+    ),
+    not_saved: t("web.agent-proposals-copy.proposalsCopy.returned.notSaved"),
+  },
+  returnedToast: (
+    reason: AgentProposalReturnedAs,
+    name: string,
+    agent: string,
+  ) => {
+    switch (reason) {
+      case "role_refused":
+        return t("web.agent-proposals-copy.proposalsCopy.returnedToast.role", {
+          name,
+          agent,
+        });
+      case "flag_changed":
+        return t("web.agent-proposals-copy.proposalsCopy.returnedToast.flag", {
+          name,
+          agent,
+        });
+      case "mention_refused":
+        return t(
+          "web.agent-proposals-copy.proposalsCopy.returnedToast.mention",
+          { name, agent },
+        );
+      case "not_saved":
+        return t(
+          "web.agent-proposals-copy.proposalsCopy.returnedToast.notSaved",
+          { name, agent },
+        );
+    }
+  },
   newChip: t("web.agent-proposals-copy.proposalsCopy.newChip"),
   newWorkOrder: t("web.agent-proposals-copy.proposalsCopy.newWorkOrder"),
   newWorkOrderAt: (place: string) =>

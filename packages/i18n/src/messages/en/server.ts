@@ -3,6 +3,7 @@ import type { Catalog } from "../../index.ts";
 // English words for the server surface, keyed "server.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const server = {
+  "server.audit-columns.work_order.estimatedCost": "Estimated cost",
   "server.audit.partReservation.created": "Part reservation made",
   "server.audit.partReservation.moved": "Part reservation moved here",
   "server.audit.partReservation.changed": "Part reservation changed",
@@ -56,6 +57,24 @@ export const server = {
   "server.cost.target": "Target: at most {value} a month.",
   "server.targets.downtime": "Downtime target",
   "server.targets.downtimeValue": "At most {value} h a week",
+  "server.approvalRules.on": "Approval rules on",
+  "server.approvalRules.name": "Rule name",
+  "server.approvalRules.position": "Place in the list",
+  "server.approvalRules.enabled": "Switched on",
+  "server.approvalRules.workType": "Work type",
+  "server.approvalRules.costOver": "Estimated cost over",
+  "server.approvalRules.location": "Location",
+  "server.approvalRules.asset": "Asset",
+  "server.approvalRules.approver": "Who decides",
+  "server.approvalRules.approverRole": "Role that decides",
+  "server.approvalRules.backup": "Backup",
+  "server.approvalRules.forbidOwn": "Nobody approves their own request",
+  "server.audit.approvalRule.added": "Approval rule “{rule}” added",
+  "server.audit.approvalRule.removed": "Approval rule “{rule}” removed",
+  "server.audit.approvalRule.moved": "Approval rule “{rule}” moved in the list",
+  "server.audit.approvalRule.on": "Approval rule “{rule}” switched on",
+  "server.audit.approvalRule.off": "Approval rule “{rule}” switched off",
+  "server.audit.approvalRule.changed": "Approval rule “{rule}” changed",
   "server.targets.timeToRepair": "Time to repair target",
   "server.targets.timeToRepairValue": "At most {value} h",
   "server.targets.timeBetweenStops": "Time between stops target",
@@ -1067,6 +1086,8 @@ export const server = {
   "server.labour.timeSheet.noRate": "No rate",
   "server.labour.timeSheet.yes": "Yes",
   "server.labour.timeSheet.no": "No",
+  "server.report-numbers.recordNotHere":
+    "This chart filters by a record that isn’t at this site any more, so it has no figures.",
   "server.report-export.measure.backlog_count": "Backlog work orders",
   "server.report-export.measure.backlog_hours": "Backlog labour hours",
   "server.report-export.measure.pm_compliance": "PM compliance",
@@ -1604,4 +1625,16 @@ export const server = {
     one: "Slow down. Try again in {count} second.",
     other: "Slow down. Try again in {count} seconds.",
   },
+  "server.similarFixes.sameCause":
+    "The same cause was recorded on {count} of {all} work orders.",
+  "server.similarFixes.sameRemedy":
+    "The same remedy was recorded on {count} of {all} work orders.",
+  "server.similarFixes.samePart":
+    "The same part was used on {count} of {all} work orders.",
+  "server.similarFixes.sameAsset":
+    "{count} of {all} work orders were on this asset.",
+  "server.similarFixes.usualTime": "Work usually took about {time}.",
+  "server.similarFixes.minutes": "{minutes} min",
+  "server.similarFixes.hours": "{hours} h",
+  "server.similarFixes.hoursMinutes": "{hours} h {minutes} min",
 } as const satisfies Catalog;

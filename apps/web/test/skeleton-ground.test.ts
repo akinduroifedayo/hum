@@ -586,6 +586,25 @@ const hosts: Record<string, Host[]> = {
       ],
     ),
   ],
+  "import/ImportPage.tsx": [
+    own(
+      "A past import opening on the page",
+      [
+        [
+          "sites.css",
+          /\n\.shell-sheet\.sites-sheet,[^{}]*\{\s*background:\s*var\(--bg-ground\)/,
+        ],
+        [
+          "import/ImportPage.tsx",
+          /shell-sheet sites-sheet[\s\S]*?className="sites-body import-ask" aria-busy="true">\s*<SkeletonLines/,
+        ],
+      ],
+      ["bg-ground"],
+    ),
+  ],
+  "import/ImportStart.tsx": [
+    settingsPanel("Past imports", "import/ImportStart.tsx"),
+  ],
   "labour/LabourSettingsPage.tsx": [
     settingsPanel("Labour settings", "labour/LabourSettingsPage.tsx"),
   ],
@@ -754,6 +773,9 @@ const hosts: Record<string, Host[]> = {
       [cssPaint("week.css", ".wk-sheet", "bg-sheet")],
       ["bg-sheet"],
     ),
+  ],
+  "approval-rules/ApprovalRulesPage.tsx": [
+    settingsPanel("Approval rules", "approval-rules/ApprovalRulesPage.tsx"),
   ],
   "ask/AskHum.tsx": [
     own(
@@ -1176,6 +1198,9 @@ const hosts: Record<string, Host[]> = {
       ],
       ["bg-sheet", "bg-ground"],
     ),
+  ],
+  "work-orders/SimilarFixes.tsx": [
+    recordPanel("Similar past fixes on the work order record page"),
   ],
   "work-orders/WorkOrdersPage.tsx": [
     sheet("Work orders", ["work-orders/WorkOrdersPage.tsx", /shell-sheet/]),

@@ -13,6 +13,7 @@ import {
   draftFields,
   draftOverride,
   draftProblems,
+  estimatedCostText,
   finishBy,
   hasUnmetChecks,
   hoursText,
@@ -55,6 +56,7 @@ import {
   siteWorkers,
   type TargetFinish,
   targetText,
+  validEstimatedCost,
   type WorkOrder,
   type WorkOrderDetail,
   type WorkOrderDraft,
@@ -557,6 +559,7 @@ export type WorkOrderDialog =
   | { kind: "readinessChoose"; id: string }
   | { kind: "readinessSetBack"; id: string; check: ReadinessCheckName }
   | { kind: "edit"; id: string }
+  | { kind: "estimate"; id: string }
   | { kind: "priority"; id: string }
   | {
       kind: "plan";
@@ -924,6 +927,13 @@ export function planBlock(
   };
 }
 
+/** `$4,850`, or `None`: a typed 0 is `$0`. */
+export function estimatedCostFact(order: WorkOrder, currency: string): string {
+  return order.estimated_cost == null
+    ? t("web.estimatedCost.none")
+    : estimatedCostText(currency, order.estimated_cost);
+}
+
 /** `Thu 3 Dec · Day shift`, `Needs a day and shift` or `Not scheduled`. */
 export function dayAndShiftText(
   order: WorkOrder,
@@ -1185,4 +1195,13 @@ export function backIntroOf(
       ? dayAndShift(order, shifts)
       : null;
   return when ? words.backIntroScheduled(when) : words.backIntro;
+}
+
+/** The typed amount: null when blank, undefined when it isn't an amount. */
+export function typedCost(text: string): number | null | undefined {
+  const typed = text.trim();
+  if (typed === "") return null;
+  if (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(typed)) return undefined;
+  const amount = Number(typed);
+  return validEstimatedCost(amount) ? amount : undefined;
 }

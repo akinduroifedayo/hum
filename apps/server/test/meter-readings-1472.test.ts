@@ -7,6 +7,7 @@ import {
   AGENT_WRITES_HEADER,
   type AgentKind,
   AUDIT_SOURCES_HEADER,
+  agentRowLabel,
   agentWrites,
   auditSources,
   parseAgentOwnProposals,
@@ -110,7 +111,6 @@ describe("meter readings from a key (#1472)", () => {
       on,
     });
 
-  /** One JSON-RPC tool call over the MCP endpoint. */
   async function tool(name: string, args: object, headers: Headers) {
     const res = await app.request(
       "http://hum.test/api/mcp",
@@ -374,6 +374,7 @@ describe("meter readings from a key (#1472)", () => {
       JSON.stringify(trail.body.entries.map((e: Answer) => e.action)),
     );
     assert.equal(entry.actorName, "Line Gateway", JSON.stringify(entry));
+    assert.equal(entry.underGrant, undefined, "a person confirmed it");
     assert.ok(
       entry.fields.some(
         (f: Answer) => f.name === "Confirmed by" && f.after === "Tess Sample",
@@ -462,6 +463,7 @@ describe("meter readings from a key (#1472)", () => {
       (e: Answer) => e.underGrant?.length > 0,
     );
     assert.equal(entry.actorName, "Planner Bot");
+    assert.deepEqual(entry.underGrant, [agentRowLabel("recordMeterReading")]);
 
     assert.equal(
       (await grant("Planner Bot", "recordMeterReading", false)).status,
@@ -615,6 +617,58 @@ describe("meter readings from a key (#1472)", () => {
     assert.equal((await rows(meter)).length, 1);
   });
 
+  it("leaves every decision about a reading, a meter and a proposal to a person", async () => {
+    const { asset, meter } = await makeMeter("Filler F-24");
+    await grant("Round Bot", "recordMeterReading");
+    assert.equal((await send("Round Bot", meter, 1054)).status, 200);
+    await grant("Round Bot", "recordMeterReading", false);
+    const id = await propose("Round Bot", meter, 1010);
+    const before = await rows(meter);
+    const flagged = before.find((r) => r.value === 1054);
+    const meters = `/api/sites/${north}/meters/${meter}`;
+    for (const [path, body, error] of [
+      [`${meters}/decisions`, { kind: "confirm", reading_id: flagged?.id }],
+      [`${meters}/decisions`, { kind: "void", reading_id: flagged?.id }],
+      [`${meters}/decisions`, { kind: "rollover" }],
+      [
+        `/api/sites/${north}/assets/${asset}/meters/readings`,
+        { readings: [{ meter_id: meter, value: 1011 }] },
+      ],
+      [`/api/agent-proposals/${id}/confirm`, { seen: null }, "person_only"],
+      [`/api/agent-proposals/${id}/reject`, { reason: "No" }, "person_only"],
+      [`/api/agent-proposals/${id}/undo`, {}, "person_only"],
+    ] as [string, object, string?][]) {
+      const res = await call(as("Round Bot"), "POST", path, body);
+      assert.equal(res.status, 403, `${path}: ${JSON.stringify(res.body)}`);
+      if (error) assert.equal(res.body.error, error);
+    }
+    assert.deepEqual(await rows(meter), before);
+    assert.equal((await view(id)).state, "waiting");
+  });
+
+  it("saves one reading when a person's Confirm is sent again", async () => {
+    const { meter } = await makeMeter("Filler F-25");
+    const id = await propose("Round Bot", meter, 1010);
+    const { seen } = await view(id);
+    const press = () =>
+      call(
+        { ...as("Tess"), ...NEW_CLIENT },
+        "POST",
+        `/api/agent-proposals/${id}/confirm`,
+        { seen },
+      );
+    assert.equal((await press()).status, 200);
+    const again = await press();
+    assert.equal(again.status, 409, JSON.stringify(again.body));
+    assert.equal(again.body.error, "already_decided");
+    await pastUndo();
+    await pastUndo();
+    assert.deepEqual(
+      (await rows(meter)).map((r) => r.value),
+      [1000, 1010],
+    );
+  });
+
   it("stops a read-only or revoked program, while its waiting reading can still be confirmed", async () => {
     await addProgram("Night Bot", ["Technician"]);
     await grant("Night Bot", "recordMeterReading");
@@ -744,17 +798,109 @@ describe("meter readings from a key (#1472)", () => {
          FROM work_order WHERE pm_id = $1 ORDER BY pm_cycle_index`,
         [pm.body.pm.id],
       );
-      return rows;
+      const raised = await h.pool.query(
+        `SELECT e.kind, e.actor, e.source FROM hum_event e
+         JOIN work_order w ON w.id = e.record_id
+         WHERE w.pm_id = $1 ORDER BY e.kind`,
+        [pm.body.pm.id],
+      );
+      return { orders: rows, events: raised.rows };
     };
     for (const [value, made] of [
       [1016, 1],
       [1054, 0],
     ] as const) {
       const typed = await orders("typed", value);
-      assert.equal(typed.length, made);
+      assert.equal(typed.orders.length, made);
+      assert.equal(
+        typed.events.filter((e) => e.kind === "work_order_created").length,
+        made,
+      );
       assert.deepEqual(await orders("direct", value), typed);
       assert.deepEqual(await orders("confirmed", value), typed);
     }
+  });
+
+  it("counts an earlier reading, a void and a rollover as it would a person's", async () => {
+    await addProgram("Gauge Bot", ["Technician"], "integration");
+    await grant("Gauge Bot", "recordMeterReading");
+    const settle = async (kind: "typed" | "direct") => {
+      const { meter } = await makeMeter(`Mixer ${kind}`);
+      const record = async (value: number, hours: number) => {
+        const res =
+          kind === "direct"
+            ? await send("Gauge Bot", meter, value, { recorded_at: at(hours) })
+            : await call(as("Tess"), "POST", readingsPath(meter), {
+                id: randomUUID(),
+                value,
+                source: "typed",
+                recorded_at: at(hours),
+              });
+        assert.equal(res.status, 200, JSON.stringify(res.body));
+      };
+      const decide = async (body: object) => {
+        const res = await call(
+          as("Priya"),
+          "POST",
+          `/api/sites/${north}/meters/${meter}/decisions`,
+          { id: randomUUID(), ...body },
+        );
+        assert.equal(res.status, 200, JSON.stringify(res.body));
+      };
+      const seen: unknown[] = [];
+      const look = async () => {
+        const h = await history(meter);
+        seen.push({
+          last: h.last_confirmed?.value,
+          average: h.average_per_day,
+          readings: h.readings.map((r: Answer) => [r.value, r.status, r.flag]),
+          confirmed: h.confirmed.map((p: Answer) => [p.value, p.adjustment]),
+        });
+      };
+      await record(1010, 0);
+      await record(1004, -12);
+      await look();
+      const latest = (await rows(meter)).at(-1).id;
+      await decide({ kind: "void", reading_id: latest, reason: "Misread" });
+      await look();
+      await decide({
+        kind: "rollover",
+        old_final: 1005,
+        new_start: 0,
+        effective_at: at(-6),
+      });
+      await record(3, -1);
+      await look();
+      return seen;
+    };
+    const typed = await settle("typed");
+    assert.deepEqual(await settle("direct"), typed);
+    assert.deepEqual(
+      typed.map((s) => (s as Answer).last),
+      [1010, 1004, 3],
+    );
+  });
+
+  it("stops a program whose person's access ended", async () => {
+    const lena = await h.person("Lena Sample");
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: north,
+        person_id: lena,
+        roles: ["Technician"],
+      }),
+    );
+    await addProgram("Lena Bot", ["Technician"], "agent", lena);
+    await grant("Lena Bot", "recordMeterReading");
+    const { meter } = await makeMeter("Filler F-31");
+    assert.equal((await send("Lena Bot", meter, 1005)).status, 200);
+    const ended = await call(ada, "POST", `/api/people/${lena}/end-access`, {});
+    assert.ok(ended.status < 300, JSON.stringify(ended.body));
+    assert.equal((await send("Lena Bot", meter, 1006)).status, 401);
+    assert.deepEqual(
+      (await rows(meter)).map((r) => r.value),
+      [1000, 1005],
+    );
   });
 
   it("keeps the new kind, grant and source from a client that hasn't said it reads them", async () => {
@@ -805,6 +951,7 @@ describe("meter readings from a key (#1472)", () => {
       "a phone drops one it can't read",
     );
     assert.equal(synced?.data.stored_source, "api");
+    assert.equal(synced?.data.program_name, "Round Bot");
   });
 
   it("records one reading each when a confirm closes beside a direct write", async () => {

@@ -27,6 +27,7 @@ const SERVICES = [
   "ai",
   "flags",
   "workOrders",
+  "similarFixSummaries",
   "media",
   "documents",
   "requests",
@@ -36,6 +37,7 @@ const SERVICES = [
   "weekPms",
   "backlog",
   "backlogViews",
+  "imports",
   "homePins",
   "homeReportPins",
   "homeFilters",
@@ -217,6 +219,8 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "POST /api/requester/requests",
         "POST /api/setup",
         "POST /api/sites/:siteId/guests",
+        "POST /api/sites/:siteId/imports",
+        "POST /api/sites/:siteId/imports/preview",
         "POST /api/sites/:siteId/report-combinations",
         "POST /api/sites/:siteId/report-drafts/:id/publish",
         "POST /api/sites/:siteId/report-drafts/ask",
@@ -308,6 +312,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/links/:token": "person_only",
       "/api/guest/work-orders": "person_only",
       "/api/requester/labels/:token": "person_only",
+      "/api/public/requests/:token/refusals": "person_only",
       "/api/sites/:siteId/my-requests": "person_only",
       "/api/sites/:siteId/my-requests/labels": "person_only",
       "/api/notifications": "person_only",
@@ -317,6 +322,8 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/push/wakes/:wakeId": "person_only",
       "/api/sites/:siteId/agent-proposals": "person_only",
       "/api/sites/:siteId/backlog-views": "person_only",
+      "/api/sites/:siteId/imports": "person_only",
+      "/api/sites/:siteId/imports/:id": "person_only",
       "/api/sites/:siteId/home-pins": "person_only",
       "/api/sites/:siteId/home-report-pins": "person_only",
       "/api/sites/:siteId/home-filters": "person_only",
@@ -365,7 +372,10 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/report-snapshots/:id/readers": "person_only",
       "/api/sites/:siteId/report-runs/:id/explanation": "person_only",
       "/api/sites/:siteId/pm-compliance/explanation": "person_only",
+      "/api/work-orders/:id/estimated-cost-suggestion": "person_only",
     });
+    // The work order itself, its estimated cost included, stays readable (#1469).
+    assert.equal(agentCall("GET", "/api/work-orders/:id"), "read");
     for (const path of [
       "/api/sites/:siteId/pms/:id/interval-proposal",
       "/api/sites/:siteId/ai-acceptance",
@@ -381,6 +391,16 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       );
     assert.equal(agentCall("HEAD", "/api/sites"), "read");
     assert.equal(agentCall("HEAD", "/api/session"), "person_only");
+    assert.equal(
+      agentCall("HEAD", "/api/work-orders/:id/estimated-cost-suggestion"),
+      "person_only",
+    );
+    // A key reads the AI's lines over similar fixes; a person has them written (#1477).
+    const lines = "/api/work-orders/:id/similar-fixes/summary";
+    assert.deepEqual(
+      ["GET", "HEAD", "POST"].map((method) => agentCall(method, lines)),
+      ["read", "read", "not_yet"],
+    );
     assert.equal(
       agentCall("HEAD", "/api/sites/:siteId/my-requests"),
       "person_only",
@@ -412,6 +432,41 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       );
       assert.equal(agentCall("HEAD", path), "person_only", path);
     }
+  });
+
+  it("refuses every import call to an agent's key, HEAD included, before any service runs (#1471)", async () => {
+    const app = fullApp();
+    const own = servedRoutes(app).filter(({ path }) =>
+      path.startsWith("/api/sites/:siteId/imports"),
+    );
+    assert.deepEqual(
+      own.map(({ method, path }) => `${method} ${path}`).sort(),
+      [
+        "GET /api/sites/:siteId/imports",
+        "GET /api/sites/:siteId/imports/:id",
+        "POST /api/sites/:siteId/imports",
+        "POST /api/sites/:siteId/imports/preview",
+      ],
+    );
+    for (const { method, path } of own)
+      for (const verb of method === "GET" ? ["GET", "HEAD"] : [method]) {
+        const res = await app.request(`http://hum.test${concrete(path)}`, {
+          method: verb,
+          headers: {
+            authorization: `Bearer ${sampleKey}`,
+            "content-type": "application/json",
+          },
+          ...(verb === "POST" && { body: "{}" }),
+        });
+        assert.equal(res.status, 403, `${verb} ${path}`);
+        assert.equal(agentCall(verb, path), "person_only", `${verb} ${path}`);
+        if (verb !== "HEAD")
+          assert.equal(
+            parseAgentCallError(await res.json())?.error,
+            "person_only",
+            `${verb} ${path}`,
+          );
+      }
   });
 
   it("judges a path by the route Hono matched: one no route answers is refused as a write", async () => {

@@ -36,7 +36,6 @@ import {
   parseAgentWrittenAnswer,
   parseNotificationPage,
   type Role,
-  undoneLine,
 } from "@hum/session";
 import { parseAuditPage } from "../../mobile/src/audit/types.ts";
 import { writeProgramComment } from "../src/agent-comments.ts";
@@ -1794,7 +1793,6 @@ describe("comments on work orders from a key (#1473)", () => {
       const { id } = at(name);
       const seen = await view(id, "Sam");
       const line = closedLine(seen.record?.code ?? "", closed_as);
-      assert.equal(undoneLine(seen), line);
       const mine = await call(
         as("Plant Copilot"),
         "GET",

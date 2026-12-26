@@ -8,7 +8,6 @@ import type {
 } from "@hum/session";
 import type { ProposalFailure } from "../src/agent-proposals-api.ts";
 import {
-  agentChips,
   barredView,
   blockMode,
   confirmBody,
@@ -33,6 +32,7 @@ import {
   priorityChange,
   priorityFor,
   proposalKey,
+  proposers,
   provenanceLine,
   provenanceOf,
   refusalOf,
@@ -702,15 +702,12 @@ describe("the Agent proposals tray", () => {
     row("b", copilot, "2026-12-09T08:00:00.000Z"),
   ];
 
-  it("has All agents, then a chip per agent with its count", () => {
-    assert.deepEqual(
-      agentChips(rows).map((c) => [c.name, c.count]),
-      [
-        ["All agents", 3],
-        ["Plant Copilot", 2],
-        ["ERP bridge (old)", 1],
-      ],
-    );
+  it("names each program with a waiting proposal once, by name", () => {
+    assert.deepEqual(proposers(rows), [
+      { id: BRIDGE, name: "ERP bridge (old)" },
+      { id: COPILOT, name: "Plant Copilot" },
+    ]);
+    assert.deepEqual(proposers([]), []);
   });
 
   it("lists rows oldest first, filtered by agent, without those just decided", () => {
@@ -1362,7 +1359,7 @@ describe("a program's comment on a work order (#1473)", () => {
         ...fresh,
         returned_as: "mention_refused",
       }),
-      "Plant Copilot’s comment is waiting again. Someone it mentions can no longer read WO-1042, so nothing was posted.",
+      "WO-1042: Plant Copilot’s comment wasn’t posted. Someone it mentions can’t read the work order any more, so it’s waiting again.",
     );
     assert.equal(
       await outcome(pending, {

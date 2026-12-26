@@ -21,6 +21,10 @@ import {
   closeOutCopy,
   workOrderCopy,
 } from "../src/work-orders/copy.ts";
+import {
+  suggestionLines,
+  typedEstimate,
+} from "../src/work-orders/estimated-cost.ts";
 import { routeRunCopy } from "../src/work-orders/route-copy.ts";
 import type { RouteCheckpoint } from "../src/work-orders/route-run.ts";
 import * as routeRunView from "../src/work-orders/route-run-view.ts";
@@ -1204,3 +1208,91 @@ describe("the activity timeline", () => {
     assert.equal(opened, 1);
   });
 });
+
+for (const platform of platforms) {
+  it(`keeps the offline estimate blank until Use it and queues only on Save, ${platform} (#1515)`, async () => {
+    const saved: unknown[] = [];
+    const at = Date.parse("2026-12-05T07:50:00Z");
+    let connection = "offline";
+    const total = {
+      at,
+      value: { amount: 14.01, reserved_parts: 2, unpriced_parts: 0 },
+    };
+    let cached: typeof total | null = null;
+    const source = {
+      read: () => cached,
+      load: async () => {
+        cached = total;
+        return total;
+      },
+    };
+    const sheet = mounted(
+      "work-orders/EstimatedCostSheet.tsx",
+      "EstimatedCostSheet",
+      {
+        words: workOrderCopy,
+        typedEstimate,
+        suggestionLines,
+        useShellStatus: () => ({ connection }),
+        useLeaveForm: () => () => {},
+        Modal: host("View"),
+        KeyboardRoom: host("View"),
+        ScrollView: host("View"),
+        SheetHeader: host("View"),
+        PinnedActionBar: host("View"),
+        PinnedBarScope: (p: {
+          bar: unknown;
+          children: (clearance: number) => unknown;
+        }) => h("View", { children: [p.children(80), p.bar] }),
+        PrimaryButton: host("Press"),
+      },
+      { platform },
+    );
+    const draw = () =>
+      last(
+        sheet.show(() => ({
+          order: {
+            id: "wo-1",
+            estimated_cost: null,
+            estimated_hours: 2.5,
+            planned_headcount: 4,
+          },
+          currency: "EUR",
+          timeZone: "UTC",
+          estimate: { source, syncedAt: at },
+          onSave: (amount: unknown) => saved.push(amount),
+        })),
+      );
+    const amount = () => named(draw(), "TextInput")[0]?.props;
+    assert.equal(amount()?.value, "");
+    saying(draw(), "No signal since 07:50");
+    saying(draw(), "The reserved parts total is unavailable.");
+    assert.ok(!draw().parts.some((p) => p.props.label === "Use it"));
+    connection = "online";
+    draw();
+    await Promise.resolve();
+    const online = draw();
+    saying(online, "Labour hours 10 h, not in this amount");
+    assert.ok(
+      !texts(online).some((part) =>
+        words(part.props.children).includes("As of"),
+      ),
+    );
+    connection = "offline";
+    saying(draw(), "As of 07:50, before the signal went.");
+    assert.equal(amount()?.value, "");
+    saying(draw(), "Labour hours 10 h, not in this amount");
+    connection = "online";
+    assert.ok(!draw().parts.some((p) => p.props.label === "Use it"));
+    connection = "offline";
+    press(button(draw(), "Use it"));
+    assert.equal(amount()?.value, "14.01");
+    assert.deepEqual(saved, []);
+    const type = amount()?.onChangeText as (text: string) => void;
+    type("1.001");
+    assert.equal(button(draw(), "Save on this phone").props.disabled, true);
+    type("21,09");
+    press(button(draw(), "Save on this phone"));
+    assert.deepEqual(saved, [21.09]);
+  });
+}

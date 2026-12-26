@@ -953,7 +953,7 @@ export function whatChanges(
   kind?: AgentProposalKind,
   meterName?: string,
 ): string {
-  if (kind === "meter_reading")
+  if (kind === "meter_reading" || fields.includes("value"))
     return meterName === undefined
       ? FIELD_LABELS.value
       : t("session.agentProposals.newReadingOf", { meter: meterName });
@@ -1093,27 +1093,6 @@ export function closedLine(
     case "not_saved":
       return t("session.agentProposals.closed.notSaved");
   }
-}
-
-/**
- * Why a decision whose Undo is over wasn't saved, for the person who took
- * it: the proposal waits again, or closed meanwhile. Null when it was saved.
- */
-export function undoneLine(
-  view: Pick<
-    AgentProposalView,
-    "agent" | "record" | "state" | "returned_as" | "closed_as"
-  >,
-): string | null {
-  const code = view.record?.code ?? "";
-  if (view.state === "closed" && view.closed_as)
-    return closedLine(code, view.closed_as);
-  return view.state === "waiting" && view.returned_as
-    ? t(`session.agentProposals.returned.${view.returned_as}`, {
-        agent: view.agent.name,
-        code,
-      })
-    : null;
 }
 
 /** `Lena Okafor approved this request at 09:14. Plant Copilot’s proposal is closed.`; `time` is already in the site's clock. */

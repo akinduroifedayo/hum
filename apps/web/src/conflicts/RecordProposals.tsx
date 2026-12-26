@@ -24,7 +24,6 @@ import {
   refusalOf,
   startUndo,
   undoLine,
-  undoOutcome,
   withDecided,
 } from "../agent-proposals-model.ts";
 import { writeSignal } from "../api-call.ts";
@@ -143,16 +142,16 @@ export function RecordProposals({
   const undoing = useProposalUndo({
     api,
     online,
-    onClosed: (id) => {
+    notify,
+    onClosed: () => {
       reload();
       changed.current();
-      void undoOutcome(api, id).then((lost) => {
-        writeSignal.announce();
-        if (!lost) return;
-        notify(lost);
-        reload();
-        onCountsChanged?.();
-      });
+    },
+    onFinished: (saved) => {
+      writeSignal.announce();
+      if (saved) return;
+      reload();
+      onCountsChanged?.();
     },
   });
 

@@ -714,6 +714,13 @@ export const session = {
   "session.ai.reportDrafts.equipmentTypes":
     "names of the site’s equipment types",
   "session.ai.reportDrafts.language": "the site’s language",
+  "session.ai.similarFixes.label": "Similar past fixes",
+  "session.ai.similarFixes.workOrders": "the number of earlier work orders",
+  "session.ai.similarFixes.sameCause": "how many share a cause",
+  "session.ai.similarFixes.sameRemedy": "how many share a remedy",
+  "session.ai.similarFixes.samePart": "how many share a part",
+  "session.ai.similarFixes.sameAsset": "how many are on the same asset",
+  "session.ai.similarFixes.usualMinutes": "their usual time",
   "session.ai.AI_MODE_LABELS.on": "On",
   "session.ai.AI_MODE_LABELS.own_key": "Own key",
   "session.ai.AI_MODE_LABELS.own_agent": "Own agent",
@@ -1630,6 +1637,7 @@ export const session = {
   "session.conflicts.FIELD_LABELS.work_order.description": "Description",
   "session.conflicts.FIELD_LABELS.work_order.estimated_hours":
     "Estimated duration",
+  "session.conflicts.FIELD_LABELS.work_order.estimated_cost": "Estimated cost",
   "session.conflicts.FIELD_LABELS.work_order.status": "Status",
   "session.conflicts.FIELD_LABELS.work_order.lead_id": "Lead",
   "session.conflicts.FIELD_LABELS.work_order.assignee_ids": "Other technicians",
@@ -1991,6 +1999,10 @@ export const session = {
     "Set the site’s notification defaults",
   "session.roles.permissions.connectAgents.specLabel":
     "Connect outside agents: add agents, issue and revoke keys, grant direct writes, make an agent read-only",
+  "session.roles.permissions.importRecords.specLabel":
+    "Import records and undo an import batch",
+  "session.roles.permissions.setUpApprovalRules.specLabel":
+    "Set up approval rules and reassign a waiting approval",
   "session.roles.permissions.planWorkOrders.specLabel":
     "Create, assign and schedule work orders",
   "session.roles.permissions.lockWeek.specLabel":
@@ -2109,7 +2121,6 @@ export const session = {
   "session.work-order-documents.instructionRow.waiting":
     "v{number} waiting for approval",
   "session.work-order-lifecycle.workOrderStatusLabels.requested": "Requested",
-  "session.work-order-lifecycle.workOrderStatusLabels.approved": "Approved",
   "session.work-order-lifecycle.workOrderStatusLabels.to_plan": "To plan",
   "session.work-order-lifecycle.workOrderStatusLabels.planned": "Planned",
   "session.work-order-lifecycle.workOrderStatusLabels.scheduled": "Scheduled",
@@ -2511,6 +2522,14 @@ export const session = {
     "Reserved parts picked to staging",
   "session.notifications.what.workPartsKitReady": "Parts kit marked ready",
   "session.notifications.what.reportReady": "Your report is ready",
+  "session.notifications.what.workOrderCreated": "Work order created",
+  "session.notifications.what.workOrderStatusMoved": "Work order status moved",
+  "session.notifications.what.assetCreated": "Asset created",
+  "session.notifications.what.assetChanged": "Asset changed",
+  "session.notifications.what.locationCreated": "Location created",
+  "session.notifications.what.locationChanged": "Location changed",
+  "session.notifications.what.pmCreated": "PM created",
+  "session.notifications.what.pmChanged": "PM changed",
   "session.notifications.what.reportFailed": "Your report couldn't be prepared",
   "session.notifications.what.reportExportReady": "Your report file is ready",
   "session.notifications.what.reportExportFailed":
@@ -2671,14 +2690,6 @@ export const session = {
     "Someone this edit mentions can no longer read the work order, so it closed. Nothing changed.",
   "session.agentProposals.closed.notSaved":
     "Hum couldn’t save this edit, so it closed. Nothing changed.",
-  "session.agentProposals.returned.role_refused":
-    "{agent}’s proposal is waiting again. Your roles here changed, so nothing was saved.",
-  "session.agentProposals.returned.flag_changed":
-    "{agent}’s proposal is waiting again. The reading’s check changed, so nothing was saved.",
-  "session.agentProposals.returned.mention_refused":
-    "{agent}’s comment is waiting again. Someone it mentions can no longer read {code}, so nothing was posted.",
-  "session.agentProposals.returned.not_saved":
-    "{agent}’s proposal is waiting again. Hum couldn’t save it, so nothing changed.",
   "session.agentProposals.closed.requestDecided":
     "This request was already decided by {name}.",
   "session.agentProposals.requestDecided.approved":

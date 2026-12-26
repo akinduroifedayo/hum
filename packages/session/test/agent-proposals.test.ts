@@ -18,7 +18,6 @@ import {
   readsProposalKind,
   rolesThatConfirm,
   SessionViewError,
-  undoneLine,
   waitsForLine,
   whatChanges,
 } from "../src/index.ts";
@@ -416,23 +415,6 @@ describe("a program's comment on a work order (#1473)", () => {
     });
   });
 
-  it("says why it came back or closed, and nothing once it is posted", () => {
-    assert.equal(undoneLine(comment), null);
-    assert.match(
-      undoneLine({ ...comment, returned_as: "role_refused" }) ?? "",
-      /Your roles here changed/,
-    );
-    assert.match(
-      undoneLine({
-        ...comment,
-        state: "closed",
-        closed_as: "comment_edit_window",
-      }) ?? "",
-      /15 minutes/,
-    );
-    assert.equal(undoneLine({ ...comment, state: "confirmed" }), null);
-  });
-
   it("reads what stopped an edit confirmed in time, and says that (#1473)", () => {
     for (const [closed_as, line] of [
       [
@@ -458,7 +440,7 @@ describe("a program's comment on a work order (#1473)", () => {
         closed_as,
       });
       assert.equal(read.closed_as, closed_as);
-      assert.equal(undoneLine(read), line);
+      assert.equal(closedLine("WO-1042", closed_as), line);
       const late = parseAgentProposalError({
         error: "already_decided",
         state: "closed",
