@@ -53,8 +53,8 @@ describe("status pills are the Badge part (#881)", () => {
   it("keeps each record type's meaning: its word, icon shape and colour role", () => {
     const wo = read("work-orders/WorkOrderStatusPill.tsx");
     assert.match(wo, /icon=\{workOrderStatusIcon\[status\]\}/);
-    assert.match(wo, /amber: "amber"/);
-    assert.match(wo, /lock: "neutral"/);
+    // The tones are Badge's own colours; work-orders-model.test.ts lists them.
+    assert.match(wo, /color=\{statusTone\(status\)\}/);
     const request = read("requests/StatePill.tsx");
     assert.match(request, /approved: "clear"/);
     assert.match(request, /sent: "focus"/);
