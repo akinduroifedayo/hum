@@ -3,7 +3,6 @@ import {
   descriptionProblem,
   estimateProblem,
   estimateValue,
-  type ImportOrigin,
   isDay,
   isUrgency,
   isWorkType,
@@ -26,6 +25,11 @@ type Asset = Pick<
   "id" | "site_id" | "location_id" | "state" | "criticality"
 >;
 type Location = Pick<LocationRow, "id" | "site_id">;
+
+interface ImportOrigin {
+  source: string;
+  row: number;
+}
 
 export interface WorkOrderReview {
   site_id: string;

@@ -200,6 +200,7 @@ describe("schema contract", () => {
         "work_order_closeout",
         "work_order_event",
         "work_order_hold",
+        "work_order_import",
         "work_order_other_cost",
         "work_order_part_pick",
         "work_order_part_reservation",
