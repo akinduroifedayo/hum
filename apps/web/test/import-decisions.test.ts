@@ -1490,6 +1490,13 @@ describe("with the import's own layout", () => {
     assert.deepEqual(beside(), ["8"]);
     page.choose("Note", "split");
     assert.deepEqual(beside(), ["7"], "over the answer of another column");
+    one(page.tree(), "KindValuesQuestion").props.onClose();
+    page.press("Edit kinds");
+    assert.deepEqual(
+      beside(),
+      ["8"],
+      "closing leaves the first column's answer",
+    );
   });
 
   it("what is folded away stays folded while Hum checks, with no old number", async () => {
@@ -1525,5 +1532,61 @@ describe("with the import's own layout", () => {
     });
     await page.settle();
     assert.ok(facts().folds.every((f) => f === "seen"));
+  });
+
+  it("a kind that came in after the page was read is refused by the server, and every answer stays", async () => {
+    const asked: ImportSet[] = [];
+    const page = open([ROOMS, FANS], {
+      api: createImportApi(async (_, init) => {
+        const sent = JSON.parse(String(init?.body)) as ImportSet;
+        asked.push(sent);
+        const none = sent.files.find((f) =>
+          f.sources.some((s) => s.mappings.some((m) => m.identify === null)),
+        );
+        return none
+          ? Response.json(
+              {
+                error: "needs_identifying_column",
+                source: none.file_name,
+                kind: "asset",
+              },
+              { status: 409 },
+            )
+          : Response.json(check([ROOMS, FANS], sent));
+      }),
+    });
+    page.kind("location");
+    page.kind("asset");
+    page.tab("location");
+    page.identify(0);
+    page.choose("Name", "location.name");
+    page.choose("Parent", "location.parent");
+    page.tab("asset");
+    page.choose("Name", "asset.name");
+    for (const column of ["ID", "Make", "Place"])
+      page.choose(column, "left_out");
+    page.identify(null);
+    await page.settle();
+    assert.equal(asked.length, 1);
+    const note = () =>
+      elements(page.tree()).find((e) => nameOf(e) === "ImportNote");
+    assert.equal(note()?.props.title, "fans.csv can’t be imported again");
+    assert.equal(page.head("Name").value, "asset.name");
+    // What the server says now is asked with, and an answer it can use goes through.
+    page.update({ inHum: ["asset"] });
+    page.identify(0);
+    await page.settle();
+    assert.equal(note(), undefined);
+    assert.equal(page.head("Name").value, "asset.name");
+    page.press("Undo");
+    await page.settle();
+    const [only, ...others] = drawnIn(note()?.props.actions).filter(
+      (e) => e.type === "button",
+    );
+    assert.equal(only?.props.children, "Leave it out");
+    assert.equal(others.length, 0);
+    only?.props.onClick();
+    await page.settle();
+    assert.equal(page.counts().new, 2, "the other file carries on");
   });
 });

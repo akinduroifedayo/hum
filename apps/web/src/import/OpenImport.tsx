@@ -1017,6 +1017,17 @@ export function OpenImport({
                 d !== refusedSource && m.kind === current.refusal.kind,
             ),
           )}
+          actions={
+            refusedSource && drafts.length > 1 ? (
+              <button
+                className="ai-text-button"
+                type="button"
+                onClick={() => omit(refusedSource)}
+              >
+                {t("web.import.leaveFileOut")}
+              </button>
+            ) : undefined
+          }
         >
           {words.refusal(
             current.refusal,
@@ -1098,8 +1109,7 @@ export function OpenImport({
           {t("web.import.notThis")}
         </button>
         {drafts.length > 1 &&
-        (current?.state === "refused" ||
-          current?.state === "file" ||
+        (current?.state === "file" ||
           d.matches.some(
             (m) => m.identify === undefined && mustIdentify(d, m.kind),
           )) ? (

@@ -1160,6 +1160,17 @@ describe("importing one CSV file by hand (#1471)", () => {
     assert.equal(now.length, before.length + 1);
   });
 
+  it("a preview with no identifying column is refused at the import once that kind came in", async () => {
+    const send = request("location", "Name,Ref\nHall,H1\n", null);
+    const { digest } = await preview(send);
+    await run(request("location", "ID,Name\n9,Dock\n"));
+    const before = await written();
+    const late = await confirm(send, digest);
+    assert.equal(late.status, 409);
+    assert.deepEqual(late.body, { error: "needs_identifying_column" });
+    assert.deepEqual(await written(), before);
+  });
+
   it("another site's records and imports never touch this one", async () => {
     const other = (await h.createSite("Other plant", [])).id;
     await run(locationFile(), other);

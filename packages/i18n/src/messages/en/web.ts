@@ -9789,6 +9789,7 @@ export const web = {
   },
   "web.import.confirmRow": "Confirm row {row}",
   "web.import.omit": "Leave this sheet out",
+  "web.import.leaveFileOut": "Leave it out",
   "web.import.excluded": "Left out of this import",
   "web.import.source": "File or sheet",
   "web.import.total": "Total",
