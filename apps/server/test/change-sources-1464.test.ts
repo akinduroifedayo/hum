@@ -305,6 +305,11 @@ describe("what made each change (#1464)", () => {
       const made = entries.find((e) => e.action.includes("proposal made"));
       assert.equal(made?.source, word);
       assert.equal(made?.fields.at(-1)?.name, `${word}’s reason`);
+      const decided = entries.find((e) => e.action.includes("confirmed"));
+      assert.equal(
+        decided?.fields.find((f) => f.name === "Proposed by")?.after,
+        kind ? `Integration ${name}` : name,
+      );
       const change = entries.find(
         (e) => e.table === "work_order" && e.proposedBy,
       );

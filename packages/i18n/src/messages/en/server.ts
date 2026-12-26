@@ -420,6 +420,7 @@ export const server = {
     "Integration key issued, ending {lastFour}",
   "server.audit.integration.keyRevoked":
     "Integration key revoked, ending {lastFour}",
+  "server.audit.integration.named": "Integration {name}",
   "server.audit.integration.reason": "Integration’s reason",
   "server.audit.integrationProposal.made": {
     one: "Integration proposal made · {count} field",

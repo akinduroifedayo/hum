@@ -1454,14 +1454,21 @@ function proposalFields(row: Row, context: ShowContext): AuditField[] {
     const shown = proposalColumn(kind, field, from[field]);
     return showValue(shown.table, shown.column, shown.value, context);
   };
-  const own = (column: string): AuditField => ({
-    name:
-      column === "reason" && row.program_kind === "integration"
-        ? t("server.audit.integration.reason")
-        : columnName("agent_proposal", column),
-    before: null,
-    after: showValue("agent_proposal", column, after[column], context),
-  });
+  const integration = row.program_kind === "integration";
+  const own = (column: string): AuditField => {
+    const words = showValue("agent_proposal", column, after[column], context);
+    return {
+      name:
+        integration && column === "reason"
+          ? t("server.audit.integration.reason")
+          : columnName("agent_proposal", column),
+      before: null,
+      after:
+        integration && column === "agent_id" && words
+          ? t("server.audit.integration.named", { name: words })
+          : words,
+    };
+  };
   const shown = (list: AuditField[]) =>
     list.filter((f) => f.before !== null || f.after !== null);
   if (row.action === "create") {
