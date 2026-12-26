@@ -3,7 +3,7 @@ import {
   type DocumentFile,
   type DocumentPowers,
   type DocumentSummary,
-  documentViewOf,
+  fileViewOf,
   type InstructionRow,
   managesDocuments,
   type VersionRef,
@@ -62,9 +62,10 @@ export function instructionRowView(
     chips.push({ label: words.archived, icon: "history" });
   const waiting = row.state.waiting;
   const offered = online && waiting?.approve === true;
+  const { mime_type, imported_text = false } = waiting ?? {};
   const unreadable =
-    waiting?.mime_type !== undefined &&
-    documentViewOf(waiting.mime_type) === "download";
+    mime_type !== undefined &&
+    fileViewOf({ mime_type, imported_text }) === "download";
   return {
     muted: row.state.kind === "unapproved",
     chips,
@@ -170,13 +171,13 @@ export type ApproveOffer =
  * Approve vN appears only online, while Hum's current answer offers it to
  * this person, with vN on screen and rendered in this viewing: the file
  * being approved is the one being read. A safety procedure Hum can't
- * preview (not a PDF or image) can't be approved; it asks for a PDF or
- * image. `newer` is a later version, if any, so the approver knows this
+ * preview (not a PDF, an image or a PM's imported text) can't be approved;
+ * it asks for a PDF or image. `newer` is a later version, if any, so the approver knows this
  * approves vN only.
  */
 export function approveOffer(input: {
   approve: Approval | null;
-  onScreen: Pick<DocumentFile, "id" | "mime_type"> | null;
+  onScreen: Pick<DocumentFile, "id" | "mime_type" | "imported_text"> | null;
   viewing: Viewing;
   online: boolean;
   newest: number | null;
@@ -184,8 +185,7 @@ export function approveOffer(input: {
   const { approve, onScreen, viewing } = input;
   if (!approve?.current || !input.online || onScreen?.id !== approve.versionId)
     return { kind: "none" };
-  if (documentViewOf(onScreen.mime_type) === "download")
-    return { kind: "needs_pdf" };
+  if (fileViewOf(onScreen) === "download") return { kind: "needs_pdf" };
   if (viewing?.versionId !== onScreen.id || viewing.kind !== "rendered")
     return { kind: "none" };
   return {

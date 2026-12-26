@@ -1,6 +1,11 @@
 import { t } from "@hum/i18n/mobile";
-import { type DocumentFile, documentViewOf, spokenText } from "@hum/session";
-import { phoneSizes, radius, spacing } from "@hum/tokens";
+import {
+  type DocumentFile,
+  fileViewOf,
+  importedTextOf,
+  spokenText,
+} from "@hum/session";
+import { nativeTextStyle, phoneSizes, radius, spacing } from "@hum/tokens";
 import { Asset } from "expo-asset";
 import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
@@ -8,6 +13,8 @@ import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   StyleSheet,
+  // biome-ignore lint/style/noRestrictedImports: HumText rewords arrows and dashes for screen readers, and imported safety text is read word for word (#1484).
+  Text,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -72,13 +79,16 @@ export function DocumentViewer({
   const window = useWindowDimensions();
   const [frameWidth, setFrameWidth] = useState(0);
   const [pageRatio, setPageRatio] = useState<number | null>(null);
-  const view = documentViewOf(file.mime_type);
+  const view = fileViewOf(file);
   const web = useRef<WebView<object>>(null);
   const [preview, setPreview] = useState<{
     uri: string;
     root: string;
     digest: string | null;
+    /** Imported safety text, shown by the phone itself instead of a web view. */
+    text?: string;
   } | null>(null);
+  const [textZoom, setTextZoom] = useState(1);
   const [pages, setPages] = useState<{ page: number; pages: number } | null>(
     null,
   );
@@ -89,6 +99,7 @@ export function DocumentViewer({
   const [downloadError, setDownloadError] = useState(false);
   const [loadedUri, setLoadedUri] = useState<string | null>(null);
   const loaded = preview !== null && loadedUri === preview.uri;
+  const body = nativeTextStyle(platform, "body");
 
   const reachable = online || local !== null;
 
@@ -114,11 +125,25 @@ export function DocumentViewer({
       if (!source && local === null) throw new Error("Connection needed");
       directory.create();
       const suffix = file.mime_type.split("/")[1];
-      const filename = view === "image" ? `source.${suffix}` : "source.pdf";
+      const filename = view === "pdf" ? "source.pdf" : `source.${suffix}`;
       const data = new File(directory, filename);
       if (local !== null) new File(local).copy(data);
       else if (source)
         await fetchFile(source, data, file.byte_size, abort.signal);
+      if (view === "text") {
+        const bytes = await data.bytes();
+        const digest = await fileDigest(
+          data.uri,
+          file.byte_size,
+          file.part_size,
+          async (_, at, length) => bytes.subarray(at, at + length),
+        );
+        if (digest !== file.digest) throw new Error("Not Hum's copy");
+        const text = importedTextOf(bytes);
+        if (!abort.signal.aborted)
+          setPreview({ uri: data.uri, root: directory.uri, digest, text });
+        return;
+      }
       const hashed = approving
         ? await fileDigest(data.uri, file.byte_size, file.part_size, readPart)
         : null;
@@ -171,6 +196,7 @@ export function DocumentViewer({
     attempt,
     colors.canvas,
     file.byte_size,
+    file.digest,
     file.id,
     file.mime_type,
     file.part_size,
@@ -219,7 +245,11 @@ export function DocumentViewer({
   }
 
   function zoom(amount: number) {
-    if (view === "pdf") {
+    if (view === "text") {
+      setTextZoom((now) =>
+        amount === 0 ? 1 : Math.max(1, Math.min(4, now + amount)),
+      );
+    } else if (view === "pdf") {
       web.current?.injectJavaScript(`window.humZoom(${amount});true;`);
     } else if (amount === 0) {
       setReset((value) => value + 1);
@@ -308,18 +338,37 @@ export function DocumentViewer({
           style={[
             styles.preview,
             {
+              backgroundColor: view === "text" ? colors.surface : colors.canvas,
+              borderColor: colors.hairline,
+            },
+            // Text takes the height it needs, and the page scrolls.
+            !(view === "text" && loaded) && {
               height: documentPreviewHeight(
                 frameWidth || window.width,
                 window.height,
                 fontScale,
                 pageRatio,
               ),
-              backgroundColor: colors.canvas,
-              borderColor: colors.hairline,
             },
           ]}
         >
-          {preview ? (
+          {preview?.text !== undefined ? (
+            <Text
+              selectable
+              onLayout={() => setLoadedUri(preview.uri)}
+              style={[
+                body,
+                styles.text,
+                {
+                  color: colors.textPrimary,
+                  fontSize: body.fontSize * textZoom,
+                },
+              ]}
+            >
+              {/* A phone breaks a line only at a line feed. */}
+              {preview.text.replace(/\r\n?/g, "\n")}
+            </Text>
+          ) : preview ? (
             <WebView<object>
               key={`${preview.uri}:${reset}`}
               ref={web}
@@ -444,6 +493,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     borderWidth: 1,
   },
+  text: { padding: spacing.md },
   loading: {
     ...StyleSheet.absoluteFill,
     justifyContent: "center",
