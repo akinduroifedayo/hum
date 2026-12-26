@@ -1816,7 +1816,7 @@ export function createPurchasingService({
       });
     },
 
-    list(person: string, site: string, before: string | null) {
+    list(person: string, site: string, before: string | null, size = 50) {
       return transact(person, site, false, async (tx, actor) => {
         authority(actor, "read", null);
         if (before !== null) {
@@ -1839,21 +1839,21 @@ export function createPurchasingService({
               `SELECT q.* FROM purchase_request q
              WHERE q.site_id = $1 AND ($2::uuid IS NULL OR (q.created_at, q.id) <
                (SELECT created_at, id FROM purchase_request WHERE site_id = $1 AND id = $2))
-             ORDER BY q.created_at DESC, q.id DESC LIMIT 50`,
-              [site, cursor],
+             ORDER BY q.created_at DESC, q.id DESC LIMIT $3`,
+              [site, cursor, size],
             )
           ).rows;
           for (const row of rows) {
             const order = (await getOrder(tx.client, site, row.id)) ?? null;
             if (!policy.authorize(actor, "read", subjectOf(row, order)))
               continue;
-            if (requests.length === 50) {
+            if (requests.length === size) {
               hasMore = true;
               break;
             }
             requests.push(await viewFor(tx.client, actor, row, order, true));
           }
-          if (hasMore || rows.length < 50) break;
+          if (hasMore || rows.length < size) break;
           cursor = rows.at(-1)?.id ?? null;
         }
         return {

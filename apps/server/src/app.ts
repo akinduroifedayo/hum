@@ -143,7 +143,7 @@ import { csrf } from "hono/csrf";
 import { matchedRoutes } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Pool } from "pg";
-import { agentCall } from "./agent-policy.ts";
+import { agentCall, needsRequestId } from "./agent-policy.ts";
 import type {
   AgentProposalsService,
   ProposeCall,
@@ -208,8 +208,17 @@ import {
   mountHomeWidgetRoutes,
 } from "./home-widget-routes.ts";
 import type { HomeWidgetsService } from "./home-widgets.ts";
+import { keyAnswers } from "./key-errors.ts";
+import {
+  API_PAGE_MAX,
+  API_PAGE_SIZE,
+  createKeyPages,
+  ownPage,
+  type PageSizes,
+} from "./key-pages.ts";
+import { createKeyRequests, REQUEST_ID_HEADER } from "./key-requests.ts";
 import { askedStatuses, keyAnswer } from "./key-status.ts";
-import type { LabelsService } from "./labels.ts";
+import { type LabelsService, labelHeaders } from "./labels.ts";
 import {
   type LabourError,
   type LabourService,
@@ -1002,6 +1011,10 @@ function credential(c: Context): string | undefined {
 /** Who each call made with an agent's key acts as, once its key and route allowed it. */
 const agentCallers = new WeakMap<Request, AgentCaller>();
 
+/** Whether a call carries an agent's key, valid or not. */
+const sendsKey = (request: Request) =>
+  (request.headers.get("authorization") ?? "").includes(AGENT_KEY_PREFIX);
+
 const MCP_BODY_LIMIT = 1024 * 1024;
 
 function deny(c: Context, error: AuthError, status: 400 | 401 | 409 | 429) {
@@ -1072,6 +1085,7 @@ export function createApp({
   publicUrl,
   trustedProxy = false,
   webApp,
+  pageSizes = { size: API_PAGE_SIZE, max: API_PAGE_MAX },
 }: {
   checkDatabase: DatabaseCheck;
   /**
@@ -1085,6 +1099,8 @@ export function createApp({
    * point at. Unset: the address the print request came from.
    */
   publicUrl?: string;
+  /** How many items a key reads in a page (`HUM_API_PAGE_SIZE`, `HUM_API_PAGE_MAX`). */
+  pageSizes?: PageSizes;
   /** Built web app served from the same port as `/api` when configured. */
   webApp?: WebApp;
   /** Without them, only the health routes exist. */
@@ -1279,18 +1295,25 @@ export function createApp({
     agentProposals,
   } = services;
 
-  // First, so every call made with a key counts against its limit, refused
-  // or not (#571, AI rule 7). A browser can't send a key across sites, so
+  app.use(
+    "/api/*",
+    keyAnswers((request) => agentCallers.has(request) || sendsKey(request)),
+  );
+  // Before any other check, so every call made with a key counts against its
+  // limit, refused or not (#571, AI rule 7). A browser can't send a key across sites, so
   // the CSRF check after it loses nothing.
   app.use("/api/*", async (c, next) => {
-    const refuse = (code: AgentCallCode, status: 401 | 403 | 429) =>
-      c.json({ error: code, reason: agentCallReason(code) }, status);
+    const refuse = (
+      code: AgentCallCode,
+      status: 401 | 403 | 429,
+      detail: object = {},
+    ) =>
+      c.json({ error: code, reason: agentCallReason(code), ...detail }, status);
     // An MCP tool call arrives already marked: its key counted once, on /api/mcp.
     let caller = agentCallers.get(c.req.raw);
     if (!caller) {
       // A key never falls through to a session or cookie, however it is sent.
-      if (!(c.req.header("authorization") ?? "").includes(AGENT_KEY_PREFIX))
-        return next();
+      if (!sendsKey(c.req.raw)) return next();
       const key = bearer(c);
       if (!agents || key === undefined || !isAgentKey(key))
         return refuse("key_refused", 401);
@@ -1300,7 +1323,9 @@ export function createApp({
         return refuse("person_access_ended", 401);
       if ("retryAfter" in used) {
         c.header("Retry-After", String(used.retryAfter));
-        return refuse("too_many_requests", 429);
+        return refuse("too_many_requests", 429, {
+          retry_after: used.retryAfter,
+        });
       }
       caller = used;
     }
@@ -1437,6 +1462,20 @@ export function createApp({
     },
   });
   app.use("/api/*", gate.middleware);
+
+  const keyPages = createKeyPages(access, pageSizes);
+  const keyRequests = createKeyRequests(access);
+  app.use("/api/*", async (c, next) => {
+    const caller = agentCallers.get(c.req.raw);
+    const route = matchedRoutes(c).find((r) => r.method !== "ALL")?.path;
+    if (!caller || route === undefined) return next();
+    if (c.req.method === "GET") return keyPages(c, caller, route, next);
+    if (!needsRequestId(c.req.method, route)) return next();
+    return keyRequests(c, caller, `${c.req.method} ${route}`, (request) => {
+      agentCallers.set(c.req.raw, { ...caller, request });
+      return next();
+    });
+  });
 
   /** The caller the gate already let in, or, on a public route, whoever is signed in. */
   async function identify(
@@ -1813,14 +1852,19 @@ export function createApp({
       if (Array.isArray(body))
         // i18n-ignore: JSON-RPC protocol text
         return rpcError(c, -32600, "Batches are not supported.");
-      return serveMcp(c.req.raw, body, async (method, path, payload) => {
-        const inner = new Request(new URL(path, c.req.url), {
-          method,
-          ...(payload === undefined
+      return serveMcp(c.req.raw, body, async (call) => {
+        const inner = new Request(new URL(call.path, c.req.url), {
+          method: call.method,
+          ...(call.body === undefined
             ? {}
             : {
-                headers: { "content-type": "application/json" },
-                body: JSON.stringify(payload),
+                headers: {
+                  "content-type": "application/json",
+                  ...(call.requestId === undefined
+                    ? {}
+                    : { [REQUEST_ID_HEADER]: call.requestId }),
+                },
+                body: JSON.stringify(call.body),
               }),
         });
         agentCallers.set(inner, caller);
@@ -2565,12 +2609,14 @@ export function createApp({
     app.get("/api/agent-proposals/mine", async (c) => {
       const who = await identify(c);
       if (!who.ok) return deny(c, who.error, 401);
-      const before = c.req.query("before") ?? null;
+      const { query, limit } = ownPage(c, "before");
+      const before = query.before ?? null;
       if (before !== null && !UUID.test(before))
         return proposalError(c, { error: "bad_request" });
       const result = await agentProposals.mine(
         who.identity.person_id,
         before?.toLowerCase() ?? null,
+        limit,
       );
       return "error" in result ? proposalError(c, result) : c.json(result);
     });
@@ -4337,13 +4383,17 @@ export function createApp({
       const req = await labourRequest(c, "id");
       if ("answer" in req) return req.answer;
       const period = parseCostPeriod(c.req.query());
-      const query = parseCostLinesQuery(c.req.query());
+      // A key gets every group, as pages are cut from the whole answer.
+      const key = agentCallers.has(c.req.raw);
+      const { cursor, ...filters } = c.req.query();
+      const query = parseCostLinesQuery(key ? filters : { ...filters, cursor });
       if (!period || !query) return c.json({ error: "bad_request" }, 400);
       const result = await labour.assetCostLines(
         req.personId,
         req.id,
         period,
         query,
+        key ? Number.POSITIVE_INFINITY : undefined,
       );
       return "error" in result ? labourError(c, result) : c.json(result);
     });
@@ -4684,9 +4734,10 @@ export function createApp({
       const req = await auditRequest(c);
       if ("answer" in req) return req.answer;
       c.header("Cache-Control", "no-store");
-      const filter = parseAuditFilter(c.req.query());
+      const { query, limit } = ownPage(c, "cursor");
+      const filter = parseAuditFilter(query);
       if (!filter) return auditError(c, { error: "bad_request" });
-      const result = await audit.page(req.personId, req.siteId, filter);
+      const result = await audit.page(req.personId, req.siteId, filter, limit);
       return "error" in result ? auditError(c, result) : c.json(result);
     });
 
@@ -4695,7 +4746,12 @@ export function createApp({
       if ("answer" in req) return req.answer;
       const filter = parseAuditFilter((await readBody(c)) ?? {});
       if (!filter) return auditError(c, { error: "bad_request" });
-      const result = await audit.startExport(req.personId, req.siteId, filter);
+      const result = await audit.startExport(
+        req.personId,
+        req.siteId,
+        filter,
+        agentCallers.get(c.req.raw)?.request,
+      );
       if ("error" in result) return auditError(c, result);
       return "csv" in result ? csv(c, result.csv) : c.json(result.job, 202);
     });
@@ -4751,17 +4807,14 @@ export function createApp({
         siteId.toLowerCase(),
         request,
         server.replace(/\/+$/, ""),
+        agentCallers.get(c.req.raw)?.request,
       );
       if ("error" in result) return labelError(c, result);
-      c.header("Content-Type", "application/pdf");
-      c.header(
-        "Content-Disposition",
-        `${request.handoff === "download" ? "attachment" : "inline"}; filename="hum-labels.pdf"`,
+      return c.body(
+        result.pdf as Uint8Array<ArrayBuffer>,
+        200,
+        labelHeaders(request, result),
       );
-      c.header("Cache-Control", "no-store");
-      c.header("X-Hum-Labels", String(result.labels));
-      c.header("X-Hum-Pages", String(result.pages));
-      return c.body(result.pdf as Uint8Array<ArrayBuffer>, 200);
     });
   }
 
@@ -4988,10 +5041,12 @@ export function createApp({
       const siteId = c.req.param("siteId");
       if (!UUID.test(siteId)) return c.json({ error: "not_found" }, 404);
       c.header("Cache-Control", "no-store");
+      const { query, limit } = ownPage(c, "before");
       const result = await deliveryLog.list(
         who.identity.person_id,
         siteId.toLowerCase(),
-        c.req.query(),
+        query,
+        limit,
       );
       return "error" in result
         ? c.json(result, status[result.error])
@@ -5008,6 +5063,7 @@ export function createApp({
         who.identity.person_id,
         siteId.toLowerCase(),
         c.req.query("q") ?? "",
+        agentCallers.has(c.req.raw) ? null : undefined,
       );
       return "error" in result
         ? c.json(result, status[result.error])
@@ -5096,9 +5152,10 @@ export function createApp({
       const who = await identify(c);
       if (!who.ok) return deny(c, who.error, 401);
       c.header("Cache-Control", "no-store");
-      const limit = c.req.query("limit") ?? String(PUSH_LOG_PAGE_SIZE);
-      const personId = c.req.query("person_id") ?? null;
-      const status = c.req.query("status") ?? null;
+      const { query, limit: size } = ownPage(c, "before");
+      const limit = query.limit ?? String(PUSH_LOG_PAGE_SIZE);
+      const personId = query.person_id ?? null;
+      const status = query.status ?? null;
       if (
         !/^\d{1,3}$/.test(limit) ||
         Number(limit) < 1 ||
@@ -5109,8 +5166,8 @@ export function createApp({
       )
         return c.json({ error: "bad_request" }, 400);
       const result = await push.log(who.identity.person_id, {
-        before: c.req.query("before") ?? null,
-        limit: Number(limit),
+        before: query.before ?? null,
+        limit: size ?? Number(limit),
         person_id: personId?.toLowerCase() ?? null,
         status: status as PushLogStatus | null,
       });

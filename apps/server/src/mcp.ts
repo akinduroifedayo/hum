@@ -20,6 +20,8 @@ import {
   type jsonSchemaValidator,
   McpServer,
 } from "@modelcontextprotocol/server";
+import { API_VERSION } from "./key-errors.ts";
+import { REQUEST_ID } from "./key-requests.ts";
 import { keyWorkOrderStatuses } from "./key-status.ts";
 
 /**
@@ -27,9 +29,7 @@ import { keyWorkOrderStatuses } from "./key-status.ts";
  * `callApi` as the same agent, so the API's own rules and answers apply.
  */
 export type CallApi = (
-  method: "GET" | "POST" | "PATCH",
-  path: string,
-  body?: unknown,
+  call: ApiCall & { requestId?: string },
 ) => Promise<Response>;
 
 type Args = Record<string, unknown>;
@@ -55,7 +55,7 @@ function withQuery(path: string, params: Args) {
   for (const [name, value] of Object.entries(params))
     if (value !== undefined && value !== null) query.set(name, String(value));
   const text = query.toString();
-  return text ? `${path}?${text}` : path;
+  return text ? `${path}${path.includes("?") ? "&" : "?"}${text}` : path;
 }
 
 // i18n-ignore: protocol text for a program, not words for a person
@@ -95,6 +95,30 @@ const why: Record<string, JsonSchemaType> = {
       ["kind", "id"],
     ),
   },
+};
+
+// i18n-ignore: protocol text for a program, not words for a person
+const pages: Record<string, JsonSchemaType> = {
+  limit: {
+    type: "integer",
+    minimum: 1,
+    description:
+      "The most items to return in each list: 100 when left out, 500 at most, unless this Hum sets other numbers.",
+  },
+  cursor: {
+    type: "string",
+    description:
+      "For the next page: `next_cursor` from the last answer. It is null once you have everything.",
+  },
+};
+
+// i18n-ignore: protocol text for a program, not words for a person
+const callId: JsonSchemaType = {
+  type: "string",
+  minLength: 1,
+  maxLength: 128,
+  description:
+    "Your own ID for this write, such as a new UUID. Send the same ID and content again if you didn't get the answer: Hum gives the first answer and changes nothing twice. Every write needs one.",
 };
 
 const nullable = (schema: JsonSchemaType): JsonSchemaType => ({
@@ -160,7 +184,7 @@ const fieldValues: JsonSchemaType = {
 };
 
 function bodyOf(args: Args, pathArg: string) {
-  const { [pathArg]: _, ...body } = args;
+  const { [pathArg]: _, call_id: __, ...body } = args;
   return body;
 }
 
@@ -553,7 +577,7 @@ const TOOLS: readonly Tool[] = [
 
 // i18n-ignore: protocol text for a program, not words for a person
 const INSTRUCTIONS =
-  "Hum is a maintenance management system (CMMS) for plant maintenance teams: sites, work orders, assets, locations, requests and comments. Each tool makes one Hum API call as this agent, within its roles at each site, and returns the API's JSON answer. A write (a work order, an asset, a location, their changes, a priority or a triage decision on a request) becomes a proposal that a person confirms or rejects, and list_my_proposals shows the outcome. Where an Admin granted this agent direct writes for that kind of change at that site, it is saved at once instead; a request approved as a work order always waits for a person. While an Admin has set this agent to read-only, every write is refused. Every write needs a reason; sources are optional. Other writes are not yet for agents.";
+  "Hum is a maintenance management system (CMMS) for plant maintenance teams: sites, work orders, assets, locations, requests and comments. Each tool makes one Hum API call as this agent, within its roles at each site, and returns the API's JSON answer. A write (a work order, an asset, a location, their changes, a priority or a triage decision on a request) becomes a proposal that a person confirms or rejects, and list_my_proposals shows the outcome. Where an Admin granted this agent direct writes for that kind of change at that site, it is saved at once instead; a request approved as a work order always waits for a person. While an Admin has set this agent to read-only, every write is refused. Every write needs a reason and your own call_id; sources are optional. Other writes are not yet for agents. This is version 1 of Hum's API. Lists come in pages: when next_cursor isn't null, send it as cursor for the next items. An error has a stable code in `error` and plain words in `message`; over the call limit, wait `retry_after` seconds.";
 
 /** Every tool's name, in the order Hum lists them; the README lists the same. */
 export const MCP_TOOL_NAMES: readonly string[] = TOOLS.map((t) => t.name);
@@ -574,6 +598,25 @@ const argsOf = (value: unknown): Args =>
     ? (value as Args)
     : {};
 
+/** The tool's own arguments, and the ones every read or write takes. */
+function inputOf({ input, read }: Tool): JsonSchemaType {
+  const { properties, required } = input as {
+    properties: Record<string, JsonSchemaType>;
+    required: string[];
+  };
+  return read
+    ? object({ ...properties, ...pages }, required)
+    : object({ call_id: callId, ...properties }, ["call_id", ...required]);
+}
+
+/** Kept to what a header can hold: anything else is an ID the API refuses. */
+const requestIdOf = (value: unknown): string | undefined =>
+  value === undefined || value === null
+    ? undefined
+    : typeof value === "string" && REQUEST_ID.test(value)
+      ? value
+      : "";
+
 async function resultText(res: Response) {
   const text = await res.text();
   try {
@@ -587,7 +630,7 @@ async function resultText(res: Response) {
 
 function server(callApi: CallApi) {
   const mcp = new McpServer(
-    { name: "hum", version: "0.0.0" },
+    { name: "hum", version: API_VERSION },
     { instructions: INSTRUCTIONS },
   );
   for (const tool of TOOLS)
@@ -596,14 +639,25 @@ function server(callApi: CallApi) {
       {
         title: tool.title,
         description: tool.description,
-        inputSchema: fromJsonSchema<Args>(tool.input, acceptAll),
+        inputSchema: fromJsonSchema<Args>(inputOf(tool), acceptAll),
         annotations: tool.read
           ? { readOnlyHint: true }
           : { readOnlyHint: false, destructiveHint: false },
       },
       async (args) => {
-        const { method, path, body } = tool.call(argsOf(args));
-        const res = await callApi(method, path, body);
+        const sent = argsOf(args);
+        const call = tool.call(sent);
+        const res = await callApi(
+          tool.read
+            ? {
+                ...call,
+                path: withQuery(call.path, {
+                  limit: sent.limit,
+                  cursor: sent.cursor,
+                }),
+              }
+            : { ...call, requestId: requestIdOf(sent.call_id) },
+        );
         return {
           content: [{ type: "text", text: await resultText(res) }],
           isError: !res.ok,

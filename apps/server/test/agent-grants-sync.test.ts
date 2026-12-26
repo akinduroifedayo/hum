@@ -4,6 +4,7 @@ import { createRecord, withActor } from "@hum/db";
 import { parseAgentWithKey } from "@hum/session";
 import type { Json } from "@hum/sync";
 import {
+  callHeaders,
   noCloseOutRequired,
   readyToSchedule,
   startSyncHarness,
@@ -56,7 +57,7 @@ async function setUp() {
   ) => {
     const res = await h.app.request(`http://hum.test${path}`, {
       method,
-      headers: { ...headers, "content-type": "application/json" },
+      headers: callHeaders(headers),
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     // biome-ignore lint/suspicious/noExplicitAny: test answers vary by route
