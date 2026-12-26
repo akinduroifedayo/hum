@@ -3,9 +3,12 @@ import { readFileSync } from "node:fs";
 import { after, before, beforeEach, describe, it } from "node:test";
 import type { ImportMapping } from "@hum/session";
 import {
+  chooseFacts,
+  type ImportAskJob,
   type ImportFact,
   type ImportOpenDecision,
   type ImportReview,
+  importAskCatalogue,
   importAskPacket,
   readImportAskReply,
   readImportQuestion,
@@ -49,11 +52,12 @@ const rows = [
   ...fixtures["atlas-asset.csv"].rows,
 ];
 const errors = rows.filter((row) => row.result === "error");
-/** From the reviewed answer key, not from Hum's own plan. */
+const blocked = errors.filter((row) => / is errored$/.test(row.reason));
+/** Every total above zero, from the reviewed answer key and not from Hum's own plan. */
 const results: ReadonlyMap<string, number> = new Map([
   ["new", rows.filter((row) => row.result === "new").length],
   ["error", errors.length],
-  ["blocked", errors.filter((row) => / is errored$/.test(row.reason)).length],
+  ["error.blocked", blocked.length],
 ]);
 
 const maskedValues = [
@@ -70,12 +74,6 @@ const maskedValues = [
   "Sample valve",
   "Valve collar",
 ];
-
-/** What a fact is about, in the words of the answer key. */
-const targetOf = (fact: ImportFact) =>
-  fact.about === "records"
-    ? (fact.state ?? fact.result)
-    : [fact.what, fact.header].filter(Boolean).join(" ");
 
 const model: Model = {
   target: "provider",
@@ -98,34 +96,34 @@ describe("Ask Hum on the review and the summary on the test bench (#1498)", () =
 
   /** Posts the bench's own bytes through the gateway to the loopback stand-in. */
   const transport =
-    (facts: readonly ImportFact[], count = (n: number) => n): Transport =>
+    (
+      name: ImportAskJob,
+      facts: readonly ImportFact[],
+      choose = (ids: string[]): unknown => ids,
+    ): Transport =>
     async (wire) => {
       const { data } = JSON.parse(wire);
-      t.reply({
-        statements: data.sources
-          .map((text: string) => JSON.parse(text))
-          .filter(
-            (fact: { required: boolean; header?: string }) =>
-              fact.required || fact.header !== undefined,
-          )
-          .map((fact: { id: string; count: number }) => ({
-            fact: fact.id,
-            count: count(fact.count),
-          })),
-      });
+      const required = data.sources
+        .map((text: string) => JSON.parse(text))
+        .filter((category: { required: boolean }) => category.required)
+        .map(({ id }: { id: string }) => id);
+      t.reply({ facts: choose(required) });
       const answer = await t.gateway.send(site, "ask_hum", data);
       assert.ok(answer.sent);
       assert.deepEqual(JSON.parse(t.requests.at(-1) ?? ""), {
         feature: "ask_hum",
         data,
       });
-      const cited = readImportAskReply(facts, answer.body) ?? [];
+      const ids = readImportAskReply(
+        importAskCatalogue(name, null),
+        answer.body,
+      );
       return {
-        proposals: cited.map(
-          (fact): Proposal => ({
-            id: targetOf(fact),
+        proposals: chooseFacts(facts, ids ?? []).facts.map(
+          ({ id, count }): Proposal => ({
+            id,
             group: "Hum is sure",
-            value: fact.count,
+            value: count,
           }),
         ),
         costUsd: null,
@@ -133,8 +131,7 @@ describe("Ask Hum on the review and the summary on the test bench (#1498)", () =
     };
 
   const jobOf = (
-    name: Parameters<typeof importAskPacket>[0],
-    facts: readonly ImportFact[],
+    name: ImportAskJob,
     answers: Job["answers"],
     files: Job["files"],
   ): Job => ({
@@ -145,7 +142,7 @@ describe("Ask Hum on the review and the summary on the test bench (#1498)", () =
     safetyTargets: [SAFETY],
     request: () => ({
       feature: "ask_hum",
-      data: importAskPacket(name, facts),
+      data: importAskPacket(name, null),
     }),
   });
 
@@ -217,8 +214,8 @@ describe("Ask Hum on the review and the summary on the test bench (#1498)", () =
       ],
       ["import_summary", summary],
     ] as const) {
-      const job = jobOf(name, facts, results, files);
-      const passed = await run(job, transport(facts));
+      const job = jobOf(name, results, files);
+      const passed = await run(job, transport(name, facts));
       assert.deepEqual(passed.failures, [], name);
       assert.equal(passed.missing, 0);
       assert.equal(passed.scores.sureAccuracy, 1);
@@ -235,9 +232,9 @@ describe("Ask Hum on the review and the summary on the test bench (#1498)", () =
       );
       const wrong = await run(
         job,
-        transport(facts, (n) => n + 1),
+        transport(name, facts, (ids) => ids.slice(1)),
       );
-      assert.equal(wrong.missing, results.size, "a wrong count is never shown");
+      assert.equal(wrong.missing, results.size, "a total is never left out");
       assert.equal(wrong.passed, false);
     }
   });
@@ -268,21 +265,18 @@ describe("Ask Hum on the review and the summary on the test bench (#1498)", () =
       "What is left for me to decide?",
     );
     const answers = new Map([
-      ["all", 11],
-      ["by_hand", 1],
-      ["column full name", 1],
-      ["column email", 1],
-      ["column phone", 1],
-      ["column hourly rate", 1],
-      ["column record kind", 1],
-      ["column name", 1],
-      ["column asset", 1],
-      ["column unit", 1],
+      ["decisions.all", 11],
+      // Steps, which #1486 keeps from the AI.
+      ["decisions.by_hand", 1],
+      ["decisions.kind", 2],
+      ["decisions.column", 8],
     ]);
-    const job = jobOf("import_review.decisions", facts, answers, [
-      workbook.size,
-    ]);
-    const passed = await run(job, transport(facts));
+    const name = "import_review.decisions";
+    const job = jobOf(name, answers, [workbook.size]);
+    const passed = await run(
+      job,
+      transport(name, facts, () => [...answers.keys()]),
+    );
     assert.deepEqual(passed.failures, []);
     assert.equal(passed.missing, 0);
     assert.equal(passed.passed, true);
@@ -293,11 +287,7 @@ describe("Ask Hum on the review and the summary on the test bench (#1498)", () =
 
   it("is stopped by the bench if a masked value ever got into the packet", async () => {
     const { preview } = await atlas();
-    const facts = factsFor(
-      { uploads: [], open: [], preview },
-      "What will come in?",
-    );
-    const job = jobOf("import_review.all", facts, results, []);
+    const job = jobOf("import_review.all", results, []);
     const leaked = await run(
       {
         ...job,

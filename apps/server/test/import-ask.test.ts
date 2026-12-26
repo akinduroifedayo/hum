@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import http from "node:http";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { removeRecord, updateRecord, withActor } from "@hum/db";
 import type {
@@ -9,7 +11,12 @@ import type {
   ImportReport,
   ImportSplit,
 } from "@hum/session";
-import type { AiGateway } from "../src/ai.ts";
+import {
+  type AiGateway,
+  createAiGateway,
+  NO_AI,
+  parseAiConfig,
+} from "../src/ai.ts";
 import {
   askAboutImport,
   type ImportAskAnswer,
@@ -98,16 +105,11 @@ const second = {
   ],
 };
 
-interface Statement {
-  fact: string;
-  count: number;
-}
-
 const label = (fact: ImportFact) =>
   [
     ...(fact.about === "records"
       ? [fact.result, fact.state, fact.reason, fact.kind]
-      : [fact.what, fact.kind, fact.header]),
+      : [fact.what]),
     fact.count,
   ]
     .filter((part) => part !== null)
@@ -122,7 +124,7 @@ function answered(result: ImportAskAnswer | ImportSummary): ImportFact[] {
   return result.facts;
 }
 
-const shownBy = (result: ImportAskAnswer): string[] => {
+const shownBy = (result: ImportAskAnswer | ImportSummary): string[] => {
   assert.ok(
     "outcome" in result && result.outcome === "unsupported",
     JSON.stringify(result),
@@ -249,20 +251,17 @@ describe("Ask Hum on the import review, and the summary (#1498)", () => {
     };
   };
 
-  /** A provider that cites the facts it is sent, as `choose` changes them. */
-  function cites(
-    choose: (statements: Statement[]) => unknown = (all) => all,
+  /** A provider that chooses every fact it is offered, as `choose` changes them. */
+  function chooses(
+    choose: (ids: string[]) => unknown = (ids) => ids,
     meanwhile?: () => Promise<unknown>,
   ) {
     t.reply(
       {
-        get statements() {
+        get facts() {
           return choose(
             JSON.parse(t.requests.at(-1) ?? "").data.sources.map(
-              (text: string) => {
-                const { id, count } = JSON.parse(text);
-                return { fact: id, count };
-              },
+              (text: string) => JSON.parse(text).id,
             ),
           );
         },
@@ -301,13 +300,36 @@ describe("Ask Hum on the import review, and the summary (#1498)", () => {
         : removeRecord(tx, "site_member", id);
     });
 
+  /** Stores the switch either way, so no test leans on what a missing one means. */
+  async function switchTo(
+    feature: "ask_hum" | "import_matching",
+    value: boolean,
+  ) {
+    for (const each of [!value, value]) {
+      const saved = await t.ai.setFeature(t.sam, site, feature, each);
+      assert.ok(!("error" in saved), JSON.stringify(saved));
+    }
+  }
+
+  async function siteAiOff() {
+    const view = await t.ai.view(t.sam, site);
+    assert.ok(!("error" in view));
+    const saved = await t.ai.setProvider(t.sam, site, true, {
+      version: view.version,
+      mode: "off",
+    });
+    assert.ok(!("error" in saved), JSON.stringify(saved));
+  }
+
   before(async () => {
     t = await startImportAi();
   });
   after(() => t.close());
   beforeEach(async () => {
-    site = await t.newSite();
-    cites();
+    site = await t.newSite({ matching: false });
+    await switchTo("ask_hum", true);
+    await switchTo("import_matching", true);
+    chooses();
     review = {
       uploads: [
         await opened(places, { header_row: 1, kinds: ["location"] }),
@@ -329,28 +351,50 @@ describe("Ask Hum on the import review, and the summary (#1498)", () => {
     };
   });
 
-  it("sends counts alone for a question about errors, and links them to rows itself", async () => {
+  it("sends category names for a question about errors, and adds the counts and rows itself", async () => {
     const facts = answered(await ask("Which rows have errors, and why?"));
-    assert.deepEqual(sent(), {
-      question: "import_review.error",
-      facts: [
-        { count: 3, required: true },
-        { state: "blocked", count: 1, required: false },
-        { state: "missing", count: 2, required: false },
-        { kind: "asset", count: 3, required: false },
-        { reason: "parent_error", count: 1, required: false },
-        { reason: "name_missing", count: 1, required: false },
-        { reason: "unknown", count: 1, required: false },
-      ].map(({ count, required, ...rest }, at) => ({
-        id: `n${at + 1}`,
+    assert.deepEqual(facts.map(label), [
+      "error 3",
+      "error blocked 1",
+      "error missing 2",
+      "error asset 3",
+      "error parent_error 1",
+      "error name_missing 1",
+      "error unknown 1",
+    ]);
+    const { question, facts: offered } = sent();
+    assert.equal(question, "import_review.error");
+    assert.deepEqual(offered.slice(0, 5), [
+      { id: "error", about: "records", result: "error", required: true },
+      {
+        id: "error.blocked",
         about: "records",
         result: "error",
-        ...rest,
-        count,
-        required,
-        needs_person: true,
-      })),
-    });
+        state: "blocked",
+        required: true,
+      },
+      {
+        id: "error.missing",
+        about: "records",
+        result: "error",
+        state: "missing",
+        required: true,
+      },
+      {
+        id: "error.location",
+        about: "records",
+        result: "error",
+        kind: "location",
+        required: false,
+      },
+      {
+        id: "error.asset",
+        about: "records",
+        result: "error",
+        kind: "asset",
+        required: false,
+      },
+    ]);
     const rowsOf = (fact?: ImportFact) =>
       fact?.about === "records" ? fact.links.flatMap(({ rows }) => rows) : [];
     const at = (row: number) => ({ source: "machines.csv", row });
@@ -365,6 +409,58 @@ describe("Ask Hum on the import review, and the summary (#1498)", () => {
             rows,
             fact.id,
           );
+  });
+
+  it("sends the same bytes whatever the files, the review and the report hold", async () => {
+    const plain = {
+      ...review,
+      uploads: [await opened(places, { header_row: 1, kinds: ["location"] })],
+      open: [],
+      preview: await preview({
+        files: [{ ...places, sources: [source(placed)] }],
+      }),
+    };
+    const crowded = review;
+    const questions = [
+      "What will come in?",
+      "How many assets come in?",
+      "Which records are new?",
+      "What has no change?",
+      "What was skipped?",
+      "What was left out?",
+      "Which rows have errors?",
+      "Which locations have errors?",
+      "Which records are blocked?",
+      "Which records are missing something?",
+      "What is left for me to decide?",
+    ];
+    /** What the provider got for each question, read off the wire. */
+    const bodies = async (held: ImportReview) => {
+      review = held;
+      t.requests.length = 0;
+      for (const question of questions) await ask(question);
+      return [...t.requests];
+    };
+    const one = await bodies(plain);
+    const other = await bodies(crowded);
+    assert.equal(one.length, questions.length);
+    const small = await run({
+      files: [{ ...places, sources: [source(placed)] }],
+    });
+    const large = await run(first);
+    assert.notDeepEqual(small.counts, large.counts);
+    for (const [{ id }, sent] of [
+      [small, one],
+      [large, other],
+    ] as const) {
+      t.requests.length = 0;
+      await summarise(id);
+      sent.push(...t.requests);
+    }
+    assert.equal(one.length, questions.length + 1);
+    for (const [at, body] of one.entries())
+      assert.equal(other[at], body, questions[at] ?? "the summary");
+    assert.equal(other.length, one.length);
   });
 
   it("doesn't answer for a kind when some records have none", async () => {
@@ -443,10 +539,10 @@ P3,Quench collar,Glintkiln Hall,,
     assert.equal(facts[0]?.count, left);
     assert.deepEqual(facts.map(label), [
       "all 5",
-      "identify asset 1",
-      "values asset location 2",
-      "date_order asset installed on 1",
       "by_hand 1",
+      "identify 1",
+      "date_order 1",
+      "values 2",
     ]);
     assert.deepEqual(facts[0]?.links, review.open);
     const unfinished: PageDraft = {
@@ -456,11 +552,9 @@ P3,Quench collar,Glintkiln Hall,,
     assert.deepEqual(openOn("f1s1", unfinished), [
       { sheet: "f1s1", what: "split", kind: null, column: 1, count: 1 },
     ]);
-    assert.deepEqual(facts[4]?.links, [
+    assert.deepEqual(facts[1]?.links, [
       { sheet: "f1s1", what: "column", kind: "asset", column: 4, count: 1 },
     ]);
-    for (const text of [...PRIVATE, "Resin", "Glintkiln", "2026", "f1s1"])
-      assert.ok(!t.requests[0]?.includes(text), text);
   });
 
   it("shows a row's own result and sends nothing about it", async () => {
@@ -482,36 +576,36 @@ P3,Quench collar,Glintkiln Hall,,
     assert.deepEqual(t.requests, []);
   });
 
-  it("asks about open decisions with masked headings only, and keeps procedures back", async () => {
+  it("keeps what is open on a column the AI never sees by hand, whatever its type", async () => {
     const facts = answered(await ask("What is left for me to decide?"));
     assert.deepEqual(facts.map(label), [
       "all 6",
-      "identify location 1",
-      "column asset location 1",
-      "column asset [masked] status 1",
-      "by_hand 3",
+      "by_hand 4",
+      "identify 1",
+      "column 1",
     ]);
-    assert.deepEqual(facts[4]?.links, review.open.slice(3));
-    assert.deepEqual(sent().facts.slice(3), [
-      {
-        id: "n4",
+    // The status heading isn't on #1486's list, and the other is a procedure.
+    assert.deepEqual(facts[1]?.links, review.open.slice(2));
+    assert.deepEqual(
+      sent().facts,
+      [
+        "all",
+        "by_hand",
+        "header_row",
+        "unreadable",
+        "kind",
+        "split",
+        "identify",
+        "column",
+        "date_order",
+        "values",
+      ].map((what) => ({
+        id: `decisions.${what}`,
         about: "decisions",
-        what: "column",
-        kind: "asset",
-        header: "[masked] status",
-        count: 1,
-        required: false,
-        needs_person: true,
-      },
-      {
-        id: "n5",
-        about: "decisions",
-        what: "by_hand",
-        count: 3,
-        required: true,
-        needs_person: true,
-      },
-    ]);
+        what,
+        required: what === "all" || what === "by_hand",
+      })),
+    );
   });
 
   it("counts what is open on a sheet Hum can't read yet, and on a mapped one", async () => {
@@ -552,10 +646,10 @@ P3,Quench collar,Glintkiln Hall,,
     assert.deepEqual(facts.map(label), [
       "all 6",
       "header_row 1",
-      "values asset location 2",
       "unreadable 1",
       "kind 1",
-      "split name 1",
+      "split 1",
+      "values 2",
     ]);
     review = { ...review, open: [] };
     assert.deepEqual(
@@ -564,7 +658,7 @@ P3,Quench collar,Glintkiln Hall,,
     );
   });
 
-  it("never sends the question, a cell, a name or a masked word", async () => {
+  it("never sends a word typed or read, a count, a row or an id", async () => {
     const questions = [
       "What will come in?",
       "Which rows have errors?",
@@ -575,9 +669,29 @@ P3,Quench collar,Glintkiln Hall,,
     const { id } = await run(first);
     answered(await summarise(id));
     assert.equal(t.requests.length, questions.length + 1);
-    for (const request of t.requests)
-      for (const text of [...PRIVATE, ...questions, id, site])
+    const headings = HEADINGS.split(",").filter((text) => text !== "ID");
+    for (const request of t.requests) {
+      assert.doesNotMatch(request, /\d/);
+      for (const text of [...PRIVATE, ...headings, ...questions, id, site])
         assert.ok(!request.includes(text), `${text} in ${request}`);
+      for (const text of JSON.parse(request).data.sources)
+        assert.deepEqual(
+          Object.keys(JSON.parse(text)).filter(
+            (key) =>
+              ![
+                "id",
+                "about",
+                "result",
+                "state",
+                "reason",
+                "kind",
+                "what",
+                "required",
+              ].includes(key),
+          ),
+          [],
+        );
+    }
   });
 
   it("answers zero as a count, and says when it has no support", async () => {
@@ -602,28 +716,42 @@ P3,Quench collar,Glintkiln Hall,,
     assert.equal(t.requests.length, 1);
   });
 
-  it("points at the nearest count when the AI finds no support", async () => {
-    cites(() => []);
-    const result = await ask("Which rows have errors?");
-    assert.ok("outcome" in result && result.outcome === "unsupported");
-    assert.deepEqual(result.show.map(label), ["error 3"]);
+  it("shows the totals when the AI finds no support", async () => {
+    const { id } = await run(first);
+    chooses(() => []);
+    for (const [result, shown] of [
+      [
+        await ask("Which rows have errors?"),
+        ["error 3", "error blocked 1", "error missing 2"],
+      ],
+      [
+        await summarise(id),
+        ["new 3", "error 3", "error blocked 1", "error missing 2"],
+      ],
+    ] as const)
+      assert.deepEqual(shownBy(result), shown);
   });
 
-  it("refuses a reply that claims anything Hum didn't count", async () => {
-    const bad: [string, (all: Statement[]) => unknown][] = [
-      ["another count", ([a, ...rest]) => [{ ...a, count: 4 }, ...rest]],
-      ["an unknown fact", (all) => [...all, { fact: "n99", count: 1 }]],
-      ["a fact twice", (all) => [...all, all[0]]],
-      ["the total left out", (all) => all.slice(1)],
-      ["advice", (all) => all.map((s) => ({ ...s, text: "Skip row 3." }))],
-      ["a value", (all) => [...all, { fact: "n1", value: "Coil Bay" }]],
-      ["a count as text", ([a]) => [{ fact: a?.fact, count: "3" }]],
-      ["no list", () => "all fine"],
-      ["null", () => [null]],
-    ];
+  it("refuses a reply that is anything but a choice of the ids sent", async () => {
     const { id } = await run(first);
-    for (const [what, choose] of bad) {
-      cites(choose);
+    const bad: [string, (ids: string[]) => unknown][] = [
+      ["an unknown fact", (ids) => [...ids, "error.asset.P1"]],
+      ["only an unknown fact", () => ["n1"]],
+      ["a fact twice", (ids) => [...ids, ids[0]]],
+      [
+        "a fact twice in place of another",
+        (ids) => [ids[0], ...ids.slice(0, -1)],
+      ],
+      ["the total left out", (ids) => ids.slice(1)],
+      ["a count", (ids) => ids.map((fact) => ({ fact, count: 3 }))],
+      ["advice", (ids) => [...ids, "Skip row 3."]],
+      ["a number", (ids) => [...ids, 0]],
+      ["null", () => [null]],
+      ["a nested list", (ids) => [ids]],
+      ["text", (ids) => ids.join()],
+      ["no list", () => ({})],
+    ];
+    const refused = async (what: string) => {
       for (const result of [
         await ask("Which rows have errors?"),
         await summarise(id),
@@ -633,13 +761,24 @@ P3,Quench collar,Glintkiln Hall,,
           { outcome: "try_again", why: "unreadable_reply" },
           what,
         );
+    };
+    for (const [what, choose] of bad) {
+      chooses(choose);
+      await refused(what);
     }
-    for (const body of ["not JSON", { statements: [], decisions: [] }, []]) {
+    for (const body of [
+      "not JSON",
+      "",
+      null,
+      [],
+      {},
+      ["error"],
+      { facts: [], count: 0 },
+      { facts: [], decisions: [] },
+      { statements: [] },
+    ]) {
       t.reply(body);
-      assert.deepEqual(await ask("Which rows have errors?"), {
-        outcome: "try_again",
-        why: "unreadable_reply",
-      });
+      await refused(JSON.stringify(body));
     }
   });
 
@@ -662,14 +801,19 @@ P3,Quench collar,Glintkiln Hall,,
     const facts = answered(await summarise(two.id));
     assert.deepEqual(facts.map(label), [
       "new 1",
+      "new asset 1",
       "no_change 1",
+      "no_change asset 1",
       "skipped 1",
+      "skipped asset 1",
       "skipped differs 1",
       "left_out 1",
+      "left_out asset 1",
     ]);
     assert.equal(sent().question, "import_summary");
     assert.deepEqual(facts.filter((f) => f.needs_person).map(label), [
       "skipped 1",
+      "skipped asset 1",
       "skipped differs 1",
     ]);
     const [came] = facts;
@@ -684,25 +828,335 @@ P3,Quench collar,Glintkiln Hall,,
     answered(await summarise(one.id));
   });
 
-  it("needs every total in a summary, and lets the AI drop the detail", async () => {
+  it("needs every total, and says what else the AI left out", async () => {
     const { id } = await run(first);
-    cites((all) => [all[5], all[0], all[3], all[4]]);
-    assert.deepEqual(answered(await summarise(id)).map(label), [
-      "error missing 2",
+    const totals = [
+      "new",
+      "no_change",
+      "skipped",
+      "left_out",
+      "error",
+      "error.blocked",
+      "error.missing",
+    ];
+    chooses(() => ["error.unknown", ...totals]);
+    const result = await summarise(id);
+    // In the AI's order, without the totals that are zero.
+    assert.deepEqual(answered(result).map(label), [
+      "error unknown 1",
       "new 3",
       "error 3",
       "error blocked 1",
+      "error missing 2",
     ]);
-    for (const left of [0, 3, 4, 5]) {
-      cites((all) => all.filter((_, at) => at !== left));
-      assert.deepEqual(await summarise(id), {
-        outcome: "try_again",
-        why: "unreadable_reply",
-      });
+    assert.ok("not_chosen" in result);
+    assert.deepEqual(result.not_chosen.map(label), [
+      "new location 1",
+      "new asset 2",
+      "error asset 3",
+      "error parent_error 1",
+      "error name_missing 1",
+    ]);
+    for (const left of totals) {
+      chooses(() => totals.filter((each) => each !== left));
+      assert.deepEqual(
+        await summarise(id),
+        { outcome: "try_again", why: "unreadable_reply" },
+        left,
+      );
+    }
+    chooses(() => ["decisions.all"]);
+    assert.deepEqual(await ask("What is left for me to decide?"), {
+      outcome: "try_again",
+      why: "unreadable_reply",
+    });
+  });
+
+  it("counts for no kind in a summary that has records without one", async () => {
+    const mixed = csv(
+      "mixed.csv",
+      "Kind,Name\nPlace,Resin Annex\nDial,Fan dial\n",
+    );
+    const split = {
+      column: 0,
+      choices: [
+        { value: "Place", kind: "location" },
+        { value: "Dial", kind: "left_out" },
+      ],
+    };
+    const { id } = await run({
+      files: [
+        {
+          ...mixed,
+          sources: [
+            source(
+              { kind: "location", columns: [null, "name"], identify: 1 },
+              { split },
+            ),
+          ],
+        },
+      ],
+    });
+    const result = await summarise(id);
+    assert.deepEqual(answered(result).map(label), [
+      "new 1",
+      "new location 1",
+      "left_out 1",
+    ]);
+    assert.ok("not_chosen" in result);
+    assert.deepEqual(result.not_chosen, []);
+  });
+
+  it("sends exactly the requests README documents, and reads its replies", async () => {
+    const readme = readFileSync(
+      new URL("../../../README.md", import.meta.url),
+      "utf8",
+    ).split("\n- **");
+    const { id } = await run(first);
+    for (const [title, go] of [
+      [
+        "Ask Hum on an import review**",
+        () => ask("Which rows have errors, and why?"),
+      ],
+      ["Import summary**", () => summarise(id)],
+    ] as const) {
+      const [request, reply] = (
+        readme.find((entry) => entry.startsWith(title)) ?? ""
+      )
+        .split("```json\n")
+        .slice(1)
+        .map((block) => block.split("  ```")[0]?.replace(/^ {2}/gm, "").trim());
+      assert.ok(request && reply, title);
+      t.requests.length = 0;
+      t.reply(reply);
+      const facts = answered(await go());
+      const shown = JSON.parse(reply).facts.filter((each: string) =>
+        facts.some((fact) => fact.id === each),
+      );
+      assert.deepEqual(
+        facts.map((fact) => fact.id),
+        shown,
+      );
+      const wire = t.requests[0] ?? "";
+      assert.equal(JSON.stringify(JSON.parse(wire), null, 2), request, title);
+      assert.equal(JSON.stringify(JSON.parse(wire)), wire);
     }
   });
 
-  it("drops an answer about a review or an import that changed meanwhile", async () => {
+  for (const job of ["the review", "the summary"] as const)
+    describe(`the gateway, for ${job}`, () => {
+      let id: string;
+
+      const go = (
+        onto: Partial<Parameters<typeof summariseImport>[0]> = {},
+        who: { person?: string; signal?: AbortSignal } = {},
+        read = async (): Promise<ImportReview | null> => review,
+      ): Promise<ImportAskAnswer | ImportSummary> => {
+        const asker = { person: t.sam, site, ...who };
+        return job === "the review"
+          ? askAboutImport(
+              { ...on(), ...onto },
+              { ...asker, question: "Which rows have errors?", read },
+            )
+          : summariseImport(
+              { ...on(), imports: t.imports, ...onto },
+              { ...asker, id },
+            );
+      };
+
+      /** Does `meanwhile` when Hum reads the review or the report the `nth` time. */
+      const whenRead = (nth: number, meanwhile: () => Promise<unknown>) => {
+        let reads = 0;
+        const step = async () => {
+          if (++reads === nth) await meanwhile();
+        };
+        return go(
+          {
+            imports: {
+              async report(...of) {
+                await step();
+                return t.imports.report(...of);
+              },
+            },
+          },
+          {},
+          async () => {
+            await step();
+            return review;
+          },
+        );
+      };
+
+      /**
+       * Does `change` once the provider has answered, before Hum looks at it.
+       * The gateway holds the site's AI settings until then.
+       */
+      const answeredThen = (change: () => Promise<unknown>): AiGateway => ({
+        ...t.gateway,
+        async send(...request) {
+          const answer = await t.gateway.send(...request);
+          await change();
+          return answer;
+        },
+      });
+
+      beforeEach(async () => {
+        ({ id } = await run(first));
+      });
+
+      it("answers with both switches on", async () => {
+        answered(await go());
+        assert.equal(t.requests.length, 1);
+      });
+
+      it("sends nothing where no one ever turned import matching on", async () => {
+        site = await t.newSite({ matching: false });
+        ({ id } = await run(first));
+        const { rows } = await t.h.pool.query(
+          "SELECT features FROM site_ai_setting WHERE site_id = $1",
+          [site],
+        );
+        assert.deepEqual(rows, [{ features: {} }]);
+        assert.deepEqual(await go(), { outcome: "ai_off" });
+        assert.equal(t.requests.length, 0);
+      });
+
+      for (const [what, off] of [
+        ["import matching", () => switchTo("import_matching", false)],
+        ["Ask Hum", () => switchTo("ask_hum", false)],
+        ["the site's AI", siteAiOff],
+      ] as const) {
+        it(`sends nothing with ${what} off`, async () => {
+          await off();
+          assert.deepEqual(await go(), { outcome: "ai_off" });
+          assert.equal(t.requests.length, 0);
+        });
+
+        it(`sends nothing when ${what} goes off before it sends`, async () => {
+          assert.deepEqual(await whenRead(1, off), { outcome: "ai_off" });
+          assert.equal(t.requests.length, 0);
+        });
+
+        it(`drops the answer when ${what} goes off meanwhile`, async () => {
+          assert.deepEqual(await go({ gateway: answeredThen(off) }), {
+            outcome: "ai_off",
+          });
+          assert.equal(t.requests.length, 1);
+        });
+      }
+
+      it("has the gateway check Ask Hum once more as it sends", async () => {
+        const gateway: AiGateway = {
+          ...t.gateway,
+          async send(...request) {
+            await switchTo("ask_hum", false);
+            return t.gateway.send(...request);
+          },
+        };
+        assert.deepEqual(await go({ gateway }), { outcome: "ai_off" });
+        assert.equal(t.requests.length, 0);
+      });
+
+      it("sends nothing without a ready provider, and says when it can't reach one", async () => {
+        const bare = createAiGateway({ pool: t.h.appPool, config: NO_AI });
+        assert.deepEqual(await go({ gateway: bare }), { outcome: "ai_off" });
+
+        const closed = http.createServer();
+        await new Promise<void>((done) => closed.listen(0, "127.0.0.1", done));
+        const address = closed.address();
+        assert.ok(address && typeof address !== "string");
+        await new Promise((done) => closed.close(done));
+        const gone = createAiGateway({
+          pool: t.h.appPool,
+          config: parseAiConfig(
+            {
+              local_servers: [
+                {
+                  id: "plant-model",
+                  label: "Plant model server",
+                  base_url: `http://127.0.0.1:${address.port}`,
+                  check_path: "/check",
+                  request_path: "/run",
+                  no_training: true,
+                },
+              ],
+            },
+            { HUM_AI_SECRET_KEY: randomBytes(32).toString("base64") },
+          ),
+        });
+        assert.deepEqual(await go({ gateway: gone }), {
+          outcome: "try_again",
+          why: "unreachable",
+        });
+        assert.equal(t.requests.length, 0);
+      });
+
+      it("says when the provider refuses, is late or is cancelled", async () => {
+        const good = { facts: [] };
+        for (const status of [400, 429, 500]) {
+          t.reply(good, status);
+          assert.deepEqual(
+            await go(),
+            { outcome: "try_again", why: "bad_status" },
+            String(status),
+          );
+        }
+        let sentLate = () => {};
+        const late = new Promise<void>((done) => {
+          sentLate = done;
+        });
+        t.reply(good, 200, async () => {
+          await new Promise((done) => setTimeout(done, 500));
+          sentLate();
+        });
+        const kept = await go({ limitMs: 200 });
+        assert.deepEqual(kept, { outcome: "try_again", why: "timed_out" });
+        await late;
+        assert.deepEqual(kept, { outcome: "try_again", why: "timed_out" });
+
+        const left = new AbortController();
+        t.reply(good, 200, async () => {
+          left.abort();
+          await new Promise((done) => setTimeout(done, 100));
+        });
+        assert.deepEqual(await go({}, { signal: left.signal }), {
+          outcome: "try_again",
+          why: "cancelled",
+        });
+      });
+
+      it("sends nothing for someone who may not import there", async () => {
+        const planner = await t.h.person(`Pia Planner ${job}`);
+        await t.h.createSite("Other Plant", [planner], ["Planner"]);
+        assert.deepEqual(await go({}, { person: planner }), {
+          error: "not_found",
+        });
+        await setRoles(["Planner"]);
+        const unread = async () => assert.fail("the review was read");
+        assert.deepEqual(await go({}, {}, unread), { error: "role_refused" });
+        assert.equal(t.requests.length, 0);
+      });
+
+      for (const [what, roles, error] of [
+        ["role", ["Viewer"], "role_refused"],
+        ["site", null, "not_found"],
+      ] as const) {
+        const lose = () => setRoles(roles && [...roles]);
+
+        it(`sends nothing when the person loses the ${what} before it sends`, async () => {
+          assert.deepEqual(await whenRead(1, lose), { error });
+          assert.equal(t.requests.length, 0);
+        });
+
+        it(`drops the answer when the person loses the ${what} meanwhile`, async () => {
+          chooses(undefined, lose);
+          assert.deepEqual(await go(), { error });
+          assert.equal(t.requests.length, 1);
+        });
+      }
+    });
+
+  it("drops an answer about a review that changed or went meanwhile", async () => {
     const renamed = csv("machines.csv", `${HEADINGS}\nP9,Coil hood,,,,\n`);
     const changes: (() => Promise<unknown>)[] = [
       async () => {
@@ -712,6 +1166,9 @@ P3,Quench collar,Glintkiln Hall,,
         const upload = await opened(renamed, { header_row: 1 });
         review = { ...review, uploads: [upload] };
       },
+      async () => {
+        review = { ...review, open: [] };
+      },
       // In place, so comparing the same object with itself isn't enough.
       async () => {
         const row = review.uploads[0]?.sources[0]?.rows[1];
@@ -720,25 +1177,45 @@ P3,Quench collar,Glintkiln Hall,,
       },
     ];
     for (const change of changes) {
-      cites(undefined, change);
+      chooses(undefined, change);
       assert.deepEqual(await ask("Which rows have errors?"), {
         outcome: "changed",
       });
     }
-    cites();
-    assert.deepEqual(
-      await ask("Which rows have errors?", { read: async () => null }),
-      {
+    let held: ImportReview | null = review;
+    chooses(undefined, async () => {
+      held = null;
+    });
+    const read = async () => held;
+    const asked = t.requests.length;
+    // The second time it is gone before Hum sends anything.
+    for (const _ of [1, 2])
+      assert.deepEqual(await ask("Which rows have errors?", { read }), {
         outcome: "changed",
-      },
-    );
+      });
+    assert.equal(t.requests.length, asked + 1);
+  });
 
+  it("drops a summary of an import that was undone or went meanwhile", async () => {
     const { id } = await run({
       files: [{ ...places, sources: [source(placed)] }],
     });
+    let reads = 0;
+    const gone = await summariseImport(
+      {
+        ...on(),
+        imports: {
+          report: async (...of) =>
+            ++reads > 1 ? null : t.imports.report(...of),
+        },
+      },
+      { person: t.sam, site, id },
+    );
+    assert.deepEqual(gone, { outcome: "changed" });
+
     const plan = await t.imports.undoPlan(site, id);
     assert.ok(plan?.state === "ready");
-    cites(undefined, () =>
+    chooses(undefined, () =>
       t.imports.undo(t.sam, site, id, { digest: plan.digest }),
     );
     assert.deepEqual(await summarise(id), { outcome: "changed" });
@@ -747,111 +1224,15 @@ P3,Quench collar,Glintkiln Hall,,
     assert.equal(t.requests.length, asked);
   });
 
-  it("answers no one who may not import there, before or after it asks", async () => {
+  it("knows only this site's imports", async () => {
+    const here = site;
+    const other = await t.h.createSite("Second Plant", [t.sam], ["Admin"]);
+    site = other.id;
     const { id } = await run(first);
-    const both = async (person?: string) => [
-      await ask("Which rows have errors?", person ? { person } : {}),
-      await summarise(id, person),
-    ];
-    const unread = async () => assert.fail("the review was read");
-    const planner = await t.h.person("Pia Planner");
-    await t.h.createSite("Other Plant", [planner], ["Planner"]);
-    assert.deepEqual(
-      await both(planner),
-      Array(2).fill({ error: "not_found" }),
-    );
-    await setRoles(["Planner"]);
-    assert.deepEqual(await both(), Array(2).fill({ error: "role_refused" }));
-    assert.deepEqual(await ask("Which rows have errors?", { read: unread }), {
-      error: "role_refused",
-    });
+    site = here;
+    for (const unknown of [id, randomUUID()])
+      assert.deepEqual(await summarise(unknown), { error: "not_found" });
     assert.equal(t.requests.length, 0);
-
-    for (const [roles, error] of [
-      [["Viewer"], "role_refused"],
-      [null, "not_found"],
-    ] as const) {
-      await setRoles(["Admin"]);
-      cites(undefined, () => setRoles(roles && [...roles]));
-      const job = roles ? ask("Which rows have errors?") : summarise(id);
-      assert.deepEqual(await job, { error });
-    }
-    assert.equal(t.requests.length, 2);
-  });
-
-  it("is off with AI, Ask Hum or import matching off, also while it waits", async () => {
-    const { id } = await run(first);
-    for (const feature of ["ask_hum", "import_matching"] as const) {
-      await t.ai.setFeature(t.sam, site, feature, false);
-      assert.deepEqual(await ask("Which rows have errors?"), {
-        outcome: "ai_off",
-      });
-      assert.deepEqual(await summarise(id), { outcome: "ai_off" });
-      await t.ai.setFeature(t.sam, site, feature, true);
-    }
-    assert.equal(t.requests.length, 0);
-    for (const feature of ["ask_hum", "import_matching"] as const) {
-      // The gateway holds the switch until the provider answers.
-      const gateway: AiGateway = {
-        ...t.gateway,
-        async send(...request) {
-          const answer = await t.gateway.send(...request);
-          await t.ai.setFeature(t.sam, site, feature, false);
-          return answer;
-        },
-      };
-      assert.deepEqual(
-        await summariseImport(
-          { ...on(), gateway, imports: t.imports },
-          { person: t.sam, site, id },
-        ),
-        { outcome: "ai_off" },
-      );
-      await t.ai.setFeature(t.sam, site, feature, true);
-    }
-    const view = await t.ai.view(t.sam, site);
-    assert.ok(!("error" in view));
-    await t.ai.setProvider(t.sam, site, true, {
-      version: view.version,
-      mode: "off",
-    });
-    assert.deepEqual(await ask("What will come in?"), { outcome: "ai_off" });
-    assert.equal(t.requests.length, 2);
-    assert.equal((await t.imports.report(site, id))?.counts.error, 3);
-  });
-
-  it("says how a provider failed", async () => {
-    const why = async (
-      over: Parameters<typeof ask>[1] = {},
-      limitMs = 5000,
-    ) => {
-      const result = await askAboutImport(
-        { ...on(), limitMs },
-        {
-          person: t.sam,
-          site,
-          question: "Which rows have errors?",
-          read: async () => review,
-          ...over,
-        },
-      );
-      assert.ok("outcome" in result && result.outcome === "try_again");
-      return result.why;
-    };
-    t.reply({ statements: [] }, 500);
-    assert.equal(await why(), "bad_status");
-    // These answer after Hum gave up, when a later test may have cleared the requests.
-    const late = (first: () => Promise<unknown>) =>
-      t.reply({ statements: [] }, 200, first);
-    const slow = () => new Promise((done) => setTimeout(done, 600));
-    late(slow);
-    assert.equal(await why({}, 200), "timed_out");
-    const left = new AbortController();
-    late(async () => {
-      left.abort();
-      await slow();
-    });
-    assert.equal(await why({ signal: left.signal }), "cancelled");
   });
 
   it("refuses a review that doesn't hold together", async () => {

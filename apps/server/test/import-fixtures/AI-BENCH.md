@@ -17,3 +17,20 @@ The returned report includes proposed counts and shares for all three groups, th
 Supply the latest report to `certifiedGroup` to allow Hum is sure for the same job, target, model, version and run mode. Without a matching pass, it becomes Needs a look. Use the actual model revision for version, including the artifact revision for a local model. Re-run when the model or job changes. Stand-in passes apply only in stand-in mode.
 
 Report file sizes in bytes from the inputs and cost in USD from the injected transport. Use null for unknown cost. Elapsed milliseconds measure the bench execution, including the transport. The offline examples use actual fixture byte counts and measured stand-in elapsed time. Their cost, outputs and model identities are stand-in data.
+
+## Ask Hum and the import summary
+
+Both jobs of #1498 are in `import-ask-bench.test.ts`. They need PostgreSQL:
+
+```sh
+node --test apps/server/test/import-ask-bench.test.ts
+```
+
+| Job | `proposes` | Its answers |
+|---|---|---|
+| Ask Hum on the review | `import_review.all`, `import_review.decisions` | Totals from the reviewed fixture rows, and the open decisions listed in the test |
+| The summary after the import | `import_summary` | Totals from the same rows |
+
+Each run posts the bench's own bytes through Hum's AI gateway to a local stand-in, and reads the reply with Hum's own check. The request lists Hum's category names only, so it is the same for every import. The model only chooses ids, and Hum adds each count. So the accuracy score checks Hum's counts against the answer key, and says nothing about how well a model chooses.
+
+The stand-in chooses fixed ids. **Its pass certifies no real model.** No real model has been run on these jobs. To measure one, pass a `measured` model and a transport for its provider. Also decide first which choices count as good for each question, because the fixtures don't say.

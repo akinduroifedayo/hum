@@ -1,15 +1,20 @@
 import { createHash } from "node:crypto";
+import type { ImportKind } from "@hum/session";
 import type { Pool } from "pg";
 import { mayDo, rolesAt, siteVisibleTo } from "./access.ts";
 import type { AiGateway } from "./ai.ts";
 import {
+  chooseFacts,
+  type ImportAskJob,
   type ImportFact,
   type ImportReview,
+  importAskCatalogue,
   importAskPacket,
   readImportAskReply,
   readImportQuestion,
   reviewFacts,
   summaryFacts,
+  totalsOf,
 } from "./import-ask-facts.ts";
 import type { ImportsService } from "./imports.ts";
 
@@ -30,18 +35,25 @@ type Unanswered =
         | "timed_out"
         | "cancelled"
         | "bad_status"
-        /** Also a reply whose counts aren't Hum's, or that leaves out a required one. */
+        /** Also a reply with anything but ids Hum sent, or without a required one. */
         | "unreadable_reply";
     }
   | Refused;
 
-/** The facts the AI chose, in its order. Hum words them, and marks them as AI. */
-type Answered = { outcome: "answered"; written_by: "ai"; facts: ImportFact[] };
+type Answered =
+  /** The AI chose which facts, and their order. Hum counted and words them. */
+  | {
+      outcome: "answered";
+      written_by: "ai";
+      facts: ImportFact[];
+      /** What else is above zero. The page says so, or the answer could mislead. */
+      not_chosen: ImportFact[];
+    }
+  /** `show`: the nearest facts Hum has, with their links. Empty when it has none. */
+  | { outcome: "unsupported"; show: ImportFact[] };
 
 export type ImportAskAnswer =
   | Answered
-  /** `show`: the nearest facts Hum has, with their links. Empty when it has none. */
-  | { outcome: "unsupported"; show: ImportFact[] }
   | Unanswered
   /** The review doesn't hold together. */
   | { error: "bad_request" };
@@ -84,22 +96,25 @@ const stampOf = (source: unknown) =>
   createHash("sha256").update(JSON.stringify(source)).digest("hex");
 
 /**
- * Sends one packet, and drops the answer unless `read` still gives the same
- * source afterwards, then this person may still import here with AI on.
+ * Asks which facts to show. It drops the answer unless the source is
+ * `unchanged` afterwards, then this person may still import here with AI on.
  */
 async function send(
   on: ImportAskOn,
   asker: Asker,
-  packet: ReturnType<typeof importAskPacket>,
-  facts: readonly ImportFact[],
+  {
+    job,
+    kind,
+    facts,
+  }: { job: ImportAskJob; kind: ImportKind | null; facts: ImportFact[] },
   unchanged: () => Promise<boolean>,
-): Promise<ImportFact[] | Unanswered> {
+): Promise<Answered | Unanswered> {
   const { signal } = asker;
   const limit = AbortSignal.timeout(on.limitMs ?? REPLY_LIMIT_MS);
   const answer = await on.gateway.send(
     asker.site,
     "ask_hum",
-    packet,
+    importAskPacket(job, kind),
     signal ? AbortSignal.any([signal, limit]) : limit,
   );
   const stopped = signal?.aborted
@@ -127,20 +142,23 @@ async function send(
     }
   if (answer.status < 200 || answer.status > 299)
     return { outcome: "try_again", why: "bad_status" };
-  return (
-    readImportAskReply(facts, answer.body) ?? {
+  const ids = readImportAskReply(importAskCatalogue(job, kind), answer.body);
+  if (!ids)
+    return {
       outcome: "try_again",
       // The gateway gives no body when a reply breaks off part way.
       why: (answer.body === null && stopped) || "unreadable_reply",
-    }
-  );
+    };
+  return ids.length === 0
+    ? { outcome: "unsupported", show: totalsOf(facts) }
+    : { outcome: "answered", written_by: "ai", ...chooseFacts(facts, ids) };
 }
 
 /**
  * Answers a question about an import before it runs (Import rules 23 and 24).
- * It reads only. Hum works out what is asked and counts the facts itself, and
- * the AI gets neither the question nor a word of the files beyond #1486's
- * masked headings. `read` gives the review as it is now, null once it is gone.
+ * It reads only. Hum works out what is asked and counts the facts itself. The
+ * AI gets the same list of categories whatever the review holds, and chooses
+ * from it. `read` gives the review as it is now, null once it is gone.
  */
 export async function askAboutImport(
   on: ImportAskOn,
@@ -162,19 +180,7 @@ export async function askAboutImport(
   if (lost) return lost;
   if (!found) return { error: "bad_request" };
   if ("show" in found) return { outcome: "unsupported", show: found.show };
-  const { job, facts } = found;
-
-  const cited = await send(
-    on,
-    asker,
-    importAskPacket(job, facts),
-    facts,
-    async () => stampOf(await read()) === stamp,
-  );
-  if (!Array.isArray(cited)) return cited;
-  return cited.length === 0
-    ? { outcome: "unsupported", show: facts.slice(0, 1) }
-    : { outcome: "answered", written_by: "ai", facts: cited };
+  return send(on, asker, found, async () => stampOf(await read()) === stamp);
 }
 
 /**
@@ -201,15 +207,10 @@ export async function summariseImport(
   const lost = await closed(on, asker);
   if (lost) return lost;
 
-  const cited = await send(
+  return send(
     on,
     asker,
-    importAskPacket("import_summary", facts),
-    facts,
+    { job: "import_summary", kind: null, facts },
     async () => stampOf(await read()) === stamp,
   );
-  if (!Array.isArray(cited)) return cited;
-  return cited.length === 0
-    ? { outcome: "try_again", why: "unreadable_reply" }
-    : { outcome: "answered", written_by: "ai", facts: cited };
 }

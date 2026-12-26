@@ -379,6 +379,121 @@ AI is off by default on self-host and on by default on Hum Cloud. With AI on, ea
   - `urgent_work` cites 2 or more joined work orders at priority 1 or 2.
 
   Hum refuses any other shape, an unknown key or id, or a cause the cited jobs don't support, and keeps nothing. Write no words: Hum words each one as possible, not confirmed. The counts, locations and jobs come from Hum's own records and show with AI off.
+- **Ask Hum on an import review** (`"feature": "ask_hum"`) answers a question about an import before it runs, such as "Which rows have errors?". No screen asks for it yet. It is sent only for a person who may import at the site, with both Ask Hum and import matching on in Settings › AI settings. Hum reads the question itself and never sends it. `data.question` names what was asked: `import_review.` and one of `all`, `new`, `no_change`, `skipped`, `left_out`, `error`, `blocked`, `missing` or `decisions`. `data.sources` lists the categories Hum can count for that question, one JSON text each. The list is the same whatever the files hold: it has no count, row, heading, cell, name or record id, and it doesn't say which categories have records. When the question names locations or assets, each id ends in that kind, as in `error.missing.asset`, and each category has it as `kind`. For "Which rows have errors?" Hum sends exactly:
+
+  ```json
+  {
+    "feature": "ask_hum",
+    "data": {
+      "question": "import_review.error",
+      "sources": [
+        "{\"id\":\"error\",\"about\":\"records\",\"result\":\"error\",\"required\":true}",
+        "{\"id\":\"error.blocked\",\"about\":\"records\",\"result\":\"error\",\"state\":\"blocked\",\"required\":true}",
+        "{\"id\":\"error.missing\",\"about\":\"records\",\"result\":\"error\",\"state\":\"missing\",\"required\":true}",
+        "{\"id\":\"error.location\",\"about\":\"records\",\"result\":\"error\",\"kind\":\"location\",\"required\":false}",
+        "{\"id\":\"error.asset\",\"about\":\"records\",\"result\":\"error\",\"kind\":\"asset\",\"required\":false}",
+        "{\"id\":\"error.parent_error\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"parent_error\",\"required\":false}",
+        "{\"id\":\"error.source_id_missing\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"source_id_missing\",\"required\":false}",
+        "{\"id\":\"error.name_missing\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"name_missing\",\"required\":false}",
+        "{\"id\":\"error.location_missing\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"location_missing\",\"required\":false}",
+        "{\"id\":\"error.unknown\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"unknown\",\"required\":false}",
+        "{\"id\":\"error.rows_differ\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"rows_differ\",\"required\":false}",
+        "{\"id\":\"error.source_id_ambiguous\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"source_id_ambiguous\",\"required\":false}",
+        "{\"id\":\"error.extra_cells\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"extra_cells\",\"required\":false}",
+        "{\"id\":\"error.too_long\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"too_long\",\"required\":false}",
+        "{\"id\":\"error.unplaced\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"unplaced\",\"required\":false}",
+        "{\"id\":\"error.bad_date\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"bad_date\",\"required\":false}",
+        "{\"id\":\"error.ambiguous\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"ambiguous\",\"required\":false}",
+        "{\"id\":\"error.parent_loop\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"parent_loop\",\"required\":false}",
+        "{\"id\":\"error.parent_retired\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"parent_retired\",\"required\":false}",
+        "{\"id\":\"error.parent_elsewhere\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"parent_elsewhere\",\"required\":false}",
+        "{\"id\":\"error.kept_undone\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"kept_undone\",\"required\":false}"
+      ]
+    }
+  }
+  ```
+
+  Answer 2xx within 55 seconds with only the ids to show, most useful first:
+
+  ```json
+  {
+    "facts": [
+      "error",
+      "error.missing",
+      "error.blocked",
+      "error.name_missing"
+    ]
+  }
+  ```
+
+  Include every category with `"required": true`, or answer `{ "facts": [] }` when none of them fit the question. Hum refuses an id it didn't send, an id given twice, a missing required one, any other key, and any count, text or value. Hum then adds its own counts and the links to the rows and decisions, leaves out a detail that counts zero, and lists what else is above zero that the answer left out. It drops the answer when the review, the switches or the person's access changed meanwhile.
+
+  Some questions never reach the AI. One about a single row, one Hum can't read, and one about locations or assets when some of the records have no known kind are answered with Hum's own facts, or with none.
+- **Import summary** (`"feature": "ask_hum"`) sums up a finished import: what came in, what didn't and what needs a person. No screen asks for it yet. It needs the same role and both the same switches, and `data.question` is always `import_summary`. Every import sends exactly the same request:
+
+  ```json
+  {
+    "feature": "ask_hum",
+    "data": {
+      "question": "import_summary",
+      "sources": [
+        "{\"id\":\"new\",\"about\":\"records\",\"result\":\"new\",\"required\":true}",
+        "{\"id\":\"new.location\",\"about\":\"records\",\"result\":\"new\",\"kind\":\"location\",\"required\":false}",
+        "{\"id\":\"new.asset\",\"about\":\"records\",\"result\":\"new\",\"kind\":\"asset\",\"required\":false}",
+        "{\"id\":\"no_change\",\"about\":\"records\",\"result\":\"no_change\",\"required\":true}",
+        "{\"id\":\"no_change.location\",\"about\":\"records\",\"result\":\"no_change\",\"kind\":\"location\",\"required\":false}",
+        "{\"id\":\"no_change.asset\",\"about\":\"records\",\"result\":\"no_change\",\"kind\":\"asset\",\"required\":false}",
+        "{\"id\":\"skipped\",\"about\":\"records\",\"result\":\"skipped\",\"required\":true}",
+        "{\"id\":\"skipped.location\",\"about\":\"records\",\"result\":\"skipped\",\"kind\":\"location\",\"required\":false}",
+        "{\"id\":\"skipped.asset\",\"about\":\"records\",\"result\":\"skipped\",\"kind\":\"asset\",\"required\":false}",
+        "{\"id\":\"skipped.differs\",\"about\":\"records\",\"result\":\"skipped\",\"reason\":\"differs\",\"required\":false}",
+        "{\"id\":\"left_out\",\"about\":\"records\",\"result\":\"left_out\",\"required\":true}",
+        "{\"id\":\"left_out.location\",\"about\":\"records\",\"result\":\"left_out\",\"kind\":\"location\",\"required\":false}",
+        "{\"id\":\"left_out.asset\",\"about\":\"records\",\"result\":\"left_out\",\"kind\":\"asset\",\"required\":false}",
+        "{\"id\":\"error\",\"about\":\"records\",\"result\":\"error\",\"required\":true}",
+        "{\"id\":\"error.blocked\",\"about\":\"records\",\"result\":\"error\",\"state\":\"blocked\",\"required\":true}",
+        "{\"id\":\"error.missing\",\"about\":\"records\",\"result\":\"error\",\"state\":\"missing\",\"required\":true}",
+        "{\"id\":\"error.location\",\"about\":\"records\",\"result\":\"error\",\"kind\":\"location\",\"required\":false}",
+        "{\"id\":\"error.asset\",\"about\":\"records\",\"result\":\"error\",\"kind\":\"asset\",\"required\":false}",
+        "{\"id\":\"error.parent_error\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"parent_error\",\"required\":false}",
+        "{\"id\":\"error.source_id_missing\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"source_id_missing\",\"required\":false}",
+        "{\"id\":\"error.name_missing\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"name_missing\",\"required\":false}",
+        "{\"id\":\"error.location_missing\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"location_missing\",\"required\":false}",
+        "{\"id\":\"error.unknown\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"unknown\",\"required\":false}",
+        "{\"id\":\"error.rows_differ\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"rows_differ\",\"required\":false}",
+        "{\"id\":\"error.source_id_ambiguous\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"source_id_ambiguous\",\"required\":false}",
+        "{\"id\":\"error.extra_cells\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"extra_cells\",\"required\":false}",
+        "{\"id\":\"error.too_long\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"too_long\",\"required\":false}",
+        "{\"id\":\"error.unplaced\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"unplaced\",\"required\":false}",
+        "{\"id\":\"error.bad_date\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"bad_date\",\"required\":false}",
+        "{\"id\":\"error.ambiguous\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"ambiguous\",\"required\":false}",
+        "{\"id\":\"error.parent_loop\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"parent_loop\",\"required\":false}",
+        "{\"id\":\"error.parent_retired\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"parent_retired\",\"required\":false}",
+        "{\"id\":\"error.parent_elsewhere\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"parent_elsewhere\",\"required\":false}",
+        "{\"id\":\"error.kept_undone\",\"about\":\"records\",\"result\":\"error\",\"reason\":\"kept_undone\",\"required\":false}"
+      ]
+    }
+  }
+  ```
+
+  Answer as for an import review:
+
+  ```json
+  {
+    "facts": [
+      "new",
+      "new.asset",
+      "error",
+      "error.blocked",
+      "error.missing",
+      "skipped",
+      "left_out",
+      "no_change"
+    ]
+  }
+  ```
+
+  Hum refuses the same things, and adds the counts and links itself. It drops the answer when the import was undone meanwhile. Hum saves nothing, and the import's report has every count with AI off.
 - **Import matching** (`"feature": "import_matching"`) asks what kind of record each sheet of an import holds and which field each column fills. It is off until a site's Admin turns it on in Settings › AI settings. No screen asks for it yet. Hum numbers what it sends by position: sheet `f1s2` is the first file's second sheet, and `f1s2c3` its third column. A CSV is one sheet. File and sheet names are never sent. `data.columns` has one JSON text per column: `{ "sheet", "id", "header", "values"?, "samples"? }`. Every text in it comes from a fixed set in `apps/server/src/import-ai-outputs.ts`, whatever the file says:
 
   - `header` is sent only when the whole heading, without case, accents and punctuation, is one of Hum's listed field names. No part of any other heading is sent, and a person maps that column.

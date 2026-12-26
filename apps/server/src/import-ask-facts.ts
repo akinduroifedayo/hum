@@ -22,27 +22,37 @@ const MAX_LINKS = 20;
 /** Why a record in error waits: on another record, or on something the file doesn't have. */
 type ErrorState = "blocked" | "missing";
 
-/** Every reason code that may leave Hum. */
-const REASON_STATE: Record<ImportReason["code"], ErrorState | null> = {
+/** What each reason goes with. A blocked or missing record is in error. */
+const REASON_OF: Record<
+  ImportReason["code"],
+  ErrorState | "error" | "skipped" | "left_out"
+> = {
   parent_error: "blocked",
   source_id_missing: "missing",
   name_missing: "missing",
   location_missing: "missing",
   unknown: "missing",
-  left_out: null,
-  rows_differ: null,
-  source_id_ambiguous: null,
-  extra_cells: null,
-  too_long: null,
-  unplaced: null,
-  bad_date: null,
-  ambiguous: null,
-  parent_loop: null,
-  parent_retired: null,
-  parent_elsewhere: null,
-  kept_undone: null,
-  differs: null,
+  rows_differ: "error",
+  source_id_ambiguous: "error",
+  extra_cells: "error",
+  too_long: "error",
+  unplaced: "error",
+  bad_date: "error",
+  ambiguous: "error",
+  parent_loop: "error",
+  parent_retired: "error",
+  parent_elsewhere: "error",
+  kept_undone: "error",
+  differs: "skipped",
+  left_out: "left_out",
 };
+const REASONS = Object.keys(REASON_OF) as ImportReason["code"][];
+const STATES = ["blocked", "missing"] as const satisfies ErrorState[];
+
+const stateOf = (reason: ImportReason["code"]): ErrorState | null =>
+  STATES.find((state) => state === REASON_OF[reason]) ?? null;
+const resultOf = (reason: ImportReason["code"]): ImportResult =>
+  importResults.find((result) => result === REASON_OF[reason]) ?? "error";
 
 type RecordsAsked = ImportResult | ErrorState | "all";
 
@@ -162,152 +172,198 @@ export interface ImportRecordLink {
   record_id: string | null;
 }
 
-/** One thing Hum counted, with links to what it counted. Only `sourceOf` decides what of it is sent. */
-export type ImportFact = {
-  id: string;
-  count: number;
-  /** An answer that leaves it out would mislead. */
-  required: boolean;
-  needs_person: boolean;
-} & (
-  | {
-      /** The records that match every one of these that isn't null. */
-      about: "records";
-      result: ImportResult;
-      state: ErrorState | null;
-      reason: ImportReason["code"] | null;
-      kind: ImportKind | null;
-      /** At most the first 20. The filter above opens the rest. */
-      links: ImportRecordLink[];
-    }
-  | {
-      /** `by_hand`: whatever is open on the columns Hum keeps from the AI. */
-      about: "decisions";
-      what: "all" | "by_hand" | ImportOpenDecision["what"];
-      kind: ImportKind | null;
-      /** A column's heading as #1486 masks it. */
-      header: string | null;
-      links: ImportOpenDecision[];
-    }
-);
-
-type RecordsFact = Extract<ImportFact, { about: "records" }>;
-type Unnumbered<T> = T extends unknown ? Omit<T, "id"> : never;
-
-const numbered = (facts: Unnumbered<ImportFact>[]): ImportFact[] =>
-  facts.map((fact, at) => ({ id: `n${at + 1}`, ...fact }));
-
-type Outcome = ImportOutcome & { record_id?: string | null };
-
-interface Counted {
+/** The records that match every one of these that isn't null. */
+interface RecordsCategory {
+  about: "records";
   result: ImportResult;
   state: ErrorState | null;
   reason: ImportReason["code"] | null;
   kind: ImportKind | null;
-  link: ImportRecordLink;
 }
+
+/** `by_hand`: whatever is open on the columns Hum keeps from the AI. The other types leave those out. */
+interface DecisionsCategory {
+  about: "decisions";
+  what: "all" | "by_hand" | ImportOpenDecision["what"];
+}
+
+/**
+ * One thing Hum can count, in Hum's own names. This is all the AI gets, so
+ * nothing here may depend on a file, a review or a report.
+ */
+export type ImportAskCategory = {
+  /** Its names joined, as `error.missing`. */
+  id: string;
+  /** An answer that leaves it out would mislead. */
+  required: boolean;
+} & (RecordsCategory | DecisionsCategory);
+
+/** What Hum adds to a category. It never leaves Hum. */
+export type ImportFact = { count: number; needs_person: boolean } & (
+  | (Extract<ImportAskCategory, { about: "records" }> & {
+      /** At most the first 20. The category opens the rest. */
+      links: ImportRecordLink[];
+    })
+  | (Extract<ImportAskCategory, { about: "decisions" }> & {
+      links: ImportOpenDecision[];
+    })
+);
+
+/** The two jobs Ask Hum has in an import. */
+export type ImportAskJob =
+  | "import_summary"
+  | `import_review.${Exclude<ImportQuestion["ask"], "row">}`;
+
+function recordsCategory(
+  of: Pick<RecordsCategory, "result"> & Partial<RecordsCategory>,
+  required: boolean,
+) {
+  const { result, state = null, reason = null, kind = null } = of;
+  return {
+    id: [result, state, reason, kind].filter((part) => part !== null).join("."),
+    about: "records" as const,
+    result,
+    state,
+    reason,
+    kind,
+    required,
+  };
+}
+
+/** A total, then every way it can break down. */
+function breakdown(
+  result: ImportResult,
+  state: ErrorState | null,
+  kind: ImportKind | null,
+) {
+  const total = { result, state, kind };
+  return [
+    recordsCategory(total, true),
+    ...(result === "error" && state === null ? STATES : []).map((each) =>
+      recordsCategory({ ...total, state: each }, true),
+    ),
+    ...(kind === null ? importKinds : []).map((each) =>
+      recordsCategory({ ...total, kind: each }, false),
+    ),
+    ...REASONS.filter(
+      (reason) =>
+        reason !== result &&
+        resultOf(reason) === result &&
+        (state === null || stateOf(reason) === state),
+    ).map((reason) => recordsCategory({ ...total, reason }, false)),
+  ];
+}
+
+const recordsCatalogue = (
+  ask: RecordsAsked,
+  kind: ImportKind | null,
+): Extract<ImportAskCategory, { about: "records" }>[] =>
+  ask === "all"
+    ? importResults.flatMap((result) => breakdown(result, null, kind))
+    : ask === "blocked" || ask === "missing"
+      ? breakdown("error", ask, kind)
+      : breakdown(ask, null, kind);
+
+const DECISIONS_CATALOGUE = [
+  "all" as const,
+  "by_hand" as const,
+  ...(Object.keys(DECISION_NAMES) as ImportOpenDecision["what"][]),
+].map((what) => ({
+  id: `decisions.${what}`,
+  about: "decisions" as const,
+  what,
+  required: what === "all" || what === "by_hand",
+}));
+
+/** All an answer may choose from. The first is the total asked about. */
+export function importAskCatalogue(
+  job: ImportAskJob,
+  kind: ImportKind | null,
+): readonly ImportAskCategory[] {
+  if (job === "import_summary") return recordsCatalogue("all", kind);
+  const ask = job.slice("import_review.".length) as Exclude<
+    ImportQuestion["ask"],
+    "row"
+  >;
+  return ask === "decisions"
+    ? DECISIONS_CATALOGUE
+    : recordsCatalogue(ask, kind);
+}
+
+/** The gateway's `ask_hum` fields for a job. It takes no file, review or report. */
+export const importAskPacket = (
+  job: ImportAskJob,
+  kind: ImportKind | null,
+) => ({
+  question: job,
+  sources: importAskCatalogue(job, kind).map((category) =>
+    JSON.stringify(category, (_, value) => value ?? undefined),
+  ),
+});
+
+type Outcome = ImportOutcome & { record_id?: string | null };
+
+type Counted = Omit<RecordsCategory, "about"> & { link: ImportRecordLink };
 
 function counted(
   outcomes: readonly Outcome[],
   only: ImportKind | null,
 ): Counted[] {
-  return outcomes.map((outcome, position) => {
-    const code = outcome.reason?.code;
-    const reason = code && Object.hasOwn(REASON_STATE, code) ? code : null;
-    return {
-      result: outcome.result,
-      state: outcome.result === "error" && reason ? REASON_STATE[reason] : null,
-      reason,
-      kind: outcome.kind ?? only,
-      link: {
-        position,
-        rows:
-          outcome.origins?.map(({ source, row }) => ({ source, row })) ??
-          outcome.rows.map((row) => ({ source: null, row })),
-        record_id: outcome.record_id ?? null,
-      },
-    };
-  });
+  return outcomes.map(
+    ({ result, reason, kind, origins, rows, record_id }, position) => {
+      const code =
+        reason && Object.hasOwn(REASON_OF, reason.code) ? reason.code : null;
+      return {
+        result,
+        state: result === "error" && code ? stateOf(code) : null,
+        reason: code,
+        kind: kind ?? only,
+        link: {
+          position,
+          rows:
+            origins?.map(({ source, row }) => ({ source, row })) ??
+            rows.map((row) => ({ source: null, row })),
+          record_id: record_id ?? null,
+        },
+      };
+    },
+  );
 }
 
-type Filter = Pick<RecordsFact, "result"> &
-  Partial<Pick<RecordsFact, "state" | "reason" | "kind">>;
+type RecordsFact = Extract<ImportFact, { about: "records" }>;
 
-const fits = (
-  record: Counted,
-  { result, state = null, reason = null, kind = null }: Filter,
-): boolean =>
-  record.result === result &&
-  (state === null || record.state === state) &&
-  (reason === null || record.reason === reason) &&
-  (kind === null || record.kind === kind);
-
+/** Null when the category names a kind and some of its records have none, as ones left out by a split. */
 function recordsFact(
   records: readonly Counted[],
-  filter: Filter,
-  required: boolean,
-): Unnumbered<RecordsFact> {
-  const { result, state = null, reason = null, kind = null } = filter;
-  const found = records.filter((record) => fits(record, filter));
+  category: Extract<ImportAskCategory, { about: "records" }>,
+): RecordsFact | null {
+  const { result, state, reason, kind } = category;
+  const alike = records.filter(
+    (record) =>
+      record.result === result &&
+      (state === null || record.state === state) &&
+      (reason === null || record.reason === reason),
+  );
+  if (kind !== null && alike.some((record) => record.kind === null))
+    return null;
+  const found = alike.filter((record) => kind === null || record.kind === kind);
   return {
-    about: "records",
-    result,
-    state,
-    reason,
-    kind,
+    ...category,
     count: found.length,
-    required,
     needs_person:
       found.length > 0 && (result === "error" || result === "skipped"),
     links: found.slice(0, MAX_LINKS).map(({ link }) => link),
   };
 }
 
-const STATES = ["blocked", "missing"] as const satisfies ErrorState[];
-const REASONS = Object.keys(REASON_STATE) as ImportReason["code"][];
-
-/** A total, then what it is made of. The parts are left out at zero. */
-function resultFacts(
+const recordsFacts = (
   records: readonly Counted[],
-  filter: Filter,
-  statesRequired: boolean,
-): Unnumbered<ImportFact>[] {
-  const { result, state = null, kind = null } = filter;
-  const kinds = importKinds.filter((each) =>
-    records.some((record) => record.kind === each),
-  );
-  // A count by kind would mislead beside records whose kind Hum doesn't know.
-  const byKind =
-    kind === null &&
-    kinds.length > 1 &&
-    !records.some((record) => record.kind === null && fits(record, filter));
-  const states = result === "error" && state === null ? STATES : [];
-  const parts = [
-    ...states.map((each) =>
-      recordsFact(records, { ...filter, state: each }, statesRequired),
-    ),
-    ...(byKind ? kinds : []).map((each) =>
-      recordsFact(records, { ...filter, kind: each }, false),
-    ),
-    ...REASONS.filter((reason) => reason !== result).map((reason) =>
-      recordsFact(records, { ...filter, reason }, false),
-    ),
-  ];
-  return [
-    recordsFact(records, filter, true),
-    ...parts.filter(({ count }) => count > 0),
-  ];
-}
-
-/** Every result with a record, and always what comes in. */
-const allFacts = (
-  records: readonly Counted[],
+  ask: RecordsAsked,
   kind: ImportKind | null,
-): Unnumbered<ImportFact>[] =>
-  importResults.flatMap((result) => {
-    const facts = resultFacts(records, { result, kind }, true);
-    return result === "new" || facts[0]?.count ? facts : [];
-  });
+): RecordsFact[] =>
+  recordsCatalogue(ask, kind).flatMap(
+    (category) => recordsFact(records, category) ?? [],
+  );
 
 /** Each sheet's rows under its heading row, null where it has none. Null when the choices don't fit. */
 function tablesOf(
@@ -385,65 +441,32 @@ function isOpenList(
 
 const isWhole = (value: unknown): value is number => Number.isInteger(value);
 
-function decisionFacts(review: ImportReview): Unnumbered<ImportFact>[] | null {
+function decisionFacts(review: ImportReview): ImportFact[] | null {
   const files = tablesOf(review.uploads);
   if (!files || !isOpenList(review, files)) return null;
-  const input = importAiInput(files, {});
-  if (!input) return null;
-  const headers = new Map(
-    input.columns.map((id, at): [string, string] => [
-      id,
-      JSON.parse(input.data.columns[at] ?? "{}").header,
-    ]),
-  );
-  const { open } = review;
-  const headerOf = ({ sheet, column }: ImportOpenDecision) =>
-    column === null ? null : headers.get(columnId(sheet, column));
-  const total = (
-    what: "all" | "by_hand",
-    links: ImportOpenDecision[],
-  ): Unnumbered<ImportFact> => ({
-    about: "decisions",
-    what,
-    kind: null,
-    header: null,
-    count: links.reduce((sum, { count }) => sum + count, 0),
-    required: true,
-    needs_person: links.length > 0,
-    links,
+  const kept = importAiInput(files, {})?.manual.map(({ id }) => id);
+  if (!kept) return null;
+  const isByHand = ({ sheet, column }: ImportOpenDecision) =>
+    column !== null && kept.includes(columnId(sheet, column));
+  return DECISIONS_CATALOGUE.map((category) => {
+    const { what } = category;
+    const links = review.open.filter(
+      (decision) =>
+        what === "all" ||
+        (isByHand(decision) ? what === "by_hand" : what === decision.what),
+    );
+    return {
+      ...category,
+      count: links.reduce((sum, { count }) => sum + count, 0),
+      needs_person: links.length > 0,
+      links,
+    };
   });
-  const byHand = open.filter((decision) => headerOf(decision) === undefined);
-  return [
-    total("all", [...open]),
-    ...open.flatMap((decision): Unnumbered<ImportFact>[] => {
-      const header = headerOf(decision);
-      if (header === undefined) return [];
-      const { what, kind, count } = decision;
-      return [
-        {
-          about: "decisions",
-          what,
-          kind,
-          header,
-          count,
-          required: false,
-          needs_person: true,
-          links: [decision],
-        },
-      ];
-    }),
-    ...(byHand.length > 0 ? [total("by_hand", byHand)] : []),
-  ];
 }
 
-/** The two jobs Ask Hum has in an import. */
-export type ImportAskJob =
-  | "import_summary"
-  | `import_review.${Exclude<ImportQuestion["ask"], "row">}`;
-
-/** Facts for the AI to answer from, or the nearest Hum has, to show without asking it. */
+/** A job with Hum's count for every category it can count, or the nearest facts, to show without asking the AI. */
 export type ReviewFacts =
-  | { job: ImportAskJob; facts: ImportFact[] }
+  | { job: ImportAskJob; kind: ImportKind | null; facts: ImportFact[] }
   | { show: ImportFact[] };
 
 /** What Hum has on a question. Null when the review is malformed. */
@@ -453,7 +476,7 @@ export function reviewFacts(
 ): ReviewFacts | null {
   if (question.ask === "decisions") {
     const facts = decisionFacts(review);
-    return facts && { job: "import_review.decisions", facts: numbered(facts) };
+    return facts && { job: "import_review.decisions", kind: null, facts };
   }
   const { preview } = review;
   if (!preview) return { show: [] };
@@ -461,38 +484,21 @@ export function reviewFacts(
     return null;
   const records = counted(preview.outcomes, null);
   if (question.ask === "row")
-    // One row's result isn't a count, so rule 24 keeps it in Hum.
+    // One row's result is only for the person, so rule 24 keeps it in Hum.
     return {
-      show: numbered(
-        records
-          .filter(({ link }) =>
-            link.rows.some(({ row }) => row === question.row),
-          )
-          .map((record) => recordsFact([record], record, true)),
-      ),
+      show: records
+        .filter(({ link }) => link.rows.some(({ row }) => row === question.row))
+        .flatMap(
+          (record) =>
+            recordsFact([record], recordsCategory(record, true)) ?? [],
+        ),
     };
   const { ask, kind } = question;
-  const filter: Filter | null =
-    ask === "all"
-      ? null
-      : ask === "blocked" || ask === "missing"
-        ? { result: "error", state: ask }
-        : { result: ask };
-  const factsFor = (only: ImportKind | null) =>
-    filter
-      ? resultFacts(records, { ...filter, kind: only }, false)
-      : allFacts(records, only);
-  // A record a person left out by its kind column has no kind, so a count for one kind could miss it.
-  if (
-    kind !== null &&
-    records.some(
-      (record) => record.kind === null && (!filter || fits(record, filter)),
-    )
-  )
-    return {
-      show: numbered(factsFor(null).filter(({ required }) => required)),
-    };
-  return { job: `import_review.${ask}`, facts: numbered(factsFor(kind)) };
+  const facts = recordsFacts(records, ask, kind);
+  // Hum can't count for one kind beside records whose kind it doesn't know.
+  if (kind !== null && facts.length < recordsCatalogue(ask, kind).length)
+    return { show: totalsOf(recordsFacts(records, ask, null)) };
+  return { job: `import_review.${ask}`, kind, facts };
 }
 
 /** What a finished import did. Null when its report doesn't add up. */
@@ -501,66 +507,55 @@ export function summaryFacts(report: ImportReport): ImportFact[] | null {
     return null;
   // An import of one file names its kind once, not on each record.
   const only = report.sources ? null : report.kind;
-  return numbered(allFacts(counted(report.outcomes, only), null));
+  return recordsFacts(counted(report.outcomes, only), "all", null);
 }
 
-/** All of a fact that may leave Hum: its links stay here. */
-function sourceOf(fact: ImportFact): string {
-  const { id, about, count, required, needs_person } = fact;
-  const what =
-    fact.about === "records"
-      ? {
-          result: fact.result,
-          ...(fact.state && { state: fact.state }),
-          ...(fact.reason && { reason: fact.reason }),
-          ...(fact.kind && { kind: fact.kind }),
-        }
-      : {
-          what: fact.what,
-          ...(fact.kind && { kind: fact.kind }),
-          ...(fact.header !== null && { header: fact.header }),
-        };
-  return JSON.stringify({ id, about, ...what, count, required, needs_person });
-}
-
-/** The gateway's `ask_hum` fields for a job. */
-export const importAskPacket = (
-  job: ImportAskJob,
+/**
+ * The facts chosen, in that order, and the others above zero, so a page can
+ * say what an answer leaves out. A zero stays only for the total asked about.
+ */
+export function chooseFacts(
   facts: readonly ImportFact[],
-) => ({ question: job, sources: facts.map(sourceOf) });
+  ids: readonly string[],
+): { facts: ImportFact[]; not_chosen: ImportFact[] } {
+  const worth = facts.filter(({ count }, at) => at === 0 || count > 0);
+  return {
+    facts: ids.flatMap((id) => worth.find((fact) => fact.id === id) ?? []),
+    not_chosen: worth.filter(({ id }) => !ids.includes(id)),
+  };
+}
+
+/** The facts no answer may leave out. */
+export const totalsOf = (facts: readonly ImportFact[]): ImportFact[] =>
+  chooseFacts(
+    facts,
+    facts.filter(({ required }) => required).map(({ id }) => id),
+  ).facts;
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**
- * The facts a reply cites, in its order. The reply is untrusted: it is null
- * unless each statement names one fact sent, once, with Hum's own count, and
- * no required fact is left out. A reply that cites nothing is an empty list.
+ * The categories a reply chooses, in its order. The reply is untrusted: it is
+ * null unless it is only a list of ids sent, each once, with every required
+ * one. An empty list says the AI found no support.
  */
 export function readImportAskReply(
-  facts: readonly ImportFact[],
+  catalogue: readonly ImportAskCategory[],
   reply: unknown,
-): ImportFact[] | null {
+): string[] | null {
   if (
     !isObject(reply) ||
-    Object.keys(reply).join() !== "statements" ||
-    !Array.isArray(reply.statements)
+    Object.keys(reply).join() !== "facts" ||
+    !Array.isArray(reply.facts)
   )
     return null;
-  const cited = new Set<ImportFact>();
-  for (const statement of reply.statements) {
-    if (
-      !isObject(statement) ||
-      Object.keys(statement).sort().join() !== "count,fact"
-    )
-      return null;
-    const fact = facts.find(({ id }) => id === statement.fact);
-    if (!fact || cited.has(fact) || fact.count !== statement.count) return null;
-    cited.add(fact);
-  }
-  return cited.size === 0 ||
-    facts.every((fact) => !fact.required || cited.has(fact))
-    ? [...cited]
+  const ids: unknown[] = reply.facts;
+  const chosen = catalogue.filter(({ id }) => ids.includes(id));
+  return chosen.length === ids.length &&
+    (ids.length === 0 ||
+      catalogue.every(({ id, required }) => !required || ids.includes(id)))
+    ? (ids as string[])
     : null;
 }
