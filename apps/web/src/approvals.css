@@ -7,6 +7,9 @@
   color: var(--text-secondary);
   font-size: 13px;
 }
+.state-failed.apv-queue-failed {
+  padding-inline: 14px;
+}
 .inbox-row.apv-row {
   gap: 2px var(--space-sm);
   grid-template-columns: 32px minmax(0, 1fr) auto;

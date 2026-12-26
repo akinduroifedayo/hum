@@ -546,8 +546,13 @@ export function ApprovalsInbox({
       </div>
       {!listed && (approvals.failed || !online) ? (
         <LoadFailed
+          className="apv-queue-failed"
           title={t("web.approvals.queueFailed")}
-          body={conflictsCopy.loadFailedBody}
+          body={
+            online
+              ? conflictsCopy.loadFailedBody
+              : conflictsCopy.loadOfflineBody
+          }
           offline={!online}
           onRetry={reload}
         />
