@@ -15,7 +15,7 @@ import { sha256 } from "./full-export-package.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import { startSyncHarness } from "./sync-harness.ts";
 
-const count = Number(process.argv[2] ?? 1024);
+const count = Number(process.argv[2] ?? 256);
 const dir = await mkdtemp(join(tmpdir(), "hum-load-volume-"));
 const path = join(dir, "package.zip");
 
@@ -39,7 +39,13 @@ async function generate() {
         target_from: new Date(),
         finish_by: new Date(),
       });
-      const data = randomBytes(1024 * 1024);
+      await tx.client.query(
+        `INSERT INTO hum_event(organisation_id,site_id,kind,record_table,record_id,actor,source,payload,dispatched_at)
+        SELECT organisation_id,id,'work_order_changed','work_order',$1,$2,'person',
+          jsonb_build_object('note',repeat('a',$3)),now() FROM site WHERE id=$4`,
+        [order.id, h.admin, 2 * 1024 ** 2 - 2048, site_id],
+      );
+      const data = randomBytes(4 * 1024 * 1024);
       const hash = sha256(data);
       await tx.client.query(
         `INSERT INTO media(id,site_id,work_order_id,kind,mime_type,byte_size,part_size,part_count,digest)
@@ -107,9 +113,21 @@ try {
       peak = Math.max(peak, process.memoryUsage.rss());
     }, 25).unref();
     const from = Date.now();
+    let longestLine = 0;
     const result = await loadRestore({
       client,
-      check,
+      check: {
+        ...check,
+        replay(consumer) {
+          return check.replay({
+            ...consumer,
+            record(table, line) {
+              longestLine = Math.max(longestLine, Buffer.byteLength(line));
+              return consumer.record(table, line);
+            },
+          });
+        },
+      },
       admin: { personId, passwordHash },
       restoreId: randomUUID(),
     });
@@ -120,8 +138,18 @@ try {
     const backendKiB = Number(/^VmHWM:\s+(\d+)/m.exec(status)?.[1]);
     assert.ok(backendKiB > 0);
     assert.equal(result.files, count);
+    const part = (
+      await client.query(
+        "SELECT max(octet_length(data)) AS size FROM media_part",
+      )
+    ).rows[0].size;
+
+    assert.equal(part, 4194304);
+    assert.ok(longestLine > 2 * 1024 ** 2 - 4096);
     console.log({
       bytes,
+      part,
+      longestLine,
       checkMs,
       loadMs,
       ...result,
