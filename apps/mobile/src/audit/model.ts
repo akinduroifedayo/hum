@@ -347,14 +347,15 @@ export const LONG_VALUE = 140;
 export interface KindChip {
   value: string | null;
   label: string;
-  count: number;
+  /** None until Hum has said how many. */
+  count: number | null;
 }
 
 /** `All 86` first, then every kind for the record type, `0` included. */
 export function kindChips(
   table: RecordTable,
   counts: Record<string, number>,
-  all: number,
+  all: number | null,
 ): KindChip[] {
   const kinds = activityKinds(table);
   return [
@@ -362,12 +363,12 @@ export function kindChips(
     ...kinds.map((k) => ({
       value: k,
       label: auditActivityName(k),
-      count: counts[k] ?? 0,
+      count: counts[k] ?? (all === null ? null : 0),
     })),
   ];
 }
 
-export function recordActivityTotal(
+function trailTotal(
   shown: Trail | null,
   filtered: boolean,
   cachedAll: Trail | null,
@@ -379,6 +380,17 @@ export function recordActivityTotal(
   return counts.length > 0
     ? counts.reduce((total, count) => total + count, 0)
     : (cachedAll?.total ?? null);
+}
+
+/** Every change and comment on a record, or null until Hum has said how many changes. */
+export function recordActivityTotal(
+  shown: Trail | null,
+  filtered: boolean,
+  cachedAll: Trail | null,
+  comments = 0,
+): number | null {
+  const changes = trailTotal(shown, filtered, cachedAll);
+  return changes === null ? null : changes + comments;
 }
 
 /** A selected kind the record type doesn't have falls back to All. */

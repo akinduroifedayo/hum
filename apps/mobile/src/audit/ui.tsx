@@ -680,7 +680,7 @@ export function KindFilter({
             options={chips.map((c) => ({
               id: c.value ?? "",
               label: c.label,
-              detail: c.count.toLocaleString("en-US"),
+              detail: c.count?.toLocaleString("en-US"),
             }))}
             selected={value ?? ""}
             onPick={(id) => {
@@ -711,8 +711,12 @@ export function KindFilter({
           }
         >
           <Chip
-            label={activityCopy.chip(chip.label, chip.count)}
-            count={chip.count}
+            label={
+              chip.count === null
+                ? chip.label
+                : activityCopy.chip(chip.label, chip.count)
+            }
+            count={chip.count ?? undefined}
             name={chip.label}
             chosen={chip.value === value}
             radio
@@ -890,7 +894,12 @@ export function useRecordActivity(
   );
   const allKey = filterKey({ table, record: recordId });
   const cachedAll = scope ? auditMemory.read(scope, allKey) : null;
-  const all = recordActivityTotal(pages.trail, kind !== null, cachedAll);
+  const all = recordActivityTotal(
+    pages.trail,
+    kind !== null,
+    cachedAll,
+    thread?.views.length,
+  );
   const localEdits = access?.localEdits;
   const local = useMemo(
     () => (localEdits ? localEdits(table, recordId) : []),
@@ -902,8 +911,7 @@ export function useRecordActivity(
     table,
     recordId,
     kind,
-    all:
-      all === null && !thread ? null : (all ?? 0) + (thread?.views.length ?? 0),
+    all,
     local,
     setKind: (next) => setKind(validKind(table, next)),
   };
@@ -961,7 +969,7 @@ export function ActivityPanel({
       ...(t?.activityCounts ?? {}),
       ...(thread ? { Comments: thread.views.length } : {}),
     },
-    activity.all ?? 0,
+    activity.all,
   );
   const stale = t !== null && (load === "unreachable" || load === "failed");
   const footer =
@@ -1063,9 +1071,9 @@ export function ActivityPanel({
           {activityCopy.inHum(clockText(t.loadedAt, zone))}
         </HumText>
       ) : null}
-      {kind !== "Comments" && t === null && access && !thread ? (
+      {kind !== "Comments" && t === null && access ? (
         load === "asking" ? (
-          showSkeleton ? (
+          showSkeleton && !thread ? (
             <StepBones label={trail.loadingOlder} rows={3} />
           ) : null
         ) : (

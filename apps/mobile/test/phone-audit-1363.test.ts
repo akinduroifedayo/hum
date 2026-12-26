@@ -10,6 +10,7 @@ import type { AuditEntryView, AuditExport } from "../src/audit/types.ts";
 import { auditKinds, auditSources } from "../src/audit/types.ts";
 import { timeZoneLabel } from "../src/auth/first-run.ts";
 import { filterOptions } from "../src/shell/filter-options.ts";
+import { largeTextScale } from "../src/shell/layout.ts";
 import { offlineGlyph } from "../src/shell/states-model.ts";
 import { type Look, type Part, stage, styleOf } from "./draw-part.ts";
 import {
@@ -1276,5 +1277,55 @@ describe("how one entry looks", () => {
       }
       inside(drawn);
     }
+  });
+});
+
+describe("A record's Activity before its history loads", () => {
+  const { activity } = auditCopy;
+  const shown = (look: Look, load: string) =>
+    stage("audit/ui.tsx", "ActivityPanel", {
+      ...look,
+      more,
+      extra: {
+        ...phone,
+        usePhoneCommentControls: () => ({}),
+        PhoneCommentComposer: () => h("View", {}),
+      },
+    })({
+      activity: {
+        trail: null,
+        load,
+        older: null,
+        local: [],
+        kind: null,
+        thread: { ref: { table: "asset", id: "a1" }, views: [], zone: ZONE },
+        table: "asset",
+        recordId: "a1",
+        all: null,
+        setKind: press,
+        retry: press,
+      },
+      access: { online: load === "failed", timeZone: ZONE },
+      name: "Main pump",
+    });
+
+  it("counts nothing as 0 and says when it shows, beside the comments", () => {
+    for (const look of looks) {
+      const drawn = shown(look, "unreachable");
+      const text = texts(drawn).map(said);
+      assert.ok(text.includes(activity.noCache));
+      const kinds = pressable(drawn).map((p) => String(p.props.label));
+      if (look.fontScale < largeTextScale)
+        assert.deepEqual(
+          kinds.filter((kind) => /\d/.test(kind)),
+          [activity.chip("Comments", 0)],
+        );
+    }
+  });
+
+  it("offers Try again when the history fails", () => {
+    const drawn = shown({}, "failed");
+    assert.ok(texts(drawn).map(said).includes(auditCopy.trail.errorBody));
+    button(drawn, auditCopy.trail.tryAgain);
   });
 });

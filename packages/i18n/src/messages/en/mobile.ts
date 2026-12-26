@@ -2315,6 +2315,8 @@ export const mobile = {
   "mobile.people.copy.noConnection.title": "No connection",
   "mobile.people.copy.noConnection.body":
     "People and roles change only with a connection.",
+  "mobile.people.copy.noConnection.nothingSaved":
+    "Connect to Hum to load people and agents.",
   "mobile.people.copy.noConnection.saved":
     "People and roles change only with a connection. You’re seeing what this phone saved at {time}.",
   "mobile.people.copy.loadError.title": "Showing what this phone saved",
