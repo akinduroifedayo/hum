@@ -43,6 +43,13 @@ export const MCP_READS: readonly ReadTool[] = [
     description: "One work order in full.",
   },
   {
+    name: "get_similar_fixes",
+    path: "/api/work-orders/:id/similar-fixes",
+    id: "work_order_id",
+    description:
+      "Up to three finished work orders most like this one, with what was done, the parts and the time.",
+  },
+  {
     name: "get_work_order_labour",
     path: "/api/work-orders/:id/labour",
     id: "work_order_id",

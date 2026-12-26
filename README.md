@@ -417,7 +417,7 @@ The key works two ways, both answered within the agent's roles at each site:
 
 Its tools, each one API call that returns its JSON answer word for word:
 
-- Sites, work orders and requests: `get_label`, `list_sites`, `list_work_orders`, `get_work_order`, `list_comments`, `get_work_order_labour`, `list_assets`, `get_asset`, `list_locations`, `get_location`, `list_requests`, `get_request`, `list_my_proposals`.
+- Sites, work orders and requests: `get_label`, `list_sites`, `list_work_orders`, `get_work_order`, `list_comments`, `get_work_order_labour`, `get_similar_fixes`, `list_assets`, `get_asset`, `list_locations`, `get_location`, `list_requests`, `get_request`, `list_my_proposals`.
 - Asset types and meters: `list_asset_types`, `get_asset_type`, `list_meters`, `get_meter`.
 - PMs and routes: `list_pms`, `get_pm`, `list_pm_versions`, `get_pm_version`, `get_pm_interval_proposal`, `list_pm_drafts`, `get_pm_draft`, `list_routes`, `get_route`, `get_pm_tolerance`.
 - Reports and performance: `get_backlog`, `get_backlog_change`, `get_backlog_limits`, `get_metric_targets`, `get_performance`, `get_performance_measure`, `get_pm_compliance`, `list_pm_cycles`, `get_pm_recovery`, `list_reports`, `get_report`, `get_report_numbers`.

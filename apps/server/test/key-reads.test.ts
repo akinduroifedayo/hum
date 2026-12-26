@@ -400,6 +400,24 @@ describe("every read a key is offered is open to it (#1467)", () => {
         estimated_cost: ESTIMATE,
       }),
     );
+    await withActor(h.pool, h.admin, async (tx) => {
+      const finished = await createRecord(tx, "work_order", {
+        site_id: site.id,
+        asset_id: records.asset.id,
+        title: "approved",
+        work_type: "corrective",
+        urgency: "normal",
+        priority: 3,
+        target_from: "2028-02-28T12:00:00Z",
+        finish_by: "2028-03-06T12:00:00Z",
+      });
+      // Straight to closed, past the rules on moving status.
+      await tx.client.query("SET LOCAL session_replication_role = replica");
+      await tx.client.query(
+        "UPDATE work_order SET status = 'closed' WHERE id = $1",
+        [finished.id],
+      );
+    });
     for (const body of ["approved", "to_plan"])
       await made(person, "/api/comments", {
         id: randomUUID(),
@@ -560,6 +578,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
       get_backlog_change: { from: instant(-2), to: instant(0) },
       get_part_usage: { from: instant(-7), until: instant(0) },
       get_work_order: { work_order_id: literal.id },
+      get_similar_fixes: { work_order_id: literal.id },
       get_purchase_request: purchase,
       get_purchase_order: purchase,
       get_allocated_order: purchase,
@@ -689,6 +708,19 @@ describe("every read a key is offered is open to it (#1467)", () => {
       [suggestion.status, suggestion.body.error],
       [403, "person_only"],
     );
+  });
+
+  it("shows a key the similar past fixes on a work order, over MCP too", async () => {
+    const url = `/api/work-orders/${literal.id}/similar-fixes`;
+    const byKey = await call(key, "GET", url);
+    const byTool = await tool(key, "get_similar_fixes", {
+      work_order_id: literal.id,
+    });
+    assert.deepEqual(
+      byKey.body.fixes.map((fix: Answer) => fix.problem),
+      ["approved"],
+    );
+    assert.deepEqual(byTool.body, byKey.body);
   });
 
   it("lists a record's comments for a key and its tool word for word", async () => {
