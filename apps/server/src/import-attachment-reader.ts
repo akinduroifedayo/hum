@@ -10,12 +10,17 @@ export interface Limits {
 /** The caller must stage regular files privately, refusing links and special
  * files before opening them. Blobs cannot attest to their filesystem origin.
  * Supplied paths are labels only, never locations to open. */
-export type Source = Blob | readonly { path: string; blob: Blob }[];
+export interface StagedFile {
+  size: number;
+  range(offset: number, length: number): Promise<Uint8Array>;
+}
+type Input = Blob | StagedFile;
+export type Source = Input | readonly { path: string; blob: Input }[];
 export interface Entry {
   path: string;
   size: number;
   invalid?: boolean;
-  read(write: (bytes: Uint8Array) => void): Promise<void>;
+  read(write: (bytes: Uint8Array) => void | Promise<void>): Promise<void>;
 }
 
 function within(ok: boolean) {
@@ -23,8 +28,8 @@ function within(ok: boolean) {
 }
 
 // zip.js requests the central directory in a single read.
-function boundedReader(blob: Blob, max: number) {
-  return new (class extends Reader<Blob> {
+function boundedReader(blob: Input, max: number) {
+  return new (class extends Reader<Input> {
     override size = blob.size;
     override async readUint8Array(offset: number, length: number) {
       within(
@@ -35,7 +40,10 @@ function boundedReader(blob: Blob, max: number) {
           length <= max &&
           offset + length <= blob.size,
       );
-      const bytes = await blob.slice(offset, offset + length).bytes();
+      const bytes =
+        "range" in blob
+          ? await blob.range(offset, length)
+          : await blob.slice(offset, offset + length).bytes();
       within(bytes.length === length);
       return bytes;
     }
@@ -68,14 +76,17 @@ export async function* attachmentEntries(
     metadata += Buffer.byteLength(path);
     within(++count <= limits.entries && metadata <= limits.metadataBytes);
   }
-  if (!(source instanceof Blob)) {
+  if (!("size" in source)) {
     for (const { path, blob } of source) {
       account(path);
       yield {
         path,
         size: blob.size,
         async read(write) {
-          await blob.stream().pipeTo(new WritableStream({ write }));
+          if (blob instanceof Blob)
+            return blob.stream().pipeTo(new WritableStream({ write }));
+          for (let at = 0; at < blob.size; at += 65536)
+            await write(await blob.range(at, Math.min(65536, blob.size - at)));
         },
       };
     }

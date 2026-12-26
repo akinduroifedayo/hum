@@ -11,6 +11,7 @@ import {
 } from "./import-attachment-reader.ts";
 
 type Reference = { row: string; name: string };
+type Describe = (name: string, prefix: Buffer) => Description | null;
 type Description = { kind: "photo" | "document"; id: string; mime: string };
 type FileInfo = { path: string; size: number };
 type Candidate = FileInfo & { description: Description; digest: string };
@@ -21,11 +22,14 @@ type File = Candidate | Rejection;
 
 // Hum's digest hashes the binary hashes of upload parts, independent of read boundaries.
 async function digestOf(entry: Entry, budget: { remaining: number }) {
+  const prefix = Buffer.alloc(16);
   const digest = createHash("sha256");
   let part = createHash("sha256"),
     used = 0,
     size = 0;
   await entry.read((bytes) => {
+    if (size < prefix.length)
+      prefix.set(bytes.subarray(0, prefix.length - size), size);
     size += bytes.length;
     budget.remaining -= bytes.length;
     if (size > entry.size || budget.remaining < 0)
@@ -44,7 +48,7 @@ async function digestOf(entry: Entry, budget: { remaining: number }) {
   });
   if (size !== entry.size) throw new Error("attachment size");
   if (used) digest.update(part.digest());
-  return digest.digest("hex");
+  return { digest: digest.digest("hex"), prefix };
 }
 
 async function inspect(
@@ -52,7 +56,7 @@ async function inspect(
   name: string | null,
   limits: Limits,
   budget: { remaining: number },
-  describe: (name: string) => Description | null,
+  describe: Describe,
 ): Promise<File> {
   const { path, size } = entry;
   if (!name || entry.invalid || !Number.isSafeInteger(size) || size < 0)
@@ -60,16 +64,18 @@ async function inspect(
   if (!size) return { path, size, reason: "empty" };
   if (size > limits.maxFileBytes)
     return { path, size, reason: "file_too_large" };
-  const description = describe(name);
-  if (!description) return { path, size, reason: "unsupported" };
+
   if (size > budget.remaining) throw new RangeError("attachment budget");
-  let digest: string;
+  let checked: Awaited<ReturnType<typeof digestOf>>;
   try {
-    digest = await digestOf(entry, budget);
+    checked = await digestOf(entry, budget);
   } catch {
     if (budget.remaining < 0) throw new RangeError("attachment budget");
     return { path, size, reason: "unreadable" };
   }
+  const { digest, prefix } = checked;
+  const description = describe(name, prefix);
+  if (!description) return { path, size, reason: "unsupported" };
   const { kind, id, mime } = description;
   const fields = {
     mime_type: mime,
@@ -149,7 +155,7 @@ export async function planAttachments(
   rows: readonly { row: string; names: readonly string[] }[],
   source: Source,
   limits: Limits,
-  describe: (name: string) => Description | null,
+  describe: Describe,
 ) {
   for (const n of [
     limits.entries,
