@@ -1003,13 +1003,20 @@ describe("importing again (#1497)", () => {
         sheet("location", "ID,Name,Parent\nL1,Hall,L2\nL3,Annex,\n"),
       );
       assert.equal(again.counts.refreshed, 2);
+      const [hall, bay, annex] = ["L1", "L2", "L3"].map((id) =>
+        idOf(first, id),
+      );
       const { rows } = await h.pool.query(
-        "SELECT parent_id FROM location WHERE site_id = $1 ORDER BY code",
+        "SELECT id, parent_id FROM location WHERE site_id = $1",
         [site],
       );
       assert.deepEqual(
-        rows.map((r) => r.parent_id),
-        [idOf(first, "L2"), idOf(first, "L3"), null],
+        new Map(rows.map((r) => [r.id, r.parent_id])),
+        new Map([
+          [hall, bay],
+          [bay, annex],
+          [annex, null],
+        ]),
       );
     });
 

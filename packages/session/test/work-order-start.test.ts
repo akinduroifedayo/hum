@@ -84,6 +84,9 @@ const OTHER_STATUSES = [
 
 /** Writes the guard can't read, each examined: none can put work In progress. */
 const EXAMINED = {
+  "an import refreshes only locations and assets": [
+    "apps/server/src/imports.ts Object.fromEntries( fields.map((field) => isLink(field) ? [COLUMN[field], links[field]] : [field, record[field]], ), )",
+  ],
   "the table is one of the report tables": [
     "apps/server/src/report-builder.ts fixed",
     "apps/server/src/report-builder.ts also",
