@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  agentActivityOutcome,
+  parseAgentActivity,
+} from "../src/agent-grants.ts";
+import {
   AGENT_KEY_PREFIX,
   agentCallReason,
   agentKeyLastFour,
@@ -261,6 +265,59 @@ describe("outside agent shapes (#571)", () => {
         role,
       );
     assert.equal(level("connectAgents"), level("managePeople"));
+  });
+});
+
+describe("why a proposal closed, in Last activity (#1473)", () => {
+  const line = (closed_as?: string, target = "work_order") => {
+    const outcome = {
+      state: "closed",
+      by_name: null,
+      ...(closed_as ? { closed_as } : {}),
+    };
+    const { recent } = parseAgentActivity({
+      last_change: null,
+      recent: [
+        {
+          kind: "proposed",
+          id: "p1",
+          target,
+          record_id: "r1",
+          work_order_id: target === "work_order" ? "r1" : null,
+          code: "WO-1042",
+          fields: ["comment"],
+          at: "2026-12-09T08:12:00.000Z",
+          outcome,
+        },
+      ],
+    });
+    return recent[0] && agentActivityOutcome(recent[0]);
+  };
+
+  it("says so when the comment was withdrawn", () => {
+    assert.equal(
+      line("comment_withdrawn"),
+      "Closed when the comment was withdrawn",
+    );
+  });
+
+  it("says so when the edit ran out of time", () => {
+    assert.equal(
+      line("comment_edit_window"),
+      "Closed when the 15 minutes to edit ran out",
+    );
+  });
+
+  it("keeps the line of a closed or cancelled work order, and of another record", () => {
+    assert.equal(line("closed"), "Closed with the work order");
+    assert.equal(line("cancelled"), "Closed with the work order");
+    assert.equal(line("retired", "asset"), "Closed");
+    assert.equal(line("request_decided", "request"), "Closed");
+  });
+
+  it("keeps the line when the server gives no reason, or one from later", () => {
+    assert.equal(line(), "Closed with the work order");
+    assert.equal(line("from_a_later_hum"), "Closed with the work order");
   });
 });
 

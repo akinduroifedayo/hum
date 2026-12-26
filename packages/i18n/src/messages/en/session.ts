@@ -2837,6 +2837,10 @@ export const session = {
   "session.agentGrants.outcome.rejected": "Rejected by {name}",
   "session.agentGrants.outcome.closed": "Closed with the work order",
   "session.agentGrants.outcome.closedRecord": "Closed",
+  "session.agentGrants.outcome.commentWithdrawn":
+    "Closed when the comment was withdrawn",
+  "session.agentGrants.outcome.commentEditWindow":
+    "Closed when the 15 minutes to edit ran out",
   "session.notificationSettings.events.pmSummary":
     "Daily summary of PM work orders",
   "session.pm-meter.trigger.time": "Time",

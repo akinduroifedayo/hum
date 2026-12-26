@@ -1,7 +1,9 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import {
+  type AgentProposalClosedAs,
   type AgentProposalField,
+  agentProposalClosedAs,
   isAgentProposalField,
   type ProposalTarget,
   proposalFieldLabel,
@@ -299,6 +301,8 @@ export interface AgentReadOnly {
 export interface AgentActivityOutcome {
   state: "confirmed" | "edited" | "rejected" | "closed";
   by_name: string | null;
+  /** Why it closed; absent before #1473, or when this Hum doesn't know the reason. */
+  closed_as?: AgentProposalClosedAs;
 }
 
 /** One granted write or proposal from the audit trail, each once. */
@@ -433,11 +437,15 @@ function activityItem(value: unknown, path: string): AgentActivityItem {
       const state = OUTCOMES.find((s) => s === outcome.state);
       if (!state)
         throw new SessionViewError(`${path}.outcome.state is not an outcome`);
+      const closedAs = agentProposalClosedAs.find(
+        (c) => c === outcome.closed_as,
+      );
       return {
         state,
         by_name: nullable(outcome.by_name, (n) =>
           str(n, `${path}.outcome.by_name`),
         ),
+        ...(closedAs ? { closed_as: closedAs } : {}),
       };
     }),
   };
@@ -741,6 +749,10 @@ export function agentActivityOutcome(item: AgentActivityItem): string | null {
     case "rejected":
       return t("session.agentGrants.outcome.rejected", { name });
     case "closed":
+      if (outcome.closed_as === "comment_withdrawn")
+        return t("session.agentGrants.outcome.commentWithdrawn");
+      if (outcome.closed_as === "comment_edit_window")
+        return t("session.agentGrants.outcome.commentEditWindow");
       return (item.target ?? "work_order") === "work_order"
         ? t("session.agentGrants.outcome.closed")
         : t("session.agentGrants.outcome.closedRecord");

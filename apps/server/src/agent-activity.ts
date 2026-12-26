@@ -2,6 +2,7 @@ import {
   type AgentActivity,
   type AgentActivityItem,
   type AgentActivityOutcome,
+  type AgentProposalClosedAs,
   type AgentProposalField,
   type AgentProposalKind,
   agentWrites,
@@ -91,6 +92,7 @@ function outcomeOf(row: {
   status: string;
   outcomes: Record<string, ProposalOutcome> | null;
   by_name: string | null;
+  closed_as: AgentProposalClosedAs | null;
 }): AgentActivityOutcome | null {
   switch (row.status) {
     case "confirmed":
@@ -103,7 +105,11 @@ function outcomeOf(row: {
     case "rejected":
       return { state: "rejected", by_name: row.by_name };
     case "closed":
-      return { state: "closed", by_name: null };
+      return {
+        state: "closed",
+        by_name: null,
+        ...(row.closed_as ? { closed_as: row.closed_as } : {}),
+      };
     default:
       return null;
   }
@@ -239,11 +245,12 @@ export async function agentActivity(
     status: string;
     outcomes: Record<string, ProposalOutcome> | null;
     by_name: string | null;
+    closed_as: AgentProposalClosedAs | null;
   }>(
     `SELECT p.id, p.kind,
             coalesce(p.request_id, p.asset_id, p.location_id, p.work_order_id)::text AS record_id,
             p.work_order_id, coalesce(w.code, a.code, l.code) AS code,
-            p.created_at AS at, p.proposed, p.status,
+            p.created_at AS at, p.proposed, p.status, p.closed_as,
             p.decision -> 'outcomes' AS outcomes, d.name AS by_name
      ${READABLE_PROPOSALS}
      ORDER BY p.created_at DESC, p.id DESC LIMIT ${RECENT}`,

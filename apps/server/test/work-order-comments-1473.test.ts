@@ -17,6 +17,7 @@ import {
   commentRowOf,
   commentThread,
   commentVersionRowOf,
+  parseAgentDetail,
   parseAgentOwnProposals,
   parseAgentProposalDetail,
   parseAgentProposalError,
@@ -819,6 +820,64 @@ describe("comments on work orders from a key (#1473)", () => {
     const again = await withdraw("Plant Copilot", order.id, comment);
     assert.equal(again.status, 409);
     assert.equal(again.body.error, "comment_withdrawn");
+  });
+
+  it("gives the reason each proposal closed in the agent's Last activity", async () => {
+    await addProgram("Plan Bot", ["Planner"]);
+    const order = await makeOrder("Gauge sticks");
+    const outcome = async (id: string) => {
+      const page = await call(
+        { ...ada, ...NEW_CLIENT },
+        "GET",
+        `/api/agents/${programs.get("Plan Bot")}`,
+      );
+      return parseAgentDetail(page.body).activity?.recent.find(
+        (item) => item.id === id,
+      )?.outcome;
+    };
+    const first = await posted("Plan Bot", order.id, "Gauge sticks");
+    const undone = proposed(
+      await edit("Plan Bot", order.id, first, "Gauge 2 sticks"),
+    );
+    written(await withdraw("Plan Bot", order.id, first));
+    const second = await posted("Plan Bot", order.id, "Gauge is new");
+    const late = proposed(
+      await edit("Plan Bot", order.id, second, "Gauge 2 is new"),
+    );
+    clock += COMMENT_EDIT_CONFIRM_MS + MINUTE;
+    await proposals.finalizeDue();
+    const change = await call(
+      as("Plan Bot"),
+      "PATCH",
+      `/api/work-orders/${order.id}`,
+      { estimated_hours: 3, ...why },
+    );
+    const ordinary = proposed(change);
+    const { seen } = await view(ordinary, "Priya");
+    const cancelled = await call(
+      as("Priya"),
+      "POST",
+      `/api/work-orders/${order.id}/cancel`,
+      { from: "approved", reason: "Raised twice" },
+    );
+    assert.equal(cancelled.status, 200, JSON.stringify(cancelled.body));
+    const refused = await call(
+      as("Priya"),
+      "POST",
+      `/api/agent-proposals/${ordinary}/confirm`,
+      { seen },
+    );
+    assert.equal(refused.body.error, "work_order_locked");
+    for (const [id, closed_as] of [
+      [undone, "comment_withdrawn"],
+      [late, "comment_edit_window"],
+      [ordinary, "cancelled"],
+    ] as const)
+      assert.deepEqual(await outcome(id), {
+        state: "closed",
+        by_name: null,
+        closed_as,
+      });
   });
 
   it("shows earlier words only to those who read a comment's history", async () => {
