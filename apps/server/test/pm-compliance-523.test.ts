@@ -1144,12 +1144,18 @@ it("rule 5: the switched-off list has one row per PM with its periods newest fir
     [1, true, on(5)],
   );
   const offCycles = await cyclesOf({ outcome: "switched_off" });
+  const importedCycle = offCycles.find((c) => c.pm.id === imported.id);
+  assert.deepEqual(
+    [importedCycle?.imported, importedCycle?.by, importedCycle?.reason],
+    [true, null, null],
+  );
   const latest = offCycles.find(
     (c) => c.pm.id === boiler && c.due_on === on(20),
   );
   assert.deepEqual(
-    [latest?.reason, latest?.by, latest?.at],
+    [latest?.imported, latest?.reason, latest?.by, latest?.at],
     [
+      false,
       "Waiting for parts",
       { name: "Sample Manager", role: "Manager" },
       date(14).toISOString(),
@@ -1165,6 +1171,42 @@ it("rule 5: the switched-off list has one row per PM with its periods newest fir
       [imported.id, 1],
     ],
     "only periods that overlap the range",
+  );
+
+  const history = await h.pool.connect();
+  try {
+    await history.query("BEGIN");
+    await history.query("SET LOCAL session_replication_role = replica");
+    await history.query(
+      `UPDATE audit_entry
+       SET after_value = after_value - 'switched_off_by_import' - 'switched_off_at'
+       WHERE table_name = 'pm' AND record_id = $1`,
+      [imported.id],
+    );
+    await history.query("COMMIT");
+  } finally {
+    history.release();
+  }
+
+  await switchOn(imported.id, "Planner", 23);
+  await switchOff(imported.id, "Planner", "import", 24);
+  await sweep(31);
+  clock = date(32);
+
+  const repeated = (
+    await cyclesOf({
+      from: on(0),
+      to: on(32),
+      outcome: "switched_off",
+    })
+  ).filter((c) => c.pm.id === imported.id);
+  assert.deepEqual(
+    repeated.map((c) => [c.due_on, c.imported, c.by, c.reason]),
+    [
+      [on(30), false, { name: "Sample Planner", role: "Planner" }, "import"],
+      [on(20), true, null, null],
+      [on(10), true, null, null],
+    ],
   );
 });
 
