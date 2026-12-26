@@ -3589,7 +3589,6 @@ li[data-met="true"] .nq-check-state {
 .nq-last-order > .nq-link:focus-visible {
   outline-offset: -2px;
 }
-/* Similar past fixes */
 .nq-similar .hum-skeleton {
   height: 104px;
 }
@@ -3642,7 +3641,6 @@ li[data-met="true"] .nq-check-state {
   gap: 0 12px;
   padding-block: 2px;
 }
-/* The label goes above its value once large text leaves the value no room. */
 .nq-similar dt {
   flex: 0 0 5em;
 }

@@ -14,8 +14,6 @@ import {
   startSyncHarness,
 } from "./sync-harness.ts";
 
-// Similar past fixes (#1470; AI rule 14). Invented sample plant.
-
 let h: SyncHarness;
 let site = "";
 let elsewhere = "";

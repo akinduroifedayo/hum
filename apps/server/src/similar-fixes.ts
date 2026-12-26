@@ -27,7 +27,6 @@ interface Row {
   other: boolean;
 }
 
-/** What was issued from stock and not returned, for work whose close-out names no parts. */
 async function stockUsed(
   db: Pool | PoolClient,
   ids: readonly string[],
