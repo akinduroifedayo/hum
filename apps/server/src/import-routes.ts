@@ -1,4 +1,10 @@
-import { type ImportError, MAX_IMPORT_BYTES } from "@hum/session";
+import {
+  type ImportError,
+  MAX_IMPORT_BYTES,
+  MAX_IMPORT_COLUMNS,
+  MAX_IMPORT_FILE_NAME,
+  MAX_IMPORT_ROWS,
+} from "@hum/session";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { ImportsService } from "./imports.ts";
@@ -22,7 +28,11 @@ const refusal = (c: Context, error: ImportError) =>
   c.json(error, STATUS[error.error]);
 
 const limit = bodyLimit({
-  maxSize: Math.ceil(MAX_IMPORT_BYTES / 3) * 4 + 64 * 1024,
+  // Allow a file per data row, including JSON escaping and both mappings.
+  maxSize:
+    Math.ceil(MAX_IMPORT_BYTES / 3) * 4 +
+    MAX_IMPORT_ROWS *
+      (6 * MAX_IMPORT_FILE_NAME + 2 * MAX_IMPORT_COLUMNS * 18 + 512),
   onError: (c) => refusal(c, { error: "file", problem: "too_large" }),
 });
 
@@ -63,6 +73,14 @@ export function mountImportRoutes(gate: RouteGate, imports: ImportsService) {
       c.req.param("id") ?? "",
       read.body,
     );
+    return "error" in result ? refusal(c, result) : c.json(result);
+  });
+
+  gate.post("/api/sites/:siteId/imports/read", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const read = await readBody(c);
+    if (read instanceof Response) return read;
+    const result = await imports.read(read.body);
     return "error" in result ? refusal(c, result) : c.json(result);
   });
 

@@ -818,7 +818,7 @@ export function createAssetsService({
       const found = await pool.query<{ site_id: string }>(
         `SELECT x.site_id FROM ${table} x JOIN site s ON s.id = x.site_id
          WHERE x.id = $2::uuid AND x.deleted_at IS NULL
-           ${place.kind === "asset" ? "AND x.undone_at IS NULL" : ""}
+           AND x.undone_at IS NULL
            AND ${siteVisibleTo("$1")}`,
         [personId, place.id],
       );
@@ -1062,7 +1062,7 @@ export async function applyAssetCommand(
         return { error: "asset_moved" };
       // Another site's place answers as missing, never as somewhere else.
       const place = await tx.client.query(
-        "SELECT 1 FROM location WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL",
+        "SELECT 1 FROM location WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL AND undone_at IS NULL",
         [to.location_id, site],
       );
       if (place.rows.length === 0) return { error: "asset_location_missing" };

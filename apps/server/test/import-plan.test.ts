@@ -414,3 +414,86 @@ test("a chain as long as a file can be is settled without running out of stack",
   assert.equal(got.records.length, MAX_IMPORT_ROWS);
   assert.equal(got.records[0]?.name, `N${last}`);
 });
+
+test("an import set has one plan across file orders and resolves dependencies across files", async () => {
+  const { planImportSet } = await import("../src/import-plan.ts");
+  const source = (
+    name: string,
+    kind: ImportKind,
+    csv: string,
+    columns: ImportMapping["columns"],
+  ) => {
+    const table = readImportCsv(Buffer.from(csv));
+    if ("problem" in table) throw Error();
+    return { name, table, mapping: { kind, identify: 0, columns } };
+  };
+  const files = [
+    source("a.csv", "asset", "ID,Name,Parent\nA,Arm,P", [
+      null,
+      "name",
+      "parent",
+    ]),
+    source("p.csv", "asset", "ID,Name,Bay\nP,Press,L", [
+      null,
+      "name",
+      "location",
+    ]),
+    source("z.csv", "location", "ID,Name\nL,Bay", [null, "name"]),
+  ];
+  const site = { locations: [], assets: [] };
+  const plan = planImportSet(files, site);
+  assert.deepEqual(
+    plan.records.map((r) => r.name),
+    ["Bay", "Press", "Arm"],
+  );
+  for (const order of [files, files.toReversed()])
+    for (let i = 0; i < 3; i++)
+      assert.deepEqual(
+        planImportSet([...order.slice(i), ...order.slice(0, i)], site),
+        plan,
+      );
+});
+
+test("a loop across sources errors the dependent asset with a source-qualified reference", async () => {
+  const { planImportSet } = await import("../src/import-plan.ts");
+  const place = (name: string, child: string, parent: string) => ({
+    name,
+    table: {
+      header_row: 1,
+      headers: ["Name", "Parent"],
+      rows: [{ row: 2, cells: [child, parent] }],
+    },
+    mapping: {
+      kind: "location",
+      columns: ["name", "parent"],
+      identify: null,
+    } satisfies ImportMapping,
+  });
+  const asset = {
+    name: "press.csv",
+    table: {
+      header_row: 2,
+      headers: ["Name", "Place"],
+      rows: [{ row: 3, cells: ["Punch", "Dock"] }],
+    },
+    mapping: {
+      kind: "asset",
+      identify: null,
+      columns: ["name", "location"],
+    } satisfies ImportMapping,
+  };
+  const plan = planImportSet(
+    [asset, place("a.csv", "Dock", "Hall"), place("b.csv", "Hall", "Dock")],
+    { locations: [], assets: [] },
+  );
+  assert.deepEqual(plan.records, []);
+  assert.deepEqual(
+    plan.outcomes.map((o) => o.reason?.code),
+    ["parent_loop", "parent_loop", "parent_error"],
+  );
+  assert.deepEqual(plan.outcomes[2]?.reason, {
+    code: "parent_error",
+    value: "Dock",
+    parent: { by: "row", source: "a.csv", value: 2 },
+  });
+});

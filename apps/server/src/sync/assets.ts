@@ -5,14 +5,16 @@ import { lockPartReservations } from "../part-reservation-store.ts";
 import { GUEST_STOP_ASSETS, lockAssets, lockLateChoice } from "./shared.ts";
 import { defineTableAdapter, type TableAdapterMap } from "./types.ts";
 
-/** A phone drops an asset that an undone import kept, as it drops a removed one. */
+/** A phone drops a record that an undone import kept, as it drops a removed one. */
 const UNDONE_IS_REMOVED =
   "jsonb_build_object('deleted_at', coalesce(x.deleted_at, x.undone_at))";
 
 export const ASSET_ADAPTERS = {
   location: defineTableAdapter("location", {
     pull: {
+      more: () => ` || ${UNDONE_IS_REMOVED}`,
       guest: {
+        row: UNDONE_IS_REMOVED,
         where: `x.site_id = $1 AND (x.id IN (SELECT w.location_id FROM work_order w
       WHERE w.site_id = $1 AND w.assignee_ids ? $5::text)
       OR x.id IN (SELECT a.location_id FROM asset a WHERE a.site_id = $1

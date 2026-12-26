@@ -8,19 +8,25 @@ import { migrate, migrationsDir } from "../src/migrate.ts";
 import { freshDatabase } from "../src/testing.ts";
 
 // 0173 runs before 0176, 0178 and 0185 on a new install, and after them on one
-// that took those first (#1473). 0169 (#1478) runs before 0173, or after it.
+// that took those first (#1473). 0169 (#1478) and 0171 (#1479) run before 0173, or
+// after it. 0171 replaces a function 0169 makes, so it never runs without it.
 // Each order must end the same, and keep every row the install had. Invented
 // sample data only.
 
 const ORDERS = [
   {
-    late: "0173_work_order_comments_from_keys.sql",
+    late: ["0173_work_order_comments_from_keys.sql"],
     /** The columns of a proposal it adds. */
     adds: ["comment_id", "confirm_reached_at"],
     /** Whether the checks take more values after it. */
     widens: true,
   },
-  { late: "0169_import_undo.sql", adds: [], widens: false },
+  {
+    late: ["0169_import_undo.sql", "0171_import_sources.sql"],
+    adds: [],
+    widens: false,
+  },
+  { late: ["0171_import_sources.sql"], adds: [], widens: false },
 ];
 const ID = "00000000-0000-4000-8000-0000000000a1";
 
@@ -60,7 +66,7 @@ async function listed(pool: pg.Pool, check: string): Promise<string[]> {
 }
 
 for (const { late, adds, widens } of ORDERS)
-  describe(`${late.slice(0, 4)} after the later files, or before them (#1473)`, () => {
+  describe(`${late.map((file) => file.slice(0, 4)).join(" and ")} after the later files, or before them (#1473)`, () => {
     let fresh: Awaited<ReturnType<typeof freshDatabase>>;
     let existing: Awaited<ReturnType<typeof freshDatabase>>;
     const CHECKS = [
@@ -84,7 +90,7 @@ for (const { late, adds, widens } of ORDERS)
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-order-"));
       try {
         for (const file of fs.readdirSync(migrationsDir))
-          if (file.endsWith(".sql") && file !== late)
+          if (file.endsWith(".sql") && !late.includes(file))
             fs.copyFileSync(
               path.join(migrationsDir, file),
               path.join(dir, file),
@@ -159,7 +165,7 @@ for (const { late, adds, widens } of ORDERS)
         loader.release();
       }
       rowsBefore = await rows(pool);
-      assert.deepEqual(await migrate(pool), [late]);
+      assert.deepEqual(await migrate(pool), late);
     });
     after(async () => {
       await fresh?.close();
