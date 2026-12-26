@@ -148,7 +148,6 @@ export function RecordProposals({
   code: string;
   timeZone: string;
   lists: EditLists;
-  /** The row tapped in Agent proposals. */
   revealProposalId?: string;
   onReveal?: (y: number) => void;
   onOpenWorkOrder?: (id: string) => void;

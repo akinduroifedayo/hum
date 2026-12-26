@@ -1271,7 +1271,6 @@ export function FormSheet({
   children,
 }: {
   title: string;
-  /** The body renders the heading when it needs room to wrap. */
   titleInBody?: boolean;
   /** Omit when the buttons are in `footer`. */
   confirm?: {
