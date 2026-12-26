@@ -308,7 +308,7 @@ export const AREAS = {
     },
     "GET /api/work-orders/:id/similar-fixes/summary": {
       is: "The summary already written over a work order's similar fixes, and the fixes it was made from.",
-      more: "Hum words `summary.text` from those fixes. The AI only chooses which facts to show. `summary` is `null` until someone opens the work order in Hum and one is written, and again after the fixes change or the server restarts. When `ready` is false, `ai_on` tells a list with nothing to sum up (true) from AI that is off for this feature at the site (false). This call never asks the AI, and a key can't have a summary written.",
+      more: "Hum counts what those fixes have in common and words `summary.text` itself. The AI only picks which counts to show. `summary` is `null` until someone opens the work order in Hum and one is written, and again after the fixes change or the server restarts. When `ready` is false, `ai_on` tells a list with nothing to sum up (true) from AI that is off for this feature at the site (false). This call never asks the AI, and a key can't have a summary written.",
     },
     "PATCH /api/work-orders/:id": {
       is: "Change a work order's details or its plan.",
@@ -905,6 +905,10 @@ export const AREAS = {
   "Site settings and notifications": {
     "GET /api/sites/:siteId/checklist-templates": {
       is: "The site's checklist templates.",
+    },
+    "GET /api/sites/:siteId/approval-rules": {
+      is: "A site's approval rules, in the order they are read.",
+      more: "The first rule switched on that matches a work order names who decides. on is the site's own switch. choices, the people and places a rule can name, comes only to an Admin.",
     },
     "GET /api/sites/:siteId/close-out-settings": {
       is: "What the site asks for when work is closed out.",

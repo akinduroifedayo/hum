@@ -229,7 +229,17 @@ export const AI_FEATURES: Record<
   },
   similar_fixes: {
     label: t("session.ai.similarFixes.label"),
-    sends: [{ field: "fixes", label: t("session.ai.similarFixes.fixes") }],
+    sends: [
+      { field: "work_orders", label: t("session.ai.similarFixes.workOrders") },
+      { field: "same_cause", label: t("session.ai.similarFixes.sameCause") },
+      { field: "same_remedy", label: t("session.ai.similarFixes.sameRemedy") },
+      { field: "same_part", label: t("session.ai.similarFixes.samePart") },
+      { field: "same_asset", label: t("session.ai.similarFixes.sameAsset") },
+      {
+        field: "usual_minutes",
+        label: t("session.ai.similarFixes.usualMinutes"),
+      },
+    ],
   },
 }));
 
