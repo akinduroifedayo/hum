@@ -1,13 +1,27 @@
 import { t } from "@hum/i18n/web";
 import {
+  IMPORT_HEADER_ROWS,
   type ImportField,
   type ImportKind,
   type ImportMapping,
+  type ImportOrigin,
   type ImportOutcome,
+  type ImportPlacement,
+  type ImportPreview,
   type ImportResult,
+  type ImportSet,
+  type ImportSource,
+  type ImportSplit,
   type ImportTable,
+  type ImportUpload,
   importColumnFacts,
   importFields,
+  importKinds,
+  importTable,
+  MAX_IMPORT_ROWS,
+  type PlacementTarget,
+  splitRows,
+  suggestedHeader,
 } from "@hum/session";
 import { importReason } from "./import-copy.ts";
 import { overviewCsv } from "./reports/overview/overview-file.ts";
@@ -179,17 +193,39 @@ export function errorRows(
     outcome: ImportOutcome;
     cells: readonly (readonly string[])[];
   }[],
+  sources?: readonly { name: string; headers: string[] }[],
 ): string {
-  return overviewCsv([
-    [t("web.import.row"), t("web.import.errorWhy"), ...headers],
-    ...errors.flatMap(({ outcome, cells }) =>
-      outcome.rows.map((row, at) => [
+  const sourced = errors.some((e) => e.outcome.origins);
+  const bySource = new Map(sources?.map((s) => [s.name, s.headers]));
+  const rows: string[][] = [];
+  let previous: string | undefined;
+  for (const { outcome, cells } of errors) {
+    const recordKind = outcome.kind ?? kind;
+    const why = outcome.reason ? importReason(outcome.reason, recordKind) : "";
+    outcome.rows.forEach((row, i) => {
+      const source = outcome.origins?.[i]?.source ?? "";
+      const columns = bySource.get(source) ?? headers;
+      const layout = JSON.stringify(columns);
+      if (layout !== previous) {
+        rows.push([
+          ...(sourced
+            ? [t("web.import.source"), t("web.import.whatItIs")]
+            : []),
+          t("web.import.row"),
+          t("web.import.errorWhy"),
+          ...columns,
+        ]);
+        previous = layout;
+      }
+      rows.push([
+        ...(sourced ? [source, t(`web.import.kind.${recordKind}`)] : []),
         String(row),
-        outcome.reason ? importReason(outcome.reason, kind) : "",
-        ...(cells[at] ?? []),
-      ]),
-    ),
-  ]);
+        why,
+        ...(cells[i] ?? []),
+      ]);
+    });
+  }
+  return overviewCsv(rows);
 }
 
 /** The columns worth asking about, with what each holds. */
@@ -273,4 +309,227 @@ export function moveCell(
     line: Math.max(0, Math.min(lines - 1, at.line + by[0])),
     column: Math.max(0, Math.min(columns - 1, at.column + by[1])),
   };
+}
+
+export interface OpenFiles {
+  items: { source: ImportSource; upload: ImportUpload }[];
+  issues: { file: string; text: string }[];
+}
+
+export function sourceProblem(source: ImportSource, items: OpenFiles["items"]) {
+  if (source.problem) return source.problem;
+  if (items.some((i) => i.source.name === source.name)) return "duplicate_file";
+  const { rows } = source;
+  const first = rows[0];
+  if (!first) return "empty";
+  if (rows.length === 1) return "no_rows";
+  if (first.row > IMPORT_HEADER_ROWS) return "no_header";
+  if (
+    !rows.some(
+      (r, i) =>
+        r.row <= IMPORT_HEADER_ROWS && rows.length - i - 1 <= MAX_IMPORT_ROWS,
+    )
+  )
+    return "too_many_rows";
+  return null;
+}
+
+export interface Draft {
+  columnTab?: ImportKind;
+  split?: ImportSplit;
+  placements?: ImportPlacement[];
+  source: ImportSource;
+  upload: ImportUpload;
+  table: ImportTable | null;
+  matches: Matching[];
+}
+
+export function draftOf(
+  item: OpenFiles["items"][number],
+  header = suggestedHeader(item.source.rows),
+): Draft {
+  const table = header === null ? null : importTable(item.source.rows, header);
+  return {
+    ...item,
+    table: table && !("problem" in table) ? table : null,
+    matches: [],
+  };
+}
+
+export function requestOf(drafts: Draft[]): ImportSet | null {
+  const uploads = new Map<ImportUpload, ImportSet["files"][number]>();
+  for (const { table, upload, source, matches, split, placements } of drafts) {
+    if (!table || (!matches.length && !split)) return null;
+    if (split) {
+      const groups = splitRows(table, split);
+      if (
+        !groups ||
+        importKinds.some(
+          (k) => groups.has(k) !== matches.some((m) => m.kind === k),
+        )
+      )
+        return null;
+    }
+    const mappings = matches.map(mappingOf);
+    if (!mappings.every((m) => m !== null)) return null;
+    const file = uploads.get(upload) ?? { ...upload, sources: [] };
+    file.sources.push({
+      sheet: source.sheet,
+      header_row: table.header_row,
+      ...(split ? { split } : {}),
+      ...(placements?.length ? { placements } : {}),
+      mappings,
+    });
+    uploads.set(upload, file);
+  }
+  return { files: [...uploads.values()] };
+}
+
+export function assignColumn(
+  matches: Matching[],
+  index: number,
+  kind: ImportKind,
+  choice: ColumnChoice,
+) {
+  return matches.map((m) =>
+    chooseColumn(m, index, m.kind === kind ? choice : "left_out"),
+  );
+}
+
+export function rowsIn(
+  outcomes: ImportOutcome[],
+  kind: ImportKind,
+  name: string,
+) {
+  return outcomes
+    .filter((o) => o.kind === kind)
+    .flatMap((o) => {
+      const origins = o.origins ?? [];
+      const rows = origins
+        .filter(
+          (origin, i) =>
+            origin.source === name && (i === 0 || o.result === "error"),
+        )
+        .map((origin) => origin.row);
+      return rows.length ? [{ ...o, rows }] : [];
+    });
+}
+
+function sharedColumnDecisions({ table, matches }: Draft) {
+  return (
+    table?.headers.flatMap((_, column) =>
+      matches.some((m) => m.columns[column] === "") ? [column] : [],
+    ) ?? []
+  );
+}
+
+function identifyingColumnDecision(match: Matching) {
+  return match.identify === undefined ? ["identify" as const] : [];
+}
+
+export function sourceQuestions(draft: Draft) {
+  const { matches, split } = draft;
+  const columnTab =
+    draft.columnTab ??
+    importKinds.find((k) => matches.some((m) => m.kind === k));
+  if (split && !split.choices.length)
+    return columnTab ? [{ kind: columnTab, target: split.column }] : [];
+  const shared = split ? [] : sharedColumnDecisions(draft);
+  return matches.flatMap((m) => {
+    const columns = split
+      ? undecidedColumns(m)
+      : m.kind === columnTab
+        ? shared
+        : [];
+    return [...identifyingColumnDecision(m), ...columns].map((target) => ({
+      kind: m.kind,
+      target,
+    }));
+  });
+}
+
+export function addKind(draft: Draft, kind: ImportKind): Matching[] {
+  if (!draft.matches.length || !draft.table) return draft.matches;
+  const pending = new Set(sharedColumnDecisions(draft));
+  return [
+    ...draft.matches,
+    {
+      ...startMatching(draft.table, kind),
+      columns: draft.table.headers.map((_, index) =>
+        pending.has(index) ? "" : "left_out",
+      ),
+    },
+  ];
+}
+
+export function kindValues(table: ImportTable, column: number) {
+  const counts = new Map<string, number>();
+  for (const { cells } of table.rows) {
+    const value = (cells[column] ?? "").trim();
+    counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  return [...counts].map(([value, count]) => ({ value, count }));
+}
+
+export function splitMatches(table: ImportTable, split: ImportSplit) {
+  const rows = splitRows(table, split);
+  return importKinds
+    .filter((k) => rows?.has(k))
+    .map((k) =>
+      chooseColumn(startMatching(table, k), split.column, "left_out"),
+    );
+}
+
+export function kindTable(d: Draft, kind: ImportKind) {
+  const { table, split } = d;
+  if (!table || !split?.choices.length) return table;
+  return { ...table, rows: splitRows(table, split)?.get(kind) ?? [] };
+}
+
+export function locationOptions(preview: ImportPreview) {
+  const options: { label: string; target: PlacementTarget }[] = [];
+  for (const o of preview.outcomes) {
+    const origin = o.origins?.[0];
+    if (o.kind === "location" && origin && o.result === "new")
+      options.push({ label: originLabel(o.name, origin), target: origin });
+  }
+  for (const { id, name, code } of preview.locations ?? [])
+    options.push({ label: `${name} · ${code}`, target: { id } });
+  return options;
+}
+
+export function originLabel(name: string, origin: ImportOrigin) {
+  return [
+    name,
+    origin.source,
+    t("web.import.ref.row", { row: String(origin.row) }),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export function placeAssets(
+  drafts: Draft[],
+  answers: { origin: ImportOrigin; target: PlacementTarget }[],
+) {
+  return drafts.map((d) => {
+    const placements = new Map(d.placements?.map((p) => [p.row, p.target]));
+    for (const { origin, target } of answers)
+      if (origin.source === d.source.name) placements.set(origin.row, target);
+    return {
+      ...d,
+      placements: [...placements].map(([row, target]) => ({ row, target })),
+    };
+  });
+}
+
+export function omittedGroups(outcomes: ImportOutcome[]) {
+  const groups = new Map<string, ImportOutcome[]>();
+  for (const o of outcomes)
+    if (!o.kind && o.result === "left_out") {
+      const group = groups.get(o.name) ?? [];
+      group.push(o);
+      groups.set(o.name, group);
+    }
+  return [...groups].map(([label, records]) => ({ label, records }));
 }

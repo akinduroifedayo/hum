@@ -1,12 +1,23 @@
 import { t } from "@hum/i18n/web";
 import {
+  countImport,
+  IMPORT_HEADER_ROWS,
   type ImportCounts,
   type ImportKept,
   type ImportKind,
+  type ImportOrigin,
   type ImportOutcome,
+  type ImportPreview,
+  type ImportSource,
+  type ImportSplit,
   type ImportTable,
+  importKinds,
   importResults,
+  importTable,
   importTotal,
+  type KindChoice,
+  type PlacementTarget,
+  unsupportedKind,
 } from "@hum/session";
 import {
   type KeyboardEvent,
@@ -22,6 +33,10 @@ import { importReasonParts, importCopy as words } from "../import-copy.ts";
 import {
   type Filter,
   identifierChoices,
+  kindValues,
+  locationOptions,
+  omittedGroups,
+  originLabel,
   recordCount,
 } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -159,90 +174,84 @@ export function ImportFilters({
 
 /** The counts of one import, before it runs and as its report. Each opens its list. */
 export function ImportCountsTable({
-  kind,
-  file,
-  counts,
-  records,
-  left,
-  narrow,
+  groups,
+  outcomes,
+  total,
   onOpen,
-  onChangeKind,
 }: {
-  kind: ImportKind;
-  file: string;
-  /** Null until Hum has checked the file. */
-  counts: ImportCounts | null;
-  records: string;
-  /** Decisions left; undefined in a report. */
-  left?: number;
-  narrow: boolean;
-  onOpen: (filter: Filter) => void;
-  onChangeKind?: () => void;
+  outcomes?: ImportOutcome[];
+  groups: {
+    kind: ImportKind;
+    file: ReactNode;
+    counts: ImportCounts | null;
+    left?: number;
+  }[];
+  total: ImportCounts | null;
+  onOpen: (filter: Filter, kind?: ImportKind) => void;
 }) {
-  const change = onChangeKind ? (
-    <button
-      type="button"
-      className="ai-text-button"
-      aria-label={t("web.import.changeKind")}
-      onClick={onChangeKind}
-    >
-      {t("web.import.change")}
-    </button>
-  ) : null;
-  const cell = (filter: Filter, count: number | null) => {
-    if (count === null)
-      return <span title={t("web.import.unknownYet")}>–</span>;
-    const n = words.number(count);
-    if (count === 0) return n;
+  const omitted = omittedGroups(outcomes ?? []);
+  const [opened, setOpened] = useState<string | true | null>(null);
+  const records =
+    opened === true
+      ? outcomes?.filter((o) => o.result === "left_out")
+      : omitted.find((g) => g.label === opened)?.records;
+  const deciding = groups.some((g) => g.left !== undefined);
+  function row(
+    kind: ImportKind | undefined,
+    file: ReactNode,
+    counts: ImportCounts | null,
+    left?: number,
+    label?: string,
+  ) {
+    const cell = (filter: Filter, value: number | undefined) => {
+      if (value === undefined)
+        return <span title={t("web.import.unknownYet")}>–</span>;
+      const n = words.number(value);
+      const detail =
+        label ?? (!kind && filter === "left_out" ? true : undefined);
+      if (!value || (!kind && detail === undefined)) return n;
+      return (
+        <button
+          type="button"
+          className="ai-text-button"
+          aria-label={t("web.import.openList", {
+            name: words.filter(filter),
+            n,
+          })}
+          onClick={() =>
+            detail === undefined
+              ? onOpen(filter, kind)
+              : setOpened(opened === detail ? null : detail)
+          }
+        >
+          {n}
+        </button>
+      );
+    };
     return (
-      <button
-        type="button"
-        className="ai-text-button"
-        aria-label={t("web.import.openList", { name: words.filter(filter), n })}
-        onClick={() => onOpen(filter)}
-      >
-        {n}
-      </button>
+      <tr key={label === undefined ? (kind ?? "total") : `omitted:${label}`}>
+        <th scope="row">
+          {label !== undefined
+            ? label || t("web.import.blank")
+            : kind
+              ? t(`web.import.kind.${kind}`)
+              : t("web.import.total")}
+        </th>
+        <td className="import-file">{file}</td>
+        <td className="is-count">
+          {cell("all", counts ? importTotal(counts) : undefined)}
+        </td>
+        {deciding ? (
+          <td className="is-count">{words.number(left ?? 0)}</td>
+        ) : null}
+        {importResults.map((result) => (
+          <td key={result} className="is-count">
+            {cell(result, counts?.[result])}
+          </td>
+        ))}
+      </tr>
     );
-  };
-  const facts: [string, string, ReactNode][] = [
-    [
-      "records",
-      t("web.import.records"),
-      counts ? cell("all", importTotal(counts)) : records,
-    ],
-    ...(left === undefined
-      ? []
-      : [
-          ["left", t("web.import.leftForYou"), words.number(left)] as [
-            string,
-            string,
-            ReactNode,
-          ],
-        ]),
-    ...importResults.map((result): [string, string, ReactNode] => [
-      result,
-      words.filter(result),
-      cell(result, counts?.[result] ?? null),
-    ]),
-  ];
-  if (narrow)
-    return (
-      <section className="form-panel">
-        <h2>
-          {t(`web.import.kind.${kind}`)} {change}
-        </h2>
-        <p className="import-file">{file}</p>
-        <dl className="import-facts">
-          {facts.map(([key, name, value]) => (
-            <div key={key}>
-              <dt>{name}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-    );
+  }
   return (
     <div className="import-table-box">
       <table className="import-table">
@@ -250,28 +259,115 @@ export function ImportCountsTable({
           <tr>
             <th scope="col">{t("web.import.whatItIs")}</th>
             <th scope="col">{t("web.import.whereItIs")}</th>
-            {facts.map(([key, name]) => (
-              <th key={key} scope="col" className="is-count">
-                {name}
+            <th scope="col" className="is-count">
+              {t("web.import.records")}
+            </th>
+            {deciding ? (
+              <th scope="col" className="is-count">
+                {t("web.import.leftForYou")}
+              </th>
+            ) : null}
+            {importResults.map((r) => (
+              <th key={r} scope="col" className="is-count">
+                {words.filter(r)}
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
-          <tr>
-            <th scope="row">
-              {t(`web.import.kind.${kind}`)} {change}
-            </th>
-            <td className="import-file">{file}</td>
-            {facts.map(([key, , value]) => (
-              <td key={key} className="is-count">
-                {value}
-              </td>
-            ))}
-          </tr>
+          {groups.map((g) => row(g.kind, g.file, g.counts, g.left))}
+          {omitted.map(({ label, records }) =>
+            row(
+              undefined,
+              [...new Set(records.map((o) => o.origins?.[0]?.source))].join(
+                ", ",
+              ),
+              countImport(records),
+              0,
+              label,
+            ),
+          )}
+          {row(
+            undefined,
+            null,
+            total,
+            groups.reduce((n, g) => n + (g.left ?? 0), 0),
+          )}
         </tbody>
       </table>
+      {records ? (
+        <table className="import-table">
+          <thead>
+            <tr>
+              <th>{t("web.import.filter.left_out")}</th>
+              <th>{t("web.import.source")}</th>
+              <th>{t("web.import.onImport")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {records.map((o) => (
+              <tr key={JSON.stringify(o.origins)}>
+                <th scope="row">{o.name || t("web.import.blank")}</th>
+                <td>{o.origins?.map((r) => originLabel("", r)).join(", ")}</td>
+                <td>{t("web.import.reason.left_out")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
     </div>
+  );
+}
+
+export function HeaderQuestion({
+  source,
+  onChoose,
+}: {
+  source: ImportSource;
+  onChoose: (header: number) => void;
+}) {
+  const [selected, setSelected] = useState<string | null>(null);
+  const title = t("web.import.headerAsk", { file: source.name });
+  return (
+    <form
+      className="form-panel import-kind"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (selected) onChoose(Number(selected));
+      }}
+    >
+      <h2>{title}</h2>
+      <RadioGroup aria-label={title} value={selected} onChange={setSelected}>
+        {Array.from(
+          {
+            length: Math.min(IMPORT_HEADER_ROWS, source.rows.at(-1)?.row ?? 0),
+          },
+          (_, i) => i + 1,
+        ).map((row) => {
+          const cells = source.rows.find((r) => r.row === row)?.cells;
+          return (
+            <Radio
+              key={row}
+              value={String(row)}
+              isDisabled={!cells || "problem" in importTable(source.rows, row)}
+            >
+              {t("web.import.ref.row", { row: String(row) })} ·{" "}
+              {cells?.filter(Boolean).slice(0, 4).join(" · ").slice(0, 140) ??
+                t("web.import.blank")}
+            </Radio>
+          );
+        })}
+      </RadioGroup>
+      <button
+        type="submit"
+        className="hum-btn hum-btn--primary"
+        disabled={!selected}
+      >
+        {selected
+          ? t("web.import.confirmRow", { row: selected })
+          : t("web.import.confirmKind")}
+      </button>
+    </form>
   );
 }
 
@@ -296,7 +392,7 @@ export function KindQuestion({
     >
       <h2>{t("web.import.kindTitle", { file })}</h2>
       <p className="ai-row-detail">
-        {t("web.import.kindBody")} {words.rowsRead(table.rows.length)}.
+        {t("web.import.fileChoice")} {words.rowsRead(table.rows.length)}.
       </p>
       <RadioGroup
         aria-label={t("web.import.kindTitle", { file })}
@@ -322,12 +418,14 @@ export function IdentifyQuestion({
   kind,
   table,
   chosen,
+  excluded,
   onConfirm,
   onClose,
 }: {
   kind: ImportKind;
   table: ImportTable;
   chosen: number | null | undefined;
+  excluded?: number;
   onConfirm: (column: number | null) => void;
   onClose: () => void;
 }) {
@@ -337,7 +435,7 @@ export function IdentifyQuestion({
     chosen === undefined ? null : chosen === null ? "none" : String(chosen),
   );
   useEffect(() => title.current?.focus({ preventScroll: true }), []);
-  const choices = identifierChoices(table);
+  const choices = identifierChoices(table).filter((c) => c.column !== excluded);
   const picked = choices.find(({ column }) => String(column) === value);
   const unclear = picked ? picked.empty + picked.repeated : 0;
   const onKeyDown = (event: KeyboardEvent) => {
@@ -411,5 +509,227 @@ export function IdentifyQuestion({
         </button>
       </footer>
     </form>
+  );
+}
+
+interface ValueRow {
+  key: string;
+  label: string;
+  count: number;
+  options: { label: string; value: string }[];
+  note?: string;
+  chosen?: string;
+}
+
+function ValueQuestion({
+  title,
+  body,
+  rows,
+  optional,
+  onConfirm,
+  onClose,
+}: {
+  title: string;
+  body: string;
+  rows: ValueRow[];
+  optional?: boolean;
+  onClose: () => void;
+  onConfirm: (values: string[]) => void;
+}) {
+  const [values, setValues] = useState(() => rows.map((r) => r.chosen ?? ""));
+  const heading = useRef<HTMLHeadingElement>(null);
+  const id = useId();
+  useEffect(() => heading.current?.focus(), []);
+  const count = rows.reduce((n, r, i) => n + (values[i] ? r.count : 0), 0);
+  const total = rows.reduce((n, r) => n + r.count, 0);
+  const enabled = optional ? count > 0 : count === total;
+  return (
+    <form
+      className="import-question"
+      aria-labelledby={id}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          onClose();
+        }
+      }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (enabled) onConfirm(values);
+      }}
+    >
+      <header>
+        <h2 id={id} ref={heading} tabIndex={-1}>
+          {title}
+        </h2>
+        <button
+          type="button"
+          className="site-form-close"
+          aria-label={t("web.import.close")}
+          onClick={onClose}
+        >
+          <Icon id="close" size={16} />
+        </button>
+      </header>
+      <div className="import-question-body">
+        <p>{body}</p>
+        <table className="import-table import-values">
+          <thead>
+            <tr>
+              <th scope="col">{t("web.import.inFile")}</th>
+              <th scope="col">{t("web.import.records")}</th>
+              <th scope="col">
+                {optional
+                  ? t("web.import.field.location")
+                  : t("web.import.whatItIs")}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={r.key}>
+                <th scope="row">
+                  {r.label}
+                  {r.note ? <p>{r.note}</p> : null}
+                </th>
+                <td className="is-count">{words.number(r.count)}</td>
+                <td>
+                  <Select
+                    aria-label={r.label}
+                    value={values[i] ?? ""}
+                    onChange={(e) => setValues(values.with(i, e.target.value))}
+                  >
+                    <option value="" disabled={!optional}>
+                      {t("web.import.choose")}
+                    </option>
+                    {r.options.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                    <option value="left_out">
+                      {t("web.import.skipRecords")}
+                    </option>
+                  </Select>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <footer>
+        <button
+          className="hum-btn hum-btn--primary"
+          type="submit"
+          disabled={!enabled}
+        >
+          {t("web.import.confirmRecords", {
+            count: optional && count ? count : total,
+            n: words.number(optional && count ? count : total),
+          })}
+        </button>
+      </footer>
+    </form>
+  );
+}
+
+export function KindValuesQuestion({
+  table,
+  column,
+  previous,
+  onConfirm,
+  onClose,
+}: {
+  table: ImportTable;
+  column: number;
+  previous?: ImportSplit;
+  onConfirm: (split: ImportSplit) => void;
+  onClose: () => void;
+}) {
+  const values = kindValues(table, column);
+  const options = importKinds.map((kind) => ({
+    label: t(`web.import.kind.${kind}`),
+    value: kind,
+  }));
+  const earlier = new Map(previous?.choices.map((c) => [c.value, c.kind]));
+  return (
+    <ValueQuestion
+      title={t("web.import.kindQuestion", {
+        column: words.columnName(table.headers, column),
+      })}
+      body={t("web.import.kindExplanation")}
+      rows={values.map(({ value, count }) => ({
+        key: value,
+        label: value || t("web.import.blank"),
+        count,
+        chosen: earlier.get(value),
+        options: unsupportedKind(value) ? [] : options,
+        note: unsupportedKind(value)
+          ? t("web.import.unsupported", { value })
+          : undefined,
+      }))}
+      onClose={onClose}
+      onConfirm={(answers) =>
+        onConfirm({
+          column,
+          choices: values.map(({ value }, i) => ({
+            value,
+            kind: answers[i] as KindChoice,
+          })),
+        })
+      }
+    />
+  );
+}
+
+export function PlaceQuestion({
+  preview,
+  onConfirm,
+  onClose,
+}: {
+  preview: ImportPreview;
+  onClose: () => void;
+  onConfirm: (
+    answers: { origin: ImportOrigin; target: PlacementTarget }[],
+  ) => void;
+}) {
+  const places = locationOptions(preview);
+  const options = places.map(({ label }, i) => ({ label, value: String(i) }));
+  const records = preview.outcomes.flatMap((o) => {
+    const origin = o.origins?.[0];
+    return o.reason?.code === "location_missing" && origin
+      ? [
+          {
+            origin,
+            key: JSON.stringify(origin),
+            label: originLabel(o.name, origin),
+            count: 1,
+            options,
+          },
+        ]
+      : [];
+  });
+  return (
+    <ValueQuestion
+      optional
+      title={t("web.import.placeQuestion")}
+      body={t("web.import.placeBody")}
+      rows={records}
+      onClose={onClose}
+      onConfirm={(answers) =>
+        onConfirm(
+          records.flatMap(({ origin }, i) => {
+            const answer = answers[i];
+            const target =
+              answer === "left_out"
+                ? "left_out"
+                : answer
+                  ? places[Number(answer)]?.target
+                  : null;
+            return target ? [{ origin, target }] : [];
+          }),
+        )
+      }
+    />
   );
 }
