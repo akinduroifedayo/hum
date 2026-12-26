@@ -83,6 +83,9 @@ const stands = {
   workOrderCopy,
   initialsOf,
   toneLook: () => ({ color: "#000", icon: "alert" }),
+  AgentMark: function AgentMark() {
+    return h("View", {});
+  },
   Avatar: slot({ width: 34, height: 34 }),
   Image: slot(),
   Attachments: slot(),
@@ -222,6 +225,31 @@ describe("an edit that Hum sent back", () => {
     sent.length = 0;
     tap(button(drawn, "Discard"));
     assert.deepEqual(sent, [["discard", "ch-1"], ["write"]]);
+  });
+});
+
+describe("a comment an agent or integration wrote (#1473)", () => {
+  it("names the program and who confirmed it, with its mark in place of initials", () => {
+    const drawn = stage("comments/Thread.tsx", "PhoneCommentRow", {
+      extra: stands,
+      more: files,
+    })({
+      thread: thread(),
+      comment: comment({
+        author: { id: "a-1", name: "Line Watch", role: "Technician" },
+        program: {
+          kind: "integration",
+          confirmed: { by_name: "Priya Nair", edited: true },
+        },
+      }),
+      controls: { editing: null, start: press, edit: press, close: press },
+    });
+    const lines = screen(drawn);
+    assert.ok(lines.includes("Integration Line Watch"), lines.join("|"));
+    assert.ok(lines.includes("Edited and confirmed by Priya Nair"));
+    assert.ok(!lines.some((line) => line.includes("Technician")));
+    assert.equal(all(drawn, "AgentMark").length, 1);
+    assert.equal(all(drawn, "Avatar").length, 0);
   });
 });
 

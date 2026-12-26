@@ -9,6 +9,7 @@ import {
   can,
   commentMentionQuery,
   commentProblem,
+  commentProgramLine,
   commentRowOf,
   commentThread,
   commentVersionRowOf,
@@ -18,6 +19,7 @@ import {
   mentionable,
   mentionSegments,
   moveCommentMentions,
+  programInText,
   roleName,
   siteClock,
   siteCrewOf,
@@ -32,6 +34,7 @@ import { phoneType, radius, spacing } from "@hum/tokens";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Alert, Image, StyleSheet, View } from "react-native";
+import { AgentMark } from "../agents/ui";
 import {
   Field,
   Note,
@@ -390,6 +393,7 @@ export function PhoneCommentRow({
     thread.store.discard(entry.change.change_id);
     thread.write();
   };
+  const { program } = comment;
   const role = comment.author.role
     ? roleName(comment.author.role)
     : comment.reachedAt
@@ -573,6 +577,7 @@ export function PhoneCommentRow({
       ? t("mobile.comments.toRequester")
       : null,
     comment.edited ? t("mobile.comments.edited") : null,
+    commentProgramLine(comment),
     mayEdit && comment.editLeftMs
       ? t("mobile.comments.editLeft", {
           count: Math.ceil(comment.editLeftMs / 60_000),
@@ -588,16 +593,20 @@ export function PhoneCommentRow({
     >
       <TimelineRow
         mark={
-          thread.requestOnly ? undefined : (
+          thread.requestOnly ? undefined : program ? (
+            <AgentMark kind={program.kind} />
+          ) : (
             <Avatar initials={initialsOf(comment.author.name)} />
           )
         }
         title={
           thread.requestOnly
             ? t("mobile.comments.message")
-            : comment.author.name
+            : program
+              ? programInText({ name: comment.author.name, kind: program.kind })
+              : comment.author.name
         }
-        quiet={thread.requestOnly ? null : role}
+        quiet={thread.requestOnly || program ? null : role}
         time={stamp(comment.madeAt)}
       >
         {comment.withdrawn ? (
