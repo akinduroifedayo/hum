@@ -1879,7 +1879,12 @@ export async function applyAssetStateToPms(
     const pm = await readPm(tx.client, site, id, true);
     if (!pm || pm.schedule?.ended) continue;
     const state = pm.schedule;
-    if (!state && (pm.kind !== "asset" || assetStateOf(pm) !== "retired"))
+    if (
+      !state &&
+      (!pm.switched_off_by_import ||
+        pm.kind !== "asset" ||
+        assetStateOf(pm) !== "retired")
+    )
       continue;
     const today = localDay(now, pm);
     const made = madeAt ? Math.min(today, localDay(madeAt, pm)) : today;
