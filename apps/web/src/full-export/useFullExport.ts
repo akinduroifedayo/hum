@@ -44,8 +44,7 @@ export function useFullExport({
   const [starting, setStarting] = useState(false);
   const [startFailed, setStartFailed] = useState(false);
   const known = useRef<FullExportPage | null>(null);
-  /** Answers that arrive after a newer one was asked for are dropped. */
-  const asked = useRef(0);
+  const latestRequestId = useRef(0);
   const latest = useRef({ notify, onOpen, onSignedOut, onRefused });
   latest.current = { notify, onOpen, onSignedOut, onRefused };
 
@@ -53,9 +52,9 @@ export function useFullExport({
     async (
       request: Promise<FullExportResult<FullExportPage>>,
     ): Promise<boolean> => {
-      const mine = ++asked.current;
+      const mine = ++latestRequestId.current;
       const result = await request;
-      if (mine !== asked.current) return result.ok;
+      if (mine !== latestRequestId.current) return result.ok;
       if (result.ok) {
         const toast = finishedToast(known.current, result.value, personId);
         known.current = result.value;
@@ -87,7 +86,7 @@ export function useFullExport({
       if (online) reload();
       return;
     }
-    asked.current++;
+    latestRequestId.current++;
     known.current = null;
     setPage(null);
   }, [enabled, online, reload]);
@@ -99,15 +98,17 @@ export function useFullExport({
     return () => clearInterval(timer);
   }, [building, online, api, take]);
 
-  const expires = nextExpiry(page);
+  // Set again by every answer: with this clock ahead of the server's, the first
+  // read after expiry still says the file is kept.
   useEffect(() => {
+    const expires = nextExpiry(page);
     if (expires === null || !online) return;
     const timer = setTimeout(
       () => void take(api.poll()),
-      Math.max(0, expires - Date.now()) + 1000,
+      Math.max(POLL_MS, expires - Date.now() + 1000),
     );
     return () => clearTimeout(timer);
-  }, [expires, online, api, take]);
+  }, [page, online, api, take]);
 
   const start = useCallback(async (): Promise<boolean> => {
     setStarting(true);

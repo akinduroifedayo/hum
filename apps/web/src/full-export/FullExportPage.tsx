@@ -13,6 +13,7 @@ import { SheetNote } from "../auth/Field.tsx";
 import type { FullExportApi } from "../full-export-api.ts";
 import {
   contentsRows,
+  contentsShown,
   earlierRows,
   type PanelAction,
   type PanelView,
@@ -48,18 +49,20 @@ export function FullExportPage({
 }) {
   const compact = layout === "compact";
   const { page, reload } = exports;
-  const [contents, setContents] = useState<FullExportContents | null>(null);
+  const [counted, setCounted] = useState<FullExportContents | null>(null);
+  const { contents, live: wanted } = contentsShown(page, counted);
   const latestId = page?.latest?.id;
   useEffect(() => {
-    if (!online) return;
+    if (!wanted) setCounted(null);
+    if (!wanted || !online) return;
     let live = true;
     void api.contents().then((result) => {
-      if (live && result.ok) setContents(result.value);
+      if (live && result.ok) setCounted(result.value);
     });
     return () => {
       live = false;
     };
-  }, [api, online, latestId]);
+  }, [api, online, wanted, latestId]);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerId = useId();

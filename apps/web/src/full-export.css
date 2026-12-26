@@ -95,7 +95,6 @@
   gap: var(--space-sm);
 }
 
-/* Rows of a name and its count, or an earlier export and its file. */
 .fx-rows {
   margin: calc(-1 * var(--space-lg)) 0 0;
   padding: 0;

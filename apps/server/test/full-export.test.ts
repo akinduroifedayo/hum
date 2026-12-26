@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, it, test } from "node:test";
 import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
-import type { FullExportPage, Role } from "@hum/session";
+import type { FullExportContents, FullExportPage, Role } from "@hum/session";
 import type pg from "pg";
 import { createApp } from "../src/app.ts";
 import { EXPORT_RECORDS, SECRET_KEYS } from "../src/full-export-records.ts";
@@ -94,6 +94,28 @@ async function whileBuilding<T>(
     gate.release();
     await h.fullExports.idle();
   }
+}
+
+/** What each row of `What's in it` should say of a package: its own records, counted. */
+function countsIn(made: ReturnType<typeof unpack>): FullExportContents {
+  const kept = (...types: string[]) =>
+    types
+      .flatMap((type) => made.records(type))
+      .filter((row) => row.deleted_at === null).length;
+  const stored = (type: string) =>
+    made.records(type).filter((row) => row.verified_at !== null);
+  return {
+    people: kept("person", "site_crew"),
+    assets: kept("asset", "location"),
+    work: kept("work_order", "request"),
+    pms: kept("pm"),
+    parts: kept("part", "purchase_order", "purchase_allocated_order"),
+    files:
+      stored("media").filter((row) => row.purged_at === null).length +
+      stored("document_version").length +
+      made.records("equipment_flag_photo").length,
+    audit: made.records("audit_entry").length,
+  };
 }
 
 /** Rows no service writes here, past their triggers and links. */
@@ -676,7 +698,6 @@ describe("a full export's package", () => {
       }
     }
     assert.deepEqual(found, []);
-    // The search works: it finds what the package may hold.
     assert.ok(
       made.read("records/asset.jsonl").includes(Buffer.from('"name":"Oven"')),
     );
@@ -797,6 +818,50 @@ describe("a full export's package", () => {
       assert.equal(rows, made.about.records[record]?.count, path);
   });
 
+  it("says what the file holds, however Hum changes after it", async () => {
+    const holds = countsIn(made);
+    assert.ok(Object.values(holds).filter((n) => n > 0).length >= 5);
+    const visit = async (path: string) => {
+      const res = await call(h, h.app, token, "GET", path);
+      assert.equal(res.status, 200);
+      return res.json();
+    };
+    const asset = randomUUID();
+    const added = await call(
+      h,
+      h.app,
+      token,
+      "POST",
+      `/api/sites/${siteA}/assets`,
+      { id: asset, name: "Late Mixer", location_id: ids.hallA },
+    );
+    assert.ok(added.ok, `${added.status}`);
+    const printed = await call(
+      h,
+      h.app,
+      token,
+      "POST",
+      `/api/sites/${siteA}/labels`,
+      {
+        entries: [{ kind: "asset", id: asset, copies: 1 }],
+        options: { size: "sheet", stock: "avery_5163", cut_guides: false },
+        handoff: "print",
+      },
+    );
+    assert.equal(printed.status, 200);
+    await printed.arrayBuffer();
+
+    const live = (await visit(
+      "/api/full-exports/contents",
+    )) as FullExportContents;
+    assert.equal(live.assets, holds.assets + 1);
+    assert.ok(live.audit > holds.audit + 1);
+    const { latest } = (await visit("/api/full-exports")) as FullExportPage;
+    assert.equal(latest?.id, page.latest?.id);
+    assert.equal(latest?.state, "ready");
+    assert.deepEqual(latest?.contents, holds);
+  });
+
   it("changes nothing but its own rows, and says in the audit trail that it was made", async () => {
     const fingerprint = async () => {
       const tables = Object.keys(EXPORT_RECORDS).filter(
@@ -854,7 +919,7 @@ test("an export holds one moment while people keep working, and blocks none of t
       createRecord(tx, "location", { site_id: site, name, code: name }),
     );
   const before = await place("BEFORE");
-  await whileBuilding(h, async () => {
+  const building = await whileBuilding(h, async () => {
     const started = await call(
       h,
       h.app,
@@ -863,15 +928,21 @@ test("an export holds one moment while people keep working, and blocks none of t
       "/api/full-exports",
       {},
     );
-    assert.equal(
-      ((await started.json()) as FullExportPage).latest?.state,
-      "building",
-    );
+    const { latest } = (await started.json()) as FullExportPage;
+    assert.equal(latest?.state, "building");
 
     await place("DURING");
     await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "asset", {
+        site_id: site,
+        name: "Asset DURING",
+        location_id: before.id,
+      }),
+    );
+    await withActor(h.pool, h.admin, (tx) =>
       updateRecord(tx, "location", before.id, { name: "RENAMED" }),
     );
+    return latest;
   });
 
   const page = (await (
@@ -886,6 +957,9 @@ test("an export holds one moment while people keep working, and blocks none of t
   const trail = JSON.stringify(made.records("audit_entry"));
   assert.ok(!trail.includes("DURING") && !trail.includes("RENAMED"));
   assert.ok(!made.read("csv/locations.csv").includes("DURING"));
+  assert.deepEqual(made.records("asset"), []);
+  assert.deepEqual(page.latest?.contents, countsIn(made));
+  assert.deepEqual(building?.contents, page.latest?.contents);
 });
 
 test("only a company-level Admin starts, sees or downloads one, and only while they are one", async (t) => {

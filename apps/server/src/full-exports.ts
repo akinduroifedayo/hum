@@ -48,6 +48,7 @@ interface Row {
   person_name: string;
   started_at: Date;
   snapshot_at: Date | null;
+  contents: FullExportContents | null;
   step: FullExportGroup | null;
   step_done: string;
   step_total: string;
@@ -64,7 +65,7 @@ interface Row {
 // A file past its time is expired whether or not the sweep has run.
 const ROW = `e.id::text, e.person_id::text, p.name AS person_name, e.started_at,
   CASE WHEN e.state = 'ready' AND e.expires_at <= now() THEN 'expired' ELSE e.state END AS state,
-  e.snapshot_at, e.step, e.step_done::text, e.step_total::text,
+  e.snapshot_at, e.contents, e.step, e.step_done::text, e.step_total::text,
   e.done::text, e.total::text, e.finished_at, e.failure,
   e.needed_bytes::text, e.byte_size::text, e.expires_at,
   CASE WHEN e.state = 'ready' AND e.expires_at <= now() THEN e.expires_at
@@ -81,6 +82,7 @@ function shown(row: Row): FullExport {
     started_at: row.started_at.toISOString(),
     started_by: { id: row.person_id, name: row.person_name },
     snapshot_at: iso(row.snapshot_at),
+    contents: row.contents,
     step:
       building && row.step
         ? {
@@ -143,6 +145,18 @@ const CONTENTS: Record<FullExportGroup, string> = {
   audit: "(SELECT count(*) FROM audit_entry)",
 };
 
+/** Of the live tables, or on a build's own transaction of the moment it holds. */
+async function contentsOf(db: Db): Promise<FullExportContents> {
+  const { rows } = await db.query<Record<FullExportGroup, string>>(
+    `SELECT ${FULL_EXPORT_GROUPS.map((g) => `(${CONTENTS[g]})::text AS ${g}`).join(", ")}`,
+  );
+  const counts = rows[0];
+  if (!counts) throw new Error("no counts");
+  return Object.fromEntries(
+    FULL_EXPORT_GROUPS.map((g) => [g, Number(counts[g])]),
+  ) as FullExportContents;
+}
+
 export function createFullExports({
   pool,
   mail = null,
@@ -151,7 +165,6 @@ export function createFullExports({
   pool: Pool;
   /** The mail key and Hum's web address; null when this server can't email links. */
   mail?: { secretKey: Buffer; publicUrl: string } | null;
-  /** The release this server runs, for the package to name. */
   humVersion?: string;
 }) {
   const running = new Map<string, Promise<void>>();
@@ -338,8 +351,8 @@ export function createFullExports({
       );
       const snapshotAt = rows[0]?.at ?? new Date();
       await pool.query(
-        "UPDATE full_export SET snapshot_at = $2 WHERE id = $1",
-        [id, snapshotAt],
+        "UPDATE full_export SET snapshot_at = $2, contents = $3 WHERE id = $1",
+        [id, snapshotAt, JSON.stringify(await contentsOf(reader))],
       );
       begun();
 
@@ -424,16 +437,7 @@ export function createFullExports({
   return {
     page,
 
-    async contents(): Promise<FullExportContents> {
-      const { rows } = await pool.query<Record<FullExportGroup, string>>(
-        `SELECT ${FULL_EXPORT_GROUPS.map((g) => `(${CONTENTS[g]})::text AS ${g}`).join(", ")}`,
-      );
-      const counts = rows[0];
-      if (!counts) throw new Error("no counts");
-      return Object.fromEntries(
-        FULL_EXPORT_GROUPS.map((g) => [g, Number(counts[g])]),
-      ) as FullExportContents;
-    },
+    contents: (): Promise<FullExportContents> => contentsOf(pool),
 
     /** Starts one, or answers with the one already being built for the company. */
     async start(

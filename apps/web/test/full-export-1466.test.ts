@@ -9,6 +9,7 @@ import {
 import { createFullExportApi } from "../src/full-export-api.ts";
 import {
   contentsRows,
+  contentsShown,
   earlierRows,
   failureEffect,
   finishedToast,
@@ -39,6 +40,15 @@ const made: FullExport = {
   byte_size: null,
   expires_at: null,
   file_deleted_at: null,
+  contents: {
+    people: 48,
+    assets: 1204,
+    work: 9,
+    pms: 1,
+    parts: 2,
+    files: 8214,
+    audit: 107,
+  },
 };
 const ready: FullExport = {
   ...made,
@@ -184,6 +194,46 @@ it("lists what is in it, with counts once they are known", () => {
   assert.equal(contentsRows(contents)[6]?.count, "512,138");
 });
 
+describe("whose counts the page lists", () => {
+  const file = made.contents;
+  assert.ok(file);
+  const live = { ...file, assets: 1205, audit: 110 };
+
+  it("the export's own, while it is built and while its file is kept", () => {
+    for (const latest of [made, ready])
+      for (const counted of [live, null])
+        assert.deepEqual(contentsShown(page({ latest }), counted), {
+          contents: file,
+          live: false,
+        });
+  });
+
+  it("none, rather than Hum's of today, until a build has counted", () => {
+    const latest = { ...made, contents: null };
+    assert.deepEqual(contentsShown(page({ latest }), live), {
+      contents: null,
+      live: false,
+    });
+  });
+
+  it("Hum's of today with no export, a failed one or an expired one", () => {
+    const expired: FullExport = { ...ready, state: "expired" };
+    for (const latest of [null, failed, expired])
+      for (const counted of [live, null])
+        assert.deepEqual(contentsShown(page({ latest }), counted), {
+          contents: counted,
+          live: true,
+        });
+  });
+
+  it("asks for nothing until it knows which", () => {
+    assert.deepEqual(contentsShown(null, live), {
+      contents: null,
+      live: false,
+    });
+  });
+});
+
 it("lists earlier exports with their file while it is kept", () => {
   const rows = earlierRows(
     page({
@@ -269,6 +319,12 @@ it("reads the server's answers, and refuses one it doesn't know", async () => {
   const answers = [
     page({ latest: made, earlier: [ready] }),
     { ...page(), latest: { ...made, state: "paused" } },
+    page({ latest: { ...made, contents: null } }),
+    {
+      ...page(),
+      latest: { ...made, contents: { ...made.contents, pms: "1" } },
+    },
+    { ...page(), latest: { ...made, contents: undefined } },
   ];
   const sent: [string, RequestInit | undefined][] = [];
   const api = createFullExportApi(async (url, init) => {
@@ -282,6 +338,9 @@ it("reads the server's answers, and refuses one it doesn't know", async () => {
   });
   assert.equal(sent[0]?.[0], "/api/full-exports");
   assert.equal(sent[0]?.[1]?.body, JSON.stringify({ site_id: "site-1" }));
+  assert.equal((await api.page()).ok, false);
+  assert.equal((await api.page()).ok, true);
+  assert.equal((await api.page()).ok, false);
   assert.equal((await api.page()).ok, false);
   const gone = await createFullExportApi(async () =>
     Response.json({ error: "not_found" }, { status: 404 }),

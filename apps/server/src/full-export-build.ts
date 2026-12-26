@@ -213,7 +213,6 @@ export async function writePackage(
     total: estimatedBytes(tables, stored),
   };
 
-  /** Adds one file as its bytes come, and lists its size and checksum. */
   async function add(
     path: string,
     source: AsyncIterable<Uint8Array>,

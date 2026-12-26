@@ -34,6 +34,8 @@ export interface FullExport {
   started_by: { id: string; name: string };
   /** The one moment the package holds; null until Hum has fixed it. */
   snapshot_at: string | null;
+  /** What it held at that moment; null until then. */
+  contents: FullExportContents | null;
   /** While building: what Hum is writing now, null for settings and the like. */
   step: { group: FullExportGroup; done: number; total: number } | null;
   /** While building: how much of the whole is done, 0 to 1. */

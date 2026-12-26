@@ -50,6 +50,21 @@ export function contentsRows(
   }));
 }
 
+/**
+ * Whose counts the page lists: the export's own while it is built or its file
+ * is kept, else Hum's of today. `live` says whether to ask for today's.
+ */
+export function contentsShown(
+  page: FullExportPage | null,
+  counted: FullExportContents | null,
+): { contents: FullExportContents | null; live: boolean } {
+  if (!page) return { contents: null, live: false };
+  const { latest } = page;
+  return latest?.state === "building" || latest?.state === "ready"
+    ? { contents: latest.contents, live: false }
+    : { contents: counted, live: true };
+}
+
 interface Clock {
   timeZone: string;
   now: Date;

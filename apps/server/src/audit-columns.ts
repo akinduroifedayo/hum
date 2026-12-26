@@ -796,6 +796,7 @@ export const AUDIT_COLUMNS = perLanguage(
           "state",
           "started_at",
           "snapshot_at",
+          "contents",
           "step",
           "step_done",
           "step_total",

@@ -44,6 +44,7 @@ function parseExport(v: unknown): FullExport {
     started_at: text(v.started_at),
     started_by: { id: text(v.started_by.id), name: text(v.started_by.name) },
     snapshot_at: orNull(v.snapshot_at, text),
+    contents: orNull(v.contents, parseContents),
     step: orNull(v.step, (step) => {
       if (!isObject(step)) throw new Error("bad step");
       return {

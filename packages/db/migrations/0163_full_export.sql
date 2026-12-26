@@ -16,6 +16,8 @@ CREATE TABLE full_export (
   started_at timestamptz NOT NULL DEFAULT now(),
   -- The one moment the package holds.
   snapshot_at timestamptz,
+  -- How many of each group of records it held at that moment.
+  contents jsonb CHECK (jsonb_typeof(contents) = 'object'),
   step text,
   step_done bigint NOT NULL DEFAULT 0,
   step_total bigint NOT NULL DEFAULT 0,
@@ -33,7 +35,7 @@ CREATE TABLE full_export (
   CHECK ((finished_at IS NULL) = (state = 'building')),
   CHECK ((failure IS NOT NULL) = (state = 'failed')),
   CHECK ((byte_size IS NOT NULL AND part_count IS NOT NULL AND expires_at IS NOT NULL
-          AND snapshot_at IS NOT NULL) OR state NOT IN ('ready', 'expired')),
+          AND snapshot_at IS NOT NULL AND contents IS NOT NULL) OR state NOT IN ('ready', 'expired')),
   CHECK ((file_deleted_at IS NOT NULL) = (state = 'expired'))
 );
 -- One at a time for the company.
