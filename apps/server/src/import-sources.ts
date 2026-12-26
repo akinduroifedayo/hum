@@ -10,8 +10,8 @@ import {
   MAX_IMPORT_BYTES,
   MAX_IMPORT_COLUMNS,
   MAX_IMPORT_FILE_NAME,
+  MAX_IMPORT_FILLED_ROWS,
   MAX_IMPORT_ROWS,
-  mayExceedImportRows,
   readImportMapping,
   readImportRows,
   readImportSplit,
@@ -59,8 +59,6 @@ async function readFile(
   if (!/\.xlsx$/i.test(name)) {
     const rows = readImportRows(bytes, !legacy);
     if ("problem" in rows) return { ...refused, ...rows };
-    if (!legacy && mayExceedImportRows(rows))
-      return { ...refused, problem: "too_many_rows" };
     return { bytes, name, sources: [{ name, sheet: null, rows }] };
   }
   const result = await readXlsx(bytes, {
@@ -108,10 +106,8 @@ function sheetSource(file: string, sheet: XlsxSheet): ImportSource {
       return refuse("sheet");
     const text = cells.map(excelText);
     if (text.some((c) => c.trim())) rows.push({ row: i + 1, cells: text });
-    if (rows.length > MAX_IMPORT_ROWS + IMPORT_HEADER_ROWS)
-      return refuse("too_many_rows");
+    if (rows.length > MAX_IMPORT_FILLED_ROWS) return refuse("too_many_rows");
   }
-  if (mayExceedImportRows(rows)) return refuse("too_many_rows");
   return { ...source, rows };
 }
 

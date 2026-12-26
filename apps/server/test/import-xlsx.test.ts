@@ -394,7 +394,7 @@ for (const [format, sheet, bytesOf] of [
       [`Yard ${"x".repeat((i % 50) + 1)}`, "Dallas"].slice(0, columns),
     );
 
-  test(`${format}: a sheet that may hold over 2,000 records is refused by name, whatever row is sent`, async () => {
+  test(`${format}: over 2,001 filled rows are refused by name, whatever row is sent`, async () => {
     const cases: [string, string[][]][] = [
       ["a repeated name", [["Name", "Name"], ...ids(2001)]],
       ["a digit for a name", [["ID", "Name", "2"], ...ids(2005, 3)]],
@@ -422,6 +422,12 @@ for (const [format, sheet, bytesOf] of [
         [["Site", "Quay"], ["ID", "Name", "Area"], ...ids(2000, 3)],
       ],
       ["a title above words", [title, ["Place", "City"], ...words(2000)]],
+      // The first two rows could be a title and names, or a name and a record.
+      [
+        "one name, then a record in words",
+        [["Name", ""], ["Main", "Office"], ...ids(2000)],
+      ],
+      ["a title and 2,000 records", [title, ["ID", "Name"], ...ids(2000)]],
       ["a title and too many", [title, ["ID", "Name"], ...ids(2001)]],
       ...[2001, 2005, 2009].map((n): [string, string[][]] => [
         `${n} records`,
@@ -446,24 +452,19 @@ for (const [format, sheet, bytesOf] of [
       );
   });
 
-  test(`${format}: 2,000 records come in, under titles too when they are plain`, async () => {
+  test(`${format}: up to 2,001 filled rows come in, titles and column names included`, async () => {
     const cases: [string, string[][], number, number][] = [
       ["no title", [["ID", "Name"], ...ids(2000)], 1, 2000],
       ["one column", [["Name"], ...ids(2000, 1)], 1, 2000],
       ["one name for two columns", [["Name", ""], ...words(2000)], 1, 2000],
+      ["a blank line", [["ID", "Name"], [""], ...ids(2000)], 1, 2000],
+      ["a title", [title, ["ID", "Name"], ...ids(1999)], 2, 1999],
       [
-        "two titles",
-        [title, ["", "Printed 3 May"], ["ID", "Name"], ...ids(2000)],
-        3,
-        2000,
+        "two titles and a blank line",
+        [title, ["", "Printed 3 May"], [""], ["ID", "Name"], ...ids(1998)],
+        4,
+        1998,
       ],
-      [
-        "a title, then a sheet with a blank line",
-        [title, [""], ["ID", "Name", "Area"], ...ids(2000, 3)],
-        3,
-        2000,
-      ],
-      // Up to 2,001 rows, no choice of row can get around the limit.
       ["one column under a title", [title, ["Name"], ...ids(1999, 1)], 2, 1999],
       [
         "a pair above the names",

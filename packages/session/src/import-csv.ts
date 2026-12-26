@@ -19,6 +19,12 @@ export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
  * the file: 2,000 take about 5 seconds, 5,000 took 26.
  */
 export const MAX_IMPORT_ROWS = 2000;
+/**
+ * The rows one sheet may fill, titles and column names included. A title can
+ * look just like a record, so every row counts. That way no choice of the row
+ * with the column names gets a sheet under the limit by dropping records.
+ */
+export const MAX_IMPORT_FILLED_ROWS = MAX_IMPORT_ROWS + 1;
 export const MAX_IMPORT_COLUMNS = 200;
 export const IMPORT_HEADER_ROWS = 10;
 
@@ -192,8 +198,7 @@ function split(
     at = read.next;
     const { cells } = read;
     if (isBlank(cells)) continue;
-    if (++filled > MAX_IMPORT_ROWS + IMPORT_HEADER_ROWS)
-      return { problem: "too_many_rows" };
+    if (++filled > MAX_IMPORT_FILLED_ROWS) return { problem: "too_many_rows" };
     if (cells.length > MAX_IMPORT_COLUMNS) {
       while (cells.at(-1)?.trim() === "") cells.pop();
       if (cells.length > MAX_IMPORT_COLUMNS)
@@ -266,50 +271,4 @@ export function suggestedHeader(rows: ImportFileRow[]): number | null {
     new Set(labels).size === labels.length
     ? first.row
     : null;
-}
-
-/**
- * Whether these rows may hold more records than one import takes. The first row
- * names the columns and every other is a record, unless what is above the names
- * is plainly a title. Otherwise a person could only get under the limit by
- * choosing a lower row, and the records above it would be lost.
- */
-export function mayExceedImportRows(rows: ImportFileRow[]): boolean {
-  if (rows.length - 1 <= MAX_IMPORT_ROWS) return false;
-  // A title is one cell on its own, so the names are in the first row with two.
-  const at = rows.findIndex(
-    ({ cells }) => cells.filter((cell) => cell.trim() !== "").length > 1,
-  );
-  const header = rows[at];
-  const records = rows.slice(at + 1);
-  return (
-    !header ||
-    records.length > MAX_IMPORT_ROWS ||
-    !namesColumns(header, records)
-  );
-}
-
-/**
- * Whether a row plainly names the columns under it, and isn't a record itself.
- * It has a name for every column in use, no name comes back as a value under
- * it, and it has words where a column's values have numbers.
- */
-function namesColumns(header: ImportFileRow, records: ImportFileRow[]) {
-  const width = Math.max(...records.map(({ cells }) => cells.length));
-  let used = 0;
-  let numbered = 0;
-  for (let column = 0; column < width; column++) {
-    const values = records
-      .map(({ cells }) => cells[column]?.trim() ?? "")
-      .filter((value) => value !== "");
-    if (values.length * 2 < records.length) continue;
-    used++;
-    const name = header.cells[column]?.trim() ?? "";
-    if (!name || values.includes(name)) return false;
-    if (values.filter((v) => /\d/.test(v)).length * 10 < values.length * 9)
-      continue;
-    if (/\d/.test(name)) return false;
-    numbered++;
-  }
-  return used > 1 && numbered > 0;
 }

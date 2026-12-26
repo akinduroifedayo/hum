@@ -9,6 +9,7 @@ import {
   type ImportTable,
   MAX_IMPORT_BYTES,
   MAX_IMPORT_COLUMNS,
+  MAX_IMPORT_FILLED_ROWS,
   MAX_IMPORT_ROWS,
   readImportCsv,
 } from "@hum/session";
@@ -369,7 +370,10 @@ it("the page's words name the same limits Hum holds a file to", () => {
     new RegExp(`"web\\.import\\.${key}":\\s*"([^"]*)"`).exec(words)?.[1] ?? "";
   const rows = MAX_IMPORT_ROWS.toLocaleString("en-US");
   assert.match(said("dropBody"), new RegExp(rows));
-  assert.match(said("file\\.over_rows"), new RegExp(rows));
+  assert.match(
+    said("file\\.over_rows"),
+    new RegExp(MAX_IMPORT_FILLED_ROWS.toLocaleString("en-US")),
+  );
   assert.match(
     said("file\\.too_many_columns"),
     new RegExp(String(MAX_IMPORT_COLUMNS)),

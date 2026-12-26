@@ -18,7 +18,6 @@ import {
   importFields,
   importKinds,
   importTable,
-  MAX_IMPORT_ROWS,
   type PlacementTarget,
   splitRows,
   suggestedHeader,
@@ -324,13 +323,6 @@ export function sourceProblem(source: ImportSource, items: OpenFiles["items"]) {
   if (!first) return "empty";
   if (rows.length === 1) return "no_rows";
   if (first.row > IMPORT_HEADER_ROWS) return "no_header";
-  if (
-    !rows.some(
-      (r, i) =>
-        r.row <= IMPORT_HEADER_ROWS && rows.length - i - 1 <= MAX_IMPORT_ROWS,
-    )
-  )
-    return "too_many_rows";
   return null;
 }
 

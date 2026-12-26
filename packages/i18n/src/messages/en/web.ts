@@ -10060,7 +10060,7 @@ export const web = {
   "web.import.file.too_large":
     "It’s over 5 MB. Split it, then import each part.",
   "web.import.file.over_rows":
-    "Hum counts more than 2,000 records. Take out any rows above the column names, or split it and import each part.",
+    "It has more than 2,001 filled rows, counting titles and column names. Take out any titles, or split it and import each part.",
   "web.import.file.too_many_columns":
     "It has more than 200 columns. Take out the ones you don’t need.",
   "web.import.file.bad_quote":
