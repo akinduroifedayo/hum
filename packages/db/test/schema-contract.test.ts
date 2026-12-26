@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import type pg from "pg";
-import { migrate } from "../src/migrate.ts";
+import { migrate, migrationsDir } from "../src/migrate.ts";
 import {
   checkSchemaContract,
   formatViolations,
@@ -255,7 +257,22 @@ describe("schema contract", () => {
     assert.deepEqual(await redacted("chart_insight_dismissal"), [
       "observation",
     ]);
-    assert.deepEqual(await redacted("webhook"), ["address"]);
+    assert.deepEqual(await redacted("webhook"), ["address", "address_host"]);
+    // Its table comes with 0182 (#1483).
+    assert.deepEqual(await redacted("import_person"), ["email", "rate"]);
+    // Each replacement starts over, so one written beside another drops its lines.
+    for (const file of await readdir(migrationsDir)) {
+      const text = await readFile(path.join(migrationsDir, file), "utf8");
+      const [body = ""] =
+        text.match(/FUNCTION hum_redacted_columns[\s\S]*?\n\$\$;/) ?? [];
+      for (const [, table, list] of body.matchAll(
+        /WHEN '(\w+)' THEN ARRAY\[(.*?)\]/g,
+      )) {
+        const kept = await redacted(table as string);
+        for (const [, column] of (list as string).matchAll(/'(\w+)'/g))
+          assert.ok(kept?.includes(column as string), `${file}: ${table}`);
+      }
+    }
     assert.deepEqual(await redacted("webhook_secret"), ["secret_ciphertext"]);
   });
 

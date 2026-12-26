@@ -80,12 +80,13 @@ describe("webhook tables", () => {
   });
   after(() => close());
 
-  it("keeps an address and a secret out of the audit trail, and says the host", async () => {
+  it("keeps an address, its host and a secret out of the audit trail", async () => {
     const hook = await webhook();
     const sealed = await secret(hook.id);
     const [entry] = await readAuditTrail(pool, "webhook", hook.id);
     assert.equal(entry?.after_value.address, "[redacted]");
-    assert.equal(entry?.after_value.address_host, "hooks.example.test");
+    // A host's label can be the token.
+    assert.equal(entry?.after_value.address_host, "[redacted]");
     const [kept] = await readAuditTrail(pool, "webhook_secret", sealed.id);
     assert.equal(kept?.after_value.secret_ciphertext, "[redacted]");
   });
@@ -145,6 +146,39 @@ describe("webhook tables", () => {
     ])
       await assert.rejects(webhook(fields), JSON.stringify(fields));
     await webhook({ off_reason: "restore", off_since: new Date() });
+  });
+
+  it("goes without an address only while off since a restore, or removed", async () => {
+    const none = { address: null, address_host: null };
+    const off = (off_reason: string) => ({ off_reason, off_since: new Date() });
+    for (const fields of [
+      none,
+      { ...none, ...off("paused") },
+      { ...none, ...off("failures") },
+      { ...off("restore"), address: null },
+      { ...off("restore"), address_host: null },
+    ])
+      await assert.rejects(webhook(fields), /webhook_address/);
+    const on = await webhook();
+    await assert.rejects(change("webhook", on.id, none), /webhook_address/);
+
+    const restored = await webhook({ ...none, ...off("restore") });
+    for (const off_reason of [null, "paused", "failures"])
+      await assert.rejects(
+        change("webhook", restored.id, {
+          off_reason,
+          off_since: off_reason && new Date(),
+        }),
+        /webhook_address/,
+      );
+    await change("webhook", restored.id, {
+      address: "https://hooks.example.test/again",
+      address_host: "hooks.example.test",
+    });
+    await change("webhook", restored.id, { off_reason: null, off_since: null });
+
+    const gone = await webhook({ ...none, ...off("restore") });
+    await remove("webhook", gone.id);
   });
 
   it("uses an intent once", async () => {
