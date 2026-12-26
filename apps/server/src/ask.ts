@@ -127,7 +127,7 @@ async function stampOf(
        (SELECT string_agg(a.id::text || ':' || a.version::text, ',' ORDER BY a.id) FROM site_ai_setting a
          WHERE a.site_id = $2::uuid)), 'UTF8')), 'hex') AS access,
        (SELECT coalesce(string_agg(r.id::text || ':' || r.version::text, ',' ORDER BY r.id), '') FROM (
-         SELECT id, version FROM work_order WHERE site_id = $2::uuid AND id = ANY($3::uuid[]) AND deleted_at IS NULL
+         SELECT id, version FROM work_order WHERE site_id = $2::uuid AND id = ANY($3::uuid[]) AND undone_at IS NULL
          UNION ALL
          SELECT id, version FROM asset WHERE site_id = $2::uuid AND id = ANY($3::uuid[]) AND deleted_at IS NULL
          UNION ALL
@@ -138,7 +138,7 @@ async function stampOf(
          SELECT id, version FROM person WHERE id = ANY($3::uuid[])
          UNION ALL
          SELECT w.id, w.version FROM work_order w LEFT JOIN asset a ON a.id = w.asset_id
-         WHERE $4::boolean AND w.site_id = $2::uuid
+         WHERE $4::boolean AND w.site_id = $2::uuid AND w.undone_at IS NULL
            AND (w.status IN ('approved', 'planned') OR (w.status = 'scheduled'
              AND (w.scheduled_day IS NULL OR w.scheduled_shift_id IS NULL)))
            AND ($5::uuid IS NULL OR w.asset_id = $5::uuid)
@@ -223,7 +223,7 @@ async function jobAt(
 ): Promise<JobRow | null> {
   const { rows } = await db.query<JobRow>(
     `SELECT id, code, title, asset_id, location_id FROM work_order
-     WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL`,
+     WHERE id = $1 AND site_id = $2 AND undone_at IS NULL`,
     [id, site],
   );
   return rows[0] ?? null;

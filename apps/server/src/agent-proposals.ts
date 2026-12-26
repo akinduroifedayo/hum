@@ -280,9 +280,10 @@ async function readOrder(
   id: string,
   lock = "",
 ): Promise<OrderRow | null> {
-  const res = await db.query<OrderRow>(`${ORDER_SQL} WHERE w.id = $1 ${lock}`, [
-    id,
-  ]);
+  const res = await db.query<OrderRow>(
+    `${ORDER_SQL} WHERE w.id = $1 AND w.undone_at IS NULL ${lock}`,
+    [id],
+  );
   return res.rows[0] ?? null;
 }
 

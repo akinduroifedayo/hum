@@ -188,7 +188,7 @@ async function resolveTarget(
        w.asset_id, w.location_id, EXISTS (SELECT 1 FROM pm p WHERE p.id = w.pm_id AND p.kind = 'route') AS route,
        (SELECT e.created_by FROM work_order_event e WHERE e.work_order_id = w.id AND e.to_status = 'complete'
         ORDER BY e.sync_seq DESC LIMIT 1) AS completed_by
-     FROM work_order w WHERE w.site_id = $1 AND w.id = $2 AND w.deleted_at IS NULL FOR NO KEY UPDATE`,
+     FROM work_order w WHERE w.site_id = $1 AND w.id = $2 AND w.undone_at IS NULL FOR NO KEY UPDATE`,
           [site, orderId],
         )
       ).rows[0]
@@ -532,7 +532,7 @@ export function createPartMovementsService(pool: Pool) {
       );
       const closeout = order
         ? await pool.query(
-            "SELECT 1 FROM work_order WHERE site_id = $1 AND id = $2 AND deleted_at IS NULL",
+            "SELECT 1 FROM work_order WHERE site_id = $1 AND id = $2 AND undone_at IS NULL",
             [site, order],
           )
         : null;

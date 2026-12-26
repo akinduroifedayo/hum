@@ -68,7 +68,7 @@ async function matchingOrders(
        WHERE l.site_id = $1
      )
      SELECT w.id FROM work_order w LEFT JOIN asset a ON a.id = w.asset_id
-     WHERE w.site_id = $1
+     WHERE w.site_id = $1 AND w.undone_at IS NULL
        AND ($2::uuid IS NULL OR w.asset_id = $2::uuid)
        AND ($3::uuid IS NULL OR
          CASE WHEN w.asset_id IS NULL THEN w.location_id ELSE a.location_id END
@@ -105,7 +105,7 @@ async function assignedWork(
        scheduled_day::text AS scheduled_day, lead_id, crew_id,
        coalesce(assignee_ids, '[]'::jsonb) AS assignee_ids
      FROM work_order
-     WHERE site_id = $1 AND status NOT IN ('complete', 'closed', 'cancelled')
+     WHERE site_id = $1 AND undone_at IS NULL AND status NOT IN ('complete', 'closed', 'cancelled')
        AND ($2::uuid[] IS NULL OR id = ANY($2::uuid[]))
      ORDER BY priority, work_order.scheduled_day NULLS LAST, finish_by, code, id`,
     [site, await matchingOrders(db, site, filters)],
@@ -162,7 +162,7 @@ async function recentActivity(
   const { rows } = await db.query<MonitorActivity["order"]>(
     `SELECT e.*, w.code, w.title
      FROM work_order_event e JOIN work_order w ON w.id = e.work_order_id
-     WHERE e.site_id = $1
+     WHERE e.site_id = $1 AND w.undone_at IS NULL
        AND ($2::uuid[] IS NULL OR e.work_order_id = ANY($2::uuid[]))
      ORDER BY e.sync_seq DESC LIMIT $3`,
     [site, await matchingOrders(db, site, filters), RECENT_EVENTS],

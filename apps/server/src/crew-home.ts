@@ -27,7 +27,7 @@ async function openOrders(
      LEFT JOIN asset a ON a.id = w.asset_id
      LEFT JOIN location l ON l.id =
        CASE WHEN w.asset_id IS NULL THEN w.location_id ELSE a.location_id END
-     WHERE w.site_id = $1 AND w.status NOT IN ('closed', 'cancelled')`,
+     WHERE w.site_id = $1 AND w.undone_at IS NULL AND w.status NOT IN ('closed', 'cancelled')`,
     [site],
   );
   return rows.map((row) => {

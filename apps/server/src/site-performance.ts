@@ -172,7 +172,7 @@ export function createSitePerformanceService({
   ): Promise<SiteJob[]> {
     const { rows } = await pool.query<SiteJob>(
       `SELECT id, code, title FROM work_order
-       WHERE site_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL`,
+       WHERE site_id = $1 AND id = ANY($2::uuid[]) AND undone_at IS NULL`,
       [site, ids],
     );
     const known = new Map(rows.map((row) => [row.id, row]));

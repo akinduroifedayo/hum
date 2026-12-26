@@ -869,7 +869,7 @@ async function ownerScope(
                  WHERE t.id = $1 AND t.deleted_at IS NULL`,
     work_order: `SELECT s.organisation_id, w.site_id, w.title AS name FROM work_order w
                  JOIN site s ON s.id = w.site_id
-                 WHERE w.id = $1 AND w.deleted_at IS NULL AND s.deleted_at IS NULL`,
+                 WHERE w.id = $1 AND w.undone_at IS NULL AND s.deleted_at IS NULL`,
     pm: `SELECT s.organisation_id, p.site_id, p.title AS name FROM pm p
          JOIN site s ON s.id = p.site_id
          WHERE p.id = $1 AND p.deleted_at IS NULL AND s.deleted_at IS NULL`,
@@ -969,7 +969,7 @@ interface WorkOrderRow extends Scope {
 const WORK_ORDER_SQL = `SELECT w.id, w.site_id, s.organisation_id, w.asset_id, w.location_id, w.status,
   w.lead_id, w.assignee_ids, w.crew_id, hum_work_order_started(w.id) AS started
   FROM work_order w JOIN site s ON s.id = w.site_id
-  WHERE w.deleted_at IS NULL AND s.deleted_at IS NULL`;
+  WHERE w.undone_at IS NULL AND s.deleted_at IS NULL`;
 
 async function workOrderRow(db: Db, id: string): Promise<WorkOrderRow | null> {
   const res = await db.query<WorkOrderRow>(`${WORK_ORDER_SQL} AND w.id = $1`, [

@@ -287,7 +287,7 @@ async function readWeek(
   }>(
     `SELECT w.id, w.status, w.scheduled_day::text AS scheduled_day
      FROM work_order w
-     WHERE w.site_id = $1
+     WHERE w.site_id = $1 AND w.undone_at IS NULL
        AND (w.scheduled_day BETWEEN $2::date AND $2::date + 6 OR w.id = ANY ($3::uuid[]))`,
     [siteId, weekStart, [...relevant]],
   );

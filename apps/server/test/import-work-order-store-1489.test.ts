@@ -16,6 +16,7 @@ import {
   type ValidWorkOrder,
   writeImportedWorkOrders,
 } from "../src/import-work-order-store.ts";
+import { undoImportedWorkOrders } from "../src/import-work-order-undo.ts";
 import {
   reviewWorkOrders,
   type WorkOrderReview,
@@ -803,25 +804,17 @@ describe("storing imported work orders (#1489)", () => {
       const id = randomUUID();
       const add = (order: string) =>
         as(h.admin, async (tx) => {
-          const row = link(await fresh(tx), order, { source_id: "OLD-92" });
-          await tx.client.query(row);
+          const batch = await fresh(tx);
+          await tx.client.query(link(batch, order, { source_id: "OLD-92" }));
           await createRecord(tx, "work_order", bare({ id: order }));
+          return batch;
         });
-      await add(id);
+      const batch = await add(id);
       await refusedWhole(() => add(randomUUID()), /import_duplicate/);
-      // Undo (#1478) will remove one; today's rules refuse it, so set it here.
-      const client = await h.pool.connect();
-      try {
-        await client.query("BEGIN");
-        await client.query("SET LOCAL session_replication_role = replica");
-        await client.query(
-          "UPDATE work_order SET deleted_at = now() WHERE id = $1",
-          [id],
-        );
-        await client.query("COMMIT");
-      } finally {
-        client.release();
-      }
+      const undone = await as(h.admin, (tx) =>
+        undoImportedWorkOrders(tx, { id: batch, site_id: site.id }),
+      );
+      assert.equal(undone.result, "undone");
       await add(randomUUID());
     });
 

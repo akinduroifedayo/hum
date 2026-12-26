@@ -133,7 +133,7 @@ async function ordersOf(
      CROSS JOIN LATERAL (
        SELECT least(w.created_at, (SELECT min(e.made_at) FROM work_order_event e
          WHERE e.work_order_id = w.id AND e.kind = 'created')) AS at) raised
-     WHERE w.site_id = $1 AND w.deleted_at IS NULL
+     WHERE w.site_id = $1 AND w.undone_at IS NULL
        AND raised.at >= ($2::date::timestamp AT TIME ZONE $4)
        AND raised.at < (($3::date + 1)::timestamp AT TIME ZONE $4)
      ORDER BY w.code`,

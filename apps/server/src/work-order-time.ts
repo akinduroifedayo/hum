@@ -216,7 +216,7 @@ async function lockOrder(
   const found = await tx.client.query<Locked>(
     `SELECT w.site_id, w.status, w.status_since, w.lead_id, w.assignee_ids, w.crew_id
      FROM work_order w JOIN site s ON s.id = w.site_id
-     WHERE w.id = $2::uuid
+     WHERE w.id = $2::uuid AND w.undone_at IS NULL
        AND ${guests ? workOrderVisibleTo("$1") : siteVisibleTo("$1")}
      FOR NO KEY UPDATE OF w`,
     [personId, id],

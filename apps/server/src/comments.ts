@@ -77,7 +77,8 @@ async function targetOf(db: Db, ref: CommentRecordRef) {
     `SELECT r.site_id, r.created_by,
       ${ref.table === "work_order" ? "r.assignee_ids" : "NULL"} AS assignee_ids
     FROM ${ref.table} r JOIN site s ON s.id = r.site_id
-    WHERE r.id = $1 AND r.deleted_at IS NULL AND s.deleted_at IS NULL`,
+    WHERE r.id = $1 AND r.deleted_at IS NULL AND s.deleted_at IS NULL
+      ${ref.table === "work_order" ? "AND r.undone_at IS NULL" : ""}`,
     [ref.id],
   );
   const row = rows[0];

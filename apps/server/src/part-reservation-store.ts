@@ -136,7 +136,7 @@ export async function lockPartReservations(tx: ActorTx, siteId: string) {
 async function visibleOrder(db: Db, personId: string, orderId: string) {
   const found = await db.query<{ site_id: string }>(
     `SELECT w.site_id FROM work_order w JOIN site s ON s.id = w.site_id
-     WHERE w.id = $2 AND w.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
+     WHERE w.id = $2 AND w.undone_at IS NULL AND ${siteVisibleTo("$1")}`,
     [personId, orderId],
   );
   return found.rows[0]?.site_id;

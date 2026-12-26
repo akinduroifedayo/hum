@@ -936,6 +936,7 @@ export const server = {
   "server.audit-columns.AUDIT_COLUMNS.work_order.follow_up_of": "Follow-up of",
   "server.audit-columns.AUDIT_COLUMNS.work_order.follow_up_step_id":
     "Raised from step",
+  "server.audit-columns.AUDIT_COLUMNS.work_order.undone_at": "Import undone",
   "server.audit-columns.AUDIT_COLUMNS.work_order.code": "Code",
   "server.audit-columns.AUDIT_COLUMNS.work_order.asset_id": "Asset",
   "server.audit-columns.AUDIT_COLUMNS.work_order.location_id": "Location",

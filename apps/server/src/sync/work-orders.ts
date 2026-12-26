@@ -61,14 +61,19 @@ const entry = {
   entryWorkOrder: createdForWorkOrder,
 } as const;
 
+/** A phone drops every order that undoing its import took out. */
+const UNDONE_IS_REMOVED =
+  "jsonb_build_object('deleted_at', coalesce(x.deleted_at, x.undone_at))";
+
 export const WORK_ORDER_ADAPTERS = {
   work_order: defineTableAdapter("work_order", {
     pull: {
+      more: () => ` || ${UNDONE_IS_REMOVED}`,
       guest: {
         where: "x.site_id = $1 AND x.assignee_ids ? $5::text",
         // No other person on it (guestView in @hum/session).
         row: `jsonb_build_object('lead_id', NULL, 'crew_id', NULL,
-            'assignee_ids', jsonb_build_array($5::text))`,
+            'assignee_ids', jsonb_build_array($5::text)) || ${UNDONE_IS_REMOVED}`,
       },
     },
     access: {

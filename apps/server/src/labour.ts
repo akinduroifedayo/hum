@@ -556,7 +556,7 @@ async function otherCostsOf(
   const found = await db.query(
     `SELECT w.site_id, w.status, w.lead_id, w.assignee_ids, w.crew_id, s.currency
      FROM work_order w JOIN site s ON s.id = w.site_id
-     WHERE w.id = $2 AND w.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
+     WHERE w.id = $2 AND w.undone_at IS NULL AND ${siteVisibleTo("$1")}`,
     [personId, workOrderId],
   );
   const order = found.rows[0];

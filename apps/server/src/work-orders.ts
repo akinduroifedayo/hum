@@ -657,7 +657,7 @@ export async function applyPriorityChange(
   }>(
     `SELECT w.site_id, w.status, w.priority, w.target_from
      FROM work_order w JOIN site s ON s.id = w.site_id
-     WHERE w.id = $2::uuid AND ${siteVisibleTo("$1")}
+     WHERE w.id = $2::uuid AND w.undone_at IS NULL AND ${siteVisibleTo("$1")}
      FOR NO KEY UPDATE OF w`,
     [personId, id],
   );
@@ -965,7 +965,7 @@ export async function applyReadinessCommand(
   }>(
     `SELECT w.site_id, w.status, w.readiness, w.lead_id, w.assignee_ids, w.crew_id
      FROM work_order w JOIN site s ON s.id = w.site_id
-     WHERE w.id = $2::uuid AND ${siteVisibleTo("$1")}
+     WHERE w.id = $2::uuid AND w.undone_at IS NULL AND ${siteVisibleTo("$1")}
      FOR NO KEY UPDATE OF w`,
     [personId, id],
   );
@@ -1198,7 +1198,7 @@ export async function applyWorkOrderUpdate(
   if (problem) return { error: "invalid", ...problem };
   const found = await tx.client.query(
     `SELECT ${COLUMNS} FROM work_order w JOIN site s ON s.id = w.site_id
-     WHERE w.id = $2::uuid AND ${siteVisibleTo("$1")}
+     WHERE w.id = $2::uuid AND w.undone_at IS NULL AND ${siteVisibleTo("$1")}
      FOR NO KEY UPDATE OF w`,
     [personId, id],
   );
@@ -1252,7 +1252,7 @@ export async function workOrdersAt(
   siteId: string,
 ): Promise<WorkOrder[]> {
   const orders = await db.query(
-    `SELECT ${COLUMNS} FROM work_order w WHERE w.site_id = $1
+    `SELECT ${COLUMNS} FROM work_order w WHERE w.site_id = $1 AND w.undone_at IS NULL
      ORDER BY w.created_at DESC, w.id`,
     [siteId],
   );
@@ -1910,14 +1910,14 @@ export function createWorkOrdersService({
       const ids = [assetId, ...below.rows.map((r) => r.id)];
       const orders = await pool.query(
         `SELECT ${COLUMNS} FROM work_order w
-         WHERE w.site_id = $1 AND w.asset_id = ANY($2::uuid[])
+         WHERE w.site_id = $1 AND w.asset_id = ANY($2::uuid[]) AND w.undone_at IS NULL
          ORDER BY w.created_at DESC, w.id`,
         [site, ids],
       );
       const reasons = await pool.query<{ id: string; reason: string }>(
         `SELECT DISTINCT ON (e.work_order_id) e.work_order_id AS id, e.reason
          FROM work_order_event e JOIN work_order w ON w.id = e.work_order_id
-         WHERE w.site_id = $1 AND w.asset_id = ANY($2::uuid[])
+         WHERE w.site_id = $1 AND w.asset_id = ANY($2::uuid[]) AND w.undone_at IS NULL
            AND w.status = 'cancelled' AND e.kind = 'cancelled'
          ORDER BY e.work_order_id, e.created_at DESC`,
         [site, ids],

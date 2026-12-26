@@ -177,7 +177,7 @@ export async function recordMeterReading(
     }>(
       `SELECT w.work_type,w.asset_id,w.assignee_ids ? $3::text AS assigned
        FROM work_order w JOIN site s ON s.id=w.site_id JOIN person p ON p.organisation_id=s.organisation_id
-       WHERE w.site_id=$1 AND w.id=$2 AND p.id::text=$3 AND w.deleted_at IS NULL AND s.deleted_at IS NULL FOR SHARE OF w`,
+       WHERE w.site_id=$1 AND w.id=$2 AND p.id::text=$3 AND w.undone_at IS NULL AND s.deleted_at IS NULL FOR SHARE OF w`,
       [site, workOrderId, tx.actor],
     );
     const order = rows[0];

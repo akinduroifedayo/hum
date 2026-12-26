@@ -63,13 +63,16 @@ export const GUEST_ACCESS_ACTOR = "system:guest-access";
  * whose accepted late entry Hum is writing now (`hum_guest_on_work`, #177).
  */
 export function guestAssigned(w: string, person: string): string {
-  return `(${w}.assignee_ids ? (${person})::text AND hum_guest_on_work(${w}.site_id, (${person})::text))`;
+  return `(${w}.undone_at IS NULL AND ${w}.assignee_ids ? (${person})::text AND hum_guest_on_work(${w}.site_id, (${person})::text))`;
 }
 
-/** SQL: `person` may reach work order `w` at site `s`: as a reader of the site, or as a guest on it. */
+/**
+ * SQL: `person` may reach work order `w` at site `s`: as a reader of the site,
+ * or as a guest on it. Undoing its import takes a work order away from everyone.
+ */
 export function workOrderVisibleTo(person: string, w = "w"): string {
   // i18n-ignore: SQL syntax
-  return `((${siteVisibleTo(person)}) OR ${guestAssigned(w, person)})`;
+  return `(${w}.undone_at IS NULL AND ((${siteVisibleTo(person)}) OR ${guestAssigned(w, person)}))`;
 }
 
 /**

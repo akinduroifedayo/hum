@@ -1156,6 +1156,9 @@ export function createSyncService({
     const record = found.rows[0];
     if (!record) return refuse(change, "unknown_record");
     if (record.scope !== change.site_id) return refuse(change, "wrong_site");
+    // Undoing its import took the order away before this reached Hum (#1489).
+    if (entry.table === "work_order" && record.row.undone_at !== null)
+      return refuse(change, "unknown_record");
 
     if (change.op === "update")
       return update(tx, who, entry, change, record.row);
@@ -2163,6 +2166,19 @@ export function createSyncService({
     if (record && record.scope !== change.site_id)
       return refuse(change, "wrong_site");
     const rules = adapterFor(entry.table).review;
+    // An order whose import was undone takes no late entry: nobody can open it.
+    const order =
+      entry.table === "work_order"
+        ? change.record_id
+        : await rules.reviewOrder(tx, change);
+    if (order) {
+      const undone = await tx.client.query<{ undone: boolean }>(
+        `SELECT undone_at IS NOT NULL AS undone FROM work_order
+         WHERE id = $1 AND site_id = $2 FOR KEY SHARE`,
+        [order, change.site_id],
+      );
+      if (undone.rows[0]?.undone) return refuse(change, "unknown_record");
+    }
     if (record && change.op === "create" && !rules.createMayExist)
       return refuse(change, "invalid", "record_already_exists");
     const current = record?.row;

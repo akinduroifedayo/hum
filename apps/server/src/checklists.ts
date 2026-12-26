@@ -121,7 +121,7 @@ export async function lockOrder(
     `SELECT w.site_id, w.status, w.code, w.asset_id, w.location_id, w.lead_id,
             w.assignee_ids, w.crew_id
      FROM work_order w JOIN site s ON s.id = w.site_id
-     WHERE w.id = $2::uuid AND w.deleted_at IS NULL AND ${siteVisibleTo("$1")}
+     WHERE w.id = $2::uuid AND w.undone_at IS NULL AND ${siteVisibleTo("$1")}
      FOR NO KEY UPDATE OF w`,
     [personId, id],
   );
@@ -788,7 +788,7 @@ export async function workOrderCreateAction(
     `SELECT w.site_id, w.status, w.code, w.asset_id, w.location_id, w.lead_id,
             w.assignee_ids, w.crew_id
      FROM work_order w
-     WHERE w.id = $1 AND w.site_id = $2 AND w.deleted_at IS NULL
+     WHERE w.id = $1 AND w.site_id = $2 AND w.undone_at IS NULL
        AND EXISTS (SELECT 1 FROM checklist_step s
                    WHERE s.id = $3 AND s.work_order_id = w.id AND s.deleted_at IS NULL)`,
     [input.follow_up_of, siteId, input.follow_up_step_id],
