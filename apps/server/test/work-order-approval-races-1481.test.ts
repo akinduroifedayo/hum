@@ -8,14 +8,17 @@ import {
 } from "../src/work-orders.ts";
 import {
   answer,
+  at,
   call,
   cost,
+  detailOf,
   edit,
   h,
   history,
   id,
   make,
   ok,
+  outcomeOf,
   push,
   rule,
   rules,
@@ -36,14 +39,13 @@ async function overlap<A, B>(
   first: (tx: ActorTx) => Promise<A>,
   second: () => Promise<B>,
 ): Promise<[A, B]> {
-  let later: Promise<B> | undefined;
-  const done = await writeAs(who, async (tx) => {
-    const result = await first(tx);
-    later = second();
+  const { done, later } = await writeAs(who, async (tx) => {
+    const done = await first(tx);
+    const later = second();
     await blocked(1);
-    return result;
+    return { done, later };
   });
-  return [done, await (later as Promise<B>)];
+  return [done, await later];
 }
 
 /** Waits until this many connections to this test's database wait for a lock. */
@@ -222,7 +224,8 @@ it("asks for a stale edit that crosses a rule, and refuses a start from a stale 
   const stale = await ok(
     call("Technician", "GET", `/api/work-orders/${order}`),
   );
-  assert.equal(stale.work_order.approval, null);
+  assert.equal(at(stale, "work_order", "approval"), null);
+  const shown = detailOf(stale).work_order;
 
   await edit(order, { title: "Replace press seal and guard" });
   const late = await push(
@@ -230,7 +233,7 @@ it("asks for a stale edit that crosses a rule, and refuses a start from a stale 
       op: "update",
       record_id: order,
       fields: { work_type: "safety" },
-      base: { work_type: stale.work_order.version },
+      base: { work_type: shown.version },
     },
     "Planner",
   );
@@ -241,12 +244,9 @@ it("asks for a stale edit that crosses a rule, and refuses a start from a stale 
   assert.deepEqual(await answer(start(order)), WAITING);
   const sent = await push({
     record_id: order,
-    fields: { kind: "start", from: stale.work_order.status },
+    fields: { kind: "start", from: shown.status },
   });
-  assert.deepEqual(
-    [sent.outcome, (sent as { detail?: string }).detail],
-    ["refused", "work_order_waiting_approval"],
-  );
+  assert.deepEqual(outcomeOf(sent), ["refused", "work_order_waiting_approval"]);
   assert.deepEqual(await written(order), before);
   assert.equal(await startedEvents(order), 0);
 });

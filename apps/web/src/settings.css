@@ -651,7 +651,6 @@ button.reason-name:disabled {
 .approval-name > .is-waiting {
   color: var(--signal-amber-text);
 }
-/* The work whose approvals a switch or a removal ends. */
 .approval-ends {
   margin: 0;
   padding: 0;

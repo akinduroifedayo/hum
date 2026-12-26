@@ -9697,6 +9697,7 @@ export const web = {
       "{count} work orders are waiting for approval. Their approvals end now, and the work can start once its other checks are met.",
   },
   "web.approvalRules.endsMore": "{count} more",
+  "web.approvalRules.noEstimate": "No estimate",
   "web.approvalRules.endsKeeps":
     "What was already approved or rejected keeps its record.",
   "web.approvalRules.endsKeepsRule":
