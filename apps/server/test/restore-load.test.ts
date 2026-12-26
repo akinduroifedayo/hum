@@ -197,10 +197,11 @@ describe("owner restore", () => {
         "site_ai_setting",
         "site_mail_setting",
         "sync_conflict",
+        "sync_era",
         "time_sheet_export",
       ].map((table) => `records/${table}.jsonl`),
     ]);
-    assert.equal(again.preview.records, args.check.preview.records + 1);
+    assert.equal(again.preview.records, args.check.preview.records + 2);
     const archive = await readArchive(source);
     const lines = (table: string) =>
       Buffer.from(archive.get(`records/${table}.jsonl`) ?? [])
@@ -316,10 +317,20 @@ describe("owner restore", () => {
     }
   });
   it("starts forward migration writes beyond the package maxima", async (t) => {
-    const path = await editArchive(await readArchive(source), dir, (m) => {
-      m.hum.migrations = m.hum.migrations.filter((n) => n < "0179");
-      delete m.left_out.restore_completion;
-    });
+    const path = await editArchive(
+      await readArchive(source),
+      dir,
+      (m, files) => {
+        const era = m.records.sync_era;
+        assert.ok(era);
+        era.count = 1;
+        replace(m, files, era.path, '{"last_seq":9007199254741194}\n');
+        m.hum.migrations = m.hum.migrations.filter(
+          (n) => !n.startsWith("0179"),
+        );
+        delete m.left_out.restore_completion;
+      },
+    );
     const check = await checkRestore(path, server, limits);
     assert.ok(check.ok && check.older);
     const { client } = await target(t);
@@ -351,7 +362,7 @@ describe("owner restore", () => {
       ).rows,
       [
         {
-          restored_sync_seq: "9007199254740994",
+          restored_sync_seq: "9007199254741194",
           restored_audit_id: "9007199254740993",
         },
       ],
@@ -363,12 +374,20 @@ describe("owner restore", () => {
       writes.rows.map((r) => r.action),
       ["update", "create", "restore"],
     );
-    for (const r of writes.rows)
-      assert.ok(BigInt(r.sync_seq) > 9007199254740994n);
     assert.equal(
       (
         await client.query(
-          "SELECT FROM location WHERE sync_seq<=9007199254740994",
+          "SELECT FROM audit_entry a JOIN audit_entry b ON b.sync_txid=a.sync_txid AND b.id<>a.id AND hum_sync_era(b.sync_seq)=hum_sync_era(a.sync_seq) WHERE a.action='restore'",
+        )
+      ).rowCount,
+      0,
+    );
+    for (const r of writes.rows)
+      assert.ok(BigInt(r.sync_seq) > 9007199254741194n);
+    assert.equal(
+      (
+        await client.query(
+          "SELECT FROM location WHERE sync_seq<=9007199254741194",
         )
       ).rowCount,
       0,
@@ -378,7 +397,7 @@ describe("owner restore", () => {
     const old = join(dir, "old");
     await mkdir(old);
     for (const name of migrationFiles().filter(
-      (n) => !n.startsWith("0162") && n < "0179",
+      (n) => !n.startsWith("0162") && !n.startsWith("0179"),
     ))
       await copyFile(join(migrationsDir, name), join(old, name));
     const earlier = await restoreDatabase(old);

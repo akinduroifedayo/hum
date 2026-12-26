@@ -142,7 +142,6 @@ async function install(t: TestContext) {
   }
   const organisations = async () =>
     (await h.owner.query("SELECT FROM organisation")).rowCount;
-  /** What a transaction holds on the staging tables and their indexes. */
   async function stagingLocks(loader: pg.PoolClient) {
     const { rows } = await loader.query<{ held: string }>(
       `SELECT c.relname || ' ' || l.mode AS held FROM pg_locks l

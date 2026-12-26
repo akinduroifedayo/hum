@@ -19,7 +19,7 @@ before(async () => {
   const source = join(dir, "current.zip");
   await fixture(source);
   path = await editArchive(await readArchive(source), dir, (m) => {
-    m.hum.migrations = m.hum.migrations.filter((n) => n < "0179");
+    m.hum.migrations = m.hum.migrations.filter((n) => !n.startsWith("0179"));
     delete m.left_out.restore_completion;
   });
 });
