@@ -1699,18 +1699,17 @@ export class DeviceStore {
 
   /** A new server copy invalidates even company-wide rows and higher versions.
    * Keep the queue and files, including their original ids and access stamps. */
-  beginSession(identity: string | null): void {
+  beginSession(identity: string): void {
     this.db.transaction(() => {
       const prior = this.db.get<{ value: string }>(
         "SELECT value FROM sync_meta WHERE key = 'identity'",
       );
       if (prior?.value === identity) return;
-      if (identity)
-        this.db.run(
-          "INSERT OR REPLACE INTO sync_meta (key,value) VALUES ('identity',?)",
-          [identity],
-        );
-      if (!prior || !identity) {
+      this.db.run(
+        "INSERT OR REPLACE INTO sync_meta (key,value) VALUES ('identity',?)",
+        [identity],
+      );
+      if (!prior) {
         // Upgrade from a phone without an identity. A still-valid cursor
         // proves continuity without turning ordinary edits into conflicts.
         if (this.db.get("SELECT 1 FROM sync_cursor LIMIT 1")) {

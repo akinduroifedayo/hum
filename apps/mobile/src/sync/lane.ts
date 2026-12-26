@@ -80,7 +80,7 @@ export function pendingOf(store: DeviceStore): number {
 }
 
 export function syncLane(options: {
-  syncIdentity?: string | null;
+  syncIdentity?: string;
   store: DeviceStore;
 
   transport: Transport & MediaTransport;
@@ -171,13 +171,6 @@ export function syncLane(options: {
     retire();
     options.onLost(error);
   };
-  const check = options.transport.checkSession;
-  const beforeSend =
-    check &&
-    watchCall(
-      guard((_: undefined, requestSignal) => check(requestSignal)),
-      lostSession,
-    );
   const guarded = watchSession(
     {
       push: guard((r, requestSignal) =>
@@ -308,8 +301,6 @@ export function syncLane(options: {
     lastError = undefined;
     let outcome: Outcome;
     try {
-      if (beforeSend && !store.restorePending() && pendingOf(store) > 0)
-        await beforeSend(undefined);
       const pulled =
         (await engine.push(signal, answered === "online")) &&
         (await engine.uploadMedia(signal)) &&

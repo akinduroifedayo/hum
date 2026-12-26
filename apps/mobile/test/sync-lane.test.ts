@@ -87,8 +87,6 @@ function hum() {
       init.signal?.addEventListener("abort", () => server.aborted.push(route), {
         once: true,
       });
-      if (route === "/api/session/status")
-        return new Response(null, { status: 204 });
       const body = JSON.parse(String(init.body));
       const auth = new Headers(init.headers).get("authorization");
       requests.push({
@@ -203,7 +201,7 @@ const add = (store: DeviceStore, name: string) => {
 };
 
 describe("phone sync lane", () => {
-  it("checks the saved session before sending, retains the queue offline and retires once on restore (#1487)", async () => {
+  it("sends the saved identity with the batch, retains the queue offline and retires once on restore (#1487)", async () => {
     const store = openStore();
     const server = hum();
     const { lane, events, last } = start(store, server, {
@@ -227,7 +225,28 @@ describe("phone sync lane", () => {
     await wait(RETRY_MS);
     assert.deepEqual(events.lost, ["restored"]);
     assert.equal(store.pendingCount(), 1);
-    assert.deepEqual(paths, ["/api/session/status", "/api/session/status"]);
+    assert.deepEqual(paths, ["/api/sync/push", "/api/sync/push"]);
+  });
+
+  it("works with an older server without identity or extra calls after sign-in", async () => {
+    const store = openStore();
+    const server = hum();
+    const first = start(store, server);
+    const id = add(store, "North");
+    first.lane.sync();
+    await settle();
+    first.lane.retire();
+    store.update("location", id, { name: "North dock" });
+    server.requests.length = 0;
+    const next = start(store, server, { token: "new token" });
+    next.lane.sync();
+    await settle();
+    assert.deepEqual(
+      server.requests.map((r) => r.path),
+      ["/api/sync/push", "/api/sync/pull"],
+    );
+    assert.equal(store.record("location", id)?.data.name, "North dock");
+    assert.equal(store.pendingCount(), 0);
   });
 
   it("keeps ordinary edits when a phone upgrades with a current cursor", async () => {
@@ -1233,11 +1252,14 @@ describe("photos and recordings in the phone sync lane (#160)", () => {
     store: DeviceStore,
     server: ReturnType<typeof humWithFiles>,
     linkUp = true,
+    syncIdentity?: string,
   ) {
     const seen: LaneStatus[] = [];
     const lane = syncLane({
       store,
+      syncIdentity,
       transport: httpTransport({
+        syncIdentity,
         baseUrl: SERVER,
         token: () => "token-dana",
         fetch: (url, init) => server.fetch(url, init),
@@ -1254,6 +1276,22 @@ describe("photos and recordings in the phone sync lane (#160)", () => {
       liveStatus({ ...(seen.at(-1) as LaneStatus), syncedAt: 0, now: 1 }).sync;
     return { lane, seen, last: () => seen.at(-1), header };
   }
+
+  it("uses exactly push, media and pull on a normal versioned session (#1487)", async () => {
+    const store = openStore();
+    store.beginSession("unchanged");
+    await photo(store, 32);
+    const server = humWithFiles();
+    const { lane } = startWithFiles(store, server, true, "unchanged");
+    lane.sync();
+    await settle();
+    assert.deepEqual(server.log, [
+      "POST /api/sync/push",
+      "GET /api/media/:id/parts",
+      "PUT /api/media/:id/parts/0",
+      "POST /api/sync/pull",
+    ]);
+  });
 
   it("downloads before registering queued media or checking its parts (#1487)", async () => {
     const store = openStore();

@@ -519,7 +519,7 @@ export function SignedIn({
     );
     reportSends.current = reports;
     const started = syncLane({
-      syncIdentity: syncIdentity ?? null,
+      syncIdentity,
       store: opened,
       transport,
       readPart,

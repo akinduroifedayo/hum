@@ -1,4 +1,4 @@
-import { SESSION_STATUS_PATH, SYNC_IDENTITY_HEADER } from "@hum/session";
+import { SYNC_IDENTITY_HEADER } from "@hum/session";
 import type {
   PullRequest,
   PullResponse,
@@ -9,8 +9,6 @@ import type { MediaParts, MediaTransport } from "./media.ts";
 
 /** How the engine reaches the server. Any failure is thrown; the engine retries later. */
 export interface Transport {
-  /** Check a saved phone session before sending any queued content. */
-  checkSession?(signal: AbortSignal): Promise<void>;
   push(request: PushRequest, signal?: AbortSignal): Promise<PushResponse>;
   pull(request: PullRequest, signal?: AbortSignal): Promise<PullResponse>;
 }
@@ -138,20 +136,10 @@ export function httpTransport(options: {
         refusedCursors,
       );
     }
-    if (path === SESSION_STATUS_PATH) {
-      if (res.status !== 204) throw new TransportError("no session status");
-      return undefined as T;
-    }
     return (await res.json()) as T;
   };
   const media = (id: string) => `/api/media/${encodeURIComponent(id)}/parts`;
   return {
-    ...(options.syncIdentity
-      ? {
-          checkSession: (signal: AbortSignal) =>
-            call<void>("GET", SESSION_STATUS_PATH, undefined, signal),
-        }
-      : {}),
     push: (request, signal) =>
       call<PushResponse>("POST", "/api/sync/push", request, signal),
     pull: (request, signal) =>
