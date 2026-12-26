@@ -152,6 +152,10 @@
 .apv-lost :is(h1, h2, p) {
   margin: 0;
 }
+/* The shell gives every h1 the page title's line height. */
+.apv-sheet h1.hum-type-title-section {
+  line-height: var(--type-title-section-line-height);
+}
 
 /* The answer stays in view, over a solid ground. */
 .apv-foot {
