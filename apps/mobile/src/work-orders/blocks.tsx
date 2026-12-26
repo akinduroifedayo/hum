@@ -366,7 +366,11 @@ export function ListRow({
   const body = (
     <>
       <View style={[styles.listBody, large && styles.listStack]}>
-        {leading ? <View style={styles.mark}>{leading}</View> : null}
+        {leading ? (
+          <View style={[styles.mark, large && styles.markAbove]}>
+            {leading}
+          </View>
+        ) : null}
         <View
           style={[
             styles.listWords,
@@ -590,6 +594,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  markAbove: { alignSelf: "flex-start", alignItems: "flex-start" },
   besideRow: { flexDirection: "row", alignItems: "center" },
   beside: { marginLeft: phoneSizes.panel.padding },
   besideAbove: {
