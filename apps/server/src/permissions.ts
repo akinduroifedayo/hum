@@ -151,6 +151,8 @@ const automationRules = {
   action: "buildAutomationRules",
 } as const;
 const siteSettings = { kind: "action", action: "editSites" } as const;
+/** A key's comment on a work order, within its role (#1473). */
+const comment = { kind: "action", action: "commentOnRecords" } as const;
 const readMeter = { kind: "action", action: "recordMeterReading" } as const;
 const notificationDefaults = {
   kind: "action",
@@ -436,6 +438,9 @@ export const ROUTE_RULES = {
     action: "commentOnRecords",
     guest: "assignedWorkOrder",
   },
+  "POST /api/work-orders/:id/comments": comment,
+  "PATCH /api/work-orders/:id/comments/:commentId": comment,
+  "POST /api/work-orders/:id/comments/:commentId/withdraw": comment,
   "GET /api/setup": firstRun,
   "POST /api/setup": firstRun,
   "POST /api/auth/sign-in": {

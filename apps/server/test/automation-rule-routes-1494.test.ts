@@ -506,7 +506,7 @@ test("no answer or event holds what Hum keeps to itself about a rule", async () 
       ),
     }),
   );
-  const steps = await automationSteps(h.appPool, h.pool);
+  const steps = automationSteps(h.appPool, h.pool);
   const { id: hall } = await withActor(h.pool, h.admin, (tx) =>
     createRecord(tx, "location", { site_id: site, name: "Hall 9" }),
   );

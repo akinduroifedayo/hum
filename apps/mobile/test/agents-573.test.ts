@@ -233,6 +233,23 @@ describe("Last activity (#573)", () => {
     });
   });
 
+  it("says why a comment's edit closed, not that its work order did (#1473)", () => {
+    const outcome = {
+      state: "closed" as const,
+      by_name: null,
+      closed_as: "comment_withdrawn" as const,
+    };
+    const shown = lastActivity(
+      detail({ activity: { last_change: null, recent: [item({ outcome })] } }),
+      TZ,
+      NOW,
+    );
+    assert.equal(
+      shown?.recent[0]?.outcome,
+      "Closed when the comment was withdrawn",
+    );
+  });
+
   it("says `Last change: none yet` alone for an agent that only reads", () => {
     const quiet = lastActivity(
       detail({ activity: { last_change: null, recent: [] } }),

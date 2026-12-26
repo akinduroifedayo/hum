@@ -107,6 +107,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         "Add and edit assets and locations",
         "Triage requests and pick their urgency",
         "Record meter readings",
+        "Comment on work orders",
       ],
     );
     assert.deepEqual(grantSites({ ...copilot, grants: undefined }), []);
@@ -140,7 +141,12 @@ describe("direct-write grants on the agent page (#573)", () => {
       [
         [
           "Work orders",
-          ["planWorkOrders", "editWorkOrders", "overridePriority"],
+          [
+            "planWorkOrders",
+            "editWorkOrders",
+            "overridePriority",
+            "commentOnWorkOrders",
+          ],
         ],
         ["Requests", ["triageRequests"]],
         ["Assets and meters", ["editAssetsAndLocations", "recordMeterReading"]],
@@ -165,6 +171,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         ],
         [false, "Proposals only"],
         [true, "Writes directly. Recorded with your name, 2 Dec."],
+        [false, "Proposals only"],
         [false, "Proposals only"],
         [false, "Proposals only"],
         [false, "Proposals only"],
@@ -194,6 +201,20 @@ describe("direct-write grants on the agent page (#573)", () => {
     );
   });
 
+  it("says what commenting directly does, for the program and once switched on (#1473)", () => {
+    const rows = grantRows(
+      d02(),
+      copilot,
+      { kind: "grant", site_id: D02, action: "commentOnWorkOrders", on: true },
+      NOW,
+      TZ,
+    );
+    assert.equal(
+      rows.find((r) => r.action === "commentOnWorkOrders")?.line,
+      "Posts directly, marked as written by Plant Copilot. People it mentions are told.",
+    );
+  });
+
   it("shows a running save in its new position on that row only", () => {
     const rows = grantRows(
       d02(),
@@ -208,6 +229,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         [true, false],
         [true, true],
         [true, false],
+        [false, false],
         [false, false],
         [false, false],
         [false, false],
@@ -228,7 +250,10 @@ describe("direct-write grants on the agent page (#573)", () => {
   });
 
   it("keeps each saved position while read-only, every row Paused", () => {
-    const paused = { read_only: { at: NOW.toISOString(), by_name: "Sam Kim" } };
+    const paused = {
+      name: "Plant Copilot",
+      read_only: { at: NOW.toISOString(), by_name: "Sam Kim" },
+    };
     const rows = grantRows(d02(), paused, null, NOW, TZ);
     assert.deepEqual(
       rows.map((r) => [r.on, r.line]),
@@ -236,6 +261,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         [true, "Paused"],
         [false, "Paused"],
         [true, "Paused"],
+        [false, "Paused"],
         [false, "Paused"],
         [false, "Paused"],
         [false, "Paused"],
@@ -258,10 +284,28 @@ describe("direct-write grants on the agent page (#573)", () => {
   });
 
   it("always lists the never-granted rows, Approve a document last", () => {
-    const never = neverRows().map((r) => r.label);
+    const never = neverRows(copilot).map((r) => r.label);
     assert.equal(never.length, 8);
     assert.equal(never[0], "Approve a safety procedure");
     assert.equal(never.at(-1), "Approve a document");
+  });
+
+  it("names the work order exception only where its grant shows above (#1473)", () => {
+    const line = (agent: AgentDetail) =>
+      neverRows(agent).find((r) => r.action === "commentOnRecords")?.line;
+    assert.equal(
+      line(copilot),
+      "A person always does this, except on a work order, which has its own grant above.",
+    );
+    const viewer = {
+      ...copilot,
+      sites: copilot.sites.map((s) => ({ ...s, roles: ["Viewer" as const] })),
+    };
+    assert.equal(line(viewer), "A person always does this");
+    const others = neverRows(copilot).filter(
+      (r) => r.action !== "commentOnRecords",
+    );
+    assert.ok(others.every((r) => r.line === "A person always does this"));
   });
 
   it("counts grants on the roles row only where the reader sees them", () => {

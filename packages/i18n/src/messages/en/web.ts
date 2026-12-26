@@ -526,6 +526,23 @@ export const web = {
     "This is the priority saved.",
   "web.agent-proposals-copy.proposalsCopy.offline":
     "No connection since {time}. You can read proposals. Confirm, Edit and Reject come back when you reconnect, so a decision is never made on old data.",
+  "web.agent-proposals-copy.proposalsCopy.commentConfirmedToast":
+    "Confirmed {agent}’s comment on {code}",
+  "web.agent-proposals-copy.proposalsCopy.commentEditConfirmedToast":
+    "Confirmed {agent}’s edit to its comment on {code}",
+  "web.agent-proposals-copy.proposalsCopy.tells": "Tells",
+  "web.agent-proposals-copy.proposalsCopy.tellsYou":
+    "{names}, when you confirm",
+  "web.agent-proposals-copy.proposalsCopy.tellsOnce":
+    "{names}, once it’s confirmed",
+  "web.agent-proposals-copy.proposalsCopy.confirmUntil":
+    "Can be confirmed until {time}",
+  "web.agent-proposals-copy.proposalsCopy.editedComment":
+    "Edited before it was confirmed",
+  "web.agent-proposals-copy.proposalsCopy.commentTooLong":
+    "Use 4,000 characters or fewer.",
+  "web.agent-proposals-copy.proposalsCopy.mentionRefused":
+    "Someone this mentions can’t read the work order, so it can’t be posted.",
   "web.agent-proposals-copy.proposalsCopy.confirmedToast": {
     one: "Confirmed 1 change to {code}",
     other: "Confirmed {count} changes to {code}",
@@ -566,12 +583,16 @@ export const web = {
     "This was confirmed but not saved: whoever confirmed it can’t make this change here any more. It’s waiting again.",
   "web.agent-proposals-copy.proposalsCopy.returned.flag":
     "This was confirmed but not saved: something else changed on the meter first, and Hum now checks this reading differently. It’s waiting again.",
+  "web.agent-proposals-copy.proposalsCopy.returned.mention":
+    "This was confirmed but not posted: someone it mentions can’t read the work order any more. It’s waiting again.",
   "web.agent-proposals-copy.proposalsCopy.returned.notSaved":
     "This was confirmed but Hum couldn’t save it. It’s waiting again.",
   "web.agent-proposals-copy.proposalsCopy.returnedToast.role":
     "{name}: {agent}’s proposal wasn’t saved. Your role can’t make this change here any more, so it’s waiting again.",
   "web.agent-proposals-copy.proposalsCopy.returnedToast.flag":
     "{name}: {agent}’s reading wasn’t saved. Something else changed on the meter first, so it’s waiting again. Check it once more.",
+  "web.agent-proposals-copy.proposalsCopy.returnedToast.mention":
+    "{name}: {agent}’s comment wasn’t posted. Someone it mentions can’t read the work order any more, so it’s waiting again.",
   "web.agent-proposals-copy.proposalsCopy.returnedToast.notSaved":
     "{name}: Hum couldn’t save {agent}’s proposal, so it’s waiting again.",
   "web.agent-proposals-copy.proposalsCopy.undoRefused":
@@ -5760,6 +5781,7 @@ export const web = {
     one: "{count} update",
     other: "{count} updates",
   },
+  "web.notifications.programMentioned": "{program} mentioned you on {code}",
   "web.notifications.who": "{name}, {role}",
   "web.notifications.unread": "Unread",
   "web.notifications.everyDevice": "Reading one marks it read on every device",

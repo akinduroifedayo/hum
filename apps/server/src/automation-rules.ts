@@ -190,8 +190,7 @@ async function thingsAt(
          FROM work_sub_type t JOIN here USING (organisation_id)
        UNION ALL SELECT 'asset_type', t.id, NULL, t.name, t.deleted_at IS NOT NULL, NULL
          FROM asset_type t JOIN here USING (organisation_id)
-       UNION ALL SELECT 'asset', id, code, name,
-              deleted_at IS NOT NULL OR undone_at IS NOT NULL OR state = 'retired', NULL
+       UNION ALL SELECT 'asset', id, code, name, deleted_at IS NOT NULL OR undone_at IS NOT NULL OR state = 'retired', NULL
          FROM asset WHERE site_id = $1
        UNION ALL SELECT 'location', l.id, l.code, hum_location_name(l, $4), l.deleted_at IS NOT NULL, NULL
          FROM location l WHERE l.site_id = $1
@@ -330,8 +329,7 @@ async function runsPage(
        WHERE run.record_table = 'work_order' AND w.id = run.record_id
          AND w.deleted_at IS NULL AND ${workOrderVisibleTo("$1")}
        UNION ALL SELECT code, name FROM asset
-       WHERE run.record_table = 'asset' AND id = run.record_id
-         AND deleted_at IS NULL AND undone_at IS NULL
+       WHERE run.record_table = 'asset' AND id = run.record_id AND deleted_at IS NULL AND undone_at IS NULL
        UNION ALL SELECT l.code, hum_location_name(l, $6) FROM location l
        WHERE run.record_table = 'location' AND l.id = run.record_id AND l.deleted_at IS NULL
        UNION ALL SELECT code, title FROM pm
