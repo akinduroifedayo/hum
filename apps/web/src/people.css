@@ -136,6 +136,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* What a restore left off (#1487), on a line of its own so it reads whole. */
+.person-row-off {
+  flex: 1 0 100%;
+  color: var(--text-secondary);
+  font-size: var(--helper-size);
+  line-height: var(--helper-line-height);
+}
 /* An agent's sub-line wraps: it ends with the date the person's access ended. */
 .agent-row .person-row-text > .person-row-meta {
   white-space: nowrap;

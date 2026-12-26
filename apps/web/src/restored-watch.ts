@@ -5,7 +5,6 @@ import type {
   Restored,
   RestoredApi,
 } from "./full-export-api.ts";
-import { failureEffect } from "./full-export-model.ts";
 import { browserTimers, strongest } from "./full-export-watch.ts";
 import { toFinish } from "./restored-model.ts";
 
@@ -70,8 +69,6 @@ export function createRestoredWatch({
   let readNo = 0;
   let closeNo = 0;
   let due: AskedBy | null = null;
-  /** Hum said no: the timer waits for the person, or for the session to change. */
-  let halted = false;
 
   const active = () =>
     seen.enabled && seen.online && seen.visible && seen.page !== null;
@@ -86,7 +83,7 @@ export function createRestoredWatch({
     timers.clear(timer);
     if (!active() || reading || state.closing) return;
     if (due) void read(due);
-    else if (open() && !halted && (state.list || !state.known))
+    else if (open() && (state.list || !state.known))
       timer = timers.set(() => {
         due = "timer";
         next();
@@ -94,7 +91,6 @@ export function createRestoredWatch({
   }
 
   function ask(by: AskedBy) {
-    halted = false;
     due = strongest(due, by);
     next();
   }
@@ -107,7 +103,7 @@ export function createRestoredWatch({
     reading = false;
     if (mine === readNo) {
       if (result.ok) land(result.value);
-      else refuse(result.error);
+      else if (!refused(result.error)) update({ failed: true });
     }
     next();
   }
@@ -122,20 +118,26 @@ export function createRestoredWatch({
     });
   }
 
-  function refuse(error: Failure<FullExportError>) {
-    const effect = failureEffect(error);
-    // A Hum without this address answers 404 in words of its own.
-    const missing = error.error === "server_error" && error.status === 404;
-    if (effect === "refused" || missing) {
-      const had = state.list !== null;
-      land(null);
-      if (had) tell.refused();
-      return;
-    }
-    update({ failed: true });
-    if (effect !== "signed_out") return;
-    halted = true;
-    tell.signedOut();
+  // A Hum without this address answers 404 in words of its own.
+  const isMissing = (error: Failure<FullExportError>) =>
+    error.error === "not_found" ||
+    (error.error === "server_error" && error.status === 404);
+
+  /** Clears the list when Hum says no; false when it didn't answer that. */
+  function refused(error: Failure<FullExportError>): boolean {
+    const status = isMissing(error)
+      ? 404
+      : error.error === "server_error"
+        ? error.status
+        : null;
+    if (status !== 401 && status !== 403 && status !== 404) return false;
+    const had = state.list !== null;
+    due = null;
+    land(null);
+    if (status === 401) tell.signedOut();
+    // A 404 to someone who had no list only says there is none.
+    else if (had || status === 403) tell.refused();
+    return true;
   }
 
   return {
@@ -154,7 +156,6 @@ export function createRestoredWatch({
         readNo++;
         closeNo++;
         due = null;
-        halted = false;
         if (state !== EMPTY) update(EMPTY);
       } else if (open() && !was.open) return ask("person");
       else if (
@@ -185,14 +186,13 @@ export function createRestoredWatch({
       if (result.ok) {
         due = null;
         land(null);
+      } else if (refused(result.error)) {
+        // Gone, or a later restore's by now: one more read tells which.
+        if (isMissing(result.error)) due = "timer";
       } else {
         update({ closeFailed: true });
-        if (failureEffect(result.error) === "signed_out") {
-          halted = true;
-          tell.signedOut();
-        }
         // It may be closed all the same, or be another restore's by now.
-        else due = strongest(due, "timer");
+        due = strongest(due, "timer");
       }
       next();
     },

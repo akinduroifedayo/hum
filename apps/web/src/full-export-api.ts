@@ -18,10 +18,10 @@ import {
 export type FullExportError = { error: "not_found" | "bad_request" };
 export type FullExportResult<T> = Result<T, FullExportError>;
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
+export const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-function text(v: unknown): string {
+export function text(v: unknown): string {
   if (typeof v !== "string") throw new Error("expected text");
   return v;
 }
@@ -29,11 +29,11 @@ function number(v: unknown): number {
   if (typeof v !== "number") throw new Error("expected a number");
   return v;
 }
-function oneOf<T extends string>(all: readonly T[], v: unknown): T {
+export function oneOf<T extends string>(all: readonly T[], v: unknown): T {
   if (!all.includes(v as T)) throw new Error("unexpected word");
   return v as T;
 }
-const orNull = <T>(v: unknown, parse: (v: unknown) => T): T | null =>
+export const orNull = <T>(v: unknown, parse: (v: unknown) => T): T | null =>
   v === null ? null : parse(v);
 
 function parseExport(v: unknown): FullExport {
@@ -163,12 +163,12 @@ export interface Restored {
   remaining: Record<RestoredKind, number>;
 }
 
-function instant(v: unknown): string {
+export function instant(v: unknown): string {
   const iso = text(v);
   if (Number.isNaN(Date.parse(iso))) throw new Error("expected a time");
   return iso;
 }
-function whole(v: unknown): number {
+export function whole(v: unknown): number {
   if (!Number.isSafeInteger(v) || (v as number) < 0)
     throw new Error("expected a count");
   return v as number;

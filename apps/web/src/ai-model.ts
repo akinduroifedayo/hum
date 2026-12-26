@@ -15,6 +15,7 @@ import {
 } from "@hum/session";
 import { aiCopy } from "./ai-copy.ts";
 import type { Failure } from "./api-call.ts";
+import type { KeptAi } from "./off-since-restore-api.ts";
 
 export type AiFailure = Failure<AiSettingsError>;
 
@@ -91,6 +92,8 @@ export interface AiDraft {
 export interface AiSetupState {
   chosen: AiMode;
   open: AiSetupMode | null;
+  /** The setup a restore left without its key, as filled in here (#1487). */
+  kept: KeptAi | null;
   drafts: Record<AiSetupMode, AiDraft>;
   errors: { profile_id?: string; secret?: string };
   phase:
@@ -103,6 +106,7 @@ export interface AiSetupState {
 
 export type AiSetupAction =
   | { type: "choose"; mode: AiMode }
+  | { type: "kept"; view: AiSettingsView; kept: KeptAi | null }
   | { type: "cancel"; view: AiSettingsView }
   | {
       type: "edit";
@@ -121,10 +125,26 @@ function draftFor(view: AiSettingsView, mode: AiSetupMode): AiDraft {
   return { profileId: saved, secret: "", replacing: false };
 }
 
-export function initialAiSetup(view: AiSettingsView): AiSetupState {
-  return {
+/** The kept setup, while AI is off and its provider can still be chosen here. */
+function usable(view: AiSettingsView, kept: KeptAi | null): KeptAi | null {
+  if (!kept || view.mode !== "off") return null;
+  const row = aiModeRows(view, "off").find(({ mode }) => mode === kept.mode);
+  const offered = aiChoices(view, kept.mode);
+  return row?.trailing === "set_up" &&
+    offered.some(({ id }) => id === kept.provider.id)
+    ? kept
+    : null;
+}
+
+export function initialAiSetup(
+  view: AiSettingsView,
+  left: KeptAi | null = null,
+): AiSetupState {
+  const kept = usable(view, left);
+  const plain: AiSetupState = {
     chosen: view.mode,
     open: null,
+    kept,
     drafts: {
       own_key: draftFor(view, "own_key"),
       own_agent: draftFor(view, "own_agent"),
@@ -132,6 +152,14 @@ export function initialAiSetup(view: AiSettingsView): AiSetupState {
     },
     errors: {},
     phase: { kind: "editing" },
+  };
+  if (!kept) return plain;
+  const draft = { ...plain.drafts[kept.mode], profileId: kept.provider.id };
+  return {
+    ...plain,
+    chosen: kept.mode,
+    open: kept.mode,
+    drafts: { ...plain.drafts, [kept.mode]: draft },
   };
 }
 
@@ -148,6 +176,13 @@ export function aiSetupReducer(
         errors: {},
         phase: { kind: "editing" },
       };
+    case "kept":
+      // A late answer never throws away what the Admin has chosen or typed.
+      return state.phase.kind === "editing" &&
+        state.kept !== action.kept &&
+        !aiSetupDirty(action.view, state)
+        ? initialAiSetup(action.view, action.kept)
+        : state;
     case "cancel":
     case "saved":
       return initialAiSetup(action.view);
@@ -243,11 +278,13 @@ export function aiSetupDirty(
   view: AiSettingsView,
   state: AiSetupState,
 ): boolean {
-  if (state.chosen !== view.mode) return true;
+  // What a restore's settings filled in is nobody's edit.
+  const base = initialAiSetup(view, state.kept);
+  if (state.chosen !== base.chosen) return true;
   return (Object.keys(state.drafts) as AiSetupMode[]).some((mode) => {
     const draft = state.drafts[mode];
     return (
-      draft.secret !== "" || draft.profileId !== draftFor(view, mode).profileId
+      draft.secret !== "" || draft.profileId !== base.drafts[mode].profileId
     );
   });
 }

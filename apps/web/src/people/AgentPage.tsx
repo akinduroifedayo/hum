@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type AgentDetail,
   type AgentKey,
@@ -15,7 +16,14 @@ import {
   type Site,
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { Badge } from "@/badge.tsx";
 import {
   type AgentSwitch,
@@ -40,6 +48,10 @@ import {
 } from "../agents-model.ts";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { SourceTile } from "../audit/AuditEntry.tsx";
+import {
+  agentOffText,
+  restoreMadeReadOnly,
+} from "../off-since-restore-model.ts";
 import { peopleCopy, refusedAction } from "../people-copy.ts";
 import { shortDay } from "../people-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -66,14 +78,25 @@ import { ProgramBadge } from "./ProgramBadge.tsx";
 function KeyOnce({
   name,
   issued,
+  comeIntoView,
   onDone,
 }: {
   name: string;
   issued: IssuedAgentKey;
+  /** Its button is far below this card, on a page that may be scrolled. */
+  comeIntoView: boolean;
   onDone: () => void;
 }) {
+  const card = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!comeIntoView) return;
+    card.current?.scrollIntoView({ block: "center" });
+    card.current
+      ?.querySelector<HTMLElement>("button")
+      ?.focus({ preventScroll: true });
+  }, [comeIntoView, issued]);
   return (
-    <section className="link-card agent-key-once">
+    <section ref={card} className="link-card agent-key-once">
       <h2 className="link-card-title agent-key-once-title">
         <Icon id="key" size={iconSize.compact} />
         {agentsCopy.onceTitle(name)}
@@ -296,6 +319,8 @@ export function AgentPage({
   onChanged,
   onGone,
   onOpenTrail,
+  offSince = null,
+  onKeyIssued,
 }: {
   id: string;
   /**
@@ -318,6 +343,9 @@ export function AgentPage({
   onGone: () => void;
   /** Opens the audit trail filtered to this agent; unset when it can't open. */
   onOpenTrail?: () => void;
+  /** The day of the restore that switched it off, until a new key (#1487). */
+  offSince?: string | null;
+  onKeyIssued?: () => void;
 }) {
   const [added] = useState(issued !== null);
   const [page, dispatch] = useReducer(agentPageReducer, null, () =>
@@ -347,6 +375,13 @@ export function AgentPage({
   useEffect(() => {
     if (!added) load();
   }, [added, load]);
+  // Someone else switched it on: what this page read is from before that.
+  const keyIssuedHere = useRef(false);
+  const wasOff = useRef(offSince !== null);
+  useEffect(() => {
+    if (wasOff.current && offSince === null && !keyIssuedHere.current) load();
+    wasOff.current = offSince !== null;
+  }, [offSince, load]);
 
   const agent = page.kind === "ready" ? page.agent : null;
   useEffect(() => {
@@ -459,7 +494,9 @@ export function AgentPage({
         return;
       }
       if (!result.ok) return failed(result.error);
+      keyIssuedHere.current = true;
       setShownKey(result.value.key);
+      onKeyIssued?.();
       answered(result.value.agent);
     });
   };
@@ -484,6 +521,9 @@ export function AgentPage({
   const addedDay = shortDay(agent.added_at, now, undefined, site.time_zone);
   const keyOff = keyOffNote(agent, (iso) => shortDay(iso, now));
   const issueBlocked = issueKeyBlocked(agent);
+  const offText = offSince === null ? null : agentOffText(offSince);
+  // The new key takes this read-only away, so nothing here calls it a choice.
+  const byRestore = offText !== null && restoreMadeReadOnly(agent);
 
   return (
     <div className="person-page agent-page">
@@ -491,6 +531,7 @@ export function AgentPage({
         <KeyOnce
           name={agent.name}
           issued={shownKey}
+          comeIntoView={keyIssuedHere.current}
           onDone={() => setShownKey(null)}
         />
       ) : null}
@@ -509,7 +550,11 @@ export function AgentPage({
               : agentsCopy.addedOn(addedDay)}
           </p>
         </div>
-        {agent.revoked ? (
+        {offText ? (
+          <Badge icon="lock" className="person-head-pill">
+            {offText}
+          </Badge>
+        ) : agent.revoked ? (
           <Badge icon="lock" className="person-head-pill">
             {agentsCopy.keyRevoked}
           </Badge>
@@ -547,19 +592,21 @@ export function AgentPage({
         onCancel={() => dispatch({ type: "edit_closed" })}
       />
 
-      <AgentReadOnly
-        agent={agent}
-        online={online}
-        saving={page.saving}
-        disabled={page.busy !== null}
-        adminLine={
-          agent.may_act ? null : onlyAdminLine(agent.name, agent.admins)
-        }
-        onSwitch={saveSwitch}
-      />
+      {byRestore ? null : (
+        <AgentReadOnly
+          agent={agent}
+          online={online}
+          saving={page.saving}
+          disabled={page.busy !== null}
+          adminLine={
+            agent.may_act ? null : onlyAdminLine(agent.name, agent.admins)
+          }
+          onSwitch={saveSwitch}
+        />
+      )}
 
       <AgentGrants
-        agent={agent}
+        agent={byRestore ? { ...agent, read_only: null } : agent}
         online={online}
         saving={page.saving}
         disabled={page.busy !== null}
@@ -609,7 +656,7 @@ export function AgentPage({
               <div className="agent-key-text">
                 <p className="access-row-title">{agentsCopy.keyRevoked}</p>
                 <p className="access-row-help">
-                  {revokedDetail(agent.revoked, now, site.time_zone)}
+                  {offText ?? revokedDetail(agent.revoked, now, site.time_zone)}
                 </p>
               </div>
             </li>
@@ -631,7 +678,9 @@ export function AgentPage({
               ) : (
                 <Icon id="key" size={iconSize.compact} />
               )}
-              {agentsCopy.issueNewKey}
+              {offText
+                ? t("web.offSinceRestore.issueKey")
+                : agentsCopy.issueNewKey}
             </button>
           </div>
         ) : null}

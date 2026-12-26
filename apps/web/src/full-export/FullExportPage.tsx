@@ -19,7 +19,7 @@ import {
 } from "../full-export-model.ts";
 import { restoredView } from "../restored-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { LoadFailed } from "../shell/States.tsx";
+import { LoadFailed, TryAgain } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { type SettingsLinks, SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
@@ -55,7 +55,29 @@ export function FullExportPage({
   const { page, reload, enter } = exports;
   const { list } = restored;
   const listShown = list !== null;
-  useLayoutEffect(() => (listShown ? undefined : enter()), [enter, listShown]);
+  const exportPart = useRef<HTMLDivElement>(null);
+  // A list that arrives while a control of the export has the focus joins the
+  // page above it. The export goes once the person is done there.
+  const [inUse, setInUse] = useState(!listShown);
+  const exportShown = !listShown || inUse;
+  useLayoutEffect(() => {
+    const used = exportPart.current?.contains(document.activeElement);
+    setInUse(!listShown || used === true);
+  });
+  useEffect(() => {
+    const part = exportPart.current;
+    if (!listShown || !inUse || !part) return;
+    const onLeave = ({ relatedTarget }: FocusEvent) => {
+      // Not when the whole window loses the focus, which it gives back.
+      if (document.hasFocus()) setInUse(part.contains(relatedTarget as Node));
+    };
+    part.addEventListener("focusout", onLeave);
+    return () => part.removeEventListener("focusout", onLeave);
+  }, [listShown, inUse]);
+  useLayoutEffect(
+    () => (exportShown ? enter() : undefined),
+    [enter, exportShown],
+  );
   // What an earlier visit left is out of date until this one has read.
   const current = exports.settled || !online ? page : null;
   const { contents } = contentsShown(page, exports.counted);
@@ -116,17 +138,19 @@ export function FullExportPage({
   }, [focusFor, listShown]);
 
   const earlier = current ? earlierRows(current, timeZone) : [];
-  const failed = restored.known ? exports.failed : restored.failed;
-  const body = back ? (
-    <RestoredPanels
-      view={back}
-      restored={restored}
-      open={openRestored}
-      online={online}
-    />
-  ) : current && restored.known ? (
-    <div className="settings-page">
-      {online ? null : (
+  // Making and downloading an export never waits for a restore to be checked.
+  const checked = restored.known || restored.failed || !online;
+  const exportBody = !exportShown ? null : current && checked ? (
+    <div ref={exportPart} className="settings-page">
+      {online && !restored.known ? (
+        <SheetNote
+          tone="neutral"
+          icon="alert"
+          body={t("web.restored.notChecked")}
+          action={<TryAgain onClick={restored.reload} />}
+        />
+      ) : null}
+      {online || listShown ? null : (
         <SheetNote
           tone="neutral"
           icon="wifi-off"
@@ -196,7 +220,7 @@ export function FullExportPage({
       ) : null}
       <p className="ai-row-detail">{t("web.fullExport.restore")}</p>
     </div>
-  ) : failed || !online ? (
+  ) : listShown ? null : (checked && exports.failed) || !online ? (
     <div className="settings-page">
       <div className="form-panel">
         <LoadFailed
@@ -207,12 +231,25 @@ export function FullExportPage({
               : t("web.fullExport.loadOffline")
           }
           offline={!online}
-          onRetry={restored.known ? reload : restored.reload}
+          onRetry={reload}
         />
       </div>
     </div>
   ) : (
     <Loading />
+  );
+  const body = (
+    <>
+      {back ? (
+        <RestoredPanels
+          view={back}
+          restored={restored}
+          open={openRestored}
+          online={online}
+        />
+      ) : null}
+      {exportBody}
+    </>
   );
 
   return (

@@ -6232,6 +6232,15 @@ export const web = {
   "web.restored.closing": "Closing…",
   "web.restored.closeFailed": "Hum couldn’t close the list. Try again.",
   "web.restored.offline": "No connection. This is the list as Hum last had it.",
+  "web.restored.notChecked":
+    "Hum couldn’t check what a restore left to finish. You can still make and download an export.",
+  "web.offSinceRestore.agent": "Off since the restore on {day}",
+  "web.offSinceRestore.link": "Link off since the restore on {day}",
+  "web.offSinceRestore.password": "No password since the restore",
+  "web.offSinceRestore.filter.agent": "Off since the restore",
+  "web.offSinceRestore.filter.link": "Link off since the restore",
+  "web.offSinceRestore.issueKey": "Switch on and issue new key",
+  "web.offSinceRestore.makeLink": "Make new link",
   "web.mailService.title": "Mail service",
   "web.mailService.lede":
     "Hum emails invites, password resets, requester updates and the notifications people choose, through your own mail server. Applies to {site} only.",
@@ -6241,6 +6250,8 @@ export const web = {
   "web.mailService.meta.failed": "Failed",
   "web.mailService.statusOff":
     "Off · Nothing is emailed at {site}. Invites and password resets use copied links.",
+  "web.mailService.statusOffSinceRestore":
+    "Off since the restore on {day} · Type the password, then save. Invites and password resets use copied links until then.",
   "web.mailService.statusSent": "On · last email sent {time}",
   "web.mailService.statusNoneSent": "On · no email sent yet",
   "web.mailService.failedToday": "Last send failed · {time} today",

@@ -148,7 +148,22 @@ describe("the answers Hum gives", () => {
   });
 });
 
-type Fails = "no_connection" | "not_found" | "no_route" | "signed_out";
+type Fails =
+  | "no_connection"
+  | "not_found"
+  | "no_route"
+  | "signed_out"
+  | "not_allowed"
+  | "broken"
+  | "malformed";
+/** Refusals that Hum words for no one here, by their status alone. */
+const STATUS: Partial<Record<Fails, number>> = {
+  no_route: 404,
+  signed_out: 401,
+  not_allowed: 403,
+  broken: 503,
+  malformed: 200,
+};
 
 /** One browser against an invented Hum whose answers the test lets go. */
 function browser(first: Restored | null) {
@@ -160,17 +175,17 @@ function browser(first: Restored | null) {
   // The answer is settled when the request reaches Hum, then takes its time.
   function answer<T>(value: T): Promise<FullExportResult<T>> {
     const { fails } = hum;
+    const status = fails && STATUS[fails];
     const result: FullExportResult<T> = !fails
       ? { ok: true, value }
-      : fails === "signed_out" || fails === "no_route"
-        ? {
+      : status
+        ? { ok: false, error: { error: "server_error", status } }
+        : {
             ok: false,
             error: {
-              error: "server_error",
-              status: fails === "no_route" ? 404 : 401,
+              error: fails === "not_found" ? "not_found" : "no_connection",
             },
-          }
-        : { ok: false, error: { error: fails } };
+          };
     return new Promise((resolve) => waiting.push(() => resolve(result)));
   }
   const watch = createRestoredWatch({
@@ -370,5 +385,101 @@ describe("losing the role", () => {
     await visit("full-export");
     assert.deepEqual(told, ["signed out"]);
     assert.equal(timer(), null);
+  });
+});
+
+describe("a first read that fails (A)", () => {
+  for (const fails of ["broken", "malformed", "no_connection"] as const)
+    it(`goes on asking quietly after ${fails}, then takes the list`, async () => {
+      const { hum, visit, watch, land, shows, timer, asked, told } = browser(
+        restored(ALL),
+      );
+      hum.fails = fails;
+      await visit("full-export");
+      assert.equal(watch.snapshot().failed, true);
+      assert.equal(timer()?.ms, LIST_POLL_MS);
+      hum.fails = null;
+      timer()?.run();
+      await land();
+      assert.deepEqual(asked, ["person", "timer"]);
+      assert.deepEqual(shows(), ALL);
+      assert.equal(watch.snapshot().failed, false);
+      assert.deepEqual(told, []);
+    });
+});
+
+describe("an answer that says no (B)", () => {
+  const says = {
+    signed_out: "signed out",
+    not_allowed: "refused",
+    not_found: "refused",
+    no_route: "refused",
+  } as const;
+  for (const fails of [
+    "signed_out",
+    "not_allowed",
+    "not_found",
+    "no_route",
+  ] as const) {
+    it(`clears the list at once when a read gets ${fails}`, async () => {
+      const { hum, visit, shows, told, timer } = browser(restored(ALL));
+      await visit("sites");
+      hum.fails = fails;
+      await visit("full-export");
+      assert.equal(shows(), null);
+      assert.equal(timer(), null);
+      assert.deepEqual(told, [says[fails]]);
+    });
+
+    it(`clears the list at once when Close gets ${fails}`, async () => {
+      const { hum, visit, watch, land, shows, told, asked } = browser(
+        restored(ALL),
+      );
+      await visit("full-export");
+      hum.fails = fails;
+      void watch.close();
+      await land();
+      assert.equal(shows(), null);
+      assert.equal(watch.snapshot().closing, false);
+      assert.equal(watch.snapshot().closeFailed, false);
+      assert.deepEqual(told, [says[fails]]);
+      // The one it couldn't find may have made way for a later restore's.
+      const looksAgain = fails === "not_found" || fails === "no_route";
+      assert.deepEqual(
+        asked,
+        looksAgain ? ["person", "close", "timer"] : ["person", "close"],
+      );
+    });
+  }
+
+  it("shows a later restore's list when Close can't find the old one", async () => {
+    const { hum, visit, watch, land, shows } = browser(restored(ALL));
+    await visit("full-export");
+    hum.fails = "not_found";
+    void watch.close();
+    hum.fails = null;
+    hum.list = restored({ ...ALL, agents: 1 });
+    await land();
+    assert.equal(shows(), null, "the old one goes at once");
+    await land();
+    assert.deepEqual(shows(), { ...ALL, agents: 1 });
+  });
+
+  it("checks the session when a first read is refused", async () => {
+    const { hum, visit, told } = browser(restored(ALL));
+    hum.fails = "not_allowed";
+    await visit("sites");
+    assert.deepEqual(told, ["refused"]);
+  });
+
+  it("keeps the last list when Hum is broken or out of reach", async () => {
+    for (const fails of ["broken", "no_connection"] as const) {
+      const { hum, visit, watch, land, shows } = browser(restored(ALL));
+      await visit("full-export");
+      hum.fails = fails;
+      watch.reload();
+      await land();
+      assert.deepEqual(shows(), ALL, fails);
+    }
   });
 });

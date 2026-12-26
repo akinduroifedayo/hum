@@ -22,15 +22,24 @@ After a restore (#1487) the same page is a list of what is left: `Northfield Foo
 
 1. `Full export` in the settings menu says how many lines are left, such as `7 to finish`, on every page that shows that menu and only for `Admin · all sites`.
 2. Settle one where `Open` leads and come back: its count is down, or its line is gone. The menu follows each save without a reload. A list left open follows within about 10 seconds.
-3. `Close this list`, or the last line settled, brings back the page above, with focus on its title.
+3. `Open` leads to the open site's share of that kind:
+   - agents, invitations and passwords: People & roles, filtered to them, with the first one open. Each says what is off, such as `Off since the restore on 24 Dec`. Settling one takes it off the filtered list, and its page stays open with the once-only key or link.
+   - mail: every field filled in but the password. `Save mail service` shows once something is typed, and works once the password is.
+   - AI: provider setup, with the earlier mode and provider chosen and no key.
+   The counts are the whole company's, so a site with none of that kind shows its ordinary screen.
+4. A reset link settles nothing. The mark goes when that person has set a password and this tab comes back.
+5. `Close this list`, or the last line settled, brings back the page above, with focus on its title.
 
 Readback: `GET /api/full-exports/restored`, signed in as Ada. `{"restored":null}` or a 404 shows the page above. If the run's server has no restore, answer that `GET` and `POST /api/full-exports/restored/close` in the browser, and say that you did.
+
+Readback for the open site: `GET /api/sites/<site id>/off-since-restore`, signed in as an Admin there; a site's own Admin may ask too. `{"off":null}` or a 404 shows every screen without marks. The browser asks once as one of these screens opens, once after a save that settles one, and once when the tab comes back.
 
 Readback for exports: `GET /api/full-exports` and `GET /api/full-exports/contents`, signed in as Ada.
 
 ## Gotchas
 
 - A site's own Admin doesn't have the page. Only `Admin · all sites` does.
+- If the first check for a restore fails, the export page still works, under `Hum couldn’t check what a restore left to finish.` with `Try again`.
 - The email needs a mail service. Without one the panel says `Come back to this page when it’s ready.` `apps/server/test/full-export.test.ts` covers the email with a test mail server.
 - The build is too quick to see on the fixture. To hold one still, keep `LOCK TABLE full_export_part IN SHARE MODE` open in `psql` on the run's own database, then roll back. It changes no data, and every other screen keeps working.
 - Failed and expired need a full disk or 7 days. Cover their looks in `apps/web/test/full-export-1466.test.ts`, or answer the page's `GET` in the browser with that state and say that you did.

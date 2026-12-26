@@ -46,6 +46,8 @@ import {
   setupRequest,
 } from "../ai-model.ts";
 import { Field, PasswordInput } from "../auth/Field.tsx";
+import type { OffSinceRestore } from "../full-export/useOffSinceRestore.ts";
+import type { KeptAi } from "../off-since-restore-api.ts";
 import { SettingsFoot } from "../settings/SettingsFoot.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, TryAgain } from "../shell/States.tsx";
@@ -88,6 +90,10 @@ export interface AiSettingsPageProps {
   /** False for a Manager: the Features list as text, with no switch (#525). */
   mayEdit?: boolean;
   acceptanceApi?: Parameters<typeof useAiAcceptance>[0]["api"];
+  /** What a restore left off at this site (#1487); null where nobody asked. */
+  restore?: OffSinceRestore | null;
+  /** Opened from the list after a restore: provider setup, if AI is off here. */
+  landing?: boolean;
 }
 
 /** Settings › AI for the open site (#164). Mount it per site so no answer crosses sites. */
@@ -106,12 +112,17 @@ export function AiSettingsPage({
   onRefused,
   mayEdit = true,
   acceptanceApi,
+  restore = null,
+  landing: opened = false,
 }: AiSettingsPageProps) {
   const compact = layout === "compact";
   const site = currentSite(session);
   const [load, setLoad] = useState<AiLoad>({ kind: "loading" });
   const [refused, setRefused] = useState(false);
   const [setup, setSetup] = useState(false);
+  /** Kept until Hum has said what is off here, or the person moves first. */
+  const [landing, setLanding] = useState(opened);
+  const kept = restore?.off?.ai ?? null;
   const [feature, setFeature] = useState<AiFeature | null>(null);
   const [pending, setPending] = useState<AiFeature | "site" | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -203,6 +214,15 @@ export function AiSettingsPage({
   });
 
   const view = load.kind === "loaded" && !refused ? load.view : null;
+  if (landing && (setup || feature || pending || recordings.dirty))
+    setLanding(false);
+  else if (landing && view && !restore?.checking) {
+    setLanding(false);
+    if (view.mode === "off" && kept) {
+      returnTo.current = `${overviewId}-provider`;
+      setSetup(true);
+    }
+  }
   const accept = useCallback(
     (next: AiSettingsView) => {
       if (live.current && next.site_id === site.id) {
@@ -444,7 +464,11 @@ export function AiSettingsPage({
             online={online}
             notify={notify}
             clearNotice={clearNotice}
-            onSaved={accept}
+            kept={kept}
+            onSaved={(next) => {
+              accept(next);
+              if (next.mode !== "off") restore?.settled("ai");
+            }}
             onReload={fetchView}
             onFailure={onFailure}
             onBack={closeDetail}
@@ -847,6 +871,7 @@ function ProviderSetup({
   online,
   notify,
   clearNotice,
+  kept,
   onSaved,
   onReload,
   onFailure,
@@ -861,13 +886,25 @@ function ProviderSetup({
   online: boolean;
   notify: (message: string, done?: boolean) => void;
   clearNotice: () => void;
+  /** How AI was set up before a restore took its key away. */
+  kept: KeptAi | null;
   onSaved: (view: AiSettingsView) => void;
   onReload: () => void;
   onFailure: (failure: AiFailure) => string;
   onBack: () => void;
   onDirty: (dirty: boolean) => void;
 }) {
-  const [state, dispatch] = useReducer(aiSetupReducer, view, initialAiSetup);
+  const [state, dispatch] = useReducer(aiSetupReducer, null, () =>
+    initialAiSetup(view, kept),
+  );
+  const shownKept = useRef(kept);
+  const lateKept = useRef(false);
+  useLayoutEffect(() => {
+    if (shownKept.current === kept) return;
+    shownKept.current = kept;
+    lateKept.current = true;
+    dispatch({ type: "kept", view, kept });
+  }, [kept, view]);
   const dirty = aiSetupDirty(view, state);
   useEffect(() => {
     onDirty(dirty);
@@ -887,6 +924,10 @@ function ProviderSetup({
 
   useLayoutEffect(() => {
     if (state.open) {
+      // One that a late answer opened takes no focus from a control in use.
+      const late = lateKept.current;
+      lateKept.current = false;
+      if (late && document.activeElement !== document.body) return;
       firstField.current?.focus();
     } else if (restoreFocus.current) {
       setUpRefs.current.get(restoreFocus.current)?.focus();
