@@ -159,7 +159,10 @@ export function EstimateSheet({
   const set = (patch: Partial<WorkOrderDraft>) =>
     setForm((previous) => ({ ...previous, ...patch }));
   const cost = typedCost(amount);
-  const costChanged = cost !== (initial.estimated_cost ?? null);
+  // What Save sends. Text that can't be read counts as changed, and Save stops on it.
+  const changes = draftChanges(form, initial);
+  if (cost !== (initial.estimated_cost ?? null)) changes.estimated_cost = cost;
+  const changed = Object.keys(changes).length > 0;
   const { hours, headcount, labour_override } = formProblems(form, true);
   const problems = tried ? { hours, headcount, labour_override } : {};
 
@@ -176,9 +179,7 @@ export function EstimateSheet({
       );
       return;
     }
-    const changes = draftChanges(form, initial);
-    if (costChanged) changes.estimated_cost = cost;
-    if (Object.keys(changes).length === 0) {
+    if (!changed) {
       shared.onClose();
       return;
     }
@@ -188,8 +189,8 @@ export function EstimateSheet({
     );
   }
 
-  // The suggestion's button fires no input event, so its window can't notice it.
-  useUnsavedDraft("record", costChanged);
+  // "Use $…" and "Use calculated hours" fire no input event, so the window can't notice them.
+  useUnsavedDraft("record", changed);
 
   if (!allowed) return null;
   // The reload after a refusal ends the right to edit, so the sheet stays to say why.
