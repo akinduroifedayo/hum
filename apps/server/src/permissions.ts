@@ -522,6 +522,12 @@ export const ROUTE_RULES = {
   "GET /api/flag-photos/:id": read,
   "GET /api/assets/:id/flags": read,
   "GET /api/sites/:siteId/work-orders": read,
+  // Only an agent's or integration's key (#1475); a person sends theirs to
+  // `/api/requester/requests`.
+  "POST /api/sites/:siteId/requests": {
+    kind: "action",
+    action: "sendAppRequest",
+  },
   "POST /api/sites/:siteId/requests/:id/suggestion": {
     kind: "action",
     action: "triageRequests",

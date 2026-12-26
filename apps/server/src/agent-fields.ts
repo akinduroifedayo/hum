@@ -9,6 +9,7 @@ import {
   proposalTarget,
   type RequestAgentDecision,
   type RequestAgentWaiting,
+  type RequestRaisedBy,
   type WorkOrderAgentField,
   type WorkOrderGrantField,
   workOrderProposalFields,
@@ -274,8 +275,34 @@ export async function agentDecisionsOf(
             p.id::text AS proposal_id, d.name AS confirmed_by_name
      FROM request r
      LEFT JOIN agent_proposal p ON p.request_id = r.id AND p.status = 'confirmed'
+       AND p.kind = 'triage'
      LEFT JOIN agent g ON g.id::text = r.decided_by
      JOIN person a ON a.id = coalesce(p.agent_id, g.id)
+     LEFT JOIN person d ON d.id = p.decided_by
+     WHERE r.id = ANY($1::uuid[])`,
+    [requestIds],
+  );
+  return new Map(res.rows.map(({ request_id, ...mark }) => [request_id, mark]));
+}
+
+/**
+ * The agent or integration that raised each request (#1475), and who
+ * confirmed it; no person when it was sent under a grant. Staff only, as
+ * `agentDecisionsOf`; never read for a Requester.
+ */
+export async function raisedByOf(
+  db: Db,
+  requestIds: readonly string[],
+): Promise<Map<string, RequestRaisedBy>> {
+  if (requestIds.length === 0) return new Map();
+  const res = await db.query<RequestRaisedBy & { request_id: string }>(
+    `SELECT r.id::text AS request_id, a.id::text AS agent_id, a.name AS agent_name,
+            g.kind, d.name AS confirmed_by_name,
+            coalesce(p.decision -> 'outcomes' ->> 'description' <> 'unchanged', false) AS edited
+     FROM request r
+     JOIN agent g ON g.id::text = r.created_by
+     JOIN person a ON a.id = g.id
+     LEFT JOIN agent_proposal p ON p.request_id = r.id AND p.kind = 'request_create'
      LEFT JOIN person d ON d.id = p.decided_by
      WHERE r.id = ANY($1::uuid[])`,
     [requestIds],

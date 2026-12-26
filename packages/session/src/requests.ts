@@ -1,3 +1,4 @@
+import type { AgentKind } from "./agents.ts";
 import {
   type PublicAssetPicture,
   publicAssetPictureOf,
@@ -736,6 +737,11 @@ export interface SiteRequest {
    */
   agent_decision?: RequestAgentDecision;
   /**
+   * From the API only, for the site's people: the agent or integration that
+   * raised it (#1475). A Requester's answer and a pulled row never carry it.
+   */
+  raised_by?: RequestRaisedBy;
+  /**
    * From the API only, for the site's people: on a Sent request, the oldest
    * outside agent's triage proposal still waiting for a person, not one
    * inside its Undo (#575). A Requester's answer and a pulled row never
@@ -763,6 +769,17 @@ export interface RequestAgentDecision {
   proposal_id: string | null;
   /** Who confirmed it; null under a grant. */
   confirmed_by_name: string | null;
+}
+
+/** The agent or integration that raised a request, and who confirmed it (#1475). */
+export interface RequestRaisedBy {
+  agent_id: string;
+  agent_name: string;
+  kind: AgentKind;
+  /** Null when it was sent under a grant. */
+  confirmed_by_name: string | null;
+  /** The person changed its words before they confirmed it. */
+  edited: boolean;
 }
 
 /** `GET /api/sites/:siteId/requests/:id/email`: the address, for an Admin's triage only. */

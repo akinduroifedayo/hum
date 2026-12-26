@@ -4,6 +4,7 @@ import {
   creatableAssetStates,
   type editableWorkOrderFields,
   MAX_PROPOSAL_REASON_LENGTH,
+  MAX_REQUEST_TEXT,
   MAX_TRIAGE_REASON_LENGTH,
   MAX_WORK_ORDER_TITLE_LENGTH,
   type nameplateFields,
@@ -550,11 +551,45 @@ const TOOLS: readonly Tool[] = [
       body: bodyOf(a, "site_id", "meter_id"),
     }),
   },
+  {
+    name: "propose_request",
+    title: "Propose a request",
+    description:
+      "Proposes a request that reports a problem with an asset or at a location, for a planner to triage. It isn't sent until a person confirms it, except where an Admin granted this agent or integration direct writes: then it goes straight to triage and the answer is `written`. Either way a person decides at triage whether it becomes a work order. A person sets the urgency there, so send none. Photos can't be sent.",
+    input: object(
+      {
+        site_id: siteId,
+        asset_id: {
+          ...uuid,
+          description: "The asset with the problem. Leave location_id out.",
+        },
+        location_id: {
+          ...uuid,
+          description:
+            "Where the problem is, when it isn't one asset's. Leave asset_id out.",
+        },
+        description: {
+          type: "string",
+          maxLength: MAX_REQUEST_TEXT,
+          description:
+            "What's wrong, in plain words. The request shows it as this agent's or integration's.",
+        },
+        ...why,
+      },
+      ["site_id", "description", "reason"],
+    ),
+    read: false,
+    call: (a) => ({
+      method: "POST",
+      path: `/api/sites/${pathId(a.site_id)}/requests`,
+      body: bodyOf(a, "site_id"),
+    }),
+  },
 ];
 
 // i18n-ignore: protocol text for a program, not words for a person
 const INSTRUCTIONS =
-  "Hum is a maintenance management system (CMMS) for plant maintenance teams: sites, work orders, assets, locations, requests and comments. Each tool makes one Hum API call as this agent, within its roles at each site, and returns the API's JSON answer. A write (a work order, an asset, a location, their changes, a priority, a triage decision on a request or a meter reading) becomes a proposal that a person confirms or rejects, and list_my_proposals shows the outcome. Where an Admin granted this agent direct writes for that kind of change at that site, it is saved at once instead; a request approved as a work order always waits for a person. While an Admin has set this agent to read-only, every write is refused. Every write needs a reason and your own call_id; sources are optional. Other writes are not yet for agents. This is version 1 of Hum's API. Lists come in pages: when next_cursor isn't null, send it as cursor for the next items. An error has a stable code in `error` and plain words in `message`; over the call limit, wait `retry_after` seconds.";
+  "Hum is a maintenance management system (CMMS) for plant maintenance teams: sites, work orders, assets, locations, requests and comments. Each tool makes one Hum API call as this agent, within its roles at each site, and returns the API's JSON answer. A write (a work order, an asset, a location, their changes, a priority, a new request, a triage decision on a request or a meter reading) becomes a proposal that a person confirms or rejects, and list_my_proposals shows the outcome. Where an Admin granted this agent direct writes for that kind of change at that site, it is saved at once instead; a new work order, and a request approved as one, always waits for a person. While an Admin has set this agent to read-only, every write is refused. Every write needs a reason and your own call_id; sources are optional. Other writes are not yet for agents. This is version 1 of Hum's API. Lists come in pages: when next_cursor isn't null, send it as cursor for the next items. An error has a stable code in `error` and plain words in `message`; over the call limit, wait `retry_after` seconds.";
 
 /** Every tool's name, in the order Hum lists them; the README lists the same. */
 export const MCP_TOOL_NAMES: readonly string[] = TOOLS.map((t) => t.name);

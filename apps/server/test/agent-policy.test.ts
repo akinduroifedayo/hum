@@ -136,6 +136,7 @@ const ALLOWED = [
   "PATCH /api/locations/:id",
   "POST /api/requests/:id/decision",
   "POST /api/sites/:siteId/meters/:id/readings",
+  "POST /api/sites/:siteId/requests",
   "POST /api/mcp",
 ];
 

@@ -549,6 +549,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   const editsSiteDocuments = sql.add(mayDo(viewer.held, "editDocuments"));
   const plans = sql.add(mayDo(viewer.held, "planWorkOrders"));
   const editsRecords = sql.add(mayDo(viewer.held, "editAssetsAndLocations"));
+  const sendsRequests = sql.add(mayDo(viewer.held, "sendAppRequest"));
   const editsCompanyDocuments = sql.add(
     mayReadCompanyDocumentNotes(viewer.held),
   );
@@ -680,6 +681,9 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance', 'part_movement', 'part_transfer_site', 'part_bin_count', 'part_bin_count_reversal', 'part_stock_target', 'serial_spare_action', 'serial_spare_repair_cycle')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
+            -- A request an agent or integration raised (issue 1475).
+            OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'create'
+                AND EXISTS (SELECT 1 FROM agent g WHERE g.id::text = e.created_by))
             -- A proposal shows when made, decided for good or sent back,
             -- never its Undo window; one with no work order yet only to
             -- someone who could confirm it.
@@ -688,11 +692,12 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                      OR e.before_value ->> 'status' IS DISTINCT FROM e.after_value ->> 'status'
                      OR e.created_by = ${sql.add(AGENT_PROPOSALS_ACTOR)})
                 -- A create not yet made: only those who could make it (issue 575).
-                AND (e.after_value ->> 'kind' NOT IN ('create', 'asset_create', 'location_create')
+                AND (e.after_value ->> 'kind' NOT IN ('create', 'asset_create', 'location_create', 'request_create')
                      OR coalesce(e.after_value ->> 'work_order_id', e.after_value ->> 'asset_id',
-                                 e.after_value ->> 'location_id') IS NOT NULL
+                                 e.after_value ->> 'location_id', e.after_value ->> 'request_id') IS NOT NULL
                      OR (e.after_value ->> 'kind' = 'create' AND ${plans}::boolean)
-                     OR (e.after_value ->> 'kind' <> 'create' AND ${editsRecords}::boolean)))
+                     OR (e.after_value ->> 'kind' = 'request_create' AND ${sendsRequests}::boolean)
+                     OR (e.after_value ->> 'kind' IN ('asset_create', 'location_create') AND ${editsRecords}::boolean)))
             -- An AI draft shows only when a person dismisses it (issue 165): its
             -- confirm is the ledger's entries, and Hum's drafting isn't a decision.
             OR (e.site_id = ${site}::uuid AND e.table_name = 'closeout_draft' AND e.action = 'update'
@@ -942,8 +947,11 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
     JOIN person pa ON pa.id = p.agent_id
     JOIN agent ag ON ag.id = p.agent_id
     WHERE ${PROPOSAL_LINK_SQL} = e.record_id AND p.site_id = e.site_id
+      -- The program's own request (issue 1475) names it already.
+      AND NOT (p.kind = 'request_create' AND e.table_name = 'request')
     LIMIT 1) END AS proposed_by,
-  CASE WHEN e.table_name = 'meter_reading' AND e.after_value ->> 'source' = 'api' THEN (
+  CASE WHEN e.table_name = 'meter_reading' AND e.after_value ->> 'source' = 'api'
+         OR e.table_name = 'request' AND e.action = 'create' THEN (
     SELECT jsonb_build_object('name', d.name, 'edited', EXISTS (
       SELECT 1 FROM jsonb_each_text(p.decision -> 'outcomes') o WHERE o.value <> 'unchanged'))
     FROM agent_proposal p JOIN person d ON d.id = p.decided_by
@@ -1439,6 +1447,8 @@ function proposalColumn(
   value: unknown,
 ): { table: string; column: string; value: unknown } {
   if (kind === "meter_reading") return { table: kind, column: field, value };
+  if (kind === "request_create")
+    return { table: "request", column: field, value };
   const target = proposalTarget(kind);
   if (target !== "request") return { table: target, column: field, value };
   switch (field) {
@@ -2658,6 +2668,8 @@ function actionOf(row: Row, viewer: Viewer): string {
       }
       return t("server.audit.actionOf.11");
     case "request":
+      if (row.action === "create")
+        return t("server.audit.actionOf.requestRaised");
       return after.state === "approved"
         ? t("server.audit.actionOf.12")
         : after.state === "merged"

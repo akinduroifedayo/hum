@@ -64,7 +64,9 @@ export type AgentProposalKind =
   | "location_change"
   | "triage"
   /** A reading for a meter on the asset it links (#1472). */
-  | "meter_reading";
+  | "meter_reading"
+  /** A new request for triage (#1475). */
+  | "request_create";
 
 export const agentProposalKinds: readonly AgentProposalKind[] = [
   "create",
@@ -76,6 +78,7 @@ export const agentProposalKinds: readonly AgentProposalKind[] = [
   "location_change",
   "triage",
   "meter_reading",
+  "request_create",
 ];
 
 /**
@@ -86,6 +89,7 @@ export const agentProposalKinds: readonly AgentProposalKind[] = [
  */
 export const laterWrites = {
   meter_reading: "recordMeterReading",
+  request_create: "sendAppRequest",
 } as const satisfies Partial<Record<AgentProposalKind, Action>>;
 export type LaterWrite = keyof typeof laterWrites;
 export const agentWrites = Object.keys(laterWrites) as readonly LaterWrite[];
@@ -130,6 +134,7 @@ export function proposalTarget(kind: AgentProposalKind): ProposalTarget {
     case "location_change":
       return "location";
     case "triage":
+    case "request_create":
       return "request";
     default:
       return "work_order";
@@ -139,7 +144,10 @@ export function proposalTarget(kind: AgentProposalKind): ProposalTarget {
 /** A create has no record until it is confirmed, so it waits only in the tab. */
 export function isCreateProposal(kind: AgentProposalKind): boolean {
   return (
-    kind === "create" || kind === "asset_create" || kind === "location_create"
+    kind === "create" ||
+    kind === "asset_create" ||
+    kind === "location_create" ||
+    kind === "request_create"
   );
 }
 
@@ -195,6 +203,9 @@ export const readingProposalFields = [
   "recorded_at",
 ] as const;
 
+/** A new request (#1475): what's wrong, in the words a person may edit. */
+export const requestProposalFields = ["description"] as const;
+
 export type AgentProposalField =
   | (typeof workOrderProposalFields)[number]
   | (typeof assetProposalFields)[number]
@@ -246,6 +257,8 @@ export function proposalFieldsOf(
       return triageProposalFields;
     case "meter_reading":
       return readingProposalFields;
+    case "request_create":
+      return requestProposalFields;
     default:
       return workOrderProposalFields;
   }
@@ -516,7 +529,7 @@ export interface AgentProposalQueueRow {
   kind: AgentProposalKind;
   /** Null for a create: the row shows `New` and `New work order · <place>`. */
   record: { id: string; code: string; title: string } | null;
-  /** A create's asset or location name. */
+  /** A create's asset or location name; for a new request, the asset's code. */
   place_name: string | null;
   fields: AgentProposalField[];
   /** Only on a meter reading, for `New reading, Run hours` (#1472). */
@@ -533,6 +546,8 @@ export interface AgentProposalQueue {
 /** One of `Earlier from this agent`: its decided proposals on records the reader can read. */
 export interface AgentProposalEarlier {
   id: string;
+  /** Left out by a server older than #1475. */
+  kind?: AgentProposalKind;
   record: { id: string; code: string } | null;
   fields: AgentProposalField[];
   state: Exclude<AgentProposalState, "waiting">;
@@ -644,6 +659,20 @@ export interface AgentProposeError {
   reason: string;
 }
 
+/** Why a new request can't be sent now (#1475). */
+export type RequestCreateError =
+  | {
+      error: "invalid";
+      field: "description";
+      problem: "blank" | "too_long";
+    }
+  /** Requests are paused for the asset or location. */
+  | { error: "request_paused" }
+  /** The asset or location was removed or retired. */
+  | { error: "request_place_missing" }
+  /** A Requester's hourly limit for the place or the sender. */
+  | { error: "request_limit_reached" };
+
 export type AgentProposalError =
   | WorkOrderError
   /** The asset's, location's or request's own rules refused the change (#575). */
@@ -652,6 +681,7 @@ export type AgentProposalError =
   | TriageError
   /** The value isn't one a meter takes (#1472). */
   | { error: "meter_input_invalid" }
+  | RequestCreateError
   | {
       error: "already_decided";
       state: AgentProposalState;
@@ -679,6 +709,7 @@ export function proposalActions(
   fields: readonly string[],
 ): Action[] {
   if (kind === "meter_reading") return ["recordMeterReading"];
+  if (kind === "request_create") return ["sendAppRequest"];
   const target = proposalTarget(kind);
   if (target === "asset" || target === "location")
     return ["editAssetsAndLocations"];
@@ -692,9 +723,11 @@ export function proposalActions(
   return actions;
 }
 
-/** The built-in roles that could make every one of the actions by hand. */
+/** The built-in roles that could make every one of the actions by hand, and read the proposal. */
 export function rolesThatConfirm(actions: readonly Action[]): Role[] {
-  return roles.filter((r) => actions.every((a) => can(r, a)));
+  return roles.filter(
+    (r) => can(r, "readSiteRecords") && actions.every((a) => can(r, a)),
+  );
 }
 
 const FIELD_LABELS: Record<AgentProposalField, string> = perLanguage(() => ({
@@ -800,6 +833,12 @@ const PARENT_LOCATION = perLanguage(() => ({
   stale: t("session.agentProposals.stale.parentLocation"),
 }));
 
+// A request's description is what the sender says is wrong.
+const WHATS_WRONG = perLanguage(() => ({
+  label: t("session.agentProposals.field.whatsWrong"),
+  inList: t("session.agentProposals.inList.whatsWrong"),
+}));
+
 function isLocationKind(kind: AgentProposalKind | undefined): boolean {
   return kind !== undefined && proposalTarget(kind) === "location";
 }
@@ -828,12 +867,16 @@ export function proposalFieldLabel(
 ): string {
   if (field === "parent_id" && isLocationKind(kind))
     return PARENT_LOCATION.label;
+  if (kind === "request_create" && field === "description")
+    return WHATS_WRONG.label;
   return FIELD_LABELS[field];
 }
 
 function inList(field: AgentProposalField, kind?: AgentProposalKind): string {
   if (field === "parent_id" && isLocationKind(kind))
     return PARENT_LOCATION.inList;
+  if (kind === "request_create" && field === "description")
+    return WHATS_WRONG.inList;
   return FIELD_IN_LIST[field];
 }
 
@@ -1803,6 +1846,9 @@ export function parseAgentProposalDetail(value: unknown): AgentProposalDetail {
       const e = object(v, path);
       return {
         id: str(e.id, `${path}.id`),
+        ...(e.kind === undefined
+          ? {}
+          : { kind: oneOf(e.kind, KINDS, `${path}.kind`) }),
         record: nullable(e.record, (rec) => {
           const record = object(rec, `${path}.record`);
           return {
@@ -1990,6 +2036,8 @@ export function parseAgentProposalError(
       case "role_refused":
       case "bad_request":
       case "meter_input_invalid":
+      case "request_paused":
+      case "request_place_missing":
         return { error: body.error };
       case "person_only":
         return { error: "person_only", reason: str(body.reason, "reason") };

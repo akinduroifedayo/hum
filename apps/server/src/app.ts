@@ -158,6 +158,7 @@ import type {
   RequesterReasonError,
   TargetError,
 } from "./agent-proposals.ts";
+import { readProposedRequest } from "./agent-requests.ts";
 import type { AgentCaller, AgentsService } from "./agents.ts";
 import type { AiService } from "./ai.ts";
 import type { AiAcceptance } from "./ai-acceptance.ts";
@@ -668,7 +669,13 @@ const AGENT_PROPOSAL_STATUS = {
   request_decided: 409,
   person_only: 403,
   meter_input_invalid: 400,
-} as const satisfies Record<AgentProposalError["error"], ContentfulStatusCode>;
+  request_paused: 409,
+  request_place_missing: 409,
+  request_limit_reached: 429,
+} as const satisfies Record<
+  AgentProposalError["error"] | TargetError["error"],
+  ContentfulStatusCode
+>;
 
 const AGENT_PROPOSE_STATUS = {
   reason_required: 400,
@@ -4676,6 +4683,24 @@ export function createApp({
     };
     app.get("/api/sites/:siteId/requests", readRequests);
     app.get("/api/sites/:siteId/requests/:id", readRequests);
+    // A key's own way in (#1475); a person sends a request from `/api/requester/requests`.
+    app.post("/api/sites/:siteId/requests", async (c) => {
+      const caller = agentCallers.get(c.req.raw);
+      if (!caller) return c.json({ error: "not_found" }, 404);
+      const siteId = c.req.param("siteId");
+      return propose(c, caller, (rest, why) => {
+        if (!UUID.test(siteId)) return { error: "not_found" };
+        const request = readProposedRequest(rest);
+        return "error" in request
+          ? request
+          : {
+              kind: "request_create",
+              siteId: siteId.toLowerCase(),
+              request,
+              ...why,
+            };
+      });
+    });
 
     app.get("/api/sites/:siteId/my-requests", async (c) => {
       const who = await identify(c);

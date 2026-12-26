@@ -2162,7 +2162,7 @@ export const AUDIT_COLUMNS = perLanguage(
           t("server.audit-columns.AUDIT_COLUMNS.work_order_other_cost.reason"),
         ),
       },
-      // Triage decisions (#168); a request's create isn't in the trail.
+      // Triage decisions (#168), and the create of one a program raised (#1475).
       request: {
         ...RECORD,
         ...hidden(

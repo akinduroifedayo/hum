@@ -202,9 +202,12 @@ export function createKeyRequests(pool: Pool) {
         )
       ).rowCount;
     const held = await rolesAt(pool, caller.agentId, siteId ?? null);
-    if (!visible || !mayDo(held, "readSiteRecords"))
-      return refuse(c, "not_found", 404);
     const rule: RouteRule = ROUTE_RULES[route as keyof typeof ROUTE_RULES];
+    // A Requester's program sends requests at a site whose records it can't read (#1475).
+    const reads =
+      mayDo(held, "readSiteRecords") ||
+      (rule.kind === "action" && rule.action === "sendAppRequest");
+    if (!visible || !reads) return refuse(c, "not_found", 404);
     const allowed =
       rule.kind === "action"
         ? mayDo(held, rule.action)

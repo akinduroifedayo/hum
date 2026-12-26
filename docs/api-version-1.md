@@ -59,9 +59,13 @@ An audit trail entry's `source` says what made the change. List the sources you 
 
 `POST /api/sites/:siteId/meters/:id/readings`, or `propose_meter_reading` over MCP, sends one reading: `value` in the meter's unit, `recorded_at` with its time zone, `reason` and, optionally, `sources`. Anything else, such as a `source`, an author or a work order, is refused with `meter_input_invalid`. The answer is a `proposal` a person confirms or, under the *Record meter readings* grant, `written` with the reading's `id` and `flag`. Hum checks it as it checks a person's: a flagged reading is saved, but doesn't count towards PMs until a person confirms it.
 
+## New requests
+
+`POST /api/sites/:siteId/requests`, or `propose_request` over MCP, reports a problem at a site where the key's role may send requests: `description`, up to 2,000 characters, `asset_id` or `location_id` but not both, `reason` and, optionally, `sources`. Anything else, such as an urgency, an email, a photo or an author, is refused with `bad_request`. The answer is a `proposal` a person confirms or, under the *Raise requests* grant, `written` with the request's id as `record_id`. Hum checks it as it checks a request a person sends, and again when a person confirms it: while requests are paused for the asset or location, or once it is removed or retired, the confirm is refused and the proposal keeps waiting. Either way the request shows as raised by the agent or integration, and a planner triages it like any other: only a person's approval makes it a work order.
+
 ## Later kinds of agent write
 
-For a person's session. A screen lists the later kinds of proposal it can read in `X-Hum-Agent-Writes`, for example `meter_reading`. Without the kind, Hum leaves out those proposals and their grant, and a reading's source `api` comes as `sensor`. A key gets every kind.
+For a person's session. A screen lists the later kinds of proposal it can read in `X-Hum-Agent-Writes`, for example `meter_reading,request_create`. Without a kind, Hum leaves out those proposals and their grant; without `meter_reading`, a reading's source `api` comes as `sensor`. A key gets every kind.
 
 ## Error codes
 
@@ -138,6 +142,9 @@ For a person's session. A screen lists the later kinds of proposal it can read i
 | `work_order_lead_twice` | The lead can’t also be listed as an assignee. |
 | `work_order_not_assigned` | This agent isn’t assigned to the work order. |
 | `meter_input_invalid` | Send only a number in value, and the date, time and time zone it was read in recorded_at. |
+| `request_paused` | Requests are paused for this asset or location. |
+| `request_place_missing` | The asset or location isn’t at this site, or it was removed or retired. |
+| `request_limit_reached` | This place or this sender has reached the site’s limit of requests in an hour. Try again later. |
 | `request_decided` | This request was already decided. |
 | `request_reason_required` | A reject needs a reason for the requester. |
 | `request_work_order_missing` | The work order to merge into doesn’t exist at this site. |

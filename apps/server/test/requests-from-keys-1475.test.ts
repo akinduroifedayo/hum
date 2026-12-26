@@ -1,0 +1,799 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, describe, it } from "node:test";
+import { createRecord, updateRecord, withActor } from "@hum/db";
+import {
+  AGENT_WRITES_HEADER,
+  type AgentKind,
+  AUDIT_SOURCES_HEADER,
+  agentWrites,
+  auditSources,
+  GRANT_ACTIONS,
+  MAX_REQUEST_TEXT,
+  parseAgentOwnProposals,
+  parseAgentProposalDetail,
+  parseAgentProposalError,
+  parseAgentProposalQueue,
+  parseAgentWithKey,
+  parseAgentWrittenAnswer,
+  type Role,
+  siteRequestOf,
+} from "@hum/session";
+import { createAgentsService } from "../src/agents.ts";
+import { createApp } from "../src/app.ts";
+import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
+import {
+  callHeaders,
+  type SyncHarness,
+  services,
+  startSyncHarness,
+} from "./sync-harness.ts";
+
+// Agents and integrations raise requests (#1475): a proposal a person
+// confirms, or straight to triage under its own grant. Undo runs on an
+// injected clock. Keys stay in memory and are never printed.
+
+type Headers = Record<string, string>;
+// biome-ignore lint/suspicious/noExplicitAny: test answers vary by route
+type Answer = any;
+
+const ENV = { incoming: { socket: { remoteAddress: "192.0.2.10" } } };
+const NEW_CLIENT = { [AGENT_WRITES_HEADER]: agentWrites.join(",") };
+const READINGS_CLIENT = { [AGENT_WRITES_HEADER]: "meter_reading" };
+const WRONG = "Outfeed bearing is running hot";
+const why = { reason: "Bearing at 92 °C, over its 80 °C limit for 20 minutes" };
+
+describe("requests from a key (#1475)", () => {
+  let h: SyncHarness;
+  let app: ReturnType<typeof createApp>;
+  let proposals: ReturnType<typeof services>["agentProposals"];
+  let clock = Date.now();
+  let ada: Headers;
+  let north: string;
+  let south: string;
+  let bay: string;
+  let southBay: string;
+  let filler: { id: string; code: string };
+  const people = new Map<string, string>();
+  const who = new Map<string, Headers>();
+  const programs = new Map<string, string>();
+
+  const as = (name: string) => who.get(name) as Headers;
+
+  async function call(
+    headers: Headers,
+    method: string,
+    path: string,
+    body?: unknown,
+  ) {
+    const res = await app.request(
+      `http://hum.test${path}`,
+      {
+        method,
+        headers: callHeaders(headers),
+        body: body === undefined ? undefined : JSON.stringify(body),
+      },
+      ENV,
+    );
+    const text = await res.text();
+    return {
+      status: res.status,
+      body: (text ? JSON.parse(text) : null) as Answer,
+    };
+  }
+
+  async function addProgram(
+    name: string,
+    roles: Role[],
+    kind: AgentKind = "agent",
+    site_id = north,
+  ) {
+    const res = await call(ada, "POST", "/api/agents", {
+      name,
+      kind,
+      acts_for_id: null,
+      sites: [{ site_id, roles }],
+      company_role: null,
+    });
+    assert.equal(res.status, 201, `adding ${name}`);
+    const added = parseAgentWithKey(res.body);
+    programs.set(name, added.agent.id);
+    who.set(name, { authorization: `Bearer ${added.key.key}` });
+    return added.key.id;
+  }
+
+  const grant = (
+    program: string,
+    action = "sendAppRequest",
+    on = true,
+    site_id = north,
+  ) =>
+    call(ada, "PUT", `/api/agents/${programs.get(program)}/grants`, {
+      site_id,
+      action,
+      on,
+    });
+
+  /** One JSON-RPC tool call over the MCP endpoint. */
+  async function tool(name: string, args: object, headers: Headers) {
+    const res = await app.request(
+      "http://hum.test/api/mcp",
+      {
+        method: "POST",
+        headers: {
+          ...headers,
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": "2025-11-25",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name, arguments: args },
+        }),
+      },
+      ENV,
+    );
+    const data = (await res.text())
+      .split("\n")
+      .find((line) => line.startsWith("data: {"));
+    assert.ok(data, `no MCP answer, status ${res.status}`);
+    const { result } = JSON.parse(data.slice(6));
+    return {
+      isError: result.isError as boolean,
+      body: JSON.parse(result.content[0].text) as Answer,
+    };
+  }
+
+  async function makeAsset(name: string, site = north) {
+    const { id } = await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "asset", {
+        site_id: site,
+        location_id: site === north ? bay : southBay,
+        name,
+      }),
+    );
+    const { rows } = await h.pool.query(
+      "SELECT code FROM asset WHERE id = $1",
+      [id],
+    );
+    return { id, code: rows[0].code as string };
+  }
+
+  const raise = (
+    program: string,
+    more: object = {},
+    site = north,
+    headers: Headers = {},
+  ) =>
+    call(
+      { ...as(program), ...headers },
+      "POST",
+      `/api/sites/${site}/requests`,
+      { asset_id: filler.id, description: WRONG, ...why, ...more },
+    );
+
+  async function propose(program: string, more: object = {}) {
+    const res = await raise(program, more);
+    assert.equal(res.status, 202, JSON.stringify(res.body));
+    return res.body.proposal.id as string;
+  }
+
+  async function view(id: string, name = "Tess") {
+    const res = await call(
+      { ...as(name), ...NEW_CLIENT },
+      "GET",
+      `/api/agent-proposals/${id}`,
+    );
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return parseAgentProposalDetail(res.body).proposal;
+  }
+
+  const decide = (
+    id: string,
+    verb: "confirm" | "reject" | "undo",
+    body: object = {},
+    name = "Tess",
+  ) =>
+    call(
+      { ...as(name), ...NEW_CLIENT },
+      "POST",
+      `/api/agent-proposals/${id}/${verb}`,
+      body,
+    );
+  const confirm = (id: string, body: object = {}, name = "Tess") =>
+    decide(id, "confirm", { seen: {}, ...body }, name);
+
+  const requestRow = async (id: string) =>
+    (
+      await h.pool.query(
+        `SELECT asset_id, location_id, description, state, created_by, from_staff
+         FROM request WHERE id = $1`,
+        [id],
+      )
+    ).rows[0];
+  const count = async (sql: string) =>
+    Number((await h.pool.query(`SELECT count(*) AS n FROM ${sql}`)).rows[0].n);
+
+  async function inTriage(id: string, name = "Priya") {
+    const res = await call(as(name), "GET", `/api/sites/${north}/requests`);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const found = res.body.requests.find((r: Answer) => r.id === id);
+    return found ? siteRequestOf(found) : undefined;
+  }
+
+  before(async () => {
+    const now = () => clock;
+    h = await startSyncHarness({ now });
+    const svc = services(h.appPool, undefined, undefined, now);
+    proposals = svc.agentProposals;
+    const { relay: _, ...rest } = svc;
+    app = createApp({
+      checkDatabase: async () => ({ version: "test" }),
+      services: {
+        ...rest,
+        agents: createAgentsService({
+          pool: h.appPool,
+          callsPerMinute: 10_000,
+        }),
+      },
+    });
+    ada = h.bearer((await h.signIn(h.admin)).token);
+    north = (await h.createSite("North Works", [])).id;
+    south = (await h.createSite("South Works", [])).id;
+    const staff: [string, Role[], string][] = [
+      ["Tess", ["Technician"], north],
+      ["Marco", ["Technician"], north],
+      ["Priya", ["Planner"], north],
+      ["Vic", ["Viewer"], north],
+      ["Sol", ["Technician"], south],
+    ];
+    for (const [name, roles, site_id] of staff) {
+      const person = await h.person(`${name} Sample`);
+      people.set(name, person);
+      who.set(name, h.bearer((await h.signIn(person)).token));
+      await withActor(h.pool, h.admin, (tx) =>
+        createRecord(tx, "site_member", { site_id, person_id: person, roles }),
+      );
+    }
+    await withActor(h.pool, h.admin, async (tx) => {
+      const place = (site_id: string) =>
+        createRecord(tx, "location", { site_id, name: "Bay 2" });
+      bay = (await place(north)).id;
+      southBay = (await place(south)).id;
+    });
+    filler = await makeAsset("Filler");
+    await addProgram("Round Bot", ["Technician"]);
+    await addProgram("Line Watch", ["Technician"], "integration");
+    await addProgram("Direct Watch", ["Technician"], "integration");
+    await addProgram("Report Bot", ["Viewer"]);
+    assert.equal((await grant("Direct Watch")).status, 200);
+  });
+  after(() => h?.close());
+
+  it("keeps a request waiting for a person, then sends it at once as the program's", async () => {
+    const id = await propose("Line Watch");
+    assert.equal(await requestRow(id), undefined, "no request yet");
+
+    const seen = await view(id);
+    assert.equal(seen.kind, "request_create");
+    assert.equal(seen.may_decide, true);
+    assert.equal(seen.place?.asset?.code, filler.code);
+    assert.equal(seen.urgency, null);
+    assert.ok(!seen.needs.roles.includes("Requester"));
+    assert.deepEqual(
+      seen.rows.map((r) => [r.field, r.proposed.value]),
+      [["description", WRONG]],
+    );
+    const hidden = await call(
+      { ...as("Vic"), ...NEW_CLIENT },
+      "GET",
+      `/api/agent-proposals/${id}`,
+    );
+    assert.equal(hidden.status, 403, "a Viewer can't send requests");
+
+    const queue = await call(
+      { ...as("Tess"), ...NEW_CLIENT },
+      "GET",
+      `/api/sites/${north}/agent-proposals`,
+    );
+    const row = parseAgentProposalQueue(queue.body).proposals.find(
+      (r) => r.id === id,
+    );
+    assert.equal(row?.place_name, filler.code);
+    assert.equal(row?.record, null);
+
+    const done = await confirm(id);
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    assert.deepEqual(done.body.record, {
+      target: "request",
+      id,
+      code: filler.code,
+    });
+    assert.equal(done.body.proposal.undo_until, null, "no Undo");
+    assert.deepEqual(await requestRow(id), {
+      asset_id: filler.id,
+      location_id: bay,
+      description: WRONG,
+      state: "sent",
+      created_by: programs.get("Line Watch"),
+      from_staff: true,
+    });
+    assert.deepEqual((await inTriage(id))?.raised_by, {
+      agent_id: programs.get("Line Watch"),
+      agent_name: "Line Watch",
+      kind: "integration",
+      confirmed_by_name: "Tess Sample",
+      edited: false,
+    });
+    const undone = await decide(id, "undo");
+    assert.equal(undone.body.error, "undo_too_late");
+    assert.equal((await requestRow(id)).state, "sent");
+
+    const own = parseAgentOwnProposals(
+      (await call(as("Line Watch"), "GET", "/api/agent-proposals/mine")).body,
+    ).proposals.find((p) => p.id === id);
+    assert.equal(own?.state, "confirmed");
+    assert.deepEqual(own?.record, { id, code: null });
+  });
+
+  it("sends a granted one straight to triage, marked as the program's", async () => {
+    const before = await count("agent_proposal");
+    const res = await raise("Direct Watch");
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const { written } = parseAgentWrittenAnswer(res.body);
+    assert.equal(written.target, "request");
+    assert.deepEqual(written.under_grants, ["sendAppRequest"]);
+    assert.ok(!JSON.stringify(res.body).includes("token"));
+    assert.equal(await count("agent_proposal"), before);
+    const shown = await inTriage(written.record_id);
+    assert.equal(shown?.state, "sent");
+    assert.equal(shown?.raised_by?.agent_name, "Direct Watch");
+    assert.equal(shown?.raised_by?.confirmed_by_name, null);
+    const events = await h.pool.query(
+      "SELECT kind FROM hum_event WHERE record_id = $1",
+      [written.record_id],
+    );
+    assert.deepEqual(
+      events.rows.map((e) => e.kind),
+      ["request_waiting"],
+    );
+  });
+
+  it("says in the audit trail who raised it and who confirmed it, or the grant used", async () => {
+    const id = await propose("Line Watch");
+    await confirm(id, { edits: { description: "Bearing hot at the outfeed" } });
+    const direct = (await raise("Direct Watch")).body.written.record_id;
+    const entries = async (record: string) =>
+      (
+        await call(
+          { ...as("Priya"), [AUDIT_SOURCES_HEADER]: auditSources.join(",") },
+          "GET",
+          `/api/sites/${north}/audit?table=request&record=${record}`,
+        )
+      ).body.entries;
+    const raised = (await entries(id)).find(
+      (e: Answer) => e.action === "Request raised",
+    );
+    assert.equal(raised?.actorName, "Line Watch");
+    assert.equal(raised.source, "Integration");
+    assert.equal(raised.proposedBy, undefined);
+    assert.ok(
+      raised.fields.some(
+        (f: Answer) =>
+          f.name === "Edited and confirmed by" && f.after === "Tess Sample",
+      ),
+      JSON.stringify(raised.fields),
+    );
+    const granted = (await entries(direct)).find(
+      (e: Answer) => e.action === "Request raised",
+    );
+    assert.equal(granted?.actorName, "Direct Watch");
+    assert.deepEqual(granted.underGrant, ["Raise requests"]);
+    assert.ok(!JSON.stringify(granted).includes("hash"));
+    assert.equal((await inTriage(id))?.raised_by?.edited, true);
+    assert.equal(
+      (await requestRow(id)).description,
+      "Bearing hot at the outfeed",
+    );
+  });
+
+  it("goes through triage as any other: a person's approve makes the work order", async () => {
+    const id = (await raise("Direct Watch")).body.written.record_id;
+    const order = randomUUID();
+    const refused = await call(
+      as("Tess"),
+      "POST",
+      `/api/requests/${id}/decision`,
+      {
+        kind: "approve",
+        work_order_id: order,
+        title: WRONG,
+        work_type: "corrective",
+        urgency: "normal",
+      },
+    );
+    assert.equal(refused.status, 403, "a Technician doesn't triage");
+    const approved = await call(
+      as("Priya"),
+      "POST",
+      `/api/requests/${id}/decision`,
+      {
+        kind: "approve",
+        work_order_id: order,
+        title: WRONG,
+        work_type: "corrective",
+        urgency: "normal",
+      },
+    );
+    assert.equal(approved.status, 200, JSON.stringify(approved.body));
+    const shown = await inTriage(id);
+    assert.equal(shown?.state, "approved");
+    assert.equal(shown?.agent_decision, undefined, "the person decided it");
+    const made = await h.pool.query(
+      "SELECT created_by FROM work_order WHERE id = $1",
+      [order],
+    );
+    assert.equal(made.rows[0].created_by, people.get("Priya"));
+
+    const proposed = await propose("Line Watch");
+    await confirm(proposed);
+    const rejected = await call(
+      as("Priya"),
+      "POST",
+      `/api/requests/${proposed}/decision`,
+      { kind: "reject", reason: "Already fixed" },
+    );
+    assert.equal(rejected.status, 200);
+    assert.equal(
+      (await inTriage(proposed))?.agent_decision,
+      undefined,
+      "confirming the request isn't deciding it",
+    );
+  });
+
+  it("keeps a new work order a proposal whatever grants the program holds", async () => {
+    await addProgram("Every Grant", ["Planner"]);
+    for (const action of GRANT_ACTIONS)
+      assert.equal((await grant("Every Grant", action)).status, 200, action);
+    const before = await count("work_order");
+    const order = await call(
+      as("Every Grant"),
+      "POST",
+      `/api/sites/${north}/work-orders`,
+      {
+        id: randomUUID(),
+        title: "Replace the outfeed bearing",
+        work_type: "corrective",
+        asset_id: filler.id,
+        urgency: "normal",
+        ...why,
+      },
+    );
+    assert.equal(order.status, 202, JSON.stringify(order.body));
+    assert.equal(order.body.proposal.state, "waiting");
+    const request = (await raise("Every Grant")).body.written.record_id;
+    const approve = await call(
+      as("Every Grant"),
+      "POST",
+      `/api/requests/${request}/decision`,
+      {
+        kind: "approve",
+        title: WRONG,
+        work_type: "corrective",
+        ...why,
+      },
+    );
+    assert.equal(approve.status, 202, JSON.stringify(approve.body));
+    assert.equal(await count("work_order"), before);
+    assert.equal((await requestRow(request)).state, "sent");
+    const rejected = await call(
+      as("Every Grant"),
+      "POST",
+      `/api/requests/${request}/decision`,
+      { kind: "reject", requester_reason: "Already fixed", ...why },
+    );
+    assert.equal(rejected.status, 200, "the triage grant still rejects");
+  });
+
+  it("isn't covered by any earlier grant, and its own needs a role that sends requests", async () => {
+    await addProgram("Old Grants", ["Planner"]);
+    for (const action of GRANT_ACTIONS)
+      if (action !== "sendAppRequest") await grant("Old Grants", action);
+    assert.equal((await raise("Old Grants")).status, 202);
+    assert.equal(
+      (await grant("Report Bot")).body.error,
+      "role_refused",
+      "only where its role sends requests",
+    );
+    await grant("Old Grants");
+    assert.equal((await raise("Old Grants")).status, 200);
+    await grant("Old Grants", "sendAppRequest", false);
+    assert.equal((await raise("Old Grants")).status, 202);
+  });
+
+  it("raises one request for a repeated request ID, over HTTP and MCP", async () => {
+    const requests = await count("request");
+    const id = randomUUID();
+    const same = { "x-hum-request-id": id };
+    const answers = await Promise.all([
+      raise("Direct Watch", {}, north, same),
+      raise("Direct Watch", {}, north, same),
+      raise("Direct Watch", {}, north, same),
+    ]);
+    answers.push(await raise("Direct Watch", {}, north, same));
+    for (const a of answers) assert.deepEqual(a, answers[0]);
+    assert.equal(answers[0]?.status, 200);
+    assert.equal(await count("request"), requests + 1);
+    const other = await raise(
+      "Direct Watch",
+      { description: "Another problem" },
+      north,
+      same,
+    );
+    assert.equal(other.body.error, "request_id_reused");
+
+    const waiting = await count("agent_proposal");
+    const args = {
+      call_id: "belt-7",
+      site_id: north,
+      location_id: bay,
+      description: "Water on the floor",
+      ...why,
+    };
+    const [one, two] = await Promise.all([
+      tool("propose_request", args, as("Round Bot")),
+      tool("propose_request", args, as("Round Bot")),
+    ]);
+    assert.equal(one.isError, false, JSON.stringify(one.body));
+    assert.deepEqual(one.body, two.body);
+    assert.equal(await count("agent_proposal"), waiting + 1);
+    const direct = { ...args, call_id: "belt-8" };
+    const sent = await tool("propose_request", direct, as("Direct Watch"));
+    assert.deepEqual(
+      (await tool("propose_request", direct, as("Direct Watch"))).body,
+      sent.body,
+    );
+    assert.equal(await count("request"), requests + 2);
+    const made = await requestRow(sent.body.written.record_id);
+    assert.equal(made.asset_id, null);
+    assert.equal(made.location_id, bay);
+  });
+
+  it("sends one request when two people confirm at once, and refuses the second", async () => {
+    const id = await propose("Round Bot");
+    const both = await Promise.all([
+      confirm(id, {}, "Tess"),
+      confirm(id, {}, "Marco"),
+    ]);
+    assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
+    const lost = both.find((r) => r.status === 409);
+    assert.equal(parseAgentProposalError(lost?.body)?.error, "already_decided");
+    assert.equal((await inTriage(id))?.raised_by?.agent_name, "Round Bot");
+  });
+
+  it("sends nothing when rejected, and lets the reject be undone", async () => {
+    const id = await propose("Round Bot");
+    assert.equal(
+      (await decide(id, "reject", { reason: "Seen already" })).status,
+      200,
+    );
+    assert.equal((await decide(id, "undo")).status, 200);
+    assert.equal((await view(id)).state, "waiting");
+    await decide(id, "reject", { reason: "Seen already" });
+    clock += REVIEW_UNDO_GRACE_MS + 1;
+    await proposals.finalizeDue();
+    assert.equal((await view(id)).state, "rejected");
+    assert.equal((await confirm(id)).body.error, "already_decided");
+    assert.equal(await requestRow(id), undefined);
+  });
+
+  it("refuses what a person's request would be refused, and anything it doesn't take", async () => {
+    const before = [await count("request"), await count("agent_proposal")];
+    const south_asset = await makeAsset("Mixer", south);
+    const cases: [object, number, string][] = [
+      [{ description: "  " }, 400, "invalid"],
+      [{ description: "x".repeat(MAX_REQUEST_TEXT + 1) }, 400, "invalid"],
+      [{ location_id: bay }, 400, "bad_request"],
+      [{ asset_id: null }, 400, "bad_request"],
+      [{ photos: [] }, 400, "bad_request"],
+      [{ urgency: "emergency" }, 400, "bad_request"],
+      [{ email: "someone@example.test" }, 400, "bad_request"],
+      [{ id: randomUUID() }, 400, "bad_request"],
+      [{ asset_id: south_asset.id }, 409, "request_place_missing"],
+      [{ asset_id: randomUUID() }, 409, "request_place_missing"],
+      [{ reason: "" }, 400, "reason_required"],
+      [
+        { sources: [{ kind: "asset", id: south_asset.id }] },
+        400,
+        "source_refused",
+      ],
+    ];
+    for (const program of ["Line Watch", "Direct Watch"])
+      for (const [more, status, error] of cases) {
+        const res = await raise(program, more);
+        assert.equal(res.status, status, JSON.stringify([more, res.body]));
+        assert.equal(res.body.error, error);
+        assert.ok(res.body.message, "plain words");
+      }
+    assert.equal((await raise("Report Bot")).body.error, "role_refused");
+    assert.equal((await raise("Line Watch", {}, south)).status, 404);
+    const person = await call(
+      as("Tess"),
+      "POST",
+      `/api/sites/${north}/requests`,
+      { asset_id: filler.id, description: WRONG, ...why },
+    );
+    assert.equal(person.status, 404, "a person has their own way to send one");
+    assert.deepEqual(
+      [await count("request"), await count("agent_proposal")],
+      before,
+    );
+  });
+
+  it("refuses a confirm once the place is paused or retired, and keeps it waiting", async () => {
+    const asset = await makeAsset("Capper");
+    const id = await propose("Line Watch", { asset_id: asset.id });
+    const paused = (requests_paused: boolean) =>
+      withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "asset", asset.id, { requests_paused }),
+      );
+    await paused(true);
+    const refused = await confirm(id);
+    assert.equal(refused.status, 409);
+    assert.equal(
+      parseAgentProposalError(refused.body)?.error,
+      "request_paused",
+    );
+    assert.equal(
+      (await raise("Line Watch", { asset_id: asset.id })).body.error,
+      "request_paused",
+    );
+    assert.equal((await view(id)).state, "waiting");
+    await paused(false);
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "asset", asset.id, { state: "retired" }),
+    );
+    const gone = await confirm(id);
+    assert.equal(
+      parseAgentProposalError(gone.body)?.error,
+      "request_place_missing",
+      JSON.stringify(gone.body),
+    );
+    assert.equal((await view(id)).state, "waiting");
+    assert.equal(await requestRow(id), undefined);
+    assert.equal(
+      (await decide(id, "reject", { reason: "Retired" })).status,
+      200,
+    );
+  });
+
+  it("refuses an edit that isn't a request's words", async () => {
+    const id = await propose("Round Bot");
+    for (const body of [
+      { edits: { description: " " } },
+      { edits: { description: "x".repeat(MAX_REQUEST_TEXT + 1) } },
+      { edits: { title: "Hot bearing" } },
+      { urgency: "emergency" },
+      { choices: { description: "now" } },
+    ])
+      assert.equal((await confirm(id, body)).status, 400, JSON.stringify(body));
+    assert.equal(await requestRow(id), undefined);
+    assert.equal((await confirm(id)).status, 200);
+  });
+
+  it("keeps it from people at another site or whose role can't send one", async () => {
+    const id = await propose("Round Bot");
+    assert.equal((await confirm(id, {}, "Sol")).status, 404);
+    assert.equal((await confirm(id, {}, "Vic")).status, 403);
+    assert.equal(
+      (
+        await call(
+          as("Round Bot"),
+          "POST",
+          `/api/agent-proposals/${id}/confirm`,
+          { seen: {} },
+        )
+      ).body.error,
+      "person_only",
+      "a program never confirms its own",
+    );
+    const member = await h.pool.query(
+      "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
+      [north, people.get("Marco")],
+    );
+    const roles = (list: Role[]) =>
+      withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "site_member", member.rows[0].id, { roles: list }),
+      );
+    await roles(["Viewer"]);
+    assert.equal((await confirm(id, {}, "Marco")).status, 403, "stale access");
+    await roles(["Technician"]);
+    assert.equal((await confirm(id, {}, "Marco")).status, 200);
+  });
+
+  it("stops at read-only and at a revoked key", async () => {
+    const key = await addProgram("Stop Bot", ["Technician"]);
+    await grant("Stop Bot");
+    const agent = `/api/agents/${programs.get("Stop Bot")}`;
+    await call(ada, "PUT", `${agent}/read-only`, { on: true });
+    const before = await count("request");
+    assert.equal((await raise("Stop Bot")).body.error, "agent_read_only");
+    await call(ada, "PUT", `${agent}/read-only`, { on: false });
+    assert.equal((await raise("Stop Bot")).status, 200);
+    await grant("Stop Bot", "sendAppRequest", false);
+    const id = await propose("Stop Bot");
+    await call(ada, "POST", `${agent}/keys/${key}/revoke`);
+    assert.equal((await raise("Stop Bot")).status, 401);
+    assert.equal((await confirm(id)).status, 200, "a person still decides it");
+    assert.equal(await count("request"), before + 2);
+  });
+
+  it("lets a Requester's program raise one only where the site requires sign-in", async () => {
+    const setting = (request_sign_in_required: boolean) =>
+      withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "site", north, { request_sign_in_required }),
+      );
+    await setting(true);
+    await addProgram("Desk Bot", ["Requester"]);
+    const same = { "x-hum-request-id": "desk-1" };
+    const first = await raise("Desk Bot", {}, north, same);
+    assert.equal(first.status, 202, JSON.stringify(first.body));
+    assert.deepEqual(await raise("Desk Bot", {}, north, same), first);
+    const id = first.body.proposal.id;
+    assert.equal((await confirm(id)).status, 200);
+    assert.equal((await requestRow(id)).from_staff, false);
+
+    await grant("Desk Bot");
+    const sent = [];
+    for (let i = 0; i < 6; i++) sent.push((await raise("Desk Bot")).status);
+    assert.equal(sent[0], 200);
+    assert.equal(sent.at(-1), 429, "a Requester's hourly limit");
+    await setting(false);
+    assert.equal((await raise("Desk Bot")).body.error, "role_refused");
+  });
+
+  it("keeps older clients whole: none sees the new kind, grant or write", async () => {
+    const id = await propose("Round Bot");
+    const queue = `/api/sites/${north}/agent-proposals`;
+    const get = (path: string, headers: Headers, name = "Tess") =>
+      call({ ...as(name), ...headers }, "GET", path);
+    assert.equal((await get(queue, {})).status, 403, "as before #1472");
+    for (const old of [{}, READINGS_CLIENT]) {
+      const res = await get(queue, old, "Priya");
+      assert.equal(res.status, 200);
+      assert.ok(!JSON.stringify(res.body).includes("request_create"));
+      parseAgentProposalQueue(res.body);
+      assert.equal((await get(`/api/agent-proposals/${id}`, old)).status, 404);
+      const program = await call(
+        { ...ada, ...old },
+        "GET",
+        `/api/agents/${programs.get("Direct Watch")}`,
+      );
+      assert.equal(program.status, 200);
+      assert.ok(!JSON.stringify(program.body).includes("sendAppRequest"));
+      assert.ok(!JSON.stringify(program.body).includes('"description"'));
+    }
+    assert.equal((await get(queue, READINGS_CLIENT)).status, 200);
+    const waiting = async (headers: Headers) =>
+      (await get(`/api/notifications/waiting?site=${north}`, headers)).body
+        .agent_proposals.count;
+    assert.ok((await waiting(NEW_CLIENT)) > (await waiting(READINGS_CLIENT)));
+    const seen = await call(
+      { ...ada, ...NEW_CLIENT },
+      "GET",
+      `/api/agents/${programs.get("Direct Watch")}`,
+    );
+    assert.ok(JSON.stringify(seen.body).includes("sendAppRequest"));
+    assert.ok(JSON.stringify(seen.body).includes('"description"'));
+
+    const direct = (await raise("Direct Watch")).body.written.record_id;
+    const phone = await h.device(people.get("Priya") as string, "priya-phone");
+    await phone.engine.syncUntilDrained();
+    const synced = phone.store.records("request").find((r) => r.id === direct);
+    const read = siteRequestOf(synced?.data);
+    assert.equal(read?.created_by, programs.get("Direct Watch"));
+    assert.equal(read?.raised_by, undefined);
+  });
+});

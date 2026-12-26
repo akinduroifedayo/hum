@@ -672,6 +672,9 @@ export function createNotificationsService({
         readings: readsProposalKind(writes, "meter_reading")
           ? confirms("recordMeterReading")
           : [],
+        requests: readsProposalKind(writes, "request_create")
+          ? confirms("sendAppRequest")
+          : [],
       });
       return {
         requests,

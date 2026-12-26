@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { AGENT_WRITES_HEADER } from "@hum/session";
+import { AGENT_WRITES_HEADER, agentWrites } from "@hum/session";
 import { createAgentProposalsApi } from "../src/agent-proposals-api.ts";
 import { createAgentsApi } from "../src/agents-api.ts";
 import { createMetersApi } from "../src/meters-api.ts";
@@ -9,7 +9,7 @@ import { createPeopleApi } from "../src/people-api.ts";
 
 const ID = "00000000-0000-4000-8000-00000000a601";
 
-it("says it reads meter readings wherever a proposal, grant, count or reading comes back (#1472)", async () => {
+it("says which later writes it reads wherever a proposal, grant, count or reading comes back (#1472, #1475)", async () => {
   const sent: [string, string | null][] = [];
   const net: typeof fetch = async (input, init) => {
     sent.push([
@@ -26,5 +26,7 @@ it("says it reads meter readings wherever a proposal, grant, count or reading co
   await notifications.transport.waiting?.(ID);
   await notifications.automatic.waiting?.(ID);
   assert.equal(sent.length, 6);
-  for (const [path, kinds] of sent) assert.equal(kinds, "meter_reading", path);
+  assert.deepEqual(agentWrites, ["meter_reading", "request_create"]);
+  for (const [path, kinds] of sent)
+    assert.equal(kinds, agentWrites.join(","), path);
 });

@@ -142,7 +142,7 @@ describe("direct-write grants on the agent page (#573)", () => {
           "Work orders",
           ["planWorkOrders", "editWorkOrders", "overridePriority"],
         ],
-        ["Requests", ["triageRequests"]],
+        ["Requests", ["sendAppRequest", "triageRequests"]],
         ["Assets and meters", ["editAssetsAndLocations", "recordMeterReading"]],
       ],
     );

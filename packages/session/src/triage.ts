@@ -7,6 +7,7 @@ import {
   isRequestState,
   type RequestAgentDecision,
   type RequestAgentWaiting,
+  type RequestRaisedBy,
   type SiteRequest,
 } from "./requests.ts";
 import type { Action } from "./roles.ts";
@@ -248,6 +249,7 @@ export function siteRequestOf(row: unknown): SiteRequest | null {
   const by = textOr(row.created_by);
   const decision = agentDecisionOf(row.agent_decision);
   const waiting = agentWaitingOf(row.agent_waiting);
+  const raised = raisedByOf(row.raised_by);
   return {
     id,
     site_id: idOr(row.site_id),
@@ -275,6 +277,7 @@ export function siteRequestOf(row: unknown): SiteRequest | null {
       : {}),
     ...(decision ? { agent_decision: decision } : {}),
     ...(waiting ? { agent_waiting: waiting } : {}),
+    ...(raised ? { raised_by: raised } : {}),
   };
 }
 
@@ -309,6 +312,25 @@ function agentDecisionOf(value: unknown): RequestAgentDecision | undefined {
     agent_name: value.agent_name,
     proposal_id: idOr(value.proposal_id),
     confirmed_by_name: textOr(value.confirmed_by_name),
+  };
+}
+
+/** Which program raised a request, or undefined when absent or off-shape (#1475). */
+function raisedByOf(value: unknown): RequestRaisedBy | undefined {
+  if (!isObject(value)) return undefined;
+  const agent = idOr(value.agent_id);
+  if (
+    !agent ||
+    typeof value.agent_name !== "string" ||
+    (value.kind !== "agent" && value.kind !== "integration")
+  )
+    return undefined;
+  return {
+    agent_id: agent,
+    agent_name: value.agent_name,
+    kind: value.kind,
+    confirmed_by_name: textOr(value.confirmed_by_name),
+    edited: value.edited === true,
   };
 }
 
