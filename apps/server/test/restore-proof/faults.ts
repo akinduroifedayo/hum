@@ -23,35 +23,48 @@ export async function problemsOf(source: pg.Pool, restored: pg.Pool) {
 export const fill = (lines: string[], ids: Record<string, string>) =>
   lines.map((line) => line.replace(/\$(\w+)/g, (_, name) => String(ids[name])));
 
-/** What the comparison says once `sql` changes a copy of the restored install, which stays as it was. */
-export async function problemsAfter(
+/** Runs `use` on a copy of the restored install, given its owner's and Hum's own address there. */
+export async function inCopy<T>(
   target: Awaited<ReturnType<typeof restoreDatabase>>,
-  source: pg.Pool,
-  sql: string,
-) {
-  const url = new URL(target.admin.options.connectionString ?? "");
+  use: (owner: string, app: string) => Promise<T>,
+): Promise<T> {
   const name = `copy_${randomUUID().replaceAll("-", "")}`;
-  url.pathname = "/postgres";
-  const maker = new pg.Client({ connectionString: url.href });
+  const at = (pool: pg.Pool, database: string) => {
+    const url = new URL(pool.options.connectionString ?? "");
+    url.pathname = `/${database}`;
+    return url.href;
+  };
+  const maker = new pg.Client({
+    connectionString: at(target.admin, "postgres"),
+  });
   await maker.connect();
   await maker.query(`CREATE DATABASE ${name} TEMPLATE target`);
   await maker.end();
-  url.pathname = `/${name}`;
-  const editor = new pg.Client({ connectionString: url.href });
-  await editor.connect();
-  let ids: Record<string, string> = {};
-  try {
-    await editor.query("SET session_replication_role = replica");
-    const { rows = [] } = [await editor.query(sql)].flat().at(-1) ?? {};
-    assert.equal(rows.length, 1, "the fault changes one record");
-    ids = rows[0] ?? {};
-  } finally {
-    await editor.end();
-  }
-  const copy = new pg.Pool({ connectionString: url.href });
-  try {
-    return { ids, problems: await problemsOf(source, copy) };
-  } finally {
-    await copy.end();
-  }
+  return use(at(target.admin, name), at(target.app, name));
 }
+
+/** What the comparison says once `sql` changes a copy of the restored install, which stays as it was. */
+export const problemsAfter = (
+  target: Awaited<ReturnType<typeof restoreDatabase>>,
+  source: pg.Pool,
+  sql: string,
+) =>
+  inCopy(target, async (connectionString) => {
+    const editor = new pg.Client({ connectionString });
+    await editor.connect();
+    let ids: Record<string, string> = {};
+    try {
+      await editor.query("SET session_replication_role = replica");
+      const { rows = [] } = [await editor.query(sql)].flat().at(-1) ?? {};
+      assert.equal(rows.length, 1, "the fault changes one record");
+      ids = rows[0] ?? {};
+    } finally {
+      await editor.end();
+    }
+    const copy = new pg.Pool({ connectionString });
+    try {
+      return { ids, problems: await problemsOf(source, copy) };
+    } finally {
+      await copy.end();
+    }
+  });

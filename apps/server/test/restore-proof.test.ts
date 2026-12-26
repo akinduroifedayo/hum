@@ -4,15 +4,38 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { migrationFiles } from "@hum/db";
+import {
+  type ActorTx,
+  createRecord,
+  migrationFiles,
+  updateRecord,
+  withActor,
+} from "@hum/db";
+import pg from "pg";
+import { EXPORT_RECORDS } from "../src/full-export-records.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { loadRestore } from "../src/restore-load.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import { exported, server } from "./restore-fixture.ts";
 import { comparePlant } from "./restore-proof/compare.ts";
-import { disconnect, fill, problemsAfter } from "./restore-proof/faults.ts";
+import {
+  disconnect,
+  fill,
+  inCopy,
+  problemsAfter,
+} from "./restore-proof/faults.ts";
 import { seedPlant } from "./restore-proof/plant.ts";
-import { startSyncHarness } from "./sync-harness.ts";
+import {
+  allowedLists,
+  listProblems,
+  missingTypes,
+  statesOf,
+  storedStates,
+} from "./restore-proof/states.ts";
+import { PENDING_TYPES, UNSTORED } from "./restore-proof/unstored.ts";
+import { services, startSyncHarness } from "./sync-harness.ts";
+
+const UNEXPLAINED = "the plant stores none, and no list says why";
 
 /** Flips one bit of a file part, and its checksum with it. */
 const flip = (from: string) => `
@@ -154,4 +177,122 @@ describe("an invented plant, exported and restored", () => {
     });
 
   it("still matches after the faults", matches);
+
+  it("has a record of every exported type but the ones still to come", async () => {
+    const types = Object.keys(EXPORT_RECORDS);
+    const missing = new Set(await missingTypes(h.pool));
+    const stored = types.filter((type) => !missing.has(type));
+    const pending = Object.keys(PENDING_TYPES);
+    assert.deepEqual(listProblems(types, stored, pending), []);
+
+    // The same check, told of a plant or an export that isn't this one.
+    const imports = ["import_batch", "import_batch_kept", "import_batch_row"];
+    assert.deepEqual(
+      listProblems(
+        types,
+        stored.filter((type) => !imports.includes(type)),
+        pending,
+      ),
+      imports.map((type) => `${type}: ${UNEXPLAINED}`),
+    );
+    assert.deepEqual(listProblems([...types, "torque_log"], stored, pending), [
+      `torque_log: ${UNEXPLAINED}`,
+    ]);
+    assert.deepEqual(
+      listProblems(types, [...stored, "meter_reading"], pending),
+      ["meter_reading: stored now, so take it off the list"],
+    );
+  });
+
+  it("stores every value a status, kind or outcome may have but the listed ones", async () => {
+    const lists = await allowedLists(h.pool);
+    const allowed = statesOf(lists);
+    const stored = [...(await storedStates(h.pool, lists)).keys()];
+    const listed = UNSTORED.map(({ state }) => state);
+    assert.deepEqual(listProblems(allowed, stored, listed), []);
+
+    const lost = "mail_delivery.failure_reason=interrupted";
+    assert.deepEqual(
+      listProblems(
+        allowed,
+        stored.filter((state) => state !== lost),
+        listed,
+      ),
+      [`${lost}: ${UNEXPLAINED}`],
+    );
+    const wider = lists.map((list) =>
+      list.table === "work_order" && list.column === "status"
+        ? { ...list, values: [...list.values, "parked"] }
+        : list,
+    );
+    assert.deepEqual(listProblems(statesOf(wider), stored, listed), [
+      `work_order.status=parked: ${UNEXPLAINED}`,
+    ]);
+  });
+
+  it("can't store a requested work order", () =>
+    inCopy(target, async (_owner, connectionString) => {
+      const copy = new pg.Pool({ connectionString });
+      const refusal = (write: (tx: ActorTx) => Promise<unknown>) =>
+        withActor(copy, h.admin, write).then(
+          () => "stored",
+          (err: Error) => err.message,
+        );
+      try {
+        const { rows } = await copy.query<Record<string, string>>(
+          `SELECT DISTINCT ON (status) status, id, site_id, asset_id, location_id
+           FROM work_order ORDER BY status, asset_id`,
+        );
+        const refused: Record<string, string> = {};
+        for (const { status = "", id = "" } of rows)
+          refused[status] = await refusal((tx) =>
+            updateRecord(tx, "work_order", id, { status: "requested" }),
+          );
+        for (const unplanned of [false, true])
+          refused[unplanned ? "new, on the spot" : "new"] = await refusal(
+            (tx) =>
+              createRecord(tx, "work_order", {
+                site_id: rows[0]?.site_id,
+                asset_id: rows[0]?.asset_id,
+                location_id: rows[0]?.location_id,
+                title: "Asked for",
+                work_type: "breakdown",
+                status: "requested",
+                unplanned,
+              }),
+          );
+        assert.deepEqual(refused, {
+          approved: "work_order_move_invalid",
+          cancelled: "work_order_locked",
+          closed: "work_order_locked",
+          complete: "work_order_move_invalid",
+          in_progress: "work_order_move_invalid",
+          on_hold: "work_order_move_invalid",
+          planned: "work_order_move_invalid",
+          scheduled: "work_order_move_invalid",
+          new: "work_order_start_status",
+          "new, on the spot": "work_order_start_status",
+        });
+      } finally {
+        await copy.end();
+      }
+    }));
+
+  it("offers no Undo of an import made before the export", async () => {
+    const { rows } = await h.pool.query<{ id: string; site_id: string }>(
+      "SELECT id, site_id FROM import_batch ORDER BY created_at",
+    );
+    const plans = async (pool: pg.Pool) => {
+      const { imports } = services(pool);
+      const found = [];
+      for (const { id, site_id } of rows)
+        found.push((await imports.undoPlan(site_id, id))?.state);
+      return found;
+    };
+    const before = await plans(h.appPool);
+    const restored = await plans(target.app);
+    await disconnect(target.app);
+    assert.deepEqual(before, ["later", "undone", "later", "ready"]);
+    assert.deepEqual(restored, ["restored", "undone", "restored", "restored"]);
+  });
 });
