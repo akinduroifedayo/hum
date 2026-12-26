@@ -112,6 +112,8 @@ const WRITES_WITHOUT_A_ROLE = new Set([
   "DELETE /api/push/device",
 ]);
 
+const FILE = "a file, which a key downloads over the API";
+
 /** Protected reads with no MCP tool, each with the reason. Any other needs one. */
 const NOT_FOR_KEYS: readonly (readonly [RegExp, string])[] = [
   [
@@ -145,7 +147,7 @@ const NOT_FOR_KEYS: readonly (readonly [RegExp, string])[] = [
   [/\/pm-compliance\/explanation$/, "chart Insights, with a person's dismissals"],
   [
     /\/(?:content|main-photo\/:photoId)$|^\/api\/flag-photos\/|\/audit\/exports\/:id$|\/time-sheet(?:\/exports\/:pressId)?$/,
-    "a file, which a key downloads over the API",
+    FILE,
   ],
 ];
 
@@ -181,8 +183,17 @@ describe("every server action has an explicit permission rule (#67)", () => {
       "Give a new record read an MCP tool in mcp-reads.ts and a case in key-reads.test.ts, or say in NOT_FOR_KEYS why no key gets it.",
     );
     for (const path of offered) assert.equal(agentCall("GET", path), "read", path);
-    for (const [route] of NOT_FOR_KEYS)
-      assert.ok(reads.some((path) => route.test(path)), `${route} is stale`);
+    // What is said here is what a key's call meets: a file opens, the rest are a person's.
+    for (const [route, reason] of NOT_FOR_KEYS) {
+      const paths = reads.filter((path) => route.test(path));
+      assert.ok(paths.length > 0, `${route} is stale`);
+      for (const path of paths)
+        assert.equal(
+          agentCall("GET", path),
+          reason === FILE ? "read" : "person_only",
+          path,
+        );
+    }
   });
 
   it("lists a rule for each route the app serves", () => {
@@ -360,5 +371,38 @@ describe("the route gate enforces ROUTE_RULES where a request enters", () => {
     assert.equal(await status("viewer"), 403);
     assert.equal(await status("none"), 404);
     assert.equal(await status("missing"), 404);
+  });
+
+  it("keeps every agent off a gate that forbids them, and only their writes off a record's (#1467)", async () => {
+    const statuses = async (agent: boolean, writesOnly: boolean) => {
+      const app = new Hono();
+      const { middleware, routes } = createRouteGate(app, {
+        pool: h.appPool,
+        identify: async () => ({
+          identity: { person_id: h.admin, device_id: h.admin, client: "web" },
+          agent,
+        }),
+        endedGuest: async (c) => c.json({ error: "signed_out" }, 401),
+      });
+      app.use("/api/*", middleware);
+      const gate = writesOnly
+        ? routes.forbidAgentWrites()
+        : routes.forbidAgents();
+      gate.get("/api/sites/:siteId/storerooms", (c) => c.json({}));
+      gate.post("/api/sites/:siteId/pms", (c) => c.json({}));
+      const seen = [];
+      for (const [method, path] of [
+        ["GET", "storerooms"],
+        ["HEAD", "storerooms"],
+        ["POST", "pms"],
+      ]) {
+        const url = `http://hum.test/api/sites/${site}/${path}`;
+        seen.push((await app.request(url, { method })).status);
+      }
+      return seen;
+    };
+    assert.deepEqual(await statuses(false, false), [200, 200, 200]);
+    assert.deepEqual(await statuses(true, false), [403, 403, 403]);
+    assert.deepEqual(await statuses(true, true), [200, 200, 403]);
   });
 });
