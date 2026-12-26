@@ -28,7 +28,7 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 
 - Never edit an applied migration; add a new numbered file.
 - A secret column goes in `hum_redacted_columns()` so the audit trail shows `[redacted]`. Store only a hash of any token or link. Sign-in and secret-bearing tables (`login`, `auth_session`, `site_ai_setting`, push keys) never go in `SYNC_REGISTRY`.
-- `sync_epoch` is install identity. A restored or copied database never keeps it: give a copy a new one with `UPDATE sync_epoch SET id = gen_random_uuid()`.
+- `sync_epoch` is install identity. A restored or copied database never keeps it: give a copy a new one with `UPDATE sync_epoch SET id = gen_random_uuid()`. Do it with Hum stopped, once the rows, `hum_sync_seq` and the migrations are in place: it also marks the rows a phone downloads only once.
 - Only Ife approves force-pushes to shared branches, data deletion, destructive migrations, production secrets, and public or customer messages.
 
 ## Testing

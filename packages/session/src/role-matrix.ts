@@ -58,6 +58,7 @@ export const roleMatrixGroups = perLanguage(
           "setNotificationDefaults",
           "connectAgents",
           "importRecords",
+          "setUpApprovalRules",
         ],
       },
       {
