@@ -32,13 +32,13 @@ import {
   finishClaimedUpload,
 } from "../src/restore-upload.ts";
 import { PHOTO_PAGE_LIMIT } from "../src/sync.ts";
-import type { About } from "./full-export-package.ts";
 import { sendExport } from "./restore-claimed.ts";
 import { grantAccess, restoreDatabase } from "./restore-db.ts";
 import {
   editArchive,
   exported,
   limits,
+  omitEmpty,
   readArchive,
   replace,
   server,
@@ -236,14 +236,6 @@ async function seed(h: Db) {
   } finally {
     c.release(true);
   }
-}
-
-function omitEmpty(m: About, files: Map<string, Uint8Array>, table: string) {
-  const record = m.records[table];
-  assert.ok(record && record.count === 0);
-  files.delete(record.path);
-  m.files = m.files.filter((f) => f.path !== record.path);
-  delete m.records[table];
 }
 
 before(async () => {

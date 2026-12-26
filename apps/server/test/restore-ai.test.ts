@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
-import { createRecord, withActor } from "@hum/db";
+import { type TestContext, test } from "node:test";
+import { createRecord, migrationFiles, withActor } from "@hum/db";
 import {
   type AiProviderRequest,
   aiFeatures,
@@ -18,9 +18,11 @@ import { loadRestore } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
 import { copyDatabase, restoreDatabase } from "./restore-db.ts";
 import {
+  editArchive,
   exported,
   fixture,
   limits,
+  omitEmpty,
   readArchive,
   server,
 } from "./restore-fixture.ts";
@@ -385,22 +387,10 @@ test("no setting a self-hosted Hum saved switches on Hum's AI in a cloud one", a
       ["local", "off", "own_agent", "own_key"],
     );
   });
-  const check = await checkRestore(path, server, limits);
-  assert.ok(check.ok);
-  const h = await restoreDatabase();
-  t.after(() => h.close());
-  const client = await h.owner.connect();
-  try {
-    const passwordHash = await hashPassword("Sample restore phrase 77!");
-    const admin = { personId: person, passwordHash };
-    const restoreId = randomUUID();
-    assert.ok((await loadRestore({ client, check, admin, restoreId })).ok);
-  } finally {
-    client.release();
-  }
+  const pool = await restoreInto(t, path, person);
   const calls: string[] = [];
   const cloud = {
-    pool: h.app,
+    pool,
     config: parseAiConfig(
       { install: "cloud", managed: profile("managed") },
       { HUM_AI_MANAGED_KEY: "invented-managed" },
@@ -427,4 +417,141 @@ test("no setting a self-hosted Hum saved switches on Hum's AI in a cloud one", a
   assert.ok(on);
   await ai.setProvider(person, switched, true, on);
   assert.equal(await gateway.ready(switched, "report_drafts"), true);
+});
+
+const managed = {
+  id: "managed",
+  label: "Hum AI",
+  base_url: "https://managed.example.test",
+  request_path: "/run",
+  check_path: "/check",
+  no_training: true,
+};
+const installs = {
+  cloud: parseAiConfig(
+    { install: "cloud", managed },
+    { HUM_AI_MANAGED_KEY: "invented-managed" },
+  ),
+  self_host: parseAiConfig({ install: "self_host" }, {}),
+};
+
+async function restoreInto(t: TestContext, path: string, personId: string) {
+  const check = await checkRestore(path, server, limits);
+  assert.ok(check.ok);
+  const h = await restoreDatabase();
+  t.after(() => h.close());
+  const client = await h.owner.connect();
+  try {
+    const passwordHash = await hashPassword("Sample restore phrase 77!");
+    const admin = { personId, passwordHash };
+    const restoreId = randomUUID();
+    assert.ok((await loadRestore({ client, check, admin, restoreId })).ok);
+  } finally {
+    client.release();
+  }
+  return h.app;
+}
+
+test("a site without AI settings takes the default of the Hum it is restored into", async (t) => {
+  const migrations = server.migrations;
+  t.after(() => {
+    server.migrations = migrations;
+  });
+  server.migrations = migrationFiles();
+  const dir = await mkdtemp(join(tmpdir(), "restore-ai-default-"));
+  const current = join(dir, "current.zip");
+  const person = await fixture(current);
+  const archive = await readArchive(current);
+  const older = await editArchive(archive, dir, (m, files) => {
+    omitEmpty(m, files, "sync_era");
+    m.hum.migrations = m.hum.migrations.filter((name) => name < "0179");
+    delete m.left_out.restore_completion;
+  });
+  const packages = { current, older };
+  for (const [name, path] of Object.entries(packages))
+    await t.test(name, async (t) => {
+      const pool = await restoreInto(t, path, person);
+      const { rows: sites } = await pool.query<{ id: string }>(
+        "SELECT id FROM site WHERE deleted_at IS NULL",
+      );
+      assert.ok(sites.length);
+      for (const [install, config] of Object.entries(installs)) {
+        const cloud = install === "cloud";
+        const ai = createAiService({
+          pool,
+          config,
+          fetch: async () => Response.json({}),
+        });
+        const gateway = createAiGateway({
+          pool,
+          config,
+          fetch: async () => assert.fail("nothing is sent"),
+        });
+        for (const { id } of sites) {
+          const view = await ai.view(person, id);
+          assert.ok("mode" in view);
+          assert.deepEqual(
+            [view.mode, view.status.kind],
+            cloud ? ["on", "ready"] : ["off", "off"],
+          );
+          for (const feature of aiFeatures)
+            assert.equal(await gateway.ready(id, feature), cloud, feature);
+        }
+      }
+      const rows = await pool.query("SELECT FROM site_ai_setting");
+      assert.equal(rows.rowCount, 0);
+    });
+});
+
+test("AI feature switches come back as they were stored, known here or not", async (t) => {
+  const stored: Record<string, boolean>[] = [
+    ...aiFeatures.map((feature) => ({ [feature]: false })),
+    { import_matching: true },
+    { import_matching: false, ask_hum: true },
+    {},
+  ];
+  const sites = stored.map(() => randomUUID());
+  const path = join(await mkdtemp(join(tmpdir(), "restore-ai-")), "from.zip");
+  const person = await fixture(path, async (pool, admin) => {
+    const org = (await pool.query("SELECT id FROM organisation")).rows[0].id;
+    await withActor(pool, admin, async (tx) => {
+      for (const [i, id] of sites.entries()) {
+        await createRecord(tx, "site", {
+          id,
+          organisation_id: org,
+          code: `FE${i}`,
+          name: `Plant ${i}`,
+          time_zone: "UTC",
+          currency: "USD",
+        });
+        await createRecord(tx, "site_ai_setting", {
+          site_id: id,
+          mode: "on",
+          features: JSON.stringify(stored[i]),
+        });
+      }
+    });
+  });
+  const pool = await restoreInto(t, path, person);
+  const { rows } = await pool.query(
+    `SELECT features FROM site_ai_setting
+     ORDER BY array_position($1::uuid[], site_id)`,
+    [sites],
+  );
+  assert.deepEqual(
+    rows.map(({ features }) => features),
+    stored,
+  );
+  const gateway = createAiGateway({
+    pool,
+    config: installs.cloud,
+    fetch: async () => assert.fail("nothing is sent"),
+  });
+  for (const [i, site] of sites.entries())
+    for (const feature of aiFeatures)
+      assert.equal(
+        await gateway.ready(site, feature),
+        stored[i]?.[feature] !== false,
+        `${JSON.stringify(stored[i])} ${feature}`,
+      );
 });
