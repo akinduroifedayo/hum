@@ -583,6 +583,17 @@ describe("what an import made of its proposals (#1486)", () => {
     assert.equal(now.audit, before.audit + 3);
   });
 
+  it("records what the person did with a set after import matching is switched off", async () => {
+    const { proposals } = await propose(roomReply, rooms);
+    await t.ai.setFeature(t.sam, site, "import_matching", false);
+    const batch = await made([roomsAsIs], proposals);
+    assert.deepEqual(await decided(batch), [
+      ["f1s1", "kinds", null, "accepted", ["location"], 2],
+      ["f1s1c1", "field", "name", "accepted", ["location.name"], 2],
+      ["f1s1c2", "field", "area", "rejected", null, 2],
+    ]);
+  });
+
   it("keeps no cell, file name, sheet name, unsent heading or reason in anything new", async () => {
     const planted = {
       cell: "Brindow",

@@ -708,10 +708,103 @@ describe("asking for import proposals over HTTP (#1486)", () => {
     await withActor(t.h.pool, t.h.admin, (tx) =>
       updateRecord(tx, "site_member", rows[0].id, { roles: ["Admin"] }),
     );
-    // Turning the feature off stops sends; what was answered stays theirs.
-    await t.ai.setFeature(t.sam, site, "import_matching", false);
     assert.deepEqual((await t.ask(site, files, id)).body, answer.body);
     assert.equal(t.requests.length, 1);
+  });
+
+  it("gives no stored answer while import matching is off, and the same one once it is on again", async () => {
+    t.reply(pumpReply);
+    const id = randomUUID();
+    const files = [await asked(pumps)];
+    const answer = await t.ask(site, files, id);
+    assert.equal(answer.body.outcome, "proposals");
+    const set = async () =>
+      (
+        await t.h.pool.query(
+          "SELECT * FROM import_proposal_set WHERE id = $1",
+          [id],
+        )
+      ).rows;
+    const kept = await set();
+    const siteAi = async (mode: "off" | "local") => {
+      const view = await t.ai.view(t.sam, site);
+      assert.ok(!("error" in view));
+      await t.ai.setProvider(t.sam, site, true, {
+        version: view.version,
+        mode,
+        ...(mode === "local" && { profile_id: "plant-model" }),
+      });
+    };
+    const switched = (on: boolean) => () =>
+      t.ai.setFeature(t.sam, site, "import_matching", on);
+    const nothing = async () => {};
+    const gone = other({ config: { ...t.config, localServers: [] }, fetch });
+    for (const [name, off, on, app] of [
+      ["feature off", switched(false), switched(true), t.h.app],
+      ["site AI off", () => siteAi("off"), () => siteAi("local"), t.h.app],
+      ["destination gone", nothing, nothing, gone],
+      ["no AI on this Hum", nothing, nothing, other()],
+    ] as const) {
+      await off();
+      const { status, body } = await t.ask(site, files, id, t.headers, app);
+      assert.equal(status, 200, name);
+      assert.deepEqual(
+        [body.id, body.outcome, body.why, body.proposals, body.offer],
+        [id, "by_hand", "ai_off", null, BY_HAND],
+        name,
+      );
+      assert.doesNotMatch(
+        JSON.stringify(body),
+        /needs_a_look|cant_place|heading fits/,
+        name,
+      );
+      assert.equal(body.files[0].sheets[0].columns.length, 4, name);
+      assert.deepEqual(await set(), kept, name);
+      await on();
+      assert.deepEqual((await t.ask(site, files, id)).body, answer.body, name);
+    }
+    assert.equal(t.requests.length, 1);
+  });
+
+  it("gives a copy that waited no stored answer once import matching is off", async () => {
+    const files = [await asked(pumps)];
+    t.reply(pumpReply);
+    const earlier = randomUUID();
+    await t.ask(site, files, earlier);
+    let finish: () => void = () => {};
+    const sent = new Promise<void>((done) => {
+      t.hold((res) => {
+        res.writeHead(200).flushHeaders();
+        finish = () => res.end(JSON.stringify(pumpReply));
+        done();
+      });
+    });
+    const id = randomUUID();
+    const first = t.ask(site, files, id);
+    await sent;
+    const copy = t.ask(site, files, id);
+    await t.ai.setFeature(t.sam, site, "import_matching", false);
+    // The answer lands under the id the copy is waiting for.
+    await withActor(t.h.pool, t.h.admin, (tx) =>
+      tx.client.query(
+        `INSERT INTO import_proposal_set (id, site_id, files, request_digest,
+           profile_id, profile_label, sent_digest)
+         SELECT c.id, s.site_id, s.files, c.request_digest, s.profile_id,
+           s.profile_label, s.sent_digest
+         FROM import_proposal_set s, import_proposal_claim c
+         WHERE s.id = $1 AND c.id = $2`,
+        [earlier, id],
+      ),
+    );
+    const { body } = await copy;
+    finish();
+    assert.deepEqual(
+      [body.outcome, body.why, body.proposals, body.offer],
+      ["by_hand", "ai_off", null, BY_HAND],
+    );
+    assert.doesNotMatch(JSON.stringify(body), /needs_a_look/);
+    assert.equal((await first).body.why, "ai_off");
+    assert.equal(t.requests.length, 2);
   });
 
   it("offers by hand after every way a provider can fail, and the same id can ask again", async () => {

@@ -762,7 +762,7 @@ A sheet takes one of `kinds`, `skip` and `matches`. Any other key is refused: th
 | Status and answer | `why` or cause | `offer.try_again` | `offer.by_hand` |
 |---|---|---|---|
 | 200 `"outcome": "proposals"` | `null`. `proposals` is the id to send with the import | no | yes |
-| 200 `"outcome": "by_hand"` | `ai_off`, `nothing_to_send`, `too_large` or `malformed`. Nothing was sent, or AI was turned off before the answer came | no | yes |
+| 200 `"outcome": "by_hand"` | `ai_off`, `nothing_to_send`, `too_large` or `malformed`. Nothing was sent, or AI or import matching went off before the answer came or since it was stored | no | yes |
 | 200 `"outcome": "try_again"` | `unavailable`, `unreachable`, `timed_out`, `cancelled`, `bad_status`, `unreadable_reply`, or `not_answered` when another copy of the request got no answer | yes | yes |
 | 400 `"error": "bad_request"` | Another key or shape, or a sheet missing or listed twice. `files` is empty | no | yes |
 | 409 `"error": "matches_taken"` | The saved matches are gone or have other headings. That sheet comes back as `by_hand` | no | yes |
@@ -772,7 +772,7 @@ A sheet takes one of `kinds`, `skip` and `matches`. Any other key is refused: th
 
 Like any route, it answers 401, 403 or 404 with `{ "error" }` alone, without `offer`, to someone who can't call it at all. Offer neither then.
 
-Hum keeps each set of proposals in `import_proposal_set`, without a cell, a file or sheet name, a heading that wasn't sent, or the model's reasons. `POST .../imports` takes its id as an optional `proposals`. Hum checks that the set is this site's and is about these files and heading rows, then works out from the mappings what the person did with each proposal: `accepted`, `edited` or `rejected`, with the number of rows it applies to after any split. It saves them in `import_proposal_decision` in the same transaction as the import, and each shows in the audit trail. An id that doesn't fit is refused with 409 `proposals_mismatch`, and one that isn't a UUID with 400 `bad_request`; nothing is imported.
+Hum keeps each set of proposals in `import_proposal_set`, without a cell, a file or sheet name, a heading that wasn't sent, or the model's reasons. While AI or import matching is off, or its destination is gone, a repeated `id` answers `ai_off` and the set stays as it is. Once it is on again, the same `id` gives the stored answer without a second send. An import may name a set whether it is on or off. `POST .../imports` takes its id as an optional `proposals`. Hum checks that the set is this site's and is about these files and heading rows, then works out from the mappings what the person did with each proposal: `accepted`, `edited` or `rejected`, with the number of rows it applies to after any split. It saves them in `import_proposal_decision` in the same transaction as the import, and each shows in the audit trail. An id that doesn't fit is refused with 409 `proposals_mismatch`, and one that isn't a UUID with 400 `bad_request`; nothing is imported.
 
 ### Connect an outside agent or integration
 

@@ -456,9 +456,11 @@ export function createImportProposals({
       if (unfit) return refuseProposals({ error: "matches_taken" }, plain);
 
       const answered = async (files: StoredFile[]): Promise<Asked> => {
-        // It may have waited for the answer, so access is checked again.
+        // It may be old or have been waited for, so both are checked again.
         const lost = await importRefusal(pool, person, site);
         if (lost) return refuseProposals(lost);
+        if (!(await gateway?.ready(site, "import_matching")))
+          return byHand("ai_off");
         const input = importAiInput(opened.files, {});
         const manual = new Map(input?.manual.map((c) => [c.id, c.why]));
         return {
