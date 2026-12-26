@@ -160,19 +160,37 @@ describe("what a refused Reject does (#1505)", () => {
     error: Parameters<typeof model.afterReject>[0],
     rules: AutomationRule[] | null = null,
   ) => model.afterReject(error, drafted(), rules);
-  it("keeps the draft and says why, with no connection, a lost answer or a 5xx", () => {
-    const lost = after({ error: "no_connection" });
-    const broke = after({ error: "server_error", status: 503 });
-    assert.equal(lost.kind, "kept");
-    assert.equal(broke.kind, "kept");
-    assert.ok(lost.kind === "kept" && broke.kind === "kept");
-    for (const kept of [lost, broke]) {
-      assert.doesNotMatch(kept.why, /Nothing here has changed|Draft rejected/);
+  it("asks to retry a submitted Reject only when its outcome is uncertain", () => {
+    for (const failure of [
+      { error: "no_connection" },
+      { error: "server_error", status: 200 },
+      { error: "server_error", status: 204 },
+      { error: "server_error", status: 503 },
+    ] as const) {
+      const kept = after(failure);
+      assert.ok(kept.kind === "kept");
+      assert.equal(
+        kept.why,
+        "Hum couldn’t confirm whether the draft was rejected. Press Reject again.",
+      );
       assert.deepEqual(buttons({ drafted: kept.drafted, preview: answer }), {
         draft: false,
         reject: true,
         confirm: false,
       });
+    }
+  });
+  it("keeps the existing message for an explicit refusal", () => {
+    for (const failure of [
+      { error: "bad_request" },
+      { error: "draft_not_found" },
+      { error: "invalid", field: "request" },
+      { error: "server_error", status: 409 },
+      { error: "server_error", status: 429 },
+    ] as const) {
+      const kept = after(failure);
+      assert.ok(kept.kind === "kept");
+      assert.equal(kept.why, "Try again");
     }
   });
   it("offers no decision retry after losing the site, role or session", () => {

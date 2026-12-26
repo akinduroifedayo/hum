@@ -10808,6 +10808,8 @@ export const web = {
     "Hum couldn’t read that. Use plain words, up to {max} characters.",
   "web.ruleDraft.noAnswer":
     "Couldn’t reach Hum, so nothing was drafted. Your words are still here. Try again.",
+  "web.ruleDraft.rejectUncertain":
+    "Hum couldn’t confirm whether the draft was rejected. Press Reject again.",
   "web.ruleDraft.rejectUnsent":
     "Couldn’t reach Hum. Nothing here has changed. Press Reject to try again.",
   "web.ruleDraft.rejectFailed":
