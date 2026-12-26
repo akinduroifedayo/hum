@@ -22,6 +22,8 @@ import {
 import {
   type AddAgentRequest,
   AGENT_KEY_PREFIX,
+  type ApprovalRuleInput,
+  type ApprovalRulesView,
   type FullExportContents,
   type FullExportPage,
   type ImportField,
@@ -29,6 +31,7 @@ import {
   type ImportPreview,
   type ImportReport,
   parseAgentWithKey,
+  parseApprovalRules,
   parseImportPreview,
   parseImportReport,
   type Role,
@@ -208,6 +211,21 @@ async function addMainPhoto(
   return version_id;
 }
 
+/** Sends one change to a site's approval rules, as the web app does. */
+async function changeRules(
+  h: SyncHarness,
+  token: string,
+  site: string,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<ApprovalRulesView> {
+  const at = `/api/sites/${site}/approval-rules${path}`;
+  const res = await call(h, h.app, token, method, at, body);
+  assert.equal(res.status, 200);
+  return parseApprovalRules(await res.json());
+}
+
 /** Runs `work` while every build waits at its first stored piece, its moment fixed. */
 async function whileBuilding<T>(
   h: SyncHarness,
@@ -245,6 +263,54 @@ function countsIn(made: ReturnType<typeof unpack>): FullExportContents {
       made.records("equipment_flag_photo").length,
     audit: made.records("audit_entry").length,
   };
+}
+
+/** Compares a table with its records, column by column, and answers with them. */
+async function sameAsStored(
+  h: SyncHarness,
+  made: ReturnType<typeof unpack>,
+  table: string,
+) {
+  const { rows: columns } = await h.pool.query<{
+    name: string;
+    type: string;
+  }>(
+    `SELECT column_name AS name, data_type AS type FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = $1 ORDER BY ordinal_position`,
+    [table],
+  );
+  const { rows: stored } = await h.pool.query<Record<string, string | null>>(
+    `SELECT ${columns
+      .map(({ name, type }) =>
+        type === "timestamp with time zone"
+          ? `to_char("${name}" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') AS "${name}"`
+          : `"${name}"::text`,
+      )
+      .join(", ")} FROM "${table}" ORDER BY id`,
+  );
+  const written = made.records(table);
+  assert.equal(written.length, stored.length, table);
+  assert.equal(made.about.records[table]?.count, stored.length, table);
+  for (const [index, row] of written.entries()) {
+    assert.deepEqual(
+      Object.keys(row),
+      columns.map(({ name }) => name),
+    );
+    for (const { name, type } of columns) {
+      const text = stored[index]?.[name] ?? null;
+      const value = row[name];
+      const where = `${table}.${name}`;
+      if (text === null || value === null) assert.equal(value, text, where);
+      else if (type === "jsonb")
+        assert.deepEqual(value, JSON.parse(text), where);
+      else if (type === "timestamp with time zone") {
+        const [, second, micro = ""] =
+          /^(.{19})(?:\.(\d+))?\+00:00$/.exec(value) ?? [];
+        assert.equal(`${second}.${micro.padEnd(6, "0")}`, text, where);
+      } else assert.equal(String(value), text, where);
+    }
+  }
+  return written;
 }
 
 /** Rows no service writes here, past their triggers and links. */
@@ -895,6 +961,51 @@ describe("a full export's package", () => {
       .toBuffer();
     ids.nameplate = await addMainPhoto(h, token, ids.mixer, nameplate);
 
+    // Approval rules at one site: two on, one off and one removed (#1476).
+    await changeRules(h, token, siteA, "PATCH", "", { on: true });
+    const rule: Omit<ApprovalRuleInput, "name"> = {
+      work_type: null,
+      cost_over: null,
+      location_id: null,
+      asset_id: null,
+      approver_person_id: planner,
+      approver_role: null,
+      backup_person_id: h.admin,
+      forbid_own_request: false,
+    };
+    const added: Record<string, ApprovalRuleInput> = {
+      limit: {
+        ...rule,
+        name: 'Big jobs, "größer" than most',
+        cost_over: 2500.5,
+        location_id: ids.hallA as string,
+      },
+      role: {
+        ...rule,
+        name: "Pump work",
+        work_type: "safety",
+        asset_id: ids.pump as string,
+        approver_person_id: null,
+        approver_role: "Manager",
+        backup_person_id: planner,
+        forbid_own_request: true,
+      },
+      off: { ...rule, name: "Dearest jobs", cost_over: 9999999999.99 },
+      gone: { ...rule, name: "No longer used" },
+    };
+    for (const [key, body] of Object.entries(added)) {
+      ids[key] = randomUUID();
+      const sent = { ...body, id: ids[key] };
+      await changeRules(h, token, siteA, "POST", "", sent);
+    }
+    const { limit, role, off, gone } = ids;
+    await changeRules(h, token, siteA, "PUT", "/order", {
+      from: [limit, role, off, gone],
+      to: [role, gone, limit, off],
+    });
+    await changeRules(h, token, siteA, "PATCH", `/${off}`, { enabled: false });
+    await changeRules(h, token, siteA, "DELETE", `/${gone}`);
+
     page = await make(h, token);
     assert.equal(page.latest?.state, "ready");
     ({ res: response, bytes: zipBytes } = await downloaded(
@@ -1109,48 +1220,8 @@ describe("a full export's package", () => {
       ["import_batch", 4],
       ["import_batch_row", 12],
     ] as const) {
-      const { rows: columns } = await h.pool.query<{
-        name: string;
-        type: string;
-      }>(
-        `SELECT column_name AS name, data_type AS type FROM information_schema.columns
-         WHERE table_schema = 'public' AND table_name = $1 ORDER BY ordinal_position`,
-        [table],
-      );
-      const { rows: stored } = await h.pool.query<
-        Record<string, string | null>
-      >(
-        `SELECT ${columns
-          .map(({ name, type }) =>
-            type === "timestamp with time zone"
-              ? `to_char("${name}" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') AS "${name}"`
-              : `"${name}"::text`,
-          )
-          .join(", ")} FROM "${table}" ORDER BY id`,
-      );
-      const written = made.records(table);
-      assert.equal(stored.length, rows);
-      assert.equal(written.length, rows);
-      assert.equal(made.about.records[table]?.count, rows);
-      for (const [index, row] of written.entries()) {
-        assert.deepEqual(
-          Object.keys(row),
-          columns.map(({ name }) => name),
-        );
-        for (const { name, type } of columns) {
-          const text = stored[index]?.[name] ?? null;
-          const value = row[name];
-          const where = `${table}.${name}`;
-          if (text === null || value === null) assert.equal(value, text, where);
-          else if (type === "jsonb")
-            assert.deepEqual(value, JSON.parse(text), where);
-          else if (type === "timestamp with time zone") {
-            const [, second, micro = ""] =
-              /^(.{19})(?:\.(\d+))?\+00:00$/.exec(value) ?? [];
-            assert.equal(`${second}.${micro.padEnd(6, "0")}`, text, where);
-          } else assert.equal(String(value), text, where);
-        }
-      }
+      const written = await sameAsStored(h, made, table);
+      assert.equal(written.length, rows, table);
     }
     const batches = new Map(
       made.records("import_batch").map((b) => [b.id, b] as const),
@@ -1261,6 +1332,85 @@ describe("a full export's package", () => {
     );
   });
 
+  it("holds a site's approval rules whole: on or off, their order and a removed one", async () => {
+    const rules = await sameAsStored(h, made, "approval_rule");
+    const byId = new Map(rules.map((r) => [r.id, r] as const));
+    assert.deepEqual(
+      [ids.role, ids.limit, ids.off, ids.gone].map((id) => {
+        const r = byId.get(id);
+        return [r?.name, r?.position, r?.cost_over, r?.enabled, r?.site_id];
+      }),
+      [
+        ["Pump work", 1, null, true, siteA],
+        ['Big jobs, "größer" than most', 2, "2500.5", true, siteA],
+        ["Dearest jobs", 3, "9999999999.99", false, siteA],
+        ["No longer used", 2, null, true, siteA],
+      ],
+    );
+    assert.equal(rules.length, 4);
+    assert.deepEqual(
+      rules.filter((r) => r.deleted_at !== null).map((r) => r.id),
+      [ids.gone],
+    );
+    const limit = byId.get(ids.limit);
+    assert.deepEqual(
+      [limit?.approver_person_id, limit?.approver_role, limit?.location_id],
+      [ids.planner, null, ids.hallA],
+    );
+    const role = byId.get(ids.role);
+    assert.deepEqual(
+      [role?.approver_person_id, role?.approver_role, role?.asset_id],
+      [null, "Manager", ids.pump],
+    );
+
+    const sites = await sameAsStored(h, made, "site");
+    assert.ok(sites.some((s) => s.id === siteB));
+    for (const { id, approval_rules_on } of sites)
+      assert.equal(approval_rules_on, id === siteA, id);
+    for (const name of ["0167_approval_rules.sql", "0178_sync_epoch_base.sql"])
+      assert.ok(made.about.hum.migrations.includes(name), name);
+  });
+
+  it("holds the history of each approval rule, and of the switch", () => {
+    const trail = made.records("audit_entry");
+    const history = (id: string | undefined) =>
+      trail
+        .filter((e) => e.table_name === "approval_rule" && e.record_id === id)
+        .map((e) => [e.action, e.after_value.position, e.after_value.enabled]);
+    assert.deepEqual(history(ids.limit), [
+      ["create", 1, true],
+      ["update", 3, true],
+      ["update", 2, true],
+    ]);
+    assert.deepEqual(history(ids.role), [
+      ["create", 2, true],
+      ["update", 1, true],
+    ]);
+    assert.deepEqual(history(ids.off), [
+      ["create", 3, true],
+      ["update", 4, true],
+      ["update", 4, false],
+      ["update", 3, false],
+    ]);
+    assert.deepEqual(history(ids.gone), [
+      ["create", 4, true],
+      ["update", 2, true],
+      ["remove", 2, true],
+    ]);
+    assert.deepEqual(
+      trail
+        .filter(
+          (e) =>
+            e.table_name === "site" &&
+            e.before_value &&
+            e.before_value.approval_rules_on !==
+              e.after_value.approval_rules_on,
+        )
+        .map((e) => [e.record_id, e.after_value.approval_rules_on]),
+      [[siteA, true]],
+    );
+  });
+
   it("holds every site's records, linked by Hum's own ids", () => {
     const assets = made.records("asset");
     assert.deepEqual(
@@ -1343,6 +1493,7 @@ describe("a full export's package", () => {
       assert.ok(!made.paths.includes(`records/${table}.jsonl`), table);
     assert.match(made.about.left_out.api_request ?? "", /saved answers/);
     assert.match(made.about.left_out.api_page ?? "", /paging/);
+    assert.match(made.about.left_out.sync_epoch ?? "", /base_seq/);
     for (const type of Object.keys(EXPORT_RECORDS))
       for (const line of made.lines(type))
         for (const [, name, value] of line.matchAll(
@@ -1372,7 +1523,7 @@ describe("a full export's package", () => {
       after: string;
     }>(
       `SELECT id::text, before_value::text AS before, after_value::text AS after FROM audit_entry
-       WHERE table_name IN ('asset', 'location', 'work_order', 'person', 'media', 'site') ORDER BY id`,
+       WHERE table_name IN ('asset', 'location', 'work_order', 'person', 'media', 'site', 'approval_rule') ORDER BY id`,
     );
     assert.ok(plain.rows.length > 10);
     const entries = new Map(made.records("audit_entry").map((e) => [e.id, e]));

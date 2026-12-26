@@ -37,6 +37,7 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     null,
     "agent",
     "agent_grant",
+    "approval_rule",
     "backlog_insight_dismissal",
     "backlog_view",
     "chart_insight_dismissal",
@@ -255,7 +256,7 @@ export const LEFT_OUT: Readonly<Record<string, LeftOut>> = {
     secrets: ["token_hash"],
   },
   sync_epoch: {
-    why: "this install's identity, which also signs its requesters' links; a restored install makes its own",
+    why: "this install's identity, which also signs its requesters' links, and base_seq, the last change a phone downloads only once; a restored install makes its own",
   },
   push_device: {
     why: "the keys that reach people's phones",

@@ -39,6 +39,7 @@ A record type is a table of Hum's database. `packages/db/migrations` defines eac
 - A recording or photo an Admin deleted has its `media` record, with `purged_at` and `purge_reason`, and no file.
 - An upload still on its way has the pieces that had arrived, as `<path>.part-<index>`, and no whole file.
 - `import_batch` is one CSV file someone imported, and `import_batch_row` is what became of each record in it. `record_id` is the asset or location in Hum, as the batch's `kind` says. A record that couldn't come in keeps the file's own `cells`. In `audit_entry`, everything an import made has `source` `import` and the batch's id as `source_id`. The batch's `digest` is a checksum of the preview the person confirmed, not a credential.
+- `approval_rule` is a site's approval rules, in the order of `position`; `approval_rules_on` in `site` says whether the site uses them. A removed rule keeps the `position` it had, so a rule still in the list can have the same one.
 
 The CSV copies are for people. Their headings are field names. A cell that Excel could run as a formula has a `'` in front, and a cell is cut at 32,000 characters. The exact values are in `records/`.
 
@@ -46,7 +47,7 @@ The CSV copies are for people. Their headings are field names. A cell that Excel
 
 Passwords, keys, secrets and sign-in sessions, in a record or in a copy of one.
 
-- **Kinds left out:** `auth_session`, `sync_epoch`, `push_device`, `push_wake`, `mail_queue`, `hum_event_reader`, `hum_event_read`, `api_request`, `api_page`, `full_export`, `full_export_part` and `schema_migration`. `about.json` says why for each. `sync_epoch` is the install's identity, and the key behind its requesters' links. `api_request` is receipts for calls made with a key, deleted after 24 hours. They hold saved answers, so the whole table stays out; what each call changed is in the records and the audit trail. `api_page` is the order of a list a key is paging through, deleted after an hour. Their `content_hash` and `list_hash` are checksums of a request and of a list, not credentials.
+- **Kinds left out:** `auth_session`, `sync_epoch`, `push_device`, `push_wake`, `mail_queue`, `hum_event_reader`, `hum_event_read`, `api_request`, `api_page`, `full_export`, `full_export_part` and `schema_migration`. `about.json` says why for each. `sync_epoch` is the install's identity, and the key behind its requesters' links. Its `base_seq` is the last change a phone downloads only once, which means nothing on another install. `api_request` is receipts for calls made with a key, deleted after 24 hours. They hold saved answers, so the whole table stays out; what each call changed is in the records and the audit trail. `api_page` is the order of a list a key is paging through, deleted after an hour. Their `content_hash` and `list_hash` are checksums of a request and of a list, not credentials.
 - **Columns withheld:** listed under `records.<type>.withheld`. The settings around them stay: a mail service's host, port, username and sender; a site's AI mode and provider; each agent, its grants, and its keys without their hash.
 - **Copies.** `audit_entry`, `sync_change`, `sync_conflict`, `hum_event` and every other JSON value are written through the same list. A withheld column reads `[redacted]` at any depth, even in an entry written before Hum knew it was secret. The rest of the value is exact.
 - **Events.** `hum_event` is whole, with `made_at` and with `changes`, each record's values before and after. Only who has read each event is left out.
@@ -62,9 +63,9 @@ What the restore can rely on, and what it has to settle:
 1. Check `format`, then `hum.migrations`: refuse a package that names a migration the server doesn't have. Check every `sha256`, and that no file is missing, before writing anything.
 2. Bring an older package forward: build a database with exactly the migrations it names, load it, then apply the rest.
 3. Load rows as they are, ids, versions and audit entries included. A later import finds a record by its old number in `import_batch_row`, so load the imports too. Set `hum_sync_seq` past the highest `sync_seq`, and the identity of `audit_entry` past its highest `id`.
-4. Keep the new install's own `sync_epoch`.
+4. Then, with Hum stopped, give the install a new identity: `UPDATE sync_epoch SET id = gen_random_uuid()`. Do it once the rows, `hum_sync_seq` and every migration are in place, because it also records `hum_sync_seq` as `base_seq`: a phone downloads the rows up to there once. The identity the new database began with is not enough. Its `base_seq` doesn't cover the loaded rows, and phones could download them again on every sync.
 5. Rebuild bytes from `files/`: `media_part` and `document_part` have the size and checksum of each piece.
-6. Fill what was withheld with something nobody can use. A login has no password or link. A request's link hash can be made again from its id and the new install's key; its device and address hashes can't.
+6. Fill what was withheld with something nobody can use. A login has no password or link. A request's link hash is made from its id and the install's identity, so make it again after step 4; its device and address hashes can't be.
 7. Bring back switched off: agents and keys, invitations, mail, and AI with an own key (rule 31).
 8. An `audit_export` comes back expired. Its file is made again from the audit trail.
 9. Send nothing. `hum_event` and `notification` are history, not work to do: load events with no reader registered, so none is handed to one.
