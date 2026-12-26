@@ -598,7 +598,7 @@ describe("the push switch of what came of an approval", () => {
 });
 
 describe("the open upgrade list", () => {
-  function disclosure(online = true) {
+  function disclosure(online = true, returnOrder?: string) {
     const shown = row(
       [entry("approval_upgrade_summary", { count: 28 }, null)],
       {
@@ -632,6 +632,7 @@ describe("the open upgrade list", () => {
       timeZone: "America/Chicago",
       online,
       check: "0",
+      returnOrder,
       upgradeOrders: api.upgradeOrders,
       refresh: mock.fn(),
       onOpen() {},
@@ -640,7 +641,7 @@ describe("the open upgrade list", () => {
     const toggle = () =>
       elements(part.tree()).find((e) => e.props.className === "notif-updates")
         ?.props;
-    toggle()?.onClick();
+    if (!returnOrder) toggle()?.onClick();
     const detail = () => one(part.tree(), "UpgradeOrders");
     const list = mount(detail().type, detail().props);
     list.tree();
@@ -700,6 +701,28 @@ describe("the open upgrade list", () => {
   const uuid = (n: number) =>
     `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
   const ids = Array.from({ length: 28 }, (_, i) => i + 1);
+
+  it("reopens to a later page by identity, regardless of UUID order", async () => {
+    const at = disclosure(true, uuid(1));
+    assert.equal(at.toggle()?.["aria-expanded"], true);
+    const byRequest = [...ids].reverse();
+    await at.page(0, byRequest, "a");
+    assert.equal(at.pending[1]?.after, uuid(4));
+    await at.page(1, byRequest, "a");
+    assert.deepEqual(at.links(), byRequest.map(uuid));
+    at.toggle()?.onClick();
+    assert.equal(at.toggle()?.["aria-expanded"], false);
+  });
+
+  it("drops the returning page when access goes while seeking the link", async () => {
+    const at = disclosure(true, uuid(27));
+    await at.page(0, ids, "a");
+    at.update(27);
+    await at.send(2, Response.json({ error: "not_found" }, { status: 404 }));
+    await at.page(1, ids, "a");
+    assert.deepEqual(at.links(), []);
+    assert.equal(at.refresh.mock.callCount(), 1);
+  });
 
   it("takes the detail count and matching sentence on open, including singular", async () => {
     const at = disclosure();
@@ -775,6 +798,55 @@ describe("the open upgrade list", () => {
     assert.equal(at.part.tree(), null);
     assert.equal(at.refresh.mock.callCount(), 1);
   });
+});
+
+it("consumes the return once, only for the same open Inbox and visit", async () => {
+  const shown = row([entry("approval_upgrade_summary", { count: 2 }, null)]);
+  const api = createNotificationsApi(async () =>
+    Response.json({ notifications: [shown], next: null }),
+  );
+  const props = {
+    api,
+    personId: "p",
+    siteId: "s1",
+    roles: "Planner",
+    enabled: true,
+    open: "panel" as string | null,
+    online: true,
+    onSignedOut() {},
+  };
+  const arrivals: string[] = [];
+  let inbox!: Notifications;
+  const drawn = mount((given) => {
+    inbox = useNotifications(given as never);
+    if (inbox.upgradeReturn && inbox.feed.load === "loaded")
+      arrivals.push(inbox.upgradeReturn.orderId);
+    return null;
+  }, props);
+  async function draw() {
+    await settle();
+    drawn.update(props);
+    drawn.tree();
+  }
+  await draw();
+  await draw();
+  inbox.reopenUpgrade(shown.id, "mine");
+  await draw();
+  await draw();
+  assert.deepEqual(arrivals, ["mine"]);
+  for (const change of [
+    { personId: "other" },
+    { siteId: "other" },
+    { roles: "Viewer" },
+    { open: null },
+  ]) {
+    inbox.reopenUpgrade(shown.id, "old");
+    drawn.update({ ...props, ...change });
+    drawn.tree();
+    await draw();
+    await draw();
+  }
+  assert.deepEqual(arrivals, ["mine"]);
 });
 
 it("rechecks open links on a failed background feed, without opening the feed, and clears on loss of access", async () => {

@@ -189,7 +189,7 @@ const readableRoles = approvalRoles.filter((role) =>
   can(role, "readSiteRecords"),
 );
 const eligible = `
-  SELECT p.id AS person, w.id
+  SELECT p.id AS person, w.id, a.created_at AS asked_at, a.id AS approval_id
   FROM summary e
   CROSS JOIN LATERAL jsonb_each(e.payload -> 'approvals') grant_row
   CROSS JOIN LATERAL jsonb_array_elements_text(grant_row.value) recipient(id)
@@ -250,15 +250,26 @@ export async function upgradeOrders(
     version: string;
     orders: UpgradeOrdersPage["orders"] | null;
   }>(
-    `${mine}, links AS (
-       SELECT w.id, w.code, w.title FROM orders JOIN work_order w USING(id)
+    `${mine}, anchor AS (
+       -- The cursor belongs to the original grant even after the job left
+       -- the queue. Keep the full timestamp in Postgres for the comparison.
+       SELECT a.created_at, a.id FROM summary e
+       JOIN work_order_approval a ON a.site_id = e.site_id AND a.work_order_id = $6
+       WHERE e.site_id = $5 AND (e.payload -> 'approvals' -> a.id::text) ? ($3::uuid)::text
+     ), links AS (
+       SELECT w.id, w.code, w.title, asked_at, approval_id
+       FROM orders JOIN work_order w USING(id)
      ), page AS (
-       SELECT * FROM links WHERE $6::uuid IS NULL OR id > $6 ORDER BY id LIMIT $7
+       SELECT * FROM links WHERE $6::uuid IS NULL OR
+         (asked_at, approval_id) > (SELECT created_at, id FROM anchor)
+       ORDER BY asked_at, approval_id LIMIT $7
      )
      SELECT (SELECT count(*)::int FROM links) AS count,
-       (SELECT md5(string_agg(links::text, ',' ORDER BY id)) FROM links) AS version,
-       (SELECT json_agg(page ORDER BY id) FROM page) AS orders
-     WHERE EXISTS (SELECT 1 FROM summary WHERE site_id = $5)`,
+       (SELECT md5(string_agg(links::text, ',' ORDER BY asked_at, approval_id)) FROM links) AS version,
+       (SELECT json_agg(json_build_object('id', id, 'code', code, 'title', title)
+                        ORDER BY asked_at, approval_id) FROM page) AS orders
+     WHERE EXISTS (SELECT 1 FROM summary WHERE site_id = $5)
+       AND ($6::uuid IS NULL OR EXISTS (SELECT 1 FROM anchor))`,
     [
       notification,
       readableRoles,

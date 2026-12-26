@@ -11,6 +11,7 @@ const initial: View = { page: null, status: "loading" };
 export type DetailCount = { feed: NotificationView["what"]; count: number };
 
 export interface OrdersProps {
+  returnOrder?: string;
   site: string;
   count: number;
   check: string;
@@ -37,7 +38,16 @@ export function focusOutsideSummary(node: HTMLElement | null) {
  * the whole prefix, including when the last page has the same count. */
 export function useUpgradeOrders(
   { id: notification, what }: NotificationView,
-  { site, count, check, online, load, report, refresh }: OrdersProps,
+  {
+    site,
+    count,
+    check,
+    online,
+    load,
+    report,
+    refresh,
+    returnOrder,
+  }: OrdersProps,
 ) {
   const list = useRef<HTMLUListElement>(null);
   const [view, show] = useState<View>(initial);
@@ -45,9 +55,11 @@ export function useUpgradeOrders(
   const saved = useRef(initial);
   const pages = useRef(1);
   const userAction = useRef(false);
-  const focus = useRef<{ id?: string; top: number; index: number } | null>(
-    null,
-  );
+  const focus = useRef<{
+    id?: string;
+    top: number | null;
+    index: number;
+  } | null>(returnOrder ? { id: returnOrder, top: null, index: -1 } : null);
   const height = useRef(0);
   const previous = useRef({
     site,
@@ -177,12 +189,14 @@ export function useUpgradeOrders(
               ? { ...fresh, orders: [...page.orders, ...fresh.orders] }
               : fresh;
         }
+        // Only the server knows the request order. Seek by identity, even
+        // when an earlier request has a larger work order UUID.
         const wanted = focus.current?.id;
         if (
           !page.next ||
           restarts > 1 ||
           (page.orders.length >= pages.current * UPGRADE_PAGE_SIZE &&
-            (!wanted || page.next >= wanted))
+            (!wanted || page.orders.some((order) => order.id === wanted)))
         ) {
           saved.current = { page, status: "ready" };
           pages.current = Math.max(
@@ -232,7 +246,8 @@ export function useUpgradeOrders(
       active &&
       active !== document.body &&
       active !== node &&
-      !node.contains(active)
+      !node.contains(active) &&
+      !(target.top === null && active.matches(".notif-title-text"))
     )
       return;
     const links = [...node.querySelectorAll<HTMLButtonElement>("[data-order]")];
@@ -241,7 +256,7 @@ export function useUpgradeOrders(
       : view.status === "failed"
         ? node.querySelector<HTMLButtonElement>(".hum-btn")
         : links[target.index];
-    if (button && target.id) {
+    if (button && target.id && target.top !== null) {
       button.focus({ preventScroll: true });
       const scroller =
         node.closest(".notif-panel-body") ?? node.closest(".notif-page");

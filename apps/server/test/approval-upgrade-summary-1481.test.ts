@@ -85,6 +85,18 @@ async function phones(...who: Caller[]) {
 /** What phones show, but for the Technician's: scheduling a job tells them. */
 const heard = async () =>
   (await pushes()).filter((text) => !text.startsWith("Technician"));
+const age = async (sql: string, params: unknown[] = []) => {
+  const client = await h.pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SET LOCAL session_replication_role = replica");
+    await client.query(sql, params);
+    await client.query("COMMIT");
+  } finally {
+    client.release();
+  }
+};
+
 const DAY = { quiet_from: "00:00", quiet_to: "23:59", quiet_time_zone: "UTC" };
 
 beforeEach(async () => {
@@ -134,6 +146,19 @@ it("tells an approver, a backup and someone who is both one thing each, with eac
     /approval|reason|cost|approver/i,
   );
   assert.equal((await feed("Supervisor", { filter: "unread" })).length, 1);
+  // The same event includes Safety, but the Manager never had that grant.
+  const [manager] = await feed("Manager");
+  assert.ok(manager);
+  assert.equal(
+    (
+      await ask(
+        "Manager",
+        "GET",
+        `/api/notifications/${manager.id}/work-orders?site=${site}&after=${safety}`,
+      )
+    ).status,
+    404,
+  );
   // Decided by the Supervisor, a job leaves both people's number.
   await good(approve("Supervisor", jobs[0] ?? ""));
   assert.deepEqual(await rows("Manager"), [1]);
@@ -266,7 +291,9 @@ it("sends one for each site to someone who approves at two", async () => {
     next: null,
     orders: (
       await h.pool.query(
-        "SELECT id, code, title FROM work_order WHERE site_id = $1 ORDER BY id",
+        `SELECT w.id, w.code, w.title FROM work_order w
+         JOIN work_order_approval a ON a.work_order_id = w.id
+         WHERE w.site_id = $1 ORDER BY a.created_at, a.id`,
         [other],
       )
     ).rows,
@@ -559,17 +586,6 @@ it("writes none again once Hum has cleared it away after 90 days", async () => {
   await jobBefore(5200);
   await upgraded();
   await dispatch();
-  const age = async (sql: string) => {
-    const client = await h.pool.connect();
-    try {
-      await client.query("BEGIN");
-      await client.query("SET LOCAL session_replication_role = replica");
-      await client.query(sql);
-      await client.query("COMMIT");
-    } finally {
-      client.release();
-    }
-  };
   await age(
     "UPDATE work_order_approval SET created_at = created_at - interval '91 days' WHERE created_by = 'system:approval-upgrade'",
   );
@@ -639,12 +655,27 @@ it("pages only my readable upgrade work, even across a decision at the boundary"
   const [row] = await feed("Manager");
   assert.ok(row);
   const path = `/api/notifications/${row.id}/work-orders?site=${site}`;
+  // Reverse UUID order within one millisecond, then tie the final three
+  // requests across the page boundary. Keep the precision check in Postgres.
+  await age(
+    `WITH ranked AS (
+       SELECT id, row_number() OVER (ORDER BY work_order_id DESC) AS n
+       FROM work_order_approval WHERE work_order_id = ANY($1::uuid[])
+     )
+     UPDATE work_order_approval a SET created_at =
+       date_trunc('milliseconds', now()) - interval '1 minute' +
+       least(r.n, 25) * interval '1 microsecond'
+     FROM ranked r WHERE r.id = a.id`,
+    [jobs],
+  );
   const first = await good(ask("Manager", "GET", path));
   assert.equal((await ask("Supervisor", "GET", path)).status, 404);
   assert.equal((await ask("Manager", "GET", `${path}&after=no`)).status, 400);
   const expected = (
     await h.pool.query(
-      "SELECT id, code, title FROM work_order WHERE id = ANY($1::uuid[]) ORDER BY id",
+      `SELECT w.id, w.code, w.title FROM work_order w
+       JOIN work_order_approval a ON a.work_order_id = w.id
+       WHERE w.id = ANY($1::uuid[]) ORDER BY a.created_at, a.id`,
       [jobs],
     )
   ).rows;
@@ -665,6 +696,19 @@ it("pages only my readable upgrade work, even across a decision at the boundary"
   };
   const original = await version();
   assert.equal(await version(`&after=${next}`), original);
+  const unrelated = await madeBefore(5500);
+  await upgraded();
+  await dispatch();
+  assert.equal(
+    (await ask("Manager", "GET", `${path}&after=${unrelated}`)).status,
+    404,
+  );
+  await good(approve("Supervisor", unrelated));
+  await good(reassign("Admin", next, id("Planner")));
+  assert.deepEqual(
+    (await good(ask("Manager", "GET", `${path}&after=${next}`))).body,
+    { count: 26, orders: expected.slice(25), next: null },
+  );
   await good(approve("Supervisor", next));
   assert.notEqual(await version(`&after=${next}`), original);
   assert.deepEqual(

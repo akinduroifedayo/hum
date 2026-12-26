@@ -31,6 +31,8 @@ export interface Notifications {
   waiting: WaitingCounts | null;
   feed: FeedState;
   ordersCheck: string;
+  upgradeReturn?: { notificationId: string; orderId: string };
+  reopenUpgrade: (notificationId: string, orderId: string) => void;
   roles: string;
   refreshAutomatically: () => void;
   upgradeOrders: NotificationsApi["upgradeOrders"] | undefined;
@@ -175,6 +177,49 @@ export function useNotifications({
     (filter: NotificationFilter) => inbox?.setFilter(filter),
     [inbox],
   );
+  // One arrival, consumed as soon as the feed can mount the row. The order
+  // was just read, so it may have left the Unread filter.
+  const [arrival, setArrival] = useState<{
+    inbox: NotificationInbox;
+    siteId: string;
+    roles: string;
+    personId: string;
+    notificationId: string;
+    orderId: string;
+  } | null>(null);
+  const reopenUpgrade = (notificationId: string, orderId: string) => {
+    if (!live) return;
+    inbox.setFilter("all");
+    setArrival({ inbox, personId, siteId, roles, notificationId, orderId });
+  };
+  const upgradeReturn =
+    open &&
+    live &&
+    arrival?.inbox === inbox &&
+    arrival.personId === personId &&
+    arrival.siteId === siteId &&
+    arrival.roles === roles &&
+    filter === "all"
+      ? arrival
+      : undefined;
+  useEffect(() => {
+    if (!arrival) return;
+    if (upgradeReturn) {
+      if (load === "loading") return;
+      // A notice opened from Unread can be on a later page of All.
+      if (
+        load === "loaded" &&
+        next &&
+        more !== "failed" &&
+        !rows?.some((row) => row.id === arrival.notificationId)
+      ) {
+        if (more === "idle") void arrival.inbox.loadMore();
+        return;
+      }
+    }
+    setArrival(null);
+  }, [arrival, upgradeReturn, load, next, more, rows]);
+
   const retry = useCallback(() => {
     if (!inbox || !live) return;
     setRetrying(true);
@@ -232,6 +277,8 @@ export function useNotifications({
     waiting: view?.waiting ?? null,
     feed,
     roles,
+    upgradeReturn,
+    reopenUpgrade,
     ordersCheck: `${view?.savedAt}:${view?.failures}`,
     refreshAutomatically,
     upgradeOrders: api?.upgradeOrders,

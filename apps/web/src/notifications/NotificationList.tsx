@@ -236,6 +236,7 @@ function UpgradeOrders({
 export function Row({
   row,
   upgradeOrders,
+  returnOrder,
   online = true,
   check,
   refresh,
@@ -244,6 +245,7 @@ export function Row({
   onOpen,
 }: {
   row: NotificationView;
+  returnOrder?: string;
   upgradeOrders: Notifications["upgradeOrders"];
   online: boolean;
   check: string;
@@ -252,7 +254,7 @@ export function Row({
   timeZone: string;
   onOpen: (row: NotificationView) => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(Boolean(returnOrder));
   const [detail, report] = useState<DetailCount | null>(null);
   const updatesId = useId();
   const feedCount =
@@ -324,6 +326,7 @@ export function Row({
               check={check}
               online={online}
               report={report}
+              returnOrder={returnOrder}
               load={upgradeOrders}
               refresh={refresh}
               onOpen={onOpen}
@@ -603,6 +606,12 @@ export function NotificationList({
                             row.kind === "approval_upgrade_summary"
                               ? `${row.site_id}:${row.id}:${n.roles}`
                               : row.id
+                          }
+                          returnOrder={
+                            row.kind === "approval_upgrade_summary" &&
+                            n.upgradeReturn?.notificationId === row.id
+                              ? n.upgradeReturn.orderId
+                              : undefined
                           }
                           upgradeOrders={n.upgradeOrders}
                           online={n.online}

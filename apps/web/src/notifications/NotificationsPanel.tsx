@@ -143,6 +143,7 @@ export function NotificationsPanel({
       </header>
       <div className="notif-panel-body">
         <NotificationList
+          key={open ? "open" : "closing"}
           notifications={notifications}
           timeZone={timeZone}
           onOpenRow={onOpenRow}
