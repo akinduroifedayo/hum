@@ -34,8 +34,8 @@ export const server = {
   "server.audit.partKit.pickedQuantity": "Picked quantity",
   "server.audit.partKit.readyAt": "Kit marked ready at",
   "server.audit.partKit.readyBy": "Kit marked ready by",
-  "server.backlog.definitionWithHours":
-    "Backlog counts Approved and Planned work orders, and Scheduled work orders missing a day or shift. Each work order counts once. Labour hours are estimated duration × planned crew size, or the hours a planner set. Hum adds the exact hours, then rounds the total once to one decimal. Work orders with a missing estimate count as work orders but add no hours.",
+  "server.backlog.definitionToPlan":
+    "Backlog counts To plan and Planned work orders, and Scheduled work orders missing a day or shift. Each work order counts once. Labour hours are estimated duration × planned crew size, or the hours a planner set. Hum adds the exact hours, then rounds the total once to one decimal. Work orders with a missing estimate count as work orders but add no hours.",
   "server.backlog.countLimit": "Backlog limit, work orders",
   "server.backlog.countLimitValue": "At most {value}",
   "server.backlog.hoursLimit": "Backlog limit, labour hours",
@@ -229,7 +229,7 @@ export const server = {
   "server.pm-recovery-plan.notOpen": "No longer waiting to be scheduled",
   "server.pm-recovery-plan.changed": "Changed since the plan",
   "server.pm-recovery-plan.PROBLEM.notOpen": "No longer open PM work",
-  "server.pm-recovery-plan.PROBLEM.pastApproved": "Already past Approved",
+  "server.pm-recovery-plan.PROBLEM.pastToPlan": "Already past To plan",
   "server.pm-recovery-plan.PROBLEM.started":
     "Work has started, so its day and shift stay",
   "server.pm-recovery-plan.PROBLEM.onHold":

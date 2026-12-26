@@ -88,7 +88,7 @@ const answer: ReportCombinationAnswer = {
     overlaps: [true, false],
     groups: [
       {
-        label: "Approved",
+        label: "To plan",
         figures: [
           count(2),
           { value: null, unit: { kind: "hours" }, missing: 1 },
@@ -354,7 +354,7 @@ describe("the words beside the figures", () => {
   it("opens records for everything, each group, each person and no credit", () => {
     assert.deepEqual(
       recordScopes(answer).map(({ label }) => label),
-      ["Everything", "Approved", "Credited to Sample Dana", "No time logged"],
+      ["Everything", "To plan", "Credited to Sample Dana", "No time logged"],
     );
   });
 

@@ -534,7 +534,7 @@ export function mayReopen(
 function statusLabel(status: WorkOrderStatus): string | undefined {
   return {
     requested: t("web.work-orders-model.statusLabel.requested"),
-    approved: t("web.work-orders-model.statusLabel.approved"),
+    approved: t("web.work-orders-model.statusLabel.to_plan"),
     planned: t("web.work-orders-model.statusLabel.planned"),
     scheduled: t("web.work-orders-model.statusLabel.scheduled"),
     in_progress: t("web.work-orders-model.statusLabel.in_progress"),

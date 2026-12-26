@@ -747,7 +747,7 @@ function FormDialog({
             ? words.editIntro
             : origin
               ? words.followUpLinks
-              : words.startsApproved
+              : words.startsToPlan
           : words.noConnectionNote)
       }
       actions={

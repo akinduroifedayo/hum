@@ -67,9 +67,9 @@ const order = await evaluate(() => {
   return {
     code: t.match(/WO-\d{4}/)?.[0] ?? null,
     high: /Urgency\s+High/.test(t),
-    approved: /Status\s+Approved/.test(t),
+    toPlan: /Status\s+To plan/.test(t),
     fromRequest: t.includes("squealing and the housing is hot"),
   };
 });
-const approved = counted && order.high && order.approved && order.fromRequest;
+const approved = counted && order.high && order.toPlan && order.fromRequest;
 return { stage: 3, seen, seenMs, counted, order, approved, pass: approved && seenMs !== null && seenMs <= 5000 };

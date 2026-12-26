@@ -4387,8 +4387,8 @@ export const web = {
   "web.triage-copy.triageCopy.finishLine": "Finish within {within}, by {by}.",
   "web.triage-copy.triageCopy.openWorkNote":
     "{asset} already has open work, {code} ({status}, Priority {p}). Approving makes a second work order on it. If it is the same problem, merge instead.",
-  "web.triage-copy.triageCopy.startsApproved":
-    "The new work order starts Approved. Nothing is saved until you approve.",
+  "web.triage-copy.triageCopy.startsToPlan":
+    "The new work order starts as To plan. Nothing is saved until you approve.",
   "web.triage-copy.triageCopy.approveAndCreate":
     "Approve and create work order",
   "web.triage-copy.triageCopy.titleBlank": "Give the work order a title.",
@@ -4786,8 +4786,8 @@ export const web = {
   "web.work-orders-copy.workOrdersCopy.noFilterMatches":
     "No work orders match these filters.",
   "web.work-orders-copy.workOrdersCopy.emptyOpenTitle": "All caught up",
-  "web.work-orders-copy.workOrdersCopy.emptyOpenBody":
-    "No open work orders at {site}. New work shows up here as Approved.",
+  "web.work-orders-copy.workOrdersCopy.emptyOpenToPlan":
+    "No open work orders at {site}. New work shows up here as To plan.",
   "web.work-orders-copy.workOrdersCopy.emptyClosedTitle":
     "Nothing closed or cancelled yet",
   "web.work-orders-copy.workOrdersCopy.emptyClosedBody":
@@ -5020,8 +5020,8 @@ export const web = {
     "Follow-up of {code} {title}",
   "web.work-orders-copy.workOrdersCopy.followUpAsset":
     "Same asset as {code}. You can change it.",
-  "web.work-orders-copy.workOrdersCopy.followUpLinks":
-    "Linked both ways. The new work order lands in the planner’s queue as Approved.",
+  "web.work-orders-copy.workOrdersCopy.followUpToPlan":
+    "Linked both ways. The new work order lands in the planner’s queue as To plan.",
   "web.work-orders-copy.workOrdersCopy.newIntro":
     "A Planner’s work order, on an asset or a location.",
   "web.work-orders-copy.workOrdersCopy.editTitle": "Edit {code}",
@@ -5073,13 +5073,13 @@ export const web = {
   "web.work-orders-copy.workOrdersCopy.changePriority": "Change priority",
   "web.work-orders-copy.workOrdersCopy.priorityChangedToast":
     "{code} is Priority {p} now.",
-  "web.work-orders-copy.workOrdersCopy.startsApproved":
-    "Starts as Approved. Open in the planner’s queue.",
+  "web.work-orders-copy.workOrdersCopy.startsToPlan":
+    "Starts as To plan. Open in the planner’s queue.",
   "web.work-orders-copy.workOrdersCopy.createWorkOrder": "Create work order",
   "web.work-orders-copy.workOrdersCopy.saveChanges": "Save changes",
   "web.work-orders-copy.workOrdersCopy.saving": "Saving…",
-  "web.work-orders-copy.workOrdersCopy.createdToast":
-    "{code} created. It’s Approved.",
+  "web.work-orders-copy.workOrdersCopy.createdToPlan":
+    "{code} created. It’s To plan.",
   "web.work-orders-copy.workOrdersCopy.saved": "{code} saved.",
   "web.work-orders-copy.workOrdersCopy.noConnectionNote":
     "No connection. Nothing is saved until Hum answers; the web keeps nothing on this computer.",
@@ -5135,7 +5135,7 @@ export const web = {
     "Couldn’t load work",
   "web.work-orders-copy.workOrdersCopy.openWorkOrder": "Open {code}",
   "web.work-orders-model.statusLabel.requested": "Requested",
-  "web.work-orders-model.statusLabel.approved": "Approved",
+  "web.work-orders-model.statusLabel.to_plan": "To plan",
   "web.work-orders-model.statusLabel.planned": "Planned",
   "web.work-orders-model.statusLabel.scheduled": "Scheduled",
   "web.work-orders-model.statusLabel.in_progress": "In progress",
