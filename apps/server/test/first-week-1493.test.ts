@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { after, before, describe, it } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import {
   createRecord,
   removeRecord,
@@ -30,6 +30,47 @@ import {
 // biome-ignore lint/suspicious/noExplicitAny: the helper reads many routes' answers
 type Answer = any;
 type Headers = Record<string, string>;
+type Call = (
+  who: Headers,
+  method: string,
+  path: string,
+  body?: unknown,
+  status?: number,
+) => Promise<Answer>;
+
+async function callOn(
+  h: SyncHarness,
+  who: Headers,
+  method: string,
+  path: string,
+  body?: unknown,
+  status = 200,
+): Promise<Answer> {
+  const res = await h.app.request(`http://hum.test${path}`, {
+    method,
+    headers: callHeaders(who),
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const pdf = res.headers.get("content-type") === "application/pdf";
+  const text = pdf ? "null" : await res.text();
+  assert.equal(res.status, status, `${method} ${path}: ${text}`);
+  return text ? JSON.parse(text) : null;
+}
+
+async function signInTo(
+  h: SyncHarness,
+  email: string,
+  client: "web" | "phone",
+): Promise<Headers> {
+  const signed = await h.auth.signIn({
+    email,
+    password: PASSWORD,
+    client,
+    device_id: randomUUID(),
+  });
+  assert.ok(signed.ok);
+  return h.bearer(signed.token);
+}
 
 describe("Your first week, from what happened in Hum (#1493)", () => {
   let h: SyncHarness;
@@ -43,23 +84,9 @@ describe("Your first week, from what happened in Hum (#1493)", () => {
   let pump: string;
   let service: ReturnType<typeof createFirstWeekService>;
 
-  async function call(
-    who: Headers,
-    method: string,
-    path: string,
-    body?: unknown,
-    status = 200,
-  ): Promise<Answer> {
-    const res = await h.app.request(`http://hum.test${path}`, {
-      method,
-      headers: callHeaders(who),
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const pdf = res.headers.get("content-type") === "application/pdf";
-    const text = pdf ? "null" : await res.text();
-    assert.equal(res.status, status, `${method} ${path}: ${text}`);
-    return text ? JSON.parse(text) : null;
-  }
+  const call: Call = (...asked) => callOn(h, ...asked);
+  const signIn = (email: string, client: "web" | "phone") =>
+    signInTo(h, email, client);
 
   const read = async (): Promise<FirstWeek> => {
     const list = await service.read(h.admin);
@@ -170,17 +197,6 @@ describe("Your first week, from what happened in Hum (#1493)", () => {
     const [receipt] = answer.receipts as Receipt[];
     assert.equal(receipt?.outcome, "applied", JSON.stringify(receipt));
   }
-
-  const signIn = async (email: string, client: "web" | "phone") => {
-    const signed = await h.auth.signIn({
-      email,
-      password: PASSWORD,
-      client,
-      device_id: randomUUID(),
-    });
-    assert.ok(signed.ok);
-    return h.bearer(signed.token);
-  };
 
   before(async () => {
     h = await startSyncHarness();
@@ -550,7 +566,13 @@ describe("Your first week, from what happened in Hum (#1493)", () => {
       revision: 1,
       choices: [],
     });
-    assert.deepEqual((await step("report")).done, done);
+    // Nobody may read a trashed report, its owner included, so its name goes.
+    const access = await h.pool.query(
+      "SELECT hum_report_access($1, $2) AS access",
+      [mine, h.admin],
+    );
+    assert.equal(access.rows[0].access, null);
+    assert.deepEqual((await step("report")).done, { ...done, record: null });
   });
 
   it("keeps every step done while the first site stands, and goes with it", async () => {
@@ -558,6 +580,102 @@ describe("Your first week, from what happened in Hum (#1493)", () => {
     for (const name of firstWeekSteps) assert.ok(steps[name].done, name);
     await withActor(h.pool, h.admin, (tx) => removeRecord(tx, "site", home));
     assert.equal(await service.read(h.admin), null);
+  });
+});
+
+describe("first week steps one thing alone does, each on a fresh install (#1493)", () => {
+  let h: SyncHarness;
+  let home: string;
+  let ada: Headers;
+  const call: Call = (...asked) => callOn(h, ...asked);
+  const step = async <S extends FirstWeekStep>(name: S) => {
+    const list = await createFirstWeekService({ pool: h.appPool }).read(
+      h.admin,
+    );
+    assert.ok(list);
+    return list.steps[name];
+  };
+
+  beforeEach(async () => {
+    h = await startSyncHarness();
+    home = (await h.pool.query("SELECT id FROM site")).rows[0].id;
+    ada = await signInTo(h, "ada@example.test", "web");
+  });
+  afterEach(() => h?.close());
+
+  it("takes people as invited with a person given a company role and no site", async () => {
+    const { person } = await call(
+      ada,
+      "POST",
+      "/api/people",
+      {
+        name: "Company Viewer",
+        email: "company.viewer@example.test",
+        sites: [],
+        company_role: "Viewer",
+      },
+      201,
+    );
+    const people = await step("people");
+    assert.equal(people.done?.by_name, "Ada Admin");
+    assert.deepEqual(people.counts, { others: 1, invited: 1, joined: 0 });
+
+    await call(ada, "POST", `/api/people/${person.id}/end-access`, {});
+    assert.deepEqual(await step("people"), {
+      done: people.done,
+      counts: { others: 0, invited: 0, joined: 0 },
+    });
+  });
+
+  it("takes people as invited with a contractor guest at the first site, not at another", async () => {
+    const depot = (await h.createSite("Example Depot", [])).id;
+    const guest = (site: string, name: string) =>
+      call(
+        ada,
+        "POST",
+        `/api/sites/${site}/guests`,
+        { name, email: `${name}@example.test`, ends_on: "2099-12-31" },
+        201,
+      );
+    await guest(depot, "depot-guest");
+    assert.deepEqual(await step("people"), {
+      done: null,
+      counts: { others: 0, invited: 0, joined: 0 },
+    });
+
+    const made = await guest(home, "home-guest");
+    const people = await step("people");
+    assert.equal(people.done?.by_name, "Ada Admin");
+    assert.deepEqual(people.counts, { others: 1, invited: 1, joined: 0 });
+
+    await call(ada, "POST", `/api/people/${made.guest.id}/end-access`, {});
+    assert.deepEqual(await step("people"), {
+      done: people.done,
+      counts: { others: 0, invited: 0, joined: 0 },
+    });
+  });
+
+  it("keeps a report looked at once it is no longer shared, without its name", async () => {
+    await h.person("Second Admin", "Admin");
+    const second = await signInTo(h, "second.admin@example.test", "web");
+    const path = `/api/sites/${home}/reports/${randomUUID()}`;
+    const definition = {
+      charts: [newReportChart(randomUUID(), "backlog_count")],
+    };
+    const save = (name: string, revision: number) =>
+      call(second, "PUT", path, { name, revision, definition });
+    const grant = `${path}/grants/${h.admin}`;
+    await save("Shared backlog", 0);
+    await call(second, "PUT", grant, { access: "viewer" });
+    await call(ada, "PATCH", path.replace("/reports/", "/report-library/"), {
+      opened: true,
+    });
+    const { done } = await step("report");
+    assert.equal(done?.record, "Shared backlog");
+
+    await call(second, "DELETE", grant, {});
+    await save("Private backlog", 1);
+    assert.deepEqual((await step("report")).done, { ...done, record: null });
   });
 });
 

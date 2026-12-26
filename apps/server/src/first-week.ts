@@ -28,7 +28,10 @@ export interface FirstWeekDone {
   /** For the report, when it was last opened: Hum keeps no earlier time. */
   at: string;
   by_name: string | null;
-  /** The work order's code or the report's name, for those two steps. */
+  /**
+   * The work order's code or the report's name, for those two steps. Null for
+   * a report the first Admin may no longer open, one in the trash included.
+   */
   record: string | null;
 }
 
@@ -84,9 +87,10 @@ const BY_A_PERSON = `coalesce(e.source, 'person') = 'person'
 /**
  * SQL: audit entry `e` came from a phone. Its device is the session's, so the
  * session that device last started before it says which kind of client it was.
+ * A change made on the web has no device, and looks no session up.
  */
 // i18n-ignore: SQL syntax
-const FROM_A_PHONE = `(SELECT s.after_value ->> 'client' FROM audit_entry s
+const FROM_A_PHONE = `e.device_id IS NOT NULL AND (SELECT s.after_value ->> 'client' FROM audit_entry s
   WHERE s.table_name = 'auth_session' AND s.action = 'create' AND s.id < e.id
     AND s.after_value ->> 'device_id' = e.device_id
     AND s.after_value ->> 'person_id' = e.created_by
@@ -146,9 +150,10 @@ export function createFirstWeekService({
     const { rows } = await pool.query<{
       at: Date;
       by_name: string;
-      record: string;
+      record: string | null;
     }>(
-      `SELECT l.opened_at AS at, p.name AS by_name, r.name AS record
+      `SELECT l.opened_at AS at, p.name AS by_name,
+              CASE WHEN hum_report_access(r.id, p.id) IS NOT NULL THEN r.name END AS record
        FROM report_library_entry l
        JOIN report r ON r.id = l.report_id JOIN person p ON p.id = l.person_id
        WHERE l.site_id = $1 AND l.person_id = $2 AND l.opened_at IS NOT NULL
