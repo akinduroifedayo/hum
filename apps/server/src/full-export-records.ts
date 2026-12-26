@@ -260,6 +260,12 @@ export const LEFT_OUT: Readonly<Record<string, LeftOut>> = {
     secrets: ["token", "sealed_key"],
   },
   push_wake: { why: "pushes sent with those keys, deleted after 90 days" },
+  hum_event_reader: {
+    why: "which parts of this install read events; Hum adds its own",
+  },
+  hum_event_read: {
+    why: "how far each part has read; hum_event has every event, and a restore sends none again",
+  },
   mail_queue: {
     why: "emails waiting to go, sealed with a key; mail_delivery has what became of each",
     secrets: ["payload_ciphertext", "link_hash"],

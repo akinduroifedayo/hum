@@ -45,9 +45,10 @@ The CSV copies are for people. Their headings are field names. A cell that Excel
 
 Passwords, keys, secrets and sign-in sessions, in a record or in a copy of one.
 
-- **Kinds left out:** `auth_session`, `sync_epoch`, `push_device`, `push_wake`, `mail_queue`, `full_export`, `full_export_part` and `schema_migration`. `about.json` says why for each. `sync_epoch` is the install's identity, and the key behind its requesters' links.
+- **Kinds left out:** `auth_session`, `sync_epoch`, `push_device`, `push_wake`, `mail_queue`, `hum_event_reader`, `hum_event_read`, `full_export`, `full_export_part` and `schema_migration`. `about.json` says why for each. `sync_epoch` is the install's identity, and the key behind its requesters' links.
 - **Columns withheld:** listed under `records.<type>.withheld`. The settings around them stay: a mail service's host, port, username and sender; a site's AI mode and provider; each agent, its grants, and its keys without their hash.
 - **Copies.** `audit_entry`, `sync_change`, `sync_conflict`, `hum_event` and every other JSON value are written through the same list. A withheld column reads `[redacted]` at any depth, even in an entry written before Hum knew it was secret. The rest of the value is exact.
+- **Events.** `hum_event` is whole, with `made_at` and with `changes`, each record's values before and after. Only who has read each event is left out.
 - **Sign-in sessions in the audit trail.** Their entries stay, with who, when, from what and what happened. `before_value` and `after_value` are emptied. The same goes for the other kinds left out, except `full_export`.
 - **A failed sign-in** keeps the email only when it is a person's. Someone may have typed their password there.
 
@@ -65,7 +66,7 @@ What the restore can rely on, and what it has to settle:
 6. Fill what was withheld with something nobody can use. A login has no password or link. A request's link hash can be made again from its id and the new install's key; its device and address hashes can't.
 7. Bring back switched off: agents and keys, invitations, mail, and AI with an own key (rule 31).
 8. An `audit_export` comes back expired. Its file is made again from the audit trail.
-9. Send nothing. `hum_event` and `notification` are history, not work to do.
+9. Send nothing. `hum_event` and `notification` are history, not work to do: load events with no reader registered, so none is handed to one.
 
 ## Limits and room
 

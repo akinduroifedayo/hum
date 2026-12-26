@@ -482,26 +482,24 @@ describe("a full export's package", () => {
         h.admin,
       ],
     );
-    // As #1454 will record what an event changed.
+    // An event's own copy of what changed (#1454).
     await plant(
       h.pool,
-      `INSERT INTO hum_event (organisation_id, site_id, kind, record_table, record_id, actor, source, payload)
-       VALUES ($1, $2, 'agent_key_changed', 'agent_key', gen_random_uuid(), $3, 'person', $4)`,
+      `INSERT INTO hum_event (organisation_id, site_id, kind, record_table, record_id, actor, source, made_at, changes)
+       VALUES ($1, $2, 'agent_key_changed', 'agent_key', gen_random_uuid(), $3, 'person', '2026-12-01T00:00:00.123456Z', $4)`,
       [
         organisation,
         siteA,
         h.admin,
-        JSON.stringify({
-          changes: [
-            {
-              table: "agent_key",
-              fields: {
-                key_hash: { before: null, after: hex("hum_event changes") },
-                revoked_at: { before: null, after: "2026-12-01T00:00:00Z" },
-              },
+        JSON.stringify([
+          {
+            table: "agent_key",
+            fields: {
+              key_hash: { before: null, after: hex("hum_event.changes") },
+              revoked_at: { before: null, after: "2026-12-01T00:00:00Z" },
             },
-          ],
-        }),
+          },
+        ]),
       ],
     );
     await plant(h.pool, "UPDATE asset SET field_values = $2 WHERE id = $1", [
@@ -758,10 +756,16 @@ describe("a full export's package", () => {
     const [event] = made
       .records("hum_event")
       .filter((e) => e.kind === "agent_key_changed");
-    assert.equal(
-      event.payload.changes[0].fields.revoked_at.after,
-      "2026-12-01T00:00:00Z",
-    );
+    assert.equal(event.made_at, "2026-12-01T00:00:00.123456+00:00");
+    assert.deepEqual(event.changes, [
+      {
+        table: "agent_key",
+        fields: {
+          key_hash: "[redacted]",
+          revoked_at: { before: null, after: "2026-12-01T00:00:00Z" },
+        },
+      },
+    ]);
   });
 
   it("copies records to CSV that Excel opens, with no cell read as a formula", async () => {
