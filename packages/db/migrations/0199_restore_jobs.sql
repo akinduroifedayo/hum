@@ -60,6 +60,14 @@ REVOKE ALL ON FUNCTION restore_staging.runner_alive() FROM PUBLIC;
 END;
 $jobs$;
 
+-- Whether a restore could be ordered now. For the app, before a file is sent.
+CREATE FUNCTION hum_restore_available() RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  RETURN restore_staging.runner_alive();
+END;
+$$;
+
 -- Claims the file and records the order, or says why not. Null is yes, also
 -- for the same browser and file again while that order is under way. It looks
 -- for the owner's process under the lock that enter() takes and holds to the

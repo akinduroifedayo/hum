@@ -32,6 +32,11 @@ export type RestoreJobProgress =
 
 export interface RestoreJobs {
   /**
+   * Whether an order would find someone to carry it out. Asked before a file is
+   * sent, as an upload can take hours. `enqueue` looks again for itself.
+   */
+  available(): Promise<boolean>;
+  /**
    * Claims the upload and records the job in one transaction. While that job is
    * under way, the same browser and upload again answer ok and start nothing.
    * Compare those two alone: each try hashes the password with a new salt.

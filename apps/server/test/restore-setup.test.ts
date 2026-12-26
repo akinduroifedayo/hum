@@ -52,6 +52,7 @@ function controlledJobs(h: Awaited<ReturnType<typeof restoreDatabase>>) {
   let job: { browser: string; claimId: string; progress: RestoreJobProgress };
   let taken = false;
   const jobs: RestoreJobs = {
+    available: async () => true,
     async enqueue(order) {
       orders.push(order);
       if (orders.length >= together) arrived();

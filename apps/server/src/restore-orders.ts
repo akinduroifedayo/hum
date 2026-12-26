@@ -48,6 +48,13 @@ function shown(answer: Answer): RestoreJobProgress {
  */
 export function createRestoreJobs(pool: Pool): RestoreJobs {
   return {
+    async available() {
+      const { rows } = await pool.query<{ available: boolean }>(
+        "SELECT hum_restore_available() AS available",
+      );
+      return rows[0]?.available === true;
+    },
+
     async enqueue({ browserHash, uploadId, admin }) {
       if (!uuid(admin.personId))
         return { ok: false, error: "admin_not_eligible" };

@@ -103,12 +103,14 @@ describe("carrying out a restore as the owner", {
         // The runner's own COMMIT, before it takes an order.
         if (!steps.length && !step?.startsWith("ALTER")) return run();
         // As the app, which gives up after 2 seconds instead of waiting.
-        const [own, all, stranger] = await Promise.all([
+        const [own, all, stranger, , available] = await Promise.all([
           i.progress(token),
           i.progress(null),
           other.get("progress"),
           other.send("GET", "setup"),
+          i.jobs.available(),
         ]);
+        assert.ok(available);
         assert.ok(own.state === "restoring" && own.mine, step);
         seen.push(own);
         assert.deepEqual(all, {

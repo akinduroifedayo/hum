@@ -39,12 +39,15 @@ describe("ordering a restore as the app", { timeout: 120_000 }, () => {
     const refused = (error: string) => ({ ok: false, error });
 
     assert.deepEqual(await i.jobs.enqueue(order), refused("unavailable"));
+    assert.equal(await i.jobs.available(), false);
     // The app can take the runner's lock, and that makes it no runner.
     const pretender = await i.app.connect();
     await pretender.query("SELECT pg_advisory_lock($1)", [JOB_LOCK]);
     assert.deepEqual(await i.jobs.enqueue(order), refused("unavailable"));
+    assert.equal(await i.jobs.available(), false);
     pretender.release(true);
     const runner = await i.idleRunner();
+    assert.equal(await i.jobs.available(), true);
 
     const theirs = { ...order, browserHash: hashToken(other) };
     assert.deepEqual(await i.jobs.enqueue(theirs), refused("conflict"));
@@ -113,6 +116,7 @@ describe("ordering a restore as the app", { timeout: 120_000 }, () => {
 
     // With nobody to carry it out, it doesn't look as if it goes on.
     await runner.leave();
+    assert.equal(await i.jobs.available(), false);
     assert.deepEqual(await i.progress(winner), {
       state: "stopped",
       reason: "interrupted",
@@ -132,7 +136,7 @@ describe("ordering a restore as the app", { timeout: 120_000 }, () => {
     );
   });
 
-  it("gives the app's role three functions, and no way to the orders", async (t) => {
+  it("gives the app's role four functions, and no way to the orders", async (t) => {
     const i = await install(t);
     await i.idleRunner();
     const token = await i.sent(zip);
@@ -159,10 +163,10 @@ describe("ordering a restore as the app", { timeout: 120_000 }, () => {
     const { rows } = await i.h.owner.query(
       `SELECT proname, prosecdef, proconfig FROM pg_proc
        WHERE pronamespace = 'public'::regnamespace
-         AND proname ~ '^hum_(enqueue_restore_job|restore_job_progress|take_restore_login)$'
+         AND proname ~ '^hum_(enqueue_restore_job|restore_available|restore_job_progress|take_restore_login)$'
        ORDER BY 1`,
     );
-    assert.equal(rows.length, 3);
+    assert.equal(rows.length, 4);
     for (const row of rows)
       assert.deepEqual(
         [row.prosecdef, row.proconfig],
@@ -236,7 +240,7 @@ describe("ordering a restore as the app", { timeout: 120_000 }, () => {
               SELECT xmin FROM pg_proc WHERE pronamespace = 'restore_staging'::regnamespace
             ) o WHERE o.xmin = pg_current_xact_id()::xid) AS changed`,
       );
-      assert.deepEqual(rows, [{ functions: 3, locks: 0, changed: 0 }]);
+      assert.deepEqual(rows, [{ functions: 4, locks: 0, changed: 0 }]);
     } finally {
       for (const c of [db, reader]) {
         await c.query("ROLLBACK");
