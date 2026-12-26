@@ -5,13 +5,13 @@ import {
   updateRecord,
 } from "@hum/db";
 import {
-  type ApprovalWaitsFor,
   approvalDeciders,
   type Role,
   type WorkOrderApproval,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
+  decidersOf,
   firstApprovalRule,
   lockApprovals,
   type RuledWork,
@@ -26,13 +26,18 @@ type Db = Pool | PoolClient;
  */
 const EMERGENCY = `(w.unplanned OR (w.urgency = 'emergency' AND NOT hum_is_agent(w.created_by)))`;
 
-/** The approvals that wait on these work orders, by work order. */
+/**
+ * The approvals that wait on these work orders, by work order. Each row keeps
+ * who was asked; who can decide is worked out now, because people leave and
+ * change roles.
+ */
 export async function approvalsWaiting(
   db: Db,
   orders: readonly string[],
 ): Promise<Map<string, WorkOrderApproval>> {
   const { rows } = await db.query<{
     id: string;
+    site_id: string;
     work_order_id: string;
     started_before: boolean;
     emergency: boolean;
@@ -47,7 +52,7 @@ export async function approvalsWaiting(
     forbid_own_request: boolean;
     raised_by: string;
   }>(
-    `SELECT a.id, a.work_order_id, a.started_event_id IS NOT NULL AS started_before,
+    `SELECT a.id, a.site_id, a.work_order_id, a.started_event_id IS NOT NULL AS started_before,
             ${EMERGENCY} AS emergency, a.rule_id, a.rule_name, a.created_at AS asked_at,
             a.approver_person_id, approver.name AS approver_name, a.approver_role,
             a.backup_person_id, backup.name AS backup_name,
@@ -59,33 +64,35 @@ export async function approvalsWaiting(
      WHERE a.work_order_id = ANY ($1::uuid[]) AND a.state = 'waiting'`,
     [orders],
   );
+  const deciders = new Map<string, Awaited<ReturnType<typeof decidersOf>>>();
+  for (const { site_id } of rows)
+    if (!deciders.has(site_id))
+      deciders.set(site_id, await decidersOf(db, site_id));
   return new Map(
-    rows.map((row) => {
-      const approver: ApprovalWaitsFor = row.approver_role
-        ? { kind: "role", role: row.approver_role }
-        : {
-            kind: "person",
-            id: row.approver_person_id ?? "",
-            name: row.approver_name ?? "",
-          };
-      return [
-        row.work_order_id,
-        {
-          id: row.id,
-          state: "waiting",
-          started_before: row.started_before,
-          emergency: row.emergency,
-          rule: { id: row.rule_id, name: row.rule_name },
-          asked_at: row.asked_at.toISOString(),
-          ...approvalDeciders({
-            approver,
-            backup: { id: row.backup_person_id, name: row.backup_name },
-            forbid_own_request: row.forbid_own_request,
-            raised_by: row.raised_by,
-          }),
-        },
-      ];
-    }),
+    rows.map((row) => [
+      row.work_order_id,
+      {
+        id: row.id,
+        state: "waiting",
+        started_before: row.started_before,
+        emergency: row.emergency,
+        rule: { id: row.rule_id, name: row.rule_name },
+        asked_at: row.asked_at.toISOString(),
+        ...approvalDeciders({
+          approver: row.approver_role
+            ? { kind: "role", role: row.approver_role }
+            : {
+                kind: "person",
+                id: row.approver_person_id ?? "",
+                name: row.approver_name ?? "",
+              },
+          backup: { id: row.backup_person_id, name: row.backup_name },
+          forbid_own_request: row.forbid_own_request,
+          raised_by: row.raised_by,
+          people: deciders.get(row.site_id) ?? [],
+        }),
+      },
+    ]),
   );
 }
 

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { Role } from "../src/roles.ts";
 import {
   approvalDeciders,
   approvalStopsStart,
@@ -31,7 +32,12 @@ test("an approval reads back as sent, and one this version doesn't know as none"
     waits_for: { kind: "role", role: "Supervisor" },
     backup: null,
   };
-  for (const approval of [waiting, role])
+  const nobody: WorkOrderApproval = {
+    ...waiting,
+    waits_for: { kind: "nobody" },
+    backup: null,
+  };
+  for (const approval of [waiting, role, nobody])
     assert.deepEqual(workOrderApprovalOf(structuredClone(approval)), approval);
   for (const unknown of [
     null,
@@ -42,22 +48,92 @@ test("an approval reads back as sent, and one this version doesn't know as none"
     assert.equal(workOrderApprovalOf(unknown), null);
 });
 
-test("a rule that bars your own request leaves you out, as approver or backup", () => {
-  const asked = {
-    approver: waiting.waits_for,
-    backup: { id: "p2", name: "Sam Kim" },
-    forbid_own_request: true,
-  };
-  assert.deepEqual(approvalDeciders({ ...asked, raised_by: "p1" }), {
-    waits_for: { kind: "person", id: "p2", name: "Sam Kim" },
+const grace = { id: "p1", name: "Grace Mensah" };
+const sam = { id: "p2", name: "Sam Kim" };
+const priya = { id: "p3", name: "Priya Nair" };
+const person = (who: typeof grace) => ({ kind: "person", ...who }) as const;
+const supervisors = { kind: "role", role: "Supervisor" } as const;
+const NOBODY = { waits_for: { kind: "nobody" }, backup: null };
+
+test("whoever can still decide is asked: the approver, else the backup, else nobody", () => {
+  const manager = { ...grace, roles: ["Manager" as const] };
+  const backup = { ...sam, roles: ["Team lead" as const] };
+  const holder = { ...priya, roles: ["Supervisor" as const] };
+  const asked = (
+    approver: typeof supervisors | ReturnType<typeof person>,
+    ...people: { id: string; roles: Role[] }[]
+  ) =>
+    approvalDeciders({
+      approver,
+      backup: sam,
+      forbid_own_request: false,
+      raised_by: "p9",
+      people,
+    });
+  assert.deepEqual(asked(person(grace), manager, backup), {
+    waits_for: person(grace),
+    backup: sam,
+  });
+  assert.deepEqual(asked(person(grace), manager), {
+    waits_for: person(grace),
     backup: null,
   });
-  assert.deepEqual(approvalDeciders({ ...asked, raised_by: "p2" }), {
-    waits_for: asked.approver,
+  assert.deepEqual(asked(person(grace), backup), {
+    waits_for: person(sam),
     backup: null,
   });
+  assert.deepEqual(asked(person(grace), holder), NOBODY);
+  assert.deepEqual(asked(supervisors, holder, backup), {
+    waits_for: supervisors,
+    backup: sam,
+  });
+  assert.deepEqual(asked(supervisors, manager, backup), {
+    waits_for: person(sam),
+    backup: null,
+  });
+  assert.deepEqual(asked(supervisors, manager), NOBODY);
+});
+
+test("a rule that bars your own request leaves you out, on top of who has left", () => {
+  const manager = { ...grace, roles: ["Manager" as const] };
+  const backup = { ...sam, roles: ["Team lead" as const] };
+  const holder = { ...priya, roles: ["Supervisor" as const] };
+  const own = (
+    raised_by: string,
+    approver: typeof supervisors | ReturnType<typeof person>,
+    people: { id: string; roles: Role[] }[],
+    forbid_own_request = true,
+  ) =>
+    approvalDeciders({
+      approver,
+      backup: sam,
+      forbid_own_request,
+      raised_by,
+      people,
+    });
+  const both = [manager, backup, holder];
+  assert.deepEqual(own("p1", person(grace), both), {
+    waits_for: person(sam),
+    backup: null,
+  });
+  assert.deepEqual(own("p2", person(grace), both), {
+    waits_for: person(grace),
+    backup: null,
+  });
+  assert.deepEqual(own("p1", person(grace), both, false), {
+    waits_for: person(grace),
+    backup: sam,
+  });
+  assert.deepEqual(own("p1", person(grace), [manager]), NOBODY);
   assert.deepEqual(
-    approvalDeciders({ ...asked, raised_by: "p1", forbid_own_request: false }),
-    { waits_for: asked.approver, backup: asked.backup },
+    own("p3", supervisors, both),
+    { waits_for: person(sam), backup: null },
+    "the only holder raised it",
   );
+  const other = { id: "p4", roles: ["Supervisor" as const] };
+  assert.deepEqual(own("p3", supervisors, [...both, other]), {
+    waits_for: supervisors,
+    backup: sam,
+  });
+  assert.deepEqual(own("p3", supervisors, [holder]), NOBODY);
 });
