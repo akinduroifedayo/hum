@@ -40,8 +40,14 @@ export async function startImports(pool: Pool) {
   return { admin, site };
 }
 
-export async function importsAt(pool: Pool, site: string, password = PASSWORD) {
-  const api = services(pool);
+export async function importsAt(
+  pool: Pool,
+  site: string,
+  password = PASSWORD,
+  device = randomUUID(),
+  now?: () => number,
+) {
+  const api = services(pool, undefined, undefined, now);
   const app = createApp({
     checkDatabase: async () => ({ version: "test" }),
     services: api,
@@ -50,15 +56,16 @@ export async function importsAt(pool: Pool, site: string, password = PASSWORD) {
     email,
     password,
     client: "phone",
-    device_id: randomUUID(),
+    device_id: device,
   });
   assert.ok(login.ok);
+  const { token } = login;
   const root = `/api/sites/${site}/imports`;
   async function call(path: string, body?: object, status = 200) {
     const res = await app.request(`http://hum.test${path}`, {
       method: body ? "POST" : "GET",
       headers: {
-        authorization: `Bearer ${login.token}`,
+        authorization: `Bearer ${token}`,
         "content-type": "application/json",
       },
       ...(body && { body: JSON.stringify(body) }),

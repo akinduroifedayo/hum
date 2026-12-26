@@ -567,7 +567,7 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
       const plan = UUID.test(id)
         ? await planUndo(pool, siteId, id.toLowerCase())
         : null;
-      return plan?.undo;
+      return plan && plan.undo;
     },
 
     async undo(personId, siteId, id, body) {

@@ -273,7 +273,7 @@ before(async () => {
     Reflect.deleteProperty(columns, "undone_at");
     try {
       const check = await exported(source.app, admin, mainZip);
-      assert.deepEqual(check.missingTables, ["import_batch_kept"]);
+      assert.ok(!check.manifest.records.import_batch_kept);
       assert.ok(
         check.manifest.hum.migrations.includes(
           "0195_checks_survive_restore.sql",
@@ -325,6 +325,10 @@ before(async () => {
       "approval_rule",
     ])
       omitEmpty(m, files, table);
+    const csv = "csv/assets.csv";
+    const heading = Buffer.from(files.get(csv) ?? []).toString();
+    assert.ok(heading.endsWith(',"undone_at"\r\n'));
+    replace(m, files, csv, heading.replace(',"undone_at"', ""));
     const path = "records/site.jsonl";
     const siteRows = new TextDecoder().decode(files.get(path));
     const oldRows = siteRows.replace(
@@ -597,6 +601,8 @@ for (const kind of [
         kind === "earlier" ||
         kind === "0178",
     );
+    if (kind === "main")
+      assert.deepEqual(check.missingTables, ["import_batch_kept"]);
     const client = await h.owner.connect();
     try {
       const result = await loadRestore({
