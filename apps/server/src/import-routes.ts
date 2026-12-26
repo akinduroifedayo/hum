@@ -47,6 +47,14 @@ export function mountImportRoutes(gate: RouteGate, imports: ImportsService) {
     return report ? c.json(report) : refusal(c, { error: "not_found" });
   });
 
+  gate.post("/api/sites/:siteId/imports/read", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const read = await readBody(c);
+    if (read instanceof Response) return read;
+    const result = await imports.read(read.body);
+    return "error" in result ? refusal(c, result) : c.json(result);
+  });
+
   gate.post("/api/sites/:siteId/imports/preview", async (c, auth) => {
     c.header("Cache-Control", "no-store");
     const read = await readBody(c);

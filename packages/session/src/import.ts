@@ -11,8 +11,34 @@ import {
   unreadable,
 } from "./parse.ts";
 
-export const importKinds = ["location", "asset"] as const;
-export type ImportKind = (typeof importKinds)[number];
+export const importDependencies = {
+  location: [],
+  asset: ["location"],
+} as const;
+export type ImportKind = keyof typeof importDependencies;
+export const importKinds = Object.keys(importDependencies) as ImportKind[];
+export interface ImportOrigin {
+  source: string;
+  row: number;
+}
+export interface ImportUpload {
+  file_name: string;
+  file: string;
+}
+export interface ImportSelection {
+  sheet: string | null;
+  header_row: number;
+  mappings: ImportMapping[];
+}
+export interface ImportSet {
+  files: (ImportUpload & { sources: ImportSelection[] })[];
+}
+export interface ImportSourceInfo {
+  name: string;
+  header_row: number;
+  headers: string[];
+  mapping: ImportMapping;
+}
 
 export const importFields = {
   location: ["name", "parent"],
@@ -41,7 +67,7 @@ export interface ImportMapping {
 /** A record as a reason names it: its old number, its Hum code, or its row when it has neither. */
 export type ImportRef =
   | { by: "source" | "code"; value: string }
-  | { by: "row"; value: number };
+  | { by: "row"; value: number; source?: string };
 
 export type ImportLink = "parent" | "location";
 
@@ -55,7 +81,7 @@ export interface ImportDifference {
 export type ImportReason =
   | { code: "source_id_missing" }
   /** Rows with one old number that don't say the same. */
-  | { code: "rows_differ"; rows: number[] }
+  | { code: "rows_differ"; rows: number[]; origins?: ImportOrigin[] }
   /** Two records already in Hum came from this old number. */
   | { code: "source_id_ambiguous"; matches: ImportRef[] }
   | { code: "extra_cells" }
@@ -82,6 +108,8 @@ export type ImportResult = (typeof importResults)[number];
 
 /** One record of the file and what an import does with it. */
 export interface ImportOutcome {
+  kind?: ImportKind;
+  origins?: ImportOrigin[];
   /** The spreadsheet rows that describe it. */
   rows: number[];
   source_id: string | null;
@@ -104,19 +132,22 @@ export interface ImportPreview {
 }
 
 /** Why a mapped file as a whole is refused. */
-export type ImportRefusal =
-  /** Records of this kind were imported here before, and this file names no identifying column. */
+export type ImportRefusal = {
+  source?: string;
+} & /** Records of this kind were imported here before, and this file names no identifying column. */
+(
   | { error: "needs_identifying_column" }
   /** A file with these columns came in with no identifying column. */
   | { error: "imported_without_ids"; batch: number }
   /** A file with these columns came in by another identifying column. */
-  | { error: "identified_by_other_column"; batch: number; column: number };
+  | { error: "identified_by_other_column"; batch: number; column: number }
+);
 
 export type ImportError =
   | { error: "bad_request" }
   | { error: "not_found" }
   | { error: "role_refused" }
-  | ({ error: "file" } & ImportFileProblem)
+  | ({ error: "file"; source?: string } & ImportFileProblem)
   | ImportRefusal
   /** The site changed since the preview, so this is the new one. Nothing was saved. */
   | { error: "preview_changed"; preview: ImportPreview }
@@ -126,6 +157,7 @@ export type ImportError =
 
 /** One line of the site's past imports. */
 export interface ImportBatch {
+  sources?: ImportSourceInfo[];
   id: string;
   /** Counts up from 1 at each site, as in "Import 3". */
   number: number;
@@ -250,10 +282,24 @@ function parseCounts(value: unknown, path: string): ImportCounts {
 const allFields = importFields.asset;
 const links = ["parent", "location"] as const;
 
+function origins(value: unknown, path: string) {
+  return value == null
+    ? {}
+    : {
+        origins: list(value, path).map((v) => {
+          const o = object(v, path);
+          return { source: str(o.source, path), row: position(o.row, path) };
+        }),
+      };
+}
 function parseRef(value: unknown, path: string): ImportRef {
   const ref = object(value, path);
   return ref.by === "row"
-    ? { by: "row", value: position(ref.value, `${path}.value`) }
+    ? {
+        by: "row",
+        ...(ref.source ? { source: str(ref.source, path) } : {}),
+        value: position(ref.value, `${path}.value`),
+      }
     : {
         by: oneOf(["source", "code"], ref.by, `${path}.by`),
         value: str(ref.value, `${path}.value`),
@@ -277,6 +323,7 @@ function parseReason(value: unknown, path: string): ImportReason | null {
     case "rows_differ":
       return {
         code: reason.code,
+        ...origins(reason.origins, path),
         rows: list(reason.rows, `${path}.rows`).map((r) =>
           position(r, `${path}.rows`),
         ),
@@ -338,6 +385,8 @@ function parseReason(value: unknown, path: string): ImportReason | null {
 function parseOutcome(value: unknown, path: string): ImportOutcome {
   const outcome = object(value, path);
   return {
+    ...(outcome.kind ? { kind: oneOf(importKinds, outcome.kind, path) } : {}),
+    ...origins(outcome.origins, path),
     rows: list(outcome.rows, `${path}.rows`).map((r) =>
       position(r, `${path}.rows`),
     ),
@@ -365,6 +414,22 @@ function parseBatch(value: unknown, path: string): ImportBatch {
   const batch = object(value, path);
   if (!isUuid(batch.id)) throw new SessionViewError(`${path}.id is not an id`);
   return {
+    ...(batch.sources
+      ? {
+          sources: list(batch.sources, path).map((v) => {
+            const source = object(v, path);
+            const headers = texts(source.headers, path);
+            return {
+              name: str(source.name, path),
+              header_row: position(source.header_row, path),
+              headers,
+              mapping:
+                readImportMapping(source.mapping, headers.length) ??
+                unreadable(path),
+            };
+          }),
+        }
+      : {}),
     id: batch.id,
     number: position(batch.number, `${path}.number`),
     kind: oneOf(importKinds, batch.kind, `${path}.kind`),
@@ -402,4 +467,21 @@ export function parseImportReport(body: unknown): ImportReport {
       };
     }),
   };
+}
+
+export function parseImportSources(body: unknown) {
+  return list(object(body, "read").sources, "sources").map((v) => {
+    const source = object(v, "source");
+    return {
+      name: str(source.name, "name"),
+      sheet: strOrNull(source.sheet, "sheet"),
+      rows: list(source.rows, "rows").map((r) => {
+        const row = object(r, "row");
+        return {
+          row: position(row.row, "row"),
+          cells: texts(row.cells, "cells"),
+        };
+      }),
+    };
+  });
 }

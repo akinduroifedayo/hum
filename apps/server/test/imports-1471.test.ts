@@ -121,6 +121,142 @@ describe("importing one CSV file by hand (#1471)", () => {
     request("location", fixture("atlas-location.csv"), "ID", "atlas.csv");
   const assetFile = () => request("asset", fixture("atlas-asset.csv"));
 
+  const part = (name: string, send: Send, header_row = 1) => ({
+    file_name: name,
+    file: send.file,
+    sources: [{ sheet: null, header_row, mappings: [send.mapping] }],
+  });
+  const bundle = () => ({
+    files: [
+      part("atlas-asset.csv", assetFile()),
+      part(
+        "duplicate-assets.csv",
+        request("asset", fixture("duplicate-assets.csv")),
+      ),
+      part("atlas-location.csv", locationFile()),
+    ],
+  });
+
+  it("reads an Admin's workbook without saving and refuses legacy files", async () => {
+    const before = await written();
+    const read = (file_name: string) =>
+      call(ada, "POST", imports() + "/read", {
+        file_name,
+        file: fixture("plant-review.xlsx").toString("base64"),
+      });
+    const result = await read("plant.xlsx");
+    assert.deepEqual(
+      result.body.sources.map((s: { name: string }) => s.name),
+      ["plant.xlsx › People", "plant.xlsx › Mixed"],
+    );
+    assert.equal((await read("old.xls")).body.problem, "xls");
+    assert.deepEqual(await written(), before);
+  });
+
+  it("one preview, one id and one report retain both rows of identical and conflicting records", async () => {
+    const send = bundle();
+    const p = await preview(send);
+    assert.deepEqual(p.counts, { new: 4, error: 3, no_change: 0, skipped: 0 });
+    const id = randomUUID();
+    const first = await confirm(send, p.digest, { id });
+    assert.equal(first.status, 201);
+    const report = parseImportReport(first.body);
+    assert.deepEqual(
+      parseImportReport((await confirm(send, p.digest, { id })).body),
+      report,
+    );
+    const a1 = report.outcomes.find((o) => o.source_id === "A1");
+    assert.deepEqual(a1?.origins, [
+      { source: "atlas-asset.csv", row: 2 },
+      { source: "duplicate-assets.csv", row: 2 },
+    ]);
+    const a2 = report.outcomes.find((o) => o.source_id === "A2");
+    assert.equal(a2?.reason?.code, "rows_differ");
+    assert.equal(a2?.cells?.length, 2);
+    assert.equal((await atSite("asset")).length, 2);
+    assert.equal((await atSite("location")).length, 2);
+    assert.equal((await preview(send)).counts.no_change, 4);
+  });
+
+  it("uses the chosen header and links assets to one repeated location in a mixed sheet", async () => {
+    const file = Buffer.from(
+      "Mill log\n\nPlace,Machine\nDock,Arm\nDock,Lathe",
+    ).toString("base64");
+    const send = {
+      files: [
+        {
+          file_name: "mill.csv",
+          file,
+          sources: [
+            {
+              sheet: null,
+              header_row: 3,
+              mappings: [
+                { kind: "asset", columns: [null, "name"], identify: 1 },
+                { kind: "location", columns: ["name", null], identify: 0 },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const report = await run(send);
+    assert.equal(report.counts.new, 3);
+    assert.deepEqual(report.outcomes[0]?.rows, [4, 5]);
+    const [dock] = await atSite("location");
+    assert.deepEqual(
+      (await atSite("asset")).map((a) => a.location_id),
+      [dock.id, dock.id],
+    );
+  });
+
+  it("a changed site invalidates the whole set", async () => {
+    const p = await preview(bundle());
+    await run(locationFile());
+    const before = await written();
+    const result = await confirm(bundle(), p.digest);
+    assert.equal(result.body.error, "preview_changed");
+    assert.equal(result.body.preview.counts.no_change, 2);
+    assert.deepEqual(await written(), before);
+  });
+
+  it("checks the row budget across files and refuses row-kind splits by source", async () => {
+    const send = {
+      files: ["a.csv", "b.csv"].map((name) =>
+        part(name, request("location", "ID,Name\n" + "1,Room\n".repeat(1001))),
+      ),
+    };
+    assert.equal(
+      (await call(ada, "POST", `${imports()}/preview`, send)).body.problem,
+      "too_many_rows",
+    );
+    const workbook = {
+      file_name: "plant.xlsx",
+      file: fixture("plant-review.xlsx").toString("base64"),
+      sources: [
+        {
+          sheet: "Mixed",
+          header_row: 1,
+          mappings: [
+            {
+              kind: "asset",
+              identify: 1,
+              columns: [null, "name", null, null, null],
+            },
+          ],
+        },
+      ],
+    };
+    const refused = await call(ada, "POST", `${imports()}/preview`, {
+      files: [workbook],
+    });
+    assert.deepEqual(refused.body, {
+      error: "file",
+      source: "plant.xlsx › Mixed",
+      problem: "mixed_rows",
+    });
+  });
+
   it("brings in the location file, then the asset file, as their answer keys say", async () => {
     const first = await run(locationFile());
     assert.equal(first.number, 1);
@@ -321,6 +457,7 @@ describe("importing one CSV file by hand (#1471)", () => {
       for (const [method, path, sent] of [
         ["GET", imports(at), undefined],
         ["GET", `${imports(at)}/${made.id}`, undefined],
+        ["POST", `${imports(at)}/read`, send],
         ["POST", `${imports(at)}/preview`, send],
         ["POST", imports(at), body],
       ] as const)
@@ -420,12 +557,23 @@ describe("importing one CSV file by hand (#1471)", () => {
     await run(request("asset", "ID,Name,Location Name\nQ1,Press,Coil Bay\n"));
     const [press] = await atSite("asset");
     const [hall] = await atSite("location");
-    const send = request(
-      "asset",
-      "ID,Name,Location Name,Parent Asset\nQ2,Guard,Coil Bay,\nQ3,Ram,Coil Bay,Press\n",
-    );
+    const send = {
+      files: [
+        part(
+          "one.csv",
+          request("asset", "ID,Name,Location Name\nQ2,Guard,Coil Bay\n"),
+        ),
+        part(
+          "two.csv",
+          request(
+            "asset",
+            "ID,Name,Location Name,Parent Asset\nQ3,Ram,Coil Bay,Press\n",
+          ),
+        ),
+      ],
+    };
     const { digest } = await preview(send);
-    const before = (await written()).assets;
+    const before = await written();
     let running: ReturnType<typeof confirm> | undefined;
     await withActor(h.pool, h.admin, async (tx) => {
       await tx.client.query(
@@ -451,7 +599,10 @@ describe("importing one CSV file by hand (#1471)", () => {
       stale?.body.preview.outcomes[1].reason.code,
       "parent_elsewhere",
     );
-    assert.equal((await written()).assets, before);
+    const after = await written();
+    assert.equal(after.assets, before.assets);
+    assert.equal(after.batches, before.batches);
+    assert.equal(after.rows, before.rows);
   });
 
   it("a different file or mapping under a confirmed digest is never written", async () => {

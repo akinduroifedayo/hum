@@ -201,3 +201,34 @@ test("sparse and impossible rows cannot exhaust the caller", async () => {
   }
   assert.ok("sheets" in (await readXlsx(workbook, limits)));
 });
+
+test("Excel dates and booleans have the same text in both time zones", async () => {
+  const { excelText } = await import("../src/import-sources.ts");
+  const was = process.env.TZ;
+  try {
+    for (const zone of ["America/New_York", "Pacific/Auckland"]) {
+      process.env.TZ = zone;
+      assert.deepEqual(
+        [
+          new Date("2026-10-01"),
+          new Date("2026-10-01T06:12:30Z"),
+          true,
+          false,
+          null,
+          "32.50",
+        ].map(excelText),
+        [
+          "2026-10-01",
+          "2026-10-01T06:12:30.000Z",
+          "TRUE",
+          "FALSE",
+          "",
+          "32.50",
+        ],
+      );
+    }
+  } finally {
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
+  }
+});

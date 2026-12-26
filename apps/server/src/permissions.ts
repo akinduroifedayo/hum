@@ -250,6 +250,7 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/imports": imports,
   "GET /api/sites/:siteId/imports/:id": imports,
   "POST /api/sites/:siteId/imports": imports,
+  "POST /api/sites/:siteId/imports/read": imports,
   "POST /api/sites/:siteId/imports/preview": imports,
   "GET /api/sites/:siteId/report-overview-views": read,
   "PUT /api/sites/:siteId/report-overview-views/:id": read,

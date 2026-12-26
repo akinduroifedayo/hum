@@ -26,6 +26,10 @@ export type ImportFileProblem =
         | "empty"
         | "no_rows"
         | "excel"
+        | "xls"
+        | "workbook"
+        | "mixed_rows"
+        | "duplicate_file"
         | "not_text"
         | "too_large"
         | "too_many_rows"
@@ -118,7 +122,7 @@ function split(
       cells.push("");
     }
     if (cells.some((c) => c.trim() !== "")) {
-      if (++filled > MAX_IMPORT_ROWS + 1) return { problem: "too_many_rows" };
+      if (++filled > MAX_IMPORT_ROWS + 10) return { problem: "too_many_rows" };
       if (cells.length > MAX_IMPORT_COLUMNS) {
         while (cells.at(-1)?.trim() === "") cells.pop();
         if (cells.length > MAX_IMPORT_COLUMNS)
@@ -133,10 +137,10 @@ function split(
   return rows;
 }
 
-/** Reads a CSV file's bytes. The first row that holds anything is the column names. */
-export function readImportCsv(
+/** Reads a CSV file's bytes. Keep the original numbers of all nonempty rows. */
+export function readImportRows(
   bytes: Uint8Array,
-): ImportTable | ImportFileProblem {
+): ImportFileRow[] | ImportFileProblem {
   if (bytes.length > MAX_IMPORT_BYTES) return { problem: "too_large" };
   if (
     startsWith(bytes, [0x50, 0x4b, 0x03, 0x04]) ||
@@ -145,9 +149,24 @@ export function readImportCsv(
     return { problem: "excel" };
   const text = decode(bytes);
   if (text === null) return { problem: "not_text" };
-  const rows = split(text, separatorOf(text));
+  return split(text, separatorOf(text));
+}
+
+export function readImportCsv(
+  bytes: Uint8Array,
+): ImportTable | ImportFileProblem {
+  const rows = readImportRows(bytes);
   if ("problem" in rows) return rows;
-  const [header, ...records] = rows;
+  return importTable(rows, rows[0]?.row ?? 1);
+}
+
+export function importTable(
+  rows: ImportFileRow[],
+  headerRow: number,
+): ImportTable | ImportFileProblem {
+  const header = rows.find((r) => r.row === headerRow);
+  const records = rows.filter((r) => r.row > headerRow);
+  if (records.length > MAX_IMPORT_ROWS) return { problem: "too_many_rows" };
   if (!header) return { problem: "empty" };
   if (records.length === 0) return { problem: "no_rows" };
   return {
@@ -155,4 +174,27 @@ export function readImportCsv(
     header_row: header.row,
     rows: records,
   };
+}
+
+export interface ImportSource {
+  name: string;
+  sheet: string | null;
+  rows: ImportFileRow[];
+}
+
+export function suggestedHeader(rows: ImportFileRow[]): number | null {
+  const [first, next] = rows;
+  if (
+    !first ||
+    !next ||
+    first.row > 10 ||
+    first.cells.length < 2 ||
+    next.cells.length !== first.cells.length
+  )
+    return null;
+  const labels = first.cells.map((c) => c.trim().toLowerCase());
+  return labels.every((c) => /\p{L}/u.test(c)) &&
+    new Set(labels).size === labels.length
+    ? first.row
+    : null;
 }
