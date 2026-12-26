@@ -55,6 +55,10 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+:is(.import-start-side, .import-whole) .form-panel > :is(p, ul) + p,
+.import-start-side .form-panel > p + :is(p, button) {
+  margin-block-start: var(--space-sm);
+}
 .form-panel.import-ai .import-question-body {
   padding: var(--space-sm) 0 0;
 }
@@ -65,10 +69,6 @@
   margin: var(--space-unit) 0 0;
   padding: 0;
   overflow-wrap: anywhere;
-}
-:is(.import-start-side, .import-whole) .form-panel > :is(p, ul) + p,
-.import-start-side .form-panel > p + :is(p, button) {
-  margin-block-start: var(--space-sm);
 }
 .import-state:focus,
 .form-panel.import-ai h2:focus {
