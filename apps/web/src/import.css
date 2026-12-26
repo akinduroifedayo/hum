@@ -839,6 +839,11 @@
   height: auto;
   min-height: var(--height-input);
 }
+@media (pointer: coarse) {
+  .import-value-target button[aria-haspopup] {
+    min-height: 44px;
+  }
+}
 .import-value-target button[aria-haspopup] > span {
   white-space: normal;
   overflow-wrap: anywhere;
