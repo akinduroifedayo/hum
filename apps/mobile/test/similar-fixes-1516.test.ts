@@ -200,6 +200,8 @@ function screen() {
         data: source(),
         order: current,
         online: true,
+        leaving: false,
+        onOpenChange: () => {},
         onRecordOpen: () => {},
         ...props,
       }))
@@ -219,7 +221,7 @@ it("drops stale answers across viewers, roles, sites, offline and retry, and ret
     data,
     order: current,
     online: true,
-    record: (id: string, close: () => void) =>
+    record: ({ id, close }: { id: string; close: () => void }) =>
       h("Press", { label: id, onPress: close }),
   };
   tap(draw(props), "Similar past fixes, Looking for similar work");
@@ -422,7 +424,7 @@ it("hides the list from screen readers only while an earlier record covers it", 
   const f = fix(job(1));
   const props = {
     reader: async () => ({ kind: "ok", value: [f] }),
-    record: (_: string, close: () => void) =>
+    record: ({ close }: { close: () => void }) =>
       h("Press", { label: "Back", onPress: close }),
   };
   const hidden = () => {
@@ -459,7 +461,11 @@ it("draws a purchase window only on the deepest open record", async (t) => {
   );
 });
 
-async function records(platform: "ios" | "android", parent: number) {
+async function records(
+  platform: "ios" | "android",
+  parent: number,
+  windows = stackedWindows(),
+) {
   const { workForms } = await import("./form-cases-1363-work.ts");
   const { openForm } = await import("./form-exits-1363.ts");
   const form = workForms["Cancel a work order"];
@@ -470,6 +476,16 @@ async function records(platform: "ios" | "android", parent: number) {
     value: [fix(job(id === current.id ? 2 : 1))],
   });
   const shell: unknown[] = [];
+  const data = {
+    ...(base.data as object),
+    orders: [
+      job(7, { status: "scheduled", follow_up_of: job(parent).id }),
+      job(2, { follow_up_of: job(1).id }),
+      job(1),
+      job(3, { follow_up_of: job(1).id }),
+    ],
+    similar: { reader },
+  };
   const { screen } = await openForm(
     {
       ...form,
@@ -488,32 +504,116 @@ async function records(platform: "ios" | "android", parent: number) {
             onPress: () => edit(" unsent"),
           });
         },
-        FullScreenTask: "View",
         Screen: "View",
         SheetHeader: "View",
         useBottomInset: () => 0,
         useShellStatus: () => ({ connection: "online", sync: world.sync }),
+        ...(platform === "ios" ? { Modal: windows.Modal } : {}),
       },
       given: {
         open: { kind: "page", id: current.id },
         onOpen: (next: unknown) => shell.push(next),
-        data: {
-          ...(base.data as object),
-          orders: [
-            job(7, { status: "scheduled", follow_up_of: job(parent).id }),
-            job(2, { follow_up_of: job(1).id }),
-            job(1),
-            job(3, { follow_up_of: job(1).id }),
-          ],
-          similar: { reader },
-        },
+        data,
       },
     },
     { platform },
   );
 
-  return { screen, shell };
+  const settled = async () => {
+    for (let n = 0; n < 6; n++) await screen.redraw();
+  };
+  return { screen, shell, settled, data };
 }
+
+/**
+ * An iPhone's windows. One is still leaving until `gone` says it has left, and
+ * `closed` holds the depth of each that closed since the last look.
+ */
+function stackedWindows() {
+  const closed: number[] = [];
+  let leaving: (() => void) | null = null;
+  const Modal = ({
+    visible = true,
+    onDismiss,
+    children,
+    presentationStyle = "sheet",
+  }: {
+    visible?: boolean;
+    onDismiss?: () => void;
+    children?: unknown;
+    presentationStyle?: string;
+  }) => {
+    const depth = standInHooks.useRef(null) as { current: number | null };
+    standInHooks.useEffect(() => {
+      if (!visible) {
+        leaving = onDismiss ?? null;
+        return;
+      }
+      depth.current = ++up;
+      return () => {
+        up--;
+        closed.push(depth.current ?? 0);
+      };
+    }, [visible]);
+    return visible ? h("View", { presentationStyle, children }) : null;
+  };
+  let up = 0;
+  return {
+    Modal,
+    closed,
+    up: () => up,
+    gone: () => {
+      const then = leaving;
+      leaving = null;
+      then?.();
+      return !!then;
+    },
+  };
+}
+for (const [what, depth, link, left, opens] of [
+  ["back to the first work order", 2, 7, 1, false],
+  ["to another work order, from the first record", 1, 1, 1, true],
+  ["to another work order, from the second record", 2, 3, 1, true],
+  ["to the list, when the first record is taken away", 2, null, 2, false],
+] as const)
+  it(`closes one window at a time on an iPhone: ${what}`, async (t) => {
+    t.mock.timers.enable({ apis: ["setInterval"] });
+    const windows = stackedWindows();
+    const { screen, shell, settled, data } = await records(
+      "ios",
+      link === 7 ? 1 : 2,
+      windows,
+    );
+    for (const n of depth === 1 ? [2] : [2, 1]) {
+      await screen.last("Similar past fixes, 1");
+      await screen.last(model.fixText(fix(job(n)), "This asset", "UTC").label);
+    }
+    await settled();
+    assert.equal(windows.up(), 1 + 2 * depth);
+    if (link)
+      await screen.last(
+        link === 1
+          ? `Follow-up of WO-1 ${job(1).title}`
+          : `WO-${link} · ${job(link).title}`,
+      );
+    else {
+      const orders = data.orders.filter((w) => w.id !== job(2).id);
+      await screen.with({ data: { ...data, orders } });
+    }
+    for (let top = 1 + 2 * depth; top > left; top--) {
+      await settled();
+      assert.deepEqual(windows.closed.splice(0), [top]);
+      assert.deepEqual(shell, []);
+      windows.gone();
+    }
+    await settled();
+    assert.deepEqual(windows.closed, []);
+    assert.equal(windows.up(), left);
+    assert.deepEqual(
+      shell,
+      opens ? [{ kind: "page", id: job(link ?? 0).id }] : [],
+    );
+  });
 for (const platform of ["ios", "android"] as const)
   for (const [depth, target] of [
     [1, 7],
@@ -523,9 +623,11 @@ for (const platform of ["ios", "android"] as const)
   ] as const) {
     it(`returns through ${depth} earlier records to WO-${target} on ${platform}`, async (t) => {
       t.mock.timers.enable({ apis: ["setInterval"] });
-      const { screen, shell } = await records(
+      const windows = stackedWindows();
+      const { screen, shell, settled } = await records(
         platform,
         depth === 2 && target === 7 ? 1 : 2,
+        windows,
       );
       for (const n of depth === 1 ? [2] : [2, 1]) {
         if (n === (target === 7 ? 2 : 1) && target !== 3) {
@@ -544,6 +646,8 @@ for (const platform of ["ios", "android"] as const)
         );
       }
       await screen.last(`WO-${target} · ${job(target).title}`);
+      do await settled();
+      while (windows.gone());
       assert.deepEqual(
         shell,
         target === 3 ? [{ kind: "page", id: job(3).id }] : [],

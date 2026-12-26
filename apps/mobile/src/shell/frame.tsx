@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useWindowDimensions, View, type ViewProps } from "react-native";
 import {
   SafeAreaInsetsContext,
@@ -92,9 +92,12 @@ export function AndroidModalFrame({
 export function FullScreenTask({
   onRequestClose,
   animationType = "slide",
+  modal,
   children,
 }: {
   animationType?: "slide" | "fade" | "none";
+  /** From `useWindowExit`, for one that closes with others. */
+  modal?: Partial<ComponentProps<typeof Modal>>;
   onRequestClose: () => void;
   children: ReactNode;
 }) {
@@ -103,6 +106,7 @@ export function FullScreenTask({
       animationType={animationType}
       presentationStyle="fullScreen"
       onRequestClose={onRequestClose}
+      {...modal}
     >
       {children}
     </Modal>

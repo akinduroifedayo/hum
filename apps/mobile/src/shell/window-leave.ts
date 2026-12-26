@@ -53,6 +53,21 @@ export function useWindowLeave(onClose: () => void) {
 }
 
 /**
+ * For windows stacked on each other that all have to close. An iPhone told to
+ * close several in one step takes down one too many and stops answering, so
+ * each leaves once the one above has gone and `leaving` turns true. Spread the
+ * answer on the window's `Modal`.
+ */
+export function useWindowExit(leaving: boolean, onGone: () => void) {
+  const { modal, leave } = useWindowLeave(onGone);
+  useEffect(() => {
+    // A sheet or the phone's own window still over it goes along with it.
+    if (leaving && !leave(() => {})) onGone();
+  }, [leaving]);
+  return leaving ? { ...modal, animationType: "none" as const } : modal;
+}
+
+/**
  * A pressed notification, once the window over the shell has made way for it.
  * A window that has to stay keeps its place, and `onStays` drops the press. So
  * does any window with another over it, or one of the phone's own: an iPhone

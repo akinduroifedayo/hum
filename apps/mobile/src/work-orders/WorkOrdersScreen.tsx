@@ -194,7 +194,7 @@ import {
   useShellStatus,
 } from "../shell/ui";
 import { Modal } from "../shell/window";
-import { useWindowLeave } from "../shell/window-leave.ts";
+import { useWindowExit, useWindowLeave } from "../shell/window-leave.ts";
 import {
   useFormChanged,
   useLeaveForm,
@@ -359,7 +359,7 @@ import {
   type CheckpointAsset,
   runActionOf,
 } from "./route-run-view.ts";
-import { SimilarFixes } from "./SimilarFixes";
+import { type RecordLayer, SimilarFixes } from "./SimilarFixes";
 import { ReadinessPreview, StatusChip } from "./StatusChip";
 import type { similarReader } from "./similar-fixes.ts";
 import { FieldLabel, StepButton, StepInput } from "./step-blocks";
@@ -701,9 +701,12 @@ export function WorkOrderScreens({
   onClose,
   onMessage,
   onSettle,
+  layer,
 }: {
   data: PhoneWorkOrders;
   open: WorkOrderOpen;
+  /** Set on an earlier record, over the work order it was opened from. */
+  layer?: RecordLayer | undefined;
   /** Ask Hum for the order page, which is a Modal over the shell's own. */
   ask: AskParts | null;
   /** The shell's window over the order page, which draws it for the same reason. */
@@ -790,6 +793,7 @@ export function WorkOrderScreens({
       }
       proposalId={open.proposalId}
       toPickList={open.toPickList === true}
+      layer={layer}
       onOpen={onOpen}
       onClose={onClose}
       onMessage={onMessage}
@@ -861,6 +865,7 @@ function WorkOrderPage({
   initialStep,
   proposalId,
   toPickList,
+  layer,
   onOpen,
   onClose,
   onMessage,
@@ -882,6 +887,7 @@ function WorkOrderPage({
   initialStep: string | null;
   proposalId?: string;
   toPickList: boolean;
+  layer: RecordLayer | undefined;
   onOpen: (open: WorkOrderOpen) => void;
   onClose: () => void;
   onMessage: (text: string) => void;
@@ -891,6 +897,10 @@ function WorkOrderPage({
   const status = useShellStatus();
   const [nestedOpen, setNestedOpen] = useState(false);
   const over = nestedOpen ? null : purchaseWindow;
+  const [fixesOpen, setFixesOpen] = useState(false);
+  const modal = useWindowExit(!!layer?.leaving && !fixesOpen, () =>
+    layer?.onGone(),
+  );
   const reportPhotos = data.media?.reportPhotos;
   const photos = useMemo(
     () => reportPhotos?.(order.id),
@@ -2408,21 +2418,17 @@ function WorkOrderPage({
       >
         {data.similar && (
           <SimilarFixes
-            key={[
-              order.site_id,
-              order.id,
-              data.personId,
-              data.guest,
-              ...data.roles,
-            ].join("/")}
             data={data}
+            leaving={!!layer?.leaving}
+            onOpenChange={setFixesOpen}
             onRecordOpen={setNestedOpen}
             reader={data.similar.reader}
             order={order}
             online={status.connection === "online"}
-            record={(id, close, returnHere) => (
+            record={({ data, id, layer: above, close, returnHere }) => (
               <WorkOrderScreens
                 data={data}
+                layer={above}
                 open={{
                   kind: "page",
                   id,
@@ -2434,16 +2440,13 @@ function WorkOrderPage({
                 renderPurchase={renderPurchase}
                 onOpen={(next) => {
                   if (!next) return close();
-                  if (next.kind === "page" && next.id === order.id) {
-                    returnHere();
-                    if (
-                      Object.keys(next).every(
-                        (key) => key === "kind" || key === "id",
-                      )
-                    )
-                      return;
-                  }
-                  onOpen(next);
+                  const here = next.kind === "page" && next.id === order.id;
+                  // An earlier record passes a link down to the page it is for.
+                  if (layer && !here) return onOpen(next);
+                  const bare = Object.keys(next).every(
+                    (key) => key === "kind" || key === "id",
+                  );
+                  returnHere(here && bare ? undefined : () => onOpen(next));
                 }}
                 onClose={close}
                 onMessage={onMessage}
@@ -2564,6 +2567,7 @@ function WorkOrderPage({
       // Keep the presenting view attached so iOS delivers appearance changes while the order is open.
       presentationStyle="overFullScreen"
       onRequestClose={back}
+      {...modal}
     >
       <View
         accessibilityElementsHidden={covered}

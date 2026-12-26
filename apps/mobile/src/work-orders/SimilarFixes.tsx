@@ -14,6 +14,7 @@ import { SheetScrollView } from "../shell/DetentSheet";
 import { FullScreenTask, Screen, useBottomInset } from "../shell/frame";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
+import { useWindowExit } from "../shell/window-leave.ts";
 import { SheetHeader } from "../sites/ui";
 import { codeOf } from "./model.ts";
 import { FactBox } from "./RecordTop";
@@ -30,6 +31,13 @@ import type { WorkOrderNode } from "./store.ts";
 import type { PhoneWorkOrders } from "./WorkOrdersScreen";
 
 type Reader = ReturnType<typeof similarReader>;
+
+/** An earlier record's page, over the list it was opened from. */
+export interface RecordLayer {
+  /** It has to close, after anything it opened itself. */
+  leaving: boolean;
+  onGone: () => void;
+}
 
 function useFixes(
   reader: Reader,
@@ -121,14 +129,26 @@ export function SimilarFixes({
   reader,
   online,
   record,
+  leaving,
+  onOpenChange,
   onRecordOpen,
 }: {
   data: PhoneWorkOrders;
   order: WorkOrderNode;
   reader: Reader;
   online: boolean;
+  /** The page has to close: everything open here goes first. */
+  leaving: boolean;
+  onOpenChange: (open: boolean) => void;
   onRecordOpen: (open: boolean) => void;
-  record: (id: string, close: () => void, returnHere: () => void) => ReactNode;
+  record: (options: {
+    data: PhoneWorkOrders;
+    id: string;
+    layer: RecordLayer;
+    close: () => void;
+    /** Closes everything above this page, then calls `then`. */
+    returnHere: (then?: () => void) => void;
+  }) => ReactNode;
 }) {
   const { colors, type, reduceMotion } = useShell();
   const [open, setOpen] = useState(false);
@@ -151,14 +171,34 @@ export function SimilarFixes({
         : heldFixes(data, order, new Date().toISOString()),
     [mode, result, data, order],
   );
-  const nested =
-    allowed && open && selected && visible.has(selected) ? selected : null;
+  const [returning, setReturning] = useState<{ then?: () => void } | null>(
+    null,
+  );
+  const nested = open ? selected : null;
   useLayoutEffect(() => {
     if (!nested) return;
     onRecordOpen(true);
     return () => onRecordOpen(false);
   }, [nested, onRecordOpen]);
-  if (!allowed) return null;
+  useLayoutEffect(() => {
+    if (!open) return;
+    onOpenChange(true);
+    return () => onOpenChange(false);
+  }, [open, onOpenChange]);
+  const closing = !!returning || leaving || !allowed;
+  // The reader can't open the record any more. It keeps what it last drew only
+  // while its windows close.
+  const lost = !!nested && !(allowed && visible.has(nested));
+  const last = useRef(data);
+  useLayoutEffect(() => {
+    if (!lost) last.current = data;
+  }, [lost, data]);
+  const modal = useWindowExit(open && closing && !nested, () => {
+    setOpen(false);
+    setReturning(null);
+    returning?.then?.();
+  });
+  if (!allowed && !open) return null;
   const title = t("mobile.similar.title");
   const count =
     fixes === undefined
@@ -202,6 +242,7 @@ export function SimilarFixes({
         <FullScreenTask
           onRequestClose={close}
           animationType={reduceMotion ? "none" : "slide"}
+          modal={modal}
         >
           <Screen
             style={{ flex: 1, backgroundColor: colors.canvas }}
@@ -230,7 +271,18 @@ export function SimilarFixes({
               select={select}
             />
           </Screen>
-          {nested ? record(nested, () => select(null), close) : null}
+          {nested
+            ? record({
+                data: lost ? last.current : data,
+                id: nested,
+                layer: {
+                  leaving: closing || lost,
+                  onGone: () => select(null),
+                },
+                close: () => select(null),
+                returnHere: (then) => setReturning(then ? { then } : {}),
+              })
+            : null}
         </FullScreenTask>
       )}
     </>
