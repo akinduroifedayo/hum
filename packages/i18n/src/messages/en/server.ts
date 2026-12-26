@@ -1056,6 +1056,8 @@ export const server = {
   "server.audit-columns.AUDIT_COLUMNS.site_other_cost_setting.categories":
     "Other cost categories",
   "server.workOrderApproval.asked": "Asked for approval",
+  "server.workOrderApproval.askedAgain": "Asked again",
+  "server.workOrderApproval.askedAgainWhy": "Why",
   "server.workOrderApproval.startedBefore": "Started before approval",
   "server.workOrderApproval.submittedAgain": "Submitted again",
   "server.workOrderApproval.reassigned": "Approval reassigned",

@@ -14,6 +14,8 @@ import {
   type AgentProposalField,
   type AgentProposalKind,
   AI_FEATURES,
+  type ApprovalAskedAgain,
+  type ApprovalMatch,
   type AuditEntryView,
   type AuditError,
   type AuditExport,
@@ -24,6 +26,8 @@ import {
   type AuditSource,
   agentProposalKinds,
   agentRowLabel,
+  askedAgainOf,
+  askedAgainText,
   auditActivityKinds,
   auditDisplayWords,
   auditKinds,
@@ -3039,7 +3043,9 @@ function actionOf(row: Row, viewer: Viewer): string {
       if (row.action === "create")
         return after.resubmitted_from
           ? t("server.workOrderApproval.submittedAgain")
-          : t("server.workOrderApproval.asked");
+          : askedAgainIn(row)
+            ? t("server.workOrderApproval.askedAgain")
+            : t("server.workOrderApproval.asked");
       if (changed.has("state")) return t("server.workOrderApproval.ended");
       return changed.has("started_event_id")
         ? t("server.workOrderApproval.startedBefore")
@@ -3193,6 +3199,30 @@ function requestDecision(
   };
 }
 
+/** Why the approval this entry made was asked again; null when it wasn't, or Hum doesn't know. */
+function askedAgainIn({
+  table_name,
+  action,
+  after_value: { matched },
+}: Row): ApprovalAskedAgain | null {
+  return table_name === "work_order_approval" && action === "create"
+    ? askedAgainOf((matched as ApprovalMatch | null | undefined)?.asked_again)
+    : null;
+}
+
+function askedAgainFields(row: Row, currency: string): AuditField[] {
+  const again = askedAgainIn(row);
+  return again
+    ? [
+        {
+          name: t("server.workOrderApproval.askedAgainWhy"),
+          before: null,
+          after: askedAgainText(again, currency),
+        },
+      ]
+    : [];
+}
+
 function approvalDecisionFields(row: Row, currency: string): AuditField[] {
   const { rule_name, estimated_cost } = row.after_value;
   const field = (column: string, after: string): AuditField => ({
@@ -3295,7 +3325,10 @@ function toView(
         ? labourFields(row, context, viewer)
         : row.table_name === "work_order_approval_decision"
           ? approvalDecisionFields(row, viewer.currency)
-          : fieldsOf(row, context, viewer.people, viewer.labour.cost),
+          : [
+              ...askedAgainFields(row, viewer.currency),
+              ...fieldsOf(row, context, viewer.people, viewer.labour.cost),
+            ],
     actorId: row.created_by,
     actorName: row.source_name ?? actorName(row),
     actorRole: named ? null : actorRole,

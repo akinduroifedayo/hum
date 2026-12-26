@@ -67,3 +67,15 @@ export function bool(value: unknown, path: string): boolean {
     throw new SessionViewError(`${path} is not true or false`);
   return value;
 }
+
+export const amountOrNull = (value: unknown, path: string) =>
+  value === null ? null : amount(value, path);
+
+export const namedOrNull = (value: unknown, path: string) =>
+  value === null ? null : named(value, path);
+
+export function codedOrNull(value: unknown, path: string) {
+  if (value === null) return null;
+  const sent = object(value, path);
+  return { ...named(sent, path), code: strOrNull(sent.code, `${path}.code`) };
+}

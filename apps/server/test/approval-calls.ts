@@ -242,7 +242,7 @@ export async function activity(order: string): Promise<AuditEntryView[]> {
   const path = `/api/sites/${site}/audit?${new URLSearchParams({ table: "work_order", record: order })}`;
   const { what, body } = await good(ask("Admin", "GET", path));
   return auditIn(what, body).entries.filter((entry) =>
-    /approv|reject|submitted again/i.test(entry.action),
+    /approv|reject|(submitted|asked) again/i.test(entry.action),
   );
 }
 

@@ -1,4 +1,5 @@
 import {
+  type ApprovalAskedAgain,
   type ApprovalChoices,
   type ApprovalWaiting,
   approvalDeciders,
@@ -113,12 +114,14 @@ export async function waitingNow(
       rule_id: string;
       rule_name: string;
       asked_at: Date;
+      asked_again: ApprovalAskedAgain | null;
       approver_name: string | null;
       backup_name: string;
     }
   >(
     `SELECT a.id, a.version, a.site_id, a.work_order_id, a.started_event_id IS NOT NULL AS started_before,
             ${EMERGENCY} AS emergency, a.rule_id, a.rule_name, a.created_at AS asked_at,
+            a.matched -> 'asked_again' AS asked_again,
             a.approver_person_id, approver.name AS approver_name, a.approver_role,
             a.backup_person_id, backup.name AS backup_name,
             a.forbid_own_request, ${ASKERS} AS askers
@@ -159,6 +162,7 @@ export async function waitingNow(
           askers: row.askers,
           people: here,
         }),
+        ...(row.asked_again && { asked_again: row.asked_again }),
       },
       deciders: canDecide(row, here),
     };

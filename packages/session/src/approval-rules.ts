@@ -1,3 +1,4 @@
+import type { ApprovalFactRead } from "./approval-asked-again.ts";
 import {
   amount,
   bool,
@@ -189,17 +190,47 @@ export interface ApprovalWork {
   within: ReadonlySet<string>;
 }
 
+/** The facts that keep the rule from matching, one for each condition not met. */
+function unmetFacts(
+  { work_type, cost_over, place }: Conditions,
+  work: ApprovalWork,
+): ApprovalFactRead[] {
+  const { estimated_cost } = work;
+  const unmet: ApprovalFactRead[] = [];
+  if (
+    cost_over !== null &&
+    (estimated_cost === null || estimated_cost <= cost_over)
+  )
+    unmet.push("estimated_cost");
+  if (work_type !== null && work_type !== work.work_type)
+    unmet.push("work_type");
+  if (place !== null && !work.within.has(place.id)) unmet.push(place.kind);
+  return unmet;
+}
+
 /** Whether every condition of the rule matches (rule 3). */
-export function approvalRuleMatches(
+export const approvalRuleMatches = (
   rule: Conditions,
   work: ApprovalWork,
-): boolean {
-  return (
-    (rule.work_type === null || rule.work_type === work.work_type) &&
-    (rule.cost_over === null ||
-      (work.estimated_cost !== null && work.estimated_cost > rule.cost_over)) &&
-    (rule.place === null || work.within.has(rule.place.id))
-  );
+): boolean => unmetFacts(rule, work).length === 0;
+
+/**
+ * The facts by which an edit crossed a rule, whichever rule then asks: each
+ * is a condition, of a rule that is on and matches now, that wasn't met
+ * before. None when no rule matches that didn't already (rule 9).
+ */
+export function approvalFactsCrossed(
+  rules: readonly (Conditions & Pick<ApprovalRule, "enabled">)[],
+  work: ApprovalWork,
+  before: ApprovalWork,
+): ApprovalFactRead[] {
+  return [
+    ...new Set(
+      rules
+        .filter((rule) => rule.enabled && approvalRuleMatches(rule, work))
+        .flatMap((rule) => unmetFacts(rule, before)),
+    ),
+  ];
 }
 
 /**
@@ -218,7 +249,7 @@ export function approvalRuleAsked<
   const matching = rules.filter(
     (rule) => rule.enabled && approvalRuleMatches(rule, work),
   );
-  if (before && matching.every((rule) => approvalRuleMatches(rule, before)))
+  if (before && approvalFactsCrossed(rules, work, before).length === 0)
     return null;
   return matching[0] ?? null;
 }

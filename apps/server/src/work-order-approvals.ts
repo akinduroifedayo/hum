@@ -6,8 +6,11 @@ import {
 } from "@hum/db";
 import { t as sessionText } from "@hum/i18n/session";
 import {
+  type ApprovalAskedAgain,
+  type ApprovalFactRead,
   type ApprovalMatch,
   type ApprovalRule,
+  type ApprovalWorkSeen,
   approvalStopsStart,
   type StartApproval,
   type WorkOrderApproval,
@@ -150,13 +153,14 @@ export async function askForApproval(
   await lockApprovals(tx, row.site_id, "work_order");
   const latest = await latestOn(tx, order);
   if (latest?.state === "rejected" && !(await hasStarted(tx, order))) return;
-  const rule = await firstApprovalRule(
+  const asking = await firstApprovalRule(
     tx.client,
     row.site_id,
     work,
     before ?? undefined,
   );
-  if (!rule) return;
+  if (!asking) return;
+  const { rule, crossed } = asking;
   const waiting = latest?.state === "waiting" ? latest : undefined;
   if (waiting?.rule_id === rule.id) return;
   if (waiting)
@@ -164,17 +168,29 @@ export async function askForApproval(
       state: "ended",
       end_cause: "replaced",
     });
-  await ask(tx, row.site_id, order, work, rule);
+  const again =
+    before && crossed.length > 0 && (await hasDecision(tx, order))
+      ? { from: await seenNow(tx, before), crossed }
+      : undefined;
+  await ask(tx, row.site_id, order, work, rule, { again });
 }
 
-/** The names as they are now, because the rule, the asset and the location can all be renamed. */
-async function matchOf(
+/** Whether a person ever decided on this work order. */
+async function hasDecision(tx: ActorTx, order: string): Promise<boolean> {
+  const { rows } = await tx.client.query(
+    "SELECT 1 FROM work_order_approval_decision WHERE work_order_id = $1 LIMIT 1",
+    [order],
+  );
+  return rows.length > 0;
+}
+
+/** The work with its places' names as they are now, because they can be renamed. */
+async function seenNow(
   tx: ActorTx,
-  { work_type, cost_over, place }: ApprovalRule,
   work: RuledWork,
-): Promise<ApprovalMatch> {
+): Promise<ApprovalWorkSeen> {
   const { rows } = await tx.client.query<
-    Pick<ApprovalMatch["work"], "asset" | "location">
+    Pick<ApprovalWorkSeen, "asset" | "location">
   >(
     `SELECT (SELECT jsonb_build_object('id', a.id, 'code', a.code, 'name', a.name)
              FROM asset a WHERE a.id = $1) AS asset,
@@ -188,17 +204,26 @@ async function matchOf(
   );
   const { asset = null, location = null } = rows[0] ?? {};
   return {
-    work_type,
-    cost_over,
-    place: place && { ...place, code: place.code || null },
-    work: {
-      work_type: work.work_type,
-      estimated_cost: work.estimated_cost,
-      asset,
-      location,
-    },
+    work_type: work.work_type,
+    estimated_cost: work.estimated_cost,
+    asset,
+    location,
   };
 }
+
+/** An edit that crossed a rule after someone had decided: the work before it, and the facts that did. */
+interface Crossing {
+  from: ApprovalWorkSeen;
+  crossed: readonly ApprovalFactRead[];
+}
+
+const changes = (
+  { from, crossed }: Crossing,
+  to: ApprovalWorkSeen,
+): ApprovalAskedAgain =>
+  Object.fromEntries(
+    crossed.map((fact) => [fact, { from: from[fact], to: to[fact] }]),
+  );
 
 async function ask(
   tx: ActorTx,
@@ -206,9 +231,20 @@ async function ask(
   order: string,
   work: RuledWork,
   rule: ApprovalRule,
-  resubmittedFrom: string | null = null,
+  why: {
+    again?: Crossing | undefined;
+    resubmittedFrom?: string;
+  },
 ): Promise<void> {
-  const { approver } = rule;
+  const { approver, work_type, cost_over, place } = rule;
+  const now = await seenNow(tx, work);
+  const matched: ApprovalMatch = {
+    work_type,
+    cost_over,
+    place: place && { ...place, code: place.code || null },
+    work: now,
+    ...(why.again && { asked_again: changes(why.again, now) }),
+  };
   const asked = await createRecord<RecordFields>(tx, "work_order_approval", {
     site_id: site,
     work_order_id: order,
@@ -218,8 +254,8 @@ async function ask(
     approver_role: approver.kind === "role" ? approver.role : null,
     backup_person_id: rule.backup.id,
     forbid_own_request: rule.forbid_own_request,
-    resubmitted_from: resubmittedFrom,
-    matched: JSON.stringify(await matchOf(tx, rule, work)),
+    resubmitted_from: why.resubmittedFrom ?? null,
+    matched: JSON.stringify(matched),
   });
   if (await firstStart(tx, order))
     await recordStartedBefore(tx, asked.id, order);
@@ -241,9 +277,11 @@ export async function askAgain(
     [order],
   );
   const work = ruledWorkOf(rows[0] ?? {});
-  const rule = await firstApprovalRule(tx.client, site, work);
-  if (rule) {
-    await ask(tx, site, order, work, rule, rejected);
+  const asking = await firstApprovalRule(tx.client, site, work);
+  if (asking) {
+    await ask(tx, site, order, work, asking.rule, {
+      resubmittedFrom: rejected,
+    });
     return "asked";
   }
   await updateRecord(tx, "work_order_approval", rejected, {

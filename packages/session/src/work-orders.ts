@@ -79,16 +79,9 @@ import {
   workOrderHoldOf,
   workOrderTimeOf,
 } from "./work-order-time.ts";
+import { isWorkType, type WorkType } from "./work-types.ts";
 
-export const workTypes = [
-  "breakdown",
-  "corrective",
-  "preventive",
-  "inspection",
-  "safety",
-  "improvement",
-] as const;
-export type WorkType = (typeof workTypes)[number];
+export { isWorkType, type WorkType, workTypes } from "./work-types.ts";
 
 export const workTypeLabels: Record<WorkType, string> = perLanguage(() => ({
   breakdown: t("session.work-orders.workTypeLabels.breakdown"),
@@ -98,10 +91,6 @@ export const workTypeLabels: Record<WorkType, string> = perLanguage(() => ({
   safety: t("session.work-orders.workTypeLabels.safety"),
   improvement: t("session.work-orders.workTypeLabels.improvement"),
 }));
-
-export function isWorkType(value: unknown): value is WorkType {
-  return (workTypes as readonly unknown[]).includes(value);
-}
 
 export interface WorkSubType {
   id: string;

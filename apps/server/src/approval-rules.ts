@@ -9,12 +9,14 @@ import {
 import { t as sessionText } from "@hum/i18n/session";
 import {
   type ApprovalChoices,
+  type ApprovalFactRead,
   type ApprovalPerson,
   type ApprovalRule,
   type ApprovalRuleInput,
   type ApprovalRulesError,
   type ApprovalRulesView,
   type ApprovalWork,
+  approvalFactsCrossed,
   approvalRuleAsked,
   readApprovalRuleInput,
   type WorkType,
@@ -256,20 +258,22 @@ async function asRead(
  * The first rule in the site's list that matches this work (rule 3), or null
  * when none does or the site has approval rules off. For an edit, `before` is
  * the work as it was: null too unless a rule matches now that didn't then, so
- * a rule never reaches back to work it already covered (rule 9).
+ * a rule never reaches back to work it already covered (rule 9). `crossed` is
+ * what that edit changed to cross one.
  */
 export async function firstApprovalRule(
   db: Db,
   site: string,
   work: RuledWork,
   before?: RuledWork,
-): Promise<ApprovalRule | null> {
+): Promise<{ rule: ApprovalRule; crossed: ApprovalFactRead[] } | null> {
   const rules = await rulesNow(db, site);
   if (rules.length === 0) return null;
-  return approvalRuleAsked(
-    rules,
-    await asRead(db, site, work),
-    before && (await asRead(db, site, before)),
+  const now = await asRead(db, site, work);
+  const was = before && (await asRead(db, site, before));
+  const rule = approvalRuleAsked(rules, now, was);
+  return (
+    rule && { rule, crossed: was ? approvalFactsCrossed(rules, now, was) : [] }
   );
 }
 

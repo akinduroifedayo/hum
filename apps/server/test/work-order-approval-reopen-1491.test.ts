@@ -86,12 +86,26 @@ async function batch(who: Caller, changes: Sent[]) {
 }
 
 const askedIn = async (order: string) =>
-  (await activity(order)).filter((e) => e.action === "Asked for approval")
+  (await activity(order)).filter((e) => /^Asked (again|for)/.test(e.action))
     .length;
 
-/** Exactly one approval waits, Activity has one entry for it, and it names each person once. */
-async function waitsOnce(order: string, before: string[], what: string) {
+/** The work type an edit crossed a rule with. */
+const became = (from: string, to = "safety") => ({ work_type: { from, to } });
+/** Why the waiting approval was asked again. */
+async function againOf(order: string) {
+  const { approval } = await orderAs("Planner", order);
+  return approval?.state === "waiting" ? approval.asked_again : undefined;
+}
+
+/** Exactly one approval waits, with why, Activity has one entry for it, and it names each person once. */
+async function waitsOnce(
+  order: string,
+  before: string[],
+  what: string,
+  why: object = became("corrective"),
+) {
   assert.deepEqual(await approvalsOn(order), [...before, "waiting"], what);
+  assert.deepEqual(await againOf(order), why, what);
   assert.equal(await askedIn(order), before.length + 1, what);
   const { waits } = await approvalRecipients(h.pool, (await latest(order)).id);
   assert.deepEqual(
@@ -248,10 +262,11 @@ for (const [state, { decide, after }] of Object.entries(DECIDED)) {
       "the author's own, from their phone",
     );
     if (state === "approved") {
+      assert.deepEqual(await againOf(order), became("inspection"));
       const [entry] = await activity(order);
       assert.deepEqual(
         [entry?.action, entry?.actorName],
-        ["Asked for approval", `Noor Sample ${state}`],
+        ["Asked again", `Noor Sample ${state}`],
       );
     }
   });
@@ -265,6 +280,10 @@ for (const [state, { decide, after }] of Object.entries(DECIDED)) {
     await undo(settled);
     assert.equal((await orderAs("Planner", order)).work_type, "safety");
     assert.deepEqual(await approvalsOn(order), after, "back into it");
+    assert.deepEqual(
+      await againOf(order),
+      state === "approved" ? became("inspection") : undefined,
+    );
   });
 }
 
@@ -368,7 +387,9 @@ it("asks once more when the cost drops to the limit and rises past it, and keeps
   await cost(order, 2500);
   assert.deepEqual(await approvalsOn(order), ["approved"], "at the limit");
   await cost(order, 4850);
-  await waitsOnce(order, ["approved"], "over it again");
+  await waitsOnce(order, ["approved"], "over it again", {
+    estimated_cost: { from: 2500, to: 4850 },
+  });
   assert.deepEqual(await said(approve("Supervisor", order)), FINE);
   const { decided, history } = await item(order);
   assert.deepEqual(
@@ -570,7 +591,12 @@ it("reopens on an agent's edit and on a proposal a person accepts", async () => 
       pool: h.appPool,
       now: () => Date.now() + 3_600_000,
     }).finalizeDue();
-    await waitsOnce(order, ["approved", "approved"], "accepted");
+    await waitsOnce(
+      order,
+      ["approved", "approved"],
+      "accepted",
+      became("safety", "inspection"),
+    );
   } finally {
     await grant(true);
   }
@@ -635,7 +661,8 @@ it("reads the site's own tree when a place changes", async () => {
     bay: placed(null, bay),
   };
   const moved = async (from: keyof typeof P, to: keyof typeof P) =>
-    (await firstApprovalRule(h.appPool, site, P[to], P[from]))?.name ?? null;
+    (await firstApprovalRule(h.appPool, site, P[to], P[from]))?.rule.name ??
+    null;
   await rule("Press work", { asset_id: press });
   assert.equal(await moved("shelf", "press"), "Press work");
   assert.equal(await moved("line", "pump"), "Press work", "under the press");
