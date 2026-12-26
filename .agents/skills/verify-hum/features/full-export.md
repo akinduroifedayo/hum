@@ -24,4 +24,4 @@ Readback: `GET /api/full-exports` and `GET /api/full-exports/contents`, signed i
 - The email needs a mail service. Without one the panel says `Come back to this page when it’s ready.` `apps/server/test/full-export.test.ts` covers the email with a test mail server.
 - The build is too quick to see on the fixture. To hold one still, keep `LOCK TABLE full_export_part IN SHARE MODE` open in `psql` on the run's own database, then roll back. It changes no data, and every other screen keeps working.
 - Failed and expired need a full disk or 7 days. Cover their looks in `apps/web/test/full-export-1466.test.ts`, or answer the page's `GET` in the browser with that state and say that you did.
-- Playwright keeps every tab `visible`. To check a switch to another tab, run Chromium headed (`xvfb-run`), and send `Emulation.setFocusEmulationEnabled` with `enabled: false` first.
+- Playwright keeps every tab `visible`. To check a switch to another tab, drive a headed Chromium (`xvfb-run`) over its own protocol and switch with `Target.activateTarget`.
