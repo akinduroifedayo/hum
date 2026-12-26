@@ -1,0 +1,336 @@
+import { t } from "@hum/i18n/mobile";
+import type { SimilarFix } from "@hum/session";
+import { spacing } from "@hum/tokens";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { useWindowDimensions, View } from "react-native";
+import { SheetScrollView } from "../shell/DetentSheet";
+import { FullScreenTask, Screen, useBottomInset } from "../shell/frame";
+import { largeTextScale, screenMargin } from "../shell/layout.ts";
+import { HumText, Press, useShell } from "../shell/ui";
+import { SheetHeader } from "../sites/ui";
+import { codeOf } from "./model.ts";
+import { FactBox } from "./RecordTop";
+import {
+  fixText,
+  heldFixes,
+  liveFixes,
+  type similarReader,
+  visibleOrders,
+} from "./similar-fixes.ts";
+import { Lane, StepBones, StepButton } from "./step-blocks";
+import type { WorkOrderNode } from "./store.ts";
+import type { PhoneWorkOrders } from "./WorkOrdersScreen";
+
+type Reader = ReturnType<typeof similarReader>;
+
+function useFixes(
+  reader: Reader,
+  order: WorkOrderNode,
+  online: boolean,
+  viewer: string,
+) {
+  const [attempt, retry] = useState(0);
+  const request = useMemo(
+    () => ({ reader, order, online, attempt, viewer }),
+    [reader, order, online, attempt, viewer],
+  );
+  const [loaded, setLoaded] = useState<{
+    request: typeof request;
+    fixes: SimilarFix[] | null;
+  } | null>(null);
+  useEffect(() => {
+    if (!request.online || !request.order.version) return;
+    const control = new AbortController();
+    void request.reader(request.order.id, control.signal).then((answer) => {
+      if (!control.signal.aborted)
+        setLoaded({
+          request,
+          fixes: answer.kind === "ok" ? answer.value : null,
+        });
+    });
+    return () => control.abort();
+  }, [request]);
+  return {
+    result: !order.version
+      ? []
+      : loaded?.request === request
+        ? loaded.fixes
+        : undefined,
+    retry: () => retry((n) => n + 1),
+  };
+}
+
+export function SimilarFixes({
+  data,
+  order,
+  reader,
+  online,
+  record,
+}: {
+  data: PhoneWorkOrders;
+  order: WorkOrderNode;
+  reader: Reader;
+  online: boolean;
+  record: (id: string, close: () => void) => ReactNode;
+}) {
+  const { colors, type, reduceMotion } = useShell();
+  const [open, setOpen] = useState(false);
+  const [selected, select] = useState<string | null>(null);
+  const visible = useMemo(() => visibleOrders(data, order), [data, order]);
+  const allowed = visible.has(order.id);
+  const { result, retry } = useFixes(
+    reader,
+    order,
+    online && allowed,
+    [data.personId, data.guest, ...data.roles].join("/"),
+  );
+  const fixes = useMemo(
+    () =>
+      online
+        ? result && liveFixes(data, order, result)
+        : heldFixes(data, order, new Date().toISOString()),
+    [online, result, data, order],
+  );
+  if (!allowed) return null;
+  const title = t("mobile.similar.title");
+  const count =
+    fixes === undefined
+      ? t("mobile.similar.loading")
+      : fixes === null
+        ? t("mobile.similar.failed")
+        : online && !fixes.length
+          ? t("mobile.similar.empty")
+          : String(fixes.length);
+  const close = () => {
+    select(null);
+    setOpen(false);
+  };
+  const asset = data.assets.find((a) => a.id === order.asset_id);
+  const place = asset ?? data.places.find((p) => p.id === order.location_id);
+  const name = data.assetTypes.find((a) => a.id === asset?.asset_type_id)?.name;
+  const noun = name
+    ? name.replace(/^\p{Lu}(?!\p{Lu})/u, (c) => c.toLocaleLowerCase())
+    : order.asset_id
+      ? t("mobile.similar.asset")
+      : t("mobile.similar.location");
+  const context =
+    place?.code && name
+      ? t("mobile.similar.typed", { type: noun, code: place.code })
+      : (place?.code ?? place?.name ?? noun);
+  return (
+    <>
+      <FactBox spoken={`${title}, ${count}`} onPress={() => setOpen(true)}>
+        <Lane icon="history" line={type.fact.lineHeight} />
+        <HumText
+          type="body"
+          text={type.fact}
+          color={colors.textPrimary}
+          style={{ flex: 1 }}
+        >
+          {title} {fixes == null ? "" : count}
+        </HumText>
+        <Lane icon="chevron-right" line={type.fact.lineHeight} />
+      </FactBox>
+      {open && (
+        <FullScreenTask
+          onRequestClose={close}
+          animationType={reduceMotion ? "none" : "slide"}
+        >
+          <Screen style={{ flex: 1, backgroundColor: colors.canvas }}>
+            <SheetHeader
+              style={{ paddingHorizontal: screenMargin }}
+              fullScreen
+              title={title}
+              cancel={t("mobile.shell.copy.sheet.close")}
+              onClose={close}
+            />
+            <FixList
+              fixes={fixes}
+              online={online}
+              typed={!!name}
+              noun={noun}
+              context={t("mobile.similar.context", {
+                code: codeOf(order),
+                place: context,
+              })}
+              zone={data.timeZone}
+              retry={retry}
+              select={select}
+            />
+            {selected && visible.has(selected)
+              ? record(selected, () => select(null))
+              : null}
+          </Screen>
+        </FullScreenTask>
+      )}
+    </>
+  );
+}
+
+function FixList({
+  fixes,
+  online,
+  typed,
+  noun,
+  context,
+  zone,
+  retry,
+  select,
+}: {
+  fixes: SimilarFix[] | null | undefined;
+  online: boolean;
+  typed: boolean;
+  noun: string;
+  context: string;
+  zone: string;
+  retry: () => void;
+  select: (id: string) => void;
+}) {
+  const { colors } = useShell();
+  const bottom = useBottomInset();
+  return (
+    <SheetScrollView
+      style={{ flex: 1 }}
+      contentContainerStyle={{
+        padding: screenMargin,
+        gap: spacing.lg,
+        paddingBottom: bottom + spacing["3xl"],
+      }}
+    >
+      <HumText type="body" color={colors.textSecondary}>
+        {context}
+      </HumText>
+      {!online && (
+        <View style={{ gap: spacing.sm }}>
+          <HumText type="row-title" color={colors.textPrimary}>
+            {t("mobile.similar.offline")}
+          </HumText>
+          <HumText type="body" color={colors.textSecondary}>
+            {t(
+              !fixes?.length
+                ? "mobile.similar.missing"
+                : typed
+                  ? "mobile.similar.held"
+                  : "mobile.similar.local",
+              { type: noun },
+            )}
+          </HumText>
+        </View>
+      )}
+      {fixes === undefined ? (
+        <StepBones label={t("mobile.similar.loading")} rows={3} />
+      ) : fixes === null ? (
+        <>
+          <HumText type="row-title" color={colors.textPrimary}>
+            {t("mobile.similar.failed")}
+          </HumText>
+          <StepButton label={t("mobile.similar.retry")} onPress={retry} />
+        </>
+      ) : online && !fixes.length ? (
+        <>
+          <HumText type="row-title" color={colors.textPrimary}>
+            {t("mobile.similar.none")}
+          </HumText>
+          <HumText type="body" color={colors.textSecondary}>
+            {typed
+              ? t("mobile.similar.noneType", { type: noun })
+              : t("mobile.similar.noneHere")}
+          </HumText>
+        </>
+      ) : (
+        fixes.map((fix) => (
+          <FixRow
+            key={fix.id}
+            fix={fix}
+            here={t("mobile.similar.here", { type: noun })}
+            zone={zone}
+            onPress={() => select(fix.id)}
+          />
+        ))
+      )}
+    </SheetScrollView>
+  );
+}
+
+function FixRow({
+  fix,
+  here,
+  zone,
+  onPress,
+}: {
+  fix: SimilarFix;
+  here: string;
+  zone: string;
+  onPress: () => void;
+}) {
+  const { colors, fontScale } = useShell();
+  const { width } = useWindowDimensions();
+  const across = width >= 768 && fontScale < largeTextScale;
+  const { label, where, date, fields, note } = fixText(fix, here, zone);
+  return (
+    <Press
+      label={label}
+      onPress={onPress}
+      style={{
+        gap: spacing.sm,
+        paddingVertical: spacing.md,
+        borderTopWidth: 1,
+        borderTopColor: colors.hairline,
+      }}
+      pressedStyle={{ backgroundColor: colors.surfaceElevated }}
+    >
+      <HumText
+        type="row-title"
+        color={colors.textPrimary}
+        accessibilityRole="header"
+      >
+        {fix.problem}
+      </HumText>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+        <HumText
+          type="meta"
+          mono
+          color={colors.textPrimary}
+          style={{ textDecorationLine: "underline" }}
+        >
+          {fix.code}
+        </HumText>
+        <HumText type="meta" color={colors.textSecondary}>
+          {where}
+        </HumText>
+        <HumText type="meta" color={colors.textSecondary}>
+          {date}
+        </HumText>
+      </View>
+      {note && (
+        <HumText type="body" color={colors.textSecondary}>
+          {note}
+        </HumText>
+      )}
+      {fields.map((row) => (
+        <View
+          key={row.label}
+          style={{
+            flexDirection: across ? "row" : "column",
+            gap: spacing.unit,
+          }}
+        >
+          <HumText
+            type="meta"
+            color={colors.textSecondary}
+            style={across ? { flex: 1 } : undefined}
+          >
+            {row.label}
+          </HumText>
+          <HumText
+            type="body"
+            color={colors.textPrimary}
+            style={across ? { flex: 3 } : undefined}
+          >
+            {row.value}
+          </HumText>
+        </View>
+      ))}
+    </Press>
+  );
+}

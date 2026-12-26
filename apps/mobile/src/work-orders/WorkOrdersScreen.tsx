@@ -359,7 +359,9 @@ import {
   type CheckpointAsset,
   runActionOf,
 } from "./route-run-view.ts";
+import { SimilarFixes } from "./SimilarFixes";
 import { ReadinessPreview, StatusChip } from "./StatusChip";
+import type { similarReader } from "./similar-fixes.ts";
 import { FieldLabel, StepButton, StepInput } from "./step-blocks";
 import type {
   CrewTime,
@@ -398,6 +400,10 @@ export interface WorkAssetRef {
 }
 
 export interface PhoneWorkOrders {
+  similar?: {
+    reader: ReturnType<typeof similarReader>;
+    completions: () => Map<string, string>;
+  };
   partIssueAccess?: PhonePartIssueAccess;
   reservationClient?: ReservationClient;
   refreshReservations?: () => void;
@@ -422,7 +428,7 @@ export interface PhoneWorkOrders {
   /** The work order's Cost readout, when this person may read money (#416). */
   costOf?: (id: string, revision: number) => ReactNode;
   assets: readonly WorkAssetRef[];
-  assetTypes: readonly { id: string; drawing: string | null }[];
+  assetTypes: readonly { id: string; name?: string; drawing: string | null }[];
   places: readonly {
     id: string;
     name: string;
@@ -2371,7 +2377,41 @@ function WorkOrderPage({
         onOpen={(opens) =>
           opens === "planSection" ? showSection("plan") : pickAction(opens)
         }
-      />
+      >
+        {data.similar && (
+          <SimilarFixes
+            key={[
+              order.site_id,
+              order.id,
+              data.personId,
+              data.guest,
+              ...data.roles,
+            ].join("/")}
+            data={data}
+            reader={data.similar.reader}
+            order={order}
+            online={status.connection === "online"}
+            record={(id, close) => (
+              <WorkOrderScreens
+                data={data}
+                open={{
+                  kind: "page",
+                  id,
+                  returnLabel: t("mobile.similar.title"),
+                }}
+                ask={null}
+                over={null}
+                pmVersion={pmVersion}
+                renderPurchase={renderPurchase}
+                onOpen={(next) => (next ? onOpen(next) : close())}
+                onClose={close}
+                onMessage={onMessage}
+                onSettle={onSettle}
+              />
+            )}
+          />
+        )}
+      </RecordFacts>
     ),
     problem:
       order.description || (photos?.length && data.media) || source ? (
