@@ -1551,34 +1551,32 @@ describe("comments on work orders from a key (#1473)", () => {
         write: {
           id: string;
           comment: string;
+          /** The proposal whose words it writes: `id`'s unless named. */
+          wordsOf?: string;
           body?: string;
           mentions?: object;
         },
-        { actor = bot(), first }: { actor?: string; first?: typeof write } = {},
+        actor = bot(),
       ) {
         let said = "";
-        const insert = async (tx: ActorTx, w: typeof write) => {
+        await withActor(h.appPool, actor, async (tx) => {
           const { rows } = await tx.client.query(
             "SELECT proposed FROM agent_proposal WHERE id = $1",
-            [w.id],
+            [write.wordsOf ?? write.id],
           );
-          const words = rows[0]?.proposed ?? { comment: "None", mentions: [] };
-          await tx.client.query(
-            `INSERT INTO comment_version (id, site_id, comment_id, kind, body, mentions, made_at, created_at)
-             VALUES ($1, $2, $3, 'edit', $4, $5, now() - interval '20 minutes', now() - interval '20 minutes')`,
-            [
-              w.id,
-              north,
-              w.comment,
-              w.body ?? words.comment,
-              JSON.stringify(w.mentions ?? words.mentions),
-            ],
-          );
-        };
-        await withActor(h.appPool, actor, async (tx) => {
-          if (first) await insert(tx, first);
+          const words = rows[0].proposed;
           try {
-            await insert(tx, write);
+            await tx.client.query(
+              `INSERT INTO comment_version (id, site_id, comment_id, kind, body, mentions, made_at, created_at)
+               VALUES ($1, $2, $3, 'edit', $4, $5, now() - interval '20 minutes', now() - interval '20 minutes')`,
+              [
+                write.id,
+                north,
+                write.comment,
+                write.body ?? words.comment,
+                JSON.stringify(write.mentions ?? words.mentions),
+              ],
+            );
             said = "taken";
           } catch (err) {
             said = err instanceof Error ? err.message : String(err);
@@ -1605,10 +1603,18 @@ describe("comments on work orders from a key (#1473)", () => {
       });
 
       const refused: [string, () => Promise<string>][] = [
-        ["no proposal", () => tries({ ...open(), id: randomUUID() })],
+        [
+          "no proposal",
+          () => tries({ ...open(), id: randomUUID(), wordsOf: at("open").id }),
+        ],
         [
           "another proposal's id",
-          () => tries({ ...open(), id: at("open too").id }),
+          () =>
+            tries({
+              ...open(),
+              id: at("open too").id,
+              wordsOf: at("open").id,
+            }),
         ],
         [
           "another comment",
@@ -1619,7 +1625,7 @@ describe("comments on work orders from a key (#1473)", () => {
           () =>
             tries(
               { ...open(), comment: at("another program's").comment },
-              { actor: programs.get("Line Watch") as string },
+              programs.get("Line Watch"),
             ),
         ],
         [
@@ -1661,7 +1667,7 @@ describe("comments on work orders from a key (#1473)", () => {
           () =>
             tries(
               { id: at("posted").id, comment: at("posted").comment },
-              { actor: programs.get("Line Watch") as string },
+              programs.get("Line Watch"),
             ),
         ],
       ];
@@ -1669,6 +1675,13 @@ describe("comments on work orders from a key (#1473)", () => {
         it(`refuses ${name}`, async () => {
           assert.equal(await attempt(), "comment_edit_window");
         });
+
+      it("refuses another program writing the edit", async () => {
+        assert.notEqual(
+          await tries(open(), programs.get("Line Watch")),
+          "taken",
+        );
+      });
 
       it("refuses an edit over an older version than the one now", async () => {
         const { comment, id } = at("open");
