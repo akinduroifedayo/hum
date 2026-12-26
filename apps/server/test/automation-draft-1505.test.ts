@@ -127,7 +127,7 @@ describe("the provider's answer", () => {
     asset: [packer],
     asset_type: [],
     location: [line, thing("Line 4"), thing("Store"), thing("Store")],
-    crew: [crew],
+    crew: [crew, thing("Storekeepers")],
     shift: [],
     raised_by: [],
     person: [],
@@ -161,7 +161,6 @@ describe("the provider's answer", () => {
       },
       { conditions: [{ kind: "stock", value: "0", said: "breakdown" }] },
       { conditions: [{ kind: "location", value: line.id, said: "Line 3" }] },
-      { conditions: [{ kind: "title_words", value: "leak", said: "Line 3" }] },
       {
         actions: [
           {
@@ -230,9 +229,9 @@ describe("the provider's answer", () => {
       },
     );
     assert.deepEqual(
-      reasons("When an asset is changed by Crew B, tell Crew B", {
+      reasons("When an asset is changed with Crew B, tell Crew B", {
         name: "Asset changed",
-        event: { value: "asset_changed", said: "asset is changed by" },
+        event: { value: "asset_changed", said: "asset is changed" },
         conditions: [{ kind: "crew", said: "Crew B" }],
       }),
       [["conditions", "crew", "does_not_fit_event"]],
@@ -310,6 +309,320 @@ describe("the provider's answer", () => {
     ] as const)
       it(request, () => {
         assert.deepEqual(leftOver(request, over as Partial<Draft>), left);
+      });
+  });
+
+  const tell = (
+    said: string,
+    kind = "crew",
+    to = "Crew B",
+    value?: string,
+  ) => ({
+    actions: [
+      {
+        kind: "notify" as const,
+        said,
+        recipients: [{ kind, said: to, ...(value && { value }) }],
+      },
+    ],
+  });
+  const breakdowns = [
+    { kind: "work_type", value: "breakdown", said: "breakdown" },
+  ];
+
+  describe("no quote covers a word Hum doesn't know for that part", () => {
+    for (const [request, over, left] of [
+      [
+        "When a breakdown is created on Line 9, tell Crew B",
+        {
+          event: { value: "work_order_created", said: "is created on Line 9" },
+          conditions: breakdowns,
+        },
+        ["Line 9"],
+      ],
+      [
+        "When a breakdown on Line 9 is created, tell Crew B",
+        {
+          conditions: [{ ...breakdowns[0], said: "breakdown on Line 9" }],
+        },
+        ["Line 9"],
+      ],
+      [
+        "When a breakdown is created tell Crew B on Line 9",
+        { conditions: breakdowns, ...tell("tell Crew B on Line 9") },
+        ["Line 9"],
+      ],
+      [
+        "When a breakdown is created tell the Planner on Line 9",
+        {
+          conditions: breakdowns,
+          ...tell("tell", "role", "the Planner on Line 9", "Planner"),
+        },
+        ["Line 9"],
+      ],
+      [
+        "When a high urgency breakdown on Line 9 is created, tell Crew B",
+        {
+          conditions: [
+            ...breakdowns,
+            {
+              kind: "urgency",
+              value: "high",
+              said: "high urgency breakdown on Line 9",
+            },
+          ],
+        },
+        ["Line 9"],
+      ],
+      [
+        "When a priority 1 breakdown on Line 9 is created, tell Crew B",
+        {
+          conditions: [
+            ...breakdowns,
+            {
+              kind: "priority",
+              value: 1,
+              said: "priority 1 breakdown on Line 9",
+            },
+          ],
+        },
+        ["Line 9"],
+      ],
+      [
+        "When a criticality A asset on Line 9 is changed, tell Crew B",
+        {
+          event: { value: "asset_changed", said: "is changed" },
+          conditions: [
+            {
+              kind: "criticality",
+              value: "A",
+              said: "criticality A asset on Line 9",
+            },
+          ],
+        },
+        ["Line 9"],
+      ],
+      [
+        "When a breakdown is created, call Line board on Line 9",
+        {
+          conditions: breakdowns,
+          actions: [
+            { kind: "call_webhook", said: "call Line board on Line 9" },
+          ],
+        },
+        ["Line 9"],
+      ],
+      [
+        "When a breakdown is created Line 9 tell Crew B",
+        {
+          conditions: breakdowns,
+          actions: [
+            ...answer().actions,
+            { kind: "call_webhook" as const, said: "Line 9" },
+          ],
+        },
+        ["Line 9"],
+      ],
+      [
+        "When a breakdown is created on Line 9 and Line 8, tell Crew B",
+        {
+          conditions: [
+            ...breakdowns,
+            { kind: "location", said: "Line 9 and Line 8" },
+          ],
+        },
+        ["Line 8"],
+      ],
+      [
+        "When a breakdown is created for urgent Line 9, tell Crew B",
+        {
+          conditions: [
+            ...breakdowns,
+            { kind: "location", said: "urgent Line 9" },
+          ],
+        },
+        ["urgent"],
+      ],
+      [
+        "When a work order is created on an asset, tell Crew B",
+        {
+          event: {
+            value: "work_order_created",
+            said: "work order is created on an asset",
+          },
+          conditions: [],
+        },
+        ["asset"],
+      ],
+      [
+        "When a breakdown is created with leak or drip in the title, tell Crew B",
+        {
+          conditions: [
+            ...breakdowns,
+            {
+              kind: "title_words",
+              value: "leak or drip",
+              said: "with leak or drip in the title",
+            },
+          ],
+        },
+        ["or"],
+      ],
+    ] as const)
+      it(request, () => {
+        assert.deepEqual(leftOver(request, over as Partial<Draft>), left);
+      });
+  });
+
+  describe("a value that disagrees with its quote is left to the person", () => {
+    const made = "When a breakdown is created on Line 3, tell Crew B";
+    const event = (value: string, said: string) => ({ event: { value, said } });
+    const condition = (kind: string, value: string | number, said: string) => ({
+      conditions: [{ kind, value, said }],
+    });
+    for (const [request, over, field, kind] of [
+      [
+        "When an asset is created, tell Crew B",
+        event("location_created", "asset is created"),
+        "event",
+        null,
+      ],
+      [
+        "When an asset is created, tell Crew B",
+        event("work_order_created", "is created"),
+        "event",
+        null,
+      ],
+      [made, event("work_order_status_moved", "is created"), "event", null],
+      [made, event("asset_changed", "is created"), "event", null],
+      [made, event("pm_created", "is created"), "event", null],
+      [
+        "When a breakdown is created or changed, tell Crew B",
+        event("work_order_created", "is created or changed"),
+        "event",
+        null,
+      ],
+      [
+        "When a work order is changed, tell Crew B",
+        event("work_order_status_moved", "work order is changed"),
+        "event",
+        null,
+      ],
+      [
+        "Cuando se crea una avería, avisa a Crew B",
+        event("work_order_created", "se crea una avería"),
+        "event",
+        null,
+      ],
+      [
+        made,
+        condition("work_type", "inspection", "breakdown"),
+        "conditions",
+        "work_type",
+      ],
+      [
+        "When a breakdown or inspection is created, tell Crew B",
+        condition("work_type", "breakdown", "breakdown or inspection"),
+        "conditions",
+        "work_type",
+      ],
+      [
+        "Cuando se crea una avería, avisa a Crew B",
+        condition("work_type", "breakdown", "avería"),
+        "conditions",
+        "work_type",
+      ],
+      [
+        "When a low urgency breakdown is created, tell Crew B",
+        condition("urgency", "high", "low urgency"),
+        "conditions",
+        "urgency",
+      ],
+      [
+        "When a high criticality breakdown is created, tell Crew B",
+        condition("urgency", "high", "high"),
+        "conditions",
+        "urgency",
+      ],
+      [
+        "When a priority 2 breakdown is created, tell Crew B",
+        condition("priority", 1, "priority 2"),
+        "conditions",
+        "priority",
+      ],
+      [
+        "When a high priority breakdown is created, tell Crew B",
+        condition("priority", 1, "high priority"),
+        "conditions",
+        "priority",
+      ],
+      [
+        "When a criticality B breakdown is created, tell Crew B",
+        condition("criticality", "A", "criticality B"),
+        "conditions",
+        "criticality",
+      ],
+      [
+        made,
+        condition("title_words", "breakdown", "breakdown"),
+        "conditions",
+        "title_words",
+      ],
+      [
+        "When a breakdown titled leak is created, tell Crew B",
+        condition("title_words", "drip", "titled leak"),
+        "conditions",
+        "title_words",
+      ],
+      [
+        "When a breakdown titled leak on Line 9 is created, tell Crew B",
+        condition("title_words", "leak on Line 9", "titled leak on Line 9"),
+        "conditions",
+        "title_words",
+      ],
+      [
+        "When a breakdown is created, tell the Storekeepers",
+        tell("tell", "role", "the Storekeepers", "Storekeeper"),
+        "actions",
+        "role",
+      ],
+      [
+        "When a breakdown is created, tell the Planner",
+        tell("tell", "role", "the Planner", "Admin"),
+        "actions",
+        "role",
+      ],
+      [made, tell("tell", "role", "Crew B", "Planner"), "actions", "role"],
+      [
+        "When a breakdown is created, tell the Planner and the Admin",
+        tell("tell", "role", "the Planner and the Admin", "Admin"),
+        "actions",
+        "role",
+      ],
+    ] as const)
+      it(`${JSON.stringify(over)} in "${request}"`, () => {
+        const usual = answer();
+        const quotes = (part: { said: string }) => request.includes(part.said);
+        const settled = settle(request, {
+          event: usual.event && quotes(usual.event) ? usual.event : null,
+          conditions: usual.conditions.filter(
+            (c) => quotes(c) && field !== "conditions",
+          ),
+          actions: request.includes("tell Crew B") ? usual.actions : [],
+          ...(over as Partial<Draft>),
+        });
+        assert.ok(settled);
+        assert.ok(
+          settled.unsettled.some(
+            (u) =>
+              u.field === field &&
+              u.kind === kind &&
+              String(u.reason) === "unconfirmed",
+          ),
+          JSON.stringify(settled.unsettled),
+        );
+        if (field === "event") assert.equal(settled.draft.event, null);
+        else assert.deepEqual(settled.draft[field], []);
       });
   });
 
@@ -572,7 +885,7 @@ describe("drafting at a site", () => {
       ]);
     });
 
-    it("keeps what was unsettled with every decision", async () => {
+    it("refuses to confirm while a condition is open, and keeps what was unsettled", async () => {
       const at = await plant("Planner");
       reply = () =>
         Response.json(
@@ -601,18 +914,323 @@ describe("drafting at a site", () => {
         },
       ]);
       const rule = { ...draft, id: randomUUID() };
-      for (const [body, decision] of [
-        [rule, "accepted"],
-        [{ ...rule, name: "Mine" }, "edited"],
-        [null, "rejected"],
+      const review = (body: unknown, token = proof) =>
+        drafts.review(at.person, at.site, { proof: token, rule: body });
+      const place = { kind: "location", value: at.line };
+      const crew = await make("site_crew", {
+        site_id: at.site,
+        name: "Crew C",
+      });
+      const refused = { error: "draft_unsettled", open: unsettled };
+      for (const [why, body] of [
+        ["unchanged", rule],
+        ["another name", { ...rule, name: "Mine" }],
+        [
+          "a condition of another kind",
+          {
+            ...rule,
+            conditions: [...rule.conditions, { kind: "crew", value: crew }],
+          },
+        ],
+        [
+          "another recipient",
+          {
+            ...rule,
+            actions: [{ ...rule.actions[0], crews: [at.crew, crew] }],
+          },
+        ],
+        ["the drafted condition taken out", { ...rule, conditions: [] }],
+      ] as const)
+        assert.deepEqual(await review(body), refused, why);
+
+      const [body = "", mac = ""] = proof.split(".");
+      const emptied = Buffer.from(
+        JSON.stringify({
+          ...JSON.parse(Buffer.from(body, "base64url").toString()),
+          unsettled: [],
+        }),
+      ).toString("base64url");
+      assert.deepEqual(await review(rule, `${emptied}.${mac}`), {
+        error: "draft_not_found",
+      });
+
+      const supplied = await review({
+        ...rule,
+        conditions: [...rule.conditions, place],
+      });
+      assert.ok("decision" in supplied, JSON.stringify(supplied));
+      assert.equal(supplied.decision, "edited");
+      assert.deepEqual(supplied.unsettled, unsettled);
+      const rejected = await review(null);
+      assert.ok("decision" in rejected && rejected.decision === "rejected");
+      assert.deepEqual(rejected.unsettled, unsettled);
+    });
+
+    /** The reasons still open when `change` is made to the draft of `request`, or the decision. */
+    async function outcome(
+      at: Awaited<ReturnType<typeof plant>>,
+      request: string,
+      over: Partial<Draft>,
+      change: Record<string, unknown> = {},
+    ) {
+      reply = () => Response.json(answer(over));
+      const got = isDraft(await drafts.draft(at.person, at.site, request));
+      const reviewed = await drafts.review(at.person, at.site, {
+        proof: got.proof,
+        rule: { ...got.draft, id: randomUUID(), ...change },
+      });
+      if ("decision" in reviewed) return reviewed.decision;
+      return "open" in reviewed
+        ? (reviewed.open as { reason: string }[]).map((u) => u.reason)
+        : reviewed.error;
+    }
+
+    it("holds a draft until each open part itself is supplied", async () => {
+      const at = await plant("Planner");
+      const { crew } = at;
+      const notify = (over: object) => ({
+        actions: [
+          { kind: "notify", people: [], roles: [], crews: [], ...over },
+        ],
+      });
+      const noEvent = "When a breakdown on Line 3 is seen, tell Crew B";
+      assert.deepEqual(
+        await outcome(
+          at,
+          noEvent,
+          { event: null },
+          {
+            event: "work_order_created",
+          },
+        ),
+        ["not_used"],
+      );
+      const wrongEvent = {
+        event: { value: "asset_changed", said: "is created" },
+      };
+      assert.equal(
+        await outcome(at, ASKED, wrongEvent, { event: "work_order_created" }),
+        "edited",
+      );
+      assert.equal(
+        await outcome(at, ASKED, { name: null }, { name: "Mine" }),
+        "edited",
+      );
+
+      const two =
+        "When a breakdown is created on Line 3, tell Crew B and Crew Z";
+      const both = {
+        actions: [
+          {
+            kind: "notify" as const,
+            said: "tell",
+            recipients: [
+              { kind: "crew", said: "Crew B" },
+              { kind: "crew", said: "Crew Z" },
+            ],
+          },
+        ],
+      };
+      const other = await make("site_crew", {
+        site_id: at.site,
+        name: "Crew C",
+      });
+      const unnamed = {
+        actions: [
+          {
+            kind: "notify" as const,
+            said: "tell",
+            recipients: [{ kind: "crew", said: "Crew Z" }],
+          },
+          { kind: "notify" as const, said: "alert", recipients: [] },
+        ],
+      };
+      const alert =
+        "When a breakdown is created on Line 3, tell Crew Z and alert";
+      assert.deepEqual(
+        await outcome(at, alert, unnamed, notify({ crews: [other] })),
+        ["missing"],
+      );
+      assert.equal(
+        await outcome(
+          at,
+          alert,
+          unnamed,
+          notify({ crews: [other], roles: ["Admin"] }),
+        ),
+        "edited",
+      );
+      assert.deepEqual(await outcome(at, two, both), ["not_found"]);
+      assert.deepEqual(
+        await outcome(
+          at,
+          two,
+          both,
+          notify({ crews: [crew], roles: ["Admin"] }),
+        ),
+        ["not_found"],
+      );
+      assert.equal(
+        await outcome(at, two, both, notify({ crews: [crew, other] })),
+        "edited",
+      );
+    });
+
+    it("never lets an edit settle leftover words or a move to one status", async () => {
+      const at = await plant("Planner");
+      const full = {
+        event: "work_order_created",
+        conditions: [{ kind: "location", value: at.line }],
+      };
+      assert.deepEqual(
+        await outcome(
+          at,
+          "When a breakdown is created on Line 9, tell Crew B",
+          {
+            name: "Breakdowns",
+            event: {
+              value: "work_order_created",
+              said: "is created on Line 9",
+            },
+            conditions: [
+              { kind: "work_type", value: "breakdown", said: "breakdown" },
+            ],
+          },
+          full,
+        ),
+        ["not_used"],
+      );
+      assert.deepEqual(
+        await outcome(
+          at,
+          "When a work order is closed on Line 3, tell Crew B",
+          {
+            name: "Closed",
+            event: {
+              value: "work_order_status_moved",
+              said: "work order is closed",
+            },
+            conditions: [{ kind: "location", said: "Line 3" }],
+          },
+          { event: "work_order_created" },
+        ),
+        ["any_status"],
+      );
+    });
+
+    it("reports a webhook or an action rules don't have yet without holding the draft", async () => {
+      const at = await plant("Planner");
+      assert.equal(
+        await outcome(
+          at,
+          "When a breakdown is created on Line 3, tell Crew B and call Line board and raise a work order",
+          {
+            actions: [
+              ...answer().actions,
+              { kind: "call_webhook", said: "call Line board" },
+              { kind: "raise_work_order", said: "raise a work order" },
+            ],
+          },
+        ),
+        "accepted",
+      );
+    });
+
+    it("settles ordinary requests fully, with a preview, and accepts them unchanged", async () => {
+      const at = await plant("Planner");
+      const event = (value: string, said: string) => ({
+        event: { value, said },
+      });
+      const line = { kind: "location", said: "Line 3" };
+      const role = (said: string, value: string) => ({
+        kind: "role",
+        said,
+        value,
+      });
+      const tells = (said: string, ...recipients: object[]) => ({
+        actions: [{ kind: "notify", said, recipients }],
+      });
+      for (const [request, over] of [
+        [
+          "Tell the Planners when an urgent work order is raised on Line 3",
+          {
+            name: "Urgent on Line 3",
+            ...event("work_order_created", "work order is raised"),
+            conditions: [
+              { kind: "urgency", value: "high", said: "an urgent" },
+              line,
+            ],
+            ...tells("Tell the Planners", role("the Planners", "Planner")),
+          },
+        ],
+        [
+          "When someone raises a priority 1 inspection on Line 3, let Crew B know",
+          {
+            name: "Priority 1 inspection",
+            ...event("work_order_created", "someone raises"),
+            conditions: [
+              { kind: "priority", value: 1, said: "priority 1" },
+              { kind: "work_type", value: "inspection", said: "inspection" },
+              line,
+            ],
+            ...tells("let Crew B know", { kind: "crew", said: "Crew B" }),
+          },
+        ],
+        [
+          "When a criticality A asset on Line 3 is updated, notify the Team Leads",
+          {
+            name: "Criticality A",
+            ...event("asset_changed", "asset on Line 3 is updated"),
+            conditions: [
+              { kind: "criticality", value: "A", said: "criticality A asset" },
+              line,
+            ],
+            ...tells("notify", role("Team Leads", "Team lead")),
+          },
+        ],
+        [
+          'When a breakdown with "not running" in the title is created on Line 3, tell Crew B',
+          {
+            conditions: [
+              { kind: "work_type", value: "breakdown", said: "breakdown" },
+              {
+                kind: "title_words",
+                value: "not running",
+                said: 'with "not running" in the title',
+              },
+              line,
+            ],
+          },
+        ],
+        [
+          "When the status of a work order on Line 3 changes, tell Crew B",
+          {
+            name: "Line 3 status",
+            ...event("work_order_status_moved", "status of a work order"),
+            conditions: [line],
+          },
+        ],
+        [
+          "When a PM is created on Line 3, tell Crew B",
+          {
+            name: "PM created",
+            ...event("pm_created", "PM is created"),
+            conditions: [line],
+          },
+        ],
       ] as const) {
-        const got = await drafts.review(at.person, at.site, {
-          proof,
-          rule: body,
+        reply = () => Response.json({ ...answer(), ...over });
+        const got = isDraft(await drafts.draft(at.person, at.site, request));
+        assert.deepEqual(got.unsettled, [], request);
+        assert.ok(got.preview, request);
+        const reviewed = await drafts.review(at.person, at.site, {
+          proof: got.proof,
+          rule: { ...got.draft, id: randomUUID() },
         });
-        assert.ok("decision" in got, JSON.stringify(got));
-        assert.equal(got.decision, decision);
-        assert.deepEqual((got as { unsettled?: unknown }).unsettled, unsettled);
+        assert.ok(
+          "decision" in reviewed && reviewed.decision === "accepted",
+          JSON.stringify(reviewed),
+        );
       }
     });
 
