@@ -5,12 +5,15 @@ import { after, before, describe, it, test } from "node:test";
 import {
   createRecord,
   migrationsDir,
+  type NamedSource,
   removeRecord,
+  setAuditContext,
   updateRecord,
   withActor,
 } from "@hum/db";
 import {
   type AddAgentRequest,
+  AGENT_KEY_PREFIX,
   type FullExportContents,
   type FullExportPage,
   parseAgentWithKey,
@@ -50,10 +53,7 @@ async function call(
 ): Promise<Response> {
   return app.request(`http://hum.test${path}`, {
     method,
-    headers: {
-      ...(token ? h.bearer(token) : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
-    },
+    headers: callHeaders(token ? h.bearer(token) : {}),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 }
@@ -154,6 +154,33 @@ async function plant(
   }
 }
 
+/** What an automation rule and an import leave on the changes they make. */
+const namedSources = (personId: string): NamedSource[] => [
+  {
+    kind: "automation_rule",
+    id: "0b6f1c52-7a3e-4d5b-9c21-5f0e8a7d1101",
+    name: 'Hot bearing → "inspect"',
+    by: { personId, role: { role: "Planner", company: false } },
+  },
+  {
+    kind: "import",
+    id: "0b6f1c52-7a3e-4d5b-9c21-5f0e8a7d1102",
+    name: "locations, June.csv",
+    by: { personId, role: { role: "Admin", company: true } },
+  },
+];
+
+const madeBy = (e: Record<string, unknown>) => [
+  e.source,
+  e.source_id,
+  e.source_name,
+  e.source_by_id,
+  e.source_by_name,
+  e.source_by_role,
+  e.source_by_company_role,
+];
+const unnamed = [null, null, null, null, null, null];
+
 const ORDINARY_BODY = "Pump body, cast iron: 1.10";
 
 describe("a full export's package", () => {
@@ -226,6 +253,7 @@ describe("a full export's package", () => {
   before(async () => {
     h = await startSyncHarness();
     const planner = await h.person("Priya Nair");
+    ids.planner = planner;
     siteA = (await h.createSite("Dallas Plant 02", [planner], ["Planner"])).id;
     siteB = (await h.createSite("Fort Worth Plant 05", [])).id;
     token = (await h.signIn(h.admin)).token;
@@ -594,6 +622,67 @@ describe("a full export's package", () => {
       );
       assert.equal(saved.status, 200);
     }
+    // A real integration and the key it was issued, which makes one change (#1464).
+    const joined = await call(h, h.app, token, "POST", "/api/agents", {
+      kind: "integration",
+      name: "Line gateway",
+      acts_for_id: null,
+      sites: [{ site_id: siteA, roles: ["Planner"] }],
+      company_role: null,
+    } satisfies AddAgentRequest);
+    assert.equal(joined.status, 201);
+    const issued = parseAgentWithKey(await joined.json());
+    ids.gateway = issued.agent.id;
+    const key = issued.key.key;
+    const random = key.slice(AGENT_KEY_PREFIX.length);
+    canaries["integration key"] = key;
+    canaries["integration key's secret part"] = random;
+    canaries["integration key's secret bytes"] = Buffer.from(
+      random,
+      "base64url",
+    );
+    canaries["integration key's hash"] = (
+      await h.pool.query<{ key_hash: string }>(
+        "SELECT key_hash FROM agent_key WHERE agent_id = $1",
+        [ids.gateway],
+      )
+    ).rows[0]?.key_hash as string;
+    const granted = await call(
+      h,
+      h.app,
+      token,
+      "PUT",
+      `/api/agents/${ids.gateway}/grants`,
+      { site_id: siteA, action: "editAssetsAndLocations", on: true },
+    );
+    assert.equal(granted.status, 200);
+    const changed = await call(
+      h,
+      h.app,
+      key,
+      "POST",
+      `/api/sites/${siteA}/locations`,
+      { name: "Bay 7", parent_id: null, reason: "Added to the line map" },
+    );
+    assert.equal(changed.status, 200);
+    const receipt = (
+      await h.pool.query<{ request_id: string; content_hash: Buffer }>(
+        "SELECT request_id::text, content_hash FROM api_request WHERE agent_id = $1",
+        [ids.gateway],
+      )
+    ).rows[0];
+    canaries["the change's request ID"] = receipt?.request_id as string;
+    canaries["the change's receipt"] = receipt?.content_hash.toString(
+      "hex",
+    ) as string;
+    for (const source of namedSources(planner))
+      await withActor(h.pool, h.admin, async (tx) => {
+        await setAuditContext(tx, { source });
+        await updateRecord(tx, "location", ids.hallA as string, {
+          name: `Hall by ${source.kind}`,
+        });
+      });
+
     // An event's own copy of what changed (#1454).
     await plant(
       h.pool,
@@ -767,6 +856,58 @@ describe("a full export's package", () => {
     }
   });
 
+  it("says what made each change: an integration, a rule, an import or a person", async () => {
+    const kinds = Object.fromEntries(
+      made.records("agent").map((a) => [a.id, a.kind]),
+    );
+    assert.deepEqual(kinds, {
+      [ids.agent as string]: "agent",
+      [ids.gateway as string]: "integration",
+    });
+    const key = made
+      .records("agent_key")
+      .find((k) => k.agent_id === ids.gateway);
+    assert.equal(key?.last_four, canaries["integration key"]?.slice(-4));
+    assert.ok(!("key_hash" in key));
+
+    const trail = made.records("audit_entry");
+    const bay = trail.find(
+      (e) => e.table_name === "location" && e.after_value.name === "Bay 7",
+    );
+    assert.deepEqual(madeBy(bay), ["integration", ...unnamed]);
+    assert.deepEqual(
+      [bay.created_by, bay.actor_name],
+      [ids.gateway, "Line gateway"],
+    );
+    const hall = trail.filter(
+      (e) => e.record_id === ids.hallA && e.action === "update",
+    );
+    assert.deepEqual(hall.map(madeBy), [
+      [
+        "automation_rule",
+        "0b6f1c52-7a3e-4d5b-9c21-5f0e8a7d1101",
+        'Hot bearing → "inspect"',
+        ids.planner,
+        "Priya Nair",
+        "Planner",
+        false,
+      ],
+      [
+        "import",
+        "0b6f1c52-7a3e-4d5b-9c21-5f0e8a7d1102",
+        "locations, June.csv",
+        ids.planner,
+        "Priya Nair",
+        "Admin",
+        true,
+      ],
+    ]);
+    const byHand = trail.find(
+      (e) => e.record_id === ids.priced && e.action === "update",
+    );
+    assert.deepEqual(madeBy(byHand), ["person", ...unnamed]);
+  });
+
   it("holds every site's records, linked by Hum's own ids", () => {
     const assets = made.records("asset");
     assert.deepEqual(
@@ -924,9 +1065,12 @@ describe("a full export's package", () => {
     );
     const [ai] = made.records("site_ai_setting");
     assert.deepEqual([ai.mode, ai.profile_id], ["own_key", "own-model"]);
-    const [key] = made.records("agent_key");
+    const key = made.records("agent_key").find((k) => k.agent_id === ids.agent);
     assert.deepEqual([key.agent_id, key.last_four], [ids.agent, "Q7X2"]);
-    assert.equal(made.records("agent_grant")[0].action, "planWorkOrders");
+    const grant = made
+      .records("agent_grant")
+      .find((g) => g.agent_id === ids.agent);
+    assert.equal(grant?.action, "planWorkOrders");
     const [event] = made
       .records("hum_event")
       .filter((e) => e.kind === "agent_key_changed");
@@ -1039,6 +1183,15 @@ describe("a full export's package", () => {
     assert.equal(again.latest?.state, "ready");
     assert.deepEqual(await fingerprint(), was);
     assert.equal(await entries(), trail + 1);
+    // A package is written before its own entry, so the next one holds it.
+    const file = await downloaded(h, token, again.latest?.id as string);
+    const next = unpack(file.bytes);
+    const own = next
+      .records("audit_entry")
+      .find((e) => e.record_id === page.latest?.id);
+    next.remove();
+    assert.deepEqual(madeBy(own), ["person", ...unnamed]);
+    assert.deepEqual([own.created_by, own.actor_name], [h.admin, "Ada Admin"]);
 
     const res = await call(
       h,
