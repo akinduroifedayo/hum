@@ -1,35 +1,44 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
+import { removeRecord } from "@hum/db";
 import {
   AUTOMATIC_READ_HEADER,
   approvalPaths,
+  intervalDay,
+  intervalTime,
   parseApprovalChanges,
 } from "@hum/session";
 import { errorIn, fieldIn, read } from "./approval-answers.ts";
 import {
   approve,
   ask,
+  begin,
   type Caller,
+  fromRequestBy,
   good,
   item,
   latest,
   peopleTold,
+  reassign,
   reject,
   someone,
 } from "./approval-calls.ts";
 import {
   bought,
+  briefFor,
   briefIn,
   direct,
   evidenceFor,
   evidenceIn,
   getEvidence,
   movedIn,
+  NOT_WAITING,
   openLabour,
   partNamed,
   past,
   postBrief,
+  provider,
   received,
   setAi,
   setRate,
@@ -37,6 +46,7 @@ import {
   time,
   twin,
   waiting,
+  zone,
 } from "./approval-evidence-harness.ts";
 import {
   byKey,
@@ -47,8 +57,10 @@ import {
   id,
   rule,
   rules,
+  schedule,
   setRoles,
   type Who,
+  writeAs,
 } from "./approval-harness.ts";
 
 const costsFor = async (who: Caller, approval: string) =>
@@ -544,6 +556,146 @@ describe("who may read it", () => {
     );
     const moved = await sameAsItem(order, all);
     assert.deepEqual([moved.technician, moved.manager], [OPEN, REFUSED]);
+  });
+
+  /** The item says who is asked, and Hum's own lines are true of it. */
+  async function briefTo(who: Caller, order: string, urgency: string) {
+    const at = await item(order);
+    provider.answers({ show: ["urgency", "rule_asked"] });
+    const { brief } = await briefFor(who, order);
+    const when = [
+      intervalDay(at.asked_at, { timeZone: zone }),
+      intervalTime(at.asked_at, zone),
+    ];
+    assert.deepEqual(
+      brief?.lines.map(({ text, sources }) => [text, sources[0]?.id]),
+      [
+        [`The urgency is ${urgency}.`, order],
+        [
+          `An approval rule asked for approval on ${when.join(", ")}.`,
+          at.approval_id,
+        ],
+      ],
+    );
+    return at;
+  }
+
+  for (const kind of ["person", "role"] as const)
+    it(`follows who can decide now, down to nobody, when a ${kind} is asked`, async () => {
+      const asked = await someone(`Asked ${kind}`, "Storekeeper");
+      const backup = await someone(`Backup ${kind}`, "Team lead");
+      await rule("Big jobs", {
+        ...(kind === "role"
+          ? { approver_person_id: null, approver_role: "Storekeeper" }
+          : { approver_person_id: asked.person }),
+        backup_person_id: backup.person,
+      });
+      const { order } = await waiting();
+      const all = {
+        asked: asked.by,
+        backup: backup.by,
+        admin: "Admin",
+      } as const;
+      const can = async () => {
+        const at = await briefTo("Admin", order, "High");
+        return [
+          at.asked.approver.kind,
+          at.asked.approver.can_decide,
+          at.asked.backup.can_decide,
+          at.backup?.id ?? null,
+        ];
+      };
+      assert.deepEqual(await can(), [kind, true, true, backup.person]);
+      assert.deepEqual(await sameAsItem(order, all), {
+        asked: OPEN,
+        backup: OPEN,
+        admin: OPEN,
+      });
+
+      await setRoles(backup.person, "Viewer");
+      assert.deepEqual(await can(), [kind, true, false, null]);
+      assert.equal((await item(order)).asked.backup.id, backup.person);
+      assert.deepEqual(await sameAsItem(order, all), {
+        asked: OPEN,
+        backup: REFUSED,
+        admin: OPEN,
+      });
+
+      await setRoles(asked.person);
+      assert.deepEqual(await can(), [kind, false, false, null]);
+      assert.deepEqual((await item(order)).waits_for, { kind: "nobody" });
+      assert.deepEqual(await sameAsItem(order, all), {
+        asked: MISSING,
+        backup: REFUSED,
+        admin: OPEN,
+      });
+    });
+
+  it("lets someone barred for sending the request read it as the item does, and decide nothing", async () => {
+    const sender = await someone("Barred sender", "Storekeeper");
+    await rule("Own requests", {
+      approver_person_id: sender.person,
+      forbid_own_request: true,
+    });
+    const order = await fromRequestBy(sender.person);
+    const { asked, you } = await item(order, sender.by);
+    assert.deepEqual(
+      [asked.approver.can_decide, you.may_decide, you.barred_own_request],
+      [false, false, true],
+    );
+    assert.deepEqual(
+      await sameAsItem(order, { sender: sender.by, backup: "Supervisor" }),
+      { sender: OPEN, backup: OPEN },
+    );
+  });
+
+  it("asks for a brief on emergency work while it waits, started or not", async () => {
+    await rule("Everything");
+    const { order } = await waiting({ urgency: "emergency" });
+    await schedule(order);
+    const all = { approver: "Manager", technician: "Technician" } as const;
+    for (const started of [null, "emergency"]) {
+      const at = await briefTo("Manager", order, "Emergency");
+      assert.deepEqual([at.emergency, at.started], [true, started]);
+      assert.deepEqual(await sameAsItem(order, all), {
+        approver: OPEN,
+        technician: REFUSED,
+      });
+      if (!started) await good(begin("Technician", order));
+    }
+    await good(reject("Manager", order));
+    assert.equal((await item(order)).started, "emergency");
+    assert.deepEqual((await sameAsItem(order, all)).approver, OPEN);
+    assert.deepEqual(await briefFor("Manager", order), NOT_WAITING);
+  });
+
+  it("goes to the new approver, whatever the rule says now", async () => {
+    const big = await rule("Big jobs");
+    const { order } = await waiting();
+    const all = {
+      was: "Manager",
+      now: "Technician",
+      backup: "Supervisor",
+      admin: "Admin",
+    } as const;
+    await good(reassign("Admin", order, id("Technician")));
+    for (const kept of [big, null]) {
+      if (!kept)
+        await writeAs(h.admin, (tx) => removeRecord(tx, "approval_rule", big));
+      for (const who of ["Technician", "Admin"] as const) {
+        const at = await briefTo(who, order, "High");
+        assert.ok(at.reassign, "it still waits");
+        assert.equal(at.reassign.rule?.id ?? null, kept);
+      }
+      assert.deepEqual(await sameAsItem(order, all), {
+        was: REFUSED,
+        now: OPEN,
+        backup: OPEN,
+        admin: OPEN,
+      });
+    }
+    await good(approve("Technician", order));
+    assert.deepEqual(await briefFor("Technician", order), NOT_WAITING);
   });
 
   it("is nobody for an approval that isn't there", async () => {

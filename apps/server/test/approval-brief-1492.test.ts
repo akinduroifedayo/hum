@@ -62,6 +62,11 @@ const waiting: ApprovalItem = {
   waits_for_me: true,
   state: "waiting",
   waits_for: null,
+  emergency: false,
+  asked: {
+    approver: { kind: "person", id: "g", name: TYPED, can_decide: true },
+    backup: { id: "b", name: TYPED, can_decide: true },
+  },
   facts: {
     description: TYPED,
     work_type: "corrective",
