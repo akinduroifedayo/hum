@@ -39,6 +39,7 @@ import { createHomeLayoutsService } from "./home-layouts.ts";
 import { createHomePinsService } from "./home-pins.ts";
 import { createHomeReportPinsService } from "./home-report-pins.ts";
 import { createHomeWidgetsService } from "./home-widgets.ts";
+import { createImportsService } from "./imports.ts";
 import { API_PAGE_MAX, API_PAGE_SIZE } from "./key-pages.ts";
 import { pruneKeyCalls } from "./key-requests.ts";
 import { createLabelsService } from "./labels.ts";
@@ -335,6 +336,7 @@ const services = databaseUrl
       pms: createPmsService(pool),
       routes: createRoutesService(pool),
       assets: createAssetsService({ pool, proofs: nameplateProofs }),
+      imports: createImportsService({ pool }),
       parts: createPartsService({ pool }),
       partMovements: createPartMovementsService(pool),
       serialSpareInspection: createSerialSpareInspectionService(pool),
