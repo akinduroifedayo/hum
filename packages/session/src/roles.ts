@@ -473,6 +473,22 @@ export const permissions = perLanguage(
         specLabel: t("session.roles.permissions.setUpApprovalRules.specLabel"),
         allowed: ["Admin"],
       },
+      // The approval must also ask them (Approval rule 2).
+      decideWorkOrderApproval: {
+        specLabel: t(
+          "session.roles.permissions.decideWorkOrderApproval.specLabel",
+        ),
+        specNote: "Approval rule 2",
+        allowed: [
+          "Technician",
+          "Team lead",
+          "Planner",
+          "Storekeeper",
+          "Supervisor",
+          "Manager",
+          "Admin",
+        ],
+      },
     }) as const satisfies Record<string, Row>,
 );
 

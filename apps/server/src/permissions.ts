@@ -138,6 +138,11 @@ const reservationCommand = {
 } as const;
 const kitParts = { kind: "action", action: "kitPartReservations" } as const;
 const approvalRules = { kind: "action", action: "setUpApprovalRules" } as const;
+/** The approval must also ask them, which its own answer checks (Approval rule 2). */
+const decideApproval = {
+  kind: "action",
+  action: "decideWorkOrderApproval",
+} as const;
 const siteSettings = { kind: "action", action: "editSites" } as const;
 const readMeter = { kind: "action", action: "recordMeterReading" } as const;
 const notificationDefaults = {
@@ -242,6 +247,14 @@ export const ROUTE_RULES = {
   "PUT /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
   "PATCH /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
   "DELETE /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
+  "GET /api/sites/:siteId/work-order-approvals": read,
+  "GET /api/work-order-approvals/:id": decideApproval,
+  "POST /api/work-order-approvals/:id/decision": decideApproval,
+  "POST /api/work-order-approvals/:id/reassign": approvalRules,
+  "POST /api/work-orders/:id/submit-approval": {
+    kind: "action",
+    action: "planWorkOrders",
+  },
   "GET /api/sites/:siteId/backlog/change": read,
   "PUT /api/sites/:siteId/backlog/dismissal": read,
   "PUT /api/sites/:siteId/backlog/insights": read,

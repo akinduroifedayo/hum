@@ -228,7 +228,10 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "POST /api/sites/:siteId/reports/:id/trash",
         "POST /api/sites/:siteId/reports/:id/versions/:revision/restore",
         "POST /api/sync/ended-guest",
+        "POST /api/work-order-approvals/:id/decision",
+        "POST /api/work-order-approvals/:id/reassign",
         "POST /api/work-orders/:id/readiness/:check/mark",
+        "POST /api/work-orders/:id/submit-approval",
         "PUT /api/agents/:id/grants",
         "PUT /api/agents/:id/read-only",
         "PUT /api/notification-settings",
@@ -360,6 +363,8 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/report-runs/:id/explanation": "person_only",
       "/api/sites/:siteId/pm-compliance/explanation": "person_only",
       "/api/work-orders/:id/estimated-cost-suggestion": "person_only",
+      "/api/sites/:siteId/work-order-approvals": "person_only",
+      "/api/work-order-approvals/:id": "person_only",
     });
     // The work order itself, its estimated cost included, stays readable (#1469).
     assert.equal(agentCall("GET", "/api/work-orders/:id"), "read");
