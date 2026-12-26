@@ -28,6 +28,7 @@
     "nodemailer": "10.6.5",
     "pdfjs-dist": "6.5.438",
     "pg": "^8.23.1",
+    "read-excel-file": "9.3.32",
     "sharp": "^0.35.6"
   },
   "devDependencies": {

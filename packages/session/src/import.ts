@@ -10,8 +10,48 @@ import {
   unreadable,
 } from "./parse.ts";
 
-export const importKinds = ["location", "asset"] as const;
-export type ImportKind = (typeof importKinds)[number];
+export const importDependencies = {
+  location: [],
+  asset: ["location"],
+} as const;
+export type ImportKind = keyof typeof importDependencies;
+export const importKinds = Object.keys(importDependencies) as ImportKind[];
+export interface ImportOrigin {
+  source: string;
+  row: number;
+}
+export interface ImportUpload {
+  file_name: string;
+  file: string;
+}
+export type KindChoice = ImportKind | "left_out";
+export interface ImportSplit {
+  column: number;
+  choices: readonly { value: string; kind: KindChoice }[];
+}
+export type PlacementTarget = ImportOrigin | { id: string } | "left_out";
+export interface ImportPlacement {
+  row: number;
+  target: PlacementTarget;
+}
+interface SourceChoices {
+  split?: ImportSplit;
+  placements?: ImportPlacement[];
+}
+export interface ImportSelection extends SourceChoices {
+  sheet: string | null;
+  header_row: number;
+  mappings: ImportMapping[];
+}
+export interface ImportSet {
+  files: (ImportUpload & { sources: ImportSelection[] })[];
+}
+export interface ImportSourceInfo extends SourceChoices {
+  name: string;
+  header_row: number;
+  headers: string[];
+  mapping: ImportMapping | null;
+}
 
 export const importFields = {
   location: ["name", "parent"],
@@ -40,7 +80,7 @@ export interface ImportMapping {
 /** A record as a reason names it: its old number, its Hum code, or its row when it has neither. */
 export type ImportRef =
   | { by: "source" | "code"; value: string }
-  | { by: "row"; value: number };
+  | { by: "row"; value: number; source?: string };
 
 export type ImportLink = "parent" | "location";
 
@@ -52,9 +92,10 @@ export interface ImportDifference {
 
 /** Why a record can't come in, or why Hum's own values stay. */
 export type ImportReason =
+  | { code: "left_out" }
   | { code: "source_id_missing" }
   /** Rows with one old number that don't say the same. */
-  | { code: "rows_differ"; rows: number[] }
+  | { code: "rows_differ"; rows: number[]; origins?: ImportOrigin[] }
   /** Two records already in Hum came from this old number. */
   | { code: "source_id_ambiguous"; matches: ImportRef[] }
   | { code: "extra_cells" }
@@ -78,11 +119,19 @@ export type ImportReason =
   /** Already in Hum with other values, which stay. */
   | { code: "differs"; differences: ImportDifference[] };
 
-export const importResults = ["new", "no_change", "skipped", "error"] as const;
+export const importResults = [
+  "new",
+  "no_change",
+  "skipped",
+  "left_out",
+  "error",
+] as const;
 export type ImportResult = (typeof importResults)[number];
 
 /** One record of the file and what an import does with it. */
 export interface ImportOutcome {
+  kind?: ImportKind;
+  origins?: ImportOrigin[];
   /** The spreadsheet rows that describe it. */
   rows: number[];
   source_id: string | null;
@@ -98,6 +147,7 @@ export type ImportCounts = Record<ImportResult, number>;
 
 /** `POST /api/sites/:siteId/imports/preview`: what an import would do. Nothing is saved. */
 export interface ImportPreview {
+  locations?: { id: string; name: string; code: string }[];
   outcomes: ImportOutcome[];
   counts: ImportCounts;
   /** Names exactly this plan. The import runs only if it still holds. */
@@ -105,19 +155,22 @@ export interface ImportPreview {
 }
 
 /** Why a mapped file as a whole is refused. */
-export type ImportRefusal =
-  /** Records of this kind were imported here before, and this file names no identifying column. */
+export type ImportRefusal = {
+  source?: string;
+  kind?: ImportKind;
+} & (
   | { error: "needs_identifying_column" }
   /** A file with these columns came in with no identifying column. */
   | { error: "imported_without_ids"; batch: number }
   /** A file with these columns came in by another identifying column. */
-  | { error: "identified_by_other_column"; batch: number; column: number };
+  | { error: "identified_by_other_column"; batch: number; column: number }
+);
 
 export type ImportError =
   | { error: "bad_request" }
   | { error: "not_found" }
   | { error: "role_refused" }
-  | ({ error: "file" } & ImportFileProblem)
+  | ({ error: "file"; source?: string } & ImportFileProblem)
   | ImportRefusal
   /** The site changed since the preview, so this is the new one. Nothing was saved. */
   | { error: "preview_changed"; preview: ImportPreview }
@@ -129,6 +182,7 @@ export type ImportError =
 
 /** One line of the site's past imports. */
 export interface ImportBatch {
+  sources?: ImportSourceInfo[];
   id: string;
   /** Counts up from 1 at each site, as in "Import 3". */
   number: number;
@@ -244,6 +298,7 @@ export const noImportCounts = (): ImportCounts => ({
   new: 0,
   no_change: 0,
   skipped: 0,
+  left_out: 0,
   error: 0,
 });
 
@@ -315,6 +370,7 @@ function parseCounts(value: unknown, path: string): ImportCounts {
   return {
     new: amount(counts.new, `${path}.new`),
     no_change: amount(counts.no_change, `${path}.no_change`),
+    left_out: amount(counts.left_out ?? 0, path),
     skipped: amount(counts.skipped, `${path}.skipped`),
     error: amount(counts.error, `${path}.error`),
   };
@@ -323,10 +379,24 @@ function parseCounts(value: unknown, path: string): ImportCounts {
 const allFields = importFields.asset;
 const links = ["parent", "location"] as const;
 
+function origins(value: unknown, path: string) {
+  return value == null
+    ? {}
+    : {
+        origins: list(value, path).map((v) => {
+          const o = object(v, path);
+          return { source: str(o.source, path), row: position(o.row, path) };
+        }),
+      };
+}
 function parseRef(value: unknown, path: string): ImportRef {
   const ref = object(value, path);
   return ref.by === "row"
-    ? { by: "row", value: position(ref.value, `${path}.value`) }
+    ? {
+        by: "row",
+        ...(ref.source ? { source: str(ref.source, path) } : {}),
+        value: position(ref.value, `${path}.value`),
+      }
     : {
         by: oneOf(["source", "code"], ref.by, `${path}.by`),
         value: str(ref.value, `${path}.value`),
@@ -343,6 +413,7 @@ function parseReason(value: unknown, path: string): ImportReason | null {
     );
   switch (reason.code) {
     case "source_id_missing":
+    case "left_out":
     case "extra_cells":
     case "name_missing":
     case "location_missing":
@@ -350,6 +421,7 @@ function parseReason(value: unknown, path: string): ImportReason | null {
     case "rows_differ":
       return {
         code: reason.code,
+        ...origins(reason.origins, path),
         rows: list(reason.rows, `${path}.rows`).map((r) =>
           position(r, `${path}.rows`),
         ),
@@ -412,6 +484,8 @@ function parseReason(value: unknown, path: string): ImportReason | null {
 function parseOutcome(value: unknown, path: string): ImportOutcome {
   const outcome = object(value, path);
   return {
+    ...(outcome.kind ? { kind: oneOf(importKinds, outcome.kind, path) } : {}),
+    ...origins(outcome.origins, path),
     rows: list(outcome.rows, `${path}.rows`).map((r) =>
       position(r, `${path}.rows`),
     ),
@@ -427,6 +501,18 @@ function parseOutcome(value: unknown, path: string): ImportOutcome {
 export function parseImportPreview(body: unknown): ImportPreview {
   const preview = object(body, "preview");
   return {
+    ...(preview.locations
+      ? {
+          locations: list(preview.locations, "locations").map((v) => {
+            const l = object(v, "location");
+            return {
+              id: str(l.id, "id"),
+              name: str(l.name, "name"),
+              code: str(l.code, "code"),
+            };
+          }),
+        }
+      : {}),
     outcomes: list(preview.outcomes, "outcomes").map((o) =>
       parseOutcome(o, "outcomes"),
     ),
@@ -456,6 +542,37 @@ function parseBatch(value: unknown, path: string): ImportBatch {
   const batch = object(value, path);
   return {
     ...parseBatchName(batch, path),
+    ...(batch.sources
+      ? {
+          sources: list(batch.sources, path).map((v) => {
+            const source = object(v, path);
+            const headers = texts(source.headers, path);
+            return {
+              name: str(source.name, path),
+              header_row: position(source.header_row, path),
+              headers,
+              ...(source.split
+                ? {
+                    split:
+                      readImportSplit(source.split, headers.length) ??
+                      unreadable(path),
+                  }
+                : {}),
+              ...(source.placements
+                ? {
+                    placements:
+                      readPlacements(source.placements) ?? unreadable(path),
+                  }
+                : {}),
+              mapping:
+                source.mapping === null && source.split
+                  ? null
+                  : (readImportMapping(source.mapping, headers.length) ??
+                    unreadable(path)),
+            };
+          }),
+        }
+      : {}),
     kind: oneOf(importKinds, batch.kind, `${path}.kind`),
     file_name: str(batch.file_name, `${path}.file_name`),
     created_at: str(batch.created_at, `${path}.created_at`),
@@ -556,4 +673,107 @@ export function parseImportUndo(body: unknown): ImportUndo {
     default:
       return unreadable("state");
   }
+}
+
+export function parseImportSources(body: unknown) {
+  return list(object(body, "read").sources, "sources").map((v) => {
+    const source = object(v, "source");
+    return {
+      name: str(source.name, "name"),
+      sheet: strOrNull(source.sheet, "sheet"),
+      ...(source.problem === undefined
+        ? {}
+        : {
+            problem: oneOf(
+              ["sheet", "too_many_rows", "too_many_columns"] as const,
+              source.problem,
+              "problem",
+            ),
+          }),
+      rows: list(source.rows, "rows").map((r) => {
+        const row = object(r, "row");
+        return {
+          row: position(row.row, "row"),
+          cells: texts(row.cells, "cells"),
+        };
+      }),
+    };
+  });
+}
+
+// Meter and PM rows must never reach a different kind’s writer.
+export function unsupportedKind(value: string) {
+  const label = value.trim().toLowerCase().replace(/s$/, "");
+  return (
+    (label === "meter" || label === "pm") &&
+    !importKinds.some((k) => String(k) === label)
+  );
+}
+
+export function readImportSplit(
+  raw: unknown,
+  width: number,
+): ImportSplit | null {
+  if (
+    !isObject(raw) ||
+    !isPosition(raw.column) ||
+    raw.column >= width ||
+    !Array.isArray(raw.choices)
+  )
+    return null;
+  const choices: { value: string; kind: KindChoice }[] = [];
+  const seen = new Set<string>();
+  for (const c of raw.choices) {
+    if (
+      !isObject(c) ||
+      typeof c.value !== "string" ||
+      seen.has(c.value) ||
+      (c.kind !== "left_out" && (!isKind(c.kind) || unsupportedKind(c.value)))
+    )
+      return null;
+    seen.add(c.value);
+    choices.push({ value: c.value, kind: c.kind });
+  }
+  return { column: raw.column, choices };
+}
+
+export function readPlacements(raw: unknown): ImportPlacement[] | null {
+  if (!Array.isArray(raw)) return null;
+  const placements: ImportPlacement[] = [];
+  const seen = new Set<number>();
+  for (const p of raw) {
+    if (!isObject(p) || !isPosition(p.row) || !p.row || seen.has(p.row))
+      return null;
+    seen.add(p.row);
+    const t = p.target;
+    if (t === "left_out") placements.push({ row: p.row, target: t });
+    else if (isObject(t) && isUuid(t.id) && !("source" in t || "row" in t))
+      placements.push({ row: p.row, target: { id: t.id } });
+    else if (
+      isObject(t) &&
+      !("id" in t) &&
+      typeof t.source === "string" &&
+      isPosition(t.row) &&
+      t.row
+    )
+      placements.push({ row: p.row, target: { source: t.source, row: t.row } });
+    else return null;
+  }
+  return placements;
+}
+
+export function splitRows(table: ImportTable, split: ImportSplit) {
+  const decisions = new Map(split.choices.map((c) => [c.value, c.kind]));
+  const seen = new Set<string>();
+  const groups = new Map<KindChoice, ImportTable["rows"]>();
+  for (const row of table.rows) {
+    const value = (row.cells[split.column] ?? "").trim();
+    const kind = decisions.get(value);
+    if (!kind) return null;
+    seen.add(value);
+    const rows = groups.get(kind) ?? [];
+    rows.push(row);
+    groups.set(kind, rows);
+  }
+  return seen.size === decisions.size ? groups : null;
 }
