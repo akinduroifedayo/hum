@@ -95,6 +95,7 @@ const everyService: Record<keyof Services, never> = {
   push: unused,
   agents: unused,
   firstWeek: unused,
+  firstWeekSuggestions: unused,
   imports: unused,
   agentProposals: unused,
 };
@@ -115,6 +116,7 @@ const WRITES_WITHOUT_A_ROLE = new Set([
   "PUT /api/first-week/visibility",
   "PUT /api/first-week/completion-seen",
   "POST /api/first-week/report-opened",
+  "POST /api/first-week/suggestion",
   "POST /api/push/device",
   "DELETE /api/push/device",
 ]);

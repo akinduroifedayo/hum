@@ -18,6 +18,7 @@ export const aiFeatures = [
   "purchase_suggestions",
   "nameplate_reading",
   "report_drafts",
+  "first_week_suggestions",
 ] as const;
 
 export type AiFeature = (typeof aiFeatures)[number];
@@ -224,6 +225,14 @@ export const AI_FEATURES: Record<
         label: t("session.ai.reportDrafts.equipmentTypes"),
       },
       { field: "language", label: t("session.ai.reportDrafts.language") },
+    ],
+  },
+  first_week_suggestions: {
+    label: t("session.ai.firstWeekSuggestions.label"),
+    sends: [
+      { field: "step", label: t("session.ai.firstWeekSuggestions.step") },
+      { field: "counts", label: t("session.ai.firstWeekSuggestions.counts") },
+      { field: "facts", label: t("session.ai.firstWeekSuggestions.facts") },
     ],
   },
 }));

@@ -1,6 +1,7 @@
 import { type FirstWeekRefusal, isFirstWeekStep } from "@hum/session";
 import type { Context } from "hono";
 import type { FirstWeekService } from "./first-week.ts";
+import type { FirstWeekSuggestions } from "./first-week-suggestion.ts";
 import type { RouteGate } from "./route-gate.ts";
 
 const NOT_FOUND: FirstWeekRefusal = { error: "not_found" };
@@ -61,5 +62,21 @@ export function mountFirstWeekRoutes(gate: RouteGate, list: FirstWeekService) {
     if (!isUuid(site_id) || !(report_id === null || isUuid(report_id)))
       return c.json(BAD_REQUEST, 400);
     return answer(c, await list.recordReportOpened(actor, site_id, report_id));
+  });
+}
+
+/**
+ * The AI suggestion for the next step (#1500), apart from the list so the
+ * list never waits for AI. A POST, because it can send a request to the
+ * site's AI. Null never says why.
+ */
+export function mountFirstWeekSuggestionRoute(
+  gate: RouteGate,
+  suggestions: FirstWeekSuggestions,
+) {
+  gate.post("/api/first-week/suggestion", async (c, { actor }) => {
+    c.header("Cache-Control", "no-store");
+    const result = await suggestions.suggest(actor);
+    return "error" in result ? c.json(NOT_FOUND, 404) : c.json(result);
   });
 }

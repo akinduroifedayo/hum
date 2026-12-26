@@ -714,6 +714,11 @@ export const session = {
   "session.ai.reportDrafts.equipmentTypes":
     "names of the site’s equipment types",
   "session.ai.reportDrafts.language": "the site’s language",
+  "session.ai.firstWeekSuggestions.label": "First week suggestions",
+  "session.ai.firstWeekSuggestions.step": "which setup step is next",
+  "session.ai.firstWeekSuggestions.counts": "that step’s counts",
+  "session.ai.firstWeekSuggestions.facts":
+    "counts of unlabelled assets or switched-off PMs, critical ones separately",
   "session.ai.AI_MODE_LABELS.on": "On",
   "session.ai.AI_MODE_LABELS.own_key": "Own key",
   "session.ai.AI_MODE_LABELS.own_agent": "Own agent",

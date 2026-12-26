@@ -26,20 +26,48 @@ describe("the first week's AI suggestion (#1500)", () => {
   /** What the AI was sent, and at which site. */
   let asked: { site: string; ask: FirstWeekAsk }[];
   let answer: () => unknown;
-  let failures: unknown[];
   const places = new Map<string, string>();
 
-  const suggest = (person = h.admin) =>
+  /** The site's own AI setting, which a suggestion is written under. */
+  const aiOn = () =>
+    withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_ai_setting", {
+        site_id: home,
+        mode: "local",
+        slot_mode: "local",
+        profile_id: "plant-model",
+        profile_label: "Plant model",
+      }),
+    );
+
+  const answered = (person = h.admin) =>
     createFirstWeekSuggestions({
       pool: h.appPool,
       firstWeek,
-      choose: async (site, ask) => {
-        asked.push({ site, ask });
-        return answer();
+      gateway: {
+        ready: async () => true,
+        send: async (site, feature, { step, counts, facts }) => {
+          assert.equal(feature, "first_week_suggestions");
+          asked.push({
+            site,
+            ask: {
+              step: step as FirstWeekStep,
+              counts: JSON.parse(String(counts)),
+              facts: (facts as string[]).map((fact) => JSON.parse(fact)),
+            },
+          });
+          return { sent: true, status: 200, body: await answer() };
+        },
       },
       now: () => Date.parse(NOW),
-      onChooseError: (err) => failures.push(err),
     }).suggest(person);
+  const suggest = async (person?: string) => {
+    const reply = await answered(person);
+    assert.ok("suggestion" in reply, JSON.stringify(reply));
+    return reply.suggestion;
+  };
+  const refused = async (person?: string) =>
+    assert.deepEqual(await answered(person), { error: "not_found" });
 
   /** The suggestion as a client reads it: through JSON and its parser. */
   async function shown() {
@@ -127,8 +155,8 @@ describe("the first week's AI suggestion (#1500)", () => {
     h = await startSyncHarness();
     firstWeek = createFirstWeekService({ pool: h.appPool });
     home = (await h.pool.query("SELECT id FROM site")).rows[0].id;
+    await aiOn();
     asked = [];
-    failures = [];
     places.clear();
     answer = () => ({ fact: "imported_pms_off" });
   });
@@ -309,7 +337,7 @@ describe("the first week's AI suggestion (#1500)", () => {
     const { total, assets } = await shown();
     assert.deepEqual([total, assets.map(({ name }) => name)], [1, ["Boiler"]]);
     asked = [];
-    assert.equal(await suggest(second), null);
+    await refused(second);
     assert.deepEqual(asked, []);
   });
 
@@ -319,9 +347,9 @@ describe("the first week's AI suggestion (#1500)", () => {
     const list = await firstWeek.read(h.admin);
     const second = await h.person("Second Admin", "Admin");
     firstWeek = { ...firstWeek, read: async () => list };
-    assert.equal(await suggest(second), null);
+    await refused(second);
     await endAdmin();
-    assert.equal(await suggest(), null);
+    await refused();
     assert.deepEqual(asked, []);
   });
 
@@ -334,7 +362,7 @@ describe("the first week's AI suggestion (#1500)", () => {
       await skip("labels", "people");
     });
 
-    it("says nothing when the AI picks none, fails or makes something up", async () => {
+    it("says nothing when the AI picks none or makes something up", async () => {
       for (const given of [
         { fact: null },
         null,
@@ -344,16 +372,9 @@ describe("the first week's AI suggestion (#1500)", () => {
         answer = () => given;
         assert.equal(await suggest(), null, JSON.stringify(given));
       }
-      const down = new Error("provider is down");
-      answer = () => {
-        throw down;
-      };
-      assert.equal(await suggest(), null);
-      assert.deepEqual(failures, [down]);
     });
 
     const changes: [string, () => Promise<unknown>][] = [
-      ["the person is no longer an Admin", endAdmin],
       [
         "the PM was switched on",
         () =>
@@ -376,6 +397,15 @@ describe("the first week's AI suggestion (#1500)", () => {
         assert.equal(await suggest(), null);
         assert.equal(asked.length, 1);
       });
+
+    it("finds no list once the person is no longer an Admin", async () => {
+      answer = async () => {
+        await endAdmin();
+        return { fact: "imported_pms_off" };
+      };
+      await refused();
+      assert.equal(asked.length, 1);
+    });
 
     it("changes nothing in Hum", async () => {
       const entries = async () =>

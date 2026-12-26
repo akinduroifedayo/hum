@@ -33,6 +33,7 @@ import { createDocumentPages } from "./document-pages.ts";
 import { createDocumentsService } from "./documents.ts";
 import { sweepDueWork } from "./due-work.ts";
 import { createFirstWeekService } from "./first-week.ts";
+import { createFirstWeekSuggestions } from "./first-week-suggestion.ts";
 import { createFlagsService } from "./flags.ts";
 import { createHomeDefaultsService } from "./home-defaults.ts";
 import { createHomeFiltersService } from "./home-filters.ts";
@@ -318,6 +319,7 @@ const backlog = createBacklogService({
 const pmCompliance = createPmComplianceService({ pool });
 const reportRuns = createReportRuns({ pool, backlog, pmCompliance });
 const reportBuilder = createReportBuilderService({ pool });
+const firstWeek = createFirstWeekService({ pool });
 
 const services = databaseUrl
   ? {
@@ -337,7 +339,12 @@ const services = databaseUrl
       pms: createPmsService(pool),
       routes: createRoutesService(pool),
       assets: createAssetsService({ pool, proofs: nameplateProofs }),
-      firstWeek: createFirstWeekService({ pool }),
+      firstWeek,
+      firstWeekSuggestions: createFirstWeekSuggestions({
+        pool,
+        firstWeek,
+        gateway: createAiGateway({ pool, ...(devAi ?? { config: aiConfig }) }),
+      }),
       imports: createImportsService({ pool }),
       parts: createPartsService({ pool }),
       partMovements: createPartMovementsService(pool),

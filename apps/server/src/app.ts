@@ -201,7 +201,11 @@ import {
   readUseVersion,
 } from "./documents.ts";
 import type { FirstWeekService } from "./first-week.ts";
-import { mountFirstWeekRoutes } from "./first-week-routes.ts";
+import {
+  mountFirstWeekRoutes,
+  mountFirstWeekSuggestionRoute,
+} from "./first-week-routes.ts";
+import type { FirstWeekSuggestions } from "./first-week-suggestion.ts";
 import { type FlagsService, readNewFlag } from "./flags.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
 import { mountHomeDefaultRoutes } from "./home-default-routes.ts";
@@ -1168,6 +1172,7 @@ export function createApp({
     backlog?: BacklogService;
     backlogViews?: BacklogViewsService;
     firstWeek?: FirstWeekService;
+    firstWeekSuggestions?: FirstWeekSuggestions;
     imports?: ImportsService;
     homePins?: HomePinsService;
     homeReportPins?: HomeReportPinsService;
@@ -1271,6 +1276,7 @@ export function createApp({
     backlogViews,
     homePins,
     firstWeek,
+    firstWeekSuggestions,
     imports,
     homeReportPins,
     homeFilters,
@@ -4099,6 +4105,11 @@ export function createApp({
   }
 
   if (firstWeek) mountFirstWeekRoutes(gate.routes.forbidAgents(), firstWeek);
+  if (firstWeekSuggestions)
+    mountFirstWeekSuggestionRoute(
+      gate.routes.forbidAgents(),
+      firstWeekSuggestions,
+    );
   if (imports) mountImportRoutes(gate.routes.forbidAgents(), imports);
   if (reportBuilder) mountReportBuilderRoutes(gate.routes, reportBuilder);
   if (reportDraftAsks) mountReportDraftAskRoutes(gate.routes, reportDraftAsks);
