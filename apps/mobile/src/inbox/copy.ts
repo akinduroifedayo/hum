@@ -361,6 +361,8 @@ export function notAppliedReason(
       case "undo_unavailable":
         return t("mobile.inbox.copy.notAppliedReason.2");
       default:
+        if (refusal.reason === "unknown_record")
+          return t("mobile.inbox.copy.notAppliedReason.gone");
         return refusal.reason === "not_allowed"
           ? t("mobile.inbox.copy.notAppliedReason.3")
           : t("mobile.inbox.copy.notAppliedReason.4");

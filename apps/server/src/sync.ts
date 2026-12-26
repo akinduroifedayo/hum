@@ -741,6 +741,7 @@ export function createSyncService({
     entry: SyncedTable,
     change: Change,
     row: JsonRow,
+    late = false,
   ): Promise<Receipt> {
     const write: Record<string, Json> = {};
     const clashes: Array<{ field: string; base: number; server: number }> = [];
@@ -749,6 +750,8 @@ export function createSyncService({
     const gone =
       (entry.table === "asset" || entry.table === "location") &&
       Boolean(row.deleted_at ?? row.undone_at);
+    // A person is already settling a late one, and accepting it would write nothing.
+    if (gone && late) return refuse(change, "unknown_record");
     for (const [field, value] of Object.entries(change.fields)) {
       const server = row.field_versions[field] ?? 0;
       const base = change.base[field] ?? 0;
@@ -1157,7 +1160,7 @@ export function createSyncService({
     if (record.scope !== change.site_id) return refuse(change, "wrong_site");
 
     if (change.op === "update")
-      return update(tx, who, entry, change, record.row);
+      return update(tx, who, entry, change, record.row, late);
 
     const removed =
       record.row.deleted_at === null
