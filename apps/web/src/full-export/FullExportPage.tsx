@@ -1,5 +1,4 @@
 import { t } from "@hum/i18n/web";
-import type { FullExportContents } from "@hum/session";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
@@ -10,7 +9,6 @@ import {
   useState,
 } from "react";
 import { SheetNote } from "../auth/Field.tsx";
-import type { FullExportApi } from "../full-export-api.ts";
 import {
   contentsRows,
   contentsShown,
@@ -28,7 +26,6 @@ import type { FullExports } from "./useFullExport.ts";
 
 /** Settings › Full export, for the whole company (#1466). */
 export function FullExportPage({
-  api,
   exports,
   organisation,
   siteName,
@@ -37,7 +34,6 @@ export function FullExportPage({
   layout,
   nav,
 }: {
-  api: FullExportApi;
   exports: FullExports;
   organisation: string;
   siteName: string;
@@ -48,21 +44,11 @@ export function FullExportPage({
   nav: SettingsLinks;
 }) {
   const compact = layout === "compact";
-  const { page, reload } = exports;
-  const [counted, setCounted] = useState<FullExportContents | null>(null);
-  const { contents, live: wanted } = contentsShown(page, counted);
-  const latestId = page?.latest?.id;
-  useEffect(() => {
-    if (!wanted) setCounted(null);
-    if (!wanted || !online) return;
-    let live = true;
-    void api.contents().then((result) => {
-      if (live && result.ok) setCounted(result.value);
-    });
-    return () => {
-      live = false;
-    };
-  }, [api, online, wanted, latestId]);
+  const { page, reload, enter } = exports;
+  useLayoutEffect(() => enter(), [enter]);
+  // What an earlier visit left is out of date until this one has read.
+  const current = exports.settled || !online ? page : null;
+  const { contents } = contentsShown(page, exports.counted);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerId = useId();
@@ -102,8 +88,8 @@ export function FullExportPage({
     />
   );
 
-  const earlier = page ? earlierRows(page, timeZone) : [];
-  const body = page ? (
+  const earlier = current ? earlierRows(current, timeZone) : [];
+  const body = current ? (
     <div className="settings-page">
       {online ? null : (
         <SheetNote
@@ -113,7 +99,7 @@ export function FullExportPage({
         />
       )}
       <ExportPanel
-        view={panelView(page, { timeZone, now: new Date() })}
+        view={panelView(current, { timeZone, now: new Date() })}
         exports={exports}
         online={online}
       />

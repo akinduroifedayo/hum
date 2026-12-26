@@ -3853,7 +3853,6 @@ export function Shell({
             />
           ) : settings === "full-export" ? (
             <FullExportPage
-              api={fullExportApi}
               exports={fullExports}
               organisation={sites.organisation}
               siteName={site.name}

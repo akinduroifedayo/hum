@@ -14,7 +14,6 @@ import {
   failureEffect,
   finishedToast,
   mayMakeFullExport,
-  nextExpiry,
   panelView,
 } from "../src/full-export-model.ts";
 import { emailLink } from "../src/links.ts";
@@ -278,20 +277,6 @@ it("tells only the Admin who started it that it ended", () => {
   );
 });
 
-it("knows when the next kept file expires", () => {
-  assert.equal(nextExpiry(null), null);
-  assert.equal(nextExpiry(page({ latest: made })), null);
-  assert.equal(
-    nextExpiry(
-      page({
-        latest: ready,
-        earlier: [{ ...ready, expires_at: "2026-12-26T00:00:00Z" }],
-      }),
-    ),
-    Date.parse("2026-12-26T00:00:00Z"),
-  );
-});
-
 it("is for an Admin of all sites, not one site's Admin", () => {
   assert.equal(
     mayMakeFullExport({ ...sampleSession, companyRole: "Admin" }),
@@ -338,13 +323,13 @@ it("reads the server's answers, and refuses one it doesn't know", async () => {
   });
   assert.equal(sent[0]?.[0], "/api/full-exports");
   assert.equal(sent[0]?.[1]?.body, JSON.stringify({ site_id: "site-1" }));
-  assert.equal((await api.page()).ok, false);
-  assert.equal((await api.page()).ok, true);
-  assert.equal((await api.page()).ok, false);
-  assert.equal((await api.page()).ok, false);
+  assert.equal((await api.page("person")).ok, false);
+  assert.equal((await api.page("person")).ok, true);
+  assert.equal((await api.page("person")).ok, false);
+  assert.equal((await api.page("person")).ok, false);
   const gone = await createFullExportApi(async () =>
     Response.json({ error: "not_found" }, { status: 404 }),
-  ).page();
+  ).page("person");
   assert.ok(!gone.ok);
   assert.equal(failureEffect(gone.error), "refused");
   assert.equal(

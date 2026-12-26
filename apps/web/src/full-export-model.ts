@@ -288,14 +288,6 @@ export function finishedToast(
     : { text: t("web.fullExport.toast.failed"), done: false };
 }
 
-/** The next moment a kept file expires, so the page can show that it has. */
-export function nextExpiry(page: FullExportPage | null): number | null {
-  const kept = [page?.latest, ...(page?.earlier ?? [])].flatMap((e) =>
-    e?.state === "ready" && e.expires_at ? [Date.parse(e.expires_at)] : [],
-  );
-  return kept.length > 0 ? Math.min(...kept) : null;
-}
-
 export function failureEffect(
   failure: Failure<FullExportError>,
 ): "signed_out" | "refused" | "offline" | "failed" {

@@ -93,11 +93,12 @@ function parseError(body: unknown): FullExportError | null {
     : null;
 }
 
+/** A read a timer asks for doesn't keep the person signed in. */
+export type AskedBy = "person" | "timer";
+
 export interface FullExportApi {
-  page(): Promise<FullExportResult<FullExportPage>>;
-  /** The same read, asked by a timer: it doesn't keep the person signed in. */
-  poll(): Promise<FullExportResult<FullExportPage>>;
-  contents(): Promise<FullExportResult<FullExportContents>>;
+  page(by: AskedBy): Promise<FullExportResult<FullExportPage>>;
+  contents(by: AskedBy): Promise<FullExportResult<FullExportContents>>;
   /** Starts one, or answers with the one being built. */
   start(siteId: string): Promise<FullExportResult<FullExportPage>>;
 }
@@ -106,15 +107,21 @@ export function createFullExportApi(
   fetchImpl: Fetch = humFetch,
   timerFetch: Fetch = automaticFetch,
 ): FullExportApi {
-  const call = createCaller(fetchImpl, parseError);
-  const byTimer = createCaller(timerFetch, parseError);
+  const call = {
+    person: createCaller(fetchImpl, parseError),
+    timer: createCaller(timerFetch, parseError),
+  };
   const root = "/api/full-exports";
   return {
-    page: () => call(root, { method: "GET" }, parsePage),
-    poll: () => byTimer(root, { method: "GET" }, parsePage),
-    contents: () => call(`${root}/contents`, { method: "GET" }, parseContents),
+    page: (by) => call[by](root, { method: "GET" }, parsePage),
+    contents: (by) =>
+      call[by](`${root}/contents`, { method: "GET" }, parseContents),
     start: (siteId) =>
-      call(root, { method: "POST", body: { site_id: siteId } }, parsePage),
+      call.person(
+        root,
+        { method: "POST", body: { site_id: siteId } },
+        parsePage,
+      ),
   };
 }
 

@@ -14,6 +14,7 @@ Preconditions: signed in as Ada Admin.
 6. Select `Make a new one`. The first file moves to `Earlier exports`, still with `Download`.
 7. Open `Audit trail`. Each export has one entry, `Full export made`, marked company-wide, with its size.
 8. Sign in as Priya Nair or Mei Tanaka: Settings has no `Full export`, and `GET /api/full-exports` answers 404.
+9. Two Admins see one export. In `People & roles`, give Mei Tanaka the company-level role `Admin`, and sign in as Mei in a second browser context. Open `Full export` in both, then take Mei to `Audit trail`. Start a build as Ada, held still as below. Bring Mei back through `Manage`: the panel says `Building the export`, then `Ready to download` after you let the build go, with no reload and no toast for Mei. With Mei on the open panel, select `Make a new one` as Ada: Mei's panel follows within about 3 seconds. Mei's requests to `/api/full-exports` never overlap, and stop when Mei leaves the panel with nothing being built.
 
 Readback: `GET /api/full-exports` and `GET /api/full-exports/contents`, signed in as Ada.
 
@@ -21,5 +22,6 @@ Readback: `GET /api/full-exports` and `GET /api/full-exports/contents`, signed i
 
 - A site's own Admin doesn't have the page. Only `Admin · all sites` does.
 - The email needs a mail service. Without one the panel says `Come back to this page when it’s ready.` `apps/server/test/full-export.test.ts` covers the email with a test mail server.
-- The build is too quick to see on the fixture. To hold one still, keep `LOCK TABLE vendor IN ACCESS EXCLUSIVE MODE` open in `psql` on the run's own database, then roll back. It changes no data.
+- The build is too quick to see on the fixture. To hold one still, keep `LOCK TABLE full_export_part IN SHARE MODE` open in `psql` on the run's own database, then roll back. It changes no data, and every other screen keeps working.
 - Failed and expired need a full disk or 7 days. Cover their looks in `apps/web/test/full-export-1466.test.ts`, or answer the page's `GET` in the browser with that state and say that you did.
+- Playwright keeps every tab `visible`. To check a switch to another tab, run Chromium headed (`xvfb-run`), and send `Emulation.setFocusEmulationEnabled` with `enabled: false` first.
