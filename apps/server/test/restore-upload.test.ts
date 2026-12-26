@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { createRecord, migrate, updateRecord, withActor } from "@hum/db";
+import {
+  createRecord,
+  migrate,
+  migrationsDir,
+  updateRecord,
+  withActor,
+} from "@hum/db";
 import { dropDatabase, freshDatabase } from "@hum/db/testing";
 import pg from "pg";
 import { createAuthService, hashToken } from "../src/auth.ts";
@@ -10,7 +18,9 @@ import { checkRestore } from "../src/restore-reader.ts";
 import {
   claimedUploadSource,
   createRestoreUploads,
+  finishClaimedUpload,
   newUploadToken,
+  releaseClaimedUpload,
   type UploadLimits,
 } from "../src/restore-upload.ts";
 import { sha256 } from "./full-export-package.ts";
@@ -345,7 +355,7 @@ describe("restore uploads", () => {
       const claimed = await uploads.claim(token);
       assert.ok(claimed.ok);
       assert.equal(await source.identity(), first);
-      const loader = await claimedUploadSource(owner, claimed.uploadId);
+      const loader = await claimedUploadSource(owner, claimed.claimId);
       assert.equal(await loader.identity(), first);
       assert.ok(zip.equals(await loader.read(0, zip.length)));
     } finally {
@@ -461,6 +471,8 @@ describe("restore uploads", () => {
       "CREATE TABLE restore_staging.mine (id int)",
       "SELECT restore_staging.closed()",
       `SELECT restore_staging.piece('${randomUUID()}', 0, 1)`,
+      `SELECT restore_staging.finish('${randomUUID()}')`,
+      `SELECT restore_staging.release('${randomUUID()}')`,
     ])
       await assert.rejects(app.query(sql), { code: "42501" }, sql);
     const { rows } = await owner.query<{ outside: number }>(
@@ -586,6 +598,114 @@ describe("restore uploads", () => {
     assert.ok(
       zip.equals(await (await uploads.source(winner)).read(0, zip.length)),
     );
+  });
+
+  async function claimed(uploads = service()) {
+    const token = await sent(uploads);
+    const claim = await uploads.claim(token);
+    assert.ok(claim.ok);
+    return { uploads, token, claimId: claim.claimId };
+  }
+
+  it("lets only the owner end a claim, by any route", async () => {
+    const { claimId } = await claimed();
+    for (const end of ["finish", "release"])
+      await assert.rejects(
+        app.query(`SELECT restore_staging.${end}($1)`, [claimId]),
+        { code: "42501" },
+      );
+    const { rows } = await owner.query<{ calls: string }>(
+      `SELECT p.proname AS calls FROM pg_proc p
+       WHERE p.pronamespace = 'public'::regnamespace
+         AND p.prosrc ~ 'restore_staging\\.(finish|release)'`,
+    );
+    assert.deepEqual(rows, []);
+    const granted = await owner.query(
+      `SELECT FROM pg_proc p, aclexplode(p.proacl) a
+       WHERE p.pronamespace = 'restore_staging'::regnamespace AND a.grantee <> p.proowner`,
+    );
+    assert.equal(granted.rowCount, 0);
+    assert.deepEqual(await staged(), [["claimed", parts()]]);
+  });
+
+  it("gives a released file back for another 24 hours, and an old release can't end a newer claim", async () => {
+    const { uploads, token, claimId } = await claimed();
+    await lapse(token);
+    assert.equal(await releaseClaimedUpload(owner, claimId), "released");
+    const status = await uploads.status(token);
+    assert.ok(status.ok && status.state === "finalized");
+    const left = Date.parse(status.expiresAt) - Date.now();
+    assert.ok(left > 23 * 3_600_000 && left <= 24 * 3_600_000 + 60_000);
+    assert.equal(await releaseClaimedUpload(owner, claimId), "released");
+    assert.deepEqual(await uploads.status(token), status);
+
+    const again = await uploads.claim(token);
+    assert.ok(again.ok);
+    assert.notEqual(again.claimId, claimId);
+    assert.equal(await releaseClaimedUpload(owner, claimId), "gone");
+    const db = await owner.connect();
+    try {
+      await assert.rejects(finishClaimedUpload(db, claimId), {
+        reason: "unknown",
+      });
+    } finally {
+      db.release();
+    }
+    await assert.rejects(claimedUploadSource(owner, claimId), {
+      reason: "unknown",
+    });
+    assert.deepEqual(await staged(), [["claimed", parts()]]);
+
+    assert.equal(await releaseClaimedUpload(owner, again.claimId), "released");
+    assert.ok((await uploads.stop(token)).ok);
+    assert.equal(await releaseClaimedUpload(owner, again.claimId), "released");
+    assert.deepEqual(await staged(), [["stopped", 0]]);
+  });
+
+  it("runs again in one transaction beside a reader, with no lock and no change in staging", async () => {
+    const { claimId } = await claimed();
+    const sql = await readFile(
+      join(migrationsDir, "0180_restore_upload.sql"),
+      "utf8",
+    );
+    const reader = await owner.connect();
+    const db = await owner.connect();
+    try {
+      await reader.query("BEGIN; SET LOCAL statement_timeout = '5s'");
+      const read = () =>
+        reader.query("SELECT count(data) FROM restore_staging.upload_part");
+      await read();
+      await db.query("BEGIN; SET LOCAL lock_timeout = '3s'");
+      await db.query("CREATE SCHEMA replay; SET LOCAL search_path = replay");
+      await db.query(sql);
+      const { rows } = await db.query(
+        `SELECT
+           (SELECT count(*)::int FROM pg_proc
+            WHERE pronamespace = 'replay'::regnamespace) AS functions,
+           (SELECT coalesce(json_agg(c.relname || ' ' || l.mode), '[]') FROM pg_locks l
+            JOIN pg_class c ON c.oid = l.relation
+            WHERE l.pid = pg_backend_pid() AND (c.relnamespace = 'restore_staging'::regnamespace
+              OR c.oid IN (SELECT reltoastrelid FROM pg_class
+                           WHERE relnamespace = 'restore_staging'::regnamespace))) AS locks,
+           (SELECT count(*)::int FROM (
+              SELECT xmin FROM pg_class WHERE relnamespace = 'restore_staging'::regnamespace
+              UNION ALL
+              SELECT xmin FROM pg_proc WHERE pronamespace = 'restore_staging'::regnamespace
+            ) o WHERE o.xmin = pg_current_xact_id()::xid) AS changed`,
+      );
+      assert.deepEqual(rows, [{ functions: 8, locks: [], changed: 0 }]);
+      await read();
+      assert.ok(
+        zip.equals(
+          await (await claimedUploadSource(owner, claimId)).read(0, zip.length),
+        ),
+      );
+    } finally {
+      await db.query("ROLLBACK");
+      await reader.query("ROLLBACK");
+      db.release();
+      reader.release();
+    }
   });
 
   it("undoes a claim when the caller's transaction rolls back", async () => {

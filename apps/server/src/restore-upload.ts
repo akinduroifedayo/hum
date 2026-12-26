@@ -62,6 +62,7 @@ type Answer =
       part_bytes: number;
       received: number;
       expires_at: string;
+      claim_id: string | null;
     };
 
 /** A source's upload stopped, expired or was never finished. */
@@ -225,25 +226,25 @@ export function createRestoreUploads({
       );
     },
 
-    /** `Stop` and `Change`: deletes the file for good, unless a restore has it. */
+    /** `Stop` and `Change`: deletes the file for good, unless a restore is running. */
     async stop(token: string): Promise<UploadResult<unknown>> {
       const answer = await ask(pool, "hum_stop_restore_upload", token);
       return answer.refused ? refusal(answer) : { ok: true };
     },
 
     /**
-     * Gives the finished file to the restore job; again, the same answer. Pass
-     * the transaction that records the job, so one is never kept without the
-     * other. It must be READ COMMITTED, PostgreSQL's default.
+     * Gives the finished file to the restore job; again, the same answer, until
+     * the claim ends. Pass the transaction that records the job, so one is never
+     * kept without the other. It must be READ COMMITTED, PostgreSQL's default.
      */
     async claim(
       token: string,
       db: Pool | PoolClient = pool,
-    ): Promise<UploadResult<{ uploadId: string }>> {
+    ): Promise<UploadResult<{ claimId: string }>> {
       const answer = await ask(db, "hum_claim_restore_upload", token);
-      return answer.refused
-        ? refusal(answer)
-        : { ok: true, uploadId: answer.id };
+      if (answer.refused) return refusal(answer);
+      if (!answer.claim_id) throw new Error("a claim has no id");
+      return { ok: true, claimId: answer.claim_id };
     },
 
     /** A finished file for `checkRestore`. Throws `UploadUnavailable` without one. */
@@ -273,26 +274,60 @@ export function createRestoreUploads({
 /** The same file for the restore job, which runs as the owner of the tables. */
 export async function claimedUploadSource(
   owner: Pool,
-  uploadId: string,
+  claimId: string,
 ): Promise<RestoreSource> {
   async function claimed() {
     const { rows } = await owner.query<{ id: string; size: string }>(
       `SELECT id::text, byte_size::text AS size FROM restore_staging.upload
-       WHERE id = $1 AND state = 'claimed'`,
-      [uploadId],
+       WHERE claim_id = $1 AND state = 'claimed'`,
+      [claimId],
     );
     if (!rows[0]) throw new UploadUnavailable("unknown");
     return rows[0];
   }
+  const { id, size } = await claimed();
   return rangeSource(
-    Number((await claimed()).size),
+    Number(size),
     async () => (await claimed()).id,
     async (at, most) => {
       const { rows } = await owner.query<{ data: Buffer | null }>(
         "SELECT restore_staging.piece($1, $2, $3) AS data",
-        [uploadId, at, most],
+        [id, at, most],
       );
       return rows[0]?.data;
     },
   );
+}
+
+/**
+ * The restore worked. Call it in the restore's own transaction, on its client:
+ * the file, and any that other browsers left, go when that commits. Throws
+ * `UploadUnavailable` when the claim is over, so the restore must roll back.
+ */
+export async function finishClaimedUpload(
+  client: PoolClient,
+  claimId: string,
+): Promise<void> {
+  const { rows } = await client.query<{ done: boolean }>(
+    "SELECT restore_staging.finish($1) AS done",
+    [claimId],
+  );
+  if (!rows[0]?.done) throw new UploadUnavailable("unknown");
+}
+
+/**
+ * The restore failed or its server stopped: the browser that sent the file can
+ * claim it again or stop it. First waits for a restore still under way.
+ * `gone` means there is no such claim, most likely because its restore did
+ * commit; ask `restoreCompleted`. Either answer can be asked for again.
+ */
+export async function releaseClaimedUpload(
+  owner: Pool | PoolClient,
+  claimId: string,
+): Promise<"released" | "gone"> {
+  const { rows } = await owner.query<{ kept: boolean }>(
+    "SELECT restore_staging.release($1) AS kept",
+    [claimId],
+  );
+  return rows[0]?.kept ? "released" : "gone";
 }
