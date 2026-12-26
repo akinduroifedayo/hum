@@ -47,6 +47,13 @@ describe("a new sync identity", () => {
     assert.equal((await identity())?.base_seq, "90");
   });
 
+  it("keeps what it recorded when the same identity is written back", async () => {
+    const was = await identity();
+    await pool.query("SELECT nextval('hum_sync_seq')");
+    await pool.query("UPDATE sync_epoch SET id = id");
+    assert.deepEqual(await identity(), was);
+  });
+
   it("is refused while another connection's write is open", async () => {
     const was = await identity();
     const made = await withActor(pool, "person:ada", async (tx) => {
