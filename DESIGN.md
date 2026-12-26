@@ -1811,7 +1811,7 @@ What each accent is now. Values are in *Colours*, *Web sizes* and *Phones*.
 | **Titles** | Geist, at the title sizes in *Web sizes* and *Phones* |
 | **Equipment pictures and icons** | The type's icon in a quiet tile in rows and other small spaces, and its picture in large ones (*Asset picture*). Never a brand illustration or a sample photo as an asset's picture |
 | **One primary action** | At most one filled blue button per view (`--btn-primary-bg` with `--btn-primary-fg`). Every other action is outlined or text |
-| **Blue** | The filled button, links, the selected item, switches and ticks that are on, the focus ring, the Hum mark tile and the current series in a chart. Never a status, and never a decoration |
+| **Blue** | The filled button, links, the selected item, switches and ticks that are on, the focus ring, the Hum mark tile and the current series in a chart. The only status it marks is work under way (`In progress`). Never a decoration |
 | **Voice** | Short verbs and plain time: `Resume work`, `Later today`, `Next · 14:00`. No internal codes in product copy |
 
 - **AI actions** (`Confirm`, `Create draft`, `Apply move`) always use the standard secondary button and keep the AI marker (the `Proposal` / `AI proposal from voice` label), so people can tell where the proposal came from (product lead's call, 2026-12-06). One exception: on web, `Confirm all` on a close-out is the view's filled button, because it is the one next step there. On phones it is outlined, because the bar below holds the filled button (*Technician's Day & Close-out (#145)*).
@@ -2103,7 +2103,7 @@ Resulting bars for the built-in roles (derived, not a second rule; when these ta
 
 ## Colors
 
-Machined neutrals occupy >90% of every viewport so functional signals (`Cobalt`, `Emerald`, `Amber`, `Crimson`) fire with industrial urgency in bright glare and dim rooms. Hum's blue is a brand and action colour, never a state. Every chromatic state pairs colour with an icon from the Hum set and a word, never a text glyph (*Every status, reason and category has an icon*).
+Machined neutrals occupy >90% of every viewport so functional signals (`Cobalt`, `Emerald`, `Amber`, `Crimson`) fire with industrial urgency in bright glare and dim rooms. Hum's blue is a brand and action colour; the only state it marks is work under way. Every chromatic state pairs colour with an icon from the Hum set and a word, never a text glyph (*Every status, reason and category has an icon*).
 
 ### Approved work-order reference colours
 
@@ -2322,8 +2322,8 @@ export const humTheme = {
 
 New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFill` → `text-on-fill`, `controlLine` → `border-control`, `hairlineStrong` → `border-strong`, `focusRing` → `focus-ring`, `brandBlue` → `brand-blue`, `tabCurrentBg` / `tabCurrentFg`, `holdPanelBg` → `hold-panel-bg`, `interlockBlockedBorder`, `skeleton` → `bg-skeleton`, `inverseBg` → `bg-inverse`, `countBg` → `rail-count-bg` (the red count badge, white on red in both schemes) and `dataSeries1` → `data-series-1`. The phone has no sidebar, so `--nav-*` and `--focus-ring-on-dock` stay web-only.
 
-**The Functional Signal Rule.** Cobalt, emerald, amber and crimson mean state and nothing else. The blue of buttons, links and selected items never means state (*Hum accents*), and it is a different token from cobalt: `--focus-ring` marks keyboard focus, `--signal-focus` marks a functional state, and neither stands in for the other.
-**The Blue Rule.** Blue marks what can be pressed, what is selected and the Hum mark (*Hum accents*). It never means a status.
+**The Functional Signal Rule.** Cobalt, emerald, amber and crimson mean state and nothing else. The blue of buttons, links and selected items never means state, apart from `In progress` (*Hum accents*), and it is a different token from cobalt: `--focus-ring` marks keyboard focus, `--signal-focus` marks a functional state, and neither stands in for the other.
+**The Blue Rule.** Blue marks what can be pressed, what is selected and the Hum mark (*Hum accents*). The only status it marks is `In progress`, always with its icon.
 **The One Primary Rule.** The filled blue button is the one primary action in a view. Nothing else takes its fill.
 **The Deutan Rule (R9 carry-over).** Under deuteranopia Redline and Amber converge to olive in both themes. The icon and the word always carry status: never drop the icon, never show an icon-only or colour-only status, and keep the four status icon shapes distinct (check = clear, triangle = amber, circle-bang = redline, dot = sync and progress).
 **The Night Parity Rule.** Dark is role-mapped, never an invert. Its layers step up in tone, ground to panel to header (*Colours*), with a `1px` line instead of a shadow.
@@ -6842,7 +6842,7 @@ Every board, DESIGN.md line and PR uses these people in these roles. A new board
 
 ### Don't:
 - **Don't** draw cards in cards, tinted panels, coloured record headers, status pills, shadows on anything at rest, timeline lanes, Now lines or coloured edges and side stripes.
-- **Don't** use blue to mean a state, or a status colour as decoration. Use the approved focus treatment and neutral routine status labels on work order surfaces.
+- **Don't** use blue to mean a state other than `In progress`, or a status colour as decoration. Use the approved focus treatment and neutral routine status labels on work order surfaces.
 - **Don't** animate status, counts, hours, totals, clocks or list order; don't loop anything for attention; don't animate high-frequency actions (`⌘K`, `J/K`, `1/2`, tab switches); never `ease-in`, `scale(0)`, `transition: all` or box-shadow pulses.
 - **Don't** drop the status icon (the deutan rule), show a nav item or tab without its label, use a letter tile for the Hum mark, or set web text below `11px` or phone text below `12pt`.
 - **Don't** show a brand illustration, sample photo or AI image as an asset's picture, or a placeholder graphic when an asset has no type and no photo. Main photo, else its type's picture or icon, else nothing (*Asset picture*).
