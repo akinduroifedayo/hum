@@ -43,6 +43,8 @@ let site = "";
 let me = "";
 let open = "";
 let older = "";
+/** On another asset, where earlier work records only safety steps. */
+let guarded = "";
 let token = "";
 let device: Device;
 const files = new Map<string, Map<string, string>>();
@@ -144,11 +146,23 @@ before(async () => {
       code: "C-14",
       location_id: line,
     });
-    const job = async (code: string, day: number, status: string) => {
+    const { id: press } = await createRecord(tx, "asset", {
+      site_id: site,
+      name: "Press",
+      code: "P-02",
+      location_id: line,
+    });
+    const job = async (
+      code: string,
+      day: number,
+      status: string,
+      on = asset,
+      notes = { cause: "Worn belt", remedy: "Belt replaced", parts: ["Belt"] },
+    ) => {
       const at = new Date(Date.UTC(2026, 7, day, 10));
       const { id } = await createRecord(tx, "work_order", {
         site_id: site,
-        asset_id: asset,
+        asset_id: on,
         location_id: line,
         code,
         title: "Belt slips",
@@ -164,9 +178,11 @@ before(async () => {
         await createRecord(tx, "work_order_closeout", {
           id,
           site_id: site,
-          cause: JSON.stringify({ key: "other", text: "Worn belt" }),
-          remedy: JSON.stringify({ key: "other", text: "Belt replaced" }),
-          parts_used: JSON.stringify([{ name: "Belt", quantity: 1 }]),
+          cause: JSON.stringify({ key: "other", text: notes.cause }),
+          remedy: JSON.stringify({ key: "other", text: notes.remedy }),
+          parts_used: JSON.stringify(
+            notes.parts.map((name) => ({ name, quantity: 1 })),
+          ),
         });
         await createRecord(tx, "work_order_time", {
           site_id: site,
@@ -182,6 +198,12 @@ before(async () => {
     open = await job("WO-9001", 20, "in_progress");
     older = await job("WO-9002", 2, "closed");
     await job("WO-9003", 9, "closed");
+    guarded = await job("WO-9101", 20, "in_progress", press);
+    await job("WO-9102", 2, "closed", press, {
+      cause: "Lockout skipped",
+      remedy: "Wear safety gloves",
+      parts: [],
+    });
     for (const table of [
       "work_order",
       "work_order_closeout",
@@ -202,7 +224,7 @@ after(async () => {
 });
 
 /** What the phone's screen reads: its own store, as `SignedIn` hands it over. */
-function phone() {
+function phone(id = open) {
   const { store } = device;
   const { orders, pending, holds } = phoneStore.workOrdersOf(
     store,
@@ -220,7 +242,7 @@ function phone() {
       phoneStore.timeSheetOf(store, id, holds, now),
     similar: { completions: () => fixesModel.completionDates(store, pending) },
   };
-  const order = orders.find(({ id }: { id: string }) => id === open);
+  const order = orders.find((w: { id: string }) => w.id === id);
   const held: SimilarFix[] = fixesModel.heldFixes(
     data,
     order,
@@ -246,23 +268,23 @@ const options = {
 };
 
 /** Opens the list online, and answers with every state the lines went through. */
-async function online() {
+async function online(id = open) {
   const answer = await fixesModel.similarReader(
     SERVER,
     token,
     options,
-  )(open, new AbortController().signal);
+  )(id, new AbortController().signal);
   assert.equal(answer.kind, "ok");
   const fixes: SimilarFix[] = answer.value;
   const states: unknown[] = [];
   await new Promise<void>((done) =>
     summary.followSummary({
       summaries,
-      id: open,
+      id,
       list: JSON.stringify(fixes),
       noted: true,
       copy: () => {
-        const { held, orders } = phone();
+        const { held, orders } = phone(id);
         return summary.holdsSame(held, fixes)
           ? summary.heldCopy(held, orders)
           : null;
@@ -338,9 +360,27 @@ it("forgets them once Hum was restored", async () => {
   assert.equal(offline().text, TRIMMED, "and keeps the restored Hum's own");
 });
 
+it("keeps them when another work order has only safety steps, which it never sends", async () => {
+  await online();
+  assert.deepEqual(offline(), { codes: CODES, text: TRIMMED });
+  const asked = received.length;
+  const { fixes, states } = await online(guarded);
+  assert.deepEqual(
+    fixes.map(({ code, cause, remedy }) => [code, cause, remedy]),
+    [["WO-9102", "Lockout skipped", "Wear safety gloves"]],
+  );
+  assert.deepEqual(states, [null]);
+  assert.equal(received.length, asked);
+  assert.deepEqual(offline(), { codes: CODES, text: TRIMMED });
+});
+
 it("shows and keeps none once AI is off, and asks it nothing", async () => {
+  await online();
+  assert.deepEqual(offline(), { codes: CODES, text: TRIMMED });
   await setAi("off");
   const asked = received.length;
+  assert.deepEqual((await online(guarded)).states, [null]);
+  assert.deepEqual(offline(), { codes: CODES, text: null });
   const { fixes, states } = await online();
   assert.deepEqual(states, [null]);
   assert.equal(fixes.length, 2);
