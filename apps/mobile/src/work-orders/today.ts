@@ -1,5 +1,6 @@
 import {
   type Completion,
+  checkWorkOrderStart,
   completionsOf,
   dayLabel,
   isLocked,
@@ -436,6 +437,13 @@ export function createAndStartFromToday(
     !input.assets.some((asset) => asset.id === work.asset_id)
   )
     return { ok: false } as const;
+  const start = checkWorkOrderStart({
+    from: null,
+    to: "in_progress",
+    hasStarted: false,
+    readiness: [],
+  });
+  if ("error" in start) return { ok: false } as const;
   const { machine_stopped, ...fields } = work;
   const timerSnapshot = [...gather(store, input).timers].flatMap(
     ([id, timer]) =>

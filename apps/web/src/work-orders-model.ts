@@ -13,6 +13,7 @@ import {
   draftFields,
   draftOverride,
   draftProblems,
+  estimatedCostText,
   finishBy,
   hasUnmetChecks,
   hoursText,
@@ -557,6 +558,7 @@ export type WorkOrderDialog =
   | { kind: "readinessChoose"; id: string }
   | { kind: "readinessSetBack"; id: string; check: ReadinessCheckName }
   | { kind: "edit"; id: string }
+  | { kind: "estimate"; id: string }
   | { kind: "priority"; id: string }
   | {
       kind: "plan";
@@ -922,6 +924,13 @@ export function planBlock(
       words.noLead,
     with: joined.length ? joined.join(", ") : words.nobodyElse,
   };
+}
+
+/** `$4,850`, or `None`: a typed 0 is `$0`. */
+export function estimatedCostFact(order: WorkOrder, currency: string): string {
+  return order.estimated_cost == null
+    ? t("web.estimatedCost.none")
+    : estimatedCostText(currency, order.estimated_cost);
 }
 
 /** `Thu 3 Dec · Day shift`, `Needs a day and shift` or `Not scheduled`. */

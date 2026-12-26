@@ -555,6 +555,7 @@ export const ROUTE_RULES = {
   },
   "GET /api/work-orders/:id": readAssigned,
   "GET /api/work-orders/:id/similar-fixes": readAssigned,
+  "GET /api/work-orders/:id/estimated-cost-suggestion": read,
   "GET /api/work-orders/:id/bin-count-assignment": {
     kind: "action",
     action: "assignGuestBinCount",

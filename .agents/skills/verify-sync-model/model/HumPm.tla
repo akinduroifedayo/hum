@@ -14,7 +14,8 @@
 (* from its last service), on or switched off. Days pass one at a time;    *)
 (* readings are confirmed, voided and corrected, and the meter rolls over; *)
 (* people complete, skip or raise a cycle, pause, return or retire an      *)
-(* asset, and switch the PM off and on.                                    *)
+(* asset, and switch the PM off and on. An imported PM has no schedule     *)
+(* until Hum first starts it, and its assets can change before that (#1018).*)
 (*                                                                         *)
 (* One action is one transaction: one `stepPm` call, or the calls          *)
 (* `settlePmMeter`, `endPmWorkOrder` and `restopped` chain. The engine is  *)
@@ -59,9 +60,10 @@ VARIABLES
   anchor,  \* the time trigger's start day, fixed per run (the fixed grid is anchor + k * Interval)
   pm,      \* the engine's PmState
   want,    \* the stops the PM holds (pm.checkpoints); the engine's are DOMAIN pm.assets
+  early,   \* an imported PM that has no schedule yet (see Early)
   h        \* what the rules keep of the past (see Hist)
 
-vars == <<kind, mode, anchor, pm, want, h>>
+vars == <<kind, mode, anchor, pm, want, early, h>>
 
 HasTime == Shape # "meter"
 HasMeter == Shape # "time"
@@ -652,8 +654,8 @@ CorrectedDue(done, c, r) ==
 
 \* The caller stores what one step gives back; h0 is what the rules kept so far, s0 the PM
 \* before the step, and act what happened: "shift", "correct", "raise", "complete", one of the
-\* stop edits (see EditStops, ApplyStops, SetAsset) or "other". `w` holds the stops the PM holds
-\* after the step, each in the state it is in.
+\* stop edits (see EditStops, ApplyStops, SetAsset), "start" (StartImport) or "other". `w` holds
+\* the stops the PM holds after the step, each in the state it is in.
 Hist(R, h0, s0, act, w) ==
   LET s1 == R.s
       \* Complete or Skip can make the next cycle's order and the new stops, all paused, cancel it
@@ -785,8 +787,9 @@ Kept(s) == IF s.lcd = Null THEN s ELSE [s EXCEPT !.lcd = Max(@, s.day - Interval
 
 \* `w` is the stops the PM holds after the step, each in the state it is in.
 ApplyOn(R, act, w) ==
+  /\ ~early.on
   /\ pm' = Kept(R.s) /\ want' = DOMAIN w /\ h' = Hist(R, h, pm, act, w)
-  /\ UNCHANGED <<kind, mode, anchor>>
+  /\ UNCHANGED <<kind, mode, anchor, early>>
 \* A step that ends no work order and changes no stop.
 Held(s) == [a \in want |-> IF a \in DOMAIN s.assets THEN s.assets[a] ELSE "in_service"]
 Apply(R, act) == ApplyOn(R, act, Held(R.s))
@@ -804,23 +807,73 @@ NoHistory == [woCount |-> 0, made |-> {}, scored |-> {}, dues |-> {}, mdues |-> 
               last |-> {}, overdues |-> 0, ever |-> {}, from |-> Null, fresh |-> FALSE, since |-> TRUE, shift |-> 0, act |-> "other",
               skipBack |-> FALSE, skipPaused |-> FALSE, pause |-> 0]
 
-\* startPmSchedule on day 0: startPm, then evaluate; a PM that starts switched off (an imported one,
-\* started by the sweep) drops the work order startPm made and is switched off. A default PM copied
-\* to a new asset has no schedule until it is first switched on, so it starts on.
+\* `now` is the state each stop is in, and `gone` the stops Retired since the import: a restore
+\* changes `now` and never `gone`. Until the schedule starts, `pm` only holds the plan it starts from.
+Early(now, gone) == [on |-> TRUE, now |-> now, gone |-> gone]
+NotEarly == [on |-> FALSE, now |-> <<>>, gone |-> {}]
+
+\* startPmSchedule on day 0: startPm, then evaluate. A default PM copied to a new asset has no
+\* schedule until it is first switched on, so it starts on. An imported PM waits (StartImport).
 Init ==
   /\ kind \in (IF HasMeter THEN {"asset"} ELSE IF Edits THEN {"route"} ELSE {"asset", "route"})
   /\ mode \in {"fixed", "floating"}
   /\ anchor \in {-b : b \in (IF HasTime THEN Back ELSE {0})}
-  /\ \E r0 \in (IF HasMeter THEN MBack ELSE {0}), off \in BOOLEAN :
+  /\ \E r0 \in (IF HasMeter THEN MBack ELSE {0}), import \in BOOLEAN :
        LET s == [day |-> 0, r |-> r0, cycle |-> 1,
                  due |-> IF HasTime THEN FirstDue(anchor, Interval, 0) ELSE Null,
                  mdue |-> IF HasMeter THEN FirstDue(0, MInterval, r0) ELSE Null,
                  open |-> NoOpen, off |-> FALSE, missed |-> FALSE, ended |-> FALSE,
                  lcd |-> Null, lcr |-> Null, done |-> NoDone,
                  assets |-> [a \in AssetsOf |-> "in_service"]]
-           R0 == IF off THEN SwitchOffR(Start([Evaluate(Start(s)).s EXCEPT !.open = NoOpen]))
-                 ELSE Evaluate(Start(s))
-       IN pm = R0.s /\ want = AssetsOf /\ h = Hist(R0, NoHistory, s, "other", R0.s.assets)
+           R0 == Evaluate(Start(s))
+       IN /\ want = AssetsOf
+          /\ IF import
+             THEN pm = [s EXCEPT !.off = TRUE] /\ early = Early(s.assets, {}) /\ h = NoHistory
+             ELSE pm = R0.s /\ early = NotEarly /\ h = Hist(R0, NoHistory, s, "other", R0.s.assets)
+
+\* startAt for an imported PM: startPm on its assets as they are, already ended with every one
+\* Retired, then switched off. The work order startPm made is dropped; a cycle that fell due
+\* while paused is kept.
+StartOffR(assets) ==
+  LET R == Evaluate(Start([pm EXCEPT !.assets = assets, !.off = FALSE,
+                                     !.ended = \A a \in DOMAIN assets : assets[a] = "retired"]))
+      R1 == IF Mutant = "early_start_keeps_order" THEN R
+            ELSE [R EXCEPT !.s.open = NoOpen, !.effs = <<>>]
+  IN IF Mutant = "early_start_ends_on" /\ R1.s.ended THEN R1 ELSE SwitchOffR(R1)
+
+\* Hum starts an imported PM's schedule. This is where a stop Retired before it could be lost.
+StartImport(assets, gone) ==
+  LET R == StartOffR(assets)
+      h1 == Hist(R, h, pm, "start", R.s.assets)
+      broken == (IF \/ \E a \in gone : R.s.assets[a] # "retired"
+                    \/ R.s.ended # (gone = want)
+                 THEN {"RetiredStopStaysOff"} ELSE {})
+                \cup (IF \/ ~R.s.off \/ R.s.open.on \/ R.effs # <<>>
+                         \/ \E i \in Ix(R.recs) : R.recs[i].out # "paused"
+                      THEN {"ImportStartsSwitchedOff"} ELSE {})
+  IN /\ pm' = Kept(R.s) /\ early' = NotEarly /\ h' = [h1 EXCEPT !.broken = @ \cup broken]
+     /\ UNCHANGED <<kind, mode, anchor, want>>
+
+\* applyAssetStateToPms on a PM with no schedule: any stop Retired starts it at once, so the
+\* engine holds that stop Retired whatever happens to the asset later. An asset Retired with its
+\* parent changes in the same transaction; one restored goes to In storage first.
+EarlyAsset ==
+  /\ early.on
+  /\ \E x \in SUBSET DOMAIN early.now \ {{}}, st \in {"in_service", "paused", "retired"} :
+       /\ Cardinality(x) = 1 \/ st = "retired"
+       /\ \A a \in x : early.now[a] # st /\ (early.now[a] = "retired" => st = "paused")
+       /\ LET now == [a \in DOMAIN early.now |-> IF a \in x THEN st ELSE early.now[a]]
+              gone == early.gone \cup (IF st = "retired" THEN x ELSE {})
+              starts == CASE Mutant = "early_retire_forgotten" -> FALSE
+                          [] Mutant = "early_retire_waits_for_all" -> \A a \in DOMAIN now : now[a] = "retired"
+                          [] OTHER -> \E a \in DOMAIN now : now[a] = "retired"
+          IN IF starts THEN StartImport(now, gone)
+             ELSE early' = Early(now, gone) /\ UNCHANGED <<kind, mode, anchor, pm, want, h>>
+
+\* runPmSweep starts an imported PM, unless every asset is Retired.
+FirstSweep ==
+  /\ early.on /\ \E a \in DOMAIN early.now : early.now[a] # "retired"
+  /\ StartImport(early.now, early.gone)
 
 \* settleWith: the server settles a meter PM to its last confirmed reading before any other step.
 Settled == IF HasMeter THEN AdvanceR(Start(pm), pm.r) ELSE Start(pm)
@@ -902,6 +955,7 @@ Rollover ==
 
 Next == Tick \/ Complete \/ Skip \/ SetAsset \/ SwitchOff \/ SwitchOn
           \/ RaiseNow \/ Reading \/ Correct \/ Rollover \/ EditStops \/ ApplyStops
+          \/ EarlyAsset \/ FirstSweep
 
 Spec == Init /\ [][Next]_vars
 
@@ -1040,6 +1094,13 @@ NewStopsTakenAtEnd ==
 \* A route ends only when every stop the PM holds is Retired (PM rules 1, 9).
 EndsOnlyWhenAllRetired == "EndsOnlyWhenAllRetired" \notin h.broken
 
+\* A stop Retired before an imported PM's schedule starts stays Retired on it, also when the asset
+\* was restored since, and the PM ends when all of them were (PM rules 1, 9, #1018).
+RetiredStopStaysOff == "RetiredStopStaysOff" \notin h.broken
+\* An imported PM's schedule starts switched off, ended or not, with no work order and nothing
+\* recorded but a cycle that fell due while paused (#1018).
+ImportStartsSwitchedOff == "ImportStartsSwitchedOff" \notin h.broken
+
 (* --- Witnesses: each must be broken, or the rules above hold vacuously --- *)
 Never(o) == ~\E x \in h.last : x.out = o
 NeverOnTime == Never("on_time")
@@ -1057,8 +1118,15 @@ NeverResumedAfterPause == h.pause < 2
 \* A floating PM skipped as paused, then back in service (the path the old resume broke).
 NeverResumedAfterPausedSkip == ~(mode = "floating" /\ h.skipBack)
 NeverDueOnStartDay == ~(anchor < 0 /\ pm.day = 0 /\ pm.open.on /\ pm.open.due = 0)
-NeverStartedSwitchedOff == ~(~pm.open.on /\ SetUpOffWhenDue)
+NeverStartedSwitchedOff == ~(~early.on /\ ~pm.open.on /\ SetUpOffWhenDue)
 NeverRaisedNow == h.act # "raise"
+\* An imported PM whose asset, or whose every stop, was Retired before its schedule started; a
+\* route that starts without one stop; and one that starts with a cycle due while paused.
+NeverImportStartedEnded == ~(kind = "asset" /\ h.act = "start" /\ pm.ended)
+NeverImportedRouteStartedEnded == ~(kind = "route" /\ h.act = "start" /\ pm.ended)
+NeverImportedRouteStartedWithoutStop ==
+  ~(h.act = "start" /\ ~pm.ended /\ \E a \in want : pm.assets[a] = "retired")
+NeverImportStartedPaused == ~(h.act = "start" /\ \E x \in h.last : x.out = "paused")
 \* A combined PM completed on its meter, and one whose meter ended a cycle while paused.
 NeverMeterGoverns == ~\E x \in h.last : x.rk = "done" /\ x.gov = "meter"
 NeverMeterEndsPaused == ~\E x \in h.last : x.rk = "due" /\ x.gov = "meter" /\ x.out = "paused"

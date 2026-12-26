@@ -132,6 +132,15 @@ describe("Similar past fixes on a guest's work order", () => {
     assert.equal(props.siteId, SITE);
   });
 
+  it("sits beside the estimated cost, which a guest can't edit", async () => {
+    const guest = guestOn(fakeTab());
+    guest.today(A);
+    const drawn = elements(await guest.work());
+    assert.ok(drawn.some((e) => e.props.children === "Estimated cost"));
+    assert.ok(drawn.some((e) => nameOf(e) === "SimilarFixes"));
+    assert.ok(!drawn.some((e) => e.props.children === "Edit estimate"));
+  });
+
   it("speaks of the asset or the place, never a type it wasn't given", async () => {
     for (const [asset, kind] of [
       ["c14", "asset"],

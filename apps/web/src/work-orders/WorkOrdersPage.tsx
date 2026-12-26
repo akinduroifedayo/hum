@@ -194,6 +194,7 @@ import {
   codeOf,
   costRefreshKey,
   defaultOrderDisplay,
+  estimatedCostFact,
   humPriority,
   initialQueue,
   listPlanCells,
@@ -1313,6 +1314,10 @@ export function WorkOrdersPage({
       setting={view?.priority_setting ?? null}
       mayOverride={may("overridePriority")}
       mayPlanLabour={may("planWorkOrders")}
+      viewerId={personId}
+      mayEditEstimate={detail !== null && mayEdit(detail.work_order, may)}
+      currency={site.currency}
+      readCostSuggestion={api.estimatedCostSuggestion}
       mayBuildChecklists={may("buildChecklists")}
       timeZone={site.time_zone}
       plan={plan}
@@ -2005,10 +2010,16 @@ export function WorkOrdersPage({
       given={detail ? humPriority(detail) : null}
       subTypes={subTypes}
       timeZone={site.time_zone}
+      currency={site.currency}
       placeText={placeText(order)}
       assetRetired={selectedAsset?.state === "retired"}
       inColumn={recordLayout.tabs === "column"}
       onEdit={editOrder}
+      onEditEstimate={
+        editOrder
+          ? () => openDialog({ kind: "estimate", id: order.id })
+          : undefined
+      }
       offline={!online}
       onActivity={showActivity}
     />
@@ -2172,6 +2183,7 @@ export function WorkOrdersPage({
             >
               {(cost) => (
                 <WorkOrderSheet
+                  currency={site.currency}
                   renderPurchase={
                     purchaseParts
                       ? (shortage, close) => (
@@ -3296,6 +3308,7 @@ function WorkOrderSheet({
   downtime,
   onOpenOrder,
   timeZone,
+  currency,
   placeText,
   assetState,
   assetPlate,
@@ -3362,6 +3375,7 @@ function WorkOrderSheet({
   downtime: ReactNode;
   onOpenOrder: (id: string) => void;
   timeZone: string;
+  currency: string;
   placeText: string;
   assetState: string | undefined;
   assetPlate: ReactNode;
@@ -3517,6 +3531,13 @@ function WorkOrderSheet({
             {block.hours}
             {mark("estimated_hours")}
             {proposedBy(["estimated_hours"])}
+          </dd>
+        </div>
+        <div className="wo-plan-duration">
+          <dt>{t("web.estimatedCost.label")}</dt>
+          <dd className="wo-mono">
+            {estimatedCostFact(order, currency)}
+            {mark("estimated_cost")}
           </dd>
         </div>
         <div className="wo-plan-duration">

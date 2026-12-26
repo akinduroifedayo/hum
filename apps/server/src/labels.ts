@@ -1,4 +1,4 @@
-import { createRecord, withActor } from "@hum/db";
+import { type ActorTx, createRecord, withActor } from "@hum/db";
 import { recordText, t as sessionText } from "@hum/i18n/session";
 import type { LabelFonts } from "@hum/labels/pdf";
 import { labelsPdf } from "@hum/labels/pdf";
@@ -14,6 +14,7 @@ import {
 } from "@hum/session";
 import type { Pool } from "pg";
 import { actAs, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
+import { answerOnce, type KeyRequest } from "./key-requests.ts";
 
 export interface LabelsService {
   /** What a scanned label is to this person; nothing about a site they can't read. */
@@ -28,8 +29,27 @@ export interface LabelsService {
     siteId: string,
     request: LabelPrintRequest,
     server: string,
-  ): Promise<{ pdf: Uint8Array; labels: number; pages: number } | LabelError>;
+    call?: KeyRequest,
+  ): Promise<PrintedLabels | LabelError>;
 }
+
+export interface PrintedLabels {
+  pdf: Uint8Array;
+  labels: number;
+  pages: number;
+}
+
+export const labelHeaders = (
+  request: Pick<LabelPrintRequest, "handoff">,
+  { labels, pages }: PrintedLabels,
+): Record<string, string> => ({
+  "Content-Type": "application/pdf",
+  // i18n-ignore: an HTTP header; the download keeps one file name in every language
+  "Content-Disposition": `${request.handoff === "download" ? "attachment" : "inline"}; filename="hum-labels.pdf"`,
+  "Cache-Control": "no-store",
+  "X-Hum-Labels": String(labels),
+  "X-Hum-Pages": String(pages),
+});
 
 const TABLE: Record<LabelKind, string> = {
   asset: "asset",
@@ -138,8 +158,10 @@ export function createLabelsService({
       };
     },
 
-    async print(personId, siteId, request, server) {
-      return withActor(pool, personId, async (tx) => {
+    async print(personId, siteId, request, server, call) {
+      const print = async (
+        tx: ActorTx,
+      ): Promise<PrintedLabels | LabelError> => {
         const visible = await tx.client.query(
           `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
           [personId, siteId],
@@ -212,7 +234,22 @@ export function createLabelsService({
           ),
         });
         return { pdf, labels, pages: pageCount(request.options.size, labels) };
-      });
+      };
+      return withActor(pool, personId, (tx) =>
+        answerOnce(
+          tx,
+          call,
+          () => print(tx),
+          (made) =>
+            "error" in made
+              ? null
+              : {
+                  status: 200,
+                  headers: labelHeaders(request, made),
+                  body: made.pdf,
+                },
+        ),
+      );
     },
   };
 }

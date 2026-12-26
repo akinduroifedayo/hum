@@ -313,9 +313,6 @@
 .inbox-sheet-head.is-pushed {
   padding-bottom: var(--space-sm);
 }
-.inbox-sheet-head.is-pushed .inbox-position {
-  margin-inline-start: auto;
-}
 .inbox-sheet-head.is-pushed .inbox-step {
   width: 44px;
   height: 44px;
@@ -325,7 +322,7 @@
   align-items: center;
   gap: 2px;
   min-height: 44px;
-  margin-inline-start: -6px;
+  margin-inline: -6px auto;
   padding: 0 var(--space-sm) 0 0;
   border: 0;
   border-radius: var(--radius-sm);

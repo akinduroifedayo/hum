@@ -17,8 +17,10 @@ import {
   type CloseOutSetting,
   type CloseOutSettingError,
   type CloseOutSettingInput,
+  checkWorkOrderStart,
   criticalityOf,
   defaultPrioritySetting,
+  type EstimatedCostSuggestion,
   editableWorkOrderFields,
   finishBy,
   type GuestWork,
@@ -55,7 +57,6 @@ import {
   type PrioritySetting,
   lateTimeOf as parseLateTime,
   parsePrioritySetting,
-  permitBlocksStart,
   planFields,
   planOf,
   planProblem,
@@ -188,6 +189,10 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
     personId: string,
     id: string,
   ): Promise<{ fixes: SimilarFix[] } | WorkOrderError>;
+  estimatedCostSuggestion(
+    personId: string,
+    id: string,
+  ): Promise<EstimatedCostSuggestion | WorkOrderError>;
   binCountAssignmentOptions(
     personId: string,
     id: string,
@@ -349,7 +354,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   w.work_type, w.sub_type_id, w.description, w.estimated_hours::float8 AS estimated_hours,
-  w.planned_headcount, w.labour_hours_override::float8 AS labour_hours_override,
+  w.estimated_cost, w.planned_headcount, w.labour_hours_override::float8 AS labour_hours_override,
   w.status, w.status_since, w.urgency, w.priority, w.priority_overridden,
   w.target_from, w.finish_by, w.lead_id, w.assignee_ids, w.crew_id,
   w.scheduled_day::text AS scheduled_day, w.scheduled_shift_id, w.scheduled_start_time,
@@ -707,6 +712,20 @@ export async function cancelWorkOrder(
   await emitEvent(tx, { kind: "work_cancelled", siteId: site, recordId: id });
 }
 
+export async function hasWorkOrderStarted(
+  db: Db,
+  id: string,
+): Promise<boolean> {
+  const { rows } = await db.query<{ started: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1 FROM work_order_event
+       WHERE work_order_id = $1 AND to_status = 'in_progress'
+     ) AS started`,
+    [id],
+  );
+  return rows[0]?.started ?? false;
+}
+
 export async function applyWorkOrderCommand(
   tx: ActorTx,
   personId: string,
@@ -821,12 +840,14 @@ export async function applyWorkOrderCommand(
     )
   )
     return { error: "work_order_not_assigned" };
-  // WO rule 24: an unmet permit or lockout check holds the start (#159).
-  if (
-    move.kind === "start" &&
-    permitBlocksStart(readinessOf(current.readiness))
-  )
-    return { error: "work_order_permit_not_met" };
+  const start = checkWorkOrderStart({
+    from: current.status,
+    to: step.to,
+    hasStarted:
+      step.to === "in_progress" && (await hasWorkOrderStarted(tx.client, id)),
+    readiness: readinessOf(current.readiness),
+  });
+  if ("error" in start) return { error: start.error };
 
   if (
     move.kind === "complete" &&
@@ -1432,6 +1453,40 @@ export function createWorkOrdersService({
       };
     },
 
+    async estimatedCostSuggestion(personId, id) {
+      const visible = await visibleOrder(personId, id);
+      if (!visible) return { error: "not_found" };
+      if (!mayDo(visible.held, "editWorkOrders"))
+        return { error: "role_refused" };
+      const {
+        rows: [suggestion],
+      } = await pool.query<EstimatedCostSuggestion>(
+        `WITH reserved AS (
+           SELECT bin.part_id, sum(r.reserved) AS quantity
+           FROM work_order_part_reservation r
+           JOIN part_bin bin ON bin.id = r.part_bin_id AND bin.site_id = r.site_id
+           WHERE r.site_id = $1 AND r.work_order_id = $2
+             AND r.deleted_at IS NULL AND r.reserved > 0
+           GROUP BY bin.part_id
+         ), priced AS (
+           SELECT r.quantity, coalesce(book.average_cost,
+             round(preferred.last_price / preferred.pack_size, 4)) AS price
+           FROM reserved r
+           LEFT JOIN part_site_cost book ON book.site_id = $1 AND book.part_id = r.part_id
+             AND book.has_cost_basis AND book.deleted_at IS NULL
+           LEFT JOIN part_vendor preferred ON preferred.site_id = $1 AND preferred.part_id = r.part_id
+             AND preferred.is_preferred AND preferred.deleted_at IS NULL
+             AND EXISTS (SELECT 1 FROM vendor v WHERE v.id = preferred.vendor_id AND v.deleted_at IS NULL)
+         )
+         SELECT round(sum(round(quantity * price, 4)), 2)::float8 AS amount,
+           count(*)::int AS reserved_parts,
+           count(*) FILTER (WHERE price IS NULL)::int AS unpriced_parts
+         FROM priced`,
+        [visible.site_id, id],
+      );
+      return suggestion ?? { error: "not_found" };
+    },
+
     async binCountAssignmentOptions(personId, id) {
       const visible = await visibleOrder(personId, id);
       if (!visible) return { error: "not_found" };
@@ -1997,6 +2052,7 @@ export function readWorkOrderChanges(
 ): (WorkOrderChanges & PlanChanges & { reason?: string }) | WorkOrderError {
   const keys: readonly string[] = [
     ...editableWorkOrderFields,
+    "estimated_cost",
     ...labourPlanFields,
     ...planFields,
   ];
@@ -2041,7 +2097,7 @@ export function readWorkOrderChanges(
       return { error: "bad_request" };
     out.estimated_hours = fields.estimated_hours;
   }
-  for (const field of labourPlanFields) {
+  for (const field of [...labourPlanFields, "estimated_cost"] as const) {
     if (!(field in fields)) continue;
     const value = fields[field];
     if (value !== null && typeof value !== "number")

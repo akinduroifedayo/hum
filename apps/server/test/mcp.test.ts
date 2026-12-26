@@ -19,6 +19,7 @@ import { MCP_TOOL_NAMES } from "../src/mcp.ts";
 import { createTimeSheetExports } from "../src/time-sheet-exports.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import {
+  callHeaders,
   noonZone,
   type SyncHarness,
   services,
@@ -100,7 +101,7 @@ describe("Hum's MCP server on the agent key (#574)", () => {
       `http://hum.test${path}`,
       {
         method,
-        headers: { "content-type": "application/json", ...who },
+        headers: callHeaders(who),
         body: body === undefined ? undefined : JSON.stringify(body),
       },
       ENV,
@@ -125,6 +126,14 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     );
   }
 
+  const withCallId = (params: Record<string, unknown>) =>
+    String(params.name).startsWith("propose_")
+      ? {
+          ...params,
+          arguments: { call_id: randomUUID(), ...(params.arguments as object) },
+        }
+      : params;
+
   /** A 2026-07-28 request: the envelope in `_meta` and the standard headers. */
   async function modern(
     who: Headers,
@@ -139,7 +148,7 @@ describe("Hum's MCP server on the agent key (#574)", () => {
         jsonrpc: "2.0",
         id: 1,
         method,
-        params: { ...params, _meta: META },
+        params: { ...withCallId(params), _meta: META },
       }),
       {
         accept: "application/json, text/event-stream",
@@ -510,14 +519,22 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     const refused = {
       status: 401,
       retryAfter: null,
+      body: {
+        error: "key_refused",
+        reason: agentCallReason("key_refused"),
+        message: agentCallReason("key_refused"),
+      },
+    };
+    const noKey = {
+      ...refused,
       body: { error: "key_refused", reason: agentCallReason("key_refused") },
     };
-    assert.deepEqual(await modern({}, "tools/list"), refused);
-    assert.deepEqual(await modern(as("Priya"), "tools/list"), refused);
+    assert.deepEqual(await modern({}, "tools/list"), noKey);
+    assert.deepEqual(await modern(as("Priya"), "tools/list"), noKey);
     const cookie = (await h.signIn(id("Priya"))).token;
     assert.deepEqual(
       await modern({ cookie: `${SESSION_COOKIE}=${cookie}` }, "tools/list"),
-      refused,
+      noKey,
     );
 
     await addAgent("Short Bot", [{ site_id: north, roles: ["Planner"] }]);
@@ -550,13 +567,13 @@ describe("Hum's MCP server on the agent key (#574)", () => {
       await modern(madeUp, "tools/call", { name: "list_sites" }),
       refused,
     );
-    for (const who of [
-      madeUp,
-      bot,
-      as("Priya"),
-      { cookie: `${SESSION_COOKIE}=${cookie}` },
-    ])
-      assert.deepEqual(await api(who, "GET", "/api/mcp"), refused);
+    for (const [who, answer] of [
+      [madeUp, refused],
+      [bot, refused],
+      [as("Priya"), noKey],
+      [{ cookie: `${SESSION_COOKIE}=${cookie}` }, noKey],
+    ] as const)
+      assert.deepEqual(await api(who, "GET", "/api/mcp"), answer);
   });
 
   it("refuses every MCP call while the person the agent acts for has no access, and serves it again after a restore (#1008)", async () => {
@@ -583,6 +600,7 @@ describe("Hum's MCP server on the agent key (#574)", () => {
       body: {
         error: "person_access_ended",
         reason: agentCallReason("person_access_ended"),
+        message: agentCallReason("person_access_ended"),
       },
     };
     const hello = await post(
@@ -638,14 +656,17 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     const overMcp = await modern(bot, "tools/list", {}, low);
     const overApi = await api(bot, "GET", "/api/sites", undefined, low);
     assert.equal(overApi.status, 429);
-    assert.deepEqual(overApi.body, {
+    const wait = Number(overApi.retryAfter);
+    const slowDown = (seconds: number) => ({
       error: "too_many_requests",
       reason: agentCallReason("too_many_requests"),
+      message: `Slow down. Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`,
+      retry_after: seconds,
     });
-    const wait = Number(overApi.retryAfter);
+    assert.deepEqual(overApi.body, slowDown(wait));
     assert.ok(wait >= 1 && wait <= 60, String(wait));
     assert.equal(overMcp.status, overApi.status);
-    assert.deepEqual(overMcp.body, overApi.body);
+    assert.deepEqual(overMcp.body, slowDown(Number(overMcp.retryAfter)));
     assert.ok(Math.abs(Number(overMcp.retryAfter) - wait) <= 1);
   });
 
@@ -705,10 +726,36 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     const away = await tool(tech, "get_work_order", {
       work_order_id: orders.get(south),
     });
-    assert.deepEqual(away, {
-      isError: true,
-      body: { error: "not_found" },
+    assert.deepEqual([away.isError, away.body.error], [true, "not_found"]);
+  });
+
+  it("returns a typed estimated cost on a permitted key read without granting edits", async () => {
+    const bot = as("Plant Copilot");
+    const wo = orders.get(north) as string;
+    const path = `/api/work-orders/${wo}`;
+    await startMinute((agents.get("Plant Copilot") as { keyId: string }).keyId);
+    const saved = await api(as("Priya"), "PATCH", path, { estimated_cost: 0 });
+    assert.equal(saved.status, 200);
+    const read = await tool(bot, "get_work_order", { work_order_id: wo });
+    assert.equal(read.isError, false);
+    assert.equal(read.body.work_order.estimated_cost, 0);
+    // The suggestion helps a person type; a key hears so, on GET and HEAD.
+    const offered = await api(bot, "GET", `${path}/estimated-cost-suggestion`);
+    assert.deepEqual(
+      [offered.status, offered.body.error],
+      [403, "person_only"],
+    );
+    const head = await api(bot, "HEAD", `${path}/estimated-cost-suggestion`);
+    assert.equal(head.status, 403);
+    const refused = await api(bot, "PATCH", path, {
+      estimated_cost: 10,
+      ...why,
     });
+    assert.equal(refused.status, 403);
+    const cleared = await api(as("Priya"), "PATCH", path, {
+      estimated_cost: null,
+    });
+    assert.equal(cleared.status, 200);
   });
 
   it("shows labour money where the site opens it and hides it where it doesn't", async () => {
@@ -729,19 +776,19 @@ describe("Hum's MCP server on the agent key (#574)", () => {
       assert.equal(line.cost, undefined);
       assert.equal(line.rate, undefined);
     }
-    for (const site of [north, south])
+    for (const site of [north, south]) {
+      const byHand = await api(
+        as("Sam"),
+        "GET",
+        `/api/work-orders/${orders.get(site)}/labour`,
+      );
       assert.deepEqual(
         await tool(bot, "get_work_order_labour", {
           work_order_id: orders.get(site),
         }),
-        asTool(
-          await api(
-            as("Sam"),
-            "GET",
-            `/api/work-orders/${orders.get(site)}/labour`,
-          ),
-        ),
+        asTool({ ...byHand, body: { ...byHand.body, next_cursor: null } }),
       );
+    }
   });
 
   const reads = (): [string, Record<string, unknown>, string][] => [

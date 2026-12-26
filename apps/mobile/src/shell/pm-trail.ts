@@ -33,23 +33,22 @@ export function showPmAt(
 /** The page to come back to, without what it did once on opening. */
 export const orderAtRest = ({
   action: _action,
-  toProposals: _toProposals,
+  proposalId: _proposalId,
   toPickList: _toPickList,
   ...page
 }: OrderPage): OrderPage => page;
 
 /**
  * `Open PM` on a work order page: the PM goes on top of whatever the order
- * was over, also when that is the same PM's page. The order's one-time
- * action and scroll to its Pick list are dropped, so Back doesn't run them
- * again.
+ * was over, also when that is the same PM's page. Back restores the order
+ * without repeating its opening action or scroll.
  */
 export function openPmFrom(
   trail: readonly PmsOpen[],
-  { action: _, toPickList: _toPickList, ...order }: OrderPage,
+  order: OrderPage,
   pmId: string,
 ): PmsOpen[] {
-  return [...trail, { pmId, order }];
+  return [...trail, { pmId, order: orderAtRest(order) }];
 }
 
 /** Back from the PM screens at `at`: what stays open, and the order to open again. */

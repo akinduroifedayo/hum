@@ -6,16 +6,17 @@
  * route at all.
  *
  * - `read`: GET and HEAD, unless listed below.
- * - `write_allowed`: the writes an agent may make: three reads by effect
- *   (A1), the work order create, edit and priority override, each of
- *   which becomes a proposal for a person to confirm (#572) or is saved
- *   under an Admin's grant (#573), the asset and location create and edit
- *   and a request's triage decision, the same way (#575), and the MCP
- *   endpoint (#574).
+ * - `write_allowed`: the writes an agent may make: an audit export, a label
+ *   print and the phone's pull (A1), the work order create, edit and
+ *   priority override, each of which becomes a proposal for a person to
+ *   confirm (#572) or is saved under an Admin's grant (#573), the asset and
+ *   location create and edit and a request's triage decision, the same way
+ *   (#575), and the MCP endpoint (#574).
  * - `person_only`: sign-in, a person's own account, devices, inbox and saved
  *   Backlog and PM compliance views, everything on their Home and Monitor,
  *   reports and their formulas, chart Insights, their own requests, links,
  *   guests and requesters, managing people and agents, deciding a proposal,
+ *   the figure Hum suggests to a person typing a work order's estimated cost,
  *   and what a person always does (AI rule 5): choosing or marking readiness checks,
  *   approving a document or safety procedure, and comments. Refused whatever
  *   the method or role.
@@ -72,6 +73,7 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/sites\/:siteId\/monitor\//,
   /^\/api\/sites\/:siteId\/report(?:s|-drafts|-templates|-formulas|-combinations|-runs|-handovers|-snapshots|-library|-folders|-transfers|-activity|-trash)(?:\/|$)/,
   /^\/api\/sites\/:siteId\/pm-compliance\/(?:explanation|dismissal)$/,
+  /^\/api\/work-orders\/:id\/estimated-cost-suggestion$/,
   /^\/api\/agent-proposals\/:id\/(?:confirm|reject|undo|undo-hold)$/,
 ];
 
@@ -87,6 +89,22 @@ const PERSON_ONLY_CALLS: readonly RegExp[] = [
   /^POST \/api\/comments$/,
   /^POST \/api\/comments\/:id\/versions$/,
 ];
+
+/** Allowed calls that change nothing for the caller, so they need no request ID (#1456). */
+const NO_REQUEST_ID: ReadonlySet<string> = new Set([
+  // i18n-ignore: a route
+  "POST /api/sync/pull",
+  // i18n-ignore: a route; each tool call inside it carries its own
+  "POST /api/mcp",
+]);
+
+/** Whether an allowed call is a write that must carry the caller's own request ID (API rule 5). */
+export function needsRequestId(method: string, route: string): boolean {
+  return (
+    agentCall(method, route) === "write_allowed" &&
+    !NO_REQUEST_ID.has(`${method.toUpperCase()} ${route}`)
+  );
+}
 
 /** `route` is the matched pattern, or null when no route answers the path. */
 export function agentCall(method: string, route: string | null): AgentCall {
