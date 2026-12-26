@@ -10,6 +10,12 @@ import {
   parseImportReport,
   parseImportUndo,
 } from "@hum/session";
+import {
+  assetsOf,
+  commandAsset,
+  editAssets,
+} from "../../mobile/src/assets/store.ts";
+import { notAppliedChoices } from "../../mobile/src/inbox/model.ts";
 import { planRefreshUndo } from "../src/import-refresh-undo.ts";
 import {
   callHeaders,
@@ -675,6 +681,419 @@ describe("undoing a refresh (#1506)", () => {
       .filter((r) => !r.data.deleted_at)
       .map((r) => r.data.name);
     assert.deepEqual(names.sort(), ["Fan", "Pump"]);
+  });
+
+  describe("a move a phone made with no signal", () => {
+    const TO_BAY = {
+      location: `${PLACES}L2,Bay,\n`,
+      asset: UNITS.replaceAll("L1", "L2"),
+    };
+    const PLACED = ["location_id", "parent_id"] as const;
+
+    async function ready() {
+      const first = await load({ location: PLACES, asset: UNITS });
+      const dock = await add("location", { name: "Dock" });
+      const tess = await h.person(`Tess ${randomUUID().slice(0, 8)}`);
+      const member = await withActor(h.pool, h.admin, (tx) =>
+        createRecord(tx, "site_member", {
+          site_id: site,
+          person_id: tess,
+          roles: ["Manager"],
+        }),
+      );
+      const phone = await h.device(tess, randomUUID());
+      await phone.engine.syncUntilDrained();
+      const [yard, pump, fan] = [
+        idOf(first, "L1"),
+        idOf(first, "A1"),
+        idOf(first, "A2"),
+      ];
+      return { member, phone, tess, yard, dock, pump, fan };
+    }
+    type Phone = Awaited<ReturnType<typeof ready>>["phone"];
+
+    /** Moves it on the phone from where the phone shows it, as the Assets tab does. */
+    function moveOn(
+      phone: Phone,
+      id: string,
+      location_id: string,
+      parent_id: string | null = null,
+    ) {
+      const at = assetsOf(phone.store, site).find((a) => a.id === id);
+      assert.ok(at);
+      const said = commandAsset(phone.store, site, id, {
+        kind: "move",
+        from: { location_id: at.location_id, parent_id: at.parent_id },
+        to: { location_id, parent_id },
+      });
+      assert.deepEqual(said, { ok: true });
+    }
+    const placeOf = async (id: string) => {
+      const { location_id, parent_id } = await rowOf("asset", id);
+      return [location_id, parent_id];
+    };
+    const movesOf = async (id: string) =>
+      (
+        await h.pool.query(
+          "SELECT kind, to_location_id, created_by FROM asset_event WHERE asset_id = $1 ORDER BY sync_seq",
+          [id],
+        )
+      ).rows;
+    /** What the phone's Conflict Inbox holds for it, and what a person may do there. */
+    const inbox = (phone: Phone, id: string) =>
+      phone.store
+        .notApplied()
+        .filter((r) => r.change.record_id === id)
+        .map((r) => [r.reason, r.detail, notAppliedChoices(r)]);
+    const MOVED = [["invalid", "asset_moved", { correct: false }]];
+
+    it("made before a refresh and its undo: the asset is back where the phone saw it, and a person still decides", async () => {
+      const { phone, tess, yard, dock, pump, fan } = await ready();
+      moveOn(phone, pump, dock);
+      phone.store.update("asset", fan, { model: "QF-9" });
+      phone.restart();
+      await undo(await load(TO_BAY));
+      const history = await movesOf(pump);
+
+      await phone.engine.syncUntilDrained();
+      assert.deepEqual(await placeOf(pump), [yard, null]);
+      assert.deepEqual(await movesOf(pump), history);
+      assert.deepEqual(inbox(phone, pump), MOVED);
+      assert.equal(phone.store.recordSyncState("asset", pump), "needs_review");
+      // It is shown where Hum has it, and what else was queued still applies.
+      const shown = assetsOf(phone.store, site).find((a) => a.id === pump);
+      assert.equal(shown?.location_id, yard);
+      assert.equal((await rowOf("asset", fan)).model, "QF-9");
+
+      // Move it again, from what the phone shows now: that is a new decision.
+      const [refusal] = phone.store.notApplied();
+      assert.ok(refusal);
+      moveOn(phone, pump, dock);
+      phone.store.discard(refusal.change.change_id);
+      await phone.engine.syncUntilDrained();
+      assert.deepEqual(await placeOf(pump), [dock, null]);
+      assert.deepEqual(phone.store.notApplied(), []);
+      assert.deepEqual(phone.store.outbox(), []);
+      assert.deepEqual((await movesOf(pump)).slice(history.length), [
+        { kind: "move", to_location_id: dock, created_by: tess },
+      ]);
+    });
+
+    it("discarded instead, nothing is written and the asset stays", async () => {
+      const { phone, yard, dock, pump } = await ready();
+      moveOn(phone, pump, dock);
+      await undo(await load(TO_BAY));
+      await phone.engine.syncUntilDrained();
+      const row = await rowOf("asset", pump);
+      const [refusal] = phone.store.notApplied();
+      assert.ok(refusal);
+      // A refused command is never sent again as it was.
+      assert.throws(() => phone.store.resend(refusal.change.change_id, {}));
+      phone.store.discard(refusal.change.change_id);
+      await phone.engine.syncUntilDrained();
+      assert.deepEqual(phone.store.outbox(), []);
+      assert.deepEqual(await rowOf("asset", pump), row);
+      assert.equal(row.location_id, yard);
+    });
+
+    it("sent between the refresh and its undo it is refused, and the undo still puts the asset back", async () => {
+      const { phone, yard, dock, pump } = await ready();
+      moveOn(phone, pump, dock);
+      const again = await load(TO_BAY);
+      await phone.engine.syncUntilDrained();
+      assert.deepEqual(inbox(phone, pump), MOVED);
+      assert.deepEqual(await placeOf(pump), [idOf(again, "L2"), null]);
+      const report = await undo(again);
+      assert.equal(report.refreshes?.restored, 2);
+      assert.deepEqual(await placeOf(pump), [yard, null]);
+    });
+
+    it("sent before the undo, by a phone that saw the refresh, it applies, and the undo leaves the asset there", async () => {
+      const { phone, yard, dock, pump, fan } = await ready();
+      const again = await load(TO_BAY);
+      await phone.engine.syncUntilDrained();
+      moveOn(phone, pump, dock);
+      await phone.engine.syncUntilDrained();
+      const report = await undo(again);
+      assert.deepEqual(
+        report.refreshes?.edited.map((r) => r.id),
+        [pump],
+      );
+      assert.deepEqual(await placeOf(pump), [dock, null]);
+      assert.deepEqual(await placeOf(fan), [yard, null]);
+    });
+
+    it("made by a phone that saw the refresh, but not its undo, goes to a person", async () => {
+      const { phone, yard, dock, pump } = await ready();
+      const again = await load(TO_BAY);
+      await phone.engine.syncUntilDrained();
+      moveOn(phone, pump, dock);
+      await undo(again);
+      await phone.engine.syncUntilDrained();
+      assert.deepEqual(inbox(phone, pump), MOVED);
+      assert.deepEqual(await placeOf(pump), [yard, null]);
+    });
+
+    it("racing the undo, one of them wins whole", async () => {
+      for (const undoFirst of [true, false]) {
+        site = (await h.createSite(`Plant ${randomUUID().slice(0, 8)}`, [])).id;
+        const { phone, yard, dock, pump } = await ready();
+        const again = await load(TO_BAY);
+        await phone.engine.syncUntilDrained();
+        moveOn(phone, pump, dock);
+        const plan = await look(again);
+        assert.ok(plan.state === "ready");
+        const undoing = () =>
+          call("POST", undoOf(again), { digest: plan.digest });
+        const client = await h.pool.connect();
+        let answer: ReturnType<typeof call>;
+        let pushed: Promise<unknown>;
+        try {
+          await client.query("BEGIN");
+          // Both take this lock first, and get it in the order they asked.
+          await client.query(
+            "SELECT pg_advisory_xact_lock(hashtextextended('asset:' || $1::text, 0))",
+            [site],
+          );
+          if (undoFirst) {
+            answer = undoing();
+            await waiting(1);
+            pushed = phone.engine.syncUntilDrained();
+          } else {
+            pushed = phone.engine.syncUntilDrained();
+            await waiting(1);
+            answer = undoing();
+          }
+          await waiting(2);
+        } finally {
+          await client.query("COMMIT");
+          client.release();
+        }
+        const { status } = await answer;
+        await pushed;
+        assert.equal(status, undoFirst ? 200 : 409);
+        assert.deepEqual(await placeOf(pump), [undoFirst ? yard : dock, null]);
+        assert.deepEqual(inbox(phone, pump), undoFirst ? MOVED : []);
+      }
+    });
+
+    it("to where Hum already has it agrees with Hum, however it got there", async () => {
+      const { phone, dock, pump } = await ready();
+      moveOn(phone, pump, dock);
+      await undo(await load(TO_BAY));
+      await move(pump, dock);
+      const history = await movesOf(pump);
+      const { version } = await rowOf("asset", pump);
+      await phone.engine.syncUntilDrained();
+      assert.deepEqual(phone.store.notApplied(), []);
+      assert.deepEqual(phone.store.outbox(), []);
+      assert.equal((await rowOf("asset", pump)).version, version);
+      assert.deepEqual(await movesOf(pump), history);
+    });
+
+    it("sent twice because the answer was lost, it applies once, also after a refresh and its undo", async () => {
+      const { phone, yard, dock, pump } = await ready();
+      moveOn(phone, pump, dock);
+      phone.store.queueSaved();
+      const [entry] = phone.store.outbox();
+      assert.ok(entry);
+      const changes = [entry.change];
+      const { receipts } = await phone.transport.push({ changes });
+      assert.equal(receipts[0]?.outcome, "applied");
+      await move(pump, yard);
+      await undo(await load(TO_BAY));
+      // The phone never heard: it asks again, and hears what was decided then.
+      await phone.engine.syncUntilDrained();
+      assert.deepEqual(phone.store.notApplied(), []);
+      assert.deepEqual(phone.store.outbox(), []);
+      assert.deepEqual(await placeOf(pump), [yard, null]);
+    });
+
+    it("isn't held up by changes to anything but its place", async () => {
+      const { phone, dock, pump, fan, yard } = await ready();
+      moveOn(phone, pump, dock);
+      moveOn(phone, fan, dock);
+      await edit("asset", pump, { name: "North pump" });
+      await edit("location", yard, { name: "Old yard" });
+      await undo(
+        await load({ asset: UNITS.replace("Fan,L1,S2", "Fan II,L1,S9") }),
+      );
+      await phone.engine.syncUntilDrained();
+      assert.deepEqual(phone.store.notApplied(), []);
+      for (const id of [pump, fan])
+        assert.deepEqual(await placeOf(id), [dock, null]);
+    });
+
+    it("isn't held up by the phone's own moves before it, its own or its parent's", async () => {
+      const { phone, yard, dock, pump, fan } = await ready();
+      moveOn(phone, fan, yard, pump);
+      moveOn(phone, pump, dock);
+      moveOn(phone, fan, dock);
+      moveOn(phone, pump, yard);
+      // Somebody else's change to another detail arrives among them.
+      for (const id of [pump, fan]) await edit("asset", id, { make: "Oslo" });
+      await phone.engine.syncUntilDrained();
+      assert.deepEqual(phone.store.notApplied(), []);
+      assert.deepEqual(await placeOf(fan), [dock, null]);
+      assert.deepEqual(await placeOf(pump), [yard, null]);
+
+      // Answered but not yet pulled, the next one is still the phone's own.
+      moveOn(phone, pump, dock);
+      await phone.engine.push();
+      moveOn(phone, pump, yard);
+      await phone.engine.syncUntilDrained();
+      assert.deepEqual(phone.store.notApplied(), []);
+      assert.deepEqual(await placeOf(pump), [yard, null]);
+    });
+
+    it("of one person's other phone is somebody else's move", async () => {
+      const { phone, tess, yard, dock, pump } = await ready();
+      const other = await h.device(tess, randomUUID());
+      await other.engine.syncUntilDrained();
+      moveOn(phone, pump, dock);
+      for (const to of [dock, yard]) {
+        moveOn(other, pump, to);
+        await other.engine.syncUntilDrained();
+      }
+      await phone.engine.syncUntilDrained();
+      assert.deepEqual(inbox(phone, pump), MOVED);
+      assert.deepEqual(await placeOf(pump), [yard, null]);
+    });
+
+    it("of an asset made on the phone, before Hum has it, applies", async () => {
+      const { phone, yard, dock } = await ready();
+      const made = editAssets(phone.store, site, {
+        kind: "add",
+        input: {
+          name: "Hose",
+          location_id: yard,
+          parent_id: null,
+          asset_type_id: null,
+          make: null,
+          model: null,
+          serial_number: null,
+          installed_on: null,
+          field_values: {},
+        },
+      });
+      assert.ok(made.ok);
+      moveOn(phone, made.id, dock);
+      await phone.engine.syncUntilDrained();
+      assert.deepEqual(phone.store.notApplied(), []);
+      assert.deepEqual(await placeOf(made.id), [dock, null]);
+    });
+
+    it("of an asset that went along with its parent goes to a person", async () => {
+      const { phone, yard, dock, pump, fan } = await ready();
+      await move(fan, yard, pump);
+      await phone.engine.syncUntilDrained();
+      moveOn(phone, fan, dock);
+      const bay = await add("location", { name: "Bay" });
+      await move(pump, bay);
+      await move(pump, yard);
+      await phone.engine.syncUntilDrained();
+      assert.deepEqual(inbox(phone, fan), MOVED);
+      assert.deepEqual(await placeOf(fan), [yard, pump]);
+    });
+
+    it("leaves the edited pump in the new bay when the whole undo is refused", async () => {
+      const { phone, dock, pump, fan } = await ready();
+      for (const id of [pump, fan]) moveOn(phone, id, dock);
+      const again = await load(TO_BAY);
+      const bay = idOf(again, "L2");
+      await edit("asset", pump, { name: "North pump" });
+      assert.deepEqual(await stops(again), ["asset North pump"]);
+      await phone.engine.syncUntilDrained();
+      assert.deepEqual(await stops(again), ["asset North pump"]);
+      for (const id of [pump, fan]) {
+        assert.deepEqual(inbox(phone, id), MOVED);
+        assert.deepEqual(await placeOf(id), [bay, null]);
+      }
+    });
+
+    it("still needs the right to move, at the moment it arrives", async () => {
+      const { member, phone, yard, dock, pump } = await ready();
+      moveOn(phone, pump, dock);
+      await withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "site_member", String(member.id), {
+          roles: ["Technician"],
+        }),
+      );
+      await undo(await load(TO_BAY));
+      await phone.engine.syncUntilDrained();
+      assert.deepEqual(
+        inbox(phone, pump).map(([reason]) => reason),
+        ["not_allowed"],
+      );
+      assert.deepEqual(await placeOf(pump), [yard, null]);
+    });
+
+    it("keeps to the same rule once Hum was restored, on what the restored Hum holds", async () => {
+      const { phone, yard, dock, pump, fan } = await ready();
+      const valve = await add("asset", { name: "Valve", location_id: yard });
+      await phone.engine.syncUntilDrained();
+      for (const id of [pump, fan, valve]) moveOn(phone, id, dock);
+      await undo(
+        await load({ ...TO_BAY, asset: UNITS.replace("Pump,L1", "Pump,L2") }),
+      );
+      await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+      // The phone downloads the site again first, which leaves its queue alone.
+      await phone.engine.pull();
+      await phone.engine.syncUntilDrained();
+      assert.deepEqual(inbox(phone, pump), MOVED);
+      assert.deepEqual(await placeOf(pump), [yard, null]);
+      for (const id of [fan, valve])
+        assert.deepEqual(await placeOf(id), [dock, null]);
+      assert.equal(phone.store.notApplied().length, 1);
+    });
+
+    it("names the versions it saw, and one that names none is judged by its place alone", async () => {
+      const { phone, yard, dock, pump, fan } = await ready();
+      await undo(await load(TO_BAY));
+      await phone.engine.syncUntilDrained();
+      moveOn(phone, pump, dock);
+      const [entry] = phone.store.outbox();
+      assert.ok(entry);
+      const seen = (await rowOf("asset", pump)).field_versions;
+      assert.deepEqual(entry.change.base, {
+        location_id: seen.location_id,
+        parent_id: seen.parent_id ?? 0,
+      });
+      const push = async (base: Record<string, number>, from = yard) => {
+        const { receipts } = await phone.transport.push({
+          changes: [
+            {
+              ...entry.change,
+              change_id: randomUUID(),
+              record_id: fan,
+              base,
+              fields: {
+                kind: "move",
+                from: { location_id: from, parent_id: null },
+                to: { location_id: dock, parent_id: null },
+              },
+            },
+          ],
+        });
+        const [r] = receipts;
+        return r?.outcome === "refused" ? r.detail : r?.outcome;
+      };
+      for (const field of PLACED)
+        assert.equal(
+          await push({ [field]: 0 }),
+          field === "location_id" ? "asset_moved" : "applied",
+        );
+      // From before phones sent them; and a version a restored Hum hasn't reached.
+      const unknown: Record<string, number>[] = [
+        {},
+        { location_id: 99, parent_id: 99 },
+      ];
+      for (const base of unknown) {
+        await move(fan, yard);
+        assert.equal(await push(base, dock), "asset_moved");
+        assert.equal(await push(base), "applied");
+      }
+    });
   });
 
   it("isn't offered once Hum itself was restored", async () => {

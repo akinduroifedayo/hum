@@ -29,6 +29,7 @@ import {
   assetCommandAction,
   assetDowntimeOf,
   assetNameProblem,
+  assetPlaceFields,
   assetReasonProblem,
   assetReasonValue,
   assetValueProblem,
@@ -929,6 +930,41 @@ async function lockRows(tx: ActorTx, ids: readonly string[]): Promise<void> {
   );
 }
 
+/** What a phone held when it queued a command: per field, the version it saw. */
+export interface SeenOnDevice {
+  deviceId: string;
+  versions: Readonly<Record<string, number>>;
+}
+
+/**
+ * Whether anyone else changed the asset's place since the phone saw it. It
+ * counts when the place was changed back too (WO rule 19), as an import and
+ * its undo do. The phone's own changes went out before this one, so it saw
+ * them. A phone that names no version is judged by the place alone.
+ */
+async function placeChangedSince(
+  tx: ActorTx,
+  asset: Pick<DbDetail, "id" | "field_versions">,
+  { deviceId, versions }: SeenOnDevice,
+): Promise<boolean> {
+  for (const field of assetPlaceFields) {
+    const seen = versions[field];
+    if (seen === undefined || (asset.field_versions[field] ?? 0) <= seen)
+      continue;
+    const { rowCount } = await tx.client.query(
+      `SELECT 1 FROM audit_entry
+       WHERE table_name = 'asset' AND record_id = $1 AND action = 'update'
+         AND (after_value ->> 'version')::int > $2
+         AND before_value -> $3 IS DISTINCT FROM after_value -> $3
+         AND device_id IS DISTINCT FROM $4
+       LIMIT 1`,
+      [asset.id, seen, field, deviceId],
+    );
+    if (rowCount) return true;
+  }
+  return false;
+}
+
 export type AssetCommandError = AssetError | { error: "wrong_site" };
 
 /**
@@ -948,6 +984,7 @@ export async function applyAssetCommand(
   siteId?: string,
   madeAt: Date | null = null,
   now = new Date(),
+  seen?: SeenOnDevice,
 ): Promise<{ row: DbDetail; held: HeldRoles } | AssetCommandError> {
   const found = await tx.client.query<{ site_id: string; actor: string }>(
     `SELECT a.site_id, (SELECT name FROM person WHERE id = $1::uuid) AS actor
@@ -1057,7 +1094,8 @@ export async function applyAssetCommand(
         break;
       if (
         current.location_id !== from.location_id ||
-        current.parent_id !== from.parent_id
+        current.parent_id !== from.parent_id ||
+        (seen && (await placeChangedSince(tx, current, seen)))
       )
         return { error: "asset_moved" };
       // Another site's place answers as missing, never as somewhere else.

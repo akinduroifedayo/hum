@@ -1437,6 +1437,7 @@ export function createSyncService({
     const parsed = adapterFor(entry.table).push.command(change.fields, {
       drafting,
       changeId: change.change_id,
+      seen: { deviceId: who.device_id, versions: change.base },
     });
     const needs =
       parsed && "commands" in entry ? entry.commands?.[parsed.kind] : undefined;
@@ -2901,6 +2902,7 @@ export function createSyncService({
         ? adapterFor(entry.table).push.command(sent.fields, {
             drafting,
             changeId: sent.change_id,
+            seen: { deviceId: conflict.client_device_id, versions: sent.base },
           })
         : null;
     const needs =
@@ -3638,6 +3640,7 @@ export function createSyncService({
       const parsed = adapterFor(entry.table).push.command(change.fields, {
         drafting,
         changeId: change.change_id,
+        seen: { deviceId: who.device_id, versions: change.base },
       });
       const needs = parsed && entry.commands?.[parsed.kind];
       if (!needs || !mayDo(guest, needs)) return null;

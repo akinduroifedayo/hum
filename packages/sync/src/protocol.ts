@@ -42,7 +42,10 @@ export interface Change {
   fields: Record<string, Json>;
   /** A reviewed asset create references the reading separately from the record fields. */
   nameplate?: NameplateInput;
-  /** update: per changed field, the field version this device last saw. */
+  /**
+   * update: per changed field, the field version this device last saw. An
+   * asset's move names its place's two fields the same way (WO rule 19).
+   */
   base: Record<string, number>;
   made_at: string;
   made_offline?: boolean;

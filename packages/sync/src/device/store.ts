@@ -654,17 +654,22 @@ export class DeviceStore {
    * Queues a whole command on a record. `siteId` names the site of one the
    * device doesn't hold, which Hum makes when it applies the command (a
    * close-out confirmed from Hum's draft before anyone typed one, #165).
+   * `seen` lists the record's fields the command was decided on, whose
+   * versions go with it.
    */
   command(
     table: string,
     id: string,
     fields: Record<string, Json>,
     siteId?: string,
+    seen: readonly string[] = [],
   ): string {
     return this.db.transaction(() => {
       const site = this.record(table, id)?.site_id ?? siteId;
       if (!site) throw new Error(`${table} ${id} is not on this device`);
-      return this.enqueue("command", table, id, site, fields, {});
+      const versions = this.serverRecord(table, id)?.row.field_versions ?? {};
+      const base = Object.fromEntries(seen.map((f) => [f, versions[f] ?? 0]));
+      return this.enqueue("command", table, id, site, fields, base);
     });
   }
 
