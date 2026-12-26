@@ -591,11 +591,16 @@ describe("confirmed values and saved matches (#1480)", () => {
       });
     });
     assert.ok(!(await savedSets()).some((s) => s.id === foreign.id));
-    for (const name of ["Other", null])
-      assert.equal(
-        (await call("POST", matches(), { id: foreign.id, name })).status,
-        404,
-      );
+    // Another company's set reads the same as one that was deleted.
+    for (const name of ["Other", null]) {
+      const refused = await call("POST", matches(), { id: foreign.id, name });
+      assert.equal(refused.status, 409);
+      assert.deepEqual(await refused.json(), {
+        error: "matches_changed",
+        id: foreign.id,
+        set: null,
+      });
+    }
     const send = file("location", "ID,Name\n1,Stone", [null, "name"]);
     const result = await confirm([send], await preview(send), [
       {

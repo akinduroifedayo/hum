@@ -15,6 +15,7 @@ import {
   type FormEvent,
   type RefObject,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -44,8 +45,11 @@ import {
   type Matching,
   matchingLayouts,
   type OpenFiles,
+  type PlaceFaults,
   placeAssets,
+  placeFaults,
   questionCount,
+  questionStart,
   requestOf,
   rowsIn,
   type SaveOffer,
@@ -77,7 +81,7 @@ import {
   RecordList,
   SheetFoot,
 } from "./ImportSheet.tsx";
-import { type GridColumn, RecordGrid } from "./RecordGrid.tsx";
+import { type GridColumn, RecordGrid, reveal } from "./RecordGrid.tsx";
 import { SaveSets } from "./SaveSets.tsx";
 import { ValueQuestion } from "./ValueQuestion.tsx";
 
@@ -158,15 +162,11 @@ export function OpenImport({
       : undefined);
   const table =
     draft && matching ? kindTable(draft, matching.kind) : draft?.table;
+  const sourceName = draft?.source.name;
+  const shownKind = matching?.kind;
   const names = drafts.map((d) => d.source.name).join(", ");
   const replace = (d: Draft, changes: Partial<Draft>) =>
-    setDrafts(
-      drafts.map((v) => ({
-        ...v,
-        placements: undefined,
-        ...(v === d ? changes : {}),
-      })),
-    );
+    setDrafts(drafts.map((v) => (v === d ? { ...v, ...changes } : v)));
   const choices = drafts.flatMap((d) => d.matches.map((m) => ({ d, m })));
   const kinds = importKinds.filter((k) => choices.some((c) => c.m.kind === k));
   const singleKind = kinds.length === 1 ? kinds[0] : undefined;
@@ -195,10 +195,18 @@ export function OpenImport({
   const records = useRef<HTMLElement>(null);
   /** What takes focus once it is drawn: a column's own `Select`, the old number's head, or the records. */
   const focusNext = useRef<
-    number | "identify" | "records" | { values: number } | null
+    number | "identify" | "records" | "set" | { values: number } | null
   >(null);
+  const [faults, setFaults] = useState<Record<string, PlaceFaults>>({});
 
-  const mapping = requestOf(drafts);
+  // Whether a location can come in never depends on the placements, so what
+  // the last check found of them holds for every set of placements on it.
+  const unplacedKey = drafts.some((d) => d.placements?.length)
+    ? JSON.stringify(
+        requestOf(drafts.map((d) => ({ ...d, placements: undefined }))),
+      )
+    : "";
+  const mapping = requestOf(drafts, faults[unplacedKey]);
   const toSave = (offer: SaveOffer): SaveMatches => {
     const { name, update = true } = naming[offer.sources[0] ?? ""] ?? {};
     const { saved, sources } = offer;
@@ -224,12 +232,18 @@ export function OpenImport({
 
   const lost = useRef(onLost);
   lost.current = onLost;
+  const checked = useRef((_key: string, _preview: ImportPreview) => {});
+  checked.current = (key, preview) => {
+    setCheck({ key, state: "done", preview });
+    if (unplacedKey)
+      setFaults({ ...faults, [unplacedKey]: placeFaults(preview) });
+  };
   useEffect(() => {
     if (!key || !online || held) return;
     const stop = new AbortController();
     void api.preview(siteId, JSON.parse(key), stop.signal).then((result) => {
       if (stop.signal.aborted) return;
-      if (result.ok) setCheck({ key, state: "done", preview: result.value });
+      if (result.ok) checked.current(key, result.value);
       else if (result.error.error === "file") {
         const e = result.error;
         setCheck({
@@ -256,6 +270,12 @@ export function OpenImport({
   useEffect(() => {
     const next = focusNext.current;
     if (next === null) return;
+    if (next === "set") {
+      focusNext.current = null;
+      // The list of sets keeps the focus unless its page went with the answer.
+      if (document.activeElement === document.body) heading.current?.focus();
+      return;
+    }
     if (next === "records") {
       if (!records.current) return;
       focusNext.current = null;
@@ -275,6 +295,38 @@ export function OpenImport({
     focusNext.current = null;
     target.focus();
   });
+
+  /** The column the open question is about, which it stands beside. */
+  const asked =
+    panel === "split"
+      ? draft?.split?.column
+      : panel === "decide"
+        ? null
+        : panel;
+  useLayoutEffect(() => {
+    const sheet = work.current;
+    const question = sheet?.querySelector<HTMLElement>(".import-question");
+    const scroller = sheet?.querySelector<HTMLElement>(".import-scroll");
+    const head = scroller?.querySelector<HTMLElement>(
+      `thead [data-column="${asked}"]`,
+    );
+    const column = head?.closest("th");
+    if (!sheet || !question || !scroller || !head || !column) return;
+    reveal(scroller, head);
+    const place = () => {
+      const start = questionStart(
+        column.getBoundingClientRect(),
+        sheet.getBoundingClientRect(),
+        question.offsetWidth,
+      );
+      question.classList.toggle("is-low", start === null);
+      question.style.insetInlineStart = start === null ? "" : `${start}px`;
+    };
+    place();
+    const watch = new ResizeObserver(place);
+    watch.observe(sheet);
+    return () => watch.disconnect();
+  }, [asked, sourceName, shownKind, narrow]);
 
   const fileProblem = !online ? (
     <OfflineNote body={t("web.import.offline")} />
@@ -302,6 +354,7 @@ export function OpenImport({
           onChange={(event) => {
             const next = fits.find((set) => set.id === event.target.value);
             replace(d, applySet(d, next ?? null));
+            focusNext.current = "set";
             setSetChanges({});
             setActive(d.source.name);
             setTab(drafts.length > 1 ? "whole" : "sheet");
@@ -326,7 +379,6 @@ export function OpenImport({
       </div>
     );
   };
-  const sourceName = draft?.source.name;
   useEffect(() => {
     if (sourceName && pending) heading.current?.focus();
   }, [sourceName, pending, heading]);
@@ -542,7 +594,7 @@ export function OpenImport({
     }
     closeDialog();
     if (error.error === "preview_changed") {
-      setCheck({ key, state: "done", preview: error.preview });
+      checked.current(key, error.preview);
       setChanged(true);
       setTab("whole");
     } else if (isRefusal(error))
@@ -801,6 +853,7 @@ export function OpenImport({
         table={table}
         matching={matching}
         column={panel}
+        online={online}
         onClose={closeQuestion}
         onConfirm={(rule) => {
           change({

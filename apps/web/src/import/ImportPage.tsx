@@ -368,6 +368,13 @@ export function ImportPage({
                     if (result.ok) {
                       setSets(result.value);
                       if (!result.value.length) heading.current?.focus();
+                    } else if (result.error.error === "matches_changed") {
+                      const now = await api.matches(site.id);
+                      setSets(
+                        now.ok ? now.value : sets.filter((s) => s.id !== id),
+                      );
+                      // A set someone else deleted is as deleted as it was meant to be.
+                      if (name === null) return null;
                     } else refuse(result.error.error);
                     return result.ok ? null : result.error.error;
                   }}

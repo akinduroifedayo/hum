@@ -526,6 +526,11 @@
   font-size: 13px;
   line-height: 18px;
 }
+.import-question.is-low {
+  inset-block: auto 16px;
+  inset-inline: auto 16px;
+  max-height: calc(100% - 206px);
+}
 .import-question > header {
   display: flex;
   align-items: flex-start;

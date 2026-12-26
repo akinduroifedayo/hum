@@ -39,6 +39,8 @@ X3,Pump,Out,17/04/2026,
 8. Back on Import, rename a set, then delete it after confirming. The batch and its records stay.
 9. As Ada, open a file of a saved layout and change one value. As a second Admin, change and update the same set. Then confirm Ada's import with Update. Check that nothing is imported, the newer matches are unchanged, the dialog stays open and says so, and Save as a new set is chosen. Confirm it. Repeat with the set renamed, then deleted.
 10. Choose Save as a new set with a name in use, and confirm. Choose Not yet, put the original matches back, and open Import again. Check that the dialog has no name to give and Import works.
+11. With two files, place an asset by hand and give a column's values answers. Confirm the same answers again, change the column to another field and back, and choose another saved set, None and the first set again. Check that the placement and every answer are there. In a second session rename, change or delete a set, then rename or delete it in the first. Check that the first stays on Import, the list shows the latest and focus is on its heading.
+12. At 1280, 1024 and 768 px, open the values of the first, a middle and the last column. Check that the question never covers its own column. Go offline and check that its Confirm is off. Use the keyboard to choose a set and check that focus stays on the page.
 
 ## One file, and undo
 

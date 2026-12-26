@@ -20,6 +20,8 @@ export function SavedList({
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Someone else deleted the set being renamed, so its form went with it. */
+  const [gone, setGone] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const button = useId();
@@ -40,12 +42,17 @@ export function SavedList({
     if (error)
       form.current?.querySelector<HTMLElement>("input, button")?.focus();
   }, [error]);
-  if (!sets.length) return null;
+  if (!sets.length && !gone) return null;
   return (
     <section className="form-panel">
       <h2 ref={title} tabIndex={-1}>
         {t("web.import.matches")}, {sets.length}
       </h2>
+      {gone ? (
+        <p className="hum-field-error" role="alert">
+          {t("web.import.setFailed")}
+        </p>
+      ) : null}
       <ul className="import-past import-sets">
         {sets.map((set) => (
           <li key={set.id}>
@@ -65,8 +72,10 @@ export function SavedList({
                   setError(null);
                   const problem = await edit(set.id, draft.name);
                   setBusy(false);
-                  setError(problem);
-                  if (!problem) setDraft(null);
+                  const lost = problem === "matches_changed";
+                  setGone(lost);
+                  setError(lost ? null : problem);
+                  if (!problem || lost) setDraft(null);
                 }}
               >
                 {draft.name === null ? (
@@ -126,6 +135,7 @@ export function SavedList({
                     disabled={busy}
                     onClick={() => {
                       setError(null);
+                      setGone(false);
                       setDraft({ id: set.id, name });
                     }}
                   >

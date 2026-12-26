@@ -170,7 +170,8 @@ export async function editMatches(
  WHERE s.id=$2 AND ${siteVisibleTo("$1")} AND m.id=$3 AND m.deleted_at IS NULL FOR UPDATE OF m`,
           [actor, site, id],
         );
-        if (!found.rowCount) return { error: "not_found" };
+        if (!found.rowCount)
+          return { error: "matches_changed", id: id.toLowerCase(), set: null };
         await setAuditContext(tx, { role });
         if (name === null) await removeRecord(tx, table, id);
         else await updateRecord(tx, table, id, { name: name.trim() });

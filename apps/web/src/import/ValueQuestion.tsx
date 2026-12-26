@@ -27,18 +27,25 @@ export function ValueQuestion({
   table,
   matching,
   column,
+  online,
   onClose,
   onConfirm,
 }: {
   table: ImportTable;
   matching: Matching;
   column: number;
+  online: boolean;
   onClose: () => void;
   onConfirm: (rule: ColumnRule) => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const id = useId();
   useEffect(() => title.current?.focus(), []);
+  // `Confirm` can lose the connection while it has focus, which it can't keep.
+  useEffect(() => {
+    if (!online && document.activeElement?.matches(":disabled"))
+      title.current?.focus();
+  }, [online]);
   const dates = matching.columns[column] === "installed_on";
   const rule = matching.rules?.find((r) => r.column === column);
   const [order, setOrder] = useState<DateOrder | null>(
@@ -93,7 +100,7 @@ export function ValueQuestion({
       }}
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready)
+        if (ready && online)
           onConfirm(
             dates
               ? { column, order }
@@ -241,7 +248,7 @@ export function ValueQuestion({
         <button
           type="submit"
           className="hum-btn hum-btn--primary"
-          disabled={!ready}
+          disabled={!ready || !online}
         >
           {words.confirmValues(matching.kind, count)}
         </button>

@@ -37,6 +37,8 @@ export type ColumnChoice = ImportField | "source_id" | "left_out" | "";
 /** The Admin's answers about one file. Nothing is answered for them. */
 export interface Matching {
   rules?: ColumnRule[];
+  /** Answers about values for a field the column doesn't have now, for when it does again. */
+  shelf?: { field: ImportField; rule: ColumnRule }[];
   kind: ImportKind;
   columns: readonly (ImportField | "left_out" | "")[];
   /** The column that identifies each record, null for "None of these", undefined until answered. */
@@ -52,7 +54,9 @@ export const startMatching = (
   identify: undefined,
 });
 
-const fills = (choice: Matching["columns"][number] | undefined) =>
+const fills = (
+  choice: Matching["columns"][number] | undefined,
+): choice is ImportField =>
   choice !== undefined && choice !== "" && choice !== "left_out";
 
 /** A column that only identifies reads as the old number, not as left out. */
@@ -61,15 +65,39 @@ export function choiceOf(matching: Matching, index: number): ColumnChoice {
   return matching.identify === index && !fills(choice) ? "source_id" : choice;
 }
 
+/** The answers about values once a column's field changes. The old field's wait on the shelf. */
+function rulesFor(
+  { columns, rules = [], shelf = [] }: Matching,
+  index: number,
+  choice: ColumnChoice,
+): Pick<Matching, "rules" | "shelf"> {
+  const field = columns[index];
+  if (field === choice) return {};
+  const rule = rules.find(({ column }) => column === index);
+  const waiting = shelf.filter(
+    (s) => s.rule.column !== index || s.field !== field,
+  );
+  if (rule && fills(field)) waiting.push({ field, rule });
+  const back = waiting.find(
+    (s) => s.rule.column === index && s.field === choice,
+  );
+  if (!rule && !back) return {};
+  return {
+    rules: [
+      ...rules.filter(({ column }) => column !== index),
+      ...(back ? [back.rule] : []),
+    ],
+    shelf: waiting,
+  };
+}
+
 /** An answer in a column's head, in place of the one it had. */
 export function chooseColumn(
   matching: Matching,
   index: number,
   choice: ColumnChoice,
 ): Matching {
-  const kept = matching.rules && {
-    rules: matching.rules.filter((rule) => rule.column !== index),
-  };
+  const kept = rulesFor(matching, index, choice);
   if (choice === "source_id")
     return chooseIdentifier(
       { ...matching, ...kept, columns: matching.columns.with(index, "") },
@@ -293,6 +321,20 @@ interface Span {
   right: number;
 }
 
+/** Where a question starts so its column stays in sight: on its right, else its left, or null for neither. */
+export function questionStart(
+  column: Span,
+  view: Span,
+  width: number,
+  gap = 8,
+): number | null {
+  if (column.right + gap + width <= view.right)
+    return column.right + gap - view.left;
+  if (column.left - gap - width >= view.left)
+    return column.left - gap - width - view.left;
+  return null;
+}
+
 /** How far to scroll sideways so a cell shows whole, or at least its control. */
 export function revealShift(cell: Span, control: Span, view: Span): number {
   const fits = cell.right - cell.left <= view.right - view.left;
@@ -352,6 +394,7 @@ export function sourceProblem(source: ImportSource, items: OpenFiles["items"]) {
 export interface Draft {
   columnTab?: ImportKind;
   split?: ImportSplit;
+  /** Every place the Admin chose. `placementsOf` says which of them hold now. */
   placements?: ImportPlacement[];
   source: ImportSource;
   upload: ImportUpload;
@@ -359,6 +402,8 @@ export interface Draft {
   matches: Matching[];
   /** The saved set it uses, null for none, undefined until the Admin says which of several. */
   saved?: SavedMatches | null;
+  /** What the Admin had with each other set, and with none, for when they go back to it. */
+  kept?: Record<string, Pick<Draft, "columnTab" | "split" | "matches">>;
 }
 
 export function draftOf(
@@ -373,14 +418,21 @@ export function draftOf(
     table: table && !("problem" in table) ? table : null,
     matches: [],
     saved: undefined,
+    kept: undefined,
   };
   return draft.table ? startFrom(draft, sets) : draft;
 }
 
-export function requestOf(drafts: Draft[]): ImportSet | null {
+/** What the server is sent. It carries only the placements that hold. */
+export function requestOf(
+  drafts: Draft[],
+  faults?: PlaceFaults,
+): ImportSet | null {
   const uploads = new Map<ImportUpload, ImportSet["files"][number]>();
+  const { standing } = placementsOf(drafts, faults);
   for (const draft of drafts) {
-    const { table, upload, source, matches, split, placements } = draft;
+    const { table, upload, source, matches, split } = draft;
+    const placements = standing.get(draft);
     if (!table || (!matches.length && !split)) return null;
     if (split) {
       const groups = splitGroups(draft);
@@ -562,6 +614,115 @@ export function placeAssets(
   });
 }
 
+/** What the last check found: a location that isn't coming in, or isn't in Hum any more. */
+export interface PlaceFaults {
+  rows: ReadonlySet<string>;
+  /** Hum's own locations, where the check listed them. */
+  ids: ReadonlySet<string> | null;
+}
+
+const rowKey = ({ source, row }: ImportOrigin) => JSON.stringify([source, row]);
+
+export const placeFaults = (preview: ImportPreview): PlaceFaults => ({
+  rows: new Set(
+    preview.outcomes
+      .filter(
+        (o) =>
+          o.kind === "location" && ["error", "left_out"].includes(o.result),
+      )
+      .flatMap((o) => o.origins?.map(rowKey) ?? []),
+  ),
+  ids: preview.locations ? new Set(preview.locations.map((l) => l.id)) : null,
+});
+
+const cellOf = (cells: readonly string[], index: number | null | undefined) =>
+  typeof index === "number" ? (cells[index] ?? "").trim() : "";
+
+/** Whether a row is a record of this kind. "open" while a decision about it is left. */
+function rowIs(
+  draft: Draft,
+  row: number,
+  kind: ImportKind,
+): "yes" | "no" | "open" {
+  const { table, split, matches } = draft;
+  if (!table) return "open";
+  const cells = table.rows.find((r) => r.row === row)?.cells;
+  if (!cells) return "no";
+  if (split) {
+    const value = cellOf(cells, split.column);
+    const choice = split.choices.find((c) => c.value === value);
+    return !choice ? "open" : choice.kind === kind ? "yes" : "no";
+  }
+  const match = matches.find((m) => m.kind === kind);
+  if (!match) return matches.length ? "no" : "open";
+  if (matches.length === 1) return "yes";
+  // With several kinds on one row, a kind it holds nothing of has no record there.
+  if (cellOf(cells, match.identify)) return "yes";
+  if (match.columns.some((c, i) => fills(c) && cellOf(cells, i))) return "yes";
+  return mappingOf(match) ? "no" : "open";
+}
+
+/**
+ * Which of the Admin's placements hold. The server refuses a whole import over
+ * one that names a row that isn't such a record, or two for one asset, and
+ * passes over one on an asset with a place of its own. Those are set aside,
+ * never sent. They stay with the draft, so they hold again if what they
+ * rest on comes back.
+ */
+export function placementsOf(drafts: Draft[], faults?: PlaceFaults) {
+  const standing = new Map<Draft, ImportPlacement[]>();
+  const aside: { name: string; origin: ImportOrigin }[] = [];
+  const seen = new Map<string, string>();
+  for (const draft of drafts) {
+    const match = draft.matches.find((m) => m.kind === "asset");
+    for (const placement of draft.placements ?? []) {
+      const { row, target } = placement;
+      const cells = draft.table?.rows.find((r) => r.row === row)?.cells ?? [];
+      const cell = (field: ImportField) =>
+        match ? cellOf(cells, match.columns.indexOf(field)) : "";
+      const holds = () => {
+        if (rowIs(draft, row, "asset") === "no") return false;
+        // A location or a parent of its own settles where an asset is.
+        if (cell("location") || cell("parent")) return false;
+        if (target === "left_out") return true;
+        if ("id" in target) return faults?.ids?.has(target.id) ?? true;
+        const into = drafts.find((d) => d.source.name === target.source);
+        return (
+          !!into &&
+          rowIs(into, target.row, "location") !== "no" &&
+          !faults?.rows.has(rowKey(target))
+        );
+      };
+      if (!holds()) {
+        const origin = { source: draft.source.name, row };
+        aside.push({ name: cell("name"), origin });
+        continue;
+      }
+      // Rows with one old number are one asset, which takes one place.
+      const id = cellOf(cells, match?.identify);
+      const mixed = !draft.split && draft.matches.length > 1;
+      const asset = id
+        ? JSON.stringify(["id", id])
+        : mixed && match?.identify === null && cell("name")
+          ? JSON.stringify(["name", cell("name")])
+          : null;
+      const place = JSON.stringify(target);
+      const before = asset === null ? undefined : seen.get(asset);
+      if (before !== undefined) {
+        if (before !== place)
+          aside.push({
+            name: cell("name"),
+            origin: { source: draft.source.name, row },
+          });
+        continue;
+      }
+      if (asset !== null) seen.set(asset, place);
+      standing.set(draft, [...(standing.get(draft) ?? []), placement]);
+    }
+  }
+  return { standing, aside };
+}
+
 export function omittedGroups(outcomes: ImportOutcome[]) {
   const groups = new Map<string, ImportOutcome[]>();
   for (const o of outcomes)
@@ -586,13 +747,27 @@ export function reuseMapping(mapping: ImportMapping): Matching {
 
 export type MatchLoad = SavedMatches[] | "loading" | "failed";
 
-/** Answers a file from a saved set, or clears its answers for `None`. */
+/** A set someone else changed is another set, so what was made on the old one isn't laid over it. */
+const keptAs = (saved: SavedMatches | null) =>
+  saved ? `${saved.id} ${saved.version}` : "none";
+
+/** Answers a file from a saved set, or with none. What the Admin had with either comes back with it. */
 export function applySet(draft: Draft, saved: SavedMatches | null): Draft {
+  const { columnTab, split, matches: had } = draft;
+  const kept = {
+    ...draft.kept,
+    ...(draft.saved !== undefined &&
+      had.length > 0 && {
+        [keptAs(draft.saved)]: { columnTab, split, matches: had },
+      }),
+  };
+  const own = kept[keptAs(saved)];
+  if (own) return { ...draft, ...own, saved, kept };
   const next: Draft = {
     ...draft,
     saved,
+    kept,
     columnTab: undefined,
-    placements: undefined,
     split: saved?.split,
     matches: [],
   };
