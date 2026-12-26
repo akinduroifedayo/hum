@@ -27,6 +27,7 @@ import { initialState, profileOf, reduce } from "./src/auth/machine.ts";
 import { newProfile, type Profile } from "./src/auth/profile.ts";
 import { SignInScreen } from "./src/auth/SignInScreen";
 import { credentialFetch, devBuild } from "./src/auth/server.ts";
+import { settledLoss } from "./src/auth/session-loss.ts";
 import {
   deviceId,
   forgetToken,
@@ -113,23 +114,8 @@ export function App() {
     async (error: SessionLoss | "restored") => {
       const lost = signedInAs.current.profile;
       if (!lost || !token || token !== signedInAs.current.token) return;
-      // A background read can see a missing token before the sync lane does.
-      if (
-        (error === "signed_out" || error === "session_ended") &&
-        lost.view.sync_identity
-      ) {
-        const answer = await authApi(lost.server).session(
-          token,
-          lost.view.sync_identity,
-        );
-        if (token !== signedInAs.current.token) return;
-        if (
-          answer.kind === "refused" &&
-          answer.error.error === "session_ended" &&
-          answer.error.restored
-        )
-          error = "restored";
-      }
+      error = await settledLoss(error, lost, token, authApi(lost.server));
+      if (token !== signedInAs.current.token) return;
       signedInAs.current = { profile: null, token: null };
       if (typeof error === "object") {
         endedReview.current = {

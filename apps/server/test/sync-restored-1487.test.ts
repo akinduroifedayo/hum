@@ -408,6 +408,28 @@ describe("a phone returning to an export (#1487)", () => {
     }
   });
 
+  it("says nothing is restored while Hum has no organisation", async () => {
+    const phone = await h.signIn(h.admin);
+    const copied = await version(phone.token);
+    await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+    const told = async () => {
+      const answer = await h.app.request("/api/session", {
+        headers: { ...h.bearer(phone.token), "x-hum-sync-identity": copied },
+      });
+      return [answer.status, await answer.json()];
+    };
+    const removed = (at: string) =>
+      withActor(h.pool, h.admin, (tx) =>
+        tx.client.query(`UPDATE organisation SET deleted_at = ${at}`),
+      );
+    const restored = [401, { error: "session_ended", restored: true }];
+    assert.deepEqual(await told(), restored);
+    await removed("now()");
+    assert.deepEqual(await told(), [401, { error: "signed_out" }]);
+    await removed("NULL");
+    assert.deepEqual(await told(), restored);
+  });
+
   it("does not grant a guest or technician a planner's edit with future stamps", async () => {
     for (const who of ["Guest", "Technician"] as const) {
       const receipt = await push(who, {

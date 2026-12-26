@@ -33,7 +33,7 @@ Needs two PostgreSQL clusters: transaction IDs belong to a cluster, so a restore
 
 A pull with an old cursor answers 400 `cursor_refused` only when the phone sends no identity Hum can compare. That is an older app on a database copy, or an app updated since its last sync: its first pull after the sign-in is refused, and it downloads every site then.
 
-A phone that calls the new Hum before the export is back gets the same 401, and can't sign in until the restore is done. It loses and sends nothing.
+A phone that calls the new Hum before the export is back gets 401 `signed_out`, as from any Hum without an organisation. The app shows `Sign in to <Organisation>`, never first run, and doesn't say that Hum was restored. No one can sign in until the restore is done. The phone keeps its queue, photos, document notes and device ID, and makes no more calls, also after a restart. After the restore, step 3 is the same.
 
 `apps/server/test/restore-first-run-phones.test.ts` runs all of this but the web readback against a real export and both processes, with a second restore too. `apps/server/test/restore-copied-documents.test.ts` covers a PM's documents and a queued note. `apps/server/test/sync-restored-1487.test.ts` covers each kind of reader after a new identity, with photos and a write that commits late. `apps/server/test/sync-restored-values-1487.test.ts` has the table of which edits become conflicts.
 

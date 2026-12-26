@@ -10,6 +10,21 @@ import {
   SyncEngine,
 } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import { authApi } from "../../mobile/src/auth/api.ts";
+import {
+  type AppState,
+  initialState,
+  reduce,
+} from "../../mobile/src/auth/machine.ts";
+import { newProfile } from "../../mobile/src/auth/profile.ts";
+import { phoneStorage } from "../../mobile/src/auth/saved.ts";
+import { settledLoss } from "../../mobile/src/auth/session-loss.ts";
+import { documentsApi } from "../../mobile/src/documents/api.ts";
+import {
+  type NoteShelf,
+  offlineDocumentNotes,
+} from "../../mobile/src/documents/offline-notes.ts";
+import { syncLane } from "../../mobile/src/sync/lane.ts";
 import type { Restored } from "./restore-stack.ts";
 import { PASSWORD } from "./sync-harness.ts";
 
@@ -143,7 +158,98 @@ export class Phone {
     };
     this.engine = this.connect();
     this.calls = [];
+    const { token: _, ...session } = view;
+    return session;
   }
+}
+
+/**
+ * The app around a phone's store, run from the app's own modules as `App.tsx`
+ * and `SignedIn.tsx` run them: what it keeps between launches, the screen it
+ * shows, and its sync and queued document notes while someone is signed in.
+ */
+export function appOn(p: Phone, view: SessionView, files: NoteShelf) {
+  const secure = new Map<string, string>([["hum.device-id", p.device_id]]);
+  let saved: string | null = null;
+  const storage = phoneStorage(
+    {
+      get: async (key) => secure.get(key) ?? null,
+      set: async (key, value) => void secure.set(key, value),
+      delete: async (key) => void secure.delete(key),
+    },
+    {
+      get: () => saved,
+      set: (text) => {
+        saved = text;
+      },
+    },
+  );
+  const openNotes = () =>
+    offlineDocumentNotes(
+      files,
+      view.person.id,
+      () => p.store.access(),
+      () => p.store.restorePending(),
+    );
+  const send: Send = (url, init) => {
+    p.calls.push(new URL(url).pathname);
+    return fetch(url, init);
+  };
+  return {
+    storage,
+    notes: openNotes,
+    /** Signed in at `url` with the session the phone holds, as before a restore. */
+    signedInAt: (url: string) =>
+      storage.saveSignIn(newProfile(url, view), p.credentials.token),
+    /** Opens the app and waits until it has shown a screen that stays. */
+    async open(): Promise<AppState> {
+      p.reopen();
+      let state = reduce(initialState, {
+        type: "booted",
+        ...(await storage.load()),
+        humCloud: "http://hum.test",
+      });
+      if (state.kind !== "signed-in") return state;
+      const { profile, token } = state;
+      const syncIdentity = profile.view.sync_identity;
+      assert.ok(syncIdentity);
+      const api = documentsApi(profile.server, token, {
+        fetch: send,
+        syncIdentity,
+      });
+      await openNotes().replay(api.note);
+      const lost = await new Promise<Parameters<typeof settledLoss>[0]>(
+        (onLost, reject) => {
+          syncLane({
+            syncIdentity,
+            store: p.store,
+            transport: httpTransport({
+              baseUrl: profile.server,
+              token: () => token,
+              fetch: send,
+              syncIdentity,
+            }),
+            readPart,
+            linkUp: true,
+            active: true,
+            onStatus: () => {},
+            onSynced: () => reject(new Error("the phone synced")),
+            onLost: (error) =>
+              error === "guest_access_ended"
+                ? reject(new Error(error))
+                : onLost(error),
+          }).sync();
+        },
+      );
+      const hum = authApi(profile.server, { fetch: send });
+      const error = await settledLoss(lost, profile, token, hum);
+      state = reduce(state, { type: "session-lost", error });
+      assert.ok("profile" in state && state.profile);
+      storage.saveProfile(state.profile);
+      await storage.forgetToken();
+      return state;
+    },
+  };
 }
 
 /**

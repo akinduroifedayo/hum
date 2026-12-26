@@ -20,8 +20,11 @@ import {
   sha256,
 } from "@hum/sync";
 import pg from "pg";
+import { authApi } from "../../mobile/src/auth/api.ts";
+import { newProfile } from "../../mobile/src/auth/profile.ts";
+import { settledLoss } from "../../mobile/src/auth/session-loss.ts";
 import { exported, server } from "./restore-fixture.ts";
-import { type Hum, Phone, signInAgain } from "./restore-phone.ts";
+import { appOn, type Hum, Phone, signInAgain } from "./restore-phone.ts";
 import { field, type Restored, restored } from "./restore-stack.ts";
 import {
   noCloseOutRequired,
@@ -518,18 +521,51 @@ describe("phones and a full export restored at first run (#1487)", {
     async *"loses nothing when the phone calls before the export is back"() {
       const p = await phoneOf("Vera Moss");
       const press = await asset("Press");
-      await p.signIn();
+      const view = await p.signIn();
       await p.engine.pull();
       yield;
       p.store.update("asset", press, { name: "Coil press" });
       const photo = await takePhoto(p);
-      const held = queued(p);
-      const files = p.store.mediaOn("work_order", order);
+      const kept = new Map<string, Uint8Array>();
+      const app = appOn(p, view, {
+        text: (name) => {
+          const bytes = kept.get(name);
+          return bytes ? Buffer.from(bytes).toString() : null;
+        },
+        write: async (name, bytes) => void kept.set(name, bytes),
+        remove: (name) => void kept.delete(name),
+      });
+      await app.notes().enqueue({
+        noteId: randomUUID(),
+        documentId: randomUUID(),
+        documentTitle: "Bearing sheet",
+        owner: { kind: "work_order", id: order, name: "Grease the bearings" },
+        versionId: randomUUID(),
+        versionNumber: 1,
+        note: "Page 2 names the old grease",
+        siteCode: "S1",
+        authorName: "Vera Moss",
+      });
+      await app.notes().markQueued();
+      const holds = async () => ({
+        queue: queued(p),
+        photos: p.store.mediaOn("work_order", order),
+        notes: app.notes().all(),
+        device: await app.storage.deviceId(),
+      });
+      const held = await holds();
       const told: unknown[] = [];
       const visit = async (url: string) => {
+        const empty = async () => {
+          const setup = await fetch(`${url}/api/setup`);
+          return field(await setup.json(), "state") === "new";
+        };
         p.hum = { url, send: fetch };
         const seen = await p.ask("GET", "/api/session");
-        told.push([seen.status, seen.body.error]);
+        if (await empty()) told.push([seen.status, seen.body]);
+        const { token } = p.credentials;
+        const early = await p.ask("GET", "/api/session", undefined, { token });
+        assert.deepEqual(early.body, { error: "signed_out" });
         assert.equal(await p.engine.push(), false);
         assert.equal(await p.engine.pull(), false);
         const refused = await p.ask("POST", "/api/auth/sign-in", {
@@ -542,25 +578,67 @@ describe("phones and a full export restored at first run (#1487)", {
           status: 401,
           body: { error: "wrong_details" },
         });
-        p.reopen();
-        assert.deepEqual(queued(p), held);
-        assert.deepEqual(p.store.mediaOn("work_order", order), files);
+
+        // The app: asked for a sign-in, and silent from then on.
+        await app.signedInAt(url);
+        const profile = newProfile(url, view);
+        const screen = await app.open();
+        const waiting = await empty();
+        // Only a restore that committed during this visit is said to be back.
+        assert.deepEqual(
+          screen,
+          waiting || screen.kind === "sign-in"
+            ? {
+                kind: "sign-in",
+                server: null,
+                profile,
+                email: p.person.email,
+                notice: null,
+              }
+            : {
+                kind: "session-ended",
+                profile: { ...profile, ended: "restored" },
+              },
+        );
+        p.calls = [];
+        assert.deepEqual(await app.open(), screen);
+        assert.deepEqual(p.calls, []);
+        assert.deepEqual(await holds(), held);
+        assert.equal(p.store.restorePending(), false);
+        return waiting;
       };
-      during.empty = visit;
+      during.empty = async (url) => assert.ok(await visit(url));
       during.loading = async (url) => {
-        const setup = async () => (await fetch(`${url}/api/setup`)).json();
-        do await visit(url);
-        while (field(await setup(), "state") === "new");
+        while (await visit(url));
       };
 
-      const { c } = yield;
+      const { c, url } = yield;
       assert.ok(told.length > 1);
-      for (const seen of told) assert.deepEqual(seen, [401, "session_ended"]);
+      for (const seen of told)
+        assert.deepEqual(seen, [401, { error: "signed_out" }]);
+
+      // The export came back between the app's first answer and its second.
+      assert.equal(
+        await settledLoss(
+          "signed_out",
+          newProfile(url, view),
+          p.credentials.token,
+          authApi(url),
+        ),
+        "restored",
+      );
       await signInAgain(p, back);
+      assert.deepEqual(marks(p), [true, true]);
+      assert.deepEqual(app.notes().all(), held.notes);
+      await app.notes().replay(async () => assert.fail("sent a note early"));
       await p.engine.syncUntilDrained();
+      assert.ok(
+        p.calls.indexOf("/api/sync/push") > p.calls.indexOf("/api/sync/pull"),
+      );
       assert.deepEqual(await conflictsOn(c.admin, press), [
         clash("Coil press", "Press"),
       ]);
+      assert.equal(await trail(c.admin, photo.id, "create"), 1);
       assert.deepEqual(
         await p.download(`/api/media/${photo.id}/content`),
         photo.bytes,

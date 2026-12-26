@@ -239,13 +239,18 @@ export function createAuthService({
 }): AuthService {
   // Full exports omit sessions. Even without the old token row we can
   // compare the phone's version without looking up any supplied person.
-  async function phoneVersion(scope: string) {
-    const { rows } = await pool.query<{ id: string }>(
-      "SELECT id FROM sync_epoch",
+  // One statement, so a restore can't commit between the two reads.
+  async function install(scope: string) {
+    const { rows } = await pool.query<{ id: string; set_up: boolean }>(
+      `SELECT id, EXISTS (SELECT FROM organisation WHERE deleted_at IS NULL) AS set_up
+       FROM sync_epoch`,
     );
-    const epoch = rows[0]?.id;
+    const epoch = rows[0];
     if (!epoch) throw new Error("sync_epoch is empty");
-    return `${scope}.${hashToken(`${epoch}:${scope}`)}`;
+    return {
+      phoneVersion: `${scope}.${hashToken(`${epoch.id}:${scope}`)}`,
+      setUp: epoch.set_up,
+    };
   }
 
   async function view(personId: string, client?: Client): Promise<SessionView> {
@@ -274,7 +279,7 @@ export function createAuthService({
     if (!person) throw new Error(`person ${personId} has no login`);
     const phone =
       client === "phone"
-        ? { sync_identity: await phoneVersion(hashToken(person.id)) }
+        ? { sync_identity: (await install(hashToken(person.id))).phoneVersion }
         : {};
     if (person.guest_site_id && person.guest_ends_on) {
       // A guest's one site, with no roles (#176).
@@ -572,8 +577,14 @@ export function createAuthService({
       // Another person's identity learns nothing about this copy of Hum.
       if (scope && session && scope !== hashToken(session.person_id))
         return { ok: false, error: "signed_out" };
-      if (scope && syncIdentity !== (await phoneVersion(scope)))
-        return { ok: false, error: "session_ended", restored: true };
+      if (scope) {
+        const { phoneVersion, setUp } = await install(scope);
+        // An empty Hum may be waiting for its restore, so nothing is back yet.
+        if (syncIdentity !== phoneVersion)
+          return setUp
+            ? { ok: false, error: "session_ended", restored: true }
+            : { ok: false, error: "signed_out" };
+      }
       if (!session) return { ok: false, error: "signed_out" };
       // A guest past their end date is ended here, before the sweep gets
       // to them, so every route sees the gate at once (#176).
