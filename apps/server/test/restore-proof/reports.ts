@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   createRecord,
   removeRecord,
@@ -26,6 +26,7 @@ import {
   type ReportRunSource,
   type Role,
   reportTemplateOf,
+  roles,
   siteToday,
 } from "@hum/session";
 import { createAuditService } from "../../src/audit.ts";
@@ -35,6 +36,7 @@ import { createReportRuns } from "../../src/report-runs.ts";
 import { createReportSchedules } from "../../src/report-schedules.ts";
 import { createTimeSheetExports } from "../../src/time-sheet-exports.ts";
 import { type SyncHarness, services } from "../sync-harness.ts";
+import { HUM_MAIL } from "./mail-key.ts";
 
 const DAY = 86_400_000;
 /** A worker that never takes the job, so its record stays unfinished. */
@@ -237,7 +239,13 @@ async function publishReport(plant: Plant) {
   ) =>
     reportSharing.setAudience(owner, site, report, { audience: who, access });
   ok(await audience({ kind: "crew", crew_id: crew }, "editor"));
-  ok(await audience({ kind: "role", role: "Planner" }, "viewer"));
+  for (const role of roles.filter((role) => role !== "Requester"))
+    ok(await audience({ kind: "role", role }, "viewer"));
+  // A Requester can't open reports, so none is shared with that role.
+  assert.deepEqual(
+    await audience({ kind: "role", role: "Requester" }, "viewer"),
+    { error: "audience_not_here" },
+  );
   ok(await audience({ kind: "site" }, "viewer"));
   ok(await reportBuilder.grant(owner, site, report, reader, "viewer"));
   ok(await reportBuilder.grant(owner, site, report, blocked, "editor"));
@@ -381,6 +389,7 @@ async function runReport(plant: Plant, published: Published) {
     );
     await reportExports.idle();
   }
+  await runInBackground(plant, published);
   const waiting = waitingExports(plant);
   const cancelled = randomUUID();
   for (const id of [cancelled, randomUUID()]) {
@@ -401,6 +410,92 @@ async function runReport(plant: Plant, published: Published) {
   ok(await going.start(owner, site, stopped, source));
   ok(await going.cancel(owner, site, stopped));
   ok(await going.start(owner, site, randomUUID(), source));
+}
+
+/**
+ * Reports and files long enough that Hum tells the person when each is done:
+ * one of each finishes and one of each fails. The reader sees no labour cost,
+ * the owner sees it, and an Admin sees whose rate is missing too.
+ */
+async function runInBackground(
+  plant: Plant,
+  { report, definition }: Published,
+) {
+  const { h, all, site, owner, admin, reader } = plant;
+  const pool = h.appPool;
+  const source = { kind: "report", report_id: report, view_id: null } as const;
+  const { backlog, pmCompliance } = all;
+  const runs = (step?: () => Promise<void>) =>
+    createReportRuns({
+      pool,
+      backlog,
+      pmCompliance,
+      backgroundAbove: 0,
+      ...(step && { step }),
+    });
+  const long = runs();
+  ok(await long.start(owner, site, randomUUID(), source));
+  await long.idle();
+  const file = {
+    format: "summary_csv",
+    handoff: "download",
+    charts: definition.charts.map(({ id }) => id),
+  } as const;
+  const background = createReportExports({
+    pool,
+    fonts: nodeLabelFonts,
+    backgroundAbove: 0,
+  });
+  for (const person of [admin, reader]) {
+    const run = await readyRun(plant, person, source);
+    ok(
+      await background.start(person, site, run, {
+        id: randomUUID(),
+        ...file,
+      }),
+    );
+    await background.idle();
+  }
+
+  // A chart that can't be read fails the run.
+  const broken = runs(async () => {
+    throw new Error("RP invented fault while reading a chart");
+  });
+  ok(await broken.start(owner, site, randomUUID(), source));
+  await broken.idle();
+
+  // The reader may see labour cost by the time Hum writes this file, so it is
+  // no longer the file they asked for.
+  const latest = await readyRun(plant, reader, source);
+  let write = () => {};
+  const slow = createReportExports({
+    pool,
+    fonts: nodeLabelFonts,
+    backgroundAbove: 0,
+    schedule: (job) => {
+      write = job;
+    },
+  });
+  ok(await slow.start(reader, site, latest, { id: randomUUID(), ...file }));
+  const showCost = async (labour_cost_open: boolean) => {
+    const { setting } = ok(await all.labour.site(admin, site));
+    ok(
+      await all.labour.saveSetting(admin, site, {
+        version: setting.version,
+        labour_cost_open,
+        categories: setting.categories.map(({ key, name, multiplier }) => ({
+          key,
+          name,
+          multiplier,
+          retired: false,
+        })),
+      }),
+    );
+  };
+  await showCost(true);
+  write();
+  await slow.idle();
+  await showCost(false);
 }
 
 const waitingRuns = ({ h, all }: Plant) =>
@@ -484,10 +579,7 @@ async function scheduleReport(plant: Plant, { report }: Published) {
     createReportSchedules({
       pool: h.appPool,
       live: all.reportRuns.live,
-      mail: {
-        secretKey: randomBytes(32),
-        publicUrl: "https://hum.example.test",
-      },
+      mail: HUM_MAIL,
       now: () => Date.now() + days * DAY,
     });
   const daily = {
@@ -598,6 +690,18 @@ async function retireReports(plant: Plant) {
       })),
     }),
   );
+
+  const kept = await make(owner, "RP Trashed by mistake");
+  const { revision: latest } = ok(
+    await all.reportTrash.preview(owner, site, kept.id),
+  );
+  ok(
+    await all.reportTrash.trash(owner, site, kept.id, {
+      revision: latest,
+      choices: [],
+    }),
+  );
+  ok(await all.reportTrash.restore(owner, site, kept.id));
 
   const left = await make(leaver.person, "RP Boiler checks");
   ok(
@@ -923,6 +1027,7 @@ async function assertEveryState({ h, site }: Plant) {
   const expected = {
     "report_run.state": "cancelled,expired,failed,ready,running",
     "report_export.state": "cancelled,expired,failed,preparing,ready",
+    "report_export.labour_view": "cost,missing_rates,none",
     "report_handover_line.decision": "confirmed,drafted,edited,rejected",
     "report_schedule.paused": "none,owner_lost,person,report_deleted",
     "report_delivery.skipped": "no_access,no_email,no_mail,none",

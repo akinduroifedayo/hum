@@ -31,6 +31,7 @@ import {
   photo,
   recording,
 } from "./files-made.ts";
+import { HUM_MAIL } from "./mail-key.ts";
 
 // The files and words of an invented plant (#1507): FL Harrow Biscuit Works,
 // with its photos, recordings, documents, checklists, comments and requests in
@@ -253,6 +254,13 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
   await assertStates(h, site.id);
   await assertFiles(h, site.id, sentFiles);
 
+  /** Picks the photo that stands for a piece of equipment. */
+  async function showPhoto(asset: string, kind: string, id: string) {
+    await api("planner", "PATCH", `/api/assets/${asset}`, {
+      main_photo: { kind, id },
+    });
+  }
+
   /** Technical documents, instructions and safety procedures, on each kind of owner. */
   async function writeDocuments() {
     const add = async (
@@ -345,7 +353,7 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
     );
 
     const plate = nameplateUploadTarget(motor);
-    await add(
+    const nameplate = await add(
       "planner",
       plate.owner,
       plate.title,
@@ -353,6 +361,7 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
       "nameplate.jpg",
       { title_preset: plate.title_preset, mime_type: "image/jpeg" },
     );
+    await showPhoto(motor, "document_version", nameplate.version);
     const layout = await add(
       "planner",
       { kind: "location", id: ovenHall },
@@ -558,12 +567,18 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
       if (parts !== 0) await upload("fitter", "/api/media", id, file, parts);
       return id;
     };
-    await attach(belt, await photo("large"));
+    await showPhoto(
+      conveyor,
+      "media",
+      await attach(belt, await photo("large")),
+    );
     await attach(belt, await photo("large"), 1);
-    const lost = await attach(burner, await photo(), 0);
-    await api("supervisor", "POST", `/api/media/${lost}/missing`, {
-      reason: "The phone was dropped in the wash bay",
-    });
+    for (const who of ["supervisor", "manager", "admin"] as const) {
+      const lost = await attach(burner, await photo(), 0);
+      await api(who, "POST", `/api/media/${lost}/missing`, {
+        reason: "The phone was dropped in the wash bay",
+      });
+    }
     await attach(burner, await photo());
 
     const peaks = Array.from({ length: 48 }, (_, i) => (i % 8) / 8);
@@ -700,7 +715,7 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
     // Requests keep an email only at a site with mail; nothing here sends any.
     const mail = await createMailSetup({
       pool: h.appPool,
-      secretKey: null,
+      secretKey: HUM_MAIL.secretKey,
       sendTest: () => assert.fail("the plant sends no email"),
     }).save(people.admin.id, site.id, {
       host: "smtp.example.test",
@@ -787,6 +802,33 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
       `/api/public/requests/${hot.token}/stop-emails`,
       {},
     );
+
+    // Approved too, and this person still wants its emails.
+    const smoke = await send("Drive motor bearing is smoking", {
+      email: "fl.ned.orr@example.test",
+    });
+    const urgent = await suggest(smoke.id, {
+      value: "emergency",
+      reason: "Smoke near the oven can start a fire.",
+    });
+    await approve(smoke.id, "Stop and check the drive motor", {
+      urgency: "emergency",
+      suggestion_id: urgent.id,
+    });
+
+    // About a place rather than equipment, and still waiting.
+    await create({
+      location_id: ovenHall,
+      title: "Repaint the walkway lines",
+      work_type: "improvement",
+    });
+    const lines = await send("Walkway lines are worn, please repaint", {
+      label: labelToken({ kind: "location", id: ovenHall }),
+    });
+    await suggest(lines.id, {
+      value: "low",
+      reason: "The lines can still be seen.",
+    });
 
     // Merged into other work than Hum suggested, with no urgency suggested.
     const mounts = await create({
@@ -877,7 +919,7 @@ async function assertStates(h: SyncHarness, site: string) {
     "media.purge_reason": ["deleted", "retention", null],
     "media.deleted_at IS NOT NULL": some,
     "media.verified_at IS NOT NULL": some,
-    "media.missing_by_role": ["Supervisor", null],
+    "media.missing_by_role": ["Admin", "Manager", "Supervisor", null],
     "media.peaks IS NOT NULL": some,
     "media_part.data IS NOT NULL": some,
     "document.(hum_document_owner(id)).kind": [
@@ -929,7 +971,7 @@ async function assertStates(h: SyncHarness, site: string) {
       null,
     ],
     "request_email.stopped_at IS NOT NULL": some,
-    "request_suggestion.urgency": ["high", "normal", null],
+    "request_suggestion.urgency": ["emergency", "high", "low", "normal", null],
     "request_suggestion.duplicate_work_order_id IS NOT NULL": some,
     "request_suggestion.related_request_id IS NOT NULL": some,
     "work_order.follow_up_step_id IS NOT NULL": some,

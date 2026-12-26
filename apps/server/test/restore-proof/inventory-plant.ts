@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createRecord, updateRecord, withActor } from "@hum/db";
-import type { Role } from "@hum/session";
+import { addDays, type Role, siteToday } from "@hum/session";
 import { type SyncHarness, services } from "../sync-harness.ts";
 
 export function done<T>(result: T): Exclude<T, { error: unknown }> {
@@ -154,6 +154,22 @@ export async function inventoryPlant(h: SyncHarness) {
     }),
   );
 
+  // Linked by mistake, and taken off again.
+  done(
+    await svc.parts.addAssetPart(people.planner, main.id, pump.id, {
+      part_id: parts.coupling,
+      notes: null,
+    }),
+  );
+  done(
+    await svc.parts.removeAssetPart(
+      people.planner,
+      main.id,
+      pump.id,
+      parts.coupling,
+    ),
+  );
+
   async function job(title: string) {
     const made = done(
       await svc.workOrders.create(people.planner, main.id, {
@@ -176,6 +192,43 @@ export async function inventoryPlant(h: SyncHarness) {
     repair: await job("Repair removed seal cartridges"),
     cancelled: await job("Swap the drive belt"),
   };
+
+  // One lead to tell when a part that a job waits for fails or comes late.
+  for (const id of [jobs.kit, jobs.alignment])
+    done(
+      await svc.workOrders.update(people.planner, id, {
+        lead_id: people.planner,
+      }),
+    );
+
+  // A PM at each urgency; the last names a part only once it is edited.
+  const today = siteToday(new Date(), "Europe/Berlin");
+  for (const [urgency, title] of [
+    ["emergency", "Test the transfer pump trip"],
+    ["high", "Check the pump seals"],
+    ["low", "Wipe down the pump base"],
+  ] as const) {
+    const plan = {
+      asset_id: pump.id,
+      title,
+      urgency,
+      mode: urgency === "low" ? "floating" : "fixed",
+      interval_days: 90,
+      start_on: addDays(today, 60),
+      lead_days: 7,
+    };
+    const { pm } = done(
+      await svc.pms.save(people.planner, main.id, null, plan),
+    );
+    if (urgency === "low")
+      done(
+        await svc.pms.save(people.planner, main.id, pm.id, {
+          ...plan,
+          version: pm.version,
+          parts: [{ part_id: parts.grease, quantity: 1 }],
+        }),
+      );
+  }
 
   return {
     h,

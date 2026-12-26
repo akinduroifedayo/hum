@@ -12,8 +12,12 @@ export async function seedStock(plant: InventoryPlant) {
   await seedKits(plant);
   await seedCounts(plant);
   await seedLateIssues(plant);
-  await seedSerialSpares(plant);
+  const failSpare = await seedSerialSpares(plant);
   await seedTransfers(plant);
+  // Hum tells the lead of a job that was counting on this spare.
+  const { bins, jobs } = plant;
+  await reserveFor(plant, jobs.alignment, bins.cartridge, 5);
+  await failSpare();
 }
 
 async function open(
@@ -118,20 +122,28 @@ async function openStock(plant: InventoryPlant) {
   });
 }
 
+async function reserveFor(
+  { svc, people }: InventoryPlant,
+  order: string,
+  part_bin_id: string,
+  quantity: number,
+) {
+  const reservation_id = randomUUID();
+  done(
+    await svc.workOrders.changePartReservations(people.planner, order, {
+      kind: "reserve_part",
+      reservation_id,
+      part_bin_id,
+      quantity,
+    }),
+  );
+  return reservation_id;
+}
+
 async function seedKits(plant: InventoryPlant) {
   const { svc, people, bins, jobs } = plant;
-  async function reserve(order: string, part_bin_id: string, quantity: number) {
-    const reservation_id = randomUUID();
-    done(
-      await svc.workOrders.changePartReservations(people.planner, order, {
-        kind: "reserve_part",
-        reservation_id,
-        part_bin_id,
-        quantity,
-      }),
-    );
-    return reservation_id;
-  }
+  const reserve = (order: string, bin: string, quantity: number) =>
+    reserveFor(plant, order, bin, quantity);
   const pick = async (
     order: string,
     reservation_id: string,
@@ -338,6 +350,15 @@ async function seedCounts(plant: InventoryPlant) {
     ),
   );
   await assign(bins.bearing);
+
+  // Taken within minutes of a count, so a supervisor says which came first.
+  await takenOffline(ago(58), "Taken around the first count");
+  // Drawn for a round that didn't happen.
+  const unused = await issue(plant, bins.belt, 1, {
+    centre: "Conveyors",
+    reason: "Spare for the round",
+  });
+  await giveBack(plant, unused, 1);
 }
 
 /** Belts taken offline for a job cancelled meanwhile: one is recharged, one still waits. */
@@ -426,8 +447,9 @@ async function seedSerialSpares(plant: InventoryPlant) {
   });
   await remove(await fit("SC-01"));
 
-  await inspect(await remove(await fit("SC-02")), "fail");
+  const doubtful = await remove(await fit("SC-02"));
   await inspect(await remove(await fit("SC-03")), "pass");
+  return () => inspect(doubtful, "fail");
 }
 
 async function seedTransfers(plant: InventoryPlant) {
