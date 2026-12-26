@@ -408,30 +408,29 @@ describe("carrying out a restore as the owner", {
   it("waits for another connection's write within the same order, and not for ever", async (t) => {
     const i = await install(t);
     const token = await i.sent(zip);
-    const logged = t.mock.method(console, "error", () => {});
-    const refused = () =>
-      logged.mock.calls.filter((c) => c.arguments[1] === "busy").length;
+    t.mock.method(console, "error", () => {});
+    let loads = 0;
     const writer = await i.app.connect();
     // One that matches no row takes the lock all the same.
     const write = () =>
       writer.query("BEGIN; UPDATE site SET name = name WHERE false");
     const told = new Set<string>();
+    let held = false;
     let deadlocks = 0;
     let most = 0;
     const runner = i.runner({
       async around(sql, run, loader) {
+        if (sql.startsWith("BEGIN ISOLATION")) loads++;
         const result = await run();
-        // The second try got as far as its records, and is a deadlock's victim.
-        if (
-          refused() === 1 &&
-          !deadlocks &&
-          /INSERT INTO "work_order"/.test(sql)
-        ) {
+        // The second load gets as far as its records, and is a deadlock's victim.
+        if (loads === 2 && isLoad(sql) && !held) {
+          held = true;
+          // Long enough for a count to be due.
+          await new Promise((resolve) => setTimeout(resolve, 600));
+        } else if (loads === 2 && /INSERT INTO "work_order"/.test(sql)) {
+          const now = await i.progress(token);
+          assert.ok(now.state === "restoring" && now.completed > 0);
           deadlocks++;
-          await until(async () => {
-            const now = await i.progress(token);
-            return now.state === "restoring" && now.completed > 0;
-          }, "a count is written").catch(() => {});
           await loader.query(
             "DO $$ BEGIN RAISE EXCEPTION 'x' USING ERRCODE = '40P01'; END $$",
           );
@@ -450,12 +449,12 @@ describe("carrying out a restore as the owner", {
     await until(i.runnerAlive, "the runner is there");
     await write();
     await ordered(i, token);
-    await until(async () => (await watch()) || refused() === 1, "refused once");
+    await until(async () => (await watch()) || loads === 2, "it loads again");
     await writer.query("ROLLBACK");
     await until(watch, "the restore ends");
     await runner.done;
     assert.equal(deadlocks, 1);
-    assert.equal(refused(), 2);
+    assert.equal(loads, 3);
     assert.deepEqual([...told], ["restoring", "complete"]);
     writer.release();
 
