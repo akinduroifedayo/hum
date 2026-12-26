@@ -385,6 +385,8 @@ export interface RowView {
   base: string | null;
   /** The record changed this field after the proposal. */
   changed: boolean;
+  /** Stale blocks only: why a field needs no choice. */
+  settled: string | null;
   /** For a changed field: `For Scheduled keep: Fri 11 Dec (now) | Wed 9 Dec (proposed)`. */
   choice: { title: string; now: string; proposed: string } | null;
   /** `Edited · Plant Copilot proposed day shift`, once the saved value differs. */
@@ -440,6 +442,12 @@ function rowView(
   const proposed = rowText(view, row.field, row.proposed);
   const shown = row.saved ? rowText(view, row.field, row.saved) : proposed;
   const changed = row.changed_since !== null;
+  const settled = stale && !changed ? settledNote(row) : null;
+  const status = changed ? blockCopy.changed : settled;
+  const spoken =
+    now === null
+      ? `${label}, ${shown}`
+      : blockCopy.spokenRow(label, now, shown);
   return {
     field: row.field,
     label,
@@ -447,6 +455,7 @@ function rowView(
     proposed: shown,
     base: stale && row.base ? valueText(row.field, row.base) : null,
     changed,
+    settled,
     choice:
       changed && now !== null
         ? {
@@ -464,11 +473,14 @@ function rowView(
         ? triageCopy.words(view.agent.name)
         : null,
     mono: isMonoProposalField(row.field),
-    spoken:
-      now === null
-        ? `${label}, ${shown}`
-        : blockCopy.spokenRow(label, now, shown),
+    spoken: status ? `${spoken}, ${status}` : spoken,
   };
+}
+
+function settledNote(row: AgentProposalRow): string {
+  return sameProposalValue(row.base?.value ?? null, row.now?.value ?? null)
+    ? blockCopy.notChanged
+    : blockCopy.alreadyMatches;
 }
 
 /** The amber note above a stale block's fields: one sentence per changed field. */

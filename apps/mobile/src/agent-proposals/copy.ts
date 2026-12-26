@@ -31,6 +31,7 @@ export const blockCopy = {
   basedOn: t("mobile.agent-proposals.copy.block.basedOn"),
   changed: t("mobile.agent-proposals.copy.block.changed"),
   notChanged: t("mobile.agent-proposals.copy.block.notChanged"),
+  alreadyMatches: t("mobile.agent-proposals.copy.block.alreadyMatches"),
   keepFor: (field: string) =>
     t("mobile.agent-proposals.copy.block.keepFor", { field }),
   keepNow: (value: string) =>
