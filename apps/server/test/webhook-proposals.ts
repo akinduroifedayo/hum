@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createRecord, withActor } from "@hum/db";
 import type { AgentProposalKind } from "@hum/session";
+import { applyComment } from "../src/comments.ts";
 import type { SyncHarness } from "./sync-harness.ts";
 
 type Send = (method: string, path: string, body: object) => Promise<unknown>;
@@ -19,6 +20,7 @@ export async function everyKindOfProposal(
     asset,
     order,
     asker,
+    agent,
     asPlanner,
     propose,
   }: {
@@ -27,6 +29,8 @@ export async function everyKindOfProposal(
     asset: string;
     order: string;
     asker: string;
+    /** The agent that proposes. */
+    agent: string;
     asPlanner: Send;
     propose: Propose;
   },
@@ -70,6 +74,16 @@ export async function everyKindOfProposal(
       token_hash: createHash("sha256").update(request).digest("hex"),
       device_hash: "b".repeat(64),
       ip_hash: "b".repeat(64),
+    }),
+  );
+  const note = randomUUID();
+  await withActor(h.appPool, agent, (tx) =>
+    applyComment(tx, {
+      id: note,
+      site,
+      madeAt: null,
+      offline: false,
+      fields: { work_order_id: order, body: "Seal is dry", mentions: [] },
     }),
   );
   const at = `/api/sites/${site}`;
@@ -134,6 +148,20 @@ export async function everyKindOfProposal(
       "POST",
       `${at}/meters/${meter.id}/readings`,
       { value: 120, recorded_at: new Date(Date.now() - 60_000).toISOString() },
+    ),
+    comment: await ask(
+      "work_order",
+      order,
+      "POST",
+      `/api/work-orders/${order}/comments`,
+      { body: "Belt is worn at the edge", mentions: [] },
+    ),
+    comment_edit: await ask(
+      "work_order",
+      order,
+      "PATCH",
+      `/api/work-orders/${order}/comments/${note}`,
+      { body: "Seal is dry and cracked", mentions: [] },
     ),
   } satisfies Record<AgentProposalKind, object>;
 }

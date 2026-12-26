@@ -93,6 +93,7 @@ import {
 } from "@hum/tokens";
 import {
   Children,
+  type ComponentProps,
   type ComponentRef,
   Fragment,
   isValidElement,
@@ -162,13 +163,14 @@ import type { PhonePurchases } from "../parts/purchase-order-api.ts";
 import { GuestEndDate } from "../people/GuestEndDate";
 import { pmCopy } from "../pms/copy.ts";
 import { orderProvenance } from "../pms/meter-page.ts";
+import { Layer } from "../pms/PmPages";
 import { useProblemFocus } from "../pms/problem-focus.ts";
 import { routeCopy } from "../pms/route-copy.ts";
 import { orderFlag } from "../pms/state-controls.ts";
 import { choiceLook, dottedText } from "../primitives.ts";
 import { RequestPhotos } from "../requests/RequestPhotos";
 import { ActionButton } from "../shell/action-button";
-import { useBack } from "../shell/back-handler.ts";
+import { goBack, useBack } from "../shell/back-handler.ts";
 import { ActivityLink, BarPrimary, PinnedAction } from "../shell/bar-actions";
 import { SheetScrollView } from "../shell/DetentSheet";
 import { useBottomInset, useTopInset } from "../shell/frame";
@@ -359,7 +361,9 @@ import {
   type CheckpointAsset,
   runActionOf,
 } from "./route-run-view.ts";
+import { useSimilarFixes } from "./SimilarFixes";
 import { ReadinessPreview, StatusChip } from "./StatusChip";
+import type { similarReader } from "./similar-fixes.ts";
 import { FieldLabel, StepButton, StepInput } from "./step-blocks";
 import type {
   CrewTime,
@@ -398,6 +402,11 @@ export interface WorkAssetRef {
 }
 
 export interface PhoneWorkOrders {
+  similar?: {
+    reader: ReturnType<typeof similarReader>;
+    sync?: (signal: AbortSignal) => Promise<boolean>;
+    completions: () => Map<string, string>;
+  };
   partIssueAccess?: PhonePartIssueAccess;
   reservationClient?: ReservationClient;
   refreshReservations?: () => void;
@@ -422,7 +431,7 @@ export interface PhoneWorkOrders {
   /** The work order's Cost readout, when this person may read money (#416). */
   costOf?: (id: string, revision: number) => ReactNode;
   assets: readonly WorkAssetRef[];
-  assetTypes: readonly { id: string; drawing: string | null }[];
+  assetTypes: readonly { id: string; name?: string; drawing: string | null }[];
   places: readonly {
     id: string;
     name: string;
@@ -694,9 +703,12 @@ export function WorkOrderScreens({
   onClose,
   onMessage,
   onSettle,
+  layered = false,
 }: {
   data: PhoneWorkOrders;
   open: WorkOrderOpen;
+  /** An earlier record: a layer in the open window, not one of its own. */
+  layered?: boolean;
   /** Ask Hum for the order page, which is a Modal over the shell's own. */
   ask: AskParts | null;
   /** The shell's window over the order page, which draws it for the same reason. */
@@ -783,6 +795,7 @@ export function WorkOrderScreens({
       }
       proposalId={open.proposalId}
       toPickList={open.toPickList === true}
+      layered={layered}
       onOpen={onOpen}
       onClose={onClose}
       onMessage={onMessage}
@@ -839,11 +852,23 @@ export function useRecordArrival(orderId: string, step: { kind: string }) {
   return useArrivalFocus(visit, !onPage, onPage ? visit : null);
 }
 
+/** The page's own window, or a layer in the one that is open. */
+function RecordWindow({
+  layered,
+  ...window
+}: ComponentProps<typeof Modal> & { layered: boolean }) {
+  return layered ? (
+    <Layer covered={false}>{window.children}</Layer>
+  ) : (
+    <Modal {...window} />
+  );
+}
+
 function WorkOrderPage({
   data,
   order,
   ask,
-  over,
+  over: purchaseWindow,
   fromToday,
   fromInbox,
   fromPm,
@@ -854,6 +879,7 @@ function WorkOrderPage({
   initialStep,
   proposalId,
   toPickList,
+  layered,
   onOpen,
   onClose,
   onMessage,
@@ -875,6 +901,7 @@ function WorkOrderPage({
   initialStep: string | null;
   proposalId?: string;
   toPickList: boolean;
+  layered: boolean;
   onOpen: (open: WorkOrderOpen) => void;
   onClose: () => void;
   onMessage: (text: string) => void;
@@ -989,6 +1016,37 @@ function WorkOrderPage({
   );
   const back = () => leaveForm(leaveStep);
   useBack(back);
+  const similar = useSimilarFixes({
+    data,
+    order,
+    online: status.connection === "online",
+    record: (id, close, closeAll) => (
+      <WorkOrderScreens
+        layered
+        data={data}
+        open={{ kind: "page", id, returnLabel: t("mobile.similar.title") }}
+        ask={null}
+        over={purchaseWindow}
+        pmVersion={pmVersion}
+        renderPurchase={renderPurchase}
+        onOpen={(next) => {
+          if (!next) return close();
+          if (next.kind === "page" && next.id === order.id) {
+            closeAll();
+            if (
+              Object.keys(next).every((key) => key === "kind" || key === "id")
+            )
+              return;
+          }
+          onOpen(next);
+        }}
+        onClose={close}
+        onMessage={onMessage}
+        onSettle={onSettle}
+      />
+    ),
+  });
+  const over = similar.recordOpen ? null : purchaseWindow;
   const events = data.eventsOf(order.id);
   const agentProposals = useWorkOrderProposals(
     data.proposals,
@@ -2396,7 +2454,9 @@ function WorkOrderPage({
               ? showSection("plan")
               : pickAction(opens)
         }
-      />
+      >
+        {similar.row}
+      </RecordFacts>
     ),
     problem:
       order.description || (photos?.length && data.media) || source ? (
@@ -2491,23 +2551,26 @@ function WorkOrderPage({
     );
   };
   const covered =
-    step.kind !== "page" &&
-    step.kind !== "activity" &&
-    (step.kind !== "estimate" || costOpen) &&
-    (step.kind !== "hold" || canHold) &&
-    (step.kind !== "confirmFor" || !!closeOutData) &&
-    (step.kind !== "closeOut" || !!closing) &&
-    (step.kind !== "pmVersion" || !!pmVersion) &&
-    (step.kind !== "checkpoints" || !!routeScreen) &&
-    ((step.kind !== "checkpoint" && step.kind !== "skipCheckpoint") ||
-      !!openCheckpoint);
+    similar.open ||
+    (step.kind !== "page" &&
+      step.kind !== "activity" &&
+      (step.kind !== "estimate" || costOpen) &&
+      (step.kind !== "hold" || canHold) &&
+      (step.kind !== "confirmFor" || !!closeOutData) &&
+      (step.kind !== "closeOut" || !!closing) &&
+      (step.kind !== "pmVersion" || !!pmVersion) &&
+      (step.kind !== "checkpoints" || !!routeScreen) &&
+      ((step.kind !== "checkpoint" && step.kind !== "skipCheckpoint") ||
+        !!openCheckpoint));
 
   return (
-    <Modal
+    <RecordWindow
+      layered={layered}
       animationType={reduceMotion ? "fade" : "slide"}
       // Keep the presenting view attached so iOS delivers appearance changes while the order is open.
       presentationStyle="overFullScreen"
-      onRequestClose={back}
+      // Android asks the window for Back; the layer on top answers.
+      onRequestClose={similar.open ? goBack : back}
     >
       <View
         accessibilityElementsHidden={covered}
@@ -2612,6 +2675,7 @@ function WorkOrderPage({
           }}
         </PinnedBarScope>
       </View>
+      {similar.list}
       {routeScreen && step.kind === "checkpoints" ? (
         <CheckpointsScreen
           screen={routeScreen}
@@ -2974,7 +3038,7 @@ function WorkOrderPage({
         : null}
       {over}
       {ask?.panel}
-    </Modal>
+    </RecordWindow>
   );
 }
 

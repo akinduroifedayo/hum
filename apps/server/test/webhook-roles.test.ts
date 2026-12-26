@@ -81,10 +81,13 @@ async function call(token: string, method: string, path: string, body: object) {
   return answer;
 }
 
-async function last(kind: NotificationKind): Promise<ReadEvent> {
+async function last(
+  kind: NotificationKind,
+  record?: string,
+): Promise<ReadEvent> {
   const { rows } = await h.pool.query<ReadEvent>(
-    "SELECT * FROM hum_event WHERE kind=$1 AND (site_id=$2 OR site_id IS NULL) ORDER BY created_at DESC, id LIMIT 1",
-    [kind, site],
+    "SELECT * FROM hum_event WHERE kind=$1 AND (site_id=$2 OR site_id IS NULL) AND ($3::uuid IS NULL OR record_id=$3) ORDER BY created_at DESC, id LIMIT 1",
+    [kind, site, record ?? null],
   );
   assert.ok(rows[0], `no ${kind}`);
   return rows[0];
@@ -409,6 +412,7 @@ before(async () => {
     asset: made.asset,
     order: pmOrder,
     asker: personOf("Technician").id,
+    agent: agent.id,
     asPlanner: (method, path, body) => by("Planner", method, path, body),
     propose: async (method, path, body) =>
       parseAgentProposalAnswer(
@@ -434,9 +438,13 @@ before(async () => {
     "conflict_waiting",
     "pm_work_orders_summary",
     "agent_added",
-    "agent_proposal_made",
   ] as const)
     events.set(webhookEventGroup(kind), await last(kind));
+  // The kinds of proposal differ, so this is one of them; each has its own check below.
+  events.set(
+    webhookEventGroup("agent_proposal_made"),
+    await last("agent_proposal_made", proposals.change.id),
+  );
 });
 after(() => h?.close());
 
@@ -480,16 +488,15 @@ test("the picker's word on proposals holds for every kind: each role it names is
     location_change: sees,
     triage: sees,
     meter_reading: sees,
+    // A comment's words, where its own entries show: to who sees its history.
+    comment: ["Supervisor", "Manager", "Admin"],
+    comment_edit: ["Supervisor", "Manager", "Admin"],
   };
   const got: Record<string, Role[]> = {};
   for (const [kind, { id }] of Object.entries(proposals)) {
-    const { rows } = await h.pool.query<ReadEvent>(
-      "SELECT * FROM hum_event WHERE kind = 'agent_proposal_made' AND record_id = $1",
-      [id],
-    );
+    const event = await last("agent_proposal_made", id);
     const sent: Role[] = [];
-    for (const role of roles)
-      if (await sends(rows[0] as ReadEvent, role)) sent.push(role);
+    for (const role of roles) if (await sends(event, role)) sent.push(role);
     got[kind] = sent;
   }
   const sorted = (by: Record<string, Role[]>) =>

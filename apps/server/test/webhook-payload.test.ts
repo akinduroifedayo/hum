@@ -2571,6 +2571,7 @@ const everyKind = async (copilot: Awaited<ReturnType<typeof proposer>>) =>
     asset: motor,
     order: await createOrder("Check the hot gearbox"),
     asker: id("Technician"),
+    agent: copilot.id,
     asPlanner: (method, path, body) => api("Planner", method, path, body),
     propose: copilot.propose,
   });
@@ -2618,6 +2619,9 @@ test("each kind of proposal goes to the roles the trail shows it to, in the trai
     location_change: readsSite,
     triage: readsSite,
     meter_reading: readsSite,
+    // A comment's words, where its own entries show: to who sees its history.
+    comment: ["Admin", "Manager", "Planner and Manager"],
+    comment_edit: ["Admin", "Manager", "Planner and Manager"],
   };
   const pages: Parameters<typeof trailShows>[2] = new Map();
   const check = async (kind: NotificationKind, parity = true) => {

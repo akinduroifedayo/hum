@@ -284,6 +284,73 @@ describe("the feed", () => {
     assert.match(earlier.when, /· 08:05$/);
   });
 
+  it("names a program's kind with its name where a person's would be (#1473)", () => {
+    const what = { kind: "mentioned" as const, key: "mentioned", params: {} };
+    const actor = {
+      name: "Integration Line Watch",
+      role: "Technician",
+      program: { name: "Line Watch", kind: "integration" as const },
+    };
+    const mention = row({ kind: "mentioned", what, actor });
+    const single = rowText(mention, new Date(NOW), UTC);
+    assert.deepEqual(
+      [single.what, single.who],
+      ["Mentioned you", "Integration Line Watch, Technician"],
+    );
+    const item = { what, actor, at: mention.at, comment_id: null };
+    const grouped = rowText(
+      { ...mention, update_count: 2, items: [item, item] },
+      new Date(NOW),
+      UTC,
+    );
+    assert.equal(grouped.who, "Integration Line Watch");
+  });
+
+  it("tells a program's mention and comment, a person's comment and a switched-off webhook apart in one inbox", () => {
+    const program = { name: "Line Watch", kind: "integration" as const };
+    const line = {
+      name: "Integration Line Watch",
+      role: "Technician",
+      program,
+    };
+    const tess = { name: "Tess Sample", role: "Technician" };
+    const inbox = (
+      [
+        ["mentioned", line, "09:41"],
+        ["work_commented", line, "09:42"],
+        ["work_commented", tess, "09:43"],
+        ["webhook_switched_off", null, "09:44"],
+      ] as const
+    ).map(([kind, actor, clock]) =>
+      row({
+        kind,
+        what: { kind, key: kind, params: {} },
+        actor,
+        at: `2026-12-08T${clock}:00Z`,
+        ...(kind === "webhook_switched_off" && {
+          record_table: "webhook",
+          code: null,
+          title: "Line board",
+        }),
+      }),
+    );
+    const shown = inbox.map((one) => {
+      const text = rowText(one, new Date(NOW), UTC);
+      return [text.icon, text.what, text.who, text.when];
+    });
+    assert.deepEqual(shown, [
+      ["at", "Mentioned you", "Integration Line Watch, Technician", "09:41"],
+      ["comment", "Commented", "Integration Line Watch, Technician", "09:42"],
+      ["comment", "Commented", "Tess Sample, Technician", "09:43"],
+      [
+        "alert",
+        "Webhook switched off after 3 days of failed deliveries",
+        "Hum",
+        "09:44",
+      ],
+    ]);
+  });
+
   it("names each kind's icon", () => {
     assert.equal(kindIcon("work_on_hold"), "hold");
     assert.equal(

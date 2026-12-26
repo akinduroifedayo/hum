@@ -589,6 +589,8 @@ export const AUDIT_COLUMNS = perLanguage(
           "location_id",
           "request_id",
           "meter_id",
+          "comment_id",
+          "confirm_reached_at",
           "returned_as",
           "base_versions",
           "sources",
@@ -770,6 +772,9 @@ export const AUDIT_COLUMNS = perLanguage(
       },
       location: {
         ...RECORD,
+        undone_at: siteTime(
+          t("server.audit-columns.AUDIT_COLUMNS.asset.undone_at"),
+        ),
         ...hidden("site_id", "name_message_key"),
         parent_id: reference(
           t("server.audit-columns.AUDIT_COLUMNS.location.parent_id"),

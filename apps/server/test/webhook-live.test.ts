@@ -8,10 +8,12 @@ import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
 import {
   type NotificationKind,
   parseAgentWithKey,
+  parseNotificationPage,
   type Role,
 } from "@hum/session";
 import { emitEvent } from "../src/events.ts";
 import { API_VERSION } from "../src/key-errors.ts";
+import { dispatchEvents } from "../src/notifications.ts";
 import { drainWebhooks, type WebhookQueue } from "../src/webhook-delivery.ts";
 import { webhookPayload } from "../src/webhook-payload.ts";
 import { createWebhookPoster } from "../src/webhook-send.ts";
@@ -793,4 +795,128 @@ test("a test event has the envelope a real one has", async () => {
   }
   assert.equal(tested.body.type, "test");
   assert.deepEqual(tested.body.data, {});
+});
+
+test("one inbox holds a program's mention and comment, a person's comment and a switched-off webhook, each as its own", async () => {
+  const f = live({ send: async () => ({ outcome: "no_answer" }) });
+  const site = await f.site();
+  const personAt = async (name: string, ...roles: Role[]) => {
+    const id = await h.person(name);
+    await setRoles(id, site, roles);
+    return { id, token: (await h.signIn(id)).token };
+  };
+  const technician = await personAt("Tess Sample", "Technician");
+  const planner = await personAt("Priya Sample", "Planner");
+  const reader = await personAt("Dana Sample", "Technician", "Admin");
+  const { agent, key } = parseAgentWithKey(
+    await call("POST", "/api/agents", {
+      kind: "integration",
+      name: "Line Watch",
+      acts_for_id: null,
+      sites: [{ site_id: site, roles: ["Technician"] }],
+      company_role: null,
+    }),
+  );
+  await call("PUT", `/api/agents/${agent.id}/grants`, {
+    site_id: site,
+    action: "commentOnWorkOrders",
+    on: true,
+  });
+  const place = await as((tx) =>
+    createRecord(tx, "location", { site_id: site, name: "Hall" }),
+  );
+  /** Work the reader leads, so each comment on it reaches them. */
+  const order = async (title: string): Promise<string> => {
+    const { work_order } = await call(
+      "POST",
+      `/api/sites/${site}/work-orders`,
+      {
+        asset_id: null,
+        location_id: place.id,
+        title,
+        work_type: "corrective",
+        urgency: "normal",
+      },
+      planner.token,
+    );
+    await as((tx) =>
+      updateRecord(tx, "work_order", work_order.id, { lead_id: reader.id }),
+    );
+    return work_order.id;
+  };
+  const [mentioned, commented, answered] = [
+    await order("Guard sensor trips"),
+    await order("Belt slips"),
+    await order("Oil on the floor"),
+  ];
+  const reason = "Third trip in the run log";
+  await call(
+    "POST",
+    `/api/work-orders/${mentioned}/comments`,
+    {
+      body: "@Dana Sample it tripped again",
+      mentions: [
+        { kind: "person", id: reader.id, label: "Dana Sample", at: 0 },
+      ],
+      reason,
+    },
+    key.key,
+  );
+  await call(
+    "POST",
+    `/api/work-orders/${commented}/comments`,
+    { body: "It slipped at 60 Hz", mentions: [], reason },
+    key.key,
+  );
+  await call(
+    "POST",
+    "/api/comments",
+    {
+      id: randomUUID(),
+      table: "work_order",
+      record: answered,
+      body: "Wiped up",
+      mentions: [],
+    },
+    technician.token,
+  );
+  const hook = await f.hook(site, "Planner", ["equipment_flagged"]);
+  await flag(site);
+  for (let i = 0; i < 12; i++) {
+    await f.setup.drain();
+    f.advance(2 * 24 * 60 * MINUTE);
+  }
+  assert.equal((await hook.view()).off?.reason, "failures");
+  await dispatchEvents(h.appPool, { now: () => new Date(f.now()) });
+
+  const { notifications } = parseNotificationPage(
+    await call(
+      "GET",
+      `/api/notifications?site=${site}`,
+      undefined,
+      reader.token,
+    ),
+  );
+  const program = { name: "Line Watch", kind: "integration" };
+  const line = { name: "Integration Line Watch", role: "Technician", program };
+  const tess = { name: "Tess Sample", role: "Technician" };
+  const off = (await hook.view()).off?.since;
+  for (const [record, kind, title, actor] of [
+    [mentioned, "mentioned", "Guard sensor trips", line],
+    [commented, "work_commented", "Belt slips", line],
+    [answered, "work_commented", "Oil on the floor", tess],
+    [hook.id, "webhook_switched_off", `Board ${hook.id}`, null],
+  ] as const) {
+    const [row, ...more] = notifications.filter((n) => n.record_id === record);
+    assert.ok(row && more.length === 0, title);
+    assert.deepEqual([row.kind, row.title, row.actor], [kind, title, actor]);
+    const { rows } = await h.pool.query<{ at: Date }>(
+      "SELECT created_at AS at FROM hum_event WHERE kind = $1 AND record_id = $2",
+      [kind, record],
+    );
+    assert.equal(
+      row.at,
+      off && record === hook.id ? off : rows[0]?.at.toISOString(),
+    );
+  }
 });

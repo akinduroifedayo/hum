@@ -47,7 +47,7 @@ describe("a work order's PM version page (#521)", () => {
           call,
           (up) =>
             ts.isJsxElement(up) &&
-            up.openingElement.tagName.getText() === "Modal",
+            up.openingElement.tagName.getText() === "RecordWindow",
         ),
       );
   });
