@@ -126,7 +126,7 @@ const refusedChart = (
     : null;
 
 const REPORTS_ACTOR = "system:reports";
-const NOT_FOUND: ReportRefusal = { error: "not_found" };
+const NOT_FOUND = { error: "not_found" } as const satisfies ReportRefusal;
 const RUN_ACTIVE: ReportRefusal = { error: "run_active" };
 
 export type ReportRunsService = ReturnType<typeof createReportRuns>;
@@ -642,7 +642,7 @@ export function createReportRuns({
             return {
               id,
               measure,
-              error: "record_not_here",
+              error: "record_not_here" as const,
               message: t("server.report-numbers.recordNotHere"),
             };
           const previous = previousReportResult(result);
