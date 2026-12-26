@@ -99,6 +99,8 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     group: null,
     withheld: { secret: SECRET, secret_last4: SECRET },
   },
+  site_webhook_setting: { group: null },
+  webhook: { group: null, withheld: { address: SECRET } },
   site_mail_setting: { group: null, withheld: { password_ciphertext: SECRET } },
   ...record(
     "people",
@@ -252,6 +254,10 @@ export interface LeftOut {
 /** What a package never holds, by table. */
 // i18n-ignore: written into about.json, which is in one language like its field names
 export const LEFT_OUT: Readonly<Record<string, LeftOut>> = {
+  webhook_secret: {
+    why: "a restored webhook needs a new signing secret",
+    secrets: ["secret_ciphertext"],
+  },
   auth_session: {
     why: "sign-in sessions; the audit trail keeps when each began and ended, and whose it was",
     secrets: ["token_hash"],
@@ -329,6 +335,8 @@ export const NOT_CREDENTIALS: Readonly<Record<string, string>> = {
   "site_closeout_setting.name_keys": "the names of Hum's own words",
   "site_hold_reasons.name_keys": "the names of Hum's own words",
   "site_labour_setting.name_keys": "the names of Hum's own words",
+  "site_webhook_setting.private_addresses":
+    "which private destinations the site permits",
   "site_mail_setting.password_generation": "a count",
   "site_other_cost_setting.name_keys": "the names of Hum's own words",
   "time_category_multiplier.category_key": "the name of a category",
@@ -347,8 +355,8 @@ const literal = (text: string) => `'${text.replace(/'/g, "''")}'`;
 const literals = (texts: readonly string[]) =>
   `ARRAY[${texts.map(literal).join(", ")}]::text[]`;
 
-/** The name `content` is a secret only on its own table; every other withheld name is one anywhere. */
-const ONLY_THERE: ReadonlySet<string> = new Set(["content"]);
+/** These names are sensitive only on their own tables; every other withheld name is one anywhere. */
+const ONLY_THERE: ReadonlySet<string> = new Set(["content", "address"]);
 
 const withheld = Object.entries(EXPORT_RECORDS).flatMap(([table, rule]) =>
   Object.keys(rule.withheld ?? {}).map((column) => ({ table, column })),
