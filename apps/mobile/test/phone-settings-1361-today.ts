@@ -2632,7 +2632,7 @@ Loading agent
 [Revoke key]
 (the agent's last activity)
 [Open in audit trail]
-? Revoke Plant Copilot’s key? · Its next call is refused, on the API and the MCP server.: Revoke key | Keep key
+? Revoke Plant Copilot’s key? · Its next call is refused, on the API and the MCP server. You can issue a new key later.: Revoke key | Keep key
 `,
   "Agent, revoke asked and kept, Android": `
 [Back to People & roles]
@@ -2643,7 +2643,7 @@ Loading agent
 [Revoke key]
 (the agent's last activity)
 [Open in audit trail]
-? Revoke Plant Copilot’s key? · Its next call is refused, on the API and the MCP server.: Revoke key | Keep key
+? Revoke Plant Copilot’s key? · Its next call is refused, on the API and the MCP server. You can issue a new key later.: Revoke key | Keep key
 `,
   "Agent, revoked now": `
 [Back to People & roles]
@@ -2653,7 +2653,7 @@ Loading agent
 0
 Key revoked · Sam Whitaker · 09:00 · its calls are refused.
 (the agent's last activity, no key)
-? Revoke Plant Copilot’s key? · Its next call is refused, on the API and the MCP server.: Revoke key | Keep key
+? Revoke Plant Copilot’s key? · Its next call is refused, on the API and the MCP server. You can issue a new key later.: Revoke key | Keep key
 > revoke ["a-1","k-1"]
 > onChanged []
 `,
@@ -2666,7 +2666,7 @@ Key revoked · Sam Whitaker · 09:00 · its calls are refused.
 0
 Key revoked · Sam Whitaker · 09:00 · its calls are refused.
 (the agent's last activity, no key)
-? Revoke Plant Copilot’s key? · Its next call is refused, on the API and the MCP server.: Revoke key | Keep key
+? Revoke Plant Copilot’s key? · Its next call is refused, on the API and the MCP server. You can issue a new key later.: Revoke key | Keep key
 > revoke ["a-1","k-1"]
 > onChanged []
 `,
@@ -2678,7 +2678,7 @@ Key revoked · Sam Whitaker · 09:00 · its calls are refused.
 [Revoke key] dimmed
 (the agent's last activity)
 [Open in audit trail]
-? Revoke Plant Copilot’s key? · Its next call is refused, on the API and the MCP server.: Revoke key | Keep key
+? Revoke Plant Copilot’s key? · Its next call is refused, on the API and the MCP server. You can issue a new key later.: Revoke key | Keep key
 > revoke ["a-1","k-1"]
 `,
   "Agent, being revoked, Android": `
@@ -2690,7 +2690,7 @@ Key revoked · Sam Whitaker · 09:00 · its calls are refused.
 [Revoke key] dimmed
 (the agent's last activity)
 [Open in audit trail]
-? Revoke Plant Copilot’s key? · Its next call is refused, on the API and the MCP server.: Revoke key | Keep key
+? Revoke Plant Copilot’s key? · Its next call is refused, on the API and the MCP server. You can issue a new key later.: Revoke key | Keep key
 > revoke ["a-1","k-1"]
 `,
   "Agent, revoke refused": `
@@ -2701,7 +2701,7 @@ Key revoked · Sam Whitaker · 09:00 · its calls are refused.
 [Revoke key]
 (the agent's last activity)
 [Open in audit trail]
-? Revoke Plant Copilot’s key? · Its next call is refused, on the API and the MCP server.: Revoke key | Keep key
+? Revoke Plant Copilot’s key? · Its next call is refused, on the API and the MCP server. You can issue a new key later.: Revoke key | Keep key
 > revoke ["a-1","k-1"]
 > onRefused ["revoke this agent’s key"]
 `,
@@ -2714,7 +2714,7 @@ Key revoked · Sam Whitaker · 09:00 · its calls are refused.
 [Revoke key]
 (the agent's last activity)
 [Open in audit trail]
-? Revoke Plant Copilot’s key? · Its next call is refused, on the API and the MCP server.: Revoke key | Keep key
+? Revoke Plant Copilot’s key? · Its next call is refused, on the API and the MCP server. You can issue a new key later.: Revoke key | Keep key
 > revoke ["a-1","k-1"]
 > onRefused ["revoke this agent’s key"]
 `,
@@ -2726,7 +2726,7 @@ Key revoked · Sam Whitaker · 09:00 · its calls are refused.
 [Revoke key]
 (the agent's last activity)
 [Open in audit trail]
-? Revoke Plant Copilot’s key? · Its next call is refused, on the API and the MCP server.: Revoke key | Keep key
+? Revoke Plant Copilot’s key? · Its next call is refused, on the API and the MCP server. You can issue a new key later.: Revoke key | Keep key
 > revoke ["a-1","k-1"]
 > onUnreachable []
 `,
@@ -2739,7 +2739,7 @@ Key revoked · Sam Whitaker · 09:00 · its calls are refused.
 [Revoke key]
 (the agent's last activity)
 [Open in audit trail]
-? Revoke Plant Copilot’s key? · Its next call is refused, on the API and the MCP server.: Revoke key | Keep key
+? Revoke Plant Copilot’s key? · Its next call is refused, on the API and the MCP server. You can issue a new key later.: Revoke key | Keep key
 > revoke ["a-1","k-1"]
 > onUnreachable []
 `,
