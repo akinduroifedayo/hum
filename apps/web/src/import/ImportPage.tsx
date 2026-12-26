@@ -3,8 +3,8 @@ import {
   currentSite,
   type ImportBatch,
   type ImportReport,
+  type ImportUpload,
   MAX_IMPORT_BYTES,
-  readImportCsv,
   type Session,
 } from "@hum/session";
 import {
@@ -19,7 +19,8 @@ import {
 import { shortWhen } from "../audit-model.ts";
 import type { ImportApi } from "../import-api.ts";
 import { importFileProblem, importCopy as words } from "../import-copy.ts";
-import { importFileName, toBase64 } from "../import-model.ts";
+import type { OpenFiles } from "../import-model.ts";
+import { importFileName, sourceProblem, toBase64 } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, SkeletonLines } from "../shell/States.tsx";
 import { useLeaveAsk } from "../shell/useLeaveAsk.tsx";
@@ -30,12 +31,12 @@ import { statesCopy } from "../states-copy.ts";
 import { ImportNote } from "./ImportParts.tsx";
 import { ImportReportView } from "./ImportReportView.tsx";
 import { ImportStart, type Past } from "./ImportStart.tsx";
-import { type OpenFile, OpenImport } from "./OpenImport.tsx";
+import { OpenImport } from "./OpenImport.tsx";
 import { UndoImport } from "./UndoImport.tsx";
 
 type View =
   | { kind: "start" }
-  | { kind: "file"; open: OpenFile }
+  | { kind: "file"; open: OpenFiles }
   | {
       kind: "report";
       batch: Pick<ImportBatch, "id" | "number">;
@@ -43,10 +44,7 @@ type View =
       report: ImportReport | "failed" | null;
     };
 
-/**
- * Settings › Import (#1471): one CSV file of assets or locations into the open
- * site, matched by hand. Mount it per site.
- */
+/** Mount per site so unsaved mappings stay with the selected site. */
 export function ImportPage({
   session,
   organisation,
@@ -144,24 +142,56 @@ export function ImportPage({
   });
 
   const openFile = async (files: readonly File[]) => {
-    const [file] = files;
-    if (!file) return;
-    const name = importFileName(file.name);
-    const refuseFile = (text: string) => setProblem({ file: name, text });
-    if (files.length > 1) return refuseFile(t("web.import.file.several"));
-    if (file.size > MAX_IMPORT_BYTES)
-      return refuseFile(importFileProblem({ problem: "too_large" }));
+    if (!files.length) return;
+    const open: OpenFiles = { items: [], issues: [] };
+    let total = 0;
     setProblem(null);
-    setReading(name);
-    const bytes = await file.arrayBuffer().then(
-      (buffer) => new Uint8Array(buffer),
-      () => null,
-    );
+    for (const file of files) {
+      const name = importFileName(file.name);
+      const fail = (text: string) => open.issues.push({ file: name, text });
+      if (file.size + total > MAX_IMPORT_BYTES) {
+        fail(t("web.import.setBytes"));
+        continue;
+      }
+      setReading(name);
+      const bytes = await file.arrayBuffer().then(
+        (b) => new Uint8Array(b),
+        () => null,
+      );
+      if (!bytes) {
+        fail(t("web.import.file.unreadable"));
+        continue;
+      }
+      const upload: ImportUpload = { file_name: name, file: toBase64(bytes) };
+      const result = await api.read(site.id, upload);
+      if (!result.ok) {
+        refuse(result.error.error);
+        fail(
+          result.error.error === "file"
+            ? importFileProblem(result.error)
+            : t("web.import.file.unreadable"),
+        );
+        continue;
+      }
+      const before = open.items.length;
+      for (const source of result.value) {
+        const problem = sourceProblem(source, open.items);
+        if (problem)
+          open.issues.push({
+            file: source.name,
+            text: importFileProblem({ problem }),
+          });
+        else open.items.push({ source, upload });
+      }
+      if (open.items.length > before) total += file.size;
+    }
     setReading(null);
-    if (!bytes) return refuseFile(t("web.import.file.unreadable"));
-    const table = readImportCsv(bytes);
-    if ("problem" in table) return refuseFile(importFileProblem(table));
-    setView({ kind: "file", open: { name, file: toBase64(bytes), table } });
+    if (open.items.length) setView({ kind: "file", open });
+    else
+      setProblem({
+        file: open.issues.map((i) => i.file).join(", "),
+        text: open.issues.map((i) => i.text).join(" "),
+      });
   };
 
   const openReport = (batch: Pick<ImportBatch, "id" | "number">) => {
@@ -196,7 +226,9 @@ export function ImportPage({
   );
   const crumb =
     view.kind === "file"
-      ? view.open.name
+      ? view.open.items.length > 1
+        ? t("web.import.wholeTab")
+        : (view.open.items[0]?.source.name ?? null)
       : view.kind === "report"
         ? words.batch(view.batch.number)
         : null;
@@ -271,7 +303,13 @@ export function ImportPage({
                       {t("web.import.title")}
                     </button>
                   </li>
-                  <li aria-current="page">{crumb}</li>
+                  <li
+                    aria-current="page"
+                    className="import-crumb"
+                    title={crumb}
+                  >
+                    {crumb}
+                  </li>
                 </>
               )}
             </ol>
@@ -311,10 +349,16 @@ export function ImportPage({
             heading={heading}
             onAnother={leave.close}
             onLost={refuse}
-            onDone={(report) => {
+            onDone={(report, singleKind) => {
               setView({ kind: "report", batch: report, report });
               notify(
-                words.doneToast(report.kind, report.counts.new, site.name),
+                singleKind
+                  ? words.doneToast(singleKind, report.counts.new, site.name)
+                  : t("web.import.setDone", {
+                      site: site.name,
+                      count: report.counts.new,
+                      n: words.number(report.counts.new),
+                    }),
                 true,
               );
               onImported();

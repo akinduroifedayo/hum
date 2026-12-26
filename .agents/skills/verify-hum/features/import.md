@@ -1,16 +1,23 @@
 # Import
 
-An Admin brings assets or locations into one site from a CSV file. Nothing is saved until they confirm, and the site keeps a list of its imports.
+An Admin imports CSV files and Excel workbooks into one site on the web. Open Ada’s `Manage` → `Import`. Other roles have no Import row. Use a fresh fixture site and the invented files in `apps/server/test/import-fixtures/`. Nothing is saved until confirmation.
 
-## Sub-features
+## Several files and a past import
 
-Choose a file, match its columns, preview the counts and their rows, download the error rows, confirm, reopen a past import, and undo one.
+1. At 1280 px, drop `atlas-location.csv`, `atlas-asset.csv`, `duplicate-assets.csv` and `plant-review.xlsx` together in that order. Confirm Locations, Assets and Assets. Leave People out as a sheet. Choose Assets to open Mixed.
+2. Open each CSV by name. Map ID to Old system number and Name to Name. Match Parent Location on locations. On both asset files match Location Name, Parent Asset and Serial Number. Leave out the other columns using the decisions list.
+3. Open Mixed. In the Select for Record kind choose What each row is. Check all four values start unchosen. Use only the keyboard to select Locations for Location, Assets for Asset, and Leave these records out for Meter and PM. Verify Confirm is disabled up to the last choice. Confirm for 4 records. On each tab for Mixed check just one data row appears. Map Name to Name, select Name under Old system number, and leave out the remaining columns independently on each tab.
+4. Check Whole import for 11 records, five new, two left out and four errors. Open the errors for Mixed and verify Resin tumbler has no location. Use Place assets to select Resin Annex from Mixed row 2. Check six new, two left out and three errors. A1 counts once, A2 names row 3 of both asset files, A3 has ambiguous parents and A4 depends on A3. Meter and PM each have a Left out count of one. Open each count for the source row and reason. Check the questions, summary and filters at 390 and 1280 px.
+5. Verify the signed-in GET of `/api/sites/:siteId/imports` lists no new batch. Confirm Import 6 records once. Reopen Import 1 in Past imports. Compare the same counts, source rows and reasons. Download the errors and check both A2 rows plus A3 and A4.
+6. Check the Asset register for Coil pump and Quench fan under Glintkiln Hall → Coil Bay, and Resin tumbler under Resin Annex. Read `/api/sites/:siteId/assets`, the batch at `/api/sites/:siteId/imports/:id` and `/api/sites/:siteId/audit?source=Import`. Verify six additions with Ada’s Admin role and the source names. The six new outcomes have kinds and record IDs. The three errors and two left-out rows have no record IDs.
 
-## How to get to it (user POV)
+## Excel and a mixed sheet
 
-Web only: Ada's `Manage` → `Import`. Other roles don't see the row.
+1. Make an invented workbook with a Machines sheet. Put Quay register in C1, leave row 2 empty, and put Place and Machine in A3 and B3. Rows 4 and 5 have Mica Yard in A and Shear and Punch respectively in B. Include an empty sheet and a separate sheet with more than 2,000 data rows. Verify both are refused by name and Machines is still available through confirmation. Repeat with 2,001 rows under names in row 1, and with a title, names and 2,000 rows, as a sheet and as a CSV file. Verify that Hum refuses each by name and never asks which row holds its column names. Drop this workbook alongside an old .xls file. Verify the advice to save as .xlsx or CSV and that Machines remains available.
+2. At 390 px, verify no header is selected. Choose row 3 by keyboard and confirm it. Hum uses the first populated row automatically only when it is in the first ten rows, has at least two distinct nonempty labels all containing letters, and the next populated row has the same width. Labels must all be unique ignoring case. Change reopens the first ten rows. The two rows above row 3 stay out of the counts.
+3. Choose Assets and Add another kind. Match Place to Locations → Name and Machine to Assets → Name. Leave the empty third column out. Under Old system number choose Place for locations and Machine for assets. Verify three new records, one location and two assets. Confirm once and verify both assets are under Mica Yard. Check both widths for clipped controls and page overflow.
 
-## Driving it with the browser
+## One file, and undo
 
 Use the invented files in `apps/server/test/import-fixtures/`. Their expected answers are in `cases.ts`. Preconditions: a new fixture database, because a second run of the same file finds its records already in Hum.
 
@@ -23,6 +30,11 @@ Use the invented files in `apps/server/test/import-fixtures/`. Their expected an
 7. Create a work order on `Quench fan`, then choose `Undo Import 2` again. Verify the title `Import 2 can’t be undone`, `1 work order` with `On 1 imported asset`, the work order in the opened line, and `Close` as the only button. The register is unchanged.
 8. Undo needs an import nothing depends on. Import one more small asset file, retire one of its child assets, and undo that import. Verify `Import 3 is undone.`, the Retired asset and its parent under `Still in …`, neither of them in the register, and the undo in the Audit trail under Ada and the file. Verify the past list says who undid it.
 9. A kept asset still holds up an earlier import. Import one location, then one asset in it. Retire that asset, undo the asset import, then choose undo on the location import. Verify that it can’t be undone, with `1 asset` and `On 1 imported location`. The opened line has the asset under `Still in …, hidden from everyday lists`, with `Retired` as the reason. Verify that the location's page doesn't list the asset.
+10. Undo several kinds at once. Repeat the four-file import above on a new fixture, retire `Resin tumbler`, then choose undo. Verify `From 4 files.`, `2 locations go`, `2 assets go`, `1 Retired asset stays` and `1 location stays`. Undo it. Verify that the report names both under `Still in …`, that neither the Asset register nor the location picker lists them, and that choosing the Mixed sheet again refuses both.
+
+## Limits and caveats
+
+The combined file bytes must fit 5 MB. The set can contain up to 2,000 populated data rows after headers and 200 columns per source. One sheet can hold up to 2,001 populated rows, titles and column names included, because a title can look just like a record. So 2,000 records fit only with no title above them. Past that Hum refuses the sheet by name and says to take out titles or split it. Up to 2,001 the Admin can choose any of the first ten rows, and the file's line says how many rows above were left alone. Excel dates use UTC. Numeric display padding is not stored text. Formulas are never evaluated. A missing cached result and an Excel error cell both appear blank. A chart-only sheet can prevent reading the workbook. Save the data sheets as CSV in that case. Work orders, people, meters and PMs have no writers in this slice.
 
 ## Gotchas
 
