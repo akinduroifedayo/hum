@@ -25,7 +25,6 @@ import {
   type WorkOrderApprovalDecisionsService,
 } from "../src/work-order-approval-decisions.ts";
 import { standingDecisions } from "../src/work-order-approval-reads.ts";
-import { askForApproval } from "../src/work-order-approvals.ts";
 import {
   auditIn,
   detailIn,
@@ -132,7 +131,6 @@ const orderOf = async (order: string): Promise<WorkOrder> =>
 const edit = (order: string, changes: object) =>
   ok("Priya", "PATCH", `/api/work-orders/${order}`, changes);
 
-/** The latest approval on a work order, as stored. */
 async function asked(order: string) {
   const { rows } = await h.pool.query<{
     id: string;
@@ -148,7 +146,6 @@ async function asked(order: string) {
   return rows[0] ?? assert.fail(`no approval on ${order}`);
 }
 
-/** The facts an approver would be shown now, as they send them back. */
 async function facts(approval: string): Promise<string> {
   const item = await ok("Ada", "GET", approvalPaths.item(approval));
   return itemIn("reading an approval", item).facts_version;
@@ -195,7 +192,6 @@ const setRoles = (who: Who, to: Role[]) =>
     updateRecord(tx, "site_member", members.get(who) as string, { roles: to }),
   );
 
-/** Until some transaction waits for a lock. */
 async function lockWaited() {
   const until = Date.now() + 10_000;
   while (Date.now() < until) {
@@ -359,7 +355,10 @@ it("lets rejected work be asked about again, and keeps the first answer", async 
   const order = await make();
   const first = (await decided(reject("Grace", order))).approval_id;
   await edit(order, { title: "Refit press seal" });
-  await writeAs(id("Priya"), (tx) => askForApproval(tx, order, null));
+  const sent = await decisions.submitAgain(id("Priya"), order, {
+    approval_id: first,
+  });
+  assert.ok(!("error" in sent), JSON.stringify(sent));
   const again = await asked(order);
   assert.notEqual(again.id, first);
   assert.equal(again.state, "waiting");

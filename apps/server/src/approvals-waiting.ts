@@ -54,13 +54,11 @@ export const ASKERS = `ARRAY(SELECT w.created_by UNION
   SELECT r.created_by FROM request r
   WHERE r.work_order_id = w.id AND r.state = 'approved')`;
 
-/** Who an approval names, as it is stored. */
 export interface AskedOf {
   approver_person_id: string | null;
   approver_role: Role | null;
   backup_person_id: string;
   forbid_own_request: boolean;
-  /** `ASKERS`. */
   askers: string[];
 }
 
@@ -74,13 +72,11 @@ export const isApprover = (
     ? person.roles.includes(asked.approver_role)
     : person.id === asked.approver_person_id;
 
-/** Whether the rule leaves this person out because they asked for the work. */
-export const barredFrom = (
+export const barredAsAsker = (
   asked: Pick<AskedOf, "forbid_own_request" | "askers">,
   person: string,
 ): boolean => asked.forbid_own_request && asked.askers.includes(person);
 
-/** Everyone who can decide it now, out of the site's `decidersOf`. */
 export const canDecide = (
   asked: AskedOf,
   people: readonly Decider[],
@@ -88,10 +84,9 @@ export const canDecide = (
   people.filter(
     (person) =>
       (isApprover(asked, person) || person.id === asked.backup_person_id) &&
-      !barredFrom(asked, person.id),
+      !barredAsAsker(asked, person.id),
   );
 
-/** A waiting approval, with who can decide it now. */
 export interface WaitingNow {
   work_order_id: string;
   approval: WaitingApproval;
@@ -170,7 +165,6 @@ export async function waitingNow(
   });
 }
 
-/** What waits on these work orders, by work order. */
 export const approvalsWaiting = async (
   db: Db,
   orders: readonly string[],

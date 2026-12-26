@@ -41,7 +41,6 @@ export function role(value: unknown, path: string): Role {
   return value;
 }
 
-/** Someone or something sent with its id and name. */
 export function named(
   value: unknown,
   path: string,
@@ -53,8 +52,8 @@ export function named(
   };
 }
 
-/** One of the values a field may have. */
-export function oneOf<T extends string>(
+/** `const`, because the build's compiler reads a list written in the call as any text where null is also expected. */
+export function oneOf<const T extends string>(
   value: unknown,
   values: readonly T[],
   path: string,

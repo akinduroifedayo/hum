@@ -53,7 +53,7 @@ export function EndApprovals({
                 <span className="approval-ends-title">{work.title}</span>
                 <span>
                   {work.estimated_cost === null
-                    ? t("web.estimatedCost.none")
+                    ? t("web.approvalRules.noEstimate")
                     : estimatedCostText(currency, work.estimated_cost)}
                 </span>
               </li>

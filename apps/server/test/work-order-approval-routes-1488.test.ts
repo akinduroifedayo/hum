@@ -647,7 +647,6 @@ it("takes no notice of a new lead or a schedule, and refuses facts it never gave
   );
 });
 
-/** Work from a request this person sent signed in, accepted by the Planner. */
 async function fromRequestBy(sender: string): Promise<string> {
   const request = randomUUID();
   await writeAs(sender, (tx) =>

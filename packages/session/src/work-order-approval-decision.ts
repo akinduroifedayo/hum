@@ -23,7 +23,6 @@ export interface ApprovalDecision {
   /** Why it was rejected; null for an approval. */
   reason: string | null;
   by: { id: string; name: string };
-  /** What let them decide. */
   decided_as: "approver" | "backup";
   at: string;
   rule: { id: string; name: string };
@@ -85,7 +84,6 @@ export interface ApprovalFactChange {
   at: string;
 }
 
-/** A waiting approval after it was reassigned. */
 export interface ApprovalReassigned {
   approval_id: string;
   work_order_id: string;
@@ -226,7 +224,6 @@ export function parseApprovalReassigned(value: unknown): ApprovalReassigned {
   };
 }
 
-/** The changes sent with `approval_work_changed`. */
 export function parseApprovalChanges(value: unknown): ApprovalFactChange[] {
   return list(value, "changes").map((raw) => {
     const change = object(raw, "change");

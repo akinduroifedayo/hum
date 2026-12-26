@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { it } from "node:test";
-import type { Role, WorkOrder } from "@hum/session";
+import type { Role } from "@hum/session";
 import { approvalsWaiting } from "../src/approvals-waiting.ts";
 import {
   answer,
   approvalOf,
+  at,
   byKey,
   call,
   cost,
+  detailOf,
   endAccess,
   guestOn,
   h,
@@ -16,6 +18,9 @@ import {
   input,
   make,
   member,
+  objectAt,
+  outcomeOf,
+  receiptOf,
   rule,
   rules,
   schedule,
@@ -126,18 +131,15 @@ it("asks a role while anyone holds it, then the backup, then nobody", async () =
 async function raisedBy(person: string, ...roles: Role[]): Promise<string> {
   await setRoles(person, "Planner", ...roles);
   const { token } = await h.signIn(person);
-  const res = await h.app.request(
-    `http://hum.test/api/sites/${site}/work-orders`,
-    {
-      method: "POST",
-      headers: { ...h.bearer(token), "content-type": "application/json" },
-      body: JSON.stringify(input({ title: "Paint the guard rail" })),
-    },
+  const { status, body } = await send(
+    h.bearer(token),
+    "POST",
+    `/api/sites/${site}/work-orders`,
+    input({ title: "Paint the guard rail" }),
   );
-  const body = (await res.json()) as { work_order: WorkOrder };
-  assert.equal(res.status, 201, JSON.stringify(body));
+  assert.equal(status, 201, JSON.stringify(body));
   await setRoles(person, ...roles);
-  return body.work_order.id;
+  return detailOf(body).work_order.id;
 }
 it("bars a person's own request on top of who has left", async () => {
   const { approver, backup, names } = await asked({ forbid_own_request: true });
@@ -201,10 +203,18 @@ it("lists what waits under each rule for whoever sets the rules up", async () =>
   const path = `/api/sites/${site}/approval-rules`;
   const planner = await call("Planner", "GET", path);
   assert.equal(planner.status, 200);
-  assert.equal("waiting" in planner.body, false, "only who sets them up");
+  assert.equal(
+    "waiting" in objectAt(planner.body),
+    false,
+    "only who sets them up",
+  );
   const key = await send(byKey(), "GET", path);
   assert.equal(key.status, 200, JSON.stringify(key.body));
-  assert.equal("waiting" in key.body, false, "a key reads no approval");
+  assert.equal(
+    "waiting" in objectAt(key.body),
+    false,
+    "a key reads no approval",
+  );
 
   await rules("PATCH", `/${under}`, { enabled: false });
   const off = await rules("GET");
@@ -252,8 +262,13 @@ it("tells a guest nothing of who an approval waits for, in any answer", async ()
     return sent.body;
   };
   const approvals = async () => [
-    (await answers("GET", path)).work_order.approval,
-    (await answers("GET", "/api/guest/work-orders")).work_orders[0].approval,
+    at(await answers("GET", path), "work_order", "approval"),
+    at(
+      await answers("GET", "/api/guest/work-orders"),
+      "work_orders",
+      0,
+      "approval",
+    ),
   ];
   assert.deepEqual(await approvals(), [HELD, HELD]);
   await answers("POST", "/api/sync/pull", { cursors: {} });
@@ -265,8 +280,8 @@ it("tells a guest nothing of who an approval waits for, in any answer", async ()
   );
   assert.deepEqual(refused, { error: "work_order_waiting_approval" });
 
-  const start = (made_offline?: boolean) =>
-    answers("POST", "/api/sync/push", {
+  const start = async (made_offline?: boolean) => {
+    const pushed = await answers("POST", "/api/sync/push", {
       changes: [
         {
           change_id: randomUUID(),
@@ -281,18 +296,20 @@ it("tells a guest nothing of who an approval waits for, in any answer", async ()
         },
       ],
     });
+    return outcomeOf(receiptOf(pushed));
+  };
   for (const signal of [false, undefined])
-    assert.deepEqual(
-      [(await start(signal)).receipts[0]].map((r) => [r.outcome, r.detail]),
-      [["refused", "work_order_waiting_approval"]],
-    );
-  assert.equal((await start(true)).receipts[0].outcome, "applied");
+    assert.deepEqual(await start(signal), [
+      "refused",
+      "work_order_waiting_approval",
+    ]);
+  assert.deepEqual(await start(true), ["applied", undefined]);
   assert.deepEqual(await history(order), ["Everything waiting started"]);
 
   assert.deepEqual(await approvals(), [null, null], "nothing holds it now");
   const timed = await answers("POST", `${path}/time`, { kind: "start" }, 201);
   const read = await answers("GET", path);
-  assert.deepEqual(timed.detail ?? timed, read, "as the guest reads it");
+  assert.deepEqual(at(timed, "detail"), read, "as the guest reads it");
   await answers("PATCH", `${path}/close-out`, { note: "Seal replaced" });
   await answers("POST", `${path}/complete`, { from: "in_progress" });
 });

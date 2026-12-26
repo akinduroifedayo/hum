@@ -2198,8 +2198,16 @@ export function WorkOrdersPage({
             </div>
           ) : null}
           {moveProblem?.orderId === selected ? (
-            <div className="wo-note is-redline" role="alert">
-              <Icon id="alert" size={16} />
+            <div
+              className={
+                moveProblem.waitsForApproval ? "wo-note" : "wo-note is-redline"
+              }
+              role="alert"
+            >
+              <Icon
+                id={moveProblem.waitsForApproval ? "approval" : "alert"}
+                size={16}
+              />
               <p>
                 {moveProblem.waitsForApproval && order
                   ? approvalRefusedText(order)

@@ -33,8 +33,6 @@ import {
   writeAs,
 } from "./approval-harness.ts";
 
-/** The five approval routes (#1488) over HTTP, each answer read before it is used. */
-
 export type Caller = Who | Record<string, string>;
 export interface Answer {
   what: string;
@@ -68,13 +66,11 @@ export async function said(sent: Promise<Answer>) {
 export const FINE = [200, null] as const;
 export const REJECTED = [409, "work_order_approval_rejected"] as const;
 
-/** Someone with these roles at the site, signed in. */
 export async function someone(name: string, ...roles: Role[]) {
   const person = await member(name, ...roles);
   return { person, by: h.bearer((await h.signIn(person)).token) };
 }
 
-/** The latest approval on a work order, as stored. */
 export async function latest(order: string) {
   const { rows } = await h.pool.query<{
     id: string;
@@ -139,7 +135,6 @@ export const reject = (
   order: string,
   reason = "Too dear this month",
 ) => decide(who, order, { decision: "rejected", reason });
-/** `Submit again` on the rejection the planner was shown. */
 export const submit = (
   order: string,
   rejected: string,
@@ -193,8 +188,7 @@ export const startByPhone = (
     ...over,
   });
 
-/** Whom Hum has told of this rejection. */
-export const told = async (approval: string) =>
+export const peopleTold = async (approval: string) =>
   (
     await h.pool.query<{ person_id: string }>(
       "SELECT person_id FROM work_order_approval_told WHERE approval_id = $1 ORDER BY told_at",
@@ -211,7 +205,6 @@ export async function activity(order: string): Promise<AuditEntryView[]> {
   );
 }
 
-/** A part in a bin with stock and a price, for reserving. */
 export async function stocked(name: string, price: string | null = "12.50") {
   return writeAs(h.admin, async (tx) => {
     const { rows } = await tx.client.query<{
@@ -271,7 +264,6 @@ export const reserve = (order: string, bin: string, quantity: number) =>
     return made.id;
   });
 
-/** Until some transaction waits for a lock. */
 export async function lockWaited(count = 1) {
   const until = Date.now() + 10_000;
   while (Date.now() < until) {

@@ -21,6 +21,10 @@ ALTER TABLE work_order_approval
   -- The rejected approval this one was submitted again from (rule 8). Once
   -- only, so pressing it twice asks once.
   ADD COLUMN resubmitted_from uuid UNIQUE REFERENCES work_order_approval (id),
+  -- What the rule asked for and what the work was when it matched, as
+  -- `ApprovalMatch`. Null on a row from before this migration: unknown, and
+  -- never read from the rule, which may have changed since.
+  ADD COLUMN matched jsonb,
   DROP CONSTRAINT work_order_approval_end_cause_check,
   ADD CONSTRAINT work_order_approval_end_cause_check CHECK (end_cause IN
     ('cancelled', 'rule_off', 'rule_removed', 'site_off', 'replaced', 'no_longer_needed'));
@@ -32,8 +36,8 @@ CREATE FUNCTION hum_work_order_approval_order_rules() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
   IF TG_OP = 'UPDATE' THEN
-    IF (NEW.asked_order, NEW.resubmitted_from)
-       IS DISTINCT FROM (OLD.asked_order, OLD.resubmitted_from) THEN
+    IF (NEW.asked_order, NEW.resubmitted_from, NEW.matched)
+       IS DISTINCT FROM (OLD.asked_order, OLD.resubmitted_from, OLD.matched) THEN
       RAISE EXCEPTION 'work_order_approval_fixed';
     END IF;
   ELSIF NEW.resubmitted_from IS NOT NULL AND NOT EXISTS (

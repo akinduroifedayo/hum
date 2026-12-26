@@ -4,7 +4,7 @@ A Planner creates an order on an asset or location. Status history and the asset
 
 ## Sub-features
 
-Create, search and edit orders; plan, schedule, start or complete work; close, reopen or cancel when the current role and status permit it.
+Create, search and edit orders; plan, schedule, start or complete work; wait for an approval; close, reopen or cancel when the current role and status permit it.
 
 ## How to get to it (user POV)
 
@@ -16,6 +16,8 @@ Preconditions: Priya holds Planner at D02. The base fixture seeds the motor, sub
 
 1. Select `New work order`. Choose the asset `Drive Motor M-304`, work type Breakdown, sub-type `Electrical fault`, an urgency, and enter the title `Inspect motor terminal box`. Choose `Create work order` on web or `Create` on phone. Wait for a WO code; reopen by that code and verify the status, title and asset. The status reads To plan on web and Approved on a phone until #1514.
 2. As Priya choose `Change status` → `Planned`. Check the new status and the dated To plan (Approved on a phone) and Planned steps. Open the motor's `Open work` section and select the same order by its code. Cross-check it in `GET /api/assets/:id/work-orders` and inspect its Activity for the transition.
+3. To see an approval, sign in as Ada, open `Manage` → `Approval rules` (at 390, `More` → `Manage` → `Open settings`), switch on `Ask for approval at Dallas Plant 02` and add `Big jobs` for an estimated cost over $2,500, decided by Mei with Sam as backup. As Priya, set an `Estimated cost` over it on a scheduled order: the sheet says whom saving asks. As Dana, open it: `Waiting for approval` follows the status, `Approval` is the first check and `Start work` is locked with the reason. Set the cost while Dana's page is open and press `Start work` to see the refusal. Switch the rule off as Ada: the dialog lists what waits, and the order can start.
+4. To decide an approval, use the API until its screens land (#1488). As Ada switch the rule from step 3 back on. As Priya set an order's estimated cost to 4850. Mei finds it in `GET /api/sites/:id/work-order-approvals`, reads `facts_version` from `GET /api/work-order-approvals/:id`, and rejects it with a reason at `/decision`. Schedule the order: Dana's start answers 409 `work_order_approval_rejected`. Priya's `POST /api/work-orders/:id/submit-approval` answers `approval_nothing_changed` until she changes the cost, then `asked`. After Mei approves, Dana's start answers 200. Then `GET /api/sites/:id/audit?table=work_order&record=:id` has one entry each for asked, rejected, submitted again and approved.
 
 ## Gotchas
 

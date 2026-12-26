@@ -404,7 +404,7 @@ function toEvent(row: unknown): WorkOrderEvent {
   return event;
 }
 
-async function readRow(db: Db, id: string): Promise<WorkOrderRow> {
+export async function readRow(db: Db, id: string): Promise<WorkOrderRow> {
   const res = await db.query(
     `SELECT ${COLUMNS} FROM work_order w WHERE w.id = $1`,
     [id],

@@ -3,12 +3,8 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { setAuditContext, updateRecord } from "@hum/db";
-import {
-  type AuditPage,
-  approvalStopsStart,
-  type WorkOrder,
-} from "@hum/session";
-import { type Json, SYNC_REGISTRY } from "@hum/sync";
+import { approvalStopsStart, parseAgentProposalDetail } from "@hum/session";
+import { SYNC_REGISTRY } from "@hum/sync";
 import { runPmSweep } from "../src/pms.ts";
 import {
   applyWorkOrderCommand,
@@ -22,19 +18,24 @@ import {
   byKey,
   call,
   cost,
+  detailOf,
   edit,
+  errorOf,
   h,
   history,
   id,
   input,
   line,
+  listAt,
   make,
   member,
   move,
   NAMES,
   ok,
+  outcomeOf,
   press,
   push,
+  rowOf,
   rule,
   ruleOf,
   rules,
@@ -45,6 +46,7 @@ import {
   site,
   start,
   statusOf,
+  textAt,
   WAITING,
   writeAs,
 } from "./approval-harness.ts";
@@ -84,10 +86,7 @@ it("asks the approver of the first rule on that matches, as it was then", async 
   const list = await ok(
     call("Technician", "GET", `/api/sites/${site}/work-orders`),
   );
-  assert.deepEqual(
-    list.work_orders.find((w: WorkOrder) => w.id === order).approval,
-    asked,
-  );
+  assert.deepEqual(rowOf(listAt(list, "work_orders"), order).approval, asked);
   const shelved = await make({ asset_id: shelf, work_type: "improvement" });
   assert.equal(await ruleOf(shelved), "Improvements");
 });
@@ -216,11 +215,13 @@ it("holds work put on hold before any start, and never work that has started", a
   const hold = async (from: string) =>
     ok(move("Technician", order, "hold", { from, reason_key: "parts" }));
   const resume = async () => {
-    const { holds } = await ok(
-      call("Planner", "GET", `/api/work-orders/${order}`),
+    const { holds } = detailOf(
+      await ok(call("Planner", "GET", `/api/work-orders/${order}`)),
     );
-    return ok(
-      move("Technician", order, "resume", { hold_id: holds.at(-1).id }),
+    return detailOf(
+      await ok(
+        move("Technician", order, "resume", { hold_id: holds.at(-1)?.id }),
+      ),
     );
   };
   await hold("scheduled");
@@ -318,16 +319,20 @@ it("doesn't count an emergency only an agent chose, until a person confirms it",
     { ...input({ urgency: "emergency" }), id: randomUUID(), reason: "Leak" },
   );
   assert.equal(status, 202, JSON.stringify(body));
-  const proposed = body.proposal.id as string;
+  const proposed = textAt(body, "proposal", "id");
   assert.deepEqual(await history(proposed), [], "a proposal asks nobody");
-  const { proposal } = await ok(
-    call("Planner", "GET", `/api/agent-proposals/${proposed}`),
+  const { proposal } = parseAgentProposalDetail(
+    await ok(call("Planner", "GET", `/api/agent-proposals/${proposed}`)),
   );
+  const offered = proposal.urgency?.options.find(
+    (option) => option.urgency === "emergency",
+  );
+  assert.ok(offered, JSON.stringify(proposal));
   await ok(
     call("Planner", "POST", `/api/agent-proposals/${proposed}/confirm`, {
       seen: proposal.seen,
-      urgency: "emergency",
-      priority: proposal.urgency_choices?.[0]?.priority ?? 1,
+      urgency: offered.urgency,
+      priority: offered.priority,
     }),
   );
   const confirmed = await approvalOf(proposed);
@@ -389,13 +394,43 @@ it("keeps a start made with no signal, and refuses one made with it", async () =
       made_offline,
     });
   const online = await begin(false);
-  assert.deepEqual(
-    [online.outcome, (online as { detail?: string }).detail],
-    ["refused", "work_order_waiting_approval"],
-  );
+  assert.deepEqual(outcomeOf(online), [
+    "refused",
+    "work_order_waiting_approval",
+  ]);
   assert.equal((await begin(true)).outcome, "applied");
   assert.equal(await statusOf(order), "in_progress");
   assert.deepEqual(await history(order), ["Everything waiting started"]);
+});
+
+it("answers a start sent twice with its first receipt, and changes nothing more", async () => {
+  const by = await rule("Everything");
+  const [refused, kept] = [await make(), await make()];
+  const sent = async (order: string, made_offline: boolean) => {
+    await schedule(order);
+    return {
+      change_id: randomUUID(),
+      made_at: new Date().toISOString(),
+      record_id: order,
+      fields: { kind: "start", from: "scheduled" },
+      made_offline,
+    };
+  };
+  const online = await sent(refused, false);
+  const offline = await sent(kept, true);
+  assert.equal((await push(online)).outcome, "refused");
+  assert.equal((await push(offline)).outcome, "applied");
+  await rules("PATCH", `/${by}`, { enabled: false });
+  const [first, second] = [await push(online), await push(offline)];
+  assert.deepEqual(
+    [first, second].map((r) => [r.outcome, r.replayed]),
+    [
+      ["refused", true],
+      ["applied", true],
+    ],
+  );
+  assert.equal(await statusOf(refused), "scheduled");
+  assert.deepEqual(await history(kept), ["Everything ended rule_off started"]);
 });
 
 it("checks a work order a phone makes, edits or settles a conflict on", async () => {
@@ -412,7 +447,7 @@ it("checks a work order a phone makes, edits or settles a conflict on", async ()
             ...fields,
             status: "approved",
             work_type: "safety",
-          } as Record<string, Json>,
+          },
         },
         "Planner",
       )
@@ -593,31 +628,121 @@ it("says in Activity who was asked, that work started first, and why it ended", 
   await schedule(order);
   await ok(start(order));
   await rules("PATCH", `/${by}`, { enabled: false });
-  const page: AuditPage = await ok(
+  const page = await ok(
     call(
       "Admin",
       "GET",
       `/api/sites/${site}/audit?${new URLSearchParams({ table: "work_order", record: order })}`,
     ),
   );
-  const shown = page.entries.filter((e) => /approval/i.test(e.action));
+  const shown = listAt(page, "entries").filter((e) =>
+    /approval/i.test(textAt(e, "action")),
+  );
   assert.deepEqual(
     shown.map((e) => e.action),
     ["Approval ended", "Started before approval", "Asked for approval"],
   );
   assert.deepEqual(
-    shown[2]?.fields.map((f) => [f.name, f.after]),
+    listAt(shown[2], "fields").map((f) => [f.name, f.after]),
     [
       ["Waits for", NAMES.Manager],
       ["Backup", NAMES.Supervisor],
       ["Rule", "Big jobs"],
     ],
   );
-  assert.ok(
-    shown[0]?.fields.some(
-      (f) => f.name === "Why" && f.after === "The rule was switched off",
+  assert.deepEqual(await whyEnded(order), [
+    "The rule “Big jobs” was switched off",
+  ]);
+});
+
+/** Why each approval of the work order ended, as Activity says it, oldest first. */
+async function whyEnded(order: string) {
+  const page = await ok(
+    call(
+      "Admin",
+      "GET",
+      `/api/sites/${site}/audit?${new URLSearchParams({ table: "work_order", record: order })}`,
     ),
   );
+  return listAt(page, "entries")
+    .filter((e) => e.action === "Approval ended")
+    .map((e) => {
+      const fields = listAt(e, "fields");
+      assert.deepEqual(
+        fields.map((f) => [f.name, f.before]),
+        [["Why", null]],
+      );
+      return textAt(fields, 0, "after");
+    })
+    .reverse();
+}
+
+it("names the rule in Activity by the name it asked under, however the approval ended", async () => {
+  const cancel = (order: string) =>
+    ok(
+      move("Planner", order, "cancel", {
+        from: "approved",
+        reason: "Not needed",
+      }),
+    );
+  const ends: [string, (order: string, by: string) => Promise<unknown>][] = [
+    ["The work order was cancelled", cancel],
+    [
+      "The rule “Safety work” was switched off",
+      (_, by) => rules("PATCH", `/${by}`, { enabled: false }),
+    ],
+    [
+      "The rule “Safety work” was removed",
+      (_, by) => rules("DELETE", `/${by}`),
+    ],
+    [
+      "Approvals were switched off at the site",
+      () => rules("PATCH", "", { on: false }),
+    ],
+    [
+      "The work order changed, and another rule asks now in place of “Safety work”",
+      (order) => cost(order, 3000),
+    ],
+  ];
+  for (const [why, end] of ends) {
+    const higher = await rule("Big jobs", { cost_over: 2500 });
+    const by = await rule("Safety work", { work_type: "safety" });
+    const order = await make({ work_type: "safety" });
+    assert.equal(await ruleOf(order), "Safety work");
+    await end(order, by);
+    assert.deepEqual(await whyEnded(order), [why]);
+    await rules("PATCH", "", { on: true });
+    for (const { id: old } of (await rules("GET")).rules)
+      if (old !== higher) await rules("DELETE", `/${old}`);
+    assert.deepEqual(await whyEnded(order), [why], "once the rule is gone");
+    await rules("DELETE", `/${higher}`);
+  }
+});
+
+it("keeps a rule's old name in Activity when it is renamed before or after the end", async () => {
+  const by = await rule("Safety work", { work_type: "safety" });
+  const order = await make({ work_type: "safety" });
+  const rename = async (name: string) => {
+    const now = (await rules("GET")).rules.find((r) => r.id === by);
+    await rules("PUT", `/${by}`, {
+      version: now?.version,
+      name,
+      work_type: "safety",
+      cost_over: null,
+      location_id: null,
+      asset_id: null,
+      approver_person_id: id("Manager"),
+      approver_role: null,
+      backup_person_id: id("Supervisor"),
+      forbid_own_request: false,
+    });
+  };
+  await rename("Guarding");
+  await rules("PATCH", `/${by}`, { enabled: false });
+  const why = ["The rule “Safety work” was switched off"];
+  assert.deepEqual(await whyEnded(order), why);
+  await rename("Guards and interlocks");
+  assert.deepEqual(await whyEnded(order), why);
 });
 
 it("keeps one approval through cost changes, under the first rule that matches", async () => {
@@ -663,7 +788,7 @@ it("answers a start by someone who may no longer start as it did before", async 
         `/api/work-orders/${order}/start`,
         { from: "scheduled" },
       );
-      seen.push([status, body.error]);
+      seen.push([status, errorOf(body)]);
     }
     return seen;
   };

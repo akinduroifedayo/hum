@@ -226,7 +226,7 @@ describe("direct-write grants on the agent page (#573)", () => {
 
   it("always lists the never-granted rows, Approve a document last", () => {
     const never = neverRows().map((r) => r.label);
-    assert.equal(never.length, 8);
+    assert.equal(never.length, 9);
     assert.equal(never[0], "Approve a safety procedure");
     assert.equal(never.at(-1), "Approve a document");
   });
