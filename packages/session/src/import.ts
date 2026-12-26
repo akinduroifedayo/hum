@@ -1,18 +1,58 @@
 import type { ImportFileProblem, ImportTable } from "./import-csv.ts";
+import type { ColumnRule } from "./import-values.ts";
 import {
   amount,
   isObject,
   isUuid,
   list,
   object,
-  SessionViewError,
   str,
   strOrNull,
   unreadable,
 } from "./parse.ts";
 
-export const importKinds = ["location", "asset"] as const;
-export type ImportKind = (typeof importKinds)[number];
+export const importDependencies = {
+  location: [],
+  asset: ["location"],
+} as const;
+export type ImportKind = keyof typeof importDependencies;
+export const importKinds = Object.keys(importDependencies) as ImportKind[];
+export interface ImportOrigin {
+  source: string;
+  row: number;
+}
+export interface ImportUpload {
+  file_name: string;
+  file: string;
+}
+export type KindChoice = ImportKind | "left_out";
+export interface ImportSplit {
+  column: number;
+  choices: readonly { value: string; kind: KindChoice }[];
+}
+export type PlacementTarget = ImportOrigin | { id: string } | "left_out";
+export interface ImportPlacement {
+  row: number;
+  target: PlacementTarget;
+}
+interface SourceChoices {
+  split?: ImportSplit;
+  placements?: ImportPlacement[];
+}
+export interface ImportSelection extends SourceChoices {
+  sheet: string | null;
+  header_row: number;
+  mappings: ImportMapping[];
+}
+export interface ImportSet {
+  files: (ImportUpload & { sources: ImportSelection[] })[];
+}
+export interface ImportSourceInfo extends SourceChoices {
+  name: string;
+  header_row: number;
+  headers: string[];
+  mapping: ImportMapping | null;
+}
 
 export const importFields = {
   location: ["name", "parent"],
@@ -36,12 +76,13 @@ export interface ImportMapping {
   columns: (ImportField | null)[];
   /** The column that identifies each record, or null for "None of these". */
   identify: number | null;
+  rules?: ColumnRule[];
 }
 
 /** A record as a reason names it: its old number, its Hum code, or its row when it has neither. */
 export type ImportRef =
   | { by: "source" | "code"; value: string }
-  | { by: "row"; value: number };
+  | { by: "row"; value: number; source?: string };
 
 export type ImportLink = "parent" | "location";
 
@@ -53,14 +94,17 @@ export interface ImportDifference {
 
 /** Why a record can't come in, or why Hum's own values stay. */
 export type ImportReason =
+  /** A value names the choice in its column that left the record out. */
+  | { code: "left_out"; value?: string }
   | { code: "source_id_missing" }
   /** Rows with one old number that don't say the same. */
-  | { code: "rows_differ"; rows: number[] }
+  | { code: "rows_differ"; rows: number[]; origins?: ImportOrigin[] }
   /** Two records already in Hum came from this old number. */
   | { code: "source_id_ambiguous"; matches: ImportRef[] }
   | { code: "extra_cells" }
   | { code: "name_missing" }
   | { code: "too_long"; field: ImportField | "source_id" }
+  | { code: "unplaced"; value: string }
   | { code: "bad_date"; value: string }
   | { code: "location_missing" }
   | { code: "unknown"; field: ImportLink; value: string }
@@ -70,18 +114,34 @@ export type ImportReason =
       value: string;
       matches: ImportRef[];
     }
-  | { code: "parent_error"; value: string; parent: ImportRef }
+  | {
+      code: "parent_error";
+      value: string;
+      parent: ImportRef;
+      /** The parent's name, when it isn't coming in because the Admin left it out. */
+      left_out?: string;
+    }
   | { code: "parent_loop"; value: string }
   | { code: "parent_retired"; value: string }
   | { code: "parent_elsewhere"; value: string }
+  /** An undone import left it in Hum under this code, out of everyday lists. */
+  | { code: "kept_undone"; value: string }
   /** Already in Hum with other values, which stay. */
   | { code: "differs"; differences: ImportDifference[] };
 
-export const importResults = ["new", "no_change", "skipped", "error"] as const;
+export const importResults = [
+  "new",
+  "no_change",
+  "skipped",
+  "left_out",
+  "error",
+] as const;
 export type ImportResult = (typeof importResults)[number];
 
 /** One record of the file and what an import does with it. */
 export interface ImportOutcome {
+  kind?: ImportKind;
+  origins?: ImportOrigin[];
   /** The spreadsheet rows that describe it. */
   rows: number[];
   source_id: string | null;
@@ -97,6 +157,7 @@ export type ImportCounts = Record<ImportResult, number>;
 
 /** `POST /api/sites/:siteId/imports/preview`: what an import would do. Nothing is saved. */
 export interface ImportPreview {
+  locations?: { id: string; name: string; code: string }[];
   outcomes: ImportOutcome[];
   counts: ImportCounts;
   /** Names exactly this plan. The import runs only if it still holds. */
@@ -104,28 +165,36 @@ export interface ImportPreview {
 }
 
 /** Why a mapped file as a whole is refused. */
-export type ImportRefusal =
-  /** Records of this kind were imported here before, and this file names no identifying column. */
+export type ImportRefusal = {
+  source?: string;
+  kind?: ImportKind;
+} & (
   | { error: "needs_identifying_column" }
   /** A file with these columns came in with no identifying column. */
   | { error: "imported_without_ids"; batch: number }
   /** A file with these columns came in by another identifying column. */
-  | { error: "identified_by_other_column"; batch: number; column: number };
+  | { error: "identified_by_other_column"; batch: number; column: number }
+);
 
 export type ImportError =
   | { error: "bad_request" }
   | { error: "not_found" }
   | { error: "role_refused" }
-  | ({ error: "file" } & ImportFileProblem)
+  | ({ error: "file"; source?: string } & ImportFileProblem)
   | ImportRefusal
   /** The site changed since the preview, so this is the new one. Nothing was saved. */
   | { error: "preview_changed"; preview: ImportPreview }
   | { error: "nothing_new" }
+  /** The name for these saved matches is used, or the set to update is gone. Nothing was saved. */
+  | { error: "matches_taken"; name?: string }
   /** The batch id already names another import. */
-  | { error: "id_taken" };
+  | { error: "id_taken" }
+  /** The undo isn't what the person confirmed any more. Nothing was changed. */
+  | { error: "undo_changed"; undo: ImportUndo };
 
 /** One line of the site's past imports. */
 export interface ImportBatch {
+  sources?: ImportSourceInfo[];
   id: string;
   /** Counts up from 1 at each site, as in "Import 3". */
   number: number;
@@ -134,6 +203,7 @@ export interface ImportBatch {
   created_at: string;
   created_by: string;
   counts: ImportCounts;
+  undone: { at: string; by: string } | null;
 }
 
 export interface ImportBatchOutcome extends ImportOutcome {
@@ -163,7 +233,76 @@ export interface RunImportRequest extends ImportRequest {
 export interface ImportReport extends ImportBatch {
   headers: string[];
   outcomes: ImportBatchOutcome[];
+  /** What its undo left at the site, out of everyday lists. */
+  kept: ImportKept[];
+  /** The newest import still in Hum, when it isn't this one: that one is undone first. */
+  undo_first: ImportBatchName | null;
 }
+
+export type ImportBatchName = Pick<ImportBatch, "id" | "number">;
+
+/** A Retired asset, or a record of the same import that a kept one links to. */
+export const importKeptReasons = ["retired", "linked"] as const;
+export type ImportKeptReason = (typeof importKeptReasons)[number];
+
+export interface ImportKept {
+  id: string;
+  code: string;
+  name: string;
+  reason: ImportKeptReason;
+}
+
+/** What can be made on an imported record later, and so stop its undo. */
+export const importDependentKinds = [
+  "work_order",
+  "pm",
+  "asset",
+  "location",
+  "request",
+  "equipment_flag",
+  "document",
+  "meter",
+  "asset_downtime",
+  "comment",
+  "asset_part",
+  "part_movement",
+  "pm_ai_draft",
+  "agent_proposal",
+  "approval_rule",
+] as const;
+export type ImportDependentKind = (typeof importDependentKinds)[number];
+
+export interface ImportDependents {
+  kind: ImportDependentKind;
+  count: number;
+  /** How many of the import's records they depend on. */
+  on: number;
+  /** The first of them, up to `MAX_IMPORT_DEPENDENTS`. One without a name of its own goes by the record it is on. */
+  records: ImportDependent[];
+}
+
+export interface ImportDependent {
+  id: string;
+  code: string | null;
+  name: string;
+  /** Only on an asset that an undone import kept, out of everyday lists. */
+  kept?: ImportKeptReason;
+}
+
+export const MAX_IMPORT_DEPENDENTS = 100;
+
+/** `GET /api/sites/:siteId/imports/:id/undo`: what undoing it now would do. */
+export type ImportUndo =
+  | {
+      state: "ready";
+      /** Names exactly these records. The undo runs only if it still holds. */
+      digest: string;
+      removed: number;
+      kept: Record<ImportKeptReason, number>;
+    }
+  | { state: "blocked"; dependents: ImportDependents[] }
+  | { state: "later"; first: ImportBatchName }
+  | { state: "undone" };
 
 export const MAX_IMPORT_FILE_NAME = 200;
 
@@ -171,6 +310,7 @@ export const noImportCounts = (): ImportCounts => ({
   new: 0,
   no_change: 0,
   skipped: 0,
+  left_out: 0,
   error: 0,
 });
 
@@ -209,7 +349,43 @@ export function readImportMapping(
       return null;
     used.add(field);
   }
-  return used.has("name") ? { kind, columns: [...columns], identify } : null;
+  if (!used.has("name")) return null;
+  const mapping: ImportMapping = { kind, columns: [...columns], identify };
+  if (value.rules === undefined) return mapping;
+  if (!Array.isArray(value.rules)) return null;
+  const rules: ColumnRule[] = [];
+  const seen = new Set<number>();
+  for (const rule of value.rules) {
+    if (!isObject(rule)) return null;
+    const { column, order, matches } = rule;
+    if (
+      !isPosition(column) ||
+      !columns[column] ||
+      seen.has(column) ||
+      Object.keys(rule).length !== 2
+    )
+      return null;
+    seen.add(column);
+    if (columns[column] === "installed_on") {
+      if (order !== null && order !== "day" && order !== "month") return null;
+      rules.push({ column, order });
+    } else {
+      if (!Array.isArray(matches)) return null;
+      const targets = new Map<string, string | null>();
+      for (const match of matches) {
+        if (!isObject(match)) return null;
+        const { from, to } = match;
+        if (!token(from) || targets.has(from) || (to !== null && !token(to)))
+          return null;
+        targets.set(from, to);
+      }
+      rules.push({
+        column,
+        matches: Array.from(targets, ([from, to]) => ({ from, to })),
+      });
+    }
+  }
+  return { ...mapping, rules };
 }
 
 /** How often a column is empty or repeats a value, over every row, with two of its values. */
@@ -242,6 +418,7 @@ function parseCounts(value: unknown, path: string): ImportCounts {
   return {
     new: amount(counts.new, `${path}.new`),
     no_change: amount(counts.no_change, `${path}.no_change`),
+    left_out: amount(counts.left_out ?? 0, path),
     skipped: amount(counts.skipped, `${path}.skipped`),
     error: amount(counts.error, `${path}.error`),
   };
@@ -250,10 +427,24 @@ function parseCounts(value: unknown, path: string): ImportCounts {
 const allFields = importFields.asset;
 const links = ["parent", "location"] as const;
 
+function origins(value: unknown, path: string) {
+  return value == null
+    ? {}
+    : {
+        origins: list(value, path).map((v) => {
+          const o = object(v, path);
+          return { source: str(o.source, path), row: position(o.row, path) };
+        }),
+      };
+}
 function parseRef(value: unknown, path: string): ImportRef {
   const ref = object(value, path);
   return ref.by === "row"
-    ? { by: "row", value: position(ref.value, `${path}.value`) }
+    ? {
+        by: "row",
+        ...(ref.source ? { source: str(ref.source, path) } : {}),
+        value: position(ref.value, `${path}.value`),
+      }
     : {
         by: oneOf(["source", "code"], ref.by, `${path}.by`),
         value: str(ref.value, `${path}.value`),
@@ -269,6 +460,11 @@ function parseReason(value: unknown, path: string): ImportReason | null {
       parseRef(m, `${path}.matches`),
     );
   switch (reason.code) {
+    case "left_out":
+      return {
+        code: reason.code,
+        ...(reason.value === undefined ? {} : { value: text() }),
+      };
     case "source_id_missing":
     case "extra_cells":
     case "name_missing":
@@ -277,6 +473,7 @@ function parseReason(value: unknown, path: string): ImportReason | null {
     case "rows_differ":
       return {
         code: reason.code,
+        ...origins(reason.origins, path),
         rows: list(reason.rows, `${path}.rows`).map((r) =>
           position(r, `${path}.rows`),
         ),
@@ -310,11 +507,16 @@ function parseReason(value: unknown, path: string): ImportReason | null {
         code: reason.code,
         value: text(),
         parent: parseRef(reason.parent, `${path}.parent`),
+        ...(reason.left_out !== undefined && {
+          left_out: str(reason.left_out, `${path}.left_out`),
+        }),
       };
+    case "unplaced":
     case "bad_date":
     case "parent_loop":
     case "parent_retired":
     case "parent_elsewhere":
+    case "kept_undone":
       return { code: reason.code, value: text() };
     case "differs":
       return {
@@ -338,6 +540,8 @@ function parseReason(value: unknown, path: string): ImportReason | null {
 function parseOutcome(value: unknown, path: string): ImportOutcome {
   const outcome = object(value, path);
   return {
+    ...(outcome.kind ? { kind: oneOf(importKinds, outcome.kind, path) } : {}),
+    ...origins(outcome.origins, path),
     rows: list(outcome.rows, `${path}.rows`).map((r) =>
       position(r, `${path}.rows`),
     ),
@@ -353,6 +557,18 @@ function parseOutcome(value: unknown, path: string): ImportOutcome {
 export function parseImportPreview(body: unknown): ImportPreview {
   const preview = object(body, "preview");
   return {
+    ...(preview.locations
+      ? {
+          locations: list(preview.locations, "locations").map((v) => {
+            const l = object(v, "location");
+            return {
+              id: str(l.id, "id"),
+              name: str(l.name, "name"),
+              code: str(l.code, "code"),
+            };
+          }),
+        }
+      : {}),
     outcomes: list(preview.outcomes, "outcomes").map((o) =>
       parseOutcome(o, "outcomes"),
     ),
@@ -361,17 +577,64 @@ export function parseImportPreview(body: unknown): ImportPreview {
   };
 }
 
+const recordId = (value: unknown, path: string): string =>
+  isUuid(value) ? value : unreadable(path);
+
+function parseBatchName(value: unknown, path: string): ImportBatchName {
+  const batch = object(value, path);
+  return {
+    id: recordId(batch.id, `${path}.id`),
+    number: position(batch.number, `${path}.number`),
+  };
+}
+
+function parseUndone(value: unknown, path: string): ImportBatch["undone"] {
+  if (value === null) return null;
+  const undone = object(value, path);
+  return { at: str(undone.at, `${path}.at`), by: str(undone.by, `${path}.by`) };
+}
+
 function parseBatch(value: unknown, path: string): ImportBatch {
   const batch = object(value, path);
-  if (!isUuid(batch.id)) throw new SessionViewError(`${path}.id is not an id`);
   return {
-    id: batch.id,
-    number: position(batch.number, `${path}.number`),
+    ...parseBatchName(batch, path),
+    ...(batch.sources
+      ? {
+          sources: list(batch.sources, path).map((v) => {
+            const source = object(v, path);
+            const headers = texts(source.headers, path);
+            return {
+              name: str(source.name, path),
+              header_row: position(source.header_row, path),
+              headers,
+              ...(source.split
+                ? {
+                    split:
+                      readImportSplit(source.split, headers.length) ??
+                      unreadable(path),
+                  }
+                : {}),
+              ...(source.placements
+                ? {
+                    placements:
+                      readPlacements(source.placements) ?? unreadable(path),
+                  }
+                : {}),
+              mapping:
+                source.mapping === null && source.split
+                  ? null
+                  : (readImportMapping(source.mapping, headers.length) ??
+                    unreadable(path)),
+            };
+          }),
+        }
+      : {}),
     kind: oneOf(importKinds, batch.kind, `${path}.kind`),
     file_name: str(batch.file_name, `${path}.file_name`),
     created_at: str(batch.created_at, `${path}.created_at`),
     created_by: str(batch.created_by, `${path}.created_by`),
     counts: parseCounts(batch.counts, `${path}.counts`),
+    undone: parseUndone(batch.undone, `${path}.undone`),
   };
 }
 
@@ -401,5 +664,180 @@ export function parseImportReport(body: unknown): ImportReport {
             : list(outcome.cells, "cells").map((row) => texts(row, "cells")),
       };
     }),
+    kept: list(report.kept, "kept").map((entry) => {
+      const kept = object(entry, "kept");
+      return {
+        id: recordId(kept.id, "kept.id"),
+        code: str(kept.code, "kept.code"),
+        name: str(kept.name, "kept.name"),
+        reason: oneOf(importKeptReasons, kept.reason, "kept.reason"),
+      };
+    }),
+    undo_first:
+      report.undo_first === null
+        ? null
+        : parseBatchName(report.undo_first, "undo_first"),
   };
+}
+
+export function parseImportUndo(body: unknown): ImportUndo {
+  const undo = object(body, "undo");
+  switch (undo.state) {
+    case "ready": {
+      const kept = object(undo.kept, "kept");
+      return {
+        state: undo.state,
+        digest: str(undo.digest, "digest"),
+        removed: amount(undo.removed, "removed"),
+        kept: {
+          retired: amount(kept.retired, "kept.retired"),
+          linked: amount(kept.linked, "kept.linked"),
+        },
+      };
+    }
+    case "blocked":
+      return {
+        state: undo.state,
+        dependents: list(undo.dependents, "dependents").map((entry) => {
+          const group = object(entry, "dependents");
+          return {
+            kind: oneOf(importDependentKinds, group.kind, "dependents.kind"),
+            count: amount(group.count, "dependents.count"),
+            on: amount(group.on, "dependents.on"),
+            records: list(group.records, "dependents.records").map((value) => {
+              const record = object(value, "dependents.records");
+              return {
+                id: recordId(record.id, "dependents.id"),
+                code: strOrNull(record.code, "dependents.code"),
+                name: str(record.name, "dependents.name"),
+                ...(record.kept !== undefined && {
+                  kept: oneOf(
+                    importKeptReasons,
+                    record.kept,
+                    "dependents.kept",
+                  ),
+                }),
+              };
+            }),
+          };
+        }),
+      };
+    case "later":
+      return { state: undo.state, first: parseBatchName(undo.first, "first") };
+    case "undone":
+      return { state: undo.state };
+    default:
+      return unreadable("state");
+  }
+}
+
+export function parseImportSources(body: unknown) {
+  return list(object(body, "read").sources, "sources").map((v) => {
+    const source = object(v, "source");
+    return {
+      name: str(source.name, "name"),
+      sheet: strOrNull(source.sheet, "sheet"),
+      ...(source.problem === undefined
+        ? {}
+        : {
+            problem: oneOf(
+              ["sheet", "too_many_rows", "too_many_columns"] as const,
+              source.problem,
+              "problem",
+            ),
+          }),
+      rows: list(source.rows, "rows").map((r) => {
+        const row = object(r, "row");
+        return {
+          row: position(row.row, "row"),
+          cells: texts(row.cells, "cells"),
+        };
+      }),
+    };
+  });
+}
+
+export function unsupportedKind(value: string) {
+  const label = value.trim().toLowerCase().replace(/s$/, "");
+  return (
+    (label === "meter" || label === "pm") &&
+    !importKinds.some((k) => String(k) === label)
+  );
+}
+
+export function readImportSplit(
+  raw: unknown,
+  width: number,
+): ImportSplit | null {
+  if (
+    !isObject(raw) ||
+    !isPosition(raw.column) ||
+    raw.column >= width ||
+    !Array.isArray(raw.choices)
+  )
+    return null;
+  const choices: { value: string; kind: KindChoice }[] = [];
+  const seen = new Set<string>();
+  for (const c of raw.choices) {
+    if (
+      !isObject(c) ||
+      typeof c.value !== "string" ||
+      seen.has(c.value) ||
+      (c.kind !== "left_out" && (!isKind(c.kind) || unsupportedKind(c.value)))
+    )
+      return null;
+    seen.add(c.value);
+    choices.push({ value: c.value, kind: c.kind });
+  }
+  return { column: raw.column, choices };
+}
+
+export function readPlacements(raw: unknown): ImportPlacement[] | null {
+  if (!Array.isArray(raw)) return null;
+  const placements: ImportPlacement[] = [];
+  const seen = new Set<number>();
+  for (const p of raw) {
+    if (!isObject(p) || !isPosition(p.row) || !p.row || seen.has(p.row))
+      return null;
+    seen.add(p.row);
+    const t = p.target;
+    if (t === "left_out") placements.push({ row: p.row, target: t });
+    else if (isObject(t) && isUuid(t.id) && !("source" in t || "row" in t))
+      placements.push({ row: p.row, target: { id: t.id } });
+    else if (
+      isObject(t) &&
+      !("id" in t) &&
+      typeof t.source === "string" &&
+      isPosition(t.row) &&
+      t.row
+    )
+      placements.push({ row: p.row, target: { source: t.source, row: t.row } });
+    else return null;
+  }
+  return placements;
+}
+
+export function splitRows(table: ImportTable, split: ImportSplit) {
+  const decisions = new Map(split.choices.map((c) => [c.value, c.kind]));
+  const seen = new Set<string>();
+  const groups = new Map<KindChoice, ImportTable["rows"]>();
+  for (const row of table.rows) {
+    const value = (row.cells[split.column] ?? "").trim();
+    const kind = decisions.get(value);
+    if (!kind) return null;
+    seen.add(value);
+    const rows = groups.get(kind) ?? [];
+    rows.push(row);
+    groups.set(kind, rows);
+  }
+  return seen.size === decisions.size ? groups : null;
+}
+
+function token(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value !== "" &&
+    value.trim() === value &&
+    !value.includes("\0")
+  );
 }

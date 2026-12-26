@@ -9630,6 +9630,63 @@ export const web = {
   "web.orderPage.leaveTyping":
     "What you typed on this work order isn’t saved. Leaving discards it.",
   "web.leaveAsk.entered": "What you entered isn’t saved. Leaving discards it.",
+  "web.import.filesHelp":
+    "Bring in assets and locations from CSV and Excel files",
+  "web.import.dropFiles": "Drop CSV or Excel files here",
+  "web.import.filesBody":
+    "Bring in assets and locations together. Up to 5 MB and 2,000 data rows across all files.",
+  "web.import.chooseFiles": "Choose files",
+  "web.import.nextFiles": "Import the next files",
+  "web.import.otherFiles": "Choose other files",
+  "web.import.localRead":
+    "Hum reads these files on your server. You match the columns by hand.",
+  "web.import.dependencies":
+    "An asset can use a location in these files or one already in Hum. Excel error cells and formulas without a saved result appear blank.",
+  "web.import.filesOffline": "Connect to read your files and check the import.",
+  "web.import.file.no_header":
+    "Move the column names into the first ten rows and try again.",
+  "web.import.file.workbook_limit":
+    "Hum ran out of time or memory reading this workbook. Save the data sheets as CSV and try again.",
+  "web.import.file.xls": "Save this file as .xlsx or CSV and choose it again.",
+  "web.import.file.sheet":
+    "Hum couldn’t read this sheet. Save it as CSV and try again.",
+  "web.import.file.workbook":
+    "Hum couldn’t read this workbook. A chart on its own sheet can cause this. Save the data sheets as CSV and try again.",
+  "web.import.file.duplicate_file":
+    "Two files have the same name. Rename one and try again.",
+  "web.import.setBytes": "Choose files that total 5 MB or less.",
+  "web.import.setRows": "Choose up to 2,000 data rows across all files.",
+  "web.import.fileChoice":
+    "Choose one kind first. You can add another kind for other columns.",
+  "web.import.addKind": "Add another kind",
+  "web.import.notThis": "Not this?",
+  "web.import.header": "Column names in row {row}",
+  "web.import.headerAsk": "Which row holds the column names in {file}?",
+  "web.import.above": {
+    one: "{n} row above it left alone",
+    other: "{n} rows above it left alone",
+  },
+  "web.import.confirmRow": "Confirm row {row}",
+  "web.import.omit": "Leave this sheet out",
+  "web.import.excluded": "Left out of this import",
+  "web.import.source": "File or sheet",
+  "web.import.total": "Total",
+  "web.import.setAction": {
+    one: "Import {n} record",
+    other: "Import {n} records",
+  },
+  "web.import.setConfirm": {
+    one: "Import {n} record into {site}?",
+    other: "Import {n} records into {site}?",
+  },
+  "web.import.setReady": {
+    one: "{n} new record comes in.",
+    other: "{n} new records come in.",
+  },
+  "web.import.setDone": {
+    one: "Imported {n} record into {site}.",
+    other: "Imported {n} records into {site}.",
+  },
   "web.import.title": "Import",
   "web.import.scope":
     "Records go into {site}, and nothing is saved until you confirm.",
@@ -9705,6 +9762,30 @@ export const web = {
   "web.import.onImport": "On import",
   "web.import.result.new": "New",
   "web.import.result.no_change": "No change",
+  "web.import.result.left_out": "Left out",
+  "web.import.filter.left_out": "Left out",
+  "web.import.none.left_out": "No records left out.",
+  "web.import.sumWords.left_out": "left out",
+  "web.import.reason.left_out": "You chose to leave these records out.",
+  "web.import.kindColumn": "What each row is",
+  "web.import.kindQuestion": "What does each value in {column} mean?",
+  "web.import.kindExplanation":
+    "Choose what to import for each value. Each record belongs to one kind.",
+  "web.import.unsupported":
+    "Hum can’t import {value} yet. Leave these records out.",
+  "web.import.skipRecords": "Leave these records out",
+  "web.import.inFile": "In the file",
+  "web.import.choose": "Choose",
+  "web.import.editKinds": "Edit kinds",
+  "web.import.place": "Place assets",
+  "web.import.placeQuestion": "Where are these assets?",
+  "web.import.placeBody":
+    "Choose a location for each asset you want to import. An asset without a location stays in Errors.",
+  "web.import.clearPlaces": "Clear placements",
+  "web.import.confirmRecords": {
+    one: "Confirm for {n} record",
+    other: "Confirm for {n} records",
+  },
   "web.import.result.skipped": "Skipped",
   "web.import.result.error": "Error",
   "web.import.filter.all": "All",
@@ -9762,6 +9843,49 @@ export const web = {
     one: "{n} new asset comes in.",
     other: "{n} new assets come in.",
   },
+  "web.import.reason.left_out_value":
+    "You chose to leave out records with “{value}”.",
+  "web.import.reason.unplaced": "No match for “{value}”.",
+  "web.import.matches": "Saved matches",
+  "web.import.whichSet": "Which saved matches should Hum use?",
+  "web.import.matchesFailed": "Saved matches didn’t load",
+  "web.import.matchesRetry": "Try again to check which matches fit this file.",
+  "web.import.valueCount": { one: "{n} value", other: "{n} values" },
+  "web.import.confirmValues.location": {
+    one: "Confirm for {n} location",
+    other: "Confirm for {n} locations",
+  },
+  "web.import.confirmValues.asset": {
+    one: "Confirm for {n} asset",
+    other: "Confirm for {n} assets",
+  },
+  "web.import.dateHint.day": {
+    one: "{n} other date here can only be day first, such as {value}.",
+    other: "{n} other dates here can only be day first, such as {value}.",
+  },
+  "web.import.dateHint.month": {
+    one: "{n} other date here can only be month first, such as {value}.",
+    other: "{n} other dates here can only be month first, such as {value}.",
+  },
+  "web.import.uses": "Uses “{name}”",
+  "web.import.noMatches": "None",
+  "web.import.renameSet": "Rename",
+  "web.import.deleteSet": "Delete",
+  "web.import.deleteNote":
+    "Delete these matches? Nothing already imported changes.",
+  "web.import.saveSet": "Save these matches for next time",
+  "web.import.setName": "Name for these matches",
+  "web.import.newSet": "Save as a new set",
+  "web.import.updateSet": "Update “{name}”",
+  "web.import.nameTaken":
+    "That name is used. Choose another, or update the saved set.",
+  "web.import.values": "Match values",
+  "web.import.dates": "How should Hum read these dates?",
+  "web.import.readDate": "{value} is {date}",
+  "web.import.noMatch": "No match",
+  "web.import.target": "In Hum",
+  "web.import.keepValue": "Keep this value",
+  "web.import.replaceValue": "Use another value",
   "web.import.leftOut": "Columns left out",
   "web.import.leftOutBody": "These columns don’t come in: {columns}.",
   "web.import.sameRows": {
@@ -9891,6 +10015,8 @@ export const web = {
   "web.import.reason.unknownLocation":
     "Location “{value}” isn’t in Hum. Import locations first.",
   "web.import.reason.ambiguous": "{field} “{value}” could be {matches}.",
+  "web.import.reason.parentLeftOut":
+    "It goes under “{name}”, which you left out.",
   "web.import.reason.parent_error":
     "It goes under {parent}, which has an error.",
   "web.import.reason.parent_loop":
@@ -9901,9 +10027,253 @@ export const web = {
   "web.import.reason.differs": "Hum’s stays: {differences}.",
   "web.import.reason.difference":
     "{field} is {hum} in Hum and {file} in the file",
+  "web.import.undo.action": "Undo {name}",
+  "web.import.undo.first": "Undo {name} first",
+  "web.import.undo.title": "Undo {name}?",
+  "web.import.undo.checking": "Checking",
+  "web.import.undo.undoing": "Undoing",
+  "web.import.undo.keep": "Keep it",
+  "web.import.undo.close": "Close",
+  "web.import.undo.note":
+    "Hum is undoing it. If anything fails, it all stays in.",
+  "web.import.undo.goes.location": {
+    one: "{n} location goes, with any change made to it since.",
+    other: "{n} locations go, with any changes made to them since.",
+  },
+  "web.import.undo.goes.asset": {
+    one: "{n} asset goes, with any change made to it since.",
+    other: "{n} assets go, with any changes made to them since.",
+  },
+  "web.import.undo.retired": {
+    one: "{n} Retired asset stays, so its history isn’t lost.",
+    other: "{n} Retired assets stay, so their history isn’t lost.",
+  },
+  "web.import.undo.linked": {
+    one: "{n} asset stays, because a Retired asset sits under it.",
+    other: "{n} assets stay, because a Retired asset sits under them.",
+  },
+  "web.import.undo.hidden": "What stays is hidden from everyday lists.",
+  "web.import.undo.changedBody": "Here is what undoing it does now.",
+  "web.import.undo.lost":
+    "Hum didn’t answer, so it may or may not be undone. Try again: it can’t be undone twice.",
+  "web.import.undo.checkFailed":
+    "Hum couldn’t check what depends on {name}. Nothing has changed.",
+  "web.import.undo.blocked": "{name} can’t be undone",
+  "web.import.undo.blockedIntro": "These were made since and depend on it.",
+  "web.import.undo.on.location": {
+    one: "On {n} imported location",
+    other: "On {n} imported locations",
+  },
+  "web.import.undo.on.asset": {
+    one: "On {n} imported asset",
+    other: "On {n} imported assets",
+  },
+  "web.import.undo.made.work_order": {
+    one: "{n} work order",
+    other: "{n} work orders",
+  },
+  "web.import.undo.made.pm": {
+    one: "{n} PM",
+    other: "{n} PMs",
+  },
+  "web.import.undo.made.asset": {
+    one: "{n} asset",
+    other: "{n} assets",
+  },
+  "web.import.undo.made.location": {
+    one: "{n} location",
+    other: "{n} locations",
+  },
+  "web.import.undo.made.request": {
+    one: "{n} request",
+    other: "{n} requests",
+  },
+  "web.import.undo.made.equipment_flag": {
+    one: "{n} equipment flag",
+    other: "{n} equipment flags",
+  },
+  "web.import.undo.made.document": {
+    one: "{n} document",
+    other: "{n} documents",
+  },
+  "web.import.undo.made.meter": {
+    one: "{n} meter",
+    other: "{n} meters",
+  },
+  "web.import.undo.made.asset_downtime": {
+    one: "{n} downtime record",
+    other: "{n} downtime records",
+  },
+  "web.import.undo.made.comment": {
+    one: "{n} comment",
+    other: "{n} comments",
+  },
+  "web.import.undo.made.asset_part": {
+    one: "{n} spare part listed",
+    other: "{n} spare parts listed",
+  },
+  "web.import.undo.made.part_movement": {
+    one: "{n} part movement",
+    other: "{n} part movements",
+  },
+  "web.import.undo.made.pm_ai_draft": {
+    one: "{n} PM draft",
+    other: "{n} PM drafts",
+  },
+  "web.import.undo.made.agent_proposal": {
+    one: "{n} agent proposal waiting",
+    other: "{n} agent proposals waiting",
+  },
+  "web.import.undo.made.approval_rule": {
+    one: "{n} approval rule",
+    other: "{n} approval rules",
+  },
+  "web.import.undo.more": {
+    one: "And {n} more",
+    other: "And {n} more",
+  },
+  "web.import.undo.fix.location":
+    "Nothing has changed. To fix a mistake, open the location and change it there.",
+  "web.import.undo.fix.asset":
+    "Nothing has changed. To fix a mistake, open the asset and change it there, or retire it.",
+  "web.import.undo.done": "{name} is undone.",
+  "web.import.undo.toast": "{name} is undone",
+  "web.import.undo.by": "Undone by {who} · {when}",
+  "web.import.undo.importedBy": "Imported by {who} · {when}",
+  "web.import.undo.gone": "Everything it brought in is gone from {site}.",
+  "web.import.undo.kept": "Still in {site}, hidden from everyday lists",
+  "web.import.undo.why.retired": "Retired",
+  "web.import.undo.why.linked": "A Retired asset sits under it",
+  "web.import.reason.kept_undone":
+    "Hum kept {value} when its import was undone, so it can’t come in again.",
   "web.import.blank": "blank",
   "web.import.leave":
     "This file isn’t imported yet. Leaving drops it and the choices you made for {site}.",
+  "web.approvalRules.title": "Approval rules",
+  "web.approvalRules.intro":
+    "Work that matches a rule can be planned, but it can’t start until one person approves it.",
+  "web.approvalRules.ask": "Ask for approval at {site}",
+  "web.approvalRules.askOn":
+    "Applies to work orders created or edited after you switch a rule on.",
+  "web.approvalRules.askOff": "Off. Work starts without an approval here.",
+  "web.approvalRules.list": "Rules, read from the top",
+  "web.approvalRules.listHelp":
+    "The first one that matches decides who is asked.",
+  "web.approvalRules.add": "Add rule",
+  "web.approvalRules.addFirst": "Add the first rule",
+  "web.approvalRules.none": "No approval rules yet",
+  "web.approvalRules.noneHelp":
+    "A rule names the work that needs a yes, and the person who gives it. For example, any job with an estimated cost over a limit you set.",
+  "web.approvalRules.emergency":
+    "Emergency work can always start. Its approval is asked for afterwards.",
+  "web.approvalRules.loading": "Loading approval rules",
+  "web.approvalRules.loadFailed": "Couldn’t load the approval rules",
+  "web.approvalRules.loadOffline": "Connect to Hum to load the approval rules.",
+  "web.approvalRules.offline": "No connection",
+  "web.approvalRules.offlineHelp":
+    "Changing approval rules needs a connection; the web keeps nothing on this computer.",
+  "web.approvalRules.off": "Off",
+  "web.approvalRules.matches.every": "Every work order at this site",
+  "web.approvalRules.matches.type": "{type} work",
+  "web.approvalRules.matches.cost": "Estimated cost over {amount}",
+  "web.approvalRules.matches.place": "Work on {place}, with anything under it",
+  "web.approvalRules.matches.typeCost":
+    "{type} work with an estimated cost over {amount}",
+  "web.approvalRules.matches.typePlace":
+    "{type} work on {place}, with anything under it",
+  "web.approvalRules.matches.placeCost":
+    "Work on {place}, with anything under it, with an estimated cost over {amount}",
+  "web.approvalRules.matches.typePlaceCost":
+    "{type} work on {place}, with anything under it, with an estimated cost over {amount}",
+  "web.approvalRules.decides.person":
+    "{approver} decides. {backup} is the backup.",
+  "web.approvalRules.decides.role":
+    "Any {role} decides. {backup} is the backup.",
+  "web.approvalRules.gone.approver":
+    "{approver} can’t approve here any more. {backup} decides until you choose someone.",
+  "web.approvalRules.gone.backup":
+    "{backup} can’t approve here any more. Choose another backup.",
+  "web.approvalRules.gone.role":
+    "Nobody at this site is a {role}. {backup} decides until someone is.",
+  "web.approvalRules.gone.roleAdmin":
+    "Nobody at this site is an Admin. {backup} decides until someone is.",
+  "web.approvalRules.gone.both":
+    "Nobody can decide this one. Choose an approver.",
+  "web.approvalRules.overlap":
+    "Can match the same work order as rule {number}. Rule {number} is higher, so it decides.",
+  "web.approvalRules.up": "Move {name} up",
+  "web.approvalRules.down": "Move {name} down",
+  "web.approvalRules.moved": "{name} is now rule {number}.",
+  "web.approvalRules.more": "More for {name}",
+  "web.approvalRules.switch": "Ask for approval by {name}",
+  "web.approvalRules.edit": "Edit",
+  "web.approvalRules.editTitle": "Edit rule",
+  "web.approvalRules.remove": "Remove",
+  "web.approvalRules.removing": "Removing…",
+  "web.approvalRules.removeTitle": "Remove “{name}”?",
+  "web.approvalRules.removeHelp":
+    "What was already approved or rejected keeps its record.",
+  "web.approvalRules.keep": "Keep it",
+  "web.approvalRules.name": "Rule name",
+  "web.approvalRules.when": "When a work order matches all of these",
+  "web.approvalRules.whenHelp": "At {site}. Leave out what doesn’t matter.",
+  "web.approvalRules.workType": "Work type",
+  "web.approvalRules.anyType": "Any work type",
+  "web.approvalRules.costOver": "Estimated cost over",
+  "web.approvalRules.anyCost": "Any cost, or a limit such as {amount}",
+  "web.approvalRules.place": "Asset or location",
+  "web.approvalRules.anyPlace": "Any asset or location",
+  "web.approvalRules.placeHelp": "With anything under it",
+  "web.approvalRules.who": "Who decides",
+  "web.approvalRules.onePerson": "One person",
+  "web.approvalRules.anyRole": "Anyone with a role",
+  "web.approvalRules.person": "Person",
+  "web.approvalRules.role": "Role",
+  "web.approvalRules.choosePerson": "Choose a person",
+  "web.approvalRules.chooseRole": "Choose a role",
+  "web.approvalRules.nobodyHolds":
+    "Nobody at this site has this role. The backup decides until someone does.",
+  "web.approvalRules.backup": "Backup",
+  "web.approvalRules.backupHelp": "Can decide whenever the approver hasn’t.",
+  "web.approvalRules.forbidOwn": "Nobody approves their own request",
+  "web.approvalRules.forbidOwnHelp":
+    "If the approver asked for the work, the backup decides.",
+  "web.approvalRules.overlapTitle": "Can match the same work as {name}",
+  "web.approvalRules.overlapHelp":
+    "{name} is higher in the list, so it decides. Move this rule up if it should decide instead.",
+  "web.approvalRules.moveUp": "Move up",
+  "web.approvalRules.cancel": "Cancel",
+  "web.approvalRules.save": "Save rule",
+  "web.approvalRules.saving": "Saving…",
+  "web.approvalRules.saved": "{name} saved.",
+  "web.approvalRules.removed": "{name} removed.",
+  "web.approvalRules.noName": "Give the rule a name.",
+  "web.approvalRules.longName": "Use {max} characters or fewer.",
+  "web.approvalRules.noApprover": "Choose who decides.",
+  "web.approvalRules.noBackup": "Choose a backup.",
+  "web.approvalRules.sameBackup": "Choose someone other than the approver.",
+  "web.approvalRules.notHere":
+    "This person can’t approve here any more. Choose someone else.",
+  "web.approvalRules.choosePlace":
+    "Choose an asset or location from the list, or empty this field.",
+  "web.approvalRules.noPlace":
+    "This asset or location was removed. Choose another.",
+  "web.approvalRules.changedBy": "{name} changed this rule at {time}.",
+  "web.approvalRules.changed": "Someone changed this rule at {time}.",
+  "web.approvalRules.showTheirs": "Show their version",
+  "web.approvalRules.ruleGone": "Someone removed this rule.",
+  "web.approvalRules.orderChanged":
+    "Someone else changed the rules. This is the list now.",
+  "web.approvalRules.targetGone":
+    "The rule you moved this one above was removed. Nothing was saved. Check the order, then save again.",
+  "web.approvalRules.alreadyAdded":
+    "Hum already added this rule, without your last changes. Save again to make them.",
+  "web.approvalRules.noAnswer": "Couldn’t reach Hum. Try again.",
+  "web.approvalRules.failed": "Couldn’t save that. Try again.",
+  "web.approvalRules.holders": {
+    one: "{count} person has this role.",
+    other: "{count} people. The first to decide settles it.",
+  },
   "web.similarFixes.title": "Similar past fixes",
   "web.similarFixes.cause": "Cause",
   "web.similarFixes.remedy": "Remedy",

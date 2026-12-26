@@ -249,8 +249,19 @@ export const lifecycleCopy = {
   movedFrom: (from: string, when: string) =>
     t("mobile.assets.copy.lifecycleCopy.movedFrom", { from, when }),
   movedOut: t("mobile.assets.copy.lifecycleCopy.movedOut"),
-  movedOutRow: (to: string, when: string, who: string, until: string) =>
-    t("mobile.assets.copy.lifecycleCopy.movedOutRow", { to, when, who, until }),
+  movedOutRow: (to: string | null, when: string, who: string, until: string) =>
+    to
+      ? t("mobile.assets.copy.lifecycleCopy.movedOutRow", {
+          to,
+          when,
+          who,
+          until,
+        })
+      : t("mobile.assets.copy.lifecycleCopy.movedOutRow.2", {
+          when,
+          who,
+          until,
+        }),
   movedOutNote: t("mobile.assets.copy.lifecycleCopy.movedOutNote"),
   details: t("mobile.assets.copy.lifecycleCopy.details"),
   activity: t("mobile.assets.copy.lifecycleCopy.activity"),

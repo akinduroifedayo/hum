@@ -20,6 +20,7 @@ export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
  */
 export const MAX_IMPORT_ROWS = 2000;
 export const MAX_IMPORT_COLUMNS = 200;
+export const IMPORT_HEADER_ROWS = 10;
 
 export type ImportFileProblem =
   | {
@@ -27,6 +28,12 @@ export type ImportFileProblem =
         | "empty"
         | "no_rows"
         | "excel"
+        | "xls"
+        | "workbook"
+        | "sheet"
+        | "workbook_limit"
+        | "no_header"
+        | "duplicate_file"
         | "not_text"
         | "too_large"
         | "too_many_rows"
@@ -113,13 +120,19 @@ function readRow(text: string, at: number, separator: string): Row | null {
 /**
  * How well a separator fits, the strongest sign first: rows as wide as the
  * header with no stray quote, rows it divides at all, names that don't start
- * with a space, as after one in prose, and the number of names. When it
+ * with a space, as after one in prose, and the number of names. With
+ * `titles`, lines of one cell above the header are passed over. When it
  * doesn't divide the header, all 0 if it divides a blank row above, or null.
  * Below 0 when the header's quotes can't be read, so the file is still refused.
  */
-function fitOf(text: string, separator: string): number[] | null {
+function fitOf(
+  text: string,
+  separator: string,
+  titles: boolean,
+): number[] | null {
   let header: string[] | null = null;
   let spacer = false;
+  let above = titles ? IMPORT_HEADER_ROWS - 1 : 0;
   let rows = 0;
   let even = 0;
   let divided = 0;
@@ -136,6 +149,7 @@ function fitOf(text: string, separator: string): number[] | null {
       continue;
     }
     if (!header) {
+      if (row.cells.length === 1 && above-- > 0) continue;
       header = row.cells;
       if (header.length === 1) break;
       continue;
@@ -150,11 +164,11 @@ function fitOf(text: string, separator: string): number[] | null {
 }
 
 /** The separator that fits the header and the first rows best. A tie is a comma. */
-function separatorOf(text: string): string {
+function separatorOf(text: string, titles: boolean): string {
   let best = ",";
   let most: number[] | null = null;
   for (const separator of [",", ";", "\t"]) {
-    const fit = fitOf(text, separator);
+    const fit = fitOf(text, separator, titles);
     if (!fit) continue;
     const sign = most ? fit.findIndex((n, i) => n !== most?.[i]) : 0;
     if (most && (sign === -1 || (fit[sign] ?? 0) < (most[sign] ?? 0))) continue;
@@ -177,7 +191,8 @@ function split(
     at = read.next;
     const { cells } = read;
     if (isBlank(cells)) continue;
-    if (++filled > MAX_IMPORT_ROWS + 1) return { problem: "too_many_rows" };
+    if (++filled > MAX_IMPORT_ROWS + IMPORT_HEADER_ROWS)
+      return { problem: "too_many_rows" };
     if (cells.length > MAX_IMPORT_COLUMNS) {
       while (cells.at(-1)?.trim() === "") cells.pop();
       if (cells.length > MAX_IMPORT_COLUMNS)
@@ -188,10 +203,11 @@ function split(
   return rows;
 }
 
-/** Reads a CSV file's bytes. The first row that holds anything is the column names. */
-export function readImportCsv(
+/** Preserve original row numbers across blank lines. */
+export function readImportRows(
   bytes: Uint8Array,
-): ImportTable | ImportFileProblem {
+  titles = true,
+): ImportFileRow[] | ImportFileProblem {
   if (bytes.length > MAX_IMPORT_BYTES) return { problem: "too_large" };
   if (
     startsWith(bytes, [0x50, 0x4b, 0x03, 0x04]) ||
@@ -200,9 +216,24 @@ export function readImportCsv(
     return { problem: "excel" };
   const text = decode(bytes);
   if (text === null) return { problem: "not_text" };
-  const rows = split(text, separatorOf(text));
+  return split(text, separatorOf(text, titles));
+}
+
+export function readImportCsv(
+  bytes: Uint8Array,
+): ImportTable | ImportFileProblem {
+  const rows = readImportRows(bytes, false);
   if ("problem" in rows) return rows;
-  const [header, ...records] = rows;
+  return importTable(rows, rows[0]?.row ?? 1);
+}
+
+export function importTable(
+  rows: ImportFileRow[],
+  headerRow: number,
+): ImportTable | ImportFileProblem {
+  const header = rows.find((r) => r.row === headerRow);
+  const records = rows.filter((r) => r.row > headerRow);
+  if (records.length > MAX_IMPORT_ROWS) return { problem: "too_many_rows" };
   if (!header) return { problem: "empty" };
   if (records.length === 0) return { problem: "no_rows" };
   return {
@@ -210,4 +241,28 @@ export function readImportCsv(
     header_row: header.row,
     rows: records,
   };
+}
+
+export interface ImportSource {
+  problem?: "sheet" | "too_many_rows" | "too_many_columns";
+  name: string;
+  sheet: string | null;
+  rows: ImportFileRow[];
+}
+
+export function suggestedHeader(rows: ImportFileRow[]): number | null {
+  const [first, next] = rows;
+  if (
+    !first ||
+    !next ||
+    first.row > IMPORT_HEADER_ROWS ||
+    first.cells.length < 2 ||
+    next.cells.length !== first.cells.length
+  )
+    return null;
+  const labels = first.cells.map((c) => c.trim().toLowerCase());
+  return labels.every((c) => /\p{L}/u.test(c)) &&
+    new Set(labels).size === labels.length
+    ? first.row
+    : null;
 }

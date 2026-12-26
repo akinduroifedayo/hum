@@ -732,6 +732,20 @@ it("never names another site's record", async () => {
   assert.doesNotMatch(names.join(), /Sample Outsider/);
 });
 
+it("never names an asset an undone import kept", async () => {
+  const { site, line3 } = await newSite("Undone plant");
+  const scope: AskScope = { source: "asset", id: line3.asset };
+  assert.equal((await ask("Viewer", site, scope)).names.length, 1);
+  await withActor(h.appPool, h.admin, (tx) =>
+    updateRecord(tx, "asset", line3.asset, { undone_at: new Date() }),
+  );
+  for (const each of [scope, over({ asset: line3.asset })])
+    assert.deepEqual(
+      await post("Viewer", site, { scope: each, questions: [], access: null }),
+      { status: 404, data: { error: "not_found" } },
+    );
+});
+
 it("refuses people who can't read the site before reading the question", async () => {
   const { site } = await newSite("Example Ask 11");
   for (const who of ["Requester", "Outsider"] as const)

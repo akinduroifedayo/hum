@@ -364,6 +364,28 @@ describe("the phone's Conflict Inbox (#76)", () => {
     assert.deepEqual(inboxOf(store, SITE, ["Planner"]).items, []);
   });
 
+  it("tells a reviewer that the record a late entry was for is gone", () => {
+    const store = storeWith([
+      ["location", location],
+      ["sync_conflict", conflict(true)],
+    ]);
+    const id = store.command("sync_conflict", CONFLICT, {
+      kind: "accept",
+      seen: 3,
+    });
+    store.queueSaved();
+    store.markUploading([id]);
+    store.applyReceipts([
+      { change_id: id, outcome: "refused", reason: "unknown_record" },
+    ]);
+    const [refusal] = store.notApplied();
+    assert.ok(refusal);
+    assert.equal(
+      notAppliedReason(refusal),
+      "This record is no longer available at this site.",
+    );
+  });
+
   it("offers Correct and resend only for a value that wasn't valid", () => {
     const store = storeWith([["location", location]]);
     const id = store.update("location", PUMP, { name: "x".repeat(201) });
