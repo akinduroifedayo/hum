@@ -37,6 +37,14 @@ function errorCode(body: unknown) {
     : null;
 }
 
+function accessLost(error: string) {
+  return (
+    error === "role_refused" ||
+    error === "signed_out" ||
+    error === "session_ended"
+  );
+}
+
 function StateLine({ rule, zone }: { rule: AutomationRule; zone: string }) {
   const { colors, type } = useShell();
   return (
@@ -54,33 +62,27 @@ function StateLine({ rule, zone }: { rule: AutomationRule; zone: string }) {
   );
 }
 
-function RuleFacts({ rule }: { rule: AutomationRule }) {
+function RuleAuthor({ rule }: { rule: AutomationRule }) {
   const { fontScale, colors, type } = useShell();
-  const unavailable = t("mobile.automation.unavailable");
+  const label = t("mobile.automation.author");
   return (
     <Panel>
-      {[
-        [t("mobile.automation.author"), rule.author.name],
-        [t("mobile.automation.last"), unavailable],
-        [t("mobile.automation.week"), unavailable],
-      ].map(([label, value]) => (
-        <PanelRow key={label}>
-          <View
-            accessible
-            accessibilityLabel={spokenText(`${label}, ${value}`)}
-            style={[styles.fact, fontScale >= largeTextScale && styles.stacked]}
+      <PanelRow>
+        <View
+          accessible
+          accessibilityLabel={spokenText(`${label}, ${rule.author.name}`)}
+          style={[styles.fact, fontScale >= largeTextScale && styles.stacked]}
+        >
+          <HumText
+            type="body-large"
+            text={type.fact}
+            color={colors.textPrimary}
           >
-            <HumText
-              type="body-large"
-              text={type.fact}
-              color={colors.textPrimary}
-            >
-              {label}
-            </HumText>
-            <Quiet>{value}</Quiet>
-          </View>
-        </PanelRow>
-      ))}
+            {label}
+          </HumText>
+          <Quiet>{rule.author.name}</Quiet>
+        </View>
+      </PanelRow>
     </Panel>
   );
 }
@@ -166,7 +168,11 @@ export function AutomationScreen({
       if (request.signal.aborted) return;
       if (answer.kind === "ok") {
         setView({ rules: answer.value.rules, at: new Date() });
-      } else if (answer.kind === "refused") deny(answer.error);
+      } else if (
+        answer.kind === "refused" &&
+        (answer.error === "not_found" || accessLost(answer.error))
+      )
+        deny(answer.error);
       else setProblem("failed");
     });
     return () => {
@@ -241,15 +247,18 @@ export function AutomationScreen({
     if (answer.kind === "refused") {
       const error = answer.error;
       if (
+        error === "not_found" ||
+        error === "admin_only" ||
         error === "preview_needed" ||
         error === "automation_order_changed" ||
         error === "automation_rule_changed"
       ) {
+        select(undefined);
         say(t("mobile.automation.changed"));
         retry((n) => n + 1);
         return;
       }
-      if (error !== "invalid" && error !== "bad_request") return deny(error);
+      if (accessLost(error)) return deny(error);
     }
     say(
       pause
@@ -323,7 +332,7 @@ export function AutomationScreen({
                 <HumText type="body-large" color={colors.textPrimary}>
                   {ruleSentence(rule)}
                 </HumText>
-                <RuleFacts rule={rule} />
+                <RuleAuthor rule={rule} />
                 {off ? (
                   <Quiet>
                     {rule.state.kind === "restored" && !admin
