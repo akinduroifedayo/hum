@@ -21,8 +21,8 @@ import {
   McpServer,
 } from "@modelcontextprotocol/server";
 import { API_VERSION } from "./key-errors.ts";
+import { MCP_READS, type ReadTool } from "./key-reads.ts";
 import { REQUEST_ID } from "./key-requests.ts";
-import { MCP_READS, type ReadTool } from "./mcp-reads.ts";
 
 /**
  * Hum's MCP server (#574). Each tool is one existing `/api` call, made by
@@ -240,6 +240,26 @@ function readTool({
 
 // i18n-ignore: protocol text for a program, not words for a person
 const TOOLS: readonly Tool[] = [
+  {
+    name: "list_sites",
+    title: "List sites",
+    description: "The sites this agent can read, with their ids.",
+    input: object({}),
+    read: true,
+    call: () => ({ method: "GET", path: "/api/sites" }),
+  },
+  {
+    name: "list_work_orders",
+    title: "List work orders",
+    description:
+      "A site's work orders. Also returns the site's shifts, crews, people and sub-types, for planning proposals.",
+    input: object({ site_id: siteId }, ["site_id"]),
+    read: true,
+    call: (a) => ({
+      method: "GET",
+      path: `/api/sites/${pathId(a.site_id)}/work-orders`,
+    }),
+  },
   ...MCP_READS.map(readTool),
   {
     name: "list_comments",

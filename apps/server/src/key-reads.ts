@@ -20,14 +20,6 @@ const compliance = ["days", "from", "to", "crew", "location", "asset", "plan"];
 // i18n-ignore: MCP protocol names, route patterns and tool descriptions
 export const MCP_READS: readonly ReadTool[] = [
   { name: "get_label", path: "/api/labels/:token" },
-  { name: "list_sites", path: "/api/sites" },
-  {
-    name: "list_work_orders",
-    path: `${site}/work-orders`,
-    query: ["break_in"],
-    description:
-      "Work orders, shifts, crews, people and sub-types for planning.",
-  },
   { name: "get_work_order", path: "/api/work-orders/:id", id: "work_order_id" },
   {
     name: "get_work_order_labour",

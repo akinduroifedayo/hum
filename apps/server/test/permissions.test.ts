@@ -6,7 +6,7 @@ import { SYNC_REGISTRY } from "@hum/sync";
 import { Hono } from "hono";
 import { agentCall } from "../src/agent-policy.ts";
 import { createApp } from "../src/app.ts";
-import { MCP_READS } from "../src/mcp-reads.ts";
+import { MCP_READS } from "../src/key-reads.ts";
 import { ROUTE_RULES } from "../src/permissions.ts";
 import { createRouteGate } from "../src/route-gate.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
@@ -150,7 +150,12 @@ describe("every server action has an explicit permission rule (#67)", () => {
         : [];
     });
     assert.deepEqual(
-      [...MCP_READS.map((t) => t.path), "/api/comments"].sort(),
+      [
+        ...MCP_READS.map((t) => t.path),
+        "/api/comments",
+        "/api/sites",
+        "/api/sites/:siteId/work-orders",
+      ].sort(),
       routes.sort(),
     );
     for (const { path, id } of MCP_READS) {

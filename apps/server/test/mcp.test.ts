@@ -17,8 +17,8 @@ import { createAgentsService } from "../src/agents.ts";
 import { createAiService, loadAiConfig } from "../src/ai.ts";
 import { createApp, SESSION_COOKIE } from "../src/app.ts";
 import { createAssetTypesService } from "../src/asset-types.ts";
+import { MCP_READS } from "../src/key-reads.ts";
 import { MCP_TOOL_NAMES } from "../src/mcp.ts";
-import { MCP_READS } from "../src/mcp-reads.ts";
 import {
   createPurchasingService,
   signedInPurchasing,
@@ -56,6 +56,8 @@ const minutesAgo = (n: number) =>
 
 const TOOLS = [
   ...MCP_READS.map((t) => t.name),
+  "list_work_orders",
+  "list_sites",
   "list_comments",
   "propose_asset",
   "propose_asset_changes",
@@ -1254,7 +1256,7 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     );
     const listed = [
       ...section
-        .slice(0, section.indexOf("\n\nA proposal changes"))
+        .slice(0, section.indexOf("\n\n", section.indexOf("- Writes:")))
         .matchAll(/`([a-z_]+)`/g),
     ].map((m) => m[1]);
     assert.deepEqual([...listed].sort(), [...MCP_TOOL_NAMES].sort());
@@ -1559,7 +1561,17 @@ describe("Hum's MCP server on the agent key (#574)", () => {
       assert.equal(key.status, 200, path);
       const { next_cursor, ...data } = key.body;
       assert.ok(next_cursor == null, path);
-      assert.deepEqual(data, human.body, path);
+      // #1453 names the stored approved work order status to_plan for keys.
+      const stored =
+        path.includes("/work-orders") || path.includes("/pms")
+          ? JSON.parse(JSON.stringify(data), (field, value) =>
+              ["status", "from_status", "to_status"].includes(field) &&
+              value === "to_plan"
+                ? "approved"
+                : value,
+            )
+          : data;
+      assert.deepEqual(stored, human.body, path);
     }
     const args = { site_id: north, meter_id: meter, limit: 1 };
     const first = await tool(bot, "get_meter", args);
