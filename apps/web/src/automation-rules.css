@@ -301,14 +301,17 @@
     grid-column: auto;
   }
 }
-@container (width >= 672px) {
-  .automation-editor {
-    grid-template-columns: minmax(0, 1fr) 272px;
-  }
-  .automation-preview {
-    position: sticky;
-    inset-block-start: 0;
-    align-self: start;
+/* Below 768 the preview is always under the fields. */
+@media (width >= 768px) {
+  @container (width >= 672px) {
+    .automation-editor {
+      grid-template-columns: minmax(0, 1fr) 272px;
+    }
+    .automation-preview {
+      position: sticky;
+      inset-block-start: 0;
+      align-self: start;
+    }
   }
 }
 @media (max-width: 767px) {

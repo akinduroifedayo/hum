@@ -314,11 +314,13 @@ export function AutomationRulesPage({
               <Icon id="sidebar" size={16} />
             </button>
           ) : null}
-          <nav aria-label={copy.breadcrumb}>
+          <nav aria-label={copy.breadcrumb} className="at-crumbs-nav">
             <ol
               className={`sheet-crumbs is-chevron${editor ? " at-crumbs" : ""}`}
             >
-              <li>{site.name}</li>
+              <li>
+                <span className="at-crumb">{site.name}</span>
+              </li>
               {editor ? (
                 <>
                   <li>
@@ -326,7 +328,11 @@ export function AutomationRulesPage({
                       {title}
                     </button>
                   </li>
-                  <li aria-current="page">{editorTitle}</li>
+                  <li aria-current="page">
+                    <span className="at-crumb" title={editorTitle}>
+                      {editorTitle}
+                    </span>
+                  </li>
                 </>
               ) : (
                 <li aria-current="page">{title}</li>

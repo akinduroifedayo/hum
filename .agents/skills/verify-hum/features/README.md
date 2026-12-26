@@ -27,6 +27,7 @@ Start the launcher with `HUM_FIXTURE` set to add records to the full fixture. On
 | `meter-pms` | Meters, readings and meter PMs. See [Meters](meters.md). |
 | `batch`, `empty-audit` | [Batch seeds](batch-seeds.md) |
 | `demo` | The [Milestone 2 journey](m2-journey.md) company |
+| `automation` | Automation rules on meter readings, and work they raised. See [their states](automation-states.md). |
 
 On web, wait for a page's own controls before acting: an asset has loaded when `Edit` shows, and the Audit trail when its rows do. Once a second site exists, people with access to both land on `Choose a site` after signing in.
 

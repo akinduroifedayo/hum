@@ -8,7 +8,9 @@ Add a rule and switch it on, fill gaps on a work order, raise work from a meter 
 
 ## How to get to it (user POV)
 
-Web: `Manage`, then `Manage` at the top of the page → `Automation rules`. Priya, who has no other settings, lands on it directly. The phone has no page for it yet.
+Web: `Manage`, then `Manage` at the top of the page → `Automation rules`. The phone has no page for it yet.
+
+Below 640 wide, a Planner's `Manage` has no way on to it: use Hum's pause notice, or widen the window. For ready-made rules, orders and previews in every state, see [the states for a visual review](automation-states.md).
 
 ## Driving it with the browser and native controls
 
@@ -42,4 +44,4 @@ Raising work from a reading (web):
 
 A reading far above the last one is flagged and waits, and no rule runs until someone confirms it. As Sam, confirm it on the meter first. A rule Hum can't read is left out of the list; the others keep working.
 
-`Switch on` and `Resume` wait for the preview. Step 4 needs 100 breakdowns first; raise them with `POST /api/sites/:siteId/work-orders` from Priya's signed-in page and say so in the verdict. After Hum pauses a rule for this, its count starts again from none. Pausing and resuming it yourself doesn’t reset the count.
+`Switch on` and `Resume` wait for the preview. If the rule would have matched more than 100 times in one hour, its preview says so in amber, and it can still be switched on. Step 4 needs 100 breakdowns first; raise them with `POST /api/sites/:siteId/work-orders` from Priya's signed-in page and say so in the verdict. After Hum pauses a rule for this, its count starts again from none. Pausing and resuming it yourself doesn’t reset the count.

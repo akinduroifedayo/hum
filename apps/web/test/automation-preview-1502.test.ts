@@ -10,7 +10,9 @@ import "./drive-component.ts";
 
 const { RulePreviewPanel } = (await import(
   "../src/automation-rules/RulePreview.tsx"
-)) as unknown as { RulePreviewPanel: FunctionComponent<object> };
+)) as unknown as {
+  RulePreviewPanel: FunctionComponent<Record<string, unknown>>;
+};
 
 const view = (over: Partial<RulePreviewView> = {}): RulePreviewView => ({
   key: "k",
