@@ -102,7 +102,15 @@ export interface ImportPlan {
 
 export type Values = Partial<Record<ImportField, string>>;
 
+export interface FileSource {
+  source: string;
+  first_file: string | null;
+  said: boolean;
+  links: ReadonlyMap<ImportKind, ReadonlySet<string>>;
+}
+
 export interface PlanSource {
+  from?: FileSource;
   byValue?: boolean;
   name: string;
   table: ImportTable;

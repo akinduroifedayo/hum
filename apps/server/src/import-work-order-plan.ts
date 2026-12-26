@@ -50,6 +50,7 @@ export type SiteOrder = Pick<
 > & {
   code: string;
   source_id: string;
+  lists?: ReadonlySet<string>;
   /** Kept by an undo, out of everyday lists. */
   undone: boolean;
 };
@@ -102,6 +103,8 @@ interface Line {
 }
 
 interface OrderLines {
+  lists: Set<string>;
+  confirmed: boolean;
   source_id: string | null;
   mapping: ImportMapping;
   lines: Line[];
@@ -195,7 +198,14 @@ function readOrders(files: readonly PlanSource[]): OrderLines[] {
   const sources = files
     .filter(({ mapping }) => mapping.kind === "work_order")
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const listOf = ({ from }: PlanSource) =>
+    JSON.stringify([from?.source ?? "", from?.first_file ?? null]);
+  const apart = new Set(
+    sources.filter(({ from }) => from?.said && from.source).map(listOf),
+  );
   for (const source of sources) {
+    const list = listOf(source);
+    const scope = apart.has(list) ? list : (source.from?.source ?? "");
     const { mapping, table, byValue, name } = source;
     // A row of a sheet with several kinds need not hold one of each.
     const shared =
@@ -210,13 +220,18 @@ function readOrders(files: readonly PlanSource[]): OrderLines[] {
       )
         continue;
       const source_id = line.row.source_id || null;
-      const order = orders.get(source_id ?? orders.size) ?? {
+      const key = source_id ? JSON.stringify([scope, source_id]) : orders.size;
+      const order: OrderLines = orders.get(key) ?? {
+        lists: new Set(),
+        confirmed: false,
         source_id,
         mapping,
         lines: [],
         problem: null,
       };
-      orders.set(source_id ?? orders.size, order);
+      orders.set(key, order);
+      order.lists.add(list);
+      if (source.from?.said) order.confirmed = true;
       order.lines.push(line);
       if (!order.problem || line.problem?.code === "left_out")
         order.problem = line.problem ?? order.problem;
@@ -485,8 +500,15 @@ export function planWorkOrders(
   };
 
   for (const [at, order] of orders.entries()) {
-    const matches = earlier.get(order.source_id ?? "") ?? [];
-    const here = matches.length === 1 ? (matches[0] ?? null) : null;
+    const candidates = earlier.get(order.source_id ?? "") ?? [];
+    const own = candidates.filter((prior) =>
+      prior.lists
+        ? [...order.lists].some((list) => prior.lists?.has(list))
+        : order.lists.has(JSON.stringify(["", null])),
+    );
+    const matches = own.length || order.confirmed ? own : candidates;
+    const unconfirmed = !own.length && matches.length > 0;
+    const here = own.length === 1 ? (own[0] ?? null) : null;
     // One order at a time, so each keeps its own place in the list.
     const stopped = stops[at] ?? null;
     const reviewed: WorkOrderOutcome | undefined = stopped
@@ -498,7 +520,7 @@ export function planWorkOrders(
     const origins = order.lines.map(({ row }) => row.origin);
     const said = order.lines.find(({ row }) => row.title)?.row.title ?? "";
     let reason = stopped;
-    if (!reason && matches.length > 1)
+    if (!reason && (matches.length > 1 || unconfirmed))
       reason = {
         code: "source_id_ambiguous",
         matches: matches.map(({ code }) => ({ by: "code", value: code })),
