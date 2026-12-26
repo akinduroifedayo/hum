@@ -8,7 +8,13 @@ import {
   updateRecord,
   withActor,
 } from "@hum/db";
-import { pmDay, type Role, startPmSchedule, stepPm } from "@hum/session";
+import {
+  type PmState,
+  pmDay,
+  type Role,
+  startPmSchedule,
+  stepPm,
+} from "@hum/session";
 import type { PoolClient } from "pg";
 import {
   undoPmImport,
@@ -660,6 +666,78 @@ it("a meter reading past the due point makes an order with every text, or none o
       );
     }
   }
+});
+
+it("due points one reading jumped past are overdue on a switch-off by a person, and switched off once a text is lost", async () => {
+  const outcomes = [];
+  for (const lost of [false, true]) {
+    clock = day(0);
+    const asset = await makeAsset(`Jumped ${lost}`);
+    const { made: meter } = await importing((tx) =>
+      writeImportedMeter(
+        tx,
+        site,
+        {
+          kind: "meter",
+          fields: {
+            asset_id: asset,
+            name: "Run",
+            kind: "counter",
+            unit: "cycles",
+          },
+          starting_reading: 50,
+        } as never,
+        clock,
+      ),
+    );
+    assert.ok("id" in meter);
+    const pm = await imported(asset, CELLS, meter.id);
+    for (const original of pm.originals) await approve(original);
+    assert.equal(await switchOn(pm.id), "on");
+    clock = day(1);
+    await withActor(h.appPool, h.admin, async (tx) => {
+      await tx.client.query(
+        `INSERT INTO meter_reading (id, site_id, meter_id, value, source, recorded_at)
+         VALUES ($1, $2, $3, 360, 'typed', $4)`,
+        [randomUUID(), site, meter.id, clock],
+      );
+      await settleMeterPms(tx, site, meter.id, clock);
+    });
+    // The reading made the order due at 150; 250 and 350 wait for the next step.
+    const before = (await pmRow(pm.id)).schedule as PmState;
+    assert.equal(before.open?.due_reading, 150);
+    assert.equal(before.open?.next_grid, 250);
+    assert.equal(before.reading, 360);
+    if (lost) {
+      await archive(pm.originals[0]?.document ?? "");
+      await withActor(h.appPool, h.admin, (tx) =>
+        settleMeterPms(tx, site, meter.id, clock),
+      );
+      await gone(pm.id);
+    } else {
+      const off = await as("Planner", "POST", `${pmPath(pm.id)}/switch-off`, {
+        reason: "Line stop",
+      });
+      assert.equal(off.status, 200, JSON.stringify(off.body));
+    }
+    const after = (await pmRow(pm.id)).schedule as PmState;
+    assert.equal(after.switched_off, true);
+    assert.equal(after.open?.next_grid, 450);
+    assert.equal((await ordersOf(pm.id)).length, 1);
+    outcomes.push(
+      (
+        await h.pool.query(
+          `SELECT due_reading::float8 AS due, outcome FROM pm_cycle_outcome
+           WHERE pm_id = $1 ORDER BY cycle_index`,
+          [pm.id],
+        )
+      ).rows.map(({ due, outcome }) => `${due} ${outcome}`),
+    );
+  }
+  assert.deepEqual(outcomes, [
+    ["250 overdue", "350 overdue"],
+    ["250 switched_off", "350 switched_off"],
+  ]);
 });
 
 it("a switch-on waits for an archive under way, then is refused by it", async () => {
