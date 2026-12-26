@@ -2211,6 +2211,11 @@ td.wo-muted {
   text-align: end;
   white-space: normal;
 }
+@media (min-width: 1280px) {
+  .wo-head:has(.wo-resume-consequence.is-held):not(:has(> .nq-back)) {
+    align-items: flex-start;
+  }
+}
 
 .wo-bar .wo-resume-group {
   display: grid;
