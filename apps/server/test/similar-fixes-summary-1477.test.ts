@@ -173,7 +173,6 @@ async function listed(id: string, who?: string) {
   assert.equal(res.status, 200);
   return parseSimilarFixes(await res.json());
 }
-/** What the AI is sent for a work order, or null when it isn't asked. */
 async function facts(id: string, who?: string) {
   requests.length = 0;
   await write(id, who);
