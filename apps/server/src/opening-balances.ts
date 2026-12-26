@@ -254,6 +254,8 @@ async function visibleSite(
  * source first: rows from a file stay quiet only when that source is an
  * import. Booking takes the site's stock lock, which the ledger wants before
  * any row lock, so a caller that changes existing rows locks the site first.
+ * A skipped row reports the part first booked under its `source_ref`, so a
+ * caller that just created the part must not treat it as stocked.
  */
 export async function bookOpeningRows(
   tx: ActorTx,

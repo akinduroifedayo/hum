@@ -224,6 +224,48 @@ describe("opening stock inside one guided import (#1482)", () => {
     assert.deepEqual(await written(), before);
   });
 
+  it("reports the part first booked under a source ID, and leaves the new part without stock", async () => {
+    const earlier = await withActor(h.pool, h.admin, (tx) =>
+      newPart(tx, "Drive belt", site.id),
+    );
+    const posted = await createOpeningBalancesService({
+      pool: h.pool,
+    }).postBatch(importer, site.id, {
+      rows: [
+        {
+          source_ref: "P1",
+          part_id: earlier.id,
+          bin_id: bin,
+          quantity: 3,
+          unit_cost: 10,
+        },
+      ],
+    });
+    assert.ok(!("error" in posted));
+
+    const result = await withActor(h.pool, importer, (tx) =>
+      importParts(tx, randomUUID()),
+    );
+    assert.ok(!("error" in result));
+    const [first] = result.rows;
+    assert.deepEqual(
+      [first?.status, first?.reason, first?.part_id, first?.entry_id],
+      ["skipped", "already_posted", earlier.id, posted.rows[0]?.entry_id],
+    );
+    assert.deepEqual(
+      await inSite(
+        `SELECT p.name, b.on_hand::float AS on_hand FROM part p
+         LEFT JOIN part_bin b ON b.part_id = p.id
+         WHERE p.site_id = $1 ORDER BY p.name`,
+      ),
+      [
+        { name: "Coil seal", on_hand: null },
+        { name: "Drive belt", on_hand: 3 },
+        { name: "Shim ring", on_hand: 4 },
+      ],
+    );
+  });
+
   it("never books another site's part or bin", async () => {
     const other = await h.createSite("South Mill", []);
     const otherBin = await newBin(other.id);
