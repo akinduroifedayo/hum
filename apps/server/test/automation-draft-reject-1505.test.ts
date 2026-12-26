@@ -33,12 +33,8 @@ import {
 const DAY = 24 * 60 * 60 * 1000;
 const EMPTIED = "emptied";
 const ENDED = "ended";
-const UNSENT =
-  "Couldn’t reach Hum. Nothing here has changed. Press Reject to try again.";
-const FAILED =
-  "Something went wrong at Hum. Nothing here has changed. Press Reject to try again.";
-const UNREAD =
-  "Couldn’t read the list to see whether this draft became a rule. Nothing here has changed. Press Reject to try again.";
+const RETRY = "Try again";
+const UNREAD = "Couldn’t load the automation rules";
 
 const AI = {
   config: parseAiConfig(
@@ -172,7 +168,7 @@ async function plant() {
       return { hum: answer.value.decision, list: null, page: EMPTIED };
     const { error } = answer;
     const why = error.error === "server_error" ? error.status : error.error;
-    const settled = why === "draft_decided" || why === "draft_not_found";
+    const settled = why === "draft_decided" || why === "draft_expired";
     const read = settled ? await page.list(site) : null;
     const rules = read?.ok ? read.value.rules : null;
     const then = afterReject(error, one, rules);
@@ -230,7 +226,7 @@ describe("Reject on a draft nobody decided", () => {
     assert.deepEqual(await at.reject(one, at.planner, [unanswered]), {
       hum: "no_connection",
       list: null,
-      page: UNSENT,
+      page: RETRY,
     });
     assert.deepEqual(await at.kept(), ["rejected"], "recorded all the same");
     assert.deepEqual(await at.reject(one), {
@@ -244,9 +240,9 @@ describe("Reject on a draft nobody decided", () => {
 });
 
 describe("Reject on a draft Hum doesn't know", () => {
-  const unknown = { hum: "draft_not_found", list: "no rule", page: ENDED };
-  /** It ends on the page, and nothing says anybody rejected it. */
-  const endsUnrecorded = async (
+  const unknown = { hum: "draft_not_found", list: null, page: RETRY };
+  /** It stays on the page, and nothing says anybody rejected it. */
+  const keepsUnverified = async (
     at: Plant,
     ...by: Parameters<Plant["reject"]>
   ) => {
@@ -259,25 +255,31 @@ describe("Reject on a draft Hum doesn't know", () => {
     const at = await plant();
     const { one } = await at.draft();
     offset = DAY + 1000;
-    await endsUnrecorded(at, one);
+    assert.deepEqual(await at.reject(one), {
+      hum: "draft_expired",
+      list: "no rule",
+      page: ENDED,
+    });
+    assert.deepEqual(await at.kept(), []);
+    assert.deepEqual(await at.trail(), []);
   });
 
-  it("ends one from before a restart without HUM_AI_SECRET_KEY, or with a changed proof", async () => {
+  it("keeps one from before a restart without HUM_AI_SECRET_KEY, or with a changed proof", async () => {
     const at = await plant();
     const { one } = await at.draft();
     const [body = "", mac = ""] = one.proof.split(".");
     const other = `${mac.startsWith("A") ? "B" : "A"}${mac.slice(1)}`;
-    await endsUnrecorded(at, { ...one, proof: `${body}.${other}` });
-    await endsUnrecorded(at, (await at.draft(another)).one);
+    await keepsUnverified(at, { ...one, proof: `${body}.${other}` });
+    await keepsUnverified(at, (await at.draft(another)).one);
   });
 
-  it("ends another person's and another site's for whoever sent it, and leaves it to its own person", async () => {
+  it("keeps another person's and another site's for whoever sent it, and leaves it to its own person", async () => {
     const at = await plant();
     const elsewhere = await plant();
     const { one } = await at.draft();
     const { person: mate } = await at.member("Mate Sample", "Planner");
-    await endsUnrecorded(at, one, mate);
-    await endsUnrecorded(elsewhere, one, elsewhere.planner);
+    await keepsUnverified(at, one, mate);
+    await keepsUnverified(elsewhere, one, elsewhere.planner);
     assert.equal((await at.reject(one)).hum, "rejected");
   });
 });
@@ -319,7 +321,7 @@ describe("Reject after a Confirm whose answer was lost", () => {
         await change(at, one.id);
         if (expired) offset = DAY + 1000;
         assert.deepEqual(await at.reject(one), {
-          hum: expired ? "draft_not_found" : "draft_decided",
+          hum: "draft_decided",
           list,
           page,
         });
@@ -380,7 +382,7 @@ describe("Reject while a Confirm is still on its way", () => {
       });
       assert.ok((await both.confirming).ok);
       assert.deepEqual(await both.rejecting, {
-        hum: expired ? "draft_not_found" : "draft_decided",
+        hum: "draft_decided",
         list: "new",
         page: "goes on from Line 3 breakdowns",
       });
@@ -401,7 +403,7 @@ describe("Reject while a Confirm is still on its way", () => {
     assert.equal((await both.rejecting).page, EMPTIED);
     assert.deepEqual(await both.confirming, {
       ok: false,
-      error: { error: "draft_decided" },
+      error: { error: "draft_decided", rule_id: null },
     });
     assert.equal(await at.listed(one.id), undefined);
     assert.deepEqual(await at.kept(), ["rejected"]);
@@ -418,9 +420,9 @@ describe("Reject while a Confirm is still on its way", () => {
       await held(2);
       return { confirming, rejecting };
     });
-    const refused = { ok: false, error: { error: "draft_not_found" } };
+    const refused = { ok: false, error: { error: "draft_expired" } };
     assert.deepEqual(await both.rejecting, {
-      hum: "draft_not_found",
+      hum: "draft_expired",
       list: "no rule",
       page: ENDED,
     });
@@ -430,13 +432,13 @@ describe("Reject while a Confirm is still on its way", () => {
     assert.deepEqual(await at.kept(), []);
   });
 
-  it("can't stop one that another server, with a key of its own, takes later: the rule appears, off", async () => {
+  it("keeps a draft another server can still confirm", async () => {
     const at = await plant();
     const { one, confirm } = await at.draft(another);
     assert.deepEqual(await at.reject(one), {
       hum: "draft_not_found",
-      list: "no rule",
-      page: ENDED,
+      list: null,
+      page: RETRY,
     });
     assert.ok(
       !("error" in (await another.decide(at.planner, at.site, confirm))),
@@ -450,10 +452,10 @@ describe("Reject that didn't get through", () => {
   it("keeps the draft and can be pressed again, recorded or not", async () => {
     const at = await plant();
     for (const [way, hum, page, recorded] of [
-      [unsent, "no_connection", UNSENT, false],
-      [unanswered, "no_connection", UNSENT, true],
-      [busy, 503, FAILED, false],
-      [unreadable, 200, FAILED, true],
+      [unsent, "no_connection", RETRY, false],
+      [unanswered, "no_connection", RETRY, true],
+      [busy, 503, RETRY, false],
+      [unreadable, 200, RETRY, true],
     ] as const) {
       const { one } = await at.draft();
       const before = (await at.kept()).length;
@@ -481,7 +483,7 @@ describe("Reject that didn't get through", () => {
       assert.deepEqual(await at.reject(one), {
         hum: 500,
         list: null,
-        page: FAILED,
+        page: RETRY,
       });
     } finally {
       await h.pool.query(
@@ -507,7 +509,7 @@ describe("Reject that didn't get through", () => {
       });
       offset = DAY + 1000;
       assert.deepEqual(await at.reject(gone.one, at.planner, ways), {
-        hum: "draft_not_found",
+        hum: "draft_expired",
         list: "?",
         page: UNREAD,
       });
@@ -516,7 +518,7 @@ describe("Reject that didn't get through", () => {
 });
 
 describe("Reject by someone who may not", () => {
-  it("keeps the draft for a lost role, a lost sign-in, a lost site and a key, and records nothing", async () => {
+  it("refuses a lost role, a lost sign-in, a lost site and a key without recording a decision", async () => {
     const at = await plant();
     const { person, membership } = await at.member("Moved Sample", "Planner");
     const { one } = await at.draft();
@@ -527,7 +529,7 @@ describe("Reject by someone who may not", () => {
       assert.deepEqual(await at.reject(one, who), {
         hum,
         list: null,
-        page: FAILED,
+        page: "refused",
       });
       assert.deepEqual(await at.kept(), []);
     };
@@ -552,7 +554,7 @@ describe("Reject by someone who may not", () => {
     await refused(at.planner, "not_found");
   });
 
-  it("keeps the draft when the role goes between the answer and the list", async () => {
+  it("cannot establish a decision from the list after the role goes", async () => {
     const at = await plant();
     const { one } = await at.draft();
     offset = DAY + 1000;
@@ -561,7 +563,7 @@ describe("Reject by someone who may not", () => {
       return send();
     };
     assert.deepEqual(await at.reject(one, at.planner, [straight, losesRole]), {
-      hum: "draft_not_found",
+      hum: "draft_expired",
       list: "?",
       page: UNREAD,
     });

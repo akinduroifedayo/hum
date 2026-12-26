@@ -86,11 +86,31 @@ export interface AutomationRulesApi {
 export function createAutomationRulesApi(
   fetchImpl: Fetch = humFetch,
 ): AutomationRulesApi {
-  const call = createCaller(fetchImpl, parseAutomationRulesError);
-  const callDraft = createCaller<RuleDraftError>(
-    fetchImpl,
-    (body) => parseRuleDraftError(body) ?? parseAutomationRulesError(body),
-  );
+  const rulesError = (body: unknown, status: number) => {
+    // A gateway failure must never count as a decision or lost access.
+    const failure = parseAutomationRulesError(body);
+    if (!failure) return null;
+    switch (failure.error) {
+      case "not_found":
+        return status === 404 ? failure : null;
+      case "role_refused":
+      case "admin_only":
+        return status === 403 ? failure : null;
+      case "invalid":
+      case "bad_request":
+        return status === 400 ? failure : null;
+      default:
+        return status === 409 ? failure : null;
+    }
+  };
+  const call = createCaller(fetchImpl, rulesError);
+  const callDraft = createCaller<RuleDraftError>(fetchImpl, (body, status) => {
+    const failure = parseRuleDraftError(body);
+    if (!failure) return rulesError(body, status);
+    return status === (failure.error === "invalid" ? 400 : 409)
+      ? failure
+      : null;
+  });
   const at = (site: string, ...rest: string[]) =>
     ["/api/sites", encodeURIComponent(site), "automation-rules", ...rest].join(
       "/",
@@ -139,7 +159,12 @@ export function createAutomationRulesApi(
       callDraft(
         at(site, "draft", "decision"),
         { method: "POST", body: decision },
-        parseRuleDraftDecided,
+        (body) => {
+          const answer = parseRuleDraftDecided(body);
+          if (answer.rule_id !== (decision.rule?.id ?? null))
+            throw new Error("Unexpected draft decision");
+          return answer;
+        },
       ),
   };
 }

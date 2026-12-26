@@ -24,11 +24,13 @@ Preconditions: start the launcher with Hum's own stand-in provider, which needs 
 1. **Clean.** Type the clean words and press `Draft it`. Each filled field carries the AI mark, the preview answers, and focus is on the rule's name. `Draft it` waits, with `Confirm or reject this draft before you draft again.` Change the name, press `Confirm draft`, and check the rule is there once, off, with `Switch on`.
 2. **Incomplete.** The open fields read `Choose a location.` and `Choose a crew.` as plain hints. The preview reads `Waiting for you` and names both. `Confirm draft` can be reached with Tab and is described by the reason in the foot. Choose a location, then a crew: the preview runs by itself, once, and `Confirm draft` is ready. Take the crew away and give it back: it waits, then runs once more.
 3. **Reject.** Change a field, then press `Reject`. The fields are empty, the words are still in the box with focus, and `Draft it` works again.
-4. **Reject that doesn't get through.** Do it with the connection off, with the answer to `POST …/automation-rules/draft/decision` dropped, and with a 503. The draft, the edits, the words, the preview and the marks stay, and the foot says why. Then let it through and press `Reject` again.
-5. **A draft Hum no longer knows.** Change the `proof` in the Confirm request on its way. `Confirm draft` and `Draft it` then wait for `Reject`, which needs a connection. After it the fields are empty and the same words can be drafted again.
+4. **Reject without an answer.** Block `POST …/automation-rules/draft/decision` before it reaches Hum, then try a 503. Separately let Hum answer 200 before dropping the reply or replacing it with invalid JSON. In each case the draft, edits, words, preview and marks stay. Look for `Try again`, with only `Reject` available. Retry on a connection. Check for exactly one rejection even when the first try landed.
+5. **Expired or unknown.** Omit the proof in transit or send the decision to a process that cannot verify it. An empty list proves nothing. Keep the draft until `Reject` reaches a process that knows it. For a verified, undecided draft over a day old, Reject resets the fields after reading the list, keeps the words and records nothing. If the list fails, keep everything.
 6. **Preview.** Answer `POST …/automation-rules/preview` with a 503 after changing a condition: `Couldn’t work this out` with `Try again`, and no old number. Type in `Words in the title`: no old number while the field has focus. Move the page's clock on by an hour: it is worked out again.
 7. **Fields filled by hand.** Type a rule name, then words, then `Draft it`. `Keep my fields` sends nothing. `Draft it` in the dialog replaces them.
 8. **Leaving.** With a draft on screen, use the page's path and the browser's Back. Both ask. Stay keeps the draft. After leaving, `automation_rule_draft_decision` has no row for it.
+9. **Decisions in flight.** Drop a successful Confirm reply, then Reject. Find the saved rule once, off. Reverse the order and verify that Confirm cannot add a rule after a rejection. Repeat while letting both requests overlap. The first recorded choice wins.
+10. **Lost access.** Revoke the role or site before a decision or preview. Check that the editor closes. Sign out while a response is held, then release it. No draft or success message returns.
 
 ## What must be true
 
@@ -40,4 +42,4 @@ Preconditions: start the launcher with Hum's own stand-in provider, which needs 
 
 ## Gotchas
 
-The stand-in only knows sentences shaped like the ones above. It proves Hum's side, not how well a real provider reads words. A draft made before the server restarted is unknown afterwards unless `HUM_AI_SECRET_KEY` is set, which is another way to drive step 5.
+The stand-in only knows sentences shaped like the ones above. It proves Hum's side, not how well a real provider reads words. For restart or multi-process checks, use the same test database, a loaded `HUM_AI_CONFIG` and the same test `HUM_AI_SECRET_KEY` on each process. Without the config file Hum ignores the key. Draft on one and reject on the other. For Confirm, the preview is local to the process. If Hum answers `preview_needed`, run the preview and confirm on the same process. A retry on either process must still find one decision.

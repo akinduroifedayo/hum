@@ -196,10 +196,12 @@ export type RuleDraftError =
   | AutomationRulesError
   /** 400. Not words Hum can read: none, or too many. */
   | { error: "invalid"; field: "request" }
-  /** 409. Not a draft Hum made for this person at this site in the last day. Draft again. */
+  /** 409. This server cannot verify the draft. Another server may still accept it. */
   | { error: "draft_not_found" }
-  /** 409. Decided already, in another way or as another rule. Read the list again. */
-  | { error: "draft_decided" }
+  /** 409. Verified, expired and still undecided. */
+  | { error: "draft_expired" }
+  /** 409. Read the list for the rule actually saved, even from another tab. */
+  | { error: "draft_decided"; rule_id: string | null }
   /** 409. The rule doesn't supply these yet. */
   | { error: "draft_unsettled"; open: RuleDraftUnsettled[] };
 
@@ -294,11 +296,15 @@ export function parseRuleDraftDecided(body: unknown): RuleDraftDecided {
   const { rule_id } = raw;
   if (decision === "rejected" ? rule_id !== null : !isUuid(rule_id))
     throw new SessionViewError("rule_draft_decided.rule_id");
+  const edited = list(raw.edited, "edited").map((field) =>
+    oneOf(field, fields, "edited"),
+  );
+  const hasEdits = edited.length > 0;
+  if ((decision === "edited") !== hasEdits)
+    throw new SessionViewError("rule_draft_decided.edited");
   return {
     decision,
-    edited: list(raw.edited, "edited").map((field) =>
-      oneOf(field, fields, "edited"),
-    ),
+    edited,
     rule_id: strOrNull(rule_id, "rule_draft_decided.rule_id"),
     rules: parseAutomationRules({ rules: raw.rules }).rules,
   };
@@ -311,8 +317,12 @@ export function parseRuleDraftError(
   if (!isObject(body)) return null;
   switch (body.error) {
     case "draft_not_found":
-    case "draft_decided":
+    case "draft_expired":
       return { error: body.error };
+    case "draft_decided":
+      return body.rule_id === null || isUuid(body.rule_id)
+        ? { error: body.error, rule_id: body.rule_id }
+        : null;
     case "invalid":
       return body.field === "request"
         ? { error: body.error, field: body.field }

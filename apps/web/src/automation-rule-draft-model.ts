@@ -38,6 +38,8 @@ export interface Drafted {
   unsettled: readonly RuleDraftUnsettled[];
   /** Hum can't confirm it any more, so only `Reject` ends it. */
   dead: boolean;
+  /** A Reject may have landed. Retry that choice without losing any hints. */
+  rejectPending?: boolean;
   /** What the server said was open, for exactly this rule. */
   refused: { rule: RuleDraft; open: RuleDraftUnsettled[] } | null;
 }
@@ -505,34 +507,55 @@ export function draftButtons({
     draft: free && !drafted && !!words.trim() && wordsProblem(words) === null,
     reject: free && drafted !== null,
     confirm:
-      free && drafted !== null && !drafted.dead && preview?.kind === "answer",
+      free &&
+      drafted !== null &&
+      !drafted.dead &&
+      !drafted.rejectPending &&
+      preview?.kind === "answer",
   };
 }
 
+/** On a site-wide call, not_found also means the site is no longer visible. */
+export function lostRuleAccess(failure: DraftRefused): boolean {
+  return (
+    failure.error === "role_refused" ||
+    failure.error === "not_found" ||
+    (failure.error === "server_error" &&
+      (failure.status === 401 || failure.status === 403))
+  );
+}
+
 /**
- * What a `Reject` Hum didn't take means. `rules` is the list as read since, or
- * null when it couldn't be: only the list says whether an earlier Confirm made
- * the rule. With nothing left to decide the draft ends, or nobody could.
+ * An empty list alone cannot settle a Reject. A different server may still
+ * accept a Confirm. Only a verified expiry or decision permits recovery.
  */
 export function afterReject(
   failure: DraftRefused,
-  { id }: Drafted,
+  drafted: Drafted,
   rules: readonly AutomationRule[] | null,
 ):
+  | { kind: "refused" }
   | { kind: "ended" }
   | { kind: "made"; rule: AutomationRule }
-  | { kind: "kept"; why: string } {
+  | { kind: "kept"; why: string; drafted: Drafted } {
+  if (lostRuleAccess(failure)) return { kind: "refused" };
+  const keep = (why: string) => ({
+    kind: "kept" as const,
+    why,
+    drafted: { ...drafted, rejectPending: true },
+  });
   switch (failure.error) {
     case "draft_decided":
-    case "draft_not_found": {
-      if (!rules) return { kind: "kept", why: t("web.ruleDraft.rejectUnread") };
-      const rule = rules.find((r) => r.id === id);
+    case "draft_expired": {
+      if (!rules) return keep(t("web.automationRules.loadFailed"));
+      const saved =
+        failure.error === "draft_decided" ? failure.rule_id : drafted.id;
+      const rule = rules.find((r) => r.id === saved);
       return rule ? { kind: "made", rule } : { kind: "ended" };
     }
-    case "no_connection":
-      return { kind: "kept", why: t("web.ruleDraft.rejectUnsent") };
     default:
-      return { kind: "kept", why: t("web.ruleDraft.rejectFailed") };
+      // A missing or unreadable answer can follow a committed rejection.
+      return keep(t("web.states.tryAgain"));
   }
 }
 

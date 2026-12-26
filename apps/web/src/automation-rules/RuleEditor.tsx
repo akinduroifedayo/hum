@@ -33,6 +33,7 @@ import {
   draftMissing,
   draftNotes,
   draftPreview,
+  lostRuleAccess,
   madeBy,
   replacesTyped,
   replyText,
@@ -103,6 +104,7 @@ export function RuleEditor({
   api: AutomationRulesApi;
   ask: <E extends AutomationRulesError | RuleDraftError>(
     call: Promise<Result<AutomationRulesView, E>>,
+    siteOnly?: boolean,
   ) => Promise<{ view: AutomationRulesView } | { refused: Failure<E> }>;
   reload: () => Promise<AutomationRulesView | null>;
   notify: (message: string, done?: boolean) => void;
@@ -145,6 +147,7 @@ export function RuleEditor({
     waiting: typing || !online,
     drafted: drafted !== null,
     held: missing.length > 0,
+    onRefused,
   });
   const beside = drafted
     ? draftPreview({
@@ -173,7 +176,14 @@ export function RuleEditor({
   const unsaved = dirty || (describes && (!!words.trim() || !!drafted));
   useEffect(() => onDirty(unsaved), [unsaved, onDirty]);
   // Leaving the page stops a draft on its way, and nothing hears its answer.
-  useEffect(() => () => sending?.abort(), [sending]);
+  useLayoutEffect(() => () => sending?.abort(), [sending]);
+  const live = useRef(true);
+  useLayoutEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
   useEffect(() => {
     pageHeading()?.focus();
   }, []);
@@ -320,6 +330,7 @@ export function RuleEditor({
             ? { ok: true as const, value: { rules: answer.value.rules } }
             : answer,
         ),
+      true,
     );
   const stopped = (text: string, error: RulesRefused | null = null) => {
     flushSync(() => {
@@ -348,10 +359,16 @@ export function RuleEditor({
     setAlert(null);
     setRefused(null);
     const answer = await decide(confirmBody(drafted, draft, preview.key));
+    if (!live.current) return;
     if ("view" in answer) {
       const saved = answer.view.rules.find((r) => r.id === drafted.id);
       if (saved)
-        becomes(saved, t("web.ruleDraft.savedOff", { name: saved.name }));
+        becomes(
+          saved,
+          saved.state.kind === "new"
+            ? t("web.ruleDraft.savedOff", { name: saved.name })
+            : t("web.ruleDraft.confirmedAlready"),
+        );
       else {
         notify(t("web.ruleDraft.savedThenRemoved"));
         onDone();
@@ -359,6 +376,7 @@ export function RuleEditor({
       return;
     }
     const failure = answer.refused;
+    if (lostRuleAccess(failure)) return;
     switch (failure.error) {
       case "no_connection":
       case "server_error":
@@ -377,15 +395,24 @@ export function RuleEditor({
         );
         stopped(t("web.ruleDraft.stillOpen"));
         return;
+      case "draft_not_found":
+        setDrafted({ ...drafted, dead: true });
+        setSaid(null);
+        stopped(t("web.ruleDraft.rejectFirst"));
+        return;
       case "draft_decided":
-      case "draft_not_found": {
+      case "draft_expired": {
         // An earlier try may have saved it, and only its answer was lost.
         const latest = await reload();
+        if (!live.current) return;
         if (!latest) {
-          stopped(t("web.ruleDraft.confirmUnsent"));
+          setDrafted({ ...drafted, dead: true });
+          stopped(t("web.automationRules.loadFailed"));
           return;
         }
-        const made = madeBy(drafted, draft, latest.rules);
+        const id =
+          failure.error === "draft_decided" ? failure.rule_id : drafted.id;
+        const made = id && madeBy({ ...drafted, id }, draft, latest.rules);
         if (!made) {
           setDrafted({ ...drafted, dead: true });
           setSaid(null);
@@ -399,12 +426,19 @@ export function RuleEditor({
           onRule(made.rule);
           stopped(t("web.automationRules.alreadyAdded"));
           pageHeading()?.focus();
-        } else becomes(made.rule, t("web.ruleDraft.savedOffAlready"));
+        } else
+          becomes(
+            made.rule,
+            made.rule.state.kind === "new"
+              ? t("web.ruleDraft.savedOffAlready")
+              : t("web.ruleDraft.confirmedAlready"),
+          );
         return;
       }
       case "invalid":
         // What can be chosen may have changed, so the fields say what is gone.
         await reload();
+        if (!live.current) return;
     }
     stopped(
       failure.error === "invalid" && failure.field === "request"
@@ -421,20 +455,26 @@ export function RuleEditor({
     setAlert(null);
     setRefused(null);
     const answer = await decide({ proof: drafted.proof, rule: null });
+    if (!live.current) return;
     if ("view" in answer) {
       empty(t("web.ruleDraft.emptied"));
       return;
     }
     const { error } = answer.refused;
     const latest =
-      error === "draft_decided" || error === "draft_not_found"
+      error === "draft_decided" || error === "draft_expired"
         ? await reload()
         : null;
+    if (!live.current) return;
     const then = afterReject(answer.refused, drafted, latest?.rules ?? null);
+    if (then.kind === "refused") return;
     if (then.kind === "made")
       becomes(then.rule, t("web.ruleDraft.confirmedAlready"));
     else if (then.kind === "ended") empty(t("web.ruleDraft.ended"));
-    else stopped(then.why);
+    else {
+      setDrafted(then.drafted);
+      stopped(then.why);
+    }
   };
 
   const save = async () => {
@@ -455,6 +495,7 @@ export function RuleEditor({
     const answer = await ask(
       rule ? api.edit(site.id, rule, input) : api.add(site.id, newId, input),
     );
+    if (!live.current) return;
     if ("view" in answer) {
       const saved = answer.view.rules.find((r) => r.id === (rule?.id ?? newId));
       notify(t("web.automationRules.saved", { name: input.name }), true);
@@ -476,6 +517,7 @@ export function RuleEditor({
       failure.error === "invalid" || failure.error === "not_found"
         ? await reload()
         : null;
+    if (!live.current) return;
     const added = addedByLostSave(failure, latest?.rules ?? [], newId);
     refuse(failure);
     if (added) {
@@ -491,6 +533,7 @@ export function RuleEditor({
     setRefused(null);
     const key = rule.needs_preview ? preview.key : null;
     const answer = await ask(api.switchOn(site.id, rule, key));
+    if (!live.current) return;
     if ("view" in answer) {
       notify(t("web.automationRules.onNow", { name: rule.name }), true);
       onDone();
@@ -499,6 +542,7 @@ export function RuleEditor({
     // Nothing is unsaved here, so the page can go on from the rule as it is now.
     const latest =
       answer.refused.error === "no_connection" ? null : await reload();
+    if (!live.current) return;
     const theirs = latest?.rules.find((r) => r.id === rule.id);
     if (theirs) adopt(theirs);
     if (answer.refused.error === "preview_needed") preview.again();
@@ -509,6 +553,7 @@ export function RuleEditor({
   const showTheirs = async () => {
     setBusy(true);
     const latest = await reload();
+    if (!live.current) return;
     setBusy(false);
     if (!latest) {
       setAlert(t("web.automationRules.noAnswer"));
@@ -545,7 +590,7 @@ export function RuleEditor({
     ? null
     : !online
       ? t("web.automationRules.offlineHelp")
-      : drafted?.dead
+      : drafted?.dead || drafted?.rejectPending
         ? t("web.ruleDraft.cantConfirm")
         : unfit.length
           ? t("web.automationRules.misfitFoot")
@@ -596,7 +641,7 @@ export function RuleEditor({
                   drafting={drafting}
                   waits={
                     drafted &&
-                    (drafted.dead
+                    (drafted.dead || drafted.rejectPending
                       ? t("web.ruleDraft.rejectFirst")
                       : t("web.ruleDraft.decideFirst"))
                   }

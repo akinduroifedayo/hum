@@ -943,7 +943,7 @@ describe("the proof", () => {
     for (const proof of [foreign, undefined, null, 7, "", "a.b"])
       is(await at.decide({ proof, rule: null }), 409, none);
     offset = 24 * HOUR + 1000;
-    is(await at.decide(body), 409, none);
+    is(await at.decide(body), 409, { error: "draft_expired" });
     offset = 23 * HOUR;
     assert.equal(decided(await at.decide(body)).decision, "rejected");
   });
@@ -998,7 +998,7 @@ describe("sent again", () => {
     const { id: _, ...content } = body.rule;
     const twin = await at.add(at.planner, at.site, content);
     const before = await at.written();
-    const taken = { error: "draft_decided" };
+    const taken = { error: "draft_decided", rule_id: body.rule.id };
     for (const other of [
       { ...body, rule: { ...content, id: twin } },
       { proof: got.proof, rule: null },
@@ -1008,7 +1008,7 @@ describe("sent again", () => {
       is(await at.decide(other), 409, taken);
     const rejected = await at.draft();
     decided(await at.decide({ proof: rejected.proof, rule: null }));
-    is(await at.decide(confirmed(rejected)), 409, taken);
+    is(await at.decide(confirmed(rejected)), 409, { ...taken, rule_id: null });
     assert.equal(await at.written(), before + 2);
     assert.equal((await at.list()).rules.length, 2);
   });
@@ -1057,8 +1057,11 @@ describe("sent again", () => {
       const both = await Promise.all(order.map((each) => at.decide(each)));
       assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
       const lost = both.find((r) => r.status === 409);
-      assert.deepEqual(lost?.json(), { error: "draft_decided" });
       const won = decided(both.find((r) => r.status === 200) ?? assert.fail());
+      assert.deepEqual(lost?.json(), {
+        error: "draft_decided",
+        rule_id: won.rule_id,
+      });
       const row = (await at.kept()).at(-1);
       assert.equal(row?.decision, won.decision);
       assert.equal(

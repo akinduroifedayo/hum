@@ -76,7 +76,7 @@ export function createRuleDraftProofs(
       const body = Buffer.from(JSON.stringify(proof)).toString("base64url");
       return `${body}.${sign(body).toString("base64url")}`;
     },
-    open(token: unknown, person: string, site: string): Proof | null {
+    open(token: unknown, person: string, site: string) {
       if (typeof token !== "string" || token.length > MAX_PROOF_CHARS)
         return null;
       const [, body, mac] =
@@ -87,11 +87,9 @@ export function createRuleDraftProofs(
       const proof: Proof = JSON.parse(
         Buffer.from(body, "base64url").toString("utf8"),
       );
-      return proof.person === person &&
-        proof.site === site &&
-        proof.until > now()
-        ? proof
-        : null;
+      if (proof.person !== person || proof.site !== site) return null;
+      // An expired proof can identify a prior decision, never authorize a write.
+      return { ...proof, expired: !(proof.until > now()) };
     },
   };
 }
@@ -241,6 +239,10 @@ export function createRuleDrafts({
             [proof.id],
           );
           const [first] = rows;
+          if (proof.expired)
+            return first
+              ? { error: "draft_decided", rule_id: first.rule_id }
+              : { error: "draft_expired" };
           if (first) {
             kept = first;
             const again =
@@ -249,7 +251,9 @@ export function createRuleDrafts({
                 : "id" in read &&
                   read.id === first.rule_id &&
                   (await steps.added(read.id, read.rule));
-            return again ? undefined : { error: "draft_decided" };
+            return again
+              ? undefined
+              : { error: "draft_decided", rule_id: first.rule_id };
           }
 
           if (read && "field" in read)

@@ -103,7 +103,7 @@ export const automaticFetch: Fetch = automaticReads(humFetch);
 
 export function createCaller<E>(
   fetchImpl: Fetch,
-  parseError: (body: unknown) => E | null,
+  parseError: (body: unknown, status: number) => E | null,
 ) {
   return async function call<T>(
     path: string,
@@ -141,7 +141,10 @@ export function createCaller<E>(
     }
     return {
       ok: false,
-      error: parseError(body) ?? { error: "server_error", status: res.status },
+      error: parseError(body, res.status) ?? {
+        error: "server_error",
+        status: res.status,
+      },
     };
   };
 }

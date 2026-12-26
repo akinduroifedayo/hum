@@ -98,13 +98,17 @@ describe("the shared contract for drafting a rule", () => {
   it("reads the errors only drafting gives, and leaves the rest", () => {
     for (const error of [
       { error: "draft_not_found" },
-      { error: "draft_decided" },
+      { error: "draft_decided", rule_id: randomUUID() },
+      { error: "draft_decided", rule_id: null },
+      { error: "draft_expired" },
       { error: "invalid", field: "request" },
       { error: "draft_unsettled", open: [open] },
     ])
       assert.deepEqual(parseRuleDraftError(error), error);
     for (const other of [
       null,
+      { error: "draft_decided" },
+      { error: "draft_decided", rule_id: "bad" },
       { error: "preview_needed" },
       { error: "invalid", field: "name" },
       { error: "draft_unsettled" },

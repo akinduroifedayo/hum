@@ -125,22 +125,55 @@ describe("what a refused Reject does (#1505)", () => {
     assert.equal(lost.kind, "kept");
     assert.equal(broke.kind, "kept");
     assert.ok(lost.kind === "kept" && broke.kind === "kept");
-    assert.match(lost.why, /^Couldn’t reach Hum\..*Press Reject to try again/);
-    assert.match(broke.why, /^Something went wrong.*Press Reject to try again/);
-  });
-  it("ends it once Hum was reached and has nothing left to record", () => {
-    for (const error of ["draft_not_found", "draft_decided"] as const)
-      assert.deepEqual(after({ error }, []), { kind: "ended" });
-  });
-  it("keeps everything while the list can't say whether a rule was made", () => {
-    for (const error of ["draft_not_found", "draft_decided"] as const) {
-      const kept = after({ error }, null);
-      assert.ok(kept.kind === "kept");
-      assert.match(kept.why, /Nothing here has changed/);
+    for (const kept of [lost, broke]) {
+      assert.doesNotMatch(kept.why, /Nothing here has changed|Draft rejected/);
+      assert.deepEqual(buttons({ drafted: kept.drafted, preview: answer }), {
+        draft: false,
+        reject: true,
+        confirm: false,
+      });
     }
   });
+  it("offers no decision retry after losing the site, role or session", () => {
+    for (const failure of [
+      { error: "not_found" },
+      { error: "role_refused" },
+      { error: "server_error", status: 401 },
+      { error: "server_error", status: 403 },
+    ] as const)
+      assert.equal(after(failure).kind, "refused");
+  });
+  it("never treats an unverified proof and an empty list as a decision", () => {
+    assert.equal(after({ error: "draft_not_found" }, []).kind, "kept");
+  });
+  it("ends it once Hum was reached and has nothing left to record", () => {
+    assert.deepEqual(after({ error: "draft_expired" }, []), { kind: "ended" });
+    assert.deepEqual(after({ error: "draft_decided", rule_id: RULE }, []), {
+      kind: "ended",
+    });
+  });
+  it("keeps everything while the list can't say whether a rule was made", () => {
+    for (const failure of [
+      { error: "draft_expired" },
+      { error: "draft_decided", rule_id: RULE },
+    ] as const) {
+      const kept = after(failure, null);
+      assert.ok(kept.kind === "kept");
+      assert.match(kept.why, /Couldn’t load the automation rules/);
+    }
+  });
+  it("follows the recorded rule even when another tab chose its id", () => {
+    const other = { ...rule, id: CREW_A };
+    assert.deepEqual(
+      after({ error: "draft_decided", rule_id: other.id }, [rule, other]),
+      {
+        kind: "made",
+        rule: other,
+      },
+    );
+  });
   it("goes to the rule an earlier Confirm made", () => {
-    assert.deepEqual(after({ error: "draft_decided" }, [rule]), {
+    assert.deepEqual(after({ error: "draft_decided", rule_id: RULE }, [rule]), {
       kind: "made",
       rule,
     });

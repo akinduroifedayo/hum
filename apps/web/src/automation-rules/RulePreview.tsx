@@ -2,7 +2,10 @@ import { t } from "@hum/i18n/web";
 import type { RulePreviewView } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
 import type { DraftPreview } from "../automation-rule-draft-model.ts";
-import type { AutomationRulesApi } from "../automation-rules-api.ts";
+import type {
+  AutomationRulesApi,
+  DraftRefused,
+} from "../automation-rules-api.ts";
 import {
   EXAMPLES,
   exampleText,
@@ -27,6 +30,7 @@ export function useRulePreview({
   waiting,
   drafted,
   held,
+  onRefused,
 }: {
   api: AutomationRulesApi;
   site: string;
@@ -38,6 +42,7 @@ export function useRulePreview({
   drafted: boolean;
   /** While a draft misses a choice. Once it doesn't, the preview runs anew. */
   held: boolean;
+  onRefused: (error: DraftRefused) => void;
 }) {
   const wanted = trigger && JSON.stringify(trigger);
   const [shown, setShown] = useState<{
@@ -59,10 +64,13 @@ export function useRulePreview({
       .then((answer) => {
         if (request.signal.aborted) return;
         if (answer.ok) setShown({ wanted, view: answer.value, at: Date.now() });
-        else setFailed(wanted);
+        else {
+          onRefused(answer.error);
+          setFailed(wanted);
+        }
       });
     return () => request.abort();
-  }, [api, site, wanted, waiting, held, answered, broke, round]);
+  }, [api, site, wanted, waiting, held, answered, broke, round, onRefused]);
   useEffect(() => {
     if (!held) return;
     setShown(null);

@@ -525,6 +525,51 @@ describe("the calls", () => {
     ]);
     assert.equal(writeSignal.current(), was);
   });
+  it("refuses a decision for another action or rule, even with a valid list", async () => {
+    const one = start(reply());
+    const confirm = confirmBody(one, one.filled, "key");
+    const reject = { proof: one.proof, rule: null };
+    const saved = {
+      decision: "accepted",
+      edited: [],
+      rule_id: RULE,
+      rules: [],
+    };
+    const rejected = { ...saved, decision: "rejected", rule_id: null };
+    for (const [body, response] of [
+      [reject, saved],
+      [confirm, rejected],
+      [confirm, { ...saved, rule_id: crypto.randomUUID() }],
+      [reject, { ...rejected, edited: ["name"] }],
+    ] as const) {
+      answer = () => Response.json(response);
+      assert.deepEqual(await api.decide("s-1", body), {
+        ok: false,
+        error: { error: "server_error", status: 200 },
+      });
+    }
+    answer = () =>
+      Response.json({ error: "draft_decided", rule_id: RULE }, { status: 503 });
+    assert.deepEqual(await api.decide("s-1", reject), {
+      ok: false,
+      error: { error: "server_error", status: 503 },
+    });
+  });
+  it("doesn't take an error on the wrong status as a terminal answer", async () => {
+    for (const [status, error] of [
+      [400, "draft_expired"],
+      [503, "not_found"],
+      [401, "role_refused"],
+    ] as const) {
+      answer = () => Response.json({ error }, { status });
+      const failed = { ok: false, error: { error: "server_error", status } };
+      assert.deepEqual(
+        await api.decide("s-1", { proof: "one", rule: null }),
+        failed,
+      );
+      assert.deepEqual(await api.list("s-1"), failed);
+    }
+  });
   it("sends a decision, and reads the errors of both kinds", async () => {
     calls.length = 0;
     const drafted = start(reply());
@@ -550,7 +595,7 @@ describe("the calls", () => {
         409,
         { error: "draft_unsettled", open: [left("name", null, "missing")] },
       ],
-      [409, { error: "draft_decided" }],
+      [409, { error: "draft_decided", rule_id: RULE }],
       [409, { error: "draft_not_found" }],
       [409, { error: "preview_needed" }],
       [403, { error: "role_refused" }],

@@ -46,6 +46,7 @@ function answer(
 const DRAFT_STATUS = {
   ...STATUS,
   draft_not_found: 409,
+  draft_expired: 409,
   draft_decided: 409,
   draft_unsettled: 409,
 } as const satisfies Record<RuleDraftError["error"], number>;

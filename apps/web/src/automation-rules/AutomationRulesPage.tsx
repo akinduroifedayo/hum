@@ -22,6 +22,7 @@ import type { Failure, Result } from "../api-call.ts";
 import { RowMore } from "../asset-types/RowMore.tsx";
 import { Modal, Primary, Secondary } from "../asset-types/TypeDialogs.tsx";
 import { SheetNote } from "../auth/Field.tsx";
+import { lostRuleAccess } from "../automation-rule-draft-model.ts";
 import {
   type AutomationRulesApi,
   createAutomationRulesApi,
@@ -124,12 +125,14 @@ export function AutomationRulesPage({
 
   const lostRole = useCallback(
     (error: DraftRefused) => {
-      if (error.error === "role_refused") setRefused(true);
-      if (
-        error.error === "role_refused" ||
-        (error.error === "server_error" && error.status === 401)
-      )
-        onRefused();
+      if (!live.current || !lostRuleAccess(error)) return;
+      ++asked.current;
+      setRefused(true);
+      setEditing(null);
+      setLeaving(false);
+      setDirty(false);
+      if (error.error !== "role_refused") setView(null);
+      onRefused();
     },
     [onRefused],
   );
@@ -137,25 +140,27 @@ export function AutomationRulesPage({
   const ask = useCallback(
     async <E extends AutomationRulesError | RuleDraftError>(
       call: Promise<Result<AutomationRulesView, E>>,
+      siteOnly = false,
     ): Promise<{ view: AutomationRulesView } | { refused: Failure<E> }> => {
       const mine = ++asked.current;
       const answer = await call;
-      if (!live.current) return { refused: { error: "no_connection" } };
+      if (!live.current || mine !== asked.current)
+        return { refused: { error: "no_connection" } };
       if (!answer.ok) {
-        lostRole(answer.error);
+        // A missing individual rule doesn't mean the site was lost.
+        if (siteOnly || answer.error.error !== "not_found")
+          lostRole(answer.error);
         return { refused: answer.error };
       }
-      if (mine === asked.current) {
-        setView((was) => latestView(was, answer.value));
-        setFailed(false);
-      }
+      setView((was) => latestView(was, answer.value));
+      setFailed(false);
       return { view: answer.value };
     },
     [lostRole],
   );
 
   const reload = useCallback(async () => {
-    const answer = await ask(api.list(site.id));
+    const answer = await ask(api.list(site.id), true);
     return "view" in answer ? answer.view : null;
   }, [ask, api, site.id]);
   const load = useCallback(async () => {
@@ -174,7 +179,7 @@ export function AutomationRulesPage({
     else setProblem(t("web.automationRules.ruleGone"));
   }, [reload]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     live.current = true;
     return () => {
       live.current = false;
@@ -586,7 +591,7 @@ export function AutomationRulesPage({
           api={api}
           onOpen={onOpenRecord}
           onRefused={(refusal) => {
-            lostRole(refusal);
+            if (refusal.error !== "not_found") lostRole(refusal);
             closeDialog(dialog.rule.id);
             void explain(refusal);
           }}
