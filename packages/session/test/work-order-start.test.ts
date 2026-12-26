@@ -85,16 +85,16 @@ const OTHER_STATUSES = [
 /** Writes the guard can't read, each examined: none can put work In progress. */
 const EXAMINED = {
   "the table is one of the report tables": [
-    "apps/server/src/report-builder.ts fixed = ?",
-    "apps/server/src/report-builder.ts also = ?",
-    "apps/server/src/report-builder.ts within.fixed",
-    "apps/server/src/report-builder.ts also = ?",
+    "apps/server/src/report-builder.ts fixed",
+    "apps/server/src/report-builder.ts also",
+    "apps/server/src/report-builder.ts fixed = { ...within.fixed, person_id: person }",
+    "apps/server/src/report-builder.ts also",
   ],
   "a synced update writes only registry fields, and status isn't one": [
     "apps/server/src/sync.ts forDb(write)",
   ],
   "the on-the-spot path refuses a status field and sets its own": [
-    "apps/server/src/sync.ts fields = ?",
+    "apps/server/src/sync.ts fields",
     "apps/server/src/sync.ts given = await workOrderGiven(tx, change)",
   ],
   "the database refuses a synced create that isn't Approved": [
@@ -110,23 +110,23 @@ const EXAMINED = {
     "apps/server/src/work-orders.ts unscheduled",
     "apps/server/src/work-orders.ts given = await givenPriority( tx.client, siteId, input.asset_id, input.urgency, madeAt, )",
     "apps/server/src/work-orders.ts stored(fieldsOf(input))",
-    "apps/server/src/work-orders.ts pm = ?",
+    "apps/server/src/work-orders.ts pm",
     "apps/server/src/work-orders.ts next = Object.fromEntries( Object.entries(stored(changes)).filter( ([field, value]) => !isDeepStrictEqual( current[field as keyof WorkOrder] ?? null, value ?? null, ), ), )",
   ],
 };
 
 const ROOT = new URL("../../../", import.meta.url);
 const CHECK = "checkWorkOrderStart";
+/** Every helper that writes a record's fields, and where they are in the call. */
+const RECORD_WRITERS = new Map([
+  ["createRecord", 2],
+  ["updateRecord", 3],
+  ["removeRecord", 3],
+]);
+
 const read = (file: string) => readFileSync(new URL(file, ROOT), "utf8");
-const parse = (file: string, code: string) =>
-  ts.createSourceFile(
-    file,
-    code,
-    ts.ScriptTarget.Latest,
-    true,
-    file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  );
-const nodesIn = (root: ts.Node): ts.Node[] => {
+const oneLine = (node: ts.Node) => node.getText().replaceAll(/\s+/g, " ");
+function nodesIn(root: ts.Node): ts.Node[] {
   const all: ts.Node[] = [];
   const visit = (node: ts.Node) => {
     all.push(node);
@@ -134,165 +134,123 @@ const nodesIn = (root: ts.Node): ts.Node[] => {
   };
   visit(root);
   return all;
-};
-
-/** What a write may store: both sides of a conditional, or the value itself. */
-function outcomes(value: ts.Expression): ts.Expression[] {
-  if (ts.isConditionalExpression(value))
-    return [...outcomes(value.whenTrue), ...outcomes(value.whenFalse)];
-  if (ts.isParenthesizedExpression(value) || ts.isAsExpression(value))
-    return outcomes(value.expression);
-  return [value];
-}
-const isInProgress = (value: ts.Expression) =>
-  ts.isStringLiteralLike(value) && value.text === "in_progress";
-const mayBeInProgress = (value: ts.Expression) =>
-  outcomes(value).some((v) => isInProgress(v) || !ts.isStringLiteralLike(v));
-
-const isRecordWriter = (name: string) =>
-  /(^|\.)(create|update)Record$/.test(name);
-
-/** The table a write names, through a constant; null when only a run can tell. */
-function tableOf(call: ts.CallExpression): string | null {
-  const table = call.arguments[1];
-  if (!table) return null;
-  if (ts.isStringLiteralLike(table)) return table.text;
-  const [value, ...others] = declared(table);
-  return value && others.length === 0 && ts.isStringLiteralLike(value)
-    ? value.text
-    : null;
 }
 
-/** What each declaration of a name in scope gives it; undefined when unread. */
-function declared(name: ts.Expression): (ts.Expression | undefined)[] {
-  if (!ts.isIdentifier(name)) return [];
-  const scopes = new Set<ts.Node>();
-  for (let node: ts.Node = name; node; node = node.parent) scopes.add(node);
+/** An expression without the wrappers that leave its value as it is. */
+function bare(value: ts.Expression): ts.Expression {
+  return ts.isParenthesizedExpression(value) ||
+    ts.isAsExpression(value) ||
+    ts.isSatisfiesExpression(value) ||
+    ts.isTypeAssertionExpression(value) ||
+    ts.isNonNullExpression(value)
+    ? bare(value.expression)
+    : value;
+}
+
+/** The value of a const in scope, when its name means only one thing there. */
+function constant(name: ts.Identifier): ts.Expression | undefined {
+  const around = new Set<ts.Node>();
+  for (let node: ts.Node = name; node; node = node.parent) around.add(node);
   const scopeOf = (node: ts.Node): ts.Node =>
     ts.isBlock(node) || ts.isFunctionLike(node) || ts.isSourceFile(node)
       ? node
       : scopeOf(node.parent);
-  return nodesIn(name.getSourceFile()).flatMap((node) =>
-    (ts.isVariableDeclaration(node) ||
-      ts.isParameter(node) ||
-      ts.isBindingElement(node)) &&
-    node.name.getText() === name.text &&
-    scopes.has(scopeOf(node.parent))
-      ? [ts.isVariableDeclaration(node) ? node.initializer : undefined]
-      : [],
-  );
-}
-
-/** Whether code after its declaration can add a field no one can read. */
-const changedByKey = (name: ts.Expression) =>
-  nodesIn(name.getSourceFile()).some(
+  const [only, ...others] = nodesIn(name.getSourceFile()).filter(
     (node) =>
-      (ts.isElementAccessExpression(node) &&
-        node.expression.getText() === name.getText()) ||
-      (ts.isCallExpression(node) &&
-        node.expression.getText() === "Object.assign" &&
-        node.arguments[0]?.getText() === name.getText()),
+      (ts.isVariableDeclaration(node) ||
+        ts.isParameter(node) ||
+        ts.isBindingElement(node)) &&
+      nodesIn(node.name).some(
+        (n) => ts.isIdentifier(n) && n.text === name.text,
+      ) &&
+      around.has(scopeOf(node.parent)),
   );
-
-function writesWorkOrder(node: ts.Node): node is ts.CallExpression {
-  return (
-    ts.isCallExpression(node) &&
-    isRecordWriter(node.expression.getText()) &&
-    ["work_order", null].includes(tableOf(node))
-  );
-}
-const storesWorkOrder = (property: ts.Node) =>
-  writesWorkOrder(property.parent.parent);
-
-/**
- * The parts of a write's fields that could hide a status: a name that can't be
- * read here, or a status in a patch made before the call.
- */
-function unreadFields(
-  fields: ts.Expression | undefined,
-  inCall = true,
-): string[] {
-  if (!fields) return ["no fields"];
-  if (ts.isParenthesizedExpression(fields) || ts.isAsExpression(fields))
-    return unreadFields(fields.expression, inCall);
-  if (ts.isConditionalExpression(fields))
-    return [fields.whenTrue, fields.whenFalse].flatMap((f) =>
-      unreadFields(f, inCall),
-    );
-  if (
-    ts.isBinaryExpression(fields) &&
-    fields.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
-  )
-    return unreadFields(fields.right, inCall);
-  if (ts.isObjectLiteralExpression(fields))
-    return fields.properties.flatMap((p) => {
-      if (ts.isSpreadAssignment(p)) return unreadFields(p.expression, false);
-      if (p.name && ts.isComputedPropertyName(p.name)) return [p.getText()];
-      const hidesStatus =
-        !inCall &&
-        /^["']?status["']?$/.test(p.name?.getText() ?? "") &&
-        !(ts.isPropertyAssignment(p) && !mayBeInProgress(p.initializer));
-      return hidesStatus ? [p.getText()] : [];
-    });
-  const values = declared(fields);
-  if (
-    values.length > 0 &&
-    values.every((v) => v && ts.isObjectLiteralExpression(v)) &&
-    !changedByKey(fields)
-  )
-    return values.flatMap((v) => unreadFields(v, false));
-  const given = values.map((v) => v?.getText() ?? "?");
-  return [[fields.getText(), ...given].join(" = ").replaceAll(/\s+/g, " ")];
+  return only &&
+    others.length === 0 &&
+    ts.isVariableDeclaration(only) &&
+    ts.isIdentifier(only.name) &&
+    ts.getCombinedNodeFlags(only) & ts.NodeFlags.Const
+    ? only.initializer
+    : undefined;
 }
 
-const unreadWritesIn = (file: string, code: string) =>
-  nodesIn(parse(file, code)).flatMap((node) => {
-    if (writesWorkOrder(node))
-      return unreadFields(node.arguments.at(-1)).map((f) => `${file} ${f}`);
-    const passedOn =
-      ts.isIdentifier(node) &&
-      isRecordWriter(node.text) &&
-      !(ts.isCallExpression(node.parent) && node.parent.expression === node) &&
-      !(ts.isImportSpecifier(node.parent) && !node.parent.propertyName);
-    return passedOn ? [`${file} ${node.parent.getText()}`] : [];
-  });
+/** The text a value always is, or null when only a run can tell. */
+function fixedText(value: ts.Expression | undefined): string | null {
+  if (!value) return null;
+  const v = bare(value);
+  if (ts.isStringLiteralLike(v)) return v.text;
+  return ts.isIdentifier(v) ? fixedText(constant(v)) : null;
+}
 
-/** The written value when `node` can put a work order In progress. */
-function writtenBy(node: ts.Node): string | null {
-  if (
-    ts.isPropertyAssignment(node) &&
-    /^["']?status["']?$/.test(node.name.getText())
-  ) {
-    const value = node.initializer;
-    const literal = outcomes(value).find(isInProgress);
-    if (literal) return literal.getText();
-    return storesWorkOrder(node) && mayBeInProgress(value)
-      ? value.getText()
-      : null;
+const isInProgress = (value: ts.Expression) =>
+  fixedText(value) === "in_progress";
+function neverInProgress(value: ts.Expression): boolean {
+  const v = bare(value);
+  if (ts.isConditionalExpression(v))
+    return neverInProgress(v.whenTrue) && neverInProgress(v.whenFalse);
+  return !["in_progress", null].includes(fixedText(v));
+}
+
+/** The call whose fields this expression is part of, spread or named. */
+function writerTaking(fields: ts.Node): boolean {
+  let node = fields;
+  while (!ts.isStatement(node.parent)) {
+    const { parent } = node;
+    if (ts.isCallExpression(parent))
+      return node === parent.arguments[fieldsAt(parent) ?? -1];
+    if (ts.isPropertyAssignment(parent) || ts.isVariableDeclaration(parent))
+      return false;
+    node = parent;
   }
-  if (ts.isShorthandPropertyAssignment(node))
-    return node.name.text === "status" && storesWorkOrder(node)
-      ? "status"
-      : null;
+  return false;
+}
+const fieldsAt = (call: ts.CallExpression) =>
+  RECORD_WRITERS.get(
+    ts.isPropertyAccessExpression(call.expression)
+      ? call.expression.name.text
+      : call.expression.getText(),
+  );
+
+/** What a write's fields hold: each status, and each part that can't be read. */
+type Part = { status: ts.ObjectLiteralElementLike } | { unread: ts.Node };
+
+/** The one reader of a write's fields. A shape it doesn't know is unread. */
+function partsOf(fields: ts.Expression): Part[] {
+  const value = bare(fields);
+  if (ts.isConditionalExpression(value))
+    return [...partsOf(value.whenTrue), ...partsOf(value.whenFalse)];
   if (
-    ts.isBinaryExpression(node) &&
-    node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-    /(\.status|\[["']status["']\])$/.test(node.left.getText()) &&
-    mayBeInProgress(node.right)
+    ts.isBinaryExpression(value) &&
+    value.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
   )
-    return node.right.getText();
-  if (
-    ts.isCallExpression(node) &&
-    ts.isPropertyAccessExpression(node.expression) &&
-    node.expression.name.text === "createAndStart"
-  )
-    return "createAndStart";
-  if (
-    (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) &&
-    /\bUPDATE\s+work_order\s+SET\b[^;]*\bstatus\s*=/i.test(node.getText())
-  )
-    return "SQL";
-  return null;
+    return partsOf(value.right);
+  if (ts.isObjectLiteralExpression(value))
+    return value.properties.flatMap((p): Part[] => {
+      if (ts.isSpreadAssignment(p)) return partsOf(p.expression);
+      if (!p.name || ts.isComputedPropertyName(p.name)) return [{ unread: p }];
+      return "text" in p.name && p.name.text === "status"
+        ? [{ status: p }]
+        : [];
+    });
+  const patch = ts.isIdentifier(value) ? constant(value) : undefined;
+  const onlyWritten =
+    patch &&
+    ts.isObjectLiteralExpression(bare(patch)) &&
+    nodesIn(value.getSourceFile()).every(
+      (n) =>
+        !ts.isIdentifier(n) ||
+        n.text !== value.getText() ||
+        ts.isVariableDeclaration(n.parent) ||
+        writerTaking(n),
+    );
+  return onlyWritten ? partsOf(patch) : [{ unread: value }];
+}
+
+type Verdict = "guarded" | "unguarded" | "unread";
+interface Write {
+  file: string;
+  writes: string;
+  verdict: Verdict;
 }
 
 /** The name a statement gives the check's answer for a move to `target`. */
@@ -329,13 +287,11 @@ function leavesWhenRefused(statement: ts.Statement, check: string): boolean {
 }
 
 /** Whether a refusal always stops this write: the check comes first and leaves. */
-function asksTheCheck(write: ts.Node, value: string): boolean {
-  const target = value === "createAndStart" ? '"in_progress"' : value;
+function asksTheCheck(write: ts.Node, target: string): boolean {
+  const value = ts.isPropertyAssignment(write) ? bare(write.initializer) : null;
   const conditions =
-    ts.isPropertyAssignment(write) &&
-    ts.isConditionalExpression(write.initializer) &&
-    isInProgress(write.initializer.whenTrue)
-      ? write.initializer.condition.getText().split(/\s*&&\s*/)
+    value && ts.isConditionalExpression(value) && isInProgress(value.whenTrue)
+      ? value.condition.getText().split(/\s*&&\s*/)
       : [];
   for (
     let node = write;
@@ -359,15 +315,108 @@ function asksTheCheck(write: ts.Node, value: string): boolean {
   return false;
 }
 
-const writersIn = (file: string, code: string) =>
-  nodesIn(parse(file, code)).flatMap((node) => {
-    const writes = writtenBy(node);
-    return writes === null
-      ? []
-      : [{ file, writes, asks: asksTheCheck(node, writes) }];
-  });
+type Verdicts = Omit<Write, "file">[];
+const statusWrite = (
+  at: ts.Node,
+  writes: string,
+  target = writes,
+): Verdicts => [
+  { writes, verdict: asksTheCheck(at, target) ? "guarded" : "unguarded" },
+];
+/** A const is listed with its value, so a new value is examined again. */
+function unread(node: ts.Node): Verdicts {
+  const value = ts.isIdentifier(node) && constant(node);
+  const writes = value
+    ? `${node.getText()} = ${oneLine(value)}`
+    : oneLine(node);
+  return [{ writes, verdict: "unread" }];
+}
 
-const productionFiles = () =>
+/** A name of a record writer: the call it makes, judged whole. */
+function recordWrite(name: ts.Node): Verdicts {
+  const callee =
+    ts.isPropertyAccessExpression(name.parent) && name.parent.name === name
+      ? name.parent
+      : name;
+  const call = callee.parent;
+  if (!ts.isCallExpression(call) || call.expression !== callee)
+    return unread(name.parent);
+  if (call.arguments.some(ts.isSpreadElement)) return unread(call);
+  if (!["work_order", null].includes(fixedText(call.arguments[1]))) return [];
+  const fields = call.arguments[fieldsAt(call) ?? -1];
+  if (!fields) return [];
+  return partsOf(fields).flatMap((part) => {
+    if ("unread" in part) return unread(part.unread);
+    const { status } = part;
+    if (ts.isShorthandPropertyAssignment(status))
+      return statusWrite(status, "status");
+    if (!ts.isPropertyAssignment(status)) return unread(status);
+    const value = status.initializer;
+    return neverInProgress(value) ? [] : statusWrite(status, value.getText());
+  });
+}
+
+/** A write that isn't a record: a phone's own copy, its queue, or raw SQL. */
+function otherWrite(node: ts.Node): Verdicts {
+  if (
+    ts.isPropertyAssignment(node) &&
+    /^["']?status["']?$/.test(node.name.getText())
+  ) {
+    const value = bare(node.initializer);
+    const sides = ts.isConditionalExpression(value)
+      ? [value.whenTrue, value.whenFalse]
+      : [value];
+    return sides.some(isInProgress) ? statusWrite(node, '"in_progress"') : [];
+  }
+  if (
+    ts.isBinaryExpression(node) &&
+    node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+    node.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
+    /(\.status|\[["']status["']\])$/.test(bare(node.left).getText())
+  )
+    return neverInProgress(node.right)
+      ? []
+      : statusWrite(node, node.right.getText());
+  if (
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    node.expression.name.text === "createAndStart"
+  )
+    return statusWrite(node, "createAndStart", '"in_progress"');
+  if (
+    (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) &&
+    /\b(UPDATE|INSERT\s+INTO)\s+"?work_order"?[\s(]/i.test(node.getText())
+  )
+    return unread(node);
+  return [];
+}
+
+/** Every write in a file that isn't harmless, each judged once. */
+function writesIn(file: string, code: string): Write[] {
+  const source = ts.createSourceFile(
+    file,
+    code,
+    ts.ScriptTarget.Latest,
+    true,
+    file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  const inRecord = (node: ts.Node) =>
+    ts.isPropertyAssignment(node) && writerTaking(node.parent);
+  return nodesIn(source).flatMap((node) => {
+    const namesWriter =
+      (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) &&
+      RECORD_WRITERS.has(node.text) &&
+      !(ts.isImportSpecifier(node.parent) && !node.parent.propertyName);
+    const found = namesWriter
+      ? recordWrite(node)
+      : inRecord(node)
+        ? []
+        : otherWrite(node);
+    return found.map((write) => ({ file, ...write }));
+  });
+}
+
+const productionWrites = () =>
   execFileSync(
     "git",
     [
@@ -381,19 +430,35 @@ const productionFiles = () =>
     { cwd: ROOT, encoding: "utf8" },
   )
     .split("\n")
-    .filter((f) => /\/src\/.*\.tsx?$/.test(f) && !f.includes("/ui-proof/"))
-    .sort();
-
-test("every place that sets In progress asks the check first (#1455)", () => {
-  const found = productionFiles()
-    .flatMap((file) => writersIn(file, read(file)))
     .filter(
-      ({ file, writes }) => !OTHER_STATUSES.includes(`${file} ${writes}`),
-    );
+      (f) =>
+        /\/src\/.*\.tsx?$/.test(f) &&
+        !f.includes("/ui-proof/") &&
+        !f.startsWith("packages/db/src/"),
+    )
+    .sort()
+    .flatMap((file) => writesIn(file, read(file)));
+
+test("every write that can put work In progress asks the check, or is examined (#1455)", () => {
+  const found = productionWrites();
+  const listed = (verdict: Verdict) =>
+    found
+      .filter((w) => w.verdict === verdict)
+      .map(({ file, writes }) => `${file} ${writes}`);
   assert.deepEqual(
-    found,
-    WRITERS.map(({ file, writes }) => ({ file, writes, asks: true })),
-    "a place that sets In progress is new, gone or doesn't ask the check",
+    listed("guarded"),
+    WRITERS.map(({ file, writes }) => `${file} ${writes}`),
+    "a path into In progress is new or gone, or lost its check",
+  );
+  assert.deepEqual(
+    listed("unguarded"),
+    OTHER_STATUSES,
+    "this can put work In progress without asking the check",
+  );
+  assert.deepEqual(
+    listed("unread"),
+    Object.values(EXAMINED).flat(),
+    "write the fields inline, or examine the write and list it",
   );
 });
 
@@ -401,70 +466,130 @@ test("the guard fails for each path whose check is removed or ignored", () => {
   for (const [i, { path, file, writes }] of WRITERS.entries()) {
     const code = read(file);
     const nth = WRITERS.slice(0, i).filter((w) => w.file === file).length;
-    const asks = (changed: string) => {
-      const writer = writersIn(file, changed)[nth];
-      assert.equal(writer?.writes, writes, path);
-      return writer.asks;
+    const verdict = (changed: string) => {
+      const write = writesIn(file, changed).filter(
+        (w) =>
+          w.verdict !== "unread" &&
+          !OTHER_STATUSES.includes(`${w.file} ${w.writes}`),
+      )[nth];
+      assert.equal(write?.writes, writes, path);
+      return write.verdict;
     };
-    assert.equal(asks(code), true, path);
-    assert.equal(asks(code.replaceAll(`${CHECK}(`, "unchecked(")), false, path);
-    assert.equal(
-      asks(code.replaceAll(/"error" in \w+/g, "false")),
-      false,
-      path,
-    );
+    assert.equal(verdict(code), "guarded", path);
+    for (const broken of [
+      code.replaceAll(`${CHECK}(`, "unchecked("),
+      code.replaceAll(/"error" in \w+/g, "false"),
+    ])
+      assert.equal(verdict(broken), "unguarded", path);
   }
-  const bypass = `async function f(tx, id, status) {
-    await updateRecord(tx, "work_order", id, { status: "in_progress" });
-    await updateRecord(tx, "work_order", id, { status });
-    await tx.query("UPDATE work_order SET status = $1");
-    order.status = "in_progress";
-  }`;
-  assert.deepEqual(
-    writersIn("bypass.ts", bypass).map((w) => w.asks),
-    [false, false, false, false],
-  );
 });
 
-test("every work order write is one the guard can read or an examined one (#1455)", () => {
-  assert.deepEqual(
-    productionFiles()
-      .filter((file) => !file.startsWith("packages/db/src/"))
-      .flatMap((file) => unreadWritesIn(file, read(file))),
-    Object.values(EXAMINED).flat(),
-    "write the fields inline, or examine the write and list it",
-  );
-});
+/** Ways to write the same fields that the guard reads through. */
+const READ = {
+  direct: (o: string) => o,
+  parenthesized: (o: string) => `((${o}))`,
+  asserted: (o: string) => `${o} as Record<string, unknown>`,
+  "asserted before": (o: string) => `<Record<string, unknown>>${o}`,
+  satisfying: (o: string) => `(${o} satisfies object)!`,
+  conditional: (o: string) => `late ? ${o} : { title: "Check the seal" }`,
+  "conditional, other side": (o: string) => `late ? {} : (${o})`,
+  spread: (o: string) => `{ ...${o} }`,
+  "spread when": (o: string) => `{ title: "a", ...(late && (${o} as object)) }`,
+};
+/** Ways it doesn't read, so it must refuse them whatever they hold. */
+const UNREAD = {
+  either: (o: string) => `given ?? ${o}`,
+  sequence: (o: string) => `(log(), ${o})`,
+  call: (o: string) => `Object.freeze(${o})`,
+  awaited: (o: string) => `await ${o}`,
+  picked: (o: string) => `[${o}][0]`,
+  made: (o: string) => `(() => (${o}))()`,
+  computed: (o: string) => `{ ["sta" + "tus"]: ${o} }`,
+};
 
-test("the guard fails for a status hidden in a named patch", () => {
+test("the same fields get the same verdict however they are written", () => {
   const file = "apps/server/src/work-orders.ts";
   const code = read(file);
   const real = '  await updateRecord(tx, "work_order", id, next);\n';
   assert.equal(code.split(real).length, 2);
-  const before = unreadWritesIn(file, code);
-  const added = (patch: string) =>
-    unreadWritesIn(file, code.replace(real, `${patch}\n${real}`)).length -
-    before.length;
-  const write = 'await updateRecord(tx, "work_order", id, patch);';
-  const status = 'nextStatus("complete", "back")!.to';
-  for (const hidden of [
-    `const patch = { status: ${status} }; ${write}`,
-    `const patch = { status: "in_progress" }; ${write}`,
-    `const status = ${status}; const patch = { status }; ${write}`,
-    `const patch = { ["status"]: ${status} }; ${write}`,
-    `const inner = { status: ${status} }; const patch = { ...inner }; ${write}`,
-    `const patch: Record<string, unknown> = {}; patch["status"] = ${status}; ${write}`,
-    `const patch = {}; Object.assign(patch, { status: ${status} }); ${write}`,
-    `const patch = patchFor(id); ${write}`,
-    `const patch = { status: ${status} }; await updateRecord(tx, "work_order", id, { ...patch });`,
-    `const table = "work_order"; const patch = { status: ${status} }; await updateRecord(tx, table, id, patch);`,
-    `const save = updateRecord; await save(tx, "work_order", id, { status: ${status} });`,
+  const before = writesIn(file, code).length;
+  const added = (statements: string) =>
+    writesIn(file, code.replace(real, `${statements}\n${real}`)).length -
+    before;
+  const save = (fields: string) =>
+    `await updateRecord(tx, "work_order", id, ${fields});`;
+  const named = (fields: string) => `const patch = ${fields}; ${save("patch")}`;
+  const back = 'nextStatus("complete", "back")!.to';
+
+  for (const status of [
+    `{ status: ${back} }`,
+    `{ status: (${back} as string) }`,
+    `{ "status": late ? "cancelled" : ${back} }`,
+    `{ status: ("in_progress") }`,
+    `{ status: "in_" + "progress" }`,
+    "{ status }",
+    "{ get status() { return other; } }",
   ])
-    assert.equal(added(hidden), 1, hidden);
+    for (const [shape, write] of Object.entries({ ...READ, ...UNREAD }))
+      for (const place of [save, named])
+        assert.ok(
+          added(place(write(status))) > 0,
+          `${shape}: ${place(write(status))}`,
+        );
+
   for (const harmless of [
-    `const patch = { title: "Check the seal" }; ${write}`,
-    `const patch = { status: "cancelled" }; ${write}`,
-    'const patch = patchFor(id); await updateRecord(tx, "asset", id, patch);',
+    '{ title: "Check the seal" }',
+    '{ status: ("cancelled" as const) }',
+  ]) {
+    for (const [shape, write] of Object.entries(READ))
+      assert.equal(added(save(write(harmless))), 0, shape);
+    for (const [shape, write] of Object.entries(UNREAD))
+      assert.ok(added(save(write(harmless))) > 0, shape);
+    assert.equal(added(named(harmless)), 0, harmless);
+  }
+
+  const status = `{ status: ${back} }`;
+  for (const hidden of [
+    `const patch = {}; patch["status"] = ${back}; ${save("patch")}`,
+    `const patch = {}; patch[key] = ${back}; ${save("patch")}`,
+    `const patch = {}; Object.assign(patch, ${status}); ${save("patch")}`,
+    `const patch = {}; fill(patch); ${save("patch")}`,
+    `let patch = {}; patch = ${status}; ${save("patch")}`,
+    save("patchFor(id)"),
+    `await updateRecord(...[tx, "work_order", id, ${status}]);`,
+    `await updateRecord(tx, ("work_order" as string), id, ${status});`,
+    `await updateRecord(tx, late ? "asset" : "work_order", id, ${status});`,
+    `let table = "asset"; table = "work_order"; await updateRecord(tx, table, id, ${status});`,
+    `await createRecord(tx, "work_order", ${status});`,
+    `await removeRecord(tx, "work_order", id, ${status});`,
+    `await db.updateRecord(tx, "work_order", id, ${status});`,
+    `await db["updateRecord"](tx, "work_order", id, ${status});`,
+    `await (updateRecord)(tx, "work_order", id, ${status});`,
+    `await updateRecord.call(null, tx, "work_order", id, ${status});`,
+    `const write = updateRecord; await write(tx, "work_order", id, ${status});`,
+    'await tx.client.query("UPDATE work_order SET status = $1", [to]);',
+    `order["status"] = (${back});`,
+    'order.status ??= "in_progress";',
   ])
-    assert.equal(added(harmless), 0, harmless);
+    assert.ok(added(hidden) > 0, hidden);
+  assert.equal(added('await updateRecord(tx, "asset", id, patchFor(id));'), 0);
+});
+
+test("a real path keeps its verdict however its fields are written", () => {
+  const file = "apps/server/src/work-order-time.ts";
+  const fields = "{ status: open.from_status }";
+  const code = read(file);
+  assert.equal(code.split(fields).length, 3, "resume and undo");
+  for (const [shape, write] of Object.entries(READ)) {
+    const verdicts = (changed: string) =>
+      writesIn(file, changed.replaceAll(fields, write(fields))).map(
+        (w) => w.verdict,
+      );
+    assert.deepEqual(verdicts(code), ["guarded", "guarded"], shape);
+    assert.deepEqual(
+      verdicts(code.replaceAll(`${CHECK}(`, "unchecked(")),
+      ["unguarded", "unguarded"],
+      shape,
+    );
+  }
 });
