@@ -2425,7 +2425,7 @@ function WorkOrderPage({
             reader={data.similar.reader}
             order={order}
             online={status.connection === "online"}
-            record={(id, close) => (
+            record={(id, close, returnHere) => (
               <WorkOrderScreens
                 data={data}
                 open={{
@@ -2437,7 +2437,19 @@ function WorkOrderPage({
                 over={purchaseWindow}
                 pmVersion={pmVersion}
                 renderPurchase={renderPurchase}
-                onOpen={(next) => (next ? onOpen(next) : close())}
+                onOpen={(next) => {
+                  if (!next) return close();
+                  if (next.kind === "page" && next.id === order.id) {
+                    returnHere();
+                    if (
+                      Object.keys(next).every(
+                        (key) => key === "kind" || key === "id",
+                      )
+                    )
+                      return;
+                  }
+                  onOpen(next);
+                }}
                 onClose={close}
                 onMessage={onMessage}
                 onSettle={onSettle}

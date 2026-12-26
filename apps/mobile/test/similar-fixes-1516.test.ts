@@ -6,7 +6,7 @@ import { codeOf } from "../src/work-orders/model.ts";
 import * as model from "../src/work-orders/similar-fixes.ts";
 import type { WorkOrderNode } from "../src/work-orders/store.ts";
 import { order } from "./phone-week-1359-samples.ts";
-import { type Drawn, h, mount } from "./render-bar.ts";
+import { type Drawn, h, mount, standInHooks } from "./render-bar.ts";
 
 const at = "2026-08-12T23:00:00Z";
 function job(n: number, extra: Partial<WorkOrder> = {}): WorkOrderNode {
@@ -444,39 +444,7 @@ it("hides the list from screen readers only while an earlier record covers it", 
 
 it("draws a purchase window only on the deepest open record", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
-  const { workForms } = await import("./form-cases-1363-work.ts");
-  const { openForm } = await import("./form-exits-1363.ts");
-  const form = workForms["Cancel a work order"];
-  assert.ok(form);
-  const base = form.props(() => {});
-  const reader = async (id: string) => ({
-    kind: "ok",
-    value: [fix(job(id === current.id ? 2 : 1))],
-  });
-  const { screen } = await openForm(
-    {
-      ...form,
-      start: undefined,
-      names: {
-        ...form.names,
-        AbortController,
-        FullScreenTask: "View",
-        Screen: "View",
-        SheetHeader: "View",
-        useBottomInset: () => 0,
-        useShellStatus: () => ({ connection: "online", sync: world.sync }),
-      },
-      given: {
-        order: current,
-        data: {
-          ...(base.data as object),
-          orders: [current, ...prior],
-          similar: { reader },
-        },
-      },
-    },
-    { platform: "android" },
-  );
+  const { screen } = await records("android", 2);
   for (const n of [2, 1]) {
     await screen.last("Similar past fixes, 1");
     await screen.last(model.fixText(fix(job(n)), "This asset", "UTC").label);
@@ -490,3 +458,112 @@ it("draws a purchase window only on the deepest open record", async (t) => {
     [3],
   );
 });
+
+async function records(platform: "ios" | "android", parent: number) {
+  const { workForms } = await import("./form-cases-1363-work.ts");
+  const { openForm } = await import("./form-exits-1363.ts");
+  const form = workForms["Cancel a work order"];
+  assert.ok(form);
+  const base = form.props(() => {});
+  const reader = async (id: string) => ({
+    kind: "ok",
+    value: [fix(job(id === current.id ? 2 : 1))],
+  });
+  const shell: unknown[] = [];
+  const { screen } = await openForm(
+    {
+      ...form,
+      name: "WorkOrderScreens",
+      start: undefined,
+      names: {
+        ...form.names,
+        AbortController,
+        RecordBar: ({ code }: { code: string }) => {
+          const [draft, edit] = standInHooks.useState("") as [
+            string,
+            (s: string) => void,
+          ];
+          return h("Press", {
+            label: code + draft,
+            onPress: () => edit(" unsent"),
+          });
+        },
+        FullScreenTask: "View",
+        Screen: "View",
+        SheetHeader: "View",
+        useBottomInset: () => 0,
+        useShellStatus: () => ({ connection: "online", sync: world.sync }),
+      },
+      given: {
+        open: { kind: "page", id: current.id },
+        onOpen: (next: unknown) => shell.push(next),
+        data: {
+          ...(base.data as object),
+          orders: [
+            job(7, { status: "scheduled", follow_up_of: job(parent).id }),
+            job(2, { follow_up_of: job(1).id }),
+            job(1),
+            job(3, { follow_up_of: job(1).id }),
+          ],
+          similar: { reader },
+        },
+      },
+    },
+    { platform },
+  );
+
+  return { screen, shell };
+}
+for (const platform of ["ios", "android"] as const)
+  for (const [depth, target] of [
+    [1, 7],
+    [2, 2],
+    [2, 7],
+    [2, 3],
+  ] as const) {
+    it(`returns through ${depth} earlier records to WO-${target} on ${platform}`, async (t) => {
+      t.mock.timers.enable({ apis: ["setInterval"] });
+      const { screen, shell } = await records(
+        platform,
+        depth === 2 && target === 7 ? 1 : 2,
+      );
+      for (const n of depth === 1 ? [2] : [2, 1]) {
+        if (n === (target === 7 ? 2 : 1) && target !== 3) {
+          const bar = screen
+            .drawn()
+            .parts.filter(
+              (p) => p.type === "Press" && p.path.includes("/RecordBar"),
+            )
+            .at(-1);
+          assert.ok(bar);
+          (bar.props.onPress as () => void)();
+        }
+        await screen.last("Similar past fixes, 1");
+        await screen.last(
+          model.fixText(fix(job(n)), "This asset", "UTC").label,
+        );
+      }
+      await screen.last(`WO-${target} · ${job(target).title}`);
+      assert.deepEqual(
+        shell,
+        target === 3 ? [{ kind: "page", id: job(3).id }] : [],
+      );
+      if (target === 3) return;
+      await screen.with({ over: h("View", { testID: "purchase" }) });
+      const parts = screen.drawn().parts;
+      assert.deepEqual(
+        parts
+          .filter((p) => p.props.testID === "purchase")
+          .map((p) => p.path.split("/WorkOrderPage").length - 1),
+        [target === 7 ? 1 : 2],
+      );
+      assert.match(
+        String(
+          parts
+            .filter((p) => p.type === "Press" && p.path.includes("/RecordBar"))
+            .at(-1)?.props.label,
+        ),
+        /unsent/,
+      );
+    });
+  }

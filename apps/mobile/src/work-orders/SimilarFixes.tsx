@@ -109,7 +109,7 @@ export function SimilarFixes({
   reader: Reader;
   online: boolean;
   onRecordOpen: (open: boolean) => void;
-  record: (id: string, close: () => void) => ReactNode;
+  record: (id: string, close: () => void, returnHere: () => void) => ReactNode;
 }) {
   const { colors, type, reduceMotion } = useShell();
   const [open, setOpen] = useState(false);
@@ -208,7 +208,7 @@ export function SimilarFixes({
               select={select}
             />
           </Screen>
-          {nested ? record(nested, () => select(null)) : null}
+          {nested ? record(nested, () => select(null), close) : null}
         </FullScreenTask>
       )}
     </>
