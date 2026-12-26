@@ -1,15 +1,35 @@
-import type { WorkOrderStatus } from "@hum/session";
+import {
+  isWorkOrderStatus,
+  type WorkOrderStatus,
+  workOrderStatuses,
+} from "@hum/session";
 
 /**
  * Agent keys read the work order status Hum stores as `approved` as
  * `to_plan`, the name people see (#1453). People's sessions and phones keep
- * the stored value, so a phone on an earlier version still syncs. Only the
- * fields named here change: a request's or a purchase's own `approved`, ids
- * and anything typed are left alone. A new read that sends a work order's
- * status to a key needs its fields here.
+ * the stored value, because phones on earlier versions send and check it. A
+ * new read that sends a work order's status to a key needs its fields here.
  */
 const STORED = "approved" satisfies WorkOrderStatus;
-export const KEY_TO_PLAN = "to_plan";
+const KEY_TO_PLAN = "to_plan";
+
+/** The work order statuses by the names a key sends and reads. */
+export const keyWorkOrderStatuses = workOrderStatuses.map((status) =>
+  status === STORED ? KEY_TO_PLAN : status,
+);
+
+function storedStatus(name: string): WorkOrderStatus | null {
+  if (name === KEY_TO_PLAN) return STORED;
+  return isWorkOrderStatus(name) && name !== STORED ? name : null;
+}
+
+/** The stored statuses a key asked for, or null when any name isn't one a key uses. */
+export function askedStatuses(
+  names: readonly string[],
+): WorkOrderStatus[] | null {
+  const asked = names.map(storedStatus);
+  return asked.every((status) => status !== null) ? asked : null;
+}
 
 type Answer = Record<string, unknown>;
 
@@ -33,7 +53,6 @@ const inField = (record: unknown, field: string): unknown =>
 const statuses = (list: unknown) =>
   each(list, (item) => rename(item, "status"));
 
-/** A conflict or late entry about a work order, as `hum_conflict_view` shows it. */
 function conflictRow(row: unknown): void {
   if (!isObject(row) || row.table_name !== "work_order") return;
   rename(row.late_was, "status");
@@ -54,11 +73,10 @@ function conflicts(body: Answer): void {
   });
   each(body.review, ({ row, record }) => {
     conflictRow(row);
-    // `state` is the work order's own only on an entry that belongs to one.
-    if (!isObject(record) || record.work_order_id === null) return;
-    rename(record, "state");
+    const workOrderId = inField(record, "work_order_id");
+    if (typeof workOrderId === "string") rename(record, "state");
     if (inField(row, "table_name") === "work_order")
-      rename(record.current_fields, "status");
+      rename(inField(record, "current_fields"), "status");
   });
   each(body.settled_first, ({ row }) => conflictRow(row));
 }
@@ -117,5 +135,7 @@ export async function keyAnswer(
   if (!change || !answer.ok) return answer;
   const body: unknown = await answer.json();
   if (isObject(body)) change(body);
-  return new Response(JSON.stringify(body), answer);
+  const renamed = new Response(JSON.stringify(body), answer);
+  renamed.headers.delete("content-length");
+  return renamed;
 }

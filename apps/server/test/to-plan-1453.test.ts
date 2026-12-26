@@ -12,12 +12,17 @@ import { keyAnswer } from "../src/key-status.ts";
 import { reportResultsNow } from "../src/report-cost.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
-// The work order status Hum stores as `approved` reads To plan (#1453): keys
-// read `to_plan`, people's sessions and phones keep the stored value.
-
 type Headers = Record<string, string>;
-// biome-ignore lint/suspicious/noExplicitAny: test answers vary by route
-type Answer = any;
+type Refusal = { error: string };
+type Order = { id: string; status: string; title: string };
+type OrderList = { work_orders: Order[] };
+type OrderDetail = {
+  work_order: Order;
+  events: { from_status: string | null; to_status: string }[];
+};
+type Pulled = {
+  pages: { rows: { table: string; row: Record<string, unknown> }[] }[];
+};
 
 describe("the work order status To plan (#1453)", () => {
   let h: SyncHarness;
@@ -28,7 +33,7 @@ describe("the work order status To plan (#1453)", () => {
   let lena: Headers;
   let key: Headers;
 
-  async function call(
+  async function call<Body>(
     who: Headers,
     method: string,
     path: string,
@@ -49,17 +54,19 @@ describe("the work order status To plan (#1453)", () => {
     );
     const text = await res.text();
     const data = text.startsWith("{") ? text : text.match(/^data: (.+)$/m)?.[1];
-    return { status: res.status, body: JSON.parse(data ?? "null") as Answer };
+    return { status: res.status, body: JSON.parse(data ?? "null") as Body };
   }
 
-  async function read(who: Headers, path: string): Promise<Answer> {
-    const { status, body } = await call(who, "GET", path);
+  async function read<Body>(who: Headers, path: string): Promise<Body> {
+    const { status, body } = await call<Body>(who, "GET", path);
     assert.equal(status, 200, JSON.stringify(body));
     return body;
   }
 
-  async function tool(name: string, args: unknown): Promise<Answer> {
-    const { body } = await call(key, "POST", "/api/mcp", {
+  async function tool<Body>(name: string, args: unknown) {
+    const { body } = await call<{
+      result: { isError?: boolean; content: [{ text: string }] };
+    }>(key, "POST", "/api/mcp", {
       jsonrpc: "2.0",
       id: 1,
       method: "tools/call",
@@ -67,18 +74,23 @@ describe("the work order status To plan (#1453)", () => {
     });
     return {
       isError: body.result.isError === true,
-      body: JSON.parse(body.result.content[0].text),
+      body: JSON.parse(body.result.content[0].text) as Body,
     };
   }
 
   async function newOrder(title: string, on = asset): Promise<string> {
-    const made = await call(lena, "POST", `/api/sites/${site}/work-orders`, {
-      asset_id: on,
-      location_id: null,
-      title,
-      work_type: "corrective",
-      urgency: "normal",
-    });
+    const made = await call<{ work_order: Order }>(
+      lena,
+      "POST",
+      `/api/sites/${site}/work-orders`,
+      {
+        asset_id: on,
+        location_id: null,
+        title,
+        work_type: "corrective",
+        urgency: "normal",
+      },
+    );
     assert.equal(made.status, 201, JSON.stringify(made.body));
     return made.body.work_order.id;
   }
@@ -122,18 +134,19 @@ describe("the work order status To plan (#1453)", () => {
     const planned = await move(moved, "plan", { from: "approved" });
     assert.equal(planned.status, 200, JSON.stringify(planned.body));
 
-    const detail = await read(key, `/api/work-orders/${order}`);
+    const detail = await read<OrderDetail>(key, `/api/work-orders/${order}`);
     assert.equal(detail.work_order.status, "to_plan");
     assert.equal(detail.work_order.title, "approved");
-    const history = (await read(key, `/api/work-orders/${moved}`)).events;
+    const history = (await read<OrderDetail>(key, `/api/work-orders/${moved}`))
+      .events;
     assert.deepEqual(
-      history.map((e: Answer) => [e.from_status, e.to_status]),
+      history.map((e) => [e.from_status, e.to_status]),
       [
         [null, "to_plan"],
         ["to_plan", "planned"],
       ],
     );
-    const own = await read(lena, `/api/work-orders/${order}`);
+    const own = await read<OrderDetail>(lena, `/api/work-orders/${order}`);
     assert.equal(own.work_order.status, "approved");
 
     for (const [path, list] of [
@@ -142,18 +155,22 @@ describe("the work order status To plan (#1453)", () => {
       [`/api/sites/${site}/backlog`, "orders"],
     ] as const) {
       const at = async (who: Headers) =>
-        (await read(who, path))[list].find((o: Answer) => o.id === order);
-      assert.equal((await at(key)).status, "to_plan", path);
-      assert.equal((await at(lena)).status, "approved", path);
+        (await read<Record<string, Order[]>>(who, path))[list]?.find(
+          (o) => o.id === order,
+        );
+      assert.equal((await at(key))?.status, "to_plan", path);
+      assert.equal((await at(lena))?.status, "approved", path);
       assert.deepEqual(
         { ...(await at(key)), status: "approved" },
         await at(lena),
       );
     }
 
-    const pulled = await call(key, "POST", "/api/sync/pull", { cursors: {} });
+    const pulled = await call<Pulled>(key, "POST", "/api/sync/pull", {
+      cursors: {},
+    });
     assert.equal(pulled.status, 200, JSON.stringify(pulled.body));
-    const rows: Answer[] = pulled.body.pages.flatMap((p: Answer) => p.rows);
+    const rows = pulled.body.pages.flatMap((p) => p.rows);
     const statuses = rows.flatMap(({ table, row }) =>
       table === "work_order"
         ? [row.status]
@@ -167,39 +184,92 @@ describe("the work order status To plan (#1453)", () => {
 
   it("gives an MCP tool the same status", async () => {
     const order = await newOrder("Check guard bolts");
-    const got = await tool("get_work_order", { work_order_id: order });
+    const got = await tool<OrderDetail>("get_work_order", {
+      work_order_id: order,
+    });
     assert.equal(got.isError, false, JSON.stringify(got.body));
     assert.equal(got.body.work_order.status, "to_plan");
-    const listed = await tool("list_work_orders", { site_id: site });
+    const listed = await tool<OrderList>("list_work_orders", { site_id: site });
     assert.equal(
-      listed.body.work_orders.find((o: Answer) => o.id === order).status,
+      listed.body.work_orders.find((o) => o.id === order)?.status,
       "to_plan",
     );
+  });
+
+  it("takes to_plan as a key's status filter and refuses approved, by API and by MCP", async () => {
+    const waiting = await newOrder("Fit new belt");
+    const moved = await newOrder("Align conveyor");
+    await move(moved, "plan", { from: "approved" });
+    const list = `/api/sites/${site}/work-orders`;
+    const all = await read<OrderList>(key, list);
+    const inStatus = (status: string) =>
+      all.work_orders.filter((o) => o.status === status);
+    const viaTool = (status: string) =>
+      tool<Refusal>("list_work_orders", { site_id: site, status });
+
+    for (const [status, order] of [
+      ["to_plan", waiting],
+      ["planned", moved],
+    ] as const) {
+      const kept = inStatus(status);
+      assert.ok(kept.some((o) => o.id === order));
+      const byApi = await read(key, `${list}?status=${status}`);
+      assert.deepEqual(byApi, { ...all, work_orders: kept });
+      assert.deepEqual(await viaTool(status), { isError: false, body: byApi });
+    }
+    for (const status of ["approved", "", "nonsense"]) {
+      const byApi = await call<Refusal>(key, "GET", `${list}?status=${status}`);
+      assert.deepEqual([byApi.status, byApi.body.error], [400, "bad_request"]);
+      const byTool = await viaTool(status);
+      assert.deepEqual(
+        [byTool.isError, byTool.body.error],
+        [true, "bad_request"],
+      );
+    }
+    const both = await call(
+      key,
+      "GET",
+      `${list}?status=to_plan&status=approved`,
+    );
+    assert.equal(both.status, 400);
+
+    const session = await read(lena, list);
+    assert.deepEqual(await read(lena, `${list}?status=approved`), session);
   });
 
   it("refuses a work order status from a key, by either name", async () => {
     const order = await newOrder("Grease drive chain");
     const why = { reason: "The bearing is loud" };
     for (const status of ["approved", "to_plan"]) {
-      const changed = await call(key, "PATCH", `/api/work-orders/${order}`, {
-        ...why,
-        status,
-      });
+      const changed = await call<Refusal>(
+        key,
+        "PATCH",
+        `/api/work-orders/${order}`,
+        {
+          ...why,
+          status,
+        },
+      );
       assert.deepEqual(
         [changed.status, changed.body.error],
         [400, "bad_request"],
       );
-      const made = await call(key, "POST", `/api/sites/${site}/work-orders`, {
-        ...why,
-        asset_id: asset,
-        location_id: null,
-        title: "Grease idler",
-        work_type: "corrective",
-        urgency: "normal",
-        status,
-      });
+      const made = await call<Refusal>(
+        key,
+        "POST",
+        `/api/sites/${site}/work-orders`,
+        {
+          ...why,
+          asset_id: asset,
+          location_id: null,
+          title: "Grease idler",
+          work_type: "corrective",
+          urgency: "normal",
+          status,
+        },
+      );
       assert.deepEqual([made.status, made.body.error], [400, "bad_request"]);
-      const planned = await call(
+      const planned = await call<Refusal>(
         key,
         "POST",
         `/api/work-orders/${order}/plan`,
@@ -218,7 +288,7 @@ describe("the work order status To plan (#1453)", () => {
       });
       assert.equal(viaTool.isError, true, JSON.stringify(viaTool.body));
     }
-    const kept = await read(key, `/api/work-orders/${order}`);
+    const kept = await read<OrderDetail>(key, `/api/work-orders/${order}`);
     assert.equal(kept.work_order.status, "to_plan");
   });
 
@@ -250,11 +320,15 @@ describe("the work order status To plan (#1453)", () => {
       },
     );
     assert.equal(decided.status, 200, JSON.stringify(decided.body));
-    const { requests } = await read(key, `/api/sites/${site}/requests`);
-    const listed = requests.find((r: Answer) => r.id === request);
-    assert.equal(listed.state, "approved");
-    assert.equal(listed.description, "approved");
-    const { decision } = await read(key, `/api/public/requests/${token}`);
+    const { requests } = await read<{
+      requests: { id: string; state: string; description: string }[];
+    }>(key, `/api/sites/${site}/requests`);
+    const listed = requests.find((r) => r.id === request);
+    assert.equal(listed?.state, "approved");
+    assert.equal(listed?.description, "approved");
+    const { decision } = await read<{
+      decision: { state: string; work_order_status: string };
+    }>(key, `/api/public/requests/${token}`);
     assert.equal(decision.state, "approved");
     assert.equal(decision.work_order_status, "to_plan");
   });
@@ -277,7 +351,7 @@ describe("the work order status To plan (#1453)", () => {
       "planned",
     );
     assert.equal(phone.store.records("sync_conflict").length, 0);
-    const back = await read(key, `/api/work-orders/${order}`);
+    const back = await read<OrderDetail>(key, `/api/work-orders/${order}`);
     assert.equal(back.work_order.status, "planned");
   });
 
@@ -298,9 +372,14 @@ describe("the work order status To plan (#1453)", () => {
     );
     await phone.engine.syncUntilDrained();
     const state = async (who: Headers) =>
-      (await read(who, `/api/sites/${site}/conflicts`)).review.find(
-        (r: Answer) => r.row.record_id === order,
-      )?.record.state;
+      (
+        await read<{
+          review: {
+            row: { record_id: string };
+            record: { state: string };
+          }[];
+        }>(who, `/api/sites/${site}/conflicts`)
+      ).review.find((r) => r.row.record_id === order)?.record.state;
     assert.equal(await state(lena), "approved");
     assert.equal(await state(key), "to_plan");
   });
@@ -338,11 +417,17 @@ describe("the work order status To plan (#1453)", () => {
       { ...kept, period: { dates: {}, previous: kept } },
     ] as unknown as ReportResult[]);
     assert.ok(seen);
-    const [result] = seen.results as Answer[];
+    const [result] = seen.results;
+    assert.ok(result?.source === "backlog");
     const now = `Backlog counts To plan and Planned${rest}`;
     assert.equal(result.backlog.definition, now);
-    assert.equal(result.period.previous.backlog.definition, now);
-    const live = await read(lena, `/api/sites/${site}/backlog`);
+    const previous = result.period?.previous;
+    assert.ok(previous?.source === "backlog");
+    assert.equal(previous.backlog.definition, now);
+    const live = await read<{ definition: string }>(
+      lena,
+      `/api/sites/${site}/backlog`,
+    );
     assert.ok(live.definition.startsWith(now), live.definition);
   });
 });
@@ -461,6 +546,17 @@ describe("what a key's answer renames (#1453)", () => {
       await seen("/api/sites/:siteId/conflicts", late("approved")),
       late("to_plan"),
     );
+  });
+
+  it("drops the old answer's length and keeps its other headers", async () => {
+    const answer = Response.json(
+      { work_order: { status: "approved" } },
+      { headers: { "content-length": "36", "cache-control": "no-store" } },
+    );
+    const renamed = await keyAnswer("/api/work-orders/:id", answer);
+    assert.equal(renamed.headers.get("content-length"), null);
+    assert.equal(renamed.headers.get("cache-control"), "no-store");
+    assert.equal(renamed.headers.get("content-type"), "application/json");
   });
 
   it("leaves a refusal and a route with no work order status as they are", async () => {

@@ -15,6 +15,7 @@ import {
   siteToday,
   timeSheet,
   workOrderLabour,
+  workOrderStatusLabels,
 } from "@hum/session";
 import {
   type MaintenanceCost,
@@ -352,10 +353,8 @@ function costResultNow(
   };
 }
 
-// i18n-ignore: matched in a kept result, never shown on its own
-const OLD_BACKLOG_WORDS = "Backlog counts Approved and Planned";
-// i18n-ignore: the same words of the kept text, as `server.backlog.definitionToPlan` has them now
-const BACKLOG_WORDS = "Backlog counts To plan and Planned";
+// i18n-ignore: matched in a kept result, never shown
+const OLD_BACKLOG_STATUS = /(?<=^Backlog counts )Approved(?= and Planned)/;
 
 /** A Backlog chart kept before its status `Approved` was named `To plan` (#1453) explains itself with today's name. */
 function backlogWordsNow<R extends ReportResult>(result: R): R {
@@ -365,7 +364,10 @@ function backlogWordsNow<R extends ReportResult>(result: R): R {
     ...result,
     backlog: {
       ...backlog,
-      definition: backlog.definition.replace(OLD_BACKLOG_WORDS, BACKLOG_WORDS),
+      definition: backlog.definition.replace(
+        OLD_BACKLOG_STATUS,
+        workOrderStatusLabels.approved,
+      ),
     },
     ...(period?.previous && {
       period: { ...period, previous: backlogWordsNow(period.previous) },

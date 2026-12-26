@@ -1,17 +1,21 @@
-import { createTranslator, type Message } from "./index.ts";
+import { createTranslator } from "./index.ts";
 import { partUsage } from "./messages/en/part-usage.ts";
 import { session } from "./messages/en/session.ts";
 
-const words: Record<keyof typeof session | keyof typeof partUsage, Message> = {
-  ...session,
-  ...partUsage,
-};
-export const t = createTranslator(words as typeof session & typeof partUsage);
+export const t = createTranslator({ ...session, ...partUsage });
+
+let toPlanKey: Extract<
+  keyof typeof session,
+  `session.work-order-lifecycle.workOrderStatusLabels.${"approved" | "to_plan"}`
+> = "session.work-order-lifecycle.workOrderStatusLabels.to_plan";
 
 /** Phones keep `Approved` until #1514 renames the status there and removes this. */
 export function keepPhoneStatusWord(): void {
-  words["session.work-order-lifecycle.workOrderStatusLabels.to_plan"] =
-    "Approved";
+  toPlanKey = "session.work-order-lifecycle.workOrderStatusLabels.approved";
+}
+
+export function toPlanWord(): string {
+  return t(toPlanKey);
 }
 
 // These plain catalog messages can be attached to records. Unknown keys from

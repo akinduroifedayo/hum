@@ -1,5 +1,5 @@
 import { perLanguage } from "@hum/i18n";
-import { t } from "@hum/i18n/session";
+import { t, toPlanWord } from "@hum/i18n/session";
 import { isObject } from "./parse.ts";
 import type { Action } from "./roles.ts";
 
@@ -21,9 +21,9 @@ export const workOrderStatusLabels: Record<WorkOrderStatus, string> =
     requested: t(
       "session.work-order-lifecycle.workOrderStatusLabels.requested",
     ),
-    // Read each time, because phones choose their word after this table is built.
+    // A getter, because phones choose their word after this table is built (#1514).
     get approved() {
-      return t("session.work-order-lifecycle.workOrderStatusLabels.to_plan");
+      return toPlanWord();
     },
     planned: t("session.work-order-lifecycle.workOrderStatusLabels.planned"),
     scheduled: t(
