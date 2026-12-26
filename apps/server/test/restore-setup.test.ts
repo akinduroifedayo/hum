@@ -43,11 +43,19 @@ const unused = {} as never;
 /** What the owner's process does, with each step under the test's control. */
 function controlledJobs(h: Awaited<ReturnType<typeof restoreDatabase>>) {
   const orders: RestoreOrder[] = [];
+  const claims = new Set<string>();
+  let together = 1;
+  let arrived = () => {};
+  const all = new Promise<void>((resolve) => {
+    arrived = resolve;
+  });
   let job: { browser: string; claimId: string; progress: RestoreJobProgress };
   let taken = false;
   const jobs: RestoreJobs = {
     async enqueue(order) {
       orders.push(order);
+      if (orders.length >= together) arrived();
+      await all;
       const { rows } = await h.app.query<{
         answer: { refused?: "unknown"; id: string; claim_id: string };
       }>("SELECT hum_claim_restore_upload($1) AS answer", [order.browserHash]);
@@ -55,6 +63,7 @@ function controlledJobs(h: Awaited<ReturnType<typeof restoreDatabase>>) {
       assert.ok(answer);
       if (answer.refused) return { ok: false, error: answer.refused };
       assert.equal(answer.id, order.uploadId);
+      claims.add(answer.claim_id);
       job = {
         browser: order.browserHash,
         claimId: answer.claim_id,
@@ -90,6 +99,11 @@ function controlledJobs(h: Awaited<ReturnType<typeof restoreDatabase>>) {
   return {
     jobs,
     orders,
+    claims,
+    /** Holds the first orders until this many have come. */
+    meet(orders: number) {
+      together = orders;
+    },
     show(progress: RestoreJobProgress) {
       job.progress = progress;
     },
@@ -515,6 +529,29 @@ describe("restoring at first run, over HTTP", { timeout: 180_000 }, () => {
     assert.equal(i.control.orders.length, 2);
   });
 
+  it("answers two tabs that confirm at the same moment, with one claim", async (t) => {
+    const i = await install(t);
+    const mine = i.browser();
+    await mine.upload(zip);
+    i.control.meet(2);
+    const confirm = () =>
+      mine.post("confirm", { person_id: admin, password: PASSWORD });
+    for (const reply of await Promise.all([confirm(), confirm()])) {
+      assert.equal(reply.status, 200);
+      assert.deepEqual(reply.body, { state: "restoring" });
+    }
+    const [one, two] = i.control.orders;
+    assert.equal(i.control.orders.length, 2);
+    assert.equal(one?.uploadId, two?.uploadId);
+    const { rows } = await i.h.owner.query(
+      "SELECT state, claim_id FROM restore_staging.upload",
+    );
+    assert.deepEqual(rows, [
+      { state: "claimed", claim_id: [...i.control.claims][0] },
+    ]);
+    assert.equal(i.control.claims.size, 1);
+  });
+
   it("lets one of two tabs win when one stops and the other confirms", async (t) => {
     const i = await install(t);
     const mine = i.browser();
@@ -799,12 +836,18 @@ describe("restoring at first run, before it is wired in", () => {
         people: unused,
       },
     });
-  const prepare = (on: ReturnType<typeof app>, url: string, origin?: string) =>
+  const prepare = (
+    on: ReturnType<typeof app>,
+    url: string,
+    origin?: string,
+    site?: string,
+  ) =>
     on.request(`${url}/api/setup/restore/prepare`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
         ...(origin && { origin }),
+        ...(site && { "sec-fetch-site": site }),
       },
       body: "{}",
     });
@@ -846,5 +889,22 @@ describe("restoring at first run, before it is wired in", () => {
       await status(behind, "http://hum:4000", "http://hum:4000"),
       403,
     );
+
+    // `pnpm dev` and some proxies rewrite Host, and a page opened at localhost
+    // isn't at the address HUM_PUBLIC_URL gives. The browser still knows.
+    for (const [on, origin] of [
+      [direct, "http://127.0.0.1:5173"],
+      [app("http://127.0.0.1:8080"), "http://localhost:8080"],
+    ] as const) {
+      const from = (site?: string) =>
+        status(on, "http://127.0.0.1:4000", origin, site);
+      assert.equal(await from("same-origin"), 503);
+      for (const site of [undefined, "same-site", "cross-site", "none"])
+        assert.equal(await from(site), 403, site);
+      assert.equal(
+        await status(on, "http://127.0.0.1:4000", undefined, "same-origin"),
+        403,
+      );
+    }
   });
 });

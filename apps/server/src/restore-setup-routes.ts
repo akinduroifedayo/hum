@@ -52,9 +52,12 @@ function refused(
 }
 
 /**
- * Every write here comes before sign-in, so it must name Hum's own address as
- * its origin. A proxy that ends HTTPS passes plain HTTP on, so without
- * `HUM_PUBLIC_URL` the request's own host counts over HTTPS too.
+ * Every write here comes before sign-in, so it must come from Hum's own page.
+ * The browser says so in `Sec-Fetch-Site`, which no page can set and which
+ * holds when a proxy rewrites Host. It leaves that out over plain HTTP to
+ * another machine, so Hum's own address as the origin counts as well. A proxy
+ * that ends HTTPS passes plain HTTP on, so without `HUM_PUBLIC_URL` the
+ * request's own host counts over HTTPS too.
  */
 export function restoreSetupGuard(publicUrl?: string): MiddlewareHandler {
   const own =
@@ -64,10 +67,12 @@ export function restoreSetupGuard(publicUrl?: string): MiddlewareHandler {
     if (c.req.method !== "GET" && c.req.method !== "HEAD") {
       const origin = c.req.header("origin");
       const url = new URL(c.req.url);
-      const same = own
-        ? origin === own
-        : origin === url.origin || origin === `https://${url.host}`;
-      if (!same) return refused(c, { error: "failed" }, 403);
+      const same =
+        c.req.header("sec-fetch-site") === "same-origin" ||
+        (own
+          ? origin === own
+          : origin === url.origin || origin === `https://${url.host}`);
+      if (!origin || !same) return refused(c, { error: "failed" }, 403);
     }
     await next();
   };
