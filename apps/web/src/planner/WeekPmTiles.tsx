@@ -393,7 +393,8 @@ export function WeekGroupTile({
           aria-haspopup="dialog"
           onClick={(e) => onOpen(e.currentTarget)}
         >
-          {groupActionText("open", count)} ›
+          {groupActionText("open", count)}
+          <Icon id="chevron-right" size={14} />
         </button>
       </article>
     );
@@ -503,13 +504,13 @@ export function BacklogCardView({
           className="pw-card-action"
           onClick={(e) => onPlace(e.currentTarget)}
         >
-          {card.needsPlanFirst
-            ? `${words.planWorkOrder} ›`
-            : `${words.chooseShift} ›`}
+          {card.needsPlanFirst ? words.planWorkOrder : words.chooseShift}
+          <Icon id="chevron-right" size={14} />
         </button>
       ) : (
         <button type="button" className="pw-card-action" onClick={onOpen}>
-          {words.openWorkOrder} ›
+          {words.openWorkOrder}
+          <Icon id="chevron-right" size={14} />
         </button>
       )}
     </article>
@@ -569,7 +570,8 @@ export function BacklogGroupCard({
           className="pw-card-action"
           onClick={(e) => onPlace(e.currentTarget)}
         >
-          {groupActionText("chooseShift", group.cards.length)} ›
+          {groupActionText("chooseShift", group.cards.length)}
+          <Icon id="chevron-right" size={14} />
         </button>
       ) : null}
     </article>

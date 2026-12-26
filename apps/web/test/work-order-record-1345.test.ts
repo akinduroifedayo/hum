@@ -447,15 +447,15 @@ describe("The record page", () => {
     assert.match(panels, /aria-expanded=\{composing\}\s*disabled=\{offline\}/);
   });
 
-  it("fades the started job once, at 200ms, and the met checks at 120ms", () => {
+  it("fades the started job once, and the met checks faster", () => {
     assert.match(page, /justStarted \? " is-starting" : ""/);
     assert.match(
       css,
-      /\.is-starting \.wo-lead \{\s*animation: shell-fade-in 200ms/,
+      /\.is-starting \.wo-lead \{\s*animation: shell-fade-in var\(--duration-morph\)/,
     );
     assert.match(
       css,
-      /\.is-folding > \.wo-plan-head \{\s*animation: shell-fade-in 120ms/,
+      /\.is-folding > \.wo-plan-head \{\s*animation: shell-fade-in var\(--duration-press\)/,
     );
     assert.match(css, /prefers-reduced-motion: reduce[\s\S]*150ms/);
   });

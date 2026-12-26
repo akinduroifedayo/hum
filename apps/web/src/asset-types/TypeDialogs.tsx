@@ -1058,7 +1058,7 @@ function RemoveFieldDialog({
                   {impact.samples.map((s) => (
                     <li key={s.code}>
                       <span className="at-mono at-sample-code">{s.code}</span>
-                      <span className="at-mono at-sample-value">{s.value}</span>
+                      <span className="at-sample-value">{s.value}</span>
                     </li>
                   ))}
                   {impact.more > 0 ? (

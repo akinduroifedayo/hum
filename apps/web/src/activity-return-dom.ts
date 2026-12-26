@@ -190,7 +190,7 @@ function focusActivityHeading(head: HTMLElement) {
   const rail = head.closest("section, aside");
   const heading =
     rail?.querySelector<HTMLElement>(
-      '.rail-tabs [role="radio"][aria-checked="true"], .side-tabs-list [role="tab"][aria-selected="true"]',
+      '.side-tabs-list [role="tab"][aria-selected="true"]',
     ) ?? rail?.querySelector<HTMLElement>("h2");
   if (heading) focusOn(heading);
 }

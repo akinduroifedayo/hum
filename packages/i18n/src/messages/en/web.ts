@@ -2494,12 +2494,10 @@ export const web = {
   "web.conflicts.ConflictInboxPage.ClashSheet.2":
     "{value} changed it {inSentence} at {at}{value2}. {value3} changed it in Hum at {at2}. {nothingChanges}",
   "web.documents-copy.words.documents": "Documents",
-  "web.documents-copy.words.documentsCount": "Documents · {n}",
   "web.documents-copy.words.findFile": "Find technical files",
   "web.documents-copy.words.noFiles": "No matching files",
   "web.documents-copy.words.earlier": "Earlier version",
   "web.documents-copy.words.technical": "Technical documents",
-  "web.documents-copy.words.technicalCount": "Technical documents · {n}",
   "web.documents-copy.words.empty": "No technical documents yet",
   "web.documents-copy.words.add": "Add technical document",
   "web.documents-copy.words.loading": "Loading documents",

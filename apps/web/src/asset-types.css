@@ -60,26 +60,9 @@
 .at-chip {
   display: inline-flex;
   align-items: center;
-  min-height: 22px;
-  box-sizing: border-box;
-  padding: 0 var(--space-sm);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 16px;
-  overflow-wrap: anywhere;
-}
-/* Quiet criticality: a level, or that none is set, is never a warning. */
-.at-chip.is-mono,
-.at-chip.is-amber {
-  min-height: 18px;
-  padding: 0;
-  border: 0;
-  background: transparent;
   color: var(--text-secondary);
   font: 400 13px / 18px var(--font-sans);
+  overflow-wrap: anywhere;
 }
 .at-chip.is-amber {
   gap: 4px;
@@ -429,11 +412,7 @@ button.at-crumb {
 }
 .at-col-unit {
   width: 62px;
-  font-family: var(--font-mono);
   overflow-wrap: anywhere;
-}
-.at-fields thead .at-col-unit {
-  font-family: inherit;
 }
 .at-col-required {
   width: 86px;
@@ -521,8 +500,9 @@ button.at-crumb {
   width: 44px;
   height: 44px;
   border-radius: var(--radius-md);
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-fg);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
   font-size: var(--type-title-page-size);
   font-weight: 600;
   animation: at-fade var(--duration-fade) var(--ease-out);
@@ -656,10 +636,6 @@ button.at-crumb {
   min-height: 0;
   height: 100%;
 }
-.at-rail-body {
-  flex: 1;
-  min-height: 0;
-}
 .at-rail-rows {
   display: grid;
   margin: 0;
@@ -707,7 +683,7 @@ button.at-crumb {
   border: 0;
   border-radius: var(--radius-xs);
   background: none;
-  color: var(--text-primary);
+  color: var(--link-fg);
   font: inherit;
   font-weight: 500;
   cursor: pointer;
@@ -777,7 +753,7 @@ button.at-crumb {
   box-shadow: var(--shadow-modal);
   color: var(--text-primary);
   overflow-wrap: anywhere;
-  animation: at-dialog-in var(--duration-fade) var(--ease-out);
+  animation: at-dialog-in var(--duration-morph) var(--ease-out);
 }
 .at-dialog.is-480 {
   width: 480px;
@@ -1159,7 +1135,7 @@ button.at-crumb {
 
 @media (prefers-reduced-motion: reduce) {
   .at-dialog {
-    animation-name: at-fade;
+    animation: at-fade var(--duration-fade) var(--ease-out);
   }
 }
 
@@ -1332,19 +1308,23 @@ button.at-crumb {
 .is-compact .at-sheet ~ .shell-rail {
   background: var(--bg-sheet);
 }
-.at-page .at-section,
+.at-page :is(.at-section, .doc-section),
 .at-rail-inner.is-inline {
   background: var(--bg-sheet);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sheet);
 }
-.at-page .at-section > .at-section-head {
+.at-page .at-section > .at-section-head,
+.at-page .doc-section-head {
   align-content: center;
   border-bottom: 1px solid var(--border-hairline);
   box-sizing: border-box;
   margin: calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg)) 0;
   min-height: 48px;
   padding: var(--space-sm) var(--space-lg);
+}
+.at-page .doc-section-head + * {
+  margin-top: var(--space-md);
 }
 .at-sheet :is(.at-note, .at-banner:not(.is-redline)),
 .at-sheet .at-archived {
@@ -1354,7 +1334,7 @@ button.at-crumb {
   border-bottom: 0;
   padding-bottom: 0;
 }
-.at-page .at-section {
+.at-page :is(.at-section, .doc-section) {
   margin-top: var(--space-lg);
   padding: var(--space-lg);
 }
@@ -1430,8 +1410,7 @@ button.at-crumb {
 /* A count, a time or a reading is Geist with level digits. Codes stay mono. */
 .at-row-count,
 .at-col-used,
-.at-removed-kept,
-.at-rail-inner .at-mono {
+.at-removed-kept {
   font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
   word-spacing: normal;

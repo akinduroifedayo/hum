@@ -6,7 +6,7 @@
   color: var(--text-secondary);
   border: 1px solid var(--border-hairline);
   background: var(--bg-sheet);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   gap: 7px;
   padding: 6px 9px;
   white-space: nowrap;
@@ -32,15 +32,9 @@
   font-variant-numeric: tabular-nums;
 }
 .row-quantity {
-  display: inline-block;
-  font: 550 12px / 1.45 var(--font-sans);
+  font: 400 12.5px / 18px var(--font-sans);
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
-  background: var(--bg-tray);
-  border: 1px solid var(--border-hairline);
-  padding: 0 5px;
-  border-radius: 6px;
-  vertical-align: middle;
 }
 .notif-day > summary,
 .can-do > details > summary {
@@ -79,7 +73,7 @@
   padding-block: 14px;
 }
 .notif-item .notif-item-open {
-  border-radius: 7px;
+  border-radius: var(--radius-md);
 }
 .inbox-card .inbox-card-head,
 .inbox-record .inbox-name,
@@ -98,7 +92,7 @@
   row-gap: 8px;
 }
 .inbox-sheet-body .review-wasnow-field {
-  border-radius: 10px;
+  border-radius: var(--radius-sheet);
 }
 .review-wasnow-row,
 .audit-wasnow-field,
@@ -122,7 +116,7 @@
   border-block-start: 1px solid var(--border-hairline);
 }
 .triage-panel .triage-duplicate-copy {
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   color: var(--signal-amber-text);
 }
 .comment-row {
@@ -177,7 +171,7 @@
   padding-block: 12px;
 }
 .profile-dialog .profile-fields dd {
-  font-weight: 550;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 .site-profile .panel-rows > div,
@@ -202,7 +196,7 @@
   padding-block: 12px;
 }
 .purchase-filter .audit-chip {
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 .purchase-filter [role="status"] {
   font-variant-numeric: tabular-nums;
@@ -211,7 +205,7 @@
 .parts-detail-body h3,
 .doc-section-head h2,
 .cost-ledger-head h2 {
-  font: 620 16px / 1.35 var(--font-sans);
+  font: 600 16px / 1.35 var(--font-sans);
   color: var(--text-primary);
 }
 .cost-row,
@@ -313,7 +307,7 @@
 .wo-record-left h2,
 .co-section h2,
 .pm-contents-head h2 {
-  font-weight: 620;
+  font-weight: 600;
   line-height: 1.4;
 }
 .pm-row-open .pm-row-title,
@@ -334,7 +328,7 @@
 .pm-body .pm-card,
 .pm-contents-panel .cl-group,
 .at-body .at-summary {
-  border-radius: 10px;
+  border-radius: var(--radius-sheet);
 }
 .pm-section .cl-group,
 .doc-trail {
@@ -396,7 +390,7 @@
 }
 @media (min-width: 768px) {
   :is(.wk-dialog, .mail-dialog) {
-    border-radius: 15px;
+    border-radius: var(--radius-sheet);
   }
   .at-dialog:has(.sch-form, .dpm-form),
   .at-dialog.wo-compose {
@@ -463,11 +457,8 @@
   :is(.notif-day, .can-do details) > summary svg {
     transition: transform var(--duration-popover) var(--ease-out);
   }
-  :is(.notif-day, .can-do details)[open] > ul {
-    animation: hum-reveal-rows 145ms var(--ease-out);
-  }
-  :is(.at-dialog, .doc-dialog, .lst-modal, .wk-dialog, .mail-dialog)[open] {
-    animation: hum-enter-task 165ms var(--ease-out);
+  :is(.doc-dialog, .lst-modal, .wk-dialog, .mail-dialog)[open] {
+    animation: at-dialog-in var(--duration-morph) var(--ease-out);
   }
   .record-index .index-trigger,
   .choose-row,
@@ -482,19 +473,6 @@
     transform: scale(var(--press-scale));
   }
 }
-@keyframes hum-reveal-rows {
-  from {
-    opacity: 0.45;
-    transform: translateY(-3px);
-  }
-}
-@keyframes hum-enter-task {
-  from {
-    opacity: 0.5;
-    transform: translateY(5px) scale(0.99);
-  }
-}
-
 @media (max-width: 1100px) {
   .sheet-head .record-index .index-trigger,
   .parts-detail-actions .record-index .index-trigger {
@@ -543,7 +521,7 @@
   gap: 10px;
   padding-block: 12px;
   align-items: center;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 .pm-carry-head .pm-carry-missing {
   color: var(--text-secondary);
@@ -564,7 +542,7 @@
   font-variant-numeric: tabular-nums;
 }
 .wo-compose .wo-urgency-row {
-  border-radius: 10px;
+  border-radius: var(--radius-sheet);
 }
 .wo-compose .wo-urgency-row label,
 .wo-compose .wo-urgency-text {

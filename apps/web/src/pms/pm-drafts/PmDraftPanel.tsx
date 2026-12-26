@@ -280,7 +280,8 @@ export function PmDraftPanelView({
           onClick={onClose}
           disabled={panel.kind === "drafting"}
         >
-          <span aria-hidden="true">‹</span> {copy.backToForm}
+          <Icon id="chevron-right" size={16} />
+          {copy.backToForm}
         </button>
       ) : null}
       <header className="pmd-panel-head">

@@ -3988,7 +3988,7 @@ export function Shell({
                         key={`asset_type:${typeId}`}
                         api={documents.api}
                         owner={{ kind: "asset_type", id: typeId }}
-                        heading={documentsCopy.technicalCount}
+                        heading={documentsCopy.technical}
                         load={async () => {
                           const r = await documents.api.forOwner(
                             "asset_type",
@@ -4214,7 +4214,7 @@ export function Shell({
                         key={`asset:${asset.id}`}
                         api={documents.api}
                         owner={{ kind: "asset", id: asset.id }}
-                        heading={documentsCopy.documentsCount}
+                        heading={documentsCopy.documents}
                         load={() => documents.api.forAsset(asset.id)}
                         online={sites.online}
                         notify={notify}
@@ -4278,7 +4278,7 @@ export function Shell({
                           key={`location:${locationId}`}
                           api={documents.api}
                           owner={{ kind: "location", id: locationId }}
-                          heading={documentsCopy.technicalCount}
+                          heading={documentsCopy.technical}
                           load={async () => {
                             const r = await documents.api.forOwner(
                               "location",
