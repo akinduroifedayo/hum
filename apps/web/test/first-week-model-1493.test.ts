@@ -306,11 +306,21 @@ describe("Your first week, its words (#1493)", () => {
 });
 
 describe("Home's one filled button with the first week (#1493)", () => {
-  it("is the next step's only when Home has no other", () => {
-    assert.equal(filledButton(["admin"], false, true), "first_week");
-    assert.equal(filledButton(["admin"], false, false), null);
-    assert.equal(filledButton(["my_shift", "admin"], false, true), "timer");
-    assert.equal(filledButton(["crew", "admin"], false, true), "review");
-    assert.equal(filledButton(["admin"], true, true), null);
+  it("is the first the page has, and none after one it can't tell about yet", () => {
+    const none = { timer: false, review: false, first_week: true };
+    for (const [has, filled] of [
+      [none, "first_week"],
+      [{ ...none, first_week: false }, null],
+      [{ ...none, timer: true }, "timer"],
+      [{ ...none, review: true }, "review"],
+      [{ ...none, timer: true, review: true }, "timer"],
+      [{ ...none, timer: null }, null],
+      [{ ...none, timer: null, review: true }, null],
+      [{ ...none, review: null }, null],
+      [{ ...none, timer: true, review: null }, "timer"],
+    ] as const) {
+      assert.equal(filledButton(has, false), filled, JSON.stringify(has));
+      assert.equal(filledButton(has, true), null);
+    }
   });
 });

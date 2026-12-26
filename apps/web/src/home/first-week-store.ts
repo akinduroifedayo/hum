@@ -42,6 +42,15 @@ export function firstWeekPanel(
     : "list";
 }
 
+/** Whether the panel at `site` has a next step, whose button it shows. */
+export const firstWeekStepShown = (
+  week: FirstWeekState,
+  site: string,
+): boolean =>
+  firstWeekPanel(week, site) === "list" &&
+  week.list !== null &&
+  firstWeekProgress(week.list.steps).next !== null;
+
 const keyOf = (personId: string) => `hum.first_week:${personId}`;
 
 /**
