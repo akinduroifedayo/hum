@@ -15,6 +15,7 @@ import {
   type Caller,
   good,
   latest,
+  lockWaited,
   pushed,
   queue,
   reassign,
@@ -81,6 +82,23 @@ const hiddenRow = async (order: string, who: "Manager" | "Supervisor") =>
       [order, id(who)],
     )
   ).rows[0] ?? assert.fail("no waiting notification");
+
+const mine = async (who: Caller) => {
+  const { what, body } = await good(
+    ask(who, "GET", `/api/notification-settings?site=${site}`),
+  );
+  return read(what, body, parseMyNotificationSettings);
+};
+/** Quiet hours around the server's clock now, or well away from it. */
+const quietHours = (now: boolean) => {
+  const at = (hours: number) =>
+    new Date(Date.now() + hours * HOUR).toISOString().slice(11, 16);
+  return {
+    quiet_from: at(now ? -2 : 4),
+    quiet_to: at(now ? 2 : 6),
+    quiet_time_zone: "UTC",
+  };
+};
 
 it("counts what waits, and never shows it in the feed, the unread, a filter or a mark-all-read total", async () => {
   await rule("Big jobs");
@@ -226,6 +244,186 @@ it("pushes what kept quiet when the push it kept quiet for never leaves", async 
   await setRoles(both.person);
 });
 
+const UNREACHABLE = { failure: "relay_unreachable" } as const;
+/** The phones and texts of the pushes that leave while `send` runs. */
+async function leaving(send: () => Promise<unknown>) {
+  const from = packets.length;
+  await send();
+  const texts = await Promise.all(packets.slice(from).map(textOf));
+  return texts.map((text) => text ?? "nothing").sort();
+}
+/** Work whose approver is also its Technician, with its approval's push queued. */
+async function forBoth(name: string) {
+  const both = await someone(name, "Manager", "Technician");
+  await phoneOf("both", both.by);
+  await rule("Big jobs", {
+    approver_person_id: both.person,
+    // No phone: only the one push is looked at.
+    backup_person_id: h.admin,
+  });
+  await choose(h.admin, { approval_waiting: { push: false } });
+  const order = await make();
+  await dispatch();
+  return {
+    order,
+    assign: async () => {
+      await edit(order, { lead_id: both.person });
+      await dispatch();
+    },
+    leave: () => setRoles(both.person),
+  };
+}
+const ASSIGNED = ["both: Assigned to you"];
+
+for (const tries of [1, 3])
+  it(`pushes an assignment that kept quiet once the approval's push failed ${tries} time(s) and was decided`, async () => {
+    const { order, assign, leave } = await forBoth(`Tess Tries ${tries}`);
+    world.relay = UNREACHABLE;
+    await sendPushes();
+    await assign();
+    for (let n = 1; n < tries; n += 1) {
+      await retryNow();
+      await sendPushes();
+    }
+    world.relay = true;
+    await good(approve("Admin", order));
+    await retryNow();
+    assert.deepEqual(await leaving(sendPushes), ASSIGNED);
+    await retryNow();
+    assert.deepEqual(await leaving(sendPushes), [], "exactly one");
+    await leave();
+  });
+
+/**
+ * Priority 1 work whose approval's push failed once and has a next try, with
+ * `Priority 1 created` quiet behind it: its own dispatch failed the first
+ * time, so it came second.
+ */
+async function urgentBehind() {
+  await rule("Big jobs");
+  const order = await make({ urgency: "emergency" });
+  const { rowCount } = await h.pool.query(
+    `UPDATE hum_event SET dispatch_after = now() + interval '1 hour'
+     WHERE record_id = $1 AND kind = 'priority_one_created'`,
+    [order],
+  );
+  assert.equal(rowCount, 1);
+  await dispatch();
+  world.relay = UNREACHABLE;
+  await sendPushes();
+  await h.pool.query(
+    "UPDATE hum_event SET dispatch_after = now() WHERE record_id = $1 AND dispatched_at IS NULL",
+    [order],
+  );
+  await dispatch();
+  await sendPushes();
+  world.relay = true;
+  return order;
+}
+const URGENT = "Supervisor: Priority 1 created";
+
+it("pushes Priority 1 that kept quiet once the approval's push failed and was decided", async () => {
+  const order = await urgentBehind();
+  await good(approve("Manager", order));
+  await retryNow();
+  assert.deepEqual(await leaving(sendPushes), [URGENT]);
+});
+
+for (const any_hour_urgent of [true, false])
+  it(`asks the quiet one for its own decision when quiet hours hold the first, with the any-hour opt-in ${any_hour_urgent ? "on" : "off"}`, async () => {
+    const held = async () => (await mine("Supervisor")).now.held;
+    const before = await held();
+    const order = await urgentBehind();
+    await choose(
+      id("Supervisor"),
+      {},
+      { ...quietHours(true), any_hour_urgent },
+    );
+    await retryNow();
+    const told = await leaving(sendPushes);
+    assert.deepEqual(
+      told.filter((text) => text.startsWith("Supervisor")),
+      any_hour_urgent ? [URGENT] : [],
+    );
+    assert.equal((await hiddenRow(order, "Supervisor")).held, true);
+    assert.equal(await held(), before + 1, "one order, held once");
+    await retryNow();
+    assert.deepEqual(await leaving(sendPushes), []);
+    await good(approve("Manager", order));
+    assert.equal(await held(), before);
+  });
+
+const GONE = { failure: "invalid_device" } as const;
+
+it("keeps nothing quiet after a push that failed for good", async () => {
+  const { assign, leave } = await forBoth("Ana After");
+  world.relay = GONE;
+  await sendPushes();
+  world.relay = true;
+  await assign();
+  assert.deepEqual(await leaving(sendPushes), ASSIGNED);
+  await leave();
+});
+
+it("pushes what kept quiet once the push it kept quiet for fails for good", async () => {
+  const { assign, leave } = await forBoth("Ben Before");
+  world.relay = UNREACHABLE;
+  await sendPushes();
+  await assign();
+  let tries = 0;
+  world.relay = async () => (++tries === 1 ? GONE : true);
+  await retryNow();
+  // The first is the approval's last try, which its phone never got.
+  assert.deepEqual(await leaving(sendPushes), [...ASSIGNED, `both: ${WAITS}`]);
+  await leave();
+});
+
+for (const answer of [true, UNREACHABLE])
+  it(`keeps quiet behind a push an older relay is still sending, and ${answer === true ? "after it" : "pushes when that fails"}`, async () => {
+    const { assign, leave } = await forBoth(`Olga Older ${answer === true}`);
+    let tries = 0;
+    world.relay = async (_packet, queued) => {
+      if (++tries > 1) return true;
+      assert.equal(await queued?.beginLegacySend(), true);
+      await assign();
+      // Another sender finds nothing to send while this one is out.
+      assert.deepEqual(await newPush().dispatchReady(), { sent: 0, failed: 0 });
+      return answer;
+    };
+    const told = await leaving(sendPushes);
+    assert.equal(tries, answer === true ? 1 : 2);
+    assert.deepEqual(told, [
+      ...(answer === true ? [] : ASSIGNED),
+      `both: ${WAITS}`,
+    ]);
+    await leave();
+  });
+
+it("loses no push that goes quiet while the one it waits for is being stopped", async () => {
+  const { order, leave } = await forBoth("Rae Races");
+  await good(approve("Admin", order));
+  await dispatch();
+  const { rows } = await h.pool.query<{ person_id: string }>(
+    "SELECT person_id FROM notification WHERE record_id = $1 AND kind = 'approval_waiting' AND person_id <> $2",
+    [order, h.admin],
+  );
+  await edit(order, { lead_id: rows[0]?.person_id });
+  const push = newPush();
+  const told = await leaving(async () => {
+    let sending: Promise<void> | undefined;
+    await dispatchEvents(h.appPool, {
+      async enqueuePush(db, candidates) {
+        await push.enqueue(db, candidates);
+        sending ??= sendPushes(push);
+        await Promise.race([sending, lockWaited()]);
+      },
+    });
+    await sending;
+  });
+  assert.deepEqual(told, ASSIGNED);
+  await leave();
+});
+
 it("sends nothing that waited in the queue once it was decided, moved or no longer theirs", async () => {
   await rule("Big jobs");
   const lead = await someone("Lee Leads", "Team lead");
@@ -342,23 +540,6 @@ it("tells each person once through several workers, a crash and every retry", as
   assert.equal(sent.length, 32, "each tried twice and sent once");
   assert.equal(new Set(sent.map((p) => p.wake_id)).size, 16);
 });
-
-const mine = async (who: Caller) => {
-  const { what, body } = await good(
-    ask(who, "GET", `/api/notification-settings?site=${site}`),
-  );
-  return read(what, body, parseMyNotificationSettings);
-};
-/** Quiet hours around the server's clock now, or well away from it. */
-const quietHours = (now: boolean) => {
-  const at = (hours: number) =>
-    new Date(Date.now() + hours * HOUR).toISOString().slice(11, 16);
-  return {
-    quiet_from: at(now ? -2 : 4),
-    quiet_to: at(now ? 2 : 6),
-    quiet_time_zone: "UTC",
-  };
-};
 
 it("holds the push in quiet hours, emergency or not, and keeps the count", async () => {
   await rule("Big jobs");

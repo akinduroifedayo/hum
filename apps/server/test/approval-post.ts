@@ -34,18 +34,23 @@ import { as, h, site, tokens, writeAs } from "./approval-harness.ts";
  * service that keep what they are handed. Invented people and fake secrets.
  */
 
+type Answer = boolean | { failure: PushFailure };
 /** What the relay and the mail service do with what they are given, and the sender's clock. */
 export const world: {
-  relay: true | { failure: PushFailure };
+  /** One answer to every packet, or what this packet gets. */
+  relay:
+    | Answer
+    | ((...sent: Parameters<RelayClient["send"]>) => Promise<Answer>);
   mail: "sent" | "refused";
   now: () => Date;
 } = { relay: true, mail: "sent", now: () => new Date() };
 
 export const packets: RelayPacket[] = [];
 const relay: RelayClient = {
-  async send(packet) {
+  async send(packet, queued) {
     packets.push(packet);
-    return world.relay;
+    const { relay: answer } = world;
+    return typeof answer === "function" ? answer(packet, queued) : answer;
   },
 };
 
