@@ -609,6 +609,58 @@ describe("people in the guided import (#1483)", () => {
     assert.equal((await waiting()).length, 0);
   });
 
+  it("goes on as reviewed when a person was invited since, and leaves their access alone", async () => {
+    await load(
+      decided([
+        file("a.csv", `Name,Email\nFennel,fennel.${people}@example.test\n`),
+      ]),
+    );
+    const again = decided([
+      file(
+        "b.csv",
+        `Name,Email\nFennel,fennel.${people}@example.test\nGorse,\n`,
+      ),
+    ]);
+    const { digest } = await preview(again);
+    const [fennel] = await waiting();
+    assert.ok(fennel);
+    await invite([fennel]);
+    const access = () =>
+      one(
+        `SELECT (SELECT json_agg(l) FROM login l WHERE person_id = $1::uuid) AS login,
+           (SELECT json_agg(m) FROM site_member m WHERE person_id = $1::uuid::text) AS member,
+           (SELECT count(*) FROM audit_entry WHERE record_id = $1::uuid) AS changes`,
+        fennel.id,
+      );
+    const before = await access();
+    const sent = await run(again, digest);
+    assert.equal(sent.status, 201, JSON.stringify(sent.body));
+    assert.deepEqual(
+      parseImportReport(sent.body).outcomes.map((o) => [o.name, o.result]),
+      [
+        ["Fennel", "no_change"],
+        ["Gorse", "new"],
+      ],
+    );
+    assert.deepEqual(await access(), before);
+  });
+
+  it("saves no choices whose layout holds an email, and imports nothing with them", async () => {
+    const send = decided([
+      file("crew.csv", "Name,Email,lead@example.test\nHeath,,\n"),
+    ]);
+    const { digest } = await preview(send);
+    const before = await everything();
+    const sent = await call("POST", imports(), {
+      ...send,
+      id: randomUUID(),
+      digest,
+      save: [{ name: "Crew", sources: ["crew.csv"], update: null }],
+    });
+    assert.deepEqual([sent.status, errorOf(sent)], [400, "bad_request"]);
+    assert.deepEqual(await everything(), before);
+  });
+
   it("goes by today's role and site for a run, an invite and an undo", async () => {
     const send = decided([
       file("crew.csv", "Name,Email\nFinch,finch6@example.test\n"),

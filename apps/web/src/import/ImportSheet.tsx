@@ -162,8 +162,11 @@ export function RecordList<T extends ImportOutcome>({
     <>
       <ul className="import-list">
         {records.slice(0, shown).map((outcome) => (
-          <li key={JSON.stringify([outcome.origins, outcome.rows])}>
-            {lead?.(outcome)}
+          <li
+            key={JSON.stringify([outcome.origins, outcome.rows])}
+            className={lead && "has-lead"}
+          >
+            {lead ? <div className="import-lead">{lead(outcome)}</div> : null}
             {outcome.origins ? (
               <span className="import-file">
                 {outcome.origins

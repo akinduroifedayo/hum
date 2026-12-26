@@ -4,7 +4,7 @@ An Admin imports CSV files and Excel workbooks into one site on the web. Open Ad
 
 ## Several files and a past import
 
-1. At 1280 px, drop `atlas-location.csv`, `atlas-asset.csv`, `duplicate-assets.csv` and `plant-review.xlsx` together in that order. Confirm Locations, Assets and Assets. Leave People out as a sheet. Choose Assets to open Mixed.
+1. At 1280 px, drop `atlas-location.csv`, `atlas-asset.csv`, `duplicate-assets.csv` and `plant-review.xlsx` together in that order. Confirm Locations, Assets and Assets. Leave People out as a sheet; *People* below covers it. Choose Assets to open Mixed.
 2. Open each CSV by name. Map ID to Old system number and Name to Name. Match Parent Location on locations. On both asset files match Location Name, Parent Asset and Serial Number. Leave out the other columns using the decisions list.
 3. Open Mixed. In the Select for Record kind choose What each row is. Check all four values start unchosen. Use only the keyboard to select Locations for Location, Assets for Asset, and Leave these records out for Meter and PM. Verify Confirm is disabled up to the last choice. Confirm for 4 records. On each tab for Mixed check just one data row appears. Map Name to Name, select Name under Old system number, and leave out the remaining columns independently on each tab.
 4. Check Whole import for 11 records, five new, two left out and four errors. Open the errors for Mixed and verify Resin tumbler has no location. Use Place assets to select Resin Annex from Mixed row 2. Check six new, two left out and three errors. A1 counts once, A2 names row 3 of both asset files, A3 has ambiguous parents and A4 depends on A3. Meter and PM each have a Left out count of one. Open each count for the source row and reason. Check the questions, summary and filters at 390 and 1280 px.
@@ -18,6 +18,38 @@ Choose a file, match its columns, preview the counts and their rows, download th
 1. Make an invented workbook with a Machines sheet. Put Quay register in C1, leave row 2 empty, and put Place and Machine in A3 and B3. Rows 4 and 5 have Mica Yard in A and Shear and Punch respectively in B. Include an empty sheet and a separate sheet with more than 2,000 data rows. Verify both are refused by name and Machines is still available through confirmation. Drop this workbook alongside an old .xls file. Verify the advice to save as .xlsx or CSV and that Machines remains available.
 2. At 390 px, verify no header is selected. Choose row 3 by keyboard and confirm it. Hum uses the first populated row automatically only when it is in the first ten rows, has at least two distinct nonempty labels all containing letters, and the next populated row has the same width. Labels must all be unique ignoring case. Change reopens the first ten rows. The two rows above row 3 stay out of the counts.
 3. Choose Assets and Add another kind. Match Place to Locations → Name and Machine to Assets → Name. Leave the empty third column out. Under Old system number choose Place for locations and Machine for assets. Verify three new records, one location and two assets. Confirm once and verify both assets are under Mica Yard. Check both widths for clipped controls and page overflow.
+
+## People (#1483)
+
+On a new fixture database, as Ada at D02, save these invented files as `crew.csv` and `mixed.csv`:
+
+```csv
+Name,Email,Rate
+Moss Bellweather,moss@example.test,31.50
+Linden Croft,,0
+Vexa Quillbeam,vexa@example.test,
+Vexah Quillbeam,,32.50
+Thorn Alder,nope,28
+Ada Admin,ADA.ADMIN@example.test,99
+```
+
+```csv
+Kind,ID,Name,Email,Rate,At,Unit
+location,L1,Review shed,,,,
+asset,A1,Review mill,,,L1,
+part,P1,Review belt,,,,each
+person,,Moss B,MOSS@example.test,,,
+person,,Rush Tolliver,,9.25,,
+```
+
+1. Drop both. Answer People for `crew.csv` and What each row is for `mixed.csv`. Match Name, Email and Labour rate; people have no Old system number. Leave out the rest. Check that People counts 7 records from 8 rows: 5 new, 1 no change (Ada) and 1 error (Thorn Alder’s email). Moss is one person with both rows.
+2. Open People. Under `All files`, check `1 pair may be the same person`. Select `Show them`, tick both with the keyboard and select `Merge`. The dialog shows each one's email, rate and row, and `Merge` stays off until a name is kept. Keep Vexah, check that the count falls by one, then select `Undo` beside the merge.
+3. Try Ada with Linden Croft, then Moss with Vexa: each time Hum says why they can’t be merged.
+4. `Import` stays off until `Confirm for 5 people`. A merge or a changed column asks again.
+5. Import once. The report says 5 people came in Not invited. Nothing was sent. Ada’s row says No change, and her name, rate and audit trail are as before.
+6. Select `Open People & roles` and invite Moss (`people-and-roles.md`, *Inviting people an import brought in*).
+7. Back in Import 1, select `Undo Import 1`. The dialog says 4 people go and 1 stays. Undo, and check Moss under `Still in …` with `Invited or signed in since`, still able to sign in. The others are gone from People & roles.
+8. Sign in as Mei, a Manager: no Import row, and every `/api/sites/:siteId/imports` route answers 403.
 
 ## Value review and saved matches (#1480)
 
@@ -42,7 +74,7 @@ X3,Pump,Out,17/04/2026,
 
 ## Limits and caveats
 
-The combined file bytes must fit 5 MB. The set can contain up to 2,000 populated data rows after headers and 200 columns per source. Excel dates use UTC. Numeric display padding is not stored text. Formulas are never evaluated. A missing cached result and an Excel error cell both appear blank. A chart-only sheet can prevent reading the workbook. Save the data sheets as CSV in that case. Work orders, people, meters and PMs have no writers in this slice.
+The combined file bytes must fit 5 MB. The set can contain up to 2,000 populated data rows after headers and 200 columns per source. Excel dates use UTC. Numeric display padding is not stored text. Formulas are never evaluated. A missing cached result and an Excel error cell both appear blank. A chart-only sheet can prevent reading the workbook. Save the data sheets as CSV in that case. Work orders, meters and PMs have no writers in this slice.
 
 Use the invented files in `apps/server/test/import-fixtures/`. Their expected answers are in `cases.ts`. Preconditions: a new fixture database, because a second run of the same file finds its records already in Hum.
 
