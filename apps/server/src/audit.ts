@@ -3022,7 +3022,10 @@ function actionOf(row: Row, viewer: Viewer): string {
         return t("server.audit.actionOf.98");
       return t("server.audit.actionOf.99");
     case "asset":
+      if (row.action === "remove" && row.source === "Import")
+        return t("server.audit.importUndo.removed");
       if (row.action !== "update") break;
+      if (changed.has("undone_at")) return t("server.audit.importUndo.kept");
       if (changed.has("state") && after.state === "retired")
         return t("server.audit.actionOf.100");
       if (changed.has("location_id") || changed.has("parent_id"))
@@ -3042,6 +3045,8 @@ function actionOf(row: Row, viewer: Viewer): string {
         return t("server.audit.partReservation.readinessChanged");
       break;
     case "location":
+      if (row.action === "remove" && row.source === "Import")
+        return t("server.audit.importUndo.removed");
       if (
         row.action === "update" &&
         changed.size > 0 &&

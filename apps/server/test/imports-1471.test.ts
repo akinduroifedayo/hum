@@ -207,6 +207,7 @@ describe("importing one CSV file by hand (#1471)", () => {
       created_at: made.created_at,
       created_by: "Ada Admin",
       counts: made.counts,
+      undone: null,
     });
     const again = await call(ada, "GET", `${imports()}/${made.id}`);
     assert.deepEqual(parseImportReport(again.body), made);

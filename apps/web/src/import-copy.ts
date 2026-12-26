@@ -1,8 +1,10 @@
 import { t } from "@hum/i18n/web";
 import type {
   ImportCounts,
+  ImportDependents,
   ImportField,
   ImportFileProblem,
+  ImportKeptReason,
   ImportKind,
   ImportReason,
   ImportRef,
@@ -77,6 +79,7 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
         parent: refText(reason.parent),
       });
     case "bad_date":
+    case "kept_undone":
     case "parent_loop":
     case "parent_retired":
     case "parent_elsewhere":
@@ -148,6 +151,19 @@ export const importCopy = {
   doneToast: (kind: ImportKind, count: number, site: string) =>
     t(`web.import.doneToast.${kind}`, { ...counted(count), site }),
   batch: (batch: number) => t("web.import.name", { number: number(batch) }),
+  undoGoes: (kind: ImportKind, count: number) =>
+    t(`web.import.undo.goes.${kind}`, counted(count)),
+  undoStays: (reason: ImportKeptReason, count: number) =>
+    t(`web.import.undo.${reason}`, counted(count)),
+  /** Such as `23 work orders` and `On 9 imported assets`. */
+  dependents: (
+    kind: ImportKind,
+    { kind: made, count, on }: ImportDependents,
+  ) => ({
+    made: t(`web.import.undo.made.${made}`, counted(count)),
+    on: t(`web.import.undo.on.${kind}`, counted(on)),
+  }),
+  moreDependents: (count: number) => t("web.import.undo.more", counted(count)),
   result: (result: ImportResult) => t(`web.import.result.${result}`),
   filter: (filter: ImportResult | "all") => t(`web.import.filter.${filter}`),
   showMore: (count: number) => t("web.import.showMore", counted(count)),

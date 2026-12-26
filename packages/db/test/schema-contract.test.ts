@@ -81,6 +81,7 @@ describe("schema contract", () => {
         "hum_event_read",
         "hum_event_reader",
         "import_batch",
+        "import_batch_kept",
         "import_batch_row",
         "label_print",
         "labour_rate",

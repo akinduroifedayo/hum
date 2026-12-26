@@ -302,6 +302,44 @@ test("undo blocks atomically and names later dependents, including people refere
   assert.equal(model.audit.length, 1);
 });
 
+test("undo blocks on a later record that names one it would only keep", () => {
+  const model = new ImportModel();
+  const pumpRow = asset("pump");
+  const batch = load(model, [pumpRow]);
+  const [pump] = newIds(batch);
+  assert.ok(pump);
+  model.edit(pump, "person", {}, { kind: "asset", retired: true });
+  const dependent = model.add("Hum", {
+    ...asset("repair"),
+    attributes: { kind: "work order", cancelled: false },
+    links: [pump],
+  });
+  const before = model.all();
+  assert.deepEqual(model.undo(batch.batch, actor), {
+    kind: "blocked",
+    dependents: [dependent],
+  });
+  assert.deepEqual(model.all(), before);
+});
+
+test("a first import undone whole frees the source's identifying column; a kept record holds it", () => {
+  for (const retired of [false, true]) {
+    const model = new ImportModel();
+    const batch = load(model, [asset("pump")]);
+    const [pump] = newIds(batch);
+    assert.ok(pump);
+    model.edit(pump, "person", {}, { kind: "asset", retired });
+    assert.equal(model.undo(batch.batch, actor).kind, "undone");
+    const again = model.load(
+      "Old plant register",
+      false,
+      [asset("pump")],
+      actor,
+    );
+    assert.equal(again.kind, retired ? "refused" : "imported");
+  }
+});
+
 test("undo restores refreshed links and protects a later edit that depends on a new record", () => {
   const model = new ImportModel();
   const oldParentRow = asset("old parent");

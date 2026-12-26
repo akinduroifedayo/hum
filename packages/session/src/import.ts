@@ -5,7 +5,6 @@ import {
   isUuid,
   list,
   object,
-  SessionViewError,
   str,
   strOrNull,
   unreadable,
@@ -74,6 +73,8 @@ export type ImportReason =
   | { code: "parent_loop"; value: string }
   | { code: "parent_retired"; value: string }
   | { code: "parent_elsewhere"; value: string }
+  /** An undone import left it in Hum under this code, out of everyday lists. */
+  | { code: "kept_undone"; value: string }
   /** Already in Hum with other values, which stay. */
   | { code: "differs"; differences: ImportDifference[] };
 
@@ -122,7 +123,9 @@ export type ImportError =
   | { error: "preview_changed"; preview: ImportPreview }
   | { error: "nothing_new" }
   /** The batch id already names another import. */
-  | { error: "id_taken" };
+  | { error: "id_taken" }
+  /** The undo isn't what the person confirmed any more. Nothing was changed. */
+  | { error: "undo_changed"; undo: ImportUndo };
 
 /** One line of the site's past imports. */
 export interface ImportBatch {
@@ -134,6 +137,7 @@ export interface ImportBatch {
   created_at: string;
   created_by: string;
   counts: ImportCounts;
+  undone: { at: string; by: string } | null;
 }
 
 export interface ImportBatchOutcome extends ImportOutcome {
@@ -163,7 +167,68 @@ export interface RunImportRequest extends ImportRequest {
 export interface ImportReport extends ImportBatch {
   headers: string[];
   outcomes: ImportBatchOutcome[];
+  /** What its undo left at the site, out of everyday lists. */
+  kept: ImportKept[];
+  /** The newest import still in Hum, when it isn't this one: that one is undone first. */
+  undo_first: ImportBatchName | null;
 }
+
+export type ImportBatchName = Pick<ImportBatch, "id" | "number">;
+
+/** A Retired asset, or a record of the same import that a kept one links to. */
+export const importKeptReasons = ["retired", "linked"] as const;
+export type ImportKeptReason = (typeof importKeptReasons)[number];
+
+export interface ImportKept {
+  id: string;
+  code: string;
+  name: string;
+  reason: ImportKeptReason;
+}
+
+/** What can be made on an imported record later, and so stop its undo. */
+export const importDependentKinds = [
+  "work_order",
+  "pm",
+  "asset",
+  "location",
+  "request",
+  "equipment_flag",
+  "document",
+  "meter",
+  "asset_downtime",
+  "comment",
+  "asset_part",
+  "part_movement",
+  "pm_ai_draft",
+  "agent_proposal",
+  "asset_move",
+] as const;
+export type ImportDependentKind = (typeof importDependentKinds)[number];
+
+export interface ImportDependents {
+  kind: ImportDependentKind;
+  count: number;
+  /** How many of the import's records they depend on. */
+  on: number;
+  /** The first of them, up to `MAX_IMPORT_DEPENDENTS`. One without a name of its own goes by the record it is on. */
+  records: { id: string; code: string | null; name: string }[];
+}
+
+export const MAX_IMPORT_DEPENDENTS = 100;
+
+/** `GET /api/sites/:siteId/imports/:id/undo`: what undoing it now would do. */
+export type ImportUndo =
+  | {
+      state: "ready";
+      /** Names exactly these records. The undo runs only if it still holds. */
+      digest: string;
+      removed: number;
+      kept: Record<ImportKeptReason, number>;
+    }
+  | { state: "blocked"; dependents: ImportDependents[] }
+  | { state: "later"; first: ImportBatchName }
+  | { state: "undone" };
 
 export const MAX_IMPORT_FILE_NAME = 200;
 
@@ -315,6 +380,7 @@ function parseReason(value: unknown, path: string): ImportReason | null {
     case "parent_loop":
     case "parent_retired":
     case "parent_elsewhere":
+    case "kept_undone":
       return { code: reason.code, value: text() };
     case "differs":
       return {
@@ -361,17 +427,33 @@ export function parseImportPreview(body: unknown): ImportPreview {
   };
 }
 
+const recordId = (value: unknown, path: string): string =>
+  isUuid(value) ? value : unreadable(path);
+
+function parseBatchName(value: unknown, path: string): ImportBatchName {
+  const batch = object(value, path);
+  return {
+    id: recordId(batch.id, `${path}.id`),
+    number: position(batch.number, `${path}.number`),
+  };
+}
+
+function parseUndone(value: unknown, path: string): ImportBatch["undone"] {
+  if (value === null) return null;
+  const undone = object(value, path);
+  return { at: str(undone.at, `${path}.at`), by: str(undone.by, `${path}.by`) };
+}
+
 function parseBatch(value: unknown, path: string): ImportBatch {
   const batch = object(value, path);
-  if (!isUuid(batch.id)) throw new SessionViewError(`${path}.id is not an id`);
   return {
-    id: batch.id,
-    number: position(batch.number, `${path}.number`),
+    ...parseBatchName(batch, path),
     kind: oneOf(importKinds, batch.kind, `${path}.kind`),
     file_name: str(batch.file_name, `${path}.file_name`),
     created_at: str(batch.created_at, `${path}.created_at`),
     created_by: str(batch.created_by, `${path}.created_by`),
     counts: parseCounts(batch.counts, `${path}.counts`),
+    undone: parseUndone(batch.undone, `${path}.undone`),
   };
 }
 
@@ -401,5 +483,62 @@ export function parseImportReport(body: unknown): ImportReport {
             : list(outcome.cells, "cells").map((row) => texts(row, "cells")),
       };
     }),
+    kept: list(report.kept, "kept").map((entry) => {
+      const kept = object(entry, "kept");
+      return {
+        id: recordId(kept.id, "kept.id"),
+        code: str(kept.code, "kept.code"),
+        name: str(kept.name, "kept.name"),
+        reason: oneOf(importKeptReasons, kept.reason, "kept.reason"),
+      };
+    }),
+    undo_first:
+      report.undo_first === null
+        ? null
+        : parseBatchName(report.undo_first, "undo_first"),
   };
+}
+
+export function parseImportUndo(body: unknown): ImportUndo {
+  const undo = object(body, "undo");
+  switch (undo.state) {
+    case "ready": {
+      const kept = object(undo.kept, "kept");
+      return {
+        state: undo.state,
+        digest: str(undo.digest, "digest"),
+        removed: amount(undo.removed, "removed"),
+        kept: {
+          retired: amount(kept.retired, "kept.retired"),
+          linked: amount(kept.linked, "kept.linked"),
+        },
+      };
+    }
+    case "blocked":
+      return {
+        state: undo.state,
+        dependents: list(undo.dependents, "dependents").map((entry) => {
+          const group = object(entry, "dependents");
+          return {
+            kind: oneOf(importDependentKinds, group.kind, "dependents.kind"),
+            count: amount(group.count, "dependents.count"),
+            on: amount(group.on, "dependents.on"),
+            records: list(group.records, "dependents.records").map((value) => {
+              const record = object(value, "dependents.records");
+              return {
+                id: recordId(record.id, "dependents.id"),
+                code: strOrNull(record.code, "dependents.code"),
+                name: str(record.name, "dependents.name"),
+              };
+            }),
+          };
+        }),
+      };
+    case "later":
+      return { state: undo.state, first: parseBatchName(undo.first, "first") };
+    case "undone":
+      return { state: undo.state };
+    default:
+      return unreadable("state");
+  }
 }

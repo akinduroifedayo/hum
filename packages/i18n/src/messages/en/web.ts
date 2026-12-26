@@ -9880,6 +9880,125 @@ export const web = {
   "web.import.reason.differs": "Hum’s stays: {differences}.",
   "web.import.reason.difference":
     "{field} is {hum} in Hum and {file} in the file",
+  "web.import.undo.action": "Undo {name}",
+  "web.import.undo.first": "Undo {name} first",
+  "web.import.undo.title": "Undo {name}?",
+  "web.import.undo.checking": "Checking",
+  "web.import.undo.undoing": "Undoing",
+  "web.import.undo.keep": "Keep it",
+  "web.import.undo.close": "Close",
+  "web.import.undo.note":
+    "Hum is undoing it. If anything fails, it all stays in.",
+  "web.import.undo.goes.location": {
+    one: "{n} location goes, with any change made to it since.",
+    other: "{n} locations go, with any changes made to them since.",
+  },
+  "web.import.undo.goes.asset": {
+    one: "{n} asset goes, with any change made to it since.",
+    other: "{n} assets go, with any changes made to them since.",
+  },
+  "web.import.undo.retired": {
+    one: "{n} Retired asset stays, so its history isn’t lost.",
+    other: "{n} Retired assets stay, so their history isn’t lost.",
+  },
+  "web.import.undo.linked": {
+    one: "{n} asset stays, because a Retired asset sits under it.",
+    other: "{n} assets stay, because a Retired asset sits under them.",
+  },
+  "web.import.undo.hidden": "What stays is hidden from everyday lists.",
+  "web.import.undo.changedBody": "Here is what undoing it does now.",
+  "web.import.undo.lost":
+    "Hum didn’t answer, so it may or may not be undone. Try again: it can’t be undone twice.",
+  "web.import.undo.checkFailed":
+    "Hum couldn’t check what depends on {name}. Nothing has changed.",
+  "web.import.undo.blocked": "{name} can’t be undone",
+  "web.import.undo.blockedIntro": "These were made since and depend on it.",
+  "web.import.undo.on.location": {
+    one: "On {n} imported location",
+    other: "On {n} imported locations",
+  },
+  "web.import.undo.on.asset": {
+    one: "On {n} imported asset",
+    other: "On {n} imported assets",
+  },
+  "web.import.undo.made.work_order": {
+    one: "{n} work order",
+    other: "{n} work orders",
+  },
+  "web.import.undo.made.pm": {
+    one: "{n} PM",
+    other: "{n} PMs",
+  },
+  "web.import.undo.made.asset": {
+    one: "{n} asset",
+    other: "{n} assets",
+  },
+  "web.import.undo.made.location": {
+    one: "{n} location",
+    other: "{n} locations",
+  },
+  "web.import.undo.made.request": {
+    one: "{n} request",
+    other: "{n} requests",
+  },
+  "web.import.undo.made.equipment_flag": {
+    one: "{n} equipment flag",
+    other: "{n} equipment flags",
+  },
+  "web.import.undo.made.document": {
+    one: "{n} document",
+    other: "{n} documents",
+  },
+  "web.import.undo.made.meter": {
+    one: "{n} meter",
+    other: "{n} meters",
+  },
+  "web.import.undo.made.asset_downtime": {
+    one: "{n} downtime record",
+    other: "{n} downtime records",
+  },
+  "web.import.undo.made.comment": {
+    one: "{n} comment",
+    other: "{n} comments",
+  },
+  "web.import.undo.made.asset_part": {
+    one: "{n} spare part listed",
+    other: "{n} spare parts listed",
+  },
+  "web.import.undo.made.part_movement": {
+    one: "{n} part movement",
+    other: "{n} part movements",
+  },
+  "web.import.undo.made.pm_ai_draft": {
+    one: "{n} PM draft",
+    other: "{n} PM drafts",
+  },
+  "web.import.undo.made.agent_proposal": {
+    one: "{n} agent proposal waiting",
+    other: "{n} agent proposals waiting",
+  },
+  "web.import.undo.made.asset_move": {
+    one: "{n} asset that has moved since",
+    other: "{n} assets that have moved since",
+  },
+  "web.import.undo.more": {
+    one: "And {n} more",
+    other: "And {n} more",
+  },
+  "web.import.undo.fix.location":
+    "Nothing has changed. To fix a mistake, open the location and change it there.",
+  "web.import.undo.fix.asset":
+    "Nothing has changed. To fix a mistake, open the asset and change it there, or retire it.",
+  "web.import.undo.done": "{name} is undone.",
+  "web.import.undo.toast": "{name} is undone",
+  "web.import.undo.by": "Undone by {who} · {when}",
+  "web.import.undo.importedBy": "Imported by {who} · {when}",
+  "web.import.undo.gone": "Everything it brought in is gone from {site}.",
+  "web.import.undo.kept": "Still in {site}, hidden from everyday lists",
+  "web.import.undo.why.retired": "Retired",
+  "web.import.undo.why.linked": "A Retired asset sits under it",
+  "web.import.reason.kept_undone":
+    "Hum kept {value} when its import was undone, so it can’t come in again.",
   "web.import.blank": "blank",
   "web.import.leave":
     "This file isn’t imported yet. Leaving drops it and the choices you made for {site}.",

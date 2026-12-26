@@ -607,7 +607,8 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
   async function assetSite(personId: string, assetId: string) {
     const found = await pool.query<{ site_id: string }>(
       `SELECT a.site_id FROM asset a JOIN site s ON s.id = a.site_id
-       WHERE a.id = $2 AND a.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
+       WHERE a.id = $2 AND a.deleted_at IS NULL AND a.undone_at IS NULL
+         AND ${siteVisibleTo("$1")}`,
       [personId, assetId],
     );
     return found.rows[0]?.site_id ?? null;
@@ -1070,7 +1071,7 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
         setting.labour_cost_open,
       );
       const children = await pool.query<{ id: string }>(
-        `SELECT id FROM asset WHERE parent_id = $1 AND deleted_at IS NULL
+        `SELECT id FROM asset WHERE parent_id = $1 AND deleted_at IS NULL AND undone_at IS NULL
          ORDER BY name, id`,
         [assetId],
       );
