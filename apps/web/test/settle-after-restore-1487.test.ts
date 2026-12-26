@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import type {
-  AgentDetail,
-  AgentRow,
-  PeopleAndAgentsView,
-  PersonDetail,
-  PersonRow,
-  Session,
-  Site,
+import {
+  type AgentDetail,
+  type AgentRow,
+  aiFeatures,
+  type PeopleAndAgentsView,
+  type PersonDetail,
+  type PersonRow,
+  type Session,
+  type Site,
 } from "@hum/session";
 import { cloneElement, isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -714,6 +715,67 @@ describe("opening AI from the list after a restore", () => {
     for (const kept of [ai, local])
       assert.equal(await opened({ api: done, restore: left(kept) }), undefined);
   });
+
+  const REACH = "AI provider couldn’t be reached";
+  const AGAIN = "AI provider must be set up again";
+  const { status: lost } = waiting;
+  const features = Object.fromEntries(aiFeatures.map((f) => [f, true]));
+  const now = (over: Props) => ({ ...on, version: 5, features, ...over });
+  const serving = { kind: "ready", provider: local.provider };
+  const token = { ...on.saved, secret: { last4: "7Q2m" } };
+  const saves: Record<string, [Props, Props, string]> = {
+    "a lost token, set up elsewhere": [
+      { saved: null, status: lost },
+      { status: serving },
+      "AI is on",
+    ],
+    "an outage, its token replaced elsewhere": [
+      { saved: token, status: lost },
+      { saved: { ...token, secret: { last4: "9kLp" } }, status: serving },
+      "AI is on",
+    ],
+    "an outage, AI turned off elsewhere": [
+      { saved: token, status: lost },
+      { saved: token, mode: "off", status: { kind: "off" } },
+      "AI is off for this site",
+    ],
+    "an outage and nothing else": [
+      { saved: token, status: lost },
+      { saved: token, status: serving },
+      REACH,
+    ],
+    "a lost token, still lost": [
+      { saved: null, status: lost },
+      { saved: null, status: lost },
+      AGAIN,
+    ],
+  };
+  for (const [name, [was, next, title]] of Object.entries(saves))
+    it(`shows one status everywhere after a feature save: ${name}`, async () => {
+      const shown = page({
+        landing: false,
+        restore: null,
+        api: api({
+          settings: async () => ({ ok: true, value: now(was) }),
+          setFeature: async () => ({ ok: true, value: now(next) }),
+        }),
+      });
+      await ready(shown);
+      const part = (prop: string) =>
+        elements(tree(shown)).find((e) => e.props[prop])?.props;
+      part("onSiteToggle")?.onToggle("ask_hum", true, "Ask Hum");
+      await settle();
+      const overview = draw(shown);
+      for (const each of [REACH, AGAIN, "AI is on", "AI is off for this site"])
+        assert.equal(overview.includes(each), each === title, each);
+      const down = title === REACH || title === AGAIN;
+      assert.equal(overview.includes("Try again"), title === REACH);
+      assert.equal(overview.includes("while the provider is"), down);
+      part("onSiteToggle")?.onFeature("ask_hum", { id: "x" });
+      const detail = draw(shown);
+      assert.equal(detail.includes("Data sent to Shed"), title === "AI is on");
+      assert.equal(detail.includes("while the provider is"), down);
+    });
 
   it("settles nothing when AI goes off or a feature changes, only when it is set up", async () => {
     const settled: string[] = [];

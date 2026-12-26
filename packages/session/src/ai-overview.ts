@@ -154,13 +154,28 @@ export function aiFeatureRows(view: AiSettingsView): AiFeatureRow[] {
   });
 }
 
-/** Saving a feature doesn't probe the provider. Keep its last known reachability. */
+/** What a view shows of the provider Hum calls, and the key or token it uses. */
+const setupShown = ({ mode, status, saved }: AiSettingsView): string =>
+  JSON.stringify([
+    mode,
+    status.kind === "off" ? null : status.provider?.id,
+    saved && [saved.secret],
+  ]);
+
+/**
+ * Saving a feature doesn't probe the provider, so the answer says ready for one
+ * Hum couldn't reach a moment ago. Keep what was known while the setup looks
+ * the same; once it changed elsewhere, the answer's own status stands (#1487).
+ * `version` can't tell which: it also counts another Admin's feature saves.
+ */
 export function afterFeatureSave(
   before: AiSettingsView | null,
   next: AiSettingsView,
 ): AiSettingsView {
   return before?.status.kind === "unavailable" &&
-    before.status.reason === "unreachable"
+    before.status.reason === "unreachable" &&
+    next.status.kind === "ready" &&
+    setupShown(before) === setupShown(next)
     ? { ...next, status: before.status }
     : next;
 }

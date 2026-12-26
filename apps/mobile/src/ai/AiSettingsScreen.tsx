@@ -6,7 +6,6 @@ import {
   aiFeatureRows,
   aiOverviewCopy,
   aiSummary,
-  awaitsSetup,
   languageLabel,
   languageOptions,
   MAX_RECORDING_KEEP_DAYS,
@@ -284,10 +283,7 @@ export function AiSettingsScreen({
     if (!live.current) return;
     setPending(null);
     if (answer.kind !== "ok") return failed(answer, "top");
-    // Hum never asked a server that waits for setup, so there is no reach to keep.
-    accept((was) =>
-      afterFeatureSave(was && awaitsSetup(was) ? null : was, answer.value),
-    );
+    accept((was) => afterFeatureSave(was, answer.value));
     say(aiCopy.featureSaved(row.label, on), "top");
   };
   const toggleSite = async (on: boolean) => {
