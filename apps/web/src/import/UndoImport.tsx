@@ -6,12 +6,12 @@ import {
   importFileNames,
   importKinds,
 } from "@hum/session";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { Modal, Primary } from "../asset-types/TypeDialogs.tsx";
 import type { ImportApi } from "../import-api.ts";
 import { importCopy as words } from "../import-copy.ts";
 import { statesCopy } from "../states-copy.ts";
-import { ImportNote, KeptList } from "./ImportParts.tsx";
+import { ImportNote, KeptList, RefreshUndo } from "./ImportParts.tsx";
 
 type Asking = Extract<ImportUndo, { state: "ready" | "blocked" }>;
 
@@ -47,12 +47,58 @@ export function UndoImport({
   );
   const files = importFileNames(report);
   const name = words.batch(report.number);
+  // Only the undo plan tells us whether a refresh predates a restore.
+  // Check again on click so confirmation always uses a fresh digest.
+  const probe = !report.undone && !first && report.counts.refreshed > 0;
+  const [checking, setChecking] = useState(probe);
+  useEffect(() => {
+    if (!checking || !probe || !online) return;
+    let current = true;
+    void api.undoPlan(siteId, report.id).then((result) => {
+      if (!current) return;
+      setChecking(false);
+      if (!result.ok) setNote("checkFailed");
+      else if (result.value.state === "unavailable") setNote("unavailable");
+    });
+    return () => {
+      current = false;
+    };
+  }, [api, checking, online, probe, report.id, siteId]);
   if (report.undone) return null;
+  if (note === "unavailable")
+    return <p role="status">{t("web.import.undo.afterRestore", { name })}</p>;
+  if (probe && note === "checkFailed")
+    return (
+      <>
+        <p role="alert" className="hum-field-error">
+          {t("web.import.undo.checkFailed", { name })}
+        </p>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          disabled={!online}
+          onClick={() => {
+            setNote(null);
+            setChecking(true);
+          }}
+        >
+          {statesCopy.tryAgain}
+        </button>
+      </>
+    );
+  if (checking)
+    return (
+      <p role="status">
+        {online ? t("web.import.undo.checking") : statesCopy.noConnection}
+      </p>
+    );
 
   const show = (undo: ImportUndo) => {
     if (undo.state === "ready" || undo.state === "blocked") setAsking(undo);
-    else if (undo.state === "unavailable") setNote("unavailable");
-    else onOpen(report);
+    else if (undo.state === "unavailable") {
+      setAsking(null);
+      setNote("unavailable");
+    } else onOpen(report);
   };
   const failed = (error: string, note: "lost" | "checkFailed") => {
     setNote(note);
@@ -111,11 +157,6 @@ export function UndoImport({
           {t("web.import.undo.checkFailed", { name })}
         </p>
       ) : null}
-      {note === "unavailable" ? (
-        <p className="hum-field-error" role="alert">
-          {t("web.import.undo.unavailable", { name })}
-        </p>
-      ) : null}
       {asking?.state === "ready" ? (
         <Modal
           width={520}
@@ -142,6 +183,9 @@ export function UndoImport({
                   asking.by_kind?.[k] ?? (k === kind ? asking.removed : 0);
                 return n > 0 ? <p key={k}>{words.undoGoes(k, n)}</p> : null;
               })}
+              {asking.refreshes ? (
+                <RefreshUndo refreshes={asking.refreshes} />
+              ) : null}
               {asking.kept.retired > 0 ? (
                 <p>{words.undoStays("retired", asking.kept.retired)}</p>
               ) : null}
@@ -162,7 +206,13 @@ export function UndoImport({
                 </p>
               ) : null}
               {asking.kept.retired > 0 ? (
-                <p>{t("web.import.undo.hidden")}</p>
+                <p>
+                  {t(
+                    asking.refreshes
+                      ? "web.import.undo.hiddenRetired"
+                      : "web.import.undo.hidden",
+                  )}
+                </p>
               ) : null}
               {note === "lost" ? (
                 <p className="hum-field-error" role="alert">
@@ -251,7 +301,9 @@ export function UndoImport({
                   );
                 })}
               </ul>
-              <p>{t(`web.import.undo.fix.${mixed ? "mixed" : kind}`)}</p>
+              <p>
+                {t(`web.import.undo.fix.${mixed ? "mixedUnchanged" : kind}`)}
+              </p>
             </div>
           }
           note=""

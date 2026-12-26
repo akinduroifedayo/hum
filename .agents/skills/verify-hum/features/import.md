@@ -59,3 +59,12 @@ Use the invented files in `apps/server/test/import-fixtures/`. Their expected an
 ## Gotchas
 
 The column heads sit in a sheet that scrolls sideways, and an open field list closes on scroll: bring the column into view first. The preview runs by itself once every column has a choice. If someone changes the site after the preview, confirming saves nothing and shows new counts. The error file starts a cell with `'` when a spreadsheet would read it as a formula. Undo goes newest first at a site, whatever kind each import held. A cancelled work order still blocks it.
+
+## Undo a refresh (#1506)
+
+Use a fresh site. Import location L1 (Yard) and assets A1 (Pump) and A2 (Fan) in L1. Use the IDs as old system numbers throughout. Open each report from Past imports. Compare the dialog with GET `/api/sites/:siteId/imports/:id/undo` and the final report with GET `/api/sites/:siteId/imports/:id`.
+
+1. Import the two assets again as Pump II and Fan II. Open Undo with Enter. Check that two refreshed records go back to their old values. Escape, reopen and confirm by keyboard. Reopen the report and check the count, no claim that everything is gone and no Undo. Verify Pump and Fan in the register.
+2. Repeat with A3 (Press) added. While the dialog is open change A1 to North pump in Hum. Confirm and check that the changed plan asks again. One asset goes, one record goes back and one stays because it changed in Hum. Verify the code and North pump. Interrupt the confirmation request, retry and verify the same digest, one undo, Press gone, Fan back and North pump unchanged. Check the reopened report at 390 px in light and dark, with no horizontal page scroll.
+3. Import a new location L2 (Bay) together with both assets now in L2. Edit A1 in Hum. Check that undo is blocked. Expand the asset line with the keyboard and check its count, code and edited name, Close only and nothing changed. Both assets remain in Bay. Move A1 back to Yard and retry. Check the new plan before confirming.
+4. On an installation restored from an export containing a pending refresh, open that latest report. Check the restore explanation in place of Undo, including after reload. An already undone report still shows its result.
