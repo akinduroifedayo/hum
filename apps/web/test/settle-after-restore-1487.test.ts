@@ -663,4 +663,136 @@ describe("opening AI from the list after a restore", () => {
     assert.equal(await opened({ restore: none }), undefined);
     assert.equal(await opened({ landing: false }), undefined);
   });
+
+  const local = { mode: "local", provider: { id: "shed", label: "Shed" } };
+  const on = {
+    site_id: HERE.id,
+    install: "self_host",
+    version: 3,
+    mode: "local",
+    resume_mode: null,
+    saved: { mode: "local", profile: local.provider, secret: null },
+    catalog: {
+      managed: null,
+      providers: [],
+      agents: [],
+      local_servers: [local.provider],
+    },
+  };
+  const left = (ai: unknown, settled: (kind: string) => void = noop) => ({
+    off: { ...LEFT, ai },
+    checking: false,
+    settled,
+  });
+  const api = (over: Props = {}) => ({
+    settings: async () => ({ ok: true, value: on }),
+    ...over,
+  });
+
+  it("opens provider setup for a local model that is on without its token", async () => {
+    const setup = await opened({ api: api(), restore: left(local) });
+    assert.deepEqual(setup?.props.kept, local);
+  });
+
+  it("opens the settings as they are where another provider is on by now", async () => {
+    assert.equal(await opened({ api: api(), restore: left(ai) }), undefined);
+  });
+
+  it("settles nothing when AI goes off or a feature changes, only when it is set up", async () => {
+    const settled: string[] = [];
+    let mode = "off";
+    const shown = page({
+      landing: false,
+      restore: left(local, (kind) => settled.push(kind)),
+      api: api({
+        setProvider: async () => ({
+          ok: true,
+          value: { ...on, mode, resume_mode: mode === "off" ? "local" : null },
+        }),
+        setFeature: async () => ({
+          ok: true,
+          value: { site_id: HERE.id, features: {} },
+        }),
+      }),
+    });
+    await inWindow(async () => {
+      shown.tree();
+      await settle();
+      const overview = () => {
+        const drawn = elements(shown.tree());
+        const found = drawn.find((e) => e.props.onSiteToggle);
+        assert.ok(found, "the AI overview shows");
+        return found.props;
+      };
+      overview().onSiteToggle(false, { id: "x" });
+      await settle();
+      assert.deepEqual(settled, []);
+      mode = "local";
+      overview().onSiteToggle(true, { id: "x" });
+      await settle();
+      assert.deepEqual(settled, ["ai"]);
+    });
+  });
+});
+
+describe("an export being started when the list arrives", () => {
+  const none = { list: null, known: true, failed: false };
+  const list = {
+    id: "restore-1",
+    organisation: "Northfield Foods",
+    made_at: AT,
+    finished_at: AT,
+    records: 1,
+    files: 0,
+    remaining: { agents: 1 },
+    sites: { mail: [], ai: [] },
+  };
+  const at = (start: string, restored: Props) => ({
+    exports: {
+      page: {
+        organisation: "Northfield Foods",
+        emails: false,
+        latest: null,
+        earlier: [],
+        last_minutes: null,
+      },
+      counted: null,
+      settled: true,
+      failed: false,
+      start,
+      enter: noop,
+      reload: noop,
+      begin: async () => true,
+    },
+    restored: {
+      closing: false,
+      closeFailed: false,
+      reload: noop,
+      close: noop,
+      ...restored,
+    },
+    openRestored: {},
+    organisation: "Northfield Foods",
+    siteName: HERE.name,
+    timeZone: HERE.time_zone,
+    online: true,
+    layout: "wide",
+    nav: {},
+  });
+
+  for (const start of ["sending", "checking", "failed"])
+    it(`stays on the page while it is ${start}`, () => {
+      Object.assign(globalThis, { document: { activeElement: null } });
+      try {
+        const shown = mount(FullExportPage as Drawn["type"], at(start, none));
+        shown.tree();
+        shown.update(at(start, { ...none, list }));
+        assert.ok(find(shown, "RestoredPanels"));
+        assert.ok(find(shown, "ExportPanel"));
+        shown.update(at("idle", { ...none, list }));
+        assert.equal(find(shown, "ExportPanel"), undefined);
+      } finally {
+        Reflect.deleteProperty(globalThis, "document");
+      }
+    });
 });

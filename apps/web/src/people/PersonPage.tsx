@@ -715,7 +715,6 @@ export function PersonPage({
   onRolesChanged: (person: PersonDetail | null) => void;
   /** What a restore dropped and nobody has given them again (#1487). */
   off?: PersonOff;
-  /** The day of that restore at the open site. */
   offDay?: string | null;
   /** A new invite link, or an end to their access, leaves nothing to settle. */
   onSettled?: () => void;

@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/web";
+import { currentSite, mayHere, type Session } from "@hum/session";
 import {
   RESTORED_KINDS,
   type Restored,
@@ -100,4 +101,23 @@ export function restoredView(restored: Restored, clock: Clock): RestoredView {
       },
     ].filter((group) => group.rows.length > 0),
   };
+}
+
+/**
+ * Which of the sites `left` names to open: the open one, or else the first
+ * where this person is Admin. Null when there is none.
+ */
+export function siteToSettle(
+  session: Session,
+  left: readonly string[],
+): string | null {
+  const mine = left.filter((id) =>
+    session.sites.some(
+      (site) =>
+        site.id === id &&
+        mayHere({ ...session, currentSiteCode: site.code }, "editSites"),
+    ),
+  );
+  const here = currentSite(session).id;
+  return mine.includes(here) ? here : (mine[0] ?? null);
 }

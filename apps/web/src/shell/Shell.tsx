@@ -277,7 +277,7 @@ import {
 } from "../requests/RequestViewPage.tsx";
 import type { Board } from "../requests/TriagePage.tsx";
 import { createRequestsApi } from "../requests-api.ts";
-import { toFinish } from "../restored-model.ts";
+import { siteToSettle, toFinish } from "../restored-model.ts";
 import { lateOf } from "../review-model.ts";
 import { CrewsShiftsPage } from "../schedule/CrewsShiftsPage.tsx";
 import type { ScheduleApi } from "../schedule-api.ts";
@@ -1112,14 +1112,42 @@ export function Shell({
       // `Open` goes with the page it was on.
       setLanding(document.body);
     });
+  /** Mail or AI, opened once Hum has switched to the site it is left at. */
+  const [openingLeft, setOpeningLeft] = useState<{
+    siteId: string;
+    kind: "mail" | "ai";
+  } | null>(null);
+  const leftAt = (kind: "mail" | "ai") =>
+    restored.list && siteToSettle(session, restored.list.sites[kind]);
+  const showLeft = (kind: "mail" | "ai") =>
+    kind === "ai" ? openLeft("ai", "ai") : openLeft("mail-service", null);
+  const openLeftAtSite = (kind: "mail" | "ai") => {
+    const siteId = leftAt(kind);
+    if (siteId === null) return;
+    if (siteId === site.id) return showLeft(kind);
+    setOpeningLeft({ siteId, kind });
+    sites.onSwitchSite(siteId);
+  };
+  const leftRef = useRef({ open: openLeftAtSite, show: showLeft });
+  leftRef.current = { open: openLeftAtSite, show: showLeft };
+  // The list and the roles as they are once the leave checks are answered.
+  const openLeftGuarded = (kind: "mail" | "ai") => () =>
+    guard(() => leavePage(() => leftRef.current.open(kind)));
+  useEffect(() => {
+    if (!openingLeft) return;
+    // A switch that was refused, or a role lost on the way, opens nothing.
+    setOpeningLeft(null);
+    if (openingLeft.siteId === site.id && mayMail)
+      leftRef.current.show(openingLeft.kind);
+  }, [openingLeft, site.id, mayMail]);
   const openRestored: RestoredLinks = {
     ...(mayPeople && {
       agents: () => openLeft("people", "agents"),
       invitations: () => openLeft("people", "invitations"),
       passwords: () => openLeft("people", "passwords"),
     }),
-    ...(mayMail && { mail: () => openLeft("mail-service", null) }),
-    ...(mayAi && { ai: () => openLeft("ai", "ai") }),
+    ...(leftAt("mail") && { mail: openLeftGuarded("mail") }),
+    ...(ai && leftAt("ai") && { ai: openLeftGuarded("ai") }),
   };
   const settings = requestView
     ? ("request" as const)

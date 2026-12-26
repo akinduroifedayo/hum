@@ -23,15 +23,15 @@ After a restore (#1487) the same page is a list of what is left: `Northfield Foo
 
 1. `Full export` in the settings menu says how many lines are left, such as `7 to finish`, on every page that shows that menu and only for `Admin · all sites`.
 2. Settle one where `Open` leads and come back: its count is down, or its line is gone. The menu follows each save without a reload. A list left open follows within about 10 seconds.
-3. `Open` leads to the open site's share of that kind:
+3. `Open` leads to:
    - agents, invitations and passwords: People & roles, filtered to them, with the first one open. Each says what is off, such as `Off since the restore on 24 Dec`. Settling one takes it off the filtered list, and its page stays open with the once-only key or link.
    - mail: every field filled in but the password. `Save mail service` shows once something is typed, and works once the password is.
-   - AI: provider setup, with the earlier mode and provider chosen and no key.
-   The counts are the whole company's, so a site with none of that kind shows its ordinary screen.
+   - AI: provider setup, with the earlier mode and provider chosen and no key. A local model that had a token is still on, without it: its server is chosen, and saving works with or without a new token. Switching a feature, or AI off, leaves it on the list.
+   Mail and AI open at the open site if it is on the list, or else switch to the first listed site, by site code, that this person is Admin at. With no such site the line has no `Open`. Agents, invitations and passwords stay at the open site. Their counts are the whole company's, so a site with none shows its ordinary screen.
 4. A reset link settles nothing. The mark goes when that person has set a password and this tab comes back.
-5. `Close this list`, or the last line settled, brings back the page above, with focus on its title.
+5. `Close this list`, or the last line settled, brings back the page above, with focus on its title. Closing settles nothing: each screen keeps its marks and can still settle them, after a reload too.
 
-Readback: `GET /api/full-exports/restored`, signed in as Ada. `{"restored":null}` or a 404 shows the page above. If the run's server has no restore, answer that `GET` and `POST /api/full-exports/restored/close` in the browser, and say that you did.
+Readback: `GET /api/full-exports/restored`, signed in as Ada. `{"restored":null}` or a 404 shows the page above. `sites.mail` and `sites.ai` hold the ids of the sites those two lines count. If the run's server has no restore, answer that `GET` and `POST /api/full-exports/restored/close` in the browser, and say that you did.
 
 Readback for the open site: `GET /api/sites/<site id>/off-since-restore`, signed in as an Admin there; a site's own Admin may ask too. `{"off":null}` or a 404 shows every screen without marks. The browser asks once as one of these screens opens, once after a save that settles one, and once when the tab comes back.
 

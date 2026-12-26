@@ -125,9 +125,22 @@ function draftFor(view: AiSettingsView, mode: AiSetupMode): AiDraft {
   return { profileId: saved, secret: "", replacing: false };
 }
 
-/** The kept setup, while AI is off and its provider can still be chosen here. */
-function usable(view: AiSettingsView, kept: KeptAi | null): KeptAi | null {
-  if (!kept || view.mode !== "off") return null;
+/**
+ * What a restore left to set up again here: AI that is off, or a local model
+ * that stays on without its token. Null once another setup is on.
+ */
+export function leftToSetUp(
+  view: AiSettingsView,
+  kept: KeptAi | null,
+): KeptAi | null {
+  const localOn = view.mode === "local" && kept?.mode === "local";
+  return view.mode === "off" || localOn ? kept : null;
+}
+
+/** The same, while its provider can still be chosen here. */
+function usable(view: AiSettingsView, left: KeptAi | null): KeptAi | null {
+  const kept = leftToSetUp(view, left);
+  if (!kept) return null;
   const row = aiModeRows(view, "off").find(({ mode }) => mode === kept.mode);
   const offered = aiChoices(view, kept.mode);
   return row?.trailing === "set_up" &&

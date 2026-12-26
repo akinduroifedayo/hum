@@ -41,6 +41,7 @@ import {
   aiSetupDirty,
   aiSetupReducer,
   initialAiSetup,
+  leftToSetUp,
   savedSecretLine,
   setupBlocked,
   setupRequest,
@@ -92,7 +93,7 @@ export interface AiSettingsPageProps {
   acceptanceApi?: Parameters<typeof useAiAcceptance>[0]["api"];
   /** What a restore left off at this site (#1487); null where nobody asked. */
   restore?: OffSinceRestore | null;
-  /** Opened from the list after a restore: provider setup, if AI is off here. */
+  /** Opened from the list after a restore: provider setup, if it left any here. */
   landing?: boolean;
 }
 
@@ -218,7 +219,7 @@ export function AiSettingsPage({
     setLanding(false);
   else if (landing && view && !restore?.checking) {
     setLanding(false);
-    if (view.mode === "off" && kept) {
+    if (leftToSetUp(view, kept)) {
       returnTo.current = `${overviewId}-provider`;
       setSetup(true);
     }
@@ -232,6 +233,12 @@ export function AiSettingsPage({
     },
     [site.id],
   );
+
+  /** Hum settles what a restore left once a setup passes its check, not when AI goes off. */
+  const acceptSetup = (next: AiSettingsView) => {
+    accept(next);
+    if (next.mode !== "off") restore?.settled("ai");
+  };
 
   const closeDetail = () => {
     setSetup(false);
@@ -277,7 +284,7 @@ export function AiSettingsPage({
       handleFailure(result.error);
       return;
     }
-    accept(result.value);
+    acceptSetup(result.value);
     notify(aiCopy.siteChanged(on), true);
     if (on) fetchView();
   };
@@ -466,10 +473,7 @@ export function AiSettingsPage({
             notify={notify}
             clearNotice={clearNotice}
             kept={kept}
-            onSaved={(next) => {
-              accept(next);
-              if (next.mode !== "off") restore?.settled("ai");
-            }}
+            onSaved={acceptSetup}
             onReload={fetchView}
             onFailure={onFailure}
             onBack={closeDetail}
@@ -887,7 +891,7 @@ function ProviderSetup({
   online: boolean;
   notify: (message: string, done?: boolean) => void;
   clearNotice: () => void;
-  /** How AI was set up before a restore took its key away. */
+  /** How AI was set up before a restore took its key or token away. */
   kept: KeptAi | null;
   onSaved: (view: AiSettingsView) => void;
   onReload: () => void;

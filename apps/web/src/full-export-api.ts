@@ -167,6 +167,8 @@ export interface Restored {
   records: number;
   files: number;
   remaining: Record<RestoredKind, number>;
+  /** The sites `remaining` counts for these two, by site code. */
+  sites: { mail: string[]; ai: string[] };
 }
 
 export function instant(v: unknown): string {
@@ -180,12 +182,26 @@ export function whole(v: unknown): number {
   return v as number;
 }
 
+/** As many different sites as the count beside them says. */
+function siteIds(v: unknown, count: unknown): string[] {
+  if (!Array.isArray(v) || v.length !== count || new Set(v).size !== count)
+    throw new Error("expected the counted sites");
+  return v.map((id) => {
+    if (text(id) === "") throw new Error("expected a site");
+    return id;
+  });
+}
+
 function parseRestored(v: unknown): Restored | null {
   if (!isObject(v)) throw new Error("bad restore");
   return orNull(v.restored, (restored) => {
-    if (!isObject(restored) || !isObject(restored.remaining))
+    if (
+      !isObject(restored) ||
+      !isObject(restored.remaining) ||
+      !isObject(restored.sites)
+    )
       throw new Error("bad restore");
-    const { remaining } = restored;
+    const { remaining, sites } = restored;
     return {
       id: text(restored.id),
       organisation: text(restored.organisation),
@@ -196,6 +212,10 @@ function parseRestored(v: unknown): Restored | null {
       remaining: Object.fromEntries(
         RESTORED_KINDS.map((kind) => [kind, whole(remaining[kind])]),
       ) as Record<RestoredKind, number>,
+      sites: {
+        mail: siteIds(sites.mail, remaining.mail),
+        ai: siteIds(sites.ai, remaining.ai),
+      },
     };
   });
 }

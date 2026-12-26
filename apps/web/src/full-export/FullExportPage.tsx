@@ -57,24 +57,27 @@ export function FullExportPage({
   const { list } = restored;
   const listShown = list !== null;
   const exportPart = useRef<HTMLDivElement>(null);
-  // A list that arrives while a control of the export has the focus joins the
-  // page above it. The export goes once the person is done there.
+  // A list that arrives while a control of the export has the focus, or while
+  // a start has yet to end, joins the page above it. The export goes once the
+  // person is done there.
   const [inUse, setInUse] = useState(!listShown);
   const exportShown = !listShown || inUse;
+  const starts = exports.start !== "idle";
   useLayoutEffect(() => {
     const used = exportPart.current?.contains(document.activeElement);
-    setInUse(!listShown || used === true);
+    setInUse((was) => !listShown || used === true || (was && starts));
   });
   useEffect(() => {
     const part = exportPart.current;
     if (!listShown || !inUse || !part) return;
     const onLeave = ({ relatedTarget }: FocusEvent) => {
       // Not when the whole window loses the focus, which it gives back.
-      if (document.hasFocus()) setInUse(part.contains(relatedTarget as Node));
+      if (document.hasFocus())
+        setInUse(starts || part.contains(relatedTarget as Node));
     };
     part.addEventListener("focusout", onLeave);
     return () => part.removeEventListener("focusout", onLeave);
-  }, [listShown, inUse]);
+  }, [listShown, inUse, starts]);
   useLayoutEffect(
     () => (exportShown ? enter() : undefined),
     [enter, exportShown],
@@ -127,7 +130,8 @@ export function FullExportPage({
   const focusWithin = useRef(false);
   // The title takes focus when the list opens, and when the line or the button
   // that held it goes. It never takes it from anything else.
-  const focusFor = listShown ? `${list.id} ${lines}` : "";
+  const links = Object.values(openRestored).filter(Boolean).length;
+  const focusFor = listShown ? `${list.id} ${lines} ${links}` : "";
   const focusedFor = useRef("");
   useLayoutEffect(() => {
     const opened = listShown && focusedFor.current === "";

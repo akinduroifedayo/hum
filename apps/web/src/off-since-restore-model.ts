@@ -51,7 +51,6 @@ export const personOffText = (off: "link" | "password", day: string): string =>
 export const agentOffText = (day: string): string =>
   t("web.offSinceRestore.agent", { day });
 
-/** The choices a restore adds to the lists' Access filter. */
 const RESTORE_FILTERS = ["link_off", "no_password", "agent_off"] as const;
 export type RestoreFilter = (typeof RESTORE_FILTERS)[number];
 
@@ -93,7 +92,6 @@ export function restoreFilters(
   ).map((value) => ({ value, label: FILTER_LABELS[value]() }));
 }
 
-/** Which line of the list after a restore opened People & roles. */
 export type RestoreLanding = "agents" | "invitations" | "passwords";
 
 const LANDING_FILTER = {

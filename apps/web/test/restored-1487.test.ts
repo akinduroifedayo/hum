@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import type { Role, Session } from "@hum/session";
 import {
   type AskedBy,
   createRestoredApi,
@@ -9,7 +10,12 @@ import {
   type Restored,
   type RestoredKind,
 } from "../src/full-export-api.ts";
-import { restoredView, toFinish, toFinishText } from "../src/restored-model.ts";
+import {
+  restoredView,
+  siteToSettle,
+  toFinish,
+  toFinishText,
+} from "../src/restored-model.ts";
 import { createRestoredWatch, LIST_POLL_MS } from "../src/restored-watch.ts";
 import { cssRules } from "./css-rules.ts";
 
@@ -20,6 +26,8 @@ import { cssRules } from "./css-rules.ts";
 const NOTHING = Object.fromEntries(
   RESTORED_KINDS.map((kind) => [kind, 0]),
 ) as Record<RestoredKind, number>;
+const siteIds = (kind: string, n = 0) =>
+  Array.from({ length: Math.max(n, 0) }, (_, i) => `${kind}-site-${i + 1}`);
 const restored = (
   remaining: Partial<Record<RestoredKind, number>> = {},
   over: Partial<Restored> = {},
@@ -31,6 +39,10 @@ const restored = (
   records: 512_138,
   files: 8214,
   remaining: { ...NOTHING, ...remaining },
+  sites: {
+    mail: siteIds("mail", remaining.mail),
+    ai: siteIds("ai", remaining.ai),
+  },
   ...over,
 });
 const ALL = {
@@ -96,6 +108,53 @@ describe("the list after a restore", () => {
   });
 });
 
+describe("the site where mail or AI is settled", () => {
+  const session = (
+    rolesAt: Record<string, Role[]>,
+    currentSiteCode = "A1",
+  ): Session => ({
+    person: { name: "Ada Admin", initials: "AA" },
+    sites: ["A1", "B2", "C3"].map((code) => ({
+      id: `site-${code}`,
+      code,
+      name: `Yard ${code}`,
+      time_zone: "Europe/Berlin",
+      currency: "EUR",
+    })),
+    rolesAt,
+    currentSiteCode,
+    companyRole: null,
+  });
+  const all = { A1: ["Admin"], B2: ["Admin"], C3: ["Admin"] } as Record<
+    string,
+    Role[]
+  >;
+
+  it("is the open one while it is listed", () => {
+    assert.equal(
+      siteToSettle(session(all, "C3"), ["site-B2", "site-C3"]),
+      "site-C3",
+    );
+  });
+
+  it("is otherwise the first listed", () => {
+    assert.equal(siteToSettle(session(all), ["site-B2", "site-C3"]), "site-B2");
+  });
+
+  it("passes over a site this person can't open or isn't Admin at", () => {
+    const some = session({ A1: ["Admin"], B2: ["Planner"], C3: ["Admin"] });
+    assert.equal(
+      siteToSettle(some, ["site-hidden", "site-B2", "site-C3"]),
+      "site-C3",
+    );
+    assert.equal(siteToSettle(some, ["site-hidden", "site-B2"]), null);
+  });
+
+  it("is none when the open site is listed but this person isn't Admin there", () => {
+    assert.equal(siteToSettle(session({ A1: ["Planner"] }), ["site-A1"]), null);
+  });
+});
+
 describe("a long company name", () => {
   it("breaks inside a word too long for a phone's width", () => {
     const sheet = new URL("../src/full-export.css", import.meta.url);
@@ -131,6 +190,15 @@ describe("the answers Hum gives", () => {
       { restored: { ...restored(ALL), remaining: short } },
       { restored: restored({ mail: -1 }) },
       { restored: restored({}, { made_at: "yesterday" }) },
+      { restored: { ...restored(ALL), sites: undefined } },
+      ...[
+        { mail: ["a", "b"] },
+        { mail: ["a", "b"], ai: null },
+        { mail: ["a", 2], ai: ["c"] },
+        { mail: ["a", ""], ai: ["c"] },
+        { mail: ["a", "a"], ai: ["c"] },
+        { mail: ["a"], ai: ["c"] },
+      ].map((sites) => ({ restored: { ...restored(ALL), sites } })),
     ])
       assert.equal((await api(bad).read("person")).ok, false);
   });
