@@ -81,6 +81,7 @@ import {
 import {
   asksDates,
   dateAsk,
+  datesToAsk,
   type Verdicts,
   verdictOn,
   withoutOrders,
@@ -1069,14 +1070,15 @@ export function OpenImport({
       : rest.find(
           (q) => q.d.source.name === name && q.target === index && q.values,
         );
-    goOn(rest, index, own);
+    goOn(next, index, own);
   };
   /** To the question after this column's, with the dates after every column. */
   const goOn = (
-    rest: typeof questions,
+    all: Draft[],
     index: number,
     own?: (typeof questions)[number],
   ) => {
+    const rest = questionsOf(all);
     const columns = datesLast ? rest.filter((q) => !asksDates(q)) : rest;
     const after =
       own ??
@@ -1085,7 +1087,14 @@ export function OpenImport({
         kind,
         index,
       });
-    if (after) return decide(after);
+    // An answer on its way would change a question already open.
+    const wait =
+      after &&
+      asksDates(after) &&
+      datesLast &&
+      (review.state?.is ?? "waiting") === "waiting" &&
+      datesToAsk(all, "") !== null;
+    if (after && !wait) return decide(after);
     setPanel(null);
     focusNext.current = index;
   };
@@ -1121,7 +1130,7 @@ export function OpenImport({
     );
     setChanged(false);
     setFilter("all");
-    goOn(questionsOf(after), index);
+    goOn(after, index);
   };
   const position = {
     at: asks.findIndex((q) => q.d === draft && q.target === openAsk),
@@ -1160,7 +1169,7 @@ export function OpenImport({
         matching={matching}
         column={panel}
         ask={dates}
-        narrow={narrow}
+        beside={!!datesGate && !narrow}
         onReject={() =>
           answered(
             t("web.import.ai.saidRejected", { column: columnName(panel) }),

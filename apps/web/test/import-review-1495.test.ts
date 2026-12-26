@@ -231,6 +231,45 @@ describe("the question about dates", () => {
   });
 });
 
+/** The first step's answer, with a field for each column of the one file. */
+const columnsFor = (id: string, fields: readonly string[]) => ({
+  id,
+  outcome: "proposals",
+  why: null,
+  proposals: id,
+  offer: { try_again: false, by_hand: true },
+  files: [
+    {
+      id: "f1",
+      system: null,
+      sheets: [
+        {
+          id: "f1s1",
+          sheet: null,
+          header_row: 1,
+          state: "asked",
+          problem: null,
+          confirmed: [],
+          mapped: null,
+          kinds: { group: "needs_a_look", values: ["asset"], reason: "Heads." },
+          split: null,
+          columns: fields.map((field, index) => ({
+            index,
+            id: `f1s1c${index + 1}`,
+            heading: ["Name", "Installed On", "Area"][index],
+            proposal: {
+              group: "needs_a_look",
+              values: [field],
+              reason: "Heads.",
+            },
+            manual: null,
+          })),
+        },
+      ],
+    },
+  ],
+});
+
 describe("the open import with dates to ask about", () => {
   afterEach(unmountAll);
   const READY: ImportPreview = {
@@ -246,6 +285,7 @@ describe("the open import with dates to ask about", () => {
     gate = true,
     settings = () => view(),
     refuse = false,
+    fields = null as readonly string[] | null,
     preview = READY,
   } = {}) {
     const asked: { body: ImportReviewRequest; signal: AbortSignal }[] = [];
@@ -268,14 +308,18 @@ describe("the open import with dates to ask about", () => {
         return reply(body);
       }
       if (String(url).endsWith("/proposals"))
-        return Response.json({
-          id: body.id,
-          outcome: "by_hand",
-          why: "nothing_to_send",
-          proposals: null,
-          offer: { try_again: false, by_hand: true },
-          files: [],
-        });
+        return Response.json(
+          fields
+            ? columnsFor(body.id, fields)
+            : {
+                id: body.id,
+                outcome: "by_hand",
+                why: "nothing_to_send",
+                proposals: null,
+                offer: { try_again: false, by_hand: true },
+                files: [],
+              },
+        );
       runs.push(body);
       return Response.json({ error: "nothing_new" }, { status: 409 });
     });
@@ -426,6 +470,37 @@ describe("the open import with dates to ask about", () => {
       (at.runs[0]?.review as { verdicts: unknown } | undefined)?.verdicts,
       [{ target: "f1s1c2", verdict: "accept" }],
     );
+  });
+
+  it("opens no question while the answer is on its way, and opens it once nothing is", async () => {
+    const fields = ["asset.name", "asset.installed_on", "asset.location"];
+    const run = async (item: Item) => {
+      const at = openWith({ items: [item], fields });
+      await settle();
+      const holds = at.get("HoldsQuestion");
+      holds.onRead(holds.ask.values);
+      at.first();
+      at.get("IdentifyQuestion").onConfirm(null);
+      for (let n = 0; n < 5 && at.find("ColumnQuestion"); n++) {
+        const { ask, onConfirm } = at.get("ColumnQuestion");
+        onConfirm(ask.fields);
+      }
+      return at;
+    };
+    const waits = await run(PUMPS());
+    assert.equal(waits.find("ValueQuestion"), undefined);
+    await settle();
+    assert.equal(waits.find("ValueQuestion"), undefined, "it moves nothing");
+    waits.first();
+    assert.equal(waits.get("ValueQuestion").ask.state, "proposed");
+    unmountAll();
+
+    const byHand = await run(
+      file("pumps.csv", "Name,Installed On,Area", "Fan,03/04/2021,Bay"),
+    );
+    assert.equal(byHand.get("ValueQuestion").ask, null);
+    await settle();
+    assert.deepEqual(byHand.asked, []);
   });
 
   it("lets the person decide while it waits, and then records nothing about the AI", async () => {

@@ -32,7 +32,7 @@ export function ValueQuestion({
   matching,
   column,
   ask = null,
-  narrow = false,
+  beside = false,
   onReject,
   onClose,
   onConfirm,
@@ -42,7 +42,8 @@ export function ValueQuestion({
   column: number;
   /** What the AI said about this column's dates. It never picks a radio. */
   ask?: DateAsk | null;
-  narrow?: boolean;
+  /** Brings the column into sight and stands beside it. */
+  beside?: boolean;
   onReject?: () => void;
   onClose: () => void;
   onConfirm: (rule: ColumnRule) => void;
@@ -51,8 +52,6 @@ export function ValueQuestion({
   const body = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const id = useId();
-  // Settled as it opens, so an answer that comes later moves nothing.
-  const [beside] = useState(!narrow && ask !== null);
   const place = useBeside({ form, title, index: column, on: beside });
   const dates = matching.columns[column] === "installed_on";
   const rule = matching.rules?.find((r) => r.column === column);
