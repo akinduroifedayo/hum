@@ -168,23 +168,28 @@ export const approvalRefusedStart = (error: string | undefined): boolean =>
   error === "work_order_approval_rejected" ||
   error === "work_order_waiting_approval";
 
-/** `tellRejections`, for an answer that says a work order is stopped without its approval. */
+/**
+ * `tellRejections`, for an answer that says a work order is stopped without
+ * its approval. With `by` "id", `ids` are the approvals the answer showed: one
+ * that a later approval replaced tells nothing of the later one.
+ */
 export async function toldOf(
   db: Db,
   person: string,
-  orders: readonly string[],
+  ids: readonly string[],
+  by: "work_order_id" | "id" = "work_order_id",
 ): Promise<void> {
   await db.query(
     `INSERT INTO work_order_approval_told (approval_id, person_id)
      SELECT a.id, $2::uuid FROM work_order_approval a
-     WHERE a.work_order_id = ANY ($1::uuid[]) AND a.state = 'rejected'
+     WHERE a.${by} = ANY ($1::uuid[]) AND a.state = 'rejected'
        AND a.started_event_id IS NULL AND ${LATEST} AND NOT hum_is_agent($2::text)
        AND NOT EXISTS (SELECT 1 FROM work_order_approval_told t
                        WHERE t.approval_id = a.id AND t.person_id = $2::uuid)
      ORDER BY a.id
      FOR KEY SHARE OF a
      ON CONFLICT DO NOTHING`,
-    [orders, person],
+    [ids, person],
   );
 }
 

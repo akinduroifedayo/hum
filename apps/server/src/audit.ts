@@ -121,6 +121,7 @@ import { csvCell } from "./csv.ts";
 import { answerOnce, type KeyRequest, savedJson } from "./key-requests.ts";
 import { readLabourSetting } from "./labour.ts";
 import { workPhotoNumber } from "./main-photo.ts";
+import { toldOf } from "./work-order-approval-reads.ts";
 
 export { csvCell };
 
@@ -977,6 +978,7 @@ async function readRows(
   viewer: Viewer,
   filter: AuditFilter,
   limit: number | null,
+  rejectedBy?: Date,
 ): Promise<Row[]> {
   const sql = new Sql();
   const base = visibleEntries(sql, viewer);
@@ -988,6 +990,9 @@ async function readRows(
     // i18n-ignore: SQL cursor predicate
     after = `(e.sort_at, e.id) < (${sql.add(cursor.at)}::timestamptz, ${sql.add(cursor.id)}::bigint)`;
   }
+  if (rejectedBy)
+    after += ` AND e.table_name = 'work_order_approval_decision'
+      AND e.after_value ->> 'decision' = 'rejected' AND e.created_at <= ${sql.add(rejectedBy)}`;
   const people = sql.add(viewer.people);
   const site = sql.add(viewer.siteId);
   // i18n-ignore: SQL and its LIMIT clause
@@ -3605,14 +3610,25 @@ export function createAuditService({
     return mayDo(viewer.held, "exportAuditTrail") ? viewer : NOT_ALLOWED;
   }
 
+  /** Keeps that these entries told the person of the rejections among them (`toldOf`). */
+  async function tellOf(personId: string, rows: readonly Row[]) {
+    const rejected = rows.flatMap(({ table_name, after_value }) =>
+      table_name === "work_order_approval_decision" &&
+      after_value.decision === "rejected"
+        ? [String(after_value.approval_id)]
+        : [],
+    );
+    if (rejected.length > 0) await toldOf(pool, personId, rejected, "id");
+  }
+
   async function collect(
     db: Db,
     viewer: Viewer,
     filter: AuditFilter,
-  ): Promise<AuditEntryView[]> {
+  ): Promise<{ rows: Row[]; entries: AuditEntryView[] }> {
     const rows = await readRows(db, viewer, filter, null);
     const names = await readNames(db, viewer, rows);
-    return rows.map((r) => toView(r, viewer, names));
+    return { rows, entries: rows.map((r) => toView(r, viewer, names)) };
   }
 
   async function prepare(jobId: string): Promise<void> {
@@ -3647,7 +3663,7 @@ export function createAuditService({
         await finish({ state: "failed" });
         return;
       }
-      const entries = await collect(pool, viewer, job.filter);
+      const { entries } = await collect(pool, viewer, job.filter);
       await finish({
         state: "ready",
         entry_count: entries.length,
@@ -3748,6 +3764,7 @@ export function createAuditService({
       const names = await readNames(pool, viewer, shown);
       const counts = await readCounts(pool, viewer, filter);
       const last = shown.at(-1);
+      await tellOf(personId, shown);
       // i18n-ignore: audit activity filter code
       const keys: readonly string[] =
         table === "pm"
@@ -3792,14 +3809,11 @@ export function createAuditService({
         };
 
       const { total } = await readCounts(pool, viewer, filter);
-      if (total <= backgroundAbove)
-        return {
-          csv: auditCsv(
-            await collect(pool, viewer, filter),
-            viewer.timeZone,
-            viewer.people,
-          ),
-        };
+      if (total <= backgroundAbove) {
+        const { rows, entries } = await collect(pool, viewer, filter);
+        await tellOf(personId, rows);
+        return { csv: auditCsv(entries, viewer.timeZone, viewer.people) };
+      }
 
       try {
         const start = async (tx: ActorTx) => {
@@ -3876,6 +3890,12 @@ export function createAuditService({
       const state = toExport(row).state;
       if (state === "expired") return { error: "expired" };
       if (state !== "ready" || found.content === null) return NOT_FOUND;
+      // The file names no approvals. What was rejected by the time it was
+      // asked for is in it for certain.
+      await tellOf(
+        personId,
+        await readRows(pool, viewer, row.filter, null, row.created_at),
+      );
       return { csv: found.content };
     },
 
