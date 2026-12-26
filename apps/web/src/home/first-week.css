@@ -1,0 +1,235 @@
+/* The first Admin's setup list, the first panel on Home (DESIGN.md › Your first week). */
+.fw-panel {
+  container: first-week / inline-size;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  overflow: clip;
+  background: var(--bg-sheet);
+}
+.fw-head {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 0 var(--space-sm);
+  padding: 7px var(--space-lg);
+  border-block-end: 1px solid var(--border-hairline);
+}
+.fw-head h2 {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.fw-head p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-sm);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.fw-head > .home-icon {
+  margin-inline-start: auto;
+}
+.fw-head > h2:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.fw-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-step {
+  position: relative;
+  display: grid;
+  min-height: 56px;
+  align-content: center;
+  align-items: center;
+  grid-template-columns: 20px minmax(0, 1fr) auto 16px;
+  gap: 0 var(--space-md);
+  padding: 8px var(--space-lg);
+}
+.fw-step + .fw-step {
+  border-block-start: 1px solid var(--border-hairline);
+}
+.fw-step[data-next] {
+  background: var(--signal-focus-bg);
+}
+.fw-mark {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 50%;
+}
+.fw-mark[data-state="done"] {
+  background: var(--signal-clear-text);
+  color: var(--bg-sheet);
+}
+.fw-mark[data-state="to_do"] {
+  border: 1.5px solid var(--text-secondary);
+}
+.fw-mark[data-state="next"] {
+  border: 2px solid var(--link-fg);
+}
+.fw-mark[data-state="unknown"] {
+  color: var(--signal-amber-text);
+}
+.fw-mark[data-state="skipped"]::before {
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--text-secondary);
+  content: "";
+}
+.fw-words {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-words > p {
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+  line-height: 18px;
+}
+.fw-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  text-align: start;
+  cursor: pointer;
+}
+/* The whole row opens the step; Skip and the buttons sit above it. */
+.fw-open::after {
+  position: absolute;
+  content: "";
+  inset: 0;
+}
+.fw-open:focus-visible {
+  outline: none;
+}
+.fw-open:focus-visible::after {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.fw-side,
+.fw-actions > div {
+  position: relative;
+}
+.fw-side > .fw-skip {
+  color: var(--text-secondary);
+}
+.fw-chevron {
+  display: grid;
+  grid-column: 4;
+  color: var(--text-secondary);
+}
+.fw-actions {
+  display: grid;
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  grid-column: 2 / -1;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 160ms var(--ease-out);
+}
+@starting-style {
+  .fw-actions {
+    grid-template-rows: 0fr;
+  }
+}
+.fw-actions > div {
+  display: flex;
+  min-height: 0;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  padding-block: 8px 4px;
+}
+.fw-end,
+.fw-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+}
+.fw-end {
+  border-block-start: 1px solid var(--border-hairline);
+}
+.fw-failed {
+  color: var(--text-secondary);
+}
+.fw-words > .hum-skeleton {
+  width: min(220px, 60%);
+  height: 12px;
+  margin-block: 4px;
+}
+.fw-words > .hum-skeleton + .hum-skeleton {
+  width: min(360px, 90%);
+  height: 10px;
+}
+.fw-actions .hum-skeleton {
+  width: 96px;
+  height: 32px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .fw-step:not([data-next]):has(.fw-open:hover) {
+    background: var(--bg-elevated);
+  }
+}
+/* Below 768, and at 200% text, Skip goes under the fact. */
+@media (width < 48em) {
+  .fw-step {
+    align-items: start;
+    grid-template-columns: 20px minmax(0, 1fr) 16px;
+  }
+  .fw-chevron {
+    grid-column: 3;
+    grid-row: 1;
+    margin-block-start: 2px;
+  }
+  .fw-side {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .fw-actions {
+    grid-row: 3;
+  }
+  .fw-actions > div {
+    display: grid;
+    padding-block: 4px 8px;
+  }
+  .fw-panel .hum-btn,
+  .fw-actions .hum-skeleton,
+  .fw-skip {
+    min-height: 44px;
+  }
+  .fw-end > .hum-btn {
+    width: 100%;
+  }
+  .fw-head > .home-icon {
+    width: 44px;
+    height: 44px;
+  }
+}
+@media (pointer: coarse) {
+  .fw-panel .hum-btn,
+  .fw-actions .hum-skeleton,
+  .fw-skip {
+    min-height: 44px;
+  }
+  .fw-head > .home-icon {
+    width: 44px;
+    height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fw-actions {
+    transition: none;
+  }
+}

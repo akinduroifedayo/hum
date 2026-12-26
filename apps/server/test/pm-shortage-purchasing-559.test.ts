@@ -22,7 +22,10 @@ test("upgrades an earlier work order without adding a requirement and replays th
   const previous = await mkdtemp(join(tmpdir(), "hum-before-pm-unplaced-"));
   t.after(() => rm(previous, { recursive: true, force: true }));
   const files = (await readdir(migrationsDir)).filter(
-    (name) => name.endsWith(".sql") && name < migration,
+    (name) =>
+      name.endsWith(".sql") &&
+      // Today's first run also writes its first-week list.
+      (name < migration || name === "0181_first_week.sql"),
   );
   await Promise.all(
     files.map((name) =>

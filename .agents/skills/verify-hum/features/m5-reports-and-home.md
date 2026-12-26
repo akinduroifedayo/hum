@@ -109,6 +109,16 @@ After each race, reload both windows and compare them with `GET /api/sites/:site
 
 ## Home
 
+### Your first week on Home
+
+The first Admin of a company that set up on this version sees **Your first week** as the first panel on Home. In the standard fixture that is Ada, with **Bring in your data** already done, because the fixture adds assets. Nobody else sees it.
+
+1. **Who sees it.** Open Home as Ada, then as Priya. Give a second person Admin and open theirs. Only Ada has the panel and its row in the account menu. As the others, `GET /api/first-week` answers 404.
+2. **Real events.** Start a server with no fixture and finish first run in the browser. Import a CSV file, download a label file with an asset in it, invite a person, save a PM, close a work order in a phone session and open Reports. After each one, open Home: that step alone turns done. Try the ones that must not count too: a label for a location only, a close on the web, and a widget drawing on Home.
+3. **Skip and hide.** Press **Skip** and **Put it back** with the keyboard: focus stays on the button. Use **Hide this list**, then **Undo**. Hide it again, reload and open it from the account menu.
+4. **Coming back.** Open a step and press the browser's Back: focus is on that step's row.
+5. **Finished.** With all six done, Home shows the closing words once. Go to another page and back: the panel is gone. The account menu still opens it, until you leave Home.
+
 ### Web
 
 1. **Roles.** Open **Home** as Priya, Sam, Dana, Luis, Mei and Owen. The role cards follow [home-model.ts](../../../../apps/web/src/home/home-model.ts): Mei gets **Site performance**, Owen gets only their own requests, Sam gets their crew's work, Dana gets their own shift, and Priya gets planning, PM compliance and Backlog.

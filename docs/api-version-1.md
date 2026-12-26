@@ -2,17 +2,49 @@
 
 For an outside agent's key, over the API and over MCP (`specs/hum-v1.md`, *API and MCP rules* 3 to 5). README.md, *Connect an outside agent*, says how to get a key. A person's own session keeps the answers the web and phone apps read.
 
+Every Hum serves the full reference for its own version at `/api/docs`, and as OpenAPI at `/api/openapi.json`. It opens with the sections below, up to *Events and webhooks*, and `node scripts/api-docs.mjs` builds it from the code. [The changelog](api-changelog.md) starts with version 1.
+
+## The promise
+
+This is version 1 of Hum's API.
+
+- **Additions come at any time.** A new call, a new optional value, a new field in an answer, a new error code or a new event needs no notice. Write your program so that something it doesn't know is no surprise.
+- **Nothing is removed or changed without 90 days' notice** and an entry in the changelog.
+- Event names, and the format of webhook deliveries once Hum sends them, are under the same promise.
+
 ## Version
 
-Every answer to a key carries `X-Hum-Api-Version: 1`. Over MCP, the server's own version is also `1`.
+Responses to calls that use an API key carry `X-Hum-Api-Version: 1`, including refusals. Over MCP, the server's own version is also `1`. The public health and reference pages are served before the key is read.
+
+## Keys
+
+An Admin adds an agent under Manage, then Agents, on the web, and gives it a key, which Hum shows once. An agent here is any outside program: an AI assistant, or an integration that isn't AI. Send the key with every call:
+
+```sh
+curl -H "Authorization: Bearer $HUM_AGENT_KEY" https://<your hum>/api/sites
+```
+
+A key has no end date. An Admin can revoke it at any time, and its next call is refused. Keep it out of code and links: whoever holds it can do all that the agent may.
+
+## Roles
+
+An agent holds roles at its sites, the same roles people hold, and its key can never do more than they allow. Each call names the roles that may make it. A record the agent's roles can't read answers 404 `not_found`, as if it weren't there. Some things a person always does, whatever the role, such as deciding a proposal or approving a safety procedure: those calls answer 403 `person_only`. A write that agents can't make yet answers 403 `not_yet_for_agents`.
+
+## Proposals and direct writes
+
+A change sent with a key is a **proposal**. Hum answers 202 with `proposal`, and nothing changes until a person confirms it. `GET /api/agent-proposals/mine` shows what became of each one. Every proposal needs a `reason`, and can name the records it rests on as `sources`.
+
+An Admin can **grant** an agent direct writes, for one kind of change at one site. Hum then saves such a change at once and answers 200 with `written`. Each write names the grant that covers it. A new work order, a work order's title or description, and approving a request always wait for a person.
+
+An Admin can also make an agent read-only. It still reads, and every change it sends answers 403 `agent_read_only`.
 
 ## Errors
 
-Every error is JSON with `error`, a stable code to act on, and `message`, plain words to show. Some carry more, such as `field`, `max` or `detail`. Over MCP a refused tool call has `isError: true` and the same JSON as its text. Only MCP's own protocol errors keep JSON-RPC's shape.
+An API key refusal has `error`, a stable code to act on, and `message`, plain words to show. Some carry more, such as `field`, `max` or `detail`. A public link used without a key can have just `error`. Over MCP a refused tool call has `isError: true` and the same JSON as its text. MCP's own protocol errors keep JSON-RPC's shape.
 
 ## Slow down
 
-Each key may make 120 calls a minute, over the API and MCP together (`HUM_AGENT_CALLS_PER_MINUTE`). Past that, Hum answers 429 `too_many_requests`. `retry_after` in the body and the `Retry-After` header both give the seconds to wait.
+Each key may make 120 calls a minute, over the API and MCP together, unless whoever runs this Hum set another number (`HUM_AGENT_CALLS_PER_MINUTE`). Past that, Hum answers 429 `too_many_requests`. `retry_after` in the body and the `Retry-After` header both give the seconds to wait.
 
 ## Safe repeats
 
@@ -32,7 +64,7 @@ A small audit trail CSV is made afresh on a repeat, because Hum doesn't keep a c
 A list comes 100 items at a time (`HUM_API_PAGE_SIZE`). Ask for another number with `limit`, up to 500 (`HUM_API_PAGE_MAX`). Every answer with a list has `next_cursor` beside it: send it back as `cursor`, with the same path and filters, for the next page. `null` means that was the last one.
 
 - Records added while you read appear only when you start again. One that was removed, or that you may no longer read, is left out, so a page can be short: read until `next_cursor` is `null`.
-- A cursor works for one hour after its last use, then answers `cursor_expired`. One sent with another path or filter is refused with `cursor_invalid`. The six lists marked below keep their own cursor, which doesn't expire unless another list beside them is still being paged, and which they refuse in their own way.
+- A cursor works for one hour after its last use, then answers `cursor_expired`. One sent with another path or filter is refused with `cursor_invalid`. Six lists, such as the audit trail, keep their own cursor, which doesn't expire unless another list beside them is still being paged, and which they refuse in their own way.
 - When an answer has several lists, all of them move on together and one cursor serves them. A list that ends before the others is empty from then on. A list inside an item always comes whole with it.
 
 ### Every read, and how it is paged
@@ -41,7 +73,7 @@ Checked on a running Hum on 2026-12-26, against the 141 reads a key can call wit
 
 **The list's own query pages (6):** `/api/sites/:siteId/audit`, `/api/agent-proposals/mine`, `/api/sites/:siteId/delivery-log`, `/api/push/log`, `/api/sites/:siteId/parts/:partId/usage`, `/api/sites/:siteId/purchase-requests`. `people` on the audit trail and `schedules` on the delivery log are paged beside them, so an entry's schedule can be on another page.
 
-**Paged from the whole answer, seen on the running server (65), or tested (`/api/assets/:id/cost/lines`):** `/api/sites/:siteId/pms`, `/api/sites/:siteId/pm-drafts`, `/api/sites/:siteId/routes`, `/api/sites/:siteId/backlog`, `/api/sites/:siteId/backlog/change`, `/api/sites/:siteId/performance`, `/api/sites/:siteId/home-defaults`, `/api/sites/:siteId/pm-compliance`, `/api/sites/:siteId/pm-compliance/cycles`, `/api/sites/:siteId/pm-compliance/recovery`, `/api/sites`, `/api/people/:id`, `/api/sites/:siteId/guests`, `/api/sites/:siteId/locations`, `/api/sites/:siteId/asset-types`, `/api/sites/:siteId/asset-types/:id`, `/api/sites/:siteId/assets`, `/api/assets/:id/photos`, `/api/sites/:siteId/assets/:id/meters`, `/api/assets/:id/activity`, `/api/locations/:id/activity`, `/api/sites/:siteId/conflicts`, `/api/sites/:siteId/flags`, `/api/assets/:id/flags`, `/api/sites/:siteId/work-orders`, `/api/work-orders/:id`, `/api/work-orders/:id/bin-count-assignment`, `/api/work-orders/:id/close-out-settings`, `/api/work-orders/:id/agent-proposals`, `/api/assets/:id/agent-proposals`, `/api/locations/:id/agent-proposals`, `/api/requests/:id/agent-proposals`, `/api/work-orders/:id/checklist`, `/api/sites/:siteId/checklist-templates`, `/api/sites/:siteId/close-out-settings`, `/api/sites/:siteId/part-suggestions`, `/api/sites/:siteId/hold-reasons`, `/api/sites/:siteId/time-categories`, `/api/sites/:siteId/labour`, `/api/work-orders/:id/labour`, `/api/sites/:siteId/other-cost-categories`, `/api/work-orders/:id/other-costs`, `/api/sites/:siteId/pick-list`, `/api/work-orders/:id/part-reservations`, `/api/work-orders/:id/part-kit`, `/api/sites/:siteId/schedule-setup`, `/api/assets/:id/work-orders`, `/api/sites/:siteId/ai-acceptance`, `/api/sites/:siteId/notification-defaults`, `/api/sites/:siteId/delivery-log/recipients`, `/api/assets/:id/documents`, `/api/locations/:id/documents`, `/api/asset-types/:id/documents`, `/api/work-orders/:id/documents`, `/api/phone-documents`, `/api/sites/:siteId/requests`, `/api/sites/:siteId/request-codes`, `/api/sites/:siteId/storerooms`, `/api/sites/:siteId/parts`, `/api/sites/:siteId/work-orders/:orderId/serial-repair`, `/api/sites/:siteId/part-issues`, `/api/sites/:siteId/assets/:assetId/parts`, `/api/sites/:siteId/asset-types/:assetTypeId/parts`, `/api/sites/:siteId/vendors`, `/api/sites/:siteId/parts/opening-balances`.
+**Paged from the whole answer, seen on the running server (65), or tested (`/api/assets/:id/cost/lines`, `/api/sites/:siteId/approval-rules`):** `/api/sites/:siteId/pms`, `/api/sites/:siteId/pm-drafts`, `/api/sites/:siteId/routes`, `/api/sites/:siteId/backlog`, `/api/sites/:siteId/backlog/change`, `/api/sites/:siteId/performance`, `/api/sites/:siteId/home-defaults`, `/api/sites/:siteId/pm-compliance`, `/api/sites/:siteId/pm-compliance/cycles`, `/api/sites/:siteId/pm-compliance/recovery`, `/api/sites`, `/api/people/:id`, `/api/sites/:siteId/guests`, `/api/sites/:siteId/locations`, `/api/sites/:siteId/asset-types`, `/api/sites/:siteId/asset-types/:id`, `/api/sites/:siteId/assets`, `/api/assets/:id/photos`, `/api/sites/:siteId/assets/:id/meters`, `/api/assets/:id/activity`, `/api/locations/:id/activity`, `/api/sites/:siteId/conflicts`, `/api/sites/:siteId/flags`, `/api/assets/:id/flags`, `/api/sites/:siteId/work-orders`, `/api/work-orders/:id`, `/api/work-orders/:id/bin-count-assignment`, `/api/work-orders/:id/close-out-settings`, `/api/work-orders/:id/agent-proposals`, `/api/assets/:id/agent-proposals`, `/api/locations/:id/agent-proposals`, `/api/requests/:id/agent-proposals`, `/api/work-orders/:id/checklist`, `/api/sites/:siteId/checklist-templates`, `/api/sites/:siteId/close-out-settings`, `/api/sites/:siteId/part-suggestions`, `/api/sites/:siteId/hold-reasons`, `/api/sites/:siteId/time-categories`, `/api/sites/:siteId/labour`, `/api/work-orders/:id/labour`, `/api/sites/:siteId/other-cost-categories`, `/api/work-orders/:id/other-costs`, `/api/sites/:siteId/pick-list`, `/api/work-orders/:id/part-reservations`, `/api/work-orders/:id/part-kit`, `/api/sites/:siteId/schedule-setup`, `/api/assets/:id/work-orders`, `/api/sites/:siteId/ai-acceptance`, `/api/sites/:siteId/notification-defaults`, `/api/sites/:siteId/delivery-log/recipients`, `/api/assets/:id/documents`, `/api/locations/:id/documents`, `/api/asset-types/:id/documents`, `/api/work-orders/:id/documents`, `/api/phone-documents`, `/api/sites/:siteId/requests`, `/api/sites/:siteId/request-codes`, `/api/sites/:siteId/storerooms`, `/api/sites/:siteId/parts`, `/api/sites/:siteId/work-orders/:orderId/serial-repair`, `/api/sites/:siteId/part-issues`, `/api/sites/:siteId/assets/:assetId/parts`, `/api/sites/:siteId/asset-types/:assetTypeId/parts`, `/api/sites/:siteId/vendors`, `/api/sites/:siteId/parts/opening-balances`.
 
 **Paged the same way, but the sample data had no such record or the call needed more (49):** `/api/sites/:siteId/pms/:id`, `/api/sites/:siteId/pms/:id/versions`, `/api/sites/:siteId/pms/:id/versions/:number`, `/api/sites/:siteId/pms/:id/interval-proposal`, `/api/sites/:siteId/pm-drafts/:id`, `/api/sites/:siteId/routes/:id`, `/api/sites/:siteId/performance/:measure`, `/api/sites/:siteId/home-defaults/:id`, `/api/comments`, `/api/people`, `/api/agents/:id`, `/api/sites/:siteId/meters/:id`, `/api/sites/:siteId/weeks/:weekStart/draft`, `/api/sites/:siteId/weeks/:weekStart/recovery-plan`, `/api/agent-proposals/:id`, `/api/sites/:siteId/time-sheet`, `/api/sites/:siteId/time-sheet/people`, `/api/assets/:id/cost`, `/api/locations/:id/cost`, `/api/sites/:siteId/weeks/:weekStart`, `/api/sites/:siteId/weeks/:weekStart/pms`, `/api/sites/:siteId/mail-service`, `/api/sites/:siteId/mail-service/waiting`, `/api/push/mode`, `/api/media/:id/parts`, `/api/pms/:id/documents`, `/api/parts/:id/documents`, `/api/documents/:id`, `/api/document-versions/:id/parts`, `/api/public/requests/:token/refusals`, `/api/sites/:siteId/part-bins/:binId/available-serials`, `/api/sites/:siteId/parts/:partId/serial-spares`, `/api/sites/:siteId/serial-spare-cycles/:cycleId`, `/api/sites/:siteId/part-issues/:issueId`, `/api/sites/:siteId/part-costs`, `/api/sites/:siteId/parts/:id`, `/api/sites/:siteId/stock-alerts/:alertId`, `/api/sites/:siteId/parts/:partId/stock-target-suggestion`, `/api/sites/:siteId/purchase-approval-settings`, `/api/sites/:siteId/purchase-requests/:requestId`, `/api/sites/:siteId/purchase-orders/receivable`, `/api/sites/:siteId/purchase-orders/:orderId`, `/api/sites/:siteId/purchase-orders/:orderId/receipts/:receiptId/held-amendment`, `/api/sites/:siteId/purchase-allocated-orders/:requestId`, `/api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/receipts/:receiptId/held-amendment`, `/api/sites/:siteId/vendors/:id`, `/api/sites/:siteId/parts/:id/vendors`, `/api/sites/:siteId/part-transfers`, `/api/sites/:siteId/part-transfers/:id`. A few of these hold no list.
 
@@ -50,6 +82,14 @@ Checked on a running Hum on 2026-12-26, against the 141 reads a key can call wit
 - No list in the answer: `/api/sites/:siteId/pm-tolerance`, `/api/sites/:siteId/backlog-limits`, `/api/sites/:siteId/metric-targets`, `/api/assets/:id`, `/api/sites/:siteId/nameplate-reads/availability`, `/api/sites/:siteId/audit/exports`, `/api/labels/:token`, `/api/work-orders/:id/cost`, `/api/sites/:siteId/time-sheet/exports`, `/api/sites/:siteId/part-kitting`, `/api/sites/:siteId/priority-setting`, `/api/sites/:siteId/ai`, `/api/sites/:siteId/requests/:id/email`. The lists inside `/api/assets/:id` and `/api/sites/:siteId/ai` are short fixed ones that belong to the record, and are paged only if longer than `limit`.
 - Files: `/api/assets/:id/main-photo/:photoId`, `/api/sites/:siteId/audit/exports/:id`, `/api/flag-photos/:id`, `/api/sites/:siteId/time-sheet/exports/:pressId`, `/api/media/:id/content`, `/api/media/:id/peaks`, `/api/document-versions/:id/content`. `peaks` is one waveform and comes whole.
 - `POST /api/sync/pull`, the phone's protocol, keeps its own pages of 500 rows a site.
+
+## MCP
+
+`POST /api/mcp` is an MCP server over Streamable HTTP, for AI assistants that take one. It uses the same key, roles, proposals and grants. Each tool makes one API call and gives back its JSON, and a write's request ID goes in `call_id`.
+
+## Events and webhooks
+
+Hum keeps one list of events: the things that happen in it that someone may need to know about. The names are listed here because they are under the promise above. **This version of Hum sends no webhooks**, so there is nothing to subscribe to and no delivery format yet. Both will be described here in the version that adds them.
 
 ## Audit trail sources
 

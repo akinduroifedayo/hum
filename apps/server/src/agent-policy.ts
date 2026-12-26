@@ -16,6 +16,7 @@
  *   Backlog and PM compliance views, everything on their Home and Monitor,
  *   report editing and personal runs, chart Insights, their own requests, links,
  *   guests and requesters, managing people and agents, deciding a proposal,
+ *   importing records and reading past imports, their first-week list,
  *   the figure Hum suggests to a person typing a work order's estimated cost,
  *   and what a person always does (AI rule 5): choosing or marking readiness checks,
  *   approving a document or safety procedure, and comments. Refused whatever
@@ -59,6 +60,7 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/session(?:\/|$)/,
   /^\/api\/links\//,
   /^\/api\/notifications(?:\/|$)/,
+  /^\/api\/first-week(?:\/|$)/,
   /^\/api\/notification-settings$/,
   /^\/api\/push\/device$/,
   /^\/api\/push\/wakes\//,
@@ -70,6 +72,7 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/people\/:id\/(?:link|end-access|unlock|restore)$/,
   /^\/api\/sites\/:siteId\/agent-proposals$/,
   /^\/api\/sites\/:siteId\/(?:backlog|pm-compliance|report-overview)-views(?:\/|$)/,
+  /^\/api\/sites\/:siteId\/imports(?:\/|$)/,
   /^\/api\/sites\/:siteId\/home-(?:pins|report-pins|filters|widgets|layouts|layout-names|start|starting-layout)(?:\/|$)/,
   /^\/api\/sites\/:siteId\/monitor\//,
   /^\/api\/sites\/:siteId\/report(?:s|-drafts|-templates|-formulas|-combinations|-runs|-handovers|-snapshots|-library|-folders|-transfers|-activity|-trash)(?:\/|$)/,

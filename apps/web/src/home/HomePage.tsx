@@ -38,6 +38,8 @@ import type { RequestsApi } from "../requests-api.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SkeletonLines, TryAgain } from "../shell/States.tsx";
 import { createWorkOrdersApi, type WorkOrdersApi } from "../work-orders-api.ts";
+import { type FirstWeekHome, FirstWeekPanel } from "./FirstWeek.tsx";
+import { firstWeekPanel } from "./first-week-store.ts";
 import { BacklogAges, PmCard } from "./HomeBacklog.tsx";
 import {
   ChooseHome,
@@ -127,6 +129,8 @@ export interface HomePageProps {
   /** Kept by the shell for one person at one site, so coming back finds the same Home. */
   visit: HomeVisit;
   destinations: HomeDestinations;
+  /** The first Admin's setup list. Empty for everyone else. */
+  firstWeek: FirstWeekHome;
   /** Reads the person's roles again. True once the server has confirmed them. */
   confirmAccess: () => Promise<boolean>;
   onOpenOrder?: ((id: string) => void) | undefined;
@@ -307,6 +311,7 @@ function Workspace({
   marks,
   visit,
   destinations,
+  firstWeek,
   onOpenOrder,
   onReports,
   onStartReport,
@@ -394,6 +399,16 @@ function Workspace({
     showInsightJobs,
   ]);
   const visitKey = siteVisitKey(session, personId);
+  const { store: weekStore } = firstWeek;
+  const week = useStore(weekStore, weekStore.current);
+  // Read again as Home opens, and on each of its minutes.
+  const openedAt = useRef<Date | null>(null);
+  useEffect(() => {
+    if (!online) return;
+    if (openedAt.current === null) weekStore.refresh();
+    else if (openedAt.current !== now) weekStore.tick();
+    openedAt.current = now;
+  }, [weekStore, online, now]);
   const [widgetAsk, setWidgetAsk] = useState<HomeWidgetAsk | null>(() =>
     interruptedWidget(visit, visitKey),
   );
@@ -519,7 +534,11 @@ function Workspace({
       ? opened?.start.defaults.find(({ id }) => id === shown.id)?.revision
       : undefined;
   const summary = has("admin") && state ? homeSummary(session, state) : null;
-  const filled = filledButton(sections, isEditing);
+  const filled = filledButton(
+    sections,
+    isEditing,
+    firstWeekPanel(week, siteId) === "list",
+  );
   const besidePm = has("crew") && has("pm");
   const pmCard = has("pm")
     ? (rows?: number) => (
@@ -742,6 +761,15 @@ function Workspace({
         </PageHead>
 
         <HomeWarnings backlog={backlog} />
+        <div className="home-first-week" inert={isEditing}>
+          <FirstWeekPanel
+            home={firstWeek}
+            state={week}
+            filled={filled === "first_week"}
+            visit={visit}
+            context={context}
+          />
+        </div>
         {edit?.problem && shown?.kind === "own" ? (
           <div className="home-problem" role="alert">
             <p>{problemText(edit.problem)}</p>

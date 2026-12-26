@@ -24,9 +24,6 @@ import { openReport } from "./report-access.ts";
  * keeps it on the row, where it can only be added, so the step stays done
  * whatever is later removed. An opened report isn't in the trail, so it is
  * kept as it happens. The counts are what is there now.
- *
- * An import's end isn't recorded yet (#1471), so only an asset added by hand
- * does the first step.
  */
 
 /** Finds and keeps steps on the row. The skipping and hiding are the person's own. */
@@ -113,8 +110,11 @@ const FIRSTS: Record<
   Exclude<FirstWeekStep, "report">,
   { where: string; values: (list: ListRow) => string[]; record?: string }
 > = {
+  // An import commits with its batch, and never without something new, so the
+  // batch itself is a finished one, of assets or of locations alone.
   data: {
-    where: `e.site_id = $1 AND e.table_name = 'asset' AND e.action = 'create' AND ${BY_A_PERSON}`,
+    where: `e.site_id = $1 AND e.action = 'create'
+      AND (e.table_name = 'import_batch' OR (e.table_name = 'asset' AND ${BY_A_PERSON}))`,
     values: ({ site_id }) => [site_id],
   },
   labels: {
@@ -152,7 +152,9 @@ async function findFirst(
   const { where, values, record = "e.record_id" } = FIRSTS[step];
   const { rows } = await db.query<Omit<Occurrence, "at"> & { at: Date }>(
     `SELECT coalesce(e.made_at, e.created_at) AS at,
-            coalesce(e.actor_name, e.source_name) AS by_name, ${record} AS record_id
+            -- An import's source name is its file's, which is nobody's.
+            coalesce(e.actor_name, CASE WHEN e.source = 'automation_rule'
+              THEN e.source_name END) AS by_name, ${record} AS record_id
      FROM audit_entry e WHERE ${where} ORDER BY e.id LIMIT 1`,
     values(list),
   );
@@ -250,7 +252,8 @@ export async function noteReportOpened(
 
 /** SQL: the name of record $1 while the first Admin can read it; no row once they can't. A report's reader is $2. */
 const RECORDS: Record<FirstWeekStep, string> = {
-  data: "SELECT NULL AS name FROM asset WHERE id = $1 AND deleted_at IS NULL",
+  data: `SELECT NULL AS name FROM asset WHERE id = $1 AND deleted_at IS NULL
+    UNION ALL SELECT NULL FROM import_batch WHERE id = $1 AND deleted_at IS NULL`,
   labels:
     "SELECT NULL AS name FROM label_print WHERE id = $1 AND deleted_at IS NULL",
   people:
@@ -261,6 +264,8 @@ const RECORDS: Record<FirstWeekStep, string> = {
   report:
     "SELECT name FROM report WHERE id = $1 AND hum_report_access(id, $2) IS NOT NULL",
 };
+
+export type FirstWeekService = ReturnType<typeof createFirstWeekService>;
 
 export function createFirstWeekService({
   pool,
@@ -349,7 +354,9 @@ export function createFirstWeekService({
                 AND deleted_at IS NULL AND state <> 'retired') AS assets,
              (SELECT count(*)::int FROM part WHERE deleted_at IS NULL
                 AND organisation_id = (SELECT organisation_id FROM site WHERE id = $1)
-                AND (site_id IS NULL OR site_id = $1)) AS parts`,
+                AND (site_id IS NULL OR site_id = $1)) AS parts,
+             (SELECT count(*)::int FROM import_batch WHERE site_id = $1
+                AND deleted_at IS NULL) AS imports`,
         ),
         await stateOf(
           list,

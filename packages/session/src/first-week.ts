@@ -27,7 +27,8 @@ export const isFirstWeekStep = (value: unknown): value is FirstWeekStep =>
 
 /** What is there now, for a step's line of fact. */
 export interface FirstWeekCounts {
-  data: { assets: number; parts: number };
+  /** `imports` is the finished ones at the site; an import is never part done. */
+  data: { assets: number; parts: number; imports: number };
   labels: { assets: number; labelled: number };
   /** `others` is everyone with access at the site but the first Admin. */
   people: { others: number; invited: number; joined: number };
@@ -125,7 +126,7 @@ export function firstWeekProgress(
 
 const COUNTS: { [S in FirstWeekStep]: readonly (keyof FirstWeekCounts[S])[] } =
   {
-    data: ["assets", "parts"],
+    data: ["assets", "parts", "imports"],
     labels: ["assets", "labelled"],
     people: ["others", "invited", "joined"],
     pms: ["pms", "on", "imported_off"],

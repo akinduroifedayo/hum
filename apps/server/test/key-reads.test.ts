@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
@@ -594,6 +595,21 @@ describe("every read a key is offered is open to it (#1467)", () => {
       "PUT",
     );
 
+    const rule = {
+      name: "approved",
+      work_type: "corrective",
+      cost_over: ESTIMATE,
+      location_id: null,
+      asset_id: records.asset.id,
+      approver_person_id: null,
+      approver_role: "Manager",
+      backup_person_id: colleague,
+      forbid_own_request: true,
+    };
+    for (const name of [rule.name, "to_plan"])
+      await made(ada, `${root}/approval-rules`, { ...rule, name });
+    await made(ada, `${root}/approval-rules`, { on: true }, "PATCH");
+
     const { single, combined: many } = await heldPurchases(data);
     const makeAs =
       (who: Headers) =>
@@ -821,6 +837,44 @@ describe("every read a key is offered is open to it (#1467)", () => {
     );
   });
 
+  it("shows a key a site's approval rules in order, and what an Admin picks from only to an Admin", async () => {
+    const url = `/api/sites/${data.site.id}/approval-rules`;
+    const input = { site_id: data.site.id };
+    for (const [who, admin] of [
+      [key, true],
+      [technician.key, false],
+    ] as const) {
+      const { status, isError, body } = await tool(
+        who,
+        "list_approval_rules",
+        input,
+      );
+      assert.deepEqual([status, isError, body.on], [200, false, true]);
+      assert.deepEqual(
+        body.rules.map((rule: Answer) => [
+          rule.name,
+          rule.cost_over,
+          rule.place.name,
+          rule.approver.role,
+        ]),
+        [
+          ["approved", ESTIMATE, "approved", "Manager"],
+          ["to_plan", ESTIMATE, "approved", "Manager"],
+        ],
+      );
+      assert.equal("choices" in body, admin);
+      const change = await call(who, "PATCH", url, { on: false });
+      assert.equal(change.status, 403);
+    }
+    const elsewhere = await tool(technician.key, "list_approval_rules", {
+      site_id: data.other.id,
+    });
+    assert.deepEqual(
+      [elsewhere.isError, elsewhere.body.error],
+      [true, "not_found"],
+    );
+  });
+
   it("shows a key the similar past fixes on a work order, over MCP too", async () => {
     const url = `/api/work-orders/${literal.id}/similar-fixes`;
     const byKey = await call(key, "GET", url);
@@ -1025,6 +1079,15 @@ describe("every read a key is offered is open to it (#1467)", () => {
     };
     const before = await call(planner.person, "GET", `${url}/numbers`);
     assert.equal(before.body.results[1].figures.total.value, 0);
+    const reference = JSON.parse(
+      readFileSync(
+        new URL("../data/api/openapi.json", import.meta.url),
+        "utf8",
+      ),
+    );
+    const example =
+      reference.paths["/api/sites/{siteId}/reports/{id}/numbers"].get
+        .responses[200].content["application/json"].example;
 
     await withActor(h.pool, h.admin, (tx) =>
       updateRecord(tx, "person", manager, { company_role: null }),
@@ -1050,14 +1113,17 @@ describe("every read a key is offered is open to it (#1467)", () => {
       assert.ok(countOf(card.body.figures) > 0);
       for (const { status, body } of await numbers(pair)) {
         assert.equal(status, 200, JSON.stringify(body));
+        assert.equal(
+          body.results[0].figures.calculation,
+          example.results[0].figures.calculation,
+        );
         assert.deepEqual(body.results, [
           before.body.results[0],
           {
             id: stale,
             measure: "backlog_count",
             error: "record_not_here",
-            message:
-              "This chart filters by a record that isn’t at this site any more, so it has no figures.",
+            message: example.results[1].message,
           },
         ]);
         assert.deepEqual(

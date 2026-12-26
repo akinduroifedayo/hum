@@ -32,6 +32,7 @@ import { createDeliveryLogService } from "./delivery-log.ts";
 import { createDocumentPages } from "./document-pages.ts";
 import { createDocumentsService } from "./documents.ts";
 import { sweepDueWork } from "./due-work.ts";
+import { createFirstWeekService } from "./first-week.ts";
 import { createFlagsService } from "./flags.ts";
 import { createHomeDefaultsService } from "./home-defaults.ts";
 import { createHomeFiltersService } from "./home-filters.ts";
@@ -39,6 +40,7 @@ import { createHomeLayoutsService } from "./home-layouts.ts";
 import { createHomePinsService } from "./home-pins.ts";
 import { createHomeReportPinsService } from "./home-report-pins.ts";
 import { createHomeWidgetsService } from "./home-widgets.ts";
+import { createImportsService } from "./imports.ts";
 import { API_PAGE_MAX, API_PAGE_SIZE } from "./key-pages.ts";
 import { pruneKeyCalls } from "./key-requests.ts";
 import { createLabelsService } from "./labels.ts";
@@ -335,6 +337,8 @@ const services = databaseUrl
       pms: createPmsService(pool),
       routes: createRoutesService(pool),
       assets: createAssetsService({ pool, proofs: nameplateProofs }),
+      firstWeek: createFirstWeekService({ pool }),
+      imports: createImportsService({ pool }),
       parts: createPartsService({ pool }),
       partMovements: createPartMovementsService(pool),
       serialSpareInspection: createSerialSpareInspectionService(pool),

@@ -158,6 +158,9 @@ import type {
 import type { AgentCaller, AgentsService } from "./agents.ts";
 import type { AiService } from "./ai.ts";
 import type { AiAcceptance } from "./ai-acceptance.ts";
+import { mountApiDocs } from "./api-docs.ts";
+import { mountApprovalRuleRoutes } from "./approval-rule-routes.ts";
+import { createApprovalRulesService } from "./approval-rules.ts";
 import type { AskService } from "./ask.ts";
 import {
   type AssetTypesService,
@@ -197,6 +200,8 @@ import {
   readNewDocument,
   readUseVersion,
 } from "./documents.ts";
+import type { FirstWeekService } from "./first-week.ts";
+import { mountFirstWeekRoutes } from "./first-week-routes.ts";
 import { type FlagsService, readNewFlag } from "./flags.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
 import { mountHomeDefaultRoutes } from "./home-default-routes.ts";
@@ -213,6 +218,8 @@ import {
   mountHomeWidgetRoutes,
 } from "./home-widget-routes.ts";
 import type { HomeWidgetsService } from "./home-widgets.ts";
+import { mountImportRoutes } from "./import-routes.ts";
+import type { ImportsService } from "./imports.ts";
 import { keyAnswers } from "./key-errors.ts";
 import {
   API_PAGE_MAX,
@@ -1160,6 +1167,8 @@ export function createApp({
     weekPms?: WeekPmsService;
     backlog?: BacklogService;
     backlogViews?: BacklogViewsService;
+    firstWeek?: FirstWeekService;
+    imports?: ImportsService;
     homePins?: HomePinsService;
     homeReportPins?: HomeReportPinsService;
     homeFilters?: HomeFiltersService;
@@ -1223,6 +1232,7 @@ export function createApp({
       return c.json(body, body.ok ? 200 : 503);
     });
   }
+  mountApiDocs(app);
 
   if (!services) return app;
   const {
@@ -1260,6 +1270,8 @@ export function createApp({
     backlog,
     backlogViews,
     homePins,
+    firstWeek,
+    imports,
     homeReportPins,
     homeFilters,
     homeWidgets,
@@ -4086,6 +4098,8 @@ export function createApp({
     );
   }
 
+  if (firstWeek) mountFirstWeekRoutes(gate.routes.forbidAgents(), firstWeek);
+  if (imports) mountImportRoutes(gate.routes.forbidAgents(), imports);
   if (reportBuilder) mountReportBuilderRoutes(gate.routes, reportBuilder);
   if (reportDraftAsks) mountReportDraftAskRoutes(gate.routes, reportDraftAsks);
   if (reportFormulas) mountReportFormulaRoutes(gate.routes, reportFormulas);
@@ -4095,6 +4109,10 @@ export function createApp({
     mountReportCombinationRoutes(gate.routes, reportRelationships);
   if (reportRuns) mountReportRunRoutes(gate.routes, reportRuns);
   if (chartInsights) mountChartInsightRoutes(gate.routes, chartInsights);
+  mountApprovalRuleRoutes(
+    gate.routes,
+    createApprovalRulesService({ pool: access }),
+  );
   if (sitePerformance) {
     mountSitePerformanceRoutes(gate.routes, sitePerformance);
     mountSiteTargetRoutes(
