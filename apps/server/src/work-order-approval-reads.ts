@@ -215,8 +215,13 @@ const COLUMNS = {
   readonly string[]
 >;
 
+/** The work order's version when these columns last changed. */
+const changedAt = (
+  versions: Record<string, number>,
+  columns: readonly string[],
+) => Math.max(...columns.map((column) => versions[column] ?? 1));
+
 export interface FactsNow {
-  version: number;
   field_versions: Record<string, number>;
   facts: ApprovalItem["facts"];
 }
@@ -227,7 +232,7 @@ export async function factsNow(
   order: string,
 ): Promise<FactsNow> {
   const { rows } = await db.query<
-    Pick<FactsNow, "version" | "field_versions"> &
+    Pick<FactsNow, "field_versions"> &
       Omit<
         ApprovalItem["facts"],
         "labour_hours" | "reserved_parts" | "finish_by"
@@ -238,7 +243,7 @@ export async function factsNow(
         labour_hours_override: number | null;
       }
   >(
-    `SELECT version, field_versions, description, work_type, priority, urgency, finish_by,
+    `SELECT field_versions, description, work_type, priority, urgency, finish_by,
             estimated_cost::float8 AS estimated_cost, estimated_hours::float8 AS estimated_hours,
             planned_headcount, labour_hours_override::float8 AS labour_hours_override
      FROM work_order WHERE id = $1`,
@@ -247,7 +252,6 @@ export async function factsNow(
   const work = rows[0];
   if (!work) throw new Error(`no work order ${order}`);
   const {
-    version,
     field_versions,
     finish_by,
     estimated_hours,
@@ -256,7 +260,6 @@ export async function factsNow(
     ...facts
   } = work;
   return {
-    version,
     field_versions,
     facts: {
       ...facts,
@@ -271,13 +274,17 @@ export async function factsNow(
   };
 }
 
-/** The work order's version, then its reserved parts, then what they come to. */
+/**
+ * When a fact on the work order last changed, then its reserved parts, then
+ * what they come to. Not the work order's own version: a readiness check or a
+ * new lead moves that, and is nothing the approver decides on.
+ */
 export const factsVersion = ({
-  version,
+  field_versions,
   facts: { reserved_parts: parts },
 }: FactsNow) =>
   [
-    version,
+    changedAt(field_versions, Object.values(COLUMNS).flat()),
     hash(parts.lines.map((l) => [l.part_id, l.name, l.quantity, l.unit])),
     hash([parts.amount, parts.unpriced]),
   ].join(".");
@@ -306,7 +313,7 @@ export async function changedFacts(
   const now = await factsNow(db, site, order);
   const [, lines, cost] = factsVersion(now).split(".");
   const latest = Object.entries(COLUMNS).flatMap(([field, columns]) => {
-    const version = Math.max(...columns.map((c) => now.field_versions[c] ?? 1));
+    const version = changedAt(now.field_versions, columns);
     return version > seen.version
       ? [{ field: field as ApprovalFact, version }]
       : [];

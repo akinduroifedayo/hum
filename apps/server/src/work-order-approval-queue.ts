@@ -24,6 +24,7 @@ import {
   factsNow,
   factsVersion,
 } from "./work-order-approval-reads.ts";
+import { readRow } from "./work-orders.ts";
 
 type Db = Pool | PoolClient;
 
@@ -36,6 +37,7 @@ interface SummaryRow extends AskedOf {
   updated_at: Date;
   rule_id: string;
   rule_name: string;
+  matched: ApprovalItem["matched"];
   asked_at: Date;
   asked_order: string;
   order_id: string;
@@ -63,7 +65,7 @@ async function summaries(
 ): Promise<SummaryRow[]> {
   const { rows } = await db.query<SummaryRow>(
     `SELECT a.id, a.site_id, a.version, a.state, a.end_cause, a.updated_at,
-            a.rule_id, a.rule_name, a.created_at AS asked_at, a.asked_order,
+            a.rule_id, a.rule_name, a.matched, a.created_at AS asked_at, a.asked_order,
             a.approver_person_id, a.approver_role, a.backup_person_id, a.forbid_own_request,
             ${ASKERS} AS askers, w.id AS order_id, w.code, w.title,
             asset.id AS asset_id, asset.code AS asset_code, asset.name AS asset_name,
@@ -237,6 +239,8 @@ export function approvalItem(
       waits_for_me: mayDecide,
       facts: read.facts,
       rule: { id: row.rule_id, name: row.rule_name },
+      matched: row.matched,
+      readiness: (await readRow(db, row.order_id)).readiness,
       you: {
         may_decide: mayDecide,
         as,

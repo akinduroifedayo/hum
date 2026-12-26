@@ -1022,6 +1022,7 @@ export const AUDIT_COLUMNS = perLanguage(
           "started_event_id",
           "asked_order",
           "resubmitted_from",
+          "matched",
         ),
         rule_name: literal(t("server.workOrderApproval.rule")),
         approver_person_id: person(t("server.workOrderApproval.approver")),

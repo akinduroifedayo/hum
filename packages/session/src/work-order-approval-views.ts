@@ -21,6 +21,7 @@ import {
   type Priority,
   type Urgency,
 } from "./work-order-priority.ts";
+import { type Readiness, readinessOf } from "./work-order-readiness.ts";
 import { isWorkType, type WorkType } from "./work-orders.ts";
 
 /** The paths of an approval (#1488). A key or an agent is refused on each. */
@@ -97,6 +98,29 @@ export type ApprovalEndCause =
   /** Submitted again, and no rule asks about it any more. */
   | "no_longer_needed";
 
+/**
+ * Why a rule asked, as both were at that moment: a later edit of the rule or
+ * the work never changes it. A condition the rule didn't have is null, and
+ * with none at all it covers all work.
+ */
+export interface ApprovalMatch {
+  work_type: WorkType | null;
+  /** Asked above this estimated cost. */
+  cost_over: number | null;
+  place: {
+    kind: "asset" | "location";
+    id: string;
+    code: string | null;
+    name: string;
+  } | null;
+  work: {
+    work_type: WorkType;
+    estimated_cost: number | null;
+    asset: { id: string; code: string | null; name: string } | null;
+    location: { id: string; name: string } | null;
+  };
+}
+
 /** One approval, as the person deciding it reads it. */
 export interface ApprovalItem extends ApprovalSummary {
   /** Sent back to reassign it. */
@@ -117,7 +141,12 @@ export interface ApprovalItem extends ApprovalSummary {
     estimated_cost: number | null;
     reserved_parts: ApprovalReservedParts;
   };
+  /** Its name is the one it had when it asked. */
   rule: { id: string; name: string };
+  /** Null when Hum didn't keep it, which says nothing of the rule as it is now. */
+  matched: ApprovalMatch | null;
+  /** The work order's own. Not one of the facts, so a mark on it refuses no answer. */
+  readiness: Readiness;
   you: {
     may_decide: boolean;
     as: ApprovalDecision["decided_as"] | null;
@@ -152,9 +181,14 @@ const namedOrNull = (value: unknown, path: string) =>
 const amountOrNull = (value: unknown, path: string) =>
   value === null ? null : amount(value, path);
 
+const codedOrNull = (value: unknown, path: string) => {
+  if (value === null) return null;
+  const sent = object(value, path);
+  return { ...named(sent, path), code: strOrNull(sent.code, `${path}.code`) };
+};
+
 function summaryOf(sent: Record<string, unknown>): ApprovalSummary {
   const order = object(sent.work_order, "work_order");
-  const asset = sent.asset === null ? null : object(sent.asset, "asset");
   return {
     approval_id: str(sent.approval_id, "approval_id"),
     work_order: {
@@ -162,10 +196,7 @@ function summaryOf(sent: Record<string, unknown>): ApprovalSummary {
       code: strOrNull(order.code, "work_order.code"),
       title: str(order.title, "work_order.title"),
     },
-    asset: asset && {
-      ...named(asset, "asset"),
-      code: strOrNull(asset.code, "asset.code"),
-    },
+    asset: codedOrNull(sent.asset, "asset"),
     location: namedOrNull(sent.location, "location"),
     asked_at: str(sent.asked_at, "asked_at"),
     asked_by: askedByOf(sent.asked_by),
@@ -238,6 +269,42 @@ function factsOf(value: unknown): ApprovalItem["facts"] {
   };
 }
 
+function workTypeOf(value: unknown, path: string): WorkType {
+  if (!isWorkType(value)) throw new SessionViewError(`${path} is not known`);
+  return value;
+}
+
+function matchOf(value: unknown): ApprovalMatch | null {
+  if (value === null || value === undefined) return null;
+  const sent = object(value, "matched");
+  const work = object(sent.work, "matched.work");
+  const place = codedOrNull(sent.place, "matched.place");
+  return {
+    work_type:
+      sent.work_type === null
+        ? null
+        : workTypeOf(sent.work_type, "matched.work_type"),
+    cost_over: amountOrNull(sent.cost_over, "matched.cost_over"),
+    place: place && {
+      kind: oneOf(
+        object(sent.place, "matched.place").kind,
+        ["asset", "location"],
+        "matched.place.kind",
+      ),
+      ...place,
+    },
+    work: {
+      work_type: workTypeOf(work.work_type, "matched.work.work_type"),
+      estimated_cost: amountOrNull(
+        work.estimated_cost,
+        "matched.work.estimated_cost",
+      ),
+      asset: codedOrNull(work.asset, "matched.work.asset"),
+      location: namedOrNull(work.location, "matched.work.location"),
+    },
+  };
+}
+
 export function parseApprovalItem(body: unknown): ApprovalItem {
   const item = object(body, "approval_item");
   const you = object(item.you, "you");
@@ -259,6 +326,8 @@ export function parseApprovalItem(body: unknown): ApprovalItem {
         : waitsForOf(object(item.waits_for, "waits_for")),
     facts: factsOf(item.facts),
     rule: named(item.rule, "rule"),
+    matched: matchOf(item.matched),
+    readiness: readinessOf(list(item.readiness, "readiness")),
     you: {
       may_decide: bool(you.may_decide, "you.may_decide"),
       as:

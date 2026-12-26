@@ -94,7 +94,7 @@ describe("work order approval decisions in the database (#1488)", () => {
     withActor(pool, who, fn);
 
   /** A waiting approval on a new work order. */
-  const asked = () =>
+  const asked = (over: object = {}) =>
     as(SETUP, async (tx) => {
       const order = await createRecord<RecordFields>(tx, "work_order", {
         site_id: site,
@@ -118,6 +118,7 @@ describe("work order approval decisions in the database (#1488)", () => {
           approver_person_id: people.approver,
           backup_person_id: people.backup,
           forbid_own_request: false,
+          ...over,
         },
       );
       return approval.id;
@@ -394,6 +395,18 @@ describe("work order approval decisions in the database (#1488)", () => {
         refusedWith("work_order_approval_fixed"),
       );
     }
+  });
+
+  it("never changes why it asked", async () => {
+    for (const [kept, matched] of [
+      [null, '{"cost_over": 9000}'],
+      ['{"cost_over": 2500}', '{"cost_over": 9000}'],
+      ['{"cost_over": 2500}', null],
+    ])
+      await assert.rejects(
+        change(await asked({ matched: kept }), { matched }),
+        refusedWith("work_order_approval_fixed"),
+      );
   });
 
   it("keeps what each decision was made on, whatever the writer says", async () => {
