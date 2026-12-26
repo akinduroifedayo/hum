@@ -151,6 +151,22 @@ async function viewOf(db: Db, site: string, held: HeldRoles): Promise<Answer> {
   };
 }
 
+/** The site's rules as they are now; none while the site has them off. */
+async function rulesNow(db: Db, site: string): Promise<ApprovalRule[]> {
+  const view = await viewOf(db, site, { company: null, site: [] });
+  return "error" in view || !view.on ? [] : view.rules;
+}
+
+/** The rule as it is now, or null when it asks nobody any more. */
+export async function askingRule(
+  db: Db,
+  site: string,
+  rule: string,
+): Promise<ApprovalRule | null> {
+  const rules = await rulesNow(db, site);
+  return rules.find(({ id, enabled }) => enabled && id === rule) ?? null;
+}
+
 /** The first field that names someone or something the site can't use now. */
 async function refusedField(
   db: Db,
@@ -248,10 +264,10 @@ export async function firstApprovalRule(
   work: RuledWork,
   before?: RuledWork,
 ): Promise<ApprovalRule | null> {
-  const view = await viewOf(db, site, { company: null, site: [] });
-  if ("error" in view || !view.on) return null;
+  const rules = await rulesNow(db, site);
+  if (rules.length === 0) return null;
   return approvalRuleAsked(
-    view.rules,
+    rules,
     await asRead(db, site, work),
     before && (await asRead(db, site, before)),
   );

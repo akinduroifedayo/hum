@@ -276,6 +276,17 @@ function parsePerson(value: unknown, path: string): ApprovalPerson {
   };
 }
 
+export function approvalApproverOf(value: unknown): ApprovalApprover {
+  const approver = object(value, "approver");
+  return approver.kind === "role"
+    ? {
+        kind: "role",
+        role: role(approver.role, "approver.role"),
+        holders: amount(approver.holders, "approver.holders"),
+      }
+    : { kind: "person", ...parsePerson(approver, "approver") };
+}
+
 function placeKind(value: unknown, path: string): "asset" | "location" {
   if (value !== "asset" && value !== "location")
     throw new SessionViewError(path);
@@ -284,7 +295,6 @@ function placeKind(value: unknown, path: string): "asset" | "location" {
 
 function parseRule(value: unknown): ApprovalRule {
   const rule = object(value, "approval_rule");
-  const approver = object(rule.approver, "approver");
   const place = rule.place === null ? null : object(rule.place, "place");
   if (rule.work_type !== null && !isWorkType(rule.work_type))
     throw new SessionViewError("approval_rule.work_type");
@@ -304,14 +314,7 @@ function parseRule(value: unknown): ApprovalRule {
       code: str(place.code, "place.code"),
       name: str(place.name, "place.name"),
     },
-    approver:
-      approver.kind === "role"
-        ? {
-            kind: "role",
-            role: role(approver.role, "approver.role"),
-            holders: amount(approver.holders, "approver.holders"),
-          }
-        : { kind: "person", ...parsePerson(approver, "approver") },
+    approver: approvalApproverOf(rule.approver),
     backup: parsePerson(rule.backup, "backup"),
     forbid_own_request: bool(
       rule.forbid_own_request,
