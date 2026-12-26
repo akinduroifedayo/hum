@@ -23,6 +23,22 @@ export const server = {
   "server.audit.partReservation.shortage": "Shortage",
   "server.audit.partCount.recorded": "Count recorded",
   "server.audit.partCount.reversed": "Count reversed",
+  "server.audit.ruleCall.queued": "Call to {name} queued.",
+  "server.audit.ruleCall.queuedUnnamed": "Webhook call queued.",
+  "server.audit.ruleCall.notCalledUnnamed": "A webhook wasn’t called.",
+  "server.audit.ruleCall.paused": "{name} wasn’t called: it is paused.",
+  "server.audit.ruleCall.off": "{name} wasn’t called: it is switched off.",
+  "server.audit.ruleCall.removed": "{name} wasn’t called: it was removed.",
+  "server.audit.ruleCall.noAccess":
+    "{name} wasn’t called: its account can’t see this record.",
+  "server.audit.ruleCall.workspace":
+    "{name} wasn’t called: this workspace can’t send anything now.",
+  "server.audit.ruleCall.noSecret":
+    "{name} wasn’t called: it has no signing secret.",
+  "server.audit.ruleCall.secretUnavailable":
+    "{name} wasn’t called: Hum couldn’t read its signing secret.",
+  "server.audit.ruleCall.changed":
+    "{name} wasn’t called: its account or role was changing.",
   "server.audit.stockTargets.changed": "Stock targets updated",
   "server.audit.stockTargets.minimum": "Minimum",
   "server.audit.stockTargets.maximum": "Maximum",

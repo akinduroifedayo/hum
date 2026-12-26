@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   type ActorTx,
   createRecord,
@@ -74,12 +75,14 @@ import {
   proposalFieldLabel,
   proposalFieldLabels,
   proposalTarget,
+  type RuleCallSkip,
   readinessCheckLabels,
   readinessChecks,
   readinessOf,
   readinessStateWords,
   roleName,
   roles,
+  ruleCallSkips,
   seesCommentHistory,
   sortProposalFields,
   targetText,
@@ -251,6 +254,8 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "serial_spare_repair_cycle",
   // An agent's proposal belongs to its record's Activity (#572, #575).
   "agent_proposal",
+  // What an automation rule did shows on the record it did it to (#1503).
+  "automation_rule_run",
   // It holds every site, so its entry is about the organisation (#1466).
   "full_export",
   ...DOCUMENT_TABLES,
@@ -338,6 +343,8 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
     WHEN e.after_value ->> 'kind' IN ('asset_create', 'asset_change') THEN 'Assets'
     WHEN e.after_value ->> 'kind' IN ('location_create', 'location_change') THEN 'Locations'
     ELSE 'Work orders' END
+  WHEN 'automation_rule_run' THEN CASE e.subject_table WHEN 'asset' THEN 'Assets'
+    WHEN 'location' THEN 'Locations' ELSE 'Work orders' END
   WHEN 'work_order_time' THEN 'Work orders' WHEN 'work_order_closeout' THEN 'Work orders'
   WHEN 'checklist_step' THEN 'Work orders' WHEN 'checklist_result' THEN 'Work orders'
   WHEN 'checkpoint_result' THEN 'Work orders'
@@ -381,6 +388,7 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name = 'agent_proposal'
        AND e.after_value ->> 'kind' NOT IN ('asset_create', 'asset_change',
                                             'location_create', 'location_change') THEN 'Work'
+  WHEN e.table_name = 'automation_rule_run' AND e.subject_table IN ('work_order', 'pm') THEN 'Work'
   WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN 'Documents'
   WHEN e.table_name = 'asset' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['state', 'location_id', 'parent_id'] THEN 'State and moves'
@@ -501,6 +509,8 @@ interface Row {
   source_by_name: string | null;
   source_by_role: string | null;
   source_by_company_role: boolean | null;
+  /** The site's webhooks by id, for a rule's run and a reader who may know them (#1503). */
+  webhook_names: Record<string, string> | null;
   /** The grant rows an outside agent wrote this under (#573). */
   grant_actions: string[] | null;
 }
@@ -601,6 +611,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                   ELSE 'part' END
            WHEN e.table_name IN ('part_bin_count', 'part_bin_count_reversal',
                                  'part_vendor', 'part_transfer_site', 'part_stock_target', 'part_bin', 'part_site_cost', 'part_opening_balance', 'asset_part', 'asset_type_part') THEN 'part'
+           WHEN e.table_name = 'automation_rule_run' THEN e.after_value ->> 'record_table'
            WHEN e.table_name = 'full_export' THEN 'organisation'
            ELSE e.table_name END AS subject_table,
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest')
@@ -642,6 +653,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
               WHERE b.id = (e.after_value ->> 'part_bin_id')::uuid AND b.site_id = e.site_id)
            WHEN e.table_name IN ('part_vendor', 'part_transfer_site', 'part_stock_target', 'part_bin', 'part_site_cost', 'part_opening_balance', 'asset_part', 'asset_type_part')
              THEN e.after_value ->> 'part_id'
+           WHEN e.table_name = 'automation_rule_run' THEN e.after_value ->> 'record_id'
            WHEN e.table_name = 'full_export' THEN e.organisation_id::text
            ELSE e.record_id::text END AS subject_id,
       (SELECT coalesce(array_agg(k.key ORDER BY k.key), '{}')
@@ -685,6 +697,9 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance', 'part_movement', 'part_transfer_site', 'part_bin_count', 'part_bin_count_reversal', 'part_stock_target', 'serial_spare_action', 'serial_spare_repair_cycle')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
+            -- A rule's call to a webhook, or why it wasn't made (issue 1503).
+            OR (e.site_id = ${site}::uuid AND e.table_name = 'automation_rule_run' AND e.action = 'update'
+                AND e.after_value -> 'did' @> '[{"kind": "webhook"}]')
             -- A proposal shows when made, decided for good or sent back,
             -- never its Undo window; one with no work order yet only to
             -- someone who could confirm it.
@@ -993,11 +1008,19 @@ async function readRows(
   }
   const people = sql.add(viewer.people);
   const site = sql.add(viewer.siteId);
+  const webhooks = sql.add(
+    mayDo(viewer.held, "buildAutomationRules") ||
+      mayDo(viewer.held, "setUpWebhooks"),
+  );
   // i18n-ignore: SQL and its LIMIT clause
   const res = await db.query<Row>(
     `WITH ${base}
      SELECT ${PAGE_COLUMNS},
        CASE WHEN ${people}::boolean THEN lg.email END AS actor_email,
+       CASE WHEN e.table_name = 'automation_rule_run' AND ${webhooks}::boolean
+                 AND NOT hum_is_agent(${sql.add(viewer.personId)})
+            THEN (SELECT jsonb_object_agg(w.id, w.name) FROM webhook w WHERE w.site_id = ${site}::uuid)
+       END AS webhook_names,
        self.site_roles AS self_site_roles, self.company_role AS self_company_role
      FROM entries e
      LEFT JOIN LATERAL (
@@ -1546,6 +1569,7 @@ function fieldsOf(
   emails: boolean,
   labourCost: boolean,
 ) {
+  if (row.table_name === "automation_rule_run") return [];
   if (
     row.table_name === "part_bin_count" ||
     row.table_name === "part_bin_count_reversal"
@@ -2588,6 +2612,44 @@ function proposalAction(row: Row): string {
   });
 }
 
+const SKIPPED_CALLS = {
+  paused: "server.audit.ruleCall.paused",
+  off: "server.audit.ruleCall.off",
+  removed: "server.audit.ruleCall.removed",
+  no_access: "server.audit.ruleCall.noAccess",
+  workspace: "server.audit.ruleCall.workspace",
+  no_secret: "server.audit.ruleCall.noSecret",
+  secret_unavailable: "server.audit.ruleCall.secretUnavailable",
+  changed: "server.audit.ruleCall.changed",
+} as const satisfies Record<RuleCallSkip, string>;
+
+/** The webhook calls an entry of a rule's run records: queued, or not made and why. A correction holds only what it corrects. */
+function ruleCalls(row: Row): string {
+  const before = webhookCalls(row.before_value?.did);
+  const calls = webhookCalls(row.after_value.did).filter(
+    (call) => !before.some((was) => isDeepStrictEqual(was, call)),
+  );
+  const lines = calls.map(({ webhook, skipped }) => {
+    const name = row.webhook_names?.[webhook];
+    const why = ruleCallSkips.find((reason) => reason === skipped);
+    if (!name)
+      return skipped === null
+        ? t("server.audit.ruleCall.queuedUnnamed")
+        : t("server.audit.ruleCall.notCalledUnnamed");
+    return why
+      ? t(SKIPPED_CALLS[why], { name })
+      : t("server.audit.ruleCall.queued", { name });
+  });
+  return [...new Set(lines)].join(" ");
+}
+
+const webhookCalls = (did: unknown) =>
+  (Array.isArray(did) ? did : [])
+    .map(objectOf)
+    .flatMap(({ kind, webhook, skipped }) =>
+      kind === "webhook" ? [{ webhook: String(webhook), skipped }] : [],
+    );
+
 function actionOf(row: Row, viewer: Viewer): string {
   const after = row.after_value;
   const before = row.before_value ?? {};
@@ -2632,6 +2694,8 @@ function actionOf(row: Row, viewer: Viewer): string {
     if (only([...schedule, ...people])) return t("server.audit.actionOf.5");
   }
   switch (row.table_name) {
+    case "automation_rule_run":
+      return ruleCalls(row);
     case "comment":
       return after.to_requester === true
         ? t("server.audit.comments.messagePosted")

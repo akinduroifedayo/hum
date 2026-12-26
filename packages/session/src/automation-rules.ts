@@ -101,7 +101,35 @@ export interface NotifyAction {
   roles: Role[];
   crews: string[];
 }
-export type RuleAction = NotifyAction;
+/**
+ * Calls one of the site's webhooks (#1503, Automation rule 3), whatever events
+ * the webhook itself asks for. Only a person picks it: an AI draft never does
+ * (DESIGN.md, *Describing a rule*).
+ */
+export interface WebhookAction {
+  kind: "webhook";
+  webhook: string;
+}
+export type RuleAction = NotifyAction | WebhookAction;
+
+/** Whether a webhook sends now. `off` is after failures or since a restore. */
+export type RuleWebhookState = "on" | "paused" | "off";
+
+/** Why a rule's call to a webhook sent nothing. */
+export const ruleCallSkips = [
+  "paused",
+  "off",
+  "removed",
+  /** The account it runs as has no role here, or may not see the record. */
+  "no_access",
+  /** The workspace may not send. */
+  "workspace",
+  "no_secret",
+  "secret_unavailable",
+  /** Its account or role changed while the call was being made. */
+  "changed",
+] as const;
+export type RuleCallSkip = (typeof ruleCallSkips)[number];
 
 export interface AutomationRuleInput {
   name: string;
@@ -111,11 +139,12 @@ export interface AutomationRuleInput {
 }
 export type AutomationRuleField = "id" | keyof AutomationRuleInput;
 
-/** What a rule can name: a condition's kind, or `person` for someone it tells. */
-export type RuleRefKind = IdCondition | "person";
+/** What a rule can name: a condition's kind, `person` for someone it tells, or a `webhook` it calls. */
+export type RuleRefKind = IdCondition | "person" | "webhook";
 export const ruleRefKinds: readonly RuleRefKind[] = [
   ...ID_CONDITIONS,
   "person",
+  "webhook",
 ];
 
 export interface RuleChoice {
@@ -124,6 +153,8 @@ export interface RuleChoice {
   name: string;
   /** Of a work sub-type; null for anything else. */
   work_type: WorkType | null;
+  /** Of a webhook only. */
+  state?: RuleWebhookState;
 }
 /** What someone who may build rules picks from. */
 export type AutomationRuleChoices = Record<RuleRefKind, RuleChoice[]>;
@@ -136,6 +167,8 @@ export interface RuleRef {
   name: string;
   /** Archived, removed or without access here: that part does nothing until it is changed. */
   gone: boolean;
+  /** Of a webhook only. */
+  state?: RuleWebhookState;
 }
 
 export type AutomationRuleState =
@@ -152,7 +185,9 @@ export type AutomationRuleState =
   /** Off since a restore or a copy: only an Admin switches it on (Import rule 31). */
   | { kind: "restored" };
 
-export interface AutomationRule extends AutomationRuleInput {
+export interface AutomationRule extends Omit<AutomationRuleInput, "actions"> {
+  /** `webhook` is null for a reader who may not build rules, such as an outside program. */
+  actions: (NotifyAction | { kind: "webhook"; webhook: string | null })[];
   id: string;
   version: number;
   author: { id: string; name: string };
@@ -191,7 +226,27 @@ export interface RulePreview {
   unknown: number;
 }
 
+/** The reasons the preview can see: it asks what is so now, and sends nothing to learn the rest. */
+export const rulePreviewSkips = [
+  "paused",
+  "off",
+  "removed",
+  "no_access",
+] as const satisfies readonly RuleCallSkip[];
+
+/** What a rule's calls to one webhook would have come to. */
+export interface RulePreviewCall {
+  webhook: string;
+  name: string;
+  /** How many it would have sent, with the webhook as it is now. */
+  calls: number;
+  /** Why it would have sent none; null when it sends. */
+  skipped: (typeof rulePreviewSkips)[number] | null;
+}
+
 export interface RulePreviewView extends RulePreview {
+  /** One for each webhook asked about, in that order. Nothing is sent. */
+  calls: RulePreviewCall[];
   /**
    * Stands for the site, event and conditions previewed. Switching on sends it
    * back, so a rule changed since is previewed again. It is no secret and
@@ -267,7 +322,12 @@ function readCondition(raw: unknown): RuleCondition | null {
 }
 
 function readAction(raw: unknown): RuleAction | null {
-  if (!isObject(raw) || raw.kind !== "notify") return null;
+  if (!isObject(raw)) return null;
+  if (raw.kind === "webhook") {
+    const webhook = readId(raw.webhook);
+    return webhook ? { kind: "webhook", webhook } : null;
+  }
+  if (raw.kind !== "notify") return null;
   const people = readAll(raw.people, readId);
   const told = readAll(
     raw.roles,
@@ -300,6 +360,24 @@ export function readRuleTrigger(
     : { field: "conditions" };
 }
 
+/** A rule calls a webhook once for an event, so it names each once. */
+const eachOnce = (ids: readonly string[]) => new Set(ids).size === ids.length;
+
+/** Reads what a preview asks for: what decides a match, and the webhooks whose calls it counts. */
+export function readRulePreviewInput(
+  body: unknown,
+):
+  | { trigger: Trigger; webhooks: readonly string[] }
+  | { field: "event" | "conditions" | "actions" } {
+  const read = readRuleTrigger(body);
+  if ("field" in read) return read;
+  const sent = isObject(body) ? body.webhooks : undefined;
+  const webhooks = sent === undefined ? [] : readAll(sent, readId);
+  return webhooks && eachOnce(webhooks)
+    ? { ...read, webhooks }
+    : { field: "actions" };
+}
+
 /** Reads a rule as sent or stored, or names the first field that can't be saved. */
 export function readAutomationRuleInput(
   body: unknown,
@@ -310,7 +388,11 @@ export function readAutomationRuleInput(
   const read = readRuleTrigger(raw);
   if ("field" in read) return read;
   const actions = readAll(raw.actions, readAction);
-  if (!actions?.length) return { field: "actions" };
+  const called = actions?.flatMap((a) =>
+    a.kind === "webhook" ? [a.webhook] : [],
+  );
+  if (!actions?.length || !called || !eachOnce(called))
+    return { field: "actions" };
   return { rule: { name, ...read.trigger, actions } };
 }
 
@@ -332,10 +414,14 @@ export function ruleRefs(
       const named = ID_CONDITIONS.find((k) => k === kind);
       return named ? [{ kind: named, id: String(value) }] : [];
     }),
-    ...(rule.actions ?? []).flatMap(({ people, crews }) => [
-      ...people.map((id) => ({ kind: "person" as const, id })),
-      ...crews.map((id) => ({ kind: "crew" as const, id })),
-    ]),
+    ...(rule.actions ?? []).flatMap((action): Pick<RuleRef, "kind" | "id">[] =>
+      action.kind === "webhook"
+        ? [{ kind: "webhook", id: action.webhook }]
+        : [
+            ...action.people.map((id) => ({ kind: "person" as const, id })),
+            ...action.crews.map((id) => ({ kind: "crew" as const, id })),
+          ],
+    ),
   ];
 }
 
@@ -363,6 +449,13 @@ function parseState(value: unknown): AutomationRuleState {
   throw new SessionViewError("state");
 }
 
+function parseWebhookState(value: unknown): { state?: RuleWebhookState } {
+  if (value === undefined) return {};
+  if (value === "on" || value === "paused" || value === "off")
+    return { state: value };
+  throw new SessionViewError("webhook.state");
+}
+
 function parseChoice(value: unknown): RuleChoice {
   const choice = object(value, "choice");
   const { work_type } = choice;
@@ -373,6 +466,7 @@ function parseChoice(value: unknown): RuleChoice {
     code: strOrNull(choice.code, "choice.code"),
     name: str(choice.name, "choice.name"),
     work_type,
+    ...parseWebhookState(choice.state),
   };
 }
 
@@ -386,6 +480,7 @@ function parseRef(value: unknown): RuleRef {
     code: strOrNull(ref.code, "ref.code"),
     name: str(ref.name, "ref.name"),
     gone: bool(ref.gone, "ref.gone"),
+    ...parseWebhookState(ref.state),
   };
 }
 
@@ -426,6 +521,7 @@ export function parseAutomationRules(body: unknown): AutomationRulesView {
       shift: of("shift"),
       raised_by: of("raised_by"),
       person: of("person"),
+      webhook: of("webhook"),
     },
   };
 }
@@ -437,6 +533,17 @@ export function parseRulePreview(body: unknown): RulePreviewView {
     from: str(view.from, "rule_preview.from"),
     days: amount(view.days, "rule_preview.days"),
     unknown: amount(view.unknown, "rule_preview.unknown"),
+    calls: list(view.calls, "calls").map((raw) => {
+      const call = object(raw, "call");
+      const skipped = rulePreviewSkips.find((s) => s === call.skipped) ?? null;
+      if (skipped !== call.skipped) throw new SessionViewError("call.skipped");
+      return {
+        webhook: str(call.webhook, "call.webhook"),
+        name: str(call.name, "call.name"),
+        calls: amount(call.calls, "call.calls"),
+        skipped,
+      };
+    }),
     matches: list(view.matches, "matches").map((raw) => {
       const match = object(raw, "match");
       return {

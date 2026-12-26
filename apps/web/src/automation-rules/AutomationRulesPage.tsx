@@ -28,9 +28,9 @@ import {
   controlOf,
   draftOfRule,
   failureText,
-  goneTexts,
   latestView,
   movedTo,
+  refWarnings,
   ruleSentence,
   stateText,
 } from "../automation-rules-model.ts";
@@ -545,7 +545,7 @@ function RuleRow({
         <p className="automation-quiet">
           {t("web.automationRules.author", { name: rule.author.name })}
         </p>
-        {goneTexts(rule).map((text) => (
+        {refWarnings(rule).map((text) => (
           <Warning key={text} text={text} />
         ))}
       </div>

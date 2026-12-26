@@ -17,6 +17,7 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
+import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import { Select } from "@/select.tsx";
 import type { Result } from "../api-call.ts";
 import { Row } from "../asset-types/TypeDialogs.tsx";
@@ -38,14 +39,14 @@ import {
   type RuleDraft,
   ruleInput,
   ruleProblems,
+  ruleQuestion,
   ruleSentence,
-  ruleTrigger,
 } from "../automation-rules-model.ts";
 import { pageHeading } from "../focus-return.ts";
 import { focusFirstWrong } from "../shell/field-check.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { submitInPlace } from "../submit-in-place.ts";
-import { ConditionRow, TellPeople } from "./RuleFields.tsx";
+import { CallWebhook, ConditionRow, TellPeople } from "./RuleFields.tsx";
 import { RulePreviewPanel, useRulePreview } from "./RulePreview.tsx";
 
 export function RuleEditor({
@@ -100,7 +101,7 @@ export function RuleEditor({
   const preview = useRulePreview({
     api,
     site: site.id,
-    trigger: ruleTrigger(draft),
+    question: ruleQuestion(draft),
     waiting: typing || !online,
   });
 
@@ -248,6 +249,12 @@ export function RuleEditor({
       conditions: [...draft.conditions, { key, kind: "", value: "", name: "" }],
     });
   };
+  const addWebhook = () => {
+    const key = crypto.randomUUID();
+    focusNext.current = `${id}-${key}`;
+    set({ webhooks: [...draft.webhooks, { key, id: "", name: "" }] });
+  };
+  const noAction = !draft.notify && !draft.webhooks.length;
   const authorGone =
     rule?.state.kind === "paused_by_hum" && rule.state.reason === "author_gone";
   const waits = "waits" in action && action.waits;
@@ -409,35 +416,75 @@ export function RuleEditor({
                       set({ notify: null });
                     }}
                   />
-                ) : (
-                  <>
-                    <button
-                      id={`${id}-add-action`}
-                      type="button"
-                      className="hum-btn hum-btn--secondary"
-                      aria-describedby={
-                        problems.actions ? `${id}-no-action` : undefined
-                      }
-                      disabled={busy}
-                      onClick={() => {
-                        focusNext.current = `${id}-tell`;
-                        set({ notify: { people: [], roles: [], crews: [] } });
-                      }}
-                    >
-                      <Icon id="plus" size={16} />
-                      {t("web.automationRules.addAction")}
-                    </button>
-                    {problems.actions ? (
-                      <p
-                        id={`${id}-no-action`}
-                        className="hum-field-error"
-                        role="alert"
+                ) : null}
+                {draft.webhooks.map((webhook) => (
+                  <CallWebhook
+                    key={webhook.key}
+                    id={`${id}-${webhook.key}`}
+                    webhook={webhook}
+                    taken={draft.webhooks
+                      .filter((other) => other !== webhook)
+                      .map((other) => other.id)}
+                    choices={choices}
+                    problem={problems[webhook.key]}
+                    disabled={busy}
+                    onChange={(picked) =>
+                      set({
+                        webhooks: draft.webhooks.map((other) =>
+                          other === webhook ? { ...webhook, ...picked } : other,
+                        ),
+                      })
+                    }
+                    onRemove={() => {
+                      focusNext.current = `${id}-add-action`;
+                      set({
+                        webhooks: draft.webhooks.filter(
+                          (other) => other !== webhook,
+                        ),
+                      });
+                    }}
+                  />
+                ))}
+                <MenuTrigger>
+                  <button
+                    id={`${id}-add-action`}
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    aria-describedby={
+                      noAction && problems.actions
+                        ? `${id}-no-action`
+                        : undefined
+                    }
+                    disabled={busy}
+                  >
+                    <Icon id="plus" size={16} />
+                    {t("web.automationRules.addAction")}
+                  </button>
+                  <Menu aria-label={t("web.automationRules.addAction")}>
+                    {draft.notify ? null : (
+                      <MenuItem
+                        onAction={() => {
+                          focusNext.current = `${id}-tell`;
+                          set({ notify: { people: [], roles: [], crews: [] } });
+                        }}
                       >
-                        {problems.actions}
-                      </p>
-                    ) : null}
-                  </>
-                )}
+                        {t("web.automationRules.tell")}
+                      </MenuItem>
+                    )}
+                    <MenuItem onAction={addWebhook}>
+                      {t("web.automationRules.webhook")}
+                    </MenuItem>
+                  </Menu>
+                </MenuTrigger>
+                {noAction && problems.actions ? (
+                  <p
+                    id={`${id}-no-action`}
+                    className="hum-field-error"
+                    role="alert"
+                  >
+                    {problems.actions}
+                  </p>
+                ) : null}
               </fieldset>
             </form>
             <RulePreviewPanel

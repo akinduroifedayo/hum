@@ -44723,6 +44723,38 @@
    "AutomationRule": {
     "type": "object",
     "properties": {
+     "actions": {
+      "description": "`webhook` is null for a reader who may not build rules, such as an outside program.",
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/NotifyAction"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "enum": [
+            "webhook"
+           ]
+          },
+          "webhook": {
+           "type": [
+            "null",
+            "string"
+           ]
+          }
+         },
+         "required": [
+          "kind",
+          "webhook"
+         ]
+        }
+       ]
+      }
+     },
      "id": {
       "type": "string"
      },
@@ -44778,15 +44810,10 @@
       "items": {
        "$ref": "#/components/schemas/RuleCondition"
       }
-     },
-     "actions": {
-      "type": "array",
-      "items": {
-       "$ref": "#/components/schemas/NotifyAction"
-      }
      }
     },
     "required": [
+     "actions",
      "id",
      "version",
      "author",
@@ -44795,8 +44822,7 @@
      "refs",
      "name",
      "event",
-     "conditions",
-     "actions"
+     "conditions"
     ]
    },
    "AutomationRuleChoices": {
@@ -44845,6 +44871,12 @@
        "$ref": "#/components/schemas/RuleChoice"
       }
      },
+     "webhook": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     },
      "sub_type": {
       "type": "array",
       "items": {
@@ -44860,6 +44892,7 @@
      "person",
      "asset_type",
      "raised_by",
+     "webhook",
      "sub_type"
     ]
    },
@@ -60632,6 +60665,15 @@
        "safety",
        null
       ]
+     },
+     "state": {
+      "description": "Of a webhook only.",
+      "type": "string",
+      "enum": [
+       "off",
+       "on",
+       "paused"
+      ]
      }
     },
     "required": [
@@ -60800,7 +60842,8 @@
        "person",
        "raised_by",
        "shift",
-       "sub_type"
+       "sub_type",
+       "webhook"
       ]
      },
      "id": {
@@ -60818,6 +60861,15 @@
      "gone": {
       "description": "Archived, removed or without access here: that part does nothing until it is changed.",
       "type": "boolean"
+     },
+     "state": {
+      "description": "Of a webhook only.",
+      "type": "string",
+      "enum": [
+       "off",
+       "on",
+       "paused"
+      ]
      }
     },
     "required": [

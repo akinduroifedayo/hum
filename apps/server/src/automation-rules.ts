@@ -16,11 +16,13 @@ import {
   type AutomationRulesError,
   type AutomationRulesView,
   type RuleCondition,
+  type RulePreviewCall,
   type RulePreviewView,
   type RuleRef,
+  type RuleWebhookState,
   readAutomationRuleInput,
   readNewAutomationRule,
-  readRuleTrigger,
+  readRulePreviewInput,
   ruleBuilderRoles,
   ruleRecipientRoles,
   ruleRefKinds,
@@ -28,7 +30,7 @@ import {
   type WorkType,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import type { HeldRoles } from "./access.ts";
+import { type HeldRoles, heldList, rolesAt } from "./access.ts";
 import { actingAs, previewRule, ruleAccess } from "./automation-match.ts";
 
 type Db = Pool | PoolClient;
@@ -133,9 +135,13 @@ const needsPreview = (row: Row) =>
   stateOf(row).kind !== "paused" ||
   row.previewed !== previewKey(row.site_id, row);
 
-interface Thing extends RuleRef {
+interface Thing extends Omit<RuleRef, "state"> {
   work_type: WorkType | null;
+  state: RuleWebhookState | null;
 }
+
+/** `state` as the page gets it: on a webhook only. */
+const stateIn = ({ state }: Thing) => (state ? { state } : {});
 
 /**
  * What a rule at the site can name, with whether it is gone: all of it, or
@@ -158,7 +164,9 @@ async function thingsAt(
        FROM here JOIN person p ON p.organisation_id = here.organisation_id
        LEFT JOIN site_member m
          ON m.site_id = here.id AND m.person_id = p.id::text AND m.deleted_at IS NULL)
-     SELECT * FROM (
+     SELECT thing.*, CASE WHEN hook.off_reason IN ('restore', 'failures') THEN 'off'
+              WHEN hook.id IS NOT NULL THEN coalesce(hook.off_reason, 'on') END AS state
+     FROM (
        SELECT 'person' AS kind, id, NULL AS code, name, gone OR NOT signs_in AS gone,
               NULL AS work_type FROM people
        UNION ALL SELECT 'raised_by', id, NULL, name, gone, NULL FROM people
@@ -174,9 +182,12 @@ async function thingsAt(
          FROM site_crew WHERE site_id = $1
        UNION ALL SELECT 'shift', id, NULL, name, deleted_at IS NOT NULL OR archived_at IS NOT NULL, NULL
          FROM site_shift WHERE site_id = $1
+       UNION ALL SELECT 'webhook', id, NULL, name, deleted_at IS NOT NULL, NULL
+         FROM webhook WHERE site_id = $1
      ) thing
-     WHERE $2::uuid[] IS NULL OR id = ANY ($2::uuid[])
-     ORDER BY name, code, id`,
+     LEFT JOIN webhook hook ON thing.kind = 'webhook' AND hook.id = thing.id
+     WHERE $2::uuid[] IS NULL OR thing.id = ANY ($2::uuid[])
+     ORDER BY thing.name, thing.code, thing.id`,
     [
       site,
       ids,
@@ -187,9 +198,11 @@ async function thingsAt(
   return rows;
 }
 
+/** The rules as someone who may build them reads them. Anyone else learns nothing of the webhooks they call. */
 async function viewOf(
   db: Db,
   site: string,
+  builds = true,
 ): Promise<{ rules: AutomationRule[] }> {
   const rows = await rowsOf(db, site);
   const things = await thingsAt(
@@ -206,18 +219,24 @@ async function viewOf(
         name: row.name,
         event: row.event,
         conditions: row.conditions,
-        actions: row.actions,
+        actions: row.actions.map((action) =>
+          action.kind === "webhook" && !builds
+            ? { ...action, webhook: null }
+            : action,
+        ),
         author: { id: row.author_id, name: row.author_name },
         state: stateOf(row),
         needs_preview: needsPreview(row),
         refs: things
+          .filter((x) => builds || x.kind !== "webhook")
           .filter((x) => named.some((n) => n.kind === x.kind && n.id === x.id))
-          .map(({ kind, id, code, name, gone }) => ({
-            kind,
-            id,
-            code,
-            name,
-            gone,
+          .map((x) => ({
+            kind: x.kind,
+            id: x.id,
+            code: x.code,
+            name: x.name,
+            gone: x.gone,
+            ...stateIn(x),
           })),
       };
     }),
@@ -231,14 +250,49 @@ async function choicesAt(db: Db, site: string): Promise<AutomationRuleChoices> {
       kind,
       usable
         .filter((x) => x.kind === kind)
-        .map(({ id, code, name, work_type }) => ({
-          id,
-          code,
-          name,
-          work_type,
+        .map((x) => ({
+          id: x.id,
+          code: x.code,
+          name: x.name,
+          work_type: x.work_type,
+          ...stateIn(x),
         })),
     ]),
   ) as AutomationRuleChoices;
+}
+
+/**
+ * What `matches` calls to each of `ids` would have come to with the webhook as
+ * it is now, or null when one isn't the site's. It only reads.
+ */
+async function previewCalls(
+  db: Db,
+  site: string,
+  ids: readonly string[],
+  matches: number,
+): Promise<RulePreviewCall[] | null> {
+  const { rows } = await db.query<{
+    id: string;
+    name: string;
+    account_id: string;
+    skipped: "removed" | "paused" | "off" | null;
+  }>(
+    `SELECT id, name, account_id,
+            CASE WHEN deleted_at IS NOT NULL THEN 'removed' WHEN off_reason = 'paused' THEN 'paused'
+                 WHEN off_reason IS NOT NULL THEN 'off' END AS skipped
+     FROM webhook WHERE site_id = $1 AND id = ANY ($2::uuid[])
+     ORDER BY array_position($2::uuid[], id)`,
+    [site, ids],
+  );
+  if (rows.length < ids.length) return null;
+  const calls: RulePreviewCall[] = [];
+  for (const { id, name, account_id, skipped: stopped } of rows) {
+    const held = await rolesAt(db, account_id, site);
+    const skipped =
+      stopped ?? (heldList(held).length === 0 ? "no_access" : null);
+    calls.push({ webhook: id, name, calls: skipped ? 0 : matches, skipped });
+  }
+  return calls;
 }
 
 /** The first part of `rule` that names something the site can't use now. */
@@ -424,25 +478,28 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
     async list(actor: string, site: string): Promise<Answer> {
       const access = await ruleAccess(pool, actor, site);
       if ("error" in access) return access;
-      const view = await viewOf(pool, site);
+      const view = await viewOf(pool, site, access.builds);
       return access.builds
         ? { ...view, choices: await choicesAt(pool, site) }
         : view;
     },
 
-    /** What an event and conditions would have matched, saved or not (rule 8). */
+    /** What an event and conditions would have matched, saved or not, and the calls to `webhooks` it would have made (rule 8). */
     async preview(
       actor: string,
       site: string,
       body: unknown,
     ): Promise<RulePreviewView | AutomationRulesError> {
-      const read = readRuleTrigger(body);
+      const read = readRulePreviewInput(body);
       if ("field" in read) return { error: "invalid", field: read.field };
-      const { trigger } = read;
+      const { trigger, webhooks } = read;
       const preview = await previewRule(pool, actor, site, trigger, new Date());
-      return "error" in preview
-        ? preview
-        : { ...preview, key: previewKey(site, trigger) };
+      if ("error" in preview) return preview;
+      const count = preview.matches.length;
+      const calls = await previewCalls(pool, site, webhooks, count);
+      return calls
+        ? { ...preview, calls, key: previewKey(site, trigger) }
+        : { error: "invalid", field: "actions" };
     },
 
     /** Adds a rule last in the list, off, under the id the caller chose. */

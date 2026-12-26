@@ -6,6 +6,7 @@ import { actingAs, matchesRule } from "./automation-match.ts";
 import { type RunnableRule, runnableRules } from "./automation-rules.ts";
 import { type ReadEvent, readEvents } from "./event-readers.ts";
 import { emitEvent, type Json } from "./events.ts";
+import { callWebhook, SYSTEM_AUTOMATION } from "./webhook-delivery.ts";
 
 /**
  * Runs automation rules (#1494, Automation rules 5 to 7 and 10): each
@@ -19,7 +20,6 @@ import { emitEvent, type Json } from "./events.ts";
  * ships with the server's loop does, so no older event runs a rule.
  */
 export const AUTOMATION_READER = "automation_rules";
-const SYSTEM_AUTOMATION = "system:automation";
 
 /** One rule's run for one event, with the rule as it was matched. */
 export interface RuleRun {
@@ -39,8 +39,19 @@ export type TakeAction = (
   action: RuleAction,
 ) => Promise<Json>;
 
-/** `notify` raises one event, about the same record; the notifications sender finds and tells the people. */
-const takeAction: TakeAction = async (tx, { rule, event }, action) => {
+/**
+ * `notify` raises one event, about the same record; the notifications sender
+ * finds and tells the people. `webhook` queues a delivery, which the webhook
+ * worker sends once this run is committed.
+ */
+const takeAction: TakeAction = async (tx, { id, rule, event }, action) => {
+  if (action.kind === "webhook")
+    return callWebhook(tx.client, {
+      site: rule.site_id,
+      event: event.id,
+      run: id,
+      webhook: action.webhook,
+    });
   await emitEvent(tx, {
     kind: "automation_rule_notice",
     siteId: rule.site_id,

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { AutomationRuleInput, AutomationRulesError } from "@hum/session";
 import type { Pool } from "pg";
 import {
@@ -8,6 +8,35 @@ import {
   type TakeAction,
 } from "../src/automation-engine.ts";
 import { createAutomationRulesService } from "../src/automation-rules.ts";
+import { createWebhookSetup } from "../src/webhook-setup.ts";
+
+/** Webhooks set up as an Admin does, with nothing on the network checked. */
+export function webhookSteps(pool: Pool, admin: string, now?: () => Date) {
+  const setup = createWebhookSetup({
+    pool,
+    install: "self_host",
+    secretKey: randomBytes(32),
+    check: async () => ({ outcome: "ok", needs: "nothing" }),
+    ...(now ? { now } : {}),
+  });
+  return {
+    setup,
+    async add(site: string, name = "Line board", events: string[] = []) {
+      const intent = randomUUID();
+      const address = `https://board.example.test/${intent}`;
+      const account = { role: "Planner" as const };
+      const saved = await setup.create(admin, site, {
+        intent,
+        name,
+        address,
+        events,
+        account,
+      });
+      if (!("webhook" in saved)) assert.fail(JSON.stringify(saved));
+      return saved.webhook.id;
+    },
+  };
+}
 
 /** Rules changed as their page changes them, and events handed to the engine one by one. Adds its reader, as its loop's migration will. */
 export async function automationSteps(
