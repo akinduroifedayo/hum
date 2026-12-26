@@ -3,18 +3,14 @@ import { randomBytes, randomUUID } from "node:crypto";
 import net from "node:net";
 import { after, before, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { withActor } from "@hum/db";
-import type { WebhookSettings } from "@hum/session";
-import { emitEvent } from "../src/events.ts";
-import type { WebhookQueue } from "../src/webhook-delivery.ts";
 import {
   createWebhookPoster,
   createWebhookSaveCheck,
   type WebhookConnectionOptions,
 } from "../src/webhook-send.ts";
-import { createWebhookSetup } from "../src/webhook-setup.ts";
 import { startWebhookWorker } from "../src/webhook-worker.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
+import { webhookFixture } from "./webhook-fixture.ts";
 
 // The queue as `index.ts` wires it (#1490, #1499; Webhook rules 5, 7 and 8).
 // Every address is invented and nothing leaves the process.
@@ -26,86 +22,8 @@ before(async () => {
 });
 after(() => h?.close());
 
-type Io = Partial<Pick<WebhookQueue, "maySend" | "send" | "webhookPayload">> & {
-  install?: "cloud" | "self_host";
-};
-
-async function fixture(io: Io = {}) {
-  const site = (await h.createSite(`Maple ${randomUUID()}`, [])).id;
-  let clock = Date.now();
-  const now = () => new Date(clock);
-  const sent: Parameters<WebhookQueue["send"]>[0][] = [];
-  const delivery = {
-    maySend: async () => true,
-    webhookPayload: async () => ({ invented: "record" }) as object | null,
-    send: async (request) => {
-      sent.push(request);
-      return { outcome: "accepted", status: 204 };
-    },
-    ...io,
-  } as Pick<WebhookQueue, "maySend" | "send"> &
-    Partial<Pick<WebhookQueue, "webhookPayload">>;
-  const using = (
-    install: "cloud" | "self_host",
-    check: ReturnType<typeof createWebhookSaveCheck> = async () => ({
-      outcome: "ok",
-      needs: "nothing",
-    }),
-  ) =>
-    createWebhookSetup({
-      pool: h.appPool,
-      install,
-      secretKey: key,
-      now,
-      delivery,
-      check,
-    });
-  const key = randomBytes(32);
-  const setup = using(io.install ?? "self_host");
-  const settings = (address: string): WebhookSettings => ({
-    name: "Line board",
-    address,
-    events: ["work_reopened"],
-    account: { role: "Planner" },
-  });
-  const add = async (address = "https://hooks.example.test/in") => {
-    const id = randomUUID();
-    const saved = await setup.create(h.admin, site, {
-      intent: id,
-      ...settings(address),
-    });
-    assert.ok("webhook" in saved, JSON.stringify(saved));
-    return id;
-  };
-  const emit = () =>
-    withActor(h.appPool, h.admin, (tx) =>
-      emitEvent(tx, {
-        siteId: site,
-        kind: "work_reopened",
-        recordId: randomUUID(),
-      }),
-    );
-  const log = async (query = {}) => {
-    const answer = await setup.deliveries(h.admin, site, query);
-    assert.ok("deliveries" in answer, JSON.stringify(answer));
-    return answer;
-  };
-  return {
-    site,
-    setup,
-    using,
-    delivery,
-    settings,
-    sent,
-    add,
-    emit,
-    log,
-    by: (version = 1) => ({ intent: randomUUID(), version }),
-    advance: (ms: number) => {
-      clock += ms;
-    },
-  };
-}
+const fixture = (io?: Parameters<typeof webhookFixture>[1]) =>
+  webhookFixture(h, io);
 
 test("without a payload, tests and pauses work, no event is read and a resend is refused", async () => {
   const { setup, delivery, add, emit, log, by, sent, site } = await fixture();
