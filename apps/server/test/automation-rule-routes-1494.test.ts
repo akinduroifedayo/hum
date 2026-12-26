@@ -653,16 +653,23 @@ test("a key reads the rules its role may see, the same over MCP, and changes, pr
       "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
       [site, id],
     );
-    for (const [role, status, error] of [
-      ["Technician", 403, "role_refused"],
-      ["Requester", 404, "not_found"],
-      ["Manager", 200, undefined],
+    for (const [roles, status, error] of [
+      [["Technician"], 403, "role_refused"],
+      [["Requester"], 404, "not_found"],
+      [["Technician", "Supervisor"], 403, "role_refused"],
+      [["Technician", "Planner"], 200, undefined],
+      [["Planner", "Technician"], 200, undefined],
+      [["Manager"], 200, undefined],
     ] as const) {
       await withActor(h.pool, h.admin, (tx) =>
-        updateRecord(tx, "site_member", rows[0]?.id ?? "", { roles: [role] }),
+        updateRecord(tx, "site_member", rows[0]?.id ?? "", { roles }),
       );
       const now = await read(key);
-      assert.deepEqual([now.status, now.body.error], [status, error], role);
+      assert.deepEqual(
+        [now.status, now.body.error],
+        [status, error],
+        roles.join(),
+      );
     }
   }
 });
