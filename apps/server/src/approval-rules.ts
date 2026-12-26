@@ -79,7 +79,7 @@ async function rowsOf(db: Db, site: string): Promise<Row[]> {
  * or at the company, other than Requester or Viewer. Never a guest, who has
  * no role, or an outside agent (rule 12).
  */
-async function decidersOf(
+export async function decidersOf(
   db: Db,
   site: string,
 ): Promise<ApprovalChoices["people"]> {

@@ -1,25 +1,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { after, before, beforeEach, it } from "node:test";
-import {
-  type ActorTx,
-  createRecord,
-  type RecordFields,
-  setAuditContext,
-  updateRecord,
-  withActor,
-} from "@hum/db";
+import { it } from "node:test";
+import { setAuditContext, updateRecord } from "@hum/db";
 import {
   type AuditPage,
   approvalStopsStart,
-  parseAgentWithKey,
-  parseApprovalRules,
-  type Role,
   type WorkOrder,
-  type WorkOrderDetail,
-  workOrderOf,
 } from "@hum/session";
-import { type Change, type Json, type Receipt, SYNC_REGISTRY } from "@hum/sync";
+import { type Json, SYNC_REGISTRY } from "@hum/sync";
 import { lockApprovals } from "../src/approval-rules.ts";
 import { runPmSweep } from "../src/pms.ts";
 import {
@@ -28,232 +16,36 @@ import {
   insertWorkOrder,
 } from "../src/work-orders.ts";
 import {
-  callHeaders,
-  noCloseOutRequired,
-  readyToSchedule,
-  type SyncHarness,
-  startSyncHarness,
-} from "./sync-harness.ts";
-
-const NAMES = {
-  Admin: "Ada Sample",
-  Manager: "Grace Sample",
-  Supervisor: "Sam Sample",
-  Planner: "Priya Sample",
-  Technician: "Dana Sample",
-} as const;
-type Who = keyof typeof NAMES;
-
-let h: SyncHarness;
-let site = "";
-let line = "";
-let store = "";
-let press = "";
-let shelf = "";
-let agent = "";
-let agentKey = "";
-const people = new Map<Who, string>();
-const tokens = new Map<Who, string>();
-const id = (who: Who) => people.get(who) as string;
-
-async function send(
-  headers: Record<string, string>,
-  method: string,
-  path: string,
-  body?: unknown,
-) {
-  const res = await h.app.request(`http://hum.test${path}`, {
-    method,
-    headers: callHeaders(headers),
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  // biome-ignore lint/suspicious/noExplicitAny: test answers vary by route
-  return { status: res.status, body: (await res.json()) as any };
-}
-const as = (who: Who) => h.bearer(tokens.get(who) ?? "");
-const byKey = () => ({ authorization: `Bearer ${agentKey}` });
-const call = (who: Who, method: string, path: string, body?: unknown) =>
-  send(as(who), method, path, body);
-async function ok(sent: ReturnType<typeof call>) {
-  const { status, body } = await sent;
-  assert.ok(status < 300, `${status} ${JSON.stringify(body)}`);
-  return body;
-}
-
-const rules = async (method: string, path = "", body?: unknown) =>
-  parseApprovalRules(
-    await ok(
-      call("Admin", method, `/api/sites/${site}/approval-rules${path}`, body),
-    ),
-  );
-async function rule(name: string, over: object = {}): Promise<string> {
-  const view = await rules("POST", "", {
-    name,
-    work_type: null,
-    cost_over: null,
-    location_id: null,
-    asset_id: null,
-    approver_person_id: id("Manager"),
-    approver_role: null,
-    backup_person_id: id("Supervisor"),
-    forbid_own_request: false,
-    ...over,
-  });
-  return view.rules.at(-1)?.id ?? "";
-}
-
-const input = (over: object = {}) => ({
-  asset_id: press,
-  location_id: null,
-  title: "Replace press seal",
-  work_type: "corrective",
-  sub_type_id: null,
-  description: null,
-  estimated_hours: null,
-  urgency: "normal",
-  ...over,
-});
-async function make(over: object = {}): Promise<string> {
-  const made: WorkOrderDetail = await ok(
-    call("Planner", "POST", `/api/sites/${site}/work-orders`, input(over)),
-  );
-  return made.work_order.id;
-}
-const edit = (order: string, changes: object) =>
-  ok(call("Planner", "PATCH", `/api/work-orders/${order}`, changes));
-const cost = (order: string, estimated_cost: number | null) =>
-  edit(order, { estimated_cost });
-
-async function approvalOf(order: string, who: Who = "Technician") {
-  const detail = await ok(call(who, "GET", `/api/work-orders/${order}`));
-  return workOrderOf(detail.work_order)?.approval ?? null;
-}
-const ruleOf = async (order: string) =>
-  (await approvalOf(order))?.rule.name ?? null;
-
-/** Every approval the work order has had, oldest first. */
-async function history(order: string) {
-  const { rows } = await h.pool.query<{
-    rule_name: string;
-    state: string;
-    end_cause: string | null;
-    started: boolean;
-  }>(
-    `SELECT rule_name, state, end_cause, started_event_id IS NOT NULL AS started
-     FROM work_order_approval WHERE work_order_id = $1 ORDER BY created_at, id`,
-    [order],
-  );
-  return rows.map((r) =>
-    [r.rule_name, r.state, r.end_cause, r.started && "started"]
-      .filter(Boolean)
-      .join(" "),
-  );
-}
-
-const move = (who: Who, order: string, kind: string, body: object) =>
-  call(who, "POST", `/api/work-orders/${order}/${kind}`, body);
-async function schedule(order: string) {
-  await edit(order, { lead_id: id("Technician") });
-  await ok(move("Planner", order, "plan", { from: "approved" }));
-  await readyToSchedule(h.pool, id("Planner"), order);
-  await ok(move("Planner", order, "schedule", { from: "planned" }));
-}
-const start = (order: string, who: Who = "Technician") =>
-  move(who, order, "start", { from: "scheduled" });
-const WAITING = [409, "work_order_waiting_approval"];
-const answer = async (sent: ReturnType<typeof call>) => {
-  const { status, body } = await sent;
-  return [status, body.error ?? body.work_order.status];
-};
-
-const statusOf = async (order: string) =>
-  (
-    await h.pool.query<{ status: string }>(
-      "SELECT status FROM work_order WHERE id = $1",
-      [order],
-    )
-  ).rows[0]?.status;
-
-async function push(over: Partial<Change>, who: Who = "Technician") {
-  const body = await ok(
-    call(who, "POST", "/api/sync/push", {
-      changes: [
-        {
-          change_id: randomUUID(),
-          table: "work_order",
-          site_id: site,
-          op: "command",
-          fields: {},
-          base: {},
-          made_at: new Date().toISOString(),
-          ...over,
-        },
-      ],
-    }),
-  );
-  return (body.receipts as Receipt[])[0] as Receipt;
-}
-
-const writeAs = <T>(who: string, fn: (tx: ActorTx) => Promise<T>) =>
-  withActor(h.appPool, who, fn);
-
-before(async () => {
-  h = await startSyncHarness();
-  people.set("Admin", h.admin);
-  for (const who of ["Manager", "Supervisor", "Planner", "Technician"] as const)
-    people.set(who, await h.person(NAMES[who]));
-  site = (await h.createSite("Example Mill", [])).id;
-  await noCloseOutRequired(h.pool, site);
-  await writeAs(h.admin, async (tx) => {
-    for (const [who, person] of people)
-      if (who !== "Admin")
-        await createRecord(tx, "site_member", {
-          site_id: site,
-          person_id: person,
-          roles: [who satisfies Role],
-        });
-    const place = async (table: string, name: string, over: object = {}) =>
-      (
-        await createRecord<RecordFields>(tx, table, {
-          site_id: site,
-          name,
-          ...over,
-        })
-      ).id;
-    line = await place("location", "Example Line");
-    store = await place("location", "Example Store");
-    press = await place("asset", "Example Press", { location_id: line });
-    shelf = await place("asset", "Example Shelf", { location_id: store });
-  });
-  for (const who of people.keys())
-    tokens.set(who, (await h.signIn(id(who))).token);
-  const added = parseAgentWithKey(
-    await ok(
-      call("Admin", "POST", "/api/agents", {
-        name: "Example Agent",
-        acts_for_id: null,
-        sites: [{ site_id: site, roles: ["Planner"] }],
-        company_role: null,
-      }),
-    ),
-  );
-  agent = added.agent.id;
-  agentKey = added.key.key;
-  await ok(
-    call("Admin", "PUT", `/api/agents/${agent}/grants`, {
-      site_id: site,
-      action: "editWorkOrders",
-      on: true,
-    }),
-  );
-});
-after(() => h?.close());
-
-beforeEach(async () => {
-  for (const { id: old } of (await rules("GET")).rules)
-    await rules("DELETE", `/${old}`);
-  await rules("PATCH", "", { on: true });
-});
+  agent,
+  answer,
+  approvalOf,
+  byKey,
+  call,
+  cost,
+  edit,
+  h,
+  history,
+  id,
+  input,
+  line,
+  make,
+  move,
+  NAMES,
+  ok,
+  press,
+  push,
+  rule,
+  ruleOf,
+  rules,
+  schedule,
+  send,
+  shelf,
+  site,
+  start,
+  statusOf,
+  WAITING,
+  writeAs,
+} from "./approval-harness.ts";
 
 it("asks nobody at a site with rules off, or for work no rule matches", async () => {
   await rule("Improvements", { work_type: "improvement" });
