@@ -241,10 +241,7 @@ describe("a proposal's look", () => {
         isTarget(button(drawn, label), look.platform);
         assert.equal(wide(label).width, 390);
         if (look.fontScale === 1)
-          assert.equal(
-            Math.round(wide(label).height),
-            look.platform === "ios" ? 50 : 48,
-          );
+          assert.equal(Math.round(wide(label).height), 48);
       }
       assert.ok(wide("Confirm").y < wide("Edit").y);
       assert.ok(wide("Edit").y < wide("Reject").y);

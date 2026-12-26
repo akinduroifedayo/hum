@@ -112,6 +112,7 @@ export function RowMenu({
                   label={action.label}
                   role="menuitem"
                   onPress={pick(action.id)}
+                  pressedStyle={{ backgroundColor: colors.surfaceSubtle }}
                   style={[styles.iosItem, { minHeight: ITEM_HEIGHT }]}
                 >
                   <HumText
@@ -147,7 +148,10 @@ export function RowMenu({
       <Pressable
         accessible={false}
         onPress={onClose}
-        style={[StyleSheet.absoluteFill, { backgroundColor: shadows.scrim }]}
+        style={[
+          StyleSheet.absoluteFill,
+          { backgroundColor: shadows[scheme].scrim },
+        ]}
       />
       <View
         accessibilityViewIsModal
@@ -186,6 +190,7 @@ export function RowMenu({
             label={action.label}
             role="menuitem"
             onPress={pick(action.id)}
+            pressedStyle={{ backgroundColor: colors.surfaceSubtle }}
             style={[
               styles.androidItem,
               { minHeight: touchTarget.android.size + 8 },

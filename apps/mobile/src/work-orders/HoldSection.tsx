@@ -10,7 +10,7 @@ import {
   type WorkOrder,
   workOrderStatusLabels,
 } from "@hum/session";
-import { phoneSizes, phoneType, radius, spacing } from "@hum/tokens";
+import { phoneSizes, phoneType, radius, shadows, spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -88,7 +88,7 @@ export function PutOnHoldSheet({
   onSubmit: (reasonKey: string, note: string | null) => void;
   onClose: () => void;
 }) {
-  const { colors, reduceMotion } = useShell();
+  const { colors, reduceMotion, scheme } = useShell();
   const scroll = useRef<ScrollViewInstance>(null);
   const [reasonKey, setReasonKey] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -148,7 +148,10 @@ export function PutOnHoldSheet({
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.sheetBackdrop}
+        style={[
+          styles.sheetBackdrop,
+          { backgroundColor: shadows[scheme].scrim },
+        ]}
       >
         <View style={[styles.sheetCard, { backgroundColor: colors.canvas }]}>
           <SheetHeader
@@ -216,12 +219,12 @@ export function TimeCategoryField({
   current?: string;
   onChoose: (key: string) => void;
 }) {
-  const { colors, fontScale, platform, scheme } = useShell();
+  const { colors, fontScale, platform } = useShell();
   const width = useSafeWidth();
   const [expanded, setExpanded] = useState(false);
   const label = t("mobile.work-orders.time.category");
   const more = t("mobile.work-orders.time.moreCategories");
-  const seg = segmentedLook(colors, scheme, platform);
+  const seg = segmentedLook(colors, platform);
   const stacked = fontScale >= largeTextScale || width < 320;
   const standard = [...standardTimeIcons.keys()].flatMap((key) =>
     categories.filter((category) => category.key === key),
@@ -257,6 +260,8 @@ export function TimeCategoryField({
                 flex: stacked ? undefined : 1,
                 justifyContent: stacked ? "flex-start" : "center",
                 minHeight: seg.minHeight,
+                borderWidth: seg.borderWidth,
+                borderColor: chosen ? seg.chosenLine : "transparent",
                 borderRadius: seg.segmentRadius,
                 backgroundColor: chosen ? seg.chosenColor : undefined,
               }
@@ -305,6 +310,8 @@ export function TimeCategoryField({
           {
             flexDirection: stacked ? "column" : "row",
             padding: seg.padding,
+            borderWidth: seg.borderWidth,
+            borderColor: seg.trackLine,
             borderRadius: seg.borderRadius,
             backgroundColor: seg.trackColor,
           },
@@ -379,7 +386,7 @@ function TimeEntrySheet({
   changed?: boolean;
   disabled?: boolean;
 }) {
-  const { colors, fontScale, platform, reduceMotion } = useShell();
+  const { colors, fontScale, platform, reduceMotion, scheme } = useShell();
   const [category, setCategory] = useState(NORMAL_CATEGORY);
   const live = liveTimeCategories(categories);
   const selected = live.some(({ key }) => key === category)
@@ -399,7 +406,10 @@ function TimeEntrySheet({
     >
       <KeyboardAvoidingView
         behavior={platform === "ios" ? "padding" : undefined}
-        style={styles.sheetBackdrop}
+        style={[
+          styles.sheetBackdrop,
+          { backgroundColor: shadows[scheme].scrim },
+        ]}
       >
         <View
           accessibilityViewIsModal
@@ -662,7 +672,6 @@ const styles = StyleSheet.create({
   sheetBackdrop: {
     flex: 1,
     justifyContent: "flex-end",
-    backgroundColor: "rgba(0, 0, 0, 0.4)",
   },
   sheetCard: {
     maxHeight: "88%",

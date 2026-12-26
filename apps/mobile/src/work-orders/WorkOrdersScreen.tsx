@@ -84,7 +84,6 @@ import {
 } from "@hum/session";
 import {
   iconSize,
-  nativeFontFamilies,
   nativeType,
   phoneSizes,
   phoneType,
@@ -118,10 +117,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import {
-  type ProvenanceText,
-  provenanceByFact,
-} from "../agent-proposals/model.ts";
+import { provenanceByFact } from "../agent-proposals/model.ts";
 import { ProvenanceLines } from "../agent-proposals/Provenance";
 import type { PhoneProposals } from "../agent-proposals/phone.ts";
 import {
@@ -149,6 +145,7 @@ import {
   activityTabLabel,
   useRecordActivity,
 } from "../audit/ui";
+import { fieldBox, fieldPadding } from "../auth/look.ts";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { TimeEntries } from "../cost/TimeEntries";
 import type { TimeApi } from "../cost/time-api.ts";
@@ -169,7 +166,7 @@ import { orderProvenance } from "../pms/meter-page.ts";
 import { useProblemFocus } from "../pms/problem-focus.ts";
 import { routeCopy } from "../pms/route-copy.ts";
 import { orderFlag } from "../pms/state-controls.ts";
-import { dottedText } from "../primitives.ts";
+import { choiceLook, dottedText } from "../primitives.ts";
 import { RequestPhotos } from "../requests/RequestPhotos";
 import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
@@ -187,6 +184,7 @@ import {
   wholeWordScale,
 } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
+import { ChosenMark } from "../shell/SiteSheet";
 import {
   HumText,
   LargeTitle,
@@ -582,7 +580,7 @@ function SyncTag({ order }: { order: WorkOrderNode }) {
 }
 
 function useQueueChoice() {
-  const { colors, platform } = useShell();
+  const { colors } = useShell();
   return (
     label: string,
     selected: boolean,
@@ -595,23 +593,19 @@ function useQueueChoice() {
       onPress={press}
       style={[
         styles.queueChoice,
-        {
-          borderRadius: platform === "ios" ? radius.md : radius.lg,
-          borderColor: selected ? colors.textPrimary : colors.controlLine,
-          backgroundColor: selected ? colors.textPrimary : colors.surface,
-        },
+        choiceLook(colors, selected, { x: spacing.md, y: spacing.sm }),
       ]}
     >
       {icon ? (
         <Icon
           name={icon}
           size={iconSize.compact}
-          color={selected ? colors.surface : colors.textSecondary}
+          color={selected ? colors.link : colors.textSecondary}
         />
       ) : null}
       <HumText
         type="body"
-        color={selected ? colors.surface : colors.textPrimary}
+        color={selected ? colors.link : colors.textPrimary}
         style={[styles.shrink, selected && styles.strong]}
       >
         {label}
@@ -3170,6 +3164,7 @@ function ChecksScreen({
             label={c.label}
             state={{ checked: ticked.has(c.check) }}
             onPress={() => toggle(c.check)}
+            pressedStyle={{ backgroundColor: colors.surfaceElevated }}
             style={styles.row}
           >
             <HumText
@@ -3179,9 +3174,7 @@ function ChecksScreen({
             >
               {c.label}
             </HumText>
-            {ticked.has(c.check) ? (
-              <Icon name="check" size={16} color={colors.textPrimary} />
-            ) : null}
+            <ChosenMark chosen={ticked.has(c.check)} many />
           </Press>
         ))}
       </Group>
@@ -3309,7 +3302,7 @@ function MoveSheet({
   onPutOnHold?: () => void;
   onClose: () => void;
 }) {
-  const { colors, platform, fontScale, reduceMotion } = useShell();
+  const { colors, platform, fontScale, reduceMotion, scheme } = useShell();
   const topInset = useTopInset();
   const bottomInset = useBottomInset();
   const { height, width } = useWindowDimensions();
@@ -3337,7 +3330,11 @@ function MoveSheet({
       animationType={reduceMotion ? "fade" : "slide"}
       onRequestClose={onClose}
     >
-      <Press label={words.cancel} onPress={onClose} style={styles.scrim}>
+      <Press
+        label={words.cancel}
+        onPress={onClose}
+        style={[styles.scrim, { backgroundColor: shadows[scheme].scrim }]}
+      >
         <View />
       </Press>
       <View
@@ -3404,6 +3401,7 @@ function MoveSheet({
                           ? onPick(row)
                           : leave(() => onPick(row))
                       }
+                      pressedStyle={{ backgroundColor: colors.surfaceElevated }}
                       style={styles.row}
                     >
                       <Icon
@@ -3461,6 +3459,7 @@ function MoveSheet({
                       "mobile.work-orders.WorkOrdersScreen.MoveSheet.label",
                     )}
                     onPress={() => leave(onPutOnHold)}
+                    pressedStyle={{ backgroundColor: colors.surfaceElevated }}
                     style={styles.row}
                   >
                     <Icon name="hold" size={20} color={colors.amberText} />
@@ -3950,6 +3949,7 @@ function PlanScreen({
                   state={{ checked: on }}
                   role="checkbox"
                   onPress={() => set(toggleOther(form, p.id))}
+                  pressedStyle={{ backgroundColor: colors.surfaceElevated }}
                   style={[styles.row, styles.floorRow]}
                 >
                   <HumText
@@ -3969,9 +3969,7 @@ function PlanScreen({
                       </HumText>
                     ) : null}
                   </HumText>
-                  {on ? (
-                    <Icon name="check" size={18} color={colors.textPrimary} />
-                  ) : null}
+                  <ChosenMark chosen={on} many />
                 </Press>
               </View>
             );
@@ -4031,19 +4029,17 @@ function PlanScreen({
               state={{ selected: form.day === d.day }}
               onPress={() => set({ ...form, day: d.day })}
               style={[
-                styles.chip,
-                styles.floorChip,
-                {
-                  borderColor:
-                    form.day === d.day ? colors.focus : colors.controlLine,
-                  backgroundColor:
-                    form.day === d.day ? colors.focusBg : colors.surface,
-                },
+                styles.dayChoice,
+                choiceLook(colors, form.day === d.day, {
+                  x: spacing.md,
+                  y: spacing.sm,
+                }),
               ]}
             >
               <HumText
                 type="body"
-                color={form.day === d.day ? colors.focus : colors.textPrimary}
+                color={form.day === d.day ? colors.link : colors.textPrimary}
+                style={form.day === d.day && styles.strong}
               >
                 {d.label}
               </HumText>
@@ -4133,6 +4129,7 @@ export function UrgencyList({
               role="radio"
               state={{ checked: u === value }}
               onPress={() => onChange(u)}
+              pressedStyle={{ backgroundColor: colors.surfaceElevated }}
               style={styles.row}
             >
               <View style={styles.fill}>
@@ -4143,9 +4140,7 @@ export function UrgencyList({
                   {urgencyLines[u]}
                 </HumText>
               </View>
-              {u === value ? (
-                <Icon name="check" size={16} color={colors.textPrimary} />
-              ) : null}
+              <ChosenMark chosen={u === value} />
             </Press>
           </View>
         ))}
@@ -4679,6 +4674,7 @@ export function AssetWorkSection({
             .filter(Boolean)
             .join(", ")}
           onPress={() => onOpen(w.id)}
+          pressedStyle={{ backgroundColor: colors.surfaceElevated }}
           style={styles.orderRow}
         >
           <WorkRowHeading order={w} />
@@ -4918,7 +4914,7 @@ function Fact({
    * `Proposed by Plant Copilot · confirmed by Priya Nair` for a value an
    * agent set (#572), or `Written by … under grant · 09:12` (#573).
    */
-  agentSet?: readonly ProvenanceText[] | undefined;
+  agentSet?: readonly string[] | undefined;
 }) {
   const { colors } = useShell();
   return (
@@ -5101,7 +5097,7 @@ export function Choice<T extends string | null>({
   onChange: (value: T) => void;
   disabled?: boolean;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, type } = useShell();
   const ios = platform === "ios";
   const [open, setOpen] = useState(false);
   const chosen = options.find((o) => o.value === value);
@@ -5123,18 +5119,16 @@ export function Choice<T extends string | null>({
               }
         }
         style={[
-          styles.input,
           styles.inline,
-          !ios && styles.outlined,
-          {
-            backgroundColor: disabled ? colors.surfaceSubtle : colors.surface,
-            borderColor: error ? colors.redline : colors.controlLine,
-          },
+          fieldBox(colors, platform, { wrong: !!error }),
+          fieldPadding(platform, 1),
+          disabled && { backgroundColor: colors.surfaceSubtle },
         ]}
       >
         <View style={styles.fill}>
           <HumText
             type="body-large"
+            text={type.fact}
             color={chosen ? colors.textPrimary : colors.textMuted}
           >
             {chosen?.label ?? placeholder ?? ""}
@@ -5203,17 +5197,9 @@ const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   // Gloved floor controls (#150): 50pt.
   floorRow: { minHeight: 50 },
-  floorChip: {
-    minHeight: 50,
-    borderWidth: 1,
-    borderRadius: phoneSizes.check.buttonRadius,
-  },
-  chip: {
-    minHeight: 36,
-    paddingHorizontal: spacing.md,
+  dayChoice: {
+    minHeight: phoneSizes.check.buttonHeight,
     justifyContent: "center",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.md,
   },
   empty: {
     alignItems: "center",
@@ -5256,10 +5242,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    minHeight: 48,
-    borderWidth: 1,
+    minHeight: phoneSizes.check.buttonHeight,
     gap: 6,
     maxWidth: "100%",
   },
@@ -5314,7 +5297,6 @@ const styles = StyleSheet.create({
   footerStacked: { flexDirection: "column", alignItems: "stretch" },
   scrim: {
     flex: 1,
-    backgroundColor: shadows.scrim,
     marginBottom: -sheetRadius,
   },
   sheet: {
@@ -5334,14 +5316,4 @@ const styles = StyleSheet.create({
   },
   field: { gap: spacing.sm },
   inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  input: {
-    minHeight: 48,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    fontFamily: nativeFontFamilies.sans,
-    fontSize: 17,
-  },
-  outlined: { minHeight: 56, borderWidth: 1 },
 });

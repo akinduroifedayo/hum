@@ -5,7 +5,7 @@ import {
   spokenText,
   type TimeCategory,
 } from "@hum/session";
-import { phoneSizes, radius, spacing } from "@hum/tokens";
+import { phoneSizes, radius, shadows, spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -335,7 +335,7 @@ function CorrectTimeSheet({
   ) => Promise<string | null>;
   onClose: () => void;
 }) {
-  const { colors, fontScale, platform, reduceMotion } = useShell();
+  const { colors, fontScale, platform, reduceMotion, scheme } = useShell();
   const [problem, setProblem] = useState<string | null>(null);
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -395,7 +395,7 @@ function CorrectTimeSheet({
     >
       <KeyboardAvoidingView
         behavior={platform === "ios" ? "padding" : undefined}
-        style={styles.backdrop}
+        style={[styles.backdrop, { backgroundColor: shadows[scheme].scrim }]}
       >
         <View
           accessibilityViewIsModal
@@ -475,7 +475,6 @@ const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: "flex-end",
-    backgroundColor: "rgba(0, 0, 0, 0.4)",
   },
   card: {
     borderTopLeftRadius: radius.sheet,

@@ -869,7 +869,7 @@ function EndAccessBody({
   onEnd: () => void;
   onKeep: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, scheme } = useShell();
   const topInset = useTopInset();
   const bottomInset = useBottomInset();
   const { height } = useWindowDimensions();
@@ -878,7 +878,10 @@ function EndAccessBody({
     <View style={styles.scrim}>
       <Pressable
         accessible={false}
-        style={[StyleSheet.absoluteFill, { backgroundColor: shadows.scrim }]}
+        style={[
+          StyleSheet.absoluteFill,
+          { backgroundColor: shadows[scheme].scrim },
+        ]}
         onPress={onKeep}
       />
       <View

@@ -834,6 +834,7 @@ function Aligned({
         type="body-large"
         text={type.fact}
         mono={mono}
+        tabular
         color={quiet ? colors.textSecondary : colors.textPrimary}
         style={stacked ? undefined : styles.fill}
       >
@@ -1057,10 +1058,7 @@ function LateSheet({
           {rows.map((row) => {
             const was =
               showCurrent && field && current ? current[field] : row.was;
-            const mono =
-              /serial|code/i.test(row.field) ||
-              typeof was === "number" ||
-              typeof row.now === "number";
+            const mono = /serial|code/i.test(row.field);
             return (
               <PanelRow key={row.field} style={styles.compared}>
                 <HumText
@@ -1540,8 +1538,11 @@ function ValueCard({
   // DESIGN.md "Inbox and requests to decide": the value a side holds is 22/28 600.
   const valueText = { ...type.rowTitle, fontSize: 22, lineHeight: 28 };
   const mono = auditMonoValue(field, value);
+  const figure = /^[-+]?\d[\d,.]*(?:\s+[A-Za-z%/]+)?$/.test(value);
   const difference =
-    mono && comparedWith ? codeDifference(value, comparedWith) : null;
+    (mono || figure) && comparedWith
+      ? codeDifference(value, comparedWith)
+      : null;
   const stacked = fontScale >= largeTextScale;
   return (
     <Panel kind="lead">
@@ -1561,6 +1562,7 @@ function ValueCard({
           type="body-large"
           text={valueText}
           mono={mono}
+          tabular={figure}
           color={colors.textPrimary}
           accessibilityLabel={spokenText(difference ? value : undefined)}
         >
@@ -1570,7 +1572,8 @@ function ValueCard({
               <HumText
                 type="body-large"
                 text={valueText}
-                mono
+                mono={mono}
+                tabular={figure}
                 color={colors.textPrimary}
                 style={{
                   backgroundColor: colors.focusBg,

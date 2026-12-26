@@ -162,6 +162,7 @@ function Body({
                   : { selected: current }
               }
               onPress={() => onPick(item.value)}
+              pressedStyle={{ backgroundColor: colors.surfaceElevated }}
               style={[
                 styles.row,
                 {
@@ -206,6 +207,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: 1,
   },
 });

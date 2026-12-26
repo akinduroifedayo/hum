@@ -59,7 +59,7 @@ describe("the sync pill at every text size (#263)", () => {
     assert.match(parts, /accessibilityLabel=\{spokenText\(p\.spokenLabel\)\}/);
   });
 
-  it("grows its label to 15pt mono on iOS and 1.3× on Android, then holds", () => {
+  it("grows its label to 15pt on iOS and 1.3× on Android, then holds", () => {
     assert.equal(barMaxScale("ios", "pill"), 15 / nativeType.ios.meta.size);
     assert.equal(barMaxScale("android", "pill"), 1.3);
     const bar = (fontScale: number, windowWidth: number) =>
@@ -134,8 +134,8 @@ describe("the sync pill at every text size (#263)", () => {
     const whole = [true, true];
     assert.deepEqual(work(null), whole);
     assert.deepEqual(work("Queued"), whole);
-    assert.deepEqual(work("No connection"), [false, true]);
-    assert.deepEqual(work("Saved on device"), [false, false]);
+    assert.deepEqual(work("No connection"), whole);
+    assert.deepEqual(work("Saved on device"), [false, true]);
     assert.deepEqual(work("No connection", { scan: true }), [false, false]);
     assert.deepEqual(work("Saved on device", { add: false }), whole);
 

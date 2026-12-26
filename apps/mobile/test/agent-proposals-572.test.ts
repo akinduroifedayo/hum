@@ -409,10 +409,9 @@ describe("queue store (#572)", () => {
 describe("the proposal block (#572)", () => {
   const input = { online: true, offlineSince: null, timeZone: TZ, now: NOW };
 
-  it("heads with the agent and the meta line, time apart for mono", () => {
+  it("heads with the agent and the meta line", () => {
     const h = blockHeader(view(), TZ);
     assert.equal(h.agent, "Plant Copilot");
-    assert.equal(h.time, "06:00");
     assert.equal(h.meta, "proposed 06:00 · acting as Planner at D02");
     assert.equal(h.revoked, null);
     assert.equal(h.keyOff, null);
@@ -532,8 +531,6 @@ describe("the proposal block (#572)", () => {
     assert.equal(day?.choice, null);
     assert.equal(shift?.proposed, "Day");
     assert.equal(hours?.proposed, "2.5 h");
-    assert.equal(hours?.mono, true);
-    assert.equal(day?.mono, false);
     assert.equal(valueText("priority", { value: 1, names: [] }), "Priority 1");
     assert.equal(valueText("crew_id", { value: null, names: [] }), "—");
   });

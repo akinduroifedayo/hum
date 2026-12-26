@@ -24,17 +24,10 @@ import {
   urgencyLabels,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   type HostInstance,
-  Keyboard,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -1013,7 +1006,7 @@ function SourcePage({
     >
       <View style={[styles.page, pad]}>
         {plate?.pageOf ? (
-          <HumText type="meta" mono color={colors.textSecondary}>
+          <HumText type="meta" tabular color={colors.textSecondary}>
             {plate.pageOf}
           </HumText>
         ) : null}

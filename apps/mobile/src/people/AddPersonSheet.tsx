@@ -682,7 +682,7 @@ const styles = StyleSheet.create({
   takenRoles: {
     gap: spacing.sm,
     paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
   },
   takenSite: { flexDirection: "row", alignItems: "baseline", gap: spacing.md },
 });

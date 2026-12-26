@@ -637,6 +637,7 @@ export function WeekOptionsSheet({
               label={o.label}
               state={{ disabled: o.disabled }}
               onPress={o.disabled ? undefined : () => onPick(o.id)}
+              pressedStyle={{ backgroundColor: colors.surfaceElevated }}
               style={styles.option}
             >
               <Icon

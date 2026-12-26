@@ -1030,11 +1030,6 @@ export function proposalOutcome(
   return sameProposalValue(proposed, saved) ? "unchanged" : "edited";
 }
 
-/** Numbers with units and times read in mono (DESIGN.md #554). */
-export function isMonoProposalField(field: AgentProposalField): boolean {
-  return field === "estimated_hours" || field === "scheduled_start_time";
-}
-
 /** Shows a decision made elsewhere on the view in hand until a fresh read lands. */
 export function withDecided(
   view: AgentProposalView,

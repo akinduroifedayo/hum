@@ -16,7 +16,7 @@ import {
   workTypeLabels,
   workTypes,
 } from "@hum/session";
-import { iconSize, phoneSizes, radius, spacing } from "@hum/tokens";
+import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { type ReactNode, type Ref, useContext, useRef, useState } from "react";
 import {
   ScrollView,
@@ -49,6 +49,7 @@ import {
   PinnedActionBar,
   PinnedBarScope,
 } from "../shell/pinned-bar";
+import { ChosenMark, TickBox } from "../shell/SiteSheet";
 import { HumText, LargeTitle, Press, useShell } from "../shell/ui";
 import { useFormChanged, useSentDraft } from "../sites/leave-form.ts";
 import { ListRow, Panel, PanelRow } from "../work-orders/blocks";
@@ -657,15 +658,8 @@ export function RequestSheet({
                       ]
                         .filter(Boolean)
                         .join(" · ")}
-                      trailing={
-                        w.id === target ? (
-                          <Icon
-                            name="check"
-                            size={16}
-                            color={colors.textPrimary}
-                          />
-                        ) : undefined
-                      }
+                      chosen={w.id === target}
+                      trailing={<ChosenMark chosen={w.id === target} />}
                       onPress={() => setTarget(w.id)}
                     />
                   ))}
@@ -694,17 +688,7 @@ export function RequestSheet({
                     ]}
                     pressedStyle={{ backgroundColor: colors.surfaceElevated }}
                   >
-                    <View
-                      style={[styles.tick, { borderColor: colors.controlLine }]}
-                    >
-                      {includeRelated ? (
-                        <Icon
-                          name="check"
-                          size={iconSize.compact}
-                          color={colors.textPrimary}
-                        />
-                      ) : null}
-                    </View>
+                    <TickBox on={includeRelated} />
                     <HumText
                       type="body"
                       color={colors.textPrimary}
@@ -884,14 +868,6 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: phoneSizes.panel.padding,
     paddingVertical: phoneSizes.row.paddingVertical,
-  },
-  tick: {
-    width: 24,
-    height: 24,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderRadius: radius.sm,
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   chip: { justifyContent: "center" },

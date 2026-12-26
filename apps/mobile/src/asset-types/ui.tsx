@@ -399,6 +399,7 @@ export function InfoRow({
   onLongPress,
   actions,
   labelLines,
+  chosen,
   plain = false,
   mono = false,
 }: {
@@ -415,6 +416,8 @@ export function InfoRow({
   onLongPress?: () => void;
   actions?: ComponentProps<typeof Press>["actions"];
   labelLines?: Lines;
+  /** One of a set to choose from; undefined for any other row. */
+  chosen?: boolean;
   /**
    * Text only (#304): no press state and no button for VoiceOver or
    * TalkBack, read as its label and value. For a row nothing can act on.
@@ -502,6 +505,8 @@ export function InfoRow({
     <View style={[styles.rowWrap, acts && { opacity: form.opacity }]}>
       <Press
         label={label_}
+        role={chosen === undefined ? undefined : "radio"}
+        state={chosen === undefined ? undefined : { checked: chosen }}
         onPress={form.pressable ? onPress : undefined}
         onLongPress={form.pressable ? onLongPress : undefined}
         actions={actions}
@@ -633,8 +638,8 @@ function SegmentTray<T extends string>({
   label,
   stack,
 }: Choices<T> & { stack: boolean }) {
-  const { colors, platform, scheme } = useShell();
-  const seg = segmentedLook(colors, scheme, platform);
+  const { colors, platform } = useShell();
+  const seg = segmentedLook(colors, platform);
   const fit = useSegmentStack({
     labels: choices.map((choice) => choiceWords(choice).join(" ")),
     type: "body",
@@ -661,6 +666,8 @@ function SegmentTray<T extends string>({
         {
           minHeight: seg.minHeight,
           padding: seg.padding,
+          borderWidth: seg.borderWidth,
+          borderColor: seg.trackLine,
           borderRadius: seg.borderRadius,
           backgroundColor: seg.trackColor,
         },
@@ -680,6 +687,8 @@ function SegmentTray<T extends string>({
               styles.segment,
               stacked && [styles.segmentStacked, { minHeight: seg.minHeight }],
               {
+                borderWidth: seg.borderWidth,
+                borderColor: chosen ? seg.chosenLine : "transparent",
                 borderRadius: seg.segmentRadius,
                 backgroundColor: chosen ? seg.chosenColor : undefined,
               },
@@ -1026,7 +1035,7 @@ export function OptionSheet({
             accessible={false}
             style={[
               StyleSheet.absoluteFill,
-              { backgroundColor: shadows.scrim },
+              { backgroundColor: shadows[scheme].scrim },
             ]}
             onPress={onClose}
           />
@@ -1116,7 +1125,10 @@ export function OptionSheet({
       >
         <Pressable
           accessible={false}
-          style={[StyleSheet.absoluteFill, { backgroundColor: shadows.scrim }]}
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: shadows[scheme].scrim },
+          ]}
           onPress={onClose}
         />
         <View
@@ -1401,7 +1413,7 @@ export function FormSheet({
             accessible={false}
             style={[
               StyleSheet.absoluteFill,
-              { backgroundColor: shadows.scrim },
+              { backgroundColor: shadows[scheme].scrim },
             ]}
             onPress={onClose}
           />
@@ -1618,7 +1630,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
     paddingBottom: spacing.md,
     gap: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: 1,
   },
   barSide: { minWidth: 64, minHeight: 44, justifyContent: "center" },
   optionSearch: { margin: spacing.md, gap: spacing.sm },

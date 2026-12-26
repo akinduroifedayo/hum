@@ -15,7 +15,7 @@ import {
   sheetGroups,
   siteDetail,
 } from "./sheet.ts";
-import { HumText, inverse, Press, RecordTag, useShell } from "./ui";
+import { HumText, Press, RecordTag, useShell } from "./ui";
 import { Modal } from "./window";
 
 const linkIcons: Record<LinkId | ScreenId, IconName> = {
@@ -132,6 +132,7 @@ export function SheetButton({
             : { selected }
       }
       onPress={onPress}
+      pressedStyle={{ backgroundColor: colors.surfaceElevated }}
       style={[styles.row, { minHeight: touchTarget[platform].size + 8 }]}
     >
       {stacked ? (
@@ -169,7 +170,7 @@ export function ChosenMark({
     return chosen ? (
       <Icon name="check" size={iconSize.prominent} color={colors.link} />
     ) : null;
-  const { mark } = peopleStyle.native;
+  if (many) return <TickBox on={chosen} />;
   const color = chosen ? colors.link : colors.controlLine;
   return (
     <View
@@ -177,21 +178,40 @@ export function ChosenMark({
         styles.mark,
         {
           borderColor: color,
-          borderRadius: many ? mark.squareRadius : mark.roundRadius,
-          backgroundColor: many && chosen ? color : undefined,
+          borderRadius: peopleStyle.native.mark.roundRadius,
         },
       ]}
     >
-      {!chosen ? null : many ? (
+      {chosen ? (
+        <View style={[styles.radioDot, { backgroundColor: color }]} />
+      ) : null}
+    </View>
+  );
+}
+
+/** A tick box, blue when on. The row round it is what a person taps. */
+export function TickBox({ on }: { on: boolean }) {
+  const { colors } = useShell();
+  const { mark } = peopleStyle.native;
+  return (
+    <View
+      style={[
+        styles.mark,
+        {
+          borderColor: on ? colors.link : colors.controlLine,
+          borderRadius: mark.squareRadius,
+          backgroundColor: on ? colors.link : undefined,
+        },
+      ]}
+    >
+      {on ? (
         <Icon
           name="check"
           size={iconSize.small}
           strokeWidth={mark.checkStroke}
           color={colors.surface}
         />
-      ) : (
-        <View style={[styles.radioDot, { backgroundColor: color }]} />
-      )}
+      ) : null}
     </View>
   );
 }
@@ -308,8 +328,7 @@ export function SheetRows({
   onMessage: (message: string) => void;
   onSignOut: () => void;
 }) {
-  const { colors, scheme } = useShell();
-  const avatar = inverse(colors, scheme);
+  const { colors } = useShell();
   const groups = sheetGroups(session, typesCount);
   const choosing = (groups.find((g) => g.id === "site")?.rows.length ?? 0) > 1;
   return (
@@ -321,8 +340,20 @@ export function SheetRows({
           lines={{ normal: 2, large: "wrap" }}
           strong
           icon={
-            <View style={[styles.avatar, { backgroundColor: avatar.bg }]}>
-              <HumText type="title-section" color={avatar.fg} maxScale={1}>
+            <View
+              style={[
+                styles.avatar,
+                {
+                  backgroundColor: colors.surfaceElevated,
+                  borderColor: colors.hairline,
+                },
+              ]}
+            >
+              <HumText
+                type="title-section"
+                color={colors.textSecondary}
+                maxScale={1}
+              >
                 {session.person.initials}
               </HumText>
             </View>
@@ -496,7 +527,10 @@ export function SiteSheet({
       <View style={styles.fill}>
         <Pressable
           accessible={false}
-          style={[StyleSheet.absoluteFill, { backgroundColor: shadows.scrim }]}
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: shadows[scheme].scrim },
+          ]}
           onPress={close}
         />
         <View
@@ -570,6 +604,7 @@ const styles = StyleSheet.create({
   code: { minWidth: rowMark, alignItems: "center" },
   strong: { fontWeight: "600" },
   avatar: {
+    borderWidth: 1,
     width: 48,
     height: 48,
     borderRadius: radius.pill,

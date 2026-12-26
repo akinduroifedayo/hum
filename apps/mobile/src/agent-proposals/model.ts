@@ -24,7 +24,6 @@ import {
   formatHours,
   isClock,
   isDay,
-  isMonoProposalField,
   keyOffLine,
   keyRevokedLine,
   liveCrews,
@@ -78,10 +77,7 @@ import {
   triageCopy,
 } from "./copy.ts";
 
-export {
-  isMonoProposalField as monoValue,
-  withDecided as withDecision,
-} from "@hum/session";
+export { withDecided as withDecision } from "@hum/session";
 
 /**
  * What the phone shows of outside agents' proposals (#572, DESIGN *Outside
@@ -327,9 +323,8 @@ export function refreshAfterUndo(
 
 export interface BlockHeader {
   agent: string;
-  /** `proposed 08:12 · acting as Planner at D02`, with the time apart for mono. */
+  /** `proposed 08:12 · acting as Planner at D02`. */
   meta: string;
-  time: string;
   /** The key was revoked after it proposed: a neutral note, the buttons stay. */
   revoked: string | null;
   /** The agent was switched read-only after it proposed (#573): the same. */
@@ -346,7 +341,6 @@ export function blockHeader(
   return {
     agent: view.agent.name,
     meta: proposedLine(view.agent, time),
-    time,
     revoked: view.agent.key_revoked_at
       ? keyRevokedLine(
           view.agent.name,
@@ -391,7 +385,6 @@ export interface RowView {
   edited: string | null;
   /** A triage approve's title: `Plant Copilot’s words`. */
   words: string | null;
-  mono: boolean;
   spoken: string;
 }
 
@@ -463,7 +456,6 @@ function rowView(
       view.kind === "triage" && row.field === "title"
         ? triageCopy.words(view.agent.name)
         : null,
-    mono: isMonoProposalField(row.field),
     spoken:
       now === null
         ? `${label}, ${shown}`
@@ -1118,36 +1110,17 @@ export function provenanceLine(field: WorkOrderAgentField): string {
     : provenanceCopy.confirmed(field.agent_name, name);
 }
 
-/**
- * `Written by Plant Copilot under grant · 09:12` (#573), split around the
- * time so it shows in mono.
- */
-export interface GrantLine {
-  text: string;
-  before: string;
-  time: string;
-  after: string;
-}
-
+/** `Written by Plant Copilot under grant · 09:12` (#573). */
 export function grantLine(
   field: WorkOrderGrantField,
   timeZone: string,
   now: Date,
-): GrantLine {
-  const time = whenText(field.at, timeZone, now);
-  const text = writtenUnderGrantLine(field.agent_name, time);
-  const at = text.lastIndexOf(time);
-  return at < 0
-    ? { text, before: text, time: "", after: "" }
-    : {
-        text,
-        before: text.slice(0, at),
-        time,
-        after: text.slice(at + time.length),
-      };
+): string {
+  return writtenUnderGrantLine(
+    field.agent_name,
+    whenText(field.at, timeZone, now),
+  );
 }
-
-export type ProvenanceText = string | GrantLine;
 
 /**
  * Each fact on the page with the provenance lines under its value, once
@@ -1160,7 +1133,7 @@ export function provenanceByFact(
     timeZone: string;
     now: Date;
   },
-): Partial<Record<ProvenanceFact, ProvenanceText[]>> {
+): Partial<Record<ProvenanceFact, string[]>> {
   return provenanceBy(
     (field) => FACT_OF[field as AgentProposalField],
     fields,
@@ -1176,7 +1149,7 @@ export function provenanceByField(
     timeZone: string;
     now: Date;
   },
-): Partial<Record<string, ProvenanceText[]>> {
+): Partial<Record<string, string[]>> {
   return provenanceBy((field) => field, fields, granted);
 }
 
@@ -1188,15 +1161,13 @@ function provenanceBy<K extends string>(
     timeZone: string;
     now: Date;
   },
-): Partial<Record<K, ProvenanceText[]>> {
-  const out: Partial<Record<K, ProvenanceText[]>> = {};
-  const add = (field: string, line: ProvenanceText) => {
+): Partial<Record<K, string[]>> {
+  const out: Partial<Record<K, string[]>> = {};
+  const add = (field: string, line: string) => {
     const key = keyOf(field);
     if (!key) return;
     const lines = out[key] ?? [];
-    const text = typeof line === "string" ? line : line.text;
-    if (!lines.some((l) => (typeof l === "string" ? l : l.text) === text))
-      lines.push(line);
+    if (!lines.includes(line)) lines.push(line);
     out[key] = lines;
   };
   for (const f of fields) add(f.field, provenanceLine(f));

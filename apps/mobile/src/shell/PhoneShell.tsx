@@ -511,7 +511,6 @@ function HeaderBar({
                 backgroundColor: colors.surface,
                 borderColor: colors.controlLine,
                 borderWidth: 1,
-                boxShadow: dark ? undefined : shadows.light.sheet,
               },
             ]}
           >
@@ -591,7 +590,7 @@ function TabBadgeView({
     >
       <HumText
         type="meta"
-        mono
+        tabular
         maxScale={maxScale}
         color={crimson ? colors.textOnFill : colors.surface}
         style={crimson ? undefined : styles.neutralBadgeText}
@@ -616,7 +615,7 @@ function TabItems({
   /**
    * The Inbox's one badge (#409), on `Inbox` or on `More` while Inbox is in
    * it: crimson for items to review, otherwise neutral (ink fill,
-   * sheet-coloured mono 11).
+   * sheet-coloured 11).
    */
   badges: Partial<Record<TabId, TabBadge>>;
   /** Android's Navigation Rail at 600dp and up: the same items, stacked. */
@@ -1036,7 +1035,7 @@ function FlagEntries({
       {count === undefined ? null : (
         <HumText
           type="body"
-          mono
+          tabular
           color={count > 0 ? colors.textPrimary : colors.textSecondary}
         >
           {count.toLocaleString("en-US")}
@@ -4217,7 +4216,7 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: spacing.unit,
     borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
   },
   iosBarCentred: { marginHorizontal: (fabSize + spacing.md) / 2 },
   fabSlot: { width: fabSize, height: fabSize },
@@ -4281,7 +4280,7 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: spacing.sm,
     padding: spacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
   },
   tipText: { flex: 1, gap: spacing.unit },
   tipClose: {
@@ -4322,7 +4321,7 @@ const styles = StyleSheet.create({
     paddingLeft: messagePad.start,
     paddingRight: messagePad.end,
     paddingVertical: spacing.sm,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
   },
   messageStacked: { flexDirection: "column", alignItems: "stretch" },
   messageText: { gap: 2, paddingVertical: spacing.sm },

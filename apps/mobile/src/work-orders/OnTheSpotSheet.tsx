@@ -9,7 +9,7 @@ import {
   urgencyLines,
   workTypeLabels,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { phoneSizes, spacing } from "@hum/tokens";
 import { type ComponentRef, useLayoutEffect, useRef, useState } from "react";
 import {
   Keyboard,
@@ -431,7 +431,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: spacing.lg,
     gap: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: 1,
   },
   headerStacked: {
     flexDirection: "column-reverse",
@@ -446,20 +446,20 @@ const styles = StyleSheet.create({
     minHeight: 48,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: radius.sm,
+    borderRadius: phoneSizes.check.buttonRadius,
   },
   toggle: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
     padding: spacing.md,
-    borderRadius: radius.sm,
+    borderRadius: phoneSizes.check.buttonRadius,
   },
   note: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
     padding: spacing.md,
-    borderRadius: radius.sm,
+    borderRadius: phoneSizes.check.buttonRadius,
   },
 });

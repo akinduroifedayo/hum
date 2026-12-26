@@ -210,7 +210,10 @@ export function RenameDialog({
         <Pressable
           accessible={false}
           onPress={cancel}
-          style={[StyleSheet.absoluteFill, { backgroundColor: shadows.scrim }]}
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: shadows[scheme].scrim },
+          ]}
         />
         <View
           accessibilityViewIsModal
@@ -263,7 +266,7 @@ const styles = StyleSheet.create({
   dialog: {
     gap: spacing.lg,
     padding: spacing.xl,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
   },
   // Two long labels at large text sit one above the other.
   buttons: {
