@@ -304,7 +304,7 @@ const RECORD_NOW_SQL = {
         'make', a.make, 'model', a.model, 'serial_number', a.serial_number,
         'installed_on', a.installed_on::text, 'field_values', a.field_values
       ) AS values
-    FROM asset a WHERE a.id = $1 AND a.deleted_at IS NULL`,
+    FROM asset a WHERE a.id = $1 AND a.deleted_at IS NULL AND a.undone_at IS NULL`,
   location: `SELECT l.id, l.site_id, l.code, NULL AS state, l.field_versions,
       jsonb_build_object('name', l.name, 'code', l.code, 'parent_id', l.parent_id) AS values,
       l.name_message_key AS key
@@ -1507,13 +1507,27 @@ export function createAgentProposalsService({
   }
 
   /** An agent's write, with its answer saved beside what it made (#1456). */
-  const writeOnce = <T extends object>(
+  async function writeOnce<T extends object>(
     caller: AgentCaller,
     fn: (tx: ActorTx) => Promise<T>,
-  ): Promise<T | AgentProposalError> =>
-    write(caller.agentId, (tx) =>
-      answerOnce<object>(tx, caller.request, () => fn(tx), savedAnswer),
-    ) as Promise<T | AgentProposalError>;
+  ): Promise<T | AgentProposalError> {
+    const run = () =>
+      write(caller.agentId, (tx) =>
+        answerOnce<object>(tx, caller.request, () => fn(tx), savedAnswer),
+      ) as Promise<T | AgentProposalError>;
+    try {
+      return await run();
+    } catch (err) {
+      // Undoing an import took away a record it names after the dry run let go
+      // of it (#1478). A second dry run gives the refusal for a missing record.
+      if (
+        err instanceof pg.DatabaseError &&
+        err.message === "agent_proposal_wrong_site"
+      )
+        return run();
+      throw err;
+    }
+  }
 
   async function freshView(
     db: Db,

@@ -106,7 +106,7 @@ async function atSite(
        AND NOT EXISTS (SELECT unnest($3::uuid[]) EXCEPT
          SELECT id FROM site_crew WHERE site_id = $1 AND deleted_at IS NULL)
        AND NOT EXISTS (SELECT unnest($4::uuid[]) EXCEPT
-         SELECT id FROM asset WHERE site_id = $1 AND deleted_at IS NULL)
+         SELECT id FROM asset WHERE site_id = $1 AND deleted_at IS NULL AND undone_at IS NULL)
        AND NOT EXISTS (SELECT unnest($5::uuid[]) EXCEPT
          SELECT id FROM location WHERE site_id = $1 AND deleted_at IS NULL)
        AND NOT EXISTS (SELECT unnest($6::uuid[]) EXCEPT

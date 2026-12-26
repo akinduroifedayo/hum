@@ -12,12 +12,14 @@ import {
   type ImportBatchOutcome,
   type ImportCounts,
   type ImportError,
+  type ImportKept,
   type ImportKind,
   type ImportMapping,
   type ImportPreview,
   type ImportRefusal,
   type ImportReport,
   type ImportTable,
+  type ImportUndo,
   MAX_IMPORT_FILE_NAME,
   readImportCsv,
   readImportMapping,
@@ -39,6 +41,12 @@ import {
   type SiteRecord,
   type SiteRecords,
 } from "./import-plan.ts";
+import {
+  lockCreated,
+  newestBatch,
+  planUndo,
+  writeUndo,
+} from "./import-undo.ts";
 import { treeRefusal, writeNewLocation } from "./locations.ts";
 import { processNameplateProofs } from "./nameplate.ts";
 
@@ -60,6 +68,15 @@ export interface ImportsService {
   ): Promise<ImportReport | ImportError>;
   list(siteId: string): Promise<{ imports: ImportBatch[] }>;
   report(siteId: string, id: string): Promise<ImportReport | null>;
+  /** What undoing it now would do. Changes nothing. */
+  undoPlan(siteId: string, id: string): Promise<ImportUndo | null>;
+  /** Undoes the import exactly as its digest names, or changes nothing. */
+  undo(
+    personId: string,
+    siteId: string,
+    id: string,
+    body: unknown,
+  ): Promise<ImportReport | ImportError>;
 }
 
 interface ReadFile {
@@ -125,6 +142,17 @@ async function siteRecords(
                   t.state = 'retired' AS retired, t.serial_number, t.make,
                   t.model, t.installed_on::text AS installed_on, ${SOURCES}
            FROM asset t WHERE t.site_id = $1 AND t.deleted_at IS NULL
+             AND t.undone_at IS NULL
+           ORDER BY t.code, t.id`,
+          [siteId, kind],
+        )
+      : { rows: [] };
+  const undone =
+    kind === "asset"
+      ? await db.query<NonNullable<SiteRecords["undone"]>[number]>(
+          `SELECT t.code, ${SOURCES} FROM asset t
+           WHERE t.site_id = $1 AND t.deleted_at IS NULL
+             AND t.undone_at IS NOT NULL
            ORDER BY t.code, t.id`,
           [siteId, kind],
         )
@@ -135,10 +163,15 @@ async function siteRecords(
       name: recordText(name_message_key, row.name),
     })),
     assets: assets.rows,
+    undone: undone.rows,
   };
 }
 
-/** Why this file can't come in here at all, judged from the imports of its kind before it. */
+/**
+ * Why this file can't come in here at all, judged from the imports of its
+ * kind before it. One undone with nothing kept left nothing to match, so the
+ * file can come in again with other columns (rule 27).
+ */
 async function refusalOf(
   db: Db,
   siteId: string,
@@ -150,7 +183,9 @@ async function refusalOf(
     same: boolean;
   }>(
     `SELECT number, identify, headers = $3::jsonb AS same FROM import_batch
-     WHERE site_id = $1 AND kind = $2 ORDER BY number DESC`,
+     WHERE site_id = $1 AND kind = $2 AND (undone_at IS NULL
+       OR EXISTS (SELECT 1 FROM import_batch_kept k WHERE k.batch_id = import_batch.id))
+     ORDER BY number DESC`,
     [siteId, mapping.kind, JSON.stringify(table.headers)],
   );
   if (mapping.identify === null)
@@ -201,9 +236,11 @@ async function planFor(
 }
 
 const BATCH_COLUMNS = `b.id, b.number, b.kind, b.file_name, b.created_at,
-  p.name AS created_by, b.headers, b.digest, b.created_by AS person_id`;
+  p.name AS created_by, b.headers, b.digest, b.created_by AS person_id,
+  b.undone_at, u.name AS undone_by`;
 // i18n-ignore: SQL syntax
-const BATCHES = `import_batch b JOIN person p ON p.id::text = b.created_by`;
+const BATCHES = `import_batch b JOIN person p ON p.id::text = b.created_by
+  LEFT JOIN person u ON u.id::text = b.undone_by`;
 
 interface DbBatch {
   id: string;
@@ -215,6 +252,8 @@ interface DbBatch {
   headers: string[];
   digest: string;
   person_id: string;
+  undone_at: Date | null;
+  undone_by: string | null;
 }
 
 const toBatch = (row: DbBatch, counts: ImportCounts): ImportBatch => ({
@@ -225,6 +264,10 @@ const toBatch = (row: DbBatch, counts: ImportCounts): ImportBatch => ({
   created_at: row.created_at.toISOString(),
   created_by: row.created_by,
   counts,
+  undone: row.undone_at && {
+    at: row.undone_at.toISOString(),
+    by: row.undone_by ?? "",
+  },
 });
 
 async function readReport(
@@ -247,12 +290,33 @@ async function readReport(
      WHERE r.batch_id = $1 ORDER BY r.position`,
     [id],
   );
+  const kept = await db.query<ImportKept>(
+    `SELECT a.id, a.code, a.name, k.reason FROM import_batch_kept k
+     JOIN asset a ON a.id = k.record_id WHERE k.batch_id = $1
+     ORDER BY k.reason DESC, length(a.code), a.code`,
+    [id],
+  );
+  const newest = batch.undone_at ? null : await newestBatch(db, siteId);
   return {
     ...toBatch(batch, countImport(outcomes.rows)),
     headers: batch.headers,
     outcomes: outcomes.rows,
+    kept: kept.rows,
+    undo_first: newest?.id === id ? null : newest,
   };
 }
+
+/** Names the batch and the person on every record this transaction writes (rule 17). */
+const nameSource = (
+  tx: ActorTx,
+  role: { role: string; company: boolean },
+  id: string,
+  name: string,
+) =>
+  setAuditContext(tx, {
+    role,
+    source: { kind: "import", id, name, by: { personId: tx.actor, role } },
+  });
 
 /** Thrown to put everything back when the database refuses a planned record. */
 class PlanRefused extends Error {}
@@ -308,15 +372,7 @@ async function writeImport(
     ? { company: role.role, site: [] }
     : { company: null, site: [role.role] };
   const { kind, columns, identify } = file.mapping;
-  await setAuditContext(tx, {
-    role,
-    source: {
-      kind: "import",
-      id,
-      name: file.file_name,
-      by: { personId: tx.actor, role },
-    },
-  });
+  await nameSource(tx, role, id, file.file_name);
   const last = await tx.client.query<{ number: number }>(
     "SELECT coalesce(max(number), 0) AS number FROM import_batch WHERE site_id = $1",
     [site.id],
@@ -378,6 +434,31 @@ async function writeImport(
   );
 }
 
+/** One import or undo at a time at a site: a second sees all the first did. */
+async function importingAt(
+  tx: ActorTx,
+  siteId: string,
+): Promise<
+  | { site: { id: string; organisation_id: string }; held: HeldRoles }
+  | { error: "not_found" | "role_refused" }
+> {
+  await tx.client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended('import:' || $1::text, 0))",
+    [siteId],
+  );
+  const found = await tx.client.query<{ id: string; organisation_id: string }>(
+    `SELECT s.id, s.organisation_id FROM site s
+     WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+    [tx.actor, siteId],
+  );
+  const site = found.rows[0];
+  if (!site) return { error: "not_found" };
+  const held = await rolesAt(tx.client, tx.actor, siteId);
+  return mayDo(held, "importRecords")
+    ? { site, held }
+    : { error: "role_refused" };
+}
+
 export function createImportsService({ pool }: { pool: Pool }): ImportsService {
   return {
     async preview(siteId, body) {
@@ -406,23 +487,9 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
       const batchId = id.toLowerCase();
       try {
         return await withActor(pool, personId, async (tx) => {
-          // One import at a time at a site: a second sees all the first made.
-          await tx.client.query(
-            "SELECT pg_advisory_xact_lock(hashtextextended('import:' || $1::text, 0))",
-            [siteId],
-          );
-          const found = await tx.client.query<{
-            id: string;
-            organisation_id: string;
-          }>(
-            `SELECT s.id, s.organisation_id FROM site s
-             WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
-            [personId, siteId],
-          );
-          const site = found.rows[0];
-          if (!site) return { error: "not_found" };
-          const held = await rolesAt(tx.client, personId, siteId);
-          if (!mayDo(held, "importRecords")) return { error: "role_refused" };
+          const at = await importingAt(tx, siteId);
+          if ("error" in at) return at;
+          const { site, held } = at;
 
           const sent = await tx.client.query<DbBatch & { site_id: string }>(
             "SELECT site_id, created_by AS person_id, digest FROM import_batch WHERE id = $1",
@@ -492,5 +559,43 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
       UUID.test(id)
         ? readReport(pool, siteId, id.toLowerCase())
         : Promise.resolve(null),
+
+    async undoPlan(siteId, id) {
+      const plan = UUID.test(id)
+        ? await planUndo(pool, siteId, id.toLowerCase())
+        : null;
+      return plan && plan.undo;
+    },
+
+    async undo(personId, siteId, id, body) {
+      if (!UUID.test(id)) return { error: "not_found" };
+      const batchId = id.toLowerCase();
+      if (
+        !isObject(body) ||
+        Object.keys(body).some((k) => k !== "digest") ||
+        typeof body.digest !== "string"
+      )
+        return { error: "bad_request" };
+      const { digest } = body;
+      return withActor(pool, personId, async (tx) => {
+        const at = await importingAt(tx, siteId);
+        if ("error" in at) return at;
+        await lockCreated(tx, siteId, batchId);
+        const plan = await planUndo(tx.client, siteId, batchId);
+        const before = await readReport(tx.client, siteId, batchId);
+        if (!plan || !before) return { error: "not_found" };
+        // Sent twice, or undone by someone else meanwhile: it is as asked.
+        if (plan.undo.state === "undone") return before;
+        if (plan.undo.state !== "ready" || plan.undo.digest !== digest)
+          return { error: "undo_changed", undo: plan.undo };
+        const role = actingRole(at.held, "importRecords");
+        if (!role) return { error: "role_refused" };
+        await nameSource(tx, role, batchId, before.file_name);
+        await writeUndo(tx, siteId, batchId, plan);
+        const report = await readReport(tx.client, siteId, batchId);
+        if (!report) throw new Error(`import ${batchId} is gone`);
+        return report;
+      });
+    },
   };
 }

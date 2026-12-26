@@ -352,7 +352,7 @@ export async function canRead(
     case "asset": {
       const res = await db.query<{ site_id: string }>(
         `SELECT a.site_id FROM asset a JOIN site s ON s.id = a.site_id
-         WHERE a.id = $1 AND a.deleted_at IS NULL AND s.deleted_at IS NULL`,
+         WHERE a.id = $1 AND a.deleted_at IS NULL AND a.undone_at IS NULL AND s.deleted_at IS NULL`,
         [recordId],
       );
       const asset = res.rows[0];

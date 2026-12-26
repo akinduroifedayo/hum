@@ -1894,7 +1894,8 @@ export function createWorkOrdersService({
     async forAsset(personId, assetId) {
       const res = await pool.query<{ site_id: string }>(
         `SELECT a.site_id FROM asset a JOIN site s ON s.id = a.site_id
-         WHERE a.id = $2::uuid AND a.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
+         WHERE a.id = $2::uuid AND a.deleted_at IS NULL AND a.undone_at IS NULL
+           AND ${siteVisibleTo("$1")}`,
         [personId, assetId],
       );
       const site = res.rows[0]?.site_id;
@@ -1902,10 +1903,11 @@ export function createWorkOrdersService({
       if (!site || !held) return { error: "not_found" };
       const below = await pool.query<{ id: string }>(
         `WITH RECURSIVE below AS (
-           SELECT a.id FROM asset a WHERE a.parent_id = $1 AND a.deleted_at IS NULL
+           SELECT a.id FROM asset a
+           WHERE a.parent_id = $1 AND a.deleted_at IS NULL AND a.undone_at IS NULL
            UNION ALL
            SELECT a.id FROM asset a JOIN below ON a.parent_id = below.id
-           WHERE a.deleted_at IS NULL)
+           WHERE a.deleted_at IS NULL AND a.undone_at IS NULL)
          SELECT id FROM below`,
         [assetId],
       );
