@@ -634,6 +634,30 @@ for (const outcome of [
   });
 }
 
+it("closing the list while it looks still gives the row its count", async () => {
+  const draw = screen();
+  let signal: AbortSignal | undefined;
+  let answer = (_: unknown) => {};
+  const reader = (_: string, s: AbortSignal) => {
+    signal = s;
+    return new Promise((resolve) => {
+      answer = resolve;
+    });
+  };
+  const props = { data: source(), online: true, reader };
+  tap(draw(props), "Similar past fixes, Looking for similar work");
+  const header = draw(props).parts.find((p) => p.props.cancel === "Close");
+  assert.ok(header);
+  (header.props.onClose as () => void)();
+  draw(props);
+  assert.equal(signal?.aborted, false);
+  answer({ kind: "ok", value: [fix(job(1))] });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(
+    draw(props).parts.some((p) => p.props.spoken === "Similar past fixes, 1"),
+  );
+});
+
 it("the end of a pull in flight cannot settle the requested rerun", async () => {
   let calls = 0;
   const lane = model.fixSync(() => calls++);

@@ -39,7 +39,6 @@ function useFixes(
   visible: ReadonlyMap<string, WorkOrderNode>,
   sync: NonNullable<PhoneWorkOrders["similar"]>["sync"],
 ) {
-  const pending = useRef<AbortController | null>(null);
   const held = useRef(visible);
   useLayoutEffect(() => {
     held.current = visible;
@@ -83,7 +82,6 @@ function useFixes(
     const { reader, id, synced } = request.question;
     if (!request.online || !synced) return;
     const control = new AbortController();
-    pending.current = control;
     const { signal } = control;
     const missing = (fixes: SimilarFix[]) =>
       fixes.some((f) => !held.current.has(f.id));
@@ -101,7 +99,6 @@ function useFixes(
             fixes = null;
         }
       }
-      pending.current = null;
       setLoaded({ request, fixes });
     });
     return () => control.abort();
@@ -114,10 +111,6 @@ function useFixes(
           loaded?.request.question === question
           ? (loaded.fixes ?? undefined)
           : undefined,
-    cancel: () => pending.current?.abort(),
-    resume: () => {
-      if (pending.current?.signal.aborted) retry((n) => n + 1);
-    },
     retry: () => retry((n) => n + 1),
   };
 }
@@ -142,7 +135,7 @@ export function SimilarFixes({
   const [selected, select] = useState<string | null>(null);
   const visible = useMemo(() => visibleOrders(data, order), [data, order]);
   const allowed = visible.has(order.id);
-  const { result, retry, cancel, resume } = useFixes(
+  const { result, retry } = useFixes(
     reader,
     order,
     online && allowed,
@@ -176,7 +169,6 @@ export function SimilarFixes({
           ? t("mobile.similar.empty")
           : String(fixes.length);
   const close = () => {
-    cancel();
     select(null);
     setOpen(false);
   };
@@ -194,13 +186,7 @@ export function SimilarFixes({
       : (place?.code ?? place?.name ?? noun);
   return (
     <>
-      <FactBox
-        spoken={`${title}, ${count}`}
-        onPress={() => {
-          resume();
-          setOpen(true);
-        }}
-      >
+      <FactBox spoken={`${title}, ${count}`} onPress={() => setOpen(true)}>
         <Lane icon="history" line={type.fact.lineHeight} />
         <HumText
           type="body"
