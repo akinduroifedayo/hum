@@ -627,9 +627,9 @@ describe("who may read it", () => {
   });
 });
 
-describe("while the work is edited", () => {
-  /** Edits the work each time Hum reads similar work, `times` times. */
-  function editedDuring(order: string, times: number) {
+describe("while Hum is reading", () => {
+  /** Acts once Hum has read similar work, before it reads the approval again. */
+  function duringRead(act: (left: number) => Promise<unknown>, times = 1) {
     const original = h.appPool.query.bind(h.appPool);
     let left = times;
     h.appPool.query = new Proxy(h.appPool.query, {
@@ -641,7 +641,7 @@ describe("while the work is edited", () => {
           sql.startsWith("SELECT time_zone FROM site")
         ) {
           left -= 1;
-          await edit(order, { title: `Edited ${left}` });
+          await act(left);
         }
         return original(...args);
       },
@@ -651,11 +651,14 @@ describe("while the work is edited", () => {
     };
   }
 
+  const editing = (order: string) => (left: number) =>
+    edit(order, { title: `Edited ${left}` });
+
   it("reads once more, and refuses with what changed when it still moves", async () => {
     await rule("Big jobs");
     const { order, approval } = await waiting();
     const before = (await item(order)).facts_version;
-    let restore = editedDuring(order, 1);
+    let restore = duringRead(editing(order));
     try {
       const { facts_version } = await evidenceFor("Manager", approval);
       assert.notEqual(facts_version, before);
@@ -663,7 +666,7 @@ describe("while the work is edited", () => {
     } finally {
       restore();
     }
-    restore = editedDuring(order, 2);
+    restore = duringRead(editing(order), 2);
     try {
       const answer = await getEvidence("Manager", approval);
       assert.deepEqual(movedIn(answer), ["title"]);
@@ -675,6 +678,62 @@ describe("while the work is edited", () => {
       assert.equal(change?.by?.id, id("Planner"));
     } finally {
       restore();
+    }
+  });
+
+  it("refuses someone who may no longer open the approval", async () => {
+    await rule("Any supervisor", {
+      approver_person_id: null,
+      approver_role: "Supervisor",
+    });
+    const { order, approval } = await waiting();
+    const reassign = async () =>
+      good(
+        ask("Admin", "POST", approvalPaths.reassign(approval), {
+          version: (await latest(order)).version,
+          approver_person_id: id("Technician"),
+        }),
+      );
+    for (const [name, act, expected] of [
+      ["Rhea Sample", (p: string) => setRoles(p, "Technician"), 403],
+      ["Rolf Sample", (p: string) => setRoles(p), 404],
+      ["Rosa Sample", (p: string) => endAccess(p), 404],
+      ["Ruth Sample", reassign, 403],
+    ] as const) {
+      const { person, by } = await someone(name, "Supervisor");
+      const restore = duringRead(() => act(person));
+      try {
+        const answer = await getEvidence(by, approval);
+        assert.equal(answer.status, expected, name);
+        assert.equal(JSON.stringify(answer.body).includes("similar"), false);
+      } finally {
+        restore();
+      }
+    }
+  });
+
+  it("answers no labour cost to someone who stops seeing it", async () => {
+    const { person, by } = await someone("Lise Sample", "Manager");
+    await rule("Big jobs", { approver_person_id: person });
+    await time((await past()).id, 60);
+    const { approval } = await waiting();
+    for (const [name, who, open, act] of [
+      ["their role", by, false, () => setRoles(person, "Supervisor")],
+      ["the site's setting", "Supervisor", true, () => openLabour(false)],
+    ] as const) {
+      await openLabour(open);
+      assert.equal((await costsFor(who, approval))[0]?.labour, "60.00", name);
+      const restore = duringRead(act);
+      try {
+        const [cost] = await costsFor(who, approval);
+        assert.deepEqual(
+          [cost?.excludes_labour, cost && "labour" in cost, cost?.total],
+          [true, false, null],
+          name,
+        );
+      } finally {
+        restore();
+      }
     }
   });
 });

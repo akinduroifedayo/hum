@@ -9,9 +9,9 @@ import type {
   WorkOrderLabour,
 } from "@hum/session";
 import type { Pool } from "pg";
-import { type HeldRoles, mayDo, rolesAt } from "./access.ts";
+import { type HeldRoles, heldList, mayDo, rolesAt } from "./access.ts";
 import type { AiGateway } from "./ai.ts";
-import type { LabourService } from "./labour.ts";
+import { type LabourService, readLabourSetting } from "./labour.ts";
 import { reconcileCloseOutParts } from "./part-close-out.ts";
 import { refusedOn } from "./route-gate.ts";
 import { approvalItem, approvalSite } from "./work-order-approval-queue.ts";
@@ -43,7 +43,17 @@ export type Looked =
   | { item: ApprovalItem; ai_on: boolean; moved: ApprovalMoved }
   | { item: ApprovalItem; seen: SeenApproval };
 
-type Opened = { item: ApprovalItem; site: string; held: HeldRoles };
+type Opened = {
+  item: ApprovalItem;
+  site: string;
+  held: HeldRoles;
+  /** Whether the site has opened labour cost to everyone who reads it. */
+  labour_open: boolean;
+};
+
+/** The facts and what this person may see of them. What is read between two that differ isn't answered. */
+const viewOf = ({ item, held, labour_open }: Opened) =>
+  JSON.stringify([item.facts_version, heldList(held).sort(), labour_open]);
 
 const isZero = (amount: string) => Number(amount) === 0;
 
@@ -116,8 +126,11 @@ export function createApprovalEvidence({
     // i18n-ignore: a route key, not words
     const refused = refusedOn("GET /api/work-order-approvals/:id", held);
     if (refused) return { error: refused };
+    const { labour_cost_open } = await readLabourSetting(pool, site);
     const item = await approvalItem(pool, approval, { id: person, held });
-    return "error" in item ? item : { item, site, held };
+    return "error" in item
+      ? item
+      : { item, site, held, labour_open: labour_cost_open };
   }
 
   /**
@@ -244,8 +257,8 @@ export function createApprovalEvidence({
 
     /**
      * The approval, then similar work, then the approval again, so what is
-     * answered belongs to the facts it is answered with. If they moved in
-     * between, it reads once more, and says so if they still move.
+     * answered belongs to the facts and the access it is answered with. If
+     * either moved in between, it reads once more, and says so if it still moves.
      */
     async look(person: string, approval: string): Promise<Looked> {
       const first = await open(person, approval);
@@ -262,11 +275,7 @@ export function createApprovalEvidence({
         const after = await open(person, approval);
         if ("error" in after) return after;
         const [at] = rows;
-        if (
-          similar &&
-          at &&
-          after.item.facts_version === before.item.facts_version
-        )
+        if (similar && at && viewOf(after) === viewOf(before))
           return {
             item: after.item,
             seen: {

@@ -224,6 +224,28 @@ describe("asking for a brief (#1492)", () => {
     assert.equal(received.length, 1);
   });
 
+  it("gives two readers at once their own brief, and no labour cost to the one who can't see it", async () => {
+    await rule("Big jobs");
+    await time((await past()).id, 60);
+    const { order } = await waiting();
+    const { arrived, release } = provider.hangs(SIMILAR);
+    const asked = ["Manager", "Supervisor", "Manager", "Supervisor"] as const;
+    const answers = asked.map((who) => briefFor(who, order));
+    await arrived;
+    while (received.length < 2) await new Promise((r) => setTimeout(r, 10));
+    release();
+    const [manager, supervisor, again, theirs] = await Promise.all(answers);
+    assert.ok(manager?.brief);
+    assert.deepEqual(again, manager);
+    assert.match(JSON.stringify(manager), /cost €60/);
+    assert.deepEqual([supervisor, theirs], [UNWRITTEN, UNWRITTEN]);
+    assert.deepEqual(
+      received.map(({ body }) => body.includes("similar_cost")).sort(),
+      [false, true],
+      "one request for each reader",
+    );
+  });
+
   it("writes none for a decided or ended approval, and asks nothing", async () => {
     await rule("Big jobs");
     for (const close of [approve, reject]) {
@@ -339,14 +361,16 @@ describe("while the provider is answering", () => {
   it("lets a decision and a reassignment finish, holding no lock they need", async () => {
     await rule("Big jobs");
     const decided = await waiting();
+    const refused = await waiting();
     const moved = await waiting();
     const { arrived, release } = provider.hangs();
     const briefs = [
       postBrief("Manager", decided.order),
       postBrief("Manager", moved.order),
+      postBrief("Manager", refused.order),
     ];
     await arrived;
-    while (received.length < 2) await new Promise((r) => setTimeout(r, 10));
+    while (received.length < 3) await new Promise((r) => setTimeout(r, 10));
     try {
       const { rows } = await h.pool.query<{ kind: string; mode: string }>(
         `SELECT DISTINCT coalesce(l.relation::regclass::text, l.locktype) AS kind, l.mode
@@ -362,6 +386,7 @@ describe("while the provider is answering", () => {
         { kind: "site_ai_setting", mode: "AccessShareLock" },
       ]);
       assert.deepEqual(await said(approve("Manager", decided.order)), FINE);
+      assert.deepEqual(await said(reject("Manager", refused.order)), FINE);
       assert.deepEqual(
         await said(
           ask("Admin", "POST", approvalPaths.reassign(moved.approval), {
@@ -372,12 +397,14 @@ describe("while the provider is answering", () => {
         FINE,
       );
       assert.equal((await latest(decided.order)).state, "approved");
+      assert.equal((await latest(refused.order)).state, "rejected");
     } finally {
       release();
     }
-    const [first, second] = await Promise.all(briefs);
-    assert.ok(first && second);
+    const [first, second, third] = await Promise.all(briefs);
+    assert.ok(first && second && third);
     assert.deepEqual(briefIn(first), NOT_WAITING);
+    assert.deepEqual(briefIn(third), NOT_WAITING);
     assert.deepEqual(
       [second.status, errorIn(second.what, second.body)],
       [403, "role_refused"],
