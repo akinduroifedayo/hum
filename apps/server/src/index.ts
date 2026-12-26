@@ -12,6 +12,8 @@ import {
 } from "./ai.ts";
 import { createAiAcceptance } from "./ai-acceptance.ts";
 import { createApp, createDatabaseCheck } from "./app.ts";
+import { createApprovalBriefs } from "./approval-brief.ts";
+import { createApprovalEvidence } from "./approval-evidence.ts";
 import { createAskService } from "./ask.ts";
 import { createAssetTypesService } from "./asset-types.ts";
 import { createAssetsService } from "./assets.ts";
@@ -316,6 +318,18 @@ const backlog = createBacklogService({
 const pmCompliance = createPmComplianceService({ pool });
 const reportRuns = createReportRuns({ pool, backlog, pmCompliance });
 const reportBuilder = createReportBuilderService({ pool });
+const labour = createLabourService({ pool });
+const workOrders = createWorkOrdersService({
+  pool,
+  drafting: closeOutDrafts.drafting,
+});
+const approvalGateway = createAiGateway({ pool, config: aiConfig });
+const approvalEvidence = createApprovalEvidence({
+  pool,
+  gateway: approvalGateway,
+  similarFixes: workOrders.similarFixes,
+  labour,
+});
 
 const services = databaseUrl
   ? {
@@ -349,9 +363,11 @@ const services = databaseUrl
       }),
       ai: createAiService({ pool, config: aiConfig }),
       flags: createFlagsService({ pool }),
-      workOrders: createWorkOrdersService({
-        pool,
-        drafting: closeOutDrafts.drafting,
+      workOrders,
+      approvalEvidence,
+      approvalBriefs: createApprovalBriefs({
+        gateway: approvalGateway,
+        evidence: approvalEvidence,
       }),
       media,
       documents: createDocumentsService({ pool }),
@@ -364,7 +380,7 @@ const services = databaseUrl
         pool,
         gateway: createAiGateway({ pool, config: aiConfig }),
       }),
-      labour: createLabourService({ pool }),
+      labour,
       timeSheetExports: createTimeSheetExports({ pool }),
       pmDrafts: createPmDraftsService({
         pool,

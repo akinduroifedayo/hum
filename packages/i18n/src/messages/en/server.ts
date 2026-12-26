@@ -1634,4 +1634,37 @@ export const server = {
     one: "Slow down. Try again in {count} second.",
     other: "Slow down. Try again in {count} seconds.",
   },
+  "server.approvalBrief.workType": "The work type is {type}.",
+  "server.approvalBrief.urgency": "The urgency is {urgency}.",
+  "server.approvalBrief.estimatedCost": "The estimated cost is {cost}.",
+  "server.approvalBrief.finishBy": "It is due by {day}, {time}.",
+  "server.approvalBrief.ruleAsked":
+    "An approval rule asked for approval on {day}, {time}.",
+  "server.approvalBrief.fromRequest": "The work came from a request.",
+  "server.approvalBrief.fromPm": "The work came from a PM.",
+  "server.approvalBrief.similarOnAsset": {
+    one: "There is {count} similar past work order, {here} on this asset.",
+    other: "There are {count} similar past work orders, {here} on this asset.",
+  },
+  "server.approvalBrief.similarAtLocation": {
+    one: "There is {count} similar past work order at this location.",
+    other: "There are {count} similar past work orders at this location.",
+  },
+  "server.approvalBrief.timeOne":
+    "{count} of {of} similar work orders took {time}.",
+  "server.approvalBrief.timeRange":
+    "{count} of {of} similar work orders took {least} to {most}.",
+  "server.approvalBrief.costOne":
+    "{count} of {of} similar work orders cost {cost}.",
+  "server.approvalBrief.costRange":
+    "{count} of {of} similar work orders cost {least} to {most}.",
+  "server.approvalBrief.costOneExcludingLabour":
+    "{count} of {of} similar work orders cost {cost}, excluding labour.",
+  "server.approvalBrief.costRangeExcludingLabour":
+    "{count} of {of} similar work orders cost {least} to {most}, excluding labour.",
+  "server.approvalBrief.priceMissing":
+    "Some prices are missing, so the cost may be higher.",
+  "server.approvalBrief.minutes": "{minutes} min",
+  "server.approvalBrief.hours": "{hours} h",
+  "server.approvalBrief.hoursMinutes": "{hours} h {minutes} min",
 } as const satisfies Catalog;

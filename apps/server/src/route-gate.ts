@@ -161,17 +161,34 @@ function allows(rule: RouteRule, held: HeldRoles): boolean {
   return mayDo(held, rule.kind === "action" ? rule.action : rule.actions);
 }
 
+const hides = (reading: boolean, rule: RouteRule, held: HeldRoles) =>
+  (reading && rule.kind === "action" && READS.has(rule.action)) ||
+  !mayDo(held, "readSiteRecords");
+
 /**
  * The answer to roles a rule refuses: someone who can't read the site's
  * records, or is refused a read they GET, learns nothing is there; anyone
  * else hears their role was refused.
  */
 function refusal(c: Context, rule: RouteRule, held: HeldRoles): Response {
-  const read =
-    (c.req.method === "GET" || c.req.method === "HEAD") &&
-    rule.kind === "action" &&
-    READS.has(rule.action);
-  return read || !mayDo(held, "readSiteRecords") ? notFound(c) : refused(c);
+  const reading = c.req.method === "GET" || c.req.method === "HEAD";
+  return hides(reading, rule, held) ? notFound(c) : refused(c);
+}
+
+/**
+ * What a caller with these roles hears from a role-ruled route now, or null
+ * when its rule lets them through. For a handler that waits, such as on an AI,
+ * to ask again with the roles the caller holds by then.
+ */
+export function refusedOn(
+  route: GatedRoute,
+  held: HeldRoles,
+): "not_found" | "role_refused" | null {
+  const rule: RouteRule = ROUTE_RULES[route];
+  if (allows(rule, held)) return null;
+  return hides(route.startsWith("GET "), rule, held)
+    ? "not_found"
+    : "role_refused";
 }
 
 /** A role rule no guest or request sender passes by the record: the path's site settles it. */
