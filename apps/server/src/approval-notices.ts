@@ -159,8 +159,14 @@ const OUTCOMES = [
   "approval_reassigned",
 ] as const satisfies readonly NotificationKind[];
 
+/** People's to read: no answer to a key, nor the API reference, has them. */
+export const APPROVAL_KINDS: readonly string[] = [
+  "approval_waiting",
+  ...OUTCOMES,
+];
+
 export const isApprovalKind = (kind: string): boolean =>
-  kind === "approval_waiting" || OUTCOMES.some((outcome) => outcome === kind);
+  APPROVAL_KINDS.includes(kind);
 
 /**
  * Whether a notification that hasn't left yet still should: a waiting one

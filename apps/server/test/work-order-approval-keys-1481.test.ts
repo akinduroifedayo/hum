@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import type { Role } from "@hum/session";
 import {
@@ -7,6 +8,7 @@ import {
   good,
   latest,
   REJECTED,
+  reassign,
   reject,
   submit,
 } from "./approval-calls.ts";
@@ -44,6 +46,7 @@ import {
   ok,
   outcomeOf,
   pastUndo,
+  press,
   push,
   rule,
   rules,
@@ -56,6 +59,7 @@ import {
   textAt,
   WAITING,
 } from "./approval-harness.ts";
+import { dispatch, feed, phoneOf, sendPushes } from "./approval-post.ts";
 
 // Every way #1474 lets a program move a work order meets the approval that
 // waits on it, and so does a person who confirms one (#1481).
@@ -407,7 +411,7 @@ it("lets a program start emergency work a person set, and never one it chose", a
   );
 });
 
-it("keeps approvals from a key in every answer, the audit trail and its events", async () => {
+it("keeps approvals from a key in every answer and the audit trail", async () => {
   await rule("Rule for the line", { cost_over: 2500 });
   const order = await make();
   await schedule(order);
@@ -459,11 +463,136 @@ it("keeps approvals from a key in every answer, the audit trail and its events",
   };
   assert.match(await csv(as("Manager")), /Asked for approval/);
   assert.doesNotMatch(await csv(by.key), /Asked for approval/);
-  const { rows } = await h.pool.query(
-    `SELECT 1 FROM hum_event
-     WHERE record_table = 'work_order_approval' OR changes::text LIKE '%approval%'`,
+});
+
+const reference = JSON.parse(
+  readFileSync(new URL("../data/api/openapi.json", import.meta.url), "utf8"),
+);
+const NOTICES = [
+  "approval_approved",
+  "approval_reassigned",
+  "approval_rejected",
+  "approval_started_first",
+  "approval_waiting",
+];
+// `work_order_approval_rejected` is the refusal of a start, which a key may get.
+const EVENTS_OF_APPROVALS = new RegExp(
+  `(?<!work_order_)(?:${NOTICES.join("|")})`,
+);
+
+it("lets staff hear of every approval event, and a key read none of them anywhere", async () => {
+  await rule("Rule for the line");
+  for (const who of ["Planner", "Technician", "Manager"] as const)
+    await phoneOf(who, who);
+  const REASON = "Wait for the spring shutdown";
+  const order = await make();
+  await good(reassign("Admin", order, id("Technician")));
+  await dispatch();
+  await sendPushes();
+  await good(reject("Technician", order, REASON));
+  await dispatch();
+  await sendPushes();
+  await edit(order, { title: "Refit press seal" });
+  await good(submit(order, (await latest(order)).id));
+  await good(approve("Manager", order));
+  const urgent = await make({ urgency: "emergency" });
+  await schedule(urgent);
+  await ok(start(urgent));
+  // Hum keeps all five, with the reason, for staff and its own readers.
+  const { rows } = await h.pool.query<{ id: string; kind: string }>(
+    `SELECT id::text, kind FROM hum_event
+     WHERE record_id = ANY ($1::uuid[]) AND kind LIKE 'approval%'`,
+    [[order, urgent]],
   );
-  assert.equal(rows.length, 0);
+  assert.deepEqual([...new Set(rows.map((r) => r.kind))].sort(), NOTICES);
+  await dispatch();
+  const heard = await feed("Planner");
+  assert.ok(heard.some((row) => row.kind === "approval_rejected"));
+  assert.ok(JSON.stringify(heard).includes(REASON));
+
+  const by = await program([
+    "Technician",
+    "Planner",
+    "Supervisor",
+    "Storekeeper",
+    "Manager",
+    "Admin",
+  ]);
+  const secret = new RegExp(
+    [
+      EVENTS_OF_APPROVALS.source,
+      REASON,
+      "approval_id",
+      ...rows.map((r) => r.id),
+    ].join("|"),
+  );
+  // Staff read the pushes in the delivery log; a key's totals leave them out.
+  const log = `/api/sites/${site}/delivery-log`;
+  const [sent, seen] = [
+    await ok(call("Admin", "GET", log)),
+    await ok(send(by.key, "GET", log)),
+  ];
+  const pushed = listAt(sent, "entries").map((entry) => String(entry.event));
+  const hidden = pushed.filter((event) => NOTICES.includes(event));
+  assert.ok(hidden.includes("approval_rejected"), pushed.join());
+  assert.ok(hidden.includes("approval_waiting"), pushed.join());
+  for (const count of ["total", "matched"])
+    assert.equal(at(seen, count), Number(at(sent, count)) - hidden.length);
+  // The person's own inbox and queue are closed to it.
+  const [mine] = heard;
+  assert.ok(mine);
+  for (const path of [
+    `/api/notifications?site=${site}`,
+    `/api/notifications/waiting?site=${site}`,
+    `/api/notifications/${mine.id}`,
+    `/api/sites/${site}/work-order-approvals`,
+    `/api/work-order-approvals/${(await latest(order)).id}`,
+  ]) {
+    const { status, body } = await send(by.key, "GET", path);
+    assert.ok(status === 401 || status === 403, `${path} ${status}`);
+    assert.doesNotMatch(JSON.stringify(body), secret, path);
+  }
+
+  // Every read the reference offers a key that needs no other record's id.
+  const paths: string[] = Object.entries(reference.paths).flatMap(
+    ([path, how]) =>
+      "get" in (how as object)
+        ? [
+            path
+              .replace("{siteId}", site)
+              .replace("/work-orders/{id}", `/work-orders/${order}`)
+              .replace("/assets/{id}", `/assets/${press}`),
+          ]
+        : [],
+  );
+  const reads = paths.filter(
+    (path) => !path.includes("{") && path !== "/api/mcp",
+  );
+  let answered = 0;
+  for (const path of [
+    ...reads,
+    `/api/sites/${site}/audit?record=${order}&table=work_order`,
+    `/api/comments?table=work_order&record=${order}`,
+  ]) {
+    // The reference itself, whose event names are held below.
+    if (path === "/api/docs" || path === "/api/openapi.json") continue;
+    const res = await h.app.request(`http://hum.test${path}`, {
+      headers: by.key,
+    });
+    assert.ok(res.status < 500 || res.status === 503, `${path} ${res.status}`);
+    if (res.status === 200) answered += 1;
+    assert.doesNotMatch(await res.text(), secret, path);
+  }
+  assert.ok(answered > 50, `${answered} of ${reads.length} answered`);
+
+  // A tool only makes one of those calls, and no event or tool names these.
+  for (const { name, call: one, calls } of reference["x-hum-mcp-tools"])
+    for (const made of calls ?? [one]) {
+      const [method = "", path = ""] = String(made).split(" ");
+      const route = path.replace(/:(\w+)/g, "{$1}");
+      assert.ok(method.toLowerCase() in (reference.paths[route] ?? {}), name);
+    }
+  assert.doesNotMatch(JSON.stringify(reference), EVENTS_OF_APPROVALS);
 });
 
 it("starts work at a site with no rules for a person, a key and a tool as before", async () => {

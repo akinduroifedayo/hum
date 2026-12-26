@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { agentCall, needsRequestId } from "../apps/server/src/agent-policy.ts";
+import { isApprovalKind } from "../apps/server/src/approval-notices.ts";
 import {
   API_VERSION,
   API_VERSION_HEADER,
@@ -456,9 +457,13 @@ const program = () => {
 export async function buildReference({
   rules = ROUTE_RULES,
   areas = authored.AREAS,
-  events = NOTIFICATION_EVENTS,
+  events: every = NOTIFICATION_EVENTS,
   eventWords = authored.EVENTS,
 } = {}) {
+  // A key hears of no approval, so the reference names none of their events.
+  const events = Object.fromEntries(
+    Object.entries(every).filter(([name]) => !isApprovalKind(name)),
+  );
   const analyzer = createAnalyzer(program(), root);
   const { shared, schemaOf } = createSchemas(analyzer.checker, root);
   const served = analyzer.routes();

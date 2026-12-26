@@ -188,7 +188,15 @@ describe("the API reference (#1468)", () => {
     const files = await buildFiles();
     const reference = JSON.parse(files["openapi.json"]);
     const events = reference["x-hum-events"];
-    const registeredNames = Object.keys(NOTIFICATION_EVENTS);
+    // A key hears of no approval (#1481, #1488).
+    const registeredNames = Object.keys(NOTIFICATION_EVENTS).filter(
+      (name) => !name.startsWith("approval_"),
+    );
+    assert.ok(registeredNames.length < Object.keys(NOTIFICATION_EVENTS).length);
+    assert.doesNotMatch(
+      files["openapi.json"] + files["reference.html"],
+      /(?<!work_order_)approval_(?:waiting|approved|rejected|reassigned|started)/,
+    );
     assert.deepEqual(
       events.map(({ name }) => name),
       registeredNames,

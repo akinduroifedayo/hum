@@ -1,5 +1,6 @@
 import path from "node:path";
 import ts from "typescript";
+import { isApprovalKind } from "../../apps/server/src/approval-notices.ts";
 
 /** Notes to Hum's own builders: `(#416, rule 5)`, `(rule 3)`, `(DESIGN.md, …)`. */
 const NOTE_FOR_BUILDERS =
@@ -23,9 +24,11 @@ export const readerWords = (text) =>
 /**
  * A key reads the work order status `approved` as `to_plan` (key-status.ts).
  * Beside a request's states, `approved` is also one of those, and stays.
+ * No answer to a key names an approval's event.
  * @param {any[]} values
  */
 function asKeysRead(values) {
+  values = values.filter((value) => !isApprovalKind(String(value)));
   if (!values.includes("approved") || !values.includes("planned"))
     return values;
   const request = values.includes("merged");

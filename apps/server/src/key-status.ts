@@ -3,6 +3,7 @@ import {
   type WorkOrderStatus,
   workOrderStatuses,
 } from "@hum/session";
+import { isApprovalKind } from "./approval-notices.ts";
 
 /**
  * Agent keys read the work order status Hum stores as `approved` as
@@ -149,6 +150,12 @@ const ANSWERS: Readonly<Record<string, (body: Answer) => void>> = {
   },
   "/api/sites/:siteId/approval-rules": (body) => {
     delete body.waiting;
+  },
+  "/api/sites/:siteId/notification-defaults": (body) => {
+    if (Array.isArray(body.events))
+      body.events = body.events.filter(
+        (event) => !isApprovalKind(String(inField(event, "kind"))),
+      );
   },
   "/api/sites/:siteId/backlog": (body) => statuses(body.orders),
   "/api/sites/:siteId/backlog/change": (body) => {
