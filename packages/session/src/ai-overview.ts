@@ -172,13 +172,17 @@ const callable = ({ status }: AiSettingsView): boolean =>
  * Hum couldn't reach a moment ago. Keep what was known while the setup looks
  * the same; once it changed elsewhere, the answer's own status stands (#1487).
  * `version` can't tell which: it also counts another Admin's feature saves.
- * It does say which view is newer, so a read that already has more stays.
+ * It does say which view is newer when another answer was taken while the save
+ * was under way (`raced`), so one that already has more stays. Otherwise the
+ * save came last, whatever its version: a database put back from an older copy
+ * keeps the session and counts from lower.
  */
 export function afterFeatureSave(
   before: AiSettingsView | null,
   next: AiSettingsView,
+  raced = false,
 ): AiSettingsView {
-  if (before && before.version > next.version) return before;
+  if (raced && before && before.version > next.version) return before;
   return before?.status.kind === "unavailable" &&
     before.status.reason === "unreachable" &&
     next.status.kind === "ready" &&

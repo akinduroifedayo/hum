@@ -122,6 +122,26 @@ describe("Try again with a feature save on the phone", () => {
             assert.deepEqual(lost, []);
           });
 
+  for (const platform of platforms)
+    it(`shows what a save alone was answered, from an older copy of the database, ${platform}`, async () => {
+      const copy = aiRaces[
+        "an older copy of the database answers, and reaches it"
+      ] as AiRace;
+      const { drawn } = await raced(
+        copy.open,
+        { read: replyOf(copy.read), save: replyOf(copy.save) },
+        { platform },
+        ["save"],
+        ["save"],
+      );
+      const on = (label: string) =>
+        drawn.parts.flatMap(({ props }) => {
+          const state = props.state as { checked?: boolean } | undefined;
+          return props.label === label && state ? [state.checked] : [];
+        });
+      assert.deepEqual([on("Ask Hum"), on("Week drafts")], [[false], [true]]);
+    });
+
   const { open, save } = aiRaces["the read fails"] as AiRace;
   const refused: Reply = { status: 403, body: { error: "not_allowed" } };
   const ended: Reply = { status: 401, body: { error: "session_ended" } };

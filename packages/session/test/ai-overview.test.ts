@@ -404,7 +404,7 @@ describe("a read and a feature save under way together (#1487)", () => {
   for (const [name, { open, save, read, end }] of Object.entries(aiRaces)) {
     if (save === "fails" || read === "fails") continue;
     it(`ends the same whichever answers first: ${name}`, () => {
-      const readFirst = afterFeatureSave(read, save);
+      const readFirst = afterFeatureSave(read, save, true);
       assert.deepEqual(
         afterOvertakenRead(afterFeatureSave(open, save), read),
         readFirst,
@@ -416,6 +416,13 @@ describe("a read and a feature save under way together (#1487)", () => {
       );
     });
   }
+
+  it("takes a save that nothing else answered beside, whatever its version", () => {
+    const shown = view({ version: 13 });
+    const next = view({ version: 2 });
+    assert.deepEqual(afterFeatureSave(shown, next), next);
+    assert.deepEqual(afterFeatureSave(shown, next, true), shown);
+  });
 
   const reached = view({ version: 3 });
   const gone = (reason: "profile_removed" | "not_configured") =>

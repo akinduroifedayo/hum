@@ -142,6 +142,8 @@ export function AiSettingsScreen({
   // it still says whether the provider answered.
   const seq = useRef(0);
   const featureSaves = useRef(0);
+  /** Reads the screen has taken. Nothing else can answer during a feature save. */
+  const reads = useRef(0);
   const recordingSeq = useRef(0);
   const recordingBaseline = useRef<SiteMediaSettings | null>(null);
 
@@ -160,7 +162,8 @@ export function AiSettingsScreen({
       if (answer.kind === "ok") {
         setReach("answered");
         const read = answer.value;
-        if (read.site_id === site.id)
+        if (read.site_id === site.id) {
+          reads.current++;
           setLoad((was) =>
             was.kind === "refused"
               ? was
@@ -172,6 +175,7 @@ export function AiSettingsScreen({
                       : read,
                 },
           );
+        }
         return;
       }
       if (overtaken) return;
@@ -291,12 +295,14 @@ export function AiSettingsScreen({
     if (!status.editable || !row.editable || pending !== null) return;
     setPending(row.feature);
     setLine(null);
+    const before = reads.current;
     const answer = await api.setFeature(site.id, row.feature, on);
     if (!live.current) return;
     setPending(null);
     if (answer.kind !== "ok") return failed(answer, "top");
+    const raced = before !== reads.current;
     featureSaves.current++;
-    accept((was) => afterFeatureSave(was, answer.value));
+    accept((was) => afterFeatureSave(was, answer.value, raced));
     say(aiCopy.featureSaved(row.label, on), "top");
   };
   const toggleSite = async (on: boolean) => {

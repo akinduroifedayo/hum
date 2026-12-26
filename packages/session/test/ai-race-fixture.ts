@@ -74,6 +74,17 @@ const race = (
   end: { version, off, shown },
 });
 
+/**
+ * The page is from before Hum's database was replaced by an older copy of
+ * itself. Its session is in the copy, so both calls answer, from lower versions.
+ */
+const copied = (read: Over, shown: AiShown): AiRace => ({
+  open: at(13, ["week_drafts"], outage),
+  save: at(2, MINE),
+  read: at(1, [], read),
+  end: { version: 2, off: MINE, shown },
+});
+
 /** Every start and answer order must end the same. */
 export const aiRaces: Record<string, AiRace> = {
   "the read, taken before the save, reaches it": race(
@@ -213,6 +224,11 @@ export const aiRaces: Record<string, AiRace> = {
     at(5, MINE),
     5,
     "on",
+  ),
+  "an older copy of the database answers, and reaches it": copied({}, "on"),
+  "an older copy of the database answers, and can't reach it": copied(
+    outage,
+    "unreachable",
   ),
   "a provider that answered goes down": race(
     {},

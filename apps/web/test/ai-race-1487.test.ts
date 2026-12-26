@@ -48,8 +48,9 @@ const replyOf = (answer: AiSettingsView | "refused" | "fails"): Reply =>
 
 /** The page on `view`, with every later answer held. */
 async function opened(view: AiSettingsView) {
-  const held: { call: "read" | "save"; answer: (reply: Reply) => void }[] = [];
-  const hold = (call: "read" | "save") =>
+  type Call = "read" | "save" | "provider";
+  const held: { call: Call; answer: (reply: Reply) => void }[] = [];
+  const hold = (call: Call) =>
     new Promise<Reply>((answer) => held.push({ call, answer }));
   let first = true;
   const refusals: string[] = [];
@@ -76,6 +77,7 @@ async function opened(view: AiSettingsView) {
         return Promise.resolve({ ok: true, value: view });
       },
       setFeature: () => hold("save"),
+      setProvider: () => hold("provider"),
     },
     sitesApi: { list: () => new Promise(() => {}) },
     acceptanceApi: { acceptance: () => new Promise(() => {}) },
@@ -88,7 +90,7 @@ async function opened(view: AiSettingsView) {
   };
   page.tree();
   await settle();
-  const answer = async (call: "read" | "save", reply: Reply) => {
+  const answer = async (call: Call, reply: Reply) => {
     const at = held.findIndex((each) => each.call === call);
     assert.notEqual(at, -1, `a ${call} is under way`);
     held.splice(at, 1)[0]?.answer(reply);
@@ -102,6 +104,7 @@ async function opened(view: AiSettingsView) {
     refusals,
     tryAgain: () => overview().props.onRetry(),
     save: () => overview().props.onToggle("ask_hum", false, "Ask Hum"),
+    turnOff: () => overview().props.onSiteToggle(false, { id: "site" }),
     html: () => {
       const drawn = overview();
       // Drawn as the server would: React Aria reads a real window if it sees one.
@@ -149,6 +152,33 @@ describe("Try again, then a feature save, on Settings › AI", () => {
         assert.equal(tryAgain(html) !== null, end.shown === "unreachable");
         assert.deepEqual(shown.refusals, []);
       });
+
+  it("shows what a save alone was answered, from an older copy of the database", async () => {
+    const copy =
+      aiRaces["an older copy of the database answers, and reaches it"];
+    assert.ok(copy);
+    const shown = await opened(copy.open);
+    shown.save();
+    await shown.answer("save", replyOf(copy.save));
+    const { view } = shown.overview().props;
+    assert.equal(view.version, 2);
+    assert.deepEqual(
+      [view.features.ask_hum, view.features.week_drafts],
+      [false, true],
+    );
+  });
+
+  it("keeps a provider change that answered while a save was under way", async () => {
+    const race = aiRaces["AI was turned off after the read"];
+    assert.ok(race);
+    const shown = await opened(race.open);
+    shown.save();
+    shown.turnOff();
+    await shown.answer("provider", replyOf(race.save));
+    await shown.answer("save", replyOf({ ...race.open, version: 4 }));
+    const { view } = shown.overview().props;
+    assert.deepEqual([view.version, view.mode], [5, "off"]);
+  });
 
   it("can't start Try again while a save is under way", async () => {
     const shown = await opened(

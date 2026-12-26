@@ -161,6 +161,8 @@ export function AiSettingsPage({
   const returnTo = useRef<string>(null);
   const requestNumber = useRef(0);
   const featureSaves = useRef(0);
+  /** Reads and provider changes the page has taken. */
+  const taken = useRef(0);
   const live = useRef(true);
   useLayoutEffect(() => {
     if (drawerOpen) drawerRef.current?.querySelector("button")?.focus();
@@ -198,7 +200,8 @@ export function AiSettingsPage({
       const overtaken = saves !== featureSaves.current;
       if (result.ok) {
         const read = result.value;
-        if (read.site_id === site.id)
+        if (read.site_id === site.id) {
+          taken.current++;
           setLoad((was) => ({
             kind: "loaded",
             view:
@@ -206,6 +209,7 @@ export function AiSettingsPage({
                 ? afterOvertakenRead(was.view, read)
                 : read,
           }));
+        }
         return;
       }
       if (overtaken) return;
@@ -241,6 +245,7 @@ export function AiSettingsPage({
     (next: AiSettingsView) => {
       if (live.current && next.site_id === site.id) {
         requestNumber.current++;
+        taken.current++;
         setLoad({ kind: "loaded", view: next });
       }
     },
@@ -269,6 +274,7 @@ export function AiSettingsPage({
   const toggle = async (feature: AiFeature, on: boolean, label: string) => {
     setPending(feature);
     setFailed(null);
+    const before = taken.current;
     const result = await api.setFeature(site.id, feature, on);
     if (!live.current) return false;
     setPending(null);
@@ -278,10 +284,15 @@ export function AiSettingsPage({
     }
     const saved = result.value;
     if (saved.site_id === site.id) {
+      const raced = before !== taken.current;
       featureSaves.current++;
       setLoad((was) => ({
         kind: "loaded",
-        view: afterFeatureSave(was.kind === "loaded" ? was.view : null, saved),
+        view: afterFeatureSave(
+          was.kind === "loaded" ? was.view : null,
+          saved,
+          raced,
+        ),
       }));
     }
     notify(aiCopy.featureSaved(label, on), true);
