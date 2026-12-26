@@ -739,6 +739,14 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     const read = await tool(bot, "get_work_order", { work_order_id: wo });
     assert.equal(read.isError, false);
     assert.equal(read.body.work_order.estimated_cost, 0);
+    // The suggestion helps a person type; a key hears so, on GET and HEAD.
+    const offered = await api(bot, "GET", `${path}/estimated-cost-suggestion`);
+    assert.deepEqual(
+      [offered.status, offered.body.error],
+      [403, "person_only"],
+    );
+    const head = await api(bot, "HEAD", `${path}/estimated-cost-suggestion`);
+    assert.equal(head.status, 403);
     const refused = await api(bot, "PATCH", path, {
       estimated_cost: 10,
       ...why,

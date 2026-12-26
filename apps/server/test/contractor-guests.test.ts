@@ -436,7 +436,6 @@ describe("what a guest sees (#176)", () => {
     assert.deepEqual(detail.body.events, []);
     assert.equal(detail.body.work_order.estimated_cost, null);
 
-    // Whoever reads the work order reads its estimated cost, and only that (#1469).
     const costPath = `/api/work-orders/${mine}`;
     for (const estimated_cost of [0, 438.27]) {
       const saved = await call(as("Planner"), "PATCH", costPath, {
@@ -449,7 +448,9 @@ describe("what a guest sees (#176)", () => {
     const typed = await call(kai.token, "PATCH", costPath, {
       estimated_cost: 5,
     });
-    assert.equal(typed.status, 403);
+    assert.equal(typed.status, 404);
+    const kept = await call(kai.token, "GET", costPath);
+    assert.equal(kept.body.work_order.estimated_cost, 438.27);
     const offered = await call(
       kai.token,
       "GET",

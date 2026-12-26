@@ -112,7 +112,6 @@ export function LabourFields({
   );
 }
 
-/** The typed amount: null when blank, undefined when it isn't an amount. */
 function typedCost(text: string): number | null | undefined {
   const typed = text.trim();
   if (typed === "") return null;

@@ -2828,8 +2828,6 @@ export function createApp({
     app.get("/api/work-orders/:id/estimated-cost-suggestion", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
-      if (agentCallers.has(c.req.raw))
-        return workOrderError(c, { error: "role_refused" });
       const result = await workOrders.estimatedCostSuggestion(
         req.personId,
         req.id,
