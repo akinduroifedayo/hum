@@ -4,12 +4,35 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { ROUTE_RULES } from "../apps/server/src/permissions.ts";
-import { NOTIFICATION_EVENTS } from "../packages/session/src/index.ts";
+import {
+  NOTIFICATION_EVENTS,
+  permissions,
+} from "../packages/session/src/index.ts";
 import { createAnalyzer } from "./api-docs/analyze.mjs";
 import { AREAS, EVENTS } from "./api-docs/words.mjs";
 import { buildFiles, buildReference, outOfDate } from "./api-docs.mjs";
 
 describe("the API reference (#1468)", () => {
+  it("ties work order direct-write grants to the fields in the request", async () => {
+    const { paths } = await buildReference();
+    const access = paths["/api/work-orders/{id}"].patch["x-hum-access"];
+    assert.ok(
+      access.words.includes(
+        `“${permissions.editWorkOrders.specLabel}” (Planner) to change`,
+      ),
+    );
+    assert.match(access.words, /`estimated_hours`\./);
+    assert.ok(
+      access.words.includes(
+        `“${permissions.planWorkOrders.specLabel}” (Planner) to change`,
+      ),
+    );
+    assert.match(
+      access.write,
+      /Each changed field needs the grant named for it under Role/,
+    );
+    assert.doesNotMatch(access.write, /granted this agent “.*” and “.*”/);
+  });
   it("is what the code says now", async () => {
     assert.deepEqual(
       outOfDate(await buildFiles()),
@@ -253,6 +276,10 @@ describe("the API reference (#1468)", () => {
     );
     assert.ok(labour.type.includes("null"));
     const example = numbers.responses[200].content["application/json"].example;
+    assert.match(
+      example.results[0].figures.calculation,
+      /Backlog counts To plan/,
+    );
     assert.equal(example.results[0].figures.groups[0].key, "to_plan");
     assert.equal(example.results[1].error, "record_not_here");
     assert.equal(example.results[1].figures, undefined);

@@ -289,9 +289,67 @@ describe("what a running Hum answers a key, against the docs", () => {
     const authenticated = await send(key, "Admin", url);
     assert.equal(authenticated.status, 404);
     assert.equal(authenticated.headers.get(API_VERSION_HEADER), API_VERSION);
-    const body = await authenticated.json();
+    const body: unknown = await authenticated.json();
+    assert.ok(body && typeof body === "object");
+    assert.ok("error" in body && "message" in body);
     assert.equal(body.error, "not_found");
     assert.equal(typeof body.message, "string");
+  });
+
+  it("documents JSON-RPC transport responses and pagination validation on a single-record read", async () => {
+    const rpc = documented.get("POST /api/mcp");
+    const post = (body: string) =>
+      app.request("http://hum.test/api/mcp", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${bots.get("Admin")}`,
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": "2025-11-25",
+        },
+        body,
+      });
+    for (const [body, status, code] of [
+      ['{"jsonrpc":"2.0","method":"notifications/initialized"}', 202, null],
+      ["[]", 400, -32600],
+      ["{", 400, -32700],
+      [" ".repeat(1024 * 1024 + 1), 413, -32000],
+    ] as const) {
+      const res = await post(body);
+      assert.equal(res.status, status);
+      assert.ok(rpc?.responses[status]);
+      if (code === null) {
+        assert.equal(await res.text(), "");
+        assert.equal(rpc.responses[status].content, undefined);
+      } else {
+        const response = (await res.json()) as {
+          jsonrpc: string;
+          error: { code: number };
+        };
+        assert.equal(response.jsonrpc, "2.0");
+        assert.equal(response.error.code, code);
+        assert.ok(rpc.responses[status].content?.["application/json"]);
+      }
+    }
+    const route = "GET /api/sites/:siteId/pm-tolerance";
+    const call = documented.get(route);
+    for (const [query, error] of [
+      ["limit=0", "page_limit_invalid"],
+      ["cursor=bad", "cursor_invalid"],
+    ]) {
+      const res = await send(
+        route,
+        "Admin",
+        `http://hum.test/api/sites/${site}/pm-tolerance?${query}`,
+      );
+      assert.equal(res.status, 400);
+      assert.equal(((await res.json()) as { error: string }).error, error);
+      assert.ok(
+        call?.responses[400]?.["x-hum-errors"]?.some(
+          (item) => item.code === error,
+        ),
+      );
+    }
   });
 
   it("answers each read with a status, code and fields the docs give", async () => {

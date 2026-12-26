@@ -233,7 +233,59 @@
     ],
     "summary": "Always refused: this MCP server keeps no session, so it has no stream to open.",
     "description": "Send each MCP message with `POST /api/mcp`.",
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
     "responses": {
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
+     },
      "401": {
       "$ref": "#/components/responses/401"
      },
@@ -305,8 +357,115 @@
        }
       }
      },
+     "202": {
+      "description": "Notification accepted. No response body.",
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "Invalid JSON-RPC message. A batch gives code -32600. Invalid JSON gives -32700.",
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-rpc-error": true,
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "jsonrpc",
+          "error",
+          "id"
+         ],
+         "properties": {
+          "jsonrpc": {
+           "const": "2.0"
+          },
+          "id": {
+           "type": [
+            "null",
+            "string",
+            "number"
+           ]
+          },
+          "error": {
+           "type": "object",
+           "required": [
+            "code",
+            "message"
+           ],
+           "properties": {
+            "code": {
+             "type": "integer"
+            },
+            "message": {
+             "type": "string"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
      "401": {
       "$ref": "#/components/responses/401"
+     },
+     "413": {
+      "description": "The JSON-RPC request exceeds the body size limit.",
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-rpc-error": true,
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "jsonrpc",
+          "error",
+          "id"
+         ],
+         "properties": {
+          "jsonrpc": {
+           "const": "2.0"
+          },
+          "id": {
+           "type": [
+            "null",
+            "string",
+            "number"
+           ]
+          },
+          "error": {
+           "type": "object",
+           "required": [
+            "code",
+            "message"
+           ],
+           "properties": {
+            "code": {
+             "type": "integer",
+             "enum": [
+              -32000
+             ]
+            },
+            "message": {
+             "type": "string"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
      },
      "415": {
       "description": "`unsupported_media_type`: Send the body as application/json.",
@@ -355,7 +514,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -476,7 +635,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -682,7 +841,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -847,7 +1006,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -992,7 +1151,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -1206,7 +1365,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -1790,7 +1949,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -2392,7 +2551,7 @@
       "editWorkOrders",
       "planWorkOrders"
      ],
-     "write": "A proposal, 202 with `proposal`, unless an Admin granted this agent “Edit a work order’s title, work type, sub-type, description and estimate” and “Create, assign and schedule work orders” as a direct write at the site. Then it is saved at once: 200 with `written`. A change to `title` or `description` stays a proposal even then."
+     "write": "A proposal, 202 with `proposal`, unless an Admin granted this agent the required direct writes at the site. Then it is saved at once: 200 with `written`. Each changed field needs the grant named for it under Role. If the changed fields need different grants, this call needs each of those grants. A change to `title` or `description` stays a proposal even then."
     },
     "x-hum-mcp-tools": [
      "propose_work_order_changes"
@@ -2422,7 +2581,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -2906,7 +3065,7 @@
      "grants": [
       "overridePriority"
      ],
-     "write": "A proposal, 202 with `proposal`, unless an Admin granted this agent “Override a work order’s priority with a reason” as a direct write at the site. Then it is saved at once: 200 with `written`."
+     "write": "A proposal, 202 with `proposal`, unless an Admin granted this agent the required direct writes at the site. Then it is saved at once: 200 with `written`. This change needs the “Override a work order’s priority with a reason” grant."
     },
     "x-hum-mcp-tools": [
      "propose_priority"
@@ -2935,7 +3094,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -3087,7 +3246,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -3240,7 +3399,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -3392,7 +3551,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -3544,7 +3703,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -3696,7 +3855,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -3902,7 +4061,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -4222,7 +4381,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -4374,7 +4533,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -4542,7 +4701,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -4694,7 +4853,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -4846,7 +5005,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -5034,7 +5193,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -5550,7 +5709,7 @@
      "grants": [
       "triageRequests"
      ],
-     "write": "A proposal, 202 with `proposal`, unless an Admin granted this agent “Triage requests and pick their urgency” as a direct write at the site. Then it is saved at once: 200 with `written`. An approval stays a proposal even then."
+     "write": "A proposal, 202 with `proposal`, unless an Admin granted this agent the required direct writes at the site. Then it is saved at once: 200 with `written`. This change needs the “Triage requests and pick their urgency” grant. An approval stays a proposal even then."
     },
     "x-hum-mcp-tools": [
      "propose_triage"
@@ -5584,6 +5743,27 @@
        "type": "string",
        "format": "uuid"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -5612,6 +5792,35 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -5699,7 +5908,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -5875,7 +6084,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -6033,7 +6242,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -6218,7 +6427,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -6398,6 +6607,27 @@
        "type": "string",
        "format": "uuid"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -6440,6 +6670,51 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/Error"
+          },
+          {
+           "type": "object",
+           "description": "Refusal when called with the link token alone.",
+           "properties": {
+            "error": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "error"
+           ]
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -6557,7 +6832,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -6832,6 +7107,27 @@
         176
        ]
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -6874,6 +7170,51 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/Error"
+          },
+          {
+           "type": "object",
+           "description": "Refusal when called with the link token alone.",
+           "properties": {
+            "error": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "error"
+           ]
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -6950,7 +7291,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -7536,7 +7877,7 @@
      "grants": [
       "editAssetsAndLocations"
      ],
-     "write": "A proposal, 202 with `proposal`, unless an Admin granted this agent “Add and edit assets and locations” as a direct write at the site. Then it is saved at once: 200 with `written`."
+     "write": "A proposal, 202 with `proposal`, unless an Admin granted this agent the required direct writes at the site. Then it is saved at once: 200 with `written`. This change needs the “Add and edit assets and locations” grant."
     },
     "x-hum-mcp-tools": [
      "propose_asset"
@@ -7565,7 +7906,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -8128,7 +8469,7 @@
      "grants": [
       "editAssetsAndLocations"
      ],
-     "write": "A proposal, 202 with `proposal`, unless an Admin granted this agent “Add and edit assets and locations” as a direct write at the site. Then it is saved at once: 200 with `written`."
+     "write": "A proposal, 202 with `proposal`, unless an Admin granted this agent the required direct writes at the site. Then it is saved at once: 200 with `written`. This change needs the “Add and edit assets and locations” grant."
     },
     "x-hum-mcp-tools": [
      "propose_asset_changes"
@@ -8157,7 +8498,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -8331,6 +8672,27 @@
         176
        ]
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -8373,6 +8735,35 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -8444,7 +8835,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -8596,7 +8987,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -8748,7 +9139,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -8900,7 +9291,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -9067,6 +9458,27 @@
        "type": "string",
        "format": "date"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -9086,7 +9498,7 @@
       }
      },
      "400": {
-      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.",
+      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
       "content": {
        "application/json": {
         "schema": {
@@ -9102,6 +9514,18 @@
       "x-hum-errors": [
        {
         "code": "bad_request"
+       },
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
        }
       ]
      },
@@ -9223,7 +9647,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -9388,7 +9812,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -9726,7 +10150,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -9888,7 +10312,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -10274,6 +10698,27 @@
        "type": "string",
        "format": "uuid"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -10299,6 +10744,35 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -10402,7 +10876,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -10564,7 +11038,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -10726,7 +11200,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -10878,7 +11352,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -11088,7 +11562,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -11235,6 +11709,27 @@
        "type": "string",
        "format": "uuid"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -11277,6 +11772,35 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -11348,7 +11872,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -11841,7 +12365,7 @@
      "grants": [
       "editAssetsAndLocations"
      ],
-     "write": "A proposal, 202 with `proposal`, unless an Admin granted this agent “Add and edit assets and locations” as a direct write at the site. Then it is saved at once: 200 with `written`."
+     "write": "A proposal, 202 with `proposal`, unless an Admin granted this agent the required direct writes at the site. Then it is saved at once: 200 with `written`. This change needs the “Add and edit assets and locations” grant."
     },
     "x-hum-mcp-tools": [
      "propose_location"
@@ -11880,7 +12404,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -12366,7 +12890,7 @@
      "grants": [
       "editAssetsAndLocations"
      ],
-     "write": "A proposal, 202 with `proposal`, unless an Admin granted this agent “Add and edit assets and locations” as a direct write at the site. Then it is saved at once: 200 with `written`."
+     "write": "A proposal, 202 with `proposal`, unless an Admin granted this agent the required direct writes at the site. Then it is saved at once: 200 with `written`. This change needs the “Add and edit assets and locations” grant."
     },
     "x-hum-mcp-tools": [
      "propose_location_changes"
@@ -12395,7 +12919,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -12547,7 +13071,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -12699,7 +13223,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -12924,6 +13448,27 @@
        "type": "string",
        "format": "date"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -12943,7 +13488,7 @@
       }
      },
      "400": {
-      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.",
+      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
       "content": {
        "application/json": {
         "schema": {
@@ -12959,6 +13504,18 @@
       "x-hum-errors": [
        {
         "code": "bad_request"
+       },
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
        }
       ]
      },
@@ -13025,7 +13582,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -13169,7 +13726,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -13357,7 +13914,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -13609,7 +14166,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -14181,7 +14738,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -15181,7 +15738,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -15425,7 +15982,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -15629,7 +16186,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -15799,7 +16356,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -16009,7 +16566,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -16353,7 +16910,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -16842,7 +17399,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -17659,7 +18216,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -18644,6 +19201,27 @@
        "type": "string",
        "format": "uuid"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -18669,6 +19247,35 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -18815,7 +19422,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -19781,7 +20388,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -20007,7 +20614,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -20160,7 +20767,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -20374,7 +20981,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -20577,7 +21184,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -21144,7 +21751,7 @@
            "figures": {
             "details": {},
             "unit": "work_orders",
-            "calculation": null,
+            "calculation": "Backlog counts To plan and Planned work orders, and Scheduled work orders missing a day or shift. Each work order counts once. Labour hours are estimated duration × planned crew size, or the hours a planner set. Hum adds the exact hours, then rounds the total once to one decimal. Work orders with a missing estimate count as work orders but add no hours.",
             "scope": "site",
             "total": {
              "value": 2,
@@ -21283,7 +21890,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -21445,7 +22052,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -21610,7 +22217,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -21781,6 +22388,27 @@
        "type": "string",
        "format": "date"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -21808,7 +22436,7 @@
       }
      },
      "400": {
-      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.",
+      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
       "content": {
        "application/json": {
         "schema": {
@@ -21824,6 +22452,18 @@
       "x-hum-errors": [
        {
         "code": "bad_request"
+       },
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
        }
       ]
      },
@@ -21930,7 +22570,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -22095,7 +22735,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -22281,7 +22921,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -22451,6 +23091,27 @@
        "type": "string",
        "format": "uuid"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -22468,6 +23129,35 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -22542,7 +23232,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -22711,7 +23401,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -22858,6 +23548,27 @@
        "type": "string",
        "format": "uuid"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -22875,6 +23586,35 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -22949,7 +23689,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -23135,7 +23875,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -23287,7 +24027,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -23454,7 +24194,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -23631,6 +24371,27 @@
        "type": "string",
        "format": "uuid"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -23651,7 +24412,7 @@
       }
      },
      "400": {
-      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.",
+      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
       "content": {
        "application/json": {
         "schema": {
@@ -23667,6 +24428,18 @@
       "x-hum-errors": [
        {
         "code": "bad_request"
+       },
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
        }
       ]
      },
@@ -23774,7 +24547,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -23938,6 +24711,27 @@
        "type": "string",
        "format": "uuid"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -23962,6 +24756,35 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -24055,6 +24878,27 @@
        "type": "string",
        "format": "uuid"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -24073,6 +24917,35 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -24178,7 +25051,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -24340,7 +25213,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -24654,7 +25527,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -25097,7 +25970,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -25337,7 +26210,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -25866,7 +26739,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -26407,7 +27280,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -26647,7 +27520,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -27539,6 +28412,27 @@
        "type": "string",
        "format": "uuid"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -27605,7 +28499,7 @@
       }
      },
      "400": {
-      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.",
+      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
       "content": {
        "application/json": {
         "schema": {
@@ -27621,6 +28515,18 @@
       "x-hum-errors": [
        {
         "code": "bad_request"
+       },
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
        }
       ]
      },
@@ -27743,7 +28649,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -28404,6 +29310,27 @@
        "type": "string",
        "format": "uuid"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -28470,7 +29397,7 @@
       }
      },
      "400": {
-      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.",
+      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
       "content": {
        "application/json": {
         "schema": {
@@ -28486,6 +29413,18 @@
       "x-hum-errors": [
        {
         "code": "bad_request"
+       },
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
        }
       ]
      },
@@ -28607,7 +29546,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -28780,7 +29719,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -28989,7 +29928,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -29220,7 +30159,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -29428,6 +30367,27 @@
        "type": "string",
        "format": "uuid"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -29511,6 +30471,35 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -29606,7 +30595,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -29868,6 +30857,27 @@
        "type": "string",
        "format": "uuid"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -30011,6 +31021,35 @@
        }
       }
      },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
+     },
      "401": {
       "$ref": "#/components/responses/401"
      },
@@ -30094,7 +31133,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -30281,7 +31320,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -30443,7 +31482,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -30595,7 +31634,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -30815,7 +31854,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -31001,7 +32040,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -31390,7 +32429,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -31885,6 +32924,27 @@
        "type": "string",
        "format": "uuid"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -31920,7 +32980,7 @@
       }
      },
      "400": {
-      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.",
+      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
       "content": {
        "application/json": {
         "schema": {
@@ -31936,6 +32996,18 @@
       "x-hum-errors": [
        {
         "code": "bad_request"
+       },
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
        }
       ]
      },
@@ -32012,7 +33084,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -32175,7 +33247,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -32507,6 +33579,27 @@
        "type": "string",
        "format": "uuid"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -32524,6 +33617,35 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -32608,7 +33730,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -33019,7 +34141,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -33191,6 +34313,27 @@
        "type": "string",
        "format": "uuid"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -33216,6 +34359,35 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -33294,7 +34466,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -33446,7 +34618,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -33612,6 +34784,27 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -33646,6 +34839,35 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -33727,7 +34949,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -33848,7 +35070,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -34025,6 +35247,27 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -34059,6 +35302,35 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -34365,6 +35637,27 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -34459,6 +35752,35 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -34836,7 +36158,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -35298,6 +36620,27 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -35322,6 +36665,35 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -35424,6 +36796,27 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -35442,6 +36835,35 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -35547,7 +36969,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -35791,7 +37213,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -35954,7 +37376,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -36106,7 +37528,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -36276,6 +37698,27 @@
        "type": "string",
        "format": "uuid"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -36293,6 +37736,35 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -36380,7 +37852,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -36545,7 +38017,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -36753,6 +38225,27 @@
        "type": "string",
        "format": "uuid"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -36826,6 +38319,35 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -36908,6 +38430,27 @@
        "type": "string",
        "format": "uuid"
       }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -36933,6 +38476,35 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -37020,7 +38592,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -37236,7 +38808,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -37452,7 +39024,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,
@@ -37616,6 +39188,29 @@
      "Site settings and notifications"
     ],
     "summary": "How this Hum sends push notifications.",
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "description": "Done.",
@@ -37644,6 +39239,35 @@
         "$ref": "#/components/headers/X-Hum-Api-Version"
        }
       }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
      },
      "401": {
       "$ref": "#/components/responses/401"
@@ -37726,7 +39350,7 @@
       "name": "limit",
       "in": "query",
       "required": false,
-      "description": "How many items a page holds.",
+      "description": "How many items a page holds when the response contains a list.",
       "schema": {
        "type": "integer",
        "minimum": 1,

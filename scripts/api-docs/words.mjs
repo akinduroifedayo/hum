@@ -563,7 +563,7 @@ export const AREAS = {
             figures: {
               details: {},
               unit: "work_orders",
-              calculation: null,
+              calculation: server["server.backlog.definitionToPlan"],
               scope: "site",
               total: { value: 2, records: 2, counted: 2 },
               groups: [

@@ -256,10 +256,11 @@ function accessOf(call, rule, proposal, fields) {
       grants: always ? [] : actions.filter((a) => GRANT_ACTIONS.includes(a)),
       write: always
         ? "Always a proposal: 202 with `proposal`. No grant changes that."
-        : `A proposal, 202 with \`proposal\`, unless an Admin granted this agent ${list(
-            actions.map((a) => `“${labelOf(a)}”`),
-            "and",
-          )} as a direct write at the site. Then it is saved at once: 200 with \`written\`.${
+        : `A proposal, 202 with \`proposal\`, unless an Admin granted this agent the required direct writes at the site. Then it is saved at once: 200 with \`written\`.${
+            actions.length > 1
+              ? " Each changed field needs the grant named for it under Role. If the changed fields need different grants, this call needs each of those grants."
+              : ` This change needs the “${labelOf(actions[0])}” grant.`
+          }${
             fields.some(
               (f) => proposal.kind === "change" && agentTextFields.includes(f),
             )
@@ -436,6 +437,7 @@ export async function buildReference({
             "The JSON-RPC answer. A refused tool call has `isError: true` and the refusal's JSON as its text.",
         },
       });
+      answer(202, {});
     } else {
       const read = analyzer.answers(found.handler, found.env, verb);
       inputs = analyzer.inputs(read.calls);
@@ -575,7 +577,7 @@ export async function buildReference({
           "Comma-separated audit source names your client understands. Include `Integration` and `Automation rule` to read or filter by those names. Otherwise Hum uses `Agent` and `Hum` for them. CSV always uses the exact names.",
         schema: { type: "string" },
       });
-    if (pages) {
+    if (get && !outside && !WHOLE.has(route)) {
       for (const code of [
         "page_limit_invalid",
         "cursor_invalid",
@@ -587,7 +589,8 @@ export async function buildReference({
           name: "limit",
           in: "query",
           required: false,
-          description: "How many items a page holds.",
+          description:
+            "How many items a page holds when the response contains a list.",
           schema: {
             type: "integer",
             minimum: 1,
@@ -657,6 +660,15 @@ export async function buildReference({
               { $ref: `#/components/responses/${status}` },
             ]),
           )),
+        ...(key === MCP_ROUTE && {
+          400: rpcRefusal(
+            "Invalid JSON-RPC message. A batch gives code -32600. Invalid JSON gives -32700.",
+          ),
+          413: rpcRefusal(
+            "The JSON-RPC request exceeds the body size limit.",
+            [-32000],
+          ),
+        }),
       },
       "x-hum-access": access,
       ...(tools.some((t) => t.call === key) && {
@@ -793,7 +805,10 @@ export async function buildReference({
     }
     const why = {
       200: "Done.",
-      202: "Accepted: it isn't finished yet.",
+      202:
+        said === words[MCP_ROUTE]
+          ? "Notification accepted. No response body."
+          : "Accepted: it isn't finished yet.",
       206: "The part of the file asked for.",
       304: "The file is unchanged.",
     };
@@ -801,6 +816,34 @@ export async function buildReference({
       description:
         status === 503 ? "Something is wrong." : (why[status] ?? "Done."),
       ...(Object.keys(content).length > 0 && { content }),
+    };
+  }
+
+  function rpcRefusal(description, codes) {
+    return {
+      description,
+      headers: versionHeader,
+      "x-hum-rpc-error": true,
+      content: {
+        "application/json": {
+          schema: {
+            type: "object",
+            required: ["jsonrpc", "error", "id"],
+            properties: {
+              jsonrpc: { const: "2.0" },
+              id: { type: ["null", "string", "number"] },
+              error: {
+                type: "object",
+                required: ["code", "message"],
+                properties: {
+                  code: { type: "integer", ...(codes && { enum: codes }) },
+                  message: { type: "string" },
+                },
+              },
+            },
+          },
+        },
+      },
     };
   }
 

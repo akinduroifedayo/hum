@@ -9,7 +9,7 @@ const esc = (value) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
-/** Code, bold, emphasis and links in a line of Markdown. @param {string} text */
+/** @param {string} text */
 const inline = (text) =>
   text
     .split(/(`[^`]+`)/)
@@ -23,7 +23,7 @@ const inline = (text) =>
     )
     .join("");
 
-/** The paragraphs, lists and code blocks the guide uses. @param {string} text */
+/** @param {string} text */
 function markdown(text) {
   return text
     .split(/(```[\s\S]*?```)/)
@@ -181,7 +181,10 @@ function callSection(reference, path, verb, call) {
   const id = call.operationId;
   const access = call["x-hum-access"];
   const responses = Object.entries(call.responses).filter(([, r]) => !r.$ref);
-  const good = responses.filter(([, r]) => !r["x-hum-errors"]);
+  const good = responses.filter(
+    ([, r]) => !r["x-hum-errors"] && !r["x-hum-rpc-error"],
+  );
+  const rpcErrors = responses.filter(([, r]) => r["x-hum-rpc-error"]);
   const errors = responses.flatMap(([status, r]) =>
     (r["x-hum-errors"] ?? []).map((e) => ({ status, ...e })),
   );
@@ -216,6 +219,7 @@ ${
         .join("\n")
 }
 <h4>Errors</h4>
+${rpcErrors.map(([status, r]) => `<p><strong>${status}</strong> ${esc(r.description)}</p>${bodyOf(r.content["application/json"].schema)}`).join("\n")}
 ${
   call.security?.length === 0
     ? "<p>None of its own.</p>"
