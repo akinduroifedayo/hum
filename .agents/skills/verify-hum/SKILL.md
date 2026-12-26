@@ -25,6 +25,8 @@ flowchart TD
     G --> H["run.json state: stopped or failed<br/>cleanup.txt kept"]
 ```
 
+For any new or materially changed interface or interaction, read [visual review](references/visual-review.md) before setup. Capture the baseline before changing the state.
+
 ## 0. Scratch checkout
 
 Never verify in someone's working tree or a previous run's checkout. Set `HUM_VERIFY_PARENT` to an existing scratch parent on a disk with room. Run these commands from the source Hum checkout. Set `HUM_VERIFY_REVISION` if you need a revision other than its current HEAD. Keep the host's pnpm store and caches where they already live.
@@ -141,7 +143,7 @@ test -s "$ROOT/evidence/run.json" && test -s "$ROOT/evidence/cleanup.txt"
 
 Post `PASS`, `PASS+NOTES` or `FAIL` on the PR, naming the exact head SHA, the model that ran the verification, and each surface you ran (web, server API, iPhone, Pixel) with its result.
 
-Phone steps are opt-in. An ordinary PR is verified on the surface it changes (web or the server API), and a phone step it didn't run is not a finding. When the brief asks for the phone steps (a milestone's work check, or a PR whose change shows only on the phone), run the iPhone Simulator and the Pixel steps on the exact head. One that runs and doesn't pass makes the verdict `FAIL`. One this machine can't run is `not run`: say what is missing and what that leaves unproven, and give the verdict on the surfaces you did run. Ife then decides whether to merge without it.
+The following opt-in applies only to engineering verification. The separate visual gate requires every affected platform, including iOS and Android for shared phone UI. An ordinary PR is verified on the surface it changes (web or the server API), and a phone step it didn't run is not a finding. When the brief asks for the phone steps (a milestone's work check, or a PR whose change shows only on the phone), run the iPhone Simulator and the Pixel steps on the exact head. One that runs and doesn't pass makes the verdict `FAIL`. One this machine can't run is `not run`: say what is missing and what that leaves unproven, and give the verdict on the surfaces you did run. A missing visual PASS still blocks the merge.
 
 ## Helpers
 
