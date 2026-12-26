@@ -2066,6 +2066,74 @@ test("a full export preserves a split workbook, left-out rows, kept locations an
   await checkCsvMarks(h, made, "location");
 });
 
+test("a full export says which renamed ID column the Admin confirmed, and leaves older imports as they were", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const token = (await h.signIn(h.admin)).token;
+  const site = (await h.createSite("Kiln Yard", [])).id;
+  const legacy = await importCsv(
+    h,
+    token,
+    site,
+    "location",
+    "docks.csv",
+    [
+      ["ID", null],
+      ["Name", "name"],
+    ],
+    [["L1", "Dock"]],
+  );
+  const send = (rows: readonly string[], choice: object) => ({
+    files: [
+      {
+        file_name: "docks.csv",
+        file: Buffer.from(rows.join("\n")).toString("base64"),
+        sources: [
+          {
+            sheet: null,
+            header_row: 1,
+            mappings: [
+              { kind: "location", columns: [null, "name"], identify: 0 },
+            ],
+            ...choice,
+          },
+        ],
+      },
+    ],
+  });
+  const older = await importFiles(
+    h,
+    token,
+    site,
+    send(["ID,Name", "L1,Dock", "L2,Yard"], {}),
+  );
+  const renamed = await importFiles(
+    h,
+    token,
+    site,
+    send(["Tag,Title", "L1,Dock", "L3,Annex"], {
+      continues: legacy.report.id,
+      confirmed_id_column: 0,
+    }),
+  );
+  const page = await make(h, token);
+  const { bytes } = await downloaded(h, token, page.latest?.id as string);
+  const made = unpack(bytes);
+  t.after(made.remove);
+  const batches = new Map(
+    (await sameAsStored(h, made, "import_batch")).map((b) => [b.id, b]),
+  );
+  const batch = batches.get(renamed.report.id);
+  assert.deepEqual(batch?.sources, renamed.report.sources);
+  assert.equal(batch?.sources[0].confirmed_id_column, 0);
+  assert.equal(batch?.sources[0].continues, legacy.report.id);
+  assert.equal(batch?.created_by, h.admin);
+  assert.equal(batches.get(legacy.report.id)?.sources, null);
+  const before = batches.get(older.report.id)?.sources;
+  assert.deepEqual(before, older.report.sources);
+  assert.doesNotMatch(JSON.stringify(before), /confirmed_id_column/);
+});
+
 test("an export after an import is undone holds what it removed, what it kept and why", async (t) => {
   const h = await startSyncHarness();
   t.after(() => h.close());

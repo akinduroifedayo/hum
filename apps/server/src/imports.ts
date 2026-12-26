@@ -231,15 +231,18 @@ async function planFor(
     ? planImportSet(file.files, site, placements)
     : initial;
   for (const [kind, { answers }] of registers)
-    for (const [{ name }, { batch, unproven }] of answers) {
+    for (const [source, { batch, unproven }] of answers) {
+      const { name, mapping, confirmed_id_column } = source;
       const where = { source: name, kind };
       const isKnown = (o: ImportOutcome, i: number) =>
         !!plan.existing[i] || o.reason?.code === "source_id_ambiguous";
       if (!plan.outcomes.some((o, i) => o.kind === kind && isKnown(o, i)))
         return { error: "no_shared_ids", batch, ...where };
-      if (unproven === null) continue;
+      if (unproven === null || confirmed_id_column === mapping.identify)
+        continue;
       // A number Hum doesn't have, in a column its source never named: a new
-      // record's, or a number of another sort beside a chance match.
+      // record's, or a number of another sort beside a chance match. Only the
+      // Admin can say.
       const unknown = plan.outcomes.find(
         (o, i) =>
           o.kind === kind &&

@@ -93,6 +93,7 @@ export interface PlanSource {
   /** Old numbers of rows its kind column left out: not coming in, and not missing. */
   leftOut?: readonly string[];
   continues?: string | null;
+  confirmed_id_column?: number;
 }
 interface FileRecord {
   mapping: ImportMapping;
