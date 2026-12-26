@@ -248,7 +248,7 @@ th,td{text-align:left;vertical-align:top;padding:.375rem .75rem .375rem 0;border
 thead th{font-weight:600}
 dl{margin:.5rem 0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.25rem 1rem}dt{font-weight:600}dd{margin:0}
 .verb{font-weight:700}
-@media(max-width:800px){body{display:block}nav{position:static;height:auto;border-right:0;border-bottom:1px solid color-mix(in srgb,CanvasText 20%,Canvas)}nav a,nav summary{padding:.625rem 0}main{padding:1rem}h2{margin-top:2rem}
+@media(max-width:800px){body{display:block}nav{position:static;height:auto;max-height:min(32vh,16rem);border-right:0;border-bottom:1px solid color-mix(in srgb,CanvasText 20%,Canvas)}nav a,nav summary{padding:.625rem 0}main{padding:1rem}h2{margin-top:2rem}
 dl{display:block}dd{margin:0 0 .5rem}
 table,tbody,tr,td,tbody th{display:block}thead{display:none}tr{padding:.5rem 0;border-bottom:1px solid color-mix(in srgb,CanvasText 14%,Canvas)}th,td{border:0;padding:.125rem 0;min-width:0}}
 `;
@@ -288,8 +288,8 @@ export function renderPage(reference) {
 <style>${STYLE}</style>
 </head>
 <body>
-<nav aria-label="Contents">
-<strong>Hum API, version ${esc(reference.info.version)}</strong>
+<nav aria-label="Contents" tabindex="0">
+<strong>Contents</strong>
 <ul>${guide.map((title) => link(slug(title), esc(title))).join("")}</ul>
 <strong>Calls</strong>
 ${areas

@@ -25,14 +25,14 @@ th,td{text-align:left;vertical-align:top;padding:.375rem .75rem .375rem 0;border
 thead th{font-weight:600}
 dl{margin:.5rem 0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.25rem 1rem}dt{font-weight:600}dd{margin:0}
 .verb{font-weight:700}
-@media(max-width:800px){body{display:block}nav{position:static;height:auto;border-right:0;border-bottom:1px solid color-mix(in srgb,CanvasText 20%,Canvas)}nav a,nav summary{padding:.625rem 0}main{padding:1rem}h2{margin-top:2rem}
+@media(max-width:800px){body{display:block}nav{position:static;height:auto;max-height:min(32vh,16rem);border-right:0;border-bottom:1px solid color-mix(in srgb,CanvasText 20%,Canvas)}nav a,nav summary{padding:.625rem 0}main{padding:1rem}h2{margin-top:2rem}
 dl{display:block}dd{margin:0 0 .5rem}
 table,tbody,tr,td,tbody th{display:block}thead{display:none}tr{padding:.5rem 0;border-bottom:1px solid color-mix(in srgb,CanvasText 14%,Canvas)}th,td{border:0;padding:.125rem 0;min-width:0}}
 </style>
 </head>
 <body>
-<nav aria-label="Contents">
-<strong>Hum API, version 1</strong>
+<nav aria-label="Contents" tabindex="0">
+<strong>Contents</strong>
 <ul><li><a href="#the-promise">The promise</a></li><li><a href="#version">Version</a></li><li><a href="#keys">Keys</a></li><li><a href="#roles">Roles</a></li><li><a href="#proposals-and-direct-writes">Proposals and direct writes</a></li><li><a href="#safe-repeats">Safe repeats</a></li><li><a href="#pages">Pages</a></li><li><a href="#errors">Errors</a></li><li><a href="#slow-down">Slow down</a></li><li><a href="#mcp">MCP</a></li><li><a href="#events-and-webhooks">Events and webhooks</a></li></ul>
 <strong>Calls</strong>
 <details><summary>Hum itself</summary><ul><li><a href="#get-health">GET /health</a></li><li><a href="#get-api-health">GET /api/health</a></li><li><a href="#get-api-docs">GET /api/docs</a></li><li><a href="#get-api-openapi-json">GET /api/openapi.json</a></li><li><a href="#get-api-mcp">GET /api/mcp</a></li><li><a href="#post-api-mcp">POST /api/mcp</a></li></ul></details>
