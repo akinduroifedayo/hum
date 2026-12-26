@@ -13,6 +13,11 @@ import type {
   SavedList,
   Waiting,
 } from "./saved.ts";
+import {
+  type FirstWeekWriting,
+  firstWeekWriting,
+  suggestionSubject,
+} from "./suggestion.ts";
 import { countsIn, type Pulled } from "./sync.ts";
 
 /**
@@ -45,6 +50,8 @@ export interface Front {
 
 export interface FirstWeekStore {
   state(): FirstWeekState;
+  /** Has its own listeners, so its changes redraw nothing else. */
+  suggestion: FirstWeekWriting;
   subscribe(listener: () => void): () => void;
   setOnline(online: boolean): void;
   /** Whose roles and sites these are, now and at each change. */
@@ -56,6 +63,8 @@ export interface FirstWeekStore {
   /** Reads the list again, unless this person has none. */
   refresh(): void;
   inFront(front: Front | null): void;
+  /** The site the app is open at. */
+  siteOpened(site: string): void;
   skip(step: FirstWeekStep, skipped: boolean): void;
   setHidden(hidden: boolean): void;
   /** Home opened or was left. A finished list shows there once. */
@@ -143,6 +152,9 @@ export function firstWeekStore({
   let known = saved.known();
   let online = false;
   let failed = false;
+  /** The list was read in this run, since the last time offline. */
+  let fresh = false;
+  let openSite: string | null = null;
   /** Hum is to be read as soon as it can be. */
   let wanted = false;
   /** What was tried and must stay. It lets the others go first. */
@@ -165,6 +177,7 @@ export function firstWeekStore({
   let finishing = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
+  const writing = firstWeekWriting(api.suggest);
 
   const read = (): FirstWeekState => {
     const list =
@@ -188,6 +201,23 @@ export function firstWeekStore({
     saved.saveKnown(site);
   };
   let state = read();
+  /** A list that may be out of date keeps no suggestion, and gets none. */
+  const suggest = () => {
+    const { list } = state;
+    const theirs =
+      list !== null &&
+      online &&
+      !failed &&
+      adminAt(list.site_id) &&
+      (openSite === null || openSite === list.site_id);
+    const seen =
+      front?.site === list?.site_id &&
+      (front?.place === "page" || (front?.place === "today" && state.onHome));
+    writing.follow(
+      theirs ? suggestionSubject(list) : null,
+      seen && fresh && !running && !wanted && queue.length === 0,
+    );
+  };
   const show = () => {
     if (closed) return;
     state = read();
@@ -197,6 +227,7 @@ export function firstWeekStore({
       setKnown(shows ? site_id : null);
       state = { ...state, known };
     }
+    suggest();
     for (const listener of listeners) listener();
   };
 
@@ -252,6 +283,7 @@ export function firstWeekStore({
     if (answer.kind === "ok") {
       const { done, skipped } = firstWeekProgress(answer.value.steps);
       failed = false;
+      fresh = true;
       setKept({
         list: answer.value,
         readAt: now(),
@@ -379,6 +411,7 @@ export function firstWeekStore({
 
   return {
     state: () => state,
+    suggestion: writing,
     subscribe(listener) {
       listeners.add(listener);
       return () => {
@@ -389,6 +422,7 @@ export function firstWeekStore({
       if (next === online) return;
       online = next;
       if (!online) {
+        fresh = false;
         if (!kept) failed = false;
         clearTimeout(timer);
       }
@@ -428,6 +462,10 @@ export function firstWeekStore({
       // A read already on its way answers for someone who stayed.
       else if (inView() && (!reading || left)) ask();
     },
+    siteOpened(site) {
+      openSite = site;
+      suggest();
+    },
     skip(step, skipped) {
       choose({ kind: "step", step, skipped });
     },
@@ -446,6 +484,7 @@ export function firstWeekStore({
     },
     close() {
       closed = true;
+      writing.follow(null, false);
       clearTimeout(timer);
       listeners.clear();
     },

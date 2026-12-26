@@ -1,7 +1,9 @@
 import {
   type FirstWeek,
   type FirstWeekStep,
+  type FirstWeekSuggestion,
   parseFirstWeek,
+  parseFirstWeekSuggestion,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 import { type ComplianceError, parseError } from "../pm-compliance/api.ts";
@@ -16,6 +18,10 @@ export interface FirstWeekApi {
   completionSeen(install: string): Saved;
   /** `report` is null for one of Hum's own reports. */
   reportOpened(install: string, site: string, report: string | null): Saved;
+  /** The next step's AI suggestion (#1500), which writes nothing. Null never says why. */
+  suggest(
+    signal?: AbortSignal,
+  ): Promise<Answer<FirstWeekSuggestion | null, ComplianceError>>;
 }
 
 function parseSaved(body: unknown): undefined {
@@ -41,5 +47,11 @@ export function firstWeekApi(
     completionSeen: (install) => write("PUT", "completion-seen", { install }),
     reportOpened: (install, site_id, report_id) =>
       write("POST", "report-opened", { install, site_id, report_id }),
+    suggest: (signal) =>
+      call(
+        `${path}/suggestion`,
+        { method: "POST", secret: true, token, ...(signal && { signal }) },
+        parseFirstWeekSuggestion,
+      ),
   };
 }

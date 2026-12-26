@@ -222,6 +222,21 @@ describe("an asset's whole page (#1354)", () => {
     });
   }
 
+  it("goes back to the page that linked to it, and only from there (#1522)", () => {
+    const went: string[] = [];
+    const linked = {
+      id: tank.id,
+      back: "Your first week",
+      onBack: () => went.push("list"),
+    };
+    const at = { open: () => went.push("place"), openAsset: () => {} };
+    tap(screen({}, at, { linked }).draw(), "Back to Your first week");
+    assert.deepEqual(went, ["list"]);
+    const other = { ...linked, id: inner.id };
+    tap(screen({}, at, { linked: other }).draw(), "Back to Wash line");
+    assert.deepEqual(went, ["list", "place"]);
+  });
+
   it("shows the ID once: in the bar, or over the name when it is too long", () => {
     const ids = (look: Look) =>
       shows(screen(look).draw()).filter((words) => words === code);

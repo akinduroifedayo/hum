@@ -1,20 +1,37 @@
 import { t } from "@hum/i18n/mobile";
-import type { FirstWeekStep } from "@hum/session";
+import { AI_FEATURES, type FirstWeekStep } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  AccessibilityInfo,
+  findNodeHandle,
+  type HostInstance,
+  StyleSheet,
+  View,
+} from "react-native";
 import { OptionSheet } from "../asset-types/ui";
 import { TextButton } from "../auth/ui";
 import { Layer, PushedPage, usePad } from "../pms/PmPages";
 import { ActionButton } from "../shell/action-button";
+import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
 import { MoreControl } from "../sites/ui";
 import { Notice, Panel } from "../work-orders/blocks";
 import { type FirstWeekActions, StepRow } from "./FirstWeekParts";
+import type { Suggested } from "./FirstWeekSuggestion";
 import { WaitingSteps } from "./FirstWeekWaiting";
 import type { FirstWeekRow, FirstWeekView, Waiting } from "./model.ts";
 
 const noRows: FirstWeekRow[] = [];
+
+/** Ask Hum, opened from the list. */
+export interface AskFromList {
+  /** Its sheet is open. */
+  asking: boolean;
+  /** A minimized conversation, for under the bar. */
+  strip: ReactNode;
+  onAsk: () => void;
+}
 
 /** All six steps, over Home or More so Back returns there (#1517). */
 export function FirstWeekPage({
@@ -28,6 +45,8 @@ export function FirstWeekPage({
   siteName,
   backLabel,
   covered,
+  suggested,
+  ask,
   onClose,
   onOpen,
   onSkip,
@@ -47,10 +66,15 @@ export function FirstWeekPage({
   siteName: string;
   backLabel: string;
   covered: boolean;
+  suggested: Suggested;
+  /** Null where Ask Hum is off, or the person can't ask. */
+  ask: AskFromList | null;
   onClose: () => void;
 } & FirstWeekActions) {
-  const { colors } = useShell();
+  const { colors, fontScale, platform } = useShell();
+  const large = fontScale >= largeTextScale;
   const pad = usePad();
+  const askAt = useAskReturn(ask?.asking ?? false, covered);
   const [choosing, setChoosing] = useState(false);
   const { rows = noRows, count = null, notice = null, end = null } = view ?? {};
   useStepNews(rows, count, covered);
@@ -71,12 +95,33 @@ export function FirstWeekPage({
             />
           )
         }
+        underBar={ask?.strip}
       >
         <View style={[styles.stack, pad]}>
-          {count ? (
-            <HumText type="body-large" tabular color={colors.textSecondary}>
-              {count}
-            </HumText>
+          {view && (count || ask) ? (
+            <View style={[styles.head, large && styles.stacked]}>
+              <View style={large ? null : styles.fill}>
+                {count ? (
+                  <HumText
+                    type="body-large"
+                    tabular
+                    color={colors.textSecondary}
+                  >
+                    {count}
+                  </HumText>
+                ) : null}
+              </View>
+              {ask ? (
+                <ActionButton
+                  ref={askAt}
+                  label={AI_FEATURES.ask_hum.label}
+                  tone="secondary"
+                  size="list"
+                  style={{ minHeight: touchTarget[platform].size }}
+                  onPress={ask.onAsk}
+                />
+              ) : null}
+            </View>
           ) : null}
           {notice ? (
             <Notice
@@ -124,6 +169,7 @@ export function FirstWeekPage({
                   row={row}
                   server={server}
                   arriving={arriving === row.step}
+                  suggested={suggested}
                   onOpen={onOpen}
                   onSkip={onSkip}
                   onRetry={onRetry}
@@ -152,6 +198,19 @@ export function FirstWeekPage({
       ) : null}
     </Layer>
   );
+}
+
+/** Moves a screen reader back to `Ask Hum` once its sheet has closed. */
+function useAskReturn(asking: boolean, covered: boolean) {
+  const at = useRef<HostInstance>(null);
+  const was = useRef(asking);
+  useEffect(() => {
+    const closed = was.current && !asking;
+    was.current = asking;
+    const node = closed && !covered ? findNodeHandle(at.current) : null;
+    if (node) AccessibilityInfo.setAccessibilityFocus(node);
+  }, [asking, covered]);
+  return at;
 }
 
 /** Says once what changed on the page: a step skipped, put back or done. */
@@ -184,4 +243,7 @@ function useStepNews(
 
 const styles = StyleSheet.create({
   stack: { gap: spacing.lg },
+  head: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  stacked: { flexDirection: "column", alignItems: "stretch" },
+  fill: { flex: 1 },
 });

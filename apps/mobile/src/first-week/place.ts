@@ -1,4 +1,8 @@
-import type { FirstWeekStep, FirstWeekStepState } from "@hum/session";
+import type {
+  FirstWeekStep,
+  FirstWeekStepState,
+  FirstWeekSuggestion,
+} from "@hum/session";
 import type { TabId } from "../shell/tabs.ts";
 
 /** The page of all six steps, and where it was opened. */
@@ -55,4 +59,21 @@ export function openStep(
       screens.tab("reports");
       break;
   }
+}
+
+/** Opens a record the suggestion counted, where this phone holds it. */
+export function openSource(
+  { kind, id, code }: FirstWeekSuggestion["sources"][number],
+  phone: {
+    holdsAsset: (id: string) => boolean;
+    holdsPm: (id: string) => boolean;
+    asset: (id: string) => void;
+    pm: (id: string) => void;
+    missing: (code: string) => void;
+  },
+): void {
+  const [holds, open] =
+    kind === "pm" ? [phone.holdsPm, phone.pm] : [phone.holdsAsset, phone.asset];
+  if (holds(id)) open(id);
+  else phone.missing(code);
 }

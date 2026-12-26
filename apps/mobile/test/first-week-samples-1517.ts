@@ -3,6 +3,7 @@ import type {
   FirstWeekCounts,
   FirstWeekDone,
   FirstWeekStep,
+  FirstWeekSuggestion,
 } from "@hum/session";
 import type { FirstWeekApi } from "../src/first-week/api.ts";
 import { type FirstWeekFile, firstWeekShelf } from "../src/first-week/saved.ts";
@@ -97,6 +98,32 @@ export const settle = async () => {
     await new Promise((resolve) => setImmediate(resolve));
 };
 
+type Suggested = Awaited<ReturnType<FirstWeekApi["suggest"]>>;
+
+/** What Hum's AI says of `week()`'s PMs. */
+export const suggestion = (
+  change: Partial<FirstWeekSuggestion> = {},
+): FirstWeekSuggestion => ({
+  site_id: SITE,
+  step: "pms",
+  fact: "imported_pms_off",
+  total: 12,
+  critical: 3,
+  critical_assets: 3,
+  assets: [
+    { id: "a-1", code: "BP-1", name: "Boiler" },
+    { id: "a-2", code: "K-2", name: "Compressor" },
+    { id: "a-3", code: "CH-1", name: "Chiller" },
+  ],
+  sources: ["PM-0107", "PM-0112", "PM-0118"].map((code) => ({
+    kind: "pm" as const,
+    id: `id-${code}`,
+    code,
+  })),
+  written_at: "2026-12-30T13:58:00.000Z",
+  ...change,
+});
+
 /** One Hum, which keeps the list and what each phone asked of it. */
 export function hum(list: FirstWeek | null = week()) {
   const held = {
@@ -110,6 +137,13 @@ export function hum(list: FirstWeek | null = week()) {
     /** Holds writes until it is called. */
     gate: null as Promise<void> | null,
     readGate: null as Promise<void> | null,
+    /** Every ask for the AI's suggestion. `answer` settles a held one. */
+    asks: [] as {
+      signal: AbortSignal | undefined;
+      answer: (reply: Suggested) => Promise<void>;
+    }[],
+    /** Asks wait for `answer`. Otherwise there is nothing to say. */
+    holdAsks: false,
   };
   const saved = async (
     install: string,
@@ -172,6 +206,17 @@ export function hum(list: FirstWeek | null = week()) {
         `report ${site === SITE ? "here" : "elsewhere"} ${report}`,
         () => undefined,
       ),
+    suggest: (signal) =>
+      new Promise((resolve) => {
+        held.asks.push({
+          signal,
+          answer: async (reply) => {
+            resolve(reply);
+            await settle();
+          },
+        });
+        if (!held.holdAsks) resolve({ kind: "ok", value: null });
+      }),
   };
   return Object.assign(held, {
     api,

@@ -6658,6 +6658,13 @@ export const mobile = {
   "mobile.firstWeek.said.skipped": "{step} skipped. {progress}.",
   "mobile.firstWeek.said.putBack": "{step} put back. {progress}.",
   "mobile.firstWeek.said.done": "{step} done. {progress}.",
+  "mobile.firstWeek.suggestion.label": "AI suggestion",
+  "mobile.firstWeek.suggestion.from": "From",
+  "mobile.firstWeek.suggestion.more": "and {more} more",
+  "mobile.firstWeek.suggestion.today": "Today, {time}",
+  "mobile.firstWeek.suggestion.on": "{day}, {time}",
+  "mobile.firstWeek.suggestion.notHere":
+    "{code} isn’t on this phone yet. Try again after Hum syncs.",
   "mobile.firstWeek.finished":
     "That’s the first week done. This list won’t be on Today next time. It stays in More.",
   "mobile.firstWeek.onlySkipped": "Everything you didn’t skip is done.",
