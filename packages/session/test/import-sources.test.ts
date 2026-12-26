@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   type ImportSourceInfo,
+  MAX_IMPORT_SYSTEM_KEY,
   parseImportBatches,
+  parseImportPreview,
   parseImportReport,
+  parseImportSourcesNeeded,
+  readSystemChoice,
 } from "../src/import.ts";
 
 const FIRST = "0b6f7a52-6d0c-4b0e-9a53-6f0f8f1f2a10";
@@ -97,4 +101,120 @@ test("a confirmed ID column that can't be one is refused", () => {
   assert.throws(() =>
     read({ ...source, continues: null, confirmed_id_column: 0 }),
   );
+});
+
+test("which system a source is from survives a round trip, and choices that contradict each other are unreadable", () => {
+  const key = "x".repeat(MAX_IMPORT_SYSTEM_KEY);
+  for (const choice of [
+    {},
+    { continues: null },
+    { continues: null, system: "Old system" },
+    { continues: null, system: key },
+    { continues: FIRST },
+    { continues: FIRST, continues_file: null },
+    { continues: FIRST, continues_file: "pumps.xlsx › Pumps" },
+  ]) {
+    assert.deepEqual(readSystemChoice(choice), choice);
+    for (const first_system of ["pumps.csv", null]) {
+      const sent = { ...source, ...choice, first_system };
+      assert.deepEqual(read(sent), sent);
+    }
+  }
+  for (const choice of [
+    { continues: "1" },
+    { continues: 7 },
+    { system: "x" },
+    { continues: FIRST, system: "x" },
+    { continues: null, system: "" },
+    { continues: null, system: " " },
+    { continues: null, system: null },
+    { continues: null, system: 1 },
+    { continues: null, system: "a\0b" },
+    { continues: null, system: `${key}x` },
+    { continues_file: "pumps.csv" },
+    { continues_file: null },
+    { continues: null, continues_file: "pumps.csv" },
+    { continues: null, continues_file: null },
+    { continues: FIRST, continues_file: "" },
+    { continues: FIRST, continues_file: 1 },
+  ]) {
+    assert.equal(readSystemChoice(choice), null, JSON.stringify(choice));
+    assert.throws(() => read({ ...source, ...choice }));
+  }
+  assert.throws(() => read({ ...source, first_system: 1 }));
+});
+
+const at = { import: { id: FIRST, number: 1 }, file: "pumps.csv" };
+
+test("a preview and a report say what each file was read as", () => {
+  const read_as = [
+    { source: "a.csv", kinds: ["asset"], continues: null, files: ["a.csv"] },
+    {
+      source: "b.csv",
+      kinds: ["location", "asset"],
+      continues: at,
+      files: ["pumps.csv", "pumps-2.csv"],
+    },
+    {
+      source: "c.csv",
+      kinds: ["asset"],
+      continues: { ...at, file: null },
+      files: [],
+    },
+  ];
+  const preview = { outcomes: [], counts: batch({}).counts, digest: "d" };
+  const report = {
+    ...batch(source),
+    headers: [],
+    outcomes: [],
+    kept: [],
+    undo_first: null,
+  };
+  assert.deepEqual(
+    parseImportPreview({ ...preview, read_as }).read_as,
+    read_as,
+  );
+  assert.deepEqual(parseImportReport({ ...report, read_as }).read_as, read_as);
+  assert.equal("read_as" in parseImportPreview(preview), false);
+  assert.equal("read_as" in parseImportReport(report), false);
+  for (const wrong of [
+    null,
+    [{ ...read_as[0], kinds: ["person"] }],
+    [{ ...read_as[0], continues: undefined }],
+    [{ ...read_as[1], continues: { file: "pumps.csv" } }],
+  ])
+    assert.throws(() => parseImportPreview({ ...preview, read_as: wrong }));
+});
+
+test("the files that need an answer are read with everything each could be", () => {
+  const files = [
+    {
+      source: "pumps.csv",
+      kinds: ["asset"],
+      group: false,
+      suggested: at,
+      could_be: [
+        { ...at, files: ["pumps.csv"], kinds: ["asset"], fits: true },
+        { ...at, file: null, files: ["x", "y"], kinds: [], fits: false },
+      ],
+    },
+    {
+      source: "halls.csv",
+      kinds: ["location"],
+      group: true,
+      suggested: null,
+      could_be: [],
+    },
+  ];
+  const refusal = { error: "sources_needed", files };
+  assert.deepEqual(parseImportSourcesNeeded(refusal), refusal);
+  const [first] = files;
+  for (const wrong of [
+    { ...refusal, error: "source_unclear" },
+    { error: "sources_needed" },
+    { ...refusal, files: [{ ...first, group: undefined }] },
+    { ...refusal, files: [{ ...first, suggested: { file: "pumps.csv" } }] },
+    { ...refusal, files: [{ ...first, could_be: [at] }] },
+  ])
+    assert.throws(() => parseImportSourcesNeeded(wrong));
 });

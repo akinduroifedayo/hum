@@ -5,6 +5,7 @@ import {
   type ImportOutcome,
   type ImportSource,
   type ImportSourceInfo,
+  type ImportSourcesNeeded,
   importKinds,
   importTable,
   MAX_IMPORT_BYTES,
@@ -37,7 +38,8 @@ async function readFile(
   remaining: number,
   legacy = false,
 ): Promise<
-  { sources: ImportSource[]; bytes: Buffer; name: string } | ImportError
+  | { sources: ImportSource[]; bytes: Buffer; name: string }
+  | Exclude<ImportError, ImportSourcesNeeded>
 > {
   if (
     !object(body) ||
@@ -129,7 +131,7 @@ export interface ReadSet {
 export async function readRequest(
   body: unknown,
   run = false,
-): Promise<ReadSet | ImportError> {
+): Promise<ReadSet | Exclude<ImportError, ImportSourcesNeeded>> {
   if (!object(body)) return bad;
   const legacy = !("files" in body);
   const keys = legacy ? ["file", "file_name", "mapping"] : ["files"];

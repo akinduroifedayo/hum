@@ -19,6 +19,7 @@ const STATUS = {
   imported_without_ids: 409,
   identified_by_other_column: 409,
   source_unclear: 409,
+  sources_needed: 409,
   no_shared_ids: 409,
   identifier_unconfirmed: 409,
   preview_changed: 409,

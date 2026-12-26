@@ -40,20 +40,33 @@ interface SourceChoices {
   split?: ImportSplit;
   placements?: ImportPlacement[];
   /**
-   * Which source the file is from, when the Admin says so: the id of an
-   * earlier import from the same one, or null for a source of its own. Left
-   * out, Hum goes by the file's columns, and refuses one they don't tie to
-   * a single source once the kind has come in before. An import of several
-   * sources, or of files whose columns don't tie, names the ones whose columns
-   * the file has, and is refused as `source_unclear` where they don't tell.
+   * The system a file is from: the id of an import that has files of it, or
+   * null for one new to Hum. A system spans kinds. Once anything has come in
+   * from an import, a file that doesn't say is refused as `sources_needed`:
+   * Hum only ever suggests one.
    */
   continues?: string | null;
   /**
-   * The column the Admin says holds the same IDs as the import `continues`
-   * names, under a new heading: the answer to `identifier_unconfirmed`, and to
-   * nothing else. It only goes with an import's id, never with null. It counts
-   * for a mapping while it equals its `identify`; send none once that,
-   * `continues`, the header row or the file changes.
+   * With an import's id: the file or sheet of that import it is another export
+   * of. Left out, that import has to have one possible answer. For an import
+   * from before Hum kept systems, null says that all its files are one.
+   */
+  continues_file?: string | null;
+  /**
+   * With `continues: null`: a key for the new system. Files with one key are
+   * one system, and those with different keys never are, whatever they hold. It
+   * means nothing outside its request. Once one new file has a key, or stands
+   * beside another of its kind or beside a file that continues one, every new
+   * file needs a key.
+   */
+  system?: string;
+  /**
+   * The column the Admin says holds the same IDs as the file `continues` and
+   * `continues_file` name, under a new heading: the answer to
+   * `identifier_unconfirmed`, and to nothing else. It only goes with an
+   * import's id, never with null. It counts for a mapping while it equals its
+   * `identify`; send none once that, the file it continues, the header row or
+   * the file changes.
    */
   confirmed_id_column?: number;
 }
@@ -71,18 +84,25 @@ export interface ImportSourceInfo extends SourceChoices {
   headers: string[];
   mapping: ImportMapping | null;
   /**
-   * The first import of the source Hum took this file to be from, null when it
+   * The first import of the system Hum took this file to be from, null when it
    * was this one. Not there in an import from before Hum kept it. Files of one
-   * import can be from several sources.
+   * import can be from several systems.
    */
   first_import?: string | null;
   /**
-   * The file of that first import whose old numbers its own go with. Two old
-   * systems can come in together for the first time, so a number is only sure
-   * among files whose columns tie. Null where that import kept none.
+   * The file that heads its system in that first import, which can bring in
+   * several: the first by name, whatever its kind. Null where nobody said, and
+   * all that import's files are then one system. Not there in an import from
+   * before Hum asked.
+   */
+  first_system?: string | null;
+  /**
+   * The file its own old numbers go with, in the import that first brought its
+   * kind in from that system. A number is only sure among files whose columns
+   * tie. Null where that import kept none.
    */
   first_file?: string | null;
-  /** The kinds its links named by old number, which ties it to their source. */
+  /** The kinds its links named by old number. */
   links_by_number?: ImportKind[];
 }
 
@@ -200,7 +220,7 @@ export type ImportReason =
   | ({ code: "edited"; differences: ImportDifference[] } & ImportEdit)
   /**
    * The old number is one from `batch`, and `value` is that record's code, but
-   * nothing says the file is from the same source: `continues` does.
+   * another list of the same system gave it, or a file nobody has said is one.
    */
   | { code: "source_unconfirmed"; value: string; batch: ImportBatchName }
   /** The asset under this code sits under it and stays where it is. */
@@ -250,8 +270,55 @@ export interface ImportPreview {
   outcomes: ImportOutcome[];
   counts: ImportCounts;
   missing: ImportMissing[];
+  /** What each file was read as. Not there for the one-file request, which can't say. */
+  read_as?: ImportReadAs[];
   /** Names exactly this plan. The import runs only if it still holds. */
   digest: string;
+}
+
+/** The system one file or sheet was read as, for the Admin to see before it comes in. */
+export interface ImportReadAs {
+  source: string;
+  kinds: ImportKind[];
+  /** The import and file it continues, as the Admin said. Null for a system new to Hum. */
+  continues: { import: ImportBatchName; file: string | null } | null;
+  /**
+   * That system's files: those Hum already has, oldest import first, or for a
+   * new one those that came with it, this one too.
+   */
+  files: string[];
+}
+
+/** A system, and where it has several the list of one, that a file could be from. */
+export interface ImportSourceOption {
+  import: ImportBatchName;
+  /** To send as `continues_file`. Null stands for all of an earlier import's files as one system. */
+  file: string | null;
+  /** Every file Hum has from that system, oldest import first. */
+  files: string[];
+  /** What Hum has from it. A system can still get its first records of another kind. */
+  kinds: ImportKind[];
+  /** Whether the file's columns are those of one it already has. */
+  fits: boolean;
+}
+
+export interface ImportSourceQuestion {
+  source: string;
+  kinds: ImportKind[];
+  /** If it is new to Hum, it needs a `system`: it isn't the only file that could start one. */
+  group: boolean;
+  /** The only one its columns fit. Hum never uses it unasked. */
+  suggested: { import: ImportBatchName; file: string | null } | null;
+  could_be: ImportSourceOption[];
+}
+
+/**
+ * The files that have to say which system they are from, or whose answer
+ * doesn't work any more, by name. Nothing was planned or saved.
+ */
+export interface ImportSourcesNeeded {
+  error: "sources_needed";
+  files: ImportSourceQuestion[];
 }
 
 /** Why a mapped file as a whole is refused. */
@@ -273,15 +340,12 @@ export type ImportRefusal = {
       column: null;
       heading: string;
     }
-  /**
-   * Its columns don't tie it to one source, or to one export of it. These
-   * imports are one of each it could be: `continues` names one, or null for a
-   * source of its own. Exports that only came in together share an import.
-   */
+  /** No longer sent: `sources_needed` took its place. It goes once the web drops it. */
   | { error: "source_unclear"; batches: ImportBatchName[] }
   /**
-   * The import it is said to continue has none of its old numbers. Under a
-   * new ID heading, only files of that source with the same ID column count.
+   * The file it is said to continue has none of its old numbers, and other
+   * columns. Under a new ID heading, only files of that source with the same
+   * ID column count.
    */
   | { error: "no_shared_ids"; batch: number }
   /**
@@ -304,6 +368,7 @@ export type ImportError =
   | { error: "role_refused" }
   | ({ error: "file"; source?: string } & ImportFileProblem)
   | ImportRefusal
+  | ImportSourcesNeeded
   /** The site changed since the preview, so this is the new one. Nothing was saved. */
   | { error: "preview_changed"; preview: ImportPreview }
   | { error: "nothing_new" }
@@ -356,6 +421,8 @@ export interface ImportReport extends ImportBatch {
   headers: string[];
   outcomes: ImportBatchOutcome[];
   missing: ImportMissing[];
+  /** As its preview said. Not there for an import from before Hum asked. */
+  read_as?: ImportReadAs[];
   /** What its undo left at the site, out of everyday lists. */
   kept: ImportKept[];
   /** The newest import still in Hum, when it isn't this one: that one is undone first. */
@@ -433,6 +500,8 @@ export type ImportUndo =
   | { state: "undone" };
 
 export const MAX_IMPORT_FILE_NAME = 200;
+/** Room for the name of a file and its sheet. */
+export const MAX_IMPORT_SYSTEM_KEY = 300;
 
 export const noImportCounts = (): ImportCounts => ({
   new: 0,
@@ -735,7 +804,67 @@ export function parseImportPreview(body: unknown): ImportPreview {
     ),
     counts: parseCounts(preview.counts, "counts"),
     missing: parseMissing(preview.missing ?? []),
+    ...readAs(preview.read_as),
     digest: str(preview.digest, "digest"),
+  };
+}
+
+const parseKinds = (value: unknown, path: string): ImportKind[] =>
+  list(value, path).map((kind) => oneOf(importKinds, kind, path));
+
+/** An import, and which of its files. */
+function parseImportFile(value: unknown, path: string) {
+  const at = object(value, path);
+  return {
+    import: parseBatchName(at.import, `${path}.import`),
+    file: strOrNull(at.file, `${path}.file`),
+  };
+}
+
+const readAs = (value: unknown): { read_as?: ImportReadAs[] } =>
+  value === undefined
+    ? {}
+    : {
+        read_as: list(value, "read_as").map((entry) => {
+          const file = object(entry, "read_as");
+          return {
+            source: str(file.source, "read_as.source"),
+            kinds: parseKinds(file.kinds, "read_as.kinds"),
+            continues:
+              file.continues === null
+                ? null
+                : parseImportFile(file.continues, "read_as.continues"),
+            files: texts(file.files, "read_as.files"),
+          };
+        }),
+      };
+
+/** Reads a `sources_needed` refusal. */
+export function parseImportSourcesNeeded(body: unknown): ImportSourcesNeeded {
+  const refusal = object(body, "refusal");
+  return {
+    error: oneOf(["sources_needed"], refusal.error, "error"),
+    files: list(refusal.files, "files").map((entry) => {
+      const file = object(entry, "files");
+      return {
+        source: str(file.source, "files.source"),
+        kinds: parseKinds(file.kinds, "files.kinds"),
+        group: bool(file.group, "files.group"),
+        suggested:
+          file.suggested === null
+            ? null
+            : parseImportFile(file.suggested, "files.suggested"),
+        could_be: list(file.could_be, "could_be").map((option) => {
+          const its = object(option, "could_be");
+          return {
+            ...parseImportFile(its, "could_be"),
+            files: texts(its.files, "could_be.files"),
+            kinds: parseKinds(its.kinds, "could_be.kinds"),
+            fits: bool(its.fits, "could_be.fits"),
+          };
+        }),
+      };
+    }),
   };
 }
 
@@ -782,14 +911,7 @@ function parseBatch(value: unknown, path: string): ImportBatch {
                       readPlacements(source.placements) ?? unreadable(path),
                   }
                 : {}),
-              ...(source.continues === undefined
-                ? {}
-                : {
-                    continues:
-                      source.continues === null
-                        ? null
-                        : recordId(source.continues, path),
-                  }),
+              ...(readSystemChoice(source) ?? unreadable(path)),
               ...(source.first_import === undefined
                 ? {}
                 : {
@@ -797,6 +919,11 @@ function parseBatch(value: unknown, path: string): ImportBatch {
                       source.first_import === null
                         ? null
                         : recordId(source.first_import, path),
+                  }),
+              ...(source.first_system === undefined
+                ? {}
+                : {
+                    first_system: strOrNull(source.first_system, path),
                   }),
               ...(source.first_file === undefined
                 ? {}
@@ -806,9 +933,7 @@ function parseBatch(value: unknown, path: string): ImportBatch {
               ...(source.links_by_number === undefined
                 ? {}
                 : {
-                    links_by_number: list(source.links_by_number, path).map(
-                      (kind) => oneOf(importKinds, kind, path),
-                    ),
+                    links_by_number: parseKinds(source.links_by_number, path),
                   }),
               ...(source.confirmed_id_column === undefined
                 ? {}
@@ -862,6 +987,7 @@ export function parseImportReport(body: unknown): ImportReport {
       };
     }),
     missing: parseMissing(report.missing ?? []),
+    ...readAs(report.read_as),
     kept: list(report.kept, "kept").map((entry) => {
       const kept = object(entry, "kept");
       return {
@@ -1002,6 +1128,43 @@ export function readImportSplit(
     choices.push({ value: c.value, kind: c.kind });
   }
   return { column: raw.column, choices };
+}
+
+/**
+ * What a source's choices say of its system, or null when they contradict each
+ * other: a file goes with an import's id, and a key with `continues: null`.
+ */
+export function readSystemChoice(
+  choice: Record<string, unknown>,
+): Pick<SourceChoices, "continues" | "continues_file" | "system"> | null {
+  const { continues, continues_file, system } = choice;
+  if (continues !== undefined && continues !== null && !isUuid(continues))
+    return null;
+  if (
+    continues_file !== undefined &&
+    !(
+      typeof continues === "string" &&
+      (continues_file === null ||
+        (typeof continues_file === "string" && continues_file !== ""))
+    )
+  )
+    return null;
+  if (
+    system !== undefined &&
+    !(
+      continues === null &&
+      typeof system === "string" &&
+      system.trim() !== "" &&
+      [...system].length <= MAX_IMPORT_SYSTEM_KEY &&
+      !system.includes("\0")
+    )
+  )
+    return null;
+  return {
+    ...(continues === undefined ? {} : { continues }),
+    ...(continues_file === undefined ? {} : { continues_file }),
+    ...(system === undefined ? {} : { system }),
+  };
 }
 
 /** The column a source's choices confirm, or null when they can't: it needs the import it continues. */
