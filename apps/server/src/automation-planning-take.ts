@@ -3,6 +3,8 @@ import {
   type ChecklistStepFields,
   checklistTemplateOf,
   normaliseStepFields,
+  type PlanningAction,
+  type PlanningRule,
   type RuleMatch,
   type RulePreview,
   type WorkType,
@@ -18,9 +20,7 @@ import {
 import {
   afterPlanning,
   decidePlanning,
-  type PlanningAction,
   type PlanningDecision,
-  type PlanningRule,
   type PlanningState,
   type PlanningThings,
 } from "./automation-planning.ts";
@@ -40,6 +40,23 @@ interface Moment {
   entry: string | null;
 }
 
+/**
+ * Someone's own say on the checklist, in `step`, a checklist step's audit
+ * entry: every change that neither a rule nor Hum made. A step that came with
+ * the PM isn't one, nor is taking it off to follow the PM's new version,
+ * whoever pressed the button.
+ */
+const CHOSE_CHECKLIST = `step.caused_by_rule IS NULL AND step.created_by NOT LIKE 'system:%'
+  AND NOT (step.after_value ->> 'from_pm_version_id' IS NOT NULL AND (
+    step.action = 'create'
+    OR (step.after_value ->> 'deleted_at' IS NOT NULL AND EXISTS (
+      SELECT 1 FROM audit_entry moved
+      WHERE moved.table_name = 'work_order' AND moved.record_id = asked.record_id
+        AND moved.sync_txid = step.sync_txid
+        AND hum_sync_era(moved.sync_seq) = hum_sync_era(step.sync_seq)
+        AND moved.before_value -> 'pm_version_id'
+            IS DISTINCT FROM moved.after_value -> 'pm_version_id'))))`;
+
 /** The work orders at `moments`, in their order; null for one that isn't there. */
 async function ordersAt(
   db: Db,
@@ -54,14 +71,8 @@ async function ordersAt(
        'changed', ARRAY(SELECT jsonb_object_keys(w.field_versions)),
        'checks', ARRAY(SELECT jsonb_object_keys(w.readiness)),
        'past_checks', past.checks,
-       'has_checklist', EXISTS (
-         SELECT 1 FROM checklist_step s
-         JOIN audit_entry made ON made.table_name = 'checklist_step'
-           AND made.record_id = s.id AND made.action = 'create'
-         WHERE s.work_order_id = asked.record_id
-           AND (asked.entry IS NULL OR made.id <= was.id
-                OR (made.sync_txid = was.sync_txid
-                    AND hum_sync_era(made.sync_seq) = hum_sync_era(was.sync_seq))))
+       'results', coalesce(list.results, false),
+       'checklist', CASE WHEN list.chosen THEN 'person' WHEN list.by_rule THEN 'rule' END
      ) AS state
      FROM unnest($1::uuid[], $2::bigint[]) WITH ORDINALITY AS asked (record_id, entry, n)
      CROSS JOIN LATERAL (
@@ -79,7 +90,18 @@ async function ordersAt(
        FROM audit_entry a
        LEFT JOIN LATERAL jsonb_object_keys(a.after_value -> 'readiness') k (name) ON true
        WHERE a.table_name = 'work_order' AND a.record_id = asked.record_id
-         AND a.id <= was.id) past`,
+         AND a.id <= was.id) past
+     CROSS JOIN LATERAL (
+       SELECT bool_or(step.table_name <> 'checklist_step') AS results,
+              bool_or(step.table_name = 'checklist_step' AND ${CHOSE_CHECKLIST}) AS chosen,
+              bool_or(step.caused_by_rule IS NOT NULL) AS by_rule
+       FROM audit_entry step
+       WHERE step.after_value ->> 'work_order_id' = asked.record_id::text
+         AND step.table_name IN ('checklist_step', 'checklist_result', 'checklist_signoff',
+                                 'checkpoint_result')
+         AND (asked.entry IS NULL OR step.id <= was.id
+              OR (step.sync_txid = was.sync_txid
+                  AND hum_sync_era(step.sync_seq) = hum_sync_era(was.sync_seq)))) list`,
     [moments.map((m) => m.order), moments.map((m) => m.entry)],
   );
   const found = new Map(rows.map((row) => [row.n, row.state]));
@@ -165,22 +187,37 @@ async function writePlanning(
       }),
     });
   } else {
+    // After every step it ever had, as applying it by hand does.
+    const { rows } = await tx.client.query<{ last: number }>(
+      "SELECT coalesce(max(position), 0) AS last FROM checklist_step WHERE work_order_id = $1",
+      [id],
+    );
     for (const [i, step] of write.steps.entries())
       await createRecord(tx, "checklist_step", {
         site_id: site,
         work_order_id: id,
-        position: i + 1,
+        position: (rows[0]?.last ?? 0) + i + 1,
         from_template_id: write.template,
         ...normaliseStepFields(step),
       });
   }
 }
 
+/** The part of an action that was written: all of it, or only the checks it added. */
+const written = (
+  action: PlanningAction,
+  write: NonNullable<PlanningDecision["write"]>,
+): PlanningAction =>
+  "checks" in write
+    ? { kind: "apply_readiness", checks: write.checks }
+    : action;
+
 /**
  * Takes one planning action in a run's transaction, as `TakeAction` does.
- * The engine has named the rule and its author as the change's source. Null
- * when it leaves the work order as it is, which it also does when the author
- * may no longer build the site's rules (rule 5).
+ * The engine holds the site and its rules' authors, and has named this rule
+ * and its author as the change's source. Null when it leaves the work order
+ * as it is, which it also does when the author may no longer build the
+ * site's rules (rule 5).
  */
 export async function takePlanningAction(
   tx: ActorTx,
@@ -189,9 +226,6 @@ export async function takePlanningAction(
 ): Promise<Json> {
   if (event.record_table !== "work_order") return null;
   const { site_id: site, author_id: author } = rule;
-  await tx.client.query("SELECT 1 FROM person WHERE id = $1 FOR SHARE", [
-    author,
-  ]);
   const access = await ruleAccess(tx.client, author, site);
   if ("error" in access || !access.builds) return null;
 
@@ -211,16 +245,11 @@ export async function takePlanningAction(
   );
   if (!write) return null;
   await writePlanning(tx, site, event.record_id, write);
-  return "checks" in write
-    ? { kind: action.kind, checks: write.checks }
-    : {
-        kind: action.kind,
-        value: "column" in write ? write.value : write.template,
-      };
+  return { ...written(action, write) };
 }
 
 /** A match, with what each of the rule's planning actions would have done, in their order. */
-export interface PlanningMatch extends RuleMatch {
+export interface PlanningMatch extends Omit<RuleMatch, "planning"> {
   planning: PlanningDecision[];
 }
 export type PlanningPreview = Omit<RulePreview, "matches"> & {
@@ -290,5 +319,24 @@ export async function previewPlanning(
       }
       return [{ ...match, planning }];
     }),
+  };
+}
+
+/** `previewPlanning`, with only what each match would have had filled in. */
+export async function previewFilled(
+  ...asked: Parameters<typeof previewPlanning>
+): Promise<RulePreview | { error: "not_found" | "role_refused" }> {
+  const { actions } = asked[3];
+  const preview = await previewPlanning(...asked);
+  if ("error" in preview) return preview;
+  return {
+    ...preview,
+    matches: preview.matches.map((match) => ({
+      ...match,
+      planning: actions.flatMap((action, i) => {
+        const write = match.planning[i]?.write;
+        return write ? [written(action, write)] : [];
+      }),
+    })),
   };
 }

@@ -1,8 +1,14 @@
 import { type ActorTx, setAuditContext } from "@hum/db";
-import { type RuleAction, ruleBuilderRoles } from "@hum/session";
+import {
+  isPlanningAction,
+  type NotifyAction,
+  type RuleAction,
+  ruleBuilderRoles,
+} from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { rolesAt } from "./access.ts";
 import { actingAs, matchesRule } from "./automation-match.ts";
+import { takePlanningAction } from "./automation-planning-take.ts";
 import { type RunnableRule, runnableRules } from "./automation-rules.ts";
 import {
   lockRuleAuthors,
@@ -40,8 +46,17 @@ export type TakeAction = (
   action: RuleAction,
 ) => Promise<Json>;
 
-/** `notify` raises one event, about the same record; the notifications sender finds and tells the people. */
-const takeAction: TakeAction = async (tx, { rule, event }, action) => {
+const takeAction: TakeAction = (tx, run, action) =>
+  isPlanningAction(action)
+    ? takePlanningAction(tx, run, action)
+    : notify(tx, run, action);
+
+/** Raises one event, about the same record; the notifications sender finds and tells the people. */
+async function notify(
+  tx: ActorTx,
+  { rule, event }: RuleRun,
+  action: NotifyAction,
+): Promise<Json> {
   await emitEvent(tx, {
     kind: "automation_rule_notice",
     siteId: rule.site_id,
@@ -64,7 +79,7 @@ const takeAction: TakeAction = async (tx, { rule, event }, action) => {
     },
   });
   return { kind: action.kind };
-};
+}
 
 async function runRules(
   client: PoolClient,

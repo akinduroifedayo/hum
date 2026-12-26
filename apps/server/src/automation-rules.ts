@@ -15,12 +15,12 @@ import {
   type AutomationRuleState,
   type AutomationRulesError,
   type AutomationRulesView,
-  type RuleCondition,
+  isPlanningAction,
   type RulePreviewView,
   type RuleRef,
   readAutomationRuleInput,
   readNewAutomationRule,
-  readRuleTrigger,
+  readRulePreview,
   ruleBuilderRoles,
   ruleRecipientRoles,
   ruleRefKinds,
@@ -30,6 +30,7 @@ import {
 import type { Pool, PoolClient } from "pg";
 import type { HeldRoles } from "./access.ts";
 import { actingAs, previewRule, ruleAccess } from "./automation-match.ts";
+import { previewFilled } from "./automation-planning-take.ts";
 import { lockRuleAuthors } from "./automation-safety.ts";
 
 type Db = Pool | PoolClient;
@@ -119,14 +120,23 @@ function stateOf(row: Row): AutomationRuleState {
   }
 }
 
-/** Stands for exactly what decides a match: site, event and conditions, in any order. */
+/**
+ * Stands for what a preview answers for: the site, the event, the conditions
+ * in any order, and the actions in theirs. It leaves the rest of the list
+ * out: a rule moved, or changed above this one, keeps its preview, since the
+ * overlap warning says which of the two fills a gap.
+ */
 function previewKey(
   site: string,
-  { event, conditions }: { event: string; conditions: RuleCondition[] },
+  {
+    event,
+    conditions,
+    actions,
+  }: Pick<AutomationRuleInput, "event" | "conditions" | "actions">,
 ): string {
   const parts = conditions.map((c) => JSON.stringify([c.kind, c.value])).sort();
   return createHash("sha256")
-    .update(JSON.stringify([site, event, parts]))
+    .update(JSON.stringify([site, event, parts, actions]))
     .digest("hex");
 }
 
@@ -136,11 +146,13 @@ const needsPreview = (row: Row) =>
 
 interface Thing extends RuleRef {
   work_type: WorkType | null;
+  parent_id: string | null;
 }
 
 /**
  * What a rule at the site can name, with whether it is gone: all of it, or
- * only `ids`. Someone to tell needs a staff sign-in and a role with an inbox.
+ * only `ids`. Someone to tell needs a staff sign-in and a role with an inbox,
+ * and a lead is anyone who may lead a work order here.
  */
 async function thingsAt(
   db: Db,
@@ -161,20 +173,25 @@ async function thingsAt(
          ON m.site_id = here.id AND m.person_id = p.id::text AND m.deleted_at IS NULL)
      SELECT * FROM (
        SELECT 'person' AS kind, id, NULL AS code, name, gone OR NOT signs_in AS gone,
-              NULL AS work_type FROM people
-       UNION ALL SELECT 'raised_by', id, NULL, name, gone, NULL FROM people
-       UNION ALL SELECT 'sub_type', t.id, NULL, t.name, t.deleted_at IS NOT NULL, t.work_type
+              NULL AS work_type, NULL::uuid AS parent_id FROM people
+       UNION ALL SELECT 'raised_by', id, NULL, name, gone, NULL, NULL FROM people
+       UNION ALL SELECT 'lead', id, NULL, name, NOT hum_site_worker($1, id::text), NULL, NULL
+         FROM people
+       UNION ALL SELECT 'sub_type', t.id, NULL, t.name, t.deleted_at IS NOT NULL, t.work_type, NULL
          FROM work_sub_type t JOIN here USING (organisation_id)
-       UNION ALL SELECT 'asset_type', t.id, NULL, t.name, t.deleted_at IS NOT NULL, NULL
+       UNION ALL SELECT 'asset_type', t.id, NULL, t.name, t.deleted_at IS NOT NULL, NULL, NULL
          FROM asset_type t JOIN here USING (organisation_id)
-       UNION ALL SELECT 'asset', id, code, name, deleted_at IS NOT NULL OR state = 'retired', NULL
+       UNION ALL SELECT 'asset', id, code, name, deleted_at IS NOT NULL OR state = 'retired', NULL, NULL
          FROM asset WHERE site_id = $1
-       UNION ALL SELECT 'location', l.id, l.code, hum_location_name(l, $4), l.deleted_at IS NOT NULL, NULL
+       UNION ALL SELECT 'location', l.id, l.code, hum_location_name(l, $4), l.deleted_at IS NOT NULL, NULL, l.parent_id
          FROM location l WHERE l.site_id = $1
-       UNION ALL SELECT 'crew', id, NULL, name, deleted_at IS NOT NULL OR archived_at IS NOT NULL, NULL
+       UNION ALL SELECT 'crew', id, NULL, name, deleted_at IS NOT NULL OR archived_at IS NOT NULL, NULL, NULL
          FROM site_crew WHERE site_id = $1
-       UNION ALL SELECT 'shift', id, NULL, name, deleted_at IS NOT NULL OR archived_at IS NOT NULL, NULL
+       UNION ALL SELECT 'shift', id, NULL, name, deleted_at IS NOT NULL OR archived_at IS NOT NULL, NULL, NULL
          FROM site_shift WHERE site_id = $1
+       UNION ALL SELECT 'checklist_template', id, NULL, name,
+                        deleted_at IS NOT NULL OR retired_at IS NOT NULL, NULL, NULL
+         FROM checklist_template WHERE site_id = $1
      ) thing
      WHERE $2::uuid[] IS NULL OR id = ANY ($2::uuid[])
      ORDER BY name, code, id`,
@@ -232,24 +249,29 @@ async function choicesAt(db: Db, site: string): Promise<AutomationRuleChoices> {
       kind,
       usable
         .filter((x) => x.kind === kind)
-        .map(({ id, code, name, work_type }) => ({
+        .map(({ id, code, name, work_type, parent_id }) => ({
           id,
           code,
           name,
           work_type,
+          parent_id,
         })),
     ]),
   ) as AutomationRuleChoices;
 }
 
-/** The first part of `rule` that names something the site can't use now. */
+/**
+ * The first part of `changes` that names something the site can't use now, or
+ * a sub-type of another work type than the one `rule` is for.
+ */
 async function refusedField(
   db: Db,
   site: string,
-  rule: Partial<AutomationRuleInput>,
+  rule: AutomationRuleInput,
+  changes: Partial<AutomationRuleInput>,
 ): Promise<AutomationRulesError | null> {
   for (const field of ["conditions", "actions"] as const) {
-    const named = ruleRefs({ [field]: rule[field] });
+    const named = ruleRefs({ [field]: changes[field] });
     if (named.length === 0) continue;
     const things = await thingsAt(
       db,
@@ -260,7 +282,18 @@ async function refusedField(
       things.some((x) => x.kind === kind && x.id === id && !x.gone);
     if (!named.every(usable)) return { error: "invalid", field };
   }
-  return null;
+  if (!changes.conditions && !changes.actions) return null;
+  const workType = rule.conditions.find((c) => c.kind === "work_type")?.value;
+  const filled = rule.actions.flatMap((action) =>
+    action.kind === "fill_sub_type" ? [action.value] : [],
+  );
+  if (!workType || filled.length === 0) return null;
+  const [subType] = (await thingsAt(db, site, filled)).filter(
+    (x) => x.kind === "sub_type",
+  );
+  return subType && subType.work_type !== workType
+    ? { error: "invalid", field: "actions" }
+    : null;
 }
 
 /** Who last changed any of `fields`, when that was after `version`. */
@@ -368,6 +401,19 @@ export async function runnableRules(
   );
 }
 
+/** The planning side of the rules that are on above `id`, or of all of them when it isn't in the list. */
+async function rulesAbove(db: Db, site: string, id: string | null) {
+  const order = (await rowsOf(db, site)).map((row) => row.id);
+  const at = id === null ? -1 : order.indexOf(id);
+  return (await runnableRules(db, site))
+    .filter((rule) => at < 0 || order.indexOf(rule.id) < at)
+    .map(({ event, conditions, actions }) => ({
+      event,
+      conditions,
+      actions: actions.filter(isPlanningAction),
+    }));
+}
+
 /**
  * A site's automation rules (#1494): listed and changed by its Planners,
  * Managers and Admins. It runs no rule and tells nobody. Every change may be
@@ -429,19 +475,35 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
         : view;
     },
 
-    /** What an event and conditions would have matched, saved or not (rule 8). */
+    /**
+     * What a rule would have matched, saved or not (rule 8), and what its
+     * planning actions would have filled after those of the rules on above
+     * it. `id` names a saved rule; any other is judged last in the list.
+     */
     async preview(
       actor: string,
       site: string,
       body: unknown,
     ): Promise<RulePreviewView | AutomationRulesError> {
-      const read = readRuleTrigger(body);
+      const read = readRulePreview(body);
       if ("field" in read) return { error: "invalid", field: read.field };
-      const { trigger } = read;
-      const preview = await previewRule(pool, actor, site, trigger, new Date());
+      const { id, rule } = read;
+      const now = new Date();
+      const planning = rule.actions.filter(isPlanningAction);
+      const preview =
+        planning.length === 0
+          ? await previewRule(pool, actor, site, rule, now)
+          : await previewFilled(
+              pool,
+              actor,
+              site,
+              { ...rule, actions: planning },
+              await rulesAbove(pool, site, id),
+              now,
+            );
       return "error" in preview
         ? preview
-        : { ...preview, key: previewKey(site, trigger) };
+        : { ...preview, key: previewKey(site, rule) };
     },
 
     /** Adds a rule last in the list, off, under the id the caller chose. */
@@ -455,7 +517,12 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
             return (await addedAs(tx.client, id, actor, read.rule))
               ? undefined
               : ID_REFUSED;
-          const refused = await refusedField(tx.client, site, read.rule);
+          const refused = await refusedField(
+            tx.client,
+            site,
+            read.rule,
+            read.rule,
+          );
           if (refused) return refused;
           const { seq } = await hereAndNow(tx.client);
           await createRecord<RecordFields>(tx, "automation_rule", {
@@ -497,7 +564,7 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
         if (Object.keys(changes).length === 0) return undefined;
         const refused =
           (await changedSince(tx.client, rule, FIELDS, version)) ??
-          (await refusedField(tx.client, site, changes));
+          (await refusedField(tx.client, site, read.rule, changes));
         if (refused) return refused;
         await updateRecord(tx, "automation_rule", id, jsonColumns(changes));
         return undefined;
@@ -507,7 +574,7 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
     /**
      * Switches on a rule as it was at `version`, or resumes a paused one, from
      * now: it runs for nothing that reached Hum before. `preview_key` is needed unless the rule is
-     * paused by a person with its conditions as they were last switched on.
+     * paused by a person with its conditions and actions as they were last switched on.
      */
     async switchOn(
       actor: string,

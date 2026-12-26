@@ -1,10 +1,13 @@
-import type {
-  AutomationRuleInput,
-  ChecklistStepFields,
-  ReadinessCheckName,
-  RuleCondition,
-  WorkOrderStatus,
-  WorkType,
+import {
+  type ChecklistStepFields,
+  type FilledColumn,
+  type PlanningAction,
+  type PlanningTarget,
+  planningColumn,
+  planningTargets,
+  type ReadinessCheckName,
+  type WorkOrderStatus,
+  type WorkType,
 } from "@hum/session";
 
 /**
@@ -12,24 +15,6 @@ import type {
  * rest alone (#1501; Automation rules 3, 4, 6 and 10). It decides only:
  * `automation-planning-take.ts` reads, writes and previews.
  */
-
-export type PlanningAction =
-  | { kind: "fill_lead" | "fill_crew" | "fill_sub_type"; value: string }
-  /** The checks that apply. It takes none off, and marks none met. */
-  | { kind: "apply_readiness"; checks: ReadinessCheckName[] }
-  | { kind: "apply_checklist"; value: string };
-
-const COLUMN = {
-  fill_lead: "lead_id",
-  fill_crew: "crew_id",
-  fill_sub_type: "sub_type_id",
-} as const;
-export type FilledColumn = (typeof COLUMN)[keyof typeof COLUMN];
-/** One gap. The first rule in the list to fill it wins (rule 6). */
-export type PlanningTarget =
-  | FilledColumn
-  | "checklist"
-  | `readiness:${ReadinessCheckName}`;
 
 /** A work order as it was at one moment, with what was ever on it. */
 export interface PlanningState {
@@ -47,8 +32,14 @@ export interface PlanningState {
   /** The checks that apply, and those that ever did. */
   checks: readonly string[];
   past_checks: readonly string[];
-  /** It has, or had, a checklist step. */
-  has_checklist: boolean;
+  /** Someone ever recorded a result on its checklist, also one cleared since. */
+  results: boolean;
+  /**
+   * Who last settled its checklist: a person who added, changed or took off
+   * a step or a template, or else a rule that applied one. Null for no steps
+   * and for steps that only came with its PM.
+   */
+  checklist: "person" | "rule" | null;
 }
 
 /** What the actions name that the site can use now. */
@@ -64,7 +55,9 @@ export type PlanningKept =
   | "status"
   | "begun"
   | "filled"
-  /** Someone emptied it, and a rule doesn't put it back. */
+  /** Its checklist has had a result. */
+  | "recorded"
+  /** Someone emptied it, or saw to its checklist, and a rule leaves that as it is. */
   | "cleared"
   /** The lead is already one of the others on the work. */
   | "assigned"
@@ -84,17 +77,6 @@ export interface PlanningDecision {
 const TO_FILL: readonly WorkOrderStatus[] = ["approved", "planned"];
 const BEFORE_START: readonly WorkOrderStatus[] = [...TO_FILL, "scheduled"];
 
-export function planningTargets(action: PlanningAction): PlanningTarget[] {
-  switch (action.kind) {
-    case "apply_readiness":
-      return action.checks.map((check) => `readiness:${check}` as const);
-    case "apply_checklist":
-      return ["checklist"];
-    default:
-      return [COLUMN[action.kind]];
-  }
-}
-
 export function decidePlanning(
   order: PlanningState,
   action: PlanningAction,
@@ -104,7 +86,7 @@ export function decidePlanning(
     write: null,
     kept: planningTargets(action).map((target) => ({ target, why })),
   });
-  const fills = action.kind in COLUMN;
+  const fills = action.kind in planningColumn;
   if (order.begun) return keep("begun");
   if (!(fills ? TO_FILL : BEFORE_START).includes(order.status))
     return keep("status");
@@ -122,14 +104,16 @@ export function decidePlanning(
     };
   }
   if (action.kind === "apply_checklist") {
-    if (order.has_checklist) return keep("filled");
+    if (order.results) return keep("recorded");
+    if (order.checklist)
+      return keep(order.checklist === "rule" ? "filled" : "cleared");
     const steps = things.templates.get(action.value);
     if (!steps?.length) return keep("unusable");
     return { write: { template: action.value, steps }, kept: [] };
   }
 
   const { value } = action;
-  const column = COLUMN[action.kind];
+  const column = planningColumn[action.kind];
   if (order[column] !== null) return keep("filled");
   if (order.changed.includes(column)) return keep("cleared");
   if (action.kind === "fill_lead" && order.assignee_ids.includes(value))
@@ -160,86 +144,5 @@ export function afterPlanning(
       checks: [...order.checks, ...write.checks],
       past_checks: [...order.past_checks, ...write.checks],
     };
-  return { ...order, has_checklist: true };
-}
-
-/** A rule with the planning actions it takes, in their order. */
-export interface PlanningRule
-  extends Pick<AutomationRuleInput, "name" | "event" | "conditions"> {
-  id: string;
-  actions: PlanningAction[];
-}
-
-/** Two rules that may both match one event and fill the same gap. */
-export interface PlanningOverlap {
-  target: PlanningTarget;
-  /** The earlier in the list, which wins when both could fill it. */
-  first: { id: string; name: string };
-  second: { id: string; name: string };
-}
-
-/**
- * Each of the site's locations by id, with the id of the one it is in, or
- * null at the top. The caller supplies them all, as they are now. One that is
- * missing has an unknown place, so rules that name it are warned about.
- */
-export type LocationParents = ReadonlyMap<string, string | null>;
-
-/** Whether `id` is `other` or in it; null when the tree can't settle it. */
-function isWithin(
-  id: string,
-  other: string,
-  parents: LocationParents,
-): boolean | null {
-  const seen = new Set<string>();
-  let at: string | null | undefined = id;
-  while (typeof at === "string" && !seen.has(at)) {
-    if (at === other) return true;
-    seen.add(at);
-    at = parents.get(at);
-  }
-  return at === null ? false : null;
-}
-
-/** A title holds many words, and a record is in a location and all above it. It has one of anything else. */
-function mayBothHold(
-  a: RuleCondition,
-  b: RuleCondition,
-  parents: LocationParents,
-): boolean {
-  if (a.kind !== b.kind || a.kind === "title_words") return true;
-  if (a.kind !== "location" || b.kind !== "location")
-    return a.value === b.value;
-  return (
-    isWithin(a.value, b.value, parents) !== false ||
-    isWithin(b.value, a.value, parents) !== false
-  );
-}
-
-/** The overlaps to warn about between `rules`, given in the order they run. */
-export function planningOverlaps(
-  rules: readonly PlanningRule[],
-  parents: LocationParents,
-): PlanningOverlap[] {
-  return rules.flatMap((second, at) =>
-    rules
-      .slice(0, at)
-      .filter(
-        (first) =>
-          first.event === second.event &&
-          first.conditions.every((a) =>
-            second.conditions.every((b) => mayBothHold(a, b, parents)),
-          ),
-      )
-      .flatMap((first) => {
-        const filled = new Set(first.actions.flatMap(planningTargets));
-        return [...new Set(second.actions.flatMap(planningTargets))]
-          .filter((target) => filled.has(target))
-          .map((target) => ({
-            target,
-            first: { id: first.id, name: first.name },
-            second: { id: second.id, name: second.name },
-          }));
-      }),
-  );
+  return { ...order, checklist: order.checklist ?? "rule" };
 }

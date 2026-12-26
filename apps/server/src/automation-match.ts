@@ -222,6 +222,7 @@ export async function previewRule(
         code: text(facts.record.code),
         title: text(facts.record.title ?? facts.record.name),
         at: event.created_at.toISOString(),
+        planning: [],
       });
   }
   return preview;

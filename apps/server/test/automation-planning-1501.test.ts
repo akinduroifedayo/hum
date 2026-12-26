@@ -10,34 +10,45 @@ import {
   updateRecord,
   withActor,
 } from "@hum/db";
-import type { Role } from "@hum/session";
+import {
+  AUDIT_SOURCES_HEADER,
+  type AuditEntryView,
+  type AutomationRuleInput,
+  addDays,
+  auditSources,
+  isPlanningAction,
+  type PlanningAction,
+  type PlanningRule,
+  parseAgentWithKey,
+  parseRulePreview,
+  type Role,
+  type RuleAction,
+  siteToday,
+  weekStartOf,
+} from "@hum/session";
 import {
   runAutomationRules,
   type TakeAction,
 } from "../src/automation-engine.ts";
 import {
-  type PlanningAction,
-  type PlanningRule,
-  planningOverlaps,
-} from "../src/automation-planning.ts";
-import {
   previewPlanning,
   takePlanningAction,
 } from "../src/automation-planning-take.ts";
 import { applyTemplate } from "../src/checklists.ts";
+import { runPmSweep } from "../src/pms.ts";
 import {
   applyReadinessCommand,
   applyWorkOrderUpdate,
   insertWorkOrder,
 } from "../src/work-orders.ts";
 import { automationSteps } from "./automation-steps.ts";
-import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
+import {
+  noCloseOutRequired,
+  type SyncHarness,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
-/**
- * Planning actions through the real engine and database (#1501). The rules'
- * page can't save these actions yet, so each rule is saved telling someone,
- * and `taken` hands the engine its planning actions instead.
- */
+/** Planning actions through the rules' own service, the real engine and database (#1501). */
 
 let h: SyncHarness;
 let steps: Awaited<ReturnType<typeof automationSteps>>;
@@ -178,33 +189,36 @@ const didOn = async (record: string) =>
     )
   ).rows;
 
-const planned = new Map<string, PlanningAction[]>();
-/** A rule that is on, with planning actions. */
-async function ruleOn(
+const TELL: RuleAction = {
+  kind: "notify",
+  people: [],
+  roles: ["Supervisor"],
+  crews: [],
+};
+const ruleOf = (
   name: string,
-  actions: PlanningAction[],
+  actions: RuleAction[],
+  over: Partial<AutomationRuleInput> = {},
+): AutomationRuleInput => ({
+  name,
+  event: "work_order_created",
+  conditions: [{ kind: "work_type", value: "breakdown" }],
+  actions,
+  ...over,
+});
+/** A rule that is on, by the Planner or someone else. */
+const ruleOn = (
+  name: string,
+  actions: RuleAction[],
   {
     by = planner,
-    event = "work_order_created",
-  }: { by?: string; event?: PlanningRule["event"] } = {},
-) {
-  const id = await steps.addOn(by, site, {
-    name,
-    event,
-    conditions: [{ kind: "work_type", value: "breakdown" }],
-    actions: [{ kind: "notify", people: [tech], roles: [], crews: [] }],
-  });
-  planned.set(id, actions);
-  return id;
-}
-const taken: TakeAction = async (tx, run) => {
-  const did = [];
-  for (const action of planned.get(run.rule.id) ?? [])
-    did.push(await takePlanningAction(tx, run, action));
-  return did.some((one) => one !== null) ? did : null;
-};
-const run = async (order: string) =>
-  steps.deliver([await eventOf(order)], taken);
+    ...over
+  }: Partial<AutomationRuleInput> & { by?: string } = {},
+) => steps.addOn(by, site, ruleOf(name, actions, over));
+/** As the engine takes a planning action, for a test that steps in. */
+const taken: TakeAction = async (tx, run, action) =>
+  isPlanningAction(action) ? takePlanningAction(tx, run, action) : null;
+const run = async (order: string) => steps.deliver([await eventOf(order)]);
 
 const EVERY = (): PlanningAction[] => [
   { kind: "fill_lead", value: tech },
@@ -270,18 +284,7 @@ test("a Manager's rule fills every gap, each in the audit trail under the rule a
   assert.deepEqual(await didOn(order), [
     {
       rule_id: rule,
-      did: [
-        [
-          { kind: "fill_lead", value: tech },
-          { kind: "fill_crew", value: crewB },
-          { kind: "fill_sub_type", value: leak },
-          {
-            kind: "apply_readiness",
-            checks: ["machine_available", "permit_or_lockout"],
-          },
-          { kind: "apply_checklist", value: template },
-        ],
-      ],
+      did: EVERY(),
     },
   ]);
 
@@ -379,7 +382,7 @@ test("a person undoes what a rule did, and a later event doesn't put it back", a
   await byHand(order, { lead_id: null, crew_id: crewA, sub_type_id: null });
   await chooseByHand(order, false);
   await edit("work_order", order, { status: "planned" });
-  await steps.deliver([await eventOf(order, "work_order_status_moved")], taken);
+  await steps.deliver([await eventOf(order, "work_order_status_moved")]);
   const now = await orderNow(order);
   assert.deepEqual(
     [now.lead_id, now.crew_id, now.sub_type_id],
@@ -389,7 +392,7 @@ test("a person undoes what a rule did, and a later event doesn't put it back", a
   assert.equal((await stepsOn(order)).length, 2);
   assert.deepEqual(
     (await didOn(order)).map((r) => r.did.length),
-    [1, 0],
+    [5, 0],
   );
 });
 
@@ -481,34 +484,22 @@ test("the first rule that can fill a gap wins it, in list order", async () => {
   assert.equal(await crewOf(), crewB, "one that can't fill it gives way");
 });
 
-test("nothing is taken from another site, for another work type, or for someone who can't lead", async () => {
-  const here = site;
-  const other = (await h.createSite("Example Annex", [planner], ["Planner"]))
-    .id;
-  const outsider = await h.person("Sample Outsider");
-  site = other;
-  await member(outsider, "Technician");
-  site = here;
-  const crew = await make("site_crew", { site_id: other, name: "Crew C" });
-  const theirs = await make("checklist_template", {
-    site_id: other,
-    name: "Sample other",
-    steps: JSON.stringify([STEP]),
-  });
-  const retired = await make("checklist_template", {
-    site_id: site,
-    name: "Sample retired",
-    steps: JSON.stringify([STEP]),
-  });
-  await edit("checklist_template", retired, { retired_at: new Date() });
-  await ruleOn("Names what it can't use", [
-    { kind: "fill_lead", value: outsider },
-    { kind: "fill_lead", value: manager },
-    { kind: "fill_crew", value: crew },
-    { kind: "fill_sub_type", value: guarding },
-    { kind: "apply_checklist", value: theirs },
-    { kind: "apply_checklist", value: retired },
-  ]);
+test("what is gone since, for another work type, or someone who can't lead any more fills nothing", async () => {
+  const leaver = await h.person("Sample Leaver");
+  const membership = await member(leaver, "Technician");
+  await ruleOn(
+    "Names what it can't use",
+    [
+      { kind: "fill_lead", value: leaver },
+      { kind: "fill_crew", value: crewA },
+      { kind: "fill_sub_type", value: guarding },
+      { kind: "apply_checklist", value: template },
+    ],
+    { conditions: [] },
+  );
+  await edit("site_member", membership, { roles: ["Viewer"] }, h.admin);
+  await edit("site_crew", crewA, { archived_at: new Date() }, h.admin);
+  await edit("checklist_template", template, { retired_at: new Date() });
   const order = await raise();
   await run(order);
   assert.deepEqual(await gapsOf(order), NOTHING);
@@ -522,6 +513,8 @@ test("nothing is taken from another site, for another work type, or for someone 
   assert.equal((await orderNow(assigned)).lead_id, null);
 
   // An event at one site never reaches a work order at another.
+  const other = (await h.createSite("Example Annex", [planner], ["Planner"]))
+    .id;
   const rule = { site_id: other, author_id: planner };
   const did = await as("system:automation", (tx) =>
     takePlanningAction(
@@ -530,29 +523,48 @@ test("nothing is taken from another site, for another work type, or for someone 
         rule,
         event: { record_table: "work_order", record_id: order },
       } as never,
-      { kind: "fill_crew", value: crew },
+      { kind: "fill_crew", value: crewB },
     ),
   );
   assert.equal(did, null);
 });
 
-test("an author who loses the right to build during the run fills nothing", async () => {
+test("an author's lost right waits for the run under way, and the next one fills nothing", async () => {
   const author = await h.person("Sample Author");
   const membership = await member(author, "Planner");
   await ruleOn("By the author", EVERY(), { by: author });
-  const order = await raise();
-  await steps.deliver([await eventOf(order)], async (tx, run) => {
-    await edit("site_member", membership, { roles: ["Supervisor"] }, h.admin);
-    return taken(tx, run, { kind: "notify", people: [], roles: [], crews: [] });
+  const [order, next] = [await raise(), await raise()];
+  let losing: Promise<unknown> | undefined;
+  await steps.deliver([await eventOf(order)], async (tx, run, action) => {
+    if (!losing) {
+      losing = edit("site_member", membership, { roles: ["Viewer"] }, h.admin);
+      await blocked();
+    }
+    return taken(tx, run, action);
   });
-  assert.deepEqual(await gapsOf(order), NOTHING);
-  assert.deepEqual(await stepsOn(order), []);
+  await losing;
+  assert.equal((await orderNow(order)).crew_id, crewB);
+
+  // Asked anyway, an action looks at its author again.
+  const did = await as("system:automation", (tx) =>
+    takePlanningAction(
+      tx,
+      {
+        rule: { site_id: site, author_id: author },
+        event: { record_table: "work_order", record_id: next },
+      } as never,
+      { kind: "fill_crew", value: crewB },
+    ),
+  );
+  assert.equal(did, null);
+  await run(next);
+  assert.deepEqual(await gapsOf(next), NOTHING);
 });
 
 test("a failure partway leaves nothing, and the next try does it all once", async (t) => {
   t.mock.method(console, "error", () => {});
   await ruleOn("Fills all", EVERY());
-  await ruleOn("Fails", []);
+  await ruleOn("Fails", [TELL]);
   const order = await raise();
   const event = await eventOf(order);
   let wrote = false;
@@ -573,8 +585,8 @@ test("a failure partway leaves nothing, and the next try does it all once", asyn
     "SELECT 1 FROM hum_event WHERE record_id = $1 AND kind = 'work_assigned'";
   assert.equal((await h.pool.query(told, [order])).rowCount, 0);
 
-  await steps.deliver([event], taken);
-  await steps.deliver([event], taken);
+  await steps.deliver([event]);
+  await steps.deliver([event]);
   assert.equal((await orderNow(order)).crew_id, crewB);
   assert.equal((await stepsOn(order)).length, 2);
   assert.equal((await h.pool.query(told, [order])).rowCount, 2);
@@ -590,7 +602,7 @@ test("a person's change under way lands first and is kept", async () => {
   let reading: Promise<number> | undefined;
   await as(planner, async (tx) => {
     await applyWorkOrderUpdate(tx, planner, order, { crew_id: crewA });
-    reading = steps.deliver([event], taken);
+    reading = steps.deliver([event]);
     await blocked();
   });
   await reading;
@@ -600,26 +612,30 @@ test("a person's change under way lands first and is kept", async () => {
 
 test("two servers fill each work order once", async () => {
   await ruleOn("Fills all", EVERY());
+  await ruleOn("Second", [{ kind: "fill_crew", value: crewA }]);
   const orders = [await raise(), await raise(), await raise()];
-  await steps.deliver([], taken);
+  await steps.deliver([]);
   await h.pool.query(
     `UPDATE hum_event_read SET read_at = NULL, ready_at = now()
      WHERE reader = 'automation_rules' AND event_id = ANY ($1::uuid[])`,
     [await Promise.all(orders.map((order) => eventOf(order)))],
   );
   await Promise.all([
-    runAutomationRules(h.appPool, { take: taken }),
-    runAutomationRules(h.appPool, { take: taken }),
+    runAutomationRules(h.appPool),
+    runAutomationRules(h.appPool),
   ]);
   for (const order of orders) {
     assert.equal((await orderNow(order)).crew_id, crewB);
     assert.equal((await stepsOn(order)).length, 2);
-    assert.equal((await didOn(order)).length, 1);
+    assert.deepEqual(
+      (await didOn(order)).map(({ did }) => did.length),
+      [5, 0],
+    );
   }
 });
 
 test("the database lets a rule add checks only: none met, none taken off, and none on cancelled work", async () => {
-  const rule = await ruleOn("Sample rule", []);
+  const rule = await ruleOn("Sample rule", [TELL]);
   const order = await raise();
   await chooseByHand(order, true);
   const write = (readiness: object, id = rule) =>
@@ -660,7 +676,11 @@ test("the preview says what each action would have done then, as the engine does
   const conditions = [{ kind: "work_type", value: "breakdown" } as const];
   const event = "work_order_created" as const;
   const ahead = [
-    { event, conditions, actions: [{ kind: "fill_crew", value: crewA }] },
+    {
+      event,
+      conditions,
+      actions: [{ kind: "fill_crew" as const, value: crewA }],
+    },
   ] satisfies Omit<PlanningRule, "id" | "name">[];
   const rule = { event, conditions, actions: EVERY() };
 
@@ -715,7 +735,7 @@ test("the preview says what each action would have done then, as the engine does
     "write",
     "write",
     "write",
-    "checklist filled",
+    "checklist cleared",
   ]);
   assert.equal(second.get(blank)?.[1], "crew_id filled");
 
@@ -723,10 +743,9 @@ test("the preview says what each action would have done then, as the engine does
   await ruleOn("Previewed", EVERY());
   const live = await raise();
   await run(live);
-  const did = (await didOn(live))[1]?.did[0] as unknown[];
   assert.deepEqual(
-    did.map((one) => one !== null),
-    second.get(blank)?.map((one) => one === "write"),
+    (await didOn(live))[1]?.did,
+    EVERY().filter((_, i) => second.get(blank)?.[i] === "write"),
   );
 
   assert.deepEqual(
@@ -797,79 +816,564 @@ test("after a restore, a later change that reuses the event's transaction ID isn
   );
 });
 
-test("rules that may fill the same gap for one event are named, the earlier first", () => {
-  const rule = (
-    name: string,
-    over: Partial<PlanningRule> = {},
-  ): PlanningRule => ({
-    id: name,
-    name,
-    event: "work_order_created",
-    conditions: [{ kind: "work_type", value: "breakdown" }],
-    actions: [
-      { kind: "fill_crew", value: "crew" },
-      { kind: "apply_readiness", checks: ["parts_kitted"] },
-    ],
-    ...over,
+test("a person's change that waits for the run lands after it and is kept", async () => {
+  await ruleOn("Fills all", EVERY());
+  const order = await raise();
+  let byThem: Promise<void> | undefined;
+  await steps.deliver([await eventOf(order)], async (tx, run, action) => {
+    const did = await taken(tx, run, action);
+    if (!byThem) {
+      byThem = byHand(order, { lead_id: null, crew_id: crewA });
+      await blocked();
+    }
+    return did;
   });
-  const found = planningOverlaps(
-    [
-      rule("A"),
-      rule("Other type", {
-        conditions: [{ kind: "work_type", value: "safety" }],
-      }),
-      rule("Other event", { event: "work_order_status_moved" }),
-      rule("Other gap", { actions: [{ kind: "fill_lead", value: "lead" }] }),
-      rule("Any place", {
-        conditions: [{ kind: "location", value: "hall" }],
-        actions: [{ kind: "fill_crew", value: "crew" }],
-      }),
-    ],
-    new Map(),
-  ).map(({ target, first, second }) => [target, first.name, second.name]);
-  assert.deepEqual(found, [
-    ["crew_id", "A", "Any place"],
-    ["crew_id", "Other type", "Any place"],
-  ]);
+  await byThem;
+  const now = await orderNow(order);
   assert.deepEqual(
-    planningOverlaps([rule("A"), rule("B")], new Map()).map((o) => o.target),
-    ["crew_id", "readiness:parts_kitted"],
+    [now.lead_id, now.crew_id, now.sub_type_id],
+    [null, crewA, leak],
+  );
+  await run(order);
+  assert.equal((await orderNow(order)).lead_id, null);
+});
+
+test("the run that is one too many in an hour writes nothing, and no event a rule caused starts one", async () => {
+  const rule = await ruleOn("Busy", EVERY());
+  const orders = [];
+  for (let i = 0; i < 101; i++) orders.push(await raise());
+  await steps.deliver(await Promise.all(orders.map((id) => eventOf(id))));
+  const last = orders.at(-1) ?? "";
+  assert.equal((await orderNow(orders[99] ?? "")).crew_id, crewB);
+  assert.deepEqual(await gapsOf(last), NOTHING);
+  assert.deepEqual(await stepsOn(last), []);
+  assert.deepEqual((await didOn(last))[0]?.did, []);
+  const { state } =
+    (await steps.rules(planner, site)).find((r) => r.id === rule) ?? {};
+  assert.equal(state?.kind, "paused_by_hum");
+
+  await h.pool.query(
+    "UPDATE hum_event_read SET ready_at = now() WHERE reader = 'automation_rules' AND read_at IS NULL",
+  );
+  await runAutomationRules(h.appPool);
+  const { rows } = await h.pool.query(
+    "SELECT count(*)::int AS n FROM automation_rule_run WHERE rule_id = $1",
+    [rule],
+  );
+  assert.equal(rows[0].n, 101);
+});
+
+/** Records a result on the order's first step. */
+const record = (order: string) =>
+  as(tech, async (tx) => {
+    await tx.client.query(
+      `INSERT INTO checklist_result (site_id, work_order_id, step_id, outcome, recorded_at)
+       SELECT site_id, work_order_id, id, 'pass', now() FROM checklist_step
+       WHERE work_order_id = $1 AND deleted_at IS NULL ORDER BY position LIMIT 1`,
+      [order],
+    );
+  });
+
+test("a rule adds its checklist after the PM's steps, until a result or a person's own change", async () => {
+  await noCloseOutRequired(h.appPool, site);
+  const { token } = await h.signIn(planner);
+  const api = async (method: string, path: string, body: unknown) => {
+    const res = await h.app.request(`http://hum.test${path}`, {
+      method,
+      headers: { ...h.bearer(token), "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const answer = (await res.json()) as {
+      pm: { id: string; version: number };
+      version: { number: number };
+    };
+    assert.ok(res.ok, JSON.stringify(answer));
+    return answer;
+  };
+  const pms = `/api/sites/${site}/pms`;
+  /** A PM's work order with two steps of its own, as the sweep makes it. */
+  const fromPm = async () => {
+    const asset_id = await make("asset", {
+      site_id: site,
+      location_id: hall,
+      name: "Sample pump",
+    });
+    const { pm } = await api("POST", pms, {
+      asset_id,
+      title: "Inspect seals",
+      interval_days: 30,
+      start_on: addDays(siteToday(new Date(), "Europe/Berlin"), -28),
+      lead_days: 4,
+      checklist: [STEP, { ...STEP, title: "Seal is dry" }],
+    });
+    await runPmSweep(h.appPool, new Date());
+    const { rows } = await h.pool.query<{ id: string }>(
+      "SELECT id FROM work_order WHERE pm_id = $1",
+      [pm.id],
+    );
+    return { pm, order: rows[0]?.id ?? assert.fail("no work order") };
+  };
+  await ruleOn("PM work", [{ kind: "apply_checklist", value: template }], {
+    conditions: [],
+  });
+  await ruleOn("Second", [{ kind: "apply_checklist", value: template }], {
+    conditions: [],
+  });
+  const added = async (order: string) =>
+    (await stepsOn(order)).filter((s) => s.from_template_id === template);
+
+  const { order: plain } = await fromPm();
+  await run(plain);
+  assert.deepEqual(
+    (await stepsOn(plain)).map((s) => [s.position, s.from_template_id]),
+    [
+      [1, null],
+      [2, null],
+      [3, template],
+      [4, template],
+    ],
+    "after the PM's two steps, and only once",
+  );
+
+  // A person applies the PM's new version, which isn't a choice of steps.
+  const { pm, order: moved } = await fromPm();
+  const { version } = await api("PATCH", `${pms}/${pm.id}`, {
+    version: pm.version,
+    checklist: [{ ...STEP, title: "Seal is new" }],
+  });
+  await api("POST", `${pms}/${pm.id}/apply`, {
+    pm_version: version.number,
+    work_order_id: moved,
+  });
+  await run(moved);
+  assert.deepEqual(
+    (await stepsOn(moved)).map((s) => s.title),
+    ["Seal is new", "Belt guard is on", "Belt runs true"],
+  );
+
+  const { order: recorded } = await fromPm();
+  await record(recorded);
+  const { order: cleared } = await fromPm();
+  await record(cleared);
+  // Hum keeps every result. One gone from the table still shows in the trail.
+  const loader = await h.pool.connect();
+  try {
+    await loader.query("BEGIN");
+    await loader.query("SET LOCAL session_replication_role = replica");
+    const gone = await loader.query(
+      "DELETE FROM checklist_result WHERE work_order_id = $1",
+      [cleared],
+    );
+    assert.equal(gone.rowCount, 1);
+    await loader.query("COMMIT");
+  } finally {
+    loader.release();
+  }
+  const firstStep = async (order: string) =>
+    (
+      await h.pool.query<{ id: string }>(
+        `SELECT id FROM checklist_step WHERE work_order_id = $1 AND deleted_at IS NULL
+         ORDER BY position LIMIT 1`,
+        [order],
+      )
+    ).rows[0]?.id ?? assert.fail("no step");
+  const { order: removed } = await fromPm();
+  const off = await firstStep(removed);
+  await as(planner, (tx) => removeRecord(tx, "checklist_step", off));
+  const { order: edited } = await fromPm();
+  await edit("checklist_step", await firstStep(edited), { title: "Seal" });
+  const { order: grown } = await fromPm();
+  await as(planner, (tx) =>
+    createRecord(tx, "checklist_step", {
+      ...STEP,
+      site_id: site,
+      work_order_id: grown,
+      position: 3,
+    }),
+  );
+  for (const [why, order] of Object.entries({
+    recorded,
+    cleared,
+    removed,
+    edited,
+    grown,
+  })) {
+    await run(order);
+    assert.deepEqual(await added(order), [], why);
+  }
+
+  // Steps a rule added, then taken off by a person, don't come back.
+  for (const { id } of (
+    await h.pool.query<{ id: string }>(
+      "SELECT id FROM checklist_step WHERE work_order_id = $1 AND from_template_id = $2",
+      [plain, template],
+    )
+  ).rows)
+    await as(planner, (tx) => removeRecord(tx, "checklist_step", id));
+  await ruleOn(
+    "When it moves",
+    [{ kind: "apply_checklist", value: template }],
+    { event: "work_order_status_moved", conditions: [] },
+  );
+  await edit("work_order", plain, { status: "planned" });
+  await steps.deliver([await eventOf(plain, "work_order_status_moved")]);
+  assert.deepEqual(await added(plain), []);
+});
+
+test("a choice a phone sends late stands over what a rule filled, and a clash between people is still one", async () => {
+  await ruleOn("Fills all", EVERY());
+  const device = await h.signIn(planner);
+  const send = (id: string, fields: Record<string, string | null>) =>
+    h.sync.push(
+      { person_id: planner, device_id: device.device_id, client: "phone" },
+      [
+        {
+          change_id: randomUUID(),
+          site_id: site,
+          table: "work_order",
+          record_id: id,
+          op: "update",
+          fields,
+          base: {},
+          made_at: new Date(Date.now() - 3_600_000).toISOString(),
+          made_offline: true,
+        },
+      ],
+    );
+  const order = await raise();
+  await run(order);
+  const [receipt] = await send(order, {
+    lead_id: null,
+    crew_id: crewA,
+    sub_type_id: null,
+  });
+  assert.equal(receipt?.outcome, "applied", JSON.stringify(receipt));
+  const now = await orderNow(order);
+  assert.deepEqual(
+    [now.lead_id, now.crew_id, now.sub_type_id],
+    [null, crewA, null],
+  );
+  await run(order);
+  assert.equal((await orderNow(order)).lead_id, null);
+
+  // Someone else changed what the rule filled, before the phone sent this.
+  const between = await raise();
+  await run(between);
+  await edit("work_order", between, { crew_id: null }, h.admin);
+  const [clash] = await send(between, { crew_id: crewA });
+  assert.equal(clash?.outcome, "conflict");
+  assert.equal((await orderNow(between)).crew_id, null);
+});
+
+test("after a restore a rule switched on again leaves a person's own choices alone", async () => {
+  const rule = await ruleOn("Fills all", EVERY(), {
+    event: "work_order_status_moved",
+  });
+  const order = await raise();
+  await byHand(order, { lead_id: tech, crew_id: crewA, sub_type_id: leak });
+  await byHand(order, { lead_id: null, crew_id: null, sub_type_id: null });
+  await chooseByHand(order, true);
+  await chooseByHand(order, false);
+  for (const { id } of await templateByHand(order))
+    await as(planner, (tx) => removeRecord(tx, "checklist_step", id));
+  // The first change after the restore reuses the ID of the one that raised it.
+  await reusingId(order, () => byHand(order, { title: "Belt slips again" }));
+  assert.equal(
+    (await steps.rules(planner, site)).find((r) => r.id === rule)?.state.kind,
+    "restored",
+  );
+  await steps.switchOn(h.admin, site, rule);
+  await edit("work_order", order, { status: "planned" });
+  await steps.deliver([await eventOf(order, "work_order_status_moved")]);
+  const { readiness, ...fields } = await gapsOf(order);
+  assert.deepEqual(fields, { lead_id: null, crew_id: null, sub_type_id: null });
+  assert.deepEqual(Object.keys(readiness), ["permit_or_lockout"]);
+  assert.deepEqual(await stepsOn(order), []);
+});
+
+test("the author's right is looked at when the rule runs: a Planner's, Manager's or Admin's, and nobody else's", async () => {
+  const crew: PlanningAction[] = [{ kind: "fill_crew", value: crewB }];
+  const fills = async () => {
+    const order = await raise();
+    await run(order);
+    return (await orderNow(order)).crew_id === crewB;
+  };
+  const off = (rule: string) =>
+    as(h.admin, (tx) => removeRecord(tx, "automation_rule", rule));
+  for (const role of ["Planner", "Manager"] as const) {
+    const author = await h.person(`Sample ${role} author`);
+    const membership = await member(author, role);
+    const rule = await ruleOn(role, crew, { by: author });
+    assert.ok(await fills(), role);
+    const late = await raise();
+    await edit("site_member", membership, { roles: ["Supervisor"] }, h.admin);
+    await run(late);
+    assert.equal((await orderNow(late)).crew_id, null, `${role}, then none`);
+    await edit("site_member", membership, { roles: [role] }, h.admin);
+    await edit(
+      "person",
+      author,
+      { access_ended_at: new Date(), access_ended_by: h.admin },
+      h.admin,
+    );
+    assert.equal(await fills(), false, `${role}, access ended`);
+    await off(rule);
+  }
+  const byAdmin = await ruleOn("Admin", crew, { by: h.admin });
+  assert.ok(await fills(), "Admin");
+
+  const { token } = await h.signIn(h.admin);
+  const made = await h.app.request("http://hum.test/api/agents", {
+    method: "POST",
+    headers: { ...h.bearer(token), "content-type": "application/json" },
+    body: JSON.stringify({
+      kind: "agent",
+      name: "Sample agent",
+      acts_for_id: null,
+      sites: [{ site_id: site, roles: ["Planner"] }],
+      company_role: null,
+    }),
+  });
+  const agent = parseAgentWithKey(await made.json()).agent.id;
+  assert.deepEqual(
+    await steps.service.add(agent, site, {
+      id: randomUUID(),
+      ...ruleOf("By an agent", crew),
+    }),
+    { error: "role_refused" },
+  );
+  await edit("automation_rule", byAdmin, { author_id: agent }, h.admin);
+  assert.equal(await fills(), false, "an outside agent");
+
+  // A rule is a Manager's only way: the work order itself still refuses them.
+  const order = await raise();
+  const byManager = await as(manager, (tx) =>
+    applyWorkOrderUpdate(tx, manager, order, { crew_id: crewB }),
+  );
+  assert.ok("error" in byManager);
+});
+
+test("saving refuses what another site has, what can't be used, and a sub-type of another work type", async () => {
+  const other = (await h.createSite("Example Annex", [planner], ["Planner"]))
+    .id;
+  const here = site;
+  const outsider = await h.person("Sample Outsider");
+  site = other;
+  await member(outsider, "Technician");
+  site = here;
+  const theirs = {
+    crew: await make("site_crew", { site_id: other, name: "Crew C" }),
+    template: await make("checklist_template", {
+      site_id: other,
+      name: "Sample other",
+      steps: JSON.stringify([STEP]),
+    }),
+  };
+  const retired = await make("checklist_template", {
+    site_id: site,
+    name: "Sample retired",
+    steps: JSON.stringify([STEP]),
+  });
+  await edit("checklist_template", retired, { retired_at: new Date() });
+  const refused = { error: "invalid", field: "actions" };
+  const save = (actions: unknown[], over: Partial<AutomationRuleInput> = {}) =>
+    steps.service.add(planner, site, {
+      id: randomUUID(),
+      ...ruleOf("Sample", [], over),
+      actions,
+    });
+  for (const action of [
+    { kind: "fill_lead", value: outsider },
+    { kind: "fill_lead", value: manager },
+    { kind: "fill_crew", value: theirs.crew },
+    { kind: "fill_sub_type", value: guarding },
+    { kind: "apply_checklist", value: theirs.template },
+    { kind: "apply_checklist", value: retired },
+  ])
+    assert.deepEqual(await save([action]), refused, JSON.stringify(action));
+  assert.deepEqual(
+    await save([{ kind: "fill_crew", value: crewB }], {
+      event: "asset_created",
+      conditions: [],
+    }),
+    refused,
+  );
+  const id = await steps.add(
+    planner,
+    site,
+    ruleOf("Any type", [{ kind: "fill_sub_type", value: guarding }], {
+      conditions: [],
+    }),
+  );
+  await assert.rejects(
+    steps.edit(planner, site, id, {
+      conditions: [{ kind: "work_type", value: "breakdown" }],
+    }),
+    /"field":"actions"/,
+  );
+  await steps.edit(planner, site, id, {
+    conditions: [{ kind: "work_type", value: "safety" }],
+  });
+
+  const list = await steps.service.list(planner, site);
+  assert.ok("choices" in list && list.choices);
+  const ids = (kind: "lead" | "checklist_template") =>
+    list.choices?.[kind].map((c) => c.id);
+  assert.deepEqual(
+    ids("lead")?.toSorted(),
+    [planner, tech].toSorted(),
+    "who may lead here, and no Manager",
+  );
+  assert.deepEqual(ids("checklist_template"), [template]);
+  const line = await make("location", {
+    site_id: site,
+    name: "Line 3",
+    parent_id: hall,
+  });
+  const again = await steps.service.list(planner, site);
+  assert.ok("choices" in again && again.choices);
+  assert.equal(
+    again.choices.location.find((c) => c.id === line)?.parent_id,
+    hall,
   );
 });
 
-test("rules for two locations overlap only when one location is, or is above, the other", () => {
-  const parents = new Map([
-    ["hall", null],
-    ["line 3", "hall"],
-    ["line 4", "hall"],
-    ["cell", "line 3"],
-    ["yard", null],
-    ["stray", "not listed"],
-    ["loop", "loop"],
+test("a preview shows what the rules above left to fill, and switching on needs one of the actions as they are", async () => {
+  const order = await raise();
+  const above = await ruleOn("Above", [{ kind: "fill_crew", value: crewA }]);
+  const rule = ruleOf("Below", EVERY());
+  const id = await steps.add(planner, site, rule);
+  const preview = async (body: unknown, by = planner) => {
+    const got = await steps.service.preview(by, site, body);
+    assert.ok(!("error" in got), JSON.stringify(got));
+    return parseRulePreview(JSON.parse(JSON.stringify(got)));
+  };
+  const crewIn = async (body: unknown) =>
+    (await preview(body)).matches
+      .find((m) => m.record_id === order)
+      ?.planning.some((a) => a.kind === "fill_crew");
+  assert.equal(await crewIn({ id, ...rule }), false, "rule 1 fills the crew");
+  assert.equal(await crewIn(rule), false, "a new rule goes last");
+  await steps.reorder(planner, site, [id, above]);
+  assert.equal(await crewIn({ id, ...rule }), true);
+  assert.deepEqual(
+    await preview(ruleOf("None yet", [])).then((p) => p.matches[0]?.planning),
+    [],
+  );
+
+  const { key } = await preview({ id, ...rule });
+  const on = async (preview_key: string) => {
+    const now = (await steps.rules(planner, site)).find((r) => r.id === id);
+    const got = await steps.service.switchOn(planner, site, id, {
+      version: now?.version,
+      preview_key,
+    });
+    return "error" in got ? got.error : "on";
+  };
+  await steps.edit(planner, site, id, {
+    actions: [{ kind: "fill_crew", value: crewB }],
+  });
+  assert.equal(await on(key), "preview_needed");
+  await steps.edit(planner, site, id, { actions: EVERY() });
+  await steps.reorder(planner, site, [above, id]);
+  assert.equal(await on(key), "on", "a move keeps the preview");
+
+  // Switched on before the key covered the actions.
+  await edit("automation_rule", id, { previewed: "an older key" }, h.admin);
+  const live = await raise();
+  await run(live);
+  assert.equal((await orderNow(live)).lead_id, tech, "it still runs");
+  await steps.pause(planner, site, id);
+  const paused = (await steps.rules(planner, site)).find((r) => r.id === id);
+  assert.deepEqual(
+    [paused?.state.kind, paused?.needs_preview],
+    ["paused", true],
+  );
+});
+
+test("a rule's change in a locked week is under the rule's name", async () => {
+  await ruleOn("Line 3 breakdowns", [{ kind: "fill_crew", value: crewB }]);
+  const today = siteToday(new Date(), "Europe/Berlin");
+  const shift = await make("site_shift", {
+    site_id: site,
+    name: "Every day",
+    start_time: "06:00",
+    end_time: "14:00",
+    rotation_kind: "weekly",
+    days_of_week: [1, 2, 3, 4, 5, 6, 7],
+    effective_on: "2000-01-01",
+  });
+  const day = addDays(weekStartOf(today), 6);
+  const order = await raise((tx, id) =>
+    updateRecord(tx, "work_order", id, {
+      scheduled_day: day,
+      scheduled_shift_id: shift,
+    }),
+  );
+  const { token } = await h.signIn(planner);
+  const locked = await h.app.request(
+    `http://hum.test/api/sites/${site}/weeks/${weekStartOf(today)}/lock`,
+    {
+      method: "POST",
+      headers: { ...h.bearer(token), "content-type": "application/json" },
+      body: "{}",
+    },
+  );
+  assert.equal(locked.status, 200);
+  await run(order);
+  await byHand(order, { crew_id: crewA });
+  const { rows } = await h.pool.query(
+    `SELECT to_crew_id, actor_name, created_by FROM planner_week_change
+     WHERE work_order_id = $1 ORDER BY sync_seq`,
+    [order],
+  );
+  assert.deepEqual(rows, [
+    {
+      to_crew_id: crewB,
+      actor_name: "Line 3 breakdowns",
+      created_by: "system:automation",
+    },
+    { to_crew_id: crewA, actor_name: "Sample Planner", created_by: planner },
   ]);
-  const overlap = (...places: [string, string]) =>
-    planningOverlaps(
-      places.map((value) => ({
-        id: value,
-        name: value,
-        event: "work_order_created",
-        conditions: [{ kind: "location", value }],
-        actions: [{ kind: "fill_crew", value: "crew" }],
-      })),
-      parents,
-    ).length > 0;
-  for (const [a, b, warns] of [
-    ["line 3", "line 4", false],
-    ["cell", "line 4", false],
-    ["hall", "yard", false],
-    ["line 3", "line 3", true],
-    ["hall", "line 3", true],
-    ["hall", "cell", true],
-    ["unknown", "line 3", true],
-    ["stray", "line 3", true],
-    ["loop", "line 3", true],
-  ] as const) {
-    assert.equal(overlap(a, b), warns, `${a}, then ${b}`);
-    assert.equal(overlap(b, a), warns, `${b}, then ${a}`);
-  }
+});
+
+test("the record says what each action did and by which rule, to everyone who may read its activity", async () => {
+  await ruleOn("Line 3 breakdowns", EVERY());
+  const order = await raise();
+  await run(order);
+  const viewer = await h.person("Sample Viewer");
+  await member(viewer, "Viewer");
+  const requester = await h.person("Sample Requester");
+  await member(requester, "Requester");
+  const read = async (person: string) => {
+    const { token } = await h.signIn(person);
+    const res = await h.app.request(
+      `http://hum.test/api/sites/${site}/audit?table=work_order&record=${order}`,
+      {
+        headers: {
+          ...h.bearer(token),
+          [AUDIT_SOURCES_HEADER]: auditSources.join(","),
+        },
+      },
+    );
+    return { status: res.status, body: await res.json() };
+  };
+  const seen = await read(viewer);
+  assert.equal(seen.status, 200, JSON.stringify(seen.body));
+  const { entries } = seen.body as { entries: AuditEntryView[] };
+  assert.deepEqual(
+    entries
+      .filter((entry) => entry.source === "Automation rule")
+      .map((entry) => [entry.action, entry.actorName])
+      .reverse(),
+    [
+      "Sample Technician assigned as lead by rule “Line 3 breakdowns”",
+      "Crew B assigned by rule “Line 3 breakdowns”",
+      "Sub-type Sample leak set by rule “Line 3 breakdowns”",
+      "Readiness checks chosen by rule “Line 3 breakdowns”: Machine available, Permit or lockout",
+      "Checklist step added from Sample belt check by rule “Line 3 breakdowns”",
+      "Checklist step added from Sample belt check by rule “Line 3 breakdowns”",
+    ].map((action) => [action, "Line 3 breakdowns"]),
+  );
+  assert.notEqual((await read(requester)).status, 200);
 });

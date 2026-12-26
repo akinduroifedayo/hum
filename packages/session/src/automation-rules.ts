@@ -1,4 +1,10 @@
 import type { CriticalityLevel } from "./asset-types.ts";
+import {
+  isPlanningAction,
+  type PlanningAction,
+  planningTargets,
+  readPlanningAction,
+} from "./automation-planning.ts";
 import type { NotificationKind } from "./notifications.ts";
 import {
   amount,
@@ -63,7 +69,14 @@ export const ruleEventConditions = {
   pm_created: WORK,
   pm_changed: WORK,
 } satisfies Partial<Record<NotificationKind, readonly RuleCondition["kind"][]>>;
+/** Who made a change an automation rule made: Hum, for the rule. */
+export const AUTOMATION_ACTOR = "system:automation";
+
 export type RuleEventKind = keyof typeof ruleEventConditions;
+
+/** Whether a rule on the event may plan its work order: fill gaps, choose checks, use a checklist. */
+export const isWorkOrderEvent = (event: RuleEventKind): boolean =>
+  event === "work_order_created" || event === "work_order_status_moved";
 
 /** A condition that names a record or a person, by id. */
 const ID_CONDITIONS = [
@@ -101,7 +114,7 @@ export interface NotifyAction {
   roles: Role[];
   crews: string[];
 }
-export type RuleAction = NotifyAction;
+export type RuleAction = NotifyAction | PlanningAction;
 
 export interface AutomationRuleInput {
   name: string;
@@ -111,11 +124,12 @@ export interface AutomationRuleInput {
 }
 export type AutomationRuleField = "id" | keyof AutomationRuleInput;
 
-/** What a rule can name: a condition's kind, or `person` for someone it tells. */
-export type RuleRefKind = IdCondition | "person";
+/** What a rule can name: a condition's kind, `person` for someone it tells, or what an action fills in. */
+const ACTION_REFS = ["person", "lead", "checklist_template"] as const;
+export type RuleRefKind = IdCondition | (typeof ACTION_REFS)[number];
 export const ruleRefKinds: readonly RuleRefKind[] = [
   ...ID_CONDITIONS,
-  "person",
+  ...ACTION_REFS,
 ];
 
 export interface RuleChoice {
@@ -124,6 +138,8 @@ export interface RuleChoice {
   name: string;
   /** Of a work sub-type; null for anything else. */
   work_type: WorkType | null;
+  /** The location a location is in; null at the top, and for anything else. */
+  parent_id: string | null;
 }
 /** What someone who may build rules picks from. */
 export type AutomationRuleChoices = Record<RuleRefKind, RuleChoice[]>;
@@ -157,7 +173,7 @@ export interface AutomationRule extends AutomationRuleInput {
   version: number;
   author: { id: string; name: string };
   state: AutomationRuleState;
-  /** Switching it on needs the key of a preview of its conditions as they are. */
+  /** Switching it on needs the key of a preview of its conditions and actions as they are. */
   needs_preview: boolean;
   refs: RuleRef[];
 }
@@ -178,6 +194,12 @@ export interface RuleMatch {
   title: string | null;
   /** When the event reached Hum, which is when the rule would have run. */
   at: string;
+  /**
+   * What its planning actions would have done then, after the rules that are
+   * on above it: each with only what it would have filled, and none that
+   * would have left the work order as it was.
+   */
+  planning: PlanningAction[];
 }
 
 export interface RulePreview {
@@ -193,7 +215,7 @@ export interface RulePreview {
 
 export interface RulePreviewView extends RulePreview {
   /**
-   * Stands for the site, event and conditions previewed. Switching on sends it
+   * Stands for the site, event, conditions and actions previewed. Switching on sends it
    * back, so a rule changed since is previewed again. It is no secret and
    * proves nothing about who looked.
    */
@@ -267,7 +289,11 @@ function readCondition(raw: unknown): RuleCondition | null {
 }
 
 function readAction(raw: unknown): RuleAction | null {
-  if (!isObject(raw) || raw.kind !== "notify") return null;
+  if (!isObject(raw)) return null;
+  return raw.kind === "notify" ? readNotify(raw) : readPlanningAction(raw);
+}
+
+function readNotify(raw: Record<string, unknown>): NotifyAction | null {
   const people = readAll(raw.people, readId);
   const told = readAll(
     raw.roles,
@@ -300,6 +326,43 @@ export function readRuleTrigger(
     : { field: "conditions" };
 }
 
+/**
+ * Reads a rule's actions, or null when one can't be used, doesn't fit the
+ * event, or fills a gap that another of them fills.
+ */
+export function readRuleActions(
+  value: unknown,
+  event: RuleEventKind,
+): RuleAction[] | null {
+  const actions = readAll(value, readAction);
+  if (!actions) return null;
+  const planning = actions.filter(isPlanningAction);
+  if (planning.length > 0 && !isWorkOrderEvent(event)) return null;
+  const targets = planning.flatMap(planningTargets);
+  return new Set(targets).size === targets.length ? actions : null;
+}
+
+/**
+ * Reads what a preview is of, or names the first field that can't be used.
+ * `id` names a saved rule, for its place in the list. No actions yet is fine.
+ */
+export function readRulePreview(body: unknown):
+  | {
+      id: string | null;
+      rule: Pick<AutomationRuleInput, "event" | "conditions" | "actions">;
+    }
+  | { field: AutomationRuleField } {
+  const raw = isObject(body) ? body : {};
+  const id = raw.id === undefined ? null : readId(raw.id);
+  if (raw.id !== undefined && id === null) return { field: "id" };
+  const read = readRuleTrigger(raw);
+  if ("field" in read) return read;
+  const actions = readRuleActions(raw.actions ?? [], read.trigger.event);
+  return actions
+    ? { id, rule: { ...read.trigger, actions } }
+    : { field: "actions" };
+}
+
 /** Reads a rule as sent or stored, or names the first field that can't be saved. */
 export function readAutomationRuleInput(
   body: unknown,
@@ -309,7 +372,7 @@ export function readAutomationRuleInput(
   if (!name) return { field: "name" };
   const read = readRuleTrigger(raw);
   if ("field" in read) return read;
-  const actions = readAll(raw.actions, readAction);
+  const actions = readRuleActions(raw.actions, read.trigger.event);
   if (!actions?.length) return { field: "actions" };
   return { rule: { name, ...read.trigger, actions } };
 }
@@ -332,11 +395,28 @@ export function ruleRefs(
       const named = ID_CONDITIONS.find((k) => k === kind);
       return named ? [{ kind: named, id: String(value) }] : [];
     }),
-    ...(rule.actions ?? []).flatMap(({ people, crews }) => [
-      ...people.map((id) => ({ kind: "person" as const, id })),
-      ...crews.map((id) => ({ kind: "crew" as const, id })),
-    ]),
+    ...(rule.actions ?? []).flatMap(actionRefs),
   ];
+}
+
+function actionRefs(action: RuleAction): Pick<RuleRef, "kind" | "id">[] {
+  switch (action.kind) {
+    case "notify":
+      return [
+        ...action.people.map((id) => ({ kind: "person" as const, id })),
+        ...action.crews.map((id) => ({ kind: "crew" as const, id })),
+      ];
+    case "fill_lead":
+      return [{ kind: "lead", id: action.value }];
+    case "fill_crew":
+      return [{ kind: "crew", id: action.value }];
+    case "fill_sub_type":
+      return [{ kind: "sub_type", id: action.value }];
+    case "apply_checklist":
+      return [{ kind: "checklist_template", id: action.value }];
+    case "apply_readiness":
+      return [];
+  }
 }
 
 function parseState(value: unknown): AutomationRuleState {
@@ -373,6 +453,7 @@ function parseChoice(value: unknown): RuleChoice {
     code: strOrNull(choice.code, "choice.code"),
     name: str(choice.name, "choice.name"),
     work_type,
+    parent_id: strOrNull(choice.parent_id, "choice.parent_id"),
   };
 }
 
@@ -426,6 +507,8 @@ export function parseAutomationRules(body: unknown): AutomationRulesView {
       shift: of("shift"),
       raised_by: of("raised_by"),
       person: of("person"),
+      lead: of("lead"),
+      checklist_template: of("checklist_template"),
     },
   };
 }
@@ -446,6 +529,11 @@ export function parseRulePreview(body: unknown): RulePreviewView {
         code: strOrNull(match.code, "match.code"),
         title: strOrNull(match.title, "match.title"),
         at: str(match.at, "match.at"),
+        planning: list(match.planning, "match.planning").map((raw) => {
+          const action = readPlanningAction(raw);
+          if (!action) throw new SessionViewError("match.planning");
+          return action;
+        }),
       };
     }),
   };

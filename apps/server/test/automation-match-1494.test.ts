@@ -305,6 +305,7 @@ test("each condition reads the record as it was at the event, whatever changed s
     code,
     title: "Seal leaks",
     at: created.rows[0].created_at.toISOString(),
+    planning: [],
   });
 });
 
