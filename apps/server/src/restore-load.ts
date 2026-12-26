@@ -95,7 +95,7 @@ export async function loadRestore({
     checkpoint();
   };
   let committing = false;
-  await c.query("BEGIN");
+  await c.query("BEGIN ISOLATION LEVEL READ COMMITTED");
   try {
     insist(uuid(restoreId) && passwordShape(admin.passwordHash));
     const person = admin.personId;

@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
+import {
+  Uint8ArrayReader,
+  Uint8ArrayWriter,
+  ZipReader,
+  ZipWriter,
+} from "@zip.js/zip.js";
 import { writePackage } from "../src/full-export-build.ts";
-import { sha256 } from "./full-export-package.ts";
+import { type About, sha256 } from "./full-export-package.ts";
 import { startSyncHarness } from "./sync-harness.ts";
 export const server = { version: "v1.10.0", migrations: [] as string[] };
 export const limits = {
@@ -22,7 +29,15 @@ export const flagPhoto = Buffer.concat([
 export const photo = randomBytes(part * 10 + 13);
 export const partial = randomBytes(part);
 
-export async function fixture(path: string) {
+export async function fixture(
+  path: string,
+  seed?: (
+    pool: import("pg").Pool,
+    admin: string,
+    site: string,
+    local: string,
+  ) => Promise<void>,
+) {
   let admin: string;
   const h = await startSyncHarness();
   try {
@@ -155,6 +170,7 @@ export async function fixture(path: string) {
         }
       }
     });
+    await seed?.(h.pool, admin, site_id, local);
     const db = await h.pool.connect();
     try {
       await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
@@ -185,4 +201,52 @@ export async function fixture(path: string) {
     await h.close();
   }
   return admin;
+}
+
+export async function readArchive(path: string) {
+  const original = new Map<string, Uint8Array>();
+  const zip = new ZipReader(new Uint8ArrayReader(await readFile(path)), {
+    useWebWorkers: false,
+  });
+  for (const e of await zip.getEntries()) {
+    assert.ok(!e.directory);
+    original.set(e.filename, await e.getData(new Uint8ArrayWriter()));
+  }
+  await zip.close();
+  return original;
+}
+export async function editArchive(
+  original: Map<string, Uint8Array>,
+  dir: string,
+  edit: (m: About, files: Map<string, Uint8Array>) => void,
+) {
+  const files = new Map(original);
+  const about = JSON.parse(
+    new TextDecoder().decode(files.get("about.json")),
+  ) as About;
+  edit(about, files);
+  files.set("about.json", Buffer.from(JSON.stringify(about)));
+  const zip = new ZipWriter(new Uint8ArrayWriter(), {
+    useWebWorkers: false,
+    zip64: true,
+    level: 0,
+  });
+  for (const [name, data] of files)
+    await zip.add(name, new Uint8ArrayReader(data));
+  const other = join(dir, "variant.zip");
+  await writeFile(other, await zip.close());
+  return other;
+}
+export function replace(
+  m: About,
+  files: Map<string, Uint8Array>,
+  path: string,
+  text: string,
+) {
+  const data = Buffer.from(text);
+  files.set(path, data);
+  const f = m.files.find((f) => f.path === path);
+  assert.ok(f);
+  f.bytes = data.length;
+  f.sha256 = sha256(data);
 }

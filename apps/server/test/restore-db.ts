@@ -3,7 +3,7 @@ import pg from "pg";
 import { startEphemeralPostgres } from "../../../scripts/postgres.mjs";
 
 // Dedicated trust-authenticated cluster, with the two self-host logins.
-export async function restoreDatabase() {
+export async function restoreDatabase(dir?: string) {
   const cluster = await startEphemeralPostgres();
   const root = new pg.Client({ connectionString: cluster.databaseUrl });
   await root.connect();
@@ -23,7 +23,7 @@ export async function restoreDatabase() {
   const owner = new pg.Pool({ connectionString: url.href });
   url.username = "hum_app";
   const app = new pg.Pool({ connectionString: url.href });
-  await migrate(owner);
+  await migrate(owner, dir);
   return {
     owner,
     app,

@@ -45,7 +45,7 @@ The CSV copies are for people. Their headings are field names. A cell that Excel
 
 Passwords, keys, secrets and sign-in sessions, in a record or in a copy of one.
 
-- **Kinds left out:** `auth_session`, `sync_epoch`, `push_device`, `push_wake`, `mail_queue`, `hum_event_reader`, `hum_event_read`, `api_request`, `api_page`, `full_export`, `full_export_part` and `schema_migration`. `about.json` says why for each. `sync_epoch` is the install's identity, and the key behind its requesters' links. `api_request` is receipts for calls made with a key, deleted after 24 hours. They hold saved answers, so the whole table stays out; what each call changed is in the records and the audit trail. `api_page` is the order of a list a key is paging through, deleted after an hour. Their `content_hash` and `list_hash` are checksums of a request and of a list, not credentials.
+- **Kinds left out:** `auth_session`, `sync_epoch`, `push_device`, `push_wake`, `mail_queue`, `hum_event_reader`, `hum_event_read`, `api_request`, `api_page`, `full_export`, `full_export_part`, `restore_completion` and `schema_migration`. `about.json` says why for each. `sync_epoch` is the install's identity, and the key behind its requesters' links. `api_request` is receipts for calls made with a key, deleted after 24 hours. They hold saved answers, so the whole table stays out; what each call changed is in the records and the audit trail. `api_page` is the order of a list a key is paging through, deleted after an hour. Their `content_hash` and `list_hash` are checksums of a request and of a list, not credentials.
 - **Columns withheld:** listed under `records.<type>.withheld`. The settings around them stay: a mail service's host, port, username and sender; a site's AI mode and provider; each agent, its grants, and its keys without their hash.
 - **Copies.** `audit_entry`, `sync_change`, `sync_conflict`, `hum_event` and every other JSON value are written through the same list. A withheld column reads `[redacted]` at any depth, even in an entry written before Hum knew it was secret. The rest of the value is exact.
 - **Events.** `hum_event` is whole, with `made_at` and with `changes`, each record's values before and after. Only who has read each event is left out.
@@ -56,18 +56,14 @@ A new table or column stops the tests, and the export itself, until `full-export
 
 ## For restore (#1487)
 
-What the restore can rely on, and what it has to settle:
+1. `checkRestore` checks the format, release, migration names, inventory, counts, sizes and checksums. It refuses unknown migrations. Checksums detect damage. They cannot prove who made the ZIP.
+2. Give `loadRestore` that successful check, an idle dedicated database owner connection, a new restore UUID, and a company Admin from the preview with a new password hash. The owner must be separate from the app. The install must be empty and fully migrated.
+3. One transaction sets the original schema aside as `hum_before_restore`, inaccessible to the app. It runs the server's migration files named in the package, replays verified rows and files, validates relationships and applies the remaining migrations. It checks the result against the original schema.
+4. Only the chosen Admin has a password. Invitations, reset links, sessions, mail, own-key AI, agents and their keys come back off. Request links use the new identity. Audit downloads expire. Old events stay dispatched, schedules pause, interrupted jobs stop and pending decisions return for review.
+5. Hum adds one audit entry and an owner-written `restore_completion` receipt. For #1478, hide and refuse Undo for batches made before `undo_cutoff`. The optional `beforeCommit(client)` hook for #0178 runs inside the transaction before the final schema check and new `sync_epoch`.
+6. Success returns record and file counts. A reader refusal, busy or unsuitable install, ineligible Admin or invalid data returns a typed refusal. Aborts and infrastructure errors throw. After `RestoreCommitUnknown`, call `restoreCompleted` with a fresh connection and the same UUID before retrying.
 
-1. Check `format`, then `hum.migrations`: refuse a package that names a migration the server doesn't have. Check every `sha256`, and that no file is missing, before writing anything.
-2. Bring an older package forward: build a database with exactly the migrations it names, load it, then apply the rest.
-3. Load rows as they are, ids, versions and audit entries included. Set `hum_sync_seq` past the highest `sync_seq`, and the identity of `audit_entry` past its highest `id`.
-4. Keep the new install's own `sync_epoch`.
-5. Rebuild bytes from `files/`: `media_part` and `document_part` have the size and checksum of each piece.
-6. Fill what was withheld with something nobody can use. A login has no password or link. A request's link hash can be made again from its id and the new install's key; its device and address hashes can't.
-7. Bring back switched off: agents and keys, invitations, mail, and AI with an own key (rule 31).
-8. An `audit_export` comes back expired. Its file is made again from the audit trail.
-9. Send nothing. `hum_event` and `notification` are history, not work to do: load events with no reader registered, so none is handed to one.
-10. Start with no `api_request` and no `api_page` rows. A new install's keys have made no calls yet.
+This is a server library. Upload storage, the isolated process, first-run screens, phone recovery and import Undo integration are separate work.
 
 ## Limits and room
 

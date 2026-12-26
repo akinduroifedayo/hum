@@ -1,6 +1,40 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { randomUUID } from "node:crypto";
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, it, type TestContext, test } from "node:test";
+import {
+  createRecord,
+  migrate,
+  migrationFiles,
+  migrationsDir,
+  withActor,
+} from "@hum/db";
+import type { Pool } from "pg";
+import pg from "pg";
+import { createAuthService } from "../src/auth.ts";
+import { databaseLoginProblem } from "../src/database-login.ts";
+import { writePackage } from "../src/full-export-build.ts";
+import { hashPassword } from "../src/passwords.ts";
+import {
+  loadRestore,
+  RestoreCommitUnknown,
+  type RestoreInput,
+  restoreCompleted,
+} from "../src/restore-load.ts";
+import { checkRestore } from "../src/restore-reader.ts";
 import { restoreDatabase } from "./restore-db.ts";
+import {
+  editArchive,
+  fixture,
+  limits,
+  readArchive,
+  replace,
+  server,
+} from "./restore-fixture.ts";
+import { assertQuiet, seedQuiet } from "./restore-quiet.ts";
+import { PASSWORD } from "./sync-harness.ts";
 
 test("the self-host login can read but cannot forge a restore marker", async (t) => {
   const h = await restoreDatabase();
@@ -21,26 +55,6 @@ test("the self-host login can read but cannot forge a restore marker", async (t)
     { code: "42501" },
   );
 });
-
-import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { after, before, describe, it } from "node:test";
-import { createRecord, migrate, withActor } from "@hum/db";
-import type { Pool } from "pg";
-import { createAuthService } from "../src/auth.ts";
-import { databaseLoginProblem } from "../src/database-login.ts";
-import { writePackage } from "../src/full-export-build.ts";
-import { hashPassword } from "../src/passwords.ts";
-import {
-  loadRestore,
-  type RestoreInput,
-  restoreCompleted,
-} from "../src/restore-load.ts";
-import { checkRestore } from "../src/restore-reader.ts";
-import { fixture, limits, server } from "./restore-fixture.ts";
-import { PASSWORD } from "./sync-harness.ts";
 
 async function exported(pool: Pool, admin: string, path: string) {
   const db = await pool.connect();
@@ -77,9 +91,13 @@ describe("owner restore", () => {
   before(async () => {
     dir = await mkdtemp(join(tmpdir(), "hum-load-"));
     source = join(dir, "export.zip");
-    const personId = await fixture(source);
-    const check = await checkRestore(source, server, limits);
-    assert.ok(check.ok);
+    const personId = await fixture(source, seedQuiet);
+    const check = await checkRestore(
+      source,
+      { ...server, version: "1.9" },
+      limits,
+    );
+    assert.ok(check.ok && !check.older);
     args = {
       check,
       restoreId: randomUUID(),
@@ -117,6 +135,29 @@ describe("owner restore", () => {
     });
     assert.notEqual(await epoch(), first);
     assert.ok(await restoreCompleted(app, args.restoreId));
+    await assert.rejects(app.query("SELECT FROM hum_before_restore.login"), {
+      code: "42501",
+    });
+    assert.equal(
+      (await app.query("UPDATE restore_completion SET undo_cutoff=now()"))
+        .rowCount,
+      0,
+    );
+    const receipt = (
+      await app.query(`SELECT restored_sync_seq,restored_audit_id,
+      e.sync_seq,e.id,e.created_by,e.after_value->>'version' version FROM restore_completion r
+      JOIN audit_entry e ON e.record_id=r.restore_id WHERE e.action='restore'`)
+    ).rows;
+    assert.deepEqual(receipt, [
+      {
+        restored_sync_seq: "9007199254740994",
+        restored_audit_id: "9007199254740993",
+        id: "9007199254740994",
+        sync_seq: "9007199254740995",
+        created_by: args.admin.personId,
+        version: "1.9",
+      },
+    ]);
     assert.equal(await databaseLoginProblem(h.app), null);
     assert.deepEqual(await migrate(h.owner), []);
     const again = await exported(
@@ -124,16 +165,35 @@ describe("owner restore", () => {
       args.admin.personId,
       join(dir, "again.zip"),
     );
+    assert.equal(again.manifest.files.length, args.check.manifest.files.length);
     const differences = args.check.manifest.files.filter(
       (f) =>
         again.manifest.files.find((x) => x.path === f.path)?.sha256 !==
         f.sha256,
     );
     assert.deepEqual(differences.map((f) => f.path).sort(), [
-      "records/audit_entry.jsonl",
+      ...[
+        "agent",
+        "agent_key",
+        "agent_proposal",
+        "audit_entry",
+        "audit_export",
+        "closeout_draft",
+        "hum_event",
+        "login",
+        "mail_delivery",
+        "report_export",
+        "report_run",
+        "report_schedule",
+        "site_ai_setting",
+        "site_mail_setting",
+        "sync_conflict",
+        "time_sheet_export",
+      ].map((table) => `records/${table}.jsonl`),
     ]);
     assert.equal(again.preview.records, args.check.preview.records + 1);
     const auth = createAuthService({ pool: h.app });
+    await assertQuiet(h.app);
     const signIn = (email: string, password: string) =>
       auth.signIn({
         email,
@@ -171,4 +231,469 @@ describe("owner restore", () => {
       ),
     );
   });
+  it("stages a genuine pre-change-sources schema, then applies the remaining migrations", async (t) => {
+    const old = join(dir, "old");
+    await mkdir(old);
+    for (const name of migrationFiles().filter(
+      (n) => !n.startsWith("0162") && n < "0179",
+    ))
+      await copyFile(join(migrationsDir, name), join(old, name));
+    const earlier = await restoreDatabase(old);
+    t.after(() => earlier.close());
+    const initial = await setup(earlier.app);
+    assert.ok(initial.ok);
+    const id = initial.view.person.id;
+    const check = await exported(earlier.app, id, join(dir, "old.zip"));
+    assert.ok(check.older);
+    assert.ok(!check.manifest.hum.migrations.some((n) => n.startsWith("0162")));
+    const { client } = await target(t);
+    const result = await loadRestore({
+      ...args,
+      client,
+      check,
+      admin: { ...args.admin, personId: id },
+    });
+    assert.ok(result.ok);
+    await client.query("SELECT kind FROM agent");
+    assert.ok(await restoreCompleted(client, args.restoreId));
+  });
+
+  it("rechecks a stale preview for ended, deleted, invited, guest and site-only people", async (t) => {
+    const { client, unchanged } = await target(t);
+    const original = await readArchive(source);
+    const id = args.admin.personId;
+    for (const [table, patch] of [
+      [
+        "person",
+        { access_ended_at: new Date().toISOString(), access_ended_by: id },
+      ],
+      ["person", { deleted_at: new Date().toISOString() }],
+      ["person", { company_role: null }],
+      ["login", { kind: "guest" }],
+      ["login", { link_kind: "invite" }],
+    ] as const) {
+      const path = await editArchive(original, dir, (m, files) => {
+        const file = m.records[table];
+        assert.ok(file);
+        const rows = new TextDecoder()
+          .decode(files.get(file.path))
+          .trimEnd()
+          .split("\n")
+          .map((line) => {
+            const row = JSON.parse(line);
+            return (table === "login" ? row.person_id : row.id) === id
+              ? JSON.stringify({ ...row, ...patch })
+              : line;
+          });
+        replace(m, files, file.path, `${rows.join("\n")}\n`);
+      });
+      const check = await checkRestore(path, server, limits);
+      assert.ok(check.ok);
+      assert.equal(check.preview.admins.length, 0);
+      assert.deepEqual(
+        await loadRestore({
+          ...args,
+          client,
+          check: { ...check, preview: args.check.preview },
+        }),
+        no("admin_not_eligible"),
+      );
+      await unchanged();
+    }
+  });
+  it("refuses non-owner, invalid credentials, nested transactions, grant drift and foreign objects", async (t) => {
+    const { client, h, unchanged } = await target(t);
+    const app = await h.app.connect();
+    try {
+      assert.deepEqual(
+        await loadRestore({ ...args, client: app }),
+        no("wrong_owner"),
+      );
+    } finally {
+      app.release();
+    }
+    const blocker = await h.app.connect();
+    try {
+      await blocker.query("BEGIN; LOCK TABLE login IN ROW EXCLUSIVE MODE");
+      assert.deepEqual(await loadRestore({ ...args, client }), no("busy"));
+    } finally {
+      blocker.release(true);
+    }
+    await client.query("BEGIN");
+    assert.deepEqual(await loadRestore({ ...args, client }), no("busy"));
+    assert.equal(client.getTransactionStatus(), "T");
+    await client.query("ROLLBACK");
+    assert.deepEqual(
+      await loadRestore({
+        ...args,
+        client,
+        admin: { ...args.admin, passwordHash: "scrypt$bogus" },
+      }),
+      no("invalid_data"),
+    );
+    assert.deepEqual(
+      await loadRestore({
+        ...args,
+        client,
+        admin: { ...args.admin, personId: randomUUID() },
+      }),
+      no("admin_not_eligible"),
+    );
+    for (const [sql, kind] of [
+      ["CREATE SCHEMA hum_before_restore", "not_clean"],
+      [
+        "UPDATE schema_migration SET name='missing' WHERE name=(SELECT max(name) FROM schema_migration)",
+        "not_migrated",
+      ],
+      ["CREATE TABLE unexpected(n int)", "not_clean"],
+      ["GRANT DELETE ON person TO hum_app", "wrong_grants"],
+      ["INSERT INTO hum_event_reader(name) VALUES('sample')", "not_clean"],
+      [
+        "ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE UPDATE ON TABLES FROM hum_app",
+        "wrong_grants",
+      ],
+      ["CREATE VIEW unexpected AS SELECT 1", "not_clean"],
+    ] as const) {
+      assert.deepEqual(
+        await loadRestore({
+          ...args,
+          client,
+          onProgress: async (step) => {
+            if (step === "stage") await client.query(sql);
+          },
+        }),
+        no(kind),
+      );
+      await unchanged();
+    }
+  });
+
+  it("a row under every public table name independently prevents staging", async (t) => {
+    const { client, unchanged } = await target(t);
+    const tables = await client.query(
+      "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT IN ('sync_epoch','schema_migration')",
+    );
+    assert.ok(tables.rowCount && tables.rowCount > 100);
+    for (const { tablename } of tables.rows) {
+      // Shadow just one table inside this rollback. No foreign key graph or disabled constraints in the original.
+      const name = pg.escapeIdentifier(tablename);
+      const result = await loadRestore({
+        ...args,
+        client,
+        onProgress: async (step) => {
+          if (step === "stage")
+            await client.query(
+              `CREATE SCHEMA fixture; ALTER TABLE public.${name} SET SCHEMA fixture; CREATE TABLE public.${name} AS SELECT 1 AS n`,
+            );
+          else assert.fail(tablename);
+        },
+      });
+      assert.deepEqual(result, no("not_clean"), tablename);
+    }
+    await unchanged();
+  });
+
+  it("serializes setup, migration and a competing loader during handoff", async (t) => {
+    const { client, h } = await target(t);
+    const other = await h.owner.connect();
+    try {
+      let waiting: Promise<unknown[]> | undefined;
+      assert.ok(
+        (
+          await loadRestore({
+            ...args,
+            client,
+            beforeCommit: async () => {
+              waiting = Promise.all([
+                setup(h.app),
+                loadRestore({ ...args, client: other }),
+                migrate(h.owner),
+              ]);
+              for (let n = 0; n < 300; n++) {
+                const locks = await client.query(
+                  "SELECT FROM pg_locks WHERE locktype='advisory' AND NOT granted",
+                );
+                if (locks.rowCount === 3) return;
+                await new Promise((resolve) => setTimeout(resolve, 10));
+              }
+              assert.fail("missing waiter");
+            },
+          })
+        ).ok,
+      );
+      const settled = await waiting;
+      assert.deepEqual(settled, [
+        { ok: false, error: "already_set_up" },
+        no("not_clean"),
+        [],
+      ]);
+    } finally {
+      other.release();
+    }
+  });
+  it("setup first leaves a nonempty installation", async (t) => {
+    const { client, h } = await target(t);
+    assert.ok((await setup(h.app)).ok);
+    assert.deepEqual(await loadRestore({ ...args, client }), no("not_clean"));
+  });
+  it("rolls back on a late refusal, changed source, consumer error, hook drift or abort, then retries", async (t) => {
+    const { client, unchanged } = await target(t);
+    const copy = join(dir, "copy.zip");
+    await copyFile(source, copy);
+    const check = await checkRestore(copy, server, limits);
+    assert.ok(check.ok);
+    await writeFile(copy, "changed");
+    assert.deepEqual(
+      await loadRestore({ ...args, check, client }),
+      no("invalid"),
+    );
+    await unchanged();
+    const failure = {
+      kind: "damaged",
+      files: [
+        {
+          path: args.check.manifest.files.at(-1)?.path ?? "",
+          problem: "changed",
+        },
+      ],
+    } as const;
+    assert.deepEqual(
+      await loadRestore({
+        ...args,
+        client,
+        check: {
+          ...args.check,
+          async replay(consumer) {
+            assert.ok((await args.check.replay(consumer)).ok);
+            return {
+              ok: false,
+              failure: { kind: failure.kind, files: [...failure.files] },
+            };
+          },
+        },
+      }),
+      { ok: false, failure },
+    );
+    await unchanged();
+    assert.deepEqual(
+      await loadRestore({
+        ...args,
+        client,
+        check: {
+          ...args.check,
+          replay(consumer) {
+            return args.check.replay({
+              ...consumer,
+              record: (table, line) =>
+                consumer.record(
+                  table,
+                  table === "location"
+                    ? line.replace("{", '{"code":"duplicate",')
+                    : line,
+                ),
+            });
+          },
+        },
+      }),
+      no("invalid_data"),
+    );
+    await unchanged();
+    const disk = new Error("ENOSPC");
+    await assert.rejects(
+      loadRestore({
+        ...args,
+        client,
+        check: {
+          ...args.check,
+          replay(consumer) {
+            return args.check.replay({
+              ...consumer,
+              async file(file, b) {
+                await consumer.file(file, b);
+                throw disk;
+              },
+            });
+          },
+        },
+      }),
+      (error) => error === disk,
+    );
+    await unchanged();
+    assert.deepEqual(
+      await loadRestore({
+        ...args,
+        client,
+        beforeCommit: async (c) => {
+          await c.query("ALTER TABLE person DISABLE TRIGGER USER");
+        },
+      }),
+      no("not_clean"),
+    );
+    await unchanged();
+    const abort = new AbortController();
+    await assert.rejects(
+      loadRestore({
+        ...args,
+        client,
+        signal: abort.signal,
+        beforeCommit: async () => abort.abort(),
+      }),
+      { name: "AbortError" },
+    );
+    await unchanged();
+    assert.ok((await loadRestore({ ...args, client })).ok);
+  });
+  it("survives a killed backend and resolves a lost COMMIT response on a fresh connection", async (t) => {
+    const { client, h, unchanged } = await target(t);
+    const doomed = await h.owner.connect();
+    doomed.on("error", () => {});
+    const pid = (await doomed.query("SELECT pg_backend_pid() pid")).rows[0].pid;
+    try {
+      await assert.rejects(
+        loadRestore({
+          ...args,
+          client: doomed,
+          onProgress: async (step) => {
+            if (step === "load")
+              await h.admin.query("SELECT pg_terminate_backend($1,2000)", [
+                pid,
+              ]);
+          },
+        }),
+      );
+    } finally {
+      doomed.release(true);
+    }
+    await unchanged();
+    const query = client.query.bind(client);
+    t.mock.method(client, "query", async (sql: string, params?: unknown[]) => {
+      const result = await query(sql, params);
+      if (sql === "COMMIT") throw new Error("connection lost");
+      return result;
+    });
+    await assert.rejects(
+      loadRestore({ ...args, client }),
+      RestoreCommitUnknown,
+    );
+    const fresh = await h.owner.connect();
+    try {
+      assert.ok(await restoreCompleted(fresh, args.restoreId));
+      assert.ok(!(await restoreCompleted(fresh, randomUUID())));
+    } finally {
+      fresh.release();
+    }
+  });
+  it("rejects checksummed hostile rows without disclosing data", async (t) => {
+    const { client, unchanged } = await target(t);
+    const original = await readArchive(source);
+    for (const [table, edit] of [
+      [
+        "work_order",
+        (row) => {
+          row.location_id = randomUUID();
+        },
+      ],
+      [
+        "location",
+        (row) => {
+          row.parent_id = row.id;
+        },
+      ],
+      [
+        "location",
+        (row) => {
+          row.sync_seq = "9223372036854775807";
+        },
+      ],
+      [
+        "location",
+        (row) => {
+          delete row.code;
+        },
+      ],
+      [
+        "location",
+        (row) => {
+          row['"; SELECT 1; --'] = 42;
+        },
+      ],
+      [
+        "location",
+        (row) => {
+          row.parent_id = "private invented text";
+        },
+      ],
+      ["organisation", () => {}],
+    ] as const satisfies ReadonlyArray<
+      readonly [string, (row: Record<string, unknown>) => void]
+    >) {
+      const path = await editArchive(original, dir, (m, files) => {
+        const file = m.records[table];
+        assert.ok(file);
+        const row = JSON.parse(new TextDecoder().decode(files.get(file.path)));
+        edit(row);
+        let text = `${JSON.stringify(row)}\n`;
+        if (table === "organisation") {
+          text += `${JSON.stringify({ ...row, id: randomUUID() })}\n`;
+          file.count++;
+        }
+        replace(m, files, file.path, text);
+      });
+      const check = await checkRestore(path, server, limits);
+      assert.ok(check.ok);
+      assert.deepEqual(
+        await loadRestore({ ...args, client, check }),
+        no("invalid_data"),
+        table,
+      );
+      await unchanged();
+    }
+  });
 });
+function no(kind: string) {
+  return { ok: false, failure: { kind } };
+}
+function setup(pool: Pool) {
+  return createAuthService({ pool }).setup({
+    organisation: { name: "Mill", units: "metric" },
+    admin: {
+      name: "Ember West",
+      email: "ember@example.test",
+      password: PASSWORD,
+    },
+    site: {
+      name: "Mill",
+      code: "MILL",
+      time_zone: "Europe/Berlin",
+      currency: "EUR",
+    },
+    client: "phone",
+    device_id: randomUUID(),
+  });
+}
+async function target(t: TestContext) {
+  const h = await restoreDatabase();
+  const client = await h.owner.connect();
+  t.after(async () => {
+    client.release();
+    await h.close();
+  });
+  const state = async () =>
+    (
+      await h.app.query(`SELECT 'public'::regnamespace::oid AS schema, id,
+ to_regnamespace('hum_before_restore') AS holding,
+ (SELECT count(*) FROM organisation) AS organisations,
+ (SELECT count(*) FROM restore_completion) AS markers,
+ (SELECT jsonb_agg(to_jsonb(s) ORDER BY sequencename) FROM pg_sequences s WHERE schemaname='public') AS sequences
+ FROM sync_epoch`)
+    ).rows;
+  const before = await state();
+  return {
+    client,
+    h,
+    async unchanged() {
+      assert.equal(client.getTransactionStatus(), "I");
+      assert.deepEqual(await state(), before);
+    },
+  };
+}

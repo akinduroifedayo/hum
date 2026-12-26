@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { lockedUntil } from "./auth.ts";
 import { ident, insist } from "./restore-stage.ts";
 
 export async function validateLoaded(
@@ -11,7 +12,7 @@ export async function validateLoaded(
       await c.query(
         `SELECT 1 FROM organisation o WHERE id=$1 AND deleted_at IS NULL
     AND (SELECT count(*) FROM organisation)=1 AND EXISTS(SELECT FROM site WHERE deleted_at IS NULL)
-    AND NOT EXISTS(SELECT FROM site s WHERE s.organisation_id<>o.id OR NOT EXISTS(SELECT FROM pg_timezone_names z WHERE z.name=s.time_zone))
+    AND NOT EXISTS(SELECT FROM site s WHERE s.organisation_id<>o.id OR NOT hum_is_time_zone(s.time_zone))
     AND NOT EXISTS(SELECT FROM person WHERE organisation_id<>o.id)
     AND NOT EXISTS(SELECT FROM login WHERE organisation_id<>o.id)`,
         [org],
@@ -50,6 +51,16 @@ export async function validateLoaded(
     UNION ALL SELECT FROM site_member m WHERE m.deleted_at IS NULL AND hum_is_guest(m.person_id)
     UNION ALL SELECT FROM agent a WHERE NOT EXISTS(SELECT FROM person WHERE id=a.id AND organisation_id=a.organisation_id)
       OR (a.acts_for_id IS NOT NULL AND NOT EXISTS(SELECT FROM login WHERE person_id=a.acts_for_id AND kind='staff'))
+    UNION ALL SELECT FROM agent_key k JOIN agent a ON a.id=k.agent_id WHERE a.organisation_id<>k.organisation_id
+    UNION ALL SELECT FROM agent_proposal p JOIN agent_key k ON k.id=p.agent_key_id WHERE p.agent_id<>k.agent_id
+    UNION ALL SELECT FROM agent_proposal p JOIN work_order w ON w.id=p.work_order_id WHERE w.site_id<>p.site_id
+    UNION ALL SELECT FROM media m JOIN work_order w ON w.id=m.work_order_id WHERE m.site_id<>w.site_id
+    UNION ALL SELECT FROM media m JOIN request r ON r.id=m.request_id WHERE m.site_id<>r.site_id
+    UNION ALL SELECT FROM document_version v JOIN document d ON d.id=v.document_id
+      WHERE d.site_id IS DISTINCT FROM v.site_id OR d.organisation_id<>v.organisation_id
+    UNION ALL SELECT FROM request r JOIN location l ON l.id=r.location_id WHERE l.site_id<>r.site_id
+    UNION ALL SELECT FROM request r JOIN asset a ON a.id=r.asset_id WHERE a.site_id<>r.site_id
+    UNION ALL SELECT FROM pm p JOIN asset a ON a.id=p.asset_id WHERE a.site_id<>p.site_id
     UNION ALL SELECT FROM asset a JOIN location l ON l.id=a.location_id WHERE l.site_id<>a.site_id
     UNION ALL SELECT FROM work_order w JOIN location l ON l.id=w.location_id WHERE l.site_id<>w.site_id
     UNION ALL SELECT FROM work_order w JOIN asset a ON a.id=w.asset_id WHERE a.site_id<>w.site_id
@@ -86,6 +97,12 @@ export async function settle(
       .map((t) => `ALTER TABLE ${ident(t)} ${mode} TRIGGER USER;`)
       .join("\n");
   await c.query(toggle("DISABLE"));
+  await c.query(
+    `UPDATE login l SET failures_cleared_at=clock_timestamp(),failures_cleared_reason='new_password'
+    WHERE person_id=$1 AND deleted_at IS NULL
+      AND ${lockedUntil("l.organisation_id", "l.email", "l.failures_cleared_at")} IS NOT NULL`,
+    [person],
+  );
   await c.query(
     "UPDATE login SET password_hash=$2 WHERE person_id=$1 AND deleted_at IS NULL",
     [person, passwordHash],
@@ -182,7 +199,7 @@ export async function resetSequences(c: PoolClient) {
       (BigInt(high) + 1n).toString(),
     ]);
     if (col === "sync_seq") sync = high;
-    if (tables.has("audit_entry")) audit = high;
+    else if (tables.has("audit_entry")) audit = high;
   }
   return { sync, audit };
 }

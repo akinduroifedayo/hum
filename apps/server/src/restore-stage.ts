@@ -74,13 +74,29 @@ async function grants(c: pg.PoolClient) {
     WHERE d.defaclnamespace='public'::regnamespace AND d.defaclrole=current_user::regrole
     AND d.defaclobjtype IN ('r','S') AND NOT a.is_grantable
     AND NOT (r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolbypassrls)
-    AND NOT pg_has_role(r.oid,current_user::regrole,'MEMBER')
+    AND r.rolcanlogin AND NOT pg_has_role(r.oid,current_user::regrole,'MEMBER')
+    AND NOT has_parameter_privilege(r.oid,'session_replication_role','SET')
+    AND NOT has_database_privilege(r.oid,current_database(),'CREATE')
     AND NOT has_schema_privilege(r.oid,'public','CREATE')
     AND has_schema_privilege(r.oid,'public','USAGE')
     GROUP BY r.rolname HAVING array_agg(d.defaclobjtype::text||a.privilege_type ORDER BY (d.defaclobjtype::text||a.privilege_type) COLLATE "C")
       =ARRAY['SSELECT','SUSAGE','rINSERT','rSELECT','rUPDATE']`);
   const role = roles.rows[0];
   insist(role && roles.rowCount === 1, "wrong_grants");
+  const unsafe = await c.query(
+    `SELECT FROM pg_class r
+    WHERE relnamespace='public'::regnamespace AND relkind IN ('r','p','S')
+    AND (relowner<>current_user::regrole OR CASE WHEN relkind='S' THEN
+      NOT has_sequence_privilege($1::name,r.oid,'USAGE') OR NOT has_sequence_privilege($1::name,r.oid,'SELECT')
+      OR has_sequence_privilege($1::name,r.oid,'UPDATE')
+    ELSE NOT has_table_privilege($1::name,r.oid,'SELECT')
+      OR NOT has_table_privilege($1::name,r.oid,'INSERT')
+      OR NOT has_table_privilege($1::name,r.oid,'UPDATE')
+      OR has_table_privilege($1::name,r.oid,'DELETE,TRUNCATE,TRIGGER,REFERENCES')
+    END) LIMIT 1`,
+    [role.app],
+  );
+  insist(!unsafe.rowCount, "wrong_grants");
   return { app: ident(role.app), owner: ident(role.owner) };
 }
 
@@ -104,6 +120,10 @@ export async function stage(c: pg.PoolClient, names: readonly string[]) {
       )
     ).rowCount,
     "not_clean",
+  );
+  insist(
+    (await c.query("SELECT to_regnamespace('public') AS id")).rows[0].id,
+    "not_migrated",
   );
   const tables = (
     await c.query<{ name: string }>(
@@ -148,6 +168,8 @@ export async function stage(c: pg.PoolClient, names: readonly string[]) {
   const snapshot = await structure(c);
   await c.query(`ALTER SCHEMA public RENAME TO hum_before_restore;
     REVOKE ALL ON SCHEMA hum_before_restore FROM PUBLIC,${app};
+    REVOKE ALL ON ALL TABLES IN SCHEMA hum_before_restore FROM PUBLIC,${app};
+    REVOKE ALL ON ALL SEQUENCES IN SCHEMA hum_before_restore FROM PUBLIC,${app};
     CREATE SCHEMA public AUTHORIZATION pg_database_owner;
     GRANT USAGE ON SCHEMA public TO PUBLIC;
     GRANT USAGE,CREATE ON SCHEMA public TO ${owner};

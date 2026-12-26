@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { type PmState, pmDay, pmPlanError } from "@hum/session";
 import type { PoolClient } from "pg";
 import type { PackageFile } from "./full-export-build.ts";
 import { EXPORT_RECORDS, LEFT_OUT } from "./full-export-records.ts";
@@ -158,8 +159,8 @@ function fileWriter(c: PoolClient) {
       if (used === part.length) {
         const result = flag
           ? await c.query(
-              "UPDATE equipment_flag_photo SET data=$2 WHERE id=$1",
-              [owner.id, part.toString("base64")],
+              "UPDATE equipment_flag_photo SET data=$2 WHERE id=$1 AND octet_length(decode($2,'base64'))=$3",
+              [owner.id, part.toString("base64"), file.bytes],
             )
           : await c.query(
               media
@@ -241,11 +242,39 @@ export async function loadContent(
         Object.keys(row).length === plan.expected.length &&
           plan.expected.every((col) => Object.hasOwn(row, col.name)),
       );
-      if (name === "login" && row.person_id === admin)
+      if (
+        name === "login" &&
+        row.person_id === admin &&
+        row.deleted_at === null
+      )
         insist(
           row.link_kind === null || row.link_kind === "reset",
           "admin_not_eligible",
         );
+      if (name === "pm" && row.schedule !== null) {
+        // The scheduler advances a day or a grid interval at a time.
+        const state = row.schedule as PmState;
+        insist(
+          state?.plan &&
+            Array.isArray(state.plan.asset_ids) &&
+            !pmPlanError(state.plan) &&
+            Number.isSafeInteger(state.day) &&
+            state.day >= -719162 /* 0001-01-01 in Unix days */ &&
+            state.day <= pmDay("9999-12-31") &&
+            typeof state.ended === "boolean" &&
+            state.assets &&
+            typeof state.assets === "object",
+        );
+        if (state.open?.next_grid != null) {
+          const interval =
+            state.plan.time?.interval_days ?? state.plan.meter?.interval;
+          insist(
+            interval &&
+              Number.isFinite(state.open.next_grid) &&
+              state.open.next_grid + interval > state.open.next_grid,
+          );
+        }
+      }
       if (name === "request") {
         insist(uuid(row.id));
         tokens.push(

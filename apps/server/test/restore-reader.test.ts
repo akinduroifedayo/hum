@@ -4,84 +4,38 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-
-import {
-  Uint8ArrayReader,
-  Uint8ArrayWriter,
-  ZipReader,
-  ZipWriter,
-} from "@zip.js/zip.js";
-
 import { checkRestore } from "../src/restore-reader.ts";
 import { type About, sha256 } from "./full-export-package.ts";
-
 import {
+  editArchive,
   fixture,
   flagPhoto,
   limits,
   manual,
   partial,
   photo,
+  readArchive,
+  replace,
   server,
 } from "./restore-fixture.ts";
 
 describe("restore preflight", () => {
   let dir: string, path: string;
   let admin: string;
-  const original = new Map<string, Uint8Array>();
+  let original: Map<string, Uint8Array>;
   before(async () => {
     dir = await mkdtemp(join(tmpdir(), "hum-reader-"));
     path = join(dir, "package.zip");
     admin = await fixture(path);
-    const zip = new ZipReader(new Uint8ArrayReader(await readFile(path)), {
-      useWebWorkers: false,
-    });
-    for (const e of await zip.getEntries()) {
-      assert.ok(!e.directory);
-      original.set(e.filename, await e.getData(new Uint8ArrayWriter()));
-    }
-    await zip.close();
+    original = await readArchive(path);
   });
   after(async () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  async function variant(
-    edit: (m: About, files: Map<string, Uint8Array>) => void,
-  ) {
-    const files = new Map(original);
-    const about = JSON.parse(
-      new TextDecoder().decode(files.get("about.json")),
-    ) as About;
-    edit(about, files);
-    files.set("about.json", Buffer.from(JSON.stringify(about)));
-    const zip = new ZipWriter(new Uint8ArrayWriter(), {
-      useWebWorkers: false,
-      zip64: true,
-      level: 0,
-    });
-    for (const [name, data] of files)
-      await zip.add(name, new Uint8ArrayReader(data));
-    const other = join(dir, "variant.zip");
-    await writeFile(other, await zip.close());
-    return other;
-  }
-
+  const variant = (edit: Parameters<typeof editArchive>[2]) =>
+    editArchive(original, dir, edit);
   const noop = { async record() {}, async file() {} };
-  function replace(
-    m: About,
-    files: Map<string, Uint8Array>,
-    path: string,
-    text: string,
-  ) {
-    const data = Buffer.from(text);
-    files.set(path, data);
-    const f = m.files.find((f) => f.path === path);
-    assert.ok(f);
-    f.bytes = data.length;
-    f.sha256 = sha256(data);
-  }
-
   const history = {
     "missing table": (m, files) => {
       const path = "records/home_pin.jsonl";
