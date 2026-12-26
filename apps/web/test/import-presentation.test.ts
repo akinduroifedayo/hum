@@ -215,18 +215,27 @@ describe("the import dialog", () => {
   });
 });
 
-describe("files Hum can't take", () => {
-  afterEach(unmountAll);
+describe("opening import files", () => {
+  const browser = globalThis as { matchMedia?: unknown; window?: unknown };
+  afterEach(() => {
+    unmountAll();
+    delete browser.matchMedia;
+    delete browser.window;
+  });
 
   const site = { id: "s", name: "Plant", time_zone: "UTC", role: "admin" };
-  function start(read: (name: string) => string | null) {
+  function start(read: (name: string) => string | null, height = 800) {
+    browser.window = new EventTarget();
+    browser.matchMedia = (query: string) => ({
+      matches: query === "(height < 600px)" && height < 600,
+    });
     const api = {
       list: async () => ({ ok: true, value: [] }),
       read: async (_: string, upload: { file_name: string }) => {
         const problem = read(upload.file_name);
         return problem
           ? { ok: false, error: { error: "file", problem } }
-          : { ok: true, value: [] };
+          : { ok: true, value: [draft(upload.file_name, ["ID"], []).source] };
       },
     } as unknown as ImportApi;
     const page = mount(ImportPage as Drawn["type"], {
@@ -244,6 +253,7 @@ describe("files Hum can't take", () => {
       onRefused: () => {},
     });
     return {
+      narrow: () => one(page.tree(), "OpenImport").props.narrow,
       choose: async (...names: string[]) => {
         await one(page.tree(), "ImportStart").props.onFiles(
           names.map((name) => new File(["x"], name)),
@@ -262,6 +272,14 @@ describe("files Hum can't take", () => {
           );
       },
     };
+  }
+
+  for (const height of [432, 599, 600]) {
+    it(`fits a file at ${height}px high`, async () => {
+      const { choose, narrow } = start(() => null, height);
+      await choose("kiln.csv");
+      assert.equal(narrow(), height < 600);
+    });
   }
 
   it("each have a note with their name and own reason, though two share a name", async () => {

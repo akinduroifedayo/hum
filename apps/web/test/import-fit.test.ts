@@ -57,5 +57,21 @@ it("keeps identifier details in view beside the column", () => {
   const body = style(
     ".import-question-place .import-question-body:has(.import-choice)",
   );
-  assert.equal(body["scroll-padding-block-end"], "min(100px, 100% - 24px)");
+  assert.equal(body["scroll-padding-block-end"], "min(120px, 100% - 24px)");
+});
+
+it("scrolls both footers with the one-column page below 600px", () => {
+  for (const selector of [
+    ".import-narrow .import-question > footer",
+    ".import-narrow-foot",
+  ]) {
+    assert.ok(
+      rules.some(
+        (rule) =>
+          rule.within.includes("@media (height < 600px)") &&
+          rule.selectors.includes(selector) &&
+          Object.fromEntries(rule.declarations).position === "static",
+      ),
+    );
+  }
 });

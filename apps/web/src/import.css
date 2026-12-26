@@ -601,9 +601,9 @@
 /* Scroll the radio with its samples and counts, allowing for the warning
    that can appear below it on selection. Leave at least one line in view. */
 .import-question-place .import-question-body:has(.import-choice) {
-  scroll-padding-block-end: min(100px, 100% - 24px);
+  scroll-padding-block-end: min(120px, 100% - 24px);
 }
-@media (max-height: 600px) {
+@media (max-height: 660px) {
   .import-question-place .import-question:has(.import-choice) > header {
     padding-block: var(--space-sm) var(--space-unit);
   }
@@ -881,7 +881,7 @@
   border-block-start: 1px solid var(--border-hairline);
   background: var(--bg-sheet);
 }
-@media (max-height: 599px) {
+@media (height < 600px) {
   .import-narrow .import-question > footer,
   .import-narrow-foot {
     position: static;

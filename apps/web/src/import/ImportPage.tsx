@@ -28,6 +28,7 @@ import { copy, type Layout } from "../shell-model.ts";
 import { type SettingsLinks, SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
 import { statesCopy } from "../states-copy.ts";
+import { useMedia } from "../use-media.ts";
 import { ImportNote } from "./ImportParts.tsx";
 import { ImportReportView } from "./ImportReportView.tsx";
 import { ImportStart, type Past } from "./ImportStart.tsx";
@@ -52,7 +53,7 @@ export function ImportPage({
   api,
   online,
   layout,
-  narrow,
+  narrow: narrowNav,
   notify,
   nav,
   onDirty,
@@ -74,6 +75,10 @@ export function ImportPage({
   onSignedOut: () => void;
   onRefused: () => void;
 }) {
+  // Below 600px the sheet cannot fit a question between its bars. The
+  // one-column layout already scrolls its actions with the question here.
+  const short = useMedia("(height < 600px)");
+  const narrow = narrowNav || short;
   const site = currentSite(session);
   const [view, setView] = useState<View>({ kind: "start" });
   const [past, setPast] = useState<Past>({ kind: "loading" });
