@@ -812,6 +812,12 @@ export const ROUTE_RULES = {
   "POST /api/sites/:siteId/mail-service/test": siteSettings,
   "DELETE /api/sites/:siteId/mail-service": siteSettings,
   // The reads too: a webhook's address can hold a token.
+  "GET /api/sites/:siteId/webhooks/deliveries": webhooks,
+  "GET /api/sites/:siteId/webhooks/deliveries/:deliveryId": webhooks,
+  "POST /api/sites/:siteId/webhooks/deliveries/resend": webhooks,
+  "POST /api/sites/:siteId/webhooks/:id/test": webhooks,
+  "POST /api/sites/:siteId/webhooks/:id/pause": webhooks,
+  "POST /api/sites/:siteId/webhooks/:id/resume": webhooks,
   "GET /api/sites/:siteId/webhooks": webhooks,
   "POST /api/sites/:siteId/webhooks": webhooks,
   "GET /api/sites/:siteId/webhooks/accounts": webhooks,

@@ -195,6 +195,7 @@ describe("schema contract", () => {
         "time_sheet_export",
         "vendor",
         "webhook",
+        "webhook_command",
         "webhook_delivery",
         "webhook_event",
         "webhook_secret",

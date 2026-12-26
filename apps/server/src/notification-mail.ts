@@ -266,6 +266,8 @@ export function notificationMessage(
 
 /** Why the person was told, from the event's recipient rule. */
 function reasonFor(view: NotificationView, siteName: string): string {
+  if (view.kind === "webhook_switched_off")
+    return t("server.mail.notification.reason.role", { site: siteName });
   const tell = NOTIFICATION_EVENTS[view.kind].tell;
   switch (tell.kind) {
     case "assigned":

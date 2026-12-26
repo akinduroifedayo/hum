@@ -43,6 +43,7 @@ export const BOOKKEEPING_TABLES: ReadonlyArray<string> = [
   "api_page",
   "api_request",
   "pm_interval_look",
+  "webhook_command",
   "webhook_delivery",
   "webhook_event",
   "webhook_try",

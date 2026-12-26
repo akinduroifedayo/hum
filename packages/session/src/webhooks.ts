@@ -55,7 +55,9 @@ export interface WebhookView {
   events: NotificationKind[];
   /** `dedicated`: made for this webhook, and its role is changed here. */
   account: WebhookAccount & { dedicated: boolean };
-  off: { reason: "restore"; since: string } | null;
+  off: { reason: "restore" | "paused" | "failures"; since: string } | null;
+  last_accepted_at?: string | null;
+  skipped_count?: number;
   secret_issued_at: string | null;
   /** The secret it replaced, while that still works. A new one waits until then. */
   old_secret_works_until: string | null;
@@ -133,6 +135,8 @@ export type WebhookSetupError =
         | "address_no_answer"
         | "webhook_on"
         | "webhook_off"
+        | "workspace_read_only"
+        | "delivery_unavailable"
         /** Hum Cloud never sends to private addresses. */
         | "cloud_install";
     }
@@ -158,3 +162,65 @@ export type WebhookSetupError =
       error: "webhooks_need_private";
       webhooks: { id: string; name: string }[];
     };
+
+export interface WebhookVersionIntent extends WebhookIntent {
+  version: number;
+}
+export interface WebhookTestAnswer {
+  outcome: "accepted" | "not_accepted" | "no_answer";
+  at: string;
+  status: number | null;
+  replayed: boolean;
+}
+export type WebhookResult = "accepted" | "retry" | "failed" | "skipped";
+export interface WebhookLogQuery {
+  webhook_id?: string;
+  result?: WebhookResult;
+  before?: string;
+  limit?: number;
+}
+export interface WebhookLogRow {
+  id: string;
+  webhook_id: string;
+  name: string;
+  removed: boolean;
+  event: string;
+  record_table: string | null;
+  record_id: string | null;
+  created_at: string;
+  made_at: string | null;
+  reached_at: string;
+  result: WebhookResult;
+  skipped: string | null;
+  attempts: number;
+  next_try: string | null;
+  outcome: WebhookTry["outcome"] | null;
+  status: number | null;
+  refusal: string | null;
+}
+export interface WebhookTry {
+  at: string;
+  outcome: "accepted" | "not_accepted" | "no_answer" | "refused";
+  status: number | null;
+  refusal: string | null;
+  manual: boolean;
+  by_name: string | null;
+}
+export interface WebhookLog {
+  deliveries: WebhookLogRow[];
+  total: number;
+  skipped_count: number;
+  next: string | null;
+}
+export interface WebhookLogDetail {
+  delivery: WebhookLogRow;
+  tries: WebhookTry[];
+}
+export interface WebhookResend extends WebhookIntent {
+  ids: string[];
+}
+export interface WebhookResent {
+  sent: string[];
+  skipped: string[];
+  replayed: boolean;
+}

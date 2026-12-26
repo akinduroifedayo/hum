@@ -2298,6 +2298,8 @@ export const session = {
   "session.comments.carriedFrom": "From request · {place}",
   "session.push.placeholder.title": "Hum",
   "session.push.placeholder.body": "New activity in Hum",
+  "session.notifications.what.webhookSwitchedOff":
+    "Webhook switched off after 3 days of failed deliveries",
   "session.notifications.what.assignedToYou": "Assigned to you",
   "session.notifications.what.assignedToCrew": "Assigned to {crew}",
   "session.notifications.what.onHold": "Put on hold",

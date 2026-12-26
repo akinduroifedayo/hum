@@ -721,6 +721,8 @@ export const NOTIFICATION_EVENTS = {
 } as const satisfies Record<string, NotificationEvent>;
 
 export type NotificationKind = keyof typeof NOTIFICATION_EVENTS;
+/** A webhook failure goes directly to Admins, without raising another webhook. */
+export type InboxKind = NotificationKind | "webhook_switched_off";
 
 export function isNotificationKind(value: unknown): value is NotificationKind {
   return typeof value === "string" && Object.hasOwn(NOTIFICATION_EVENTS, value);
@@ -766,10 +768,12 @@ export interface NotificationWhatParams {
 
 /** What happened, in the reader's words: `Assigned to you`, `Moved back to Approved`. */
 export function notificationWhat(
-  kind: NotificationKind,
+  kind: InboxKind,
   params: NotificationWhatParams = {},
 ): string {
   switch (kind) {
+    case "webhook_switched_off":
+      return t("session.notifications.what.webhookSwitchedOff");
     case "work_assigned":
       return params.crew
         ? t("session.notifications.what.assignedToCrew", { crew: params.crew })
@@ -819,7 +823,7 @@ export function notificationWhat(
  * there are none). Its staff email says the same.
  */
 export function notificationPushBody(
-  kind: NotificationKind,
+  kind: InboxKind,
   params: NotificationWhatParams = {},
 ): string {
   if (kind === "work_due" && params.more && params.more > 0)
