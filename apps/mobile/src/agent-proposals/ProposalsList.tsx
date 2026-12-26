@@ -86,9 +86,9 @@ function QueueRow({ row, onOpen }: { row: QueueRowView; onOpen: () => void }) {
       under={
         row.code ? (
           <RecordTag code={row.code} />
-        ) : (
+        ) : row.newChip ? (
           <Tag label={queueCopy.newChip} />
-        )
+        ) : undefined
       }
       label={row.label}
       onPress={onOpen}

@@ -1,6 +1,7 @@
 import {
   type AgentProposalDecision,
   type AgentProposalView,
+  laterWrites,
   type Priority,
   type ProposalTarget,
   UNDO_MS,
@@ -26,6 +27,7 @@ import {
   mergeNote,
   type ProposalPick,
   refreshAfterUndo,
+  returnedLine,
   undoLine,
   withDecision,
 } from "./model.ts";
@@ -162,6 +164,8 @@ export function RecordProposals({
 }) {
   const { views, failed, reload, setViews } = state;
   const [busy, setBusy] = useState<string | null>(null);
+  /** Decisions on their way: a second press, before `busy` shows, sends nothing. */
+  const deciding = useRef(new Set<string>());
   const [failedDecision, setFailedDecision] = useState(false);
   const [refused, setRefused] = useState<{ id: string; line: string } | null>(
     null,
@@ -269,6 +273,8 @@ export function RecordProposals({
           reload();
           proposals.sync();
         });
+        if (after !== null && view.kind in laterWrites)
+          sayIfReturned(view.id, after);
         return;
       }
       case "decided":
@@ -295,6 +301,18 @@ export function RecordProposals({
     }
   };
 
+  /** Hum saves the later kinds only once their Undo closes, so a confirm can come back, even after the person has left this page. */
+  const sayIfReturned = (id: string, ms: number) =>
+    setTimeout(
+      () =>
+        void proposals.api.detail(id).then((answer) => {
+          const line =
+            answer.kind === "ok" ? returnedLine(answer.value.proposal) : null;
+          if (line) say(line);
+        }),
+      ms,
+    );
+
   const showMade = (text: string, made: CreatedRecord) =>
     toast?.({
       text,
@@ -307,12 +325,15 @@ export function RecordProposals({
       },
     });
   const confirm = async (view: AgentProposalView, pick: ProposalPick) => {
+    if (deciding.current.has(view.id)) return;
+    deciding.current.add(view.id);
     setBusy(view.id);
     setMissed(null);
     const answer = await proposals.api.confirm(
       view.id,
       confirmBody(view, pick),
     );
+    deciding.current.delete(view.id);
     setBusy(null);
     if (cameLate(view, answer)) return;
     const outcome = decisionOutcome(answer, timeZone);
@@ -325,9 +346,12 @@ export function RecordProposals({
     );
   };
   const reject = async (view: AgentProposalView, reason: string) => {
+    if (deciding.current.has(view.id)) return;
+    deciding.current.add(view.id);
     setBusy(view.id);
     setMissed(null);
     const answer = await proposals.api.reject(view.id, reason);
+    deciding.current.delete(view.id);
     setBusy(null);
     if (cameLate(view, answer)) return;
     settle(

@@ -8,7 +8,7 @@ import {
   type Urgency,
 } from "@hum/session";
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { AgentName } from "../agents/ui";
 import { WordsBy } from "../agents/WordsBy";
@@ -32,6 +32,7 @@ import {
   editControl,
   editingLine,
   editOptions,
+  editProblem,
   editStart,
   editsOf,
   needsUrgency,
@@ -40,6 +41,8 @@ import {
   type ProposalPick,
   priorityRow,
   type RowView,
+  readingFlagNote,
+  returnedNote,
   rowViews,
   shownRows,
   sourcesLine,
@@ -102,7 +105,8 @@ export function ProposalBlock({
   const now = Date.now();
   const footer = blockFooter(view, { online, offlineSince, timeZone, now });
   const header = blockHeader(view, timeZone);
-  const rows = rowViews(view);
+  const rows = rowViews(view, timeZone);
+  const returned = returnedNote(view);
   const stale = staleNote(view, timeZone);
   const urgent = needsUrgency(view);
   const triage = view.kind === "triage";
@@ -170,17 +174,24 @@ export function ProposalBlock({
         <Note tone="neutral" icon="hold" body={header.paused} />
       ) : null}
       {stale ? <Note tone="amber" icon="alert" body={stale} /> : null}
+      {returned ? <Note tone="amber" icon="alert" body={returned} /> : null}
+      {view.reading ? (
+        <ReadingFlag
+          view={view}
+          typed={typeof raw?.value === "string" ? raw.value : undefined}
+        />
+      ) : null}
       {triage ? null : urgencyPart}
       <Panel>
-        {rows.map((row, i) => {
-          const from = source[i];
-          const control = editing && from ? editControl(row.field) : null;
+        {rows.map((row) => {
+          const from = source.find((r) => r.field === row.field);
+          const control = editing && from ? editControl(from.field) : null;
           return (
             <FieldRow
               key={row.field}
               row={row}
               stale={stale !== null}
-              choice={choices[row.field]}
+              choice={from && choices[from.field]}
               onChoice={(value) =>
                 setChoices((was) => ({ ...was, [row.field]: value }))
               }
@@ -189,7 +200,13 @@ export function ProposalBlock({
                   <EditControl
                     label={row.label}
                     control={control}
-                    raw={raw[row.field] ?? null}
+                    unit={view.reading?.meter.unit}
+                    raw={raw[from.field] ?? null}
+                    problem={editProblem(
+                      view,
+                      from.field,
+                      raw[from.field] ?? null,
+                    )}
                     options={editOptions(control, lists, from)}
                     busy={busy}
                     onChange={(value) =>
@@ -200,7 +217,7 @@ export function ProposalBlock({
               }
               edited={
                 control && from && raw
-                  ? editingLine(view, from, edits?.[row.field])
+                  ? editingLine(view, from, edits?.[from.field])
                   : row.edited
               }
             />
@@ -395,6 +412,24 @@ export function ProposalBlock({
   );
 }
 
+/** Says a reading would be flagged before anyone confirms it (DESIGN *Integrations and four more writes › Meter reading*). */
+function ReadingFlag({
+  view,
+  typed,
+}: {
+  view: AgentProposalView;
+  typed: string | undefined;
+}) {
+  // A flag for the first digits of a longer number would come and go.
+  const [settled, setSettled] = useState(typed);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(typed), 500);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  const flag = readingFlagNote(view, typed === undefined ? typed : settled);
+  return flag ? <Note tone="amber" icon="warning" body={flag} /> : null;
+}
+
 /** The level that follows from the urgency a person picks; nobody types it. */
 function PriorityLine({
   priority,
@@ -522,14 +557,15 @@ function FieldRow({
             {stale ? small(blockCopy.proposed) : null}
             <HumText
               type="body-large"
-              text={type.rowTitle}
+              text={row.quiet ? type.fact : type.rowTitle}
               mono={row.mono}
-              color={colors.textPrimary}
+              color={row.quiet ? colors.textSecondary : colors.textPrimary}
             >
               {row.proposed}
             </HumText>
           </>
         ) : null}
+        {row.when ? small(row.when) : null}
         {row.changed ? <Changed /> : null}
         {row.settled ? small(row.settled) : null}
       </View>
@@ -565,19 +601,26 @@ function FieldRow({
 function EditControl({
   label,
   control,
+  unit,
   raw,
+  problem,
   options,
   busy,
   onChange,
 }: {
   label: string;
   control: EditControlKind;
+  /** A reading's unit. */
+  unit: string | undefined;
   raw: EditRaw;
+  /** What blocks the typed value, said once the person leaves the field. */
+  problem: string | null;
   options: ReturnType<typeof editOptions>;
   /** The decision is on its way with these values: they wait too. */
   busy: boolean;
   onChange: (value: EditRaw) => void;
 }) {
+  const [left, setLeft] = useState(false);
   if (Array.isArray(raw))
     return (
       <PeopleTicks
@@ -594,8 +637,15 @@ function EditControl({
         label={label}
         value={raw ?? ""}
         multiline={control === "multiline"}
-        keyboardType={control === "hours" ? "decimal-pad" : undefined}
+        unit={control === "reading" ? unit : undefined}
+        error={left && problem ? problem : undefined}
+        keyboardType={
+          control === "hours" || control === "reading"
+            ? "decimal-pad"
+            : undefined
+        }
         editable={!busy}
+        onBlur={() => setLeft(true)}
         onChangeText={onChange}
       />
     );

@@ -31,6 +31,8 @@ export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
 export interface ApiOptions {
   fetch?: Fetch;
+  /** Sent with every call. */
+  headers?: Record<string, string>;
   timeoutMs?: number;
 }
 
@@ -90,6 +92,7 @@ export function apiCaller<E>(
         method: init.method,
         signal: abort.signal,
         headers: {
+          ...options.headers,
           ...(sent === undefined ? {} : { "content-type": "application/json" }),
           ...(init.token
             ? {

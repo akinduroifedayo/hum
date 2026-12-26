@@ -15,10 +15,10 @@ import { SkeletonBars } from "../shell/states";
 import { HumText, LargeTitle, RecordTag, useShell } from "../shell/ui";
 import { blockCopy, decisionCopy, queueCopy } from "./copy.ts";
 import {
-  approvedToast,
   type CreatedRecord,
   confirmBody,
   confirmedToast,
+  createdToast,
   createTitle,
   decisionOutcome,
   type EditLists,
@@ -47,6 +47,7 @@ export function CreatePreview({
   toast,
   onOpenWorkOrder,
   onOpenRecord,
+  onOpenRequest,
   priorityOf,
   onDone,
 }: {
@@ -59,6 +60,8 @@ export function CreatePreview({
   onOpenWorkOrder: (workOrder: { id: string; code: string }) => void;
   /** A confirmed asset or location create's record. */
   onOpenRecord: (record: Required<CreatedRecord>) => void;
+  /** A confirmed request; left out where this phone holds none to open. */
+  onOpenRequest?: ((request: CreatedRecord) => void) | undefined;
   /** A triage merge's target, for `WO-1042 keeps Priority 3.` */
   priorityOf: (workOrderId: string) => Priority | null;
   onDone: () => void;
@@ -71,6 +74,8 @@ export function CreatePreview({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const live = useRef(true);
+  /** A decision is on its way: a second press, before `busy` shows, sends nothing. */
+  const deciding = useRef(false);
   useEffect(() => {
     live.current = true;
     return () => {
@@ -82,7 +87,11 @@ export function CreatePreview({
     void api.detail(proposalId).then((answer) => {
       if (!live.current) return;
       if (answer.kind === "ok") setView(answer.value.proposal);
-      else setFailed(true);
+      else {
+        setFailed(true);
+        // No longer theirs to read, so its buttons go too.
+        if (answer.kind === "refused") setView(null);
+      }
     });
   }, [api, proposalId]);
   useEffect(load, [load]);
@@ -107,8 +116,11 @@ export function CreatePreview({
     send: () => ReturnType<typeof api.confirm>,
     done: (decided: AgentProposalView, created: CreatedRecord | null) => void,
   ): Promise<void> => {
+    if (deciding.current) return;
+    deciding.current = true;
     setBusy(true);
     const answer = await send();
+    deciding.current = false;
     const outcome = decisionOutcome(answer, timeZone);
     if (!live.current) {
       // The person has moved on: what they see now stays, and the toast tells them.
@@ -139,7 +151,15 @@ export function CreatePreview({
         onDone();
         break;
       case "reload":
-        load();
+        if (
+          answer.kind === "refused" &&
+          (answer.error.error === "role_refused" ||
+            answer.error.error === "not_found")
+        ) {
+          toast({ text: lateLine(shown, answer) });
+          proposals.sync();
+          onDone();
+        } else load();
         break;
       case "failed":
         // A sync finds out whether Hum is out of reach, so the offline line replaces the buttons.
@@ -157,21 +177,28 @@ export function CreatePreview({
         if (created) {
           proposals.decided(shown.id, Date.now());
           const { target } = created;
-          toast({
-            text:
-              shown.kind === "triage"
-                ? approvedToast(shown, pick, created.code)
-                : decisionCopy.created(created.code, shown.agent.name),
-            action: {
-              label: decisionCopy.open(created.code),
-              onPress: () => {
-                toast(null);
-                if (target && target !== "work_order")
-                  onOpenRecord({ ...created, target });
-                else onOpenWorkOrder(created);
+          const text = createdToast(shown, pick, created.code);
+          const open = (label: string, onOpen: () => void) =>
+            toast({
+              text,
+              action: {
+                label,
+                onPress: () => {
+                  toast(null);
+                  onOpen();
+                },
               },
-            },
-          });
+            });
+          if (target === "request") {
+            if (onOpenRequest)
+              open(decisionCopy.openRequest, () => onOpenRequest(created));
+            else toast({ text });
+          } else
+            open(decisionCopy.open(created.code), () => {
+              if (target && target !== "work_order")
+                onOpenRecord({ ...created, target });
+              else onOpenWorkOrder(created);
+            });
         } else if (decided.undo_until)
           undoToast(shown, decided, confirmedToast(shown, pick));
         else proposals.decided(shown.id, Date.now());
@@ -229,7 +256,10 @@ export function CreatePreview({
       <View style={styles.head}>
         <View style={styles.chipLine}>
           {isCreateProposal(view.kind) ? (
-            <Tag label={queueCopy.newChip} />
+            // A request's title says `New request` already.
+            view.kind === "request_create" ? null : (
+              <Tag label={queueCopy.newChip} />
+            )
           ) : view.record ? (
             <RecordTag code={view.record.code} />
           ) : null}

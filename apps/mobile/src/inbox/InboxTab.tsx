@@ -463,6 +463,7 @@ export function InboxTab({
           toast={proposals.toast}
           onOpenWorkOrder={proposals.onOpenWorkOrder}
           onOpenRecord={proposals.onOpenRecord}
+          onOpenRequest={proposals.onOpenRequest}
           priorityOf={priorityOf}
           onDone={() => onOpen(null)}
         />

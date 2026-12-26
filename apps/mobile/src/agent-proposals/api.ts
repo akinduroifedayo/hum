@@ -1,9 +1,11 @@
 import {
+  AGENT_WRITES_HEADER,
   type AgentProposalConfirm,
   type AgentProposalDecision,
   type AgentProposalDetail,
   type AgentProposalError,
   type AgentProposalQueue,
+  type LaterWrite,
   type ProposalTarget,
   parseAgentProposalDecision,
   parseAgentProposalDetail,
@@ -18,6 +20,15 @@ import {
   type WorkOrderGrantField,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
+
+/**
+ * The later kinds of proposal this phone draws and decides. Hum leaves out
+ * any other, so add a kind here only with its rows, words and actions.
+ */
+export const phoneAgentWrites: readonly LaterWrite[] = [
+  "meter_reading",
+  "request_create",
+];
 
 export type ProposalsAnswer<T> = Answer<T, AgentProposalError>;
 
@@ -92,7 +103,10 @@ export function agentProposalsApi(
   token: string,
   options: ApiOptions = {},
 ): AgentProposalsApi {
-  const call = apiCaller(baseUrl, parseAgentProposalError, options);
+  const call = apiCaller(baseUrl, parseAgentProposalError, {
+    ...options,
+    headers: { [AGENT_WRITES_HEADER]: phoneAgentWrites.join(",") },
+  });
   const proposal = (id: string, action = "") =>
     `/api/agent-proposals/${encodeURIComponent(id)}${action}`;
   const post = (body: unknown) =>

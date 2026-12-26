@@ -31,6 +31,8 @@ export interface InboxProposals {
   onOpenWorkOrder: (workOrder: { id: string; code: string }) => void;
   /** A confirmed asset or location create's record (#575). */
   onOpenRecord: (record: Required<CreatedRecord>) => void;
+  /** A confirmed request, for a person whose Inbox holds requests to triage. */
+  onOpenRequest?: ((request: CreatedRecord) => void) | undefined;
 }
 
 const ITEM = "agent-proposal:";

@@ -6,6 +6,7 @@ import {
   type AgentProposalField,
   type AgentProposalKind,
   type AgentProposalQueueRow,
+  type AgentProposalReading,
   type AgentProposalRow,
   type AgentProposalSource,
   type AgentProposalState,
@@ -22,6 +23,8 @@ import {
   decidedLine,
   estimateProblem,
   estimateValue,
+  flagPreview,
+  forecastAt,
   formatHours,
   isClock,
   isDay,
@@ -30,12 +33,15 @@ import {
   keyRevokedLine,
   liveCrews,
   liveShifts,
+  MAX_REQUEST_TEXT,
+  numberInput,
   type Priority,
   type WordsBy as Program,
   type ProposalFieldValue,
   type ProposalTarget,
   type ProposalValue,
   pausedLine,
+  previewPoint,
   priorities,
   priorityChangedLine,
   proposalFieldLabel,
@@ -43,6 +49,7 @@ import {
   proposalTarget,
   proposedLine,
   requestDecidedLine,
+  requestDescriptionProblem,
   type SiteCrew,
   type SitePerson,
   type SiteShift,
@@ -70,6 +77,12 @@ import { agentRow } from "../agents/copy.ts";
 import { whenText } from "../agents/model.ts";
 import type { Answer } from "../auth/api.ts";
 import { ageText } from "../inbox/notifications.ts";
+import {
+  flagText,
+  meterDate,
+  numberText,
+  readingText,
+} from "../meters/copy.ts";
 import { requestsCopy } from "../requests/copy.ts";
 import { planRefusalText } from "../work-orders/model.ts";
 import {
@@ -172,8 +185,10 @@ export type QueueTarget =
 
 export interface QueueRowView {
   id: string;
-  /** The tag ID chip; null shows the neutral `New` chip. */
+  /** The tag ID chip; null for a create, which has no record yet. */
   code: string | null;
+  /** The neutral `New` chip; a request's title says it already. */
+  newChip: boolean;
   title: string;
   title_by?: Program | undefined;
   what: string;
@@ -191,19 +206,21 @@ export function queueRowView(
   const title = row.record
     ? row.record.title
     : newRecordTitle(row.kind, row.place_name ?? "");
-  const what = whatChanges(row.fields, row.kind);
+  const what = whatChanges(row.fields, row.kind, row.meter_name);
   const meta = queueCopy.meta(row.agent.name, ageText(row.created_at, now));
   const code = row.record?.code ?? null;
+  const newChip = code === null && row.kind !== "request_create";
   return {
     id: row.id,
     code,
+    newChip,
     title,
     title_by: row.record?.title_by,
     what,
     meta,
     kind: row.agent.kind,
     label: [
-      code ?? queueCopy.newChip,
+      code ?? (newChip ? queueCopy.newChip : null),
       creditedWords(title, row.record?.title_by),
       what,
       row.agent.kind === "integration"
@@ -235,13 +252,15 @@ function queueTarget(row: AgentProposalQueueRow): QueueTarget {
       };
 }
 
-/** `New work order · Line 3`, `New asset · Line 3`, `New location · Building 2`. */
+/** `New work order · Line 3`, `New asset · Line 3`, `New location · Building 2`, `New request on M-304`. */
 export function newRecordTitle(kind: AgentProposalKind, place: string): string {
   switch (kind) {
     case "asset_create":
       return queueCopy.newAsset(place);
     case "location_create":
       return queueCopy.newLocation(place);
+    case "request_create":
+      return queueCopy.newRequest(place);
     default:
       return queueCopy.newWorkOrder(place);
   }
@@ -389,12 +408,17 @@ export function blockHeader(
 }
 
 export interface RowView {
-  field: AgentProposalField;
+  /** `on` and `last_reading` aren't proposed: they say what the change is about. */
+  field: AgentProposalField | "on" | "last_reading";
   label: string;
   /** Null for a create: `Field` / `Proposed` only. */
   now: string | null;
   /** The agent's value, or what a person kept once they decided. */
   proposed: string;
+  /** The date a reading was taken. */
+  when: string | null;
+  /** What the meter holds now, in quiet text beside the new reading. */
+  quiet: boolean;
   /** Stale blocks only: what the record held when the agent proposed. */
   base: string | null;
   /** The record changed this field after the proposal. */
@@ -411,9 +435,144 @@ export interface RowView {
   spoken: string;
 }
 
-export function rowViews(view: AgentProposalView): RowView[] {
+export function rowViews(view: AgentProposalView, timeZone = "UTC"): RowView[] {
+  if (view.reading) return readingRows(view, view.reading, timeZone);
   const stale = staleFields(view).length > 0;
-  return shownRows(view).map((row) => rowView(view, row, stale));
+  const rows = shownRows(view).map((row) => rowView(view, row, stale));
+  const on = requestOn(view);
+  return on ? [factRow("on", blockCopy.on, on), ...rows] : rows;
+}
+
+/** What a proposed request is about: `M-304 · Drive Motor`, or its location. */
+function requestOn(view: AgentProposalView): string | null {
+  if (view.kind !== "request_create" || !view.place) return null;
+  const { asset, location } = view.place;
+  return asset ? `${asset.code} · ${asset.name}` : location.name;
+}
+
+/** A row with one value and nothing it replaces. */
+function factRow(
+  field: RowView["field"],
+  label: string,
+  value: string,
+  more: Partial<
+    Pick<RowView, "when" | "quiet" | "changed" | "edited" | "mono">
+  > = {},
+): RowView {
+  return {
+    field,
+    label,
+    now: null,
+    proposed: value,
+    when: null,
+    quiet: false,
+    base: null,
+    changed: false,
+    settled: null,
+    choice: null,
+    edited: null,
+    words: null,
+    mono: false,
+    ...more,
+    spoken: [label, value, more.when, more.changed ? blockCopy.changed : null]
+      .filter(Boolean)
+      .join(", "),
+  };
+}
+
+/** A meter reading (#1472): the meter, its newest reading, then the one proposed. */
+function readingRows(
+  view: AgentProposalView,
+  { meter, last, changed }: AgentProposalReading,
+  timeZone: string,
+): RowView[] {
+  const value = view.rows.find((r) => r.field === "value");
+  const at = readAt(view);
+  return [
+    factRow("meter_id", blockCopy.meter, meter.name),
+    factRow(
+      "last_reading",
+      blockCopy.lastReading,
+      last ? readingText(last.value, meter.unit) : blockCopy.noConfirmedReading,
+      {
+        when: last ? meterDate(last.at, timeZone) : null,
+        quiet: true,
+        changed,
+        mono: last !== null,
+      },
+    ),
+    ...(value
+      ? [
+          factRow(
+            "value",
+            blockCopy.newReading,
+            rowText(view, "value", value.saved ?? value.proposed),
+            {
+              when: at ? meterDate(at, timeZone) : null,
+              edited:
+                value.outcome === "edited"
+                  ? blockCopy.edited(
+                      view.agent.name,
+                      rowText(view, "value", value.proposed),
+                    )
+                  : null,
+              mono: true,
+            },
+          ),
+        ]
+      : []),
+  ];
+}
+
+/** When a program took its reading. */
+function readAt(view: AgentProposalView): string | null {
+  const at = view.rows.find((r) => r.field === "recorded_at")?.proposed.value;
+  return typeof at === "string" ? at : null;
+}
+
+/**
+ * The flag a waiting reading would be saved with, in words: as proposed, or
+ * as `typed` while editing. Null when it would count at once.
+ */
+export function readingFlagNote(
+  view: AgentProposalView,
+  typed: string | undefined,
+): string | null {
+  const at = readAt(view);
+  if (!view.reading || !at || view.state !== "waiting") return null;
+  const { meter } = view.reading;
+  const value =
+    typed === undefined
+      ? view.rows.find((r) => r.field === "value")?.proposed.value
+      : numberInput(typed);
+  if (typeof value !== "number") return null;
+  const flag = flagPreview(meter, value, at);
+  if (!flag) return null;
+  return blockCopy.ifFlagged(
+    flagText(
+      flag,
+      meter,
+      previewPoint(meter, at),
+      forecastAt(meter.recent_confirmed, at).average,
+      value,
+      at,
+    ),
+    view.may_decide,
+  );
+}
+
+/** Why a confirmed proposal waits again, for a person who can decide it. */
+export function returnedNote(view: AgentProposalView): string | null {
+  return view.state === "waiting" && view.may_decide && view.returned_as
+    ? blockCopy.returned[view.returned_as]
+    : null;
+}
+
+/** The same for the person whose confirm came back, once its Undo closed; null when it was saved. */
+export function returnedLine(view: AgentProposalView): string | null {
+  return view.state === "waiting" && view.returned_as
+    ? decisionCopy.returned(view.returned_as, recordName(view), view.agent.name)
+    : null;
 }
 
 /** The rows the block shows: a merge's target reads in its decision, `Merge into WO-1042`. */
@@ -434,12 +593,14 @@ function mergeTarget(
     : null;
 }
 
-/** A row's value; a triage decision in words: `Merge into WO-1042`. */
+/** A row's value; a triage decision in words, `Merge into WO-1042`, and a reading with its unit. */
 function rowText(
   view: AgentProposalView,
   field: AgentProposalField,
   value: ProposalValue | null,
 ): string {
+  if (view.reading && field === "value" && typeof value?.value === "number")
+    return readingText(value.value, view.reading.meter.unit);
   const decision = triageDecisionOf(view);
   if (field === "decision" && decision)
     return triageDecisionLine(decision, mergeTarget(view)?.code ?? null);
@@ -463,6 +624,8 @@ function rowView(
     label,
     now,
     proposed: shown,
+    when: null,
+    quiet: false,
     base: stale && row.base ? valueText(row.field, row.base) : null,
     changed,
     settled,
@@ -537,6 +700,7 @@ export type EditControl =
   | "text"
   | "multiline"
   | "hours"
+  | "reading"
   | "clock"
   | "day"
   | "work_type"
@@ -556,6 +720,8 @@ const NOT_EDITED_HERE: readonly AgentProposalField[] = [
   "parent_id",
   "installed_on",
   "field_values",
+  "meter_id",
+  "recorded_at",
 ];
 
 /** The field's own control in Edit; null for one the phone shows but doesn't edit. */
@@ -569,6 +735,8 @@ export function editControl(field: AgentProposalField): EditControl | null {
       return "multiline";
     case "estimated_hours":
       return "hours";
+    case "value":
+      return "reading";
     case "scheduled_start_time":
       return "clock";
     case "scheduled_day":
@@ -613,6 +781,8 @@ export function editValue(
       return estimateProblem(trimmed) === null
         ? estimateValue(trimmed)
         : undefined;
+    case "reading":
+      return numberInput(trimmed) ?? undefined;
     case "clock":
       return trimmed === "" ? null : isClock(trimmed) ? trimmed : undefined;
     case "day":
@@ -657,6 +827,7 @@ export const typedControl = (control: EditControl): boolean =>
   control === "text" ||
   control === "multiline" ||
   control === "hours" ||
+  control === "reading" ||
   control === "clock";
 
 /** A picked control's choices; the agent's value stays one, named as Hum named it, even when the list drops it. */
@@ -759,6 +930,25 @@ const REQUIRED: readonly AgentProposalField[] = [
   "requester_reason",
 ];
 
+/** What blocks a typed reading or request, in words. */
+export function editProblem(
+  view: AgentProposalView,
+  field: AgentProposalField,
+  raw: EditRaw,
+): string | null {
+  if (Array.isArray(raw)) return null;
+  const text = raw ?? "";
+  if (field === "value" && numberInput(text) === null)
+    return blockCopy.numberProblem;
+  if (
+    view.kind === "request_create" &&
+    field === "description" &&
+    requestDescriptionProblem(text)
+  )
+    return blockCopy.requestWordsProblem(numberText(MAX_REQUEST_TEXT));
+  return null;
+}
+
 /** Every raw value as Hum stores it, or null while any can't be saved. */
 export function editsOf(
   view: AgentProposalView,
@@ -768,6 +958,7 @@ export function editsOf(
   for (const row of view.rows) {
     const control = editControl(row.field);
     if (!control || !(row.field in raw)) continue;
+    if (editProblem(view, row.field, raw[row.field] ?? null)) return null;
     const value = editedValue(control, raw[row.field] ?? null);
     if (value === undefined) return null;
     if (value === null && REQUIRED.includes(row.field)) return null;
@@ -798,7 +989,10 @@ export function editingLine(
 ): string | null {
   if (value === undefined || sameProposalValue(value, row.proposed.value))
     return null;
-  return blockCopy.edited(view.agent.name, valueText(row.field, row.proposed));
+  return blockCopy.edited(
+    view.agent.name,
+    rowText(view, row.field, row.proposed),
+  );
 }
 
 export interface ProposalPick {
@@ -857,10 +1051,27 @@ export function confirmedToast(
   view: AgentProposalView,
   pick: ProposalPick,
 ): string {
+  if (view.reading)
+    return decisionCopy.confirmedReading(
+      view.reading.meter.name,
+      view.record?.code ?? "",
+    );
   return decisionCopy.confirmed(
     view.kind === "triage" ? 1 : changeCount(view, pick),
     view.record?.code ?? "",
   );
+}
+
+/** What confirming a create or triage approve made: `Created WO-1063 from …`, or `Request sent to triage`. */
+export function createdToast(
+  view: AgentProposalView,
+  pick: ProposalPick,
+  code: string,
+): string {
+  if (view.kind === "triage") return approvedToast(view, pick, code);
+  return view.kind === "request_create"
+    ? decisionCopy.requestSent
+    : decisionCopy.created(code, view.agent.name);
 }
 
 /** `Approved. WO-1064 made from the M-304 request, Priority 1.` */
@@ -964,7 +1175,11 @@ export function createTitle(view: AgentProposalView): string {
     ? named
     : newRecordTitle(
         view.kind,
-        view.place?.asset?.name ?? view.place?.location.name ?? "",
+        (view.kind === "request_create"
+          ? view.place?.asset?.code
+          : view.place?.asset?.name) ??
+          view.place?.location.name ??
+          "",
       );
 }
 
@@ -1035,6 +1250,10 @@ export function decisionOutcome(
         view: error.proposal,
         line: closedProposalLine(error.proposal, timeZone),
       };
+    case "request_paused":
+      return { kind: "refused", line: decisionCopy.requestPaused };
+    case "request_place_missing":
+      return { kind: "refused", line: decisionCopy.requestPlaceGone };
     default: {
       const line = planRefusalText(error.error);
       return line ? { kind: "refused", line } : { kind: "reload" };
@@ -1055,6 +1274,8 @@ function recordName(view: AgentProposalView): string {
       return decisionCopy.newAsset;
     case "location_create":
       return decisionCopy.newLocation;
+    case "request_create":
+      return decisionCopy.newRequest;
     default:
       return decisionCopy.newWorkOrder;
   }

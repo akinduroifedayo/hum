@@ -5272,6 +5272,38 @@ export const mobile = {
   "mobile.agent-proposals.copy.triage.waiting": "Proposal waiting",
   "mobile.agent-proposals.copy.triage.approved":
     "Approved. {code} made from the {request} request, Priority {p}.",
+  "mobile.agent-proposals.copy.queue.newRequest": "New request on {place}",
+  "mobile.agent-proposals.copy.block.on": "On",
+  "mobile.agent-proposals.copy.block.meter": "Meter",
+  "mobile.agent-proposals.copy.block.lastReading": "Last reading",
+  "mobile.agent-proposals.copy.block.newReading": "New reading",
+  "mobile.agent-proposals.copy.block.requestWordsProblem":
+    "Say what’s wrong, in up to {max} characters.",
+  "mobile.agent-proposals.copy.block.ifFlagged":
+    "{flag}. If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it.",
+  "mobile.agent-proposals.copy.block.ifFlaggedReader":
+    "{flag}. If it’s confirmed, it’s saved as flagged and doesn’t count towards due points until someone checks it.",
+  "mobile.agent-proposals.copy.block.returned.role":
+    "This was confirmed but not saved: whoever confirmed it can’t make this change here any more. It’s waiting again.",
+  "mobile.agent-proposals.copy.block.returned.flag":
+    "This was confirmed but not saved: something else changed on the meter first, and Hum now checks this reading differently. It’s waiting again.",
+  "mobile.agent-proposals.copy.block.returned.notSaved":
+    "This was confirmed but Hum couldn’t save it. It’s waiting again.",
+  "mobile.agent-proposals.copy.decision.confirmedReading":
+    "Confirmed the reading for {meter} on {code}",
+  "mobile.agent-proposals.copy.decision.requestSent": "Request sent to triage",
+  "mobile.agent-proposals.copy.decision.openRequest": "Open request",
+  "mobile.agent-proposals.copy.decision.requestPaused":
+    "Requests are paused for this asset or location, so nothing was sent. Confirm this once they are back on, or reject it.",
+  "mobile.agent-proposals.copy.decision.requestPlaceGone":
+    "This asset or location was removed or retired, so nothing was sent. You can reject this proposal.",
+  "mobile.agent-proposals.copy.decision.returned.role":
+    "{name}: {agent}’s proposal wasn’t saved. Your role can’t make this change here any more, so it’s waiting again.",
+  "mobile.agent-proposals.copy.decision.returned.flag":
+    "{name}: {agent}’s reading wasn’t saved. Something else changed on the meter first, so it’s waiting again. Check it once more.",
+  "mobile.agent-proposals.copy.decision.returned.notSaved":
+    "{name}: Hum couldn’t save {agent}’s proposal, so it’s waiting again.",
+  "mobile.agent-proposals.copy.decision.newRequest": "New request",
   "mobile.pms.copy.contents": "PM contents",
   "mobile.pms.copy.checklist": "Checklist",
   "mobile.pms.copy.instructions": "Work instructions",

@@ -1996,6 +1996,10 @@ function Frame({
       setWorkOrderOpen({ kind: "page", id: record.id, fromInbox: true });
       return;
     }
+    if (record.table === "request") {
+      setInboxDetail(requestItemId(record.id));
+      return;
+    }
     leave(() => {
       if (record.table === "asset") assets.openAsset(record.id);
       else assets.open(record.id);
@@ -2031,6 +2035,14 @@ function Frame({
       setInboxDetail(requestItemId(target.recordId));
     else setInboxDetail(proposalItemId(target.proposalId));
   };
+  // A request just made waits for the sync that brings it, as a work order does.
+  const openMadeRequest = ({ id, code }: { id: string; code: string }) => {
+    const request = { table: "request", id, code, name: code };
+    if (feed && !feed.recordOnPhone("request", id)) {
+      setFetching(request);
+      feed.fetchRecord();
+    } else openInboxRecord(request);
+  };
   const inboxProposals: InboxProposals | undefined = proposals
     ? {
         ...proposals,
@@ -2051,6 +2063,7 @@ function Frame({
             code: record.code,
             name: record.code,
           }),
+        onOpenRequest: inbox.requests && openMadeRequest,
       }
     : undefined;
   // #824 G2: a swiped row reads at once; Hum hears of it when `Undo` goes,
