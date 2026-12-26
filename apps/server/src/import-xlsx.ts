@@ -152,11 +152,17 @@ async function guard(memoryMb: number) {
     transferList: [bytes.buffer],
     resourceLimits: { maxOldGenerationSizeMb: Math.floor(memoryMb / 2) },
   });
-  let done = false;
+  const answer = await monitorReader(thread, memoryMb);
+  process.stdout.write(serialize(answer), () => process.exit());
+}
+
+export async function monitorReader(
+  thread: Worker,
+  memoryMb: number,
+): Promise<XlsxResult> {
+  let result: XlsxResult | undefined;
   function finish(answer: XlsxResult) {
-    if (done) return;
-    done = true;
-    process.stdout.write(serialize(answer), () => process.exit());
+    result ??= answer;
   }
   thread.once("message", finish);
   thread.once("error", (e: NodeJS.ErrnoException) =>
@@ -165,15 +171,16 @@ async function guard(memoryMb: number) {
     }),
   );
   thread.once("exit", () => finish({ problem: "invalid" }));
-  while (!done) {
+  while (!result) {
     const stats = await thread.getHeapStatistics().catch(() => null);
     if (
       stats &&
       stats.total_heap_size + stats.external_memory > memoryMb * 1024 * 1024
     )
-      finish({ problem: "limit" });
+      return { problem: "limit" };
     await pause(10);
   }
+  return result;
 }
 
 if (import.meta.main) {

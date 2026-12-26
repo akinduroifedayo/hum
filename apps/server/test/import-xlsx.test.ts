@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { Worker } from "node:worker_threads";
 import { crc32 } from "node:zlib";
-import { readXlsx } from "../src/import-xlsx.ts";
+import { monitorReader, readXlsx } from "../src/import-xlsx.ts";
 
 const workbook = readFileSync(
   new URL("./import-fixtures/plant-review.xlsx", import.meta.url),
@@ -327,5 +328,21 @@ test("a wide sheet is refused by name only when selected, leaving the other shee
       problem: "too_many_columns",
     });
     assert.ok("files" in (await readRequest(select("People"), run)));
+  }
+});
+
+test("the reader budget counts live buffers outside the JavaScript heap", async () => {
+  const thread = new Worker(
+    `
+    const { parentPort } = require("node:worker_threads");
+    const bytes = Buffer.alloc(20 * 1024 * 1024, 1);
+    setTimeout(() => parentPort.postMessage({ sheets: [], length: bytes.length }), 1000);
+  `,
+    { eval: true },
+  );
+  try {
+    assert.deepEqual(await monitorReader(thread, 16), { problem: "limit" });
+  } finally {
+    await thread.terminate();
   }
 });
