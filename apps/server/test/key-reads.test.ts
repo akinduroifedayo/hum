@@ -219,9 +219,11 @@ describe("every read a key is offered is open to it (#1467)", () => {
     sites: AddAgentRequest["sites"],
     actsFor: string | null = null,
     companyRole: Role | null = null,
+    kind: AddAgentRequest["kind"] = "agent",
   ) {
     const added = parseAgentWithKey(
       await made(ada, "/api/agents", {
+        kind,
         name,
         acts_for_id: actsFor,
         sites,
@@ -350,9 +352,13 @@ describe("every read a key is offered is open to it (#1467)", () => {
     technician = {
       person: h.bearer((await h.signIn(fitter)).token),
       key: (
-        await addAgent("Technician Reader", [
-          { site_id: site.id, roles: ["Technician"] },
-        ])
+        await addAgent(
+          "Technician Integration",
+          [{ site_id: site.id, roles: ["Technician"] }],
+          null,
+          null,
+          "integration",
+        )
       ).headers,
     };
     const author = h.bearer((await h.signIn(colleague)).token);
@@ -626,7 +632,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
     );
   });
 
-  it("holds back from a Technician's key what it holds back from a Technician", async () => {
+  it("holds back from a Technician integration's key what it holds back from a Technician", async () => {
     const { wrong, got } = await compareReads(() => technician);
     assert.deepEqual(wrong, []);
     assert.ok(got(200).includes("list_assets"));
