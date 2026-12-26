@@ -409,6 +409,7 @@
 }
 .purchase-facts dd > .purchase-link {
   margin: -5px calc(-1 * var(--space-sm));
+  font-weight: inherit;
 }
 .purchase-facts.is-figures dd {
   font-size: 24px;
