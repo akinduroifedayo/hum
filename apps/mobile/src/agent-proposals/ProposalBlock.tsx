@@ -524,7 +524,8 @@ function FieldRow({
             </HumText>
           </>
         ) : null}
-        {stale ? row.changed ? <Changed /> : small(blockCopy.notChanged) : null}
+        {row.changed ? <Changed /> : null}
+        {row.settled ? small(row.settled) : null}
       </View>
       {edit}
       {edited ? small(edited) : null}

@@ -9,6 +9,7 @@ import {
   type WorkOrderDetail,
 } from "@hum/session";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
+import { hasWorkOrderStarted } from "../src/work-orders.ts";
 import {
   noCloseOutRequired,
   readyToSchedule,
@@ -887,6 +888,8 @@ test("an unmet permit or lockout check still holds back Start after a hold and r
   assert.equal(held.status, 200);
   assert.equal(held.body.work_order?.status, "on_hold");
 
+  assert.equal(await hasWorkOrderStarted(s.h.pool, wo), false);
+
   const resumed = await s.call(
     "Dana",
     "POST",
@@ -895,6 +898,7 @@ test("an unmet permit or lockout check still holds back Start after a hold and r
   );
   assert.equal(resumed.status, 200);
   assert.equal(resumed.body.work_order?.status, "scheduled");
+  assert.equal(await hasWorkOrderStarted(s.h.pool, wo), false);
 
   const blocked = await s.call("Dana", "POST", `/api/work-orders/${wo}/start`, {
     from: "scheduled",
@@ -918,4 +922,27 @@ test("an unmet permit or lockout check still holds back Start after a hold and r
   });
   assert.equal(started.status, 200);
   assert.equal(started.body.work_order?.status, "in_progress");
+  assert.equal(await hasWorkOrderStarted(s.h.pool, wo), true);
+  const laterHold = await s.call(
+    "Dana",
+    "POST",
+    `/api/work-orders/${wo}/hold`,
+    {
+      from: "in_progress",
+      reason_key: "machine_access",
+    },
+  );
+  assert.equal(laterHold.body.work_order?.status, "on_hold");
+  assert.equal(await hasWorkOrderStarted(s.h.pool, wo), true);
+  await s.call("Dana", "POST", `/api/work-orders/${wo}/resume`, {
+    hold_id: laterHold.body.holds?.at(-1)?.id,
+  });
+  const movedBack = await s.call(
+    "Supervisor",
+    "POST",
+    `/api/work-orders/${wo}/back`,
+    { from: "in_progress", reason: "Waiting for the line to stop" },
+  );
+  assert.equal(movedBack.body.work_order?.status, "scheduled");
+  assert.equal(await hasWorkOrderStarted(s.h.pool, wo), true);
 });
