@@ -1009,4 +1009,12 @@ export const EVENTS = {
   report_failed: "A report someone asked for couldn't be prepared.",
   report_export_ready: "A report's file is ready to download.",
   report_export_failed: "A report's file couldn't be made.",
+  work_order_created: "A work order was created.",
+  work_order_status_moved: "A work order moved from one status to another.",
+  asset_created: "An asset was created.",
+  asset_changed: "An asset's details changed.",
+  location_created: "A location was created.",
+  location_changed: "A location's details changed.",
+  pm_created: "A preventive maintenance plan was created.",
+  pm_changed: "A preventive maintenance plan's details changed.",
 };

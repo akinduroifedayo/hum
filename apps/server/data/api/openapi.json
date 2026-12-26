@@ -44934,6 +44934,8 @@
        "agent_proposal_made",
        "agent_read_only_off",
        "agent_read_only_on",
+       "asset_changed",
+       "asset_created",
        "breakdown_on_the_spot",
        "conflict_waiting",
        "document_needs_update",
@@ -44941,6 +44943,8 @@
        "flag_handled",
        "home_default_changed",
        "invite",
+       "location_changed",
+       "location_created",
        "mentioned",
        "meter_reading_confirmed",
        "meter_reading_flagged",
@@ -44958,6 +44962,8 @@
        "part_transfer_received",
        "part_vendor_updated",
        "password_reset",
+       "pm_changed",
+       "pm_created",
        "pm_cycle_outcome_recorded",
        "pm_part_linked",
        "pm_work_order_created",
@@ -44987,6 +44993,8 @@
        "work_due",
        "work_moved_back",
        "work_on_hold",
+       "work_order_created",
+       "work_order_status_moved",
        "work_parts_issued",
        "work_parts_kit_ready",
        "work_parts_moved",
@@ -52693,12 +52701,16 @@
        "agent_proposal_made",
        "agent_read_only_off",
        "agent_read_only_on",
+       "asset_changed",
+       "asset_created",
        "breakdown_on_the_spot",
        "conflict_waiting",
        "document_needs_update",
        "equipment_flagged",
        "flag_handled",
        "home_default_changed",
+       "location_changed",
+       "location_created",
        "mentioned",
        "meter_reading_confirmed",
        "meter_reading_flagged",
@@ -52715,6 +52727,8 @@
        "part_transfer_rate_recorded",
        "part_transfer_received",
        "part_vendor_updated",
+       "pm_changed",
+       "pm_created",
        "pm_cycle_outcome_recorded",
        "pm_part_linked",
        "pm_work_order_created",
@@ -52743,6 +52757,8 @@
        "work_due",
        "work_moved_back",
        "work_on_hold",
+       "work_order_created",
+       "work_order_status_moved",
        "work_parts_issued",
        "work_parts_kit_ready",
        "work_parts_moved",
@@ -58306,12 +58322,16 @@
           "agent_proposal_made",
           "agent_read_only_off",
           "agent_read_only_on",
+          "asset_changed",
+          "asset_created",
           "breakdown_on_the_spot",
           "conflict_waiting",
           "document_needs_update",
           "equipment_flagged",
           "flag_handled",
           "home_default_changed",
+          "location_changed",
+          "location_created",
           "mentioned",
           "meter_reading_confirmed",
           "meter_reading_flagged",
@@ -58328,6 +58348,8 @@
           "part_transfer_rate_recorded",
           "part_transfer_received",
           "part_vendor_updated",
+          "pm_changed",
+          "pm_created",
           "pm_cycle_outcome_recorded",
           "pm_part_linked",
           "pm_work_order_created",
@@ -58356,6 +58378,8 @@
           "work_due",
           "work_moved_back",
           "work_on_hold",
+          "work_order_created",
+          "work_order_status_moved",
           "work_parts_issued",
           "work_parts_kit_ready",
           "work_parts_moved",
@@ -68105,6 +68129,62 @@
    "description": "A report's file couldn't be made.",
    "record": [
     "report_run"
+   ]
+  },
+  {
+   "name": "work_order_created",
+   "description": "A work order was created.",
+   "record": [
+    "work_order"
+   ]
+  },
+  {
+   "name": "work_order_status_moved",
+   "description": "A work order moved from one status to another.",
+   "record": [
+    "work_order"
+   ]
+  },
+  {
+   "name": "asset_created",
+   "description": "An asset was created.",
+   "record": [
+    "asset"
+   ]
+  },
+  {
+   "name": "asset_changed",
+   "description": "An asset's details changed.",
+   "record": [
+    "asset"
+   ]
+  },
+  {
+   "name": "location_created",
+   "description": "A location was created.",
+   "record": [
+    "location"
+   ]
+  },
+  {
+   "name": "location_changed",
+   "description": "A location's details changed.",
+   "record": [
+    "location"
+   ]
+  },
+  {
+   "name": "pm_created",
+   "description": "A preventive maintenance plan was created.",
+   "record": [
+    "pm"
+   ]
+  },
+  {
+   "name": "pm_changed",
+   "description": "A preventive maintenance plan's details changed.",
+   "record": [
+    "pm"
    ]
   }
  ],

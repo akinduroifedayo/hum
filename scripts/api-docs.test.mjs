@@ -6,7 +6,7 @@ import ts from "typescript";
 import { ROUTE_RULES } from "../apps/server/src/permissions.ts";
 import { NOTIFICATION_EVENTS } from "../packages/session/src/index.ts";
 import { createAnalyzer } from "./api-docs/analyze.mjs";
-import { AREAS } from "./api-docs/words.mjs";
+import { AREAS, EVENTS } from "./api-docs/words.mjs";
 import { buildFiles, buildReference, outOfDate } from "./api-docs.mjs";
 
 describe("the API reference (#1468)", () => {
@@ -56,6 +56,46 @@ describe("the API reference (#1468)", () => {
         events: { ...NOTIFICATION_EVENTS, new_event: { record: "asset" } },
       }),
       /no words for events: new_event\./,
+    );
+  });
+
+  it("publishes the registered names and record kinds for the new record events", async () => {
+    const names = {
+      work_order_created: "work_order",
+      work_order_status_moved: "work_order",
+      asset_created: "asset",
+      asset_changed: "asset",
+      location_created: "location",
+      location_changed: "location",
+      pm_created: "pm",
+      pm_changed: "pm",
+    };
+    const files = await buildFiles();
+    const reference = JSON.parse(files["openapi.json"]);
+    const events = reference["x-hum-events"];
+    const registeredNames = Object.keys(NOTIFICATION_EVENTS);
+    assert.deepEqual(
+      events.map(({ name }) => name),
+      registeredNames,
+    );
+    assert.deepEqual(
+      [...files["reference.html"].matchAll(/id="event-([^"]+)"/g)].map(
+        ([, name]) => name,
+      ),
+      registeredNames,
+    );
+    for (const [name, record] of Object.entries(names)) {
+      const event = events.find((entry) => entry.name === name);
+      assert.deepEqual(event.record, [record]);
+      assert.doesNotMatch(
+        event.description,
+        /\bapproved\b|session\.notifications|_/i,
+      );
+    }
+    const { work_order_status_moved: _, ...incomplete } = EVENTS;
+    await assert.rejects(
+      buildReference({ eventWords: incomplete }),
+      /no words for events: work_order_status_moved\./,
     );
   });
 
