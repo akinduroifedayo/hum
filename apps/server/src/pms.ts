@@ -96,6 +96,9 @@ const SYSTEM_PM = "system:pm";
 const ASSET_RETIRED = englishRecordText("session.records.assetRetired");
 const ROUTE_PAUSED = englishRecordText("session.records.routePaused");
 const PROCEDURE_GONE = englishRecordText("session.records.procedureGone");
+const PROCEDURE_REPLACED = englishRecordText(
+  "session.records.procedureReplaced",
+);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OPEN_ORDER = `NOT pm_cycle_ended AND deleted_at IS NULL
   AND status NOT IN ('complete', 'closed', 'cancelled')`;
@@ -1416,8 +1419,8 @@ async function persist(
 
 /**
  * Why an imported PM may not be on: a safety procedure its import brought in
- * waits for approval, or is lost, archived, replaced or damaged (Import rule
- * 25). The database refuses the same (0191).
+ * waits for approval, or is lost, archived or damaged, with no approved
+ * replacement (Import rule 25). The database refuses the same (0215).
  */
 async function procedureRefusal(db: Db, pmId: string): Promise<PmError | null> {
   const { rows } = await db.query<{ state: string }>(
@@ -1434,16 +1437,50 @@ async function procedureRefusal(db: Db, pmId: string): Promise<PmError | null> {
 
 /**
  * Locks a PM before a step that can make its next work order. One that has
- * lost an imported safety procedure is switched off first, on the day and the
- * reading its schedule stands at, so the step makes none. Its open order stays
- * as issued, and the due points that reading passed while it was on are
- * overdue, as in any switch-off (PM rule 5).
+ * lost an imported safety procedure is switched off first, so the step makes
+ * none.
  */
 async function lockPm(tx: ActorTx, site: string, id: string) {
   const pm = await readPm(tx.client, site, id, true);
   const state = pm?.schedule;
   if (!pm || !state || state.switched_off || state.ended) return pm;
   if (!(await procedureRefusal(tx.client, pm.id))) return pm;
+  await switchOffForProcedure(tx, pm, state, PROCEDURE_GONE);
+  return readPm(tx.client, site, id);
+}
+
+/**
+ * Locks an imported PM before a person approves a replacement of one of its
+ * safety texts, and answers how to switch it off with that approval. Take it
+ * before the document's own locks: a switch-on, a raise, the sweep, a reading
+ * and a sync push all lock stock, open orders, meter, PM, then documents.
+ */
+export async function lockPmForReplacement(
+  tx: ActorTx,
+  site: string,
+  id: string,
+): Promise<() => Promise<void>> {
+  await lockOrderAndMeter(tx, site, id);
+  const pm = await readPm(tx.client, site, id, true);
+  const state = pm?.schedule;
+  return async () => {
+    if (pm && state && !state.switched_off && !state.ended)
+      await switchOffForProcedure(tx, pm, state, PROCEDURE_REPLACED);
+  };
+}
+
+/**
+ * Switches a locked PM off for its safety procedures, on the day and the
+ * reading its schedule stands at. Its open order stays as issued, and the due
+ * points that reading passed while it was on are overdue, as in any
+ * switch-off (PM rule 5).
+ */
+async function switchOffForProcedure(
+  tx: ActorTx,
+  pm: PmRow,
+  state: PmState,
+  reason: string,
+) {
   const { day, reading } = state;
   // With no order open there is none to record, and settling could make one.
   const settled =
@@ -1453,7 +1490,7 @@ async function lockPm(tx: ActorTx, site: string, id: string) {
   const off = stepPm(settled.state, {
     type: "switch_off",
     day,
-    reason: PROCEDURE_GONE,
+    reason,
   });
   const step = {
     ...off,
@@ -1463,7 +1500,6 @@ async function lockPm(tx: ActorTx, site: string, id: string) {
   await asSystem(tx, "pm_procedures", SYSTEM_CONTEXT, (system) =>
     persist(system, pm, step, null),
   );
-  return readPm(tx.client, site, id);
 }
 
 function localDay(now: Date, pm: PmRow) {

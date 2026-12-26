@@ -72,6 +72,7 @@ import {
 } from "./access.ts";
 import type { Identity } from "./auth.ts";
 import { emitEvent } from "./events.ts";
+import { lockPmForReplacement } from "./pms.ts";
 
 type Db = Pool | PoolClient;
 
@@ -783,6 +784,20 @@ async function approvalRefusal(
   if (version.imported_text && !(await storedAsRecorded(db, version)))
     return "document_digest_mismatch";
   return null;
+}
+
+/** Whether a version is a later one of a safety text the PM's import wrote. */
+async function replacesImported(
+  db: Db,
+  pmId: string,
+  version: VersionRow,
+): Promise<boolean> {
+  const { rows } = await db.query(
+    `SELECT 1 FROM hum_pm_import_originals($1)
+     WHERE document_id = $2 AND version_id IS DISTINCT FROM $3`,
+    [pmId, version.document_id, version.id],
+  );
+  return rows.length > 0;
 }
 
 /**
@@ -1740,6 +1755,22 @@ export function createDocumentsService({
     async approve(personId, versionId, digest) {
       return refusing(() =>
         withActor(pool, personId, async (tx) => {
+          const unlocked = await versionRow(tx.client, versionId);
+          const seen =
+            unlocked &&
+            (await opened(tx.client, personId, unlocked.document_id));
+          const switchOff =
+            unlocked &&
+            seen?.access.powers.approve &&
+            seen.row.owner_kind === "pm" &&
+            seen.row.site_id &&
+            (await replacesImported(tx.client, seen.row.owner_id, unlocked))
+              ? await lockPmForReplacement(
+                  tx,
+                  seen.row.site_id,
+                  seen.row.owner_id,
+                )
+              : null;
           const version = await versionRow(tx.client, versionId, "FOR UPDATE");
           if (!version) return { error: "not_found" } as const;
           // Approvals of different versions and upload verification share this document lock.
@@ -1765,6 +1796,7 @@ export function createDocumentsService({
               : null;
           if (!order && !pm) return { error: "document_not_safety" } as const;
           if (!version.approved_at) {
+            await switchOff?.();
             await actAs(tx, found.access.held, "approveSafetyProcedure");
             await updateRecord(tx, "document_version", versionId, {
               approved_at: new Date(),

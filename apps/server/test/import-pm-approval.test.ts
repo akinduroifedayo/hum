@@ -122,6 +122,7 @@ const switchOn = async (id: string) => {
 };
 const WAITS = "409 pm_procedures_unapproved";
 const GONE = "409 pm_procedures_missing";
+const REPLACED = "A replacement for an imported safety procedure was approved";
 
 const makeAsset = (name: string) =>
   withActor(
@@ -246,7 +247,11 @@ async function damage(work: (client: PoolClient) => Promise<unknown>) {
 }
 
 /** Adds a safety procedure version by hand: to `document`, or as the PM's own new document. */
-async function pdf(pm: string, document?: string) {
+async function pdf(
+  pm: string,
+  document?: string,
+  mime_type = "application/pdf",
+) {
   const id = randomUUID();
   const scope = (
     await h.pool.query(
@@ -276,7 +281,7 @@ async function pdf(pm: string, document?: string) {
       id,
       document_id,
       file_name: "lockout.pdf",
-      mime_type: "application/pdf",
+      mime_type,
       byte_size: data.length,
       part_size: 4_194_304,
       part_count: 1,
@@ -324,7 +329,11 @@ const issued = async (order: string) => {
           id,
           refused: `${res.status} ${refusalOf(JSON.parse(`${data}`))}`,
         };
-      assert.match(res.headers.get("content-disposition") ?? "", /^attachment/);
+      if (!data.toString().startsWith("%PDF-"))
+        assert.match(
+          res.headers.get("content-disposition") ?? "",
+          /^attachment/,
+        );
       return { id, digest, data };
     }),
   );
@@ -341,13 +350,13 @@ async function ready(name: string, cells: Values = CELLS) {
   assert.equal(await switchOn(pm.id), "on");
   return pm;
 }
-async function gone(pm: string) {
+async function gone(
+  pm: string,
+  reason = "An imported safety procedure is missing or changed",
+) {
   const row = await pmRow(pm);
   assert.equal(row.switched_off, true);
-  assert.equal(
-    row.switched_off_reason,
-    "An imported safety procedure is missing or changed",
-  );
+  assert.equal(row.switched_off_reason, reason);
   assert.equal(row.switched_off_by, "system:pm");
   assert.equal(row.switched_off_by_import, false);
 }
@@ -536,8 +545,8 @@ const losses: Record<
   (original: Original, pm: string) => Promise<unknown>
 > = {
   archived: ({ document }) => archive(document),
-  "replaced by a newer approved version": async ({ document }, pm) =>
-    approve(await pdf(pm, document)),
+  "replaced by an approved file that isn't a PDF": async ({ document }, pm) =>
+    approve(await pdf(pm, document, "image/png")),
   "stored bytes gone": ({ id }) =>
     damage((c) =>
       c.query("DELETE FROM document_part WHERE version_id = $1", [id]),
@@ -611,7 +620,7 @@ for (const [name, lose] of Object.entries(losses))
       },
     );
     assert.equal(status, 200);
-    await gone(pm.id);
+    await gone(pm.id, name.startsWith("replaced") ? REPLACED : undefined);
     assert.equal(version.open.cycle, 1);
     await sweep(14);
     await sweep(28);
@@ -1037,3 +1046,453 @@ it("a deliberate switch-on after approval keeps the scheduler model's dates", as
   );
   assert.ok((schedule.time_due ?? 0) > at);
 });
+
+const fileOf = async (id: string) =>
+  (
+    await h.pool.query(
+      `SELECT v.id, v.digest, p.data FROM document_version v
+       JOIN document_part p ON p.version_id = v.id WHERE v.id = $1`,
+      [id],
+    )
+  ).rows[0];
+/** Every row a replacement must keep: the PM's files, their bytes and approvals, and the audit trail so far. */
+const kept = async (pm: string, before?: { audit: string[] }) => {
+  const { rows } = await h.pool.query(
+    `SELECT to_jsonb(v) AS version, to_jsonb(p) AS part FROM document d
+     JOIN document_version v ON v.document_id = d.id
+     JOIN document_part p ON p.version_id = v.id
+     WHERE d.pm_id = $1 AND v.number = 1 ORDER BY v.id`,
+    [pm],
+  );
+  const audit = await h.pool.query(
+    `SELECT to_jsonb(a)::text AS entry FROM audit_entry a
+     WHERE a.record_id = $1 OR a.after_value ->> 'pm_id' = $1::text
+       OR a.record_id IN (SELECT v.id FROM document_version v JOIN document d
+                          ON d.id = v.document_id WHERE d.pm_id = $1)
+     ORDER BY a.id`,
+    [pm],
+  );
+  const entries: string[] = audit.rows.map((r) => r.entry);
+  return {
+    files: rows,
+    audit: before
+      ? entries.filter((entry) => before.audit.includes(entry))
+      : entries,
+  };
+};
+
+it("an approved replacement switches its PM off with it, a person switches it on again, and only later work orders carry it", async () => {
+  clock = day(0);
+  const pm = await ready("Replaced");
+  await sweep(7);
+  const [first] = await ordersOf(pm.id);
+  assert.ok(first);
+  const [one, ...rest] = pm.originals;
+  assert.ok(one);
+  const next = await pdf(pm.id, one.document);
+  const untouched = async () => {
+    await sweep(8);
+    assert.equal((await pmRow(pm.id)).switched_off, false);
+    assert.deepEqual(await issued(first), exactly(pm.originals));
+  };
+  await untouched();
+  for (const role of ["Technician", "Planner"] as const)
+    await assert.rejects(approve(next, role), /403 not_allowed/);
+  const wrong = await as(
+    "Supervisor",
+    "POST",
+    `/api/document-versions/${next.id}/approve`,
+    { digest: one.digest },
+  );
+  assert.equal(refusalOf(wrong.body), "document_digest_mismatch");
+  await untouched();
+
+  const before = await kept(pm.id);
+  await approve(next);
+  await gone(pm.id, REPLACED);
+  assert.deepEqual(await kept(pm.id, before), before);
+  const together = await h.pool.query(
+    `SELECT v.created_by AS approver, p.created_by AS off
+     FROM audit_entry v JOIN audit_entry p ON p.sync_txid = v.sync_txid
+     WHERE v.record_id = $1 AND v.after_value ->> 'approved_at' IS NOT NULL
+       AND p.record_id = $2 AND p.after_value ->> 'switched_off' = 'true'
+       AND p.before_value ->> 'switched_off' = 'false'`,
+    [next.id, pm.id],
+  );
+  assert.deepEqual(together.rows, [
+    { approver: personOf("Supervisor"), off: "system:pm" },
+  ]);
+  await sweep(14);
+  assert.equal(
+    (await as("Planner", "POST", `${pmPath(pm.id)}/raise`)).status,
+    409,
+  );
+  // Sending the same approval again changes nothing.
+  await approve(next);
+  assert.deepEqual(await ordersOf(pm.id), [first]);
+  assert.deepEqual(await issued(first), exactly(pm.originals));
+
+  assert.equal(await switchOn(pm.id), "on");
+  await approve(next);
+  assert.equal((await pmRow(pm.id)).switched_off, false);
+  await complete(first);
+  await sweep(21);
+  const [, second] = await ordersOf(pm.id);
+  assert.ok(second);
+  const by = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : 1);
+  assert.deepEqual(
+    (await issued(second)).sort(by),
+    exactly([await fileOf(next.id), ...rest]).sort(by),
+  );
+  assert.deepEqual(await issued(first), exactly(pm.originals));
+});
+
+it("nobody approves a replacement by a sync push, and one refused changes nothing", async () => {
+  clock = day(0);
+  const pm = await ready("Pushed");
+  const next = await pdf(pm.id, pm.originals[0]?.document);
+  const state = async () =>
+    (
+      await h.pool.query(
+        `SELECT (SELECT to_jsonb(p) FROM pm p WHERE id = $1) AS pm,
+          (SELECT to_jsonb(v) FROM document_version v WHERE id = $2) AS version,
+          (SELECT count(*)::int FROM audit_entry
+           WHERE table_name IN ('pm', 'document', 'document_version')) AS audit`,
+        [pm.id, next.id],
+      )
+    ).rows;
+  const before = await state();
+  for (const role of ["Technician", "Planner", "Supervisor"] as const) {
+    for (const op of ["update", "command"]) {
+      const { body } = await as(role, "POST", "/api/sync/push", {
+        changes: [
+          {
+            change_id: randomUUID(),
+            site_id: site,
+            table: "document_version",
+            record_id: next.id,
+            op,
+            base: {},
+            fields: { approved_at: clock.toISOString() },
+            made_at: clock.toISOString(),
+          },
+        ],
+      });
+      assert.ok(!JSON.stringify(body).includes('"applied"'), `${role} ${op}`);
+    }
+  }
+  for (const role of ["Technician", "Planner"] as const)
+    await assert.rejects(approve(next, role), /403 not_allowed/);
+  assert.deepEqual(await state(), before);
+});
+
+it("each imported text needs its own approval: another text's replacement never covers it", async () => {
+  clock = day(0);
+  const pm = await imported(await makeAsset("Two texts"), {
+    steps: "Lock out",
+    checklist: "Guard shut",
+  });
+  const [one, two] = pm.originals;
+  assert.ok(one && two);
+  const next = await pdf(pm.id, one.document);
+  assert.equal(await switchOn(pm.id), WAITS);
+  await approve(next);
+  assert.equal(await switchOn(pm.id), WAITS);
+  // A PDF of the PM's own, whatever it is called, is nobody's replacement.
+  await approve(await pdf(pm.id));
+  assert.equal(await switchOn(pm.id), WAITS);
+  await approve(two);
+  assert.equal(await switchOn(pm.id), "on");
+  await archive(one.document);
+  await sweep(7);
+  await gone(pm.id);
+  assert.deepEqual(await ordersOf(pm.id), []);
+});
+
+const successorLosses: Record<
+  string,
+  (next: { id: string }, original: Original) => Promise<unknown>
+> = {
+  withdrawn: (_, { document }) => archive(document),
+  "with its approval taken back": ({ id }) =>
+    damage((c) =>
+      c.query(
+        `UPDATE document_version SET approved_at = NULL, approved_by = NULL,
+          approved_by_name = NULL, approved_role = NULL WHERE id = $1`,
+        [id],
+      ),
+    ),
+  missing: ({ id }) =>
+    damage(async (c) => {
+      await c.query("DELETE FROM document_part WHERE version_id = $1", [id]);
+      await c.query("DELETE FROM document_version WHERE id = $1", [id]);
+    }),
+  "without its bytes": ({ id }) =>
+    damage((c) =>
+      c.query("DELETE FROM document_part WHERE version_id = $1", [id]),
+    ),
+  damaged: ({ id }) =>
+    damage((c) =>
+      c.query(
+        `UPDATE document_part SET data = 'x', byte_size = 1,
+          sha256 = encode(sha256('x'), 'hex') WHERE version_id = $1`,
+        [id],
+      ),
+    ),
+};
+for (const [name, lose] of Object.entries(successorLosses))
+  it(`a replacement ${name} after it took over blocks the PM, and the text before it never comes back`, async () => {
+    for (const chain of [1, 2]) {
+      clock = day(0);
+      const pm = await ready(`Successor ${name} ${chain}`);
+      const [original] = pm.originals;
+      assert.ok(original);
+      let next = original.id;
+      for (let i = 0; i < chain; i++) {
+        const newer = await pdf(pm.id, original.document);
+        // While it waits, the one before it still holds.
+        await sweep(1 + i);
+        assert.equal((await pmRow(pm.id)).switched_off, false);
+        await approve(newer);
+        await gone(pm.id, REPLACED);
+        next = newer.id;
+        assert.equal(await switchOn(pm.id), "on");
+      }
+      await lose({ id: next }, original);
+      await sweep(14);
+      await gone(pm.id);
+      assert.deepEqual(await ordersOf(pm.id), []);
+      assert.equal(await switchOn(pm.id), GONE);
+      await assert.rejects(
+        withActor(h.appPool, h.admin, (tx) =>
+          updateRecord(tx, "pm", pm.id, {
+            switched_off: false,
+            switched_off_reason: null,
+          }),
+        ),
+        /pm_procedures_unapproved/,
+      );
+      assert.deepEqual(await ordersOf(pm.id), []);
+    }
+  });
+
+it("a lost original is settled by its own approved replacement", async () => {
+  clock = day(0);
+  const pm = await ready("Settled");
+  const [original] = pm.originals;
+  assert.ok(original);
+  await losses["stored bytes gone"]?.(original, pm.id);
+  await sweep(7);
+  await gone(pm.id);
+  const next = await pdf(pm.id, original.document);
+  assert.equal(await switchOn(pm.id), GONE);
+  await approve(next);
+  assert.equal(await switchOn(pm.id), "on");
+});
+
+/** A person's approval written straight to the row. */
+const approveRow = (id: string, role = "Supervisor") =>
+  withActor(h.appPool, personOf("Supervisor"), async (tx) => {
+    await tx.client.query("SELECT set_config('hum.actor_role', $1, true)", [
+      role,
+    ]);
+    await updateRecord(tx, "document_version", id, { approved_at: clock });
+  });
+/** A work order with everything the PM carries, written straight to the tables, then taken back. */
+const orderRow = async (pm: string) => {
+  const { asset_id } = await pmRow(pm);
+  return withActor(h.appPool, "system:pm", async (tx) => {
+    const { rows } = await tx.client.query(
+      "SELECT id, number, snapshot FROM pm_version WHERE pm_id = $1 ORDER BY number DESC LIMIT 1",
+      [pm],
+    );
+    const made = await createRecord(tx, "work_order", {
+      site_id: site,
+      asset_id,
+      title: "Oil drive",
+      work_type: "preventive",
+      status: "approved",
+      urgency: "normal",
+      priority: 3,
+      target_from: clock,
+      finish_by: clock,
+      pm_id: pm,
+      pm_cycle_index: 1,
+      pm_due_on: iso(7),
+      pm_tolerance_days: 1,
+      pm_version: rows[0].number,
+      pm_version_id: rows[0].id,
+    });
+    const scope = (
+      await tx.client.query(
+        "SELECT organisation_id, id AS site_id FROM site WHERE id = $1",
+        [site],
+      )
+    ).rows[0];
+    for (const { version_id, title } of rows[0].snapshot.instructions) {
+      const document = randomUUID();
+      await createRecord(tx, "document", {
+        ...scope,
+        id: document,
+        work_order_id: made.id,
+        kind: "instruction",
+        safety: true,
+        title,
+      });
+      await createRecord(tx, "document_version", {
+        ...scope,
+        id: randomUUID(),
+        document_id: document,
+        copied_from_id: version_id,
+      });
+    }
+    await tx.client.query("SET CONSTRAINTS ALL IMMEDIATE");
+    throw new Error("the database takes it");
+  });
+};
+
+it("the database itself refuses a replacement while the PM is on, one by a role that may not approve, and a work order before a person switches on again", async () => {
+  clock = day(0);
+  const pm = await ready("By hand in SQL");
+  const next = await pdf(pm.id, pm.originals[0]?.document);
+  await assert.rejects(
+    approveRow(next.id, "Technician"),
+    /document_approval_role_refused/,
+  );
+  await assert.rejects(approveRow(next.id), /pm_on_at_replacement/);
+  assert.equal((await pmRow(pm.id)).switched_off, false);
+  await as("Planner", "POST", `${pmPath(pm.id)}/switch-off`, {
+    reason: "Line stop",
+  });
+  await approveRow(next.id);
+  await assert.rejects(orderRow(pm.id), /pm_switched_off/);
+  assert.deepEqual(await ordersOf(pm.id), []);
+  assert.equal(await switchOn(pm.id), "on");
+  await assert.rejects(orderRow(pm.id), /the database takes it/);
+});
+
+/** Waits until `count` sessions queue for a lock, and fails if `work` ends first. */
+async function queued(work: Promise<unknown>, count: number) {
+  let ended = false;
+  const end = () => {
+    ended = true;
+  };
+  work.then(end, end);
+  for (let tries = 0; tries < 200 && !ended; tries++) {
+    const waiting = await h.pool.query(
+      `SELECT 1 FROM pg_stat_activity
+       WHERE wait_event_type = 'Lock' AND datname = current_database()`,
+    );
+    if (waiting.rowCount === count) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.fail(`never saw ${count} waiting for a lock`);
+}
+
+type Raced = Awaited<ReturnType<typeof imported>> & { meter: string };
+const rivals: Record<
+  string,
+  { run: (pm: Raced) => Promise<unknown>; off?: true; makes: boolean }
+> = {
+  "a raise": {
+    run: ({ id }) => as("Planner", "POST", `${pmPath(id)}/raise`),
+    makes: true,
+  },
+  "a sweep": { run: () => runPmSweep(h.appPool, clock), makes: true },
+  "a reading from a phone": {
+    run: ({ meter }) =>
+      as("Technician", "POST", "/api/sync/push", {
+        changes: [
+          {
+            change_id: randomUUID(),
+            site_id: site,
+            table: "meter_reading",
+            record_id: randomUUID(),
+            op: "create",
+            base: {},
+            fields: {
+              meter_id: meter,
+              value: 160,
+              source: "typed",
+              recorded_at: clock.toISOString(),
+            },
+            made_at: clock.toISOString(),
+          },
+        ],
+      }),
+    makes: true,
+  },
+  "a switch-on": {
+    run: ({ id }) => switchOn(id),
+    off: true,
+    makes: false,
+  },
+};
+for (const [what, rival] of Object.entries(rivals))
+  for (const first of ["approval", "other"] as const)
+    it(`an approval and ${what}, ${first} first, end one after the other, and no work order comes between the replacement and a person's switch-on`, async () => {
+      clock = day(0);
+      const asset = await makeAsset(`Race ${what} ${first}`);
+      const metered = what === "a reading from a phone";
+      const meter = (await importedMeter(asset)).id;
+      const pm = { ...(await imported(asset, CELLS, metered)), meter };
+      for (const original of pm.originals) await approve(original);
+      if (!rival.off) assert.equal(await switchOn(pm.id), "on");
+      const [original] = pm.originals;
+      assert.ok(original);
+      const next = await pdf(pm.id, original.document);
+      clock = day(metered ? 1 : 8);
+      if (what === "a raise") {
+        // A person raises only what is late since its last completion.
+        await sweep(7);
+        await complete((await ordersOf(pm.id))[0] ?? "");
+        clock = day(15);
+      }
+      const done = await ordersOf(pm.id);
+
+      const gate = await h.pool.connect();
+      try {
+        await gate.query("BEGIN");
+        // The first holds the PM and waits here: the approval for its version,
+        // the other for the documents its work order would carry.
+        await gate.query(
+          first === "approval"
+            ? "SELECT 1 FROM document_version WHERE id = $1 FOR UPDATE"
+            : "SELECT 1 FROM document WHERE id = $1 FOR UPDATE",
+          [first === "approval" ? next.id : original.document],
+        );
+        const steps = [() => approve(next), () => rival.run(pm)];
+        if (first === "other") steps.reverse();
+        const [one, two] = steps;
+        assert.ok(one && two);
+        const holding = one();
+        await queued(holding, 1);
+        const waiting = two();
+        await queued(waiting, 2);
+        await gate.query("ROLLBACK");
+        await Promise.all([holding, waiting]);
+      } finally {
+        gate.release();
+      }
+
+      const since = async () =>
+        (await ordersOf(pm.id)).filter((order) => !done.includes(order));
+      const orders = await since();
+      const made = first === "other" && rival.makes;
+      assert.equal(orders.length, made ? 1 : 0);
+      for (const order of orders)
+        assert.deepEqual(await issued(order), exactly(pm.originals));
+      // Only a switch-on that starts after the replacement leaves it on.
+      const on = first === "approval" && rival.off === true;
+      assert.equal((await pmRow(pm.id)).switched_off, !on);
+      await sweep(20);
+      assert.equal((await since()).length, on ? 1 : orders.length);
+      if (!on) assert.equal(await switchOn(pm.id), "on");
+      const newest = await h.pool.query(
+        `SELECT d.id FROM work_order w JOIN document d ON d.work_order_id = w.id
+         JOIN document_version v ON v.id = d.issued_version_id
+         WHERE w.pm_id = $1 AND v.copied_from_id = $2`,
+        [pm.id, next.id],
+      );
+      assert.equal(newest.rowCount, on ? 1 : 0);
+    });
