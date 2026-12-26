@@ -547,6 +547,36 @@ function noticesOf(kind: string): NotificationKind[] {
 }
 
 /**
+ * Push wake `w` got through, or still may. One that failed for good, or was
+ * stopped after a failed try, did neither. Only a send through a relay that
+ * takes no repeats (`beginLegacySend`) is `failed` with no `sent_at`: it is
+ * out, and nobody knows yet.
+ */
+const PUSH_STANDS = `(w.next_attempt_at IS NOT NULL OR w.outcome = 'sent'
+  OR w.fetched_at IS NOT NULL OR (w.outcome = 'failed' AND w.sent_at IS NULL))`;
+
+/** Notification `b` shares the one push of `a` (rule 6). */
+export const sharesPush = (a: string, b: string) =>
+  `(${b}.person_id = ${a}.person_id AND ${b}.id <> ${a}.id
+    AND ${b}.record_table = ${a}.record_table AND ${b}.record_id = ${a}.record_id
+    AND ${b}.pushed_at = ${a}.pushed_at
+    AND ${b}.kind NOT IN ('work_due', 'purchase_request_needs_approval'))`;
+
+/**
+ * One person and record at a time, across server processes: two events never
+ * both start a group, and none goes quiet for a push while that is stopping.
+ */
+export const lockNotices = (
+  client: PoolClient,
+  personId: string,
+  recordId: string,
+) =>
+  client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended('notification:' || $1 || ':' || $2, 0))",
+    [personId, recordId],
+  );
+
+/**
  * Whether a push has gone, or is on its way, to the person about the record
  * within 2 minutes of the event. A feed row and an approval that waits never
  * share a row, but they share that one push (rule 6). When it went, if so.
@@ -563,8 +593,8 @@ async function pushedNearby(
        AND coalesce(n.pushed_at, n.first_event_at)
            BETWEEN $4::timestamptz - ($5 * interval '1 millisecond')
                AND $4::timestamptz + ($5 * interval '1 millisecond')
-       AND EXISTS (SELECT 1 FROM push_wake w WHERE w.notification_id = n.id
-                     AND (w.next_attempt_at IS NOT NULL OR w.outcome IS NOT NULL))
+       AND EXISTS (SELECT 1 FROM push_wake w
+                   WHERE w.notification_id = n.id AND ${PUSH_STANDS})
      ORDER BY 1 LIMIT 1`,
     [
       personId,
@@ -578,8 +608,9 @@ async function pushedNearby(
 }
 
 /**
- * Pushes for the rows that kept quiet for `notification`'s push, now that it
- * stopped before it left: each person's oldest unread one on the record.
+ * The push that takes over from `notification`'s, once that didn't get through
+ * and won't: the oldest unread row that kept quiet for it. Its own kind then
+ * decides whether it goes. The caller holds `lockNotices`.
  */
 export async function keptQuietFor(
   db: Db,
@@ -589,18 +620,16 @@ export async function keptQuietFor(
     `SELECT q.id AS notification_id, q.person_id, q.site_id, first.kind,
             q.record_table, q.record_id
      FROM notification n
-     JOIN notification q ON q.person_id = n.person_id AND q.id <> n.id
-       AND q.record_table = n.record_table AND q.record_id = n.record_id
-       AND q.pushed_at = n.pushed_at AND q.read_at IS NULL AND q.push_held_at IS NULL
-       AND q.kind NOT IN ('work_due', 'purchase_request_needs_approval')
+     JOIN notification q ON ${sharesPush("n", "q")}
+       AND q.read_at IS NULL AND q.push_held_at IS NULL
      CROSS JOIN LATERAL (
        SELECT CASE WHEN q.kind = 'approval_waiting' THEN q.kind ELSE e.kind END AS kind
        FROM notification_item i JOIN hum_event e ON e.id = i.event_id
        WHERE i.notification_id = q.id ORDER BY e.created_at, e.id LIMIT 1) first
      WHERE n.id = $1
        AND NOT EXISTS (SELECT 1 FROM push_wake w WHERE w.notification_id = q.id)
-       AND NOT EXISTS (SELECT 1 FROM push_wake w WHERE w.notification_id = n.id
-                         AND (w.next_attempt_at IS NOT NULL OR w.outcome IS NOT NULL))
+       AND NOT EXISTS (SELECT 1 FROM push_wake w JOIN notification o ON o.id = w.notification_id
+                       WHERE (o.id = n.id OR ${sharesPush("n", "o")}) AND ${PUSH_STANDS})
      ORDER BY q.first_event_at, q.id LIMIT 1`,
     [notification],
   );
@@ -620,12 +649,7 @@ async function deliver(
   kind: NotificationKind,
   personId: string,
 ): Promise<{ id: string; created: boolean; quiet?: boolean } | null> {
-  // One person and record at a time, across server processes, so two
-  // events never both start a group.
-  await client.query(
-    "SELECT pg_advisory_xact_lock(hashtextextended('notification:' || $1 || ':' || $2, 0))",
-    [personId, event.record_id],
-  );
+  await lockNotices(client, personId, event.record_id);
   const told = await client.query(
     "SELECT 1 FROM notification_item WHERE event_id = $1 AND person_id = $2",
     [event.id, personId],

@@ -19,7 +19,9 @@ import {
 } from "./notification-inbox.ts";
 import {
   keptQuietFor,
+  lockNotices,
   type PushCandidate,
+  sharesPush,
   UUID_TEXT,
 } from "./notifications.ts";
 import {
@@ -206,6 +208,7 @@ interface LogRow {
 interface PendingWake {
   id: string;
   notification_id: string;
+  record_id: string;
   person_id: string;
   push_device_id: string;
   attempt_count: number;
@@ -311,10 +314,32 @@ export function createPushService({
          attempt_count = w.attempt_count + 1
        FROM due WHERE w.id = due.id
        RETURNING w.id, w.notification_id, w.person_id, w.push_device_id,
+                 (SELECT n.record_id FROM notification n WHERE n.id = w.notification_id),
                  w.attempt_count, w.event_kind, w.due_shift_end`,
       [PUSH_CLAIM_SECONDS],
     );
     return rows[0];
+  }
+
+  /** Ends a wake that didn't get through with `sql`, and hands its push on. */
+  async function giveUp(
+    wake: PendingWake,
+    sql: string,
+    values: unknown[],
+  ): Promise<void> {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await lockNotices(client, wake.person_id, wake.record_id);
+      await client.query(sql, values);
+      await enqueue(client, await keptQuietFor(client, wake.notification_id));
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   async function activeDevice(
@@ -361,7 +386,9 @@ export function createPushService({
             ).get(wake.person_id)
           : "off";
       if (!view || "error" in view || !device || decision !== "push") {
-        await pool.query(
+        // A push that waits is held once, not again for each row that shared it.
+        await giveUp(
+          wake,
           `WITH stopped AS (
              UPDATE push_wake SET next_attempt_at = NULL
              WHERE id = $1 AND attempt_count = $2
@@ -372,11 +399,13 @@ export function createPushService({
              AND NOT EXISTS (
                SELECT 1 FROM push_wake w
                WHERE w.notification_id = n.id AND (w.outcome = 'sent' OR w.fetched_at IS NOT NULL)
+             )
+             AND NOT EXISTS (
+               SELECT 1 FROM notification h
+               WHERE ${sharesPush("n", "h")} AND h.push_held_at IS NOT NULL
              )`,
           [wake.id, wake.attempt_count, at, decision === "held"],
         );
-        if (decision !== "held")
-          await enqueue(pool, await keptQuietFor(pool, wake.notification_id));
         continue;
       }
 
@@ -435,21 +464,22 @@ export function createPushService({
         (failure === "relay_unreachable" || failure === "relay_rate_limited")
           ? Math.min(3600, 60 * 2 ** Math.min(wake.attempt_count - 1, 6))
           : null;
-      await pool.query(
-        `UPDATE push_wake SET outcome = $3, failure = $4, sent_at = now(),
+      const tried = `UPDATE push_wake SET outcome = $3, failure = $4, sent_at = now(),
            next_attempt_at = now() + make_interval(secs => $5),
            sealed = $6, sealed_key_missing = $7
-         WHERE id = $1 AND attempt_count = $2`,
-        [
-          wake.id,
-          wake.attempt_count,
-          result === true ? "sent" : "failed",
-          failure,
-          retrySeconds,
-          key !== null,
-          device.push_from_server === "sealed" && !key,
-        ],
-      );
+         WHERE id = $1 AND attempt_count = $2`;
+      const values = [
+        wake.id,
+        wake.attempt_count,
+        result === true ? "sent" : "failed",
+        failure,
+        retrySeconds,
+        key !== null,
+        device.push_from_server === "sealed" && !key,
+      ];
+      if (result === true || retrySeconds !== null)
+        await pool.query(tried, values);
+      else await giveUp(wake, tried, values);
       if (result === true) sent++;
       else failed++;
     }
