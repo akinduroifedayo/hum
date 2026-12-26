@@ -402,7 +402,10 @@ describe("inviting", () => {
     await settle();
     assert.equal(d.modal().title, "1 person invited");
     const text = words(d.results());
-    assert.match(text, /1 person wasn’t invitedCedar MossTheir email or roles/);
+    assert.match(
+      text,
+      /1 person not invited this timeCedar MossTheir email changed, or/,
+    );
     assert.match(text, /1 person was already invited.*Moss Reed/);
     assert.match(text, /until they have an email: Fern Lowe/);
     assert.doesNotMatch(text, /7Q4M/);
@@ -456,6 +459,39 @@ describe("inviting", () => {
     assert.equal(fields(), 0);
     assert.equal(await one(page.tree(), "CopyButton").props.onCopy(), false);
     assert.equal(fields(), 1);
+  });
+
+  it("stays true when the lost try reached them with another site or roles", async () => {
+    const d = dialog(
+      [birch, cedar],
+      [
+        { ok: false, error: { error: "no_connection" } },
+        {
+          ok: true,
+          value: [
+            { id: "birch", status: "changed" },
+            { id: "cedar", status: "not_found" },
+          ],
+        },
+      ],
+    );
+    d.pickRole("Technician");
+    d.submit();
+    await settle();
+    d.pickRole("Planner");
+    d.submit();
+    await settle();
+    const text = words(d.results());
+    assert.doesNotMatch(text, /(wasn|weren)’t invited/);
+    assert.match(text, /2 people not invited this time/);
+    assert.match(
+      text,
+      /Birch HaleTheir email changed, or they already have an invite with other roles\. Check their page\./,
+    );
+    assert.match(
+      text,
+      /Cedar MossThey’re no longer .* may already have an invite/,
+    );
   });
 
   it("sends the same people again after a lost answer", async () => {

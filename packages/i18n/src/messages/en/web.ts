@@ -3559,8 +3559,8 @@ export const web = {
   "web.people-copy.notInvitedCopy.copyLinkFor": "Copy invite link for {name}",
   "web.people-copy.notInvitedCopy.copyAll": "Copy all {total} links",
   "web.people-copy.notInvitedCopy.failedTitle": {
-    one: "{count} person wasn’t invited",
-    other: "{count} people weren’t invited",
+    one: "{count} person not invited this time",
+    other: "{count} people not invited this time",
   },
   "web.people-copy.notInvitedCopy.alreadyTitle": {
     one: "{count} person was already invited",
@@ -3571,11 +3571,11 @@ export const web = {
   "web.people-copy.notInvitedCopy.reasons.failed":
     "Hum couldn’t invite them. Try again.",
   "web.people-copy.notInvitedCopy.reasons.changed":
-    "Their email or roles changed. Check them before inviting again.",
+    "Their email changed, or they already have an invite with other roles. Check their page.",
   "web.people-copy.notInvitedCopy.reasons.missing_email":
     "They need an email first.",
   "web.people-copy.notInvitedCopy.reasons.not_found":
-    "They can’t be invited any more.",
+    "They’re no longer waiting here, and may already have an invite. Check their page.",
   "web.people-copy.blank.name": "Enter their full name.",
   "web.people-copy.blank.email": "Enter their email.",
   "web.people-copy.problems.no_role": "Pick at least one role.",
