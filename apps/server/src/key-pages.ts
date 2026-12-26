@@ -11,7 +11,8 @@ import { type KeyErrorCode, keyError } from "./key-errors.ts";
  * reads the list afresh and gives the next items of that order. So records
  * added, moved or removed meanwhile neither repeat an item nor skip one that
  * is still there, and nothing the agent may no longer read is shown. A list
- * whose own query pages (`OWN_PAGES`) keeps doing so, at the key's page size.
+ * whose own query pages (`OWN_PAGES`) keeps doing so, at the key's page size,
+ * and any other list in that answer is paged beside it.
  */
 
 /** The items in a page when a key asks for no number (`HUM_API_PAGE_SIZE`). */
@@ -31,22 +32,29 @@ declare module "hono" {
   }
 }
 
-/** Routes whose own query pages, each with the answer's field that holds its next cursor. */
-const OWN_PAGES: Readonly<Record<string, string>> = {
+/** Routes whose own query pages one list, with the field that holds that list's next cursor. */
+const OWN_PAGES: Readonly<Record<string, { list: string; next: string }>> = {
   // i18n-ignore: a route
-  "/api/agent-proposals/mine": "next",
+  "/api/agent-proposals/mine": { list: "proposals", next: "next" },
   // i18n-ignore: a route
-  "/api/assets/:id/cost/lines": "next_cursor",
+  "/api/push/log": { list: "wakes", next: "next" },
   // i18n-ignore: a route
-  "/api/push/log": "next",
+  "/api/sites/:siteId/audit": { list: "entries", next: "nextCursor" },
   // i18n-ignore: a route
-  "/api/sites/:siteId/audit": "nextCursor",
+  "/api/sites/:siteId/delivery-log": { list: "entries", next: "next" },
   // i18n-ignore: a route
-  "/api/sites/:siteId/delivery-log": "next",
+  "/api/sites/:siteId/parts/:partId/usage": {
+    list: "movements",
+    next: "next_cursor",
+  },
   // i18n-ignore: a route
-  "/api/sites/:siteId/parts/:partId/usage": "next_cursor",
+  "/api/sites/:siteId/purchase-requests": { list: "requests", next: "next" },
+};
+
+/** Answers that say how many of one list's items come after the page, as `more`. */
+const COUNTS_AFTER: Readonly<Record<string, string>> = {
   // i18n-ignore: a route
-  "/api/sites/:siteId/purchase-requests": "next",
+  "/api/assets/:id/cost/lines": "groups",
 };
 
 /** A recording's waveform is one picture, not a list. */
@@ -75,6 +83,8 @@ type Items = unknown[];
 interface List {
   path: string;
   items: Items;
+  /** How many of its items come after this page. */
+  after?: number;
   put(items: Items): void;
 }
 
@@ -118,38 +128,61 @@ function listsIn(body: Record<string, unknown>, path = ""): List[] {
 
 /** What names an item in a list whose items have no `id`, by the list's field. */
 const ITEM_KEYS: Readonly<Record<string, readonly string[]>> = {
+  agent_fields: ["field", "proposal_id"],
+  agent_grant_fields: ["field", "agent_id", "at"],
   assets: ["asset.id"],
   baselines: ["baseline.id"],
+  breakIn: ["work_order_id"],
+  carried: ["request_id"],
+  catalogue_parts: ["part_id", "asset_id"],
   categories: ["key"],
+  cause: ["key"],
+  checkpoints: ["asset_id"],
   crews: ["crew.id"],
-  cycles: ["pm.id", "cycle"],
+  current: ["from"],
+  cycles: ["pm.id", "cycle", "asset.id"],
   entries: ["work_order_id"],
   events: ["kind"],
+  features: ["feature"],
+  fields: ["key"],
+  grants: ["site_id"],
   groups: ["key", "asset_id"],
   history: ["order_id", "version"],
+  instructions: ["document_id"],
   items: ["work_order_id"],
+  job_names: ["work_order_id"],
   jobs: ["work_order_id"],
   keep: ["version_id"],
+  late_checkpoint_results: ["review_id"],
+  late_closeout: ["review_id"],
   late_results: ["review_id"],
+  late_time: ["review_id"],
   lines: ["time_id", "person_id", "started_at"],
   list: ["pm.id"],
   locations: ["location.id"],
   open: ["row.id"],
-  parts: ["part_id", "name", "asset_id"],
+  options: ["urgency"],
+  parts: ["part_id", "name", "asset_id", "quantity"],
   people: ["person_id"],
   periods: ["from"],
+  photos: ["photo.kind", "photo.id"],
   plans: ["plan.id"],
   pms: ["work_order_id"],
+  previous: ["from"],
+  problem: ["key"],
   readiness: ["check"],
   reasons: ["key"],
   refusals: ["change_id"],
   refused: ["change_id"],
+  remedy: ["key"],
   review: ["row.id"],
-  rows: ["pm.id", "work_order.id"],
+  rows: ["pm.id", "work_order.id", "field"],
+  scopes: ["asset_id"],
+  sections: ["name"],
   service_bookings: ["key"],
   settled_first: ["row.id"],
   spares: ["cycle.id"],
-  stops: ["position"],
+  stops: ["asset_id"],
   versions: ["number"],
   work_orders: ["work_order_id"],
 };
@@ -157,14 +190,19 @@ const ITEM_KEYS: Readonly<Record<string, readonly string[]>> = {
 const read = (item: unknown, path: string): unknown =>
   path
     .split(".")
-    .reduce<unknown>((at, name) => (isObject(at) ? at[name] : undefined), item);
+    .reduce<unknown>(
+      (at, name) => (isObject(at) ? at[name] : at === null ? null : undefined),
+      item,
+    );
 
 /** What names an item: its id, or its list's `ITEM_KEYS`; with neither, all it says. */
 export function itemKey(field: string, item: unknown): string {
   if (!isObject(item)) return JSON.stringify(item);
   if (typeof item.id === "string") return item.id;
   const parts = (ITEM_KEYS[field] ?? []).map((path) => read(item, path));
-  return JSON.stringify(parts.some((part) => part != null) ? parts : item);
+  return JSON.stringify(
+    parts.some((part) => part !== undefined) ? parts : item,
+  );
 }
 
 const HASH_BYTES = 8;
@@ -191,6 +229,8 @@ function hashesOf({ path, items }: List): string[] {
 
 const HASH_CHARS = 11;
 const CURSOR = /^([A-Za-z0-9_-]{22})\.([1-9][0-9]{0,8})$/;
+/** The place in an own page's other lists, then its own cursor, empty once that list has ended. */
+const WITH_OWN = /^([A-Za-z0-9_-]{22}\.[1-9][0-9]{0,8})~(.*)$/;
 
 export function createKeyPages(pool: Pool, { size, max }: PageSizes) {
   /** The list's order as its first page saw it, or why the cursor is refused. */
@@ -210,6 +250,52 @@ export function createKeyPages(pool: Pool, { size, max }: PageSizes) {
     const row = found.rows[0];
     if (!row) return "cursor_expired";
     return row.list_hash.equals(list) ? row.items : "cursor_invalid";
+  }
+
+  /** Cuts each list to the items its first page put at this place, and gives the next place; null at the end. */
+  async function cut(
+    caller: AgentCaller,
+    list: Buffer,
+    lists: List[],
+    {
+      known,
+      start,
+      limit,
+      place,
+    }: {
+      known: Record<string, string> | undefined;
+      start: number;
+      limit: number;
+      place: string | null;
+    },
+  ): Promise<string | null> {
+    if (!known && lists.every((l) => l.items.length <= limit)) return null;
+    const order =
+      known ??
+      Object.fromEntries(lists.map((l) => [l.path, hashesOf(l).join("")]));
+    let left = 0;
+    for (const l of lists) {
+      const hashes = order[l.path] ?? "";
+      l.after = Math.max(0, hashes.length / HASH_CHARS - start - limit);
+      left = Math.max(left, l.after);
+      const now = new Map(hashesOf(l).map((hash, i) => [hash, l.items[i]]));
+      const page: Items = [];
+      for (let i = start; i < start + limit; i++) {
+        const hash = hashes.slice(i * HASH_CHARS, (i + 1) * HASH_CHARS);
+        if (now.has(hash)) page.push(now.get(hash));
+      }
+      l.put(page);
+    }
+    if (left === 0) return null;
+    if (place !== null) return `${place.split(".")[0]}.${start + limit}`;
+    const items = JSON.stringify(order);
+    const id = digest(list, items).subarray(0, 16).toString("base64url");
+    await pool.query(
+      `INSERT INTO api_page (agent_id, id, list_hash, items) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (agent_id, id) DO UPDATE SET used_at = now()`,
+      [caller.agentId, id, list, items],
+    );
+    return `${id}.${start + limit}`;
   }
 
   /** Answers one read a key sent to `route` in pages; `run` reads it. */
@@ -233,7 +319,17 @@ export function createKeyPages(pool: Pool, { size, max }: PageSizes) {
       return refuse("page_limit_invalid");
     const cursor = c.req.query("cursor") ?? null;
     const own = OWN_PAGES[route];
-    if (own !== undefined) c.set("page", { limit, cursor });
+    let place = cursor;
+    let ownEnded = false;
+    if (own) {
+      const [, side, rest] = WITH_OWN.exec(cursor ?? "") ?? [];
+      place = side ?? null;
+      ownEnded = rest === "";
+      c.set("page", {
+        limit,
+        cursor: side === undefined ? cursor : rest || null,
+      });
+    }
 
     const query = new URL(c.req.url).searchParams;
     query.delete("limit");
@@ -242,8 +338,8 @@ export function createKeyPages(pool: Pool, { size, max }: PageSizes) {
     const list = digest(c.req.path.toLowerCase(), query.toString());
     let start = 0;
     let known: Record<string, string> | undefined;
-    if (cursor !== null && own === undefined) {
-      const [, id, from] = CURSOR.exec(cursor) ?? [];
+    if (place !== null) {
+      const [, id, from] = CURSOR.exec(place) ?? [];
       if (id === undefined) return refuse("cursor_invalid");
       const found = await order(caller, id, list);
       if (typeof found === "string") return refuse(found);
@@ -260,65 +356,37 @@ export function createKeyPages(pool: Pool, { size, max }: PageSizes) {
       return;
     const body: unknown = await res.clone().json();
     if (!isObject(body)) return;
-    const answer = (next: string | null) => {
-      const headers = new Headers(res.headers);
-      headers.delete("content-length");
-      headers.delete("etag");
-      c.res = undefined;
-      c.res = new Response(JSON.stringify({ ...body, next_cursor: next }), {
-        status: 200,
-        headers,
-      });
-    };
-    if (own !== undefined) {
-      const next = body[own];
-      answer(typeof next === "string" ? next : null);
-      return;
-    }
 
     const lists = listsIn(body);
-    const paged = lists.filter((l) =>
-      known
-        ? known[l.path] !== undefined
-        : !l.path.includes(".") || l.items.length > limit,
+    const paged = lists.filter(
+      (l) =>
+        l.path !== own?.list &&
+        (!l.path.includes(".") ||
+          (known ? known[l.path] !== undefined : l.items.length > limit)),
     );
-    if (paged.length === 0) return;
-    if (!known) {
-      if (paged.every((l) => l.items.length <= limit)) {
-        answer(null);
-        return;
+    if (!own && paged.length === 0) return;
+    let next: string | null = null;
+    if (own && cursor !== null && !known) for (const l of paged) l.put([]);
+    else next = await cut(caller, list, paged, { known, start, limit, place });
+    const counted = paged.find((l) => l.path === COUNTS_AFTER[route]);
+    if (counted?.after !== undefined) body.more = counted.after;
+    if (own) {
+      if (ownEnded) {
+        lists.find((l) => l.path === own.list)?.put([]);
+        body[own.next] = null;
       }
-      known = Object.fromEntries(
-        paged.map((l) => [l.path, hashesOf(l).join("")]),
-      );
+      const ownNext = body[own.next];
+      const rest = typeof ownNext === "string" ? ownNext : null;
+      next = next === null ? rest : `${next}~${rest ?? ""}`;
     }
-    let left = 0;
-    for (const l of paged) {
-      const hashes = known[l.path] ?? "";
-      left = Math.max(left, hashes.length / HASH_CHARS - start - limit);
-      const now = new Map(hashesOf(l).map((hash, i) => [hash, l.items[i]]));
-      const page: Items = [];
-      for (let i = start; i < start + limit; i++) {
-        const hash = hashes.slice(i * HASH_CHARS, (i + 1) * HASH_CHARS);
-        if (now.has(hash)) page.push(now.get(hash));
-      }
-      l.put(page);
-    }
-    if (left <= 0) {
-      answer(null);
-      return;
-    }
-    if (cursor !== null) {
-      answer(`${cursor.split(".")[0]}.${start + limit}`);
-      return;
-    }
-    const items = JSON.stringify(known);
-    const id = digest(list, items).subarray(0, 16).toString("base64url");
-    await pool.query(
-      `INSERT INTO api_page (agent_id, id, list_hash, items) VALUES ($1, $2, $3, $4)
-       ON CONFLICT (agent_id, id) DO UPDATE SET used_at = now()`,
-      [caller.agentId, id, list, items],
-    );
-    answer(`${id}.${start + limit}`);
+
+    const headers = new Headers(res.headers);
+    headers.delete("content-length");
+    headers.delete("etag");
+    c.res = undefined;
+    c.res = new Response(JSON.stringify({ ...body, next_cursor: next }), {
+      status: 200,
+      headers,
+    });
   };
 }

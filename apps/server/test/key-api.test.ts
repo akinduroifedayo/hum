@@ -814,6 +814,24 @@ describe("the contract of every key call (#1456)", () => {
       );
     });
 
+    it("takes one content for an ID when small CSVs race with different filters", async () => {
+      const requestId = randomUUID();
+      const sheets = await Promise.all(
+        Array.from({ length: 8 }, (_, i) =>
+          call(
+            as("Records Bot"),
+            "POST",
+            `/api/sites/${north}/audit/exports`,
+            { q: i % 2 ? "nothing says this" : "nor this" },
+            { requestId },
+          ),
+        ),
+      );
+      const refused = sheets.filter((sheet) => sheet.status !== 200);
+      assert.equal(refused.length, 4);
+      for (const sheet of refused) assertError(sheet, "request_id_reused");
+    });
+
     it("stores a hash of the request and never its words, the key or an audit entry", async () => {
       const id = randomUUID();
       const secret = "Badge code 4471 behind the panel";
@@ -1063,6 +1081,304 @@ describe("the contract of every key call (#1456)", () => {
       );
     });
 
+    it("keeps a route's stops apart when a stop is added", async () => {
+      let clock = Date.now();
+      const { relay: _, ...rest } = services(
+        h.appPool,
+        undefined,
+        undefined,
+        () => clock,
+      );
+      const on = createApp({
+        checkDatabase: async () => ({ version: "test" }),
+        services: rest,
+      });
+      const site = await h.createSite("Route Works", [], [], "UTC");
+      const ivo = await h.person("Ivo Lind");
+      const hall = await withActor(h.pool, h.admin, async (tx) => {
+        for (const [person_id, role] of [
+          [ivo, "Planner"],
+          [agentId("Second Bot"), "Viewer"],
+        ])
+          await createRecord(tx, "site_member", {
+            site_id: site.id,
+            person_id,
+            roles: [role],
+          });
+        return createRecord(tx, "location", {
+          site_id: site.id,
+          name: "Hall 4",
+        });
+      });
+      const planner = h.bearer((await h.signIn(ivo)).token);
+      const asset = async (name: string) =>
+        withActor(h.pool, h.admin, (tx) =>
+          createRecord(tx, "asset", {
+            site_id: site.id,
+            name,
+            location_id: hall.id,
+          }),
+        );
+      const [bearing, coupling, actuator] = [
+        await asset("Bearing B"),
+        await asset("Coupling C"),
+        await asset("Actuator A"),
+      ];
+      const stops = (...assets: { id: string }[]) =>
+        assets.map(({ id }) => ({ asset_id: id }));
+      const day = 24 * 60 * 60 * 1000;
+      const base = `/api/sites/${site.id}`;
+      const made = await call<{ pm: { id: string; version: number } }>(
+        planner,
+        "POST",
+        `${base}/routes`,
+        {
+          location_id: hall.id,
+          title: "Hall 4 round",
+          interval_days: 10,
+          lead_days: 4,
+          start_on: new Date(clock - 6 * day).toISOString().slice(0, 10),
+          checkpoints: stops(bearing, coupling),
+        },
+        { on },
+      );
+      assert.equal(made.status, 201, made.text);
+      const { pm } = made.body;
+      clock += 8 * day;
+      type Cycles = { cycles: { asset: Item }[]; next_cursor: string | null };
+      const cycles = `${base}/pm-compliance/cycles?plan=${pm.id}`;
+      const read = async (more: string) => {
+        const { body, status, text } = await call<Cycles>(
+          as("Second Bot"),
+          "GET",
+          `${cycles}&limit=1${more}`,
+          undefined,
+          { on },
+        );
+        assert.equal(status, 200, text);
+        return {
+          names: body.cycles.map((c) => c.asset.name),
+          next: body.next_cursor,
+        };
+      };
+      const first = await read("");
+      assert.deepEqual(first.names, ["Bearing B"]);
+      type Stops = {
+        stops: { asset_name: string }[];
+        next_cursor: string | null;
+      };
+      const readStops = async (cursor: string | null) => {
+        const more = cursor === null ? "" : `&cursor=${cursor}`;
+        const res = await call<Stops>(
+          as("Second Bot"),
+          "GET",
+          `${base}/routes/${pm.id}?limit=1${more}`,
+          undefined,
+          { on },
+        );
+        assert.equal(res.status, 200, res.text);
+        return {
+          names: res.body.stops.map((s) => s.asset_name),
+          next: res.body.next_cursor,
+        };
+      };
+      const firstStop = await readStops(null);
+      assert.deepEqual(firstStop.names, ["Bearing B"]);
+
+      const { body: open } = await call<{ open_work_order: { id: string } }>(
+        planner,
+        "GET",
+        `${base}/pms/${pm.id}`,
+        undefined,
+        { on },
+      );
+      const edited = await call<{ version: { number: number } }>(
+        planner,
+        "PATCH",
+        `${base}/routes/${pm.id}`,
+        {
+          version: pm.version,
+          checkpoints: stops(actuator, bearing, coupling),
+        },
+        { on },
+      );
+      assert.equal(edited.status, 200, edited.text);
+      const applied = await call(
+        planner,
+        "POST",
+        `${base}/pms/${pm.id}/apply`,
+        {
+          pm_version: edited.body.version.number,
+          work_order_id: open.open_work_order.id,
+        },
+        { on },
+      );
+      assert.equal(applied.status, 200, applied.text);
+      const fresh = await call<Cycles>(planner, "GET", cycles, undefined, {
+        on,
+      });
+      assert.deepEqual(
+        fresh.body.cycles.map((c) => c.asset.name),
+        ["Actuator A", "Bearing B", "Coupling C"],
+      );
+      assert.deepEqual(await read(`&cursor=${first.next}`), {
+        names: ["Coupling C"],
+        next: null,
+      });
+      assert.deepEqual((await readStops(firstStop.next)).names, ["Coupling C"]);
+    });
+
+    it("pages the lists beside one whose own query pages, each item once", async () => {
+      const bot = as("Records Bot");
+      const audit = `/api/sites/${north}/audit`;
+      type Audit = Listed<"entries"> & { people: Item[] };
+      for (let n = 0; n < 7; n++) {
+        const person = await h.person(`Reader ${n}`);
+        await withActor(h.pool, person, (tx) =>
+          createRecord(tx, "location", { site_id: north, name: `Nook ${n}` }),
+        );
+      }
+      const { people } = (await call<Audit>(ada, "GET", audit)).body;
+      assert.ok(people.length > 5, `${people.length} people`);
+      for (const [query, limit] of [
+        ["?", 5],
+        ["?q=Nook&", 2],
+      ] as const) {
+        const entries: string[] = [];
+        const names: string[] = [];
+        let next: string | null = null;
+        let pages = 0;
+        do {
+          const at: string =
+            next === null ? "" : `&cursor=${encodeURIComponent(next)}`;
+          const res = await call<Audit>(
+            bot,
+            "GET",
+            `${audit}${query}limit=${limit}${at}`,
+            undefined,
+            { on: small },
+          );
+          assert.equal(res.status, 200, res.text);
+          assert.ok(res.body.entries.length <= limit);
+          assert.ok(res.body.people.length <= limit);
+          entries.push(...res.body.entries.map((e) => e.id));
+          names.push(...res.body.people.map((p) => p.id));
+          next = res.body.next_cursor;
+          pages += 1;
+        } while (next !== null && pages < 200);
+        assert.equal(next, null, "paging ends");
+        assert.deepEqual(
+          names,
+          people.map((p) => p.id),
+          query,
+        );
+        assert.equal(new Set(entries).size, entries.length, query);
+        const whole = await call<Audit>(
+          bot,
+          "GET",
+          `${audit}${query}limit=500`,
+        );
+        assert.deepEqual(
+          entries.slice(0, 500),
+          whole.body.entries.map((e) => e.id),
+          query,
+        );
+      }
+    });
+
+    it("neither skips nor repeats a cost group that a new line moves up", async () => {
+      const mia = await h.person("Mia Holt");
+      await withActor(h.pool, h.admin, (tx) =>
+        createRecord(tx, "site_member", {
+          site_id: north,
+          person_id: mia,
+          roles: ["Planner"],
+        }),
+      );
+      const planner = h.bearer((await h.signIn(mia)).token);
+      const spend = async (order: string, minutesAgo: number) => {
+        const res = await call(
+          planner,
+          "POST",
+          `/api/work-orders/${order}/other-costs`,
+          {
+            id: randomUUID(),
+            description: "Drive belt",
+            amount: "1.00",
+            category_key: "consumables",
+            receipt_media_id: null,
+            recorded_at: new Date(
+              Date.now() - minutesAgo * 60_000,
+            ).toISOString(),
+          },
+        );
+        assert.equal(res.status, 201, res.text);
+      };
+      const orders: string[] = [];
+      for (let n = 0; n < 5; n++) {
+        const made = await call<{ work_order: Item }>(
+          planner,
+          "POST",
+          `/api/sites/${north}/work-orders`,
+          {
+            asset_id: filler,
+            location_id: null,
+            title: `Belt ${n}`,
+            work_type: "corrective",
+            urgency: "normal",
+          },
+        );
+        assert.equal(made.status, 201, made.text);
+        orders.push(made.body.work_order.id);
+        await spend(made.body.work_order.id, 10 + n);
+      }
+      for (let n = 0; n < 4; n++)
+        await withActor(h.pool, h.admin, (tx) =>
+          createRecord(tx, "asset", {
+            site_id: north,
+            name: `Filler head ${n}`,
+            location_id: bay,
+            parent_id: filler,
+          }),
+        );
+      const day = (from: number) =>
+        new Date(Date.now() + from * 24 * 60 * 60 * 1000)
+          .toISOString()
+          .slice(0, 10);
+      const lines = `/api/assets/${filler}/cost/lines?from=${day(-2)}&to=${day(1)}&limit=2`;
+      const groups: string[] = [];
+      const scopes: string[] = [];
+      const more: number[] = [];
+      let next: string | null = null;
+      do {
+        const res: {
+          status: number;
+          text: string;
+          body: {
+            groups: { work_order: { id: string } }[];
+            scopes: { asset_id: string }[];
+            more: number;
+            next_cursor: string | null;
+          };
+        } = await call(
+          as("Records Bot"),
+          "GET",
+          next === null ? lines : `${lines}&cursor=${next}`,
+        );
+        assert.equal(res.status, 200, res.text);
+        if (next === null) await spend(orders[4] as string, 0);
+        groups.push(...res.body.groups.map((g) => g.work_order.id));
+        scopes.push(...res.body.scopes.map((s) => s.asset_id));
+        more.push(res.body.more);
+        next = res.body.next_cursor;
+      } while (next !== null);
+      assert.deepEqual(groups, orders);
+      assert.deepEqual(more, [3, 1, 0]);
+      assert.equal(scopes[0], filler);
+      assert.equal(new Set(scopes).size, 5);
+      assert.equal(scopes.length, 5);
+    });
+
     it("names an item with no id by what it is, so a change to it is no new item", () => {
       const cases: [string, object, object][] = [
         ["people", { person_id: "p", rate: 1 }, { person_id: "p", rate: 2 }],
@@ -1074,8 +1390,32 @@ describe("the contract of every key call (#1456)", () => {
           { pm: { id: "p" }, cycle: 3, on: 2 },
         ],
       ];
+      cases.push(
+        ["crews", { crew: null, due: 1 }, { crew: null, due: 2 }],
+        ["scopes", { asset_id: "a", total: 1 }, { asset_id: "a", total: 2 }],
+        ["late_time", { review_id: "r", at: 1 }, { review_id: "r", at: 2 }],
+      );
       for (const [field, one, two] of cases)
         assert.equal(itemKey(field, one), itemKey(field, two), field);
+      const apart: [string, object, object][] = [
+        [
+          "cycles",
+          { pm: { id: "p" }, cycle: 3, asset: { id: "a" } },
+          { pm: { id: "p" }, cycle: 3, asset: { id: "b" } },
+        ],
+        [
+          "stops",
+          { position: 1, asset_id: "a" },
+          { position: 1, asset_id: "b" },
+        ],
+        [
+          "parts",
+          { part_id: "p", name: "Belt", quantity: 1 },
+          { part_id: "p", name: "Belt", quantity: 2 },
+        ],
+      ];
+      for (const [field, one, two] of apart)
+        assert.notEqual(itemKey(field, one), itemKey(field, two), field);
       assert.notEqual(itemKey("rows", { a: 1 }), itemKey("rows", { a: 2 }));
     });
   });

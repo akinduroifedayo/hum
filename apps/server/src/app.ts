@@ -4362,15 +4362,17 @@ export function createApp({
       const req = await labourRequest(c, "id");
       if ("answer" in req) return req.answer;
       const period = parseCostPeriod(c.req.query());
-      const page = ownPage(c, "cursor");
-      const query = parseCostLinesQuery(page.query);
+      // A key gets every group, as pages are cut from the whole answer.
+      const key = agentCallers.has(c.req.raw);
+      const { cursor, ...filters } = c.req.query();
+      const query = parseCostLinesQuery(key ? filters : { ...filters, cursor });
       if (!period || !query) return c.json({ error: "bad_request" }, 400);
       const result = await labour.assetCostLines(
         req.personId,
         req.id,
         period,
         query,
-        page.limit,
+        key ? Number.POSITIVE_INFINITY : undefined,
       );
       return "error" in result ? labourError(c, result) : c.json(result);
     });

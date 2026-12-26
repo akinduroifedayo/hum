@@ -286,7 +286,7 @@ export function createKeyRequests(pool: Pool) {
             headers,
             body: new Uint8Array(await c.res.clone().arrayBuffer()),
           };
-      if ((await save(pool, request, answer)) || answer === null) return;
+      if (await save(pool, request, answer)) return;
     }
     const winner = await earlier(c, caller, route, request);
     if (!winner) return;
