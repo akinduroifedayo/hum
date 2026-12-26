@@ -44,6 +44,19 @@ function Who({
   return actor?.program ? <ProgramName {...actor.program} /> : text;
 }
 
+/** Words around a program, with a code such as `WO-1042` kept on one line. */
+function Words({ text }: { text: string }) {
+  return text.split(/(\S*-\d\S*)/).map((part, at) =>
+    at % 2 ? (
+      <span key={at} className="notif-code">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
+
 /** What happened; a program's mention names it by its badge inside the sentence. */
 function What({
   mention,
@@ -56,9 +69,9 @@ function What({
     <span className="notif-what">
       {mention ? (
         <>
-          {mention.before}
+          <Words text={mention.before} />
           <ProgramName {...mention.program} />
-          {mention.after}
+          <Words text={mention.after} />
         </>
       ) : (
         text

@@ -299,6 +299,9 @@
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
+.notif-code {
+  white-space: nowrap;
+}
 .notif-meta {
   color: var(--text-muted);
   font-size: var(--type-meta-size);
