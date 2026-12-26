@@ -1,0 +1,4 @@
+ID,Name,Cost,Category,Non Stock,Barcode,Description,Quantity,Additional Information,Area,Minimum Quantity,Assigned To,Contractors,Vendors,Teams
+P1,Coil seal,2.50,,,,,8,,,,,,,
+P2,Shim ring,0,,,,,4,,,,,,,
+P3,Baffle clip,,,,,,6,,,,,,,

@@ -871,6 +871,11 @@ function where(c: Conditions): string {
   return parts.length === 0 ? "TRUE" : parts.join(" AND ");
 }
 
+const OUTCOME_OFF_BY_IMPORT_SQL = `(
+      SELECT coalesce((p.after_value ->> 'switched_off_by_import')::boolean, true) FROM audit_entry p
+      WHERE p.table_name = 'pm' AND p.record_id = (e.after_value ->> 'pm_id')::uuid AND p.id < e.id
+      ORDER BY p.id DESC LIMIT 1)`;
+
 function auditSnapshot(column: "before_value" | "after_value"): string {
   const snapshot = `e.${column}`;
   const through = column === "before_value" ? "e.id - 1" : "e.id";
@@ -881,6 +886,8 @@ function auditSnapshot(column: "before_value" | "after_value"): string {
       AND NOT (${snapshot} ? 'name_keys')
     THEN ${snapshot} || jsonb_build_object('name_keys',
       hum_historical_name_keys(e.table_name = 'site_hold_reasons', e.site_id, e.created_at, ${through}))
+    WHEN e.table_name = 'pm_cycle_outcome' AND ${snapshot} ->> 'outcome' = 'switched_off'
+    THEN ${snapshot} || jsonb_build_object('switched_off_by_import', ${OUTCOME_OFF_BY_IMPORT_SQL})
     ELSE ${snapshot} END AS ${column}`;
 }
 
@@ -1724,7 +1731,7 @@ function fieldsOf(
         row.table_name,
         key,
         snapshot?.[key],
-        row.table_name === "site" && snapshot
+        (row.table_name === "site" || row.table_name === "pm") && snapshot
           ? { ...context, entry: snapshot }
           : context,
       );
