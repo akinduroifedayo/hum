@@ -41,6 +41,7 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "backlog_insight_dismissal",
     "backlog_view",
     "chart_insight_dismissal",
+    "first_week_list",
     "home_default",
     "home_filter",
     "home_layout",

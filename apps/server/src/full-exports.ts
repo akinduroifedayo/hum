@@ -18,6 +18,7 @@ import {
   personRoles,
 } from "./access.ts";
 import { firstSiteWithMail } from "./account-mail.ts";
+import { createFirstWeekService } from "./first-week.ts";
 import { type PackageProgress, writePackage } from "./full-export-build.ts";
 import { enqueueMail } from "./mail-delivery.ts";
 import type { DueMail } from "./mail-dispatch.ts";
@@ -171,6 +172,7 @@ export function createFullExports({
   mail?: { secretKey: Buffer; publicUrl: string } | null;
   humVersion?: string;
 }) {
+  const firstWeek = createFirstWeekService({ pool });
   const running = new Map<string, Promise<void>>();
   /** Why a build stopped, while the database couldn't be told. */
   const untold = new Map<string, FullExportFailure>();
@@ -340,6 +342,8 @@ export function createFullExports({
     person: string,
     begun: () => void,
   ): Promise<void> {
+    // The package leaves out the sessions that tell a phone's close from the web's.
+    await firstWeek.settle();
     const reader = await pool.connect();
     try {
       await reader.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");

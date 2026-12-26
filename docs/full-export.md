@@ -40,6 +40,7 @@ A record type is a table of Hum's database. `packages/db/migrations` defines eac
 - An upload still on its way has the pieces that had arrived, as `<path>.part-<index>`, and no whole file.
 - `import_batch` is one CSV file someone imported, and `import_batch_row` is what became of each record in it. `record_id` is the asset or location in Hum, as the batch's `kind` says. A record that couldn't come in keeps the file's own `cells`. In `audit_entry`, everything an import made has `source` `import` and the batch's id as `source_id`. The batch's `digest` is a checksum of the preview the person confirmed, not a credential.
 - `approval_rule` is a site's approval rules, in the order of `position`; `approval_rules_on` in `site` says whether the site uses them. A removed rule keeps the `position` it had, so a rule still in the list can have the same one.
+- `first_week_list` is the first Admin's setup list, one row for a company set up since Hum had it. `done` holds the first time each step was really done, as `{at, by_name, record_id}`. Hum adds what it hasn't noted yet just before the moment the package holds, because the sign-in sessions that tell a phone's close from the web's aren't in it.
 - `sync_era` is where each earlier restore happened: `last_seq` is the last `sync_seq` Hum had given out by then. Two rows with the same `sync_txid` come from one transaction only when the same number of `last_seq` are below the `sync_seq` of each. The file is empty for an install that was never restored.
 
 The CSV copies are for people. Their headings are field names. A cell that Excel could run as a formula has a `'` in front, and a cell is cut at 32,000 characters. The exact values are in `records/`.
@@ -71,6 +72,7 @@ What the restore can rely on, and what it has to settle:
 8. An `audit_export` comes back expired. Its file is made again from the audit trail.
 9. Send nothing. `hum_event` and `notification` are history, not work to do: load events with no reader registered, so none is handed to one.
 10. Start with no `api_request` and no `api_page` rows. A new install's keys have made no calls yet.
+11. Load `first_week_list` as it is, `done` included. Hum can find its other steps in the audit trail again, but not that a close came from a phone.
 
 ## Limits and room
 
