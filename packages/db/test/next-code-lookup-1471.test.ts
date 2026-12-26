@@ -32,7 +32,6 @@ const KINDS = [
 const act = <T>(pool: pg.Pool, work: (tx: ActorTx) => Promise<T>) =>
   withActor(pool, ACTOR, work);
 
-/** A site and the location its assets go in. */
 async function addSite(pool: pg.Pool) {
   return act(pool, async (tx) => {
     const organisation = await createRecord(tx, "organisation", {
@@ -80,7 +79,6 @@ describe("the next code at a site", () => {
       const second = await make(site);
       assert.equal(second.code, `${prefix}-0088`);
 
-      // Neither reads as a number, so neither moves the next code.
       await edit(second.id, `${prefix}-99X`);
       const third = await make(site);
       assert.equal(third.code, `${prefix}-0088`);
