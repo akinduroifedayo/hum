@@ -2,6 +2,8 @@
 
 Taken on a running Hum (verify-hum, web and server) at `67cc2583197c9fda49f7515cedf34e5b85218536`, with invented sample data. Each name ends in the browser width, 1440 or 390.
 
+The final head, `32937234f4968774317a2bee696a8bbc4e378957`, adds only a test stand-in (`apps/mobile/test/proposals-1352.ts`), so the app shown is the same.
+
 | Shot | What it shows |
 |---|---|
 | `01-preview` | A request an integration proposed, with Confirm, Edit and Reject |
