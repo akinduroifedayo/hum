@@ -17,7 +17,7 @@ import {
 } from "./api-call.ts";
 import {
   parseAutomationRulesError,
-  type RuleTrigger,
+  type RulePreviewAsk,
 } from "./automation-rules-model.ts";
 
 export type RulesRefused = Failure<AutomationRulesError>;
@@ -29,7 +29,7 @@ export interface AutomationRulesApi {
   list: (site: string) => Answer<AutomationRulesView>;
   preview: (
     site: string,
-    trigger: RuleTrigger,
+    ask: RulePreviewAsk,
     signal?: AbortSignal,
   ) => Answer<RulePreviewView>;
   add: (
@@ -67,10 +67,10 @@ export function createAutomationRulesApi(
     call(path, init, parseAutomationRules);
   return {
     list: (site) => rules(at(site), { method: "GET" }),
-    preview: (site, trigger, signal) =>
+    preview: (site, ask, signal) =>
       call(
         at(site, "preview"),
-        { method: "POST", body: trigger, signal },
+        { method: "POST", body: ask, signal },
         parseRulePreview,
       ),
     add: (site, id, input) =>

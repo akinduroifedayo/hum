@@ -3,8 +3,11 @@ import {
   type AutomationRuleChoices,
   criticalityLevels,
   priorities,
+  type RuleChoice,
   type RuleCondition,
   type RuleRefKind,
+  readinessCheckLabels,
+  readinessChecks,
   roleName,
   ruleRecipientRoles,
   urgencies,
@@ -17,19 +20,33 @@ import { Checkbox, CheckboxGroup } from "@/checkbox.tsx";
 import { Select } from "@/select.tsx";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import {
+  type ActionRow,
+  actionLabels,
   type ConditionDraft,
   chooseLabels,
   conditionLabels,
+  type FillKind,
+  fillRefs,
   goneText,
   isGone,
   type Named,
   type RuleDraft,
+  subTypesOffered,
   thingKind,
 } from "../automation-rules-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { RecordPicker } from "../shell/RecordPicker.tsx";
 
 type Notify = NonNullable<RuleDraft["notify"]>;
+
+/** Something gone stays in its list while it is still chosen. */
+const goneChoice = ({ id, name }: Named): RuleChoice => ({
+  id,
+  code: null,
+  name,
+  work_type: null,
+  parent_id: null,
+});
 
 export function Warning({ id, text }: { id?: string; text: string }) {
   return (
@@ -175,10 +192,9 @@ function ConditionValue({
   const { kind, value, name } = row;
   const label = conditionLabels[kind];
   const thing = thingKind(kind);
-  // Something gone stays in the list while it is still chosen.
   const offered = thing
     ? isGone(choices, thing, value)
-      ? [{ id: value, code: null, name, work_type: null }, ...choices[thing]]
+      ? [goneChoice({ id: value, name }), ...choices[thing]]
       : choices[thing]
     : [];
   const nameOf = (id: string) => offered.find((o) => o.id === id)?.name ?? "";
@@ -282,6 +298,204 @@ function optionsOf(
   }
 }
 
+/** An action under `Then`: its name, what it sets, and the line under it. */
+function ActionBox({
+  id,
+  row,
+  help,
+  misfit = false,
+  disabled,
+  onRemove,
+  children,
+}: {
+  id: string;
+  row: ActionRow;
+  help: string;
+  misfit?: boolean;
+  disabled: boolean;
+  onRemove: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="automation-action">
+      <div className="automation-action-head">
+        <h3 id={id} tabIndex={-1}>
+          {actionLabels[row]}
+        </h3>
+        <RemoveButton
+          label={t("web.automationRules.removeAction", {
+            action: actionLabels[row],
+          })}
+          disabled={disabled}
+          onClick={onRemove}
+        />
+      </div>
+      {misfit ? <Warning text={t("web.automationRules.misfit")} /> : null}
+      {children}
+      <p className="at-help">{help}</p>
+    </div>
+  );
+}
+
+const picked = (offered: readonly RuleChoice[], id: string | null): Named => ({
+  id: id ?? "",
+  name: offered.find((o) => o.id === id)?.name ?? "",
+});
+
+type ActionProps = {
+  id: string;
+  choices: AutomationRuleChoices;
+  misfit: boolean;
+  disabled: boolean;
+  onRemove: () => void;
+};
+
+export function FillBlanks({
+  draft,
+  fill,
+  problems,
+  onChange,
+  ...box
+}: ActionProps & {
+  draft: RuleDraft;
+  fill: NonNullable<RuleDraft["fill"]>;
+  problems: Record<string, string>;
+  onChange: (fill: NonNullable<RuleDraft["fill"]>) => void;
+}) {
+  const { choices, disabled } = box;
+  const lead = fill.fill_lead;
+  const offered = (kind: FillKind, list: RuleChoice[]) =>
+    fill[kind].id && !list.some((o) => o.id === fill[kind].id)
+      ? [goneChoice(fill[kind]), ...list]
+      : list;
+  const leads = offered("fill_lead", choices.lead);
+  const warnings = (Object.keys(fillRefs) as FillKind[]).filter((kind) =>
+    isGone(choices, fillRefs[kind], fill[kind].id),
+  );
+  const select = (kind: FillKind, label: string, list: RuleChoice[]) => {
+    const options = offered(kind, list);
+    return (
+      <Row label={label} error={problems[kind]}>
+        {(control) => (
+          <Select
+            {...control}
+            value={fill[kind].id}
+            disabled={disabled}
+            onChange={({ target }) =>
+              onChange({ ...fill, [kind]: picked(options, target.value) })
+            }
+          >
+            <option value="">{t("web.automationRules.fill.none")}</option>
+            {kind === "fill_sub_type"
+              ? optionsOf("sub_type", options)
+              : optionsOf("crew", options)}
+          </Select>
+        )}
+      </Row>
+    );
+  };
+  return (
+    <ActionBox {...box} row="fill" help={t("web.automationRules.fillHelp")}>
+      <div className="automation-fill">
+        <RecordPicker
+          label={t("web.automationRules.fill.lead")}
+          placeholder={t("web.automationRules.fill.none")}
+          error={problems.fill}
+          options={leads}
+          value={lead.id || null}
+          disabled={disabled}
+          onChange={(id) => onChange({ ...fill, fill_lead: picked(leads, id) })}
+        />
+        {select("fill_crew", t("web.automationRules.fill.crew"), choices.crew)}
+        {select(
+          "fill_sub_type",
+          t("web.automationRules.fill.subType"),
+          subTypesOffered(draft, choices),
+        )}
+      </div>
+      {warnings.map((kind) => (
+        <Warning key={kind} text={goneText(fillRefs[kind], fill[kind].name)} />
+      ))}
+    </ActionBox>
+  );
+}
+
+export function ChooseChecks({
+  checks,
+  problem,
+  onChange,
+  ...box
+}: Omit<ActionProps, "choices"> & {
+  checks: NonNullable<RuleDraft["readiness"]>;
+  problem: string | undefined;
+  onChange: (checks: NonNullable<RuleDraft["readiness"]>) => void;
+}) {
+  return (
+    <ActionBox
+      {...box}
+      row="readiness"
+      help={t("web.automationRules.readinessHelp")}
+    >
+      <div className="automation-tell">
+        <CheckboxGroup
+          label={t("web.automationRules.checks")}
+          value={checks}
+          isDisabled={box.disabled}
+          isInvalid={problem !== undefined}
+          errorMessage={problem}
+          validationBehavior="aria"
+          onChange={(chosen) =>
+            onChange(readinessChecks.filter((c) => chosen.includes(c)))
+          }
+        >
+          {readinessChecks.map((check) => (
+            <Checkbox key={check} value={check}>
+              {readinessCheckLabels[check]}
+            </Checkbox>
+          ))}
+        </CheckboxGroup>
+      </div>
+    </ActionBox>
+  );
+}
+
+export function UseChecklist({
+  checklist,
+  problem,
+  onChange,
+  ...box
+}: ActionProps & {
+  checklist: Named;
+  problem: string | undefined;
+  onChange: (checklist: Named) => void;
+}) {
+  const gone = isGone(box.choices, "checklist_template", checklist.id);
+  const offered = [
+    ...(gone ? [goneChoice(checklist)] : []),
+    ...box.choices.checklist_template,
+  ];
+  return (
+    <ActionBox
+      {...box}
+      row="checklist"
+      help={t("web.automationRules.checklistHelp")}
+    >
+      <RecordPicker
+        label={t("web.automationRules.checklist.template")}
+        placeholder={t("web.automationRules.checklist.hint")}
+        error={problem}
+        options={offered}
+        value={checklist.id || null}
+        disabled={box.disabled}
+        onChange={(id) => onChange(picked(offered, id))}
+      />
+      {gone ? (
+        <Warning text={goneText("checklist_template", checklist.name)} />
+      ) : null}
+    </ActionBox>
+  );
+}
+
 export function TellPeople({
   id,
   notify,
@@ -304,17 +518,13 @@ export function TellPeople({
   const gonePeople = people.filter((p) => isGone(choices, "person", p.id));
   const crewsOffered: Named[] = [...goneCrews, ...choices.crew];
   return (
-    <div className="automation-action">
-      <div className="automation-action-head">
-        <h3 id={id} tabIndex={-1}>
-          {t("web.automationRules.tell")}
-        </h3>
-        <RemoveButton
-          label={t("web.automationRules.removeTell")}
-          disabled={disabled}
-          onClick={onRemove}
-        />
-      </div>
+    <ActionBox
+      id={id}
+      row="notify"
+      help={t("web.automationRules.tellHelp")}
+      disabled={disabled}
+      onRemove={onRemove}
+    >
       <div className="automation-tell">
         <CheckboxGroup
           label={t("web.automationRules.roles")}
@@ -403,7 +613,6 @@ export function TellPeople({
       {gonePeople.map(({ id, name }) => (
         <Warning key={id} text={goneText("person", name)} />
       ))}
-      <p className="at-help">{t("web.automationRules.tellHelp")}</p>
-    </div>
+    </ActionBox>
   );
 }

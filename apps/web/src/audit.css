@@ -1405,7 +1405,8 @@ button.audit-activity-more {
 }
 /* A way into a request (#764): the words keep their type and colour and add
    the work order link's underline (.wo-link) and the shared focus ring. */
-.request-way-in {
+.request-way-in,
+.rule-way-in {
   padding: 0;
   border: 0;
   background: none;
@@ -1417,17 +1418,20 @@ button.audit-activity-more {
   text-underline-offset: 3px;
   cursor: pointer;
 }
-.request-way-in:hover {
+.request-way-in:hover,
+.rule-way-in:hover {
   text-decoration-color: currentColor;
 }
-.request-way-in:focus-visible {
+.request-way-in:focus-visible,
+.rule-way-in:focus-visible {
   outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: var(--radius-xs);
 }
 /* Below 768 and at 200% text, at any width: a 44px target; the meta line
    stays below it. The shell sets has-touch-targets from the root font size. */
-.shell.has-touch-targets .request-way-in {
+.shell.has-touch-targets .request-way-in,
+.shell.has-touch-targets .rule-way-in {
   display: inline-flex;
   align-items: center;
   min-height: var(--action-tile);

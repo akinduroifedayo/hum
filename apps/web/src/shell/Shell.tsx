@@ -2496,6 +2496,7 @@ export function Shell({
     onRefused: sites.onSitesChanged,
   });
   const hasRequestView = !!workOrders?.triage;
+  const buildsRules = automation.builds;
   const pageNow = useRef(page);
   pageNow.current = page;
   const auditContext = useMemo<AuditContextValue | null>(
@@ -2534,6 +2535,9 @@ export function Shell({
                     });
                   })
               : undefined,
+            onOpenRules: buildsRules
+              ? () => guard(() => setPage("automation-rules"))
+              : undefined,
             returning: activityHistory.returning,
             onReturned: activityHistory.returned,
           }
@@ -2544,6 +2548,7 @@ export function Shell({
       activityHistory.returning,
       activityHistory.returned,
       hasRequestView,
+      buildsRules,
       auditApi,
       session,
       auditScope,

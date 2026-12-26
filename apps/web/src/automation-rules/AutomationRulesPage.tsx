@@ -31,6 +31,8 @@ import {
   goneTexts,
   latestView,
   movedTo,
+  type OverlapNote,
+  overlapNotes,
   ruleSentence,
   stateText,
 } from "../automation-rules-model.ts";
@@ -250,6 +252,7 @@ export function AutomationRulesPage({
   };
   const title = t("web.automationRules.title");
   const choices = view?.choices;
+  const overlaps = choices ? overlapNotes(rules, choices) : null;
   const editor = editing && mayBuild && choices ? editing : null;
   const editorTitle = editor?.rule?.name ?? t("web.automationRules.newTitle");
   const addButton = (label: string) => (
@@ -334,6 +337,7 @@ export function AutomationRulesPage({
         {editor && choices ? (
           <RuleEditor
             rule={editor.rule}
+            rules={rules}
             title={editorTitle}
             choices={choices}
             site={site}
@@ -353,7 +357,7 @@ export function AutomationRulesPage({
             <div className="sites-title">
               <h1 className="hum-type-title-page">{title}</h1>
               <p className="hum-type-body">
-                {t("web.automationRules.intro", { site: site.name })}
+                {t("web.automationRules.introGaps", { site: site.name })}
               </p>
             </div>
             <div className="settings-page">
@@ -423,7 +427,7 @@ export function AutomationRulesPage({
                     className="automation-none"
                     art={{ icon: "source-automation" }}
                     title={t("web.automationRules.none")}
-                    body={t("web.automationRules.noneHelp")}
+                    body={t("web.automationRules.noneExample")}
                     actions={
                       mayBuild
                         ? addButton(t("web.automationRules.addFirst"))
@@ -435,7 +439,7 @@ export function AutomationRulesPage({
                     <div className="form-panel-head automation-head">
                       <div>
                         <h2>{t("web.automationRules.list")}</h2>
-                        <p>{t("web.automationRules.listHelp")}</p>
+                        <p>{t("web.automationRules.listOrder")}</p>
                       </div>
                       {mayBuild
                         ? addButton(t("web.automationRules.add"))
@@ -447,6 +451,7 @@ export function AutomationRulesPage({
                           key={rule.id}
                           id={`${id}-${rule.id}`}
                           rule={rule}
+                          overlaps={overlaps?.get(rule.id) ?? []}
                           index={index}
                           count={rules.length}
                           timeZone={site.time_zone}
@@ -487,6 +492,7 @@ export function AutomationRulesPage({
 function RuleRow({
   id,
   rule,
+  overlaps,
   index,
   count,
   timeZone,
@@ -500,6 +506,7 @@ function RuleRow({
 }: {
   id: string;
   rule: AutomationRule;
+  overlaps: readonly OverlapNote[];
   index: number;
   count: number;
   timeZone: string;
@@ -545,6 +552,9 @@ function RuleRow({
         <p className="automation-quiet">
           {t("web.automationRules.author", { name: rule.author.name })}
         </p>
+        {overlaps.map(({ key, text }) => (
+          <Warning key={key} text={text} />
+        ))}
         {goneTexts(rule).map((text) => (
           <Warning key={text} text={text} />
         ))}

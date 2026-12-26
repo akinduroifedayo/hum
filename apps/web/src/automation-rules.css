@@ -170,6 +170,26 @@
   margin: 0;
   font: 600 14px / 20px var(--font-sans);
 }
+.automation-action + :is(.automation-action, .automation-overlap) {
+  padding-block-start: var(--space-lg);
+  border-block-start: 1px solid var(--border-hairline);
+}
+.automation-overlap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm) var(--space-md);
+}
+.automation-overlap > .automation-warning {
+  flex: 1 1 240px;
+}
+.automation-fill {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  align-items: start;
+  gap: var(--space-lg);
+}
 .automation-tell {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));

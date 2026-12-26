@@ -24,6 +24,7 @@ import {
   readSavedTrail,
   requestKey,
   roleText,
+  ruleInTitle,
   savedFrom,
   searchTerm,
   serverFilter,
@@ -835,5 +836,28 @@ describe("What a work order's short entry names", () => {
       null,
     );
     assert.equal(briefChange(entry("e2")), null);
+  });
+});
+
+describe("an automation rule's entry", () => {
+  const by = (patch: Partial<AuditEntryView> = {}) =>
+    ruleInTitle(
+      entry("r", {
+        action: "Crew B assigned by rule “Line 3 “hot” work”",
+        actorName: "Line 3 “hot” work",
+        source: "Automation rule",
+        ...patch,
+      }),
+    );
+  it("splits its title around the rule's name", () => {
+    assert.deepEqual(by(), {
+      before: "Crew B assigned by rule “",
+      rule: "Line 3 “hot” work",
+      after: "”",
+    });
+  });
+  it("leaves a title that doesn't quote the rule, and a person's entry", () => {
+    assert.equal(by({ action: "Status changed" }), null);
+    assert.equal(by({ source: "Person" }), null);
   });
 });

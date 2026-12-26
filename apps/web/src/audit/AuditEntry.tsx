@@ -19,6 +19,7 @@ import {
   changeSummary,
   isLongValue,
   isPerson,
+  ruleInTitle,
   shortWhen,
   shownTime,
   valueText,
@@ -454,6 +455,7 @@ export function ActivityEntry({
   related,
   note = null,
   link = null,
+  onOpenRules,
   brief = false,
 }: {
   entry: AuditEntryView;
@@ -463,10 +465,13 @@ export function ActivityEntry({
   note?: string | null;
   /** A decided request on its asset (#764): the title opens the request. */
   link?: { name: string; onOpen: () => void } | null;
+  /** For someone who may build rules: a rule's name in the title opens them (#1501). */
+  onOpenRules?: (() => void) | undefined;
   /** Names what changed in one line, in place of what each field was and is. */
   brief?: boolean;
 }) {
   const title = auditEntryTitle(entry);
+  const byRule = onOpenRules ? ruleInTitle(entry) : null;
   const underGrant = auditUnderGrant(entry);
   const change = brief ? briefChange(entry) : null;
   return (
@@ -499,6 +504,20 @@ export function ActivityEntry({
                 <Codes text={title} />
               </span>
             </button>
+          ) : byRule ? (
+            <>
+              <Codes text={byRule.before} />
+              {/* biome-ignore lint/a11y/useSemanticElements: the rules open in the app and have no URL, and DESIGN.md (#412) names it a link. */}
+              <button
+                type="button"
+                role="link"
+                className="rule-way-in"
+                onClick={onOpenRules}
+              >
+                <span>{byRule.rule}</span>
+              </button>
+              <Codes text={byRule.after} />
+            </>
           ) : (
             <Codes text={title} />
           )}

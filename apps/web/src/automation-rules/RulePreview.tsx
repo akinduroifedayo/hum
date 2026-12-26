@@ -6,7 +6,7 @@ import {
   exampleText,
   previewTexts,
   type RuleDraft,
-  type RuleTrigger,
+  type RulePreviewAsk,
 } from "../automation-rules-model.ts";
 import { TryAgain } from "../shell/States.tsx";
 
@@ -14,22 +14,22 @@ const EXAMPLES = 5;
 
 /**
  * What the rule on screen would have matched. `key` is null unless the answer
- * shown is for exactly this event and these conditions.
+ * shown is for exactly this event, these conditions and these actions.
  */
 export function useRulePreview({
   api,
   site,
-  trigger,
+  ask,
   waiting,
 }: {
   api: AutomationRulesApi;
   site: string;
   /** Null while part of it is missing. */
-  trigger: RuleTrigger | null;
+  ask: RulePreviewAsk | null;
   /** While words are typed, or with no connection. */
   waiting: boolean;
 }) {
-  const wanted = trigger && JSON.stringify(trigger);
+  const wanted = ask && JSON.stringify(ask);
   const [shown, setShown] = useState<{
     wanted: string;
     view: RulePreviewView;
@@ -44,7 +44,7 @@ export function useRulePreview({
     if (!wanted || waiting || answered || broke) return;
     const request = new AbortController();
     void api
-      .preview(site, JSON.parse(wanted) as RuleTrigger, request.signal)
+      .preview(site, JSON.parse(wanted) as RulePreviewAsk, request.signal)
       .then((answer) => {
         if (request.signal.aborted) return;
         if (answer.ok) setShown({ wanted, view: answer.value });
@@ -132,7 +132,7 @@ export function RulePreviewPanel({
           ) : null}
           {texts.unknown ? <p>{texts.unknown}</p> : null}
           <p className="automation-quiet">
-            {t("web.automationRules.preview.judged")}
+            {t("web.automationRules.preview.judgedOnly")}
           </p>
         </>
       ) : null}
