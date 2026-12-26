@@ -251,7 +251,7 @@ export function metersOf(
       flag_rate: num(data.flag_rate),
       status: storedStatus({ held: data.held === true, flag }),
       source,
-      actor_name: nameOf(data.created_by),
+      actor_name: nameOf(data.created_by) || (text(data.program_name) ?? ""),
       late_reason: late.get(record.id) ?? null,
       sync,
     });

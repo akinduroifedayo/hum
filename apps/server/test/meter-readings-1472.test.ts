@@ -951,6 +951,7 @@ describe("meter readings from a key (#1472)", () => {
       "a phone drops one it can't read",
     );
     assert.equal(synced?.data.stored_source, "api");
+    assert.equal(synced?.data.program_name, "Round Bot");
   });
 
   it("records one reading each when a confirm closes beside a direct write", async () => {
