@@ -485,6 +485,78 @@ describe("confirmed values and saved matches (#1480)", () => {
     assert.deepEqual(await atSite("location"), []);
   });
 
+  it("mixed Undo keeps the retired asset, its location and the reused value matches in either file order", async () => {
+    const rooms = file("location", "ID,Name\nL1,Dock\nL2,Hall", [null, "name"]);
+    const machines = file(
+      "asset",
+      "ID,Name,Area\nA1,Press,D\nA2,Pump,H\nA3,Fan,Offsite",
+      [null, "name", "location"],
+      {
+        rules: [
+          {
+            column: 2,
+            matches: [
+              { from: "D", to: "Dock" },
+              { from: "H", to: "Hall" },
+              { from: "Offsite", to: null },
+            ],
+          },
+        ],
+      },
+    );
+    const name = unique("Equipment");
+    await run([rooms, machines], [{ sources: ["assets.csv"], name }]);
+    const set = await saved(name);
+    const assets = {
+      ...machines,
+      sources: [{ sheet: null, header_row: 1, mappings: set.mappings }],
+    };
+
+    for (const files of [
+      [rooms, assets],
+      [assets, rooms],
+    ]) {
+      site = (await h.createSite(unique("Plant"), [])).id;
+      const batch = await run(files);
+      assert.equal(batch.counts.new, 4);
+      assert.equal(batch.counts.left_out, 1);
+      const press = batch.outcomes.find((o) => o.source_id === "A1")?.record_id;
+      assert.ok(press);
+      const retired = await call("POST", `/api/assets/${press}/retire`, {
+        reason: "Scrapped",
+        children: "move_up",
+        child_ids: [],
+      });
+      assert.equal(retired.status, 200);
+      const path = `${imports()}/${batch.id}/undo`;
+      const undo = parseImportUndo((await call("GET", path)).body);
+      assert.ok(undo.state === "ready");
+      assert.equal(
+        (await call("POST", path, { digest: undo.digest })).status,
+        200,
+      );
+      assert.deepEqual(await saved(name), set);
+
+      const again = await preview(...files);
+      assert.equal(again.counts.new, 2);
+      assert.equal(again.counts.left_out, 1);
+      assert.equal(again.counts.error, 2);
+      for (const kind of ["asset", "location"] as const) {
+        const rows = await atSite(kind);
+        assert.equal(rows.length, 1);
+        const kept = rows[0];
+        assert.equal(kept.name, kind === "asset" ? "Press" : "Dock");
+        assert.ok(kept.undone_at);
+        const outcome = again.outcomes.find((o) => o.name === kept.name);
+        assert.equal(outcome?.result, "error");
+        assert.deepEqual(outcome.reason, {
+          code: "kept_undone",
+          value: kept.code,
+        });
+      }
+    }
+  });
+
   it("a saved set never brings a kept, undone asset in twice, and never proves an unknown layout is the same source", async () => {
     await run([file("location", "ID,Name\nL1,Dock", [null, "name"])]);
     const heads = "No,Name,Area,Serial\n";
