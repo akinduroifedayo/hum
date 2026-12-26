@@ -38,6 +38,7 @@ const rule = (over: object) => ({
   author: { id: randomUUID(), name: "Sample Planner" },
   state: { kind: "new" },
   needs_preview: true,
+  runs: { week: 0, last: null },
   refs: [],
   ...over,
 });
