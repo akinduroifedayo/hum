@@ -42,15 +42,18 @@ import { LoadFailed, OfflineNote } from "../shell/States.tsx";
 import { StatusBar } from "../shell/StatusBar.tsx";
 import { Toast, type ToastMessage } from "../shell/Toast.tsx";
 import { ToastRegion } from "../shell/ToastRegion.tsx";
+import { similarScopeOf } from "../similar-fixes-model.ts";
 import { statesCopy } from "../states-copy.ts";
 import {
   CloseOutEditor,
   type CloseOutSettingState,
   CloseOutSummary,
 } from "../work-orders/CloseOutSection.tsx";
+import { SimilarFixes } from "../work-orders/SimilarFixes.tsx";
 import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import { Attachments, UploadCard } from "../work-orders/WorkOrdersPage.tsx";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
+import { useGuestOrder } from "./guest-order.ts";
 
 type GuestSession = Session & { guest: { ends_on: string } };
 type Load<T> =
@@ -99,7 +102,15 @@ export function GuestShell({
   useEffect(() => {
     if (requestLink) window.history.replaceState(null, "", "/");
   }, [requestLink]);
-  const [open, setOpen] = useState<string | null>(null);
+  const site = currentSite(session);
+  const { open, setOpen, follow } = useGuestOrder(
+    site.id,
+    page !== "today" || requestLink,
+    useCallback(() => {
+      setPage("today");
+      setRequestLink(false);
+    }, []),
+  );
   const [pendingPhotos, setPendingPhotos] = useState(
     new Map<string, DraftPhoto>(),
   );
@@ -108,7 +119,6 @@ export function GuestShell({
   const layout = useLayout();
   const nav = useNav();
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine);
-  const site = currentSite(session);
   const notify = useCallback((text: string, done?: boolean) => {
     toastId.current += 1;
     setToast({ id: toastId.current, text, ...(done ? { done } : {}) });
@@ -154,6 +164,7 @@ export function GuestShell({
             />
           ) : open ? (
             <Work
+              key={open}
               id={open}
               pendingPhoto={pendingPhotos.get(open)}
               onPendingPhoto={(id, photo) => {
@@ -171,6 +182,7 @@ export function GuestShell({
               online={online}
               notify={notify}
               onBack={() => setOpen(null)}
+              onFollow={(id) => follow(open, id)}
             />
           ) : (
             <Today
@@ -328,6 +340,7 @@ function Work({
   online,
   notify,
   onBack,
+  onFollow,
 }: {
   id: string;
   pendingPhoto?: DraftPhoto;
@@ -339,6 +352,7 @@ function Work({
   online: boolean;
   notify: (text: string, done?: boolean) => void;
   onBack: () => void;
+  onFollow: (id: string) => void;
 }) {
   const site = currentSite(session);
   const [detail, setDetail] = useState<Load<WorkOrderDetail>>({
@@ -649,6 +663,16 @@ function Work({
           ))}
         </div>
       </section>
+
+      <SimilarFixes
+        api={works}
+        workOrderId={order.id}
+        siteId={site.id}
+        scope={similarScopeOf(order, undefined)}
+        timeZone={site.time_zone}
+        online={online}
+        onOpen={onFollow}
+      />
 
       <GuestCommentActivity
         record={order.id}

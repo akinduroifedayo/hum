@@ -42,13 +42,13 @@
    time, comments, photos, bin count and close-out. */
 .guest-panel,
 .guest-list,
-.guest-main > .co-section {
+.guest-main > :is(.co-section, .nq-similar) {
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sheet);
   background: var(--bg-sheet);
 }
 .guest-panel,
-.guest-main > .co-section {
+.guest-main > :is(.co-section, .nq-similar) {
   box-sizing: border-box;
   min-width: 0;
   padding: 0 var(--nq-pad) var(--nq-pad);
@@ -63,7 +63,8 @@
 }
 .guest-group-title,
 .guest-panel > .wo-media > h2,
-.guest-main > .co-section > .co-head h2 {
+.guest-main > .co-section > .co-head h2,
+.guest-main > .nq-similar > .wo-plan-head h2 {
   margin: 0;
   font-size: var(--type-title-section-size);
   font-weight: var(--type-title-section-weight);
@@ -73,7 +74,8 @@
 /* The panel's 48px header, over a line that runs edge to edge. */
 .guest-panel:not(.is-plain, .state-failed) > .guest-group-title,
 .guest-panel > .wo-media > h2,
-.guest-main > .co-section > .co-head {
+.guest-main > .co-section > .co-head,
+.guest-main > .nq-similar > .wo-plan-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -83,6 +85,18 @@
   margin: 0 calc(-1 * var(--nq-pad)) var(--space-unit);
   padding: 7px var(--nq-pad);
   border-bottom: 1px solid var(--border-hairline);
+}
+/* Similar past fixes, spaced as on the record page. */
+.guest-main > .nq-similar > .wo-plan-head {
+  justify-content: flex-start;
+  margin-bottom: 12px;
+}
+.guest-main > .nq-similar h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.006em;
+  line-height: 20px;
 }
 /* Offline, the close-out opens with its note, above the header. */
 .guest-main > .co-section > .state-offline {

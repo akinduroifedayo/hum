@@ -341,6 +341,8 @@ export interface WorkOrdersPageProps {
   onOpened: () => void;
   /** The work order on screen, for Going back (#768). */
   onSelected?: (id: string | null) => void;
+  /** A link from one work order to another was followed (#1470). */
+  onFollow: (source: string, destination: string) => void;
   /** The board on screen, for what Ask Hum is about (M5). */
   onBoard?: (board: Board) => void;
   /** The person's choices, kept across the mounts a Back or Forward counts (#768). */
@@ -407,6 +409,7 @@ export function WorkOrdersPage({
   opening,
   onOpened,
   onSelected,
+  onFollow,
   onBoard,
   kept,
   requestsOpening = false,
@@ -2243,13 +2246,20 @@ export function WorkOrdersPage({
                       ].join("/")}
                       api={api}
                       workOrderId={order.id}
+                      siteId={site.id}
                       scope={similarScopeOf(
                         order,
                         assetTypes.get(asset?.asset_type_id ?? "")?.name,
                       )}
                       timeZone={site.time_zone}
                       online={online}
-                      onOpen={open}
+                      onOpen={(id) =>
+                        leaveRecord(() => {
+                          onFollow(order.id, id);
+                          setOpenedFrom("elsewhere");
+                          setSelected(id);
+                        })
+                      }
                     />
                   }
                   documents={

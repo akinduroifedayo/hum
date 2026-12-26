@@ -57,6 +57,7 @@ import { createLabelsApi } from "../labels-api.ts";
 import { createLinksApi, linkRoute } from "../links.ts";
 import { createLocationsApi } from "../locations-api.ts";
 import { createNotificationsApi } from "../notifications-api.ts";
+import { clearAddress } from "../order-address.ts";
 import { createPartsApi } from "../parts-api.ts";
 import { createPeopleApi } from "../people-api.ts";
 import { mayManagePeople } from "../people-model.ts";
@@ -255,6 +256,14 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
   useEffect(() => {
     continueSignedIn?.();
   }, [continueSignedIn]);
+
+  // The work order an address names is gone with the session that showed it.
+  const signedIn = screen.kind === "signed_in";
+  const wasSignedIn = useRef(false);
+  useEffect(() => {
+    if (wasSignedIn.current && !signedIn) clearAddress();
+    wasSignedIn.current = signedIn;
+  }, [signedIn]);
 
   const pausedFor =
     screen.kind === "sign_in" && screen.note?.kind === "paused"

@@ -24,6 +24,7 @@ const { SimilarFixes } = await import("../src/work-orders/SimilarFixes.tsx");
 
 const conveyor = { kind: "type", name: "conveyor" } as const;
 const ID = "0d5b8f5e-1f0a-4a86-9d9e-5b6c7d8e9f01";
+const SITE = "50000000-0000-4000-8000-000000000001";
 const fix = (over: Partial<SimilarFix> = {}): SimilarFix => ({
   id: ID,
   code: "WO-1012",
@@ -150,6 +151,7 @@ describe("the panel", () => {
           ),
       },
       workOrderId: "A",
+      siteId: SITE,
       scope: conveyor,
       timeZone: "America/Chicago",
       online: true,
@@ -164,8 +166,8 @@ describe("the panel", () => {
       [props.children].flat().filter((child) => typeof child === "string"),
     );
 
-  it("counts and lists what it found, and opens one by its code", async () => {
-    const { asked, opened, panel } = open();
+  it("counts and lists what it found", async () => {
+    const { asked, panel } = open();
     assert.equal(one(panel.tree(), "section").props["aria-busy"], true);
     await asked[0]?.answer({ ok: true, value: [fix()] });
     const tree = panel.tree();
@@ -175,7 +177,45 @@ describe("the panel", () => {
       1,
     );
     assert.equal(one(tree, "h3").props.children, "Belt slips under load");
-    one(tree, "button").props.onClick();
+  });
+
+  it("makes the code the one link, to the fix's own address", async () => {
+    const { asked, panel } = open();
+    await asked[0]?.answer({ ok: true, value: [fix()] });
+    const link = one(panel.tree(), "a").props;
+    assert.equal(link.href, `/?work-order=${ID}&site=${SITE}`);
+    assert.equal(link.children, "WO-1012");
+    assert.ok(!elements(panel.tree()).some((e) => nameOf(e) === "button"));
+  });
+
+  it("opens in Hum on a plain click, and leaves every other click to the browser", async () => {
+    const { asked, opened, panel } = open();
+    await asked[0]?.answer({ ok: true, value: [fix()] });
+    const click = (over: object) => {
+      let prevented = false;
+      one(panel.tree(), "a").props.onClick({
+        button: 0,
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: false,
+        altKey: false,
+        preventDefault: () => {
+          prevented = true;
+        },
+        ...over,
+      });
+      return prevented;
+    };
+    for (const over of [
+      { ctrlKey: true },
+      { metaKey: true },
+      { shiftKey: true },
+      { altKey: true },
+      { button: 1 },
+    ])
+      assert.equal(click(over), false, JSON.stringify(over));
+    assert.deepEqual(opened, []);
+    assert.equal(click({}), true);
     assert.deepEqual(opened, [ID]);
   });
 

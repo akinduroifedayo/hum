@@ -3629,7 +3629,11 @@ li[data-met="true"] .nq-check-state {
   gap: 0 12px;
 }
 .nq-similar-head > .nq-link {
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
 }
 .nq-similar-head > time {
   flex: none;

@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import type { SimilarFix } from "@hum/session";
-import { useEffect, useId, useState } from "react";
+import { type MouseEvent, useEffect, useId, useState } from "react";
+import { workOrderAddress } from "../links.ts";
 import { SectionLoadFailed } from "../shell/States.tsx";
 import {
   closedWithoutNotes,
@@ -17,10 +18,16 @@ type Load =
   | { kind: "loaded"; fixes: SimilarFix[] }
   | { kind: "failed" };
 
+/** A press the browser gives no meaning of its own, such as a new tab. */
+const isPlainClick = (event: MouseEvent) =>
+  event.button === 0 &&
+  !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
+
 /** Similar past fixes (#1470). Key it by what the work is on, so another work order's list never shows. */
 export function SimilarFixes({
   api,
   workOrderId,
+  siteId,
   scope,
   timeZone,
   online,
@@ -28,6 +35,7 @@ export function SimilarFixes({
 }: {
   api: Pick<WorkOrdersApi, "similarFixes">;
   workOrderId: string;
+  siteId: string;
   scope: SimilarScope;
   timeZone: string;
   online: boolean;
@@ -92,13 +100,17 @@ export function SimilarFixes({
             <li key={fix.id}>
               <div className="nq-similar-head">
                 <h3>{fix.problem}</h3>
-                <button
-                  type="button"
+                <a
                   className="nq-link"
-                  onClick={() => onOpen(fix.id)}
+                  href={workOrderAddress(siteId, fix.id)}
+                  onClick={(event) => {
+                    if (!isPlainClick(event)) return;
+                    event.preventDefault();
+                    onOpen(fix.id);
+                  }}
                 >
                   {fix.code}
-                </button>
+                </a>
                 <time dateTime={fix.completed_at}>
                   {completedDay(fix, timeZone)}
                 </time>
