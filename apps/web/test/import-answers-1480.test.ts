@@ -9,6 +9,7 @@ import {
   type ImportTable,
   importTable,
   type SavedMatches,
+  type SaveMatches,
 } from "@hum/session";
 import {
   applySet,
@@ -434,5 +435,129 @@ describe("the question about a column's values", () => {
     assert.equal(at(100, 300, 1200), 308);
     assert.equal(at(800, 1000, 1200), 368);
     assert.equal(at(300, 500, 768), null);
+  });
+});
+
+describe("two files recovering from a concurrent saved match update", () => {
+  afterEach(unmountAll);
+
+  async function conflict(same: boolean) {
+    const sibling = item(
+      "bays.csv",
+      "ID,Name,Parent\nL3,Zone,Hall\nL4,Gate,Hall",
+    );
+    const newer = setOf(rooms.id, ROOMS, {
+      kind: "location",
+      identify: 0,
+      columns: [null, "name", "parent"],
+      rules: [{ column: 2, matches: [{ from: "Hall", to: "Yard" }] }],
+    });
+    newer.version = 2;
+    const runs: (ImportSet & { save: SaveMatches[] })[] = [];
+    const page = mount(OpenImport as Drawn["type"], {
+      siteId: "site",
+      siteName: "Plant",
+      sets: [rooms],
+      open: { items: [ROOMS, sibling], issues: [] },
+      api: {
+        preview: async (_: string, sent: ImportSet) => ({
+          ok: true,
+          value: check(sent),
+        }),
+        run: async (_: string, sent: (typeof runs)[number]) => {
+          runs.push(sent);
+          return {
+            ok: false,
+            error: {
+              error: "matches_changed",
+              id: rooms.id,
+              set: { ...newer, version: runs.length + 1 },
+            },
+          };
+        },
+      },
+      onSetChanged: () => {},
+      online: true,
+      narrow: true,
+      heading: { current: null },
+    });
+    const select = (label: string, value: string) =>
+      elements(page.tree())
+        .find((e) => e.props["aria-label"] === label)
+        ?.props.onChange({ target: { value } });
+    const edit = (file: string, to: string) => {
+      select("File or sheet", file);
+      elements(page.tree())
+        .findLast((e) => e.props.className?.includes("import-value-button"))
+        ?.props.onClick();
+      one(page.tree(), "ValueQuestion").props.onConfirm({
+        column: 2,
+        matches: [{ from: "Hall", to }],
+      });
+    };
+    select("Show", "location");
+    if (same) edit("rooms.csv", "Yard");
+    edit("bays.csv", "Dock");
+    page.tree();
+    await new Promise((done) => setTimeout(done));
+    button(page.tree(), "Import 4 locations").props.onClick();
+    const submit = () =>
+      one(page.tree(), "Modal").props.onSubmit({ preventDefault() {} });
+    await submit();
+    assert.deepEqual(
+      runs[0]?.save.filter((s) => s.update),
+      [
+        {
+          sources: [same ? "rooms.csv" : "bays.csv"],
+          name: rooms.name,
+          update: { id: rooms.id, version: 1 },
+        },
+      ],
+    );
+    const dialog = () => one(page.tree(), "SaveSets").props;
+    return { dialog, submit, runs, page };
+  }
+
+  it("keeps the unchanged first file from silently updating v2 ahead of the edited file", async () => {
+    const { dialog, submit, runs } = await conflict(false);
+    assert.deepEqual(dialog().saves, [
+      { sources: ["rooms.csv"], name: "rooms.csv" },
+      { sources: ["bays.csv"], name: "bays.csv" },
+    ]);
+    const edited = dialog().offers[1];
+    assert.equal(edited.saved.version, 2);
+    assert.match(dialog().changed(edited), /changed while/);
+    dialog().onName(edited, { update: true });
+    assert.equal(dialog().offers[0].saved, null);
+    await submit();
+    assert.deepEqual(runs[1]?.save, [
+      { sources: ["rooms.csv"], name: "rooms.csv" },
+      {
+        sources: ["bays.csv"],
+        name: rooms.name,
+        update: { id: rooms.id, version: 2 },
+      },
+    ]);
+    assert.deepEqual(runs[1]?.files, runs[0]?.files);
+    assert.equal(dialog().offers[1].saved.version, 3);
+    assert.deepEqual(
+      dialog().saves.map((s: SaveMatches) => s.update),
+      [undefined, undefined],
+    );
+  });
+
+  it("keeps the disagreeing sibling from updating v2 when the selected file already matches", async () => {
+    const { dialog, page } = await conflict(true);
+    assert.deepEqual(dialog().saves, [
+      { sources: ["bays.csv"], name: "bays.csv" },
+    ]);
+    const sibling = dialog().offers[0];
+    assert.match(dialog().changed(sibling), /changed while/);
+    dialog().onName(sibling, { update: true });
+    assert.deepEqual(dialog().saves[0].update, { id: rooms.id, version: 2 });
+    one(page.tree(), "Modal").props.onClose();
+    button(page.tree(), "Import 4 locations").props.onClick();
+    assert.equal(dialog().saves[0].update, undefined);
+    assert.equal(dialog().changed(dialog().offers[0]), undefined);
   });
 });

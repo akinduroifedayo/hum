@@ -748,7 +748,7 @@ export function reuseMapping(mapping: ImportMapping): Matching {
 export type MatchLoad = SavedMatches[] | "loading" | "failed";
 
 /** A set someone else changed is another set, so what was made on the old one isn't laid over it. */
-const keptAs = (saved: SavedMatches | null) =>
+export const keptAs = (saved: SavedMatches | null) =>
   saved ? `${saved.id} ${saved.version}` : "none";
 
 /** Answers a file from a saved set, or with none. What the Admin had with either comes back with it. */
@@ -830,18 +830,31 @@ export function sameChoices(saved: MatchChoices, now: MatchChoices): boolean {
 export interface SaveOffer {
   sources: string[];
   saved: SavedMatches | null;
+  update?: boolean;
 }
 
 /** What is worth saving, with files of one layout and the same choices together. */
-export function saveOffers(drafts: readonly Draft[]): SaveOffer[] {
+export function saveOffers(
+  drafts: readonly Draft[],
+  latest: Record<string, SavedMatches | null> = {},
+  updates: Record<string, string | null> = {},
+): SaveOffer[] {
   const groups: (SaveOffer & { choices: MatchChoices })[] = [];
   for (const draft of drafts) {
     const choices = choicesOf(draft);
-    const saved = draft.saved ?? null;
+    // Compare with the current target without moving hand answers to a
+    // different revision (or None if the set was deleted).
+    const saved =
+      draft.saved && draft.saved.id in latest
+        ? (latest[draft.saved.id] ?? null)
+        : (draft.saved ?? null);
     if (!choices || (saved && sameChoices(saved, choices))) continue;
     let joined: MatchChoices | null = null;
     const group = groups.find((g) => {
-      joined = g.saved === saved ? joinChoices(g.choices, choices) : null;
+      joined =
+        keptAs(g.saved) === keptAs(saved)
+          ? joinChoices(g.choices, choices)
+          : null;
       return joined;
     });
     if (group && joined) {
@@ -849,11 +862,19 @@ export function saveOffers(drafts: readonly Draft[]): SaveOffer[] {
       group.sources.push(draft.source.name);
     } else groups.push({ sources: [draft.source.name], saved, choices });
   }
-  // One set can take one layout's changes, so the next is offered as new.
-  return groups.map(({ sources, saved }, at) => ({
-    sources,
-    saved: groups.slice(0, at).some((g) => g.saved === saved) ? null : saved,
-  }));
+  // Normally the first offer updates. After a conflict every differing
+  // group can opt in, but only the chosen source can update this revision.
+  const seen = new Set<string>();
+  return groups.map(({ sources, saved }) => {
+    if (!saved) return { sources, saved };
+    const selected = updates[keptAs(saved)];
+    if (selected === null || (selected === undefined && saved.id in latest))
+      return { sources, saved, update: false };
+    const update =
+      selected === undefined ? !seen.has(saved.id) : sources.includes(selected);
+    seen.add(saved.id);
+    return { sources, saved: update ? saved : null, update };
+  });
 }
 
 export function sameMapping(a: ImportMapping, b: ImportMapping) {

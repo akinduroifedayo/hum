@@ -40,6 +40,7 @@ import {
   draftOf,
   type Filter,
   fieldChoices,
+  keptAs,
   kindTable,
   leaveOutRest,
   type Matching,
@@ -107,9 +108,6 @@ const refusals: readonly string[] = [
 ];
 const isRefusal = (error: { error: string }): error is ImportRefusal =>
   refusals.includes(error.error);
-
-/** What the Admin typed for one layout to save, over what Hum offers. */
-type Naming = { name?: string; update?: boolean };
 
 export function OpenImport({
   sets,
@@ -184,11 +182,14 @@ export function OpenImport({
   const [changed, setChanged] = useState(false);
   const [asking, setAsking] = useState(false);
   const [save, setSave] = useState(true);
-  const [naming, setNaming] = useState<Record<string, Naming>>({});
+  const [naming, setNaming] = useState<Record<string, string>>({});
+  const [latest, setLatest] = useState<Record<string, SavedMatches | null>>({});
+  const [updates, setUpdates] = useState<Record<string, string | null>>({});
   /** The name Hum refused, until something about it changes. */
   const [taken, setTaken] = useState<string | null>(null);
-  /** What changed in the set each file came from, by the offer's first file. */
-  const [setChanges, setSetChanges] = useState<Record<string, string>>({});
+  const [setChanges, setSetChanges] = useState<
+    Record<string, { source: string; was: string }>
+  >({});
   const [sending, setSending] = useState(false);
   const [unheard, setUnheard] = useState<Attempt | null>(null);
   const work = useRef<HTMLDivElement>(null);
@@ -208,9 +209,9 @@ export function OpenImport({
     : "";
   const mapping = requestOf(drafts, faults[unplacedKey]);
   const toSave = (offer: SaveOffer): SaveMatches => {
-    const { name, update = true } = naming[offer.sources[0] ?? ""] ?? {};
+    const name = naming[offer.sources[0] ?? ""];
     const { saved, sources } = offer;
-    return saved && update
+    return saved && offer.update
       ? {
           sources,
           name: saved.name,
@@ -221,7 +222,21 @@ export function OpenImport({
           name: (name ?? [...(sources[0] ?? "")].slice(0, 200).join("")).trim(),
         };
   };
-  const offers = asking && mapping ? saveOffers(drafts) : [];
+  const offers = asking && mapping ? saveOffers(drafts, latest, updates) : [];
+  // Keep the message beside an actionable choice even if its original
+  // file now agrees with the set, or another file was chosen to update it.
+  const changes = Object.entries(setChanges).map(([id, { source, was }]) => {
+    const set = latest[id] ?? null;
+    const offer = set
+      ? (offers.find((o) => o.saved?.id === id && o.sources.includes(source)) ??
+        offers.find((o) => o.saved?.id === id))
+      : offers.find((o) => o.sources.includes(source));
+    const text =
+      set && !offer
+        ? t("web.import.setSame", { name: set.name })
+        : words.setChanged(was, set);
+    return { id, offer, text };
+  });
   const saves = save ? offers.map(toSave) : [];
   const refused = saves.some((s) => !s.update && s.name === taken);
   const key = mapping && JSON.stringify(mapping);
@@ -350,7 +365,13 @@ export function OpenImport({
       <div className="import-set">
         <Select
           aria-label={t("web.import.matches")}
-          value={d.saved === undefined ? "" : (d.saved?.id ?? "none")}
+          value={
+            d.saved === undefined
+              ? ""
+              : d.saved && latest[d.saved.id] !== null
+                ? d.saved.id
+                : "none"
+          }
           onChange={(event) => {
             const next = fits.find((set) => set.id === event.target.value);
             replace(d, applySet(d, next ?? null));
@@ -544,6 +565,7 @@ export function OpenImport({
   };
   const closeDialog = () => {
     setAsking(false);
+    setUpdates({});
     setSetChanges({});
   };
   const run = async (event: FormEvent) => {
@@ -574,21 +596,12 @@ export function OpenImport({
     }
     if (error.error === "matches_changed") {
       const { id, set } = error;
-      const from = saves.find((s) => s.update?.id === id)?.sources[0] ?? "";
-      const was = sets.find((s) => s.id === id)?.name ?? "";
-      const next = drafts.map((d) =>
-        d.saved?.id === id ? { ...d, saved: set } : d,
-      );
-      const offer = saveOffers(next).find((o) => o.sources.includes(from));
-      const at = offer?.sources[0] ?? "";
+      const sent = saves.find((s) => s.update?.id === id);
+      setLatest({ ...latest, [id]: set });
       setSetChanges({
         ...setChanges,
-        [at]: offer
-          ? words.setChanged(was, set)
-          : t("web.import.setSame", { name: set?.name ?? was }),
+        [id]: { source: sent?.sources[0] ?? "", was: sent?.name ?? "" },
       });
-      setNaming({ ...naming, [at]: { ...naming[at], update: false } });
-      setDrafts(next);
       onSetChanged(id, set);
       return;
     }
@@ -1287,10 +1300,10 @@ export function OpenImport({
             <SaveSets
               offers={offers}
               saves={offers.map(toSave)}
-              typed={(offer) => naming[offer.sources[0] ?? ""]?.name}
+              typed={(offer) => naming[offer.sources[0] ?? ""]}
               save={save}
               taken={taken}
-              changed={(offer) => setChanges[offer.sources[0] ?? ""]}
+              changed={(offer) => changes.find((c) => c.offer === offer)?.text}
               busy={sending}
               onSave={(on) => {
                 setSave(on);
@@ -1298,13 +1311,25 @@ export function OpenImport({
               }}
               onName={(offer, change) => {
                 const at = offer.sources[0] ?? "";
-                setNaming({ ...naming, [at]: { ...naming[at], ...change } });
+                if (change.name !== undefined)
+                  setNaming({ ...naming, [at]: change.name });
+                if (offer.saved && change.update !== undefined)
+                  setUpdates({
+                    ...updates,
+                    [keptAs(offer.saved)]: change.update ? at : null,
+                  });
                 const { update, name } = toSave(offer);
                 if (!update && name === taken) setTaken(null);
               }}
             />
           ) : null}
-          {setChanges[""] ? <p role="alert">{setChanges[""]}</p> : null}
+          {changes.map(({ id, offer, text }) =>
+            offer && save ? null : (
+              <p key={id} role="alert">
+                {text}
+              </p>
+            ),
+          )}
           {unheard && !sending ? (
             <p className="hum-field-error" role="alert">
               {t("web.import.lost")}
