@@ -9,6 +9,7 @@ import {
   withActor,
 } from "@hum/db";
 import {
+  type GrantAction,
   makesNotification,
   parseAgentProposalDetail,
   parseAgentWithKey,
@@ -57,7 +58,7 @@ const people = new Map<Role, { id: string; token: string }>();
 
 const id = (role: Role) => people.get(role)?.id as string;
 
-async function send(token: string, method: string, path: string, body: object) {
+async function call(token: string, method: string, path: string, body: object) {
   const res = await h.app.request(
     `http://hum.test${path}`,
     {
@@ -67,8 +68,11 @@ async function send(token: string, method: string, path: string, body: object) {
     },
     { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
   );
-  const answer: Answer = await res.json();
-  assert.ok(res.ok, `${method} ${path}: ${JSON.stringify(answer)}`);
+  return { status: res.status, answer: (await res.json()) as Answer };
+}
+async function send(token: string, method: string, path: string, body: object) {
+  const { status, answer } = await call(token, method, path, body);
+  assert.ok(status < 300, `${method} ${path}: ${JSON.stringify(answer)}`);
   return answer;
 }
 const api = (role: Role, method: string, path: string, body: object = {}) =>
@@ -506,21 +510,32 @@ test("a phone's queued and on-the-spot work raises the same events once, with th
   assert.equal((await events(order as string)).length, 2);
 });
 
-test("a confirmed proposal and a key's own write raise what a person's change would", async () => {
+const why = { reason: "Bearing noise rose on the last three rounds" };
+
+/** A Planner agent holding `grants` at the site: its id and its key. */
+async function addAgent(name: string, ...grants: GrantAction[]) {
   const admin = (await h.signIn(h.admin)).token;
-  const added = parseAgentWithKey(
+  const { agent, key } = parseAgentWithKey(
     await send(admin, "POST", "/api/agents", {
-      name: "Plant Copilot",
+      name,
       acts_for_id: null,
       sites: [{ site_id: site, roles: ["Planner"] }],
       company_role: null,
     }),
   );
-  const propose = async (method: string, path: string, body: object) => {
-    const { proposal } = await send(added.key.key, method, path, {
-      reason: "Bearing noise rose on the last three rounds",
-      ...body,
+  for (const action of grants)
+    await send(admin, "PUT", `/api/agents/${agent.id}/grants`, {
+      site_id: site,
+      action,
+      on: true,
     });
+  return { id: agent.id, key: key.key };
+}
+
+test("a confirmed proposal raises what the person's own change would", async () => {
+  const { key } = await addAgent("Plant Copilot");
+  const propose = async (method: string, path: string, body: object) => {
+    const { proposal } = await send(key, method, path, { ...why, ...body });
     const view = await api(
       "Planner",
       "GET",
@@ -576,48 +591,170 @@ test("a confirmed proposal and a key's own write raise what a person's change wo
   assert.deepEqual(fields(confirmed[1]), {
     model: { before: null, after: "M-304 B" },
   });
+});
 
-  // No route writes these directly for a key yet; whichever does will write
-  // the record as the key's agent, as here.
-  const written = await as(added.agent.id, async (tx) => {
-    const place = await createRecord(tx, "location", {
-      site_id: site,
-      name: "Bay 7",
-    });
-    const fan = await createRecord(tx, "asset", {
-      site_id: site,
-      name: "Fan F-9",
-      location_id: place.id,
-    });
-    const order = await insertWorkOrder(
-      tx,
-      added.agent.id,
-      site,
-      {
-        ...plainWork,
-        asset_id: fan.id,
-        location_id: place.id,
-        title: "Balance the fan",
+const byAgent = (event: ReadEvent | undefined, agent: string) =>
+  assert.deepEqual(
+    [event?.actor, event?.actor_person_id, event?.source],
+    [agent, agent, "agent"],
+  );
+
+test("a granted key's own calls raise one event for each asset and location it makes or edits", async () => {
+  const agent = await addAgent("Grant Bot", "editAssetsAndLocations");
+  const place = randomUUID();
+  const pump = randomUUID();
+  const calls = [
+    {
+      record: place,
+      table: "location",
+      create: { id: place, name: "Bay 7", parent_id: line },
+      edit: { name: "Bay 8" },
+      changed: { name: { before: "Bay 7", after: "Bay 8" } },
+    },
+    {
+      record: pump,
+      table: "asset",
+      create: {
+        id: pump,
+        name: "Transfer pump",
+        location_id: place,
+        asset_type_id: pumpType,
       },
+      edit: { model: "TP-40" },
+      changed: { model: { before: null, after: "TP-40" } },
+    },
+  ];
+  for (const { record, table, create, edit, changed } of calls) {
+    const list = `/api/sites/${site}/${table}s`;
+    const written = async (method: string, path: string, body: object) => {
+      const answer = await send(agent.key, method, path, { ...why, ...body });
+      assert.equal(answer.written?.record_id, record, JSON.stringify(answer));
+    };
+    await written("POST", list, create);
+    await written("POST", list, create);
+    assert.deepEqual(
+      await kinds(record),
+      [`${table}_created`],
+      "a create sent again raises nothing more",
+    );
+    await written("PATCH", `/api/${table}s/${record}`, edit);
+    const every = await h.pool.query<{ kind: string }>(
+      "SELECT kind FROM hum_event WHERE record_id = $1 ORDER BY created_at",
+      [record],
+    );
+    assert.deepEqual(
+      every.rows.map((e) => e.kind),
+      [`${table}_created`, `${table}_changed`],
+    );
+    const [made, edited] = await events(record);
+    byAgent(made, agent.id);
+    byAgent(edited, agent.id);
+    assert.deepEqual(fields(made).name, { before: null, after: create.name });
+    assert.deepEqual(fields(edited), changed);
+  }
+
+  const copies = await h.pool.query<{ id: string }>(
+    "SELECT id FROM pm WHERE asset_id = $1",
+    [pump],
+  );
+  assert.equal(copies.rowCount, 2);
+  for (const copy of copies.rows) {
+    const [made, ...rest] = await events(copy.id);
+    assert.deepEqual(
+      [made?.kind, made?.actor, made?.source, rest],
+      ["pm_created", "system:pm", "hum", []],
+      "Hum copies the type's PMs in the same write, as for a person",
+    );
+  }
+});
+
+test("no grant lets a key make or move a work order, or write a PM; written as an agent, each raises its event", async () => {
+  const agent = await addAgent(
+    "Work Bot",
+    "planWorkOrders",
+    "editWorkOrders",
+    "overridePriority",
+    "editAssetsAndLocations",
+    "triageRequests",
+  );
+  const order = await createOrder("Balance the fan");
+  const edited = await send(agent.key, "PATCH", `/api/work-orders/${order}`, {
+    ...why,
+    estimated_hours: 3,
+  });
+  assert.equal(edited.written?.record_id, order, JSON.stringify(edited));
+  const proposed = randomUUID();
+  const create = await call(
+    agent.key,
+    "POST",
+    `/api/sites/${site}/work-orders`,
+    {
+      ...why,
+      id: proposed,
+      asset_id: motor,
+      location_id: null,
+      title: "Align the fan",
+      work_type: "corrective",
+      urgency: "normal",
+    },
+  );
+  assert.deepEqual(
+    [create.status, create.answer.proposal?.id],
+    [202, proposed],
+  );
+  for (const [method, path] of [
+    ["POST", `/api/work-orders/${order}/plan`],
+    ["POST", `/api/sites/${site}/pms`],
+    ["PATCH", `/api/sites/${site}/pms/${randomUUID()}`],
+  ] as const) {
+    const refused = await call(agent.key, method, path, why);
+    assert.deepEqual(
+      [refused.status, refused.answer.error],
+      [403, "not_yet_for_agents"],
+      path,
+    );
+  }
+  assert.deepEqual(await kinds(order, proposed), ["work_order_created"]);
+
+  // A key's call reaches none of these today: a work order's create waits for
+  // a person under any grant, and no route takes a key's status move, or its
+  // new or changed PM. So they are written here as the agent.
+  const [spot, pm] = await as(agent.id, async (tx) => {
+    const { id: spot } = await insertWorkOrder(
+      tx,
+      agent.id,
+      site,
+      { ...plainWork, asset_id: motor, location_id: line, title: "Clean fan" },
       null,
     );
-    return [place.id, fan.id, order.id];
+    const pm = await createRecord(tx, "pm", {
+      site_id: site,
+      asset_id: motor,
+      title: "Check the fan",
+      interval_days: 30,
+      lead_days: 4,
+      start_on: new Date(clock).toISOString().slice(0, 10),
+    });
+    return [spot, pm.id];
   });
-  await as(added.agent.id, (tx) =>
-    updateRecord(tx, "work_order", written[2] as string, { status: "planned" }),
-  );
-  const direct = await events(...written);
+  await as(agent.id, async (tx) => {
+    await updateRecord(tx, "work_order", spot, { status: "planned" });
+    await updateRecord(tx, "pm", pm, { title: "Check the fan and belt" });
+  });
+  assert.deepEqual(await kinds(spot), [
+    "work_order_created",
+    "work_order_status_moved",
+  ]);
+  assert.deepEqual(await moves(spot), ["approved > planned"]);
+  const [made, renamed, ...rest] = await events(pm);
   assert.deepEqual(
-    direct.map((e) => e.kind),
-    [
-      "location_created",
-      "asset_created",
-      "work_order_created",
-      "work_order_status_moved",
-    ],
+    [made?.kind, renamed?.kind, rest],
+    ["pm_created", "pm_changed", []],
   );
-  for (const event of direct)
-    assert.deepEqual([event.actor, event.source], [added.agent.id, "agent"]);
+  assert.deepEqual(fields(renamed), {
+    title: { before: "Check the fan", after: "Check the fan and belt" },
+  });
+  for (const event of await events(spot, pm)) byAgent(event, agent.id);
 });
 
 test("a change that rolls back, whole or in part, raises nothing", async () => {
