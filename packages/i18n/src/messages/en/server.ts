@@ -146,6 +146,7 @@ export const server = {
   "server.meter.scanned": "Scanned",
   "server.meter.route_checkpoint": "Route checkpoint",
   "server.meter.sensor": "Sensor",
+  "server.meter.api": "API",
   "server.meter.flag": "Flag reason",
   "server.meter.lower": "Reading below zero or the last confirmed reading",
   "server.meter.high_use": "More than the usual daily use",
@@ -410,6 +411,8 @@ export const server = {
     one: "Agent proposal made · {count} field",
     other: "Agent proposal made · {count} fields",
   },
+  "server.audit.reading.confirmedBy": "Confirmed by",
+  "server.audit.reading.editedAndConfirmedBy": "Edited and confirmed by",
   "server.audit.agentProposal.confirmed": "Agent proposal confirmed · {fields}",
   "server.audit.agentProposal.edited": "Agent proposal edited · {fields}",
   "server.audit.agentProposal.rejected": "Agent proposal rejected",
@@ -1572,6 +1575,8 @@ export const server = {
     "The lead can’t also be listed as an assignee.",
   "server.key-errors.workOrderNotAssigned":
     "This agent isn’t assigned to the work order.",
+  "server.key-errors.meterInputInvalid":
+    "Send only a number in value, and the date, time and time zone it was read in recorded_at.",
   "server.key-errors.requestDecided": "This request was already decided.",
   "server.key-errors.requestReasonRequired":
     "A reject needs a reason for the requester.",

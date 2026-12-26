@@ -102,6 +102,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         // #575's two rows.
         "Add and edit assets and locations",
         "Triage requests and pick their urgency",
+        "Record meter readings",
       ],
     );
     assert.deepEqual(grantSites({ ...copilot, grants: undefined }), []);
@@ -135,6 +136,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         ],
         [false, "Proposals only"],
         [true, "Writes directly. Recorded with your name, 2 Dec."],
+        [false, "Proposals only"],
         [false, "Proposals only"],
         [false, "Proposals only"],
       ],
@@ -179,6 +181,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         [true, false],
         [false, false],
         [false, false],
+        [false, false],
       ],
     );
     assert.equal(
@@ -204,6 +207,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         [true, "Paused"],
         [false, "Paused"],
         [true, "Paused"],
+        [false, "Paused"],
         [false, "Paused"],
         [false, "Paused"],
       ],

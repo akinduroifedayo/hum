@@ -38,6 +38,11 @@ export const PM_ADAPTERS = {
   }),
   meter_reading: defineTableAdapter("meter_reading", {
     pull: {
+      // A phone from before #1472 drops a reading whose source it doesn't
+      // know, so it gets the nearest one it does; a later one reads
+      // `stored_source` first.
+      more: () =>
+        ` || CASE WHEN x.source = 'api' THEN '{"source": "sensor", "stored_source": "api"}'::jsonb ELSE '{}'::jsonb END`,
       guest: {
         where: `x.site_id=$1 AND x.created_by=$5::text AND x.work_order_id IN ${GUEST_ASSIGNED}`,
       },

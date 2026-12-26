@@ -183,9 +183,12 @@ const fieldValues: JsonSchemaType = {
   additionalProperties: { type: ["string", "number", "boolean"] },
 };
 
-function bodyOf(args: Args, pathArg: string) {
-  const { [pathArg]: _, call_id: __, ...body } = args;
-  return body;
+function bodyOf(args: Args, ...pathArgs: string[]) {
+  return Object.fromEntries(
+    Object.entries(args).filter(
+      ([name]) => name !== "call_id" && !pathArgs.includes(name),
+    ),
+  );
 }
 
 function readTool({
@@ -515,11 +518,43 @@ const TOOLS: readonly Tool[] = [
       body: bodyOf(a, "request_id"),
     }),
   },
+  {
+    name: "propose_meter_reading",
+    title: "Propose a meter reading",
+    description:
+      "Proposes a reading for a meter on an asset. It isn't recorded until a person confirms it, except where an Admin granted this agent or integration direct writes: then it is recorded at once and the answer is `written`. A reading that looks wrong is still recorded, flagged for a person to check, and doesn't count towards PMs until they do.",
+    input: object(
+      {
+        site_id: siteId,
+        meter_id: {
+          ...uuid,
+          description: "The meter's id, from list_meters.",
+        },
+        value: {
+          type: "number",
+          description: "What the meter showed, in the meter's own unit.",
+        },
+        recorded_at: {
+          type: "string",
+          format: "date-time",
+          description: "When it was read, with its time zone.",
+        },
+        ...why,
+      },
+      ["site_id", "meter_id", "value", "recorded_at", "reason"],
+    ),
+    read: false,
+    call: (a) => ({
+      method: "POST",
+      path: `/api/sites/${pathId(a.site_id)}/meters/${pathId(a.meter_id)}/readings`,
+      body: bodyOf(a, "site_id", "meter_id"),
+    }),
+  },
 ];
 
 // i18n-ignore: protocol text for a program, not words for a person
 const INSTRUCTIONS =
-  "Hum is a maintenance management system (CMMS) for plant maintenance teams: sites, work orders, assets, locations, requests and comments. Each tool makes one Hum API call as this agent, within its roles at each site, and returns the API's JSON answer. A write (a work order, an asset, a location, their changes, a priority or a triage decision on a request) becomes a proposal that a person confirms or rejects, and list_my_proposals shows the outcome. Where an Admin granted this agent direct writes for that kind of change at that site, it is saved at once instead; a request approved as a work order always waits for a person. While an Admin has set this agent to read-only, every write is refused. Every write needs a reason and your own call_id; sources are optional. Other writes are not yet for agents. This is version 1 of Hum's API. Lists come in pages: when next_cursor isn't null, send it as cursor for the next items. An error has a stable code in `error` and plain words in `message`; over the call limit, wait `retry_after` seconds.";
+  "Hum is a maintenance management system (CMMS) for plant maintenance teams: sites, work orders, assets, locations, requests and comments. Each tool makes one Hum API call as this agent, within its roles at each site, and returns the API's JSON answer. A write (a work order, an asset, a location, their changes, a priority, a triage decision on a request or a meter reading) becomes a proposal that a person confirms or rejects, and list_my_proposals shows the outcome. Where an Admin granted this agent direct writes for that kind of change at that site, it is saved at once instead; a request approved as a work order always waits for a person. While an Admin has set this agent to read-only, every write is refused. Every write needs a reason and your own call_id; sources are optional. Other writes are not yet for agents. This is version 1 of Hum's API. Lists come in pages: when next_cursor isn't null, send it as cursor for the next items. An error has a stable code in `error` and plain words in `message`; over the call limit, wait `retry_after` seconds.";
 
 /** Every tool's name, in the order Hum lists them; the README lists the same. */
 export const MCP_TOOL_NAMES: readonly string[] = TOOLS.map((t) => t.name);
