@@ -10163,6 +10163,7 @@ export const web = {
   "web.automationRules.whenHelp":
     "A change made by a rule, an import or a restore doesn’t start a rule.",
   "web.automationRules.event": "Event",
+  "web.automationRules.event.readingConfirmed": "A meter reading is confirmed",
   "web.automationRules.chooseEvent": "Choose an event",
   "web.automationRules.if": "If all of these match",
   "web.automationRules.every.time": "Every time this happens at this site",

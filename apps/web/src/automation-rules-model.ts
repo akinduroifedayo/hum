@@ -14,6 +14,7 @@ import {
   mayHere,
   mayRaiseWork,
   NOTIFICATION_EVENTS,
+  notificationEventLabel,
   numberInput,
   type PlanningAction,
   type PlanningOverlap,
@@ -166,6 +167,12 @@ export const eventGroups = Object.entries(recordLabels).map(
     ),
   }),
 );
+
+/** An event as a rule's page names it. */
+export const eventName = (event: RuleEventKind) =>
+  event === "meter_reading_confirmed"
+    ? t("web.automationRules.event.readingConfirmed")
+    : notificationEventLabel(event);
 
 export const conditionLabels: Record<ConditionKind, string> = {
   work_type: t("web.automationRules.kind.workType"),

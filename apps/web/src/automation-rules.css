@@ -157,9 +157,22 @@
   grid-area: 2 / 1;
 }
 .automation-reading {
+  container: reading / inline-size;
   display: grid;
+  gap: var(--space-sm);
+}
+/* The meter has its own line where the three don't fit beside each other. */
+.automation-reading-parts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: var(--space-sm);
+}
+.automation-reading-parts > .record-picker {
+  grid-column: 1 / -1;
+}
+.automation-reading .hum-input {
+  width: 100%;
 }
 .automation-condition-parts > .automation-reading {
   grid-column: 1 / -1;
@@ -272,10 +285,14 @@
   }
   .automation-condition-parts > .automation-reading {
     grid-area: 2 / 1 / auto / -1;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
   }
-  .automation-reading > .at-help {
-    grid-column: 1 / -1;
+}
+@container reading (width >= 480px) {
+  .automation-reading-parts {
+    grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  }
+  .automation-reading-parts > .record-picker {
+    grid-column: auto;
   }
 }
 @container (width >= 672px) {

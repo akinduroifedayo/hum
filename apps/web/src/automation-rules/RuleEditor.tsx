@@ -1,12 +1,11 @@
 import { t } from "@hum/i18n/web";
-import {
-  type AutomationRule,
-  type AutomationRuleChoices,
-  type AutomationRulesError,
-  type AutomationRulesView,
-  notificationEventLabel,
-  type RuleEventKind,
-  type Site,
+import type {
+  AutomationRule,
+  AutomationRuleChoices,
+  AutomationRulesError,
+  AutomationRulesView,
+  RuleEventKind,
+  Site,
 } from "@hum/session";
 import {
   type FormEvent,
@@ -37,6 +36,7 @@ import {
   emptyActions,
   emptyCondition,
   eventGroups,
+  eventName,
   failureText,
   footAction,
   isDirty,
@@ -405,7 +405,7 @@ export function RuleEditor({
                         <optgroup key={label} label={label}>
                           {events.map((event) => (
                             <option key={event} value={event}>
-                              {notificationEventLabel(event)}
+                              {eventName(event)}
                             </option>
                           ))}
                         </optgroup>

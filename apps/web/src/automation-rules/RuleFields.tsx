@@ -214,53 +214,55 @@ function ReadingValue({
     onChange({ name, reading: { ...reading, ...patch } });
   return (
     <div className="automation-reading">
-      <RecordPicker
-        label={t("web.automationRules.meter")}
-        placeholder={t("web.automationRules.choose.meter")}
-        error={reading.of ? undefined : problem}
-        options={options}
-        value={chosen}
-        disabled={disabled}
-        onChange={(id) => {
-          const option = options.find((o) => o.id === id);
-          set({ of: option?.of ?? null }, option?.says ?? "");
-        }}
-      />
-      <Row label={t("web.automationRules.is")} hideLabel>
-        {(control) => (
-          <Select
-            {...control}
-            value={reading.is}
-            disabled={disabled}
-            onChange={({ target }) =>
-              set({ is: target.value === "under" ? "under" : "over" })
-            }
-          >
-            <option value="over">{t("web.automationRules.over")}</option>
-            <option value="under">{t("web.automationRules.under")}</option>
-          </Select>
-        )}
-      </Row>
-      <Row
-        label={t("web.automationRules.limit")}
-        hideLabel
-        error={reading.of ? problem : null}
-      >
-        {(control) => (
-          <UnitInput
-            {...control}
-            unit={reading.of?.unit}
-            inputMode="decimal"
-            value={reading.limit}
-            disabled={disabled}
-            onChange={({ target }) => {
-              onTyping(true);
-              set({ limit: target.value });
-            }}
-            onBlur={() => onTyping(false)}
-          />
-        )}
-      </Row>
+      <div className="automation-reading-parts">
+        <RecordPicker
+          label={t("web.automationRules.meter")}
+          placeholder={t("web.automationRules.choose.meter")}
+          error={reading.of ? undefined : problem}
+          options={options}
+          value={chosen}
+          disabled={disabled}
+          onChange={(id) => {
+            const option = options.find((o) => o.id === id);
+            set({ of: option?.of ?? null }, option?.says ?? "");
+          }}
+        />
+        <Row label={t("web.automationRules.is")} hideLabel>
+          {(control) => (
+            <Select
+              {...control}
+              value={reading.is}
+              disabled={disabled}
+              onChange={({ target }) =>
+                set({ is: target.value === "under" ? "under" : "over" })
+              }
+            >
+              <option value="over">{t("web.automationRules.over")}</option>
+              <option value="under">{t("web.automationRules.under")}</option>
+            </Select>
+          )}
+        </Row>
+        <Row
+          label={t("web.automationRules.limit")}
+          hideLabel
+          error={reading.of ? problem : null}
+        >
+          {(control) => (
+            <UnitInput
+              {...control}
+              unit={reading.of?.unit}
+              inputMode="decimal"
+              value={reading.limit}
+              disabled={disabled}
+              onChange={({ target }) => {
+                onTyping(true);
+                set({ limit: target.value });
+              }}
+              onBlur={() => onTyping(false)}
+            />
+          )}
+        </Row>
+      </div>
       <p className="at-help">{t("web.automationRules.readingHelp")}</p>
     </div>
   );

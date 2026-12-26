@@ -26,6 +26,7 @@ import {
   emptyActions,
   emptyCondition,
   eventGroups,
+  eventName,
   exampleText,
   goneCondition,
   goneTexts,
@@ -149,6 +150,10 @@ describe("a rule about readings", () => {
       label: "Meter readings",
       events: ["meter_reading_confirmed"],
     });
+    assert.equal(
+      eventName("meter_reading_confirmed"),
+      "A meter reading is confirmed",
+    );
     assert.ok(conditionKinds(draft({ conditions: [] })).includes("reading"));
     assert.ok(
       !conditionKinds(
