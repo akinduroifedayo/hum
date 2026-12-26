@@ -8,7 +8,7 @@ import path from "node:path";
 export interface About {
   format: string;
   format_version: number;
-  hum: { version: string; schema: string };
+  hum: { version: string; migrations: string[] };
   made_at: string;
   made_by: { id: string; name: string };
   organisation: { id: string; name: string };

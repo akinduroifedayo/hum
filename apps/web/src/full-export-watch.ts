@@ -168,7 +168,9 @@ export function createFullExportWatch({
     const mine = countNo;
     const result = await api.contents(by);
     counting = false;
-    if (mine === countNo && result.ok) update({ counted: result.value });
+    if (mine !== countNo) return;
+    if (result.ok) update({ counted: result.value });
+    else countDue = strongest(countDue, "timer");
   }
 
   return {

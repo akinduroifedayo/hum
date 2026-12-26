@@ -4,6 +4,7 @@ export {
   type AuditContext,
   type AuditEntry,
   createRecord,
+  type NamedSource,
   type Organisation,
   type RecordFields,
   readAuditTrail,

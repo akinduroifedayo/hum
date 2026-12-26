@@ -279,7 +279,7 @@ export const LEFT_OUT: Readonly<Record<string, LeftOut>> = {
   full_export: { why: "full exports themselves", snapshots: "kept" },
   full_export_part: { why: "full exports themselves" },
   schema_migration: {
-    why: "the database's own version, which about.json gives as hum.schema",
+    why: "when this install applied each migration; about.json names them all as hum.migrations",
   },
 };
 
@@ -645,6 +645,7 @@ export const CSV_COPIES: readonly CsvCopy[] = [
       assigned_to: people("r.assignee_ids ? p.id::text"),
       crew: "c.name",
       estimated_hours: "r.estimated_hours",
+      estimated_cost: "r.estimated_cost",
       scheduled_day: "r.scheduled_day",
       finish_by: "r.finish_by",
       created_at: "r.created_at",

@@ -96,6 +96,12 @@ function parseError(body: unknown): FullExportError | null {
 /** A read a timer asks for doesn't keep the person signed in. */
 export type AskedBy = "person" | "timer";
 
+/**
+ * How long to wait for an answer, so a stalled connection fails like any other.
+ * A start is answered once Hum has fixed the moment and counted what it holds.
+ */
+const LIMITS_MS = { read: 15_000, start: 60_000 };
+
 export interface FullExportApi {
   page(by: AskedBy): Promise<FullExportResult<FullExportPage>>;
   contents(by: AskedBy): Promise<FullExportResult<FullExportContents>>;
@@ -106,20 +112,28 @@ export interface FullExportApi {
 export function createFullExportApi(
   fetchImpl: Fetch = humFetch,
   timerFetch: Fetch = automaticFetch,
+  limits = LIMITS_MS,
 ): FullExportApi {
   const call = {
     person: createCaller(fetchImpl, parseError),
     timer: createCaller(timerFetch, parseError),
   };
   const root = "/api/full-exports";
+  const read = () => ({
+    method: "GET" as const,
+    signal: AbortSignal.timeout(limits.read),
+  });
   return {
-    page: (by) => call[by](root, { method: "GET" }, parsePage),
-    contents: (by) =>
-      call[by](`${root}/contents`, { method: "GET" }, parseContents),
+    page: (by) => call[by](root, read(), parsePage),
+    contents: (by) => call[by](`${root}/contents`, read(), parseContents),
     start: (siteId) =>
       call.person(
         root,
-        { method: "POST", body: { site_id: siteId } },
+        {
+          method: "POST",
+          body: { site_id: siteId },
+          signal: AbortSignal.timeout(limits.start),
+        },
         parsePage,
       ),
   };

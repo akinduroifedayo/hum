@@ -72,7 +72,13 @@ const phone = {
   recordIcons: { asset: "assets-tile", person: "people" },
   activityIcons: {},
   requestIcons: { approved: "status-approved" },
-  sourceIcons: { Import: "upload", "Sensor feed": "waveform", Agent: "layers" },
+  sourceIcons: {
+    Import: "upload",
+    "Sensor feed": "waveform",
+    Agent: "layers",
+    Integration: "source-integration",
+    "Automation rule": "source-automation",
+  },
   offlineGlyph,
   fieldForm,
   typePage,
@@ -624,11 +630,14 @@ describe("the audit trail", () => {
     assert.deepEqual(opens("Source"), [
       "[Cancel]",
       "Source",
+      "<Search, Source>",
       "[All sources]",
       "[Person, 6]",
       "[Import]",
       "[Sensor feed]",
       "[Agent, 1]",
+      "[Integration]",
+      "[Automation rule]",
       "[Hum]",
     ]);
   });
@@ -1121,6 +1130,41 @@ describe("one entry", () => {
       "Fri 4 Dec",
       "[Open Check the fan]",
     ]);
+  });
+
+  it("names the integration, the rule and its author, and the import (#1464)", () => {
+    const source = (over: Partial<AuditEntryView>) => {
+      const all = opened({
+        ...byAgent,
+        proposedBy: undefined,
+        ...over,
+      }).lines();
+      return all.slice(all.indexOf("Source") + 1, all.indexOf("When"));
+    };
+    assert.deepEqual(
+      source({ source: "Integration", actorName: "Line Watch" }),
+      ["Integration · Line Watch"],
+    );
+    const by = { name: "Priya Nair", role: "Planner", company: false } as const;
+    assert.deepEqual(
+      source({
+        source: "Automation rule",
+        actorName: "Hot bearing on Line 3",
+        sourceBy: by,
+      }),
+      [
+        "Automation rule · Hot bearing on Line 3",
+        "Rule by Priya Nair, Planner",
+      ],
+    );
+    assert.deepEqual(
+      source({
+        source: "Import",
+        actorName: "line-3-assets.csv",
+        sourceBy: { ...by, role: null },
+      }),
+      ["Import · line-3-assets.csv", "Started by Priya Nair"],
+    );
   });
 
   it("sets both readings side by side when two clashed", () => {

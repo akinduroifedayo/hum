@@ -144,7 +144,7 @@ export function ProposalBlock({
   return (
     <View style={styles.block}>
       <View style={styles.head}>
-        <AgentName name={header.agent} />
+        <AgentName kind={view.agent.kind} name={header.agent} />
         <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
           {before}
           <HumText
@@ -524,7 +524,8 @@ function FieldRow({
             </HumText>
           </>
         ) : null}
-        {stale ? row.changed ? <Changed /> : small(blockCopy.notChanged) : null}
+        {row.changed ? <Changed /> : null}
+        {row.settled ? small(row.settled) : null}
       </View>
       {edit}
       {edited ? small(edited) : null}

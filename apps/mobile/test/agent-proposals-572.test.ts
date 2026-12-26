@@ -316,6 +316,18 @@ describe("the pushed list (#572)", () => {
     assert.match(r.label, /^WO-1042, Filler 2 seal leak, /);
   });
 
+  it("speaks an integration's kind, as the row shows only its glyph (#1464)", () => {
+    const agent = {
+      id: "ag-2",
+      name: "Line Watch",
+      kind: "integration",
+    } as const;
+    const r = queueRowView(queueRow({ agent }), NOW);
+    assert.equal(r.kind, "integration");
+    assert.equal(r.meta, "Line Watch · 3 h");
+    assert.match(r.label, /, Integration Line Watch · 3 h$/);
+  });
+
   it("shows a create row with the neutral `New` chip and the place", () => {
     const r = queueRowView(
       queueRow({
@@ -580,6 +592,43 @@ describe("a stale proposal (#572)", () => {
     assert.equal(shift?.choice, null);
     assert.match(staleNote(stale, TZ) ?? "", /Sam Kim .* 06:40.* 06:00/);
     assert.equal(staleNote(view(), TZ), null);
+  });
+
+  it("tells a field that already matches from one nobody touched", () => {
+    const hours = (now: number) =>
+      row({
+        field: "estimated_hours",
+        base: { value: 2, names: [] },
+        now: { value: now, names: [] },
+        proposed: { value: 3.5, names: [] },
+      });
+    const [day] = stale.rows as [AgentProposalRow];
+    const [moved, matches, untouched] = rowViews(
+      view({
+        rows: [day, hours(3.5), hours(2)],
+      }),
+    );
+    assert.equal(
+      moved?.spoken,
+      "Scheduled, now Fri 11 Dec, proposed Thu 10 Dec, Changed",
+    );
+    assert.equal(matches?.settled, "Already matches the proposal");
+    assert.equal(matches?.choice, null);
+    assert.equal(
+      matches?.spoken,
+      "Estimate, now 3.5 h, proposed 3.5 h, Already matches the proposal",
+    );
+    assert.equal(untouched?.settled, "Not changed since the proposal");
+    assert.equal(
+      untouched?.spoken,
+      "Estimate, now 2 h, proposed 3.5 h, Not changed since the proposal",
+    );
+    const [plain] = rowViews(view());
+    assert.equal(plain?.settled, null);
+    assert.equal(
+      plain?.spoken,
+      "Scheduled, now Wed 9 Dec, proposed Thu 10 Dec",
+    );
   });
 
   it("labels Confirm `Confirm with my choices` and sends only what was picked", () => {

@@ -7,7 +7,7 @@
 
 export const parts: Record<string, string> = {
   "the agent's last activity": `
-Agents, grants and new keys are set on the web.
+Agents, integrations, grants and new keys are set on the web.
 # Last activity
 Last change
 Proposed a change to WO-1042 · 08:12
@@ -324,7 +324,7 @@ Optional. Planners set the maker’s schedule before switching each PM on.
 [Quarterly roller and bearing check, Every 90 days · Opens 7 days before · No steps]
 `,
   "the agent's last activity, no key": `
-Agents, grants and new keys are set on the web.
+Agents, integrations, grants and new keys are set on the web.
 # Last activity
 Last change
 Proposed a change to WO-1042 · 08:12
@@ -2322,7 +2322,7 @@ Issued 2 Dec by Priya Natarajan · no expiry · works for the API and the MCP se
 Key ending in x4Tz
 Issued 2 Dec by Priya Natarajan · no expiry · works for the API and the MCP server · Not used yet
 [Revoke key]
-Agents, grants and new keys are set on the web.
+Agents, integrations, grants and new keys are set on the web.
 # Last activity
 Last change
 Proposed a change to WO-1042 · 08:12
@@ -2348,7 +2348,7 @@ Issued 2 Dec by Priya Natarajan · no expiry · works for the API and the MCP se
 Key ending in x4Tz
 Issued 2 Dec by Priya Natarajan · no expiry · works for the API and the MCP server · Not used yet
 [Revoke key]
-Agents, grants and new keys are set on the web.
+Agents, integrations, grants and new keys are set on the web.
 # Last activity
 Last change
 Proposed a change to WO-1042 · 08:12
@@ -2503,7 +2503,7 @@ Stops every write and every new proposal. Grants are paused and come back when y
 Key ending in x4Tz
 Issued 2 Dec by Priya Natarajan · no expiry · works for the API and the MCP server · Not used yet
 [Revoke key]
-Agents, grants and new keys are set on the web.
+Agents, integrations, grants and new keys are set on the web.
 # Last activity
 Last change: none yet
 Key last used
@@ -2521,7 +2521,7 @@ Stops every write and every new proposal. Grants are paused and come back when y
 Key ending in x4Tz
 Issued 2 Dec by Priya Natarajan · no expiry · works for the API and the MCP server · Not used yet
 [Revoke key]
-Agents, grants and new keys are set on the web.
+Agents, integrations, grants and new keys are set on the web.
 # Last activity
 Last change: none yet
 Key last used
@@ -2534,7 +2534,7 @@ Viewer, Applies at every site
 Dallas Plant 02, Planner, Storekeeper
 (the agent's key)
 [Revoke key]
-Agents, grants and new keys are set on the web.
+Agents, integrations, grants and new keys are set on the web.
 # Last activity
 Key last used
 …7Q2m · 08:12
@@ -2546,7 +2546,7 @@ Viewer, Applies at every site
 Dallas Plant 02, Planner, Storekeeper
 (the agent's key)
 [Revoke key]
-Agents, grants and new keys are set on the web.
+Agents, integrations, grants and new keys are set on the web.
 # Last activity
 Key last used
 …7Q2m · 08:12
@@ -2792,6 +2792,9 @@ Hum couldn’t save that. Try again.
   "Agents in People, one": `
 [Agent, Plant Copilot, Service account · acts for nobody, Planner · Viewer · Every site, 2 direct-write grants, …7Q2m]
 `,
+  "Agents in People, an integration": `
+[Integration, Line Watch, Service account · acts for nobody, Planner · Viewer · Every site, 2 direct-write grants, …7Q2m]
+`,
   "Agents in People, read-only": `
 [Agent, Plant Copilot, Service account · acts for nobody, Planner · Viewer · Every site, Read-only, …7Q2m]
 `,
@@ -2805,9 +2808,9 @@ Hum couldn’t save that. Try again.
 Agent, Plant Copilot, Service account, acts for nobody, Planner, Viewer, Every site, 2 direct-write grants, …7Q2m
 `,
   "Agents in People, none": `
-# No agents connected
-Add an agent to give it a role and a key. It can read what that role can and propose changes for a person to confirm.
-Agents are added on the web.
+# No agents or integrations connected
+Add one to give it a role and a key. It can read what that role can and propose changes for a person to confirm.
+Agents and integrations are added on the web.
 `,
   "AI settings": `
 (AI settings, an Admin)

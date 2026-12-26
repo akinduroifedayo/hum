@@ -5,7 +5,11 @@ import type {
   FullExportContents,
   FullExportPage,
 } from "@hum/session";
-import type { AskedBy, FullExportApi } from "../src/full-export-api.ts";
+import {
+  type AskedBy,
+  createFullExportApi,
+  type FullExportApi,
+} from "../src/full-export-api.ts";
 import {
   createFullExportWatch,
   type FullExportState,
@@ -110,12 +114,14 @@ function world() {
       start: 20,
       fails: null as null | "no_connection" | "not_found" | "signed_out",
     };
+    const failing = { contents: false };
     const told: string[] = [];
     // The answer is settled when the request reaches Hum, then takes its time.
     function answer<T>(what: Call["what"], by: AskedBy, make: () => T) {
       const call: Call = { what, by, from: now, to: null };
       calls.push(call);
-      const { fails } = link;
+      const fails =
+        what === "contents" && failing.contents ? "no_connection" : link.fails;
       const value = fails ? null : make();
       return new Promise<{ ok: true; value: T } | { ok: false; error: never }>(
         (resolve) => {
@@ -159,6 +165,7 @@ function world() {
       watch,
       calls,
       link,
+      failing,
       told,
       /** What the panel is about: null while it must offer nothing. */
       shows(): FullExport["state"] | "none" | null {
@@ -443,6 +450,83 @@ describe("when it can't or needn't ask", () => {
   });
 });
 
+describe("a connection that stalls", () => {
+  /** Hum as the real client reaches it, with short limits and a short wait between reads. */
+  async function stalling() {
+    const { hum } = world();
+    const link = { stalls: false, sent: [] as string[] };
+    const fetchImpl: typeof fetch = (url, init) => {
+      const what = `${init?.method} ${url}`;
+      link.sent.push(what);
+      if (link.stalls)
+        return new Promise((_, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(init.signal?.reason),
+          );
+        });
+      if (init?.method === "POST") hum.begin(BEA);
+      return Promise.resolve(
+        Response.json(
+          what.endsWith("/contents") ? counts(hum.audit) : hum.page(),
+        ),
+      );
+    };
+    const watch = createFullExportWatch({
+      api: createFullExportApi(fetchImpl, fetchImpl, { read: 20, start: 40 }),
+      personId: BEA.id,
+      timers: {
+        set: (run) => setTimeout(run, 5),
+        clear: (timer) => clearTimeout(timer as NodeJS.Timeout),
+      },
+      tell: { toast() {}, signedOut() {}, refused() {} },
+    });
+    const until = async (what: string, done: () => boolean) => {
+      for (let tries = 0; !done(); tries++) {
+        assert.ok(tries < 200, `never happened: ${what}`);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+    };
+    watch.set({ enabled: true, online: true });
+    watch.enter();
+    await until("the counts", () => watch.snapshot().counted !== null);
+    const end = () => watch.set({ enabled: false });
+    return { hum, link, watch, end, until };
+  }
+
+  it("gives up on a read after a while, and reaches the true state by itself", async (t) => {
+    const { hum, link, watch, end, until } = await stalling();
+    t.after(end);
+    link.stalls = true;
+    const before = link.sent.length;
+    await until("a stalled read", () => link.sent.length > before);
+    link.stalls = false;
+    hum.begin(ADA);
+    await until(
+      "the build on screen",
+      () => watch.snapshot().page?.latest?.state === "building",
+    );
+  });
+
+  it("ends a stalled start as failed, and reads at once", async (t) => {
+    const { link, watch, end, until } = await stalling();
+    t.after(end);
+    link.stalls = true;
+    link.sent.length = 0;
+    let ended: boolean | null = null;
+    void watch.start("site-1").then((ok) => {
+      ended = ok;
+    });
+    link.stalls = false;
+    await until("the start ending", () => ended !== null);
+    assert.equal(ended, false);
+    assert.equal(watch.snapshot().startFailed, true);
+    assert.deepEqual(link.sent.slice(0, 2), [
+      "POST /api/full-exports",
+      "GET /api/full-exports",
+    ]);
+  });
+});
+
 describe("the toast", () => {
   it("comes once, to the Admin who started it, wherever they are", async () => {
     for (const end of ["ready", "failed"] as const) {
@@ -519,6 +603,37 @@ describe("whose counts, and who asked for them", () => {
     assert.equal(b.shows(), "expired");
     assert.equal(b.watch.snapshot().counted?.audit, hum.audit);
     assert.equal(b.reads("contents").at(-1)?.by, "timer");
+    neverTwoAtOnce(b.reads("contents"));
+  });
+
+  it("asks again for a count that failed, after the next good read", async () => {
+    const { pass, hum, browser } = world();
+    const b = browser(BEA);
+    b.failing.contents = true;
+    b.watch.enter();
+    await pass(100);
+    assert.equal(b.shows(), "none");
+    assert.equal(b.watch.snapshot().counted, null);
+    b.failing.contents = false;
+    await pass(POLL_MS);
+    assert.equal(b.watch.snapshot().counted?.audit, 100);
+    await pass(POLL_MS * 3);
+    assert.deepEqual(
+      b.reads("contents").map(({ by }) => by),
+      ["person", "timer"],
+    );
+
+    // One that failed isn't asked for again once a build has begun.
+    b.failing.contents = true;
+    b.watch.set({ visible: false });
+    b.watch.set({ visible: true });
+    await pass(100);
+    const asked = b.reads("contents").length;
+    assert.ok(asked > 2);
+    hum.begin(ADA);
+    await pass(POLL_MS * 4);
+    assert.equal(b.shows(), "building");
+    assert.equal(b.reads("contents").length, asked);
     neverTwoAtOnce(b.reads("contents"));
   });
 

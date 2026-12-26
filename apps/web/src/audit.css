@@ -410,11 +410,33 @@
   flex-shrink: 0;
 }
 .audit-who-name,
+.audit-who-source,
+.audit-who > .program-name,
 .audit-record-name {
   flex-shrink: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* An integration's name is always there (#1462). Where its badge would push the
+   name out, the plug stands in and only a screen reader gets the badge's word. */
+.audit-row .audit-who.is-program {
+  container-type: inline-size;
+}
+.audit-who.is-program > .shell-icon {
+  display: none;
+}
+@container (width < 130px) {
+  .audit-who.is-program > .shell-icon {
+    display: block;
+  }
+  .audit-who.is-program > .program-name > :first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 .audit-muted {
   color: var(--text-muted);
@@ -1443,6 +1465,13 @@ button.audit-activity-more {
   color: var(--text-muted);
   font-size: 12px;
   overflow-wrap: anywhere;
+}
+.audit-activity-meta:has(> .shell-icon) {
+  display: block;
+}
+.audit-activity-meta > .shell-icon {
+  margin-inline-end: 4px;
+  vertical-align: -2px;
 }
 .audit-time {
   white-space: nowrap;
