@@ -14,6 +14,7 @@ import {
   parseMonitorAnswer,
   parsePersonWithLink,
   parsePhoneSignIn,
+  parseSimilarFixes,
   parseWorkOrderDetail,
   parseWorkOrdersView,
   type Role,
@@ -90,6 +91,7 @@ const PLACES = [
   ["work_order_title", "work_order_title_by"],
   ["before", "before_by"],
   ["after", "after_by"],
+  ["problem", "problem_by"],
 ] as const;
 
 /** The mark beside every place in the answer that holds exactly these words. */
@@ -761,6 +763,48 @@ describe("a program's words on every surface (#1475)", () => {
       [LINE],
       JSON.stringify(at(waiting, "review")),
     );
+  });
+
+  it("names it in a similar past fix that shows the title, never on a close-out's problem", async () => {
+    const kept = await quoted("Line Watch", "Seal weeps oil");
+    const changed = await quoted("Line Watch", "Chain is slack");
+    await patch(changed.id, { title: "Tension the chain" });
+    const own = await quoted("Marco", "Lamp is out");
+    const open = await quoted("Marco", "Motor trips");
+    const direct = async (sql: string, values: unknown[]) => {
+      const client = await h.pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SET LOCAL session_replication_role = replica");
+        await client.query("SELECT set_config('hum.actor', $1, true)", [
+          h.admin,
+        ]);
+        await client.query(sql, values);
+        await client.query("COMMIT");
+      } finally {
+        client.release();
+      }
+    };
+    await direct(
+      "UPDATE work_order SET status = 'closed' WHERE id = ANY($1::uuid[])",
+      [[kept.id, changed.id, own.id]],
+    );
+    const read = () =>
+      call("Tess", "GET", `/api/work-orders/${open.id}/similar-fixes`);
+    const answer = await read();
+    assert.deepEqual(marksOn(answer, kept.title), [LINE]);
+    assert.deepEqual(marksOn(answer, "Tension the chain"), [null]);
+    assert.deepEqual(marksOn(answer, own.title), [null]);
+    const fixes = parseSimilarFixes(answer);
+    assert.deepEqual(fixes.find((f) => f.id === kept.id)?.problem_by, LINE);
+    assert.ok(!("problem_by" in (fixes.find((f) => f.id === own.id) ?? {})));
+
+    // The person who closed it wrote this one, even in the same words.
+    await direct(
+      "INSERT INTO work_order_closeout (id, site_id, problem) VALUES ($1, $2, $3)",
+      [kept.id, north, JSON.stringify({ key: "other", text: kept.title })],
+    );
+    assert.deepEqual(marksOn(await read(), kept.title), [null]);
   });
 
   it("judges the title and the description apart, a long title as cut, and never a merged order", async () => {

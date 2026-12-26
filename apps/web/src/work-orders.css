@@ -3628,6 +3628,9 @@ li[data-met="true"] .nq-check-state {
   align-items: baseline;
   gap: 0 12px;
 }
+.nq-similar-head:has(.words-by) {
+  flex-wrap: wrap;
+}
 .nq-similar-head > .nq-link {
   display: inline-flex;
   flex: none;

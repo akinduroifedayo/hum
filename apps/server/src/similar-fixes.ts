@@ -1,6 +1,7 @@
 import { type PartUsed, type SimilarFix, timeSheet } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { workOrderVisibleTo } from "./access.ts";
+import { withTitleBy } from "./agent-fields.ts";
 import { workOrderStockPartRows } from "./part-cost.ts";
 import { holdsOf, timeOf } from "./work-order-time.ts";
 
@@ -17,7 +18,8 @@ const completedAt = (w: string) => `coalesce(
 interface Row {
   id: string;
   code: string;
-  problem: string;
+  problem: string | null;
+  title: string;
   cause: string | null;
   remedy: string | null;
   parts_used: PartUsed[] | null;
@@ -64,8 +66,8 @@ export async function readSimilarFixes(
   workOrderId: string,
   { guest, now }: { guest: boolean; now: number },
 ): Promise<SimilarFix[]> {
-  const { rows } = await db.query<Row>(
-    `SELECT w.id, w.code, coalesce(c.problem ->> 'text', w.title) AS problem,
+  const found = await db.query<Row>(
+    `SELECT w.id, w.code, c.problem ->> 'text' AS problem, w.title,
             c.cause ->> 'text' AS cause, c.remedy ->> 'text' AS remedy, c.parts_used,
             done.at AS completed_at, a.code AS asset_code, a.name AS asset_name,
             w.asset_id IS DISTINCT FROM o.asset_id AS other
@@ -92,6 +94,7 @@ export async function readSimilarFixes(
      LIMIT ${MAX_FIXES}`,
     [personId, workOrderId],
   );
+  const rows = await withTitleBy(db, found.rows, ({ id }) => id);
   const ids = rows.map((row) => row.id);
   if (ids.length === 0) return [];
   const [time, holds, stock] = await Promise.all([
@@ -103,7 +106,10 @@ export async function readSimilarFixes(
   return rows.map((row) => ({
     id: row.id,
     code: row.code,
-    problem: row.problem,
+    problem: row.problem ?? row.title,
+    ...(row.problem === null && row.title_by
+      ? { problem_by: row.title_by }
+      : {}),
     cause: row.cause,
     remedy: row.remedy,
     parts: row.parts_used?.length

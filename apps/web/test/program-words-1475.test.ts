@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, it } from "node:test";
-import type { WordsBy as Program, WorkOrder } from "@hum/session";
+import type { WordsBy as Program, SimilarFix, WorkOrder } from "@hum/session";
 import { parseAuditEntry } from "../src/audit-api.ts";
 import { recordLabel } from "../src/audit-model.ts";
 import { recordView } from "../src/delivery-log/model.ts";
 import { triageResultOf } from "../src/triage-api.ts";
-import "./drive-component.ts";
+import { elements, mount, type Props, unmountAll } from "./drive-component.ts";
 
 // A program's words keep its name on every web surface (#1475; DESIGN.md,
 // "Never a person's words"). The server says whose they are; these check that
@@ -18,6 +18,7 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { WordsBy } = await import("../src/people/WordsBy.tsx");
 const { QueueRows } = await import("../src/work-orders/QueueRows.tsx");
 const { WorkRow } = await import("../src/home/HomeRow.tsx");
+const { SimilarFixes } = await import("../src/work-orders/SimilarFixes.tsx");
 const { AuditFields } = await import("../src/audit/AuditEntry.tsx");
 
 const LINE: Program = { agent_name: "Line Watch", kind: "integration" };
@@ -112,6 +113,44 @@ describe("a program's words on web (#1475)", () => {
       /title="Outfeed bearing is hot · by Integration Line Watch"/,
     );
     assert.doesNotMatch(row(order()), /words-by| by /);
+  });
+
+  it("puts it after a similar past fix's title, outside the heading", async () => {
+    const fix: SimilarFix = {
+      id: "w1",
+      code: "WO-0012",
+      problem: "Seal weeps oil",
+      cause: null,
+      remedy: null,
+      parts: [],
+      worked_ms: 0,
+      completed_at: "2026-12-21T14:12:00.000Z",
+      other_asset: null,
+    };
+    const panel = mount(SimilarFixes as (props: Props) => unknown, {
+      api: {
+        similarFixes: async () => ({
+          ok: true,
+          value: [{ ...fix, problem_by: LINE }, fix],
+        }),
+      },
+      workOrderId: "w2",
+      siteId: "s1",
+      scope: { kind: "asset" },
+      timeZone: "America/Chicago",
+      online: true,
+      onOpen: () => {},
+    });
+    panel.tree();
+    await new Promise((done) => setImmediate(done));
+    const heads = elements(panel.tree())
+      .filter((e) => e.props.className === "nq-similar-head")
+      .map((e) => said(renderToStaticMarkup(createElement("li", e.props))));
+    unmountAll();
+    assert.deepEqual(heads, [
+      "Seal weeps oil by Integration Line Watch WO-0012 21 Dec 2026",
+      "Seal weeps oil WO-0012 21 Dec 2026",
+    ]);
   });
 
   it("puts it on the audit page's label and beside a changed title", () => {

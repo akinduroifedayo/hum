@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/web";
 import type { SimilarFix } from "@hum/session";
 import { type MouseEvent, useEffect, useId, useState } from "react";
 import { workOrderAddress } from "../links.ts";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { SectionLoadFailed } from "../shell/States.tsx";
 import {
   closedWithoutNotes,
@@ -100,6 +101,7 @@ export function SimilarFixes({
             <li key={fix.id}>
               <div className="nq-similar-head">
                 <h3>{fix.problem}</h3>
+                <WordsBy by={fix.problem_by} />
                 <a
                   className="nq-link"
                   href={workOrderAddress(siteId, fix.id)}
