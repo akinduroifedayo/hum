@@ -230,10 +230,14 @@ const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
       name: "p.name",
     },
   ],
+  // A draft or proposal that was decided made its own record, or none.
   pm_ai_draft: [
-    { from: "pm_ai_draft x JOIN asset a ON a.id = x.asset_id", ...ON_ASSET },
+    {
+      from: "pm_ai_draft x JOIN asset a ON a.id = x.asset_id",
+      ...ON_ASSET,
+      where: "x.state = 'ready'",
+    },
   ],
-  // One that was decided made its own record, or none.
   agent_proposal: [
     {
       from: "agent_proposal x",
