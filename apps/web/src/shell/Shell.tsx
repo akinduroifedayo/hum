@@ -6,6 +6,7 @@ import { PurchaseApprovalSettingsPage } from "../PurchaseApprovalSettingsPage.ts
 import { PurchaseOrderPage } from "../PurchaseOrderPage.tsx";
 import { shouldResetPurchasesOnNav } from "../purchase-stock-alert.ts";
 import "../delivery-log.css";
+import "../import.css";
 import "../request-view.css";
 import {
   type AssetFlagsView,
@@ -130,6 +131,9 @@ import type { PinReport } from "../home/home-model.ts";
 import { siteVisitKey } from "../home/site-visit.ts";
 import { createHomeVisits } from "../home/useHome.ts";
 import { webHomeDestinations } from "../home-shortcuts.ts";
+import { ImportPage } from "../import/ImportPage.tsx";
+import { ImportTrayContext } from "../import/ImportTray.tsx";
+import { createImportApi } from "../import-api.ts";
 import { QrCard } from "../labels/QrCard.tsx";
 import { type ShellLabels, useLabels } from "../labels/useLabels.tsx";
 import { LabourSettingsPage } from "../labour/LabourSettingsPage.tsx";
@@ -943,6 +947,19 @@ export function Shell({
     }
     mailSiteWas.current = site.id;
   }, [lostMail, notify, session, site.id, site.name, setPage]);
+  // Settings › Import (#1471) is an Admin's too.
+  const importApi = useMemo(() => createImportApi(), []);
+  const mayImport = mayHere(session, "importRecords");
+  const lostImport = page === "import" && !mayImport;
+  const importSiteWas = useRef(site.id);
+  useEffect(() => {
+    if (lostImport) {
+      if (importSiteWas.current === site.id)
+        notify(t("web.import.refused", { site: site.name }));
+      setPage(managesSites(session) ? "sites" : "assets");
+    }
+    importSiteWas.current = site.id;
+  }, [lostImport, notify, session, site.id, site.name, setPage]);
   const [workOrderOpening, setWorkOrderOpening] = useState<string | null>(null);
   const partActivityReturn = () => {
     if (!activePartActivitySource) return;
@@ -1028,6 +1045,7 @@ export function Shell({
                         !mayNotificationDefaults) ||
                       (page === "ai" && !mayAi) ||
                       (page === "mail-service" && !mayMail) ||
+                      (page === "import" && !mayImport) ||
                       (page === "priority" && !mayPriority) ||
                       (page === "hold-reasons" && !mayPriority) ||
                       (page === "close-out" && !mayPriority) ||
@@ -1060,6 +1078,7 @@ export function Shell({
       settings === "hold-reasons" ||
       settings === "close-out" ||
       settings === "request-links" ||
+      settings === "import" ||
       settings === "crews");
   useEffect(() => {
     if (!readsMailTray) return;
@@ -2946,6 +2965,10 @@ export function Shell({
         : null,
     [mayMail, mailTray, site.id, guard, setPage],
   );
+  const importTrayRow = useMemo(
+    () => (mayImport ? { onOpen: () => guard(() => setPage("import")) } : null),
+    [mayImport, guard, setPage],
+  );
   const agentsTrayRow = useMemo(
     () =>
       mayPeople
@@ -2967,9 +2990,10 @@ export function Shell({
         review={reviewContext}
         mailTray={mailTrayRow}
         agentsTray={agentsTrayRow}
+        importTray={importTrayRow}
       >
         <div
-          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "import" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
           <Dock
             session={session}
@@ -3859,6 +3883,24 @@ export function Shell({
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
             />
+          ) : settings === "import" ? (
+            <ImportPage
+              key={site.id}
+              session={session}
+              organisation={sites.organisation}
+              api={importApi}
+              online={sites.online}
+              layout={layout}
+              narrow={nav === "bar"}
+              notify={notify}
+              nav={settingsLinks}
+              onDirty={dirtyFor.import}
+              onImported={() => {
+                assets.reload();
+              }}
+              onSignedOut={sites.onSitesChanged}
+              onRefused={sites.onSitesChanged}
+            />
           ) : settings === "request-links" ? (
             <RequestLinksPage
               key={site.id}
@@ -4553,6 +4595,7 @@ function ShellContexts({
   review,
   mailTray,
   agentsTray,
+  importTray,
   children,
 }: {
   account: {
@@ -4563,13 +4606,16 @@ function ShellContexts({
   review: ReviewContextValue;
   mailTray: ContextType<typeof MailServiceTrayContext>;
   agentsTray: ContextType<typeof AgentsTrayContext>;
+  importTray: ContextType<typeof ImportTrayContext>;
   children: ReactNode;
 }) {
   return (
     <ReviewContext.Provider value={review}>
       <MailServiceTrayContext.Provider value={mailTray}>
         <AgentsTrayContext.Provider value={agentsTray}>
-          <ProfileProvider {...account}>{children}</ProfileProvider>
+          <ImportTrayContext.Provider value={importTray}>
+            <ProfileProvider {...account}>{children}</ProfileProvider>
+          </ImportTrayContext.Provider>
         </AgentsTrayContext.Provider>
       </MailServiceTrayContext.Provider>
     </ReviewContext.Provider>

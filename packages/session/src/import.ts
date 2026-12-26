@@ -1,0 +1,405 @@
+import type { ImportFileProblem, ImportTable } from "./import-csv.ts";
+import {
+  amount,
+  isObject,
+  isUuid,
+  list,
+  object,
+  SessionViewError,
+  str,
+  strOrNull,
+  unreadable,
+} from "./parse.ts";
+
+export const importKinds = ["location", "asset"] as const;
+export type ImportKind = (typeof importKinds)[number];
+
+export const importFields = {
+  location: ["name", "parent"],
+  asset: [
+    "name",
+    "parent",
+    "location",
+    "serial_number",
+    "make",
+    "model",
+    "installed_on",
+  ],
+} as const satisfies Record<ImportKind, readonly string[]>;
+
+export type ImportField = (typeof importFields)[ImportKind][number];
+
+/** What the Admin decided about a file. Columns go by position, since names can be empty or repeat. */
+export interface ImportMapping {
+  kind: ImportKind;
+  /** One for each column of the file: the Hum field it fills, or null when it is left out. */
+  columns: (ImportField | null)[];
+  /** The column that identifies each record, or null for "None of these". */
+  identify: number | null;
+}
+
+/** A record as a reason names it: its old number, its Hum code, or its row when it has neither. */
+export type ImportRef =
+  | { by: "source" | "code"; value: string }
+  | { by: "row"; value: number };
+
+export type ImportLink = "parent" | "location";
+
+export interface ImportDifference {
+  field: ImportField;
+  hum: string | null;
+  file: string | null;
+}
+
+/** Why a record can't come in, or why Hum's own values stay. */
+export type ImportReason =
+  | { code: "source_id_missing" }
+  /** Rows with one old number that don't say the same. */
+  | { code: "rows_differ"; rows: number[] }
+  /** Two records already in Hum came from this old number. */
+  | { code: "source_id_ambiguous"; matches: ImportRef[] }
+  | { code: "extra_cells" }
+  | { code: "name_missing" }
+  | { code: "too_long"; field: ImportField | "source_id" }
+  | { code: "bad_date"; value: string }
+  | { code: "location_missing" }
+  | { code: "unknown"; field: ImportLink; value: string }
+  | {
+      code: "ambiguous";
+      field: ImportLink;
+      value: string;
+      matches: ImportRef[];
+    }
+  | { code: "parent_error"; value: string; parent: ImportRef }
+  | { code: "parent_loop"; value: string }
+  | { code: "parent_retired"; value: string }
+  | { code: "parent_elsewhere"; value: string }
+  /** Already in Hum with other values, which stay. */
+  | { code: "differs"; differences: ImportDifference[] };
+
+export const importResults = ["new", "no_change", "skipped", "error"] as const;
+export type ImportResult = (typeof importResults)[number];
+
+/** One record of the file and what an import does with it. */
+export interface ImportOutcome {
+  /** The spreadsheet rows that describe it. */
+  rows: number[];
+  source_id: string | null;
+  name: string;
+  result: ImportResult;
+  reason: ImportReason | null;
+  /** The name of the parent and location it goes under, where Hum found them. */
+  parent: string | null;
+  location: string | null;
+}
+
+export type ImportCounts = Record<ImportResult, number>;
+
+/** `POST /api/sites/:siteId/imports/preview`: what an import would do. Nothing is saved. */
+export interface ImportPreview {
+  outcomes: ImportOutcome[];
+  counts: ImportCounts;
+  /** Names exactly this plan. The import runs only if it still holds. */
+  digest: string;
+}
+
+/** Why a mapped file as a whole is refused. */
+export type ImportRefusal =
+  /** Records of this kind were imported here before, and this file names no identifying column. */
+  | { error: "needs_identifying_column" }
+  /** A file with these columns came in with no identifying column. */
+  | { error: "imported_without_ids"; batch: number }
+  /** A file with these columns came in by another identifying column. */
+  | { error: "identified_by_other_column"; batch: number; column: number };
+
+export type ImportError =
+  | { error: "bad_request" }
+  | { error: "not_found" }
+  | { error: "role_refused" }
+  | ({ error: "file" } & ImportFileProblem)
+  | ImportRefusal
+  /** The site changed since the preview, so this is the new one. Nothing was saved. */
+  | { error: "preview_changed"; preview: ImportPreview }
+  | { error: "nothing_new" }
+  /** The batch id already names another import. */
+  | { error: "id_taken" };
+
+/** One line of the site's past imports. */
+export interface ImportBatch {
+  id: string;
+  /** Counts up from 1 at each site, as in "Import 3". */
+  number: number;
+  kind: ImportKind;
+  file_name: string;
+  created_at: string;
+  created_by: string;
+  counts: ImportCounts;
+}
+
+export interface ImportBatchOutcome extends ImportOutcome {
+  /** The record in Hum, for one that came in or already was there. */
+  record_id: string | null;
+  code: string | null;
+  /** The file's own cells, one list for each row, kept for a record in error. */
+  cells: string[][] | null;
+}
+
+/** What a preview and an import both send. */
+export interface ImportRequest {
+  file_name: string;
+  /** The file's bytes in base64. */
+  file: string;
+  mapping: ImportMapping;
+}
+
+/** `POST /api/sites/:siteId/imports`: runs the import the preview named. */
+export interface RunImportRequest extends ImportRequest {
+  /** Made on the client, so an import sent twice runs once. */
+  id: string;
+  digest: string;
+}
+
+/** `GET /api/sites/:siteId/imports/:id`, and the answer to an import: the report. */
+export interface ImportReport extends ImportBatch {
+  headers: string[];
+  outcomes: ImportBatchOutcome[];
+}
+
+export const MAX_IMPORT_FILE_NAME = 200;
+
+export const noImportCounts = (): ImportCounts => ({
+  new: 0,
+  no_change: 0,
+  skipped: 0,
+  error: 0,
+});
+
+export function countImport(
+  outcomes: readonly Pick<ImportOutcome, "result">[],
+): ImportCounts {
+  const counts = noImportCounts();
+  for (const { result } of outcomes) counts[result]++;
+  return counts;
+}
+
+export const importTotal = (counts: ImportCounts): number =>
+  importResults.reduce((sum, result) => sum + counts[result], 0);
+
+const isKind = (value: unknown): value is ImportKind =>
+  importKinds.some((kind) => kind === value);
+
+const isPosition = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0;
+
+/** Reads a mapping sent for a file with these columns, or null when it doesn't fit them. */
+export function readImportMapping(
+  value: unknown,
+  columnCount: number,
+): ImportMapping | null {
+  if (!isObject(value)) return null;
+  const { kind, columns, identify } = value;
+  if (!isKind(kind) || !Array.isArray(columns)) return null;
+  if (columns.length !== columnCount) return null;
+  if (identify !== null && !(isPosition(identify) && identify < columns.length))
+    return null;
+  const used = new Set<unknown>();
+  for (const field of columns) {
+    if (field === null) continue;
+    if (!importFields[kind].some((f) => f === field) || used.has(field))
+      return null;
+    used.add(field);
+  }
+  return used.has("name") ? { kind, columns: [...columns], identify } : null;
+}
+
+/** How often a column is empty or repeats a value, over every row, with two of its values. */
+export function importColumnFacts(table: ImportTable, column: number) {
+  const seen = new Map<string, number>();
+  let empty = 0;
+  for (const { cells } of table.rows) {
+    const value = (cells[column] ?? "").trim();
+    if (value === "") empty++;
+    else seen.set(value, (seen.get(value) ?? 0) + 1);
+  }
+  let repeated = 0;
+  for (const count of seen.values()) if (count > 1) repeated += count;
+  return { samples: [...seen.keys()].slice(0, 2), empty, repeated };
+}
+
+const position = (value: unknown, path: string): number =>
+  isPosition(value) ? value : unreadable(path);
+
+function oneOf<T extends string>(
+  values: readonly T[],
+  value: unknown,
+  path: string,
+): T {
+  return values.find((v) => v === value) ?? unreadable(path);
+}
+
+function parseCounts(value: unknown, path: string): ImportCounts {
+  const counts = object(value, path);
+  return {
+    new: amount(counts.new, `${path}.new`),
+    no_change: amount(counts.no_change, `${path}.no_change`),
+    skipped: amount(counts.skipped, `${path}.skipped`),
+    error: amount(counts.error, `${path}.error`),
+  };
+}
+
+const allFields = importFields.asset;
+const links = ["parent", "location"] as const;
+
+function parseRef(value: unknown, path: string): ImportRef {
+  const ref = object(value, path);
+  return ref.by === "row"
+    ? { by: "row", value: position(ref.value, `${path}.value`) }
+    : {
+        by: oneOf(["source", "code"], ref.by, `${path}.by`),
+        value: str(ref.value, `${path}.value`),
+      };
+}
+
+function parseReason(value: unknown, path: string): ImportReason | null {
+  if (value === null) return null;
+  const reason = object(value, path);
+  const text = () => str(reason.value, `${path}.value`);
+  const matches = () =>
+    list(reason.matches, `${path}.matches`).map((m) =>
+      parseRef(m, `${path}.matches`),
+    );
+  switch (reason.code) {
+    case "source_id_missing":
+    case "extra_cells":
+    case "name_missing":
+    case "location_missing":
+      return { code: reason.code };
+    case "rows_differ":
+      return {
+        code: reason.code,
+        rows: list(reason.rows, `${path}.rows`).map((r) =>
+          position(r, `${path}.rows`),
+        ),
+      };
+    case "source_id_ambiguous":
+      return { code: reason.code, matches: matches() };
+    case "too_long":
+      return {
+        code: reason.code,
+        field: oneOf(
+          [...allFields, "source_id"],
+          reason.field,
+          `${path}.field`,
+        ),
+      };
+    case "unknown":
+      return {
+        code: reason.code,
+        field: oneOf(links, reason.field, `${path}.field`),
+        value: text(),
+      };
+    case "ambiguous":
+      return {
+        code: reason.code,
+        field: oneOf(links, reason.field, `${path}.field`),
+        value: text(),
+        matches: matches(),
+      };
+    case "parent_error":
+      return {
+        code: reason.code,
+        value: text(),
+        parent: parseRef(reason.parent, `${path}.parent`),
+      };
+    case "bad_date":
+    case "parent_loop":
+    case "parent_retired":
+    case "parent_elsewhere":
+      return { code: reason.code, value: text() };
+    case "differs":
+      return {
+        code: reason.code,
+        differences: list(reason.differences, `${path}.differences`).map(
+          (entry) => {
+            const difference = object(entry, `${path}.differences`);
+            return {
+              field: oneOf(allFields, difference.field, `${path}.field`),
+              hum: strOrNull(difference.hum, `${path}.hum`),
+              file: strOrNull(difference.file, `${path}.file`),
+            };
+          },
+        ),
+      };
+    default:
+      return unreadable(path);
+  }
+}
+
+function parseOutcome(value: unknown, path: string): ImportOutcome {
+  const outcome = object(value, path);
+  return {
+    rows: list(outcome.rows, `${path}.rows`).map((r) =>
+      position(r, `${path}.rows`),
+    ),
+    source_id: strOrNull(outcome.source_id, `${path}.source_id`),
+    name: str(outcome.name, `${path}.name`),
+    result: oneOf(importResults, outcome.result, `${path}.result`),
+    reason: parseReason(outcome.reason, `${path}.reason`),
+    parent: strOrNull(outcome.parent, `${path}.parent`),
+    location: strOrNull(outcome.location, `${path}.location`),
+  };
+}
+
+export function parseImportPreview(body: unknown): ImportPreview {
+  const preview = object(body, "preview");
+  return {
+    outcomes: list(preview.outcomes, "outcomes").map((o) =>
+      parseOutcome(o, "outcomes"),
+    ),
+    counts: parseCounts(preview.counts, "counts"),
+    digest: str(preview.digest, "digest"),
+  };
+}
+
+function parseBatch(value: unknown, path: string): ImportBatch {
+  const batch = object(value, path);
+  if (!isUuid(batch.id)) throw new SessionViewError(`${path}.id is not an id`);
+  return {
+    id: batch.id,
+    number: position(batch.number, `${path}.number`),
+    kind: oneOf(importKinds, batch.kind, `${path}.kind`),
+    file_name: str(batch.file_name, `${path}.file_name`),
+    created_at: str(batch.created_at, `${path}.created_at`),
+    created_by: str(batch.created_by, `${path}.created_by`),
+    counts: parseCounts(batch.counts, `${path}.counts`),
+  };
+}
+
+export function parseImportBatches(body: unknown): ImportBatch[] {
+  return list(object(body, "imports").imports, "imports").map((b) =>
+    parseBatch(b, "imports"),
+  );
+}
+
+const texts = (value: unknown, path: string) =>
+  list(value, path).map((cell) => str(cell, path));
+
+export function parseImportReport(body: unknown): ImportReport {
+  const report = object(body, "report");
+  return {
+    ...parseBatch(report, "report"),
+    headers: texts(report.headers, "headers"),
+    outcomes: list(report.outcomes, "outcomes").map((entry) => {
+      const outcome = object(entry, "outcomes");
+      return {
+        ...parseOutcome(outcome, "outcomes"),
+        record_id: strOrNull(outcome.record_id, "record_id"),
+        code: strOrNull(outcome.code, "code"),
+        cells:
+          outcome.cells === null
+            ? null
+            : list(outcome.cells, "cells").map((row) => texts(row, "cells")),
+      };
+    }),
+  };
+}
