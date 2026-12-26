@@ -1,0 +1,110 @@
+/* What the AI proposes in an import (#1486, DESIGN.md "Import"). It adds to
+   import.css, whose question card and tables these screens use. */
+
+.import-ai-reason {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.import-ai-reason bdi {
+  unicode-bidi: isolate;
+}
+.import-ai-waiting {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+.import-ask > .import-note {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.import-ai.import-question > header {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-unit);
+}
+.import-ai-at {
+  flex: 1;
+  color: var(--text-secondary);
+}
+.import-ai > header .is-back > svg {
+  transform: rotate(180deg);
+}
+.import-ai > header > h2 {
+  flex: 1 0 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.import-ai.is-corner {
+  inset-block: auto 16px;
+  inset-inline: auto 16px;
+}
+.import-ai-answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.import-ai-values :is(th, td) {
+  height: 32px;
+  padding-inline: 0;
+}
+.import-ai-values td.import-file {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.form-panel.import-ai .import-question-body {
+  padding: var(--space-sm) 0 0;
+}
+.form-panel.import-ai h2 {
+  overflow-wrap: anywhere;
+}
+.form-panel.import-ai h2:focus {
+  outline: none;
+}
+.import-ai-hand {
+  display: grid;
+  width: 100%;
+  gap: var(--space-md);
+}
+.import-ask .import-question {
+  position: static;
+  width: 100%;
+  max-height: none;
+  box-shadow: none;
+}
+.import-page p.import-ai-last {
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.import-decide h3 {
+  margin: 0;
+  padding: var(--space-md) var(--space-lg) 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+/* A question is the page here, with its three buttons in sight. */
+.import-narrow .import-ai-answers {
+  position: sticky;
+  z-index: 1;
+  inset-block-end: calc(-1 * var(--space-lg));
+  display: grid;
+  background: var(--bg-sheet);
+}
+@media (max-height: 599px) {
+  .import-narrow .import-ai-answers {
+    position: static;
+  }
+}
+@media (max-width: 767px) {
+  .form-panel .import-ai-answers {
+    display: grid;
+  }
+}

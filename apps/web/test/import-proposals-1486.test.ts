@@ -1,0 +1,1067 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { afterEach, describe, it } from "node:test";
+import {
+  type AiSettingsView,
+  aiFeatureRows,
+  type ImportKind,
+  type ImportPreview,
+  type ImportProposalsRequest,
+  parseImportProposals,
+} from "@hum/session";
+import { createImportApi } from "../src/import-api.ts";
+import {
+  type Draft,
+  draftOf,
+  requestOf,
+  sourceQuestions,
+} from "../src/import-model.ts";
+import * as model from "../src/import-proposals-model.ts";
+import {
+  button,
+  type Drawn,
+  elements,
+  mount,
+  unmountAll,
+} from "./drive-component.ts";
+
+const { OpenImport } = await import("../src/import/OpenImport.tsx");
+
+const OFF = {
+  mode: "on",
+  status: { kind: "ready", provider: { id: "p", label: "Plant model" } },
+  features: { import_matching: false },
+} as unknown as AiSettingsView;
+const view = (changes: object = {}) =>
+  ({
+    ...OFF,
+    features: { import_matching: true },
+    ...changes,
+  }) as AiSettingsView;
+
+const source = (name: string, sheet: string | null, ...rows: string[]) => ({
+  source: {
+    name,
+    sheet,
+    rows: rows.map((cells, i) => ({ row: i + 1, cells: cells.split(",") })),
+  },
+  upload: { file_name: name.split(" › ")[0] ?? name, file: "QQ==" },
+});
+const PUMPS = () =>
+  source("pumps.csv", null, "ID,Name,Area,Steps", "P1,Fan,Bay,x", "P2,Belt,,");
+type Item = ReturnType<typeof source>;
+
+interface Proposed {
+  kinds?: ImportKind[] | null;
+  split?: object;
+  columns?: Record<number, string[] | "cant_place" | "procedure">;
+  reason?: string;
+}
+/** The server's answer about these files, as the route words it. */
+function answerTo(
+  { id, files }: ImportProposalsRequest,
+  items: readonly Item[],
+  proposed: Record<string, Proposed>,
+) {
+  return {
+    id,
+    outcome: "proposals",
+    why: null,
+    proposals: id,
+    offer: { try_again: false, by_hand: true },
+    files: files.map((file, f) => ({
+      id: `f${f + 1}`,
+      system: { name: "UpKeep", reason: "Its headings." },
+      sheets: file.sources.map(({ sheet, header_row, skip, matches }, s) => {
+        const item = items.find(
+          (i) =>
+            i.upload.file_name === file.file_name && i.source.sheet === sheet,
+        );
+        const said = proposed[item?.source.name ?? ""];
+        const asked = !skip && !matches && said;
+        const heads =
+          item?.source.rows.find((r) => r.row === header_row)?.cells ?? [];
+        const reason = said?.reason ?? "The heading says so.";
+        return {
+          id: `f${f + 1}s${s + 1}`,
+          sheet,
+          header_row,
+          state: skip ?? (matches ? "mapped" : asked ? "asked" : "by_hand"),
+          problem: null,
+          confirmed: [],
+          mapped: null,
+          kinds:
+            asked && said.kinds !== undefined
+              ? said.kinds
+                ? { group: "needs_a_look", values: said.kinds, reason }
+                : { group: "cant_place" }
+              : null,
+          split: (asked && said.split) || null,
+          columns: heads.map((heading, index) => {
+            const has = asked ? said.columns?.[index] : undefined;
+            return {
+              index,
+              id: `f${f + 1}s${s + 1}c${index + 1}`,
+              heading,
+              proposal: Array.isArray(has)
+                ? { group: "needs_a_look", values: has, reason }
+                : has === "cant_place"
+                  ? { group: has }
+                  : null,
+              manual: has === "procedure" ? has : null,
+            };
+          }),
+        };
+      }),
+    })),
+  };
+}
+
+const sheetsOf = (items: readonly Item[]) =>
+  new Map(items.map((i) => [i.upload, [i.source.sheet]]));
+
+function setOf(
+  items: readonly Item[],
+  proposed: Record<string, Proposed>,
+  drafts = items.map((i) => draftOf(i, 1)),
+): { set: model.ProposalSet; drafts: Draft[] } {
+  const asked = model.askOf(drafts, sheetsOf(items), "s1");
+  assert.ok(asked);
+  return {
+    drafts,
+    set: {
+      asked,
+      read: parseImportProposals(answerTo(asked, items, proposed)),
+    },
+  };
+}
+const textOf = (node: unknown): string =>
+  Array.isArray(node)
+    ? node.map(textOf).join("")
+    : node && typeof node === "object" && "props" in node
+      ? textOf((node as Drawn).props.children)
+      : typeof node === "string"
+        ? node.replace(/[\u2066-\u2069]/g, "")
+        : "";
+const NONE: model.Rejected = new Set();
+const NAMED = {
+  "pumps.csv": {
+    kinds: ["asset" as const],
+    columns: {
+      1: ["asset.name"],
+      2: ["asset.location"],
+      3: "procedure" as const,
+    },
+  },
+};
+
+describe("what the page says it sends (#1486)", () => {
+  it("is AI settings' own line, and only while matching would send something", () => {
+    const on = model.disclosureOf(view());
+    const row = aiFeatureRows(view()).find(
+      (r) => r.feature === "import_matching",
+    );
+    assert.equal(on?.sends, row?.detail);
+    assert.equal(on?.provider, "Plant model");
+    for (const off of [
+      OFF,
+      view({ features: {} }),
+      view({ mode: "off", status: { kind: "off" } }),
+      view({
+        status: {
+          kind: "unavailable",
+          reason: "unreachable",
+          provider: { id: "p", label: "Plant model" },
+        },
+      }),
+    ])
+      assert.equal(model.disclosureOf(off), null);
+  });
+
+  it("no longer holds for another provider or other words", () => {
+    const told = model.disclosureOf(view());
+    assert.ok(told);
+    assert.ok(model.sameDisclosure(told, { ...told }));
+    assert.ok(!model.sameDisclosure(told, null));
+    assert.ok(!model.sameDisclosure(told, { ...told, id: "q" }));
+    assert.ok(!model.sameDisclosure(told, { ...told, sends: "More." }));
+  });
+});
+
+describe("what is asked", () => {
+  it("waits for every header row, and names each sheet Hum read once", () => {
+    const pumps = source("a.xlsx › Pumps", "Pumps", "ID,Name", "1,Fan");
+    const beds = {
+      ...source("a.xlsx › Beds", "Beds", "Title,", "ID,Name", "2,Bed"),
+      upload: pumps.upload,
+    };
+    const sheets = new Map([[pumps.upload, ["Cover", "Pumps", "Beds"]]]);
+    const first = draftOf(pumps, 1);
+    assert.equal(model.askOf([first, draftOf(beds, null)], sheets, "i"), null);
+    const both = model.askOf([first, draftOf(beds, 2)], sheets, "i");
+    assert.deepEqual(both?.files, [
+      {
+        ...pumps.upload,
+        sources: [
+          { sheet: "Cover", header_row: null, skip: "left_out" },
+          { sheet: "Pumps", header_row: 1 },
+          { sheet: "Beds", header_row: 2 },
+        ],
+      },
+    ]);
+  });
+
+  it("names saved matches, and asks nothing when they cover every file", () => {
+    const [a, b] = [PUMPS(), source("b.csv", null, "ID,Name", "1,Fan")];
+    const saved = {
+      id: "m1",
+      name: "Set",
+      updated_at: "",
+      headers: ["ID", "Name"],
+      mappings: [],
+    };
+    const drafts = [draftOf(a, 1), draftOf(b, 1, [saved])];
+    const asked = model.askOf(drafts, sheetsOf([a, b]), "i");
+    assert.deepEqual(asked?.files[1]?.sources, [
+      { sheet: null, header_row: 1, matches: "m1" },
+    ]);
+    assert.equal(model.askOf(drafts.slice(1), sheetsOf([b]), "i"), null);
+    assert.equal(
+      model.askOf([draftOf(b, 1, [saved, saved])], sheetsOf([b]), "i"),
+      null,
+      "two sets fit, and nobody has said which",
+    );
+  });
+
+  it("still covers fewer files and a saved set used since, but not another header row", () => {
+    const [a, b] = [
+      PUMPS(),
+      source("b.csv", null, "ID,Name", "Q,Fan", "2,Bed"),
+    ];
+    const { set, drafts } = setOf([a, b], {});
+    const [one, two] = drafts as [Draft, Draft];
+    const saved = {
+      ...two,
+      saved: { id: "m", name: "", updated_at: "", headers: [], mappings: [] },
+    };
+    for (const now of [[one], [one, saved]])
+      assert.ok(
+        model.covers(set.asked, now) && model.fitsImport(set.asked, now),
+      );
+    for (const changed of [draftOf(b, 2), { ...two, table: null }]) {
+      assert.ok(!model.covers(set.asked, [one, changed]));
+      assert.ok(!model.fitsImport(set.asked, [one, changed]));
+      assert.equal(model.sheetFor(set, changed), null);
+    }
+    const mapped = setOf([a, b], {}, [one, saved]).set;
+    assert.ok(model.fitsImport(mapped.asked, [one, two]));
+    assert.ok(
+      !model.covers(mapped.asked, [one, two]),
+      "it was never asked about",
+    );
+  });
+});
+
+describe("a proposal beside the person's own choices", () => {
+  const holdsOf = (proposed: Proposed, rejected = NONE) => {
+    const { set, drafts } = setOf([PUMPS()], { "pumps.csv": proposed });
+    return model.holdsAsk(set, drafts[0] as Draft, rejected);
+  };
+
+  it("says what a sheet holds only while nobody has", () => {
+    const reason = "The heading says so.";
+    assert.deepEqual(holdsOf({ kinds: ["asset"] }), {
+      about: "kinds",
+      values: ["asset"],
+      reason,
+    });
+    assert.deepEqual(holdsOf({ kinds: null }), { about: "cant_place" });
+    const { set, drafts } = setOf([PUMPS()], NAMED);
+    const draft = drafts[0] as Draft;
+    const mine = { ...draft, ...model.readAs(draft, ["location"]) };
+    assert.equal(model.holdsAsk(set, mine, NONE), null);
+    const no = new Set([model.rejectionOf(draft, null, null)]);
+    assert.equal(model.holdsAsk(set, draft, no), null);
+  });
+
+  it("decides nothing by itself", () => {
+    const { drafts } = setOf([PUMPS()], NAMED);
+    const draft = drafts[0] as Draft;
+    assert.deepEqual(draft.matches, []);
+    const read = { ...draft, ...model.readAs(draft, ["asset"]) };
+    assert.equal(sourceQuestions(read).length, 5);
+    assert.equal(requestOf([read]), null);
+  });
+
+  it("puts each column in a group, and none is sure", () => {
+    const { set, drafts } = setOf([PUMPS()], {
+      "pumps.csv": {
+        kinds: ["asset"],
+        columns: {
+          0: "cant_place",
+          1: ["asset.name"],
+          2: ["location.name"],
+          3: "procedure",
+        },
+      },
+    });
+    const draft = drafts[0] as Draft;
+    const read = { ...draft, ...model.readAs(draft, ["asset"]) };
+    const asks = [0, 1, 2, 3].map((i) =>
+      model.columnAsk(set, read, "asset", i, NONE),
+    );
+    assert.deepEqual(
+      asks.map((a) => a && [a.state, model.groupOf(a)]),
+      [
+        ["cant_place", "cant_place"],
+        ["proposed", "needs_a_look"],
+        ["cant_place", "cant_place"],
+        ["procedure", "by_hand"],
+      ],
+      "a field of another kind has no place here",
+    );
+    const words = readFileSync(
+      new URL("../../../packages/i18n/src/messages/en/web.ts", import.meta.url),
+      "utf8",
+    )
+      .split('\n  "')
+      .filter((entry) => entry.startsWith("web.import.ai."));
+    assert.ok(words.length > 40);
+    for (const entry of words) assert.doesNotMatch(entry, /\bsure\b|certain/i);
+  });
+
+  it("gives way to a column the person decided, whenever the answer comes", () => {
+    const { set, drafts } = setOf([PUMPS()], NAMED);
+    const draft = drafts[0] as Draft;
+    const read = { ...draft, ...model.readAs(draft, ["asset"]) } as Draft;
+    const mine = {
+      ...read,
+      matches: model.fillColumn(read, "asset", 1, [
+        { kind: "asset", field: "make" },
+      ]),
+    };
+    assert.equal(model.columnAsk(set, mine, "asset", 1, NONE), null);
+    assert.equal(model.openProposals(set, [mine], NONE).columns, 1);
+  });
+
+  it("doesn't fill a field another column has", () => {
+    const { set, drafts } = setOf([PUMPS()], {
+      "pumps.csv": {
+        kinds: ["asset"],
+        columns: { 1: ["asset.name"], 2: ["asset.name"] },
+      },
+    });
+    const draft = drafts[0] as Draft;
+    const read = { ...draft, ...model.readAs(draft, ["asset"]) } as Draft;
+    const ask = model.columnAsk(set, read, "asset", 1, NONE);
+    assert.ok(ask?.state === "proposed");
+    const next = {
+      ...read,
+      matches: model.fillColumn(read, "asset", 1, ask.fields),
+    };
+    const taken = model.columnAsk(set, next, "asset", 2, NONE);
+    assert.equal(taken?.state === "taken" && taken.by, 1);
+  });
+
+  it("fills one column for two kinds, and leaves the identifying one alone", () => {
+    const { set, drafts } = setOf([PUMPS()], {
+      "pumps.csv": {
+        kinds: ["location", "asset"],
+        columns: { 2: ["location.name", "asset.location"] },
+      },
+    });
+    const draft = drafts[0] as Draft;
+    const read = {
+      ...draft,
+      ...model.readAs(draft, ["asset", "location"]),
+    } as Draft;
+    assert.deepEqual(
+      read.matches.map((m) => m.kind),
+      ["location", "asset"],
+    );
+    const ask = model.columnAsk(set, read, "location", 2, NONE);
+    assert.ok(ask?.state === "proposed");
+    assert.deepEqual(
+      model
+        .fillColumn(read, "location", 2, ask.fields)
+        .map((m) => m.columns[2]),
+      ["name", "location"],
+    );
+    const [places, machines] = read.matches as [
+      Draft["matches"][0],
+      Draft["matches"][0],
+    ];
+    const identified = {
+      ...read,
+      matches: [
+        { ...places, identify: 0, columns: places.columns.with(0, "left_out") },
+        machines,
+      ],
+    };
+    const filled = model.fillColumn(identified, "location", 0, [
+      { kind: "asset", field: "name" },
+    ]);
+    assert.equal(filled[0]?.identify, 0);
+    assert.equal(filled[1]?.columns[0], "name");
+  });
+
+  it("asks about a split per kind, and wants an answer for blank rows", () => {
+    const item = source(
+      "mix.csv",
+      null,
+      "Kind,Name",
+      "Location,Bay",
+      "Asset,Fan",
+      ",Odd",
+    );
+    const split = {
+      group: "needs_a_look",
+      column: 0,
+      choices: [
+        { value: "Location", kind: "location" },
+        { value: "Asset", kind: "asset" },
+      ],
+      blank: 1,
+      reason: "kind_words",
+    };
+    const { set, drafts } = setOf([item], {
+      "mix.csv": {
+        kinds: ["location", "asset"],
+        split,
+        columns: { 1: ["location.name", "asset.name"] },
+      },
+    });
+    const draft = drafts[0] as Draft;
+    const holds = model.holdsAsk(set, draft, NONE);
+    assert.ok(holds?.about === "split");
+    assert.equal(model.splitWith(holds.split, null), null);
+    const chosen = model.splitWith(holds.split, "left_out");
+    assert.ok(chosen);
+    const read = { ...draft, ...model.readSplit(draft, chosen) } as Draft;
+    const no = new Set([model.rejectionOf(read, "asset", 1)]);
+    const state = (kind: ImportKind) =>
+      model.columnAsk(set, read, kind, 1, no)?.state;
+    assert.deepEqual(
+      [state("location"), state("asset")],
+      ["proposed", "rejected"],
+    );
+    assert.equal(model.columnAsk(set, read, "asset", 0, no), null);
+    assert.equal(
+      model.splitWith({ ...holds.split, blank: 0 }, null)?.choices.length,
+      2,
+    );
+  });
+
+  it("goes on to the next question, then back to the first one left", () => {
+    const { drafts } = setOf([PUMPS()], NAMED);
+    const draft = drafts[0] as Draft;
+    const read = { ...draft, ...model.readAs(draft, ["asset"]) } as Draft;
+    const left = sourceQuestions(read).map((q) => ({ d: read, ...q }));
+    const after = (index: number) =>
+      model.questionAfter(left, { source: "pumps.csv", kind: "asset", index })
+        ?.target;
+    assert.deepEqual([after(0), after(3)], [1, "identify"]);
+  });
+
+  it("stands beside its column while there is room", () => {
+    const at = (left: number, view: number) =>
+      model.placeBeside({ left, right: left + 200 }, view, 424, 6);
+    assert.deepEqual(
+      [at(300, 1200), at(800, 1200), at(300, 768)],
+      [506, 370, null],
+    );
+  });
+});
+
+describe("reading the answer", () => {
+  it("takes no field, kind or group it doesn't know", () => {
+    const item = PUMPS();
+    const { set } = setOf([item], NAMED);
+    const good = answerTo(set.asked, [item], NAMED);
+    assert.equal(parseImportProposals(good).proposals, "s1");
+    const spoil = (from: string, to: string) =>
+      assert.throws(
+        () =>
+          parseImportProposals(
+            JSON.parse(JSON.stringify(good).replace(from, to)),
+          ),
+        from,
+      );
+    spoil('"asset.name"', '"asset.owner"');
+    spoil('"needs_a_look"', '"sure"');
+    spoil('"UpKeep"', '"Another"');
+    spoil('"proposals":"s1"', '"proposals":null');
+    spoil('"procedure"', '"why"');
+  });
+
+  it("keeps the offer a refusal makes", async () => {
+    const api = createImportApi(async () =>
+      Response.json(
+        {
+          error: "id_taken",
+          offer: { try_again: true, by_hand: true },
+          files: [],
+        },
+        { status: 409 },
+      ),
+    );
+    const result = await api.propose(
+      "s",
+      { id: "i", files: [] },
+      new AbortController().signal,
+    );
+    assert.deepEqual(!result.ok && result.error, {
+      error: "id_taken",
+      offer: { try_again: true, by_hand: true },
+    });
+  });
+});
+
+describe("the open import with the AI", () => {
+  afterEach(unmountAll);
+  const settle = () => new Promise((done) => setTimeout(done, 5));
+  const READY: ImportPreview = {
+    outcomes: [],
+    counts: { new: 2, no_change: 0, skipped: 0, left_out: 0, error: 0 },
+    digest: "d",
+  };
+  type Reply = (
+    request: ImportProposalsRequest,
+  ) => Response | Promise<Response>;
+
+  function openWith({
+    items = [PUMPS()],
+    proposed = NAMED as Record<string, Proposed>,
+    reply,
+    settings = () => view(),
+    asks = true,
+    sets = [] as unknown[],
+    run = () => Response.json({ error: "nothing_new" }, { status: 409 }),
+  }: {
+    items?: Item[];
+    proposed?: Record<string, Proposed>;
+    reply?: Reply;
+    settings?: () => AiSettingsView;
+    asks?: boolean;
+    sets?: unknown[];
+    run?: () => Response | Promise<Response>;
+  } = {}) {
+    const sent: { body: ImportProposalsRequest; signal: AbortSignal }[] = [];
+    const runs: Record<string, unknown>[] = [];
+    const said: string[] = [];
+    const lost: string[] = [];
+    const api = createImportApi(async (url, init) => {
+      const body = JSON.parse(String(init?.body));
+      if (String(url).endsWith("/preview")) return Response.json(READY);
+      if (String(url).endsWith("/proposals")) {
+        sent.push({ body, signal: init?.signal as AbortSignal });
+        return reply
+          ? reply(body)
+          : Response.json(answerTo(body, items, proposed));
+      }
+      runs.push(body);
+      return run();
+    });
+    const disclosed = model.disclosureOf(view());
+    const page = mount(OpenImport as Drawn["type"], {
+      siteId: "site",
+      siteName: "Plant",
+      sets,
+      open: { items, issues: [] },
+      api,
+      online: true,
+      compact: false,
+      narrow: false,
+      heading: { current: null },
+      onSay: (words: string) => said.push(words),
+      onLost: (error: string) => lost.push(error),
+      onDone: () => {},
+      gate: asks
+        ? {
+            disclosed,
+            sheets: sheetsOf(items),
+            ai: { settings: async () => ({ ok: true, value: settings() }) },
+          }
+        : null,
+    });
+    const find = (name: string) =>
+      elements(page.tree()).find(
+        (e) => typeof e.type === "function" && e.type.name === name,
+      )?.props;
+    const get = (name: string) => {
+      const props = find(name);
+      assert.ok(props, `${name} is drawn`);
+      return props;
+    };
+    const state = () => get("ProposalStatus").proposals.state?.is;
+    const kind = (k: ImportKind) => {
+      const holds = find("HoldsQuestion");
+      const asked = holds
+        ? elements(holds.byHand)[0]
+        : elements(page.tree()).find(
+            (e) =>
+              typeof e.type === "function" && e.type.name === "KindQuestion",
+          );
+      assert.ok(asked);
+      asked.props.onKind(k);
+      page.tree();
+    };
+    const press = (label: string) => {
+      const found = elements(page.tree()).find(
+        (e) => e.type === "button" && textOf(e).startsWith(label),
+      );
+      assert.ok(found, `a ${label} button`);
+      found.props.onClick();
+    };
+    const identify = () => {
+      press("Decide the first one");
+      get("IdentifyQuestion").onConfirm(0);
+    };
+    /** Every question from Hum, in the order it asks them. */
+    const answerAll = (how: (props: Drawn["props"]) => void) => {
+      for (let turn = 0; turn < 20 && find("ColumnQuestion"); turn++)
+        how(get("ColumnQuestion"));
+    };
+    /** The field in a column's own head. */
+    const head = (label: string, value: string) =>
+      elements(get("RecordGrid").columns.map((c: Drawn["props"]) => c.head))
+        .find((e) => e.props["aria-label"] === `What ${label} holds`)
+        ?.props.onChange({ target: { value } });
+    const importNow = async () => {
+      page.tree();
+      await settle();
+      press("Import 2 assets");
+      const props = get("Modal");
+      await props.onSubmit({ preventDefault: () => {} });
+      page.tree();
+    };
+    page.tree();
+    return {
+      page,
+      api,
+      sent,
+      runs,
+      said,
+      lost,
+      find,
+      get,
+      state,
+      kind,
+      press,
+      identify,
+      answerAll,
+      importNow,
+      head,
+    };
+  }
+  const byGroup = (props: Drawn["props"]) =>
+    props.ask.state === "proposed"
+      ? props.onConfirm(props.ask.fields)
+      : props.onConfirm([]);
+
+  it("asks nothing when the page said nothing is sent", async () => {
+    const at = openWith({ asks: false });
+    await settle();
+    assert.equal(at.find("HoldsQuestion"), undefined);
+    at.kind("asset");
+    at.identify();
+    at.head("Name", "asset.name");
+    at.press("2 to decide");
+    at.get("DecideList").onLeaveRest();
+    await at.importNow();
+    assert.ok(!("proposals" in (at.runs[0] ?? {})));
+    assert.deepEqual(at.sent, []);
+  });
+
+  it("asks nothing when the settings changed after the page spoke", async () => {
+    for (const [now, is] of [
+      [OFF, "off"],
+      [
+        view({
+          status: { kind: "ready", provider: { id: "q", label: "Other" } },
+        }),
+        "changed",
+      ],
+      [
+        view({
+          status: {
+            kind: "unavailable",
+            reason: "unreachable",
+            provider: { id: "p", label: "Plant model" },
+          },
+        }),
+        "down",
+      ],
+    ] as const) {
+      const at = openWith({ settings: () => now });
+      await settle();
+      assert.equal(at.state(), is);
+      assert.deepEqual(at.sent, []);
+      at.kind("asset");
+      assert.ok(at.find("RecordGrid"), "the rest goes by hand");
+    }
+  });
+
+  it("asks once, then takes each answer as the person gives it", async () => {
+    const at = openWith();
+    assert.equal(at.state(), "waiting");
+    await settle();
+    assert.equal(at.sent.length, 1);
+    const holds = at.get("HoldsQuestion");
+    assert.equal(holds.ask.about, "kinds");
+    assert.equal(holds.hint.name, "UpKeep");
+    holds.onRead(holds.ask.values);
+    assert.equal(at.said.at(-1), "pumps.csv is read as Assets.");
+    assert.ok(button(at.page.tree(), "5 to decide"));
+    assert.ok(button(at.page.tree(), "Import").props.disabled);
+    at.identify();
+    const first = at.get("ColumnQuestion");
+    assert.deepEqual([first.index, first.ask.state], [1, "proposed"]);
+    first.onConfirm(first.ask.fields);
+    assert.equal(at.said.at(-1), "Name is Name.");
+    const second = at.get("ColumnQuestion");
+    assert.equal(second.index, 2);
+    second.onReject();
+    assert.equal(at.get("ColumnQuestion").ask.state, "rejected");
+    assert.ok(
+      button(at.page.tree(), "Import").props.disabled,
+      "it still needs an answer",
+    );
+    at.answerAll((p) => p.onConfirm([]));
+    await at.importNow();
+    assert.equal(at.sent.length, 1);
+    assert.equal(at.runs[0]?.proposals, at.sent[0]?.body.id);
+  });
+
+  it("takes back the last answer, and only until the next one", async () => {
+    const at = openWith();
+    await settle();
+    at.get("HoldsQuestion").onReject();
+    assert.equal(at.get("HoldsQuestion").ask, null);
+    at.get("LastAnswer").onUndo();
+    assert.equal(at.get("HoldsQuestion").ask.about, "kinds");
+    at.kind("asset");
+    assert.equal(at.get("LastAnswer").last, null);
+    at.identify();
+    byGroup(at.get("ColumnQuestion"));
+    assert.equal(at.get("LastAnswer").last, "Name is Name.");
+    at.get("LastAnswer").onUndo();
+    assert.deepEqual(
+      [at.get("ColumnQuestion").index, at.get("ColumnQuestion").ask.state],
+      [1, "proposed"],
+    );
+  });
+
+  it("lets a late answer change nothing the person decided", async () => {
+    let answer = (_: Response) => {};
+    const at = openWith({
+      reply: () =>
+        new Promise((done) => {
+          answer = done;
+        }),
+    });
+    await settle();
+    at.kind("location");
+    at.identify();
+    const before = JSON.stringify(at.get("RecordGrid").columns.length);
+    answer(
+      Response.json(
+        answerTo(at.sent[0]?.body as ImportProposalsRequest, [PUMPS()], NAMED),
+      ),
+    );
+    await settle();
+    assert.equal(at.state(), "answered");
+    assert.equal(JSON.stringify(at.get("RecordGrid").columns.length), before);
+    assert.equal(at.find("HoldsQuestion"), undefined);
+    assert.equal(at.get("Tabs").selectedKey, "location");
+  });
+
+  it("records nothing about an answer that came when all was decided", async () => {
+    let answer = (_: Response) => {};
+    const at = openWith({
+      reply: () =>
+        new Promise((done) => {
+          answer = done;
+        }),
+    });
+    await settle();
+    at.kind("asset");
+    at.identify();
+    at.head("Name", "asset.name");
+    at.press("2 to decide");
+    at.get("DecideList").onLeaveRest();
+    answer(
+      Response.json(
+        answerTo(at.sent[0]?.body as ImportProposalsRequest, [PUMPS()], NAMED),
+      ),
+    );
+    await at.importNow();
+    assert.equal(at.runs.length, 1);
+    assert.ok(!("proposals" in (at.runs[0] ?? {})));
+  });
+
+  it("drops a request when its files change, and asks again with a new id", async () => {
+    const at = openWith({ reply: () => new Promise(() => {}) });
+    await settle();
+    at.press("Column names in row 1 · Change");
+    at.page.tree();
+    assert.equal(at.sent[0]?.signal.aborted, true);
+    at.get("HeaderQuestion").onChoose(2);
+    at.page.tree();
+    await settle();
+    assert.equal(at.sent.length, 2);
+    assert.notEqual(at.sent[1]?.body.id, at.sent[0]?.body.id);
+    assert.equal(at.sent[1]?.body.files[0]?.sources[0]?.header_row, 2);
+    unmountAll();
+    assert.equal(
+      at.sent[1]?.signal.aborted,
+      true,
+      "closing it stops the request",
+    );
+  });
+
+  it("follows the offer: the same id, a new one, or by hand", async () => {
+    const refusal = (body: object, status = 409) =>
+      Response.json(body, { status });
+    for (const [reply, is, same] of [
+      [
+        (r: ImportProposalsRequest) =>
+          Response.json({
+            ...answerTo(r, [], {}),
+            outcome: "try_again",
+            why: "timed_out",
+            proposals: null,
+            offer: { try_again: true, by_hand: true },
+          }),
+        "down",
+        true,
+      ],
+      [
+        () => {
+          throw new TypeError("offline");
+        },
+        "down",
+        true,
+      ],
+      [
+        () =>
+          refusal({
+            error: "id_taken",
+            offer: { try_again: true, by_hand: true },
+          }),
+        "down",
+        false,
+      ],
+      [
+        () =>
+          refusal({
+            error: "matches_taken",
+            offer: { try_again: false, by_hand: true },
+          }),
+        "saved",
+        null,
+      ],
+      [
+        (r: ImportProposalsRequest) =>
+          Response.json({
+            ...answerTo(r, [], {}),
+            outcome: "by_hand",
+            why: "ai_off",
+            proposals: null,
+          }),
+        "off",
+        null,
+      ],
+      [
+        (r: ImportProposalsRequest) =>
+          Response.json({
+            ...answerTo(r, [], {}),
+            outcome: "by_hand",
+            why: "nothing_to_send",
+            proposals: null,
+          }),
+        "nothing",
+        null,
+      ],
+      [
+        () =>
+          refusal(
+            {
+              error: "file",
+              problem: "too_many_rows",
+              offer: { try_again: false, by_hand: false },
+            },
+            422,
+          ),
+        "file",
+        null,
+      ],
+    ] as const) {
+      const at = openWith({ reply: reply as Reply });
+      await settle();
+      assert.equal(at.state(), is);
+      const { again } = at.get("ProposalStatus").proposals;
+      if (same === null) {
+        assert.equal(again, null);
+        assert.equal(at.sent.length, 1);
+        continue;
+      }
+      again();
+      at.page.tree();
+      await settle();
+      assert.equal(at.sent.length, 2);
+      assert.equal(at.sent[1]?.body.id === at.sent[0]?.body.id, same);
+    }
+  });
+
+  it("leaves the page when the person may not import any more", async () => {
+    for (const body of [
+      { error: "role_refused", offer: { try_again: false, by_hand: false } },
+      { error: "not_found" },
+    ]) {
+      const at = openWith({
+        reply: () => Response.json(body, { status: 403 }),
+      });
+      await settle();
+      assert.deepEqual(at.lost, [body.error]);
+    }
+  });
+
+  const decided = async (at: ReturnType<typeof openWith>) => {
+    await settle();
+    const holds = at.get("HoldsQuestion");
+    holds.onRead(["asset"]);
+    at.identify();
+    at.answerAll(byGroup);
+  };
+
+  it("still records after a file is left out or read as another kind", async () => {
+    const extra = source("extra.csv", null, "ID,Name", "1,Hall");
+    const at = openWith({
+      items: [PUMPS(), extra],
+      proposed: { ...NAMED, "extra.csv": { kinds: ["location"] } },
+    });
+    await settle();
+    at.get("HoldsQuestion").onRead(["asset"]);
+    at.press("Leave this sheet out");
+    at.identify();
+    at.answerAll(byGroup);
+    await at.importNow();
+    assert.equal(at.runs[0]?.proposals, at.sent[0]?.body.id);
+
+    const other = openWith();
+    await settle();
+    other.kind("asset");
+    other.identify();
+    other.answerAll(byGroup);
+    await other.importNow();
+    assert.equal(other.runs[0]?.proposals, other.sent[0]?.body.id);
+  });
+
+  it("still records when saved matches answer the file after all", async () => {
+    const headers = ["ID", "Name", "Area", "Steps"];
+    const saved = {
+      id: "m1",
+      name: "Pumps",
+      updated_at: "",
+      headers,
+      mappings: [
+        { kind: "asset", identify: 0, columns: [null, "name", null, null] },
+      ],
+    };
+    const at = openWith({
+      sets: [saved, { ...saved, id: "m2", name: "Other" }],
+    });
+    await settle();
+    const pick = (value: string) =>
+      elements(at.page.tree())
+        .find((e) => e.props["aria-label"] === "Saved matches")
+        ?.props.onChange({ target: { value } });
+    assert.equal(at.sent.length, 0, "it waits to hear which set");
+    pick("none");
+    at.page.tree();
+    await settle();
+    assert.equal(at.sent.length, 1);
+    assert.ok(at.get("HoldsQuestion").ask);
+    pick("m1");
+    await at.importNow();
+    assert.equal(at.sent.length, 1);
+    assert.equal(at.runs[0]?.proposals, at.sent[0]?.body.id);
+  });
+
+  it("never drops the record in silence when the files stop fitting", async () => {
+    let turn = 0;
+    const at = openWith({
+      reply: (r) =>
+        ++turn === 1
+          ? Response.json(answerTo(r, [PUMPS()], NAMED))
+          : new Promise(() => {}),
+    });
+    await decided(at);
+    const bar = elements(at.page.tree()).filter(
+      (e) => e.type === "button" && e.props.children === "Change",
+    );
+    bar[0]?.props.onClick();
+    at.get("HeaderQuestion").onChoose(2);
+    at.page.tree();
+    await settle();
+    at.kind("asset");
+    at.identify();
+    at.head("Fan", "asset.name");
+    at.press("2 to decide");
+    at.get("DecideList").onLeaveRest();
+    at.page.tree();
+    await settle();
+    at.press("Import 2 assets");
+    const dialog = at.get("Modal");
+    const inside = elements([dialog.body, dialog.actions]);
+    assert.ok(
+      inside.some(
+        (e) => typeof e.type === "function" && e.type.name === "Unrecorded",
+      ),
+    );
+    assert.ok(
+      inside.some((e) => e.props.label === "Import without that record"),
+    );
+    await dialog.onSubmit({ preventDefault: () => {} });
+    assert.ok(!("proposals" in (at.runs[0] ?? {})));
+  });
+
+  it("offers a new request when the import refuses the set, and keeps every choice", async () => {
+    let turn = 0;
+    const at = openWith({
+      run: () =>
+        ++turn === 1
+          ? Response.json({ error: "proposals_mismatch" }, { status: 409 })
+          : Response.json({ error: "nothing_new" }, { status: 409 }),
+    });
+    await decided(at);
+    await at.importNow();
+    assert.equal(at.state(), "misfit");
+    assert.equal(at.sent.length, 1);
+    at.get("ProposalStatus").proposals.again();
+    at.page.tree();
+    await settle();
+    assert.equal(at.sent.length, 2);
+    await at.importNow();
+    const [first, second] = at.runs;
+    assert.notEqual(second?.proposals, first?.proposals);
+    assert.equal(second?.proposals, at.sent[1]?.body.id);
+    assert.deepEqual(second?.files, first?.files);
+  });
+
+  it("sends a lost import again just as it was", async () => {
+    let turn = 0;
+    const at = openWith({
+      run: () => {
+        if (++turn === 1) throw new TypeError("lost");
+        return Response.json({ error: "nothing_new" }, { status: 409 });
+      },
+    });
+    await decided(at);
+    await at.importNow();
+    await at.get("Modal").onSubmit({ preventDefault: () => {} });
+    assert.equal(at.runs.length, 2);
+    assert.deepEqual(at.runs[1], at.runs[0]);
+  });
+});

@@ -14,6 +14,8 @@ export type Past =
 
 /** Where an import starts: the file, what is sent to anyone, and the imports before it. */
 export function ImportStart({
+  sent,
+  asks = false,
   saved,
   siteName,
   problem,
@@ -26,6 +28,10 @@ export function ImportStart({
   onOpen,
   onRetry,
 }: {
+  /** What goes to the AI, in place of "Nothing is sent". */
+  sent?: ReactNode;
+  /** `sent` says something goes to the AI. */
+  asks?: boolean;
   saved: ReactNode;
   siteName: string;
   problem: { file: string; text: string } | null;
@@ -34,11 +40,13 @@ export function ImportStart({
   online: boolean;
   heading: RefObject<HTMLHeadingElement | null>;
   when: (iso: string) => string;
-  onFiles: (files: readonly File[]) => void;
+  /** `told` when the page said what it sends before the person began to choose. */
+  onFiles: (files: readonly File[], told: boolean) => void;
   onOpen: (batch: ImportBatch) => void;
   onRetry: () => void;
 }) {
   const picker = useRef<HTMLInputElement>(null);
+  const told = useRef(false);
   const [over, setOver] = useState(false);
   return (
     <div className="sites-body ai-body">
@@ -71,7 +79,8 @@ export function ImportStart({
             onDrop={(event) => {
               event.preventDefault();
               setOver(false);
-              if (online && !reading) onFiles([...event.dataTransfer.files]);
+              if (online && !reading)
+                onFiles([...event.dataTransfer.files], asks);
             }}
           >
             <Icon id="source-import" size={24} />
@@ -92,7 +101,7 @@ export function ImportStart({
               onChange={(event) => {
                 const files = [...(event.target.files ?? [])];
                 event.target.value = "";
-                onFiles(files);
+                onFiles(files, told.current && asks);
               }}
             />
             <button
@@ -100,17 +109,22 @@ export function ImportStart({
               className="hum-btn hum-btn--primary"
               aria-busy={reading !== null || undefined}
               disabled={!online || reading !== null}
-              onClick={() => picker.current?.click()}
+              onClick={() => {
+                told.current = asks;
+                picker.current?.click();
+              }}
             >
               {t("web.import.chooseFiles")}
             </button>
           </section>
         </div>
         <div className="import-start-side">
-          <section className="form-panel">
-            <h2>{t("web.import.nothingSent")}</h2>
-            <p>{t("web.import.localRead")}</p>
-          </section>
+          {sent ?? (
+            <section className="form-panel">
+              <h2>{t("web.import.nothingSent")}</h2>
+              <p>{t("web.import.localRead")}</p>
+            </section>
+          )}
           <section className="form-panel">
             <h2>{t("web.import.order")}</h2>
             <p>{t("web.import.dependencies")}</p>

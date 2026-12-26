@@ -3,6 +3,9 @@ import {
   type ImportError,
   type ImportFileProblem,
   type ImportPreview,
+  type ImportProposalOffer,
+  type ImportProposalsRead,
+  type ImportProposalsRequest,
   type ImportReport,
   type ImportRequest,
   type ImportSet,
@@ -11,6 +14,8 @@ import {
   type ImportUpload,
   parseImportBatches,
   parseImportPreview,
+  parseImportProposalOffer,
+  parseImportProposals,
   parseImportReport,
   parseImportSources,
   parseImportUndo,
@@ -89,6 +94,18 @@ function parseError(body: unknown): ImportCallError | null {
 
 export type ImportResultOf<T> = api.Result<T, ImportCallError>;
 
+/** A refusal with what the person can do next. Without an offer they can't ask here at all. */
+export type ProposalsCallError = ImportCallError & {
+  offer?: ImportProposalOffer;
+};
+
+function parseProposalsError(body: unknown): ProposalsCallError | null {
+  const error = parseError(body);
+  return error && typeof body === "object" && body !== null && "offer" in body
+    ? { ...error, offer: parseImportProposalOffer(body.offer) }
+    : error;
+}
+
 export interface ImportApi {
   read(
     siteId: string,
@@ -105,6 +122,12 @@ export interface ImportApi {
     request: ImportRequest | ImportSet,
     signal?: AbortSignal,
   ): Promise<ImportResultOf<ImportPreview>>;
+  /** Asks the site's AI what the files hold. Sent again with the same id, it asks once. */
+  propose(
+    siteId: string,
+    request: ImportProposalsRequest,
+    signal: AbortSignal,
+  ): Promise<api.Result<ImportProposalsRead, ProposalsCallError>>;
   run(
     siteId: string,
     request:
@@ -131,6 +154,7 @@ export function createImportApi(
   fetchImpl: api.Fetch = api.humFetch,
 ): ImportApi {
   const call = api.createCaller(fetchImpl, parseError);
+  const askAi = api.createCaller(fetchImpl, parseProposalsError);
   const at = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}/imports`;
   const batch = (siteId: string, id: string) =>
@@ -152,6 +176,12 @@ export function createImportApi(
         `${at(siteId)}/preview`,
         { method: "POST", body, ...(signal && { signal }) },
         parseImportPreview,
+      ),
+    propose: (siteId, body, signal) =>
+      askAi(
+        `${at(siteId)}/proposals`,
+        { method: "POST", body, signal },
+        parseImportProposals,
       ),
     run: (siteId, body) =>
       call(at(siteId), { method: "POST", body }, parseImportReport),

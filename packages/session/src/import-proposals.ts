@@ -1,12 +1,22 @@
-import type {
-  ImportError,
-  ImportKind,
-  ImportMapping,
-  ImportSplit,
-  ImportUpload,
+import {
+  type ImportError,
+  type ImportKind,
+  type ImportMapping,
+  type ImportSplit,
+  type ImportUpload,
   importFields,
+  importKinds,
 } from "./import.ts";
 import type { ImportFileProblem } from "./import-csv.ts";
+import {
+  amount,
+  bool,
+  list,
+  object,
+  str,
+  strOrNull,
+  unreadable,
+} from "./parse.ts";
 
 /** The systems a file may look like it came from (Import rules 9 and 23): the ones the spec names. */
 // i18n-ignore: product names, the same in every language
@@ -158,3 +168,151 @@ export type ImportProposalsRefusal = Extract<
       | "id_taken";
   }
 > & { offer: ImportProposalOffer; files: ImportProposalFile[] };
+
+const oneOf = <T extends string>(
+  known: readonly T[],
+  value: unknown,
+  path: string,
+): T => known.find((word) => word === value) ?? unreadable(path);
+
+const fieldWords = importKinds.flatMap((kind) =>
+  importFields[kind].map((field) => `${kind}.${field}` as ImportFieldWord),
+);
+
+function proposalOf<T extends string>(
+  value: unknown,
+  known: readonly T[],
+  path: string,
+): ImportProposalOf<T> | null {
+  if (value === null) return null;
+  const { group, values, reason } = object(value, path);
+  if (group === "cant_place") return { group };
+  if (group !== "needs_a_look") return unreadable(path);
+  return {
+    group,
+    values: list(values, path).map((word) => oneOf(known, word, path)),
+    reason: str(reason, path),
+  };
+}
+
+function splitOf(value: unknown): ImportProposedSplit | null {
+  if (value === null) return null;
+  const { group, column, choices, blank, reason } = object(value, "split");
+  if (group !== "needs_a_look" || reason !== "kind_words")
+    return unreadable("split");
+  return {
+    group,
+    column: amount(column, "split.column"),
+    choices: list(choices, "split.choices").map((choice) => {
+      const { value: cell, kind } = object(choice, "split.choice");
+      return {
+        value: str(cell, "split.value"),
+        kind: oneOf(importKinds, kind, "split.kind"),
+      };
+    }),
+    blank: amount(blank, "split.blank"),
+    reason,
+  };
+}
+
+/** What a screen reads of a sheet. `mapped` stays out: the screen sent those matches itself. */
+export type ImportProposedSheet = Omit<
+  ImportProposalSheet,
+  "mapped" | "problem" | "confirmed"
+>;
+
+function sheetOf(value: unknown): ImportProposedSheet {
+  const sheet = object(value, "sheet");
+  return {
+    id: str(sheet.id, "sheet.id"),
+    sheet: strOrNull(sheet.sheet, "sheet.sheet"),
+    header_row:
+      sheet.header_row === null
+        ? null
+        : amount(sheet.header_row, "sheet.header_row"),
+    state: oneOf(
+      ["asked", "mapped", "by_hand", "left_out", "unreadable"] as const,
+      sheet.state,
+      "sheet.state",
+    ),
+    kinds: proposalOf(sheet.kinds, importKinds, "sheet.kinds"),
+    split: splitOf(sheet.split),
+    columns: list(sheet.columns, "sheet.columns").map((v) => {
+      const column = object(v, "column");
+      return {
+        index: amount(column.index, "column.index"),
+        id: str(column.id, "column.id"),
+        heading: str(column.heading, "column.heading"),
+        proposal: proposalOf(column.proposal, fieldWords, "column.proposal"),
+        manual:
+          column.manual === null
+            ? null
+            : oneOf(
+                ["procedure", "unreadable"] as const,
+                column.manual,
+                "column.manual",
+              ),
+      };
+    }),
+  };
+}
+
+const systemOf = (value: unknown): ImportSystemHint | null => {
+  if (value === null) return null;
+  const { name, reason } = object(value, "system");
+  return {
+    name: oneOf(importSystems, name, "system.name"),
+    reason: str(reason, "system.reason"),
+  };
+};
+
+export function parseImportProposalOffer(value: unknown): ImportProposalOffer {
+  const { try_again, by_hand } = object(value, "offer");
+  return {
+    try_again: bool(try_again, "offer.try_again"),
+    by_hand: bool(by_hand, "offer.by_hand"),
+  };
+}
+
+export interface ImportProposalsRead {
+  id: string;
+  offer: ImportProposalOffer;
+  outcome: ImportProposalsAnswer["outcome"];
+  why: ImportProposalsAnswer["why"];
+  /** Sent with the import. Null unless `outcome` is `proposals`. */
+  proposals: string | null;
+  files: { system: ImportSystemHint | null; sheets: ImportProposedSheet[] }[];
+}
+
+export function parseImportProposals(body: unknown): ImportProposalsRead {
+  const answer = object(body, "answer");
+  const outcome = oneOf(
+    ["proposals", "by_hand", "try_again"] as const,
+    answer.outcome,
+    "outcome",
+  );
+  const proposals = strOrNull(answer.proposals, "proposals");
+  if ((outcome === "proposals") !== (proposals !== null))
+    return unreadable("proposals");
+  return {
+    id: str(answer.id, "id"),
+    offer: parseImportProposalOffer(answer.offer),
+    outcome,
+    why:
+      outcome === "proposals"
+        ? null
+        : oneOf(
+            outcome === "by_hand" ? importByHandReasons : importTryAgainReasons,
+            answer.why,
+            "why",
+          ),
+    proposals,
+    files: list(answer.files, "files").map((v) => {
+      const file = object(v, "file");
+      return {
+        system: systemOf(file.system),
+        sheets: list(file.sheets, "sheets").map(sheetOf),
+      };
+    }),
+  };
+}
