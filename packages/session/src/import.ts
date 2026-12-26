@@ -246,7 +246,7 @@ export interface ImportPartChoices {
   places: ImportPlace[];
   /** Every bin at the site, to choose from. */
   bins: { id: string; name: string; storeroom: string }[];
-  /** How many new parts give no stock unit, whether or not the Admin chose one. */
+  /** How many new parts the unit for rows without one goes to, chosen or not. */
   no_unit: number;
 }
 

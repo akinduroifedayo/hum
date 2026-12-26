@@ -206,7 +206,7 @@ export function planParts(
     if (place?.target === "left_out") return { code: "left_out" };
     const stock_unit = unitOf(record);
     const stock = readStock(values);
-    if (!values.stock_unit && !("reason" in stock)) no_unit++;
+    if (!values.stock_unit) no_unit++;
     if (stock_unit === null) return { code: "left_out" };
     if ("reason" in stock) return stock.reason;
     if (place && !place.bin_id) place.waiting = true;

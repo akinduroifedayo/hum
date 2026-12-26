@@ -167,7 +167,7 @@ describe("a parts file with no decisions (#1482)", () => {
       // Both questions are ready at once, whichever is answered first.
       for (const { parts, places, no_unit } of [nothing, plan]) {
         assert.deepEqual(parts, []);
-        assert.equal(no_unit, 2);
+        assert.equal(no_unit, 3);
         assert.deepEqual(places, [
           { ...BLANK, source: "atlas-part.csv", records: 3, target: null },
         ]);

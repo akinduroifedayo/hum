@@ -548,7 +548,7 @@ describe("parts in the guided import (#1482)", () => {
     assert.deepEqual(seen.parts, {
       places: [{ ...BLANK, source: "parts.csv", records: 3, target: null }],
       bins: [{ id: bin, name: "A-01", storeroom: "Main store" }],
-      no_unit: 2,
+      no_unit: 3,
     });
     const withUnit = { files: [file("part", ATLAS, { unit: "each" })] };
     const half = await preview(withUnit);

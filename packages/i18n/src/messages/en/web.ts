@@ -9873,13 +9873,14 @@ export const web = {
   "web.import.binBody": "None of these names exactly one bin at {site}.",
   "web.import.binNone":
     "{site} has no bins yet. Leave these records out, or add a bin to a part first.",
+  "web.import.binWordsNone": "No storeroom or bin",
   "web.import.binWords": "{storeroom} · {bin}",
   "web.import.chooseUnit": "Choose a stock unit",
   "web.import.unitQuestion": "How are these parts counted?",
   "web.import.unitBody":
     "Their rows give no stock unit. Your choice goes to all of them.",
   "web.import.unitNone": "No stock unit",
-  "web.import.unitAll": "Give them all one unit",
+  "web.import.unitAll": "Use one unit",
   "web.import.confirmRecords": {
     one: "Confirm for {n} record",
     other: "Confirm for {n} records",
@@ -9952,6 +9953,7 @@ export const web = {
   "web.import.reason.left_out_value":
     "You chose to leave out records with “{value}”.",
   "web.import.reason.unplaced": "No match for “{value}”.",
+  "web.import.reason.bin_missing": "It names no storeroom or bin.",
   "web.import.reason.bin_unplaced":
     "No bin chosen for storeroom “{storeroom}”, bin “{bin}”.",
   "web.import.reason.unit_missing": "It has no stock unit.",
