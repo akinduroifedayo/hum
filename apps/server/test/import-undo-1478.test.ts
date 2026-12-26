@@ -99,7 +99,7 @@ describe("undoing an import (#1478)", () => {
     };
   };
 
-  async function load(send: ReturnType<typeof file>): Promise<ImportReport> {
+  async function load(send: Values): Promise<ImportReport> {
     const seen = await call(ada, "POST", `${imports()}/preview`, send);
     assert.equal(seen.status, 200, JSON.stringify(seen.body));
     const made = await call(ada, "POST", imports(), {
@@ -217,6 +217,132 @@ describe("undoing an import (#1478)", () => {
   const HALLS = "ID,Name,Parent\nL1,Kiln Hall,\nL2,Coil Bay,Kiln Hall\n";
   const PUMPS =
     "ID,Name,Location,Parent\nA1,Coil press,Coil Bay,\nA2,Coil pump,Coil Bay,Coil press\nA3,Quench fan,Kiln Hall,\n";
+
+  const sourceFile = (
+    sent: ReturnType<typeof file>,
+    file_name = sent.file_name,
+  ) => ({
+    file_name,
+    file: sent.file,
+    sources: [{ sheet: null, header_row: 1, mappings: [sent.mapping] }],
+  });
+  const mixedFiles = () => ({
+    files: [
+      sourceFile(file("location", HALLS)),
+      sourceFile(file("asset", PUMPS)),
+    ],
+  });
+  const see = (body: Values) => call(ada, "POST", `${imports()}/preview`, body);
+  it("mixed undo removes both trees and a lost import reply still returns the undone report", async () => {
+    const set = mixedFiles();
+    const request = {
+      ...set,
+      id: randomUUID(),
+      digest: parseImportPreview((await see(set)).body).digest,
+    };
+    const first = parseImportReport(
+      (await call(ada, "POST", imports(), request)).body,
+    );
+    const plan = await look(first);
+    assert.ok(plan.state === "ready");
+    assert.equal(plan.removed, 5);
+    const done = await undo(first);
+    const audit = await h.pool.query(
+      "SELECT DISTINCT source_name FROM audit_entry WHERE source_id=$1 AND (table_name='import_batch' OR action='remove')",
+      [first.id],
+    );
+    assert.deepEqual(audit.rows, [
+      { source_name: "locations.csv, assets.csv" },
+    ]);
+    assert.deepEqual(
+      parseImportReport((await call(ada, "POST", imports(), request)).body),
+      done,
+    );
+    assert.deepEqual(await listed("asset"), []);
+    assert.deepEqual(await listed("location"), []);
+    assert.equal((await see(file("location", HALLS, "Name"))).status, 200);
+    assert.equal((await see(file("asset", PUMPS, null))).status, 200);
+  });
+  it("serialises mixed undo with another import at its location", async () => {
+    const first = await load(mixedFiles());
+    const next = file("asset", "ID,Name,Location,Parent\nA4,Fan,Coil Bay,");
+    const digest = parseImportPreview((await see(next)).body).digest;
+    const plan = await look(first);
+    const [removed, added] = await Promise.all([
+      send(first, plan),
+      call(ada, "POST", imports(), { ...next, id: randomUUID(), digest }),
+    ]);
+    if (removed.status === 200) {
+      assert.equal(added.status, 409);
+      assert.equal((added.body as Values).error, "preview_changed");
+      assert.deepEqual(await listed("asset"), []);
+      assert.deepEqual(await listed("location"), []);
+    } else {
+      assert.equal(removed.status, 409);
+      assert.equal(added.status, 201);
+      assert.equal((await listed("asset")).length, 4);
+      assert.equal((await listed("location")).length, 2);
+    }
+  });
+  it("mixed undo retains a retired asset, parent, location and its ancestors only", async () => {
+    const set = mixedFiles();
+    const first = await load(set);
+    await retire(idOf(first, "A2"));
+    const done = await undo(first);
+    assert.deepEqual(done.kept.map((k) => k.name).sort(), [
+      "Coil Bay",
+      "Coil press",
+      "Coil pump",
+      "Kiln Hall",
+    ]);
+    assert.equal(
+      done.kept.find((k) => k.id === idOf(first, "A2"))?.location,
+      "Coil Bay",
+    );
+    for (const id of ["L1", "L2"])
+      assert.ok((await rowOf("location", idOf(first, id))).undone_at);
+    assert.deepEqual(await listed("location"), []);
+    const again = parseImportPreview((await see(set)).body);
+    assert.equal(
+      again.outcomes.filter((o) => o.reason?.code === "kept_undone").length,
+      4,
+    );
+    assert.equal((await see(file("location", HALLS, null))).status, 409);
+  });
+  it("mixed undo with only a kept asset frees location mappings and leaves its original site location untouched", async () => {
+    const yard = await make("location", { name: "Yard" });
+    const first = await load({
+      files: [
+        sourceFile(file("asset", "ID,Name,Location\nA1,Fan,Yard")),
+        sourceFile(file("location", HALLS)),
+      ],
+    });
+    await retire(idOf(first, "A1"));
+    await undo(first);
+    assert.equal((await rowOf("location", yard)).undone_at, null);
+    assert.equal((await see(file("location", HALLS, null))).status, 200);
+    assert.equal((await see(file("asset", PUMPS, null))).status, 409);
+  });
+  it("mixed sources require identifiers within a kind and ignore sources that made nothing", async () => {
+    const a = sourceFile(file("location", HALLS));
+    const b = sourceFile(
+      file("location", "ID,Name\nZ,Annex", null),
+      "annex.csv",
+    );
+    assert.deepEqual((await see({ files: [a, b] })).body, {
+      error: "needs_identifying_column",
+      kind: "location",
+      source: "annex.csv",
+    });
+    assert.equal((await see({ files: [b] })).status, 200);
+    await load({
+      files: [a, sourceFile(file("location", "ID,Name\nZ,"), "empty.csv")],
+    });
+    assert.equal(
+      (await see(file("location", "ID,Name\nZ,Annex", "Name"))).status,
+      200,
+    );
+  });
 
   it("removes everything the import created and leaves the rest as it was", async () => {
     const yard = await make("location", { name: "Yard" });
@@ -1184,7 +1310,8 @@ describe("undoing an import (#1478)", () => {
     assert.deepEqual((await adding)?.body, refused);
   });
 
-  it("an agent's proposal that races the undo never waits on a removed record", async () => {
+  /** An agent that may only propose work at the site. */
+  const planningAgent = async (): Promise<Headers> => {
     const added = await call(ada, "POST", "/api/agents", {
       name: "Bay Bot",
       acts_for_id: null,
@@ -1192,7 +1319,11 @@ describe("undoing an import (#1478)", () => {
       company_role: null,
     });
     assert.equal(added.status, 201, JSON.stringify(added.body));
-    const bot = h.bearer(parseAgentWithKey(added.body).key.key);
+    return h.bearer(parseAgentWithKey(added.body).key.key);
+  };
+
+  it("an agent's proposal that races the undo never waits on a removed record", async () => {
+    const bot = await planningAgent();
     for (const { path, link, error } of [
       { path: "assets", link: "location_id", error: "asset_location_missing" },
       {
@@ -1231,6 +1362,74 @@ describe("undoing an import (#1478)", () => {
         ),
         1,
       );
+    }
+  });
+
+  it("a proposal on an asset moved off a place as it was undone takes the asset's new place, or is refused", async () => {
+    const yard = await make("location", { name: "Yard" });
+    const bot = await planningAgent();
+    for (const removed of [false, true]) {
+      const halls = await run("location", HALLS);
+      const hoist = await make("asset", {
+        name: "Hoist",
+        location_id: idOf(halls, "L2"),
+      });
+      const request = { ...bot, "x-hum-request-id": randomUUID() };
+      const propose = () =>
+        call(request, "POST", `/api/sites/${site}/work-orders`, {
+          asset_id: hoist,
+          location_id: null,
+          title: "Check the hoist rope",
+          work_type: "corrective",
+          urgency: "normal",
+          reason: "Seen on the last round",
+        });
+      const left = async () =>
+        (
+          await h.pool.query(
+            `SELECT (SELECT count(*)::int FROM agent_proposal WHERE site_id = $1) AS proposals,
+               (SELECT count(*)::int FROM hum_event
+                WHERE site_id = $1 AND kind = 'agent_proposal_made') AS events,
+               (SELECT count(*)::int FROM notification WHERE site_id = $1) AS notifications,
+               (SELECT count(*)::int FROM audit_entry
+                WHERE site_id = $1 AND table_name = 'agent_proposal') AS trail`,
+            [site],
+          )
+        ).rows[0];
+      const before = await left();
+
+      // It has read the asset's place, and its row waits to be saved.
+      let asking: ReturnType<typeof propose> | undefined;
+      await withActor(h.pool, h.admin, async (tx) => {
+        await tx.client.query("LOCK TABLE agent_proposal IN SHARE MODE");
+        asking = propose();
+        await waiting();
+        await move(hoist, yard);
+        await undo(halls);
+        if (removed)
+          await withActor(h.pool, h.admin, (other) =>
+            removeRecord(other, "asset", hoist),
+          );
+      });
+      const answer = await asking;
+      assert.ok(answer);
+      if (removed) {
+        assert.equal(answer.status, 409, JSON.stringify(answer.body));
+        assert.equal((answer.body as Values).error, "work_order_asset_missing");
+        assert.deepEqual(await left(), before);
+        continue;
+      }
+      assert.equal(answer.status, 202, JSON.stringify(answer.body));
+      const { rows } = await h.pool.query(
+        "SELECT proposed ->> 'location_id' AS place FROM agent_proposal WHERE site_id = $1",
+        [site],
+      );
+      assert.deepEqual(rows, [{ place: yard }]);
+      const once = await left();
+      assert.deepEqual([once.proposals, once.events, once.trail], [1, 1, 1]);
+      // The same request sent again is answered as it was, and makes nothing.
+      assert.deepEqual(await propose(), answer);
+      assert.deepEqual(await left(), once);
     }
   });
 

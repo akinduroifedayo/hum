@@ -1125,3 +1125,37 @@ describe("saved layout review", () => {
     assert.equal(importCopy.confirmValues("asset", 1), "Confirm for 1 asset");
   });
 });
+
+it("names the kind when a source in a set was identified another way", () => {
+  assert.match(
+    importCopy.refusal(
+      {
+        error: "identified_by_other_column",
+        batch: 1,
+        column: 0,
+        kind: "asset",
+        source: "press.csv",
+      },
+      "asset",
+      "Bay",
+      ["ID"],
+    ),
+    /Assets/,
+  );
+});
+
+it("only calls a missing identifier a repeat when a previous import requires it", () => {
+  const refusal = {
+    error: "needs_identifying_column",
+    source: "good.csv",
+    kind: "location",
+  } as const;
+  assert.equal(
+    importCopy.refusalTitle(refusal, "other.csv", true),
+    "good.csv needs a column that identifies each record",
+  );
+  assert.equal(
+    importCopy.refusalTitle(refusal, "other.csv", false),
+    "good.csv can’t be imported again",
+  );
+});

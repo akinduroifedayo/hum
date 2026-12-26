@@ -41,8 +41,9 @@ export function ImportReportView({
   heading: RefObject<HTMLHeadingElement | null>;
   onNext: () => void;
 }) {
-  const { headers, undone, kept } = report;
+  const { undone, kept } = report;
   const stayed = new Set(kept.map(({ id }) => id));
+  const { headers } = report;
   const kinds = importKinds.filter(
     (k) =>
       report.sources?.some((s) => s.mapping?.kind === k) ?? k === report.kind,

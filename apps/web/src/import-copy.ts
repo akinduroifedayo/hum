@@ -176,7 +176,7 @@ export const importCopy = {
     t(`web.import.undo.${reason}`, counted(count)),
   /** Such as `23 work orders` and `On 9 imported assets`. */
   dependents: (
-    kind: ImportKind,
+    kind: ImportKind | "mixed",
     { kind: made, count, on }: ImportDependents,
   ) => ({
     made: t(`web.import.undo.made.${made}`, counted(count)),
@@ -207,22 +207,40 @@ export const importCopy = {
           total: t("web.import.count.records", counted(total)),
         });
   },
+  refusalTitle: (refusal: ImportRefusal, name: string, sharedKind: boolean) => {
+    const file = refusal.source ?? name;
+    if (refusal.error === "needs_identifying_column" && sharedKind)
+      return t("web.import.missingIdentifier", { file });
+    return refusal.error === "identified_by_other_column"
+      ? t("web.import.refusedFile", { file })
+      : t("web.import.again", { file });
+  },
   refusal: (
     refusal: ImportRefusal,
     kind: ImportKind,
     site: string,
     headers: readonly string[],
   ): string => {
+    const label = refusal.kind
+      ? `${t(`web.import.kind.${refusal.kind}`)} · `
+      : "";
     switch (refusal.error) {
       case "needs_identifying_column":
-        return t(`web.import.needsId.${kind}`, { site });
+        return refusal.source
+          ? label + t("web.import.needsSourceId")
+          : t(`web.import.needsId.${kind}`, { site });
       case "imported_without_ids":
-        return t("web.import.withoutIds", { batch: number(refusal.batch) });
+        return (
+          label + t("web.import.withoutIds", { batch: number(refusal.batch) })
+        );
       case "identified_by_other_column":
-        return t("web.import.otherColumn", {
-          batch: number(refusal.batch),
-          column: importCopy.columnName(headers, refusal.column),
-        });
+        return (
+          label +
+          t("web.import.otherColumn", {
+            batch: number(refusal.batch),
+            column: importCopy.columnName(headers, refusal.column),
+          })
+        );
     }
   },
 };

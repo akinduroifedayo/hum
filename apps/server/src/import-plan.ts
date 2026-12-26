@@ -40,7 +40,9 @@ export interface SiteRecords {
   locations: readonly SiteRecord[];
   assets: readonly SiteAsset[];
   /** What an undone import of this kind kept, out of everyday lists. */
-  undone?: readonly Pick<SiteRecord, "code" | "source_ids">[];
+  undone?: readonly (Pick<SiteRecord, "code" | "source_ids"> & {
+    kind: ImportKind;
+  })[];
 }
 
 /** A record to write: its parent is in Hum already, or is another record of this import. */
@@ -359,11 +361,12 @@ function planKind(
     for (const id of record.source_ids)
       bySource.set(id, [...(bySource.get(id) ?? []), record]);
 
-  // Only an asset is ever kept, so a location's number never meets one.
   const undone = new Map(
-    (kind === "asset" ? (site.undone ?? []) : []).flatMap(
-      ({ code, source_ids }) => source_ids.map((id) => [id, code] as const),
-    ),
+    (site.undone ?? [])
+      .filter((r) => r.kind === kind)
+      .flatMap(({ code, source_ids }) =>
+        source_ids.map((id) => [id, code] as const),
+      ),
   );
 
   const parents = new Finder();

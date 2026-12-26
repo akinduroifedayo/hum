@@ -521,6 +521,7 @@ export const CSV_COPIES: readonly CsvCopy[] = [
       parent_id: "r.parent_id",
       parent_name: "up.name",
       removed_at: "r.deleted_at",
+      undone_at: "r.undone_at",
     },
   },
   {
@@ -546,6 +547,7 @@ export const CSV_COPIES: readonly CsvCopy[] = [
       installed_on: "r.installed_on",
       details: hidden("r.field_values"),
       removed_at: "r.deleted_at",
+      undone_at: "r.undone_at",
     },
   },
   {

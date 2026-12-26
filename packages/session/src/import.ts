@@ -54,6 +54,21 @@ export interface ImportSourceInfo extends SourceChoices {
   mapping: ImportMapping | null;
 }
 
+/** A workbook contributes one source name per sheet, repeated for each mapped kind. */
+export function importFileNames(batch: {
+  file_name: string;
+  sources?: readonly ImportSourceInfo[] | null;
+}): string[] {
+  if (!batch.sources?.length) return [batch.file_name];
+  return [
+    ...new Set(
+      batch.sources.map(
+        ({ name }) => /^(.+?\.xlsx) › /i.exec(name)?.[1] ?? name,
+      ),
+    ),
+  ];
+}
+
 export const importFields = {
   location: ["name", "parent"],
   asset: [
@@ -246,6 +261,8 @@ export const importKeptReasons = ["retired", "linked"] as const;
 export type ImportKeptReason = (typeof importKeptReasons)[number];
 
 export interface ImportKept {
+  /** The place the same undo kept with this asset. */
+  location?: string;
   id: string;
   code: string;
   name: string;
@@ -285,7 +302,7 @@ export interface ImportDependent {
   id: string;
   code: string | null;
   name: string;
-  /** Only on an asset that an undone import kept, out of everyday lists. */
+  /** Only on a record that an undone import kept, out of everyday lists. */
   kept?: ImportKeptReason;
 }
 
@@ -298,6 +315,7 @@ export type ImportUndo =
       /** Names exactly these records. The undo runs only if it still holds. */
       digest: string;
       removed: number;
+      by_kind?: { asset: number; location: number; kept_locations: number };
       kept: Record<ImportKeptReason, number>;
     }
   | { state: "blocked"; dependents: ImportDependents[] }
@@ -670,6 +688,9 @@ export function parseImportReport(body: unknown): ImportReport {
         id: recordId(kept.id, "kept.id"),
         code: str(kept.code, "kept.code"),
         name: str(kept.name, "kept.name"),
+        ...(kept.location !== undefined && {
+          location: str(kept.location, "kept.location"),
+        }),
         reason: oneOf(importKeptReasons, kept.reason, "kept.reason"),
       };
     }),
@@ -685,10 +706,19 @@ export function parseImportUndo(body: unknown): ImportUndo {
   switch (undo.state) {
     case "ready": {
       const kept = object(undo.kept, "kept");
+      const by =
+        undo.by_kind === undefined ? null : object(undo.by_kind, "by_kind");
       return {
         state: undo.state,
         digest: str(undo.digest, "digest"),
         removed: amount(undo.removed, "removed"),
+        ...(by && {
+          by_kind: {
+            asset: amount(by.asset, "asset"),
+            location: amount(by.location, "location"),
+            kept_locations: amount(by.kept_locations, "kept_locations"),
+          },
+        }),
         kept: {
           retired: amount(kept.retired, "kept.retired"),
           linked: amount(kept.linked, "kept.linked"),

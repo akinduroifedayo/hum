@@ -113,7 +113,7 @@ async function placesOf(
   const { rows } = await db.query<ApprovalChoices["places"][number]>(
     `SELECT 'location' AS kind, l.id, l.code, hum_location_name(l, $2) AS name,
             l.parent_id, NULL::uuid AS location_id, false AS retired
-     FROM location l WHERE l.site_id = $1 AND l.deleted_at IS NULL
+     FROM location l WHERE l.site_id = $1 AND l.deleted_at IS NULL AND l.undone_at IS NULL
      UNION ALL
      SELECT 'asset', a.id, a.code, a.name, a.parent_id, a.location_id, a.state = 'retired'
      FROM asset a WHERE a.site_id = $1 AND a.deleted_at IS NULL AND a.undone_at IS NULL
@@ -190,7 +190,7 @@ async function refusedField(
     const kind = rule.asset_id ? "asset" : "location";
     const { rows } = await db.query(
       `SELECT 1 FROM ${kind} WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL
-         ${rule.asset_id ? "AND undone_at IS NULL" : ""}`,
+         AND undone_at IS NULL`,
       [place, site],
     );
     if (rows.length === 0) return "place";

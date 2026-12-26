@@ -188,7 +188,7 @@ export function PurchaseWindow({
   return (
     <Modal
       {...modal}
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle={whole ? "fullScreen" : "pageSheet"}
       statusBarTranslucent={android}
       navigationBarTranslucent={android}

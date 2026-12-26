@@ -18,6 +18,7 @@ import {
   type ImportRefusal,
   type ImportReport,
   type ImportUndo,
+  importFileNames,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -59,6 +60,8 @@ import { processNameplateProofs } from "./nameplate.ts";
 type Db = Pool | PoolClient;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 
 export interface ImportsService {
   read: typeof readSources;
@@ -103,7 +106,7 @@ async function siteRecords(
     SiteRecord & { name_message_key: string | null }
   >(
     `SELECT t.id, t.code, t.name, t.name_message_key, t.parent_id, ${SOURCES}
-     FROM location t WHERE t.site_id = $1 AND t.deleted_at IS NULL
+     FROM location t WHERE t.site_id = $1 AND t.deleted_at IS NULL AND t.undone_at IS NULL
      ORDER BY t.code, t.id`,
     [siteId, "location" satisfies ImportKind],
   );
@@ -119,16 +122,15 @@ async function siteRecords(
           [siteId, kind],
         )
       : { rows: [] };
-  const undone =
-    kind === "asset"
-      ? await db.query<NonNullable<SiteRecords["undone"]>[number]>(
-          `SELECT t.code, ${SOURCES} FROM asset t
-           WHERE t.site_id = $1 AND t.deleted_at IS NULL
-             AND t.undone_at IS NOT NULL
-           ORDER BY t.code, t.id`,
-          [siteId, kind],
-        )
-      : { rows: [] };
+  const undone = await db.query<NonNullable<SiteRecords["undone"]>[number]>(
+    `SELECT coalesce(r.kind,b.kind) AS kind,coalesce(a.code,l.code) AS code, array_agg(r.source_id) AS source_ids
+     FROM import_batch b JOIN import_batch_row r ON b.id=r.batch_id
+     LEFT JOIN asset a ON a.id=r.record_id AND a.undone_at IS NOT NULL AND a.deleted_at IS NULL
+     LEFT JOIN location l ON l.id=r.record_id AND l.undone_at IS NOT NULL AND l.deleted_at IS NULL
+     WHERE b.site_id=$1 AND r.result='new' AND r.source_id IS NOT NULL AND (a.id IS NOT NULL OR l.id IS NOT NULL)
+     GROUP BY 1,2`,
+    [siteId],
+  );
   return {
     locations: locations.rows.map(({ name_message_key, ...row }) => ({
       ...row,
@@ -138,12 +140,6 @@ async function siteRecords(
     undone: undone.rows,
   };
 }
-
-/** An import that wasn't undone, or that kept a record of this kind when it was. */
-const STANDS = `(undone_at IS NULL OR EXISTS (
-  SELECT 1 FROM import_batch_kept k
-  JOIN import_batch_row r ON r.batch_id = k.batch_id AND r.record_id = k.record_id
-  WHERE k.batch_id = import_batch.id AND coalesce(r.kind, import_batch.kind) = $2))`;
 
 /**
  * Why this file can't come in here at all, judged from the imports of its
@@ -160,13 +156,19 @@ async function refusalOf(
     identify: number | null;
     same: boolean;
   }>(
-    `SELECT number, identify, headers = $3::jsonb AS same FROM import_batch
-     WHERE site_id = $1 AND kind = $2 AND sources IS NULL AND ${STANDS}
-     UNION ALL
-     SELECT number,(s->'mapping'->>'identify')::int,s->'headers'=$3::jsonb
-     FROM import_batch CROSS JOIN LATERAL jsonb_array_elements(sources) s
-     WHERE site_id=$1 AND s->'mapping'->>'kind'=$2 AND ${STANDS}
-     ORDER BY number DESC`,
+    `SELECT b.number,
+       CASE WHEN b.sources IS NULL THEN b.identify ELSE (s->'mapping'->>'identify')::int END AS identify,
+       coalesce(s->'headers', b.headers) = $3::jsonb AS same
+     FROM import_batch b
+     LEFT JOIN LATERAL jsonb_array_elements(b.sources) s ON true
+     WHERE b.site_id = $1 AND coalesce(s->'mapping'->>'kind',b.kind) = $2
+       AND EXISTS (
+         SELECT 1 FROM import_batch_row r
+         WHERE r.batch_id=b.id AND r.result='new' AND coalesce(r.kind,b.kind)=$2
+           AND (b.sources IS NULL OR r.origins @> jsonb_build_array(jsonb_build_object('source',s->>'name')))
+           AND (b.undone_at IS NULL OR EXISTS (
+             SELECT 1 FROM import_batch_kept k WHERE k.batch_id=b.id AND k.record_id=r.record_id)))
+     ORDER BY b.number DESC`,
     [siteId, mapping.kind, JSON.stringify(table.headers)],
   );
   if (mapping.identify === null)
@@ -248,6 +250,14 @@ async function planFor(
   file: ReadSet,
 ): Promise<Planned | ImportRefusal | { error: "bad_request" }> {
   for (const source of file.files) {
+    const { kind, identify } = source.mapping;
+    if (
+      identify === null &&
+      file.files.some(
+        (other) => other !== source && other.mapping.kind === kind,
+      )
+    )
+      return { error: "needs_identifying_column", source: source.name, kind };
     const refusal = await refusalOf(db, siteId, source);
     if (refusal)
       return source.name
@@ -301,8 +311,8 @@ async function planFor(
   };
 }
 
-const BATCH_COLUMNS = `b.id, b.number, b.kind, b.sources, b.file_name,
-  b.created_at, p.name AS created_by, b.headers, b.digest, b.created_by AS person_id,
+const BATCH_COLUMNS = `b.id, b.number, b.kind, b.sources, b.file_name, b.created_at,
+  p.name AS created_by, b.headers, b.digest, b.created_by AS person_id,
   b.undone_at, u.name AS undone_by`;
 // i18n-ignore: SQL syntax
 const BATCHES = `import_batch b JOIN person p ON p.id::text = b.created_by
@@ -359,9 +369,13 @@ async function readReport(
     [id],
   );
   const kept = await db.query<ImportKept>(
-    `SELECT a.id, a.code, a.name, k.reason FROM import_batch_kept k
-     JOIN asset a ON a.id = k.record_id WHERE k.batch_id = $1
-     ORDER BY k.reason DESC, length(a.code), a.code`,
+    `SELECT k.record_id AS id, coalesce(a.code,l.code) AS code, coalesce(a.name,l.name) AS name,
+            k.reason, place.name AS location FROM import_batch_kept k
+     LEFT JOIN asset a ON a.id=k.record_id LEFT JOIN location l ON l.id=k.record_id
+     LEFT JOIN location place ON place.id=a.location_id AND place.site_id=k.site_id
+       AND EXISTS (SELECT 1 FROM import_batch_kept p WHERE p.batch_id=k.batch_id AND p.record_id=place.id)
+     WHERE k.batch_id = $1
+     ORDER BY k.reason DESC, length(coalesce(a.code,l.code)), code`,
     [id],
   );
   const newest = batch.undone_at ? null : await newestBatch(db, siteId);
@@ -369,7 +383,9 @@ async function readReport(
     ...toBatch(batch, countImport(outcomes.rows)),
     headers: batch.headers,
     outcomes: outcomes.rows,
-    kept: kept.rows,
+    kept: kept.rows.map(({ location, ...row }) =>
+      location ? { ...row, location } : row,
+    ),
     undo_first: newest?.id === id ? null : newest,
   };
 }
@@ -442,8 +458,9 @@ async function writeImport(
   const first = file.files[0];
   if (!first) throw new PlanRefused();
   const { kind, columns, identify } = first.mapping;
-  let sourceName = file.file_name;
-  await nameSource(tx, role, id, sourceName);
+  const auditAs = (name: string) => nameSource(tx, role, id, name);
+  let sourceName = importFileNames(file).join(", ");
+  await auditAs(sourceName);
   const last = await tx.client.query<{ number: number }>(
     "SELECT coalesce(max(number), 0) AS number FROM import_batch WHERE site_id = $1",
     [site.id],
@@ -465,7 +482,7 @@ async function writeImport(
     const outcome = plan.outcomes[record.outcome];
     const source = outcome?.origins?.[0]?.source ?? file.file_name;
     if (source !== sourceName) {
-      await nameSource(tx, role, id, source);
+      await auditAs(source);
       sourceName = source;
     }
     const { parent } = record;
@@ -669,16 +686,14 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
       const plan = UUID.test(id)
         ? await planUndo(pool, siteId, id.toLowerCase())
         : null;
-      return plan && plan.undo;
+      return plan?.undo ?? null;
     },
 
     async undo(personId, siteId, id, body) {
       if (!UUID.test(id)) return { error: "not_found" };
       const batchId = id.toLowerCase();
       if (
-        typeof body !== "object" ||
-        body === null ||
-        !("digest" in body) ||
+        !isObject(body) ||
         Object.keys(body).some((k) => k !== "digest") ||
         typeof body.digest !== "string"
       )
@@ -697,7 +712,7 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
           return { error: "undo_changed", undo: plan.undo };
         const role = actingRole(at.held, "importRecords");
         if (!role) return { error: "role_refused" };
-        await nameSource(tx, role, batchId, before.file_name);
+        await nameSource(tx, role, batchId, importFileNames(before).join(", "));
         await writeUndo(tx, siteId, batchId, plan);
         const report = await readReport(tx.client, siteId, batchId);
         if (!report) throw new Error(`import ${batchId} is gone`);

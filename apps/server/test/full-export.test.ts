@@ -154,6 +154,15 @@ async function importCsv(
     ).toString("base64"),
     mapping: { kind, columns: heads.map(([, field]) => field), identify: 0 },
   };
+  return importFiles(h, token, site, send);
+}
+
+async function importFiles(
+  h: SyncHarness,
+  token: string,
+  site: string,
+  send: object,
+) {
   const at = `/api/sites/${site}/imports`;
   const seen = await call(h, h.app, token, "POST", `${at}/preview`, send);
   assert.equal(seen.status, 200);
@@ -1243,10 +1252,10 @@ describe("a full export's package", () => {
     assert.deepEqual(
       imports.map(({ report }) => report.counts),
       [
-        { new: 2, no_change: 0, skipped: 0, error: 1 },
-        { new: 1, no_change: 1, skipped: 1, error: 1 },
-        { new: 1, no_change: 0, skipped: 0, error: 1 },
-        { new: 1, no_change: 1, skipped: 0, error: 1 },
+        { new: 2, no_change: 0, skipped: 0, left_out: 0, error: 1 },
+        { new: 1, no_change: 1, skipped: 1, left_out: 0, error: 1 },
+        { new: 1, no_change: 0, skipped: 0, left_out: 0, error: 1 },
+        { new: 1, no_change: 1, skipped: 0, left_out: 0, error: 1 },
       ],
     );
     for (const [table, rows] of [
@@ -1328,7 +1337,7 @@ describe("a full export's package", () => {
       .filter((r) => r.result === "new");
     assert.equal(fresh.length, 5);
     for (const row of fresh) {
-      const kind = batches.get(row.batch_id)?.kind as ImportKind;
+      const kind = (row.kind ?? batches.get(row.batch_id)?.kind) as ImportKind;
       const record = made.records(kind).find((r) => r.id === row.record_id);
       assert.equal(record?.name, row.name);
       assert.equal(record?.site_id, siteB);
@@ -1859,6 +1868,209 @@ describe("where each earlier restore happened (#1487)", () => {
       assert.ok(made.about.hum.migrations.includes("0185_sync_era.sql"));
     }
   });
+});
+
+async function exportAfterUndo(
+  h: SyncHarness,
+  token: string,
+  site: string,
+  report: ImportReport,
+  asset: string,
+) {
+  const sent = async (method: string, path: string, body?: unknown) => {
+    const res = await call(h, h.app, token, method, path, body);
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  await sent("POST", `/api/assets/${asset}/retire`, {
+    reason: "Scrapped",
+    children: "move_up",
+    child_ids: [],
+  });
+  const undo = `/api/sites/${site}/imports/${report.id}/undo`;
+  const ready = parseImportUndo(await sent("GET", undo));
+  assert.ok(ready.state === "ready");
+  await sent("POST", undo, { digest: ready.digest });
+
+  const page = await make(h, token);
+  const { bytes } = await downloaded(h, token, page.latest?.id as string);
+  return unpack(bytes);
+}
+
+async function checkCsvMarks(
+  h: SyncHarness,
+  made: ReturnType<typeof unpack>,
+  kind: ImportKind,
+) {
+  const [heading = [], ...rows] = made
+    .read(`csv/${kind}s.csv`)
+    .toString("utf8")
+    .slice(1)
+    .trimEnd()
+    .split("\r\n")
+    .map((line) => line.slice(1, -1).split('","'));
+  const cell = (row: readonly string[], name: string) =>
+    row[heading.indexOf(name)];
+  const marks = await h.pool.query<{ row: string[] }>(
+    `SELECT ARRAY[id::text, coalesce(deleted_at::text, ''), coalesce(undone_at::text, '')] AS row
+     FROM ${kind} ORDER BY id`,
+  );
+  assert.deepEqual(
+    rows.map((row) =>
+      ["id", "removed_at", "undone_at"].map((name) => cell(row, name)),
+    ),
+    marks.rows.map(({ row }) => row),
+  );
+}
+
+test("a full export preserves a split workbook, left-out rows, kept locations and legacy identities", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const token = (await h.signIn(h.admin)).token;
+  const site = (await h.createSite("Quay Yard", [])).id;
+  const { report: legacy } = await importCsv(
+    h,
+    token,
+    site,
+    "location",
+    "dock.csv",
+    [
+      ["ID", null],
+      ["Name", "name"],
+    ],
+    [["L1", "Dock"]],
+  );
+  const source = "plant-review.xlsx › Mixed";
+  const { report } = await importFiles(h, token, site, {
+    files: [
+      {
+        file_name: "plant-review.xlsx",
+        file: fs
+          .readFileSync(
+            new URL("./import-fixtures/plant-review.xlsx", import.meta.url),
+          )
+          .toString("base64"),
+        sources: [
+          {
+            sheet: "Mixed",
+            header_row: 1,
+            split: {
+              column: 0,
+              choices: [
+                { value: "Location", kind: "location" },
+                { value: "Asset", kind: "asset" },
+                { value: "Meter", kind: "left_out" },
+                { value: "PM", kind: "left_out" },
+              ],
+            },
+            mappings: ["location", "asset"].map((kind) => ({
+              kind,
+              identify: 1,
+              columns: [null, "name", null, null, null],
+            })),
+            placements: [{ row: 3, target: { source, row: 2 } }],
+          },
+        ],
+      },
+    ],
+  });
+  const asset = report.outcomes.find((o) => o.kind === "asset")?.record_id;
+  const place = report.outcomes.find((o) => o.kind === "location")?.record_id;
+  assert.ok(asset && place);
+  const made = await exportAfterUndo(h, token, site, report, asset);
+  t.after(made.remove);
+  const batches = await sameAsStored(h, made, "import_batch");
+  const batch = batches.find((b) => b.id === report.id);
+  assert.ok(batch?.undone_at);
+  assert.deepEqual(batch.sources, report.sources);
+  const rows = await sameAsStored(h, made, "import_batch_row");
+  const old = rows.find((r) => r.batch_id === legacy.id);
+  assert.equal(old?.kind, null);
+  assert.equal(old?.origins, null);
+  const omitted = rows
+    .filter((r) => r.result === "left_out")
+    .sort((a, b) => a.position - b.position);
+  assert.deepEqual(
+    omitted.map((r) => [r.name, r.kind, r.record_id, r.origins]),
+    [
+      ["Meter", null, null, [{ source, row: 4 }]],
+      ["PM", null, null, [{ source, row: 5 }]],
+    ],
+  );
+  const kept = await sameAsStored(h, made, "import_batch_kept", "record_id");
+  assert.deepEqual(
+    new Map(kept.map((k) => [k.record_id, k.reason])),
+    new Map([
+      [asset, "retired"],
+      [place, "linked"],
+    ]),
+  );
+  for (const [kind, id] of [
+    ["location", place],
+    ["asset", asset],
+  ] as const) {
+    assert.equal(rows.find((r) => r.record_id === id)?.kind, kind);
+    assert.equal(
+      (await sameAsStored(h, made, kind)).find((r) => r.id === id)?.undone_at,
+      batch.undone_at,
+    );
+  }
+  await checkCsvMarks(h, made, "location");
+});
+
+test("an export after an import is undone holds what it removed, what it kept and why", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const token = (await h.signIn(h.admin)).token;
+  const site = (await h.createSite("Dallas Plant 02", [])).id;
+  await withActor(h.pool, h.admin, (tx) =>
+    createRecord(tx, "location", { site_id: site, name: "Hall 1" }),
+  );
+  const { report } = await importCsv(
+    h,
+    token,
+    site,
+    "asset",
+    "assets.csv",
+    [
+      ["ID", null],
+      ["Name", "name"],
+      ["Location", "location"],
+      ["Under", "parent"],
+    ],
+    [
+      ["A1", "Coil press", "Hall 1", ""],
+      ["A2", "Coil pump", "Hall 1", "Coil press"],
+      ["A3", "Quench fan", "Hall 1", ""],
+    ],
+  );
+  const [press, pump, fan] = report.outcomes.map((o) => o.record_id as string);
+  assert.ok(pump);
+  const made = await exportAfterUndo(h, token, site, report, pump);
+  t.after(made.remove);
+  const [batch] = await sameAsStored(h, made, "import_batch");
+  assert.ok(batch?.undone_at);
+  assert.equal(batch.undone_by, h.admin);
+  const kept = await sameAsStored(h, made, "import_batch_kept", "record_id");
+  assert.deepEqual(
+    new Map(kept.map((k) => [k.record_id, [k.batch_id, k.reason]])),
+    new Map([
+      [pump, [report.id, "retired"]],
+      [press, [report.id, "linked"]],
+    ]),
+  );
+  const assets = new Map(
+    (await sameAsStored(h, made, "asset")).map((a) => [a.id, a]),
+  );
+  assert.equal(assets.size, 3);
+  assert.ok(assets.get(fan)?.deleted_at);
+  assert.equal(assets.get(fan)?.undone_at, null);
+  for (const id of [press, pump]) {
+    assert.equal(assets.get(id)?.deleted_at, null);
+    assert.equal(assets.get(id)?.undone_at, batch.undone_at);
+  }
+
+  await checkCsvMarks(h, made, "asset");
 });
 
 test("a full export keeps saved value and kind choices and the retired asset kept by Undo", async (t) => {

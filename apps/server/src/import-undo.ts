@@ -17,6 +17,8 @@ type Db = Pool | PoolClient;
 
 /** One record a batch created and still has at the site. */
 interface Created {
+  kind: ImportKind;
+  location_id: string | null;
   id: string;
   parent_id: string | null;
   retired: boolean;
@@ -25,7 +27,8 @@ interface Created {
 export interface UndoPlan {
   undo: ImportUndo;
   /** To soft-delete, each record before the one it goes under. */
-  remove: string[];
+  remove: Created[];
+  created: Map<string, Created>;
   /** To mark and keep, with why. */
   keep: Map<string, ImportKeptReason>;
 }
@@ -48,20 +51,15 @@ export async function newestBatch(
  * PMs, people, parts) adds its table here, then its links and what an undo
  * has to keep of it in `keptOf`.
  */
-const CREATED = {
-  location: `SELECT x.id, x.parent_id, false AS retired FROM location x`,
-  asset: `SELECT x.id, x.parent_id, x.state = 'retired' AS retired FROM asset x`,
-} as const satisfies Record<ImportKind, string>;
-
-async function createdBy(
-  db: Db,
-  batchId: string,
-  kind: ImportKind,
-): Promise<Created[]> {
+async function createdBy(db: Db, batchId: string): Promise<Created[]> {
   const { rows } = await db.query<Created>(
-    `${CREATED[kind]}
-     JOIN import_batch_row r ON r.record_id = x.id AND r.result = 'new'
-     WHERE r.batch_id = $1 AND x.deleted_at IS NULL ORDER BY r.position`,
+    `SELECT coalesce(r.kind,b.kind) AS kind,r.record_id AS id,
+    coalesce(a.parent_id,l.parent_id) AS parent_id, a.location_id, coalesce(a.state='retired',false) AS retired
+ FROM import_batch_row r JOIN import_batch b ON b.id=r.batch_id
+ LEFT JOIN asset a ON coalesce(r.kind,b.kind)='asset' AND a.id=r.record_id AND a.deleted_at IS NULL
+ LEFT JOIN location l ON coalesce(r.kind,b.kind)='location' AND l.id=r.record_id AND l.deleted_at IS NULL
+ WHERE r.batch_id=$1 AND r.result='new' AND (a.id IS NOT NULL OR l.id IS NOT NULL)
+ ORDER BY r.position`,
     [batchId],
   );
   return rows;
@@ -75,14 +73,15 @@ function keptOf(
   for (const { id, retired } of created.values())
     if (retired) kept.set(id, "retired");
   for (const id of kept.keys()) {
-    const parent = created.get(id)?.parent_id;
-    if (parent && created.has(parent) && !kept.has(parent))
-      kept.set(parent, "linked");
+    const record = created.get(id);
+    for (const parent of [record?.parent_id, record?.location_id])
+      if (parent && created.has(parent) && !kept.has(parent))
+        kept.set(parent, "linked");
   }
   return kept;
 }
 
-function childrenFirst(created: ReadonlyMap<string, Created>): string[] {
+function childrenFirst(created: ReadonlyMap<string, Created>): Created[] {
   const depthOf = (id: string) => {
     let depth = 0;
     let above = created.get(id)?.parent_id;
@@ -92,10 +91,14 @@ function childrenFirst(created: ReadonlyMap<string, Created>): string[] {
     }
     return depth;
   };
-  return [...created.keys()]
-    .map((id) => ({ id, depth: depthOf(id) }))
-    .sort((a, b) => b.depth - a.depth)
-    .map(({ id }) => id);
+  return [...created.values()]
+    .map((record) => ({ record, depth: depthOf(record.id) }))
+    .sort(
+      (a, b) =>
+        Number(b.record.kind === "asset") - Number(a.record.kind === "asset") ||
+        b.depth - a.depth,
+    )
+    .map(({ record }) => record);
 }
 
 /** A record made at the site that names an asset or location: SQL on row `x`. */
@@ -141,7 +144,8 @@ const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
   ],
   location: [
     {
-      from: "location x",
+      from: "location x LEFT JOIN import_batch_kept k ON k.record_id=x.id AND x.undone_at IS NOT NULL",
+      kept: "k.reason",
       links: "x.parent_id",
       code: "x.code",
       name: "x.name",
@@ -336,27 +340,39 @@ export async function planUndo(
   );
   const batch = found.rows[0];
   if (!batch) return null;
-  const nothing = { remove: [], keep: new Map() };
+  const nothing = { remove: [], keep: new Map(), created: new Map() };
   if (batch.undone) return { undo: { state: "undone" }, ...nothing };
   const first = await newestBatch(db, siteId);
   if (first && first.id !== batchId)
     return { undo: { state: "later", first }, ...nothing };
 
   const created = new Map(
-    (await createdBy(db, batchId, batch.kind)).map((r) => [r.id, r] as const),
+    (await createdBy(db, batchId)).map((r) => [r.id, r] as const),
   );
   const dependents = await dependentsOn(db, siteId, [...created.keys()]);
   if (dependents.length > 0)
     return { undo: { state: "blocked", dependents }, ...nothing };
   const keep = keptOf(created);
-  const remove = childrenFirst(created).filter((id) => !keep.has(id));
+  const remove = childrenFirst(created).filter(({ id }) => !keep.has(id));
   const kept = { retired: 0, linked: 0 };
   for (const reason of keep.values()) kept[reason]++;
   return {
+    created,
     undo: {
       state: "ready",
+      ...([...created.values()].some((x) => x.kind !== batch.kind)
+        ? {
+            by_kind: {
+              asset: remove.filter((x) => x.kind === "asset").length,
+              location: remove.filter((x) => x.kind === "location").length,
+              kept_locations: [...keep.keys()].filter(
+                (id) => created.get(id)?.kind === "location",
+              ).length,
+            },
+          }
+        : {}),
       digest: createHash("sha256")
-        .update(JSON.stringify([batchId, remove, [...keep]]))
+        .update(JSON.stringify([batchId, [...created.values()], [...keep]]))
         .digest("hex"),
       removed: remove.length,
       kept,
@@ -402,18 +418,20 @@ export async function writeUndo(
   tx: ActorTx,
   siteId: string,
   batchId: string,
-  { remove, keep }: UndoPlan,
+  { remove, keep, created }: UndoPlan,
 ): Promise<void> {
-  const { rows } = await tx.client.query<{ kind: ImportKind; at: Date }>(
-    "SELECT kind, clock_timestamp() AS at FROM import_batch WHERE id = $1",
+  const { rows } = await tx.client.query<{ at: Date }>(
+    "SELECT clock_timestamp() AS at FROM import_batch WHERE id = $1",
     [batchId],
   );
   const batch = rows[0];
   if (!batch) throw new Error(`import ${batchId} is gone`);
-  for (const id of remove) await removeRecord(tx, batch.kind, id);
-  // Only an asset can be Retired, so a batch of locations keeps nothing.
-  for (const id of keep.keys())
-    await updateRecord(tx, "asset", id, { undone_at: batch.at });
+  for (const { id, kind } of remove) await removeRecord(tx, kind, id);
+  for (const id of keep.keys()) {
+    const record = created.get(id);
+    if (!record) throw new Error(`missing kept record ${id}`);
+    await updateRecord(tx, record.kind, id, { undone_at: batch.at });
+  }
   await tx.client.query(
     `INSERT INTO import_batch_kept (site_id, batch_id, record_id, reason)
      SELECT $1, $2, k.record_id, k.reason

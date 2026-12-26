@@ -86,7 +86,7 @@ export function createReportDraftAsks({
     >(
       `SELECT id, name, name_message_key, code, parent_id,
          deleted_at IS NULL AS live
-       FROM location WHERE site_id = $1 ORDER BY id`,
+       FROM location WHERE site_id = $1 AND undone_at IS NULL ORDER BY id`,
       [site],
     );
     return rows.map(({ name_message_key, ...place }) => ({

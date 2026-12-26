@@ -209,7 +209,7 @@ export async function applyLocationUpdate(
   // share on it while it waits for the site's tree lock.
   const found = await tx.client.query<DbRow>(
     `SELECT ${COLUMNS} FROM location l JOIN site s ON s.id = l.site_id
-     WHERE l.id = $2::uuid AND l.deleted_at IS NULL AND ${siteVisibleTo("$1")}
+     WHERE l.id = $2::uuid AND l.deleted_at IS NULL AND l.undone_at IS NULL AND ${siteVisibleTo("$1")}
      FOR NO KEY UPDATE OF l`,
     [personId, id],
   );
@@ -271,7 +271,7 @@ export function createLocationsService({
       if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
       const res = await pool.query<DbRow>(
         `SELECT ${COLUMNS} FROM location l
-         WHERE l.site_id = $1 AND l.deleted_at IS NULL AND ($2::uuid IS NULL OR l.id = $2) ORDER BY l.name, l.id`,
+         WHERE l.site_id = $1 AND l.deleted_at IS NULL AND l.undone_at IS NULL AND ($2::uuid IS NULL OR l.id = $2) ORDER BY l.name, l.id`,
         [siteId, id ?? null],
       );
       const ids = res.rows.map((r) => r.id);

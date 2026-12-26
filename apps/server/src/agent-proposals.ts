@@ -308,7 +308,7 @@ const RECORD_NOW_SQL = {
   location: `SELECT l.id, l.site_id, l.code, NULL AS state, l.field_versions,
       jsonb_build_object('name', l.name, 'code', l.code, 'parent_id', l.parent_id) AS values,
       l.name_message_key AS key
-    FROM location l WHERE l.id = $1 AND l.deleted_at IS NULL`,
+    FROM location l WHERE l.id = $1 AND l.deleted_at IS NULL AND l.undone_at IS NULL`,
 } as const;
 
 // i18n-ignore: SQL
@@ -553,7 +553,7 @@ async function sourceFor(
       }>(
         `SELECT l.site_id, l.code, l.name, l.name_message_key AS key
          FROM location l JOIN site s ON s.id = l.site_id
-         WHERE l.id = $1 AND l.deleted_at IS NULL AND s.deleted_at IS NULL`,
+         WHERE l.id = $1 AND l.deleted_at IS NULL AND l.undone_at IS NULL AND s.deleted_at IS NULL`,
         [ref.id],
       );
       const row = res.rows[0];
@@ -959,7 +959,7 @@ async function mayReadRecord(
   if (target !== "location") return canRead(db, personId, target, id);
   const res = await db.query<{ site_id: string }>(
     `SELECT l.site_id FROM location l JOIN site s ON s.id = l.site_id
-     WHERE l.id = $1 AND l.deleted_at IS NULL AND s.deleted_at IS NULL`,
+     WHERE l.id = $1 AND l.deleted_at IS NULL AND l.undone_at IS NULL AND s.deleted_at IS NULL`,
     [id],
   );
   const row = res.rows[0];
@@ -1601,16 +1601,19 @@ export function createAgentProposalsService({
     });
     if (problem) return { error: "invalid", ...problem };
     const id = input.id ?? randomUUID();
-    let locationId = input.location_id;
-    if (input.asset_id) {
-      const asset = await pool.query<{ location_id: string }>(
+    const placeNow = async (db: Db) => {
+      if (!input.asset_id) return input.location_id;
+      const asset = await db.query<{ location_id: string }>(
         "SELECT location_id FROM asset WHERE id = $1 AND site_id = $2",
         [input.asset_id, siteId],
       );
-      locationId = asset.rows[0]?.location_id ?? null;
-      if (!locationId) return { error: "work_order_asset_missing" };
-    }
-    if (!locationId) return { error: "bad_request" };
+      return asset.rows[0]?.location_id ?? null;
+    };
+    const noPlace = {
+      error: input.asset_id ? "work_order_asset_missing" : "bad_request",
+    } as const;
+    const locationId = await placeNow(pool);
+    if (!locationId) return noPlace;
     const proposed = {
       title: stored("title", input.title),
       work_type: input.work_type,
@@ -1631,6 +1634,10 @@ export function createAgentProposalsService({
     try {
       const made = await writeOnce(caller, async (tx) => {
         const readOnly = await lockAgent(tx, caller.agentId);
+        // Each try reads it again: the asset may have moved off a place that
+        // an import undo then took away (#1478).
+        const place = await placeNow(tx.client);
+        if (!place) return noPlace;
         const tried = await dryRun(tx, async () => {
           const allowed = await workOrderCreateAction(
             tx,
@@ -1644,7 +1651,7 @@ export function createAgentProposalsService({
           await insertWorkOrder(tx, caller.agentId, siteId, {
             ...input,
             id,
-            location_id: locationId,
+            location_id: place,
           });
           return { ok: true as const };
         });
@@ -1662,7 +1669,7 @@ export function createAgentProposalsService({
           site_id: siteId,
           kind: "create",
           links: {},
-          proposed,
+          proposed: { ...proposed, location_id: place },
           base: {},
           base_versions: {},
           reason: call.reason,

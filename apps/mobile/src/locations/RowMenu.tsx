@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { screenMargin, touchTarget } from "../shell/layout.ts";
+import { SheetCard, SheetScrim, useSheetMotion } from "../shell/sheet-motion";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Modal } from "../shell/window";
 import { locations } from "./copy.ts";
@@ -38,7 +39,9 @@ export function RowMenu({
   onPick: (action: ActionId) => void;
   onClose: () => void;
 }) {
-  const { colors, platform, scheme, reduceMotion, type } = useShell();
+  const { colors, platform, scheme, type } = useShell();
+  const motion = useSheetMotion();
+  const close = () => motion.leave(onClose);
   const topInset = useTopInset();
   const bottomInset = useBottomInset();
   const { height } = useWindowDimensions();
@@ -54,12 +57,7 @@ export function RowMenu({
       Math.min(top ?? centred, room - ROW_HEIGHT - spacing.sm - menuHeight),
     );
     return (
-      <Modal
-        visible
-        transparent
-        animationType={reduceMotion ? "none" : "fade"}
-        onRequestClose={onClose}
-      >
+      <Modal visible transparent animationType="fade" onRequestClose={onClose}>
         <Pressable
           accessibilityLabel={spokenText(locations.back)}
           onPress={onClose}
@@ -112,6 +110,7 @@ export function RowMenu({
                   label={action.label}
                   role="menuitem"
                   onPress={pick(action.id)}
+                  pressedStyle={{ backgroundColor: colors.surfaceSubtle }}
                   style={[styles.iosItem, { minHeight: ITEM_HEIGHT }]}
                 >
                   <HumText
@@ -139,18 +138,14 @@ export function RowMenu({
     <Modal
       visible
       transparent
-      animationType={reduceMotion ? "none" : "slide"}
+      {...motion.modal}
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={close}
     >
-      <Pressable
-        accessible={false}
-        onPress={onClose}
-        style={[StyleSheet.absoluteFill, { backgroundColor: shadows.scrim }]}
-      />
-      <View
-        accessibilityViewIsModal
+      <SheetScrim motion={motion} onPress={close} />
+      <SheetCard
+        motion={motion}
         style={[
           styles.sheet,
           {
@@ -186,6 +181,7 @@ export function RowMenu({
             label={action.label}
             role="menuitem"
             onPress={pick(action.id)}
+            pressedStyle={{ backgroundColor: colors.surfaceSubtle }}
             style={[
               styles.androidItem,
               { minHeight: touchTarget.android.size + 8 },
@@ -205,7 +201,7 @@ export function RowMenu({
             </HumText>
           </Press>
         ))}
-      </View>
+      </SheetCard>
     </Modal>
   );
 }

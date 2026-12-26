@@ -10003,6 +10003,9 @@ export const web = {
     one: "Import {n} asset into {site}?",
     other: "Import {n} assets into {site}?",
   },
+  "web.import.undo.fromFiles": "From {n} files. Nobody is notified.",
+  "web.import.missingIdentifier":
+    "{file} needs a column that identifies each record",
   "web.import.dialogIntro": "From {file}. Nobody is notified.",
   "web.import.dialogErrors": {
     one: "{n} record with an error stays out. Its row and reason stay in the report.",
@@ -10060,6 +10063,8 @@ export const web = {
   "web.import.file.several": "Choose one file at a time.",
   "web.import.file.unreadable":
     "The browser couldn’t open it. Choose it again.",
+  "web.import.needsSourceId":
+    "Choose a column that identifies each record so Hum can tell which ones are in another file or already here.",
   "web.import.needsId.location":
     "Locations came into {site} from an import before. Without a column that identifies each one, Hum can’t tell which are already here.",
   "web.import.needsId.asset":
@@ -10121,6 +10126,16 @@ export const web = {
     one: "{n} Retired asset stays, so its history isn’t lost.",
     other: "{n} Retired assets stay, so their history isn’t lost.",
   },
+  "web.import.undo.locationsStay": {
+    one: "{n} location stays, because a Retired asset sits under it.",
+    other: "{n} locations stay, because a Retired asset sits under them.",
+  },
+  "web.import.undo.on.mixed": {
+    one: "On {n} imported record",
+    other: "On {n} imported records",
+  },
+  "web.import.undo.fix.mixed":
+    "Move or remove what depends on these assets and locations, then try again.",
   "web.import.undo.linked": {
     one: "{n} asset stays, because a Retired asset sits under it.",
     other: "{n} assets stay, because a Retired asset sits under them.",
