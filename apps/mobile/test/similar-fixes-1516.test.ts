@@ -395,6 +395,28 @@ it("opens the earlier record inside the task but outside the screen that consume
   assert.doesNotMatch(path, /\/InsetScreen/);
 });
 
+it("keeps the last answer on screen while it reloads after a dropped signal", async () => {
+  const draw = screen();
+  const answers: ((result: unknown) => void)[] = [];
+  const data = source();
+  const props = {
+    data,
+    online: true,
+    reader: () => new Promise((resolve) => answers.push(resolve)),
+  };
+  tap(draw(props), "Similar past fixes, Looking for similar work");
+  answers[0]?.({ kind: "ok", value: [fix(job(1))] });
+  await Promise.resolve();
+  assert.match(words(draw(props)), /Belt slipping/);
+  props.online = false;
+  draw(props);
+  props.online = true;
+  assert.match(words(draw(props)), /Belt slipping/);
+  assert.equal(answers.length, 2);
+  data.personId = "second";
+  assert.doesNotMatch(words(draw(props)), /Belt slipping/);
+});
+
 it("hides the list from screen readers only while an earlier record covers it", async () => {
   const draw = screen();
   const f = fix(job(1));
