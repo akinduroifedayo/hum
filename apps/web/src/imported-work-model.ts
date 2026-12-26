@@ -28,7 +28,11 @@ export function closedText(
 ): string {
   const day = oldClosedDay(order);
   if (day === undefined) return written(order.status_since, timeZone);
-  return day === null ? t("web.imported.noClosedDay") : dayWithYear(day);
+  if (day !== null) return dayWithYear(day);
+  const completed = order.imported?.completed_on;
+  return completed
+    ? t("web.pms.happenedCompleted", { date: dayWithYear(completed) })
+    : t("web.imported.noClosedDay");
 }
 
 /** When it was raised: Hum's own moment, else the old system's day. */

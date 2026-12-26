@@ -109,12 +109,12 @@ type Marked = { imported?: ImportedWork };
 
 /** The day the old system closed it: null when its file didn't say, undefined for work closed in Hum. */
 export function oldClosedDay(order: Marked): string | null | undefined {
-  return order.imported?.closed_there
-    ? (order.imported.closed_on ?? order.imported.completed_on)
-    : undefined;
+  return order.imported?.closed_there ? order.imported.closed_on : undefined;
 }
 
-/** `status_since` for sorting, or "" when nothing says when the work closed. */
+/** History sorts by the closing or completion day, with undated imports last. */
 export function knownSince(order: Marked & { status_since: string }): string {
-  return oldClosedDay(order) === null ? "" : order.status_since;
+  return oldClosedDay(order) === null && !order.imported?.completed_on
+    ? ""
+    : order.status_since;
 }

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   type ImportedWork,
+  knownSince,
+  oldClosedDay,
   siteDayTime,
   type WorkOrder,
   type WorkOrderDetail,
@@ -57,6 +59,32 @@ describe("imported work on the web (#1489)", () => {
     assert.equal(finishText(due, ZONE, siteDayTime), "Wed 1 May 2024");
     assert.equal(finishText(bare, ZONE, siteDayTime), "Not in the file");
     assert.ok(hasFinish({ ...due, status: "approved" }));
+  });
+
+  it("keeps completion separate from closure without losing its place in history", () => {
+    const completed = order(
+      "H2",
+      old({ completed_on: "2024-05-04" }),
+      "2024-05-04T05:00:00Z",
+    );
+    const both = order(
+      "H1",
+      old({ completed_on: "2024-05-02", closed_on: "2024-05-03" }),
+    );
+    assert.equal(closedText(both, ZONE), "Fri 3 May 2024");
+    assert.equal(closedText(completed, ZONE), "Completed Sat 4 May 2024");
+    assert.equal(oldClosedDay(completed), null);
+    assert.equal(knownSince(completed), completed.status_since);
+    assert.equal(knownSince(order("H3", old())), "");
+    assert.deepEqual(importedView({ work_order: completed })?.rows.slice(-2), [
+      { label: "Completed", value: "Sat 4 May 2024" },
+      { label: "Closed", value: "Not in the file" },
+    ]);
+    const reopened = order(
+      "back",
+      old({ completed_on: "2024-05-04", closed_there: false }),
+    );
+    assert.equal(closedText(reopened, ZONE, siteDayTime), "Sun 20 Dec, 09:00");
   });
 
   it("counts it as recent, or as the machine's last work, only on a day it has", () => {

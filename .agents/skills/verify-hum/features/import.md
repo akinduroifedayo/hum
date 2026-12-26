@@ -94,6 +94,7 @@ Use a site that already has `atlas-location.csv` and `atlas-asset.csv`, then `at
 3. Assigned To asks `Split at` with nothing chosen. Choose Semicolon and check that W2’s cell shows two names. Read both date columns day first.
 4. A People tab appears once Hum has checked, though no file lists people. Verify Vexa and Vexah are two people, and Import stays off until `Confirm for 2 people`.
 5. Import. Open W1 and W2: W1 is Closed on Quench fan. W2 is To plan with nobody assigned, because someone Not invited can’t be given work. Both names are in the history.
+   On the web, check W1’s imported details for `Completed` on 30 Sep 2026 and `Closed` with `Not in the file`. Its asset history labels the day `Completed`. The status has no “since” tooltip for that day.
    On a phone, a Closed one shows only the days its file gave, with no time: `Completed …` when it has no closing day, `No closing date` when it has neither, and `Not in the file` beside each step it lacks. Neither its page nor its asset’s history shows the day it was imported.
 6. Choose the file again: no change, and no import button.
 7. Cancel W2, then undo the import. The dialog names the Cancelled work order that stays and the people it leads to. Undo, and check that W1 is gone and the kept ones are listed with why.
