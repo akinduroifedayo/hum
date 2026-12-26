@@ -11,7 +11,7 @@ import {
   str,
   strOrNull,
 } from "./parse.ts";
-import { type Role, roles } from "./roles.ts";
+import { can, type Role, roles } from "./roles.ts";
 import {
   criticalityLevels,
   isPriority,
@@ -27,12 +27,9 @@ import { isWorkType, type WorkType } from "./work-orders.ts";
  */
 
 /** Who builds, switches on, pauses and orders a site's rules (rule 1). */
-// i18n-ignore: role codes
-export const ruleBuilderRoles: readonly Role[] = [
-  "Planner",
-  "Manager",
-  "Admin",
-];
+export const ruleBuilderRoles: readonly Role[] = roles.filter((role) =>
+  can(role, "buildAutomationRules"),
+);
 
 /** The roles a rule may tell: every one with an inbox (Notifications rule 1). */
 export const ruleRecipientRoles: readonly Role[] = roles.filter(

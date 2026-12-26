@@ -8,6 +8,7 @@ import {
   type AutomationRulesView,
   intervalDay,
   isWorkType,
+  mayHere,
   NOTIFICATION_EVENTS,
   type Role,
   type RuleCondition,
@@ -18,7 +19,6 @@ import {
   readAutomationRuleInput,
   readRuleTrigger,
   roleName,
-  ruleBuilderRoles,
   ruleEventConditions,
   ruleRefKinds,
   type Session,
@@ -60,10 +60,9 @@ export function rulesAccess(session: Session): {
   builds: boolean;
   admin: boolean;
 } {
-  const held = session.rolesAt[session.currentSiteCode] ?? [];
   return {
-    builds: held.some((role) => ruleBuilderRoles.includes(role)),
-    admin: held.includes("Admin"),
+    builds: mayHere(session, "buildAutomationRules"),
+    admin: (session.rolesAt[session.currentSiteCode] ?? []).includes("Admin"),
   };
 }
 

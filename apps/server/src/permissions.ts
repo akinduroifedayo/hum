@@ -5,7 +5,6 @@ import {
   MARK_MEDIA_MISSING_ROLES,
   MARK_READINESS_ACTIONS,
   type Role,
-  ruleBuilderRoles,
 } from "@hum/session";
 import { PURCHASE_ACTIONS, type PurchasingPolicy } from "./purchasing.ts";
 
@@ -147,9 +146,8 @@ const reservationCommand = {
 const kitParts = { kind: "action", action: "kitPartReservations" } as const;
 const approvalRules = { kind: "action", action: "setUpApprovalRules" } as const;
 const automationRules = {
-  kind: "roles",
-  roles: ruleBuilderRoles,
-  why: "Automation rule 1: Planners, Managers and Admins build, switch on and pause a site's rules",
+  kind: "action",
+  action: "buildAutomationRules",
 } as const;
 const siteSettings = { kind: "action", action: "editSites" } as const;
 const readMeter = { kind: "action", action: "recordMeterReading" } as const;

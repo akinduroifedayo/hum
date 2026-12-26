@@ -2005,6 +2005,8 @@ export const session = {
     "Import records and undo an import batch",
   "session.roles.permissions.setUpApprovalRules.specLabel":
     "Set up approval rules and reassign a waiting approval",
+  "session.roles.permissions.buildAutomationRules.specLabel":
+    "Build, switch on and pause automation rules",
   "session.roles.permissions.planWorkOrders.specLabel":
     "Create, assign and schedule work orders",
   "session.roles.permissions.lockWeek.specLabel":
