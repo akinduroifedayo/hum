@@ -518,7 +518,8 @@ test("switching on needs a preview of the conditions as they are now", async () 
   assert.equal(edited.state.kind, "on", "an edit keeps it on");
   assert.equal(edited.author.id, planner);
   assert.ok(point);
-  assert.equal((await runnableRules(h.appPool, at.site))[0]?.switch_id, point);
+  const next = (await runnableRules(h.appPool, at.site))[0]?.switch_id;
+  assert.ok(next && next !== point, "events from before keep the old rule");
   await pause();
   assert.equal((await ruleAt(at.site, id)).needs_preview, true);
   assert.deepEqual(await resume(), refused, "its conditions changed since");
