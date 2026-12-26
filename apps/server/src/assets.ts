@@ -934,13 +934,16 @@ async function lockRows(tx: ActorTx, ids: readonly string[]): Promise<void> {
 export interface SeenOnDevice {
   deviceId: string;
   versions: Readonly<Record<string, number>>;
+  sameInstall?: (tx: ActorTx, held: HeldRoles) => Promise<boolean>;
 }
 
 /**
  * Whether anyone else changed the asset's place since the phone saw it. It
  * counts when the place was changed back too (WO rule 19), as an import and
  * its undo do. The phone's own changes went out before this one, so it saw
- * them. A phone that names no version is judged by the place alone.
+ * them. Without any origin (old phone, no saved cursor), equal versions
+ * across a restore are indistinguishable. With no versions either, only
+ * the place itself can be checked.
  */
 async function placeChangedSince(
   tx: ActorTx,
@@ -949,8 +952,9 @@ async function placeChangedSince(
 ): Promise<boolean> {
   for (const field of assetPlaceFields) {
     const seen = versions[field];
-    if (seen === undefined || (asset.field_versions[field] ?? 0) <= seen)
-      continue;
+    const current = asset.field_versions[field] ?? 0;
+    if (seen === undefined || current === seen) continue;
+    if (seen > current) return true;
     const { rowCount } = await tx.client.query(
       `SELECT 1 FROM audit_entry
        WHERE table_name = 'asset' AND record_id = $1 AND action = 'update'
@@ -1095,6 +1099,7 @@ export async function applyAssetCommand(
       if (
         current.location_id !== from.location_id ||
         current.parent_id !== from.parent_id ||
+        (seen?.sameInstall && !(await seen.sameInstall(tx, held))) ||
         (seen && (await placeChangedSince(tx, current, seen)))
       )
         return { error: "asset_moved" };

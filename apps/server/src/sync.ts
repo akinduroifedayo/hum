@@ -77,6 +77,7 @@ import {
   assetCreateValues,
   insertAsset,
   readNewAsset,
+  type SeenOnDevice,
 } from "./assets.ts";
 import type { Identity } from "./auth.ts";
 import {
@@ -1421,6 +1422,48 @@ export function createSyncService({
     };
   }
 
+  function seenOnDevice(
+    change: Change,
+    deviceId: string,
+    personId: string,
+  ): SeenOnDevice {
+    const seen: SeenOnDevice = { deviceId, versions: change.base };
+    const origin = change.move_origin;
+    if (!origin) return seen;
+    seen.sameInstall = async (tx, held) => {
+      const { rows } = await tx.client.query<{ id: string }>(
+        "SELECT id FROM sync_epoch",
+      );
+      const install = rows[0]?.id;
+      if (!install) return false;
+      if (origin === install) return true;
+      // Only an upgrading phone may have just a site cursor. Its epoch
+      // includes the permission view. If that view also changed, we can't
+      // establish continuity and leave the decision to the person.
+      const cursor = decodeCursor(origin);
+      if (!cursor) return false;
+      const orders =
+        params.purchaseOrders && readablePurchaseCommentOrders
+          ? await readablePurchaseCommentOrders(
+              tx.client,
+              personId,
+              change.site_id,
+            )
+          : [];
+      return (
+        cursor.epoch ===
+        siteReaderCursorEpoch(
+          install,
+          conflictVisibility(held),
+          mayDo(held, "handleEquipmentFlag"),
+          seesCommentHistory({ roles: heldList(held) }),
+          orders,
+        )
+      );
+    };
+    return seen;
+  }
+
   /**
    * A command change: one asset or flag command, applied whole or refused
    * whole. Its receipt carries the record's version after it, so the phone
@@ -1437,7 +1480,7 @@ export function createSyncService({
     const parsed = adapterFor(entry.table).push.command(change.fields, {
       drafting,
       changeId: change.change_id,
-      seen: { deviceId: who.device_id, versions: change.base },
+      seen: seenOnDevice(change, who.device_id, who.person_id),
     });
     const needs =
       parsed && "commands" in entry ? entry.commands?.[parsed.kind] : undefined;
@@ -2902,7 +2945,7 @@ export function createSyncService({
         ? adapterFor(entry.table).push.command(sent.fields, {
             drafting,
             changeId: sent.change_id,
-            seen: { deviceId: conflict.client_device_id, versions: sent.base },
+            seen: seenOnDevice(sent, conflict.client_device_id, author),
           })
         : null;
     const needs =
@@ -3640,7 +3683,7 @@ export function createSyncService({
       const parsed = adapterFor(entry.table).push.command(change.fields, {
         drafting,
         changeId: change.change_id,
-        seen: { deviceId: who.device_id, versions: change.base },
+        seen: seenOnDevice(change, who.device_id, who.person_id),
       });
       const needs = parsed && entry.commands?.[parsed.kind];
       if (!needs || !mayDo(guest, needs)) return null;
@@ -4376,6 +4419,7 @@ export function createSyncService({
           sites.map((site) => readsSite(site) && drafting(site)),
         );
         return {
+          install_id: epoch,
           sites,
           pages,
           access: access.rows[0]?.access_generation ?? 0,

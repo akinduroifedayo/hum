@@ -241,6 +241,41 @@ type OutboxRow = {
 type ServerRecordRow = { site_id: string; version: number; row: string };
 type ServerRecord = { site_id: string; version: number; row: ServerRow };
 
+/**
+ * Keep the version-only app's cursor before a first push or pull. Midway
+ * through a redownload the old cursor is already gone and any new one
+ * belongs to the hidden copy. Mark that uncertainty for review.
+ */
+function rememberMoveOrigins(db: SqlDriver): void {
+  db.transaction(() => {
+    for (const { site_id, value } of db.all<{
+      site_id: string;
+      value: string;
+    }>(
+      `SELECT site_id, value FROM (
+           SELECT site_id, value FROM sync_cursor
+           WHERE site_id NOT IN (SELECT site_id FROM sync_redownload)
+           UNION ALL SELECT site_id, 'unknown' FROM sync_redownload
+         ) WHERE NOT EXISTS (SELECT 1 FROM sync_meta WHERE key = 'move:' || site_id)`,
+    )) {
+      const origin = value && value.length <= 200 ? value : "unknown";
+      db.run("INSERT INTO sync_meta (key, value) VALUES (?, ?)", [
+        `move:${site_id}`,
+        origin,
+      ]);
+      db.run(
+        `UPDATE outbox SET change = json_set(change, '$.move_origin', ?)
+           WHERE table_name = 'asset' AND state <> 'sent'
+             AND json_extract(change, '$.site_id') = ?
+             AND json_extract(change, '$.op') = 'command'
+             AND json_extract(change, '$.fields.kind') = 'move'
+             AND json_extract(change, '$.move_origin') IS NULL`,
+        [origin, site_id],
+      );
+    }
+  });
+}
+
 function requeueInterruptedUploads(db: SqlDriver): void {
   db.run("UPDATE outbox SET state = 'queued' WHERE state = 'uploading'");
 }
@@ -560,6 +595,7 @@ export class DeviceStore {
             )
           );`);
       });
+    rememberMoveOrigins(db);
     requeueInterruptedUploads(db);
     return new DeviceStore(db, isOffline);
   }
@@ -1804,6 +1840,12 @@ export class DeviceStore {
           "INSERT OR REPLACE INTO sync_cursor (site_id, value) VALUES (?, ?)",
           [page.site_id, page.cursor],
         );
+        // A partial redownload still shows the old copy, including its origin.
+        if (into === "server_record" || !page.more)
+          this.db.run(
+            "INSERT OR REPLACE INTO sync_meta (key, value) VALUES (?, ?)",
+            [`move:${page.site_id}`, response.install_id ?? page.cursor],
+          );
         if (into === "redownload_record" && !page.more)
           this.finishRedownload(page.site_id);
       }
@@ -2014,6 +2056,7 @@ export class DeviceStore {
       ]);
       this.saveStockCountCopy(site_id, null);
       this.db.run("DELETE FROM server_record WHERE site_id = ?", [site_id]);
+      this.db.run("DELETE FROM sync_meta WHERE key = ?", [`move:${site_id}`]);
       this.db.run("DELETE FROM sync_cursor WHERE site_id = ?", [site_id]);
       this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [site_id]);
       this.db.run("DELETE FROM sync_redownload WHERE site_id = ?", [site_id]);
@@ -2065,7 +2108,15 @@ export class DeviceStore {
       made_at?: string;
     } = {},
   ): string {
+    const origin =
+      table === "asset" && op === "command" && fields.kind === "move"
+        ? this.db.get<{ value: string }>(
+            "SELECT value FROM sync_meta WHERE key = ?",
+            [`move:${siteId}`],
+          )?.value
+        : undefined;
     const change: Change = {
+      ...(origin && { move_origin: origin }),
       change_id: this.newId(),
       table,
       record_id: recordId,

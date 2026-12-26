@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { createRecord, readAuditTrail, updateRecord, withActor } from "@hum/db";
+import { freshDatabase } from "@hum/db/testing";
 import {
   type ImportField,
   type ImportReport,
@@ -10,18 +12,22 @@ import {
   parseImportReport,
   parseImportUndo,
 } from "@hum/session";
+import { httpTransport, SyncEngine } from "@hum/sync/device";
 import {
   assetsOf,
   commandAsset,
   editAssets,
 } from "../../mobile/src/assets/store.ts";
 import { notAppliedChoices } from "../../mobile/src/inbox/model.ts";
+import { createApp } from "../src/app.ts";
 import { planRefreshUndo } from "../src/import-refresh-undo.ts";
+import { restoreInto } from "./restore-into.ts";
 import {
   callHeaders,
   conflictsBy,
   count,
   type SyncHarness,
+  services,
   startSyncHarness,
 } from "./sync-harness.ts";
 
@@ -1028,24 +1034,149 @@ describe("undoing a refresh (#1506)", () => {
       assert.deepEqual(await placeOf(pump), [yard, null]);
     });
 
-    it("keeps to the same rule once Hum was restored, on what the restored Hum holds", async () => {
-      const { phone, yard, dock, pump, fan } = await ready();
-      const valve = await add("asset", { name: "Valve", location_id: yard });
+    /** Reopen the SQLite state the version-only app left, including its cursor. */
+    function upgrade(phone: Phone) {
+      phone.store.close();
+      const db = new DatabaseSync(phone.dbPath);
+      db.exec(`DELETE FROM sync_meta WHERE key LIKE 'move:%';
+        UPDATE outbox SET change = json_remove(change, '$.move_origin')`);
+      db.close();
+      phone.restart();
+    }
+
+    it("upgrades an unconfirmed move and the next one on that phone without losing the receipt", async () => {
+      const { phone, yard, dock, pump } = await ready();
+      moveOn(phone, pump, dock);
+      const [first] = phone.store.outbox();
+      assert.ok(first);
+      const { move_origin, ...old } = first.change;
+      assert.ok(move_origin);
+      const { receipts } = await phone.transport.push({ changes: [old] });
+      assert.equal(receipts[0]?.outcome, "applied");
+      moveOn(phone, pump, yard);
+      upgrade(phone);
       await phone.engine.syncUntilDrained();
-      for (const id of [pump, fan, valve]) moveOn(phone, id, dock);
-      await undo(
-        await load({ ...TO_BAY, asset: UNITS.replace("Pump,L1", "Pump,L2") }),
-      );
-      await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
-      // The phone downloads the site again first, which leaves its queue alone.
-      await phone.engine.pull();
-      await phone.engine.syncUntilDrained();
-      assert.deepEqual(inbox(phone, pump), MOVED);
+      assert.deepEqual(inbox(phone, pump), []);
       assert.deepEqual(await placeOf(pump), [yard, null]);
-      for (const id of [fan, valve])
-        assert.deepEqual(await placeOf(id), [dock, null]);
-      assert.equal(phone.store.notApplied().length, 1);
+      assert.deepEqual(
+        (await movesOf(pump)).map((m) => m.to_location_id),
+        [dock, yard],
+      );
     });
+
+    it("a new permission view on the same install still lets a Planner move", async () => {
+      const { member, phone, dock, pump } = await ready();
+      const cursor = phone.store.cursors()[site];
+      moveOn(phone, pump, dock);
+      await withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "site_member", String(member.id), {
+          roles: ["Planner"],
+        }),
+      );
+      assert.ok(await phone.engine.pull());
+      assert.notEqual(
+        phone.store.cursors()[site]?.split(":")[0],
+        cursor?.split(":")[0],
+      );
+      await phone.engine.syncUntilDrained();
+      assert.deepEqual(inbox(phone, pump), []);
+      assert.deepEqual(await placeOf(pump), [dock, null]);
+    });
+
+    for (const [order, client] of [
+      ["pull v1", "current"],
+      ["pull v3", "current"],
+      ["catch up after pull", "current"],
+      ["push first", "current"],
+      ["pull v3", "upgrade"],
+      ["push first", "upgrade"],
+      ["pull v3", "upgrade during redownload"],
+    ] as const) {
+      it(`restored Yard, ${order}, ${client}: a move from the lost v3 needs a decision`, async (t) => {
+        const { phone, yard, dock, pump, fan, tess } = await ready();
+        const original = h;
+        const restored = await freshDatabase();
+        t.after(async () => {
+          h = original;
+          await restored.close();
+        });
+        assert.equal((await rowOf("asset", pump)).version, 1);
+        await restoreInto(h.pool, restored.pool);
+        await undo(await load(TO_BAY));
+        await phone.engine.syncUntilDrained();
+        moveOn(phone, pump, dock);
+        phone.store.update("asset", fan, { model: "QF-9" });
+        if (client === "upgrade during redownload")
+          phone.store.startRedownload(site);
+        if (client !== "current") upgrade(phone);
+        const [queued] = phone.store.outbox();
+        assert.ok(queued);
+        assert.equal(queued.change.base.location_id, 3);
+        if (client !== "current")
+          assert.equal(
+            queued.change.move_origin,
+            phone.store.cursors()[site] ?? "unknown",
+          );
+        else
+          assert.equal(
+            queued.change.move_origin,
+            (await h.pool.query("SELECT id FROM sync_epoch")).rows[0].id,
+          );
+
+        await restored.pool.query(
+          "UPDATE sync_epoch SET id = gen_random_uuid()",
+        );
+        const app = createApp({
+          checkDatabase: async () => ({ version: "test" }),
+          services: services(restored.appPool),
+        });
+        h = { ...original, pool: restored.pool, app };
+        const transport = httpTransport({
+          baseUrl: "http://restored.test",
+          token: () => phone.token,
+          fetch: async (url, init) => app.request(url, init),
+        });
+        const engine = new SyncEngine(phone.store, transport);
+        assert.equal((await rowOf("asset", pump)).version, 1);
+        if (order === "pull v1" || order === "catch up after pull")
+          assert.ok(await engine.pull());
+        if (order !== "pull v1") {
+          await move(pump, dock);
+          await move(pump, yard);
+          assert.equal(
+            (await rowOf("asset", pump)).field_versions.location_id,
+            3,
+          );
+        }
+        if (order === "pull v3") assert.ok(await engine.pull());
+        assert.deepEqual(phone.store.outbox()[0]?.change, queued.change);
+        const history = await movesOf(pump);
+        await engine.syncUntilDrained();
+        assert.deepEqual(inbox(phone, pump), MOVED);
+        assert.deepEqual(await placeOf(pump), [yard, null]);
+        assert.deepEqual(await movesOf(pump), history);
+        assert.equal((await rowOf("asset", fan)).model, "QF-9");
+
+        // From the restored copy Tess decides again. A lost refusal
+        // still replays, and a different move to the same target agrees.
+        moveOn(phone, pump, dock);
+        phone.store.discard(queued.change.change_id);
+        await engine.syncUntilDrained();
+        assert.deepEqual(inbox(phone, pump), []);
+        const { receipts } = await transport.push({
+          changes: [
+            queued.change,
+            { ...queued.change, change_id: randomUUID() },
+          ],
+        });
+        assert.equal(receipts[0]?.replayed, true);
+        assert.equal(receipts[0]?.outcome, "refused");
+        assert.equal(receipts[1]?.outcome, "applied");
+        assert.deepEqual((await movesOf(pump)).slice(history.length), [
+          { kind: "move", to_location_id: dock, created_by: tess },
+        ]);
+      });
+    }
 
     it("names the versions it saw, and one that names none is judged by its place alone", async () => {
       const { phone, yard, dock, pump, fan } = await ready();
@@ -1059,11 +1190,15 @@ describe("undoing a refresh (#1506)", () => {
         location_id: seen.location_id,
         parent_id: seen.parent_id ?? 0,
       });
+      // An old client with no pull identity: Hum only has the supplied
+      // versions and, for base: {}, the place in the command.
+      const { move_origin, ...legacy } = entry.change;
+      assert.ok(move_origin);
       const push = async (base: Record<string, number>, from = yard) => {
         const { receipts } = await phone.transport.push({
           changes: [
             {
-              ...entry.change,
+              ...legacy,
               change_id: randomUUID(),
               record_id: fan,
               base,
@@ -1083,16 +1218,13 @@ describe("undoing a refresh (#1506)", () => {
           await push({ [field]: 0 }),
           field === "location_id" ? "asset_moved" : "applied",
         );
-      // From before phones sent them; and a version a restored Hum hasn't reached.
-      const unknown: Record<string, number>[] = [
-        {},
-        { location_id: 99, parent_id: 99 },
-      ];
-      for (const base of unknown) {
-        await move(fan, yard);
-        assert.equal(await push(base, dock), "asset_moved");
-        assert.equal(await push(base), "applied");
-      }
+      await move(fan, yard);
+      assert.equal(
+        await push({ location_id: 99, parent_id: 99 }),
+        "asset_moved",
+      );
+      assert.equal(await push({}, dock), "asset_moved");
+      assert.equal(await push({}), "applied");
     });
   });
 
