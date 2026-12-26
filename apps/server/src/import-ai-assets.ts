@@ -62,11 +62,12 @@ export function typeQuestions(
       job: "asset_types",
       column: id,
       about: contains,
-      ask: !sent
-        ? { kept: "heading_masked" }
-        : shipped.has(contains)
-          ? { packet: { ask: "asset.type", header: sent.header, contains } }
-          : { kept: site.has(contains) ? "manual_only" : "typed" },
+      ask:
+        "kept" in sent
+          ? sent
+          : shipped.has(contains)
+            ? { packet: { ask: "asset.type", header: sent.header, contains } }
+            : { kept: site.has(contains) ? "manual_only" : "typed" },
       options: names.map((name) => ({ value: `asset.type:${name}`, rows })),
       rows,
     };
@@ -162,25 +163,27 @@ export function parentQuestion(
       return { value, rows: [...linked, ...unclear].map(({ row }) => row) };
     },
   );
+  const sentNumber = number && !("kept" in number.sent) ? number.sent : null;
   return {
     id: `${sheet}:parent`,
     job: "hierarchy",
     column: name.id,
     about: name.heading,
-    ask: name.sent
-      ? {
-          packet: {
-            ask: "parent",
-            name: name.sent.header,
-            ...(number?.sent && {
-              number: number.sent.header,
-              samples: number.sent.samples ?? [],
-            }),
+    ask:
+      "kept" in name.sent
+        ? name.sent
+        : {
+            packet: {
+              ask: "parent",
+              name: name.sent.header,
+              ...(sentNumber && {
+                number: sentNumber.header,
+                samples: sentNumber.samples ?? [],
+              }),
+            },
           },
-        }
-      : { kept: "heading_masked" },
     options,
+    by_hand: sentNumber ? [] : ["parent:number"],
     rows: [...new Set(options.flatMap(({ rows }) => rows))],
-    supports: (option) => option === "parent:name" || !!number?.sent,
   };
 }

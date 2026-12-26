@@ -89,7 +89,6 @@ type OpenRefusal =
   | "malformed"
   | "unknown_sheet"
   | "unknown_column"
-  | "procedure_column"
   | "bad_mapping"
   | "bad_field";
 
@@ -135,9 +134,8 @@ function draftsFor(
   const table = openSheet(scope, id);
   if (!table) throw new Refused("unknown_sheet");
   const open = (at: number): ImportScopeColumn => {
-    if (table.headers[at] === undefined) throw new Refused("unknown_column");
     const column = openColumn(scope, id, at);
-    if (!column) throw new Refused("procedure_column");
+    if (!column) throw new Refused("unknown_column");
     return column;
   };
   if (
@@ -256,7 +254,10 @@ export class ImportReview {
           .map(({ value }) => value)
           .filter((value) => {
             const at = value.indexOf(":");
-            return isShipped(value.slice(0, at), value.slice(at + 1));
+            return (
+              !draft.by_hand?.includes(value) &&
+              isShipped(value.slice(0, at), value.slice(at + 1))
+            );
           });
         const kept =
           "kept" in ask

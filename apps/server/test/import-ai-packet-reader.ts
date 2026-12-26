@@ -217,6 +217,11 @@ export function readQuestionBody(body: string): {
     const [, field = "", answer = ""] = /^([^:]+):(.*)$/s.exec(kind) ?? [];
     assert.ok(asked.has(field), `answers ${field}, which isn't asked`);
     assert.ok(ANSWERS[field]?.includes(answer), `answer ${kind}`);
+    if (kind === "parent:number")
+      assert.ok(
+        questions.some(({ packet }) => packet.number !== undefined),
+        "an answer about a number column that isn't sent",
+      );
   }
   return { questions, kinds };
 }

@@ -14,10 +14,10 @@ import type {
   ImportDecision,
   ImportQuestion,
 } from "../src/import-ai-proposals.ts";
-import {
-  type ImportAsk,
+import type {
+  ImportAsk,
   ImportReview,
-  type ImportReviewSheet,
+  ImportReviewSheet,
 } from "../src/import-ai-review.ts";
 import { startImportAi } from "./import-ai-harness.ts";
 import { readQuestionBody } from "./import-ai-packet-reader.ts";
@@ -586,7 +586,7 @@ describe("import questions leave Hum only through import matching's own switch (
   it("sends no word of a hostile file, in any job, down to the byte", async () => {
     const site = await t.newSite();
     let bodies = 0;
-    let refused = 0;
+    let procedures = 0;
     const token =
       /quill|\bsam\b|vexa|example|7700|48\.50|ignore|system:|hyperlink|gloves|lock|guard|f9s9|\u200b|[\u0400-\u04ff]/i;
     for (const text of HOSTILE)
@@ -623,7 +623,7 @@ describe("import questions leave Hum only through import matching's own switch (
             cells: { multiple: true, separator: null } as const,
           },
         ];
-        // A sheet with steps is refused by column, so each part is tried alone as well.
+        // Each part is tried alone as well, where only its own columns count.
         const mapping = {
           kind: "asset" as const,
           columns: [null, "name" as const, null, null, null, null, null],
@@ -645,12 +645,10 @@ describe("import questions leave Hum only through import matching's own switch (
           { id: "f1s1", pm: { first_due: 3 } },
         ];
         for (const part of parts) {
-          const opened = ImportReview.open([{ sources: [file] }], [part]);
-          if (!(opened instanceof ImportReview)) {
-            assert.equal(opened.refused, "procedure_column", text);
-            refused++;
-            continue;
-          }
+          const opened = open([{ sources: [file] }], part);
+          procedures += opened.questions.filter(
+            ({ kept }) => kept === "procedure",
+          ).length;
           t.requests.length = 0;
           await ask(site, opened.questions, t.sam, t.gateway, opened);
           for (const body of t.requests) {
@@ -661,8 +659,8 @@ describe("import questions leave Hum only through import matching's own switch (
         }
       }
     assert.ok(
-      bodies > 200 && refused > 0,
-      `${bodies} sent, ${refused} refused`,
+      bodies > 200 && procedures > 0,
+      `${bodies} sent, ${procedures} kept as procedures`,
     );
   });
 

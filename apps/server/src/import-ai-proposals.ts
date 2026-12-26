@@ -24,14 +24,16 @@ export interface ImportScope {
 export interface ImportScopeColumn {
   id: string;
   heading: string;
-  /** Null when its heading isn't one Hum sends, so the AI is asked nothing about it. */
-  sent: SentColumn | null;
+  /** Or why the AI is asked nothing about it. A person maps steps and safety text (Import rule 25). */
+  sent: SentColumn | { kept: "procedure" | "heading_masked" };
   /** Every row of the sheet, trimmed. */
   cells: { row: number; text: string }[];
 }
 
 /** Why Hum doesn't ask the AI. A person can still decide by hand. */
 export type KeptBack =
+  /** Its column looks like steps, a checklist or safety text. */
+  | "procedure"
   | "heading_masked"
   /** Hum ships no answer for it: the field or every option is the site's own. */
   | "manual_only"
@@ -59,6 +61,8 @@ export interface ImportQuestionDraft {
   about: string;
   ask: { packet: Record<string, unknown> } | { kept: KeptBack };
   options: ImportOption[];
+  /** Options only a person may pick. The AI isn't told of them. */
+  by_hand?: readonly string[];
   rows: number[];
   /** Whether the rows bear out an option the AI picks. */
   supports?: (option: string) => boolean;
@@ -160,7 +164,7 @@ export function openSheet(
   return files[Number(file) - 1]?.sources[Number(sheet) - 1] ?? null;
 }
 
-/** Null when the sheet has no such column, or it holds steps or safety text (Import rule 25). */
+/** Null when the sheet has no such column. */
 export function openColumn(
   scope: ImportScope,
   sheet: string,
@@ -169,16 +173,17 @@ export function openColumn(
   const id = columnId(sheet, at);
   const table = openSheet(scope, sheet);
   const heading = table?.headers[at];
-  if (
-    !table ||
-    heading === undefined ||
-    scope.input.manual.some((m) => m.id === id && m.why === "procedure")
-  )
-    return null;
+  if (!table || heading === undefined) return null;
+  const procedure = scope.input.manual.some(
+    (m) => m.id === id && m.why === "procedure",
+  );
+  const sent = scope.input.masked.includes(id) ? null : scope.sent.get(id);
   return {
     id,
     heading,
-    sent: scope.input.masked.includes(id) ? null : (scope.sent.get(id) ?? null),
+    sent: procedure
+      ? { kept: "procedure" }
+      : (sent ?? { kept: "heading_masked" }),
     cells: table.rows.map(({ row, cells }) => ({
       row,
       text: (cells[at] ?? "").trim(),

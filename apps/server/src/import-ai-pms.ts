@@ -18,7 +18,7 @@ const TEXTS = [
   "last_done_reading",
 ] as const;
 export const PM_DATES = ["first_due", "last_done_on"] as const;
-/** What Hum reads of a PM sheet. Steps, checklists and procedures are no part of it. */
+/** What Hum reads of a PM sheet, from the columns a person names. */
 export const PM_FIELDS = [
   ...TEXTS,
   ...PM_DATES,
@@ -74,7 +74,7 @@ export function intervalQuestions(
     ...question,
     job: "pms",
     ...(daysOf(question.about) === null && {
-      ask: { kept: "not_exact" },
+      ask: "kept" in column.sent ? column.sent : { kept: "not_exact" },
       needs_days: true,
     }),
   }));
@@ -140,7 +140,9 @@ export function pmDrafts(
     const cell = (field: PmField) => (cells[columns[field] ?? -1] ?? "").trim();
     const values: PmValues = { kind: "pm" };
     const fields: PmField[] = [];
-    for (const field of TEXTS) if (cell(field)) values[field] = cell(field);
+    // As the file has it, since a person may map steps here (Import rule 25).
+    for (const field of TEXTS)
+      if (cell(field)) values[field] = cells[columns[field] ?? -1];
     for (const field of PM_DATES) {
       if (!cell(field)) continue;
       const order = optionOn(field, "dates");

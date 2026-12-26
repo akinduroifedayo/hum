@@ -30,7 +30,7 @@ export function valueQuestions(
       rows.set(value, [...(rows.get(value) ?? []), row]);
 
   const askAbout = (value: string): ImportQuestionDraft["ask"] => {
-    if (!sent) return { kept: "heading_masked" };
+    if ("kept" in sent) return sent;
     if (!as.multiple && SEPARATORS.some((mark) => value.includes(mark)))
       return { kept: "several_values" };
     const text = closedValue(value);
@@ -63,7 +63,7 @@ function fixQuestion(
     job: "fixes",
     column: id,
     about: heading,
-    ask: sent ? { packet: { ...sent, ask } } : { kept: "heading_masked" },
+    ask: "kept" in sent ? sent : { packet: { ...sent, ask } },
     options: options.map(({ value, rows }) => ({
       value: `${ask}:${value}`,
       rows,

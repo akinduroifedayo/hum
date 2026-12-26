@@ -269,7 +269,7 @@ describe("what leaves Hum for an import proposal (#1495, Import rule 24)", () =>
     );
   });
 
-  it("opens no question on steps, on a missing column or for a field that isn't the column's", () => {
+  it("opens no question on a missing column or for a field that isn't the column's", () => {
     const steps = "1. Stop tumbler.\n2. Check guard.";
     const files = [
       { sources: [table(["Name", "Status", "Steps"], ["Fan", steps, steps])] },
@@ -284,11 +284,8 @@ describe("what leaves Hum for an import proposal (#1495, Import rule 24)", () =>
       values: [{ column, field, options: ["closed"] }],
     });
     const cases: [ImportReviewSheet[], string][] = [
-      [[values(1)], "procedure_column"],
-      [[values(2)], "procedure_column"],
       [[values(3)], "unknown_column"],
       [[values(-1)], "unknown_column"],
-      [[{ id: "f1s1", pm: { title: 2 } }], "procedure_column"],
       [[{ id: "f1s2" }], "unknown_sheet"],
       [[{ id: "f0s1" }], "unknown_sheet"],
       [[{ id: "f1s1" }, { id: "f1s1" }], "unknown_sheet"],
@@ -566,19 +563,17 @@ describe("reading a reply to import questions (#1495)", () => {
     assert.deepEqual(statusReview("open").typeWords("f1s1"), []);
   });
 
-  it("refuses to count words in a name column that holds steps", () => {
-    const review = ImportReview.open(
-      [
-        {
-          sources: [
-            table(["Asset Name"], ["1. Stop tumbler.\n2. Check guard."]),
-          ],
-        },
-      ],
-      [{ id: "f1s1", mapping: nameOnly, types: { names: ["Pump"] } }],
+  it("counts words in a name column that holds steps for a person alone", () => {
+    const review = typeReview([
+      "1. Stop tumbler.\n2. Check guard.",
+      "Coil pump",
+    ]);
+    assert.ok(review.questions.every(({ kept }) => kept === "procedure"));
+    assert.equal(review.input(review.questions), null);
+    assert.deepEqual(
+      review.typeWords("f1s1").map(({ word }) => word),
+      ["check", "coil", "guard", "stop", "tumbler"],
     );
-    assert.ok(!(review instanceof ImportReview));
-    assert.equal(review.refused, "procedure_column");
   });
 });
 
