@@ -132,7 +132,15 @@ const SETTLED: Record<string, Record<string, string>> = {
   },
   // Work that was under way stops, and nothing is sent.
   hum_event: { dispatched_at: "coalesce(r.dispatched_at, x.at)" },
-  mail_delivery: { outcome: "coalesce(r.outcome, 'not_sent')" },
+  // An email cut off mid-send may have arrived, so it ends as interrupted.
+  mail_delivery: {
+    ...when("r.outcome = 'sent'", {
+      failure_reason: "'interrupted'",
+      may_have_left: "true",
+    }),
+    outcome:
+      "CASE WHEN r.outcome = 'sent' THEN 'failed' ELSE coalesce(r.outcome, 'not_sent') END",
+  },
   audit_export: {
     content: "NULL",
     ...when("r.state = 'preparing'", { state: "'ready'", finished_at: "x.at" }),
