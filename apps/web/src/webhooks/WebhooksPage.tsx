@@ -284,7 +284,6 @@ export function WebhooksPage({
 
       {sheet ? (
         <WebhookSheet
-          key={sheet.saved?.id}
           sheet={sheet}
           accounts={state.accounts}
           results={state.results}

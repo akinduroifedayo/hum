@@ -83,7 +83,7 @@ describe("the leave dialog names the page being left (#669)", () => {
       "purchase-approval-settings":
         "You have unsaved purchasing settings for Dallas Plant 02.",
       webhooks:
-        "You have unsaved changes to webhooks at Dallas Plant 02. Leaving discards them, and a signing secret you haven’t copied is gone for good.",
+        "Leaving discards what you typed for webhooks at Dallas Plant 02, and any signing secret you haven’t copied.",
     });
   });
 

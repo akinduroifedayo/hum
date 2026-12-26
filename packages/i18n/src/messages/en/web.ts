@@ -9941,7 +9941,7 @@ export const web = {
     "Changing webhooks needs a connection; the web keeps nothing on this computer.",
   "web.webhooks.onlyAdmin": "Only an Admin at {site} can change webhooks.",
   "web.webhooks.leave":
-    "You have unsaved changes to webhooks at {site}. Leaving discards them, and a signing secret you haven’t copied is gone for good.",
+    "Leaving discards what you typed for webhooks at {site}, and any signing secret you haven’t copied.",
   "web.webhooks.state.on": "On",
   "web.webhooks.state.paused": "Paused, {day}",
   "web.webhooks.state.failures": "Switched off, {day}",

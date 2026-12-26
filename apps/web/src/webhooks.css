@@ -5,6 +5,7 @@
 .settings-page .form-panel > .webhooks-head:first-child {
   align-items: center;
   justify-content: space-between;
+  row-gap: var(--space-sm);
   margin-block-end: 0;
   padding-block: var(--space-sm);
 }
@@ -128,7 +129,14 @@
 .webhook-test p {
   margin: 0;
 }
-.webhook-secret:focus-visible {
+:is(.webhook-foot, .webhook-lost) .auth-note-action {
+  margin-block-start: 6px;
+}
+.wk-sheet:has(.webhook-secret) .site-form-close:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+:is(.webhook-secret, .webhook-lost):focus-visible {
   outline: var(--focus-width) solid var(--focus-ring);
 }
 /* The sheet stays narrow at every window width. */

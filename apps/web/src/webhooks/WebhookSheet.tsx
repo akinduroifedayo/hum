@@ -55,8 +55,10 @@ export function WebhookSheet({
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
   const secretBlock = useRef<HTMLElement>(null);
+  const lostBlock = useRef<HTMLDivElement>(null);
   const { saved, draft, secret, busy, problems, note, lost } = sheet;
   const showsSecret = secret !== null;
+  const hasForm = draft !== null;
   const dirty = sheetChanged(sheet);
   const leave = useLeaveAsk({ dirty, onClose: desk.close });
   const held = showsSecret || busy !== null;
@@ -64,8 +66,9 @@ export function WebhookSheet({
   // WeekSheet opens the dialog in its own effect, which runs before this one.
   useEffect(() => {
     if (showsSecret) secretBlock.current?.focus();
-    else focusFirstField(form.current);
-  }, [showsSecret]);
+    else if (hasForm) focusFirstField(form.current);
+    else lostBlock.current?.focus();
+  }, [showsSecret, hasForm]);
   useEffect(() => {
     if (sheet.wrong > 0) focusFirstWrong(form.current);
   }, [sheet.wrong]);
@@ -311,7 +314,9 @@ export function WebhookSheet({
           ) : null}
         </>
       ) : (
-        lostNote
+        <div ref={lostBlock} tabIndex={-1} className="webhook-lost">
+          {lostNote}
+        </div>
       )}
       {leave.question}
     </WeekSheet>

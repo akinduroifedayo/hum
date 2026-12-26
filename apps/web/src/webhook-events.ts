@@ -138,7 +138,6 @@ export function findWebhookEvents(
   });
 }
 
-/** Adds or takes away these events, leaving the others as they are. */
 export function pickEvents(
   chosen: readonly string[],
   kinds: readonly string[],

@@ -39,8 +39,6 @@ const dayOf = (at: string, timeZone: string) =>
     month: "short",
   }).format(new Date(at));
 
-// Adding and changing.
-
 /** The `Runs as` choice that makes, or already has, an account of its own. */
 export const OWN_ACCOUNT = "own";
 
@@ -100,7 +98,6 @@ export function settingsOf(draft: WebhookDraft): WebhookSettings {
   };
 }
 
-/** Whether saving this would send anything other than `from`. */
 export function draftChanged(draft: WebhookDraft, from: WebhookDraft): boolean {
   return JSON.stringify(settingsOf(draft)) !== JSON.stringify(settingsOf(from));
 }
@@ -149,8 +146,6 @@ export function draftRoles(
 export function rolesText(held: readonly Role[]): string {
   return held.map(roleName).join(", ");
 }
-
-// The list.
 
 const ENDS = 14;
 const WHOLE = 48;
