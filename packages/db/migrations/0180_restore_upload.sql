@@ -131,7 +131,8 @@ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 $$;
 
 -- `quota` bounds what staging takes on disk, deleted parts not yet vacuumed
--- included; `free` is the room left on that disk; `uploads` bounds the rows.
+-- included; `free` is the room left on that disk, measured since
+-- hum_enter_restore_upload(); `uploads` bounds the rows.
 CREATE FUNCTION hum_start_restore_upload(
   hash text, size bigint, part integer, quota bigint, free bigint, uploads integer
 ) RETURNS jsonb
@@ -140,6 +141,7 @@ DECLARE
   refused text := restore_staging.enter(true);
   u restore_staging.upload;
   still_to_come numeric;
+  given_back bigint := 0;
 BEGIN
   IF refused IS NOT NULL THEN RETURN restore_staging.answer(refused, u); END IF;
   PERFORM public.hum_sweep_restore_uploads();
@@ -151,14 +153,17 @@ BEGIN
     RETURN restore_staging.answer(refused, u);
   END IF;
 
-  -- Gives back the room of deleted parts at once. No part is being written.
+  -- Gives back the room of deleted parts when this commits. No part is being
+  -- written. `free` was measured before, so it doesn't have that room yet.
   IF NOT EXISTS (SELECT FROM restore_staging.upload_part) THEN
+    given_back := pg_total_relation_size('restore_staging.upload_part');
     TRUNCATE restore_staging.upload_part;
+    given_back := given_back - pg_total_relation_size('restore_staging.upload_part');
   END IF;
   SELECT size + coalesce(sum(byte_size - received), 0) INTO still_to_come
   FROM restore_staging.upload WHERE state = 'accepting';
   IF restore_staging.room(still_to_come) > least(
-       free, quota - pg_total_relation_size('restore_staging.upload_part'))
+       free + given_back, quota - pg_total_relation_size('restore_staging.upload_part'))
      OR (SELECT count(*) FROM restore_staging.upload) >= uploads
   THEN
     RETURN restore_staging.answer('no_room', u);

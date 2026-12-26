@@ -700,6 +700,65 @@ describe("restore uploads", () => {
     }
   });
 
+  describe("on a disk that is only just big enough", () => {
+    const file = randomBytes(4 * MB + 5);
+    /** What restore_staging.room() reserves, and the empty tables. */
+    const roomFor = (files: number) =>
+      Math.ceil((files * file.length * 17) / 16) + MB + MB / 4;
+    /** A real disk: deleted parts take room until the table's file shrinks. */
+    const disk = (capacity: number) => async () => {
+      const { rows } = await owner.query<{ used: string }>(
+        "SELECT pg_total_relation_size('restore_staging.upload_part')::text AS used",
+      );
+      return capacity - Number(rows[0]?.used);
+    };
+    async function send(uploads: ReturnType<typeof service>, upTo: number) {
+      const token = newUploadToken();
+      assert.ok((await uploads.start(token, file.length)).ok);
+      for (let at = 0; at < upTo; at += PART)
+        assert.ok(
+          (await uploads.append(token, at, file.subarray(at, at + PART))).ok,
+        );
+      return token;
+    }
+
+    for (const end of ["stopped", "expired"])
+      it(`takes the same file again the first time once one is ${end}`, async () => {
+        const uploads = service({ freeBytes: disk(roomFor(1)) });
+        const token = await send(uploads, file.length);
+        if (end === "stopped") assert.ok((await uploads.stop(token)).ok);
+        else await lapse(token);
+        const again = await uploads.start(newUploadToken(), file.length);
+        assert.ok(again.ok, JSON.stringify(again));
+      });
+
+    for (const [limit, limits] of [
+      ["free space", { freeBytes: disk(roomFor(2)) }],
+      ["quota", { quotaBytes: roomFor(2) }],
+    ] as const)
+      it(`keeps another browser's room, by ${limit}`, async () => {
+        const uploads = service(limits);
+        const noRoom = { ok: false, error: "no_room" };
+        const theirs = await send(uploads, 0);
+        // Nothing of theirs is stored yet, so the deleted parts' room comes
+        // back, but not the room their file still needs.
+        await uploads.stop(await send(uploads, file.length));
+        const mine = await send(uploads, file.length);
+        assert.deepEqual(
+          await uploads.start(newUploadToken(), file.length),
+          noRoom,
+        );
+        // With a part of theirs stored, deleted parts still fill the disk.
+        assert.ok((await uploads.append(theirs, 0, file.subarray(0, PART))).ok);
+        assert.ok((await uploads.stop(mine)).ok);
+        assert.deepEqual(
+          await uploads.start(newUploadToken(), file.length),
+          noRoom,
+        );
+        assert.ok((await uploads.status(theirs)).ok);
+      });
+  });
+
   // Last: this install is set up from here on.
   it("refuses everything once someone sets the server up, even midway", async () => {
     const uploads = service();
