@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,11 +6,10 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { migrate, migrationFiles } from "@hum/db";
 import type { PullResponse, PushResponse } from "@hum/sync";
-import pg from "pg";
 import { hashPassword } from "../src/passwords.ts";
 import { loadRestore } from "../src/restore-load.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
-import { grantAccess, restoreDatabase } from "./restore-db.ts";
+import { copyDatabase, restoreDatabase } from "./restore-db.ts";
 import { exported, server } from "./restore-fixture.ts";
 import { importsAt, startImports } from "./restore-imports.ts";
 
@@ -89,23 +87,7 @@ async function load(
 }
 type Db = Awaited<ReturnType<typeof database>>;
 async function copy(t: TestContext, h: Db, path: string) {
-  const url = new URL(h.url);
-  url.username = "postgres";
-  execFileSync("pg_dump", ["-Fc", "-f", path, "-d", url.href]);
-  await h.admin.query("CREATE DATABASE duplicate OWNER hum_owner");
-  url.pathname = "/duplicate";
-  const pool = (username: string) => {
-    url.username = username;
-    const p = new pg.Pool({ connectionString: url.href });
-    t.after(() => p.end());
-    return p;
-  };
-  await grantAccess(pool("postgres"), "compose");
-  execFileSync("pg_restore", ["--exit-on-error", "-d", url.href, path]);
-  const owner = pool("hum_owner");
-  assert.deepEqual(await migrate(owner), []);
-  await owner.query("UPDATE sync_epoch SET id=gen_random_uuid()");
-  const app = pool("hum_app");
+  const app = await copyDatabase(t, h, path);
   assert.equal(
     (
       await app.query(

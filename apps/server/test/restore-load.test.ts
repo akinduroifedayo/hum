@@ -15,6 +15,7 @@ import {
 } from "@hum/db";
 import type { Pool } from "pg";
 import pg from "pg";
+import { createAuditService } from "../src/audit.ts";
 import { createAuthService } from "../src/auth.ts";
 import { databaseLoginProblem } from "../src/database-login.ts";
 
@@ -112,6 +113,59 @@ describe("owner restore", () => {
   after(async () => {
     await rm(dir, { recursive: true, force: true });
   });
+  async function attribution(db: Pick<Pool, "query">) {
+    const result =
+      await db.query(`SELECT created_by,actor_name,actor_role,actor_company_role,source,source_id,source_name,source_by_id,source_by_name,source_by_role,source_by_company_role,grant_actions,device_id,change_id,made_at,made_offline,sync_txid::text,record_id,restore_id
+    FROM audit_entry FULL JOIN restore_completion ON record_id=restore_id WHERE action='restore' OR restore_id IS NOT NULL`);
+    assert.deepEqual(result.rows, [
+      {
+        created_by: args.admin.personId,
+        actor_name: "Ada Admin",
+        actor_role: "Admin",
+        actor_company_role: true,
+        source: "person",
+        source_id: null,
+        source_name: null,
+        source_by_id: null,
+        source_by_name: null,
+        source_by_role: null,
+        source_by_company_role: null,
+        grant_actions: null,
+        device_id: null,
+        change_id: null,
+        made_at: null,
+        made_offline: null,
+        sync_txid: "0",
+        record_id: args.restoreId,
+        restore_id: args.restoreId,
+      },
+    ]);
+  }
+  for (const kind of ["import", "agent", "integration"])
+    it(`isolates the restore from a session carrying ${kind}`, async (t) => {
+      const { client } = await target(t);
+      await client.query(
+        `SELECT set_config('hum.source',$1,false),set_config('hum.source_named',$2,false),
+    set_config('hum.device_id','old-phone',false),set_config('hum.change_id','change',false),
+    set_config('hum.made_at','2025-01-01',false),set_config('hum.made_offline','true',false),
+    set_config('hum.reason','old reason',false),set_config('hum.review_accept','true',false),
+    set_config('hum.grant_actions','editSites',false)`,
+        [
+          kind,
+          JSON.stringify({
+            kind,
+            id: randomUUID(),
+            name: "Old",
+            by_id: args.admin.personId,
+            by_role: "Admin",
+            by_company_role: true,
+          }),
+        ],
+      );
+      const result = await loadRestore({ ...args, client });
+      assert.ok(result.ok);
+      await attribution(client);
+    });
   it("hands the same app connection a quiet restore, including a named statement", async (t) => {
     const h = await restoreDatabase();
     const client = await h.owner.connect(),
@@ -142,6 +196,16 @@ describe("owner restore", () => {
       records: args.check.preview.records,
       files: 4,
     });
+    await attribution(app);
+    const visibleSite = (await app.query("SELECT id FROM site LIMIT 1")).rows[0]
+      .id;
+    const page = await createAuditService({ pool: h.app }).page(
+      args.admin.personId,
+      visibleSite,
+      { record: args.restoreId },
+    );
+    assert.ok("entries" in page);
+    assert.deepEqual(page.entries, []);
     assert.notEqual(await epoch(), first);
     assert.ok(await restoreCompleted(app, args.restoreId));
     await assert.rejects(app.query("SELECT FROM hum_before_restore.login"), {
@@ -346,7 +410,7 @@ describe("owner restore", () => {
         return (
           sql +
           `
-        SELECT set_config('hum.actor','system:migration',true);
+        SELECT set_config('hum.actor','system:migration',true),set_config('hum.source','hum',true);
         UPDATE location SET name='Migration bay';
         INSERT INTO location(site_id,name) SELECT id,'Migration room' FROM site LIMIT 1;`
         );
@@ -366,6 +430,15 @@ describe("owner restore", () => {
           restored_audit_id: "9007199254740993",
         },
       ],
+    );
+    await attribution(client);
+    assert.equal(
+      (
+        await client.query(
+          "SELECT FROM audit_entry WHERE id>9007199254740993 AND source='hum'",
+        )
+      ).rowCount,
+      2,
     );
     const writes = await client.query(
       "SELECT action,id,sync_seq FROM audit_entry WHERE id>9007199254740993 ORDER BY id",
