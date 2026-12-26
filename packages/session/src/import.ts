@@ -134,8 +134,7 @@ export interface ImportPreview {
 /** Why a mapped file as a whole is refused. */
 export type ImportRefusal = {
   source?: string;
-} & /** Records of this kind were imported here before, and this file names no identifying column. */
-(
+} & (
   | { error: "needs_identifying_column" }
   /** A file with these columns came in with no identifying column. */
   | { error: "imported_without_ids"; batch: number }

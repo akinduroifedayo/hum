@@ -5,9 +5,13 @@ import {
   type ImportPreview,
   type ImportReport,
   type ImportRequest,
+  type ImportSet,
+  type ImportSource,
+  type ImportUpload,
   parseImportBatches,
   parseImportPreview,
   parseImportReport,
+  parseImportSources,
   type RunImportRequest,
 } from "@hum/session";
 import * as api from "./api-call.ts";
@@ -21,6 +25,10 @@ function parseError(body: unknown): ImportCallError | null {
   if (typeof body !== "object" || body === null || !("error" in body))
     return null;
   const { batch, column, problem, row } = body as Record<string, unknown>;
+  const from =
+    "source" in body && typeof body.source === "string"
+      ? { source: body.source }
+      : {};
   switch (body.error) {
     case "bad_request":
     case "not_found":
@@ -30,20 +38,26 @@ function parseError(body: unknown): ImportCallError | null {
     case "id_taken":
     case "signed_out":
     case "session_ended":
-      return { error: body.error };
+      return { ...from, error: body.error };
     case "imported_without_ids":
-      return typeof batch === "number" ? { error: body.error, batch } : null;
+      return typeof batch === "number"
+        ? { ...from, error: body.error, batch }
+        : null;
     case "identified_by_other_column":
       return typeof batch === "number" && typeof column === "number"
-        ? { error: body.error, batch, column }
+        ? { ...from, error: body.error, batch, column }
         : null;
     case "preview_changed":
       return "preview" in body
-        ? { error: body.error, preview: parseImportPreview(body.preview) }
+        ? {
+            ...from,
+            error: body.error,
+            preview: parseImportPreview(body.preview),
+          }
         : null;
     case "file":
       return typeof problem === "string"
-        ? ({ error: "file", problem, row } as {
+        ? ({ ...from, error: "file", problem, row } as {
             error: "file";
           } & ImportFileProblem)
         : null;
@@ -55,16 +69,20 @@ function parseError(body: unknown): ImportCallError | null {
 export type ImportResultOf<T> = api.Result<T, ImportCallError>;
 
 export interface ImportApi {
+  read(
+    siteId: string,
+    request: ImportUpload,
+  ): Promise<ImportResultOf<ImportSource[]>>;
   list(siteId: string): Promise<ImportResultOf<ImportBatch[]>>;
   report(siteId: string, id: string): Promise<ImportResultOf<ImportReport>>;
   preview(
     siteId: string,
-    request: ImportRequest,
+    request: ImportRequest | ImportSet,
     signal?: AbortSignal,
   ): Promise<ImportResultOf<ImportPreview>>;
   run(
     siteId: string,
-    request: RunImportRequest,
+    request: RunImportRequest | (ImportSet & { id: string; digest: string }),
   ): Promise<ImportResultOf<ImportReport>>;
 }
 
@@ -75,6 +93,8 @@ export function createImportApi(
   const at = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}/imports`;
   return {
+    read: (siteId, body) =>
+      call(`${at(siteId)}/read`, { method: "POST", body }, parseImportSources),
     list: (siteId) => call(at(siteId), { method: "GET" }, parseImportBatches),
     report: (siteId, id) =>
       call(

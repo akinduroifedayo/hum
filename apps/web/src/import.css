@@ -708,3 +708,25 @@
 .import-narrow .hum-btn {
   min-height: 44px;
 }
+
+.import-sources,
+.import-source {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.import-sources {
+  padding: var(--space-sm) var(--space-lg);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.import-source {
+  font-size: 13px;
+  line-height: 18px;
+}
+.import-table .import-source {
+  min-width: 280px;
+  padding-block: var(--space-sm);
+}

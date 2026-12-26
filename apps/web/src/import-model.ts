@@ -5,9 +5,14 @@ import {
   type ImportMapping,
   type ImportOutcome,
   type ImportResult,
+  type ImportSet,
+  type ImportSource,
   type ImportTable,
+  type ImportUpload,
   importColumnFacts,
   importFields,
+  importTable,
+  suggestedHeader,
 } from "@hum/session";
 import { importReason } from "./import-copy.ts";
 import { overviewCsv } from "./reports/overview/overview-file.ts";
@@ -176,12 +181,26 @@ export function errorRows(
     cells: readonly (readonly string[])[];
   }[],
 ): string {
+  const sourced = errors.some((e) => e.outcome.origins);
   return overviewCsv([
-    [t("web.import.row"), t("web.import.errorWhy"), ...headers],
+    [
+      ...(sourced ? [t("web.import.source"), t("web.import.whatItIs")] : []),
+      t("web.import.row"),
+      t("web.import.errorWhy"),
+      ...headers,
+    ],
     ...errors.flatMap(({ outcome, cells }) =>
       outcome.rows.map((row, at) => [
+        ...(sourced
+          ? [
+              outcome.origins?.[at]?.source ?? "",
+              t(`web.import.kind.${outcome.kind ?? kind}`),
+            ]
+          : []),
         String(row),
-        outcome.reason ? importReason(outcome.reason, kind) : "",
+        outcome.reason
+          ? importReason(outcome.reason, outcome.kind ?? kind)
+          : "",
         ...(cells[at] ?? []),
       ]),
     ),
@@ -245,4 +264,75 @@ export function moveCell(
     line: Math.max(0, Math.min(lines - 1, at.line + by[0])),
     column: Math.max(0, Math.min(columns - 1, at.column + by[1])),
   };
+}
+
+export interface OpenFiles {
+  items: { source: ImportSource; upload: ImportUpload }[];
+  issues: { file: string; text: string }[];
+}
+
+export interface Draft {
+  source: ImportSource;
+  upload: ImportUpload;
+  table: ImportTable | null;
+  matches: Matching[];
+}
+
+export function draftOf(
+  item: OpenFiles["items"][number],
+  header = suggestedHeader(item.source.rows),
+): Draft {
+  const table = header === null ? null : importTable(item.source.rows, header);
+  return {
+    ...item,
+    table: table && !("problem" in table) ? table : null,
+    matches: [],
+  };
+}
+
+export function requestOf(drafts: Draft[]): ImportSet | null {
+  const uploads = new Map<ImportUpload, ImportSet["files"][number]>();
+  for (const { table, upload, source, matches } of drafts) {
+    if (!table || !matches.length) return null;
+    const mappings = matches.map(mappingOf);
+    if (!mappings.every((m) => m !== null)) return null;
+    const file = uploads.get(upload) ?? { ...upload, sources: [] };
+    file.sources.push({
+      sheet: source.sheet,
+      header_row: table.header_row,
+      mappings,
+    });
+    uploads.set(upload, file);
+  }
+  return { files: [...uploads.values()] };
+}
+
+export function assignColumn(
+  matches: Matching[],
+  index: number,
+  kind: ImportKind,
+  choice: ColumnChoice,
+) {
+  return matches.map((m) =>
+    chooseColumn(m, index, m.kind === kind ? choice : "left_out"),
+  );
+}
+
+export function rowsIn(
+  outcomes: ImportOutcome[],
+  kind: ImportKind,
+  name: string,
+) {
+  return outcomes
+    .filter((o) => o.kind === kind)
+    .flatMap((o) => {
+      const origins = o.origins ?? [];
+      const rows = origins
+        .filter(
+          (origin, i) =>
+            origin.source === name && (i === 0 || o.result === "error"),
+        )
+        .map((origin) => origin.row);
+      return rows.length ? [{ ...o, rows }] : [];
+    });
 }

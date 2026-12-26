@@ -150,7 +150,14 @@ export function RecordList({
     <>
       <ul className="import-list">
         {records.slice(0, shown).map((outcome) => (
-          <li key={outcome.rows[0]}>
+          <li key={JSON.stringify([outcome.origins, outcome.rows])}>
+            {outcome.origins ? (
+              <span className="import-file">
+                {outcome.origins
+                  .map((o) => `${o.source} · ${o.row}`)
+                  .join(", ")}
+              </span>
+            ) : null}
             <span className="import-list-name">
               {outcome.name ||
                 t("web.import.ref.row", {

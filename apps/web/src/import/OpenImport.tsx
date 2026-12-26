@@ -1,9 +1,12 @@
 import { t } from "@hum/i18n/web";
 import {
+  countImport,
+  type ImportKind,
   type ImportPreview,
   type ImportRefusal,
   type ImportReport,
   type ImportTable,
+  importKinds,
   importTotal,
 } from "@hum/session";
 import {
@@ -17,20 +20,27 @@ import { Select } from "@/select.tsx";
 import { Tab, TabList, TabPanel, Tabs } from "@/tabs.tsx";
 import { Modal, Primary } from "../asset-types/TypeDialogs.tsx";
 import type { ImportApi, ImportResultOf } from "../import-api.ts";
-import { importFieldName, importCopy as words } from "../import-copy.ts";
 import {
+  importFieldName,
+  importFileProblem,
+  importCopy as words,
+} from "../import-copy.ts";
+import {
+  assignColumn,
   type ColumnChoice,
   cellText,
   choiceOf,
-  chooseColumn,
   chooseIdentifier,
-  decisionsLeft,
+  type Draft,
+  draftOf,
   type Filter,
   fieldChoices,
   leaveOutRest,
   leftOutColumns,
   type Matching,
-  mappingOf,
+  type OpenFiles,
+  requestOf,
+  rowsIn,
   sheetLines,
   startMatching,
   undecidedColumns,
@@ -39,6 +49,7 @@ import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, OfflineNote } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
 import {
+  HeaderQuestion,
   IdentifyQuestion,
   ImportCountsTable,
   ImportFilters,
@@ -53,15 +64,9 @@ import {
 } from "./ImportSheet.tsx";
 import { type GridColumn, RecordGrid } from "./RecordGrid.tsx";
 
-export interface OpenFile {
-  name: string;
-  /** Its bytes in base64, sent as they are with every check. */
-  file: string;
-  table: ImportTable;
-}
-
 /** What Hum answered for one set of choices. */
 type Check = { key: string } & (
+  | { state: "file"; text: string; source?: string }
   | { state: "failed" }
   | { state: "refused"; refusal: ImportRefusal }
   | { state: "done"; preview: ImportPreview }
@@ -82,7 +87,7 @@ const refusals: readonly string[] = [
 const isRefusal = (error: { error: string }): error is ImportRefusal =>
   refusals.includes(error.error);
 
-/** One CSV file from its columns to its import. Nothing is saved before `Import`. */
+/** One set of files from its columns to its import. Nothing is saved before `Import`. */
 export function OpenImport({
   siteId,
   siteName,
@@ -98,7 +103,7 @@ export function OpenImport({
 }: {
   siteId: string;
   siteName: string;
-  open: OpenFile;
+  open: OpenFiles;
   api: ImportApi;
   online: boolean;
   compact: boolean;
@@ -109,9 +114,28 @@ export function OpenImport({
   /** The person may not import here any more, or is signed out. */
   onLost: (error: string) => void;
 }) {
-  const { table } = open;
-  const [matching, setMatching] = useState<Matching | null>(null);
+  const [drafts, setDrafts] = useState(() =>
+    open.items.map((item) => draftOf(item)),
+  );
+  const [issues, setIssues] = useState(open.issues);
+  const [active, setActive] = useState("");
+  const [selected, setSelected] = useState<ImportKind>("location");
   const [tab, setTab] = useState<"whole" | "sheet">("sheet");
+  const pending = drafts.find((d) => !d.matches.length);
+  const draft =
+    pending ?? drafts.find((d) => d.source.name === active) ?? drafts[0];
+  const matching =
+    draft?.matches.find((m) => m.kind === selected) ?? draft?.matches[0];
+  const table = draft?.table;
+  const names = drafts.map((d) => d.source.name).join(", ");
+  const replace = (d: Draft, changes: Partial<Draft>) =>
+    setDrafts(drafts.map((v) => (v === d ? { ...v, ...changes } : v)));
+  const choices = drafts.flatMap((d) => d.matches.map((m) => ({ d, m })));
+  const kinds = importKinds.filter((k) => choices.some((c) => c.m.kind === k));
+  const decisions = (d: Draft, m: Matching) =>
+    (m.identify === undefined ? 1 : 0) +
+    (d.matches[0] === m ? undecidedColumns(m).length : 0);
+  const left = choices.reduce((n, c) => n + decisions(c.d, c.m), 0);
   const [filter, setFilter] = useState<Filter>("all");
   const [onlyToDecide, setOnlyToDecide] = useState(false);
   const [panel, setPanel] = useState<"identify" | "decide" | null>(null);
@@ -125,7 +149,7 @@ export function OpenImport({
   /** What takes focus once it is drawn: a column's own `Select`, or the old number's head. */
   const focusNext = useRef<number | "identify" | null>(null);
 
-  const mapping = matching && mappingOf(matching);
+  const mapping = requestOf(drafts);
   const key = mapping && JSON.stringify(mapping);
   const current = check?.key === key ? check : null;
   const preview = current?.state === "done" ? current.preview : null;
@@ -138,22 +162,29 @@ export function OpenImport({
   useEffect(() => {
     if (!key || !online || held) return;
     const stop = new AbortController();
-    void api
-      .preview(
-        siteId,
-        { file_name: open.name, file: open.file, mapping: JSON.parse(key) },
-        stop.signal,
-      )
-      .then((result) => {
-        if (stop.signal.aborted) return;
-        if (result.ok) setCheck({ key, state: "done", preview: result.value });
-        else if (isRefusal(result.error))
-          setCheck({ key, state: "refused", refusal: result.error });
-        else {
-          lost.current(result.error.error);
-          setCheck({ key, state: "failed" });
-        }
-      });
+    void api.preview(siteId, JSON.parse(key), stop.signal).then((result) => {
+      if (stop.signal.aborted) return;
+      if (result.ok) setCheck({ key, state: "done", preview: result.value });
+      else if (result.error.error === "file") {
+        const e = result.error;
+        setCheck({
+          key,
+          state: "file",
+          source: e.source,
+          text:
+            e.problem === "too_many_rows"
+              ? t("web.import.setRows")
+              : e.problem === "too_large"
+                ? t("web.import.setBytes")
+                : importFileProblem(e),
+        });
+      } else if (isRefusal(result.error))
+        setCheck({ key, state: "refused", refusal: result.error });
+      else {
+        lost.current(result.error.error);
+        setCheck({ key, state: "failed" });
+      }
+    });
     return () => stop.abort();
   }, [api, siteId, open, key, online, held, again]);
 
@@ -172,40 +203,128 @@ export function OpenImport({
     <OfflineNote body={t("web.import.offline")} />
   ) : null;
 
-  if (!matching)
+  const notices = issues.map((issue) => (
+    <ImportNote key={issue.file} title={issue.file}>
+      {issue.text}
+    </ImportNote>
+  ));
+  const sourceName = draft?.source.name;
+  useEffect(() => {
+    if (sourceName && pending) heading.current?.focus();
+  }, [sourceName, pending, heading]);
+  if (!matching || !draft || !table) {
+    if (!draft) return null;
+    const source = draft.source;
+    const unsupported = table?.headers.some(
+      (h) => h.toLowerCase() === "record kind",
+    );
     return (
       <div className="sites-body">
         <h1 ref={heading} tabIndex={-1} className="sr-only">
-          {open.name}
+          {source.name}
         </h1>
-        <div className="settings-page import-ask">
+        <div className="settings-page import-ask" key={source.name}>
           {fileProblem}
-          <KindQuestion
-            file={open.name}
-            table={table}
-            onKind={(kind) => {
-              setMatching(startMatching(table, kind));
-              focusNext.current = "identify";
-            }}
-          />
+          {notices}
+          {!table ? (
+            <HeaderQuestion
+              source={source}
+              onChoose={(row) => replace(draft, draftOf(draft, row))}
+            />
+          ) : unsupported ? (
+            <ImportNote title={source.name}>
+              {t("web.import.file.mixed_rows")}
+            </ImportNote>
+          ) : (
+            <KindQuestion
+              file={source.name}
+              table={table}
+              onKind={(kind) => {
+                replace(draft, { matches: [startMatching(table, kind)] });
+                setActive(source.name);
+                setSelected(kind);
+                setTab(drafts.length > 1 ? "whole" : "sheet");
+                focusNext.current = "identify";
+              }}
+            />
+          )}
+          {table ? (
+            <button
+              type="button"
+              className="ai-text-button"
+              onClick={() => replace(draft, { table: null })}
+            >
+              {t("web.import.header", { row: String(table.header_row) })} ·{" "}
+              {t("web.import.change")}
+            </button>
+          ) : null}
+          {drafts.length > 1 ? (
+            <button
+              className="hum-btn hum-btn--secondary"
+              type="button"
+              onClick={() => {
+                setIssues([
+                  ...issues,
+                  { file: source.name, text: t("web.import.excluded") },
+                ]);
+                setDrafts(drafts.filter((d) => d !== draft));
+              }}
+            >
+              {t("web.import.omit")}
+            </button>
+          ) : null}
           <button
             type="button"
             className="hum-btn hum-btn--secondary"
             onClick={onAnother}
           >
-            {t("web.import.chooseAnother")}
+            {t("web.import.otherFiles")}
           </button>
         </div>
       </div>
     );
-
+  }
   const { kind } = matching;
-  const left = decisionsLeft(matching);
+  const name = draft.source.name;
+  const visible = preview ? rowsIn(preview.outcomes, kind, name) : null;
+  const selectSource = (d: Draft, k: ImportKind, next: Filter = "all") => {
+    setActive(d.source.name);
+    setSelected(k);
+    setTab("sheet");
+    setFilter(next);
+    setPanel(null);
+    setOnlyToDecide(false);
+  };
+  const showKind = (k: ImportKind, next: Filter = "all") => {
+    const options = choices.filter((c) => c.m.kind === k);
+    const first =
+      options.find(
+        ({ d }) =>
+          next !== "all" &&
+          preview &&
+          rowsIn(preview.outcomes, k, d.source.name).some(
+            (o) => o.result === next,
+          ),
+      ) ?? options[0];
+    if (first) selectSource(first.d, k, next);
+  };
   const undecided = undecidedColumns(matching);
-  const leftOut = leftOutColumns(matching);
+  const leftOut = drafts.flatMap((d) =>
+    d.table
+      ? d.table.headers.flatMap((_, index) =>
+          d.matches.every((m) => leftOutColumns(m).includes(index))
+            ? [
+                `${d.source.name} · ${words.columnName(d.table?.headers ?? [], index)}`,
+              ]
+            : [],
+        )
+      : [],
+  );
   const counts = preview?.counts ?? null;
   const change = (next: Matching) => {
-    setMatching(next);
+    replace(draft, {
+      matches: draft.matches.map((m) => (m === matching ? next : m)),
+    });
     setChanged(false);
     setFilter("all");
     if (undecidedColumns(next).length === 0) setOnlyToDecide(false);
@@ -215,17 +334,20 @@ export function OpenImport({
     setPanel(target === "identify" ? "identify" : null);
     if (target !== "identify") focusNext.current = target;
   };
-  const decideFirst = () =>
-    decide(matching.identify === undefined ? "identify" : (undecided[0] ?? 0));
+  const decideFirst = () => {
+    const first = choices.find((c) => decisions(c.d, c.m) > 0);
+    if (!first) return;
+    selectSource(first.d, first.m.kind);
+    decide(
+      first.m.identify === undefined
+        ? "identify"
+        : (undecidedColumns(first.m)[0] ?? 0),
+    );
+  };
   const closeQuestion = () => {
     setPanel(null);
     focusNext.current = "identify";
   };
-  const showFilter = (next: Filter) => {
-    setFilter(next);
-    setTab("sheet");
-  };
-
   const run = async (event: FormEvent) => {
     event.preventDefault();
     if (!mapping || !key || !preview || sending) return;
@@ -237,9 +359,7 @@ export function OpenImport({
     const result: ImportResultOf<ImportReport> = await api.run(siteId, {
       id: attempt.id,
       digest: attempt.digest,
-      file_name: open.name,
-      file: open.file,
-      mapping,
+      ...mapping,
     });
     setSending(false);
     if (result.ok) return onDone(result.value);
@@ -277,7 +397,7 @@ export function OpenImport({
       className={`hum-btn hum-btn--${primary ? "primary" : "secondary"}`}
       onClick={onAnother}
     >
-      {t("web.import.chooseAnother")}
+      {t("web.import.otherFiles")}
     </button>
   );
   const importButton = (
@@ -288,7 +408,10 @@ export function OpenImport({
       onClick={() => setAsking(true)}
     >
       {ready
-        ? words.importAction(kind, counts.new)
+        ? t("web.import.setAction", {
+            count: counts.new,
+            n: words.number(counts.new),
+          })
         : t("web.import.importNone")}
     </button>
   );
@@ -329,32 +452,51 @@ export function OpenImport({
 
   const columnName = (index: number) => words.columnName(table.headers, index);
   const columnSelect = (index: number) => {
-    const choice = choiceOf(matching, index);
-    const named = matching.identify;
-    const idTaken =
-      typeof named === "number" && named !== index && choice !== "source_id";
-    const label = (name: string, taken: boolean) =>
-      taken ? t("web.import.taken", { field: name }) : name;
+    const owner = draft.matches.find(
+      (m) => !["", "left_out"].includes(choiceOf(m, index)),
+    );
+    const choice = owner
+      ? `${owner.kind}.${choiceOf(owner, index)}`
+      : choiceOf(matching, index);
     return (
       <Select
         aria-label={t("web.import.columnLabel", { column: columnName(index) })}
         value={choice}
-        onChange={(event) =>
-          change(
-            chooseColumn(matching, index, event.target.value as ColumnChoice),
-          )
-        }
+        onChange={(event) => {
+          const [group, field] = event.target.value.split(".");
+          replace(draft, {
+            matches: assignColumn(
+              draft.matches,
+              index,
+              group as ImportKind,
+              (field ?? "left_out") as ColumnChoice,
+            ),
+          });
+          setChanged(false);
+          setFilter("all");
+        }}
       >
         <option value="" disabled>
           {t("web.import.chooseField")}
         </option>
-        <option value="source_id" disabled={idTaken}>
-          {label(importFieldName("source_id", kind), idTaken)}
-        </option>
-        {fieldChoices(matching, index).map(({ field, taken }) => (
-          <option key={field} value={field} disabled={taken}>
-            {label(importFieldName(field, kind), taken)}
-          </option>
+        {draft.matches.map((m) => (
+          <optgroup key={m.kind} label={t(`web.import.kind.${m.kind}`)}>
+            <option
+              value={`${m.kind}.source_id`}
+              disabled={typeof m.identify === "number" && m.identify !== index}
+            >
+              {importFieldName("source_id", m.kind)}
+            </option>
+            {fieldChoices(m, index).map(({ field, taken }) => (
+              <option key={field} value={`${m.kind}.${field}`} disabled={taken}>
+                {taken
+                  ? t("web.import.taken", {
+                      field: importFieldName(field, m.kind),
+                    })
+                  : importFieldName(field, m.kind)}
+              </option>
+            ))}
+          </optgroup>
         ))}
         <option value="left_out">{t("web.import.leaveOut")}</option>
       </Select>
@@ -403,15 +545,23 @@ export function OpenImport({
   const errors = (preview?.outcomes ?? []).filter(
     ({ result }) => result === "error",
   );
-  const cellsOf = new Map(table.rows.map(({ row, cells }) => [row, cells]));
+  const cellsOf = new Map(
+    drafts.map((d) => [
+      d.source.name,
+      new Map(d.table?.rows.map((r) => [r.row, r.cells])),
+    ]),
+  );
   const download = (
     <DownloadErrors
       kind={kind}
-      file={open.name}
+      file={name}
       headers={table.headers}
       errors={errors.map((outcome) => ({
         outcome,
-        cells: outcome.rows.map((row) => cellsOf.get(row) ?? []),
+        cells:
+          outcome.origins?.map(
+            (o) => cellsOf.get(o.source)?.get(o.row) ?? [],
+          ) ?? [],
       }))}
     />
   );
@@ -423,6 +573,11 @@ export function OpenImport({
   const notes = (
     <>
       {fileProblem}
+      {current?.state === "file" ? (
+        <ImportNote title={current.source ?? t("web.import.wholeTab")}>
+          {current.text}
+        </ImportNote>
+      ) : null}
       {changed ? (
         <ImportNote title={t("web.import.changed", { site: siteName })}>
           {t("web.import.changedBody")}
@@ -432,8 +587,10 @@ export function OpenImport({
         <ImportNote
           title={
             current.refusal.error === "identified_by_other_column"
-              ? t("web.import.refusedFile", { file: open.name })
-              : t("web.import.again", { file: open.name })
+              ? t("web.import.refusedFile", {
+                  file: current.refusal.source ?? name,
+                })
+              : t("web.import.again", { file: current.refusal.source ?? name })
           }
         >
           {words.refusal(current.refusal, kind, siteName, table.headers)}
@@ -457,34 +614,120 @@ export function OpenImport({
 
   const state =
     left > 0
-      ? words.stateDecide(kind, left)
+      ? words.decisions(left)
       : !mapping
         ? t("web.import.needsName")
         : counts
           ? counts.new > 0
-            ? words.stateReady(kind, counts.new)
+            ? t("web.import.setReady", {
+                count: counts.new,
+                n: words.number(counts.new),
+              })
             : t("web.import.nothingNew")
           : current
             ? t("web.import.nothingSaved")
             : t("web.import.checking");
+  const sourceLine = (d: Draft, k: ImportKind) => {
+    const header = d.table?.header_row ?? 1;
+    const extra = importKinds.find(
+      (other) => !d.matches.some((m) => m.kind === other),
+    );
+    return (
+      <div key={d.source.name} className="import-source">
+        <button
+          className="ai-text-button"
+          type="button"
+          onClick={() => selectSource(d, k)}
+        >
+          {d.source.name}
+        </button>
+        <span>{t("web.import.header", { row: String(header) })}</span>
+        <button
+          className="ai-text-button"
+          type="button"
+          onClick={() => replace(d, { table: null, matches: [] })}
+        >
+          {t("web.import.change")}
+        </button>
+        {header > 1 ? (
+          <span>
+            {t("web.import.above", {
+              count: header - 1,
+              n: words.number(header - 1),
+            })}
+          </span>
+        ) : null}
+        <button
+          type="button"
+          className="ai-text-button"
+          onClick={() => replace(d, { matches: [] })}
+        >
+          {t("web.import.notThis")}
+        </button>
+        {extra ? (
+          <button
+            type="button"
+            className="ai-text-button"
+            onClick={() => {
+              if (!d.table) return;
+              replace(d, {
+                matches: [...d.matches, startMatching(d.table, extra)],
+              });
+              selectSource(d, extra);
+            }}
+          >
+            {t("web.import.addKind")}
+          </button>
+        ) : null}
+      </div>
+    );
+  };
+  const sameKind = choices.filter((c) => c.m.kind === kind);
+  const sourceBar = (
+    <div className="import-sources">
+      {sameKind.length > 1 ? (
+        <Select
+          aria-label={t("web.import.source")}
+          value={name}
+          onChange={(event) => {
+            const target = sameKind.find(
+              (c) => c.d.source.name === event.target.value,
+            );
+            if (target) selectSource(target.d, kind);
+          }}
+        >
+          {sameKind.map((c) => (
+            <option key={c.d.source.name} value={c.d.source.name}>
+              {c.d.source.name}
+            </option>
+          ))}
+        </Select>
+      ) : null}
+      {sourceLine(draft, kind)}
+    </div>
+  );
+  const groups = kinds.map((k) => {
+    const items = choices.filter((c) => c.m.kind === k);
+    return {
+      kind: k,
+      file: items.map((c) => sourceLine(c.d, k)),
+      counts: preview
+        ? countImport(preview.outcomes.filter((o) => o.kind === k))
+        : null,
+      left: items.reduce((sum, c) => sum + decisions(c.d, c.m), 0),
+    };
+  });
   const whole = (
     <div className="import-whole">
       <p className="import-state" role="status">
         {state}
       </p>
       {notes}
+      {notices}
       <ImportCountsTable
-        kind={kind}
-        file={open.name}
-        counts={counts}
-        records={words.rowsRead(table.rows.length)}
-        left={left}
-        narrow={narrow}
-        onOpen={showFilter}
-        onChangeKind={() => {
-          setMatching(null);
-          setPanel(null);
-        }}
+        groups={groups}
+        total={counts}
+        onOpen={(f, k) => showKind(k ?? kind, f)}
       />
       {counts ? <p>{words.sum(counts, importTotal(counts))}</p> : null}
       {together > 0 ? <p>{words.sameRows(together)}</p> : null}
@@ -493,7 +736,7 @@ export function OpenImport({
           <h2>{t("web.import.leftOut")}</h2>
           <p>
             {t("web.import.leftOutBody", {
-              columns: leftOut.map(columnName).join(", "),
+              columns: leftOut.join(", "),
             })}
           </p>
         </section>
@@ -505,8 +748,12 @@ export function OpenImport({
   const dialog = asking && preview && mapping && (
     <Modal
       width={520}
-      title={words.dialogTitle(kind, preview.counts.new, siteName)}
-      intro={t("web.import.dialogIntro", { file: open.name })}
+      title={t("web.import.setConfirm", {
+        site: siteName,
+        count: preview.counts.new,
+        n: words.number(preview.counts.new),
+      })}
+      intro={t("web.import.dialogIntro", { file: names })}
       busy={sending}
       onClose={() => setAsking(false)}
       onSubmit={run}
@@ -515,7 +762,7 @@ export function OpenImport({
           {leftOut.length > 0 ? (
             <p>
               {t("web.import.leftOutBody", {
-                columns: leftOut.map(columnName).join(", "),
+                columns: leftOut.join(", "),
               })}
             </p>
           ) : null}
@@ -529,11 +776,16 @@ export function OpenImport({
               )}
             </p>
           ) : null}
-          {mapping.identify === null ? (
-            <ImportNote title={t("web.import.dialogOnce", { file: open.name })}>
-              {t("web.import.identifyNoneBody")}
-            </ImportNote>
-          ) : null}
+          {drafts
+            .filter((d) => d.matches.some((m) => m.identify === null))
+            .map((d) => (
+              <ImportNote
+                key={d.source.name}
+                title={t("web.import.dialogOnce", { file: d.source.name })}
+              >
+                {t("web.import.identifyNoneBody")}
+              </ImportNote>
+            ))}
           {unheard && !sending ? (
             <p className="hum-field-error" role="alert">
               {t("web.import.lost")}
@@ -573,7 +825,7 @@ export function OpenImport({
     return (
       <div ref={work} className="import-narrow">
         <h1 ref={heading} tabIndex={-1} className="sr-only">
-          {open.name}
+          {name}
         </h1>
         {panel === "identify" ? (
           question
@@ -581,23 +833,26 @@ export function OpenImport({
           <>
             <Select
               aria-label={t("web.import.show")}
-              value={tab}
+              value={tab === "whole" ? "whole" : kind}
               onChange={(event) =>
-                setTab(event.target.value === "sheet" ? "sheet" : "whole")
+                event.target.value === "whole"
+                  ? setTab("whole")
+                  : showKind(event.target.value as ImportKind)
               }
             >
               <option value="whole">{t("web.import.wholeTab")}</option>
-              <option value="sheet">
-                {left > 0
-                  ? `${t(`web.import.kind.${kind}`)} · ${words.decisions(left)}`
-                  : t(`web.import.kind.${kind}`)}
-              </option>
+              {groups.map((g) => (
+                <option key={g.kind} value={g.kind}>
+                  {t(`web.import.kind.${g.kind}`)} · {words.decisions(g.left)}
+                </option>
+              ))}
             </Select>
             {tab === "whole" ? (
               whole
             ) : (
               <>
                 {notes}
+                {sourceBar}
                 <section className="form-panel">
                   <h2>{t("web.import.columns")}</h2>
                   <ul className="import-columns">
@@ -614,7 +869,11 @@ export function OpenImport({
                     <button
                       type="button"
                       className="hum-btn hum-btn--secondary"
-                      onClick={() => change(leaveOutRest(matching))}
+                      onClick={() =>
+                        replace(draft, {
+                          matches: draft.matches.map(leaveOutRest),
+                        })
+                      }
                     >
                       {words.leaveRest(undecided.length)}
                     </button>
@@ -623,7 +882,7 @@ export function OpenImport({
                 {preview ? (
                   <section className="import-records">
                     <ImportFilters
-                      counts={preview.counts}
+                      counts={countImport(visible ?? [])}
                       filter={filter}
                       onFilter={setFilter}
                       narrow
@@ -632,7 +891,7 @@ export function OpenImport({
                       key={filter}
                       kind={kind}
                       filter={filter}
-                      outcomes={preview.outcomes}
+                      outcomes={visible ?? []}
                     />
                     {filter === "error" ? download : null}
                   </section>
@@ -646,7 +905,7 @@ export function OpenImport({
       </div>
     );
 
-  const lines = sheetLines(table, preview?.outcomes ?? null, filter);
+  const lines = sheetLines(table, visible, filter);
   const sourceOf = (at: number) => {
     const line = lines[at];
     return typeof matching.identify === "number"
@@ -711,36 +970,40 @@ export function OpenImport({
     <>
       <Tabs
         className="import-work"
-        selectedKey={tab}
+        selectedKey={tab === "whole" ? "whole" : kind}
         onSelectionChange={(next) => {
-          setTab(next === "sheet" ? "sheet" : "whole");
+          if (next === "whole") setTab("whole");
+          else showKind(next as ImportKind);
           setPanel(null);
         }}
       >
         <h1 ref={heading} tabIndex={-1} className="sr-only">
-          {open.name}
+          {name}
         </h1>
         <div className="import-bar">
-          <TabList aria-label={open.name}>
+          <TabList aria-label={name}>
             <Tab id="whole">{t("web.import.wholeTab")}</Tab>
-            <Tab
-              id="sheet"
-              count={
-                left > 0 ? (
-                  <span className="import-left">
-                    <span aria-hidden="true">{words.number(left)}</span>
-                    <span className="sr-only">{words.decisions(left)}</span>
-                  </span>
-                ) : (
-                  <span className="import-ready">
-                    <Icon id="check" size={14} />
-                    <span className="sr-only">{t("web.import.decided")}</span>
-                  </span>
-                )
-              }
-            >
-              {t(`web.import.kind.${kind}`)}
-            </Tab>
+            {groups.map((g) => (
+              <Tab
+                key={g.kind}
+                id={g.kind}
+                count={
+                  g.left ? (
+                    <span className="import-left">
+                      <span aria-hidden="true">{words.number(g.left)}</span>
+                      <span className="sr-only">{words.decisions(g.left)}</span>
+                    </span>
+                  ) : (
+                    <span className="import-ready">
+                      <Icon id="check" size={14} />
+                      <span className="sr-only">{t("web.import.decided")}</span>
+                    </span>
+                  )
+                }
+              >
+                {t(`web.import.kind.${g.kind}`)}
+              </Tab>
+            ))}
           </TabList>
           <div className="import-bar-actions">{actions}</div>
           {panel === "decide" ? (
@@ -762,7 +1025,7 @@ export function OpenImport({
               rest={undecided.length}
               onDecide={decide}
               onLeaveRest={() => {
-                change(leaveOutRest(matching));
+                replace(draft, { matches: draft.matches.map(leaveOutRest) });
                 setPanel(null);
                 focusNext.current = "identify";
               }}
@@ -773,41 +1036,48 @@ export function OpenImport({
         <TabPanel id="whole" className="import-panel">
           {whole}
         </TabPanel>
-        <TabPanel id="sheet" className="import-panel is-grid">
-          <div className="import-notes">{notes}</div>
-          <div ref={work} className="import-sheet">
-            <RecordGrid
-              key={`${filter} ${onlyToDecide}`}
-              label={t(`web.import.kind.${kind}`)}
-              columns={columns}
-              lines={lines.length}
-              empty={t(`web.import.none.${filter}`)}
-            />
-            {panel === "identify" ? question : null}
-          </div>
-          <SheetFoot
-            counts={counts}
-            filter={filter}
-            onFilter={setFilter}
-            shown={
-              key && !current && online
-                ? t("web.import.checking")
-                : words.rowsRead(table.rows.length)
-            }
-          >
-            {undecided.length > 0 ? (
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                aria-pressed={onlyToDecide}
-                onClick={() => setOnlyToDecide(!onlyToDecide)}
-              >
-                {words.onlyToDecide(undecided.length)}
-              </button>
+        {kinds.map((k) => (
+          <TabPanel key={k} id={k} className="import-panel is-grid">
+            {k === kind ? (
+              <>
+                {sourceBar}
+                <div className="import-notes">{notes}</div>
+                <div ref={work} className="import-sheet">
+                  <RecordGrid
+                    key={`${filter} ${onlyToDecide}`}
+                    label={t(`web.import.kind.${kind}`)}
+                    columns={columns}
+                    lines={lines.length}
+                    empty={t(`web.import.none.${filter}`)}
+                  />
+                  {panel === "identify" ? question : null}
+                </div>
+                <SheetFoot
+                  counts={visible ? countImport(visible) : null}
+                  filter={filter}
+                  onFilter={setFilter}
+                  shown={
+                    key && !current && online
+                      ? t("web.import.checking")
+                      : words.rowsRead(table.rows.length)
+                  }
+                >
+                  {undecided.length > 0 ? (
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--secondary"
+                      aria-pressed={onlyToDecide}
+                      onClick={() => setOnlyToDecide(!onlyToDecide)}
+                    >
+                      {words.onlyToDecide(undecided.length)}
+                    </button>
+                  ) : null}
+                  {filter === "error" ? download : null}
+                </SheetFoot>
+              </>
             ) : null}
-            {filter === "error" ? download : null}
-          </SheetFoot>
-        </TabPanel>
+          </TabPanel>
+        ))}
       </Tabs>
       {dialog}
     </>

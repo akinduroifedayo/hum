@@ -277,3 +277,48 @@ it("the page's words name the same limits Hum holds a file to", () => {
     new RegExp(`${MAX_IMPORT_BYTES / 1024 / 1024} MB`),
   );
 });
+
+it("two kinds and two sheets share original bytes and send only the column decisions", async () => {
+  const { assignColumn, draftOf, requestOf, startMatching } = await import(
+    "../src/import-model.ts"
+  );
+  const upload = { file_name: "quay.xlsx", file: "AQ==" };
+  const drafts = ["Mill", "Annex"].map((sheet) =>
+    draftOf({
+      upload,
+      source: {
+        name: `quay.xlsx › ${sheet}`,
+        sheet,
+        rows: [
+          { row: 1, cells: ["Room", "Machine"] },
+          { row: 2, cells: ["Yard", "Press"] },
+        ],
+      },
+    }),
+  );
+  assert.equal(requestOf(drafts), null);
+  for (const d of drafts) {
+    assert.ok(d.table);
+    const matches = [
+      startMatching(d.table, "location"),
+      startMatching(d.table, "asset"),
+    ];
+    d.matches = assignColumn(
+      assignColumn(matches, 0, "location", "name"),
+      1,
+      "asset",
+      "name",
+    ).map((m, i) => ({ ...m, identify: i }));
+  }
+  const request = requestOf(drafts);
+  assert.equal(request?.files.length, 1);
+  assert.equal(request?.files[0]?.sources.length, 2);
+  assert.deepEqual(
+    request?.files[0]?.sources[1]?.mappings.map((m) => m.columns),
+    [
+      ["name", null],
+      [null, "name"],
+    ],
+  );
+  assert.ok(!JSON.stringify(request).includes("Press"));
+});
