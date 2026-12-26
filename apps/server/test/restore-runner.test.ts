@@ -14,6 +14,7 @@ import {
 } from "@hum/db";
 import { FULL_EXPORT_GROUPS } from "@hum/session";
 import { createAuthService, hashToken } from "../src/auth.ts";
+import { readEvents } from "../src/event-readers.ts";
 import { writePackage } from "../src/full-export-build.ts";
 import { EXPORT_RECORDS } from "../src/full-export-records.ts";
 import { hashPassword } from "../src/passwords.ts";
@@ -49,10 +50,27 @@ describe("carrying out a restore as the owner", {
   let zip: Buffer;
   let personId: string;
   let archive: Map<string, Uint8Array>;
+  /** The record whose event the export's own Hum had not read yet. */
+  let unread: string;
   before(async () => {
     dir = await mkdtemp(join(tmpdir(), "hum-restore-runner-"));
     const path = join(dir, "export.zip");
-    personId = await fixture(path);
+    personId = await fixture(path, async (pool, admin, site_id) => {
+      await pool.query("SELECT hum_add_event_reader('watcher')");
+      const place = { site_id, name: "Unread bay" };
+      unread = (
+        await withActor(pool, admin, (tx) =>
+          createRecord(tx, "location", place),
+        )
+      ).id;
+      const waiting = await pool.query(
+        `SELECT e.record_id FROM hum_event_read r JOIN hum_event e ON e.id = r.event_id
+         WHERE r.reader = 'watcher' AND r.read_at IS NULL`,
+      );
+      assert.deepEqual(waiting.rows, [{ record_id: unread }]);
+      // An era that ended before the export.
+      await pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+    });
     zip = await readFile(path);
     archive = await readArchive(path);
   });
@@ -86,6 +104,49 @@ describe("carrying out a restore as the owner", {
 
   it("brings an export back from the page's own requests, for its own browser alone", async (t) => {
     const i = await install(t);
+    await i.app.query("SELECT hum_add_event_reader('watcher')");
+    /** In one statement, what a reader of events could act on. */
+    const world = async () =>
+      (
+        await i.app.query(
+          `SELECT id, base_seq::int AS base,
+             (SELECT count(*)::int FROM organisation) AS organisations,
+             (SELECT count(*)::int FROM hum_event) AS events,
+             (SELECT count(*)::int FROM hum_event WHERE dispatched_at IS NULL) AS unsent,
+             (SELECT count(*)::int FROM hum_event_read) AS waiting
+           FROM sync_epoch`,
+        )
+      ).rows[0];
+    const read = async () => {
+      const got: string[] = [];
+      await readEvents(i.app, "watcher", async (_, e) => {
+        got.push(e.record_id);
+      });
+      return got;
+    };
+    const empty = await world();
+    const { id: firstEpoch, base: _, ...nothing } = empty;
+    assert.deepEqual(nothing, {
+      organisations: 0,
+      events: 0,
+      unsent: 0,
+      waiting: 0,
+    });
+    let arrived: typeof empty;
+    // The runner takes an error here for its own, so the test hears it too.
+    let tell = (_: unknown) => {};
+    const early = new Promise<never>((_, reject) => {
+      tell = reject;
+    });
+    const nothingYet = async (at: string) => {
+      try {
+        assert.deepEqual(await world(), empty, `visible before ${at}`);
+        assert.deepEqual(await read(), [], at);
+      } catch (err) {
+        tell(err);
+        throw err;
+      }
+    };
     const [mine, other] = [i.browser(), i.browser()];
     await mine.upload(zip);
     await other.upload(zip);
@@ -103,6 +164,7 @@ describe("carrying out a restore as the owner", {
         // The runner's own COMMIT, before it takes an order.
         if (!steps.length && !step?.startsWith("ALTER")) return run();
         // As the app, which gives up after 2 seconds instead of waiting.
+        await nothingYet(step ?? sql.slice(0, 40));
         const [own, all, stranger, , available] = await Promise.all([
           i.progress(token),
           i.progress(null),
@@ -133,6 +195,7 @@ describe("carrying out a restore as the owner", {
         }
         if (step) steps.push(step);
         const result = await run();
+        if (step === "COMMIT") arrived = await world();
         // Long enough, once, for a count to be due while records come in.
         if (/"part"|"pm"|"person"/.test(sql) && !held) {
           held = true;
@@ -148,7 +211,7 @@ describe("carrying out a restore as the owner", {
         state: "restoring",
       });
     assert.equal((await other.post("confirm", confirm)).status, 409);
-    await runner.done;
+    await Promise.race([runner.done, early]);
     assert.deepEqual(
       [...new Set(steps)],
       [
@@ -161,6 +224,32 @@ describe("carrying out a restore as the owner", {
         "COMMIT",
       ],
     );
+
+    // The rows and the new identity came at once, above all the export used.
+    const events = [];
+    let used = 0;
+    for (const [path, bytes] of archive) {
+      if (!path.endsWith(".jsonl")) continue;
+      for (const line of new TextDecoder().decode(bytes).split("\n")) {
+        if (!line) continue;
+        const row = JSON.parse(line);
+        used = Math.max(used, row.sync_seq ?? 0, row.last_seq ?? 0);
+        if (path === "records/hum_event.jsonl") events.push(row.record_id);
+      }
+    }
+    assert.ok(events.includes(unread));
+    assert.ok(archive.has("records/sync_era.jsonl") && used > 0);
+    assert.notEqual(arrived.id, firstEpoch);
+    assert.ok(arrived.base >= used, `${arrived.base} is below ${used}`);
+    assert.deepEqual(arrived, {
+      id: arrived.id,
+      base: arrived.base,
+      organisations: 1,
+      events: events.length,
+      unsent: 0,
+      waiting: 0,
+    });
+    assert.deepEqual(await read(), []);
 
     // The counts are the package's own.
     const about = JSON.parse(
@@ -241,6 +330,8 @@ describe("carrying out a restore as the owner", {
         code: "BR",
       }),
     );
+    assert.deepEqual(await read(), [made.id]);
+    assert.deepEqual(await read(), []);
     const { rows: kept } = await i.app.query(
       `SELECT l.version, l.created_by,
          l.sync_seq > (SELECT restored_sync_seq FROM restore_completion) AS newer,
