@@ -72,6 +72,8 @@ export interface SitesPageProps {
   /** Opens Settings › AI for the open site; absent when the person may not. */
   onAi?: () => void;
   onPurchasing?: () => void;
+  /** Opens Settings › Approval rules (#1476); absent when the person may not. */
+  onApprovalRules?: () => void;
   /** Opens Settings › Priority for the open site; absent when the person may not. */
   onPriority?: () => void;
   /** Opens Settings › Hold reasons (#158 / #151); absent when the person may not. */
@@ -84,6 +86,8 @@ export interface SitesPageProps {
   onCrews?: () => void;
   onLabour?: () => void;
   onNotificationDefaults?: () => void;
+  /** Opens Settings › Full export; absent when the person may not. */
+  onFullExport?: () => void;
 }
 
 /** Optional links are absent when the current site or role does not allow them. */
@@ -104,6 +108,7 @@ export function SettingsTray({
   onAudit,
   onAi,
   onPurchasing,
+  onApprovalRules,
   onPriority,
   onHoldReasons,
   onCloseOut,
@@ -111,12 +116,14 @@ export function SettingsTray({
   onCrews,
   onLabour,
   onNotificationDefaults,
+  onFullExport,
   onClose,
 }: {
   current:
     | "sites"
     | "audit"
     | "purchase-approval-settings"
+    | "approval-rules"
     | "ai"
     | "priority"
     | "hold-reasons"
@@ -125,7 +132,8 @@ export function SettingsTray({
     | "crews"
     | "mail-service"
     | "webhooks"
-    | "import";
+    | "import"
+    | "full-export";
   organisation: string;
   siteName: string;
   count: number | null;
@@ -136,6 +144,8 @@ export function SettingsTray({
   onAudit?: () => void;
   onAi?: () => void;
   onPurchasing?: () => void;
+  /** Opens Settings › Approval rules (#1476); absent when the person may not. */
+  onApprovalRules?: () => void;
   onPriority?: () => void;
   onHoldReasons?: () => void;
   /** Opens Settings › Close-out (#162); absent when the person may not. */
@@ -146,6 +156,8 @@ export function SettingsTray({
   onCrews?: () => void;
   onLabour?: () => void;
   onNotificationDefaults?: () => void;
+  /** Opens Settings › Full export (#1466); absent when the person may not. */
+  onFullExport?: () => void;
   onClose?: () => void;
 }) {
   const openProfile = useContext(ProfileContext);
@@ -169,12 +181,14 @@ export function SettingsTray({
       | "sites"
       | "audit"
       | "purchase-approval-settings"
+      | "approval-rules"
       | "ai"
       | "priority"
       | "hold-reasons"
       | "close-out"
       | "request-links"
-      | "crews",
+      | "crews"
+      | "full-export",
     onOpen: (() => void) | undefined,
     content: ReactNode,
     /** More words Find settings answers to; the row itself stays one line. */
@@ -320,8 +334,19 @@ export function SettingsTray({
               </>,
             )
           : null}
+        {onFullExport || current === "full-export"
+          ? item(
+              "full-export",
+              onFullExport,
+              <>
+                <Icon id="download" size={iconSize.small} />
+                {t("web.fullExport.title")}
+              </>,
+            )
+          : null}
         {onAi ||
         onPurchasing ||
+        onApprovalRules ||
         onPriority ||
         onHoldReasons ||
         onCloseOut ||
@@ -329,7 +354,9 @@ export function SettingsTray({
         onCrews ||
         onLabour ||
         onNotificationDefaults ||
-        (current !== "sites" && current !== "audit") ? (
+        (current !== "sites" &&
+          current !== "audit" &&
+          current !== "full-export") ? (
           <p className="settings-group site-name">{siteName}</p>
         ) : null}
         {onLabour ? (
@@ -369,6 +396,16 @@ export function SettingsTray({
                 {closeOutSettingsCopy.navLabel}
               </>,
               closeOutSettingsCopy.navHelper,
+            )
+          : null}
+        {onApprovalRules || current === "approval-rules"
+          ? item(
+              "approval-rules",
+              onApprovalRules,
+              <>
+                <Icon id="approval" size={iconSize.small} />
+                {t("web.approvalRules.title")}
+              </>,
             )
           : null}
         {onRequestLinks || current === "request-links"
@@ -597,6 +634,7 @@ export function SitesPage({
   onAudit,
   onAi,
   onPurchasing,
+  onApprovalRules,
   onPriority,
   onHoldReasons,
   onCloseOut,
@@ -604,6 +642,7 @@ export function SitesPage({
   onCrews,
   onLabour,
   onNotificationDefaults,
+  onFullExport,
 }: SitesPageProps) {
   const compact = layout === "compact";
   const [list, setList] = useState<SitesList>({ kind: "loading" });
@@ -696,6 +735,7 @@ export function SitesPage({
       onAudit={onAudit}
       onAi={onAi}
       onPurchasing={onPurchasing}
+      onApprovalRules={onApprovalRules}
       onPriority={onPriority}
       onHoldReasons={onHoldReasons}
       onCloseOut={onCloseOut}
@@ -703,6 +743,7 @@ export function SitesPage({
       onCrews={onCrews}
       onLabour={onLabour}
       onNotificationDefaults={onNotificationDefaults}
+      onFullExport={onFullExport}
       onClose={
         compact
           ? () => {

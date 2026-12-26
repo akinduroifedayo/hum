@@ -11,6 +11,7 @@ import { MIGRATIONS_TABLE } from "./migrate.ts";
 export const EXEMPT_TABLES: ReadonlyArray<string> = [
   MIGRATIONS_TABLE,
   "sync_epoch",
+  "sync_era",
 ];
 
 /**
@@ -38,10 +39,14 @@ export const NOTIFICATION_TABLES: ReadonlyArray<string> = [
  * and its rows are overwritten in place. `api_request` and `api_page` (#1456)
  * hold a key's request IDs with their answers, and the order of a list it is
  * paging; `hum_prune_api_calls()` (0161) deletes both after their keep time.
+ * `full_export` and `full_export_part` (#1466) are a full export's job and its
+ * file, deleted after 7 days; making one writes its own audit entry.
  */
 export const BOOKKEEPING_TABLES: ReadonlyArray<string> = [
   "api_page",
   "api_request",
+  "full_export",
+  "full_export_part",
   "pm_interval_look",
   "webhook_command",
   "webhook_delivery",

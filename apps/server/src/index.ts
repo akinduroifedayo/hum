@@ -33,6 +33,7 @@ import { createDocumentPages } from "./document-pages.ts";
 import { createDocumentsService } from "./documents.ts";
 import { sweepDueWork } from "./due-work.ts";
 import { createFlagsService } from "./flags.ts";
+import { createFullExports } from "./full-exports.ts";
 import { createHomeDefaultsService } from "./home-defaults.ts";
 import { createHomeFiltersService } from "./home-filters.ts";
 import { createHomeLayoutsService } from "./home-layouts.ts";
@@ -101,6 +102,7 @@ import { createReportVersionsService } from "./report-versions.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
 import { createSerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
+import { createSimilarFixSummaries } from "./similar-fixes-summary.ts";
 import { createSitePerformanceService } from "./site-performance.ts";
 import { createSitesService } from "./sites.ts";
 import { createSmtpSender, createSmtpTestSender } from "./smtp-test.ts";
@@ -211,6 +213,10 @@ const publicUrl = process.env.HUM_PUBLIC_URL?.replace(/\/+$/, "") || undefined;
 const closeOutDrafts = createCloseOutDrafts({
   pool,
   gateway: createAiGateway({ pool, ...(devAi ?? { config: aiConfig }) }),
+});
+const workOrders = createWorkOrdersService({
+  pool,
+  drafting: closeOutDrafts.drafting,
 });
 const purchasing = createPurchasingService({
   pool,
@@ -358,9 +364,11 @@ const services = databaseUrl
       }),
       ai: createAiService({ pool, config: aiConfig }),
       flags: createFlagsService({ pool }),
-      workOrders: createWorkOrdersService({
+      workOrders,
+      similarFixSummaries: createSimilarFixSummaries({
         pool,
-        drafting: closeOutDrafts.drafting,
+        gateway: createAiGateway({ pool, config: aiConfig }),
+        similarFixes: workOrders.similarFixes,
       }),
       media,
       documents: createDocumentsService({ pool }),
@@ -447,6 +455,14 @@ const services = databaseUrl
         gateway: createAiGateway({ pool, config: aiConfig }),
       }),
       reportExports: createReportExports({ pool, fonts: labelFonts, logoOf }),
+      fullExports: createFullExports({
+        pool,
+        humVersion: process.env.HUM_VERSION || undefined,
+        mail:
+          mailSecretKey && mailLinkBase
+            ? { secretKey: mailSecretKey, publicUrl: mailLinkBase }
+            : null,
+      }),
       reportSharing: createReportSharingService({ pool }),
       reportSnapshots: createReportSnapshotsService({ pool }),
       reportTrash: createReportTrash({ pool }),
@@ -553,6 +569,25 @@ const reportExportSweep = services
   ? setInterval(sweepReportExports, 60 * 1000).unref()
   : undefined;
 void sweepReportExports();
+
+// Full exports past their 7 days lose their file, and one whose server
+// stopped while building it is marked failed (#1466).
+let sweepingFullExports = false;
+const sweepFullExports = async () => {
+  if (!services || sweepingFullExports) return;
+  sweepingFullExports = true;
+  try {
+    await services.fullExports.sweep();
+  } catch (err) {
+    console.error("could not settle full exports:", err);
+  } finally {
+    sweepingFullExports = false;
+  }
+};
+const fullExportSweep = services
+  ? setInterval(sweepFullExports, 60 * 1000).unref()
+  : undefined;
+void sweepFullExports();
 
 let sweepingReportSchedules = false;
 const sweepReportSchedules = async () => {
@@ -831,6 +866,8 @@ function shutdown() {
   clearInterval(timeSheetExportSweep);
   clearInterval(reportRunSweep);
   clearInterval(reportExportSweep);
+  clearInterval(fullExportSweep);
+  services?.fullExports.stop();
   clearInterval(reportScheduleSweep);
   clearInterval(reviewFinalizer);
   clearInterval(proposalFinalizer);

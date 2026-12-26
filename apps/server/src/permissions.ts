@@ -81,6 +81,8 @@ function purchase(requires: Parameters<PurchasingPolicy["authorize"]>[1]) {
   } as const;
 }
 
+const fullExport = { kind: "action", action: "makeFullExport" } as const;
+
 const read = { kind: "action", action: "readSiteRecords" } as const;
 const proposals = {
   kind: "anyOf",
@@ -143,6 +145,7 @@ const reservationCommand = {
   why: "issue 1106: reserve and move each require their own action, including previews",
 } as const;
 const kitParts = { kind: "action", action: "kitPartReservations" } as const;
+const approvalRules = { kind: "action", action: "setUpApprovalRules" } as const;
 const siteSettings = { kind: "action", action: "editSites" } as const;
 const readMeter = { kind: "action", action: "recordMeterReading" } as const;
 const notificationDefaults = {
@@ -240,6 +243,13 @@ export const ROUTE_RULES = {
   // The cost target is left out for whoever may not see labour cost, by `site-targets.ts`.
   "GET /api/sites/:siteId/metric-targets": read,
   "PATCH /api/sites/:siteId/metric-targets": siteSettings,
+  "GET /api/sites/:siteId/approval-rules": read,
+  "PATCH /api/sites/:siteId/approval-rules": approvalRules,
+  "POST /api/sites/:siteId/approval-rules": approvalRules,
+  "PUT /api/sites/:siteId/approval-rules/order": approvalRules,
+  "PUT /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
+  "PATCH /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
+  "DELETE /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
   "GET /api/sites/:siteId/backlog/change": read,
   "PUT /api/sites/:siteId/backlog/dismissal": read,
   "PUT /api/sites/:siteId/backlog/insights": read,
@@ -430,6 +440,10 @@ export const ROUTE_RULES = {
     kind: "identity",
     why: "the sites the person belongs to (Foundation rule 7)",
   },
+  "GET /api/full-exports": fullExport,
+  "GET /api/full-exports/contents": fullExport,
+  "POST /api/full-exports": fullExport,
+  "GET /api/full-exports/:id/file": fullExport,
   "POST /api/sites": { kind: "action", action: "editSites" },
   "PATCH /api/sites/:id": { kind: "action", action: "editSites" },
   "GET /api/people": people,
@@ -570,6 +584,9 @@ export const ROUTE_RULES = {
   "GET /api/work-orders/:id": readAssigned,
   "GET /api/work-orders/:id/similar-fixes": readAssigned,
   "GET /api/work-orders/:id/estimated-cost-suggestion": read,
+  "GET /api/work-orders/:id/similar-fixes/summary": readAssigned,
+  // Has the AI write the lines over that list (#1477). It saves nothing on a record.
+  "POST /api/work-orders/:id/similar-fixes/summary": readAssigned,
   "GET /api/work-orders/:id/bin-count-assignment": {
     kind: "action",
     action: "assignGuestBinCount",

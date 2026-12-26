@@ -28,12 +28,14 @@ import {
   parseLabourSetting,
   parsePrioritySetting,
   parseSimilarFixes,
+  parseSimilarFixSummary,
   parseWorkOrderDetail,
   parseWorkOrdersView,
   peaksOf,
   type ReadinessCheckName,
   SessionViewError,
   type SimilarFix,
+  type SimilarFixSummary,
   type TimeCategory,
   type TimeEntryInput,
   type Urgency,
@@ -185,6 +187,12 @@ export interface WorkOrdersApi {
   ): Promise<WorkOrdersResult<PrioritySetting>>;
   forAsset(assetId: string): Promise<WorkOrdersResult<AssetWorkView>>;
   similarFixes(id: string): Promise<WorkOrdersResult<SimilarFix[]>>;
+  /** The AI lines already written for that list. Asks the AI nothing. */
+  similarFixSummary(id: string): Promise<WorkOrdersResult<SimilarFixSummary>>;
+  /** Has the AI write them, and waits for it. */
+  writeSimilarFixSummary(
+    id: string,
+  ): Promise<WorkOrdersResult<SimilarFixSummary>>;
   /** #159: a Planner or Supervisor picks whether a readiness check applies. */
   setReadinessApplies(
     id: string,
@@ -686,6 +694,18 @@ export function createWorkOrdersApi(
         `/api/work-orders/${encodeURIComponent(id)}/similar-fixes`,
         { method: "GET" },
         parsed(parseSimilarFixes),
+      ),
+    similarFixSummary: (id) =>
+      call(
+        `${orderPath(id)}/similar-fixes/summary`,
+        { method: "GET" },
+        parsed(parseSimilarFixSummary),
+      ),
+    writeSimilarFixSummary: (id) =>
+      call(
+        `${orderPath(id)}/similar-fixes/summary`,
+        { method: "POST" },
+        parsed(parseSimilarFixSummary),
       ),
     deleteRecording: (mediaId) =>
       callMedia(

@@ -57,6 +57,24 @@ export const server = {
   "server.cost.target": "Target: at most {value} a month.",
   "server.targets.downtime": "Downtime target",
   "server.targets.downtimeValue": "At most {value} h a week",
+  "server.approvalRules.on": "Approval rules on",
+  "server.approvalRules.name": "Rule name",
+  "server.approvalRules.position": "Place in the list",
+  "server.approvalRules.enabled": "Switched on",
+  "server.approvalRules.workType": "Work type",
+  "server.approvalRules.costOver": "Estimated cost over",
+  "server.approvalRules.location": "Location",
+  "server.approvalRules.asset": "Asset",
+  "server.approvalRules.approver": "Who decides",
+  "server.approvalRules.approverRole": "Role that decides",
+  "server.approvalRules.backup": "Backup",
+  "server.approvalRules.forbidOwn": "Nobody approves their own request",
+  "server.audit.approvalRule.added": "Approval rule “{rule}” added",
+  "server.audit.approvalRule.removed": "Approval rule “{rule}” removed",
+  "server.audit.approvalRule.moved": "Approval rule “{rule}” moved in the list",
+  "server.audit.approvalRule.on": "Approval rule “{rule}” switched on",
+  "server.audit.approvalRule.off": "Approval rule “{rule}” switched off",
+  "server.audit.approvalRule.changed": "Approval rule “{rule}” changed",
   "server.targets.timeToRepair": "Time to repair target",
   "server.targets.timeToRepairValue": "At most {value} h",
   "server.targets.timeBetweenStops": "Time between stops target",
@@ -441,6 +459,8 @@ export const server = {
   "server.audit.loginAction.resetEmailed": "Reset link emailed",
   "server.audit.loginAction.passwordReset": "Password set from a reset link",
   "server.audit.loginAction.emailChanged": "Email changed",
+  "server.audit.fullExport.made": "Full export made",
+  "server.audit-columns.AUDIT_COLUMNS.full_export.byte_size": "Size",
   "server.audit.actionOf.53": "Sign-in locked after 10 wrong tries",
   "server.audit.actionOf.54": "AI settings changed",
   "server.audit.actionOf.55": "Work priority changed",
@@ -1358,6 +1378,13 @@ export const server = {
     "AI wrote this. Check it against the figures in the report.",
   "server.mail.report.signIn":
     "You’ll be asked to sign in. The report shows what you can see when you open it.",
+  "server.mail.fullExport.ready.subject": "The full export is ready",
+  "server.mail.fullExport.ready.line":
+    "Download it by {time}. After that Hum deletes the file.",
+  "server.mail.fullExport.failed.subject": "Couldn’t finish the full export",
+  "server.mail.fullExport.failed.line":
+    "Nothing in Hum changed, and the unfinished file was deleted. Open Hum to see what happened and try again.",
+  "server.mail.fullExport.signIn": "You’ll be asked to sign in.",
   "server.mail.requester.place": "{organisation} · {site}",
   "server.mail.requester.subject.approved":
     "Your request about {about} was approved",
@@ -1590,4 +1617,16 @@ export const server = {
     one: "Slow down. Try again in {count} second.",
     other: "Slow down. Try again in {count} seconds.",
   },
+  "server.similarFixes.sameCause":
+    "The same cause was recorded on {count} of {all} work orders.",
+  "server.similarFixes.sameRemedy":
+    "The same remedy was recorded on {count} of {all} work orders.",
+  "server.similarFixes.samePart":
+    "The same part was used on {count} of {all} work orders.",
+  "server.similarFixes.sameAsset":
+    "{count} of {all} work orders were on this asset.",
+  "server.similarFixes.usualTime": "Work usually took about {time}.",
+  "server.similarFixes.minutes": "{minutes} min",
+  "server.similarFixes.hours": "{hours} h",
+  "server.similarFixes.hoursMinutes": "{hours} h {minutes} min",
 } as const satisfies Catalog;

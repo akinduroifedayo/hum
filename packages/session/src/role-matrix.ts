@@ -54,10 +54,12 @@ export const roleMatrixGroups = perLanguage(
           "managePeople",
           "inviteContractorGuest",
           "editSites",
+          "makeFullExport",
           "setNotificationDefaults",
           "connectAgents",
           "importRecords",
           "setUpWebhooks",
+          "setUpApprovalRules",
         ],
       },
       {

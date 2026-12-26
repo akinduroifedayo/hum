@@ -1145,7 +1145,7 @@ export function PlannerWeekScreen({
 
       <WeekTaskModal
         visible={backlogOpen || placing || groupTile !== null}
-        animationType={reduceMotion ? "none" : "slide"}
+        animationType={reduceMotion ? "fade" : "slide"}
         presentationStyle="pageSheet"
         onRequestClose={() => {
           if (placing) setPlacement(null);

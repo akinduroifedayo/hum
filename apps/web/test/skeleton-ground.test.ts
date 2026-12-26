@@ -475,6 +475,9 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet"],
     ),
   ],
+  "full-export/FullExportPage.tsx": [
+    settingsPanel("Full export", "full-export/FullExportPage.tsx"),
+  ],
   "hold-reasons/HoldReasonsPage.tsx": [
     settingsPanel("Hold reasons", "hold-reasons/HoldReasonsPage.tsx"),
   ],
@@ -773,6 +776,9 @@ const hosts: Record<string, Host[]> = {
       [cssPaint("week.css", ".wk-sheet", "bg-sheet")],
       ["bg-sheet"],
     ),
+  ],
+  "approval-rules/ApprovalRulesPage.tsx": [
+    settingsPanel("Approval rules", "approval-rules/ApprovalRulesPage.tsx"),
   ],
   "ask/AskHum.tsx": [
     own(

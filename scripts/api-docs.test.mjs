@@ -254,6 +254,33 @@ describe("the API reference (#1468)", () => {
     assert.deepEqual(envelope.anyOf[1].required, ["error"]);
   });
 
+  it("describes the similar fixes summary a key can read but not have written", async () => {
+    const { paths } = await buildReference();
+    const address = paths["/api/work-orders/{id}/similar-fixes/summary"];
+    assert.deepEqual(Object.keys(address), ["get"]);
+    const { get } = address;
+    assert.deepEqual(get["x-hum-mcp-tools"], ["get_similar_fixes_summary"]);
+    const fixes = paths["/api/work-orders/{id}/similar-fixes"].get;
+    assert.deepEqual(get["x-hum-access"], fixes["x-hum-access"]);
+    const answer = get.responses[200].content["application/json"].schema;
+    const is = (/** @type {boolean} */ value) => ({
+      type: "boolean",
+      enum: [value],
+    });
+    const [none, may, ...more] = answer.allOf[0].anyOf;
+    assert.deepEqual(more, []);
+    assert.deepEqual(none.properties, {
+      ai_on: { type: "boolean" },
+      ready: is(false),
+      summary: { type: "null" },
+    });
+    assert.deepEqual(may.properties.ai_on, is(true));
+    assert.deepEqual(may.properties.ready, is(true));
+    assert.deepEqual(may.properties.summary.type, ["object", "null"]);
+    for (const state of [none, may])
+      assert.deepEqual(state.required, ["ai_on", "ready", "summary"]);
+  });
+
   it("describes combined report results and key-facing status values", async () => {
     const { paths } = await buildReference();
     const report = "/api/sites/{siteId}/reports/{id}";

@@ -611,6 +611,8 @@ export const web = {
   "web.ai-copy.aiCopy.useFeature.nameplate_reading":
     "Use AI for nameplate reading",
   "web.ai-copy.aiCopy.useFeature.report_drafts": "Use AI for report drafts",
+  "web.ai-copy.aiCopy.useFeature.similar_fixes":
+    "Use AI to sum up similar past fixes",
   "web.ai-copy.aiCopy.dataSent": "Data sent to {provider}",
   "web.ai-copy.aiCopy.saveFeature": "Save feature setting",
   "web.ai-copy.aiCopy.proposalNote":
@@ -6173,6 +6175,7 @@ export const web = {
   "web.deliveryLog.event.invite": "Invite",
   "web.deliveryLog.event.passwordReset": "Password reset",
   "web.deliveryLog.event.scheduledReport": "Scheduled report",
+  "web.deliveryLog.event.fullExport": "Full export",
   "web.deliveryLog.event.requesterUpdate":
     "My request decided, or a message on it",
   "web.deliveryLog.outsideHum": "Requester (outside Hum)",
@@ -6297,6 +6300,77 @@ export const web = {
   "web.pushMode.keep": "Keep push",
   "web.pushMode.turnOff": "Turn off push",
   "web.pushMode.turningOff": "Turning off…",
+  "web.fullExport.title": "Full export",
+  "web.fullExport.lede":
+    "All of {organisation} in one file that is yours to keep, across every site.",
+  "web.fullExport.atTime": "at {time}",
+  "web.fullExport.onDay": "on {day} at {time}",
+  "web.fullExport.make": "Make a full export",
+  "web.fullExport.makeNew": "Make a new one",
+  "web.fullExport.tryAgain": "Try again",
+  "web.fullExport.starting": "Starting…",
+  "web.fullExport.startFailed": "Hum couldn’t start the export. Try again.",
+  "web.fullExport.downloadSize": "Download {size}",
+  "web.fullExport.none.title": "Take everything as it is now",
+  "web.fullExport.none.body":
+    "Hum builds the file in the background, and it holds Hum as it is at the moment you start. Everyone can keep working.",
+  "web.fullExport.none.bodyLast": {
+    one: "Hum builds the file in the background, and it holds Hum as it is at the moment you start. Everyone can keep working. The last one took {count} minute.",
+    other:
+      "Hum builds the file in the background, and it holds Hum as it is at the moment you start. Everyone can keep working. The last one took {count} minutes.",
+  },
+  "web.fullExport.building.title": "Building the export",
+  "web.fullExport.building.bodyEmail":
+    "It holds Hum as it was {moment}. Everyone can keep working, and you can leave this page. Hum emails you when it’s ready.",
+  "web.fullExport.building.body":
+    "It holds Hum as it was {moment}. Everyone can keep working, and you can leave this page. Come back to this page when it’s ready.",
+  "web.fullExport.building.progress": "How much of the export is done",
+  "web.fullExport.building.step": "{group}, {done} of {total}",
+  "web.fullExport.building.started": "Started {time} by {name}",
+  "web.fullExport.ready.title": "Ready to download",
+  "web.fullExport.ready.body":
+    "Hum as it was {moment}. One ZIP file, {size}, made by {name}.",
+  "web.fullExport.ready.by": "Download it by {day}, {time}.",
+  "web.fullExport.ready.after": "After that Hum deletes the file.",
+  "web.fullExport.failed.title": "Couldn’t finish the export",
+  "web.fullExport.failed.noRoom":
+    "The server ran out of room {moment}. Nothing in Hum changed, and the unfinished file was deleted.",
+  "web.fullExport.failed.noRoomNeeds":
+    "The server ran out of room {moment}. The export needs about {size} free. Nothing in Hum changed, and the unfinished file was deleted.",
+  "web.fullExport.failed.unknown":
+    "Something went wrong on the server {moment}. Nothing in Hum changed, and the unfinished file was deleted.",
+  "web.fullExport.failed.access":
+    "Hum stopped it {moment}, because {name} is no longer an Admin for all sites. Nothing in Hum changed, and the unfinished file was deleted.",
+  "web.fullExport.expired.title": "This download has expired",
+  "web.fullExport.expired.body": "Hum deleted the file {moment}.",
+  "web.fullExport.contents.title": "What’s in it",
+  "web.fullExport.group.people": "People, crews and roles",
+  "web.fullExport.group.assets": "Assets and locations",
+  "web.fullExport.group.work": "Work orders and requests",
+  "web.fullExport.group.pms": "PMs and routes",
+  "web.fullExport.group.parts": "Parts, stock and purchasing",
+  "web.fullExport.group.files": "Photos, documents and recordings",
+  "web.fullExport.group.audit": "Audit trail",
+  "web.fullExport.never":
+    "Never in it: passwords, keys, secrets and who is signed in. Keep the file somewhere safe all the same. It holds people’s names and everything they wrote.",
+  "web.fullExport.earlier.title": "Earlier exports",
+  "web.fullExport.earlier.when": "{day}, {time}",
+  "web.fullExport.earlier.deleted": "Deleted {day}",
+  "web.fullExport.earlier.download": "Download",
+  "web.fullExport.earlier.downloadOf": "Download the export of {when}",
+  "web.fullExport.restore":
+    "To bring an export back, set up Hum on a new server and choose Restore from an export.",
+  "web.fullExport.loading": "Loading full exports",
+  "web.fullExport.loadFailed": "Couldn’t load full exports",
+  "web.fullExport.loadFailedBody": "Something went wrong on the server.",
+  "web.fullExport.loadOffline": "Connect to see them.",
+  "web.fullExport.offline":
+    "No connection. An export that is being built goes on.",
+  "web.fullExport.lostAccess":
+    "Full export is for Admins of all sites. Your role changed.",
+  "web.fullExport.toast.ready": "The full export is ready",
+  "web.fullExport.toast.failed": "Couldn’t finish the full export",
+  "web.fullExport.toast.open": "Open",
   "web.mailService.title": "Mail service",
   "web.mailService.lede":
     "Hum emails invites, password resets, requester updates and the notifications people choose, through your own mail server. Applies to {site} only.",
@@ -10076,6 +10150,131 @@ export const web = {
   "web.import.blank": "blank",
   "web.import.leave":
     "This file isn’t imported yet. Leaving drops it and the choices you made for {site}.",
+  "web.approvalRules.title": "Approval rules",
+  "web.approvalRules.intro":
+    "Work that matches a rule can be planned, but it can’t start until one person approves it.",
+  "web.approvalRules.ask": "Ask for approval at {site}",
+  "web.approvalRules.askOn":
+    "Applies to work orders created or edited after you switch a rule on.",
+  "web.approvalRules.askOff": "Off. Work starts without an approval here.",
+  "web.approvalRules.list": "Rules, read from the top",
+  "web.approvalRules.listHelp":
+    "The first one that matches decides who is asked.",
+  "web.approvalRules.add": "Add rule",
+  "web.approvalRules.addFirst": "Add the first rule",
+  "web.approvalRules.none": "No approval rules yet",
+  "web.approvalRules.noneHelp":
+    "A rule names the work that needs a yes, and the person who gives it. For example, any job with an estimated cost over a limit you set.",
+  "web.approvalRules.emergency":
+    "Emergency work can always start. Its approval is asked for afterwards.",
+  "web.approvalRules.loading": "Loading approval rules",
+  "web.approvalRules.loadFailed": "Couldn’t load the approval rules",
+  "web.approvalRules.loadOffline": "Connect to Hum to load the approval rules.",
+  "web.approvalRules.offline": "No connection",
+  "web.approvalRules.offlineHelp":
+    "Changing approval rules needs a connection; the web keeps nothing on this computer.",
+  "web.approvalRules.off": "Off",
+  "web.approvalRules.matches.every": "Every work order at this site",
+  "web.approvalRules.matches.type": "{type} work",
+  "web.approvalRules.matches.cost": "Estimated cost over {amount}",
+  "web.approvalRules.matches.place": "Work on {place}, with anything under it",
+  "web.approvalRules.matches.typeCost":
+    "{type} work with an estimated cost over {amount}",
+  "web.approvalRules.matches.typePlace":
+    "{type} work on {place}, with anything under it",
+  "web.approvalRules.matches.placeCost":
+    "Work on {place}, with anything under it, with an estimated cost over {amount}",
+  "web.approvalRules.matches.typePlaceCost":
+    "{type} work on {place}, with anything under it, with an estimated cost over {amount}",
+  "web.approvalRules.decides.person":
+    "{approver} decides. {backup} is the backup.",
+  "web.approvalRules.decides.role":
+    "Any {role} decides. {backup} is the backup.",
+  "web.approvalRules.gone.approver":
+    "{approver} can’t approve here any more. {backup} decides until you choose someone.",
+  "web.approvalRules.gone.backup":
+    "{backup} can’t approve here any more. Choose another backup.",
+  "web.approvalRules.gone.role":
+    "Nobody at this site is a {role}. {backup} decides until someone is.",
+  "web.approvalRules.gone.roleAdmin":
+    "Nobody at this site is an Admin. {backup} decides until someone is.",
+  "web.approvalRules.gone.both":
+    "Nobody can decide this one. Choose an approver.",
+  "web.approvalRules.overlap":
+    "Can match the same work order as rule {number}. Rule {number} is higher, so it decides.",
+  "web.approvalRules.up": "Move {name} up",
+  "web.approvalRules.down": "Move {name} down",
+  "web.approvalRules.moved": "{name} is now rule {number}.",
+  "web.approvalRules.more": "More for {name}",
+  "web.approvalRules.switch": "Ask for approval by {name}",
+  "web.approvalRules.edit": "Edit",
+  "web.approvalRules.editTitle": "Edit rule",
+  "web.approvalRules.remove": "Remove",
+  "web.approvalRules.removing": "Removing…",
+  "web.approvalRules.removeTitle": "Remove “{name}”?",
+  "web.approvalRules.removeHelp":
+    "What was already approved or rejected keeps its record.",
+  "web.approvalRules.keep": "Keep it",
+  "web.approvalRules.name": "Rule name",
+  "web.approvalRules.when": "When a work order matches all of these",
+  "web.approvalRules.whenHelp": "At {site}. Leave out what doesn’t matter.",
+  "web.approvalRules.workType": "Work type",
+  "web.approvalRules.anyType": "Any work type",
+  "web.approvalRules.costOver": "Estimated cost over",
+  "web.approvalRules.anyCost": "Any cost, or a limit such as {amount}",
+  "web.approvalRules.place": "Asset or location",
+  "web.approvalRules.anyPlace": "Any asset or location",
+  "web.approvalRules.placeHelp": "With anything under it",
+  "web.approvalRules.who": "Who decides",
+  "web.approvalRules.onePerson": "One person",
+  "web.approvalRules.anyRole": "Anyone with a role",
+  "web.approvalRules.person": "Person",
+  "web.approvalRules.role": "Role",
+  "web.approvalRules.choosePerson": "Choose a person",
+  "web.approvalRules.chooseRole": "Choose a role",
+  "web.approvalRules.nobodyHolds":
+    "Nobody at this site has this role. The backup decides until someone does.",
+  "web.approvalRules.backup": "Backup",
+  "web.approvalRules.backupHelp": "Can decide whenever the approver hasn’t.",
+  "web.approvalRules.forbidOwn": "Nobody approves their own request",
+  "web.approvalRules.forbidOwnHelp":
+    "If the approver asked for the work, the backup decides.",
+  "web.approvalRules.overlapTitle": "Can match the same work as {name}",
+  "web.approvalRules.overlapHelp":
+    "{name} is higher in the list, so it decides. Move this rule up if it should decide instead.",
+  "web.approvalRules.moveUp": "Move up",
+  "web.approvalRules.cancel": "Cancel",
+  "web.approvalRules.save": "Save rule",
+  "web.approvalRules.saving": "Saving…",
+  "web.approvalRules.saved": "{name} saved.",
+  "web.approvalRules.removed": "{name} removed.",
+  "web.approvalRules.noName": "Give the rule a name.",
+  "web.approvalRules.longName": "Use {max} characters or fewer.",
+  "web.approvalRules.noApprover": "Choose who decides.",
+  "web.approvalRules.noBackup": "Choose a backup.",
+  "web.approvalRules.sameBackup": "Choose someone other than the approver.",
+  "web.approvalRules.notHere":
+    "This person can’t approve here any more. Choose someone else.",
+  "web.approvalRules.choosePlace":
+    "Choose an asset or location from the list, or empty this field.",
+  "web.approvalRules.noPlace":
+    "This asset or location was removed. Choose another.",
+  "web.approvalRules.changedBy": "{name} changed this rule at {time}.",
+  "web.approvalRules.changed": "Someone changed this rule at {time}.",
+  "web.approvalRules.showTheirs": "Show their version",
+  "web.approvalRules.ruleGone": "Someone removed this rule.",
+  "web.approvalRules.orderChanged":
+    "Someone else changed the rules. This is the list now.",
+  "web.approvalRules.targetGone":
+    "The rule you moved this one above was removed. Nothing was saved. Check the order, then save again.",
+  "web.approvalRules.alreadyAdded":
+    "Hum already added this rule, without your last changes. Save again to make them.",
+  "web.approvalRules.noAnswer": "Couldn’t reach Hum. Try again.",
+  "web.approvalRules.failed": "Couldn’t save that. Try again.",
+  "web.approvalRules.holders": {
+    one: "{count} person has this role.",
+    other: "{count} people. The first to decide settles it.",
+  },
   "web.similarFixes.title": "Similar past fixes",
   "web.similarFixes.cause": "Cause",
   "web.similarFixes.remedy": "Remedy",
@@ -10095,6 +10294,10 @@ export const web = {
   "web.similarFixes.loading": "Looking for similar work",
   "web.similarFixes.failed": "Couldn’t look for similar work",
   "web.similarFixes.offline": "Connect to Hum to look for similar work.",
+  "web.similarFixes.ai": "AI",
+  "web.similarFixes.from": "From",
+  "web.similarFixes.writtenToday": "Written today, {time}",
+  "web.similarFixes.writtenOn": "Written {day}, {time}",
 
   // Settings › Webhooks (#1490). Words follow DESIGN.md › Webhooks.
   "web.webhooks.title": "Webhooks",
