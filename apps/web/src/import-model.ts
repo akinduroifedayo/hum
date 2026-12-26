@@ -65,12 +65,14 @@ export function chooseColumn(
       { ...matching, columns: matching.columns.with(index, "") },
       index,
     );
-  const columns = matching.columns.with(index, choice);
-  const was = choiceOf(matching, index);
   return {
     ...matching,
-    columns,
-    identify: was === "source_id" ? undefined : matching.identify,
+    columns: matching.columns.with(index, choice),
+    // A field and the old number can share a column. Leaving it out drops both.
+    identify:
+      choice === "left_out" && matching.identify === index
+        ? undefined
+        : matching.identify,
   };
 }
 
@@ -327,8 +329,10 @@ export function sourceProblem(source: ImportSource, items: OpenFiles["items"]) {
 }
 
 export interface Draft {
+  /** The kind the Admin said the file holds. A kind added later doesn't change it. */
   columnTab?: ImportKind;
   split?: ImportSplit;
+  /** Every place the Admin chose. `placementsOf` says which of them hold now. */
   placements?: ImportPlacement[];
   source: ImportSource;
   upload: ImportUpload;
@@ -348,9 +352,16 @@ export function draftOf(
   };
 }
 
-export function requestOf(drafts: Draft[]): ImportSet | null {
+/** What the server is sent. It carries only the placements that hold. */
+export function requestOf(
+  drafts: Draft[],
+  faults?: PlaceFaults,
+): ImportSet | null {
   const uploads = new Map<ImportUpload, ImportSet["files"][number]>();
-  for (const { table, upload, source, matches, split, placements } of drafts) {
+  const { standing } = placementsOf(drafts, faults);
+  for (const draft of drafts) {
+    const { table, upload, source, matches, split } = draft;
+    const placements = standing.get(draft);
     if (!table || (!matches.length && !split)) return null;
     if (split) {
       const groups = splitRows(table, split);
@@ -384,7 +395,10 @@ export function assignColumn(
   choice: ColumnChoice,
 ) {
   return matches.map((m) =>
-    chooseColumn(m, index, m.kind === kind ? choice : "left_out"),
+    m.kind === kind || choice === "left_out"
+      ? chooseColumn(m, index, choice)
+      : // Another kind takes the column, which can still identify this one.
+        { ...m, columns: m.columns.with(index, "left_out") },
   );
 }
 
@@ -421,10 +435,8 @@ function identifyingColumnDecision(match: Matching) {
 
 export function sourceQuestions(draft: Draft) {
   const { matches, split } = draft;
-  const columnTab =
-    draft.columnTab ??
-    importKinds.find((k) => matches.some((m) => m.kind === k));
-  if (split && !split.choices.length)
+  const columnTab = kindOf(draft);
+  if (split && splitOpen(draft))
     return columnTab ? [{ kind: columnTab, target: split.column }] : [];
   const shared = split ? [] : sharedColumnDecisions(draft);
   return matches.flatMap((m) => {
@@ -472,9 +484,162 @@ export function splitMatches(table: ImportTable, split: ImportSplit) {
     );
 }
 
+/** The kind the file was said to hold, or null while it is several or none. */
+export const kindOf = ({ columnTab, matches }: Draft) =>
+  (matches.some((m) => m.kind === columnTab)
+    ? columnTab
+    : importKinds.find((k) => matches.some((m) => m.kind === k))) ??
+  columnTab ??
+  null;
+
+/** Whether a value of the column that says what each row is has no answer. */
+const splitOpen = ({ table, split }: Draft) =>
+  !!split &&
+  (!split.choices.length || !table || splitRows(table, split) === null);
+
+/**
+ * One kind's answers on their own, out of a file shared with others. A column
+ * another kind had, or that only said what each row is, needs its own answer.
+ */
+function aloneOf({ matches, split }: Draft, match: Matching): Matching {
+  return {
+    ...match,
+    columns: match.columns.map((choice, index) =>
+      choiceOf(match, index) === "left_out" &&
+      (split?.column === index ||
+        (!split && matches.some((m) => fills(m.columns[index]))))
+        ? ""
+        : choice,
+    ),
+  };
+}
+
+/**
+ * Another answer to what the file holds. The same one changes nothing. What
+ * means the same in both kinds stays: the name and the identifying column. A
+ * column left out is asked again, as the new kind can have a field for it.
+ */
+export function changeKind(draft: Draft, kind: ImportKind): Draft {
+  const { table, matches } = draft;
+  if (!table || (matches.length > 0 && kindOf(draft) === kind)) return draft;
+  const same = matches.find((m) => m.kind === kind);
+  const from = matches.find((m) => m.kind === kindOf(draft));
+  return {
+    ...draft,
+    split: undefined,
+    columnTab: kind,
+    matches: [
+      same
+        ? aloneOf(draft, same)
+        : from
+          ? {
+              kind,
+              identify: from.identify,
+              columns: from.columns.map((choice, index) =>
+                choice === "name"
+                  ? choice
+                  : from.identify === index
+                    ? "left_out"
+                    : "",
+              ),
+            }
+          : startMatching(table, kind),
+    ],
+  };
+}
+
+/**
+ * Another row for the column names. A column keeps its answers where the same
+ * position has the same name, and the others are asked again. A value of the
+ * split keeps its kind while it is still in the file.
+ */
+export function changeHeader(draft: Draft, header: number): Draft {
+  const { table: was, split } = draft;
+  if (was?.header_row === header) return draft;
+  const { table } = draftOf(draft, header);
+  if (!table) return draft;
+  const kept = (index: number) =>
+    !!table.headers[index] && was?.headers[index] === table.headers[index];
+  const everyOne =
+    was?.headers.length === table.headers.length &&
+    table.headers.every((_, index) => kept(index));
+  const matches = draft.matches.map(
+    (m): Matching => ({
+      ...m,
+      columns: table.headers.map((_, index) =>
+        kept(index) ? (m.columns[index] ?? "") : "",
+      ),
+      identify:
+        typeof m.identify === "number"
+          ? kept(m.identify)
+            ? m.identify
+            : undefined
+          : everyOne
+            ? m.identify
+            : undefined,
+    }),
+  );
+  const next = { ...draft, table, matches };
+  if (!split) return next;
+  // Nothing says what each row is any more, so the file is one kind again.
+  if (!kept(split.column)) {
+    const kind = kindOf(draft);
+    return {
+      ...next,
+      split: undefined,
+      matches: matches.filter((m) => m.kind === kind),
+    };
+  }
+  const values = new Set(
+    kindValues(table, split.column).map(({ value }) => value),
+  );
+  const checked = {
+    ...next,
+    split: {
+      ...split,
+      choices: split.choices.filter(({ value }) => values.has(value)),
+    },
+  };
+  if (splitOpen(checked)) return checked;
+  const rows = splitRows(table, checked.split);
+  return { ...checked, matches: matches.filter((m) => rows?.has(m.kind)) };
+}
+
+/** What each row is, confirmed. A kind that already had answers keeps them. */
+export function changeSplit(draft: Draft, split: ImportSplit): Draft {
+  if (!draft.table) return draft;
+  if (draft.split && JSON.stringify(draft.split) === JSON.stringify(split))
+    return draft;
+  const matches = splitMatches(draft.table, split).map((fresh) => {
+    const had = draft.matches.find((m) => m.kind === fresh.kind);
+    if (!had) return fresh;
+    if (draft.split) return had;
+    return chooseColumn(aloneOf(draft, had), split.column, "left_out");
+  });
+  return { ...draft, columnTab: kindOf(draft) ?? undefined, split, matches };
+}
+
+/** The column that said what each row is gets a field, so the file is `kind` alone. */
+export function endSplit(
+  draft: Draft,
+  kind: ImportKind,
+  choice: ColumnChoice,
+): Draft {
+  const { split, table } = draft;
+  if (!split || !table) return draft;
+  const match =
+    draft.matches.find((m) => m.kind === kind) ?? startMatching(table, kind);
+  return {
+    ...draft,
+    split: undefined,
+    columnTab: kind,
+    matches: assignColumn([match], split.column, kind, choice),
+  };
+}
+
 export function kindTable(d: Draft, kind: ImportKind) {
   const { table, split } = d;
-  if (!table || !split?.choices.length) return table;
+  if (!table || !split || splitOpen(d)) return table;
   return { ...table, rows: splitRows(table, split)?.get(kind) ?? [] };
 }
 
@@ -514,6 +679,192 @@ export function placeAssets(
     };
   });
 }
+
+/** What the last check found: a location that can't come in, or isn't in Hum any more. */
+export interface PlaceFaults {
+  rows: ReadonlySet<string>;
+  /** Hum's own locations, where the check listed them. */
+  ids: ReadonlySet<string> | null;
+}
+
+const rowKey = ({ source, row }: ImportOrigin) => JSON.stringify([source, row]);
+
+export const placeFaults = (preview: ImportPreview): PlaceFaults => ({
+  rows: new Set(
+    preview.outcomes
+      .filter((o) => o.kind === "location" && o.result === "error")
+      .flatMap((o) => o.origins?.map(rowKey) ?? []),
+  ),
+  ids: preview.locations ? new Set(preview.locations.map((l) => l.id)) : null,
+});
+
+const cellOf = (cells: readonly string[], index: number | null | undefined) =>
+  typeof index === "number" ? (cells[index] ?? "").trim() : "";
+
+/** Whether a row is a record of this kind. "open" while a decision about it is left. */
+function rowIs(
+  draft: Draft,
+  row: number,
+  kind: ImportKind,
+): "yes" | "no" | "open" {
+  const { table, split, matches } = draft;
+  if (!table) return "open";
+  const cells = table.rows.find((r) => r.row === row)?.cells;
+  if (!cells) return "no";
+  if (split) {
+    const value = cellOf(cells, split.column);
+    const choice = split.choices.find((c) => c.value === value);
+    return !choice ? "open" : choice.kind === kind ? "yes" : "no";
+  }
+  const match = matches.find((m) => m.kind === kind);
+  if (!match) return matches.length ? "no" : "open";
+  if (matches.length === 1) return "yes";
+  // With several kinds on one row, a kind it holds nothing of has no record there.
+  if (cellOf(cells, match.identify)) return "yes";
+  if (match.columns.some((c, i) => fills(c) && cellOf(cells, i))) return "yes";
+  return mappingOf(match) ? "no" : "open";
+}
+
+/**
+ * Which of the Admin's placements hold. The server refuses a whole import over
+ * one that names a row that isn't such a record, or two for one asset, and
+ * passes over one on an asset with a place of its own. Those are set aside and
+ * told, never sent. They stay with the draft, so they hold again if what they
+ * rest on comes back.
+ */
+export function placementsOf(drafts: Draft[], faults?: PlaceFaults) {
+  const standing = new Map<Draft, ImportPlacement[]>();
+  const aside: { name: string; origin: ImportOrigin }[] = [];
+  const seen = new Map<string, string>();
+  for (const draft of drafts) {
+    const match = draft.matches.find((m) => m.kind === "asset");
+    for (const placement of draft.placements ?? []) {
+      const { row, target } = placement;
+      const cells = draft.table?.rows.find((r) => r.row === row)?.cells ?? [];
+      const cell = (field: ImportField) =>
+        match ? cellOf(cells, match.columns.indexOf(field)) : "";
+      const holds = () => {
+        if (rowIs(draft, row, "asset") === "no") return false;
+        // A location or a parent of its own settles where an asset is.
+        if (cell("location") || cell("parent")) return false;
+        if (target === "left_out") return true;
+        if ("id" in target) return faults?.ids?.has(target.id) ?? true;
+        const into = drafts.find((d) => d.source.name === target.source);
+        return (
+          !!into &&
+          rowIs(into, target.row, "location") !== "no" &&
+          !faults?.rows.has(rowKey(target))
+        );
+      };
+      if (!holds()) {
+        const origin = { source: draft.source.name, row };
+        aside.push({ name: cell("name"), origin });
+        continue;
+      }
+      // Rows with one old number are one asset, which takes one place.
+      const id = cellOf(cells, match?.identify);
+      const mixed = !draft.split && draft.matches.length > 1;
+      const asset = id
+        ? JSON.stringify(["id", id])
+        : mixed && match?.identify === null && cell("name")
+          ? JSON.stringify(["name", cell("name")])
+          : null;
+      const place = JSON.stringify(target);
+      const before = asset === null ? undefined : seen.get(asset);
+      if (before !== undefined) {
+        if (before !== place)
+          aside.push({
+            name: cell("name"),
+            origin: { source: draft.source.name, row },
+          });
+        continue;
+      }
+      if (asset !== null) seen.set(asset, place);
+      standing.set(draft, [...(standing.get(draft) ?? []), placement]);
+    }
+  }
+  return { standing, aside };
+}
+
+/** Everything the Admin has decided, and the way back from the last of it. */
+export interface Decisions {
+  drafts: Draft[];
+  issues: OpenFiles["issues"];
+  /** What was confirmed last, in words, and what stood before it. */
+  last: {
+    said: string;
+    was: Pick<Decisions, "drafts" | "issues">;
+  } | null;
+}
+
+const sameAnswers = (a: Draft, b: Draft | undefined) =>
+  a === b ||
+  (a.source === b?.source &&
+    JSON.stringify([a.table?.header_row, a.matches, a.split, a.placements]) ===
+      JSON.stringify([b.table?.header_row, b.matches, b.split, b.placements]));
+
+/** Every confirmed answer goes through here. One that changes nothing leaves `Undo` as it was. */
+export function commit(
+  now: Decisions,
+  said: string,
+  drafts: Draft[],
+  issues = now.issues,
+): Decisions {
+  if (
+    issues === now.issues &&
+    drafts.length === now.drafts.length &&
+    drafts.every((d, i) => sameAnswers(d, now.drafts[i]))
+  )
+    return now;
+  const was = { drafts: now.drafts, issues: now.issues };
+  return { drafts, issues, last: { said, was } };
+}
+
+export const undoLast = (now: Decisions): Decisions =>
+  now.last ? { ...now.last.was, last: null } : now;
+
+/** The kinds a file's values are left out as, which Hum knows before it checks. */
+export function omittedKinds(drafts: Draft[]) {
+  const groups = new Map<string, string[]>();
+  for (const { source, table, split } of [...drafts].sort((a, b) =>
+    a.source.name.localeCompare(b.source.name),
+  )) {
+    if (!table || !split) continue;
+    for (const { value } of kindValues(table, split.column))
+      if (split.choices.some((c) => c.value === value && c.kind === "left_out"))
+        groups.set(value, [...(groups.get(value) ?? []), source.name]);
+  }
+  return [...groups].map(([label, sources]) => ({ label, sources }));
+}
+
+/** Where an arrow key goes from a column's head. It stops at the ends. */
+export function headMove(key: string, at: number, count: number) {
+  if (key !== "ArrowLeft" && key !== "ArrowRight") return null;
+  return Math.max(0, Math.min(count - 1, at + (key === "ArrowLeft" ? -1 : 1)));
+}
+
+type KeyPress = Record<"metaKey" | "ctrlKey" | "altKey", boolean> & {
+  key: string;
+};
+
+/** A letter that would pick an answer in a closed list by its first words. */
+export const typesAhead = (press: KeyPress): boolean =>
+  press.key.length === 1 &&
+  press.key !== " " &&
+  !press.metaKey &&
+  !press.ctrlKey &&
+  !press.altKey;
+
+/** `C` confirms the open question, but not from a field, which may take the letter. */
+export const confirmsByKey = (
+  press: KeyPress & { shiftKey: boolean; repeat: boolean },
+  inField: boolean,
+): boolean =>
+  typesAhead(press) &&
+  press.key.toLowerCase() === "c" &&
+  !press.shiftKey &&
+  !press.repeat &&
+  !inField;
 
 export function omittedGroups(outcomes: ImportOutcome[]) {
   const groups = new Map<string, ImportOutcome[]>();

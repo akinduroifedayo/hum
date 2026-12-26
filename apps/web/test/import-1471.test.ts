@@ -152,7 +152,9 @@ describe("matching a file's columns by hand (#1471)", () => {
     const moved = chooseIdentifier(first, 4);
     assert.equal(choiceOf(moved, 0), "");
     assert.equal(choiceOf(moved, 4), "source_id");
-    assert.equal(chooseColumn(first, 0, "name").identify, undefined);
+    // One column can be the name and the old number, in either order.
+    assert.equal(chooseColumn(first, 0, "name").identify, 0);
+    assert.equal(chooseColumn(first, 0, "left_out").identify, undefined);
     assert.equal(chooseIdentifier(first, null).identify, null);
   });
 

@@ -36,6 +36,7 @@ import {
   importCopy as words,
 } from "../import-copy.ts";
 import {
+  confirmsByKey,
   type Filter,
   identifierChoices,
   kindValues,
@@ -120,13 +121,16 @@ export function ImportNote({
   title,
   children,
   actions,
+  quiet,
 }: {
+  /** Heard from somewhere else, so it doesn't interrupt. */
+  quiet?: boolean;
   title: string;
   children: ReactNode;
   actions?: ReactNode;
 }) {
   return (
-    <div className="import-note" role="alert">
+    <div className="import-note" role={quiet ? undefined : "alert"}>
       <Icon id="alert" size={16} />
       <div>
         <p className="import-note-title">{title}</p>
@@ -228,11 +232,14 @@ export function ImportCountsTable({
   groups,
   narrow,
   outcomes,
+  waiting = [],
   total,
   onOpen,
 }: {
   narrow: boolean;
   outcomes?: ImportOutcome[];
+  /** The kinds left out by value. They keep their rows, uncounted, until the outcomes are in. */
+  waiting?: { label: string; sources: string[] }[];
   groups: {
     kind: ImportKind;
     file: ReactNode;
@@ -243,6 +250,7 @@ export function ImportCountsTable({
   onOpen: (filter: Filter, kind?: ImportKind) => void;
 }) {
   const omitted = omittedGroups(outcomes ?? []);
+  const uncounted = outcomes ? [] : waiting;
   const [opened, setOpened] = useState<string | true | null>(null);
   const records =
     opened === true
@@ -343,6 +351,9 @@ export function ImportCountsTable({
           label,
         ),
       )}
+      {uncounted.map(({ label, sources }) =>
+        row(undefined, sources.join(", "), null, 0, label),
+      )}
       {row(
         undefined,
         null,
@@ -418,24 +429,84 @@ export function ImportCountsTable({
   );
 }
 
+const FIELDS = "input, textarea, select, [role='combobox'], [role='listbox']";
+
+/** `C` in a question does what `Confirm` does, and `Escape` what its close button does. */
+const questionKeys =
+  (enabled: boolean, onClose?: () => void) =>
+  (event: KeyboardEvent<HTMLFormElement>) => {
+    if (event.key === "Escape" && onClose) {
+      event.preventDefault();
+      onClose();
+      return;
+    }
+    const inField = (event.target as Element).closest(FIELDS) !== null;
+    if (!enabled || !confirmsByKey(event, inField)) return;
+    event.preventDefault();
+    event.currentTarget.requestSubmit();
+  };
+
+/** The title of a question about a whole file, which takes focus when it opens. */
+function FileQuestionHead({
+  title,
+  onClose,
+}: {
+  title: string;
+  onClose?: () => void;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+  return (
+    <header
+      style={{
+        display: "flex",
+        alignItems: "flex-start",
+        justifyContent: "space-between",
+      }}
+    >
+      <h2 ref={heading} tabIndex={-1} style={{ outline: "none" }}>
+        {title}
+      </h2>
+      {onClose ? (
+        <button
+          type="button"
+          className="site-form-close"
+          aria-label={t("web.import.close")}
+          onClick={onClose}
+        >
+          <Icon id="close" size={16} />
+        </button>
+      ) : null}
+    </header>
+  );
+}
+
 export function HeaderQuestion({
   source,
+  chosen,
   onChoose,
+  onClose,
 }: {
   source: ImportSource;
+  /** The row chosen before, when it is asked again. */
+  chosen?: number;
   onChoose: (header: number) => void;
+  onClose?: () => void;
 }) {
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(
+    chosen === undefined ? null : String(chosen),
+  );
   const title = t("web.import.headerAsk", { file: source.name });
   return (
     <form
       className="form-panel import-kind"
+      onKeyDown={questionKeys(selected !== null, onClose)}
       onSubmit={(e) => {
         e.preventDefault();
         if (selected) onChoose(Number(selected));
       }}
     >
-      <h2>{title}</h2>
+      <FileQuestionHead title={title} onClose={onClose} />
       <RadioGroup aria-label={title} value={selected} onChange={setSelected}>
         {Array.from(
           {
@@ -474,22 +545,31 @@ export function HeaderQuestion({
 export function KindQuestion({
   file,
   table,
+  chosen = null,
   onKind,
+  onClose,
 }: {
   file: string;
   table: ImportTable;
+  /** The kind confirmed before, when it is asked again. */
+  chosen?: ImportKind | null;
   onKind: (kind: ImportKind) => void;
+  onClose?: () => void;
 }) {
-  const [kind, setKind] = useState<ImportKind | null>(null);
+  const [kind, setKind] = useState<ImportKind | null>(chosen);
   return (
     <form
       className="form-panel import-kind"
+      onKeyDown={questionKeys(kind !== null, onClose)}
       onSubmit={(event) => {
         event.preventDefault();
         if (kind) onKind(kind);
       }}
     >
-      <h2>{t("web.import.kindTitle", { file })}</h2>
+      <FileQuestionHead
+        title={t("web.import.kindTitle", { file })}
+        onClose={onClose}
+      />
       <p className="ai-row-detail">
         {t("web.import.fileChoice")} {words.rowsRead(table.rows.length)}.
       </p>
@@ -537,16 +617,11 @@ export function IdentifyQuestion({
   const choices = identifierChoices(table).filter((c) => c.column !== excluded);
   const picked = choices.find(({ column }) => String(column) === value);
   const unclear = picked ? picked.empty + picked.repeated : 0;
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape") return;
-    event.preventDefault();
-    onClose();
-  };
   return (
     <form
       className="import-question"
       aria-labelledby={titleId}
-      onKeyDown={onKeyDown}
+      onKeyDown={questionKeys(value !== null, onClose)}
       onSubmit={(event) => {
         event.preventDefault();
         if (value !== null) onConfirm(value === "none" ? null : Number(value));
@@ -646,12 +721,7 @@ function ValueQuestion({
     <form
       className="import-question"
       aria-labelledby={id}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.preventDefault();
-          onClose();
-        }
-      }}
+      onKeyDown={questionKeys(enabled, onClose)}
       onSubmit={(e) => {
         e.preventDefault();
         if (enabled) onConfirm(values);

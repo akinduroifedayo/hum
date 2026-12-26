@@ -9903,6 +9903,32 @@ export const web = {
   "web.import.placeBody":
     "Choose a location for each asset you want to import. An asset without a location stays in Errors.",
   "web.import.clearPlaces": "Clear placements",
+  "web.import.aside": {
+    one: "{n} placement isn’t used",
+    other: "{n} placements aren’t used",
+  },
+  "web.import.asideBody": "The asset or its chosen location changed: {assets}.",
+  "web.import.undoLast": "Undo",
+  "web.import.did.column": "Matched {column} to {field}",
+  "web.import.did.leaveOut": "Left out {column}",
+  "web.import.did.leaveRest": {
+    one: "Left out {n} column",
+    other: "Left out {n} columns",
+  },
+  "web.import.did.identify": "{column} identifies each record",
+  "web.import.did.identifyNone": "No column identifies each record",
+  "web.import.did.header": "Confirmed row {row} for {file}",
+  "web.import.did.kind": "Confirmed {file} as {kind}",
+  "web.import.did.addKind": "Added {kind} to {file}",
+  "web.import.did.split": "Confirmed what each row is in {file}",
+  "web.import.did.splitMoved":
+    "Confirmed what each row is in {file}. Showing {kind}",
+  "web.import.did.place": {
+    one: "Confirmed a place for {n} asset",
+    other: "Confirmed places for {n} assets",
+  },
+  "web.import.did.clearPlaces": "Cleared placements",
+  "web.import.did.omit": "Left out {file}",
   "web.import.confirmRecords": {
     one: "Confirm for {n} record",
     other: "Confirm for {n} records",
