@@ -207,7 +207,7 @@ export function resendNotice(state: ResendState): ResendNotice | null {
         ids: [],
       };
     case "done": {
-      const { sent, skipped, replayed } = state.answer;
+      const { sent, skipped, unreached = [], replayed } = state.answer;
       const refused = state.details.filter(
         ({ delivery }) => delivery.outcome !== "accepted",
       );
@@ -215,7 +215,9 @@ export function resendNotice(state: ResendState): ResendNotice | null {
       const unread = sent.length - state.details.length;
       return {
         tone:
-          refused.length + skipped.length + unread > 0 ? "warning" : "clear",
+          refused.length + skipped.length + unreached.length + unread > 0
+            ? "warning"
+            : "clear",
         text: [
           sent.length > 0 &&
             (replayed
@@ -225,10 +227,15 @@ export function resendNotice(state: ResendState): ResendNotice | null {
           refused.length > 0 && words.sentNotAccepted(refused.length),
           unread > 0 && words.sentUnread(unread),
           skipped.length > 0 && words.notSent(skipped.length),
+          unreached.length > 0 && words.unreached(unreached.length),
         ]
           .filter(Boolean)
           .join(" "),
-        ids: [...refused.map(({ delivery }) => delivery.id), ...skipped],
+        ids: [
+          ...refused.map(({ delivery }) => delivery.id),
+          ...skipped,
+          ...unreached,
+        ],
       };
     }
   }

@@ -180,6 +180,9 @@ function parseResent(v: unknown): WebhookResent {
   return {
     sent: listOf(answer.sent, text),
     skipped: listOf(answer.skipped, text),
+    ...(answer.unreached !== undefined && {
+      unreached: listOf(answer.unreached, text),
+    }),
     replayed: answer.replayed === true,
   };
 }

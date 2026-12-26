@@ -136,6 +136,7 @@ export const webhookLogCopy = {
     t("web.webhookLog.sentNotAccepted", { count }),
   sentUnread: (count: number) => t("web.webhookLog.sentUnread", { count }),
   notSent: (count: number) => t("web.webhookLog.notSent", { count }),
+  unreached: (count: number) => t("web.webhookLog.unreached", { count }),
   noReply: (count: number) => t("web.webhookLog.noReply", { count }),
   unfinished: (count: number) => t("web.webhookLog.unfinished", { count }),
   checkAgain: () => t("web.webhookLog.checkAgain"),

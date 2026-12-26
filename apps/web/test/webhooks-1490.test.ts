@@ -15,7 +15,6 @@ import {
   findWebhookEvents,
   nextBox,
   pickEvents,
-  rolesSee,
   webhookEventGroups,
 } from "../src/webhook-events.ts";
 import { failureWords, mayBeDone } from "../src/webhook-failure.ts";
@@ -36,6 +35,7 @@ import {
   accountOptions,
   draftOf,
   draftProblems,
+  groupNote,
   maySetUpWebhooks,
   OWN_ACCOUNT,
   oldSecretUntil,
@@ -1258,10 +1258,24 @@ describe("choosing events", () => {
   });
 
   it("knows which records a role can't see", () => {
-    assert.equal(rolesSee(["Technician"], "purchase_order"), false);
-    assert.equal(rolesSee(["Technician"], "work_order"), true);
-    assert.equal(rolesSee(["Technician", "Manager"], "purchase_order"), true);
-    assert.equal(rolesSee(["Admin"], "agent"), false);
+    const cantSee = "Technician can’t see these, so nothing is sent for them.";
+    assert.equal(groupNote("purchase_order", ["Technician"], false), cantSee);
+    assert.equal(groupNote("work_order", ["Technician"], false), null);
+    const both: Role[] = ["Technician", "Manager"];
+    assert.equal(groupNote("purchase_order", both, false), null);
+    assert.equal(groupNote("purchase_order", null, false), null);
+    assert.equal(groupNote("agent", ["Admin"], false), null);
+    assert.equal(groupNote("agent", ["Technician"], false), cantSee);
+    assert.equal(groupNote("agent_proposal", ["Technician"], false), null);
+    // One it reported itself, by a key of its own, it does see.
+    assert.equal(groupNote("equipment_flag", ["Technician"], false), cantSee);
+    assert.equal(groupNote("equipment_flag", ["Technician"], true), null);
+    // Whoever it runs as, and before that is chosen.
+    for (const held of [null, ["Admin"] satisfies Role[]])
+      assert.equal(
+        groupNote("report_run", held, true),
+        "Only the person who asked for a report can open it, so nothing is sent for these.",
+      );
   });
 
   it("moves with the arrow keys and stops at the ends", () => {

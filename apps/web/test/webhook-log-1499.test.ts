@@ -102,6 +102,19 @@ describe("webhook delivery log API", () => {
     assert.doesNotMatch(JSON.stringify(detail), /canary/);
   });
 
+  it("reads which deliveries Hum didn't get to", async () => {
+    const answer = {
+      sent: ["d1"],
+      skipped: [],
+      unreached: ["d2"],
+      replayed: false,
+    };
+    assert.deepEqual(
+      await answers(answer).api.resend("s", { intent: "i", ids: ["d1", "d2"] }),
+      { ok: true, value: answer },
+    );
+  });
+
   it("keeps a named refusal, and reads a strange answer as a failure", async () => {
     assert.deepEqual(
       await answers({ error: "webhook_off" }, 409).api.resend("s", {
@@ -268,6 +281,25 @@ describe("what a send came to", () => {
     assert.equal(
       notice?.text,
       "3 deliveries were sent again. 1 was accepted. 1 wasn’t accepted. 1 result couldn’t be loaded. Refresh to see it. 1 wasn’t sent. Its webhook may have changed, or a try was already on its way.",
+    );
+  });
+  it("names the ones Hum didn't get to, as not sent", () => {
+    const notice = resendNotice({
+      kind: "done",
+      ids: ["a", "b", "c"],
+      answer: {
+        sent: ["a"],
+        skipped: [],
+        unreached: ["b", "c"],
+        replayed: false,
+      },
+      details: [detail("a", "accepted")],
+    });
+    assert.deepEqual(notice?.ids, ["b", "c"]);
+    assert.equal(notice?.tone, "warning");
+    assert.match(
+      notice?.text ?? "",
+      /1 was accepted\. Hum couldn’t send 2 this time\. You can send them again\.$/,
     );
   });
   it("says why nothing was sent", () => {

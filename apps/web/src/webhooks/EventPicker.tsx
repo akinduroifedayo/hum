@@ -6,15 +6,15 @@ import {
   findWebhookEvents,
   nextBox,
   pickEvents,
-  rolesSee,
   webhookEventGroups,
 } from "../webhook-events.ts";
-import { rolesText } from "../webhooks-model.ts";
+import { groupNote } from "../webhooks-model.ts";
 
 /** The events in groups by record. One Tab stop: the arrow keys move in it. */
 export function EventPicker({
   chosen,
   roles,
+  makesRecords,
   error,
   disabled,
   onChange,
@@ -22,6 +22,8 @@ export function EventPicker({
   chosen: readonly string[];
   /** What it runs as, or null while that isn't chosen. */
   roles: readonly Role[] | null;
+  /** Its account isn't the webhook's alone, so it may read what it made. */
+  makesRecords: boolean;
   error?: string;
   disabled: boolean;
   onChange: (events: string[]) => void;
@@ -90,6 +92,7 @@ export function EventPicker({
           const kinds = whole.events.map(({ kind }) => kind);
           const picked = kinds.filter((kind) => chosen.includes(kind)).length;
           const box = `group:${group.id}`;
+          const note = groupNote(group.id, roles, makesRecords);
           return (
             // biome-ignore lint/a11y/useSemanticElements: a fieldset can't take the group's own tick as its name.
             <div
@@ -122,11 +125,7 @@ export function EventPicker({
                   })}
                 </span>
               </div>
-              {roles && roles.length > 0 && !rolesSee(roles, group.id) ? (
-                <p className="at-help">
-                  {t("web.webhooks.cantSee", { role: rolesText(roles) })}
-                </p>
-              ) : null}
+              {note ? <p className="at-help">{note}</p> : null}
               {group.events.map(({ kind, label }) => (
                 <Checkbox
                   key={kind}

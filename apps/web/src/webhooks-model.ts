@@ -2,15 +2,18 @@ import { t } from "@hum/i18n/web";
 import {
   mayHere,
   nameProblem,
+  neverSent,
   type Role,
   roleName,
   roles,
+  rolesSee,
   type Session,
   siteClock,
   siteDay,
   siteDayTime,
   type WebhookAccount,
   type WebhookAnswer,
+  type WebhookEventGroupId,
   type WebhookSettings,
   type WebhookTestAnswer,
 } from "@hum/session";
@@ -148,6 +151,18 @@ export function draftRoles(
 
 export function rolesText(held: readonly Role[]): string {
   return held.map(roleName).join(", ");
+}
+
+/** Why nothing is sent for a group of events, or null when some of it is. */
+export function groupNote(
+  group: WebhookEventGroupId,
+  held: readonly Role[] | null,
+  makesRecords: boolean,
+): string | null {
+  if (neverSent(group)) return t("web.webhooks.neverSent");
+  return held && held.length > 0 && !rolesSee(held, group, makesRecords)
+    ? t("web.webhooks.cantSee", { role: rolesText(held) })
+    : null;
 }
 
 const ENDS = 14;

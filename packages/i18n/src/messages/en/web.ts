@@ -6088,6 +6088,10 @@ export const web = {
     one: "{count} result couldn’t be loaded. Refresh to see it.",
     other: "{count} results couldn’t be loaded. Refresh to see them.",
   },
+  "web.webhookLog.unreached": {
+    one: "Hum couldn’t send {count} this time. You can send it again.",
+    other: "Hum couldn’t send {count} this time. You can send them again.",
+  },
   "web.webhookLog.notSent": {
     one: "{count} wasn’t sent. Its webhook may have changed, or a try was already on its way.",
     other:
@@ -10372,6 +10376,8 @@ export const web = {
   "web.webhooks.groupCount": "{picked} of {count}",
   "web.webhooks.cantSee":
     "{role} can’t see these, so nothing is sent for them.",
+  "web.webhooks.neverSent":
+    "Only the person who asked for a report can open it, so nothing is sent for these.",
   "web.webhooks.noneChosen":
     "No events chosen. It sends only when an automation rule calls it.",
   "web.webhooks.importsSilent": "Imports and restores send nothing.",
@@ -10512,6 +10518,7 @@ export const web = {
   "web.webhooks.group.site": "Daily summaries",
   "web.webhooks.group.home": "Home",
   "web.webhooks.group.agents": "Agents",
+  "web.webhooks.group.agentProposals": "Agent proposals",
   "web.webhooks.event.assigned": "Work order assigned",
   "web.webhooks.event.onHold": "Work order put on hold",
   "web.webhooks.event.movedBack": "Work order moved back",

@@ -282,6 +282,7 @@ export function WebhookSheet({
             <EventPicker
               chosen={draft.events}
               roles={draftRoles(draft, accounts, saved)}
+              makesRecords={draft.runsAs !== OWN_ACCOUNT}
               error={problems.events}
               disabled={busy !== null}
               onChange={(events) => type({ events })}

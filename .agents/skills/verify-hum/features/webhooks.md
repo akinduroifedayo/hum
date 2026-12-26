@@ -2,8 +2,6 @@
 
 A site Admin has Hum tell another system when something happens at the site. This guide covers setting one up and managing it on the web (#1490), and its delivery log (#1499).
 
-Until the payload that carries a record is built (`webhookPayload` in `apps/server/src/webhook-seams.ts`), Hum sends test events only. Events wait unread, nothing is retried, and `Send again` says `Nothing was sent. This version of Hum can’t send it yet.`
-
 ## Sub-features
 
 List webhooks and their states, add one with an existing service account or one of its own, see its signing secret once, edit, issue a new secret, switch on after a restore, allow private addresses, and remove. Send a test, pause, resume, and switch on after failures. Read the `Webhook delivery log`, open a record from it, and send deliveries again.
@@ -17,7 +15,7 @@ Web only: Ada opens `Manage` → `Webhooks` at D02, the row after `Mail service`
 Preconditions:
 
 - Start the server with `HUM_WEBHOOK_SECRET_KEY` set to a random value: `node -e 'console.log(require("node:crypto").randomBytes(32).toString("base64"))'`. Without it, saving says Hum can't keep signing secrets yet.
-- A save checks the address first: name, connection and certificate. To keep that on this machine, preload a module hook from the scratch folder that answers the check, with `NODE_OPTIONS=--import=<file>`. Never add a switch for it to Hum. Use `example.test` addresses. To see real sends, have the same hook point those names at a receiver of yours on 127.0.0.1, and give `webhook-seams.ts` an invented payload. Say so in your report.
+- A save checks the address first: name, connection and certificate. To keep that on this machine, preload a module hook from the scratch folder that answers the check, with `NODE_OPTIONS=--import=<file>`. Never add a switch for it to Hum. Use `example.test` addresses. To see real sends, have the same hook point those names at a receiver of yours on 127.0.0.1.
 - Use `HUM_FIXTURE=pms` for Hana, a Viewer. Run `scripts/dev-fixture-agents.mjs` on the same database for service accounts, a second site and Sol Park, an Admin at D02 only.
 
 1. Open the page. Verify `No webhooks yet`, choose `Add webhook` and save it empty. Verify a message under each field and focus on `Name`.
@@ -33,10 +31,12 @@ Preconditions:
 11. Choose `Remove`, then compare the list and `deleted_at`.
 12. As Priya and as Hana, verify there is no `Webhooks` row and no request to `/webhooks`.
 13. `Send test event`: have the receiver accept, answer 401, then say nothing. Verify the three sentences under the row. Pause and resume, and compare `off_reason` and `paused_by`.
-14. With a payload injected, make an event while the receiver answers 503. Verify the row's amber line and that it opens the log on `Trying again`. Pause, make another event and verify that `1 event skipped` opens exactly that one, with a `Since` filter. Resume, and verify that `… can still be sent by hand` opens as many rows as it counts.
+14. Make an event while the receiver answers 503. Verify the row's amber line and that it opens the log on `Trying again`. Pause, make another event and verify that `1 event skipped` opens exactly that one, with a `Since` filter. Resume, and verify that `… can still be sent by hand` opens as many rows as it counts.
 15. In the log, send one again, then several. Lose an answer and verify nothing more can be sent until it is settled. Open a record. `Webhooks` in the breadcrumb goes back to the row the log was opened from.
 16. Open the inbox notice that a webhook was switched off. It opens Settings › Webhooks with focus on that row.
-17. With the log open, take away the Admin role, then switch site. Nothing from before stays on the page.
+17. In `Edit`, compare the notes in the event list with the role chosen: `Agents` has none for an Admin, and `Reports` always says that nothing is sent. Then take the webhook's role away between two tries. The next try sends nothing and the log says why.
+18. Add an agent at one of two sites that each have an Admin's webhook for `Agent added`. Only that site's receiver hears of it, and the other site's log stays empty.
+19. With the log open, take away the Admin role, then switch site. Nothing from before stays on the page.
 
 ## Gotchas
 

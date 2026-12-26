@@ -1,28 +1,20 @@
 import { t } from "@hum/i18n/web";
 import {
-  type Action,
-  can,
   NOTIFICATION_EVENTS,
-  type NotificationEventRecord,
   type NotificationKind,
-  notificationEvent,
   notificationEventLabel,
-  type Role,
+  type WebhookEventGroupId,
+  webhookEventGroup,
 } from "@hum/session";
 
 /** The one event list as a webhook's Admin picks from it: by record, and in words for no one reader. */
 export interface WebhookEventGroup {
-  id: GroupId;
+  id: WebhookEventGroupId;
   name: string;
   events: { kind: NotificationKind; label: string }[];
 }
 
-type GroupId = Exclude<
-  NotificationEventRecord,
-  "agent_grant" | "agent_proposal"
->;
-
-const groupNames: Record<GroupId, () => string> = {
+const groupNames: Record<WebhookEventGroupId, () => string> = {
   work_order: () => t("web.webhooks.group.workOrders"),
   request: () => t("web.webhooks.group.requests"),
   asset: () => t("web.webhooks.group.assets"),
@@ -42,42 +34,8 @@ const groupNames: Record<GroupId, () => string> = {
   site: () => t("web.webhooks.group.site"),
   home_default: () => t("web.webhooks.group.home"),
   agent: () => t("web.webhooks.group.agents"),
+  agent_proposal: () => t("web.webhooks.group.agentProposals"),
 };
-
-/**
- * What a role needs to read each record. `canRead` in
- * `apps/server/src/notifications.ts` asks a role the same, but has no case for
- * `pm`, `meter_reading`, `location`, `vendor`, `site`, `purchase_request` or
- * `purchase_order`. Those take what the server asks for to open the record,
- * and `site` what its one event, the PM summary, asks for its work orders.
- * Null: no program reads it, whatever its role.
- */
-const needed: Record<GroupId, Action | null> = {
-  work_order: "readSiteRecords",
-  request: "readSiteRecords",
-  asset: "readSiteRecords",
-  location: "readSiteRecords",
-  pm: "readSiteRecords",
-  meter_reading: "readSiteRecords",
-  document: "editDocuments",
-  equipment_flag: "handleEquipmentFlag",
-  part: "readSiteRecords",
-  part_stock_alert: "preparePurchases",
-  part_transfer_site: "readSiteRecords",
-  purchase_request: "readPurchases",
-  purchase_order: "readPurchases",
-  vendor: "readSiteRecords",
-  sync_conflict: "settleAnyConflict",
-  report_run: "readSiteRecords",
-  site: "readSiteRecords",
-  home_default: "readSiteRecords",
-  agent: null,
-};
-
-export function rolesSee(roles: readonly Role[], group: GroupId): boolean {
-  const action = needed[group];
-  return action !== null && roles.some((role) => can(role, action));
-}
 
 /** Where the list's own words speak to one reader, such as `Assigned to you`. */
 const ownWords: Partial<Record<NotificationKind, () => string>> = {
@@ -102,23 +60,13 @@ const ownWords: Partial<Record<NotificationKind, () => string>> = {
   report_export_failed: () => t("web.webhooks.event.reportFileFailed"),
 };
 
-/** An event about more than one kind of record goes under the first. */
-function groupOf(kind: NotificationKind): GroupId {
-  const { record } = notificationEvent(kind);
-  const first = typeof record === "string" ? record : record[0];
-  if (first === undefined) throw new Error("an event with no record");
-  return first === "agent_grant" || first === "agent_proposal"
-    ? "agent"
-    : first;
-}
-
 export function webhookEventGroups(): WebhookEventGroup[] {
   const kinds = Object.keys(NOTIFICATION_EVENTS) as NotificationKind[];
-  return (Object.keys(groupNames) as GroupId[]).map((id) => ({
+  return (Object.keys(groupNames) as WebhookEventGroupId[]).map((id) => ({
     id,
     name: groupNames[id](),
     events: kinds
-      .filter((kind) => groupOf(kind) === id)
+      .filter((kind) => webhookEventGroup(kind) === id)
       .map((kind) => ({
         kind,
         label: (ownWords[kind] ?? (() => notificationEventLabel(kind)))(),
