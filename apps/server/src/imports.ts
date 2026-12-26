@@ -482,8 +482,17 @@ const nameSource = (
     source: { kind: "import", id, name, by: { personId: tx.actor, role } },
   });
 
-/** Thrown to put everything back when the database refuses a planned record. */
-class PlanRefused extends Error {}
+/**
+ * Thrown to put everything back when a planned record can't be written. The
+ * server's log shows it, so it names the record by its place, never its values.
+ */
+class PlanRefused extends Error {
+  constructor(why: string, outcome?: number) {
+    super(
+      `import refused${outcome === undefined ? "" : ` at record ${outcome + 1}`}: ${why}`,
+    );
+  }
+}
 
 async function writeRecord(
   tx: ActorTx,
@@ -493,10 +502,10 @@ async function writeRecord(
   record: PlannedRecord,
   parent_id: string | null,
 ): Promise<string> {
-  const { name, location_id } = record;
+  const { name, location_id, outcome } = record;
   if (kind === "location")
     return (await writeNewLocation(tx, held, site.id, { name, parent_id })).id;
-  if (location_id === null) throw new PlanRefused();
+  if (location_id === null) throw new PlanRefused("no location", outcome);
   const stored = assetCreateValues(site.id, {
     name,
     parent_id,
@@ -508,7 +517,8 @@ async function writeRecord(
     model: record.model,
     installed_on: record.installed_on,
   });
-  if ("error" in stored) throw new PlanRefused();
+  if ("error" in stored)
+    throw new PlanRefused(`asset values, ${stored.error}`, outcome);
   const made = await writeNewAsset(
     tx,
     tx.actor,
@@ -517,7 +527,8 @@ async function writeRecord(
     stored,
     processNameplateProofs,
   );
-  if ("error" in made) throw new PlanRefused();
+  if ("error" in made)
+    throw new PlanRefused(`asset not added, ${made.error}`, outcome);
   return String(made.id);
 }
 
@@ -530,7 +541,7 @@ async function writeParts(
   parts: readonly PlannedPart[],
 ): Promise<Map<number, string>> {
   const ids = new Map<number, string>();
-  const stocked: OpeningBalanceRowInput[] = [];
+  const stocked: (OpeningBalanceRowInput & { outcome: number })[] = [];
   for (const { outcome, source_id, stock, ...details } of parts) {
     const { id } = await createRecord(tx, "part", {
       organisation_id: site.organisation_id,
@@ -538,7 +549,8 @@ async function writeParts(
       ...details,
     });
     ids.set(outcome, id);
-    if (stock) stocked.push({ source_ref: source_id, part_id: id, ...stock });
+    if (stock)
+      stocked.push({ outcome, source_ref: source_id, part_id: id, ...stock });
   }
   if (stocked.length === 0) return ids;
   const booked = await bookOpeningRows(tx, held, site.id, {
@@ -547,14 +559,16 @@ async function writeParts(
     sourceRefOptional: true,
     rows: stocked,
   });
-  if (
-    "error" in booked ||
-    stocked.some(({ part_id }, i) => {
-      const row = booked.rows[i];
-      return row?.status !== "posted" || row.part_id !== part_id;
-    })
-  )
-    throw new PlanRefused();
+  if ("error" in booked)
+    throw new PlanRefused(`opening stock not booked, ${booked.error}`);
+  for (const [i, { outcome, part_id }] of stocked.entries()) {
+    const row = booked.rows[i];
+    if (row?.status !== "posted" || row.part_id !== part_id)
+      throw new PlanRefused(
+        `opening stock ${row?.status ?? "missing"}, ${row?.reason ?? "no reason"}`,
+        outcome,
+      );
+  }
   return ids;
 }
 
@@ -567,13 +581,13 @@ async function writeImport(
   { plan, preview }: Planned,
 ): Promise<void> {
   const role = actingRole(held, "importRecords");
-  if (!role) throw new PlanRefused();
+  if (!role) throw new PlanRefused("no role to import");
   // The Admin role is what let them import, whatever else they hold.
   const acting: HeldRoles = role.company
     ? { company: role.role, site: [] }
     : { company: null, site: [role.role] };
   const first = file.files[0];
-  if (!first) throw new PlanRefused();
+  if (!first) throw new PlanRefused("no file");
   const { kind, columns, identify } = first.mapping;
   const auditAs = (name: string) => nameSource(tx, role, id, name);
   let sourceName = importFileNames(file).join(", ");
@@ -607,9 +621,11 @@ async function writeImport(
     const { parent } = record;
     const parentId =
       parent && ("id" in parent ? parent.id : (ids[parent.outcome] ?? null));
-    if (parent && parentId === null) throw new PlanRefused();
+    if (parent && parentId === null)
+      throw new PlanRefused("parent not written", record.outcome);
     const recordKind = plan.outcomes[record.outcome]?.kind ?? kind;
-    if (recordKind === "part") throw new PlanRefused();
+    if (recordKind === "part")
+      throw new PlanRefused("a part among the assets", record.outcome);
     ids[record.outcome] = await writeRecord(
       tx,
       acting,
@@ -746,8 +762,13 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
             return report ?? { error: "id_taken" };
           }
 
-          if (file.files.some((f) => f.mapping.kind === "part"))
-            await lockStock(tx, siteId);
+          const kinds = file.files.map((f) => f.mapping.kind);
+          if (kinds.includes("part"))
+            await lockStock(
+              tx,
+              siteId,
+              kinds.some((kind) => kind !== "part"),
+            );
           const planned = await planFor(tx.client, siteId, file);
           if ("error" in planned) return planned;
           if (planned.preview.digest !== digest)
@@ -774,8 +795,7 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
           throw err;
         const planned = await planFor(pool, siteId, file);
         if ("error" in planned) return planned;
-        if (planned.preview.digest === digest && !(err instanceof PlanRefused))
-          throw err;
+        if (planned.preview.digest === digest) throw err;
         return { error: "preview_changed", preview: planned.preview };
       }
     },

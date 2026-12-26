@@ -534,10 +534,15 @@ export async function planUndo(
 
 /**
  * Holds the site's stock still. Asset commands take their own lock before
- * this one, so an import or undo of both kinds does too.
+ * this one, so work that also touches assets or locations does too. Parts
+ * alone need only the stock, and leave assets free to change meanwhile.
  */
-export async function lockStock(tx: ActorTx, siteId: string): Promise<void> {
-  await lockAssets(tx, siteId);
+export async function lockStock(
+  tx: ActorTx,
+  siteId: string,
+  withAssets: boolean,
+): Promise<void> {
+  if (withAssets) await lockAssets(tx, siteId);
   await stockLedger(tx).lockSites([siteId]);
 }
 
@@ -560,12 +565,15 @@ export async function lockCreated(
        ORDER BY id FOR ${strength}`,
       [batchId],
     );
-  const parts = await tx.client.query(
-    `SELECT 1 FROM import_batch_row r JOIN import_batch b ON b.id = r.batch_id
-     WHERE b.id = $1 AND r.result = 'new' AND coalesce(r.kind, b.kind) = 'part' LIMIT 1`,
+  const made = await tx.client.query<{ part: boolean }>(
+    `SELECT DISTINCT coalesce(r.kind, b.kind) = 'part' AS part
+     FROM import_batch_row r JOIN import_batch b ON b.id = r.batch_id
+     WHERE b.id = $1 AND r.result = 'new'`,
     [batchId],
   );
-  if (parts.rowCount || removing.length > 0) await lockStock(tx, siteId);
+  const parts = made.rows.some(({ part }) => part);
+  const others = removing.length > 0 || made.rows.some(({ part }) => !part);
+  if (parts || removing.length > 0) await lockStock(tx, siteId, others);
   else await lockAssets(tx, siteId);
   for (const table of ["work_order", "pm"] as const)
     await tx.client.query(
@@ -576,12 +584,13 @@ export async function lockCreated(
   await rows("asset", "UPDATE");
   // i18n-ignore: SQL lock
   await rows("location", "NO KEY UPDATE");
-  await tx.client.query(
-    "SELECT pg_advisory_xact_lock(hashtextextended('location:' || $1::text, 0))",
-    [siteId],
-  );
+  if (others)
+    await tx.client.query(
+      "SELECT pg_advisory_xact_lock(hashtextextended('location:' || $1::text, 0))",
+      [siteId],
+    );
   await rows("location", "UPDATE");
-  if (!parts.rowCount) return;
+  if (!parts) return;
   await rows("part", "UPDATE");
   await tx.client.query(
     `SELECT 1 FROM part_bin WHERE deleted_at IS NULL AND part_id IN (

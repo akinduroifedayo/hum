@@ -7,6 +7,7 @@ import {
   type ImportOutcome,
   type ImportPlace,
   type ImportReason,
+  MAX_NAMEPLATE_LENGTH,
   partTextLimits,
 } from "@hum/session";
 import type { FileRecord, Values } from "./import-plan.ts";
@@ -209,6 +210,9 @@ export function planParts(
     if (!values.stock_unit) no_unit++;
     if (stock_unit === null) return { code: "left_out" };
     if ("reason" in stock) return stock.reason;
+    // Booking stock measures an old number in UTF-16 units, not characters.
+    if (stock.amount && (source_id?.length ?? 0) > MAX_NAMEPLATE_LENGTH)
+      return { code: "too_long", field: "source_id" };
     if (place && !place.bin_id) place.waiting = true;
     if (stock_unit === undefined) return { code: "unit_missing" };
     if (place && !place.bin_id)
