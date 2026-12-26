@@ -71,6 +71,7 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { ReviewRows, ReviewSheet } = await import(
   "../src/conflicts/ReviewQueue.tsx"
 );
+const { SheetHead } = await import("../src/conflicts/SheetParts.tsx");
 const { TriagePage } = await import("../src/requests/TriagePage.tsx");
 const { triageCopy: words } = await import("../src/triage-copy.ts");
 
@@ -315,5 +316,34 @@ describe("the Inbox and requests to decide", () => {
     assert.equal(px(inbox, 1302, 260), 300);
     assert.equal(px(details, 1400), 340);
     assert.equal(px(list, 1400), 300);
+  });
+});
+
+describe("the pushed sheet's pager", () => {
+  it("keeps its arrows at the far end with or without a position", () => {
+    const head = (position?: { at: number; total: number }) =>
+      renderToStaticMarkup(
+        createElement(SheetHead, {
+          back: { onBack() {} },
+          ...(position && { position }),
+          onMove() {},
+        }),
+      );
+    assert.match(head({ at: 4, total: 8 }), /inbox-position/);
+    assert.doesNotMatch(head(), /inbox-position/);
+    for (const html of [head(), head({ at: 4, total: 8 })])
+      assert.match(html, /^<header[^>]*><button[^>]*class="inbox-back"/);
+
+    // The free space sits after Back, which both heads show.
+    const auto = cssRules(readFileSync(new URL("conflicts.css", src), "utf8"))
+      .filter((rule) =>
+        rule.declarations.some(
+          ([name, value]) =>
+            name.startsWith("margin") && value.includes("auto"),
+        ),
+      )
+      .flatMap((rule) => rule.selectors);
+    assert.ok(auto.includes(".inbox-back"));
+    assert.ok(!auto.some((selector) => selector.includes(".inbox-position")));
   });
 });
