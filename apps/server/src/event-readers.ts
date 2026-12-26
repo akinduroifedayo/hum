@@ -1,4 +1,4 @@
-import type { Pool, PoolClient } from "pg";
+import pg, { type Pool, type PoolClient } from "pg";
 import type { RuleFacts } from "./automation-match.ts";
 import type { EventChange } from "./events.ts";
 
@@ -28,6 +28,20 @@ export interface ReadEvent {
   facts: RuleFacts | null;
   /** Null when the event's writer recorded none, as before migration 0160; `[]` when nothing changed. */
   changes: EventChange[] | null;
+}
+
+/**
+ * An error as the log may hold it: what kind it is and where it happened. Its
+ * message, and what the database adds to one, can quote an event's record.
+ */
+export function withoutContents(err: unknown): string {
+  if (!(err instanceof Error)) return typeof err;
+  const kind =
+    err instanceof pg.DatabaseError
+      ? [err.name, err.code, err.table, err.constraint]
+      : [err.name];
+  const at = err.stack?.replace(err.message, "").match(/^ +at .+$/gm) ?? [];
+  return [kind.filter(Boolean).join(" "), ...at].join("\n");
 }
 
 /**
@@ -83,7 +97,10 @@ export async function readEvents(
            WHERE event_id = $1 AND reader = $2`,
           [event.id, reader],
         );
-        console.error(`${reader} could not read event ${event.id}:`, err);
+        console.error(
+          `${reader} could not read event ${event.id}:`,
+          withoutContents(err),
+        );
       }
       await client.query("COMMIT");
     }

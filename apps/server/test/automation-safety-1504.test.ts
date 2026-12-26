@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, afterEach, before, test } from "node:test";
 import {
   type ActorTx,
@@ -32,7 +33,7 @@ import {
 /** Hum pausing a rule by itself: the safety valve, and an author who may no longer build rules (#1504, Automation rules 5 and 9). */
 
 let h: SyncHarness;
-let steps: Awaited<ReturnType<typeof automationSteps>>;
+let steps: ReturnType<typeof automationSteps>;
 let planner: string;
 let siteAdmin: string;
 let tech: string;
@@ -40,7 +41,7 @@ let bearer: Record<string, string>;
 
 before(async () => {
   h = await startSyncHarness();
-  steps = await automationSteps(h.appPool, h.pool);
+  steps = automationSteps(h.appPool, h.pool);
   planner = await h.person("Sample Planner");
   siteAdmin = await h.person("Sample Site Admin");
   tech = await h.person("Sample Technician");
@@ -601,6 +602,74 @@ test("a rule that is not on stays as it is when its author goes", async () => {
     ],
     ["new", "paused", "restored", "too_many_runs"],
   );
+});
+
+test("a run and a pause write only what the engine keeps, and decide or move no approval", async () => {
+  const site = await plant();
+  const person = await author(site, "Planner");
+  const rule = await steps.addOn(person, site, ruleNamed("Hot bearing"));
+  await as(siteAdmin, async (tx) => {
+    await updateRecord(tx, "site", site, { approval_rules_on: true });
+    await createRecord(tx, "approval_rule", {
+      site_id: site,
+      position: 1,
+      name: "All breakdowns",
+      work_type: "breakdown",
+      approver_role: "Manager",
+      backup_person_id: siteAdmin,
+    });
+  });
+  const hash = "a".repeat(64);
+  await as("system:sample", (tx) =>
+    createRecord(tx, "request", {
+      id: randomUUID(),
+      site_id: site,
+      location_id: halls.get(site),
+      description: "Belt slips",
+      token_hash: randomUUID().replaceAll("-", "").padEnd(64, "0"),
+      device_hash: hash,
+      ip_hash: hash,
+    }),
+  );
+  const events = await raise(site, 101);
+  const { rows: tables } = await h.pool.query<{ name: string }>(
+    `SELECT table_name AS name FROM information_schema.tables
+     WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`,
+  );
+  const contents = () =>
+    Promise.all(
+      tables.map(async ({ name }) => {
+        const { rows } = await h.pool.query<{ sum: string }>(
+          `SELECT md5(string_agg(t::text, '' ORDER BY t::text)) AS sum FROM "${name}" t`,
+        );
+        return [name, rows[0]?.sum] as const;
+      }),
+    );
+  /** The tables `act` changed anything in. */
+  const written = async (act: () => Promise<unknown>) => {
+    const was = new Map(await contents());
+    await act();
+    return (await contents())
+      .filter(([name, sum]) => sum !== was.get(name))
+      .map(([name]) => name)
+      .sort();
+  };
+
+  const kept = [
+    "audit_entry",
+    "automation_rule",
+    "automation_rule_run",
+    "hum_event",
+    "hum_event_read",
+  ];
+  assert.deepEqual(await written(() => steps.deliver(events)), kept);
+  assert.equal(await stateOf(site, rule), "too_many_runs");
+  const second = await steps.addOn(person, site, ruleNamed("Second"));
+  assert.deepEqual(
+    await written(() => siteRoles(person, site, ["Planner"], ["Technician"])),
+    [...kept.filter((name) => name !== "automation_rule_run"), "site_member"],
+  );
+  assert.equal(await stateOf(site, second), "author_gone");
 });
 
 test("ending access waits for a run under way, and nothing of theirs runs after it", async () => {

@@ -9,13 +9,12 @@ import {
 } from "../src/automation-engine.ts";
 import { createAutomationRulesService } from "../src/automation-rules.ts";
 
-/** Rules changed as their page changes them, and events handed to the engine one by one. Adds its reader, as its loop's migration will. */
-export async function automationSteps(
+/** Rules changed as their page changes them, and events handed to the engine one by one. */
+export function automationSteps(
   pool: Pool,
   /** May change the marks the engine leaves on events. */
   owner: Pool,
 ) {
-  await pool.query("SELECT hum_add_event_reader($1)", [AUTOMATION_READER]);
   const rules = createAutomationRulesService({ pool });
   const done = <T extends object>(answer: T | AutomationRulesError): T => {
     if ("error" in answer) assert.fail(JSON.stringify(answer));

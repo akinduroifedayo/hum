@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { createRecord, migrate, migrationsDir, withActor } from "@hum/db";
 import { freshDatabase } from "@hum/db/testing";
 import type { AutomationRuleInput, Role } from "@hum/session";
@@ -14,12 +15,13 @@ import { dispatchEvents } from "../src/notifications.ts";
 import { insertWorkOrder } from "../src/work-orders.ts";
 import { automationSteps } from "./automation-steps.ts";
 import { unpack } from "./full-export-package.ts";
+import { startServer } from "./server-process.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 /** Automation rules through a full export and a restore (#1494, Import, export and restore rules 29 and 31). */
 
 type Package = ReturnType<typeof unpack>;
-type Steps = Awaited<ReturnType<typeof automationSteps>>;
+type Steps = ReturnType<typeof automationSteps>;
 
 const STATES = ["New", "On", "Paused", "Too many runs", "Author gone"] as const;
 
@@ -113,13 +115,12 @@ const holding = (made: Package, id: string) =>
 /**
  * Loads a package in the order the restore (#1487) does, in one transaction:
  * every row as it is with ordinary triggers off, the sequences past the rows,
- * then a new identity.
+ * then a new identity. `reads` are the engine's marks from the old database,
+ * which a package leaves out and a copy of the whole database has.
  */
-async function restored(made: Package, readerFirst = false) {
+async function restored(made: Package, reads: readonly object[] = []) {
   const db = await freshDatabase();
   opened.push(db);
-  if (readerFirst)
-    await db.pool.query("SELECT hum_add_event_reader('automation_rules')");
   const client = await db.pool.connect();
   try {
     await client.query("BEGIN");
@@ -137,6 +138,11 @@ async function restored(made: Package, readerFirst = false) {
         [`[${made.lines(table).join(",")}]`],
       );
     }
+    await client.query(
+      `INSERT INTO hum_event_read
+       SELECT * FROM json_populate_recordset(NULL::hum_event_read, $1)`,
+      [JSON.stringify(reads)],
+    );
     const { rows: stamped } = await client.query<{ name: string }>(
       `SELECT table_name AS name FROM information_schema.columns
        WHERE table_schema = 'public' AND column_name = 'sync_seq'`,
@@ -157,6 +163,17 @@ async function restored(made: Package, readerFirst = false) {
   }
   return db;
 }
+
+/** Every mark the engine has in the database the package came from, read or not. */
+const marks = async () =>
+  (
+    await h.pool.query<{ read_at: Date | null }>(
+      "SELECT * FROM hum_event_read WHERE reader = 'automation_rules'",
+    )
+  ).rows;
+const waitingIn = async (pool: Pool) =>
+  (await pool.query("SELECT 1 FROM hum_event_read WHERE read_at IS NULL"))
+    .rowCount;
 
 const statesIn = async (pool: Pool) =>
   (await rulesIn(pool)).map((rule) => [rule.name, rule.state.kind]);
@@ -193,7 +210,7 @@ before(async () => {
     return made.id;
   });
 
-  const steps = await automationSteps(h.appPool, h.pool);
+  const steps = automationSteps(h.appPool, h.pool);
   for (const name of STATES) {
     const rule: AutomationRuleInput = {
       name,
@@ -270,8 +287,11 @@ test("a package holds every rule, run and event whole, and nowhere the identity 
 });
 
 test("after a restore every rule is off, only an Admin switches one on, and it runs for later events alone", async () => {
-  for (const readerFirst of [false, true]) {
-    const db = await restored(source, readerFirst);
+  const copied = await marks();
+  const unread = copied.filter((mark) => mark.read_at === null).length;
+  assert.ok(unread > 0);
+  for (const reads of [[], copied]) {
+    const db = await restored(source, reads);
     const off = STATES.map((name) => [name, "restored"]);
     assert.deepEqual(await statesIn(db.appPool), off);
     assert.deepEqual(
@@ -281,11 +301,14 @@ test("after a restore every rule is off, only an Admin switches one on, and it r
       ["paused_by_hum", "new", "on", "paused", "paused_by_hum"],
       "the row keeps what it said",
     );
-    const waiting = await db.pool.query("SELECT 1 FROM hum_event_read");
-    assert.equal(waiting.rowCount, 0, "no restored event waits for a reader");
+    assert.equal(
+      await waitingIn(db.pool),
+      reads.length ? unread : 0,
+      "loading an event hands it to no reader",
+    );
 
     const before = await runs(db.pool);
-    const steps: Steps = await automationSteps(db.appPool, db.pool);
+    const steps: Steps = automationSteps(db.appPool, db.pool);
     const on = idOf("On");
     const { rows: old } = await db.pool.query<{ id: string }>(
       "SELECT id FROM hum_event ORDER BY created_at",
@@ -293,7 +316,8 @@ test("after a restore every rule is off, only an Admin switches one on, and it r
     // Even one handed over by hand runs nothing.
     await db.pool.query(
       `INSERT INTO hum_event_read (event_id, reader, ready_at)
-       SELECT id, 'automation_rules', now() FROM hum_event`,
+       SELECT id, 'automation_rules', now() FROM hum_event
+       ON CONFLICT DO NOTHING`,
     );
     await steps.deliver(old.map((e) => e.id));
 
@@ -352,6 +376,41 @@ test("after a restore every rule is off, only an Admin switches one on, and it r
       (await rulesIn(third.appPool)).every((r) => r.state.kind === "restored"),
     );
   }
+});
+
+test("a restored install's server runs nothing that came with it, also once an Admin switches a rule on", async (t) => {
+  const db = await restored(source, await marks());
+  const before = await runs(db.pool);
+  const server = startServer(db.appPool.options.connectionString ?? "");
+  t.after(async () => {
+    server.child.kill("SIGKILL");
+    await server.exited;
+  });
+  await server.listening;
+  const idle = async () => {
+    for (const end = Date.now() + 20_000; await waitingIn(db.pool); ) {
+      assert.ok(Date.now() < end, server.output().stderr);
+      await delay(50);
+    }
+  };
+  await idle();
+  assert.deepEqual(await runs(db.pool), before);
+
+  // Marked unread again, so the switched-on rule meets every event that came.
+  const on = idOf("On");
+  await automationSteps(db.appPool, db.pool).switchOn(admin, site, on);
+  await db.pool.query(
+    "UPDATE hum_event_read SET read_at = NULL, ready_at = now()",
+  );
+  await idle();
+  assert.deepEqual(await runs(db.pool), before);
+  const late = await eventOf(db.pool, await raise(db.appPool, "Late"));
+  await idle();
+  assert.deepEqual(
+    (await runs(db.pool)).filter((run) => run.event === late),
+    [{ rule: on, event: late }],
+  );
+  assert.equal((await runs(db.pool)).length, before.length + 1);
 });
 
 test("a rule from before its state had a number is off", async () => {

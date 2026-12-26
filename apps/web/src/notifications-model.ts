@@ -297,6 +297,8 @@ export type RecordTarget =
   | { kind: "report_export"; run: string; siteId: string }
   /** This run itself: its figures, or why there are none and a way to retry. */
   | { kind: "report_run"; run: string; siteId: string }
+  /** The site's list of rules, which says why Hum paused one. */
+  | { kind: "automation_rules"; siteId: string }
   | { kind: "conflicts" }
   /** No web screen opens this record yet: the full notifications list. */
   | { kind: "notifications" };
@@ -347,7 +349,10 @@ const RECORD_TARGETS: {
   agent: () => ({ kind: "notifications" }),
   site: () => ({ kind: "notifications" }),
   home_default: () => ({ kind: "notifications" }),
-  automation_rule: () => ({ kind: "notifications" }),
+  automation_rule: (row) =>
+    row.site_id
+      ? { kind: "automation_rules", siteId: row.site_id }
+      : { kind: "notifications" },
   // Proposal events tell nobody (#572), so no row reaches a person.
   agent_proposal: () => ({ kind: "notifications" }),
   agent_grant: () => ({ kind: "notifications" }),

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { it } from "node:test";
+import { it, type TestContext } from "node:test";
 import type pg from "pg";
 import { migrate, migrationsDir } from "../src/migrate.ts";
 import { freshDatabase } from "../src/testing.ts";
@@ -10,6 +10,13 @@ import { freshDatabase } from "../src/testing.ts";
 // Pull requests land in any order, so an install can have 0165 before 0163
 // exists. The next start applies 0163 by itself.
 const LATE = "0163_full_export.sql";
+/** Automation rules (#1494) and their reader (#1504), which landed after 0195. */
+const AUTOMATION = [
+  "0189_automation_rules.sql",
+  "0190_automation_rule_runs.sql",
+  "0193_automation_rule_state_seq.sql",
+  "0205_automation_reader.sql",
+];
 
 /** Everything migrations make, by name and text. */
 async function shape(pool: pg.Pool) {
@@ -33,11 +40,11 @@ async function shape(pool: pg.Pool) {
   return rows.map(({ what }) => what);
 }
 
-it("applies a migration that lands after a higher number, and ends the same", async (t) => {
+async function landsLate(t: TestContext, late: readonly string[]) {
   const before = fs.mkdtempSync(path.join(os.tmpdir(), "hum-migrations-"));
   t.after(() => fs.rmSync(before, { recursive: true, force: true }));
   for (const file of fs.readdirSync(migrationsDir))
-    if (file !== LATE)
+    if (!late.includes(file))
       fs.copyFileSync(path.join(migrationsDir, file), path.join(before, file));
   const [older, fresh] = await Promise.all([
     freshDatabase(before),
@@ -47,9 +54,20 @@ it("applies a migration that lands after a higher number, and ends the same", as
   const applied = await older.pool.query<{ last: string }>(
     "SELECT max(name) AS last FROM schema_migration",
   );
-  assert.ok((applied.rows[0]?.last ?? "") > LATE);
+  assert.ok((applied.rows[0]?.last ?? "") > (late[0] ?? ""));
 
-  assert.deepEqual(await migrate(older.pool), [LATE]);
+  assert.deepEqual(await migrate(older.pool), late);
   assert.deepEqual(await shape(older.pool), await shape(fresh.pool));
   assert.deepEqual(await migrate(older.pool), []);
+  return older.pool;
+}
+
+it("applies a migration that lands after a higher number, and ends the same", async (t) => {
+  await landsLate(t, [LATE]);
+});
+
+it("applies the automation migrations after 0195, and the engine's reader with them", async (t) => {
+  const pool = await landsLate(t, AUTOMATION);
+  const { rows } = await pool.query("SELECT name FROM hum_event_reader");
+  assert.deepEqual(rows, [{ name: "automation_rules" }]);
 });

@@ -351,7 +351,7 @@ test("a request mention emails each site reader who chose it, with a link that s
 
 test("an automation rule's notice emails whoever chose it, once, and only them", async (t) => {
   const s = await setUp(t);
-  const steps = await automationSteps(s.h.appPool, s.h.pool);
+  const steps = automationSteps(s.h.appPool, s.h.pool);
   await s.choose("dana", { automation_rule_notice: { email: true } });
   const add = (name: string) =>
     steps.addOn(s.id("planner"), s.site.id, {

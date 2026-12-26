@@ -27,13 +27,13 @@ import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 /** The model's cases, on the real engine: its rules fill a field through a fill passed in where an action runs. */
 
 let h: SyncHarness;
-let steps: Awaited<ReturnType<typeof automationSteps>>;
+let steps: ReturnType<typeof automationSteps>;
 let planner: string;
 let sam: string;
 
 before(async () => {
   h = await startSyncHarness();
-  steps = await automationSteps(h.appPool, h.pool);
+  steps = automationSteps(h.appPool, h.pool);
   planner = await h.person("Sample Planner");
   sam = await h.person("Sam Sample");
 });

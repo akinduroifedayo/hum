@@ -510,6 +510,21 @@ describe("opening the record", () => {
     }
   });
 
+  it("opens a paused automation rule on its own site's rules", () => {
+    const paused = row({
+      kind: "automation_rule_paused",
+      record_table: "automation_rule",
+      record_id: "rule-1",
+    });
+    assert.deepEqual(recordTarget(paused), {
+      kind: "automation_rules",
+      siteId: paused.site_id,
+    });
+    assert.deepEqual(recordTarget({ ...paused, site_id: null }), {
+      kind: "notifications",
+    });
+  });
+
   it("gives every kind that makes a notification a target", () => {
     for (const kind of Object.keys(NOTIFICATION_EVENTS) as NotificationKind[]) {
       if (!makesNotification(kind)) continue;
@@ -521,8 +536,6 @@ describe("opening the record", () => {
         if (kind === "pm_work_orders_summary") continue;
         // Web has no Home to open yet, so its default lands there too (#1282).
         if (kind === "home_default_changed") continue;
-        // Web has no page of automation rules yet, so a pause lands there too (#1504).
-        if (kind === "automation_rule_paused") continue;
         const target = recordTarget(
           row({ kind, record_table: table, record_id: "x1" }),
         );

@@ -73,7 +73,7 @@ What the restore can rely on, and what it has to settle:
 6. Fill what was withheld with something nobody can use. A login has no password or link. A request's link hash is made from its id and the install's identity, so make it again after step 4, with ordinary triggers off, because `request` refuses a changed hash; its device and address hashes can't be.
 7. Bring back switched off: agents and keys, invitations, mail, and AI with an own key (rule 31). Load `automation_rule` as it is. Step 4 switches every rule off, because `base_seq` is then at or above each `state_seq`, and only an Admin switches one on again.
 8. An `audit_export` comes back expired. Its file is made again from the audit trail.
-9. Send nothing. `hum_event` and `notification` are history, not work to do: load events with no reader registered, so none is handed to one.
+9. Send nothing. `hum_event` and `notification` are history, not work to do: load events with ordinary triggers off, so none is handed to a reader. A new database already has the reader `automation_rules`, from migration 0205. Start Hum only after step 4: until then a rule that was on still reads as on, and the server runs rules.
 10. Start with no `api_request` and no `api_page` rows. A new install's keys have made no calls yet.
 
 ## Limits and room

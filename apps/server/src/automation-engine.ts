@@ -19,10 +19,7 @@ import { emitEvent, type Json } from "./events.ts";
  * transaction, so a failure leaves none of them and the event is tried again.
  */
 
-/**
- * Its name in `hum_event_reader`. Nothing adds it yet: the migration that
- * ships with the server's loop does, so no older event runs a rule.
- */
+/** Its name in `hum_event_reader`, which migration 0205 adds, so no older event runs a rule. */
 export const AUTOMATION_READER = "automation_rules";
 
 /** One rule's run for one event, with the rule as it was matched. */

@@ -1673,6 +1673,13 @@ export function Shell({
         setReportPlace({ kind: "run", siteId: site.id });
         void runViewer.open(target.run);
         return;
+      case "automation_rules":
+        if (target.siteId !== site.id || !automation.builds) {
+          showNotifications();
+          return;
+        }
+        setPage("automation-rules");
+        return;
       case "conflicts":
         openInbox(null);
         return;

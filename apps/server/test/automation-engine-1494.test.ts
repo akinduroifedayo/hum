@@ -40,13 +40,13 @@ import {
 /** Real events through the engine that runs automation rules, and its notices through the sender (#1494). */
 
 let h: SyncHarness;
-let steps: Awaited<ReturnType<typeof automationSteps>>;
+let steps: ReturnType<typeof automationSteps>;
 let planner: string;
 let tech: string;
 
 before(async () => {
   h = await startSyncHarness();
-  steps = await automationSteps(h.appPool, h.pool);
+  steps = automationSteps(h.appPool, h.pool);
   planner = await h.person("Sample Planner");
   tech = await h.person("Sample Technician");
 });
@@ -585,24 +585,6 @@ test("a rule moved to another event runs for none from before the move", async (
   assert.deepEqual(
     (await runsAt(at.site)).map((run) => run.event_id),
     after.slice(1),
-  );
-});
-
-test("an event from before the engine's reader was added never runs, though its rule was on", async () => {
-  await h.pool.query("DELETE FROM hum_event_reader WHERE name = $1", [
-    AUTOMATION_READER,
-  ]);
-  const at = await plant();
-  await steps.addOn(planner, at.site, ruleTelling(tech));
-  await raise(at);
-  assert.equal(await runAutomationRules(h.appPool), 0);
-
-  await h.appPool.query("SELECT hum_add_event_reader($1)", [AUTOMATION_READER]);
-  const order = await raise(at);
-  await runAutomationRules(h.appPool);
-  assert.deepEqual(
-    (await runsAt(at.site)).map((run) => run.event_id),
-    [await eventOf(order)],
   );
 });
 
