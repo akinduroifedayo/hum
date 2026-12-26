@@ -1,4 +1,5 @@
 import {
+  holdsEmail,
   type ImportKind,
   type ImportMapping,
   type ImportSplit,
@@ -17,6 +18,13 @@ export interface MatchChoices {
   mappings: ImportMapping[];
   split?: ImportSplit;
 }
+
+/** Whether a layout is free of anyone's email, as anything saved for reuse must be. */
+export const savesNobody = ({
+  headers,
+  split,
+}: Pick<MatchChoices, "headers" | "split">) =>
+  ![...headers, ...(split?.choices.map((c) => c.value) ?? [])].some(holdsEmail);
 
 export interface SavedMatches extends MatchChoices {
   id: string;

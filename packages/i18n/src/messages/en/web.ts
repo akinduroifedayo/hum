@@ -9773,11 +9773,11 @@ export const web = {
   "web.orderPage.leaveTyping":
     "What you typed on this work order isn’t saved. Leaving discards it.",
   "web.leaveAsk.entered": "What you entered isn’t saved. Leaving discards it.",
-  "web.import.findRecords":
-    "Bring in locations, assets and parts from CSV and Excel files",
+  "web.import.findAll":
+    "Bring in locations, assets, parts and people from CSV and Excel files",
   "web.import.dropFiles": "Drop CSV or Excel files here",
-  "web.import.filesLimits":
-    "Bring in locations, assets and parts together. Up to 5 MB and 2,000 data rows across all files.",
+  "web.import.filesHold":
+    "Bring in locations, assets, parts and people together. Up to 5 MB and 2,000 data rows across all files.",
   "web.import.chooseFiles": "Choose files",
   "web.import.nextFiles": "Import the next files",
   "web.import.otherFiles": "Choose other files",
@@ -9859,6 +9859,7 @@ export const web = {
   "web.import.kind.location": "Locations",
   "web.import.kind.asset": "Assets",
   "web.import.kind.part": "Parts",
+  "web.import.kind.person": "People",
   "web.import.kindTitle": "What does {file} hold?",
   "web.import.kindBody": "One file holds one kind of record.",
   "web.import.count.records": { one: "{n} record", other: "{n} records" },
@@ -9879,6 +9880,8 @@ export const web = {
   "web.import.field.quantity": "Opening quantity",
   "web.import.field.unit_cost": "Unit cost",
   "web.import.field.source_id": "Old system number",
+  "web.import.field.email": "Email",
+  "web.import.field.rate": "Labour rate",
   "web.import.chooseField": "Choose a field",
   "web.import.leaveOut": "Leave out",
   "web.import.taken": "{field} (used)",
@@ -9909,6 +9912,10 @@ export const web = {
   "web.import.import.part": {
     one: "Import {n} part",
     other: "Import {n} parts",
+  },
+  "web.import.import.person": {
+    one: "Import {n} person",
+    other: "Import {n} people",
   },
   "web.import.importNone": "Import",
   "web.import.nothingNew": "Nothing in this file is new.",
@@ -10007,6 +10014,10 @@ export const web = {
     one: "{n} decision left, then Hum checks the parts.",
     other: "{n} decisions left, then Hum checks the parts.",
   },
+  "web.import.stateDecide.person": {
+    one: "{n} decision left, then Hum checks the people.",
+    other: "{n} decisions left, then Hum checks the people.",
+  },
   "web.import.stateReady.location": {
     one: "{n} new location comes in.",
     other: "{n} new locations come in.",
@@ -10019,8 +10030,57 @@ export const web = {
     one: "{n} new part comes in.",
     other: "{n} new parts come in.",
   },
+  "web.import.stateReady.person": {
+    one: "{n} new person comes in.",
+    other: "{n} new people come in.",
+  },
   "web.import.reason.left_out_value":
     "You chose to leave out records with “{value}”.",
+  "web.import.person.new":
+    "Comes in Not invited: no access, and no email is sent.",
+  "web.import.person.nameOnly":
+    "Name only. An Admin has to add an email before inviting them.",
+  "web.import.person.inHum":
+    "Already in Hum. History links to them, and nothing about them changes.",
+  "web.import.person.cameIn":
+    "Came in Not invited: no access, and no email was sent.",
+  "web.import.people.arrive": {
+    one: "{n} person comes in Not invited: no access, and no email is sent.",
+    other: "{n} people come in Not invited: no access, and no email is sent.",
+  },
+  "web.import.people.pairs": {
+    one: "{n} pair may be the same person",
+    other: "{n} pairs may be the same person",
+  },
+  "web.import.people.showPairs": "Show them",
+  "web.import.people.showAll": "Show everyone",
+  "web.import.people.allFiles": "All files",
+  "web.import.people.tick": "Tick {name}",
+  "web.import.people.ticks": "Tick two people to merge them",
+  "web.import.people.merge": "Merge",
+  "web.import.people.mergeTitle": "Merge 2 people into one?",
+  "web.import.people.keepName": "Which name to keep",
+  "web.import.people.keepApart": "Keep them apart",
+  "web.import.people.apart.emails":
+    "They have different emails, so Hum keeps them as two people.",
+  "web.import.people.apart.inHum":
+    "One of them is already in Hum, so Hum keeps them as two people.",
+  "web.import.people.merged": "Merged as {name}",
+  "web.import.people.confirmed": {
+    one: "Confirmed for {n} person",
+    other: "Confirmed for {n} people",
+  },
+  "web.import.people.undo": "Undo",
+  "web.import.people.noEmail": "No email",
+  "web.import.people.rate": "Labour rate {rate}",
+  "web.import.next.title": "What to do next",
+  "web.import.next.invite": {
+    one: "{n} person came in Not invited. Invite them when they need to sign in.",
+    other:
+      "{n} people came in Not invited. Invite them when they need to sign in.",
+  },
+  "web.import.next.show": "Show them",
+  "web.import.next.people": "Open People & roles",
   "web.import.reason.unplaced": "No match for “{value}”.",
   "web.import.reason.bin_unplaced":
     "No bin chosen for storeroom “{storeroom}”, bin “{bin}”.",
@@ -10034,6 +10094,14 @@ export const web = {
     "Its stock is worth more than Hum can hold. Check the quantity and unit cost.",
   "web.import.reason.source_id_booked":
     "Opening stock for {matches} already uses this old number. Correct the number in the file, or this record stays out.",
+  "web.import.reason.email_invalid": "Its email isn’t one Hum can use.",
+  "web.import.reason.email_unavailable": "This email can’t be used here.",
+  "web.import.reason.name_unusable":
+    "Its name holds an email address, and history shows a name to everyone.",
+  "web.import.reason.name_ambiguous":
+    "Two people have this name, and it has no email to tell them apart.",
+  "web.import.reason.rate_invalid": "Hum can’t use its labour rate.",
+  "web.import.reason.rates_differ": "Its rows give different labour rates.",
   "web.import.matches": "Saved matches",
   "web.import.whichSet": "Which saved matches should Hum use?",
   "web.import.matchesFailed": "Saved matches didn’t load",
@@ -10050,6 +10118,10 @@ export const web = {
   "web.import.confirmValues.part": {
     one: "Confirm for {n} part",
     other: "Confirm for {n} parts",
+  },
+  "web.import.confirmValues.person": {
+    one: "Confirm for {n} person",
+    other: "Confirm for {n} people",
   },
   "web.import.dateHint.day": {
     one: "{n} other date here can only be day first, such as {value}.",
@@ -10131,6 +10203,10 @@ export const web = {
     one: "Import {n} part into {site}?",
     other: "Import {n} parts into {site}?",
   },
+  "web.import.dialogTitle.person": {
+    one: "Import {n} person into {site}?",
+    other: "Import {n} people into {site}?",
+  },
   "web.import.undo.fromFiles": "From {n} files. Nobody is notified.",
   "web.import.missingIdentifier":
     "{file} needs a column that identifies each record",
@@ -10170,6 +10246,10 @@ export const web = {
   "web.import.doneToast.part": {
     one: "{n} part imported into {site}",
     other: "{n} parts imported into {site}",
+  },
+  "web.import.doneToast.person": {
+    one: "{n} person imported into {site}",
+    other: "{n} people imported into {site}",
   },
   "web.import.by": "{who} · {when}",
   "web.import.code": "In Hum",
@@ -10261,6 +10341,10 @@ export const web = {
     other:
       "{n} parts go, with their opening stock and any changes made to them since.",
   },
+  "web.import.undo.goes.person": {
+    one: "{n} person goes, with any change made to them since.",
+    other: "{n} people go, with any changes made to them since.",
+  },
   "web.import.undo.retired": {
     one: "{n} Retired asset stays, so its history isn’t lost.",
     other: "{n} Retired assets stay, so their history isn’t lost.",
@@ -10278,6 +10362,10 @@ export const web = {
   "web.import.undo.linked": {
     one: "{n} asset stays, because a Retired asset sits under it.",
     other: "{n} assets stay, because a Retired asset sits under them.",
+  },
+  "web.import.undo.invited": {
+    one: "{n} person stays, because they were invited or signed in since.",
+    other: "{n} people stay, because they were invited or signed in since.",
   },
   "web.import.undo.hidden": "What stays is hidden from everyday lists.",
   "web.import.undo.changedBody": "Here is what undoing it does now.",
@@ -10298,6 +10386,10 @@ export const web = {
   "web.import.undo.on.part": {
     one: "On {n} imported part",
     other: "On {n} imported parts",
+  },
+  "web.import.undo.on.person": {
+    one: "On {n} imported person",
+    other: "On {n} imported people",
   },
   "web.import.undo.made.work_order": {
     one: "{n} work order",
@@ -10391,6 +10483,10 @@ export const web = {
     one: "{n} approval rule",
     other: "{n} approval rules",
   },
+  "web.import.undo.made.person_use": {
+    one: "{n} other record that names them",
+    other: "{n} other records that name them",
+  },
   "web.import.undo.more": {
     one: "And {n} more",
     other: "And {n} more",
@@ -10401,6 +10497,8 @@ export const web = {
     "Nothing has changed. To fix a mistake, open the asset and change it there, or retire it.",
   "web.import.undo.fix.part":
     "Nothing has changed. To fix a mistake, open the part and change it there.",
+  "web.import.undo.fix.person":
+    "Nothing has changed. To fix a mistake, open People & roles and change the person there.",
   "web.import.undo.done": "{name} is undone.",
   "web.import.undo.toast": "{name} is undone",
   "web.import.undo.by": "Undone by {who} · {when}",
@@ -10409,6 +10507,8 @@ export const web = {
   "web.import.undo.kept": "Still in {site}, hidden from everyday lists",
   "web.import.undo.why.retired": "Retired",
   "web.import.undo.why.linked": "A Retired asset sits under it",
+  "web.import.undo.why.invited": "Invited or signed in since",
+  "web.import.undo.stayed": "Still in {site}",
   "web.import.reason.kept_undone":
     "Hum kept {value} when its import was undone, so it can’t come in again.",
   "web.import.blank": "blank",

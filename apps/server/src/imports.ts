@@ -9,6 +9,7 @@ import { recordText } from "@hum/i18n/session";
 import {
   binKey,
   countImport,
+  holdsEmail,
   type ImportBatch,
   type ImportBatchOutcome,
   type ImportBinChoice,
@@ -39,12 +40,7 @@ import {
   saveMatches,
 } from "./import-matches.ts";
 import type { PartSite, PlannedPart, SitePart } from "./import-parts.ts";
-import {
-  BadMerge,
-  holdsEmail,
-  readPeople,
-  refOf,
-} from "./import-people-plan.ts";
+import { BadMerge, readPeople, refOf } from "./import-people-plan.ts";
 import {
   lockImportedPeople,
   lockPeople,

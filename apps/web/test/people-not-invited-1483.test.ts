@@ -17,8 +17,6 @@ import {
   unmountAll,
 } from "./drive-component.ts";
 
-// People an import brought in (#1483, DESIGN.md "Not invited"). All invented.
-
 const { createPeopleApi } = await import("../src/people-api.ts");
 const { inviteOutcome, stillTicked, allLinks, splitByEmail } = await import(
   "../src/not-invited-model.ts"
@@ -728,7 +726,6 @@ describe("the People page with imported people", () => {
     assert.deepEqual(drawn().people, [birch, cedar]);
     drawn().onAnswered(new Map([["cedar", "failed"]]));
     await settle();
-    // The dialog holds everyone it opened with though the list moved on.
     assert.deepEqual(drawn().people, [birch, cedar]);
     assert.deepEqual([...tray().props.ticked], [["cedar", "failed"]]);
     const row = rows(inTray()).find((e) => e.props.person.id === "cedar");
@@ -775,7 +772,6 @@ describe("the People page with imported people", () => {
       { error: "not_allowed" },
       THERE.name,
     );
-    // The Shell says it instead when their roles close this page.
     assert.deepEqual(told, ["invite people"]);
     assert.deepEqual(banners(), []);
     answer();

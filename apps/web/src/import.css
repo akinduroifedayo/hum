@@ -452,6 +452,13 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+.import-page .import-grid .is-tick {
+  padding-inline: 13px;
+}
+.import-pairs {
+  font-size: 13px;
+  line-height: 18px;
+}
 .import-none {
   padding: var(--space-lg) 16px;
   color: var(--text-secondary);

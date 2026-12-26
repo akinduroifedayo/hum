@@ -147,6 +147,9 @@ export function UndoImport({
                   )}
                 </p>
               ) : null}
+              {asking.kept.invited > 0 ? (
+                <p>{words.undoStays("invited", asking.kept.invited)}</p>
+              ) : null}
               {asking.by_kind?.kept_locations ? (
                 <p>
                   {t("web.import.undo.locationsStay", {

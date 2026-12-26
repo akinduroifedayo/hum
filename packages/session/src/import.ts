@@ -253,6 +253,8 @@ export interface ImportOutcome {
   /** Its old number, or a person's email in a preview. A report never holds the email. */
   source_id: string | null;
   name: string;
+  /** The labour rate a new person gets. Only a preview has it. */
+  rate?: string | null;
   result: ImportResult;
   reason: ImportReason | null;
   /** The name of the parent and location it goes under, where Hum found them. */
@@ -744,6 +746,9 @@ function parseOutcome(value: unknown, path: string): ImportOutcome {
       position(r, `${path}.rows`),
     ),
     source_id: strOrNull(outcome.source_id, `${path}.source_id`),
+    ...(outcome.rate === undefined
+      ? {}
+      : { rate: strOrNull(outcome.rate, `${path}.rate`) }),
     name: str(outcome.name, `${path}.name`),
     result: oneOf(importResults, outcome.result, `${path}.result`),
     reason: parseReason(outcome.reason, `${path}.reason`),
@@ -1062,6 +1067,9 @@ export function readBinChoices(raw: unknown): ImportBinChoice[] | null {
   }
   return [...choices.values()];
 }
+
+/** Whether a text is or holds an email address. */
+export const holdsEmail = (text: string) => /[^\s@<>]+@[^\s@<>]+/.test(text);
 
 /** One key for each place a file names a person. */
 export const personKey = ({ source, row, field, index }: ImportOrigin) =>

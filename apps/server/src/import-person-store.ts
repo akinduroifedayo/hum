@@ -8,6 +8,7 @@ import {
 } from "@hum/db";
 import {
   emailProblem,
+  holdsEmail,
   type ImportOrigin,
   type ImportSourceInfo,
   importFileNames,
@@ -32,7 +33,7 @@ import {
   type PersonPreview,
   previewPeople,
 } from "./import-people.ts";
-import { holdsEmail, type PeopleSite, refOf } from "./import-people-plan.ts";
+import { type PeopleSite, refOf } from "./import-people-plan.ts";
 
 type Db = Pool | PoolClient;
 
@@ -65,6 +66,7 @@ function visibleMatches(
     [organisationId, site, owners, names],
   );
 }
+// i18n-ignore: SQL row lock clause
 const SHARE = "FOR SHARE OF p";
 
 // A preview can use an address as a label. History is readable beyond Admins.

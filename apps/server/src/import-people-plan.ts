@@ -1,4 +1,5 @@
 import {
+  holdsEmail,
   type ImportOrigin,
   type ImportOutcome,
   type ImportPeopleChoice,
@@ -62,9 +63,6 @@ export function refOf({
   };
 }
 
-/** History names people to everyone, so a name never holds an address. */
-export const holdsEmail = (name: string) => /[^\s@<>]+@[^\s@<>]+/.test(name);
-
 export function readPeople(files: readonly PlanSource[]): PeopleRead {
   const read: PeopleRead = { mentions: [], rates: new Map(), unread: [] };
   for (const { name: source, table, mapping, byValue } of files) {
@@ -125,6 +123,7 @@ function problemOf(
   if (action === "invalid" && email) return { code: "email_invalid" };
   if (!mentions.some((m) => m.name)) return { code: "name_missing" };
   if (nameProblem(name)) return { code: "too_long", field: "name" };
+  // History shows a name to everyone.
   if (holdsEmail(name)) return { code: "name_unusable" };
   if (action === "ambiguous") return { code: "name_ambiguous" };
   if (!rates.every(isRate)) return { code: "rate_invalid" };
@@ -155,9 +154,9 @@ function applyMerges(
   for (const choice of choices) {
     const keep = groupAt(current, choice.keep);
     const other = groupAt(current, choice.other);
-    if (!keep || !other) throw new BadMerge("bad merge");
+    if (!keep || !other) throw new BadMerge();
     const next = mergePeople(current, keep, other);
-    if (next === "different_emails") throw new BadMerge("bad merge");
+    if (next === "different_emails") throw new BadMerge();
     if (typeof next === "string") continue;
     merges.push({ keep, other });
     current = next;
@@ -189,16 +188,18 @@ export function planPeople(
     const reason = problemOf(match, own);
     const named = match.mentions.some((m) => m.name);
     const outcome = outcomes.length;
+    const rate = match.action === "new" && !reason ? (own[0] ?? null) : null;
     outcomes.push({
       ...outcomeOf(match.mentions, reason),
       source_id: match.email,
       name: named ? match.name : (hum.get(match.existing ?? "") ?? ""),
+      rate,
       ...(match.action === "no_change" && { result: "no_change" }),
     });
     existing.push(match.existing);
     return {
       match,
-      rate: match.action === "new" && !reason ? (own[0] ?? null) : null,
+      rate,
       outcome,
       importable: !reason,
     };

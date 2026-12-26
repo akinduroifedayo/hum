@@ -9,6 +9,7 @@ import {
   type ImportMapping,
   type ImportOrigin,
   type ImportOutcome,
+  type ImportPeopleChoice,
   type ImportPlacement,
   type ImportPreview,
   type ImportResult,
@@ -28,6 +29,7 @@ import {
   type PlacementTarget,
   type SavedMatches,
   sameHeaders,
+  savesNobody,
   splitRows,
   suggestedHeader,
 } from "@hum/session";
@@ -54,7 +56,8 @@ export const startMatching = (
 ): Matching => ({
   kind,
   columns: table.headers.map(() => ""),
-  identify: undefined,
+  // People go by email or name, so no column of numbers identifies them.
+  identify: kind === "person" ? null : undefined,
 });
 
 const fills = (choice: Matching["columns"][number] | undefined) =>
@@ -369,6 +372,8 @@ export interface Draft {
   split?: ImportSplit;
   placements?: ImportPlacement[];
   bins?: ImportBinChoice[];
+  /** On the first file that holds people, for the people of every file. */
+  people?: ImportPeopleChoice;
   source: ImportSource;
   upload: ImportUpload;
   table: ImportTable | null;
@@ -396,7 +401,8 @@ export function draftOf(
 export function requestOf(drafts: Draft[]): ImportSet | null {
   const uploads = new Map<ImportUpload, ImportSet["files"][number]>();
   for (const draft of drafts) {
-    const { table, upload, source, matches, split, placements, bins } = draft;
+    const { table, upload, source, matches, split } = draft;
+    const { placements, bins, people } = draft;
     if (!table || (!matches.length && !split)) return null;
     if (split) {
       const groups = splitGroups(draft);
@@ -417,6 +423,7 @@ export function requestOf(drafts: Draft[]): ImportSet | null {
       ...(split ? { split: splitFor(table, split) } : {}),
       ...(placements?.length ? { placements } : {}),
       ...(bins?.length ? { bins } : {}),
+      ...(people ? { people } : {}),
       mappings,
     });
     uploads.set(upload, file);
@@ -469,7 +476,7 @@ function identifyingColumnDecision(match: Matching) {
 /** Something still to decide in a file. `values` counts a column's own answers left. */
 export interface SourceQuestion {
   kind: ImportKind;
-  target: number | "identify" | "bin" | "unit";
+  target: number | "identify" | "bin" | "unit" | "people";
   values?: number;
 }
 
@@ -665,6 +672,7 @@ export function applySet(draft: Draft, saved: SavedMatches | null): Draft {
     columnTab: undefined,
     placements: undefined,
     bins: undefined,
+    people: undefined,
     split: saved?.split,
     matches: [],
   };
@@ -701,11 +709,12 @@ function choicesOf({
   const mappings = matches.map(mappingOf);
   if (!table || !mappings.length || !mappings.every((m) => m !== null))
     return null;
-  return {
+  const choices = {
     headers: table.headers,
     mappings: mappings.map(companyMapping),
     ...(split ? { split: splitFor(table, split) } : {}),
   };
+  return savesNobody(choices) ? choices : null;
 }
 
 /** Whether the set already says all of this. It may know more than one file holds. */

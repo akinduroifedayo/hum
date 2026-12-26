@@ -3954,6 +3954,7 @@ export function Shell({
                 assets.reload();
               }}
               onOpenPart={partsApi ? openPartFromLabel : undefined}
+              onOpenPeople={settingsLinks.onPeople}
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
             />

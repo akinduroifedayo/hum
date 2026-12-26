@@ -15,9 +15,9 @@ import type { GridColumn } from "./RecordGrid.tsx";
 
 const PAGE = 50;
 
-/** Every list but `All` and `New` says why, so its column is wide. */
-export const saysWhy = (filter: Filter): boolean =>
-  filter !== "all" && filter !== "new";
+/** Every list but `All` says why, so its column is wide. `New` has nothing to say but for people. */
+export const saysWhy = (filter: Filter, kind: ImportKind): boolean =>
+  filter !== "all" && (filter !== "new" || kind === "person");
 
 /** The row's number and what its record does on import: the first columns of every sheet. */
 export function firstColumns(
@@ -30,7 +30,7 @@ export function firstColumns(
     outcome: ImportOutcome | null;
   },
 ): GridColumn[] {
-  const why = saysWhy(filter);
+  const why = saysWhy(filter, kind);
   return [
     {
       key: "row",
@@ -63,6 +63,7 @@ export function SheetFoot({
   filter,
   onFilter,
   shown,
+  only,
   children,
 }: {
   counts: ImportCounts | null;
@@ -70,6 +71,8 @@ export function SheetFoot({
   onFilter: (filter: Filter) => void;
   /** What stands in for the filters until Hum has checked. */
   shown: string;
+  /** How many show, where that isn't the whole filter. */
+  only?: number;
   children?: ReactNode;
 }) {
   return (
@@ -86,7 +89,8 @@ export function SheetFoot({
         {counts
           ? t("web.import.shown", {
               shown: words.number(
-                filter === "all" ? importTotal(counts) : counts[filter],
+                only ??
+                  (filter === "all" ? importTotal(counts) : counts[filter]),
               ),
               total: words.number(importTotal(counts)),
             })
@@ -137,12 +141,15 @@ export function RecordList<T extends ImportOutcome>({
   filter,
   outcomes,
   code,
+  lead,
 }: {
   kind: ImportKind;
   filter: Filter;
   outcomes: readonly T[];
   /** The record's code in Hum, once it has one. */
   code?: (outcome: T) => ReactNode;
+  /** What stands before the record. */
+  lead?: (outcome: T) => ReactNode;
 }) {
   const [shown, setShown] = useState(PAGE);
   const records = outcomes.filter(
@@ -156,6 +163,7 @@ export function RecordList<T extends ImportOutcome>({
       <ul className="import-list">
         {records.slice(0, shown).map((outcome) => (
           <li key={JSON.stringify([outcome.origins, outcome.rows])}>
+            {lead?.(outcome)}
             {outcome.origins ? (
               <span className="import-file">
                 {outcome.origins
@@ -172,13 +180,23 @@ export function RecordList<T extends ImportOutcome>({
             {outcome.source_id ? (
               <span className="import-file">
                 <span className="sr-only">
-                  {importFieldName("source_id", kind)}{" "}
+                  {importFieldName(
+                    kind === "person" ? "email" : "source_id",
+                    kind,
+                  )}{" "}
                 </span>
                 {outcome.source_id}
               </span>
             ) : null}
+            {outcome.rate ? (
+              <span>{t("web.import.people.rate", { rate: outcome.rate })}</span>
+            ) : null}
             {code?.(outcome)}
-            <OnImport outcome={outcome} kind={kind} why={saysWhy(filter)} />
+            <OnImport
+              outcome={outcome}
+              kind={kind}
+              why={saysWhy(filter, kind)}
+            />
           </li>
         ))}
       </ul>
