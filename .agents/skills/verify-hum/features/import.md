@@ -66,6 +66,25 @@ Sign in as Ada and send the calls from her browser session.
 4. Preview the file, then import it with a made-up `proposals` id. Verify 409 `proposals_mismatch` and no new batch. Import with the real id, changing one match and leaving one out.
 5. In the Audit trail, verify one entry for each proposal, such as `Import proposal rejected · Column “area”`, under Ada, with the proposed field, the place in the files, the rows and the import's number. Verify that no entry names a cell or the model's reason.
 
+## Which way round the dates are (#1495)
+
+Use the stand-in and import matching as above. It answers a question with `ask: "dates"` with `dates:day` or `dates:month` for its `id`. Choose this invented CSV as Assets, with a new last heading each time.
+
+```csv
+Asset ID,Asset Name,Location,Serial Number,Installation date,Status,Asset Category,PM Frequency,Steps,Safety notes,Quillbeam 1
+P1,Coil pump,Coil Bay,SN-1,03/04/2021,Running,Rotating,Monthly,1. Stop it.,Lock out first,zebraquartz
+P1-01,Coil pump motor,Coil Bay,SN-2,05/06/2020,Running,Rotating,Monthly,1. Stop it.,Lock out first,zebraquartz
+P3,Resin tumbler,Coil Bay,SN-3,25/12/2019,Running,Rotating,Monthly,1. Stop it.,Lock out first,zebraquartz
+```
+
+1. Answer every column, with Installation date as Installed on. Verify that no date question opens before the last column has an answer, and that one more data request goes then, naming only that column. Verify that neither request holds a date, `Steps`, `Safety notes`, `PM Frequency` or `Quillbeam`.
+2. Open the date question. Verify the proposed order and its reason marked AI, no radio picked and `Confirm` disabled. Pick the same reading and confirm. In new files, pick the other reading, and choose `Reject` before picking one. Import each and read `import_review_decision`: `accepted`, `edited`, and `rejected` followed by the person's own order marked by hand, with a row count of 2.
+3. Have the stand-in answer `dates:month`. Verify `The AI couldn’t tell which way round these dates are.`, because 25/12/2019 says otherwise. Use a file with only 03/04/2021. Verify no request about dates.
+4. Turn matching off before the last column has its answer. Verify no request about dates and that the question works by hand. Have the stand-in answer 500, then use `Try again`.
+5. On Whole import and in the import dialog, verify a line each for steps and safety text, asset types, asset state, PM schedules, and the one asset that looks like it sits under another. Do it with matching off too. Match Safety notes to Make in another file and verify that it comes in word for word.
+6. Leave the page with the question open, after confirming it, and from the dialog. Verify no batch and no row in `import_review_decision`.
+7. Import the same file with matching off into another new database, with the same answers. Verify the same assets, and a decision marked by hand.
+
 ## Limits and caveats
 
 The combined file bytes must fit 5 MB. The set can contain up to 2,000 populated data rows after headers and 200 columns per source. Excel dates use UTC. Numeric display padding is not stored text. Formulas are never evaluated. A missing cached result and an Excel error cell both appear blank. A chart-only sheet can prevent reading the workbook. Save the data sheets as CSV in that case. Work orders, people, meters and PMs have no writers in this slice.
