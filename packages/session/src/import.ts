@@ -114,7 +114,12 @@ export type ImportReason =
       value: string;
       matches: ImportRef[];
     }
-  | { code: "parent_error"; value: string; parent: ImportRef }
+  | {
+      code: "parent_error";
+      value: string;
+      parent: ImportRef;
+      left_out_location?: string;
+    }
   | { code: "parent_loop"; value: string }
   | { code: "parent_retired"; value: string }
   | { code: "parent_elsewhere"; value: string }
@@ -500,6 +505,14 @@ function parseReason(value: unknown, path: string): ImportReason | null {
         code: reason.code,
         value: text(),
         parent: parseRef(reason.parent, `${path}.parent`),
+        ...(reason.left_out_location === undefined
+          ? {}
+          : {
+              left_out_location: str(
+                reason.left_out_location,
+                `${path}.left_out_location`,
+              ),
+            }),
       };
     case "unplaced":
     case "bad_date":

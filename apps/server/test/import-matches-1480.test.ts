@@ -256,6 +256,23 @@ describe("confirmed values and saved matches (#1480)", () => {
     );
   });
 
+  it("names the location left out by value when an asset in another file needs it", async () => {
+    const seen = await preview(
+      file("location", "ID,Yard\nL81,Pine Yard", [null, "name"], {
+        rules: [{ column: 1, matches: [{ from: "Pine Yard", to: null }] }],
+      }),
+      file("asset", "ID,Name,Home\nX81,Lathe,L81", [null, "name", "location"]),
+    );
+    const asset = seen.outcomes.find((o) => o.kind === "asset");
+    assert.equal(asset?.result, "error");
+    assert.deepEqual(asset?.reason, {
+      code: "parent_error",
+      parent: { by: "source", value: "L81" },
+      value: "L81",
+      left_out_location: "Pine Yard",
+    });
+  });
+
   it("applies the date order to every asset and leaves impossible dates in the error cells", async () => {
     await run([file("location", "ID,Name\n1,Coil Bay", [null, "name"])]);
     const send = (order: "day" | "month" | null) =>

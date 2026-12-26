@@ -495,16 +495,19 @@ function planKind(
         : place("location", places);
       location = placed && "id" in placed ? placed.id : parentLocation;
       const at = location ? locationOutcomes.get(location) : undefined;
-      const result = at === undefined ? null : prior.outcomes[at]?.result;
+      const placeOutcome = at === undefined ? undefined : prior.outcomes[at];
       if (
         location &&
-        (result === "error" ||
-          (result === "left_out" && location.startsWith("@")))
+        (placeOutcome?.result === "error" ||
+          (placeOutcome?.result === "left_out" && location.startsWith("@")))
       )
         reason ??= {
           code: "parent_error",
           value: values.location ?? "",
           parent: refOf({ id: location }),
+          ...(placeOutcome.result === "left_out" && {
+            left_out_location: placeOutcome.name,
+          }),
         };
       if (!existing) {
         if (!location) reason ??= { code: "location_missing" };
