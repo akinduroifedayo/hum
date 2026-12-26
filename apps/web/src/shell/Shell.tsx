@@ -126,8 +126,10 @@ import { flagsCopy } from "../flags-copy.ts";
 import { assetFlagsFor, flagListFor } from "../flags-model.ts";
 import { pageHeading, returnTarget } from "../focus-return.ts";
 import { FullExportPage } from "../full-export/FullExportPage.tsx";
+import { FullExportTrayContext } from "../full-export/FullExportTray.tsx";
 import { useFullExport } from "../full-export/useFullExport.ts";
-import { createFullExportApi } from "../full-export-api.ts";
+import { useRestored } from "../full-export/useRestored.ts";
+import { createFullExportApi, createRestoredApi } from "../full-export-api.ts";
 import { mayMakeFullExport } from "../full-export-model.ts";
 import { HoldReasonsPage } from "../hold-reasons/HoldReasonsPage.tsx";
 import { HomeScreen } from "../home/HomeScreen.tsx";
@@ -270,6 +272,7 @@ import {
 } from "../requests/RequestViewPage.tsx";
 import type { Board } from "../requests/TriagePage.tsx";
 import { createRequestsApi } from "../requests-api.ts";
+import { toFinish } from "../restored-model.ts";
 import { lateOf } from "../review-model.ts";
 import { CrewsShiftsPage } from "../schedule/CrewsShiftsPage.tsx";
 import type { ScheduleApi } from "../schedule-api.ts";
@@ -384,7 +387,6 @@ export type ShellSites = Omit<
   | "onCrews"
   | "onLabour"
   | "onNotificationDefaults"
-  | "onFullExport"
   | "onPurchasing"
 > & {
   onSwitchSite: (siteId: string) => void;
@@ -990,6 +992,16 @@ export function Shell({
     onSignedOut: sites.onSitesChanged,
     onRefused: sites.onSitesChanged,
   });
+  const restoredApi = useMemo(() => createRestoredApi(), []);
+  const restored = useRestored({
+    api: restoredApi,
+    personId: assetTypes.identity.personId,
+    enabled: mayFullExport,
+    online: sites.online,
+    settingsPage: pageSection[page] === "manage" ? page : null,
+    onSignedOut: sites.onSitesChanged,
+    onRefused: sites.onSitesChanged,
+  });
   const [workOrderOpening, setWorkOrderOpening] = useState<string | null>(null);
   const partActivityReturn = () => {
     if (!activePartActivitySource) return;
@@ -1053,7 +1065,6 @@ export function Shell({
     onNotificationDefaults: mayNotificationDefaults
       ? () => guard(() => setPage("notification-defaults"))
       : undefined,
-    onFullExport: mayFullExport ? openFullExport : undefined,
   };
   const settings = requestView
     ? ("request" as const)
@@ -3007,6 +3018,14 @@ export function Shell({
     () => (mayImport ? { onOpen: () => guard(() => setPage("import")) } : null),
     [mayImport, guard, setPage],
   );
+  const linesToFinish = toFinish(restored.list);
+  const fullExportTrayRow = useMemo(
+    () =>
+      mayFullExport
+        ? { toFinish: linesToFinish, onOpen: openFullExport }
+        : null,
+    [mayFullExport, linesToFinish, openFullExport],
+  );
   const agentsTrayRow = useMemo(
     () =>
       mayPeople
@@ -3029,6 +3048,7 @@ export function Shell({
         mailTray={mailTrayRow}
         agentsTray={agentsTrayRow}
         importTray={importTrayRow}
+        fullExportTray={fullExportTrayRow}
       >
         <div
           className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "import" || settings === "full-export" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
@@ -3942,6 +3962,14 @@ export function Shell({
           ) : settings === "full-export" ? (
             <FullExportPage
               exports={fullExports}
+              restored={restored}
+              openRestored={{
+                agents: agentsTrayRow?.onOpen,
+                invitations: settingsLinks.onPeople,
+                mail: mailTrayRow?.onOpen,
+                passwords: settingsLinks.onPeople,
+                ai: settingsLinks.onAi,
+              }}
               organisation={sites.organisation}
               siteName={site.name}
               timeZone={site.time_zone}
@@ -4094,9 +4122,6 @@ export function Shell({
                 mayNotificationDefaults
                   ? () => setPage("notification-defaults")
                   : undefined
-              }
-              onFullExport={
-                mayFullExport ? () => setPage("full-export") : undefined
               }
             />
           ) : settings === "asset-types" ? (
@@ -4646,6 +4671,7 @@ function ShellContexts({
   mailTray,
   agentsTray,
   importTray,
+  fullExportTray,
   children,
 }: {
   account: {
@@ -4657,6 +4683,7 @@ function ShellContexts({
   mailTray: ContextType<typeof MailServiceTrayContext>;
   agentsTray: ContextType<typeof AgentsTrayContext>;
   importTray: ContextType<typeof ImportTrayContext>;
+  fullExportTray: ContextType<typeof FullExportTrayContext>;
   children: ReactNode;
 }) {
   return (
@@ -4664,7 +4691,9 @@ function ShellContexts({
       <MailServiceTrayContext.Provider value={mailTray}>
         <AgentsTrayContext.Provider value={agentsTray}>
           <ImportTrayContext.Provider value={importTray}>
-            <ProfileProvider {...account}>{children}</ProfileProvider>
+            <FullExportTrayContext.Provider value={fullExportTray}>
+              <ProfileProvider {...account}>{children}</ProfileProvider>
+            </FullExportTrayContext.Provider>
           </ImportTrayContext.Provider>
         </AgentsTrayContext.Provider>
       </MailServiceTrayContext.Provider>

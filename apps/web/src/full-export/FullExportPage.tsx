@@ -17,16 +17,21 @@ import {
   type PanelView,
   panelView,
 } from "../full-export-model.ts";
+import { restoredView } from "../restored-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { type SettingsLinks, SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
+import { type RestoredLinks, RestoredPanels } from "./RestoredPanels.tsx";
 import type { FullExports } from "./useFullExport.ts";
+import type { RestoredList } from "./useRestored.ts";
 
-/** Settings › Full export, for the whole company (#1466). */
+/** Settings › Full export, for the whole company (#1466), and what a restore left to do (#1487). */
 export function FullExportPage({
   exports,
+  restored,
+  openRestored,
   organisation,
   siteName,
   timeZone,
@@ -35,6 +40,9 @@ export function FullExportPage({
   nav,
 }: {
   exports: FullExports;
+  restored: RestoredList;
+  /** Opens where a line is settled; absent when this person can't open it. */
+  openRestored: RestoredLinks;
   organisation: string;
   siteName: string;
   /** The open site's, for every time on the page. */
@@ -45,7 +53,9 @@ export function FullExportPage({
 }) {
   const compact = layout === "compact";
   const { page, reload, enter } = exports;
-  useLayoutEffect(() => enter(), [enter]);
+  const { list } = restored;
+  const listShown = list !== null;
+  useLayoutEffect(() => (listShown ? undefined : enter()), [enter, listShown]);
   // What an earlier visit left is out of date until this one has read.
   const current = exports.settled || !online ? page : null;
   const { contents } = contentsShown(page, exports.counted);
@@ -88,8 +98,33 @@ export function FullExportPage({
     />
   );
 
+  const back = list && restoredView(list, { timeZone, now: new Date() });
+  const lines = back?.groups.flatMap(({ rows }) => rows).length ?? 0;
+  const title = useRef<HTMLHeadingElement>(null);
+  const focusWithin = useRef(false);
+  // The title takes focus when the list opens, and when the line or the button
+  // that held it goes. It never takes it from anything else.
+  const focusFor = listShown ? `${list.id} ${lines}` : "";
+  const focusedFor = useRef("");
+  useLayoutEffect(() => {
+    const opened = listShown && focusedFor.current === "";
+    focusedFor.current = focusFor;
+    if (!opened && !focusWithin.current) return;
+    if (document.activeElement && document.activeElement !== document.body)
+      return;
+    title.current?.focus();
+  }, [focusFor, listShown]);
+
   const earlier = current ? earlierRows(current, timeZone) : [];
-  const body = current ? (
+  const failed = restored.known ? exports.failed : restored.failed;
+  const body = back ? (
+    <RestoredPanels
+      view={back}
+      restored={restored}
+      open={openRestored}
+      online={online}
+    />
+  ) : current && restored.known ? (
     <div className="settings-page">
       {online ? null : (
         <SheetNote
@@ -161,7 +196,7 @@ export function FullExportPage({
       ) : null}
       <p className="ai-row-detail">{t("web.fullExport.restore")}</p>
     </div>
-  ) : exports.failed || !online ? (
+  ) : failed || !online ? (
     <div className="settings-page">
       <div className="form-panel">
         <LoadFailed
@@ -172,7 +207,7 @@ export function FullExportPage({
               : t("web.fullExport.loadOffline")
           }
           offline={!online}
-          onRetry={reload}
+          onRetry={restored.known ? reload : restored.reload}
         />
       </div>
     </div>
@@ -210,7 +245,15 @@ export function FullExportPage({
           {tray}
         </aside>
       )}
-      <main className="shell-sheet sites-sheet">
+      <main
+        className="shell-sheet sites-sheet"
+        onFocus={() => {
+          focusWithin.current = true;
+        }}
+        onBlur={() => {
+          focusWithin.current = false;
+        }}
+      >
         <header className="sheet-head">
           {compact ? (
             <button
@@ -234,9 +277,11 @@ export function FullExportPage({
         </header>
         <div className="sites-body fx-body">
           <div className="sites-title">
-            <h1 className="hum-type-title-page">{t("web.fullExport.title")}</h1>
+            <h1 ref={title} className="hum-type-title-page" tabIndex={-1}>
+              {back ? back.title : t("web.fullExport.title")}
+            </h1>
             <p className="hum-type-body">
-              {t("web.fullExport.lede", { organisation })}
+              {back ? back.lede : t("web.fullExport.lede", { organisation })}
             </p>
           </div>
           {body}

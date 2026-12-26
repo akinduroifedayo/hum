@@ -2,6 +2,10 @@
 .fx-body {
   padding-bottom: var(--space-3xl);
 }
+/* Only a script focuses the title, to say where the page is now. */
+.fx-body h1:focus {
+  outline: none;
+}
 .fx-panel {
   display: grid;
   gap: var(--space-md);
@@ -168,8 +172,22 @@
 .fx-bar.is-count {
   width: 48px;
 }
+.fx-panel.is-back > .fx-title > .shell-icon {
+  color: var(--signal-clear);
+}
+.fx-row.is-restored {
+  align-items: flex-start;
+}
+.is-restored:last-child {
+  border-block-end: 0;
+  padding-block-end: 0;
+}
+.is-restored p {
+  margin: 0;
+}
 @media (pointer: coarse) {
-  a.fx-link::after {
+  a.fx-link::after,
+  button.fx-link::after {
     content: "";
     position: absolute;
     inset: min(0px, calc(50% - 22px));

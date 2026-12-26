@@ -41,12 +41,12 @@ interface Timers {
   clear: (timer: unknown) => void;
 }
 
-const browserTimers: Timers = {
+export const browserTimers: Timers = {
   set: (run, ms) => setTimeout(run, ms),
   clear: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
 };
 
-const strongest = (a: AskedBy | null, b: AskedBy): AskedBy =>
+export const strongest = (a: AskedBy | null, b: AskedBy): AskedBy =>
   a === "person" ? a : b;
 
 const kind = (page: FullExportPage | null) =>

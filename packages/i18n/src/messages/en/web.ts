@@ -6196,6 +6196,42 @@ export const web = {
   "web.fullExport.toast.ready": "The full export is ready",
   "web.fullExport.toast.failed": "Couldn’t finish the full export",
   "web.fullExport.toast.open": "Open",
+  "web.restored.title": "{organisation} is back",
+  "web.restored.lede": "Hum is as it was {moment}. Nobody else has been told.",
+  "web.restored.back": "{records} and {files} came back, all checked",
+  "web.restored.records": { one: "{n} record", other: "{n} records" },
+  "web.restored.files": { one: "{n} file", other: "{n} files" },
+  "web.restored.finished": "Finished {moment}.",
+  "web.restored.off.title": "Came back switched off",
+  "web.restored.again.title": "Set up again",
+  "web.restored.webhooks": "Webhooks, {n}",
+  "web.restored.webhooks.line":
+    "Each gets a new signing secret. Put it in the system that listens.",
+  "web.restored.automations": "Automation rules, {n}",
+  "web.restored.automations.line": "Look through each one, then switch it on.",
+  "web.restored.agents": "Agents and integrations, {n}",
+  "web.restored.agents.line": "Each needs a new key. The old ones don’t work.",
+  "web.restored.invitations": "Invitations, {n}",
+  "web.restored.invitations.line":
+    "Make a new link for each one. The old links don’t work.",
+  "web.restored.mail": { one: "Mail", other: "Mail, {n} sites" },
+  "web.restored.mail.line":
+    "Type the mail server’s password again. Hum can’t email anyone until then.",
+  "web.restored.passwords": "Passwords for everyone else, {n}",
+  "web.restored.passwords.line":
+    "With mail set up, each person uses Forgot password. Without it, copy a reset link for each.",
+  "web.restored.ai": "AI",
+  "web.restored.ai.line":
+    "Enter the provider’s key again. Everything else in Hum works without it.",
+  "web.restored.open": "Open",
+  "web.restored.openRow": "Open {name}",
+  "web.restored.toFinish": "{n} to finish",
+  "web.restored.settles":
+    "Each line goes when it’s settled. What you leave off stays off.",
+  "web.restored.close": "Close this list",
+  "web.restored.closing": "Closing…",
+  "web.restored.closeFailed": "Hum couldn’t close the list. Try again.",
+  "web.restored.offline": "No connection. This is the list as Hum last had it.",
   "web.mailService.title": "Mail service",
   "web.mailService.lede":
     "Hum emails invites, password resets, requester updates and the notifications people choose, through your own mail server. Applies to {site} only.",

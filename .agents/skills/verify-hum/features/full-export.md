@@ -16,7 +16,17 @@ Preconditions: signed in as Ada Admin.
 8. Sign in as Priya Nair or Mei Tanaka: Settings has no `Full export`, and `GET /api/full-exports` answers 404.
 9. Two Admins see one export. In `People & roles`, give Mei Tanaka the company-level role `Admin`, and sign in as Mei in a second browser context. Open `Full export` in both, then take Mei to `Audit trail`. Start a build as Ada, held still as below. Bring Mei back through `Manage`: the panel says `Building the export`, then `Ready to download` after you let the build go, with no reload and no toast for Mei. With Mei on the open panel, select `Make a new one` as Ada: Mei's panel follows within about 3 seconds. Mei's requests to `/api/full-exports` never overlap, and stop when Mei leaves the panel with nothing being built.
 
-Readback: `GET /api/full-exports` and `GET /api/full-exports/contents`, signed in as Ada.
+### After a restore
+
+After a restore (#1487) the same page is a list of what is left: `Northfield Foods is back`, what came back, then one line for each kind still to settle, with `Open` where this Hum has a screen for it.
+
+1. `Full export` in the settings menu says how many lines are left, such as `7 to finish`, on every page that shows that menu and only for `Admin · all sites`.
+2. Settle one where `Open` leads and come back: its count is down, or its line is gone. The menu follows each save without a reload. A list left open follows within about 10 seconds.
+3. `Close this list`, or the last line settled, brings back the page above, with focus on its title.
+
+Readback: `GET /api/full-exports/restored`, signed in as Ada. `{"restored":null}` or a 404 shows the page above. If the run's server has no restore, answer that `GET` and `POST /api/full-exports/restored/close` in the browser, and say that you did.
+
+Readback for exports: `GET /api/full-exports` and `GET /api/full-exports/contents`, signed in as Ada.
 
 ## Gotchas
 

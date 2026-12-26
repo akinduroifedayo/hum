@@ -139,6 +139,92 @@ export function createFullExportApi(
   };
 }
 
+/** What a restore leaves for an Admin to do, in the order the page lists it. */
+export const RESTORED_KINDS = [
+  "webhooks",
+  "automations",
+  "agents",
+  "invitations",
+  "mail",
+  "passwords",
+  "ai",
+] as const;
+export type RestoredKind = (typeof RESTORED_KINDS)[number];
+
+/** The restore whose list is still open (#1487, Import rules 8 and 31). */
+export interface Restored {
+  id: string;
+  organisation: string;
+  /** The moment the export was made, and Hum went back to. */
+  made_at: string;
+  finished_at: string;
+  records: number;
+  files: number;
+  remaining: Record<RestoredKind, number>;
+}
+
+function instant(v: unknown): string {
+  const iso = text(v);
+  if (Number.isNaN(Date.parse(iso))) throw new Error("expected a time");
+  return iso;
+}
+function whole(v: unknown): number {
+  if (!Number.isSafeInteger(v) || (v as number) < 0)
+    throw new Error("expected a count");
+  return v as number;
+}
+
+function parseRestored(v: unknown): Restored | null {
+  if (!isObject(v)) throw new Error("bad restore");
+  return orNull(v.restored, (restored) => {
+    if (!isObject(restored) || !isObject(restored.remaining))
+      throw new Error("bad restore");
+    const { remaining } = restored;
+    return {
+      id: text(restored.id),
+      organisation: text(restored.organisation),
+      made_at: instant(restored.made_at),
+      finished_at: instant(restored.finished_at),
+      records: whole(restored.records),
+      files: whole(restored.files),
+      remaining: Object.fromEntries(
+        RESTORED_KINDS.map((kind) => [kind, whole(remaining[kind])]),
+      ) as Record<RestoredKind, number>,
+    };
+  });
+}
+
+export interface RestoredApi {
+  /** Null when no restore has a list still open. */
+  read(by: AskedBy): Promise<FullExportResult<Restored | null>>;
+  close(id: string): Promise<FullExportResult<null>>;
+}
+
+export function createRestoredApi(
+  fetchImpl: Fetch = humFetch,
+  timerFetch: Fetch = automaticFetch,
+): RestoredApi {
+  const call = {
+    person: createCaller(fetchImpl, parseError),
+    timer: createCaller(timerFetch, parseError),
+  };
+  const root = "/api/full-exports/restored";
+  const signal = () => AbortSignal.timeout(LIMITS_MS.read);
+  return {
+    read: (by) =>
+      call[by](root, { method: "GET", signal: signal() }, parseRestored),
+    close: (id) =>
+      call.person(
+        `${root}/close`,
+        { method: "POST", body: { id }, signal: signal() },
+        (body) => {
+          if (!isObject(body) || body.ok !== true) throw new Error("not ok");
+          return null;
+        },
+      ),
+  };
+}
+
 /** Where the browser downloads a file from, with the person's own sign-in. */
 export const fullExportFile = (id: string): string =>
   `/api/full-exports/${encodeURIComponent(id)}/file`;
