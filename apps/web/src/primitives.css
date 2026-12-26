@@ -1034,3 +1034,7 @@ summary:not(:has(svg))::before {
 details[open] > summary:not(:has(svg))::before {
   transform: rotate(90deg);
 }
+/* A crew member's row and a comment's History link open with no marker. */
+:is(.home-members, .comment-meta) summary::before {
+  content: none;
+}

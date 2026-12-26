@@ -505,6 +505,7 @@ button.at-crumb {
   color: var(--text-primary);
   font-size: var(--type-title-page-size);
   font-weight: 600;
+  animation: at-fade var(--duration-fade) var(--ease-out);
 }
 .at-level-tile.is-empty {
   background: var(--bg-sheet);
@@ -1134,7 +1135,7 @@ button.at-crumb {
 
 @media (prefers-reduced-motion: reduce) {
   .at-dialog {
-    animation-name: at-fade;
+    animation: at-fade var(--duration-fade) var(--ease-out);
   }
 }
 

@@ -203,8 +203,7 @@ export function DocumentsSection({
     >
       <div className="doc-section-head">
         <h2 id={headingId} className="hum-type-title-section">
-          {heading}
-          {list ? <span className="at-count">{count}</span> : null}
+          {heading} {list ? <span className="at-count">{count}</span> : null}
         </h2>
         {online && list?.powers.edit ? (
           <button

@@ -870,9 +870,8 @@
     justify-content: center;
     height: 24px;
   }
-  .narrow-status
-    .sync-pill:has(.status-pill-count)
-    :is(.status-pill-text, .shell-icon:first-child) {
+  .narrow-status .sync-pill:has(.status-pill-count) .status-pill-text,
+  .narrow-status .sync-pill:has(.status-pill-count) > .shell-icon {
     position: absolute;
     width: 1px;
     height: 1px;
