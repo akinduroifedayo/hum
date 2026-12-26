@@ -50,6 +50,17 @@ describe("the sync pill at every text size (#263)", () => {
     assert.equal(saved.word, saved.label);
   });
 
+  it("takes the dark theme's colours on the scan bar, which is always dark", () => {
+    assert.match(
+      source("../src/labels/ScanScreen.tsx"),
+      /<BarPill fit=\{bar\.pill\} pill=\{sync\} onDark \/>/,
+    );
+    assert.match(
+      source("../src/shell/parts.tsx"),
+      /toneLook\(onDark \? humTheme\.dark : colors, p\.tone\)/,
+    );
+  });
+
   it("always reads the full label to VoiceOver and TalkBack", () => {
     assert.equal(
       syncPill({ kind: "uploading", done: 0, total: 2 }).spokenLabel,
@@ -59,7 +70,7 @@ describe("the sync pill at every text size (#263)", () => {
     assert.match(parts, /accessibilityLabel=\{spokenText\(p\.spokenLabel\)\}/);
   });
 
-  it("grows its label to 15pt mono on iOS and 1.3× on Android, then holds", () => {
+  it("grows its label to 15pt on iOS and 1.3× on Android, then holds", () => {
     assert.equal(barMaxScale("ios", "pill"), 15 / nativeType.ios.meta.size);
     assert.equal(barMaxScale("android", "pill"), 1.3);
     const bar = (fontScale: number, windowWidth: number) =>
@@ -134,8 +145,8 @@ describe("the sync pill at every text size (#263)", () => {
     const whole = [true, true];
     assert.deepEqual(work(null), whole);
     assert.deepEqual(work("Queued"), whole);
-    assert.deepEqual(work("No connection"), [false, true]);
-    assert.deepEqual(work("Saved on device"), [false, false]);
+    assert.deepEqual(work("No connection"), whole);
+    assert.deepEqual(work("Saved on device"), [false, true]);
     assert.deepEqual(work("No connection", { scan: true }), [false, false]);
     assert.deepEqual(work("Saved on device", { add: false }), whole);
 

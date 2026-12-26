@@ -1026,7 +1026,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: "center",
     alignSelf: "flex-end",
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: 1,
   },
   tiles: { flexDirection: "row", gap: spacing.sm },
   tile: {
@@ -1050,7 +1050,7 @@ const styles = StyleSheet.create({
     width: photoTileSize,
     height: photoTileSize,
     borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     overflow: "hidden",
   },
   box: {

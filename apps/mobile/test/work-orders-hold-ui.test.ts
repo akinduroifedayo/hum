@@ -235,15 +235,11 @@ describe("hold and manual time inputs (#648)", () => {
     // Both draw the 1px field outline that reads at 3:1 (#1345).
     assert.match(
       blocks,
-      /\n {2}input: \{\s*minHeight: 48,\s*borderRadius: phoneSizes\.check\.buttonRadius,\s*borderWidth: 1,/,
+      /const box = fieldBox\(colors, platform, \{\s*focused,\s*picked: highlighted,\s*wrong: !!error \|\| invalid,\s*\}\);/,
     );
     assert.match(
       blocks,
       /\n {2}entry: \{\s*minHeight: 64,[^}]*borderWidth: 1,/,
-    );
-    assert.match(
-      blocks,
-      /borderColor:\s*error \|\| invalid\s*\? colors\.redline\s*:\s*focused\s*\? colors\.focus\s*:\s*highlighted\s*\? colors\.textPrimary\s*:\s*colors\.controlLine/,
     );
     assert.match(
       blocks,

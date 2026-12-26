@@ -14,6 +14,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { fieldBox, fieldPadding } from "../auth/look.ts";
 import { buttonLook, lockedButton } from "../primitives";
 import { ActionButton } from "../shell/action-button";
 import { RevealField, type ViewRef } from "../shell/focus-reveal.ts";
@@ -446,8 +447,13 @@ export function StepInput({
   /** A search box: names and codes aren't corrected. */
   search?: boolean;
 }) {
-  const { colors, type } = useShell();
+  const { colors, platform, type } = useShell();
   const [focused, setFocused] = useState(false);
+  const box = fieldBox(colors, platform, {
+    focused,
+    picked: highlighted,
+    wrong: !!error || invalid,
+  });
   const frame = useRef<ViewRef>(null);
   const reveal = useContext(RevealField);
   const plain = preserveCase || keyboard === "email-address";
@@ -487,22 +493,11 @@ export function StepInput({
         selectionColor={colors.focus}
         style={[
           type.fact,
-          styles.input,
+          box,
+          fieldPadding(platform, box.borderWidth),
           multiline && styles.multiline,
-          {
-            lineHeight: undefined,
-            color: colors.textPrimary,
-            backgroundColor:
-              editable === false ? colors.surfaceSubtle : colors.surface,
-            borderColor:
-              error || invalid
-                ? colors.redline
-                : focused
-                  ? colors.focus
-                  : highlighted
-                    ? colors.textPrimary
-                    : colors.controlLine,
-          },
+          { lineHeight: undefined, color: colors.textPrimary },
+          editable === false && { backgroundColor: colors.surfaceSubtle },
         ]}
       />
       {error || help ? (
@@ -791,13 +786,6 @@ const styles = StyleSheet.create({
   },
   field: { gap: 6 },
   fieldWithButton: { gap: spacing.md },
-  input: {
-    minHeight: 48,
-    borderRadius: phoneSizes.check.buttonRadius,
-    borderWidth: 1,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
   multiline: { minHeight: 88, textAlignVertical: "top" },
   refButton: {
     minHeight: phoneSizes.check.buttonHeight,

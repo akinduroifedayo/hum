@@ -80,6 +80,8 @@ function purchase(requires: Parameters<PurchasingPolicy["authorize"]>[1]) {
   } as const;
 }
 
+const fullExport = { kind: "action", action: "makeFullExport" } as const;
+
 const read = { kind: "action", action: "readSiteRecords" } as const;
 const proposals = {
   kind: "anyOf",
@@ -443,6 +445,10 @@ export const ROUTE_RULES = {
     kind: "identity",
     why: "the sites the person belongs to (Foundation rule 7)",
   },
+  "GET /api/full-exports": fullExport,
+  "GET /api/full-exports/contents": fullExport,
+  "POST /api/full-exports": fullExport,
+  "GET /api/full-exports/:id/file": fullExport,
   "POST /api/sites": { kind: "action", action: "editSites" },
   "PATCH /api/sites/:id": { kind: "action", action: "editSites" },
   "GET /api/people": people,

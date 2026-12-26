@@ -168,7 +168,7 @@ export function ScanScreen({
   if (permission && !permission.granted && !permission.canAskAgain)
     return (
       <Modal
-        animationType={reduceMotion ? "none" : "slide"}
+        animationType={reduceMotion ? "fade" : "slide"}
         presentationStyle="fullScreen"
         onRequestClose={close}
       >
@@ -228,7 +228,7 @@ export function ScanScreen({
 
   return (
     <Modal
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle="fullScreen"
       onRequestClose={close}
     >
@@ -406,7 +406,7 @@ function ScannerBar({
           {siteName}
         </BarText>
       </Pressable>
-      {sync ? <BarPill fit={bar.pill} pill={sync} /> : null}
+      {sync ? <BarPill fit={bar.pill} pill={sync} onDark /> : null}
     </View>
   );
 }

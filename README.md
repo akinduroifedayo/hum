@@ -218,6 +218,8 @@ test -s "$backup_dir/archive-list.txt"
 printf '%s\n' "$archive"
 ```
 
+A full export made in Hum (`Settings › Full export`) stays in the database for 7 days and adds its size to the archive. To leave it out, add `--exclude-table-data=full_export_part` to `pg_dump`; its download then fails after a restore.
+
 Keep the archive only if both PostgreSQL commands succeed. Save a copy off the host. Listing verifies archive readability. A restore rehearsal verifies the data.
 
 #### Upgrade in place
@@ -281,6 +283,27 @@ restore up -d --wait --no-build --pull never
 ```
 
 If a guard or restore fails, stop and preserve the source and archive. Start the next attempt with a fresh project. Verify sign-in, a known record and its attachment through the restored URL. A record written after the snapshot should be absent.
+
+An archive made before migration `0195_checks_survive_restore.sql` can stop with `function hum_closeout_text_ok(text, integer) does not exist`, or the same for another `hum_` function. The archive is intact. Start again with a fresh project and the same checks, and run this in place of the one `pg_restore` command. Then go on from the `migrate` step.
+
+```sh
+restore exec -T postgres sh -ec \
+  'exec pg_restore --exit-on-error --section=pre-data -U postgres -d "$HUM_DB_NAME"' < "$archive"
+
+# The change migration 0195 makes, before the rows load.
+restore exec -T postgres sh -ec \
+  'exec psql -X -v ON_ERROR_STOP=1 -U postgres -d "$HUM_DB_NAME"' <<'SQL'
+SELECT format('ALTER FUNCTION %s SET search_path = public, pg_temp', oid::regprocedure)
+FROM pg_proc
+WHERE pronamespace = 'public'::regnamespace AND proname IN (
+  'hum_closeout_lists_ok', 'hum_closeout_pick_ok', 'hum_closeout_parts_ok',
+  'hum_closeout_proposal_ok', 'hum_time_categories_ok', 'hum_pm_checkpoints_ok')
+\gexec
+SQL
+
+restore exec -T postgres sh -ec \
+  'exec pg_restore --exit-on-error --section=data --section=post-data -U postgres -d "$HUM_DB_NAME"' < "$archive"
+```
 
 ### Restart Hum when it exits
 

@@ -197,8 +197,14 @@ describe("every request screen, at every size and in both themes", () => {
         );
         for (const part of drawn.parts) {
           const style = styleOf(part);
-          // Only what is chosen has a line of 2.
-          const chosen = style.borderColor === humTheme[look.scheme].link;
+          // Only what is chosen has a line of 2, and a radio's or tick box's own.
+          const chosen =
+            style.borderColor === humTheme[look.scheme].link ||
+            drawn.parts.some(
+              (p) =>
+                (p.props.role === "radio" || p.props.role === "checkbox") &&
+                has(p, part),
+            );
           assert.ok(
             (style.borderWidth ?? 0) <= (chosen ? 2 : 1),
             `${part.props.label} has a line of ${style.borderWidth}`,
@@ -660,7 +666,7 @@ describe("a request, for whoever decides", () => {
     for (const look of plain) {
       const off = open(look, steps);
       const box = off.parts.find(
-        (p) => has(label(off), p) && styleOf(p).borderWidth === 1,
+        (p) => has(label(off), p) && styleOf(p).borderWidth === 2,
       );
       assert.ok(box);
       const { surface } = humTheme[look.scheme];

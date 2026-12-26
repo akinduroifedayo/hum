@@ -368,13 +368,11 @@ describe("Written under a grant (#573)", () => {
     ...over,
   });
 
-  it("puts the line under the fact it wrote, the time apart for mono", () => {
-    assert.deepEqual(grantLine(granted({}), TZ, NOW), {
-      text: "Written by Plant Copilot under grant · 09:12",
-      before: "Written by Plant Copilot under grant · ",
-      time: "09:12",
-      after: "",
-    });
+  it("puts the line under the fact it wrote", () => {
+    assert.equal(
+      grantLine(granted({}), TZ, NOW),
+      "Written by Plant Copilot under grant · 09:12",
+    );
     const lines = provenanceByFact([], {
       fields: [
         granted({}),
@@ -384,14 +382,12 @@ describe("Written under a grant (#573)", () => {
       timeZone: TZ,
       now: NOW,
     });
-    assert.deepEqual(
-      lines.day?.map((l) => (typeof l === "string" ? l : l.text)),
-      ["Written by Plant Copilot under grant · 09:12"],
-    );
-    assert.deepEqual(
-      lines.duration?.map((l) => (typeof l === "string" ? l : l.text)),
-      ["Written by Plant Copilot under grant · 2 Dec"],
-    );
+    assert.deepEqual(lines.day, [
+      "Written by Plant Copilot under grant · 09:12",
+    ]);
+    assert.deepEqual(lines.duration, [
+      "Written by Plant Copilot under grant · 2 Dec",
+    ]);
   });
 });
 
