@@ -104,7 +104,7 @@ function guestOn(
       await land();
       return work.tree();
     },
-    get leaving() {
+    leaving() {
       return drawn("LeaveDialog")?.props ?? null;
     },
     async follow(id: string) {
@@ -190,15 +190,15 @@ describe("a guest's address", () => {
     guest.today(A);
     typed();
     await guest.follow(B);
-    assert.match(guest.leaving?.intro, /close-out/i);
+    assert.match(guest.leaving()?.intro, /close-out/i);
     assert.equal(guest.order, A);
-    guest.leaving?.onStay();
-    assert.equal(guest.leaving, null);
+    guest.leaving()?.onStay();
+    assert.equal(guest.leaving(), null);
     assert.equal(guest.order, A);
     assert.deepEqual(tab.urls, [">/"]);
     await guest.follow(B);
-    guest.leaving?.onLeave();
-    assert.equal(guest.leaving, null);
+    guest.leaving()?.onLeave();
+    assert.equal(guest.leaving(), null);
     assert.equal(guest.order, B);
     assert.deepEqual(tab.urls, [at(A), `>${at(B)}`]);
   });
@@ -240,7 +240,7 @@ describe("Back and Forward over a guest's unsaved close-out", () => {
   };
   const discard = (guest: ReturnType<typeof guestOn>) => {
     saved();
-    guest.leaving?.onLeave();
+    guest.leaving()?.onLeave();
     guest.tree();
   };
 
@@ -253,15 +253,15 @@ describe("Back and Forward over a guest's unsaved close-out", () => {
       const { pops, urls } = tab;
       guest.go(to - from);
       assert.equal(guest.order, A);
-      assert.match(guest.leaving?.intro, /close-out/i);
-      guest.leaving?.onStay();
+      assert.match(guest.leaving()?.intro, /close-out/i);
+      guest.leaving()?.onStay();
       await land();
-      assert.equal(guest.leaving, null, "its own way back asks nothing");
+      assert.equal(guest.leaving(), null, "its own way back asks nothing");
       assert.equal(guest.order, A);
       assert.deepEqual(tab.urls, urls);
       assert.equal(tab.pops, pops + 2, "the press, then one move back");
       guest.go(to - from);
-      assert.ok(guest.leaving, "the next press asks again");
+      assert.ok(guest.leaving(), "the next press asks again");
     });
 
     it(`Discard after ${press} shows the entry landed on and moves nothing`, async () => {
@@ -270,11 +270,11 @@ describe("Back and Forward over a guest's unsaved close-out", () => {
       const { pops, urls } = tab;
       discard(guest);
       await land();
-      assert.equal(guest.leaving, null);
+      assert.equal(guest.leaving(), null);
       assert.equal(guest.order, B);
       assert.deepEqual([tab.pops, tab.urls], [pops, urls]);
       guest.go(from - to);
-      assert.equal(guest.leaving, null);
+      assert.equal(guest.leaving(), null);
       assert.equal(guest.order, A, "a later press is a move of its own");
     });
   }
@@ -300,9 +300,9 @@ describe("Back and Forward over a guest's unsaved close-out", () => {
   it("pressing back to the entry left closes the question and keeps the typing", async () => {
     const { guest } = await typedOn(0);
     guest.go(1);
-    assert.ok(guest.leaving);
+    assert.ok(guest.leaving());
     guest.go(-1);
-    assert.equal(guest.leaving, null);
+    assert.equal(guest.leaving(), null);
     assert.equal(guest.order, A);
   });
 
@@ -310,21 +310,21 @@ describe("Back and Forward over a guest's unsaved close-out", () => {
     const { tab, guest } = await typedOn(0);
     await guest.follow(B);
     guest.go(1);
-    guest.leaving?.onStay();
+    guest.leaving()?.onStay();
     await land();
-    assert.equal(guest.leaving, null);
+    assert.equal(guest.leaving(), null);
     assert.deepEqual(tab.urls, [`>${at(A)}`, at(B), at(A)]);
   });
 
   it("without the Navigation API, Keep editing keeps the page and its address", async () => {
     const { tab, guest } = await typedOn(0, { navigation: false });
     guest.go(1);
-    guest.leaving?.onStay();
+    guest.leaving()?.onStay();
     await land();
     assert.equal(guest.order, A);
     assert.equal(tab.urls[1], `>${at(A)}`);
     guest.go(-1);
-    assert.equal(guest.leaving, null, "the same work order loses nothing");
+    assert.equal(guest.leaving(), null, "the same work order loses nothing");
     guest.go(2);
     assert.equal(guest.order, A);
   });
