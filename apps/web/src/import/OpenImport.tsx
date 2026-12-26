@@ -320,7 +320,7 @@ export function OpenImport({
           {!table ? (
             <HeaderQuestion
               source={source}
-              onChoose={(row) => replace(draft, draftOf(draft, row))}
+              onChoose={(row) => replace(draft, draftOf(draft, row, sets))}
             />
           ) : draft.saved === undefined ? null : (
             <KindQuestion

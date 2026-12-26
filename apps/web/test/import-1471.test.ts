@@ -824,6 +824,23 @@ describe("saved layout review", () => {
     },
     upload: { file_name: name, file: "" },
   });
+  it("reapplies the fitting set when the column names row is chosen again", (t) => {
+    t.after(unmountAll);
+    const page = mount(OpenImport as Drawn["type"], {
+      siteId: "site",
+      siteName: "Plant",
+      sets: [set],
+      open: { items: [item(table)], issues: [] },
+      online: false,
+      heading: { current: null },
+    });
+    button(page.tree(), "Change").props.onClick();
+    one(page.tree(), "HeaderQuestion").props.onChoose(1);
+    const saved = elements(page.tree()).find(
+      ({ props }) => props["aria-label"] === "Saved matches",
+    );
+    assert.equal(saved?.props.value, set.id);
+  });
   it("applies one fitting set and asks before choosing among several", () => {
     const other = { ...set, id: "2", name: "Places" };
     const one = model.draftOf(item(table), 1, [
