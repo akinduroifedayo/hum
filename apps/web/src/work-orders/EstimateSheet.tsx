@@ -35,6 +35,7 @@ import {
   type FormProblems,
   formProblems,
   refusalText,
+  typedCost,
   type WorkOrderForm,
 } from "../work-orders-model.ts";
 import { type Shared, useSend } from "./useSend.ts";
@@ -112,14 +113,6 @@ export function LabourFields({
       </Row>
     </>
   );
-}
-
-function typedCost(text: string): number | null | undefined {
-  const typed = text.trim();
-  if (typed === "") return null;
-  if (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(typed)) return undefined;
-  const amount = Number(typed);
-  return validEstimatedCost(amount) ? amount : undefined;
 }
 
 export function EstimateSheet({

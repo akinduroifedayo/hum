@@ -3,6 +3,7 @@ export * from "./agent-proposals.ts";
 export * from "./agents.ts";
 export * from "./ai.ts";
 export * from "./ai-overview.ts";
+export * from "./approval-rules.ts";
 export * from "./ask.ts";
 export * from "./ask-conversation.ts";
 export * from "./asset-cost.ts";
