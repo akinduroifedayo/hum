@@ -720,10 +720,7 @@ function useQuestionFocus(
     const target =
       form && answer.focus !== undefined ? controls(form)[answer.focus] : null;
     if (!target || target.matches(":disabled")) startAtTitle(title.current);
-    else {
-      target.focus({ preventScroll: true });
-      target.scrollIntoView({ block: "center" });
-    }
+    else target.focus({ preventScroll: true });
 
     // The viewport can shrink without switching layouts. Check the whole
     // label, but scroll the radio itself to respect the list's scroll padding.
@@ -741,7 +738,12 @@ function useQuestionFocus(
         return;
       const box = (active.closest("label") ?? active).getBoundingClientRect();
       const view = viewport.getBoundingClientRect();
-      if (box.top < view.top || box.bottom > view.bottom)
+      const foot = form.querySelector("footer");
+      const bottom =
+        foot && !foot.contains(active)
+          ? Math.min(view.bottom, foot.getBoundingClientRect().top)
+          : view.bottom;
+      if (box.top < view.top || box.bottom > bottom)
         active.scrollIntoView({ block: "center" });
     });
     watch.observe(viewport);
