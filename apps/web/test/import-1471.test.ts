@@ -702,3 +702,59 @@ it("locations sharing a name keep separate targets and left-out labels reconcile
     [{ source, row: 2 }, { id: "id" }],
   );
 });
+
+describe("narrow whole import", () => {
+  afterEach(unmountAll);
+  for (const report of [false, true])
+    it(`lists both kinds, Meter and Total in a ${report ? "report" : "preview"} without a table`, async () => {
+      const { ImportCountsTable } = await import(
+        "../src/import/ImportParts.tsx"
+      );
+      const counts = {
+        new: 1,
+        no_change: 0,
+        skipped: 0,
+        left_out: 0,
+        error: 0,
+      };
+      const page = mount(ImportCountsTable as Drawn["type"], {
+        narrow: true,
+        groups: ["location", "asset"].map((kind) => ({
+          kind,
+          file: kind + ".csv",
+          counts,
+          ...(report ? {} : { left: 0 }),
+        })),
+        total: { ...counts, new: 2, left_out: 1 },
+        outcomes: [
+          outcome([4], "left_out", {
+            name: "Meter",
+            origins: [{ source: "Plant", row: 4 }],
+          }),
+        ],
+        onOpen: () => {},
+      });
+      const nodes = elements(page.tree());
+      assert.deepEqual(
+        nodes.filter((e) => e.type === "h2").map((e) => e.props.children),
+        ["Locations", "Assets", "Meter", "Total"],
+      );
+      const facts = nodes.filter((e) => e.type === "dl");
+      assert.equal(facts.length, 4);
+      assert.equal(
+        nodes.filter((e) => e.type === "dt").length,
+        4 * (report ? 6 : 7),
+      );
+      const total = facts.at(-1);
+      const buttons = elements(total).filter((e) => e.type === "button");
+      assert.equal(buttons.length, 1);
+      buttons[0]?.props.onClick();
+      assert.equal(
+        elements(page.tree()).some((e) => e.type === "table"),
+        false,
+      );
+      assert.ok(
+        elements(page.tree()).some((e) => e.props.children === "Plant · row 4"),
+      );
+    });
+});

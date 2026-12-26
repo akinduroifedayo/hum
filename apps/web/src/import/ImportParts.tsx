@@ -153,10 +153,12 @@ export function ImportFilters({
 /** The counts of one import, before it runs and as its report. Each opens its list. */
 export function ImportCountsTable({
   groups,
+  narrow,
   outcomes,
   total,
   onOpen,
 }: {
+  narrow: boolean;
   outcomes?: ImportOutcome[];
   groups: {
     kind: ImportKind;
@@ -206,15 +208,41 @@ export function ImportCountsTable({
         </button>
       );
     };
+    const key = label === undefined ? (kind ?? "total") : `omitted:${label}`;
+    const title =
+      label !== undefined
+        ? label || t("web.import.blank")
+        : kind
+          ? t(`web.import.kind.${kind}`)
+          : t("web.import.total");
+    if (narrow)
+      return (
+        <section className="form-panel" key={key}>
+          <h2>{title}</h2>
+          {file ? <div className="import-file">{file}</div> : null}
+          <dl className="import-facts">
+            <div>
+              <dt>{t("web.import.records")}</dt>
+              <dd>{cell("all", counts ? importTotal(counts) : undefined)}</dd>
+            </div>
+            {deciding ? (
+              <div>
+                <dt>{t("web.import.leftForYou")}</dt>
+                <dd>{words.number(left ?? 0)}</dd>
+              </div>
+            ) : null}
+            {importResults.map((result) => (
+              <div key={result}>
+                <dt>{words.filter(result)}</dt>
+                <dd>{cell(result, counts?.[result])}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      );
     return (
-      <tr key={label === undefined ? (kind ?? "total") : `omitted:${label}`}>
-        <th scope="row">
-          {label !== undefined
-            ? label || t("web.import.blank")
-            : kind
-              ? t(`web.import.kind.${kind}`)
-              : t("web.import.total")}
-        </th>
+      <tr key={key}>
+        <th scope="row">{title}</th>
         <td className="import-file">{file}</td>
         <td className="is-count">
           {cell("all", counts ? importTotal(counts) : undefined)}
@@ -230,6 +258,46 @@ export function ImportCountsTable({
       </tr>
     );
   }
+  const rows = (
+    <>
+      {" "}
+      {groups.map((g) => row(g.kind, g.file, g.counts, g.left))}
+      {omitted.map(({ label, records }) =>
+        row(
+          undefined,
+          [...new Set(records.map((o) => o.origins?.[0]?.source))].join(", "),
+          countImport(records),
+          0,
+          label,
+        ),
+      )}
+      {row(
+        undefined,
+        null,
+        total,
+        groups.reduce((n, g) => n + (g.left ?? 0), 0),
+      )}
+    </>
+  );
+  if (narrow)
+    return (
+      <>
+        {rows}
+        {records ? (
+          <ul className="import-list">
+            {records.map((o) => (
+              <li key={JSON.stringify(o.origins)}>
+                <strong>{o.name || t("web.import.blank")}</strong>
+                <span className="import-file">
+                  {o.origins?.map((r) => originLabel("", r)).join(", ")}
+                </span>
+                <span>{t("web.import.reason.left_out")}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </>
+    );
   return (
     <div className="import-table-box">
       <table className="import-table">
@@ -252,26 +320,7 @@ export function ImportCountsTable({
             ))}
           </tr>
         </thead>
-        <tbody>
-          {groups.map((g) => row(g.kind, g.file, g.counts, g.left))}
-          {omitted.map(({ label, records }) =>
-            row(
-              undefined,
-              [...new Set(records.map((o) => o.origins?.[0]?.source))].join(
-                ", ",
-              ),
-              countImport(records),
-              0,
-              label,
-            ),
-          )}
-          {row(
-            undefined,
-            null,
-            total,
-            groups.reduce((n, g) => n + (g.left ?? 0), 0),
-          )}
-        </tbody>
+        <tbody>{rows}</tbody>
       </table>
       {records ? (
         <table className="import-table">

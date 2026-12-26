@@ -913,7 +913,7 @@ export function OpenImport({
       </p>
       {notes}
       {notices}
-      <ImportCountsTable
+      <ImportCountsTable narrow={narrow}
         groups={groups}
         outcomes={preview?.outcomes}
         total={counts}
