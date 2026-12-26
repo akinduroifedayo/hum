@@ -45,7 +45,7 @@ The CSV copies are for people. Their headings are field names. A cell that Excel
 
 Passwords, keys, secrets and sign-in sessions, in a record or in a copy of one.
 
-- **Kinds left out:** `auth_session`, `sync_epoch`, `push_device`, `push_wake`, `mail_queue`, `hum_event_reader`, `hum_event_read`, `full_export`, `full_export_part` and `schema_migration`. `about.json` says why for each. `sync_epoch` is the install's identity, and the key behind its requesters' links.
+- **Kinds left out:** `auth_session`, `sync_epoch`, `push_device`, `push_wake`, `mail_queue`, `hum_event_reader`, `hum_event_read`, `api_request`, `api_page`, `full_export`, `full_export_part` and `schema_migration`. `about.json` says why for each. `sync_epoch` is the install's identity, and the key behind its requesters' links. `api_request` is receipts for calls made with a key, deleted after 24 hours. They hold saved answers, so the whole table stays out; what each call changed is in the records and the audit trail. `api_page` is the order of a list a key is paging through, deleted after an hour. Their `content_hash` and `list_hash` are checksums of a request and of a list, not credentials.
 - **Columns withheld:** listed under `records.<type>.withheld`. The settings around them stay: a mail service's host, port, username and sender; a site's AI mode and provider; each agent, its grants, and its keys without their hash.
 - **Copies.** `audit_entry`, `sync_change`, `sync_conflict`, `hum_event` and every other JSON value are written through the same list. A withheld column reads `[redacted]` at any depth, even in an entry written before Hum knew it was secret. The rest of the value is exact.
 - **Events.** `hum_event` is whole, with `made_at` and with `changes`, each record's values before and after. Only who has read each event is left out.
@@ -67,6 +67,7 @@ What the restore can rely on, and what it has to settle:
 7. Bring back switched off: agents and keys, invitations, mail, and AI with an own key (rule 31).
 8. An `audit_export` comes back expired. Its file is made again from the audit trail.
 9. Send nothing. `hum_event` and `notification` are history, not work to do: load events with no reader registered, so none is handed to one.
+10. Start with no `api_request` and no `api_page` rows. A new install's keys have made no calls yet.
 
 ## Limits and room
 

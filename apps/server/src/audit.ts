@@ -1,4 +1,5 @@
 import {
+  type ActorTx,
   createRecord,
   type RecordFields,
   removeRecord,
@@ -114,6 +115,7 @@ import {
 } from "./audit-default-pms.ts";
 import { AUTO_CLOSE_ACTOR } from "./close-out.ts";
 import { csvCell } from "./csv.ts";
+import { answerOnce, type KeyRequest, savedJson } from "./key-requests.ts";
 import { readLabourSetting } from "./labour.ts";
 import { workPhotoNumber } from "./main-photo.ts";
 
@@ -144,12 +146,14 @@ export interface AuditService {
     personId: string,
     siteId: string,
     filter: AuditFilter,
+    size?: number,
   ): Promise<AuditPage | AuditError>;
   /** A CSV at once, or a background export over the threshold. */
   startExport(
     personId: string,
     siteId: string,
     filter: AuditFilter,
+    request?: KeyRequest,
   ): Promise<{ csv: string } | { job: AuditExport } | AuditError>;
   latestExport(
     personId: string,
@@ -3570,7 +3574,7 @@ export function createAuditService({
   }
 
   return {
-    async page(personId, siteId, filter) {
+    async page(personId, siteId, filter, size = PAGE_SIZE) {
       const viewer = await readViewer(pool, personId, siteId);
       if ("error" in viewer) return viewer;
       const { table } = filter;
@@ -3588,13 +3592,13 @@ export function createAuditService({
 
       let rows: Row[];
       try {
-        rows = await readRows(pool, viewer, filter, PAGE_SIZE + 1);
+        rows = await readRows(pool, viewer, filter, size + 1);
       } catch (err) {
         if (err instanceof BadCursor) return BAD_REQUEST;
         throw err;
       }
-      const more = rows.length > PAGE_SIZE;
-      const shown = rows.slice(0, PAGE_SIZE);
+      const more = rows.length > size;
+      const shown = rows.slice(0, size);
       const names = await readNames(pool, viewer, shown);
       const counts = await readCounts(pool, viewer, filter);
       const last = shown.at(-1);
@@ -3624,7 +3628,7 @@ export function createAuditService({
       };
     },
 
-    async startExport(personId, siteId, input) {
+    async startExport(personId, siteId, input, request) {
       const filter = siteFilter(input);
       if (!filter) return BAD_REQUEST;
       const viewer = await exporter(personId, siteId);
@@ -3652,7 +3656,7 @@ export function createAuditService({
         };
 
       try {
-        const id = await withActor(pool, personId, async (tx) => {
+        const start = async (tx: ActorTx) => {
           await actAs(tx, viewer.held, "exportAuditTrail");
           const made = await createRecord<RecordFields>(tx, "audit_export", {
             site_id: siteId,
@@ -3664,14 +3668,22 @@ export function createAuditService({
             ),
             entry_count: total,
           });
-          return made.id;
-        });
-        startPreparing(id);
-        const made = await pool.query<ExportRow>(
-          `SELECT ${EXPORT_COLUMNS} FROM audit_export WHERE id = $1`,
-          [id],
+          const row = await tx.client.query<ExportRow>(
+            `SELECT ${EXPORT_COLUMNS} FROM audit_export WHERE id = $1`,
+            [made.id],
+          );
+          return toExport(row.rows[0] as ExportRow);
+        };
+        const job = await withActor(pool, personId, (tx) =>
+          answerOnce(
+            tx,
+            request,
+            () => start(tx),
+            (made) => savedJson(202, made),
+          ),
         );
-        return { job: toExport(made.rows[0] as ExportRow) };
+        startPreparing(job.id);
+        return { job };
       } catch (err) {
         // Another request started one first (audit_export_one_running).
         if ((err as { code?: string }).code !== "23505") throw err;

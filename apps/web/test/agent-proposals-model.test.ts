@@ -23,7 +23,6 @@ import {
   keepOpen,
   keyOffNote,
   lateLine,
-  latestStaleRow,
   madeRecord,
   makesRecord,
   mayReadProposals,
@@ -37,6 +36,7 @@ import {
   provenanceOf,
   refusalOf,
   rowTitle,
+  staleNote,
   stillHidden,
   tableKind,
   trayRows,
@@ -431,7 +431,28 @@ describe("the table", () => {
       ],
     });
     assert.equal(tableKind(stale), "stale");
-    assert.equal(latestStaleRow(stale)?.field, "scheduled_day");
+  });
+
+  it("names every changed field in the amber note", () => {
+    const stale = view({
+      rows: [
+        {
+          ...scheduled,
+          changed_since: { by_name: "Sam Kim", at: "2026-12-09T08:40:00.000Z" },
+        },
+        {
+          ...shift,
+          changed_since: {
+            by_name: "Dana Reyes",
+            at: "2026-12-09T08:41:00.000Z",
+          },
+        },
+      ],
+    });
+    const note = staleNote(stale, TZ);
+    assert.match(note, /Sam Kim.*08:40/);
+    assert.match(note, /Dana Reyes.*08:41/);
+    assert.equal(staleNote(view(), TZ), "");
   });
 });
 
@@ -707,14 +728,15 @@ describe("the Agent proposals tray", () => {
     assert.equal(nextAfter([shown[0] as AgentProposalQueueRow], "a"), null);
   });
 
-  it("keeps the open proposal listed when someone else decides it", () => {
+  it("keeps the open proposal separate from the waiting rows", () => {
     const left = rows.filter((r) => r.id !== "a");
-    const ids = (open: string | null, read = left) =>
-      trayRows(keepOpen(rows, read, open), null, new Set()).map((r) => r.id);
-    assert.deepEqual(ids("a"), ["a", "b", "c"]);
-    assert.deepEqual(ids("b"), ["b", "c"]);
-    assert.deepEqual(ids(null), ["b", "c"]);
-    assert.deepEqual(ids("a", rows), ["a", "b", "c"]);
+    const kept = keepOpen(rows, left, "a");
+    assert.ok(kept);
+    assert.equal(kept.id, "a");
+    assert.equal(keepOpen([...left, kept], left, "a"), kept);
+    assert.equal(keepOpen(rows, left, "b"), undefined);
+    assert.equal(keepOpen(rows, left, null), undefined);
+    assert.equal(keepOpen(rows, rows, "a"), undefined);
   });
 
   it("titles a create with its place", () => {

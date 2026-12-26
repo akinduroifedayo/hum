@@ -17,6 +17,7 @@ import {
   type CloseOutSetting,
   type CloseOutSettingError,
   type CloseOutSettingInput,
+  checkWorkOrderStart,
   criticalityOf,
   defaultPrioritySetting,
   editableWorkOrderFields,
@@ -55,7 +56,6 @@ import {
   type PrioritySetting,
   lateTimeOf as parseLateTime,
   parsePrioritySetting,
-  permitBlocksStart,
   planFields,
   planOf,
   planProblem,
@@ -701,6 +701,20 @@ export async function cancelWorkOrder(
   await emitEvent(tx, { kind: "work_cancelled", siteId: site, recordId: id });
 }
 
+export async function hasWorkOrderStarted(
+  db: Db,
+  id: string,
+): Promise<boolean> {
+  const { rows } = await db.query<{ started: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1 FROM work_order_event
+       WHERE work_order_id = $1 AND to_status = 'in_progress'
+     ) AS started`,
+    [id],
+  );
+  return rows[0]?.started ?? false;
+}
+
 export async function applyWorkOrderCommand(
   tx: ActorTx,
   personId: string,
@@ -815,12 +829,14 @@ export async function applyWorkOrderCommand(
     )
   )
     return { error: "work_order_not_assigned" };
-  // WO rule 24: an unmet permit or lockout check holds the start (#159).
-  if (
-    move.kind === "start" &&
-    permitBlocksStart(readinessOf(current.readiness))
-  )
-    return { error: "work_order_permit_not_met" };
+  const start = checkWorkOrderStart({
+    from: current.status,
+    to: step.to,
+    hasStarted:
+      step.to === "in_progress" && (await hasWorkOrderStarted(tx.client, id)),
+    readiness: readinessOf(current.readiness),
+  });
+  if ("error" in start) return { error: start.error };
 
   if (
     move.kind === "complete" &&

@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, it, test } from "node:test";
 import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
-import type { FullExportContents, FullExportPage, Role } from "@hum/session";
+import {
+  type AddAgentRequest,
+  type FullExportContents,
+  type FullExportPage,
+  parseAgentWithKey,
+  type Role,
+} from "@hum/session";
 import type pg from "pg";
 import { createApp } from "../src/app.ts";
 import { EXPORT_RECORDS, SECRET_KEYS } from "../src/full-export-records.ts";
@@ -14,6 +20,7 @@ import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
 import { sha256, unpack } from "./full-export-package.ts";
 import { smtpStub } from "./smtp-stub.ts";
 import {
+  callHeaders,
   type SyncHarness,
   services,
   startSyncHarness,
@@ -139,6 +146,8 @@ async function plant(
     db.release();
   }
 }
+
+const ORDINARY_BODY = "Pump body, cast iron: 1.10";
 
 describe("a full export's package", () => {
   let h: SyncHarness;
@@ -504,6 +513,31 @@ describe("a full export's package", () => {
         h.admin,
       ],
     );
+    // A key's receipt and the list it is paging (#1456), left out whole.
+    await plant(
+      h.pool,
+      `INSERT INTO api_request (agent_id, request_id, content_hash, status, headers, body)
+       VALUES ($1, $2, decode($3, 'hex'), 200, $4, $5)`,
+      [
+        ids.agent,
+        word("api_request.request_id"),
+        hex("api_request.content_hash"),
+        JSON.stringify({ location: word("api_request.headers") }),
+        Buffer.from(JSON.stringify({ name: word("api_request.body") })),
+      ],
+    );
+    await plant(
+      h.pool,
+      `INSERT INTO api_page (agent_id, id, list_hash, items)
+       VALUES ($1, $2, decode($3, 'hex'), $4)`,
+      [
+        ids.agent,
+        word("api_page.id"),
+        hex("api_page.list_hash"),
+        JSON.stringify([word("api_page.items")]),
+      ],
+    );
+    await entry("asset", null, { body: ORDINARY_BODY });
     // An event's own copy of what changed (#1454).
     await plant(
       h.pool,
@@ -703,6 +737,8 @@ describe("a full export's package", () => {
     );
     for (const table of Object.keys(made.about.left_out))
       assert.ok(!made.paths.includes(`records/${table}.jsonl`), table);
+    assert.match(made.about.left_out.api_request ?? "", /saved answers/);
+    assert.match(made.about.left_out.api_page ?? "", /paging/);
     for (const type of Object.keys(EXPORT_RECORDS))
       for (const line of made.lines(type))
         for (const [, name, value] of line.matchAll(
@@ -753,6 +789,13 @@ describe("a full export's package", () => {
       assert.equal(after_value.deep[1], 1.1);
       assert.deepEqual(Object.values(after_value.deep[0]), ["[redacted]"]);
     }
+    // `api_request.body` is left out with its table, not hidden by its name.
+    assert.equal(
+      made
+        .records("audit_entry")
+        .filter((e) => e.after_value.body === ORDINARY_BODY).length,
+      1,
+    );
     const sessions = made
       .records("audit_entry")
       .filter((e) => e.table_name === "auth_session");
@@ -1005,6 +1048,32 @@ test("only a company-level Admin starts, sees or downloads one, and only while t
   for (const role of ["manager", "siteAdmin", "technician"] as const)
     assert.deepEqual(await statuses(tokens[role]), [404, 404, 404, 404], role);
   assert.deepEqual(await statuses(null), [401, 401, 401, 401]);
+
+  // An agent's key gets nothing, whatever its roles.
+  const added = parseAgentWithKey(
+    await (
+      await call(h, h.app, tokens.admin, "POST", "/api/agents", {
+        name: "Plant Copilot",
+        acts_for_id: null,
+        company_role: null,
+        sites: [{ site_id: site.id, roles: ["Admin"] }],
+      } satisfies AddAgentRequest)
+    ).json(),
+  );
+  for (const [method, path] of [
+    ["POST", "/api/full-exports"],
+    ["GET", "/api/full-exports"],
+    ["GET", "/api/full-exports/contents"],
+    ["GET", `/api/full-exports/${id}/file`],
+  ] as const) {
+    const res = await h.app.request(`http://hum.test${path}`, {
+      method,
+      headers: callHeaders({ authorization: `Bearer ${added.key.key}` }),
+      ...(method === "POST" ? { body: "{}" } : {}),
+    });
+    assert.equal(res.status, 403, path);
+    assert.match(await res.text(), /^\{"error":"person_only"/, path);
+  }
 
   // The Admin who made it loses the role: the finished file is closed to them.
   const { body } = await call(

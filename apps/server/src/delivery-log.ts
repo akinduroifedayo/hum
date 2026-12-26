@@ -256,11 +256,14 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
       personId: string,
       siteId: string,
       raw: Record<string, string>,
+      /** A key's page size (#1456); a person's is in `raw`. */
+      size?: number,
     ): Promise<DeliveryLogPage<DeliveryEntry> | LogError> {
       const site = await authorise(personId, siteId);
       if ("error" in site) return site;
       const query = parseDeliveryLogQuery(raw);
       if (!query) return { error: "bad_request" };
+      const limit = size ?? query.limit;
       const result = await pool.query<{
         total: number;
         matched: number;
@@ -277,7 +280,7 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
         query.before?.at ?? null,
         query.before?.id ?? null,
         query.before?.channel ?? null,
-        query.limit + 1,
+        limit + 1,
         personId,
         query.reportId,
         query.scheduleId,
@@ -289,7 +292,7 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
         email_available = false,
         schedules = [],
       } = result.rows[0] ?? {};
-      const page = rows.slice(0, query.limit);
+      const page = rows.slice(0, limit);
       const last = page.at(-1);
       const entries = await Promise.all(
         page.map(async (row): Promise<DeliveryEntry> => {
@@ -344,7 +347,7 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
           cadence: parseReportCadence(schedule.cadence),
         })),
         next:
-          rows.length > query.limit && last
+          rows.length > limit && last
             ? encodeDeliveryCursor(last.created_at, last.id, last.channel)
             : null,
       };
@@ -354,6 +357,8 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
       personId: string,
       siteId: string,
       search: string,
+      /** The most to offer; null for all, which a key reads in pages (#1456). */
+      most: number | null = 50,
     ): Promise<{ recipients: RecipientChoice[] } | LogError> {
       const site = await authorise(personId, siteId);
       if ("error" in site) return site;
@@ -365,7 +370,7 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
         name: string | null;
         address: string | null;
         outside: boolean;
-      }>(recipientsSql, [siteId, site.organisation_id, term]);
+      }>(recipientsSql, [siteId, site.organisation_id, term, most]);
       return {
         recipients: list.rows.flatMap(
           ({ id, name, address, outside }): RecipientChoice[] => {

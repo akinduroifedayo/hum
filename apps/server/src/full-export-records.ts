@@ -270,6 +270,12 @@ export const LEFT_OUT: Readonly<Record<string, LeftOut>> = {
     why: "emails waiting to go, sealed with a key; mail_delivery has what became of each",
     secrets: ["payload_ciphertext", "link_hash"],
   },
+  api_request: {
+    why: "receipts for calls made with a key, so the same request sent again changes nothing; they hold saved answers, belong to this install's keys and are deleted after 24 hours; the changes themselves are in the records and the audit trail",
+  },
+  api_page: {
+    why: "the order of a list a key is paging through, a passing snapshot deleted after an hour",
+  },
   full_export: { why: "full exports themselves", snapshots: "kept" },
   full_export_part: { why: "full exports themselves" },
   schema_migration: {
@@ -285,6 +291,11 @@ export const NOT_CREDENTIALS: Readonly<Record<string, string>> = {
   "push_device.auth_session_id": "an id",
   "push_wake.sealed": "whether the push was sealed",
   "push_wake.sealed_key_missing": "whether the phone had no key",
+  "api_page.list_hash":
+    "a checksum of the list asked for, in a table that is left out",
+  "api_request.body": "the saved answer, in a table that is left out",
+  "api_request.content_hash":
+    "a checksum of the request, in a table that is left out",
   "asset_type.starter_key": "the name of a starter type",
   "chart_insight_dismissal.observation": "what a dismissed insight said",
   "closeout_draft.source_digest": "a checksum of the recording",
