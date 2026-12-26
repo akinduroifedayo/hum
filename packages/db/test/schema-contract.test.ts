@@ -88,6 +88,7 @@ describe("schema contract", () => {
         "import_batch",
         "import_batch_kept",
         "import_batch_row",
+        "import_matches",
         "label_print",
         "labour_rate",
         "location",

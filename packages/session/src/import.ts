@@ -1,4 +1,6 @@
 import type { ImportFileProblem, ImportTable } from "./import-csv.ts";
+import type { SavedMatches } from "./import-matches.ts";
+import type { ColumnRule } from "./import-values.ts";
 import {
   amount,
   isObject,
@@ -90,6 +92,7 @@ export interface ImportMapping {
   columns: (ImportField | null)[];
   /** The column that identifies each record, or null for "None of these". */
   identify: number | null;
+  rules?: ColumnRule[];
 }
 
 /** A record as a reason names it: its old number, its Hum code, or its row when it has neither. */
@@ -107,7 +110,8 @@ export interface ImportDifference {
 
 /** Why a record can't come in, or why Hum's own values stay. */
 export type ImportReason =
-  | { code: "left_out" }
+  /** A value names the choice in its column that left the record out. */
+  | { code: "left_out"; value?: string }
   | { code: "source_id_missing" }
   /** Rows with one old number that don't say the same. */
   | { code: "rows_differ"; rows: number[]; origins?: ImportOrigin[] }
@@ -116,6 +120,7 @@ export type ImportReason =
   | { code: "extra_cells" }
   | { code: "name_missing" }
   | { code: "too_long"; field: ImportField | "source_id" }
+  | { code: "unplaced"; value: string }
   | { code: "bad_date"; value: string }
   | { code: "location_missing" }
   | { code: "unknown"; field: ImportLink; value: string }
@@ -125,7 +130,13 @@ export type ImportReason =
       value: string;
       matches: ImportRef[];
     }
-  | { code: "parent_error"; value: string; parent: ImportRef }
+  | {
+      code: "parent_error";
+      value: string;
+      parent: ImportRef;
+      /** The parent's name, when it isn't coming in because the Admin left it out. */
+      left_out?: string;
+    }
   | { code: "parent_loop"; value: string }
   | { code: "parent_retired"; value: string }
   | { code: "parent_elsewhere"; value: string }
@@ -190,6 +201,10 @@ export type ImportError =
   /** The site changed since the preview, so this is the new one. Nothing was saved. */
   | { error: "preview_changed"; preview: ImportPreview }
   | { error: "nothing_new" }
+  /** The name for these saved matches is used. Nothing was saved. */
+  | { error: "matches_taken"; name?: string }
+  /** The set to update changed since it was read: as it is now, or null when it is gone. Nothing was saved. */
+  | { error: "matches_changed"; id: string; set: SavedMatches | null }
   /** The batch id already names another import. */
   | { error: "id_taken" }
   /** The undo isn't what the person confirmed any more. Nothing was changed. */
@@ -355,7 +370,43 @@ export function readImportMapping(
       return null;
     used.add(field);
   }
-  return used.has("name") ? { kind, columns: [...columns], identify } : null;
+  if (!used.has("name")) return null;
+  const mapping: ImportMapping = { kind, columns: [...columns], identify };
+  if (value.rules === undefined) return mapping;
+  if (!Array.isArray(value.rules)) return null;
+  const rules: ColumnRule[] = [];
+  const seen = new Set<number>();
+  for (const rule of value.rules) {
+    if (!isObject(rule)) return null;
+    const { column, order, matches } = rule;
+    if (
+      !isPosition(column) ||
+      !columns[column] ||
+      seen.has(column) ||
+      Object.keys(rule).length !== 2
+    )
+      return null;
+    seen.add(column);
+    if (columns[column] === "installed_on") {
+      if (order !== null && order !== "day" && order !== "month") return null;
+      rules.push({ column, order });
+    } else {
+      if (!Array.isArray(matches)) return null;
+      const targets = new Map<string, string | null>();
+      for (const match of matches) {
+        if (!isObject(match)) return null;
+        const { from, to } = match;
+        if (!token(from) || targets.has(from) || (to !== null && !token(to)))
+          return null;
+        targets.set(from, to);
+      }
+      rules.push({
+        column,
+        matches: Array.from(targets, ([from, to]) => ({ from, to })),
+      });
+    }
+  }
+  return { ...mapping, rules };
 }
 
 /** How often a column is empty or repeats a value, over every row, with two of its values. */
@@ -430,8 +481,12 @@ function parseReason(value: unknown, path: string): ImportReason | null {
       parseRef(m, `${path}.matches`),
     );
   switch (reason.code) {
-    case "source_id_missing":
     case "left_out":
+      return {
+        code: reason.code,
+        ...(reason.value === undefined ? {} : { value: text() }),
+      };
+    case "source_id_missing":
     case "extra_cells":
     case "name_missing":
     case "location_missing":
@@ -473,7 +528,11 @@ function parseReason(value: unknown, path: string): ImportReason | null {
         code: reason.code,
         value: text(),
         parent: parseRef(reason.parent, `${path}.parent`),
+        ...(reason.left_out !== undefined && {
+          left_out: str(reason.left_out, `${path}.left_out`),
+        }),
       };
+    case "unplaced":
     case "bad_date":
     case "parent_loop":
     case "parent_retired":
@@ -806,4 +865,13 @@ export function splitRows(table: ImportTable, split: ImportSplit) {
     groups.set(kind, rows);
   }
   return seen.size === decisions.size ? groups : null;
+}
+
+function token(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value !== "" &&
+    value.trim() === value &&
+    !value.includes("\0")
+  );
 }
