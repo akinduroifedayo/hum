@@ -137,7 +137,7 @@ audit_entry backlog_insight_dismissal backlog_view chart_insight_dismissal
 checklist_result checklist_signoff checklist_step checklist_template checkpoint_result
 closeout_ai_field comment comment_version document document_note document_part
 document_version equipment_flag equipment_flag_photo home_default home_filter home_layout
-home_layout_name home_pin home_start_choice home_starting_layout label_print labour_rate
+home_layout_name home_pin home_start_choice home_starting_layout import_batch import_batch_row label_print labour_rate
 location media media_part meter meter_decision meter_reading notification
 notification_item organisation part part_bin part_bin_count part_bin_count_movement
 part_bin_count_reversal part_issue_hole part_movement part_opening_balance part_site_cost
@@ -162,5 +162,83 @@ work_order_part_reservation work_order_time work_order_time_cost work_sub_type`;
   assert.deepEqual(
     [...settled.split(/\s+/), ...history.split(/\s+/)].sort(),
     Object.keys(EXPORT_RECORDS).sort(),
+  );
+});
+
+test("imports are history, record events stay quiet and the receiving install owns the baseline", async (t) => {
+  const h = await restoreDatabase();
+  t.after(() => h.close());
+  const stored = {
+    import_batch:
+      "id site_id number kind file_name headers columns identify digest version field_versions sync_seq sync_txid deleted_at created_at created_by updated_at updated_by",
+    import_batch_row:
+      "id site_id batch_id position rows source_id name result reason parent location record_id cells sync_seq sync_txid created_at created_by",
+    sync_epoch: "only_row id base_seq",
+  };
+  for (const [name, fields] of Object.entries(stored)) {
+    const columns = await h.owner.query<{ column_name: string }>(
+      "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1",
+      [name],
+    );
+    assert.deepEqual(
+      columns.rows.map((r) => r.column_name).sort(),
+      fields.split(" ").sort(),
+    );
+    const rule = EXPORT_RECORDS[name];
+    if (name === "sync_epoch") assert.equal(rule, undefined);
+    else assert.ok(rule && !rule.withheld && !rule.inFiles);
+  }
+  const triggers =
+    await h.owner.query(`SELECT c.relname,t.tgname,t.tgenabled,t.tginitdeferred,p.proname
+    FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_proc p ON p.oid=t.tgfoid
+    WHERE c.relnamespace='public'::regnamespace AND NOT t.tgisinternal AND
+    (c.relname IN ('import_batch','import_batch_row','sync_epoch') OR t.tgname='hum_record_event') ORDER BY 1,2`);
+  assert.deepEqual(
+    triggers.rows.map((r) => Object.values(r)),
+    [
+      ["audit_entry", "hum_record_event", "O", true, "hum_record_event"],
+      ["import_batch", "hum_record_audit", "O", false, "hum_record_audit"],
+      [
+        "import_batch",
+        "hum_record_no_delete",
+        "O",
+        false,
+        "hum_record_no_delete",
+      ],
+      [
+        "import_batch",
+        "hum_record_no_truncate",
+        "O",
+        false,
+        "hum_record_no_delete",
+      ],
+      ["import_batch", "hum_record_stamp", "O", false, "hum_record_stamp"],
+      [
+        "import_batch_row",
+        "hum_add_only_no_change",
+        "O",
+        false,
+        "hum_add_only_no_change",
+      ],
+      [
+        "import_batch_row",
+        "hum_add_only_no_truncate",
+        "O",
+        false,
+        "hum_add_only_no_change",
+      ],
+      [
+        "import_batch_row",
+        "hum_add_only_stamp",
+        "O",
+        false,
+        "hum_add_only_stamp",
+      ],
+      ["sync_epoch", "hum_sync_epoch_base", "A", false, "hum_sync_epoch_base"],
+    ],
+  );
+  assert.equal(
+    (await h.owner.query("SELECT hum_is_quiet() AS quiet")).rows[0].quiet,
+    false,
   );
 });

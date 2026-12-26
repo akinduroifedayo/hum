@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 790 user triggers on 150 tables through migration 0179. It uses the names from PostgreSQL, grouped by table. The four exported tables without user triggers are `mail_delivery`, `notification`, `notification_item` and `pm_interval_look`.
+This list covers all 799 user triggers on 153 tables through migration 0179. It uses the names from PostgreSQL, grouped by table. The four exported tables without user triggers are `mail_delivery`, `notification`, `notification_item` and `pm_interval_look`.
 
 ## Safety boundary
 
@@ -28,7 +28,7 @@ The loader keeps primary keys, unique indexes, CHECK constraints and generated c
 | `asset_part` | Record, `hum_a_asset_part_rules` | The compatibility list is data, not a stock transaction. Present sharing or retirement rules could exclude an old pairing. |
 | `asset_type` | Record, `hum_a_asset_type_rules` | Keep the insert guard for field shapes and default PMs. Archive, starter and field removal rules compare successive edits. No edit takes place. |
 | `asset_type_part` | Record, `hum_a_asset_type_part_rules` | The compatibility list is data, not a stock transaction. Present sharing or retirement rules could exclude an old pairing. |
-| `audit_entry` | Append, `hum_audit_context`, `hum_audit_organisation` | Recomputing context would attribute history to the restoring Admin. Only the new restore entry runs these triggers. |
+| `audit_entry` | Append, `hum_audit_context`, `hum_audit_organisation`, `hum_record_event` | Keep the original actor, source and source ID. Replay disables the deferred event trigger from 0164. Its function turns selected live changes into events. The migration step sets transaction-local quiet mode, so `hum_is_quiet()` also suppresses events during forward migration and settlement. The restore entry is outside the trigger’s record kinds. |
 | `audit_export` | Record | Only the common rules apply. |
 | `auth_session` | Record | Sessions are excluded. No original token or session is installed. |
 | `backlog_insight_dismissal` | Record | Only the common rules apply. |
@@ -57,6 +57,8 @@ The loader keeps primary keys, unique indexes, CHECK constraints and generated c
 | `home_start_choice` | Record, `hum_a_home_start_choice_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
 | `home_starting_layout` | Record, `hum_a_home_starting_layout_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
 | `hum_event` | `hum_event_to_readers` | No readers are restored. Mark old events dispatched without queuing deliveries. |
+| `import_batch` | Record | Keep every column from 0166, including site and number, kind, file name, headers, mapping, identifier, digest, versions, stamps and deletion state. The digest identifies a preview. It grants no access. The original audit source refers to this ID. |
+| `import_batch_row` | Append | Keep all IDs, site, position, rows, source ID, name, result, reason, parent, location, record ID, failed cells and stamps. Validate the batch and site together. A historical target need no longer be live. Never rerun the import. |
 | `label_print` | Record, `hum_a_label_print_rules` | The row records a past print. No label job is submitted. |
 | `labour_rate` | Append, `hum_a_labour_rate_not_agent`, `hum_a_labour_rate_rules`, `hum_labour_rate_audit` | Keep the original rate, effective date and audit. Applying current actor and backdating restrictions would rule out past entries. No new labour is booked. |
 | `location` | Record, `hum_a_location_tree`, `hum_b_location_holds_assets`, `hum_b_location_renamed` | The loader checks parent site and loops, including removed locations. Occupancy, rename and removal gates apply to transitions, not to an existing historical link. |
@@ -153,6 +155,7 @@ The loader keeps primary keys, unique indexes, CHECK constraints and generated c
 | `storeroom_bin` | Record, `hum_a_storeroom_bin_rules` | Keep stored placement and count flags. Reapplying live bin choices could reject a closed storeroom. No stock movement is requested here. |
 | `sync_change` | Append, `hum_sync_change_audit` | Keep original change IDs, results and audit together. Do not apply the change a second time. |
 | `sync_conflict` | Record | Only the common rules apply. |
+| `sync_epoch` | `hum_sync_epoch_base` | This install owns the identity and 0178’s `base_seq`. Neither comes from the ZIP. The trigger stays enabled ALWAYS. Its function records the last sequence issued on the final identity change and refuses concurrent writers. A repeated ID preserves the baseline. |
 | `time_category_multiplier` | Append | Only the common rules apply. |
 | `time_sheet_export` | Record | Only the common rules apply. |
 | `vendor` | Record, `hum_a_vendor_rules` | Codes, scope and vendor links are historical and may predate deactivation. No live sourcing or code assignment occurs. |

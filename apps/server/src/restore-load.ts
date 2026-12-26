@@ -133,9 +133,21 @@ export async function loadRestore({
     await beforeCommit?.(c);
     checkpoint();
     await staged.compare();
-    insist(
-      (await c.query("UPDATE sync_epoch SET id=$1", [epoch])).rowCount === 1,
-    );
+    try {
+      insist(
+        (await c.query("UPDATE sync_epoch SET id=$1", [epoch])).rowCount === 1,
+      );
+    } catch (error) {
+      // Only 0178's refusal at the final rotation is retryable.
+      if (
+        error instanceof pg.DatabaseError &&
+        error.code === "P0001" &&
+        error.message ===
+          "Another connection is writing to this database. Stop Hum, then set the new sync identity again"
+      )
+        throw new LoadRefusal({ kind: "busy" });
+      throw error;
+    }
     checkpoint();
     committing = true;
     const commit = await c.query("COMMIT");

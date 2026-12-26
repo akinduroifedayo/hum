@@ -59,11 +59,9 @@ A new table or column stops the tests, and the export itself, until `full-export
 
 1. `checkRestore` checks the format, release, migration names, inventory, counts, sizes and checksums. It refuses unknown migrations. Checksums detect damage. They cannot prove who made the ZIP.
 2. Give `loadRestore` that successful check, an idle dedicated database owner connection, a new restore UUID, and a company Admin from the preview with a new password hash. The owner must be separate from the app. The install must be empty and fully migrated.
-3. One transaction sets the original schema aside as `hum_before_restore`, inaccessible to the app. It runs the server's migration files named in the package, replays verified rows and files, validates relationships and applies the remaining migrations. It compares grants and a fresh full schema before replay, even for older packages, and checks again before commit. See the [trigger review](restore-trigger-review.md).
-A later import finds a record by its old number in `import_batch_row`, so load the imports too.
+3. One transaction sets the original schema aside as `hum_before_restore`, inaccessible to the app. It runs the server's migration files named in the package, replays verified rows and files, validates relationships and applies the remaining migrations. It compares grants and a fresh full schema before replay, even for older packages, and checks again before commit. See the [trigger review](restore-trigger-review.md). A later import finds a record by its old number in `import_batch_row`, so load the imports too.
 4. Only the chosen Admin has a password. Invitations, reset links, sessions, mail, own-key AI, agents and their keys come back off. Request links use the new identity. Preparing and ready audit downloads expire. Failed ones stay failed. Old events stay dispatched and interrupted jobs stop.
-5. Hum adds one audit entry and an owner-written `restore_completion` receipt. For #1478, hide and refuse Undo for batches made before `undo_cutoff`. The optional `beforeCommit(client)` hook for #0178 runs inside the transaction before the final schema check and new `sync_epoch`.
-6. Success returns record and file counts. A reader refusal, busy or unsuitable install, ineligible Admin or invalid data returns a typed refusal. Aborts and infrastructure errors throw. After `RestoreCommitUnknown`, call `restoreCompleted` with a fresh connection and the same UUID before retrying.
+5. Hum adds one audit entry and an owner-written `restore_completion` receipt. For #1478, hide and refuse Undo for batches made before `undo_cutoff`. After the final schema check Hum rotates `sync_epoch` once. Migration 0178 records the last sequence issued so phones download the restored rows once.
 
 After restore, reconnect mail and own-key AI, issue new keys and send new invitations as needed. The following actions prevent the first sweeps from sending or deciding anything on your behalf.
 
@@ -72,6 +70,15 @@ After restore, reconnect mail and own-key AI, issue new keys and send new invita
 - Hum skips the PM interval AI check or retry due at restore. No switch is needed. Future retries and later completed cycles follow the usual schedule.
 
 This is a server library. Upload storage, the isolated process, first-run screens, phone recovery and import Undo integration are separate work.
+
+### For the owner process
+
+Use `beforeCommit(client)` only to update the restore job outside `public`. Use that same owner connection and transaction. Replay, migration, validation, settlement, sequence repair, the password, audit entry and receipt are complete but uncommitted. The job update commits or rolls back with them. A throw rolls everything back. Do not change public records or structure, rotate the identity, end the transaction, send anything or wait on this transaction from another connection.
+
+- On success, show the record and file counts. On `busy`, clear competing writes and retry. On `not_clean`, stop. Fix migration, owner or grant refusals before retrying.
+- For `admin_not_eligible`, choose an eligible Admin again. For a reader refusal or `invalid_data`, check the package and inputs. Show safe reasons only.
+- Treat an abort as cancelled. For other throws, discard the connection and handle the infrastructure failure without exposing error details.
+- On `RestoreCommitUnknown` or restart, use `restoreCompleted` on a fresh idle owner connection with the same restore UUID. True means finished. Retry only after false. If the lookup fails, repeat the lookup.
 
 ## Limits and room
 
