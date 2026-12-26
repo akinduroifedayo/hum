@@ -3,16 +3,15 @@
 -- in SYNC_REGISTRY.
 
 -- One answered request. It holds only what was asked and proposed: ids by
--- position, Hum's own words for a heading that was sent, kinds, fields and the
--- AI's reason for each proposal. It never holds a cell, another heading, or a
--- file or sheet name. A reason can't either: the AI is sent none of them. No
--- other table, audit entry or log has it.
+-- position, Hum's own words for a heading that was sent, kinds and fields. It
+-- never holds a cell, another heading, a file or sheet name, or the AI's
+-- reason text.
 CREATE TABLE import_proposal_set (
   -- The request's id, made on the client.
   id uuid PRIMARY KEY,
   site_id uuid NOT NULL REFERENCES site (id),
   -- One for each file, in order: its checksum, the system it looks like it
-  -- came from and why, and every sheet that was sent.
+  -- came from, and every sheet that was sent.
   files jsonb NOT NULL CHECK (jsonb_typeof(files) = 'array'),
   -- A checksum of the files and the choices sent with them, so the same id
   -- can't ask about something else.
