@@ -402,7 +402,7 @@ AI is off by default on self-host and on by default on Hum Cloud. With AI on, ea
   - `urgent_work` cites 2 or more joined work orders at priority 1 or 2.
 
   Hum refuses any other shape, an unknown key or id, or a cause the cited jobs don't support, and keeps nothing. Write no words: Hum words each one as possible, not confirmed. The counts, locations and jobs come from Hum's own records and show with AI off.
-- **Import matching** (`"feature": "import_matching"`) asks what kind of record each sheet of an import holds and which field each column fills. It is off until a site's Admin turns it on in Settings › AI settings. *Import proposals* below has the call the web app's Import makes. Hum numbers what it sends by position: sheet `f1s2` is the first file's second sheet, and `f1s2c3` its third column. A CSV is one sheet. File and sheet names are never sent. `data.columns` has one JSON text per column: `{ "sheet", "id", "header", "values"?, "samples"? }`. Every text in it comes from a fixed set in `apps/server/src/import-ai-outputs.ts`, whatever the file says:
+- **Import matching** (`"feature": "import_matching"`) asks what kind of record each sheet of an import holds and which field each column fills. It is off until a site's Admin turns it on in Settings › AI settings. *Import proposals* and *Import review* below have the calls the web app's Import makes. Hum numbers what it sends by position: sheet `f1s2` is the first file's second sheet, and `f1s2c3` its third column. A CSV is one sheet. File and sheet names are never sent. `data.columns` has one JSON text per column: `{ "sheet", "id", "header", "values"?, "samples"? }`. Every text in it comes from a fixed set in `apps/server/src/import-ai-outputs.ts`, whatever the file says:
 
   - `header` is sent only when the whole heading, without case, accents and punctuation, is one of Hum's listed field names. No part of any other heading is sent, and a person maps that column.
   - `values` are up to 50 distinct values of a choice column, such as a status, a priority, a type or a unit. A cell is sent only when the whole of it is a listed value. Any other is `[masked]`.
@@ -480,6 +480,27 @@ AI is off by default on self-host and on by default on Hum Cloud. With AI on, ea
   ```
 
   `values` holds kinds for a sheet and `kind.field` words for a column, more than one when a sheet mixes kinds. A column's field must be of a kind its sheet has. A file is named by its number alone, `f1`, and takes exactly one of `systems`: `{ "target": "f1", "values": ["MaintainX"], "reason" }`. It is a hint a person sees beside the file and sets nothing, so leave it out when the columns don't show it. `reason` is up to 500 characters and holds no safety step. Send no other key, such as a group or a confidence: a person decides each proposal, and Hum never takes the answer's word that it is sure.
+
+  Once a person has matched the columns, Hum may ask a second kind of question the same way: which way round the dates of a column are. Its `data.columns` has one JSON text per column of dates, as above with `"ask": "dates"` added, and `data.kinds` has the two answers. `data.fields` and `data.systems` are empty:
+
+  ```json
+  {
+    "feature": "import_matching",
+    "data": {
+      "columns": [
+        "{\"sheet\":\"f1s1\",\"id\":\"f1s1c2:dates\",\"header\":\"installed on\",\"ask\":\"dates\"}"
+      ],
+      "kinds": [
+        "dates:day",
+        "dates:month"
+      ],
+      "fields": [],
+      "systems": []
+    }
+  }
+  ```
+
+  Answer with that `id` as the `target` and one of the two: `{ "target": "f1s1c2:dates", "values": ["dates:day"], "reason" }`. Hum shows it only when a date in the column can be read just one way and agrees with it.
 
   In the server, `proposeImportMatches` in `apps/server/src/import-ai.ts` makes the call:
 
@@ -782,6 +803,59 @@ Like any route, it answers 401, 403 or 404 with `{ "error" }` alone, without `of
 Hum keeps each set of proposals in `import_proposal_set`, with each reason, and without a cell, a file or sheet name or a heading that wasn't sent. A reason is kept nowhere else: not with a decision, in the audit trail or in a log. While AI or import matching is off, or its destination is gone, a repeated `id` answers `ai_off` and the set stays as it is. Once it is on again, the same `id` gives the stored answer without a second send. An import may name a set whether it is on or off. `POST .../imports` takes its id as an optional `proposals`. Hum checks that the set is this site's and is about these files and heading rows, then works out from the mappings what the person did with each proposal: `accepted`, `edited` or `rejected`, with the number of rows it applies to after any split. It saves them in `import_proposal_decision` in the same transaction as the import, and each shows in the audit trail. An id that doesn't fit is refused with 409 `proposals_mismatch`, and one that isn't a UUID with 400 `bad_request`; nothing is imported.
 
 Import on the web asks once every heading row is known, and only if the page showed what AI settings says is sent before the files were chosen. It reads the settings again just before it asks, and sends nothing if they changed. It names no kinds a person chose. The browser tab keeps the `id` with a hash of what it asked about, so the same files chosen again after a reload get the stored answer. The import names the set only if a proposal was on the screen.
+
+### Import review
+
+`POST /api/sites/:siteId/imports/review` asks the site's AI which way round the dates of an import are, once every column has an answer. The same people can call it as *Import proposals*, and it answers a repeated, cancelled or lost request in the same way. The body has an `id` and the `files` as `POST .../imports/preview` takes them, with their mappings. Any other key is refused, and there is no list of questions: the server finds them in the files. It asks about a column matched to Installed on when some of its dates can be read two ways, the others can only be read one way, and nobody has picked an order. It never asks about a column with steps or safety text in any row. An answer looks like this:
+
+```json
+{
+  "id": "0b7d3c64-51ae-4f0e-8c39-9a2f6e4d1b70",
+  "outcome": "proposals",
+  "why": null,
+  "review": "0b7d3c64-51ae-4f0e-8c39-9a2f6e4d1b70",
+  "offer": {
+    "try_again": false,
+    "by_hand": true
+  },
+  "dates": [
+    {
+      "target": "f1s1c2",
+      "file": 0,
+      "sheet": null,
+      "header_row": 1,
+      "column": 1,
+      "rows": 1,
+      "proposal": {
+        "group": "needs_a_look",
+        "values": [
+          "day"
+        ],
+        "reason": "One date can only be day first."
+      }
+    }
+  ]
+}
+```
+
+`file` and `column` count from 0 in the request. `rows` is how many rows hold a date that can be read two ways. A `proposal` is `needs_a_look` with one order, `day` or `month`, or `cant_place`. Nothing is picked for the person. `outcome`, `why`, `offer` and the statuses are those of *Import proposals*, without `matches_taken`. `nothing_to_send` means there was no such column.
+
+A preview and an import take what the person did as an optional `review`, beside `files`:
+
+```json
+{
+  "id": "0b7d3c64-51ae-4f0e-8c39-9a2f6e4d1b70",
+  "verdicts": [
+    { "target": "f1s1c2", "verdict": "accept" }
+  ]
+}
+```
+
+`verdict` is `accept`, `edit` or `reject`. The order itself stays where it was, in the mapping's `rules`. Leave a column out of `verdicts` when the person picked its order before they saw a proposal. Hum opens the stored proposal, builds the questions again from the files and turns every decision into the mapping it runs, for a preview and an import alike. When they don't agree, such as `accept` with the other order, it answers 409 `review_mismatch` and saves nothing.
+
+Hum keeps each answer in `import_review_set`, without a cell, a file or sheet name, or a heading Hum doesn't list. An import writes one row in `import_review_decision`, in its own transaction, for each value a person matched or left out and each column whose dates they decided, with import matching off too: `accepted`, `edited` or `rejected`, `by_hand` or from a proposal, and the number of rows. A rejected proposal and the order picked after it are two rows. The row never holds a value from the file. Its `match` counts to it in the import's own `sources`, which people who may import at the site can open. Each row shows in the audit trail under the person.
+
+A preview's `not_yet` lists what this import can't bring in: columns the person left out that hold steps or safety text (`steps`), an `asset_type`, an `asset_state` or a `pm` schedule, by their headings, and in `parents` the rows of each kind whose names or old numbers say they belong under another record. Hum asks no AI about any of these.
 
 ### Connect an outside agent or integration
 

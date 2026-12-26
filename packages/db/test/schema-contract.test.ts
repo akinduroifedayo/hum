@@ -92,6 +92,8 @@ describe("schema contract", () => {
         "import_proposal_claim",
         "import_proposal_decision",
         "import_proposal_set",
+        "import_review_decision",
+        "import_review_set",
         "label_print",
         "labour_rate",
         "location",

@@ -55,6 +55,14 @@ import {
   type ImportProposalsService,
   writeDecisions,
 } from "./import-proposals.ts";
+import {
+  type ConvertedSet,
+  convertSet,
+  createImportReview,
+  type ImportReviewService,
+  readReviewed,
+  writeReviewDecisions,
+} from "./import-review.ts";
 import { type ReadSet, readRequest, readSources } from "./import-sources.ts";
 import {
   lockCreated,
@@ -74,6 +82,7 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 export interface ImportsService {
   read: typeof readSources;
   propose: ImportProposalsService["ask"];
+  review: ImportReviewService["ask"];
   matches(site: string): ReturnType<typeof savedMatches>;
   editMatches(
     actor: string,
@@ -256,7 +265,7 @@ function resolvePlacements(file: ReadSet, site: SiteRecords, plan: ImportPlan) {
 async function planFor(
   db: Db,
   siteId: string,
-  file: ReadSet,
+  { file, not_yet }: ConvertedSet,
 ): Promise<Planned | ImportRefusal | { error: "bad_request" }> {
   for (const source of file.files) {
     const { kind, identify } = source.mapping;
@@ -304,6 +313,7 @@ async function planFor(
   return {
     plan,
     preview: {
+      ...(not_yet.length > 0 && { not_yet }),
       ...(plan.outcomes.some((o) => o.reason?.code === "location_missing")
         ? {
             locations: site.locations.map(({ id, name, code }) => ({
@@ -598,12 +608,21 @@ export function createImportsService({
       gateway,
       ...(limitMs && { limitMs }),
     }).ask,
+    review: createImportReview({
+      pool,
+      gateway,
+      ...(limitMs && { limitMs }),
+    }).ask,
     matches: (site) => savedMatches(pool, site),
     editMatches: (actor, site, body) => editMatches(pool, actor, site, body),
     async preview(siteId, body) {
       const file = await readRequest(body);
       if ("error" in file) return file;
-      const planned = await planFor(pool, siteId, file);
+      const reviewed = readReviewed(body);
+      if (reviewed === null) return { error: "bad_request" };
+      const set = await convertSet(pool, siteId, file, reviewed);
+      if ("error" in set) return set;
+      const planned = await planFor(pool, siteId, set);
       return "error" in planned ? planned : planned.preview;
     },
 
@@ -620,7 +639,8 @@ export function createImportsService({
       )
         return { error: "bad_request" };
       const saves = readSaves(save, file.sources ?? []);
-      if (!saves) return { error: "bad_request" };
+      const reviewed = readReviewed(body);
+      if (!saves || reviewed === null) return { error: "bad_request" };
       const batchId = id.toLowerCase();
       try {
         return await withActor(pool, personId, async (tx) => {
@@ -649,7 +669,9 @@ export function createImportsService({
             decisions = await decisionsFor(tx, siteId, proposals, file);
             if (!decisions) return { error: "proposals_mismatch" };
           }
-          const planned = await planFor(tx.client, siteId, file);
+          const set = await convertSet(tx.client, siteId, file, reviewed);
+          if ("error" in set) return set;
+          const planned = await planFor(tx.client, siteId, set);
           if ("error" in planned) return planned;
           if (planned.preview.digest !== digest)
             return { error: "preview_changed", preview: planned.preview };
@@ -661,14 +683,14 @@ export function createImportsService({
             await setAuditContext(tx, { role });
             await saveMatches(tx, site.organisation_id, saves);
           }
-          await writeImport(tx, held, site, batchId, file, planned);
-          if (proposals && decisions) {
-            const role = actingRole(held, "importRecords");
-            if (!role) return { error: "role_refused" };
-            // A person decided these, so the trail names them, not the file.
-            await setAuditContext(tx, { role, source: "person" });
+          await writeImport(tx, held, site, batchId, set.file, planned);
+          const role = actingRole(held, "importRecords");
+          if (!role) throw new PlanRefused();
+          // A person decided these, so the trail names them, not the file.
+          await setAuditContext(tx, { role, source: "person" });
+          if (proposals && decisions)
             await writeDecisions(tx, siteId, proposals, batchId, decisions);
-          }
+          await writeReviewDecisions(tx, siteId, batchId, set.decisions);
           const report = await readReport(tx.client, siteId, batchId);
           if (!report) throw new Error(`import ${batchId} is gone`);
           return report;
@@ -680,7 +702,9 @@ export function createImportsService({
           !(err instanceof PlanRefused || assetRefusal(err) || treeRefusal(err))
         )
           throw err;
-        const planned = await planFor(pool, siteId, file);
+        const set = await convertSet(pool, siteId, file, reviewed);
+        if ("error" in set) return set;
+        const planned = await planFor(pool, siteId, set);
         if ("error" in planned) return planned;
         if (planned.preview.digest === digest) throw err;
         return { error: "preview_changed", preview: planned.preview };

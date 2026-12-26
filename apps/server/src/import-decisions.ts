@@ -159,6 +159,22 @@ function sheetDecisions(
   return decisions;
 }
 
+/** Which file of a set each uploaded file is, by checksum. Null when one isn't in it. */
+export function filesTaken(
+  files: readonly { sha256: string }[],
+  hashes: readonly string[],
+): Map<number, number> | null {
+  const taken = new Map<number, number>();
+  for (const [upload, hash] of hashes.entries()) {
+    const file = files.findIndex(
+      ({ sha256 }, at) => sha256 === hash && ![...taken.values()].includes(at),
+    );
+    if (file === -1) return null;
+    taken.set(upload, file);
+  }
+  return taken;
+}
+
 /**
  * What an import did with each proposal of a set, worked out from what it
  * mapped. Null when the set isn't about these files, sheets and heading rows.
@@ -168,14 +184,8 @@ export function importDecisions(
   files: readonly StoredFile[],
   { hashes, chosen }: Pick<ReadSet, "hashes" | "chosen">,
 ): ImportDecision[] | null {
-  const taken = new Map<number, number>();
-  for (const [upload, hash] of hashes.entries()) {
-    const file = files.findIndex(
-      ({ sha256 }, at) => sha256 === hash && ![...taken.values()].includes(at),
-    );
-    if (file === -1) return null;
-    taken.set(upload, file);
-  }
+  const taken = filesTaken(files, hashes);
+  if (!taken) return null;
   const bySheet = new Map(
     chosen.map((sheet) => [
       sheetId(taken.get(sheet.upload) ?? -1, sheet.position),

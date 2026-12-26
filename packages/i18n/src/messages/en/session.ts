@@ -706,9 +706,10 @@ export const session = {
   "session.ai.AI_FEATURES.nameplate_reading.sends.label.2":
     "asset type names and their fields",
   "session.ai.importMatching.label": "Import matching",
-  "session.ai.importMatching.recognised":
-    "column names Hum recognises and their place in the files, choices from Hum’s list such as statuses and units, the shape of codes, numbers and dates with their letters and digits hidden",
-  "session.ai.importMatching.kinds": "the kinds of record Hum can import",
+  "session.ai.importMatching.recognisedWithDates":
+    "column names Hum recognises and their place in the files, which of these columns hold dates that can be read two ways, choices from Hum’s list such as statuses and units, the shape of codes, numbers and dates with their letters and digits hidden",
+  "session.ai.importMatching.kindsAndOrders":
+    "the kinds of record Hum can import and the two ways to read such dates, day first or month first",
   "session.ai.importMatching.fields": "the names of Hum’s fields",
   "session.ai.importMatching.systems":
     "the names of other maintenance systems a file may come from",

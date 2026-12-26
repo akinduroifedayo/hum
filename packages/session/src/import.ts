@@ -6,6 +6,7 @@ import {
   isUuid,
   list,
   object,
+  oneOf,
   str,
   strOrNull,
   unreadable,
@@ -170,8 +171,28 @@ export interface ImportOutcome {
 
 export type ImportCounts = Record<ImportResult, number>;
 
+/** What a column holds that Hum has, but an import can't fill yet. */
+export const importUnsupported = [
+  "steps",
+  "asset_type",
+  "asset_state",
+  "pm",
+] as const;
+export type ImportUnsupported = (typeof importUnsupported)[number];
+
+/** What an import of a file leaves behind because Hum has no way to bring it in yet. */
+export interface ImportNotYet {
+  source: string;
+  /** Columns the person left out, by position from 0. */
+  columns: { index: number; holds: ImportUnsupported }[];
+  /** Rows whose name or old number says they belong under another record. */
+  parents: Partial<Record<ImportKind, number>>;
+}
+
 /** `POST /api/sites/:siteId/imports/preview`: what an import would do. Nothing is saved. */
 export interface ImportPreview {
+  /** Only the files with something to say. */
+  not_yet?: ImportNotYet[];
   locations?: { id: string; name: string; code: string }[];
   outcomes: ImportOutcome[];
   counts: ImportCounts;
@@ -204,6 +225,8 @@ export type ImportError =
   | { error: "matches_taken"; name?: string }
   /** The proposals named don't belong to these files at this site. Nothing was saved. */
   | { error: "proposals_mismatch" }
+  /** What was decided about the values no longer fits the files or the proposals shown. Nothing was saved. */
+  | { error: "review_mismatch" }
   /** The batch id already names another import. */
   | { error: "id_taken" }
   /** The undo isn't what the person confirmed any more. Nothing was changed. */
@@ -425,14 +448,6 @@ export function importColumnFacts(table: ImportTable, column: number) {
 const position = (value: unknown, path: string): number =>
   isPosition(value) ? value : unreadable(path);
 
-function oneOf<T extends string>(
-  values: readonly T[],
-  value: unknown,
-  path: string,
-): T {
-  return values.find((v) => v === value) ?? unreadable(path);
-}
-
 function parseCounts(value: unknown, path: string): ImportCounts {
   const counts = object(value, path);
   return {
@@ -574,6 +589,28 @@ function parseOutcome(value: unknown, path: string): ImportOutcome {
   };
 }
 
+function parseNotYet(value: unknown): ImportNotYet {
+  const file = object(value, "not_yet");
+  const parents = object(file.parents, "not_yet.parents");
+  return {
+    source: str(file.source, "not_yet.source"),
+    columns: list(file.columns, "not_yet.columns").map((v) => {
+      const column = object(v, "not_yet.column");
+      return {
+        index: amount(column.index, "not_yet.index"),
+        holds: oneOf(importUnsupported, column.holds, "not_yet.holds"),
+      };
+    }),
+    parents: Object.fromEntries(
+      importKinds.flatMap((kind) =>
+        parents[kind] === undefined
+          ? []
+          : [[kind, amount(parents[kind], "not_yet.parents")]],
+      ),
+    ),
+  };
+}
+
 export function parseImportPreview(body: unknown): ImportPreview {
   const preview = object(body, "preview");
   return {
@@ -589,6 +626,9 @@ export function parseImportPreview(body: unknown): ImportPreview {
           }),
         }
       : {}),
+    ...(preview.not_yet === undefined
+      ? {}
+      : { not_yet: list(preview.not_yet, "not_yet").map(parseNotYet) }),
     outcomes: list(preview.outcomes, "outcomes").map((o) =>
       parseOutcome(o, "outcomes"),
     ),

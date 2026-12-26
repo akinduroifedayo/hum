@@ -1,6 +1,5 @@
-import { createHash, randomUUID } from "node:crypto";
-import { setTimeout as sleep } from "node:timers/promises";
-import { type ActorTx, withActor } from "@hum/db";
+import { createHash } from "node:crypto";
+import type { ActorTx } from "@hum/db";
 import {
   type ImportFieldWord,
   type ImportKind,
@@ -19,8 +18,7 @@ import {
   MAX_IMPORT_ROWS,
 } from "@hum/session";
 import type { Pool } from "pg";
-import { holdRoles } from "./access.ts";
-import { type AiReceipt, type AiReceiptGateway, holdAiSettings } from "./ai.ts";
+import type { AiReceiptGateway } from "./ai.ts";
 import { importRefusal } from "./import-ai.ts";
 import { fileId, importAiInput, projectHeading } from "./import-ai-input.ts";
 import {
@@ -41,22 +39,19 @@ import {
   splitWords,
 } from "./import-decisions.ts";
 import { savedMatches } from "./import-matches.ts";
+import { askOnce } from "./import-once.ts";
 import { type ReadSet, readUpload } from "./import-sources.ts";
 
-/** Longer than a request can take, so only a stopped server's claim is taken over. */
-const CLAIM_SECONDS = 120;
-/** How long a copy of a request waits for the first one's answer. */
-const WAIT_MS = 70_000;
-const LOOK_MS = 200;
-
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const isObject = (v: unknown): v is Record<string, unknown> =>
+export const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
-const isUuid = (v: unknown): v is string =>
+export const isUuid = (v: unknown): v is string =>
   typeof v === "string" && UUID.test(v);
-const hasOnly = (value: Record<string, unknown>, keys: readonly string[]) =>
-  Object.keys(value).every((key) => keys.includes(key));
-const digestOf = (value: unknown) =>
+export const hasOnly = (
+  value: Record<string, unknown>,
+  keys: readonly string[],
+) => Object.keys(value).every((key) => keys.includes(key));
+export const digestOf = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
 type Asked = ImportProposalsAnswer | ImportProposalsRefusal;
@@ -309,72 +304,6 @@ const toFiles = (
     };
   });
 
-interface Look {
-  /** Null while nothing is stored under the id. */
-  stored: { request_digest: string; files: StoredFile[] } | null;
-  /** What the request being asked now is about. */
-  asking: string | null;
-}
-
-async function look(pool: Pool, id: string): Promise<Look> {
-  // One statement, so the end of a claim is never seen without its answer.
-  const found = await pool.query<{
-    request_digest: string | null;
-    files: StoredFile[] | null;
-    asking: string | null;
-  }>(
-    `SELECT s.request_digest, s.files, c.request_digest AS asking
-     FROM (SELECT $1::uuid AS id) r
-     LEFT JOIN import_proposal_set s ON s.id = r.id
-     LEFT JOIN import_proposal_claim c ON c.id = r.id
-       AND c.claimed_at > now() - make_interval(secs => $2)`,
-    [id, CLAIM_SECONDS],
-  );
-  const row = found.rows[0];
-  return {
-    stored:
-      row?.request_digest && row.files
-        ? { request_digest: row.request_digest, files: row.files }
-        : null,
-    asking: row?.asking ?? null,
-  };
-}
-
-/** Takes the id for one request. Null when another is asking under it. */
-async function claim(
-  pool: Pool,
-  id: string,
-  digest: string,
-): Promise<string | null> {
-  const holder = randomUUID();
-  const taken = await pool.query(
-    `INSERT INTO import_proposal_claim AS c (id, request_digest, holder)
-     VALUES ($1, $2, $3)
-     ON CONFLICT (id) DO UPDATE
-       SET request_digest = excluded.request_digest, holder = excluded.holder,
-           claimed_at = excluded.claimed_at
-       WHERE c.claimed_at <= now() - make_interval(secs => $4)
-     RETURNING 1`,
-    [id, digest, holder, CLAIM_SECONDS],
-  );
-  return taken.rowCount ? holder : null;
-}
-
-async function endClaim(
-  db: Pool | ActorTx["client"],
-  id: string,
-  holder: string,
-): Promise<boolean> {
-  const ended = await db.query<{ held: boolean }>(
-    "SELECT hum_end_import_claim($1, $2) AS held",
-    [id, holder],
-  );
-  return ended.rows[0]?.held === true;
-}
-
-/** Thrown to store nothing when another request took the claim over. */
-class ClaimLost extends Error {}
-
 export interface ImportProposalsService {
   /** Asks the site's AI about an import's files, once for each request id. */
   ask(
@@ -395,39 +324,6 @@ export function createImportProposals({
   gateway: AiReceiptGateway | null;
   limitMs?: number;
 }): ImportProposalsService {
-  /** Keeps the answer, unless access or the feature went away while the AI was asked. */
-  const store = (
-    ai: AiReceiptGateway,
-    who: { person: string; site: string },
-    set: { id: string; holder: string; digest: string },
-    files: StoredFile[],
-    { profile, sha256 }: AiReceipt,
-  ) =>
-    withActor(pool, who.person, async ({ client }) => {
-      await holdAiSettings(client, who.site);
-      await holdRoles(client, who.person);
-      const lost = await importRefusal(client, who.person, who.site);
-      if (lost) return lost;
-      if (!(await ai.ready(who.site, "import_matching", client)))
-        return "ai_off";
-      if (!(await endClaim(client, set.id, set.holder))) throw new ClaimLost();
-      await client.query(
-        `INSERT INTO import_proposal_set (id, site_id, files, request_digest,
-           profile_id, profile_label, sent_digest)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [
-          set.id,
-          who.site,
-          JSON.stringify(files),
-          set.digest,
-          profile.id,
-          profile.label,
-          sha256,
-        ],
-      );
-      return null;
-    });
-
   return {
     async ask(person, site, body, signal) {
       const asked = readAsked(body);
@@ -526,65 +422,38 @@ export function createImportProposals({
         ),
       ]);
 
-      /** The answer already stored under the id, or null when there is none. */
-      const earlier = async (found: Look): Promise<Asked | null> => {
-        const about = found.stored?.request_digest ?? found.asking;
-        if (about && about !== digest)
-          return refuseProposals({ error: "id_taken" }, plain);
-        return found.stored ? answered(found.stored.files) : null;
-      };
-
-      let holder: string | null = null;
-      const until = Date.now() + WAIT_MS;
-      let waited = false;
-      while (!holder) {
-        const found = await look(pool, id);
-        const known = await earlier(found);
-        if (known) return known;
-        if (found.asking) {
-          waited = true;
-          if (signal?.aborted || Date.now() > until)
-            return tryAgain("not_answered");
-          await sleep(LOOK_MS);
-        } else if (waited) return tryAgain("not_answered");
-        else holder = await claim(pool, id, digest);
-      }
-
-      let ended = false;
-      try {
-        // Another copy may have been answered between the look and the claim.
-        const known = await earlier({
-          ...(await look(pool, id)),
-          asking: digest,
-        });
-        if (known) return known;
-        if (!gateway) return byHand("ai_off");
-        const matches = await matchImportSources(
-          { pool, gateway, ...(limitMs && { limitMs }) },
-          { person, site, uploads: chosen, ...(signal && { signal }) },
-        );
-        if ("error" in matches)
-          return refuseProposals({ error: matches.error });
-        if (matches.outcome === "by_hand") return byHand(matches.why);
-        if (matches.outcome === "try_again") return tryAgain(matches.why);
-        const files = toStored(read.hashes, opened, matches.uploads);
-        const refused = await store(
+      return askOnce<StoredFile[], Asked>(
+        {
+          pool,
           gateway,
-          { person, site },
-          { id, holder, digest },
-          files,
-          matches.receipt,
-        );
-        if (refused === "ai_off") return byHand("ai_off");
-        if (refused) return refuseProposals(refused);
-        ended = true;
-        return answered(files);
-      } catch (err) {
-        if (err instanceof ClaimLost) return tryAgain("not_answered");
-        throw err;
-      } finally {
-        if (!ended) await endClaim(pool, id, holder);
-      }
+          person,
+          site,
+          id,
+          digest,
+          table: "import_proposal_set",
+          ...(signal && { signal }),
+        },
+        {
+          stored: answered,
+          taken: () => refuseProposals({ error: "id_taken" }, plain),
+          notAnswered: () => tryAgain("not_answered"),
+          off: () => byHand("ai_off"),
+          async ask(ai, keep) {
+            const matches = await matchImportSources(
+              { pool, gateway: ai, ...(limitMs && { limitMs }) },
+              { person, site, uploads: chosen, ...(signal && { signal }) },
+            );
+            if ("error" in matches)
+              return refuseProposals({ error: matches.error });
+            if (matches.outcome === "by_hand") return byHand(matches.why);
+            if (matches.outcome === "try_again") return tryAgain(matches.why);
+            const files = toStored(read.hashes, opened, matches.uploads);
+            const refused = await keep(files, matches.receipt);
+            if (refused === "ai_off") return byHand("ai_off");
+            return refused ? refuseProposals(refused) : answered(files);
+          },
+        },
+      );
     },
   };
 }

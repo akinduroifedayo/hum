@@ -46,3 +46,9 @@ export function bool(value: unknown, path: string): boolean {
     throw new SessionViewError(`${path} is not true or false`);
   return value;
 }
+
+export const oneOf = <T extends string>(
+  known: readonly T[],
+  value: unknown,
+  path: string,
+): T => known.find((word) => word === value) ?? unreadable(path);

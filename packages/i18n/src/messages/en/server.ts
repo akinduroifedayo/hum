@@ -213,6 +213,20 @@ export const server = {
   "server.audit.importProposal.kind.asset": "Assets",
   "server.audit.importProposal.kind.location": "Locations",
   "server.audit.importProposal.kind.left_out": "Left out",
+  "server.audit.importReview.order": "Date order",
+  "server.audit.importReview.answer": "Value",
+  "server.audit.importReview.day": "Day first",
+  "server.audit.importReview.month": "Month first",
+  "server.audit.importReview.matched": "Matched, as Import shows",
+  "server.audit.importReview.leftOut": "Its records left out",
+  "server.audit.importReview.column": "a column Hum doesn’t know",
+  "server.audit.importReview.place": "{place}, match {n}",
+  "server.audit.importReview.datesByHand":
+    "Import dates read by hand · {about}",
+  "server.audit.importReview.matchedByHand":
+    "Import value matched by hand · {about}",
+  "server.audit.importReview.leftOutByHand":
+    "Import value left out by hand · {about}",
   "server.audit.pmDraft.approved": "Proposal approved, PM saved",
   "server.audit.pmDraft.rejected": "Proposal rejected",
   "server.audit.pmDraft.confirmed": "Proposal confirmed · {field}",

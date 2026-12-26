@@ -13,6 +13,7 @@ import {
   bool,
   list,
   object,
+  oneOf,
   str,
   strOrNull,
   unreadable,
@@ -168,12 +169,6 @@ export type ImportProposalsRefusal = Extract<
       | "id_taken";
   }
 > & { offer: ImportProposalOffer; files: ImportProposalFile[] };
-
-const oneOf = <T extends string>(
-  known: readonly T[],
-  value: unknown,
-  path: string,
-): T => known.find((word) => word === value) ?? unreadable(path);
 
 const fieldWords = importKinds.flatMap((kind) =>
   importFields[kind].map((field) => `${kind}.${field}` as ImportFieldWord),

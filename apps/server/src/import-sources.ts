@@ -124,6 +124,10 @@ export interface ChosenSheet {
   upload: number;
   position: number;
   header_row: number;
+  /** The sheet's own name, or null for a CSV. */
+  sheet: string | null;
+  name: string;
+  headers: string[];
   rows: ImportTable["rows"];
   mappings: ImportMapping[];
   split: ImportSplit | null;
@@ -146,7 +150,7 @@ export async function readRequest(
 ): Promise<ReadSet | ImportError> {
   if (!object(body)) return bad;
   const legacy = !("files" in body);
-  const keys = legacy ? ["file", "file_name", "mapping"] : ["files"];
+  const keys = legacy ? ["file", "file_name", "mapping"] : ["files", "review"];
   if (run) keys.push("id", "digest", ...(legacy ? [] : ["save", "proposals"]));
   if (Object.keys(body).some((k) => !keys.includes(k))) return bad;
   const uploads = legacy ? [body] : body.files;
@@ -258,6 +262,9 @@ export async function readRequest(
         upload: hashes.length - 1,
         position: read.sources.indexOf(source),
         header_row: table.header_row,
+        sheet: source.sheet,
+        name,
+        headers: table.headers,
         rows: table.rows,
         mappings,
         split: split ?? null,

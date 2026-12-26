@@ -216,8 +216,11 @@ export const AI_FEATURES: Record<
   import_matching: {
     label: t("session.ai.importMatching.label"),
     sends: [
-      { field: "columns", label: t("session.ai.importMatching.recognised") },
-      { field: "kinds", label: t("session.ai.importMatching.kinds") },
+      {
+        field: "columns",
+        label: t("session.ai.importMatching.recognisedWithDates"),
+      },
+      { field: "kinds", label: t("session.ai.importMatching.kindsAndOrders") },
       { field: "fields", label: t("session.ai.importMatching.fields") },
       { field: "systems", label: t("session.ai.importMatching.systems") },
     ],

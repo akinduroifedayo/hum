@@ -68,7 +68,8 @@ export interface ImportReviewSheet {
   values?: {
     column: number;
     field: string;
-    options: readonly string[];
+    /** One list for every value, or the list of each value that has its own. */
+    options: readonly string[] | ReadonlyMap<string, readonly string[]>;
     cells?: CellField;
   }[];
   types?: ImportTypeRules;
@@ -151,18 +152,25 @@ function draftsFor(
   for (const { column: at, field, options, cells } of values) {
     const column = open(at);
     const mapped = mapping?.columns[at];
+    const optionsFor = (value: string) =>
+      options instanceof Map ? (options.get(value) ?? []) : [...options];
+    const lists: (readonly string[])[] =
+      options instanceof Map ? [...options.values()] : [options];
     if (
       seen.has(at) ||
       !/^(?!pm\.)[a-z_]+\.[a-z_]+$/.test(field) ||
       mapped === "installed_on" ||
       (mapped && field !== `${mapping?.kind}.${mapped}`) ||
-      new Set(options).size !== options.length ||
-      options.some((option) => option === "" || option.trim() !== option)
+      lists.some(
+        (list) =>
+          new Set(list).size !== list.length ||
+          list.some((option) => option === "" || option.trim() !== option),
+      )
     )
       throw new Refused("bad_field");
     seen.add(at);
     if (cells?.multiple) drafts.push(separatorQuestion(column));
-    drafts.push(...valueQuestions(column, field, () => options, cells));
+    drafts.push(...valueQuestions(column, field, optionsFor, cells));
   }
 
   if (types) drafts.push(...typeQuestions(open(name), types));

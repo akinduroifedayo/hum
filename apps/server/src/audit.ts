@@ -257,6 +257,8 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "full_export",
   // A person's decision on an AI proposal for an import into the site (#1486).
   "import_proposal_decision",
+  // The same for a value or a column of dates, by hand too (#1495).
+  "import_review_decision",
   ...DOCUMENT_TABLES,
 ];
 /** Labour cost entries (#416): worded for each reader by rule 7. */
@@ -316,6 +318,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'location' THEN 'Locations' WHEN 'asset_type' THEN 'Asset types'
   WHEN 'site' THEN 'Sites' WHEN 'organisation' THEN 'Settings'
   WHEN 'full_export' THEN 'Settings' WHEN 'import_proposal_decision' THEN 'Settings'
+  WHEN 'import_review_decision' THEN 'Settings'
   WHEN 'site_ai_setting' THEN 'Settings' WHEN 'site_mail_setting' THEN 'Settings'
   WHEN 'site_priority_setting' THEN 'Settings' WHEN 'site_hold_reasons' THEN 'Settings'
   WHEN 'site_closeout_setting' THEN 'Settings'
@@ -565,7 +568,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest', 'agent', 'agent_key', 'agent_grant')
              THEN 'person'
            WHEN e.table_name IN ${SITE_SETTING_SQL} THEN 'site'
-           WHEN e.table_name = 'import_proposal_decision' THEN 'site'
+           WHEN e.table_name IN ('import_proposal_decision', 'import_review_decision') THEN 'site'
            WHEN e.table_name IN ('media', 'work_order_time', 'work_order_closeout',
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result',
                                  'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
@@ -612,7 +615,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
              THEN e.after_value ->> 'person_id'
            WHEN e.table_name = 'agent' THEN e.record_id::text
            WHEN e.table_name IN ('agent_key', 'agent_grant') THEN e.after_value ->> 'agent_id'
-           WHEN e.table_name IN ${SITE_SETTING_SQL} OR e.table_name = 'import_proposal_decision'
+           WHEN e.table_name IN ${SITE_SETTING_SQL} OR e.table_name IN ('import_proposal_decision', 'import_review_decision')
              THEN e.after_value ->> 'site_id'
            WHEN e.table_name IN ('media', 'work_order_time', 'checklist_step', 'checklist_result',
                                  'checklist_signoff', 'checkpoint_result', 'closeout_ai_field', 'work_order_time_cost',
@@ -683,7 +686,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
             AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'site_guest', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checklist_template',
                                  'checkpoint_result', 'asset_downtime', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
-                                 'closeout_ai_field', 'pm_ai_field', 'pm_procedure', 'import_proposal_decision',
+                                 'closeout_ai_field', 'pm_ai_field', 'pm_procedure', 'import_proposal_decision', 'import_review_decision',
                                  'site_labour_setting', 'labour_rate', 'work_order_time_cost', 'site_other_cost_setting', 'approval_rule',
                                  'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance', 'part_movement', 'part_transfer_site', 'part_bin_count', 'part_bin_count_reversal', 'part_stock_target', 'serial_spare_action', 'serial_spare_repair_cycle')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
@@ -1640,6 +1643,8 @@ function fieldsOf(
   if (row.table_name === "pm_ai_field") return pmDraftFieldRows(row, context);
   if (row.table_name === "import_proposal_decision")
     return importDecisionFields(row, show);
+  if (row.table_name === "import_review_decision")
+    return importReviewFields(row, show);
   if (row.table_name === "pm_ai_draft")
     return ["source_version_id", "description", "reject_reason"]
       .filter((column) => row.after_value[column] !== null)
@@ -1937,6 +1942,57 @@ function importDecisionFields(row: Row, show: Show): AuditField[] {
       name: t("server.audit.importProposal.place"),
       before: null,
       after: importPlace(target),
+    },
+    ...["row_count", "batch_id"].map((column) => ({
+      name: columnName(row.table_name, column),
+      before: null,
+      after: show(column, row.after_value[column]),
+    })),
+  ];
+}
+
+const importAnswerWords = (decided: unknown): string =>
+  decided === "day"
+    ? t("server.audit.importReview.day")
+    : decided === "month"
+      ? t("server.audit.importReview.month")
+      : decided === "matched"
+        ? t("server.audit.importReview.matched")
+        : t("server.audit.importReview.leftOut");
+
+/** A decision about a value or a column of dates. The value itself is only on the import. */
+function importReviewFields(row: Row, show: Show): AuditField[] {
+  const { match, field, proposed, decided, outcome, target } = row.after_value;
+  return [
+    {
+      name:
+        match === null
+          ? t("server.audit.importReview.order")
+          : t("server.audit.importReview.answer"),
+      before:
+        proposed === null || outcome === "accepted"
+          ? null
+          : importAnswerWords(proposed),
+      after:
+        decided === null
+          ? t("server.audit.draftValue.notUsed")
+          : importAnswerWords(decided),
+    },
+    {
+      name: t("server.audit.importProposal.fills"),
+      before: null,
+      after: importProposalWords("field", [String(field)]),
+    },
+    {
+      name: t("server.audit.importProposal.place"),
+      before: null,
+      after:
+        match === null
+          ? importPlace(target)
+          : t("server.audit.importReview.place", {
+              place: importPlace(target),
+              n: String(match),
+            }),
     },
     ...["row_count", "batch_id"].map((column) => ({
       name: columnName(row.table_name, column),
@@ -2981,6 +3037,23 @@ function actionOf(row: Row, viewer: Viewer): string {
         default:
           return t("server.audit.importProposal.rejected", { about });
       }
+    }
+    case "import_review_decision": {
+      const { heading, outcome, match, decided, by_hand } = after;
+      const about = heading
+        ? t("server.audit.importProposal.heading", { heading: String(heading) })
+        : t("server.audit.importReview.column");
+      if (!by_hand)
+        return outcome === "accepted"
+          ? t("server.audit.importProposal.accepted", { about })
+          : outcome === "edited"
+            ? t("server.audit.importProposal.edited", { about })
+            : t("server.audit.importProposal.rejected", { about });
+      return match === null
+        ? t("server.audit.importReview.datesByHand", { about })
+        : decided === "left_out"
+          ? t("server.audit.importReview.leftOutByHand", { about })
+          : t("server.audit.importReview.matchedByHand", { about });
     }
     case "pm_interval_proposal":
       return after.state === "approved"

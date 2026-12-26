@@ -213,9 +213,11 @@ describe("AI settings overview (#164)", () => {
 describe("import matching in the overview (#1486)", () => {
   const SENDS =
     "column names Hum recognises and their place in the files, " +
+    "which of these columns hold dates that can be read two ways, " +
     "choices from Hum’s list such as statuses and units, " +
     "the shape of codes, numbers and dates with their letters and digits hidden, " +
-    "the kinds of record Hum can import, the names of Hum’s fields, " +
+    "the kinds of record Hum can import and the two ways to read such dates, day first or month first, " +
+    "the names of Hum’s fields, " +
     "and the names of other maintenance systems a file may come from.";
 
   it("says what turning it on would send before anyone does, and that it sends nothing now", () => {
