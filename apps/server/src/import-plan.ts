@@ -61,6 +61,7 @@ export interface ImportPlan {
 type Values = Partial<Record<ImportField, string>>;
 
 export interface PlanSource {
+  byValue?: boolean;
   name: string;
   table: ImportTable;
   mapping: ImportMapping;
@@ -69,6 +70,7 @@ interface FileRecord {
   mapping: ImportMapping;
   origins: ImportOrigin[];
   mixedLocation?: string;
+  leftOut?: boolean;
   rows: number[];
   source_id: string | null;
   values: Values;
@@ -212,9 +214,17 @@ export function planImport(
   return planImportSet([{ name: "", table, mapping }], site);
 }
 
+export type ManualLocation =
+  | { id: string }
+  | { error: ImportReason }
+  | "left_out";
+export const originKey = ({ source, row }: ImportOrigin) =>
+  JSON.stringify([source, row]);
+
 export function planImportSet(
   sources: PlanSource[],
   site: SiteRecords,
+  placements?: Map<string, ManualLocation>,
 ): ImportPlan {
   const plan: ImportPlan = { outcomes: [], existing: [], records: [] };
   const places = new Finder();
@@ -226,7 +236,8 @@ export function planImportSet(
   const locationOutcomes = new Map<string, number>();
   const mixed = new Map<string, Map<number, string>>();
   const seen = new Set<string>();
-  for (const { name } of sources) {
+  for (const { name, byValue } of sources) {
+    if (byValue) continue;
     if (seen.has(name)) mixed.set(name, new Map());
     seen.add(name);
   }
@@ -240,6 +251,16 @@ export function planImportSet(
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     if (!group.length) return;
     const records = recordsOf(group, mixed);
+    if (kind === "asset" && placements) {
+      for (const record of records) {
+        const origin = record.origins[0];
+        const choice = origin && placements.get(originKey(origin));
+        if (!choice) continue;
+        if (choice === "left_out") record.leftOut = true;
+        else if ("error" in choice) record.own = choice.error;
+        else record.mixedLocation = choice.id;
+      }
+    }
     const offset = plan.outcomes.length;
     const part = planKind(
       kind,
@@ -403,7 +424,10 @@ function planKind(
       const at = parentIn(index);
       const above = at === null ? null : settled[at];
       if (inLoop) reason = { code: "parent_loop", value };
-      else if (above?.outcome.result === "error")
+      else if (
+        above?.outcome.result === "error" ||
+        above?.outcome.result === "left_out"
+      )
         reason = { code: "parent_error", value, parent: refOf(parent) };
       else if ("id" in parent) {
         const inHum = here.get(parent.id);
@@ -454,15 +478,18 @@ function planKind(
           })
         : [];
     if (differences.length > 0) reason = { code: "differs", differences };
-    const result = existing
-      ? !reason
-        ? "no_change"
-        : reason.code === "differs"
-          ? "skipped"
-          : "error"
-      : reason
-        ? "error"
-        : "new";
+    if (file.leftOut) reason = { code: "left_out" };
+    const result = file.leftOut
+      ? "left_out"
+      : existing
+        ? !reason
+          ? "no_change"
+          : reason.code === "differs"
+            ? "skipped"
+            : "error"
+        : reason
+          ? "error"
+          : "new";
     const record: PlannedRecord | null =
       result === "new"
         ? {

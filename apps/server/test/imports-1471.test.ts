@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { createRecord, updateRecord, withActor } from "@hum/db";
+import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
 import {
   type AuditEntryView,
   type ImportField,
@@ -156,7 +156,13 @@ describe("importing one CSV file by hand (#1471)", () => {
   it("one preview, one id and one report retain both rows of identical and conflicting records", async () => {
     const send = bundle();
     const p = await preview(send);
-    assert.deepEqual(p.counts, { new: 4, error: 3, no_change: 0, skipped: 0 });
+    assert.deepEqual(p.counts, {
+      new: 4,
+      error: 3,
+      no_change: 0,
+      left_out: 0,
+      skipped: 0,
+    });
     const id = randomUUID();
     const first = await confirm(send, p.digest, { id });
     assert.equal(first.status, 201);
@@ -268,6 +274,188 @@ describe("importing one CSV file by hand (#1471)", () => {
     );
   });
 
+  const source = "plant-review.xlsx › Mixed";
+  const mixed = (target?: unknown) => {
+    const choices = [
+      ["Location", "location"],
+      ["Asset", "asset"],
+      ["Meter", "left_out"],
+      ["PM", "left_out"],
+    ].map(([value, kind]) => ({ value, kind }));
+    return {
+      file_name: "plant-review.xlsx",
+      file: fixture("plant-review.xlsx").toString("base64"),
+      sources: [
+        {
+          sheet: "Mixed",
+          header_row: 1,
+          split: { column: 0, choices },
+          mappings: ["location", "asset"].map((kind) => ({
+            kind,
+            identify: 1,
+            columns: [null, "name", null, null, null],
+          })),
+          ...(target ? { placements: [{ row: 3, target }] } : {}),
+        },
+      ],
+    };
+  };
+  it("splits Mixed before mapping, places only the missing asset and retains the full report", async () => {
+    const before = await preview({ files: [mixed()] });
+    assert.deepEqual(before.counts, {
+      new: 1,
+      no_change: 0,
+      skipped: 0,
+      left_out: 2,
+      error: 1,
+    });
+    assert.equal(
+      before.outcomes.find((o) => o.name === "Resin tumbler")?.reason?.code,
+      "location_missing",
+    );
+    const omit = await preview({ files: [mixed("left_out")] });
+    assert.equal(omit.counts.left_out, 3);
+    const target = { source, row: 2 };
+    const send = { files: [mixed(target)] };
+    const p = await preview(send);
+    assert.notEqual(p.digest, before.digest);
+    assert.equal(p.counts.new, 2);
+    assert.equal(importTotal(p.counts), 4);
+    const report = await run(send);
+    assert.deepEqual(
+      report.sources?.[0]?.split,
+      send.files[0]?.sources[0]?.split,
+    );
+    assert.deepEqual(
+      report.sources?.find((s) => s.mapping?.kind === "asset")?.placements,
+      [{ row: 3, target }],
+    );
+    assert.deepEqual(
+      report.outcomes.map((o) => [
+        o.name,
+        o.kind,
+        o.result,
+        !!o.record_id,
+        o.origins,
+      ]),
+      [
+        ["Resin Annex", "location", "new", true, [{ source, row: 2 }]],
+        ["Resin tumbler", "asset", "new", true, [{ source, row: 3 }]],
+        ["Meter", undefined, "left_out", false, [{ source, row: 4 }]],
+        ["PM", undefined, "left_out", false, [{ source, row: 5 }]],
+      ],
+    );
+    assert.equal(
+      (await atSite("asset"))[0].location_id,
+      (await atSite("location"))[0].id,
+    );
+    const reopened = await call(ada, "GET", imports() + "/" + report.id);
+    assert.deepEqual(parseImportReport(reopened.body), report);
+    assert.equal(
+      parseImportBatches((await call(ada, "GET", imports())).body)[0]?.counts
+        .left_out,
+      2,
+    );
+  });
+
+  it("refuses incomplete, invented or unsupported split decisions and bogus placements", async () => {
+    for (const edit of [
+      (s: Answer) => s.split.choices.pop(),
+      (s: Answer) => s.split.choices.push({ value: "Other", kind: "location" }),
+      (s: Answer) => (s.split.choices[0].kind = "thing"),
+      (s: Answer) => (s.split.choices[2].kind = "asset"),
+      (s: Answer) => (s.split.choices[3].kind = "location"),
+      (s: Answer) => s.mappings.pop(),
+      (s: Answer) => (s.split.column = 8),
+      (s: Answer) => (s.placements = [{ row: 2, target: "left_out" }]),
+      (s: Answer) => (s.placements = [{ row: 3, target: { source, row: 3 } }]),
+      (s: Answer) =>
+        (s.placements = [{ row: 3, target: { id: randomUUID() } }]),
+    ]) {
+      const f = mixed();
+      edit(f.sources[0]);
+      assert.deepEqual(
+        (await call(ada, "POST", imports() + "/preview", { files: [f] })).body,
+        { error: "bad_request" },
+        String(edit),
+      );
+    }
+  });
+
+  it("a left-out or errored location blocks its dependent, with no record id for errors", async () => {
+    const excluded = await preview({ files: [mixed({ source, row: 4 })] });
+    assert.equal(excluded.outcomes[1]?.reason?.code, "parent_error");
+    const rooms = part(
+      "rooms.csv",
+      request("location", "ID,Name,Parent Location\n1,Bay,Absent"),
+    );
+    const report = await run({
+      files: [rooms, mixed({ source: "rooms.csv", row: 2 })],
+    });
+    assert.equal(
+      report.outcomes.find((o) => o.kind === "asset")?.reason?.code,
+      "parent_error",
+    );
+    assert.ok(
+      report.outcomes.every((o) => !!o.record_id === (o.result === "new")),
+    );
+  });
+
+  it("keeps the same plan in every order of a split source and two other files", async () => {
+    const machine = mixed({ source, row: 2 });
+    const hall = part("rooms.csv", request("location", "ID,Name\nQ1,Quay"));
+    const fan = part(
+      "fans.csv",
+      request("asset", "ID,Name,Location Name\nQ2,Fan,Quay"),
+    );
+    const files = [machine, hall, fan];
+    const expected = await preview({ files });
+    assert.equal(expected.counts.new, 4);
+    for (const order of [files, [...files].reverse()]) {
+      for (let i = 0; i < 3; i++) {
+        const actual = await preview({
+          files: [...order.slice(i), ...order.slice(0, i)],
+        });
+        assert.deepEqual(actual.outcomes, expected.outcomes);
+      }
+    }
+    assert.deepEqual(
+      (
+        await call(ada, "POST", imports() + "/preview", {
+          files: [
+            hall,
+            {
+              ...fan,
+              sources: fan.sources.map((s) => ({
+                ...s,
+                placements: [{ row: 2, target: "left_out" }],
+              })),
+            },
+          ],
+        })
+      ).body,
+      { error: "bad_request" },
+    );
+  });
+
+  it("a placement uses this site's exact id and a vanished target cancels confirmation", async () => {
+    await run(request("location", "ID,Name\n1,Hall"));
+    const [hall] = await atSite("location");
+    const send = { files: [mixed({ id: hall.id })] };
+    const p = await preview(send);
+    assert.equal(p.outcomes[1]?.location, "Hall");
+    await withActor(h.pool, h.admin, async (tx) => {
+      await removeRecord(tx, "location", hall.id);
+    });
+    const before = await written();
+    const stale = await confirm(send, p.digest);
+    assert.equal(stale.body.error, "preview_changed");
+    assert.equal(
+      stale.body.preview.outcomes[1].reason.code,
+      "location_missing",
+    );
+    assert.deepEqual(await written(), before);
+  });
   it("previews every Mixed row as the chosen kind regardless of Record kind", async () => {
     const before = await written();
     const names = [
@@ -340,6 +528,7 @@ describe("importing one CSV file by hand (#1471)", () => {
     assert.deepEqual(first.counts, {
       new: 2,
       no_change: 0,
+      left_out: 0,
       skipped: 0,
       error: 0,
     });
@@ -597,6 +786,7 @@ describe("importing one CSV file by hand (#1471)", () => {
     assert.deepEqual(tab.body.preview.counts, {
       new: 0,
       no_change: 2,
+      left_out: 0,
       skipped: 0,
       error: 0,
     });
@@ -636,6 +826,7 @@ describe("importing one CSV file by hand (#1471)", () => {
     const [hall] = await atSite("location");
     const send = {
       files: [
+        mixed({ source, row: 2 }),
         part(
           "one.csv",
           request("asset", "ID,Name,Location Name\nQ2,Guard,Coil Bay\n"),
@@ -673,13 +864,16 @@ describe("importing one CSV file by hand (#1471)", () => {
     assert.equal(stale?.status, 409, JSON.stringify(stale?.body));
     assert.equal(stale?.body.error, "preview_changed");
     assert.equal(
-      stale?.body.preview.outcomes[1].reason.code,
+      stale?.body.preview.outcomes.find((o: Answer) => o.name === "Ram").reason
+        .code,
       "parent_elsewhere",
     );
     const after = await written();
-    assert.equal(after.assets, before.assets);
-    assert.equal(after.batches, before.batches);
-    assert.equal(after.rows, before.rows);
+    // Only the separate move was committed.
+    assert.deepEqual(after, {
+      ...before,
+      audit: String(Number(before.audit) + 1),
+    });
   });
 
   it("a different file or mapping under a confirmed digest is never written", async () => {

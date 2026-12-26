@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   IMPORT_HEADER_ROWS,
   type ImportError,
+  type ImportOutcome,
   type ImportSource,
   type ImportSourceInfo,
   importKinds,
@@ -12,6 +13,9 @@ import {
   MAX_IMPORT_ROWS,
   readImportMapping,
   readImportRows,
+  readImportSplit,
+  readPlacements,
+  splitRows,
 } from "@hum/session";
 import type { PlanSource } from "./import-plan.ts";
 import { readXlsx, type XlsxSheet } from "./import-xlsx.ts";
@@ -114,6 +118,7 @@ export async function readSources(body: unknown) {
 
 export interface ReadSet {
   files: PlanSource[];
+  omitted: ImportOutcome[];
   sources: ImportSourceInfo[] | null;
   hashes: string[];
   file_name: string;
@@ -131,6 +136,7 @@ export async function readRequest(
   const uploads = legacy ? [body] : body.files;
   if (!Array.isArray(uploads) || !uploads.length) return bad;
   const files: PlanSource[] = [];
+  const omitted: ImportOutcome[] = [];
   const sources: ImportSourceInfo[] = [];
   const hashes: string[] = [];
   const names = new Set<string>();
@@ -163,7 +169,7 @@ export async function readRequest(
       if (
         !object(choice) ||
         !Array.isArray(choice.mappings) ||
-        !choice.mappings.length ||
+        (!choice.mappings.length && !choice.split) ||
         choice.mappings.length > importKinds.length ||
         typeof choice.header_row !== "number" ||
         (!legacy && choice.header_row > IMPORT_HEADER_ROWS)
@@ -184,20 +190,73 @@ export async function readRequest(
       rows += table.rows.length;
       if (rows > MAX_IMPORT_ROWS)
         return { error: "file", problem: "too_many_rows" };
+      const split =
+        choice.split === undefined
+          ? undefined
+          : readImportSplit(choice.split, table.headers.length);
+      const placements =
+        choice.placements === undefined
+          ? undefined
+          : readPlacements(choice.placements);
+      if (split === null || placements === null) return bad;
+      const groups = split ? splitRows(table, split) : undefined;
+      if (groups === null) return bad;
+      const info = {
+        name,
+        header_row: table.header_row,
+        headers: table.headers,
+        ...(split ? { split } : {}),
+      };
       const kinds = new Set();
       for (const raw of choice.mappings) {
         const mapping = readImportMapping(raw, table.headers.length);
         if (!mapping || kinds.has(mapping.kind)) return bad;
         kinds.add(mapping.kind);
-        files.push({ name: legacy ? "" : name, table, mapping });
-        sources.push({
-          name,
-          header_row: table.header_row,
-          headers: table.headers,
+        const selected = groups ? groups.get(mapping.kind) : table.rows;
+        if (
+          !selected ||
+          (split &&
+            (mapping.columns[split.column] !== null ||
+              mapping.identify === split.column))
+        )
+          return bad;
+        files.push({
+          name: legacy ? "" : name,
+          table: { ...table, rows: selected },
           mapping,
+          byValue: !!split,
         });
+        sources.push({
+          ...info,
+          mapping,
+          ...(placements && mapping.kind === "asset" ? { placements } : {}),
+        });
+      }
+      if (placements && !kinds.has("asset")) return bad;
+      if (groups && split) {
+        for (const kind of groups.keys())
+          if (kind !== "left_out" && !kinds.has(kind)) return bad;
+        if (!kinds.size) sources.push({ ...info, mapping: null });
+        for (const { row, cells } of groups.get("left_out") ?? []) {
+          omitted.push({
+            rows: [row],
+            origins: [{ source: name, row }],
+            name: (cells[split.column] ?? "").trim(),
+            result: "left_out",
+            reason: { code: "left_out" },
+            source_id: null,
+            parent: null,
+            location: null,
+          });
+        }
       }
     }
   }
-  return { files, hashes, file_name, sources: legacy ? null : sources };
+  return {
+    files,
+    omitted,
+    hashes,
+    file_name,
+    sources: legacy ? null : sources,
+  };
 }

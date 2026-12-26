@@ -25,7 +25,21 @@ export interface ImportUpload {
   file_name: string;
   file: string;
 }
-export interface ImportSelection {
+export type KindChoice = ImportKind | "left_out";
+export interface ImportSplit {
+  column: number;
+  choices: readonly { value: string; kind: KindChoice }[];
+}
+export type PlacementTarget = ImportOrigin | { id: string } | "left_out";
+export interface ImportPlacement {
+  row: number;
+  target: PlacementTarget;
+}
+interface SourceChoices {
+  split?: ImportSplit;
+  placements?: ImportPlacement[];
+}
+export interface ImportSelection extends SourceChoices {
   sheet: string | null;
   header_row: number;
   mappings: ImportMapping[];
@@ -33,11 +47,11 @@ export interface ImportSelection {
 export interface ImportSet {
   files: (ImportUpload & { sources: ImportSelection[] })[];
 }
-export interface ImportSourceInfo {
+export interface ImportSourceInfo extends SourceChoices {
   name: string;
   header_row: number;
   headers: string[];
-  mapping: ImportMapping;
+  mapping: ImportMapping | null;
 }
 
 export const importFields = {
@@ -79,6 +93,7 @@ export interface ImportDifference {
 
 /** Why a record can't come in, or why Hum's own values stay. */
 export type ImportReason =
+  | { code: "left_out" }
   | { code: "source_id_missing" }
   /** Rows with one old number that don't say the same. */
   | { code: "rows_differ"; rows: number[]; origins?: ImportOrigin[] }
@@ -103,7 +118,13 @@ export type ImportReason =
   /** Already in Hum with other values, which stay. */
   | { code: "differs"; differences: ImportDifference[] };
 
-export const importResults = ["new", "no_change", "skipped", "error"] as const;
+export const importResults = [
+  "new",
+  "no_change",
+  "skipped",
+  "left_out",
+  "error",
+] as const;
 export type ImportResult = (typeof importResults)[number];
 
 /** One record of the file and what an import does with it. */
@@ -125,6 +146,7 @@ export type ImportCounts = Record<ImportResult, number>;
 
 /** `POST /api/sites/:siteId/imports/preview`: what an import would do. Nothing is saved. */
 export interface ImportPreview {
+  locations?: { id: string; name: string; code: string }[];
   outcomes: ImportOutcome[];
   counts: ImportCounts;
   /** Names exactly this plan. The import runs only if it still holds. */
@@ -203,6 +225,7 @@ export const noImportCounts = (): ImportCounts => ({
   new: 0,
   no_change: 0,
   skipped: 0,
+  left_out: 0,
   error: 0,
 });
 
@@ -274,6 +297,7 @@ function parseCounts(value: unknown, path: string): ImportCounts {
   return {
     new: amount(counts.new, `${path}.new`),
     no_change: amount(counts.no_change, `${path}.no_change`),
+    left_out: amount(counts.left_out ?? 0, path),
     skipped: amount(counts.skipped, `${path}.skipped`),
     error: amount(counts.error, `${path}.error`),
   };
@@ -316,6 +340,7 @@ function parseReason(value: unknown, path: string): ImportReason | null {
     );
   switch (reason.code) {
     case "source_id_missing":
+    case "left_out":
     case "extra_cells":
     case "name_missing":
     case "location_missing":
@@ -402,6 +427,18 @@ function parseOutcome(value: unknown, path: string): ImportOutcome {
 export function parseImportPreview(body: unknown): ImportPreview {
   const preview = object(body, "preview");
   return {
+    ...(preview.locations
+      ? {
+          locations: list(preview.locations, "locations").map((v) => {
+            const l = object(v, "location");
+            return {
+              id: str(l.id, "id"),
+              name: str(l.name, "name"),
+              code: str(l.code, "code"),
+            };
+          }),
+        }
+      : {}),
     outcomes: list(preview.outcomes, "outcomes").map((o) =>
       parseOutcome(o, "outcomes"),
     ),
@@ -423,9 +460,24 @@ function parseBatch(value: unknown, path: string): ImportBatch {
               name: str(source.name, path),
               header_row: position(source.header_row, path),
               headers,
+              ...(source.split
+                ? {
+                    split:
+                      readImportSplit(source.split, headers.length) ??
+                      unreadable(path),
+                  }
+                : {}),
+              ...(source.placements
+                ? {
+                    placements:
+                      readPlacements(source.placements) ?? unreadable(path),
+                  }
+                : {}),
               mapping:
-                readImportMapping(source.mapping, headers.length) ??
-                unreadable(path),
+                source.mapping === null && source.split
+                  ? null
+                  : (readImportMapping(source.mapping, headers.length) ??
+                    unreadable(path)),
             };
           }),
         }
@@ -493,4 +545,81 @@ export function parseImportSources(body: unknown) {
       }),
     };
   });
+}
+
+// These explicit record labels cannot be assigned to another writer.
+export function unsupportedKind(value: string) {
+  const label = value.trim().toLowerCase().replace(/s$/, "");
+  return (
+    (label === "meter" || label === "pm") &&
+    !importKinds.some((k) => String(k) === label)
+  );
+}
+
+export function readImportSplit(
+  raw: unknown,
+  width: number,
+): ImportSplit | null {
+  if (
+    !isObject(raw) ||
+    !isPosition(raw.column) ||
+    raw.column >= width ||
+    !Array.isArray(raw.choices)
+  )
+    return null;
+  const choices: { value: string; kind: KindChoice }[] = [];
+  const seen = new Set<string>();
+  for (const c of raw.choices) {
+    if (
+      !isObject(c) ||
+      typeof c.value !== "string" ||
+      seen.has(c.value) ||
+      (c.kind !== "left_out" && (!isKind(c.kind) || unsupportedKind(c.value)))
+    )
+      return null;
+    seen.add(c.value);
+    choices.push({ value: c.value, kind: c.kind });
+  }
+  return { column: raw.column, choices };
+}
+
+export function readPlacements(raw: unknown): ImportPlacement[] | null {
+  if (!Array.isArray(raw)) return null;
+  const placements: ImportPlacement[] = [];
+  const seen = new Set<number>();
+  for (const p of raw) {
+    if (!isObject(p) || !isPosition(p.row) || !p.row || seen.has(p.row))
+      return null;
+    seen.add(p.row);
+    const t = p.target;
+    if (t === "left_out") placements.push({ row: p.row, target: t });
+    else if (isObject(t) && isUuid(t.id) && !("source" in t || "row" in t))
+      placements.push({ row: p.row, target: { id: t.id } });
+    else if (
+      isObject(t) &&
+      !("id" in t) &&
+      typeof t.source === "string" &&
+      isPosition(t.row) &&
+      t.row
+    )
+      placements.push({ row: p.row, target: { source: t.source, row: t.row } });
+    else return null;
+  }
+  return placements;
+}
+
+export function splitRows(table: ImportTable, split: ImportSplit) {
+  const decisions = new Map(split.choices.map((c) => [c.value, c.kind]));
+  const seen = new Set<string>();
+  const groups = new Map<KindChoice, ImportTable["rows"]>();
+  for (const row of table.rows) {
+    const value = (row.cells[split.column] ?? "").trim();
+    const kind = decisions.get(value);
+    if (!kind) return null;
+    seen.add(value);
+    const rows = groups.get(kind) ?? [];
+    rows.push(row);
+    groups.set(kind, rows);
+  }
+  return seen.size === decisions.size ? groups : null;
 }

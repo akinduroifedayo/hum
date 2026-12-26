@@ -28,6 +28,8 @@ import {
 import { assetCreateValues, assetRefusal, writeNewAsset } from "./assets.ts";
 import {
   type ImportPlan,
+  type ManualLocation,
+  originKey,
   type PlannedRecord,
   type PlanSource,
   planImportSet,
@@ -134,13 +136,68 @@ async function refusalOf(
 interface Planned {
   plan: ImportPlan;
   preview: ImportPreview;
+  stale: boolean;
+}
+
+// Only a missing asset in the unmodified plan is eligible. The second pass
+// then settles its dependants in the same order as any other asset.
+function resolvePlacements(
+  file: ReadSet,
+  site: SiteRecords,
+  plan: ImportPlan,
+  confirming: boolean,
+) {
+  const answers = new Map<string, ManualLocation>();
+  const sources = file.sources?.filter((s) => s.placements?.length);
+  if (!sources?.length) return answers;
+  const missing = new Map<string, string>();
+  const locations = new Map<string, ManualLocation>();
+  const ids = new Set(site.locations.map((l) => l.id));
+  for (const [i, o] of plan.outcomes.entries()) {
+    const first = o.origins?.[0];
+    if (!first) continue;
+    for (const origin of o.origins ?? []) {
+      if (o.kind === "asset" && o.reason?.code === "location_missing")
+        missing.set(originKey(origin), originKey(first));
+      if (o.kind === "location")
+        locations.set(originKey(origin), { id: plan.existing[i] ?? "@" + i });
+    }
+  }
+  const omitted = new Set(
+    file.omitted.flatMap((o) => o.origins?.map(originKey) ?? []),
+  );
+  for (const source of sources)
+    for (const { row, target } of source.placements ?? []) {
+      const key = missing.get(originKey({ source: source.name, row }));
+      if (!key || answers.has(key)) return null;
+      if (target === "left_out") answers.set(key, target);
+      else if ("id" in target) {
+        if (ids.has(target.id)) answers.set(key, target);
+        else if (!confirming) return null;
+      } else {
+        const where = originKey(target);
+        const location = locations.get(where);
+        if (location) answers.set(key, location);
+        else if (omitted.has(where))
+          answers.set(key, {
+            error: {
+              code: "parent_error",
+              value: "",
+              parent: { by: "row", source: target.source, value: target.row },
+            },
+          });
+        else return null;
+      }
+    }
+  return answers;
 }
 
 async function planFor(
   db: Db,
   siteId: string,
   file: ReadSet,
-): Promise<Planned | ImportRefusal> {
+  confirming = false,
+): Promise<Planned | ImportRefusal | { error: "bad_request" }> {
   for (const source of file.files) {
     const refusal = await refusalOf(db, siteId, source);
     if (refusal)
@@ -148,14 +205,23 @@ async function planFor(
         ? { ...refusal, source: source.name, kind: source.mapping.kind }
         : refusal;
   }
-  const plan = planImportSet(
-    file.files,
-    await siteRecords(
-      db,
-      siteId,
-      file.files.some((f) => f.mapping.kind === "asset") ? "asset" : "location",
-    ),
+  const site = await siteRecords(
+    db,
+    siteId,
+    file.files.some((f) => f.mapping.kind === "asset") ? "asset" : "location",
   );
+  const initial = planImportSet(file.files, site);
+  const placements = resolvePlacements(file, site, initial, confirming);
+  if (!placements) return { error: "bad_request" };
+  const plan = placements.size
+    ? planImportSet(file.files, site, placements)
+    : initial;
+  for (const o of file.omitted.sort((a, b) =>
+    (a.origins?.[0]?.source ?? "").localeCompare(b.origins?.[0]?.source ?? ""),
+  )) {
+    plan.outcomes.push(o);
+    plan.existing.push(null);
+  }
   const digest = createHash("sha256")
     .update(
       JSON.stringify([
@@ -169,7 +235,19 @@ async function planFor(
     .digest("hex");
   return {
     plan,
+    stale:
+      placements.size !==
+      (file.sources ?? []).reduce((n, s) => n + (s.placements?.length ?? 0), 0),
     preview: {
+      ...(plan.outcomes.some((o) => o.reason?.code === "location_missing")
+        ? {
+            locations: site.locations.map(({ id, name, code }) => ({
+              id,
+              name,
+              code,
+            })),
+          }
+        : {}),
       outcomes: plan.outcomes,
       counts: countImport(plan.outcomes),
       digest,
@@ -343,7 +421,7 @@ async function writeImport(
   }
   const cellsOf = new Map(
     file.files.map((f) => [
-      f.name,
+      JSON.stringify([f.name, f.mapping.kind]),
       new Map(f.table.rows.map((r) => [r.row, r.cells])),
     ]),
   );
@@ -364,13 +442,22 @@ async function writeImport(
         plan.outcomes.map((outcome, position) => ({
           ...outcome,
           position,
-          record_id: ids[position],
+          record_id:
+            outcome.result === "error" || outcome.result === "left_out"
+              ? null
+              : ids[position],
           cells:
             outcome.result === "error"
               ? outcome.rows.map(
                   (row, i) =>
-                    cellsOf.get(outcome.origins?.[i]?.source ?? "")?.get(row) ??
-                    [],
+                    cellsOf
+                      .get(
+                        JSON.stringify([
+                          outcome.origins?.[i]?.source ?? "",
+                          outcome.kind ?? kind,
+                        ]),
+                      )
+                      ?.get(row) ?? [],
                 )
               : null,
         })),
@@ -436,9 +523,9 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
             return report ?? { error: "id_taken" };
           }
 
-          const planned = await planFor(tx.client, siteId, file);
+          const planned = await planFor(tx.client, siteId, file, true);
           if ("error" in planned) return planned;
-          if (planned.preview.digest !== digest)
+          if (planned.stale || planned.preview.digest !== digest)
             return { error: "preview_changed", preview: planned.preview };
           if (planned.plan.records.length === 0)
             return { error: "nothing_new" };
@@ -453,7 +540,7 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
         )
           throw err;
         // Someone changed the site while the import ran, and nothing was saved.
-        const planned = await planFor(pool, siteId, file);
+        const planned = await planFor(pool, siteId, file, true);
         if ("error" in planned) return planned;
         if (planned.preview.digest === digest) throw err;
         return { error: "preview_changed", preview: planned.preview };
@@ -467,6 +554,7 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
            SELECT count(*) FILTER (WHERE r.result = 'new')::int AS new,
                   count(*) FILTER (WHERE r.result = 'no_change')::int AS no_change,
                   count(*) FILTER (WHERE r.result = 'skipped')::int AS skipped,
+                  count(*) FILTER (WHERE r.result = 'left_out')::int AS left_out,
                   count(*) FILTER (WHERE r.result = 'error')::int AS error
            FROM import_batch_row r WHERE r.batch_id = b.id
          ) n
@@ -479,6 +567,7 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
             new: row.new,
             no_change: row.no_change,
             skipped: row.skipped,
+            left_out: row.left_out,
             error: row.error,
           }),
         ),
