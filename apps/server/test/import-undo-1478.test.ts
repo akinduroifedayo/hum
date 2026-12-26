@@ -424,6 +424,31 @@ describe("undoing an import (#1478)", () => {
       assert.equal(parseAssetWorkView(body)?.child_assets, 1);
     });
 
+    it("aren't in what moved in or out of a place", async () => {
+      const { line, child_ids } = await lineOver(true);
+      const yard = (await rowOf("asset", line)).location_id;
+      await command(line, {
+        kind: "retire",
+        reason: "Line closed",
+        children: "move_up",
+        child_ids,
+      });
+      for (const place of [`assets/${line}`, `locations/${yard}`]) {
+        const { body } = await call(ada, "GET", `/api/${place}/activity`);
+        const { events, names } = parseAssetActivity(body);
+        assert.deepEqual(
+          events.filter((e) => e.kind === "moved_up").map((e) => e.asset_id),
+          child_ids,
+        );
+        assert.ok(!Object.values(names).some((n) => n.name === "Coil press"));
+      }
+      const { body } = await call(ada, "GET", `/api/sites/${site}/assets`);
+      assert.deepEqual(
+        parseAssetsView(body).recent_moves.map((e) => e.asset_id),
+        child_ids,
+      );
+    });
+
     for (const children of ["move_up", "retire"])
       for (const belt of [false, true])
         it(`${children}: go along when it retires with ${belt ? "a child asset" : "none"}, uncounted`, async () => {

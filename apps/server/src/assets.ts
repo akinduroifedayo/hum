@@ -634,7 +634,7 @@ export function createAssetsService({
         `SELECT ${EVENT_COLUMNS} FROM asset_event e
          WHERE e.site_id = $1
            AND e.kind IN ('move', 'moved_up', 'moved_with_parent')
-           AND e.created_at > $2
+           AND e.created_at > $2 AND ${SHOWN_ASSET}
          ORDER BY e.created_at DESC, e.id`,
         [siteId, new Date(now().getTime() - MOVED_OUT_MS)],
       );
@@ -827,20 +827,22 @@ export function createAssetsService({
       if (!mayDo(await rolesAt(pool, personId, siteId), "readSiteRecords"))
         return { error: "not_found" };
       // An asset's own events, and moves in and out of it as a place; a
-      // location's moves in and out.
+      // location's moves in and out. What an undone import kept isn't in them.
       const res = await pool.query<DbEvent>(
         place.kind === "asset"
           ? `SELECT ${EVENT_COLUMNS} FROM asset_event e
              WHERE e.asset_id = $1
                 OR ((e.from_parent_id = $1 OR e.to_parent_id = $1)
                     AND e.kind IN ('move', 'moved_up')
-                    AND e.from_parent_id IS DISTINCT FROM e.to_parent_id)
+                    AND e.from_parent_id IS DISTINCT FROM e.to_parent_id
+                    AND ${SHOWN_ASSET})
              ORDER BY e.created_at DESC, e.id`
           : `SELECT ${EVENT_COLUMNS} FROM asset_event e
              WHERE (e.from_location_id = $1 OR e.to_location_id = $1)
                AND e.kind IN ('move', 'moved_up')
                AND (e.from_location_id <> e.to_location_id
                     OR (e.from_parent_id IS NULL) <> (e.to_parent_id IS NULL))
+               AND ${SHOWN_ASSET}
              ORDER BY e.created_at DESC, e.id`,
         [place.id],
       );
@@ -879,6 +881,10 @@ const EVENT_COLUMNS = `e.id, e.site_id, e.asset_id, e.kind, e.cause_asset_id,
   e.from_state, e.to_state, e.from_location_id, e.from_parent_id,
   e.to_location_id, e.to_parent_id, e.reason, e.children, e.child_count,
   e.role, e.company_role, e.actor_name, e.created_at`;
+
+/** SQL: event `e` isn't about an asset an undone import kept, which nobody is shown. */
+const SHOWN_ASSET = `NOT EXISTS (
+  SELECT 1 FROM asset x WHERE x.id = e.asset_id AND x.undone_at IS NOT NULL)`;
 
 type DbEvent = Omit<AssetEvent, "created_at"> & { created_at: Date };
 
