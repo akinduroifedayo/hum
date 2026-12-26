@@ -758,10 +758,8 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.import-table.import-values tbody th {
-  background: transparent;
-}
 .import-table.import-values th:first-child {
+  background: transparent;
   position: static;
 }
 .import-table.import-values th:nth-child(2) {

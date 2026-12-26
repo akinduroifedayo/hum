@@ -148,7 +148,8 @@ export function ImportReportView({
       <p className="import-by">
         {t("web.import.by", { who: report.created_by, when })}
       </p>
-      <ImportCountsTable narrow={narrow}
+      <ImportCountsTable
+        narrow={narrow}
         outcomes={report.outcomes}
         groups={groups}
         total={report.counts}
