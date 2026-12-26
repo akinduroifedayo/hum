@@ -87,6 +87,11 @@ function startAt(
   step.state.plan = plan;
   carry?.(step);
   if (reason === null) return step;
+  if (step.state.ended) {
+    step.state.switched_off = true;
+    step.state.switched_off_reason = reason;
+    return step;
+  }
   const off = stepPm(
     { ...step.state, open: null },
     { type: "switch_off", day, reason },

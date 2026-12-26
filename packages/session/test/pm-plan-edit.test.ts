@@ -51,6 +51,19 @@ function running(): PmStep {
   return stepPm(step.state, { type: "advance", day: 10, reading: 230 });
 }
 
+it("keeps the switch-off reason when a schedule starts already ended", () => {
+  const step = startPmSchedule(
+    COMBINED,
+    facts({ assets: { compressor: "retired" }, switched_off_reason: "import" }),
+  );
+  assert.equal(step.state.ended, true);
+  assert.equal(step.state.switched_off, true);
+  assert.equal(step.state.switched_off_reason, "import");
+  assert.equal(step.state.open, null);
+  assert.deepEqual(step.records, []);
+  assert.deepEqual(step.effects, []);
+});
+
 describe("an edited plan with no work order open", () => {
   it("keeps the running start point of the trigger left alone, and of the meter given another interval", () => {
     const { state } = running();
