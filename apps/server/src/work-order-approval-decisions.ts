@@ -334,7 +334,10 @@ export function createWorkOrderApprovalDecisionsService({
         if (asked.state !== "rejected" || !asked.latest)
           return { error: "approval_not_rejected" };
         if (await hasStarted(tx, id)) return { error: "work_order_started" };
-        if (!asked.again) return { error: "approval_nothing_changed" };
+        if (!asked.again) {
+          await toldOf(tx.client, actor, [id]);
+          return { error: "approval_nothing_changed" };
+        }
         await actAs(tx, held, "planWorkOrders");
         return { outcome: await askAgain(tx, site, id, input.approval_id) };
       });

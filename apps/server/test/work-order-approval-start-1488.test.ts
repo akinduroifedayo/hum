@@ -241,6 +241,89 @@ for (const [n, [how, learn]] of Object.entries(LEARNS_AT_SITE).entries())
     assert.deepEqual(await startByPhone(reader.by, order), KNOWN);
   });
 
+const NOTHING_CHANGED = [409, "approval_nothing_changed"] as const;
+/**
+ * Work rejected after `lead` read its approval waiting, so they hold its id
+ * and haven't heard what came of it.
+ */
+const rejectedUnheard = async (lead: Awaited<ReturnType<typeof someone>>) => {
+  await rule("Big jobs");
+  const order = await make();
+  await schedule(order);
+  await edit(order, { lead_id: lead.person });
+  const { approval } = await orderAs(lead.by, order);
+  assert.ok(approval?.state === "waiting");
+  assert.deepEqual(await said(reject("Manager", order)), FINE);
+  assert.ok(!(await peopleTold(approval.id)).includes(lead.person));
+  return { order, approval: approval.id };
+};
+/** All that Hum holds of a work order and its approvals, read on a connection of its own. */
+const storedOf = async (order: string) => {
+  const { rows } = await h.pool.query<Record<string, unknown>>(
+    `SELECT to_jsonb(w) AS work,
+       (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.asked_order)
+        FROM work_order_approval a WHERE a.work_order_id = w.id) AS approvals,
+       (SELECT max(id) FROM audit_entry)::text AS last_entry,
+       (SELECT count(*) FROM hum_event)::text AS events
+     FROM work_order w WHERE w.id = $1`,
+    [order],
+  );
+  return rows[0] ?? assert.fail(`no work order ${order}`);
+};
+
+it("refuses a start sent as offline once Submit again said nothing changed since the rejection", async () => {
+  const lead = await someone("Noor Sample", "Planner", "Technician");
+  const { order, approval } = await rejectedUnheard(lead);
+  assert.deepEqual(
+    await said(submit(order, approval, lead.by)),
+    NOTHING_CHANGED,
+  );
+  assert.deepEqual(
+    await startByPhone(lead.by, order, {
+      made_offline: true,
+      made_at: "2026-01-05T08:00:00.000Z",
+    }),
+    KNOWN,
+  );
+  assert.equal(await statusOf(order), "scheduled");
+});
+
+it("keeps only who that answer told, once, and nothing of anyone refused before it", async () => {
+  const lead = await someone("Ines Sample", "Planner", "Technician");
+  const { order, approval } = await rejectedUnheard(lead);
+  const other = await someone("Tariq Sample", "Technician");
+  await edit(order, { assignee_ids: [other.person] });
+  const away = await h.person("Lena Sample");
+  await h.createSite("Example Quarry", [away], ["Planner"]);
+  const elsewhere = h.bearer((await h.signIn(away)).token);
+  const before = await peopleTold(approval);
+  const kept = await storedOf(order);
+
+  assert.deepEqual(await said(submit(order, approval, other.by)), [
+    403,
+    "role_refused",
+  ]);
+  assert.deepEqual(await said(submit(order, approval, elsewhere)), [
+    404,
+    "not_found",
+  ]);
+  assert.deepEqual(await said(submit(order, approval, byKey())), [
+    403,
+    "person_only",
+  ]);
+  assert.deepEqual(await peopleTold(approval), before);
+
+  for (let sent = 0; sent < 2; sent += 1) {
+    assert.deepEqual(
+      await said(submit(order, approval, lead.by)),
+      NOTHING_CHANGED,
+    );
+    assert.deepEqual(await peopleTold(approval), [...before, lead.person]);
+  }
+  assert.deepEqual(await storedOf(order), kept);
+  assert.deepEqual(await startByPhone(other.by, order), STANDS);
+});
+
 it("counts only the rejections on the page of Activity that was read", async () => {
   const { order, approval } = await rejectedWork();
   await edit(order, { title: "Refit press seal" });
