@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 type Kind = "asset" | "location" | "work order" | "part" | "PM" | "person";
 type Details = { title: string; note: string };
 type Field = keyof Details;
@@ -15,14 +17,17 @@ type Attributes =
   | { kind: "person"; access: "Not invited" | "Invited" | "Signed in" }
   | { kind: "location" };
 
-export type Row = {
+export type Row<Link = number> = {
   sourceId: string;
   details: Details;
   attributes: Attributes;
-  links?: readonly number[];
+  links?: readonly Link[];
   omit?: boolean;
   error?: string;
 };
+
+type SourceLink = { kind: Kind; sourceId: string };
+export type MappedRow = Row<number | SourceLink>;
 
 type Entry = {
   id: number;
@@ -44,7 +49,7 @@ type RowOutcome =
   | { kind: "new" | "refreshed" | "matched"; id: number }
   | { kind: "skipped"; id: number; by: Editor; differences: Difference[] }
   | { kind: "left out" }
-  | { kind: "error"; reason: string };
+  | { kind: "error"; reason: string; rows?: number[] };
 
 type Change =
   | { kind: "created"; id: number }
@@ -87,7 +92,7 @@ function writeDetails(entry: Entry, details: Details, at: number): Entry {
 export class ImportModel {
   private readonly records = new Map<number, Entry>();
   private readonly history: Batch[] = [];
-  private readonly seenFiles = new Set<string>();
+  private readonly identifyingColumns = new Map<string, boolean>();
   private clock = 0;
   private nextId = 0;
   readonly audit: {
@@ -159,16 +164,22 @@ export class ImportModel {
     return "applied";
   }
 
-  // Rows represent logical records after file parsing and mapping.
   load(
     source: string,
     hasIdentifyingColumn: boolean,
-    rows: readonly Row[],
+    mappedRows: readonly MappedRow[],
     actor: string,
   ) {
-    const seen = this.seenFiles.has(source);
+    const firstHadIdentifyingColumn = this.identifyingColumns.get(source);
+    const seen = firstHadIdentifyingColumn !== undefined;
     if (seen && !hasIdentifyingColumn) {
       return { kind: "refused", reason: "missing identifying column" } as const;
+    }
+    if (firstHadIdentifyingColumn === false) {
+      return {
+        kind: "refused",
+        reason: "source originally had no identifying column",
+      } as const;
     }
 
     const index = new Map<string, number[]>();
@@ -177,11 +188,32 @@ export class ImportModel {
       const key = identity(source, entry.attributes.kind, entry.sourceId);
       index.set(key, [...(index.get(key) ?? []), entry.id]);
     }
-    const batch: Batch = { id: ++this.clock, changes: [] };
-    const present = new Set<string>();
-    const outcomes = rows.map((row): RowOutcome => {
+    const groups: { row: MappedRow; positions: number[]; conflict: boolean }[] =
+      [];
+    const identified = new Map<string, (typeof groups)[number]>();
+    for (const [i, row] of mappedRows.entries()) {
       const key = identity(source, row.attributes.kind, row.sourceId);
-      present.add(key);
+      const repeatable = hasIdentifyingColumn && row.sourceId !== "";
+      const existing = repeatable ? identified.get(key) : undefined;
+      if (existing) {
+        existing.positions.push(i + 1);
+        existing.conflict ||= !isDeepStrictEqual(existing.row, row);
+      } else {
+        const group = { row, positions: [i + 1], conflict: false };
+        groups.push(group);
+        if (repeatable) identified.set(key, group);
+      }
+    }
+
+    const batch: Batch = { id: ++this.clock, changes: [] };
+    const outcomes = groups.map(({ row, positions, conflict }): RowOutcome => {
+      const key = identity(source, row.attributes.kind, row.sourceId);
+      if (conflict)
+        return {
+          kind: "error",
+          reason: "conflicting rows for source ID",
+          rows: positions,
+        };
       if (row.omit) return { kind: "left out" };
       if (row.error) return { kind: "error", reason: row.error };
       if (hasIdentifyingColumn && !row.sourceId)
@@ -190,23 +222,38 @@ export class ImportModel {
       if (matches.length > 1)
         return { kind: "error", reason: "ambiguous source ID" };
       const [id] = matches;
+      const mappedLinks = row.links?.map((link) => {
+        if (typeof link === "number") return link;
+        const targets = index.get(identity(source, link.kind, link.sourceId));
+        return targets?.length === 1 ? targets[0] : undefined;
+      });
+      if (mappedLinks?.some((link) => link === undefined)) {
+        return { kind: "error", reason: "unresolved source link" };
+      }
+      const links = mappedLinks?.filter((link) => link !== undefined);
       if (id === undefined) {
-        const created = this.add(
-          source,
-          hasIdentifyingColumn ? row : { ...row, sourceId: "" },
-        );
+        const created = this.add(source, {
+          ...row,
+          sourceId: hasIdentifyingColumn ? row.sourceId : "",
+          links,
+        });
+        if (hasIdentifyingColumn) index.set(key, [created]);
         batch.changes.push({ kind: "created", id: created });
         return { kind: "new", id: created };
       }
 
       const current = this.get(id);
-      const links = row.links ?? current.links;
+      const refreshedLinks = links ?? current.links;
       const diff: Difference[] = differences(current.details, row.details);
       if (
-        links.length !== current.links.length ||
-        links.some((id, i) => id !== current.links[i])
+        refreshedLinks.length !== current.links.length ||
+        refreshedLinks.some((id, i) => id !== current.links[i])
       ) {
-        diff.push({ field: "links", inHum: current.links, inFile: links });
+        diff.push({
+          field: "links",
+          inHum: current.links,
+          inFile: refreshedLinks,
+        });
       }
       if (current.edit && !current.undone) {
         return { kind: "skipped", id, by: current.edit.by, differences: diff };
@@ -215,13 +262,18 @@ export class ImportModel {
 
       batch.changes.push({ kind: "refreshed", before: current });
       const refreshed = writeDetails(current, row.details, ++this.clock);
-      this.records.set(id, { ...refreshed, links, edit: null, undone: false });
+      this.records.set(id, {
+        ...refreshed,
+        links: refreshedLinks,
+        edit: null,
+        undone: false,
+      });
       return { kind: "refreshed", id };
     });
     const missing = hasIdentifyingColumn
-      ? [...index].flatMap(([key, ids]) => (present.has(key) ? [] : ids))
+      ? [...index].flatMap(([key, ids]) => (identified.has(key) ? [] : ids))
       : [];
-    this.seenFiles.add(source);
+    if (!seen) this.identifyingColumns.set(source, hasIdentifyingColumn);
     this.history.push(batch);
     this.audit.push({
       action: seen ? "refresh" : "import",
