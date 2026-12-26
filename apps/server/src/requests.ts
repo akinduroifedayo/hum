@@ -983,6 +983,7 @@ export function createRequestsService({
             kind: "request_waiting",
             siteId,
             recordId: input.id,
+            changed: input.photos.map(({ id }) => ({ table: "media", id })),
           });
         } catch (err) {
           await tx.client.query("ROLLBACK TO SAVEPOINT request_send");

@@ -8,8 +8,12 @@ import { revokeConfirm } from "./model.ts";
  */
 function keepKey() {}
 
-export function askRevoke(name: string, onRevoke: () => void): void {
-  const words = revokeConfirm(name);
+export function askRevoke(
+  name: string,
+  waiting: number | undefined,
+  onRevoke: () => void,
+): void {
+  const words = revokeConfirm(name, waiting);
   Alert.alert(
     words.title,
     words.body,

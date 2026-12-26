@@ -80,6 +80,8 @@ describe("schema contract", () => {
         "home_start_choice",
         "home_starting_layout",
         "hum_event",
+        "hum_event_read",
+        "hum_event_reader",
         "label_print",
         "labour_rate",
         "location",

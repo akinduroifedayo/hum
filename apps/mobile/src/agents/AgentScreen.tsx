@@ -180,7 +180,7 @@ export function AgentScreen({
 
   const revoke = (key: AgentKey) => {
     if (!detail || !mayRevoke(detail, key.id, live) || revoking) return;
-    askRevoke(detail.name, () => {
+    askRevoke(detail.name, detail.waiting_proposals, () => {
       setRevoking(key.id);
       api.revoke(id, key.id).then((answer) => {
         setRevoking(null);

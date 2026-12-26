@@ -17,10 +17,13 @@ export const EXEMPT_TABLES: ReadonlyArray<string> = [
  * The notifications class (#413, Notifications rule 11): outside the audit
  * trail and the keep-forever rule. No record stamps, no audit triggers, and
  * rows are deleted after their keep time (`hum_prune_notifications()`, 0058).
- * Push devices and wakes (#414, 0060) and mail delivery and queue (0066) join it.
+ * Push devices and wakes (#414, 0060), mail delivery and queue (0066) and the
+ * event list's other readers and their progress (#1454, 0160) join it.
  */
 export const NOTIFICATION_TABLES: ReadonlyArray<string> = [
   "hum_event",
+  "hum_event_read",
+  "hum_event_reader",
   "mail_delivery",
   "mail_queue",
   "notification",
