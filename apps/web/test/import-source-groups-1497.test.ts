@@ -237,7 +237,7 @@ describe("two files of one kind, with nothing in Hum yet", () => {
     ]);
     assert.ok(hasButton(page, "Import 1 asset"));
     const drawn = whole(page);
-    assert.doesNotMatch(drawn, /the same as/);
+    assert.equal(drawn.match(/apart from the other files/g)?.length, 2);
   });
 
   it("gives files of one system one key", async () => {
@@ -386,7 +386,7 @@ describe("a later file", () => {
       later([NORTH, SOUTH, ALL], null),
       alone,
     );
-    assert.match(text(page.tree()), /match files from more than one place/);
+    assert.match(text(page.tree()), /match more than one earlier file/);
     await press(SAY);
     assert.equal(asked().suggested, null);
     // Null is an answer of its own: not the same as leaving the file out.
@@ -458,6 +458,7 @@ describe("a later file", () => {
       text(page.tree()),
       /can’t use what you said about a\.csv.*Say again which system/,
     );
+    assert.doesNotMatch(text(page.tree()), /Continues north\.csv/);
     await press(SAY);
     assert.equal(asked().needed, true);
     assert.deepEqual(asked().options, [SOUTH]);
@@ -730,7 +731,10 @@ describe("a reopened report", () => {
       ],
     });
     assert.match(words, /a\.csv Continues north\.csv from Import 1/);
-    assert.match(words, /b\.csv From a system new to Hum/);
+    assert.match(
+      words,
+      /b\.csv From a system new to Hum, apart from the other files/,
+    );
     assert.doesNotMatch(words, /before Hum asked/);
   });
 

@@ -212,10 +212,10 @@ export function ImportReportView({
         <section className="form-panel">
           <h2>{t("web.import.from.asked")}</h2>
           <dl className="import-facts import-same">
-            {report.read_as.map((read) => (
+            {report.read_as.map((read, _, all) => (
               <div key={read.source}>
                 <dt className="import-file">{read.source}</dt>
-                <dd>{words.readAs(read)}</dd>
+                <dd>{words.readAs(read, all.length > 1)}</dd>
               </div>
             ))}
           </dl>

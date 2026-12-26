@@ -89,8 +89,8 @@ function Question({
 }
 
 const NEW = "new";
-const optionValue = (at: number) => `option ${at}`;
-const systemValue = (key: string) => `system ${key}`;
+const optionValue = (at: number) => `option-${at}`;
+const systemValue = (key: string) => `system-${key}`;
 
 /** The choice that stands for what the Admin said before. */
 function chosen(

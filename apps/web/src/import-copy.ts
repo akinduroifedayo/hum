@@ -365,19 +365,24 @@ export const importCopy = {
         })
       : each.join(", ");
   },
-  /** Where a file is from. */
-  readAs: ({
-    source,
-    continues,
-    files,
-  }: Pick<ImportReadAs, "source" | "continues" | "files">): string => {
+  /** Where a file is from. Beside others it says when it stands apart from them. */
+  readAs: (
+    {
+      source,
+      continues,
+      files,
+    }: Pick<ImportReadAs, "source" | "continues" | "files">,
+    besideOthers: boolean,
+  ): string => {
     if (continues)
       return t("web.import.from.continuesFile", {
         name: importCopy.origin(continues, files),
       });
     const others = files.filter((file) => file !== source);
-    return others.length
-      ? t("web.import.from.newWith", { files: importCopy.files(others) })
+    if (others.length)
+      return t("web.import.from.newWith", { files: importCopy.files(others) });
+    return besideOthers
+      ? t("web.import.from.newAlone")
       : t("web.import.from.new");
   },
   /** What stands between a file and its preview, before the Admin says where it is from. */

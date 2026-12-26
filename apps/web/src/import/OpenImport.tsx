@@ -57,7 +57,6 @@ import {
   requestOf,
   rowsIn,
   type SaveOffer,
-  type SourceAnswer,
   saveOffers,
   sheetLines,
   sourceAsk,
@@ -1113,7 +1112,11 @@ export function OpenImport({
             : t("web.import.checking");
   const sourceLine = (d: Draft, k: ImportKind) => {
     const header = d.table?.header_row ?? 1;
-    const read = readAsOf(drafts, d, preview?.read_as);
+    // An answer Hum just asked for again no longer holds.
+    const asksAgain =
+      current?.state === "needed" &&
+      current.files.some(({ source }) => source === d.source.name);
+    const read = asksAgain ? null : readAsOf(drafts, d, preview?.read_as);
     const extra =
       !d.split &&
       importKinds.find((other) => !d.matches.some((m) => m.kind === other));
@@ -1159,8 +1162,8 @@ export function OpenImport({
           {t("web.import.notThis")}
         </button>
         {layoutSelect(d)}
-        {read ? <span>{words.readAs(read)}</span> : null}
-        {d.from?.confirmed ? (
+        {read ? <span>{words.readAs(read, drafts.length > 1)}</span> : null}
+        {read && d.from?.confirmed ? (
           <span>{words.sameIds(d.from.confirmed, d.table?.headers ?? [])}</span>
         ) : null}
         {read && changeOf(d) ? (

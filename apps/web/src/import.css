@@ -541,17 +541,24 @@
   padding: var(--space-lg) var(--space-lg) var(--space-sm);
 }
 .import-question h2 {
+  min-width: 0;
   margin: 0;
   font-size: 18px;
   font-weight: 600;
   line-height: 24px;
+  overflow-wrap: anywhere;
 }
 .import-question-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-lg);
   min-height: 0;
   padding: 0 var(--space-lg) var(--space-lg);
   overflow-y: auto;
+}
+.import-question-body,
+.import-same {
+  overflow-wrap: anywhere;
 }
 .import-question-body > p {
   color: var(--text-secondary);
@@ -568,12 +575,16 @@
 .import-facts.import-same {
   margin: 0;
 }
+.import-facts.import-same > div {
+  padding-block: var(--space-sm);
+}
 .import-question > footer > .import-question-note {
   margin-block-end: var(--space-sm);
   color: var(--text-secondary);
 }
 .import-choice {
   display: grid;
+  min-width: 0;
   gap: 2px;
 }
 .import-choice > .import-file {

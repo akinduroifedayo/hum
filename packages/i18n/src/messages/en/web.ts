@@ -10113,7 +10113,7 @@ export const web = {
   "web.import.from.suggested":
     "Its columns match {name}, so Hum suggests that system. Two systems can have the same columns, so check it.",
   "web.import.from.severalFit":
-    "Its columns match files from more than one place, so Hum can’t tell. Say which system it’s from before you see what changes.",
+    "Its columns match more than one earlier file, so Hum can’t tell. Say which system it’s from before you see what changes.",
   "web.import.from.noneFit":
     "Its columns don’t match an earlier file. Say which system it’s from before you see what changes.",
   "web.import.from.beside":
@@ -10141,6 +10141,8 @@ export const web = {
     other: "{files} and {n} more",
   },
   "web.import.from.continuesFile": "Continues {name}",
+  "web.import.from.newAlone":
+    "From a system new to Hum, apart from the other files",
   "web.import.from.newWith": "From a system new to Hum, the same as {files}",
   "web.import.from.asked": "Where each file is from",
   "web.import.from.notAsked":
@@ -10158,7 +10160,7 @@ export const web = {
   "web.import.from.wasColumn": "ID column until now",
   "web.import.from.newId": "Not in that system’s files yet",
   "web.import.reason.otherList":
-    "Its old number is {value} in Hum, from another file in {batch}. If they’re the same record, change where this file is from to that one.",
+    "Its old number is {value} in Hum, from another file in {batch}. If they’re the same record, say that this file continues that one.",
   "web.import.from.unclear": "Where is {file} from?",
   "web.import.from.checkColumn": "{file} needs its ID column checked",
   "web.import.from.oneColumn":
