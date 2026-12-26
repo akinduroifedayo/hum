@@ -9,6 +9,7 @@ import {
   workOrderStatusLabels,
 } from "@hum/session";
 import { keyAnswer } from "../src/key-status.ts";
+import { runPmSweep } from "../src/pms.ts";
 import { reportResultsNow } from "../src/report-cost.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
@@ -180,6 +181,42 @@ describe("the work order status To plan (#1453)", () => {
     );
     assert.ok(statuses.includes("to_plan"));
     assert.ok(!statuses.includes("approved"));
+  });
+
+  it("reads to_plan on a route's open work order, in the list and the detail", async () => {
+    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+    const list = `/api/sites/${site}/routes`;
+    const made = await call<{ pm: { id: string } }>(lena, "POST", list, {
+      location_id: bay,
+      title: "approved",
+      interval_days: 10,
+      start_on: weekAgo,
+      lead_days: 4,
+      checkpoints: [{ asset_id: asset }],
+    });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    await runPmSweep(h.appPool, new Date());
+    const route = made.body.pm.id;
+    type Open = { title: string; open_work_order: Order | null };
+    const listed = async (who: Headers) =>
+      (
+        await read<{ routes: (Open & { id: string })[] }>(who, list)
+      ).routes.find((r) => r.id === route);
+    const detail = (who: Headers) =>
+      read<Pick<Open, "open_work_order">>(who, `${list}/${route}`);
+
+    assert.equal((await listed(lena))?.open_work_order?.status, "approved");
+    assert.equal((await detail(lena)).open_work_order?.status, "approved");
+    assert.equal((await listed(key))?.title, "approved");
+    assert.deepEqual(
+      [
+        (await listed(key))?.open_work_order?.status,
+        (await detail(key)).open_work_order?.status,
+      ],
+      ["to_plan", "to_plan"],
+    );
   });
 
   it("gives an MCP tool the same status", async () => {

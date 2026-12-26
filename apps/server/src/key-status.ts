@@ -112,6 +112,10 @@ const ANSWERS: Readonly<Record<string, (body: Answer) => void>> = {
     each(body.pms, (pm) => rename(pm.open_work_order, "status")),
   "/api/sites/:siteId/pms/:id": (body) =>
     rename(body.open_work_order, "status"),
+  "/api/sites/:siteId/routes": (body) =>
+    each(body.routes, (route) => rename(route.open_work_order, "status")),
+  "/api/sites/:siteId/routes/:id": (body) =>
+    rename(body.open_work_order, "status"),
   "/api/sites/:siteId/conflicts": conflicts,
   "/api/agent-proposals/:id": (body) => proposal(body.proposal),
   "/api/work-orders/:id/agent-proposals": proposals,
