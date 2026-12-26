@@ -41,6 +41,7 @@ import { HumText, LargeTitle, useShell } from "../shell/ui";
 import { useTapGuard } from "../shell/use-tap-guard.ts";
 import { useFormChanged } from "../sites/leave-form.ts";
 import { ListRow, Panel } from "../work-orders/blocks";
+import type { PhoneFix } from "../work-orders/similar-fixes.ts";
 import { ChoiceRow } from "../work-orders/step-blocks";
 import {
   approvalChange,
@@ -151,6 +152,8 @@ interface Props {
   /** The name of an asset's type, if this phone knows it. */
   typeName?: (asset: string) => string | undefined;
   pmLink?: PmLink | undefined;
+  /** Similar work from this phone's own records, read as it is drawn. */
+  heldSimilar?: (item: ApprovalItem) => PhoneFix[] | null;
 }
 export function ApprovalScreen(props: Props) {
   return props.phone ? (
@@ -172,6 +175,7 @@ function ConnectedScreen({
   onOrder,
   typeName,
   pmLink,
+  heldSimilar,
 }: Props & { phone: PhoneApprovals }) {
   const { platform } = useShell();
   const { store } = phone;
@@ -198,6 +202,7 @@ function ConnectedScreen({
         onOrder={onOrder}
         onDone={onDone}
         typeName={typeName}
+        heldSimilar={heldSimilar}
         pmLink={pmLink}
       />
     );
@@ -459,6 +464,7 @@ function Detail({
   onOrder,
   typeName,
   pmLink,
+  heldSimilar,
 }: {
   phone: LivePhone;
   zone: string;
@@ -469,6 +475,7 @@ function Detail({
   onOrder: Props["onOrder"];
   typeName: Props["typeName"];
   pmLink: Props["pmLink"];
+  heldSimilar: Props["heldSimilar"];
 }) {
   const { store, state } = phone;
   const { item, id, queue, reason, busy, online, failed, uncertain } = state;
@@ -633,6 +640,7 @@ function Detail({
                 zone={zone}
                 online={online}
                 onOrder={onOrder}
+                held={() => heldSimilar?.(item) ?? null}
                 retry={store.retrySimilar}
               />
             ) : null}

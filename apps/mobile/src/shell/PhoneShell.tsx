@@ -61,6 +61,7 @@ import {
 } from "../agent-proposals/phone.ts";
 import type { AgentProposals } from "../agent-proposals/useAgentProposals.ts";
 import { ApprovalScreen } from "../approvals/ApprovalScreen";
+import { heldSimilar } from "../approvals/held-similar.ts";
 import {
   backFromReview,
   type ReviewOrigin,
@@ -3478,6 +3479,9 @@ function Frame({
                   )?.asset_type_id;
                   return locations.types?.find((t) => t.id === type)?.name;
                 }}
+                heldSimilar={(item) =>
+                  heldSimilar(workOrders, item, new Date().toISOString())
+                }
                 pmLink={(pmId) =>
                   pmList?.some((node) => node.pm.id === pmId)
                     ? () =>

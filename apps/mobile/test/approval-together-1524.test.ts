@@ -1,70 +1,36 @@
 import assert from "node:assert/strict";
-import { type TestContext, test } from "node:test";
-import {
-  type ApprovalItem,
-  AUTOMATIC_READ_HEADER,
-  can,
-  type Role,
-} from "@hum/session";
-import { DeviceStore } from "@hum/sync/device";
-import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
-import { approvalApi } from "../src/approvals/api.ts";
-import { labourSeen } from "../src/approvals/labour.ts";
-import { approvalStore } from "../src/approvals/store.ts";
-import type { useApprovals } from "../src/approvals/useApprovals.ts";
-import type { useTappedApproval } from "../src/approvals/useTappedApproval.ts";
-import * as feedModel from "../src/inbox/notification-feed.ts";
-import * as notifications from "../src/inbox/notifications.ts";
-import { notificationsTransport } from "../src/inbox/notifications-api.ts";
-import { createPhoneInbox } from "../src/inbox/phone-inbox.ts";
-import type { useFeedOpening } from "../src/inbox/useFeedOpening.ts";
-import type { useNotifications } from "../src/inbox/useNotifications.ts";
+import { test } from "node:test";
+import type { ApprovalItem } from "@hum/session";
 import {
   decide,
   notificationRequest,
   TAP_DATA_KEYS,
-  type TapTarget,
   tapTarget,
 } from "../src/push/receive.ts";
-import { tapPlan } from "../src/push/tap.ts";
-import type { useTapInTheClear } from "../src/shell/window-leave.ts";
 import {
   at,
-  brief,
   decided,
   evidence,
   item,
   lines,
   listed,
   off,
-  queue,
-  screen,
+  priced,
   settle,
   unlaboured,
-  work,
 } from "./approvals-scene.ts";
-import { emptyInbox, NOW } from "./inbox-1352.ts";
+import {
+  approverPhone,
+  CEDAR,
+  MAPLE,
+  type Now,
+  openings,
+  type Phone,
+} from "./approver-phone.ts";
 import { screen as read, words } from "./inbox-screen.ts";
-import { h, mount } from "./render-bar.ts";
 
 // #1523's counts, openings and waiting push with #1524's evidence, brief and
-// labour, over the shipped hooks, stores and APIs. Only Hum is a stand-in, and
-// the little of the shell that carries a tap from `tapPlan` to the hook.
-
-const MAPLE = { id: "00000000-0000-4000-8000-0000000000f1", code: "MAP01" };
-const CEDAR = { id: "00000000-0000-4000-8000-0000000000f2", code: "CED02" };
-const priced = /412|226/;
-
-const first = {
-  server: "https://plant.invalid",
-  token: "key",
-  personId: "me",
-  siteId: MAPLE.id,
-  held: ["Supervisor"] as readonly Role[],
-  online: true,
-  syncedAt: 1,
-};
-type Now = typeof first;
+// labour, over the phone in `approver-phone.ts`.
 
 const sent = (id: string, site: string | null | undefined) => ({
   title: "WO-30 Repair pump",
@@ -117,349 +83,6 @@ function wokenOf(id: string, kind: string) {
   });
 }
 
-function phone(t: TestContext, start: Partial<Now> = {}) {
-  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
-  const now = { ...first, ...start };
-  /** What Hum answers. Each site has its own approvals waiting. */
-  const hum = {
-    waits: { [MAPLE.id]: ["a", "b"], [CEDAR.id]: ["c"] } as Record<
-      string,
-      string[]
-    >,
-    refuses: false,
-    item: (id: string): object => item(id),
-    evidence: (id: string): object => evidence(id, { similar: [work(1)] }),
-    brief: (id: string, facts: string): object => brief(id, facts),
-    /** Holds back an answer as it was when it was asked for. */
-    hold: (_path: string) => false,
-  };
-  const held: (() => void)[] = [];
-  const asked: { path: string; automatic: boolean }[] = [];
-  const answer = (path: string, init: RequestInit): Response => {
-    const refused = () =>
-      Response.json({ error: "role_refused" }, { status: 403 });
-    const site = /sites\/([^/]+)|[?&]site=([^&]+)/.exec(path);
-    const waiting = hum.waits[site?.[1] ?? site?.[2] ?? ""] ?? [];
-    if (path.startsWith("/api/notifications/waiting"))
-      return Response.json({
-        requests: { count: 0, oldest_at: null, oldest_age_seconds: null },
-        conflicts: { count: 0, oldest_at: null, oldest_age_seconds: null },
-        review: null,
-        agent_proposals: null,
-        approvals: hum.refuses
-          ? null
-          : {
-              count: waiting.length,
-              oldest_at: waiting.length ? at : null,
-              oldest_age_seconds: waiting.length ? 60 : null,
-            },
-      });
-    if (path.startsWith("/api/notifications"))
-      return Response.json({ notifications: [], next: null });
-    if (hum.refuses) return refused();
-    if (path.includes("?"))
-      return Response.json({
-        ...queue,
-        may_see_everyone: false,
-        count: waiting.length,
-        oldest_asked_at: waiting.length ? at : null,
-        items: waiting.map((id) => item(id)),
-      });
-    const [, id = "", what] =
-      /approvals\/(\w+)(?:\/(\w+))?$/.exec(path) ?? assert.fail(path);
-    const body = init.body ? JSON.parse(String(init.body)) : null;
-    if (what === "evidence") return Response.json(hum.evidence(id));
-    if (what === "brief")
-      return Response.json(hum.brief(id, body.facts_version));
-    if (what === "decision") {
-      for (const [at, ids] of Object.entries(hum.waits))
-        hum.waits[at] = ids.filter((waits) => waits !== id);
-      return Response.json({
-        decided: {
-          ...decided,
-          approval_id: id,
-          work_order_id: `job-${id}`,
-          decision: "approved",
-          reason: null,
-        },
-      });
-    }
-    return Response.json(hum.item(id));
-  };
-  const fetch = async (url: string, init: RequestInit) => {
-    const { pathname, search } = new URL(url);
-    const path = pathname + search;
-    asked.push({
-      path,
-      automatic: new Headers(init.headers).get(AUTOMATIC_READ_HEADER) === "1",
-    });
-    const response = answer(path, init);
-    if (hum.hold(path)) await new Promise<void>((go) => held.push(go));
-    return response;
-  };
-
-  const db = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
-  t.after(() => db.close());
-  const device = { confirmedRecords: db.confirmedRecords.bind(db) };
-  let revision = 0;
-  /** A finished sync that says whether Maple's labour cost is open. */
-  const synced = (version: number, open: boolean) =>
-    db.applyPull({
-      sites: [MAPLE.id, CEDAR.id],
-      pages: [
-        {
-          site_id: MAPLE.id,
-          cursor: String(version),
-          more: false,
-          rows: [
-            {
-              table: "site_labour_setting",
-              row: {
-                id: "00000000-0000-4000-8000-0000000000f9",
-                site_id: MAPLE.id,
-                version,
-                field_versions: {},
-                deleted_at: null,
-                categories: [],
-                name_keys: {},
-                labour_cost_open: open,
-              },
-            },
-          ],
-        },
-      ],
-    });
-  synced(1, true);
-  const wholeSites = [MAPLE.id, CEDAR.id];
-
-  const stores: ReturnType<typeof approvalStore>[] = [];
-  const got: {
-    feed?: ReturnType<typeof useNotifications>;
-    tapped?: ReturnType<typeof useTappedApproval>;
-    opened?: ReturnType<typeof useFeedOpening>;
-    phone?: ReturnType<typeof useApprovals>;
-  } = {};
-  const nav: { at: { siteId: string; id: string } | null } = { at: null };
-  let refreshed = 0;
-  let ready = true;
-  /** The sites Hum last said they have. */
-  let sites = [MAPLE, CEDAR];
-  let pressed: TapTarget | null = null;
-  let clear: TapTarget | null = null;
-  const asks: { leave: () => void; stay: () => void }[] = [];
-  let landed: ReturnType<typeof tapPlan>["open"] | "top" = null;
-  // As SignedIn has it: what changes an approval makes Hum count again.
-  const refreshOrders = () => {
-    refreshed += 1;
-    got.feed?.recount();
-  };
-  const mounted = mount(
-    {
-      platform: "ios",
-      fontScale: 1,
-      width: 390,
-      sync: { kind: "synced", ago: "just-now" },
-      mayBeEmpty: true,
-    },
-    "approvals/ApprovalScreen.tsx",
-    "Pair",
-    {
-      ...feedModel,
-      ...notifications,
-      can,
-      labourSeen,
-      createPhoneInbox,
-      notificationsTransport: (server: string, token: string) =>
-        notificationsTransport(server, token, { fetch }),
-      phoneNotificationShelf: () => ({ read: () => null, write: () => {} }),
-      approvalApi: (server: string, token: string) =>
-        approvalApi(server, token, { fetch }),
-      approvalStore: (...given: Parameters<typeof approvalStore>) => {
-        const store = approvalStore(...given);
-        stores.push(store);
-        return store;
-      },
-      showDiscardSheet: (_: string, leave: () => void, stay: () => void) =>
-        void asks.push({ leave, stay }),
-      useSyncExternalStore: (_: unknown, get: () => unknown) => get(),
-      AppState: {
-        currentState: "active",
-        addEventListener: () => ({ remove() {} }),
-      },
-    },
-    [
-      "inbox/useNotifications.ts",
-      "inbox/useFeedOpening.ts",
-      "approvals/useApprovals.ts",
-      "approvals/useTappedApproval.ts",
-      "shell/window-leave.ts",
-    ],
-  );
-  t.after(() => mounted.unmount());
-  const noWindow = { current: null };
-  const draw = () =>
-    mounted.show((named) => ({
-      children: h(() => {
-        const feed = (named("useNotifications") as typeof useNotifications)({
-          ...now,
-          enabled: true,
-          mayReadPurchases: false,
-        });
-        got.feed = feed;
-        const approvals = (named("useApprovals") as typeof useApprovals)({
-          ...now,
-          refreshOrders,
-          device,
-          revision,
-          wholeSites,
-        });
-        got.phone = approvals;
-        // As ApprovalScreen and PhoneShell have it: words not sent are a form.
-        (named("useLeaveForm") as (lost: boolean, words: null) => void)(
-          !!approvals?.store.state().reason,
-          null,
-        );
-        clear = (
-          named("useTapInTheClear") as typeof useTapInTheClear<TapTarget>
-        )(pressed, noWindow, () => {
-          pressed = null;
-        });
-        const atInbox = nav.at?.siteId !== now.siteId;
-        got.tapped = (named("useTappedApproval") as typeof useTappedApproval)({
-          store: ready ? approvals?.store : undefined,
-          siteId: now.siteId,
-          atInbox,
-          show: (id) => {
-            nav.at = { siteId: now.siteId, id };
-          },
-        });
-        got.opened = (named("useFeedOpening") as typeof useFeedOpening)(
-          feed,
-          atInbox,
-        );
-        return null;
-      }),
-    }));
-  /** The counts as the last change was first drawn. */
-  let firstDrawn: ReturnType<typeof counts> | undefined;
-  function counts() {
-    const approvals = got.feed?.approvals;
-    return {
-      row: notifications
-        .waitingRows({
-          held: now.held,
-          inbox: emptyInbox,
-          requests: null,
-          approvals,
-          now: NOW,
-        })
-        .find(({ id }) => id === "approvals")?.count,
-      badge: notifications.inboxBadge({
-        needsReview: 0,
-        unread: 0,
-        requestsWaiting: 0,
-        approvals: approvals?.count,
-      })?.count,
-      queue: stores.at(-1)?.state().queue?.count,
-    };
-  }
-  const show = async (change: Partial<Now> = {}) => {
-    Object.assign(now, change);
-    revision += 1;
-    draw();
-    firstDrawn = counts();
-    draw();
-    await settle();
-    draw();
-    await settle();
-  };
-  const store = () => stores.at(-1) ?? assert.fail("no store");
-  async function opens(tap: TapTarget) {
-    const plan = () =>
-      tapPlan(tap, {
-        siteId: now.siteId,
-        sites,
-        rows: [],
-        onPhone: () => true,
-      });
-    const { switchSite } = plan();
-    if (switchSite)
-      await show({ siteId: switchSite === MAPLE.code ? MAPLE.id : CEDAR.id });
-    pressed = null;
-    if (nav.at) store().open(null);
-    nav.at = null;
-    const { open, scrollToTop } = plan();
-    landed = scrollToTop ? "top" : open;
-    got.tapped?.(open?.kind === "approval" ? open.id : null);
-    if (scrollToTop) got.opened?.();
-    await show();
-  }
-  return {
-    hum,
-    show,
-    store,
-    stores,
-    nav,
-    synced,
-    refreshed: () => refreshed,
-    /** Whether the shell has the site's approvals yet. */
-    ready(now: boolean) {
-      ready = now;
-    },
-    /** Access given or ended, as the next session answer says it. */
-    sites(now: typeof sites) {
-      sites = now;
-    },
-    asks,
-    landed: () => landed,
-    /** Presses it: a form is asked about, another site opens, as in the shell. */
-    async press(tap: TapTarget) {
-      landed = null;
-      pressed = tap;
-      draw();
-      draw();
-      if (clear !== tap) return;
-      await opens(tap);
-    },
-    /** What the person answers about the words they would lose. */
-    async answer(choice: "leave" | "stay") {
-      const tap = pressed;
-      asks.shift()?.[choice]();
-      draw();
-      draw();
-      if (choice === "leave" && tap && clear === tap) await opens(tap);
-      else await show();
-    },
-    /** From the list, as its row does. */
-    async pick(id: string) {
-      store().open(id);
-      nav.at = { siteId: now.siteId, id };
-      await show();
-    },
-    /** The 15-second refresh. */
-    async refresh() {
-      t.mock.timers.tick(15_000);
-      await show();
-    },
-    async release() {
-      hum.hold = () => false;
-      for (const go of held.splice(0)) go();
-      await show();
-    },
-    /** What was asked since the last look. */
-    asked: () => asked.splice(0),
-    counts,
-    firstDrawn: () => firstDrawn,
-    page: () => screen(store())(),
-    held: () => JSON.stringify(store().state().evidence),
-  };
-}
-type Phone = ReturnType<typeof phone>;
-/** The reads of an approval itself that say a person asked. */
-const openings = (asked: ReturnType<Phone["asked"]>) =>
-  asked
-    .filter(({ path, automatic }) => /approvals\/\w+$/.test(path) && !automatic)
-    .map(({ path }) => path.split("/").at(-1));
 const same = (count: number | undefined) => ({
   row: count,
   badge: count || undefined,
@@ -469,7 +92,7 @@ const same = (count: number | undefined) => ({
 test("a push and an Inbox row each open the approval with its evidence and brief, as one opening", async (t) => {
   for (const from of ["push", "row"]) {
     await t.test(from, async (t) => {
-      const p = phone(t);
+      const p = approverPhone(t);
       await p.show();
       p.asked();
       if (from === "push") await p.press(pushOf("a"));
@@ -500,7 +123,7 @@ test("a push and an Inbox row each open the approval with its evidence and brief
 });
 
 test("rereads after refused evidence, and after labour closes, are never an opening", async (t) => {
-  const p = phone(t);
+  const p = approverPhone(t);
   await p.show();
   await p.pick("a");
   p.asked();
@@ -531,7 +154,7 @@ test("rereads after refused evidence, and after labour closes, are never an open
 });
 
 test("an approval opened with no signal is no opening, then or once signal is back", async (t) => {
-  const p = phone(t);
+  const p = approverPhone(t);
   await p.show();
   await p.pick("a");
   await p.show({ online: false });
@@ -555,7 +178,7 @@ test("a push whose approval answers late lands in no other site, role or account
   for (const [what, change] of changes)
     for (const late of ["item", "evidence", "brief"])
       await t.test(`${what}, late ${late}`, async (t) => {
-        const p = phone(t, { held: ["Manager"] });
+        const p = approverPhone(t, { held: ["Manager"] });
         p.synced(2, false);
         await p.show();
         p.asked();
@@ -604,7 +227,7 @@ test("a push whose approval answers late lands in no other site, role or account
 });
 
 test("a push for another site opens there, and nothing of the site left behind", async (t) => {
-  const p = phone(t);
+  const p = approverPhone(t);
   await p.show();
   await p.pick("a");
   p.asked();
@@ -619,7 +242,7 @@ test("a push for another site opens there, and nothing of the site left behind",
 test("a push pressed before the site's approvals are ready opens once they are, unless they left", async (t) => {
   for (const leaves of [false, true])
     await t.test(leaves ? "left" : "stayed", async (t) => {
-      const p = phone(t);
+      const p = approverPhone(t);
       p.ready(false);
       await p.show();
       p.asked();
@@ -644,7 +267,7 @@ test("a push pressed before the site's approvals are ready opens once they are, 
 test("a push for an approval kept with labour shows none of it once the site closed", async (t) => {
   for (const online of [true, false])
     await t.test(online ? "while Hum is slow" : "with no signal", async (t) => {
-      const p = phone(t);
+      const p = approverPhone(t);
       await p.show();
       await p.pick("a");
       assert.match(p.held(), priced);
@@ -675,7 +298,7 @@ test("a push for an approval kept with labour shows none of it once the site clo
 test("labour that closes while the pushed approval loads leaves it open, and nothing priced lands", async (t) => {
   for (const late of ["item", "evidence", "brief"])
     await t.test(late, async (t) => {
-      const p = phone(t);
+      const p = approverPhone(t);
       await p.show();
       p.hum.hold = (path) =>
         late === "item" ? path.endsWith("/a") : path.endsWith(`a/${late}`);
@@ -700,7 +323,7 @@ test("labour that closes while the pushed approval loads leaves it open, and not
 });
 
 test("the Inbox row, the badge and the queue agree after a decision, a refusal and a site switch", async (t) => {
-  const p = phone(t);
+  const p = approverPhone(t);
   await p.show();
   assert.deepEqual(p.counts(), same(2));
   await p.press(pushOf("a"));
@@ -733,7 +356,7 @@ test("the Inbox row, the badge and the queue agree after a decision, a refusal a
 });
 
 test("a role change is counted again at once, without waiting for a sync", async (t) => {
-  const p = phone(t);
+  const p = approverPhone(t);
   await p.show();
   assert.deepEqual(p.counts(), same(2));
   p.hum.refuses = true;
@@ -759,7 +382,7 @@ test("a push for an approval answered or ended meanwhile says so, with no brief 
   ];
   for (const [what, over, said] of answers)
     await t.test(what, async (t) => {
-      const p = phone(t);
+      const p = approverPhone(t);
       await p.show();
       await p.pick("a");
       p.store().open(null);
@@ -791,7 +414,7 @@ test("an iPhone's tap opens the approval that waits, and the work order for any 
     ["fetched", wokenOf("a", "approval_waiting")],
   ] as const)
     await t.test(from, async (t) => {
-      const p = phone(t);
+      const p = approverPhone(t);
       await p.show();
       p.asked();
       await p.press(tap);
@@ -807,7 +430,7 @@ test("an iPhone's tap opens the approval that waits, and the work order for any 
     ["assigned", wokenOf("a", "assigned")],
   ] as const)
     await t.test(`other, ${from}`, async (t) => {
-      const p = phone(t);
+      const p = approverPhone(t);
       await p.show();
       p.asked();
       await p.press(tap);
@@ -837,7 +460,7 @@ test("a push for a site that isn't known to be theirs opens the top of the Inbox
   for (const site of ["site-9", null, undefined, " ", CEDAR.id])
     for (const online of [true, false])
       await t.test(`${site}, ${online ? "online" : "offline"}`, async (t) => {
-        const p = phone(t);
+        const p = approverPhone(t);
         await p.show();
         // This phone still holds it, from when it was theirs to read.
         await p.pick("a");
@@ -860,7 +483,7 @@ test("a push for a site that isn't known to be theirs opens the top of the Inbox
 test("a tap still waiting for its site's approvals is dropped once the site goes, or another push takes over", async (t) => {
   for (const by of ["access ended", "going elsewhere", "a push to the top"])
     await t.test(by, async (t) => {
-      const p = phone(t);
+      const p = approverPhone(t);
       p.ready(false);
       await p.show();
       p.asked();
@@ -888,7 +511,7 @@ test("a pushed approval asks before it takes a half-written rejection's place", 
     await t.test(
       `${next.kind === "record" && `${next.approvalId} at ${next.siteId}`}`,
       async (t) => {
-        const p = phone(t);
+        const p = approverPhone(t);
         await p.show();
         await p.pick("a");
         const typed = "Check the seal first";
@@ -919,7 +542,7 @@ test("a pushed approval asks before it takes a half-written rejection's place", 
 test("across a role change only their own words stay, and only on that approval", async (t) => {
   for (const online of [true, false])
     await t.test(online ? "online" : "offline", async (t) => {
-      const p = phone(t, { held: ["Manager"] });
+      const p = approverPhone(t, { held: ["Manager"] });
       p.synced(2, false);
       await p.show();
       await p.pick("a");
@@ -961,7 +584,7 @@ test("across a role change only their own words stay, and only on that approval"
 test("labour that closes as they type leaves the words and the approval", async (t) => {
   for (const online of [true, false])
     await t.test(online ? "online" : "offline", async (t) => {
-      const p = phone(t);
+      const p = approverPhone(t);
       await p.show();
       await p.pick("a");
       const typed = "Check the seal first";
@@ -993,7 +616,7 @@ test("a role or labour lost while a tap waits, or its approval loads, leaves not
         await t.test(
           `${lost}, ${when}, ${online ? "online" : "offline"}`,
           async (t) => {
-            const p = phone(t, {
+            const p = approverPhone(t, {
               held: [lost === "labour by role" ? "Manager" : "Supervisor"],
             });
             if (lost === "labour by role") p.synced(2, false);

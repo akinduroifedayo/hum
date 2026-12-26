@@ -15,6 +15,7 @@ import {
   workTypeLabels,
 } from "@hum/session";
 import { formatPhoneDuration } from "../work-orders/hold-model.ts";
+import type { PhoneFix } from "../work-orders/similar-fixes.ts";
 import type { FetchedBrief } from "./evidence.ts";
 
 export function decisionText(item: ApprovalItem, personId: string) {
@@ -255,6 +256,30 @@ export function similarText(
     .filter(Boolean)
     .join(". ");
   return { where, date, fields, note, spoken };
+}
+
+/** What this phone holds of its own, never as all there is: others like it need signal. */
+export function heldWords(
+  fixes: readonly PhoneFix[],
+  item: ApprovalItem,
+  type: string | undefined,
+) {
+  const noun = type
+    ? inSentence(type)
+    : item.asset
+      ? t("mobile.similar.asset")
+      : t("mobile.similar.location");
+  return {
+    here: t("mobile.similar.here", { type: noun }),
+    limit: t(
+      !fixes.length
+        ? "mobile.similar.missing"
+        : type
+          ? "mobile.similar.held"
+          : "mobile.similar.local",
+      { type: noun },
+    ),
+  };
 }
 
 export function noSimilar(type: string | undefined) {

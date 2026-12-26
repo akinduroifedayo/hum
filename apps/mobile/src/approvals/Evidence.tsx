@@ -3,7 +3,6 @@ import {
   type ApprovalItem,
   type EvidenceSource,
   pmDraftReviewCopy,
-  type SimilarWork,
   spokenText,
 } from "@hum/session";
 import { phoneSizes, spacing } from "@hum/tokens";
@@ -14,9 +13,11 @@ import { largeTextScale } from "../shell/layout.ts";
 import { SkeletonBars } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Panel } from "../work-orders/blocks";
+import { fixText, type PhoneFix } from "../work-orders/similar-fixes.ts";
 import {
   briefSources,
   fetchedText,
+  heldWords,
   noSimilar,
   similarText,
   sourceName,
@@ -137,6 +138,7 @@ export function ApprovalSimilar({
   zone,
   online,
   onOrder,
+  held,
   retry,
 }: {
   evidence: EvidenceView;
@@ -146,10 +148,15 @@ export function ApprovalSimilar({
   zone: string;
   online: boolean;
   onOrder: OpenOrder;
+  /** Earlier work from this phone's own records, or null when it can't look. */
+  held: () => PhoneFix[] | null;
   retry: () => void;
 }) {
   const { colors } = useShell();
   const works = typeof similar === "string" ? null : similar;
+  const local = similar === "missing" && !online ? held() : null;
+  const words = local && heldWords(local, item, type);
+  const count = (works ?? local)?.length;
   return (
     <Panel style={styles.card}>
       <View style={styles.words}>
@@ -159,7 +166,7 @@ export function ApprovalSimilar({
           color={colors.textPrimary}
         >
           {t("mobile.approvals.similar")}
-          {works?.length ? ` ${works.length}` : ""}
+          {count ? ` ${count}` : ""}
         </HumText>
         {works && fetched_at && !online ? (
           <HumText type="meta" color={colors.textSecondary}>
@@ -179,6 +186,23 @@ export function ApprovalSimilar({
           </HumText>
           <ItemButton label={t("mobile.approvals.retry")} onPress={retry} />
         </View>
+      ) : local && words ? (
+        <>
+          <HumText type="body" color={colors.textSecondary}>
+            {words.limit}
+          </HumText>
+          {local.map((fix) => {
+            const { label, ...said } = fixText(fix, words.here, zone);
+            return (
+              <SimilarRow
+                key={fix.id}
+                work={fix}
+                words={{ ...said, spoken: label }}
+                onPress={() => onOrder(fix.id, fix.code)}
+              />
+            );
+          })}
+        </>
       ) : similar === "missing" ? (
         <HumText type="body" color={colors.textSecondary}>
           {t("mobile.approvals.similarMissing")}
@@ -212,8 +236,8 @@ function SimilarRow({
   words: { where, date, fields, note, spoken },
   onPress,
 }: {
-  work: SimilarWork;
-  words: ReturnType<typeof similarText>;
+  work: { problem: string; code: string };
+  words: Omit<ReturnType<typeof similarText>, "date"> & { date: string | null };
   onPress: () => void;
 }) {
   const { colors, fontScale } = useShell();
@@ -236,9 +260,11 @@ function SimilarRow({
         <HumText type="meta" color={colors.textSecondary}>
           {where}
         </HumText>
-        <HumText type="meta" color={colors.textSecondary}>
-          {date}
-        </HumText>
+        {date ? (
+          <HumText type="meta" color={colors.textSecondary}>
+            {date}
+          </HumText>
+        ) : null}
       </View>
       {note ? (
         <HumText type="body" color={colors.textSecondary}>

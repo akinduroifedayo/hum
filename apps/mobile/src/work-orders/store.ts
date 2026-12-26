@@ -174,7 +174,7 @@ export function workOrdersOf(
   const nodes: WorkOrderNode[] = [];
   const pending: WorkOrderEvent[] = [];
   for (const { record, sync, refusal, media } of store.recordsWithSync(TABLE)) {
-    if (record.site_id !== siteId) continue;
+    if (record.site_id !== siteId || record.data.deleted_at) continue;
     const create = made.get(record.id);
     const at = create?.made_at ?? new Date(0).toISOString();
     const start = create?.on_the_spot;
