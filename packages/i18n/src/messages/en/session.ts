@@ -714,6 +714,11 @@ export const session = {
   "session.ai.reportDrafts.equipmentTypes":
     "names of the site’s equipment types",
   "session.ai.reportDrafts.language": "the site’s language",
+  "session.ai.similarFixes.label": "Similar past fixes",
+  "session.ai.similarFixes.fixes":
+    "problems, causes, remedies, parts and times from up to three earlier work orders",
+  "session.ai.similarFixes.usualTime": "their usual time",
+  "session.ai.similarFixes.language": "the site’s language",
   "session.ai.AI_MODE_LABELS.on": "On",
   "session.ai.AI_MODE_LABELS.own_key": "Own key",
   "session.ai.AI_MODE_LABELS.own_agent": "Own agent",
@@ -2109,7 +2114,6 @@ export const session = {
   "session.work-order-documents.instructionRow.waiting":
     "v{number} waiting for approval",
   "session.work-order-lifecycle.workOrderStatusLabels.requested": "Requested",
-  "session.work-order-lifecycle.workOrderStatusLabels.approved": "Approved",
   "session.work-order-lifecycle.workOrderStatusLabels.to_plan": "To plan",
   "session.work-order-lifecycle.workOrderStatusLabels.planned": "Planned",
   "session.work-order-lifecycle.workOrderStatusLabels.scheduled": "Scheduled",
@@ -2506,6 +2510,14 @@ export const session = {
     "Reserved parts picked to staging",
   "session.notifications.what.workPartsKitReady": "Parts kit marked ready",
   "session.notifications.what.reportReady": "Your report is ready",
+  "session.notifications.what.workOrderCreated": "Work order created",
+  "session.notifications.what.workOrderStatusMoved": "Work order status moved",
+  "session.notifications.what.assetCreated": "Asset created",
+  "session.notifications.what.assetChanged": "Asset changed",
+  "session.notifications.what.locationCreated": "Location created",
+  "session.notifications.what.locationChanged": "Location changed",
+  "session.notifications.what.pmCreated": "PM created",
+  "session.notifications.what.pmChanged": "PM changed",
   "session.notifications.what.reportFailed": "Your report couldn't be prepared",
   "session.notifications.what.reportExportReady": "Your report file is ready",
   "session.notifications.what.reportExportFailed":

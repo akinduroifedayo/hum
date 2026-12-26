@@ -1,5 +1,6 @@
 import {
   amount,
+  bool,
   isObject,
   isUuid,
   list,
@@ -8,6 +9,20 @@ import {
   strOrNull,
   unreadable,
 } from "./parse.ts";
+
+/**
+ * The AI lines over the list (#1477). `ready` is false while Hum wouldn't
+ * write any: AI is off, or the list holds nothing to sum up.
+ */
+export interface SimilarFixSummary {
+  ready: boolean;
+  summary: {
+    text: string;
+    written_at: string;
+    /** The list it was written from, as this person may see it. */
+    fixes: SimilarFix[];
+  } | null;
+}
 
 /** An earlier work order like the one a person has open, with what fixed it (AI rule 14). */
 export interface SimilarFix {
@@ -51,4 +66,19 @@ export function parseSimilarFixes(body: unknown): SimilarFix[] {
         : null,
     };
   });
+}
+
+export function parseSimilarFixSummary(body: unknown): SimilarFixSummary {
+  const answer = object(body, "similar.summary");
+  const ready = bool(answer.ready, "similar.ready");
+  if (answer.summary === null) return { ready, summary: null };
+  const summary = object(answer.summary, "similar.summary");
+  return {
+    ready,
+    summary: {
+      text: str(summary.text, "similar.text"),
+      written_at: str(summary.written_at, "similar.written_at"),
+      fixes: parseSimilarFixes(summary),
+    },
+  };
 }
