@@ -116,8 +116,8 @@ export const lateText = (reason: LateReason) =>
 
 export function flagText(
   flag: Flag,
-  meter: Meter,
-  last: Point | null | undefined,
+  meter: Pick<Meter, "unit" | "flag_multiple">,
+  last: Pick<Point, "value" | "at"> | null | undefined,
   average: number | null,
   value: number,
   at: string,
@@ -138,7 +138,11 @@ export function flagText(
     days:
       days < 0.1
         ? t("web.meters.lessThanDay")
-        : t("web.meters.days", { count: days, value: rateText(days) }),
+        : t("web.meters.days", {
+            // As written, so 1.01 days reads `1 day`.
+            count: Number(days.toFixed(1)),
+            value: rateText(days),
+          }),
   };
   return flag === "high_use" && average !== null
     ? t("web.meters.highUse", {
