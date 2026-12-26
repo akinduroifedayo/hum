@@ -144,7 +144,10 @@ const NOT_FOR_KEYS: readonly (readonly [RegExp, string])[] = [
     /\/reports\/:id\/(?:views|grants|sharing|versions|dependents|schedules|snapshots)(?:\/|$)/,
     "how a report's owner edits, shares and sends it",
   ],
-  [/\/pm-compliance\/explanation$/, "chart Insights, with a person's dismissals"],
+  [
+    /\/pm-compliance\/explanation$/,
+    "chart Insights, with a person's dismissals",
+  ],
   [
     /\/(?:content|main-photo\/:photoId)$|^\/api\/flag-photos\/|\/audit\/exports\/:id$|\/time-sheet(?:\/exports\/:pressId)?$/,
     FILE,
@@ -182,7 +185,8 @@ describe("every server action has an explicit permission rule (#67)", () => {
       [...offered].sort(),
       "Give a new record read an MCP tool in mcp-reads.ts and a case in key-reads.test.ts, or say in NOT_FOR_KEYS why no key gets it.",
     );
-    for (const path of offered) assert.equal(agentCall("GET", path), "read", path);
+    for (const path of offered)
+      assert.equal(agentCall("GET", path), "read", path);
     // What is said here is what a key's call meets: a file opens, the rest are a person's.
     for (const [route, reason] of NOT_FOR_KEYS) {
       const paths = reads.filter((path) => route.test(path));

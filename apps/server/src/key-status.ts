@@ -90,14 +90,14 @@ const SYNCED: Readonly<Record<string, (row: unknown) => void>> = {
 
 /** A Backlog chart grouped by status names each group by it: as `key`, or in a pivot row's `path`. */
 function groupKeys(value: unknown): void {
-  if (Array.isArray(value)) return value.forEach(groupKeys);
+  if (Array.isArray(value)) for (const item of value) groupKeys(item);
   if (!isObject(value)) return;
   rename(value, "key");
   if (Array.isArray(value.path))
     value.path = value.path.map((name) =>
       name === STORED ? KEY_TO_PLAN : name,
     );
-  Object.values(value).forEach(groupKeys);
+  for (const inner of Object.values(value)) groupKeys(inner);
 }
 
 const proposal = (view: unknown): void => {
