@@ -7,7 +7,9 @@ import {
   checkCrossFileKeys,
   checkFixture,
   crossFileKeys,
+  expectedGeneratedWorkOrder,
   fixtures,
+  generatedWorkOrderKey,
 } from "./import-fixtures/cases.ts";
 import { generateWorkOrders } from "./import-fixtures/generate.ts";
 
@@ -93,34 +95,62 @@ test("a changed cross-file outcome is rejected with the original inputs", () => 
   );
 });
 
-test("split and volume exports match the independent work order key on every page", (t) => {
-  const directory = mkdtempSync(join(tmpdir(), "hum-import-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
-  generateWorkOrders(directory);
-
-  for (const [name, files, size, headings] of [
-    ["split", 2, 200, "ID,Title,Status"],
-    ["volume", 100, 500, "Work Order ID,Work Order Title,Work Order Status"],
-  ] as const) {
-    assert.equal(readdirSync(join(directory, name)).length, files);
-    let expectedId = 1;
-    let expectedStatus = "Queued";
-    for (let page = 1; page <= files; page++) {
+function checkGeneratedExports(
+  directory: string,
+  outcomes?: Parameters<typeof expectedGeneratedWorkOrder>[1],
+) {
+  assert.deepEqual(readdirSync(directory).sort(), ["split", "volume"]);
+  for (const [name, { pages, rowsPerPage, headings }] of Object.entries(
+    generatedWorkOrderKey.exports,
+  )) {
+    assert.equal(readdirSync(join(directory, name)).length, pages);
+    let ordinal = 1;
+    let expectedSourceStatus = "Queued";
+    for (let page = 1; page <= pages; page++) {
       const file = join(directory, name, `work-orders-${page}.csv`);
       const [header, ...rows] = readFileSync(file, "utf8")
         .trimEnd()
         .split("\n");
       assert.equal(header, headings, file);
-      assert.equal(rows.length, size, file);
-      for (const row of rows) {
-        const [id, title, status, ...extra] = row.split(",");
-        assert.equal(id, `W-${expectedId}`, file);
-        assert.equal(title, `Inspect fixture ${expectedId}`, file);
-        assert.equal(status, expectedStatus, file);
+      assert.equal(rows.length, rowsPerPage, file);
+      for (const [index, row] of rows.entries()) {
+        const [id, title, sourceStatus, ...extra] = row.split(",");
+        assert.equal(sourceStatus, expectedSourceStatus, file);
         assert.equal(extra.length, 0, file);
-        expectedId++;
-        expectedStatus = expectedStatus === "Queued" ? "Signed off" : "Queued";
+        const mapped =
+          sourceStatus === "Signed off"
+            ? { id, title, status: "Closed", imported: true }
+            : { id, title, status: "To plan" };
+        assert.deepEqual(
+          mapped,
+          expectedGeneratedWorkOrder(ordinal, outcomes),
+          `${file} row ${index + 2}: mapped work order disagrees with the answer key`,
+        );
+        ordinal++;
+        expectedSourceStatus =
+          expectedSourceStatus === "Queued" ? "Signed off" : "Queued";
       }
     }
   }
+}
+
+test("split and volume exports match the independent work order key on every page", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "hum-import-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  generateWorkOrders(directory);
+  checkGeneratedExports(directory);
+
+  await t.test(
+    "a changed generated outcome is rejected with the original inputs",
+    () => {
+      const changed = {
+        ...generatedWorkOrderKey.outcomes,
+        Queued: generatedWorkOrderKey.outcomes["Signed off"],
+      };
+      assert.throws(
+        () => checkGeneratedExports(directory, changed),
+        /mapped work order disagrees with the answer key/,
+      );
+    },
+  );
 });

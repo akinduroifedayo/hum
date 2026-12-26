@@ -27,7 +27,7 @@ node apps/server/test/import-fixtures/generate.ts /path/to/new/output-directory
 node --test apps/server/test/import-fixtures.test.ts
 ```
 
-The generator writes inputs under `split/` and `volume/`. Run the exports as separate batches. In either directory, numeric page order is source order. The compact answer key has no errors. All IDs from `W-1` through `W-400` or `W-50000` produce one work order each, titled `Inspect fixture <number>`. Odd IDs land To plan after mapping Queued. Even IDs land Closed and marked imported after mapping Signed off. The test checks every input row against this sequence. The volume is a measurement input.
+The generator writes inputs under `split/` and `volume/`. Run the exports as separate batches. In either directory, numeric page order is source order. Use `generatedWorkOrderKey` and `expectedGeneratedWorkOrder` in `cases.ts` to score the mapped records. The key covers every data row and expects no errors. The test checks source and mapped values independently.
 
 `cases.ts` gives the small-file keys in source row order after each header. CSV cases use `rows`. The workbook groups outcomes by sheet name. Each fingerprint covers both the input bytes and the reviewed outcomes. A separate fingerprint covers the three asset inputs and the duplicate and refresh outcomes together. Review both inputs and outcomes before updating a fingerprint.
 

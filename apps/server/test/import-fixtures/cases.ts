@@ -356,6 +356,44 @@ export const crossFileKeys = {
   refreshMissing: Outcome;
 };
 
+type GeneratedOutcome =
+  | { status: "To plan" }
+  | { status: "Closed"; imported: true };
+
+export const generatedWorkOrderKey = {
+  exports: {
+    split: { pages: 2, rowsPerPage: 200, headings: "ID,Title,Status" },
+    volume: {
+      pages: 100,
+      rowsPerPage: 500,
+      headings: "Work Order ID,Work Order Title,Work Order Status",
+    },
+  },
+  outcomes: {
+    Queued: { status: "To plan" },
+    "Signed off": { status: "Closed", imported: true },
+  },
+} as const satisfies {
+  exports: Record<
+    string,
+    { pages: number; rowsPerPage: number; headings: string }
+  >;
+  outcomes: Record<string, GeneratedOutcome>;
+};
+
+export function expectedGeneratedWorkOrder(
+  ordinal: number,
+  outcomes: Readonly<
+    Record<keyof typeof generatedWorkOrderKey.outcomes, GeneratedOutcome>
+  > = generatedWorkOrderKey.outcomes,
+) {
+  return {
+    id: `W-${ordinal}`,
+    title: `Inspect fixture ${ordinal}`,
+    ...outcomes[ordinal % 2 === 0 ? "Signed off" : "Queued"],
+  };
+}
+
 const crossFileInputs = [
   "atlas-asset.csv",
   "duplicate-assets.csv",
