@@ -199,16 +199,26 @@ export const importCopy = {
     site: string,
     headers: readonly string[],
   ): string => {
+    const label = refusal.kind
+      ? `${t(`web.import.kind.${refusal.kind}`)} · `
+      : "";
     switch (refusal.error) {
       case "needs_identifying_column":
-        return t(`web.import.needsId.${kind}`, { site });
+        return refusal.source
+          ? label + t("web.import.needsSourceId")
+          : t(`web.import.needsId.${kind}`, { site });
       case "imported_without_ids":
-        return t("web.import.withoutIds", { batch: number(refusal.batch) });
+        return (
+          label + t("web.import.withoutIds", { batch: number(refusal.batch) })
+        );
       case "identified_by_other_column":
-        return t("web.import.otherColumn", {
-          batch: number(refusal.batch),
-          column: importCopy.columnName(headers, refusal.column),
-        });
+        return (
+          label +
+          t("web.import.otherColumn", {
+            batch: number(refusal.batch),
+            column: importCopy.columnName(headers, refusal.column),
+          })
+        );
     }
   },
 };

@@ -758,3 +758,21 @@ describe("narrow whole import", () => {
       );
     });
 });
+
+it("names the kind when a source in a set was identified another way", () => {
+  assert.match(
+    importCopy.refusal(
+      {
+        error: "identified_by_other_column",
+        batch: 1,
+        column: 0,
+        kind: "asset",
+        source: "press.csv",
+      },
+      "asset",
+      "Bay",
+      ["ID"],
+    ),
+    /Assets/,
+  );
+});

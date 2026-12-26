@@ -9945,6 +9945,8 @@ export const web = {
   "web.import.file.several": "Choose one file at a time.",
   "web.import.file.unreadable":
     "The browser couldn’t open it. Choose it again.",
+  "web.import.needsSourceId":
+    "Choose a column that identifies each record so Hum can tell which ones are in another file or already here.",
   "web.import.needsId.location":
     "Locations came into {site} from an import before. Without a column that identifies each one, Hum can’t tell which are already here.",
   "web.import.needsId.asset":
