@@ -366,7 +366,9 @@ export function AgentProposalsInbox({
 
     if (refusal.kind === "replace") put(refusal.view);
     else if (refusal.kind === "decided")
-      put(withDecided(shown, refusal.state, refusal.decided));
+      put(
+        withDecided(shown, refusal.state, refusal.decided, refusal.closed_as),
+      );
     else if (refusal.kind === "barred") {
       put(barredView(shown));
       loadDetail(shown.id, true);

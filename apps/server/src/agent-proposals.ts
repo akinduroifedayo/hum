@@ -2441,6 +2441,7 @@ export function createAgentProposalsService({
         by_name: null,
         at: new Date(now()).toISOString(),
       },
+      ...(row.closed_as ? { closed_as: row.closed_as } : {}),
     });
   }
 

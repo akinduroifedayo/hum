@@ -1,4 +1,5 @@
 import {
+  type AgentProposalClosedAs,
   type AgentProposalConfirm,
   type AgentProposalDecided,
   type AgentProposalDecision,
@@ -502,6 +503,7 @@ export type Refusal =
       kind: "decided";
       state: AgentProposalState;
       decided: AgentProposalDecided;
+      closed_as?: AgentProposalClosedAs;
     }
   | { kind: "reload"; toast: string | null }
   // The person may not decide it any more, or it isn't here any more. The
@@ -616,6 +618,7 @@ export function refusalOf(
         kind: "decided",
         state: failure.state,
         decided: failure.decided,
+        ...(failure.closed_as ? { closed_as: failure.closed_as } : {}),
       };
     case "role_refused":
       return { kind: "barred", text: copy.roleRefused };

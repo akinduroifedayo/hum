@@ -810,6 +810,12 @@ describe("comments on work orders from a key (#1473)", () => {
     );
     for (const id of [waits, inUndo])
       assert.equal((await view(id, "Sam")).closed_as, "comment_withdrawn");
+    const late = await confirm(waits);
+    assert.equal(late.status, 409);
+    assert.deepEqual(
+      [late.body.error, late.body.state, late.body.closed_as],
+      ["already_decided", "closed", "comment_withdrawn"],
+    );
     const again = await withdraw("Plant Copilot", order.id, comment);
     assert.equal(again.status, 409);
     assert.equal(again.body.error, "comment_withdrawn");

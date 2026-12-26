@@ -184,7 +184,7 @@ export function RecordProposals({
       put(refusal.view);
       if (refusal.toast) notify(refusal.toast);
     } else if (refusal.kind === "decided")
-      put(withDecided(view, refusal.state, refusal.decided));
+      put(withDecided(view, refusal.state, refusal.decided, refusal.closed_as));
     else if (refusal.kind === "toast") say(refusal.text);
     else if (refusal.kind === "barred") {
       put(barredView(view));

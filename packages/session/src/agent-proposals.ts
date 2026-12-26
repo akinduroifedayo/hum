@@ -735,6 +735,8 @@ export type AgentProposalError =
       error: "already_decided";
       state: AgentProposalState;
       decided: AgentProposalDecided;
+      /** Why it closed, when it did. */
+      closed_as?: AgentProposalClosedAs;
     }
   | { error: "proposal_changed"; proposal: AgentProposalView }
   | { error: "priority_changed"; proposal: AgentProposalView }
@@ -1262,8 +1264,9 @@ export function withDecided(
   view: AgentProposalView,
   state: AgentProposalState,
   decided: AgentProposalDecided,
+  closedAs: AgentProposalClosedAs | null = view.closed_as,
 ): AgentProposalView {
-  return { ...view, state, decided, undo_until: null };
+  return { ...view, state, decided, closed_as: closedAs, undo_until: null };
 }
 
 /** A confirm where any field ended other than as proposed reads Edited. */
@@ -2119,6 +2122,15 @@ export function parseAgentProposalError(
           error: "already_decided",
           state: oneOf(body.state, STATES, "state"),
           decided: decided(body.decided, "decided"),
+          ...(body.closed_as === undefined
+            ? {}
+            : {
+                closed_as: oneOf(
+                  body.closed_as,
+                  agentProposalClosedAs,
+                  "closed_as",
+                ),
+              }),
         };
       case "proposal_changed":
       case "priority_changed":

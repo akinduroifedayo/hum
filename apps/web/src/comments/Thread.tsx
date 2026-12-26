@@ -275,7 +275,7 @@ export function CommentRow({
   landed?: boolean;
   /** Its tint, until the person scrolls or 10 s pass. */
   tinted?: boolean;
-  /** Leaves out how long it can still be edited. */
+  /** Leaves out a program's tile, and how long the comment can still be edited. */
   brief?: boolean;
 }) {
   const when = (at: string) => siteClock(at, zone);
@@ -287,10 +287,12 @@ export function CommentRow({
       tabIndex={landed ? -1 : undefined}
     >
       {program ? (
-        <SourceTile
-          // i18n-ignore: the audit source its tile is drawn for
-          source={program.kind === "integration" ? "Integration" : "Agent"}
-        />
+        brief ? null : (
+          <SourceTile
+            // i18n-ignore: the audit source its tile is drawn for
+            source={program.kind === "integration" ? "Integration" : "Agent"}
+          />
+        )
       ) : (
         <div className="comment-avatar" aria-hidden="true">
           {comment.author.name

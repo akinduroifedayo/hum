@@ -1300,6 +1300,28 @@ describe("a program's comment on a work order (#1473)", () => {
     });
   });
 
+  it("gives the real reason when the edit closed before the confirm reached Hum", () => {
+    const decided = { by_name: null, at: "2026-12-09T08:20:00.000Z" };
+    const refusal = refusalOf({
+      error: "already_decided",
+      state: "closed",
+      decided,
+      closed_as: "comment_withdrawn",
+    });
+    assert.ok(refusal.kind === "decided");
+    assert.deepEqual(
+      blockMode(
+        withDecided(change, refusal.state, decided, refusal.closed_as),
+        true,
+        TZ,
+      ),
+      {
+        kind: "closed",
+        line: "The comment was withdrawn, so this edit can’t be confirmed. Nothing changed.",
+      },
+    );
+  });
+
   it("asks until Hum has finished, then says why it wasn't posted", async () => {
     const decided = { by_name: "Priya Nair", at: "2026-12-09T08:14:00.000Z" };
     const outcome = (...reads: AgentProposalView[]) =>

@@ -1793,12 +1793,7 @@ button.audit-activity-more {
 .audit-activity-head[data-short],
 .audit-activity-head[data-short]
   ~ .activity-group
-  :is(
-    .audit-activity-icon,
-    .comment-avatar,
-    .comment-row > .audit-source-tile,
-    .comment-meta:empty
-  ),
+  :is(.audit-activity-icon, .comment-avatar, .comment-meta:empty),
 .audit-activity-head[data-short]
   ~ .activity-group
   li.audit-activity-entry:has(+ li)::before {

@@ -24,6 +24,7 @@ const { CloseOutSummary } = await import(
   "../src/work-orders/CloseOutSection.tsx"
 );
 const { CommentComposer } = await import("../src/comments/Thread.tsx");
+const { MentionField } = await import("../src/comments/MentionField.tsx");
 const { RecordDetails } = await import("../src/work-orders/RecordPanels.tsx");
 
 const nothing = () => {};
@@ -347,8 +348,35 @@ describe("writing a comment", () => {
   };
   const write = (value: string): Use => ({
     what: "the comment",
-    when: (type) => type === "textarea",
-    fire: change({ target: { value, selectionStart: value.length } }),
+    when: (type) => type === MentionField,
+    fire: (props) =>
+      (props.onChange as (body: string, mentions: []) => void)(value, []),
+  });
+
+  it("hands over the words typed in its box, with their mentions moved along", () => {
+    const sam = { kind: "person" as const, id: SAM, label: "Sam Kim", at: 0 };
+    let given: unknown = null;
+    drawHeld(
+      createElement(MentionField, {
+        body: "@Sam Kim look",
+        mentions: [sam],
+        mentionable: [],
+        canRead: "Who can read it",
+        onChange: (...now) => {
+          given = now;
+        },
+      }),
+      [
+        {
+          what: "the box",
+          when: (type) => type === "textarea",
+          fire: change({
+            target: { value: "Hi @Sam Kim look", selectionStart: 3 },
+          }),
+        },
+      ],
+    );
+    assert.deepEqual(given, ["Hi @Sam Kim look", [{ ...sam, at: 3 }]]);
   });
 
   it("counts words, and not an empty box", () => {
