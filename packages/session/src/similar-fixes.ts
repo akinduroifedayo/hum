@@ -11,18 +11,22 @@ import {
 } from "./parse.ts";
 
 /**
- * The AI lines over the list (#1477). `ready` is false while Hum wouldn't
- * write any: AI is off, or the list holds nothing to sum up.
+ * The AI lines over the list (#1477). `ai_on` is whether this feature's AI is
+ * on at the site, whatever the list holds. `ready` is false while Hum wouldn't
+ * write any lines: AI is off, or the list holds nothing to sum up.
  */
-export interface SimilarFixSummary {
-  ready: boolean;
-  summary: {
-    text: string;
-    written_at: string;
-    /** The list it was written from, as this person may see it. */
-    fixes: SimilarFix[];
-  } | null;
-}
+export type SimilarFixSummary =
+  | { ai_on: boolean; ready: false; summary: null }
+  | {
+      ai_on: true;
+      ready: true;
+      summary: {
+        text: string;
+        written_at: string;
+        /** The list it was written from, as this person may see it. */
+        fixes: SimilarFix[];
+      } | null;
+    };
 
 /** An earlier work order like the one a person has open, with what fixed it (AI rule 14). */
 export interface SimilarFix {
@@ -70,11 +74,17 @@ export function parseSimilarFixes(body: unknown): SimilarFix[] {
 
 export function parseSimilarFixSummary(body: unknown): SimilarFixSummary {
   const answer = object(body, "similar.summary");
-  const ready = bool(answer.ready, "similar.ready");
-  if (answer.summary === null) return { ready, summary: null };
+  const ai_on = bool(answer.ai_on, "similar.ai_on");
+  if (!bool(answer.ready, "similar.ready"))
+    return answer.summary === null
+      ? { ai_on, ready: false, summary: null }
+      : unreadable("similar.summary");
+  if (!ai_on) return unreadable("similar.ai_on");
+  if (answer.summary === null) return { ai_on, ready: true, summary: null };
   const summary = object(answer.summary, "similar.summary");
   return {
-    ready,
+    ai_on,
+    ready: true,
     summary: {
       text: str(summary.text, "similar.text"),
       written_at: str(summary.written_at, "similar.written_at"),

@@ -15,6 +15,7 @@ describe("leaving a settings page with unsaved edits (#669)", () => {
       "ai",
       "close-out",
       "hold-reasons",
+      "import",
       "labour",
       "mail-service",
       "notification-defaults",
@@ -73,6 +74,8 @@ describe("the leave dialog names the page being left (#669)", () => {
         "Your changes to labour and cost at Dallas Plant 02 aren’t saved. Leaving discards them.",
       "mail-service":
         "Your changes to mail service at Dallas Plant 02 aren’t saved. Leaving discards them.",
+      import:
+        "This file isn’t imported yet. Leaving drops it and the choices you made for Dallas Plant 02.",
       pms: "Your changes to this PM at Dallas Plant 02 aren’t saved. Leaving discards them.",
       reports:
         "Your changes to the report layout at Dallas Plant 02 aren’t saved. Leaving discards them.",

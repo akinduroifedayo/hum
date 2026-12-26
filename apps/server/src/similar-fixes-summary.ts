@@ -21,8 +21,15 @@ const MAX_CHARS = 240;
 /** A longer note is no short finding, and could not be shown whole. */
 const MAX_FACT = 80;
 
-const NONE: SimilarFixSummary = { ready: false, summary: null };
-const UNWRITTEN: SimilarFixSummary = { ready: true, summary: null };
+/** Why the list itself can't be read. */
+type Refused = Extract<
+  Awaited<ReturnType<WorkOrdersService["similarFixes"]>>,
+  { error: unknown }
+>;
+
+const OFF = { ai_on: false, ready: false, summary: null } as const;
+const NOTHING = { ai_on: true, ready: false, summary: null } as const;
+const UNWRITTEN = { ai_on: true, ready: true, summary: null } as const;
 
 /** What the AI chose: one earlier repair, and which of its facts to show. */
 interface Choice {
@@ -183,32 +190,31 @@ export function createSimilarFixSummaries({
   const kept = new Map<string, Written>();
   const writing = new Map<string, Promise<Written | null>>();
 
-  /** The list as this person may see it now, and what it would send; null when there is nothing to write. */
+  /** The list as this person may see it now with what it would send, or the answer when Hum would write nothing. */
   async function look(person: string, id: string) {
     const list = await similarFixes(person, id);
     if ("error" in list) return list;
-    if (list.fixes.length === 0) return null;
-    const facts = factsOf(list.fixes);
-    if (!facts.some(hasFinding)) return null;
     const { rows } = await pool.query<{ site: string }>(
       "SELECT site_id AS site FROM work_order WHERE id = $1::uuid",
       [id],
     );
     const site = rows[0]?.site;
-    if (!site || !(await gateway.ready(site, FEATURE))) return null;
+    if (!site || !(await gateway.ready(site, FEATURE))) return OFF;
+    const facts = factsOf(list.fixes);
+    if (!facts.some(hasFinding)) return NOTHING;
     const key = createHash("sha256")
       .update(JSON.stringify([id, site, list.fixes]))
       .digest("hex");
     return { site, fixes: list.fixes, facts, key };
   }
-  type Look = Exclude<Awaited<ReturnType<typeof look>>, null>;
-  type Found = Exclude<Look, { error: unknown }>;
+  type Found = Extract<Awaited<ReturnType<typeof look>>, { key: string }>;
 
   function answerFrom({ fixes, key }: Found): SimilarFixSummary {
     const written = kept.get(key);
     const text = written && linesFor(written.choice, fixes);
     return text
       ? {
+          ai_on: true,
           ready: true,
           summary: { text, written_at: written.written_at, fixes },
         }
@@ -242,20 +248,24 @@ export function createSimilarFixSummaries({
   }
 
   /** What is written for the list now. Asks the AI nothing. */
-  async function read(person: string, id: string) {
+  async function read(
+    person: string,
+    id: string,
+  ): Promise<SimilarFixSummary | Refused> {
     const found = await look(person, id);
-    if (!found) return NONE;
-    return "error" in found ? found : answerFrom(found);
+    return "key" in found ? answerFrom(found) : found;
   }
 
   return {
     read,
 
     /** Has the AI write it, unless it is already written for this list. */
-    async write(person: string, id: string) {
+    async write(
+      person: string,
+      id: string,
+    ): Promise<SimilarFixSummary | Refused> {
       const asked = await look(person, id);
-      if (!asked) return NONE;
-      if ("error" in asked) return asked;
+      if (!("key" in asked)) return asked;
       if (kept.has(asked.key)) return answerFrom(asked);
       let job = writing.get(asked.key);
       if (!job) {
@@ -263,7 +273,7 @@ export function createSimilarFixSummaries({
         job = writeFor(asked).finally(() => writing.delete(asked.key));
         writing.set(asked.key, job);
       }
-      if (!(await job)) return UNWRITTEN;
+      await job;
       // Access, the switch or the list may have changed while the AI wrote.
       return read(person, id);
     },

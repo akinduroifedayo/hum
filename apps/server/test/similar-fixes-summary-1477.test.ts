@@ -25,8 +25,9 @@ import {
 
 const CHOICE = { fix: 0, cause: true, remedy: true, part: null };
 const LINES = "Cause (2 of 2): Worn belt. Remedy (2 of 2): Belt replaced.";
-const NONE = { ready: false, summary: null };
-const UNWRITTEN = { ready: true, summary: null };
+const OFF = { ai_on: false, ready: false, summary: null };
+const NOTHING = { ai_on: true, ready: false, summary: null };
+const UNWRITTEN = { ai_on: true, ready: true, summary: null };
 
 let answer: () => Promise<{ status?: number; body: string }>;
 const chooses = (choice: object) => async () => ({
@@ -179,7 +180,9 @@ async function pair() {
   return { open, older, newer };
 }
 
-function held() {
+function held(
+  reply: { status?: number; body: string } = { body: JSON.stringify(CHOICE) },
+) {
   let arrive = () => {};
   let release = () => {};
   const arrived = new Promise<void>((done) => {
@@ -191,7 +194,7 @@ function held() {
   answer = async () => {
     arrive();
     await gate;
-    return { body: JSON.stringify(CHOICE) };
+    return reply;
   };
   return { arrived, release };
 }
@@ -595,9 +598,9 @@ describe("what leaves Hum", () => {
     assert.deepEqual(await peek(open), UNWRITTEN);
     const first = await job({ day: 1, asset: twin, status: "planned" });
     await direct("DELETE FROM work_order_closeout", []);
-    assert.deepEqual(await write(first), NONE);
+    assert.deepEqual(await write(first), NOTHING);
     await direct("DELETE FROM work_order WHERE status = 'closed'", []);
-    assert.deepEqual(await write(open), NONE);
+    assert.deepEqual(await write(open), NOTHING);
     assert.equal(requests.length, 0);
   });
 });
@@ -614,6 +617,7 @@ describe("the summary", () => {
       ).rows;
     const was = await state();
     const expected = {
+      ai_on: true,
       ready: true,
       summary: {
         text: LINES,
@@ -764,7 +768,34 @@ describe("the summary", () => {
     const open = await job({ status: "in_progress", day: 20 });
     await job({ cause: "Lock out first", remedy: "420 paid", minutes: 40 });
     await job({ cause: null, remedy: `Belt${" replaced".repeat(12)}` });
-    assert.deepEqual(await write(open), NONE);
+    assert.deepEqual(await write(open), NOTHING);
+    assert.equal(requests.length, 0);
+  });
+
+  it("tells a list with nothing to sum up from AI that is off", async () => {
+    const open = await job({ status: "in_progress", day: 20 });
+    const answers = async (count: number, expected: object) => {
+      assert.equal((await listed(open)).length, count);
+      for (const method of ["GET", "POST"]) {
+        assert.deepEqual(await (await call(method, open)).json(), expected);
+        assert.equal((await call(method, open, "Requester")).status, 404);
+      }
+    };
+    const onAndOff = async (count: number) => {
+      await setAi("local");
+      await answers(count, NOTHING);
+      for (const off of [
+        () => setAi("off"),
+        () => setAi("local", ["similar_fixes"]),
+        () => setAi("local", [], "removed"),
+      ]) {
+        await off();
+        await answers(count, OFF);
+      }
+    };
+    await onAndOff(0);
+    await job({ cause: "420 paid", remedy: "Lock out first" });
+    await onAndOff(1);
     assert.equal(requests.length, 0);
   });
 
@@ -804,8 +835,8 @@ describe("who gets it", () => {
       () => setAi("local", [], "removed"),
     ]) {
       await off();
-      assert.deepEqual(await peek(open), NONE);
-      assert.deepEqual(await write(open), NONE);
+      assert.deepEqual(await peek(open), OFF);
+      assert.deepEqual(await write(open), OFF);
       assert.equal((await listed(open)).length, 2);
     }
     assert.equal(requests.length, 1);
@@ -885,6 +916,7 @@ describe("who gets it", () => {
       assert.equal(lines.headers.get("x-hum-api-version"), "1");
       const { fixes } = (await list.json()) as { fixes: unknown };
       assert.deepEqual(await lines.json(), {
+        ai_on: true,
         ready: true,
         summary: { ...summary, fixes },
       });
@@ -901,37 +933,56 @@ describe("who gets it", () => {
     assert.equal(requests.length, 1);
   });
 
-  it("is dropped when access, the switch or the list changes while the AI writes", async () => {
-    const { open, older } = await pair();
-    const during = async (change: () => Promise<unknown>) => {
-      freshApp();
-      const { arrived, release } = held();
-      const waiting = call("POST", open);
-      await arrived;
-      await change();
-      release();
-      return waiting;
-    };
-    const removed = await during(() =>
-      direct("UPDATE work_order SET deleted_at = now() WHERE id = $1", [older]),
-    );
-    assert.deepEqual(await removed.json(), UNWRITTEN);
-    const switched = await during(() => setAi("off"));
-    assert.deepEqual(await switched.json(), NONE);
-    await setAi("local");
-    const member = [site, people.get("Technician")?.id];
-    const ended = await during(() =>
-      direct(
-        "UPDATE site_member SET deleted_at = now() WHERE site_id = $1 AND person_id = $2",
-        member,
-      ),
-    );
-    assert.equal(ended.status, 404);
-    await direct(
-      "UPDATE site_member SET deleted_at = NULL WHERE site_id = $1 AND person_id = $2",
-      member,
-    );
-  });
+  for (const [ending, reply] of [
+    ["answers", undefined],
+    ["fails", { status: 503, body: "" }],
+  ] as const)
+    it(`is dropped when access, the switch or the list changes before the AI ${ending}`, async () => {
+      const { open, older, newer } = await pair();
+      const during = async (change: () => Promise<unknown>) => {
+        freshApp();
+        const { arrived, release } = held(reply);
+        const waiting = call("POST", open);
+        await arrived;
+        await change();
+        release();
+        return waiting;
+      };
+      const removed = await during(() =>
+        direct("UPDATE work_order SET deleted_at = now() WHERE id = $1", [
+          older,
+        ]),
+      );
+      assert.deepEqual(await removed.json(), UNWRITTEN);
+      for (const off of [
+        () => setAi("off"),
+        () => setAi("local", ["similar_fixes"]),
+      ]) {
+        const switched = await during(off);
+        assert.deepEqual(await switched.json(), OFF);
+        await setAi("local");
+      }
+      const member = [site, people.get("Technician")?.id];
+      for (const [change, back] of [
+        ["deleted_at = now()", "deleted_at = NULL"],
+        ["roles = '{Requester}'", "roles = '{Technician}'"],
+      ]) {
+        const set = (to = "") =>
+          direct(
+            `UPDATE site_member SET ${to} WHERE site_id = $1 AND person_id = $2`,
+            member,
+          );
+        const ended = await during(() => set(change));
+        await set(back);
+        assert.equal(ended.status, 404, change);
+      }
+      const emptied = await during(() =>
+        direct("UPDATE work_order SET deleted_at = now() WHERE id = $1", [
+          newer,
+        ]),
+      );
+      assert.deepEqual(await emptied.json(), NOTHING);
+    });
 
   it("sums up for a guest only the work assigned to them, with their own time", async () => {
     const post = (path: string, body: unknown) =>

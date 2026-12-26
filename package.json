@@ -22,7 +22,7 @@
     "db:check": "pnpm --filter @hum/db run check:schema",
     "passwords:update": "node scripts/leaked-passwords.mjs",
     "test:proofs": "node scripts/run-proofs.mjs",
-    "test:scripts": "node --test scripts/postgres.test.mjs scripts/dev-watchdog.test.mjs scripts/i18n-text.test.mjs scripts/css-vars.test.mjs scripts/no-hex.test.mjs scripts/shard-files.test.mjs scripts/move-selects.test.mjs scripts/release-oci-image.test.mjs scripts/release-oci-publish.test.mjs scripts/test-changed.test.mjs",
+    "test:scripts": "node --test scripts/api-docs.test.mjs scripts/postgres.test.mjs scripts/dev-watchdog.test.mjs scripts/i18n-text.test.mjs scripts/css-vars.test.mjs scripts/no-hex.test.mjs scripts/shard-files.test.mjs scripts/move-selects.test.mjs scripts/release-oci-image.test.mjs scripts/release-oci-publish.test.mjs scripts/test-changed.test.mjs",
     "test:changed": "node scripts/test-changed.mjs",
     "test": "pnpm test:apps && pnpm test:scripts && pnpm test:proofs",
     "check": "pnpm lint && pnpm typecheck && pnpm build && pnpm test"

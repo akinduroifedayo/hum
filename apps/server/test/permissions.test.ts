@@ -95,6 +95,7 @@ const everyService: Record<keyof Services, never> = {
   mailSetup: unused,
   push: unused,
   agents: unused,
+  imports: unused,
   agentProposals: unused,
 };
 
@@ -148,6 +149,10 @@ const NOT_FOR_KEYS: readonly (readonly [RegExp, string])[] = [
   [
     /\/pm-compliance\/explanation$/,
     "chart Insights, with a person's dismissals",
+  ],
+  [
+    /^\/api\/sites\/:siteId\/imports(?:\/|$)/,
+    "an Admin's own imports; a key reads the records they made",
   ],
   [
     /^\/api\/work-orders\/:id\/estimated-cost-suggestion$/,

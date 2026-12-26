@@ -34,12 +34,17 @@ const FIXES = [fix(1), fix(2)];
 const TEXT = "Worn belt both times; the fix took about 40 min.";
 const AT = "2026-08-20T07:58:00.000Z";
 const written = (fixes = FIXES, text = TEXT): SimilarFixSummary => ({
+  ai_on: true,
   ready: true,
   // As the server sends it: equal to the list on screen, never the same object.
   summary: { text, written_at: AT, fixes: structuredClone(fixes) },
 });
-const OFF: SimilarFixSummary = { ready: false, summary: null };
-const UNWRITTEN: SimilarFixSummary = { ready: true, summary: null };
+const OFF: SimilarFixSummary = { ai_on: false, ready: false, summary: null };
+const UNWRITTEN: SimilarFixSummary = {
+  ai_on: true,
+  ready: true,
+  summary: null,
+};
 const DOWN = { ok: false, error: { error: "no_connection" } };
 
 const land = async () => {
@@ -249,6 +254,24 @@ it("reads and writes at the list's own address, and refuses what it can't read",
   await api(OFF).writeSimilarFixSummary(OPEN);
   const path = `/api/work-orders/${OPEN}/similar-fixes/summary`;
   assert.deepEqual(seen, [`GET ${path}`, `POST ${path}`]);
-  const odd = { ready: true, summary: { text: 1, written_at: AT, fixes: [] } };
-  assert.equal((await api(odd).similarFixSummary(OPEN)).ok, false);
+  const nothing = { ai_on: true, ready: false, summary: null };
+  assert.deepEqual(await api(nothing).similarFixSummary(OPEN), {
+    ok: true,
+    value: nothing,
+  });
+  const { summary } = written();
+  for (const odd of [
+    { ...written(), summary: { text: 1, written_at: AT, fixes: [] } },
+    { ready: true, summary },
+    { ready: false, summary: null },
+    { ai_on: "yes", ready: false, summary: null },
+    { ai_on: false, ready: true, summary: null },
+    { ai_on: false, ready: false, summary },
+    { ai_on: true, ready: false, summary },
+  ])
+    assert.equal(
+      (await api(odd).similarFixSummary(OPEN)).ok,
+      false,
+      JSON.stringify(odd),
+    );
 });
