@@ -830,7 +830,7 @@ Up to three earlier work orders most like the open one, with what fixed them. Ru
 
 **Cost** shows only on the approver’s item, after the time: `3 h 20 min, $412 in all` for someone who may see labour cost, and `3 h 20 min, $186 in parts` for anyone else.
 
-**The AI lines.** With AI on, one or two lines sit on top of the list, on the same surface, with the AI chip, `From` and the linked codes, and when they were written: `Written today, 07:58`. They sum up what the listed work orders say and nothing else. They name no cost to anyone, because a labour cost could be read out of it. They have no buttons, change nothing, and are written again only when the list changes.
+**The AI lines.** With AI on, one or two lines sit on top of the list, on the same surface, with the AI chip, `From` and the linked codes, and when they were written: `Written today, 07:58`. They say what the listed work orders have in common, as counts and a usual time in Hum’s own words, for example `The same cause was recorded on 2 of 3 work orders. Work usually took about 40 min.` They never repeat what someone typed: the list under them shows it. They name no cost to anyone, because a labour cost could be read out of it. They have no buttons, change nothing, and are written again only when the list changes.
 
 **AI off, or down,** is the same list without the lines. Nothing mentions AI, and nothing looks missing. While Hum writes, two still skeleton bars hold their place and the list under them is already there. If nothing has come after three seconds the bars go.
 
