@@ -216,7 +216,7 @@ export const AI_FEATURES: Record<
   import_matching: {
     label: t("session.ai.importMatching.label"),
     sends: [
-      { field: "columns", label: t("session.ai.importMatching.columns") },
+      { field: "columns", label: t("session.ai.importMatching.recognised") },
       { field: "kinds", label: t("session.ai.importMatching.kinds") },
       { field: "fields", label: t("session.ai.importMatching.fields") },
       { field: "systems", label: t("session.ai.importMatching.systems") },
@@ -254,7 +254,7 @@ export const AI_FEATURES: Record<
 }));
 
 /** Features that send nothing at a site until its Admin turns them on. */
-const OPT_IN: ReadonlySet<AiFeature> = new Set(["import_matching"]);
+export const OPT_IN: ReadonlySet<AiFeature> = new Set(["import_matching"]);
 
 /**
  * What a site's stored switch for `feature` means. An opt-in feature is on

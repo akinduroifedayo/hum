@@ -706,8 +706,8 @@ export const session = {
   "session.ai.AI_FEATURES.nameplate_reading.sends.label.2":
     "asset type names and their fields",
   "session.ai.importMatching.label": "Import matching",
-  "session.ai.importMatching.columns":
-    "masked column names and samples from the files",
+  "session.ai.importMatching.recognised":
+    "column names Hum recognises and their place in the files, choices from Hum’s list such as statuses and units, the shape of codes, numbers and dates with their letters and digits hidden",
   "session.ai.importMatching.kinds": "the kinds of record Hum can import",
   "session.ai.importMatching.fields": "the names of Hum’s fields",
   "session.ai.importMatching.systems":
@@ -744,6 +744,8 @@ export const session = {
   "session.ai-overview.unreachable":
     "Close-out and other work are still available by hand.",
   "session.ai-overview.sends": "Sends {format}.",
+  "session.ai-overview.wouldSend": "When on, it sends {format}.",
+  "session.ai-overview.beforeOn": "{now} {wouldSend}",
   "session.ai-overview.listTwo": "{first} and {last}",
   "session.ai-overview.listMany": "{rest}, and {last}",
   "session.ai-overview.sendsNothingOff": "Off. Sends nothing.",

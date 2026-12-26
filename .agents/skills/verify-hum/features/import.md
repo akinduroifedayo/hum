@@ -40,6 +40,16 @@ X3,Pump,Out,17/04/2026,
 7. Save a file with a kind column as one set. Open another file of that layout with one new value in the kind column. Check that only the kind column is asked about, with the earlier choices filled in.
 8. Back on Import, rename a set, then delete it after confirming. The batch and its records stay.
 
+## Import proposals by HTTP (#1486)
+
+No screen asks for these yet. Give the fixture a loopback AI destination through `HUM_AI_CONFIG`, with a stand-in that keeps each request body and answers as *Import matching* in the README says. Sign in as Ada and send the calls from her browser session.
+
+1. With Import matching off, `POST /api/sites/:siteId/imports/proposals` with a CSV. Verify `by_hand`, `ai_off` and no request at the stand-in. Turn it on in AI settings.
+2. Answer 500 once. Verify `try_again` with both offers. Send the same `id` again with a good answer, then once more. Verify the same answer and one more request, with no cell, file name or unlisted heading in its body.
+3. Hang the stand-in and cancel the browser's request. Verify that the stand-in's connection closes.
+4. Preview the file, then import it with a made-up `proposals` id. Verify 409 `proposals_mismatch` and no new batch. Import with the real id, changing one match and leaving one out.
+5. In the Audit trail, verify one entry for each proposal, such as `Import proposal rejected · Column “area”`, under Ada, with the proposed field, the place in the files, the rows and the import's number. Verify that no entry names a cell or the model's reason.
+
 ## Limits and caveats
 
 The combined file bytes must fit 5 MB. The set can contain up to 2,000 populated data rows after headers and 200 columns per source. Excel dates use UTC. Numeric display padding is not stored text. Formulas are never evaluated. A missing cached result and an Excel error cell both appear blank. A chart-only sheet can prevent reading the workbook. Save the data sheets as CSV in that case. Work orders, people, meters and PMs have no writers in this slice.

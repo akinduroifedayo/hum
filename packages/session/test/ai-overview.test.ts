@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type AiSettingsView, aiFeatureOn, aiFeatures } from "../src/ai.ts";
+import {
+  AI_FEATURES,
+  type AiSettingsView,
+  aiFeatureOn,
+  aiFeatures,
+} from "../src/ai.ts";
 import {
   aiFeatureRows,
   aiOverviewCopy,
@@ -184,12 +189,16 @@ describe("AI settings overview (#164)", () => {
       "Sends request text, request photos, and asset and location.",
     );
     const off = aiFeatureRows(view({ mode: "off", status: { kind: "off" } }));
-    assert.ok(
-      off.every(
-        (r) =>
-          !r.on && !r.editable && r.detail === aiOverviewCopy.sendsNothingSite,
-      ),
-    );
+    for (const row of off) {
+      assert.deepEqual([row.on, row.editable], [false, false], row.feature);
+      // Import matching also says what it would send (#1486).
+      if (row.feature !== "import_matching")
+        assert.deepEqual(
+          [row.detail, row.beforeOn],
+          [aiOverviewCopy.sendsNothingSite, false],
+          row.feature,
+        );
+    }
     const onAgain = aiFeatureRows(
       view({ features: { ...view().features, ask_hum: false } }),
     );
@@ -202,6 +211,49 @@ describe("AI settings overview (#164)", () => {
 });
 
 describe("import matching in the overview (#1486)", () => {
+  const SENDS =
+    "column names Hum recognises and their place in the files, " +
+    "choices from Hum’s list such as statuses and units, " +
+    "the shape of codes, numbers and dates with their letters and digits hidden, " +
+    "the kinds of record Hum can import, the names of Hum’s fields, " +
+    "and the names of other maintenance systems a file may come from.";
+
+  it("says what turning it on would send before anyone does, and that it sends nothing now", () => {
+    const at = (over: Partial<AiSettingsView>, on: boolean) => {
+      const row = aiFeatureRows(
+        view({
+          ...over,
+          features: { ...view().features, import_matching: on },
+        }),
+      ).find((r) => r.feature === "import_matching");
+      return [row?.detail, row?.beforeOn];
+    };
+    const off = { mode: "off", status: { kind: "off" } } as const;
+    const unavailable = {
+      status: {
+        kind: "unavailable",
+        reason: "unreachable",
+        provider: { id: "sample-ai", label: "Sample AI" },
+      },
+    } as const;
+    const wouldSend = `When on, it sends ${SENDS}`;
+    assert.deepEqual(at({}, true), [`Sends ${SENDS}`, false]);
+    for (const status of [{}, unavailable])
+      assert.deepEqual(at(status, false), [
+        `Off. Sends nothing. ${wouldSend}`,
+        true,
+      ]);
+    for (const on of [false, true])
+      assert.deepEqual(at(off, on), [
+        `Sends nothing while AI is off at this site. ${wouldSend}`,
+        true,
+      ]);
+    assert.deepEqual(at(unavailable, true), [
+      "Sends nothing while the provider is unavailable.",
+      false,
+    ]);
+  });
+
   it("reads as off, with an open switch, until an Admin turns it on", () => {
     const features = Object.fromEntries(
       aiFeatures.map((f) => [f, aiFeatureOn(f, undefined)]),
@@ -213,7 +265,10 @@ describe("import matching in the overview (#1486)", () => {
       label: "Import matching",
       on: false,
       editable: true,
-      detail: aiOverviewCopy.sendsNothingOff,
+      detail: `${aiOverviewCopy.sendsNothingOff} ${aiOverviewCopy.wouldSend(
+        AI_FEATURES.import_matching.sends.map(({ label }) => label),
+      )}`,
+      beforeOn: true,
     });
     assert.deepEqual(
       aiFeatureRows(view({ features }))

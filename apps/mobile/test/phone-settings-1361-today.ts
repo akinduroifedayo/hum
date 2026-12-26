@@ -58,7 +58,7 @@ Nameplate reading
 Sends nameplate photo and asset type names and their fields.
 [Nameplate reading] chosen
 Import matching
-Sends masked column names and samples from the files, the kinds of record Hum can import, and the names of Hum’s fields.
+Sends column names Hum recognises and their place in the files, choices from Hum’s list such as statuses and units, the shape of codes, numbers and dates with their letters and digits hidden, the kinds of record Hum can import, the names of Hum’s fields, and the names of other maintenance systems a file may come from.
 [Import matching] chosen
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
@@ -2859,12 +2859,65 @@ Purchase suggestions
 Nameplate reading
 [Nameplate reading] dimmed
 Import matching
+Sends nothing while AI is off at this site. When on, it sends column names Hum recognises and their place in the files, choices from Hum’s list such as statuses and units, the shape of codes, numbers and dates with their letters and digits hidden, the kinds of record Hum can import, the names of Hum’s fields, and the names of other maintenance systems a file may come from.
 [Import matching] dimmed
 Report drafts
 [Report drafts] dimmed
 Similar past fixes
 [Similar past fixes] dimmed
 Sends nothing while AI is off at this site. Dallas Plant 02 · seen by Managers and Admins
+(recordings, 90 days)
+[Save] dimmed
+`,
+  "AI settings, import matching off": `
+[Back to Manage]
+# AI settings
+AI is on
+Every feature works with AI off. People can enter close-out fields by hand.
+# Provider
+AI at this site
+[AI at this site] chosen
+Provider in use, Sample AI, Own key, Customer data is never used for model training.
+Provider setup is on the web. Open Hum in a browser to choose or change the provider.
+# Features
+Structured close-out
+Sends the recording, selected close-out photo, work type, asset name and type, problem, cause and remedy lists, the site’s language, current comments linked to the work order, and close-out fields already typed.
+31 of 40 drafted fields confirmed unchanged · 78%
+Last 28 days · 6 edited · 3 cleared
+[Structured close-out] chosen
+Ask Hum
+Sends the question asked and records, manual pages and readings it may cite.
+[Ask Hum] chosen
+Triage suggestions
+Sends request text, request photos, and asset and location.
+[Triage suggestions] chosen
+PM drafts
+Sends asset type and nameplate, manual pages, the words typed for the PM, the site’s language, and this site’s earlier PMs and corrections.
+[PM drafts] chosen
+PM interval proposals
+Sends asset type, make and model, the PM’s title and interval, its completed cycles, its checks and their results, its readings and their limits, Breakdown work orders on its asset and their close-outs, and earlier proposals and their reasons.
+4 of 6 proposals approved unchanged · 67%
+Last 28 days · 2 dismissed
+[PM interval proposals] chosen
+Week drafts
+Off. Sends nothing.
+[Week drafts]
+Purchase suggestions
+Sends parts used, stock levels, and open orders.
+[Purchase suggestions] chosen
+Nameplate reading
+Sends nameplate photo and asset type names and their fields.
+[Nameplate reading] chosen
+Import matching
+Off. Sends nothing. When on, it sends column names Hum recognises and their place in the files, choices from Hum’s list such as statuses and units, the shape of codes, numbers and dates with their letters and digits hidden, the kinds of record Hum can import, the names of Hum’s fields, and the names of other maintenance systems a file may come from.
+[Import matching]
+Report drafts
+Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
+[Report drafts] chosen
+Similar past fixes
+Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
+[Similar past fixes] chosen
+Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
 `,
@@ -2945,7 +2998,7 @@ Connect to load AI settings.
   "AI settings, signal lost": `
 (AI settings, no connection)
 Import matching
-Sends masked column names and samples from the files, the kinds of record Hum can import, and the names of Hum’s fields.
+Sends column names Hum recognises and their place in the files, choices from Hum’s list such as statuses and units, the shape of codes, numbers and dates with their letters and digits hidden, the kinds of record Hum can import, the names of Hum’s fields, and the names of other maintenance systems a file may come from.
 [Import matching] chosen dimmed
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
@@ -2965,7 +3018,7 @@ You no longer manage AI settings at Dallas Plant 02. Ask an Admin there if you n
   "AI settings, recordings not loaded": `
 (AI settings, no connection)
 Import matching
-Sends masked column names and samples from the files, the kinds of record Hum can import, and the names of Hum’s fields.
+Sends column names Hum recognises and their place in the files, choices from Hum’s list such as statuses and units, the shape of codes, numbers and dates with their letters and digits hidden, the kinds of record Hum can import, the names of Hum’s fields, and the names of other maintenance systems a file may come from.
 [Import matching] chosen dimmed
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
@@ -3036,7 +3089,7 @@ Nameplate reading
 Sends nameplate photo and asset type names and their fields.
 [Nameplate reading] chosen
 Import matching
-Sends masked column names and samples from the files, the kinds of record Hum can import, and the names of Hum’s fields.
+Sends column names Hum recognises and their place in the files, choices from Hum’s list such as statuses and units, the shape of codes, numbers and dates with their letters and digits hidden, the kinds of record Hum can import, the names of Hum’s fields, and the names of other maintenance systems a file may come from.
 [Import matching] chosen
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
@@ -3052,7 +3105,7 @@ Dallas Plant 02 · seen by Managers and Admins
   "AI settings, a feature not saved": `
 (AI settings, no connection)
 Import matching
-Sends masked column names and samples from the files, the kinds of record Hum can import, and the names of Hum’s fields.
+Sends column names Hum recognises and their place in the files, choices from Hum’s list such as statuses and units, the shape of codes, numbers and dates with their letters and digits hidden, the kinds of record Hum can import, the names of Hum’s fields, and the names of other maintenance systems a file may come from.
 [Import matching] chosen dimmed
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
@@ -3097,6 +3150,7 @@ Purchase suggestions
 Nameplate reading
 [Nameplate reading] dimmed
 Import matching
+Sends nothing while AI is off at this site. When on, it sends column names Hum recognises and their place in the files, choices from Hum’s list such as statuses and units, the shape of codes, numbers and dates with their letters and digits hidden, the kinds of record Hum can import, the names of Hum’s fields, and the names of other maintenance systems a file may come from.
 [Import matching] dimmed
 Report drafts
 [Report drafts] dimmed
@@ -3110,7 +3164,7 @@ Sends nothing while AI is off at this site. Dallas Plant 02 · seen by Managers 
   "AI settings, changed by someone else": `
 (AI settings, no connection)
 Import matching
-Sends masked column names and samples from the files, the kinds of record Hum can import, and the names of Hum’s fields.
+Sends column names Hum recognises and their place in the files, choices from Hum’s list such as statuses and units, the shape of codes, numbers and dates with their letters and digits hidden, the kinds of record Hum can import, the names of Hum’s fields, and the names of other maintenance systems a file may come from.
 [Import matching] chosen dimmed
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
@@ -3181,7 +3235,7 @@ Recording settings saved for Dallas Plant 02.
   "AI settings, days not saved": `
 (AI settings, no connection)
 Import matching
-Sends masked column names and samples from the files, the kinds of record Hum can import, and the names of Hum’s fields.
+Sends column names Hum recognises and their place in the files, choices from Hum’s list such as statuses and units, the shape of codes, numbers and dates with their letters and digits hidden, the kinds of record Hum can import, the names of Hum’s fields, and the names of other maintenance systems a file may come from.
 [Import matching] chosen dimmed
 Report drafts
 Sends the words typed for the chart, what was asked earlier about it, the chart’s settings, answers to Hum’s questions, the measures Hum offers, names of the site’s equipment types, and the site’s language.
