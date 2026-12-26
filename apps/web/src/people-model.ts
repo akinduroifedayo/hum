@@ -10,7 +10,7 @@ import {
   level,
   mayEditRoles,
   mayMakeRoleEdit,
-  type PeopleAndAgentsView,
+  type NotInvitedPerson,
   type PeopleView,
   type PersonAccess,
   type PersonDetail,
@@ -30,7 +30,11 @@ import {
   toggleSiteRole,
 } from "@hum/session";
 import { firstName } from "./device.ts";
-import type { PeopleFailure, PeopleResult } from "./people-api.ts";
+import type {
+  PeopleFailure,
+  PeoplePageView,
+  PeopleResult,
+} from "./people-api.ts";
 import { peopleCopy } from "./people-copy.ts";
 
 /** Foundation rule 10: an Admin role at the site opens People & roles. */
@@ -38,11 +42,14 @@ export function mayManagePeople(roles: readonly Role[]): boolean {
   return roles.some((r) => can(r, "managePeople"));
 }
 
+/** A list row's status: `not_invited` came with an import and has no access. */
+export type ListAccess = PersonAccess | NotInvitedPerson["access"];
+
 export interface PeopleFilter {
   query: string;
   /** `guest`: contractor guests (#152), who hold no role. */
   role: Role | "guest" | "all";
-  access: PersonAccess | "all";
+  access: ListAccess | "all";
 }
 
 export const NO_FILTER: PeopleFilter = {
@@ -74,6 +81,33 @@ export function filterPeople(
   );
 }
 
+/** Not invited people hold no role, so any role filter leaves them out. */
+export function filterNotInvited(
+  people: readonly NotInvitedPerson[],
+  filter: PeopleFilter,
+): NotInvitedPerson[] {
+  const wanted = filter.query.trim().toLowerCase();
+  return people.filter(
+    (p) =>
+      (wanted === "" ||
+        p.name.toLowerCase().includes(wanted) ||
+        (p.email ?? "").toLowerCase().includes(wanted)) &&
+      filter.role === "all" &&
+      (filter.access === "all" || filter.access === p.access),
+  );
+}
+
+/** One list by name, in the order the server lists people. */
+export function peopleByName(
+  people: readonly PersonRow[],
+  notInvited: readonly NotInvitedPerson[],
+): (PersonRow | NotInvitedPerson)[] {
+  if (notInvited.length === 0) return [...people];
+  return [...people, ...notInvited].sort((a, b) =>
+    a.name.localeCompare(b.name, "en", { sensitivity: "base" }),
+  );
+}
+
 /**
  * The roles the list's Role filter offers: Requester only once someone here
  * holds it, since only sites that require sign-in have Requesters (#287).
@@ -85,8 +119,10 @@ export function filterRoles(view: Pick<PeopleView, "people">): readonly Role[] {
 }
 
 /** Nobody but the signed-in person yet (51-06). */
-export function onlyYou(view: PeopleView): boolean {
-  return view.people.every((p) => p.you);
+export function onlyYou(
+  view: Pick<PeoplePageView, "people" | "not_invited">,
+): boolean {
+  return view.not_invited.length === 0 && view.people.every((p) => p.you);
 }
 
 /**
@@ -207,7 +243,7 @@ export function clockTime(date: Date, locale = "en-US"): string {
 
 export type PeopleList =
   | { kind: "loading" }
-  | { kind: "loaded"; view: PeopleAndAgentsView; at: Date }
+  | { kind: "loaded"; view: PeoplePageView; at: Date }
   | { kind: "failed"; failure: PeopleFailure };
 
 /**

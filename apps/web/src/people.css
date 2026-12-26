@@ -145,6 +145,31 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
+/* Ticking Not invited people (#1483): every row keeps the box's column free, so
+   no name shifts, and the row's fill still runs its whole width. */
+.people-list ul.has-ticks > li {
+  position: relative;
+}
+.people-list ul.has-ticks .person-row {
+  padding-inline-start: 41px;
+}
+.people-list .person-tick {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 14px;
+  justify-content: center;
+}
+.person-row-reason {
+  color: var(--text-primary);
+  font-size: var(--helper-size);
+  line-height: var(--helper-line-height);
+  overflow-wrap: anywhere;
+}
+.people-invite {
+  display: grid;
+  padding: var(--space-sm) var(--filter-gutter);
+  border-top: var(--hairline-width) solid var(--border-hairline);
+}
 .person-row.is-ended .person-row-name {
   color: var(--text-secondary);
 }
@@ -171,7 +196,7 @@
   height: var(--person-avatar-detail);
   font-size: var(--avatar-detail-type-size);
 }
-.person-avatar.is-invited {
+.person-avatar:is(.is-invited, .is-not_invited) {
   border: var(--hairline-width) dashed var(--border-strong);
   background: transparent;
 }
@@ -587,6 +612,16 @@
   gap: var(--space-md);
   margin-top: var(--space-unit);
 }
+.add-email {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-sm);
+}
+.add-email .auth-field {
+  flex: 1 1 240px;
+  min-width: 0;
+}
 .lock-card {
   flex-wrap: wrap;
 }
@@ -615,6 +650,57 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.invite-dialog-missing {
+  margin: 0;
+  color: var(--text-primary);
+}
+.invite-results {
+  display: grid;
+  gap: var(--space-2xl);
+}
+/* The results take focus from code only (tabindex=-1); no ring. */
+.at-dialog .invite-results:focus-visible {
+  outline: none;
+}
+.invite-results section {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-sm);
+}
+.invite-results-title {
+  margin: 0;
+  font-size: var(--type-title-section-size);
+  font-weight: 600;
+}
+.invite-results ul {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.invite-results li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-unit) var(--space-md);
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: var(--space-sm) 0;
+  border-bottom: var(--hairline-width) solid var(--border-hairline);
+}
+.invite-results-name {
+  min-width: 0;
+  font-weight: 500;
+}
+.invite-results-reason {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.invite-results .link-field {
+  flex: 1 0 100%;
 }
 
 .add-head {

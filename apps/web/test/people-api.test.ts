@@ -96,12 +96,18 @@ describe("people API client", () => {
         people: [owenRow],
         may_give_company_role: false,
         sign_in_sites: [],
-        // A server before #571 sends no agents.
+        // A server before #571 sends no agents, and one before #1483 no
+        // imported people.
         agents: [],
+        not_invited: [],
       },
     });
     assert.deepEqual(sent, [
-      { url: `/api/people?site=${SITE}`, method: "GET", body: undefined },
+      {
+        url: `/api/people?site=${SITE}&include=not_invited`,
+        method: "GET",
+        body: undefined,
+      },
     ]);
   });
 

@@ -32,12 +32,15 @@ export async function copyText(text: Promise<string>): Promise<boolean> {
  */
 export function CopyButton({
   label,
+  name,
   primary = false,
   text = false,
   busy = false,
   onCopy,
 }: {
   label: string;
+  /** The label with whose link it is, where several buttons share a label. */
+  name?: string;
   primary?: boolean;
   text?: boolean;
   busy?: boolean;
@@ -56,6 +59,7 @@ export function CopyButton({
       <button
         type="button"
         className={`${text ? "req-text-link" : primary ? "hum-btn hum-btn--primary" : "hum-btn hum-btn--secondary"} copy-button`}
+        aria-label={name}
         aria-busy={busy}
         onClick={() => {
           if (busy) return;

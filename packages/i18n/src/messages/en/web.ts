@@ -3297,6 +3297,8 @@ export const web = {
     "No connection, so Add asset is off. What you type and the photo stay here, and it turns back on when you’re online.",
   "web.people-copy.refusedAction.open": "add people and give roles",
   "web.people-copy.refusedAction.roles": "change this person’s roles",
+  "web.people-copy.refusedAction.invite": "invite people",
+  "web.people-copy.refusedAction.addEmail": "add an email",
   "web.people-copy.peopleCopy.peopleAndRoles": "People & roles",
   "web.people-copy.peopleCopy.findPermission": "Find a permission",
   "web.people-copy.peopleCopy.filter": "Filter name or email",
@@ -3305,6 +3307,7 @@ export const web = {
   "web.people-copy.peopleCopy.all": "All",
   "web.people-copy.peopleCopy.accessStates.active": "Active",
   "web.people-copy.peopleCopy.accessStates.invited": "Invited",
+  "web.people-copy.peopleCopy.accessStates.not_invited": "Not invited",
   "web.people-copy.peopleCopy.accessStates.ended": "Access ended",
   "web.people-copy.peopleCopy.you": "(you)",
   "web.people-copy.peopleCopy.everySite": "Every site",
@@ -3508,6 +3511,71 @@ export const web = {
   "web.people-copy.peopleCopy.refusedBody":
     "Your roles at {site} no longer let you {action}. Nothing was changed. This screen now shows what you can do.",
   "web.people-copy.peopleCopy.ok": "OK",
+  "web.people-copy.notInvitedCopy.noRole": "No role",
+  "web.people-copy.notInvitedCopy.fromImport": "from Import {number}",
+  "web.people-copy.notInvitedCopy.noEmail": "no email",
+  "web.people-copy.notInvitedCopy.count": "{total} not invited",
+  "web.people-copy.notInvitedCopy.choose": "Select {name} to invite",
+  "web.people-copy.notInvitedCopy.notYet": "Not invited yet",
+  "web.people-copy.notInvitedCopy.cameIn":
+    "Came in with Import {number} on {day}. {first} can’t sign in and isn’t offered for work.",
+  "web.people-copy.notInvitedCopy.invite": "Invite",
+  "web.people-copy.notInvitedCopy.inviteCount": "Invite {total}",
+  "web.people-copy.notInvitedCopy.invitePeople": {
+    one: "Invite {count} person",
+    other: "Invite {count} people",
+  },
+  "web.people-copy.notInvitedCopy.inviteOne": "Invite {name}",
+  "web.people-copy.notInvitedCopy.inviteSeveral": "Invite people",
+  "web.people-copy.notInvitedCopy.inviting": "Inviting…",
+  "web.people-copy.notInvitedCopy.addEmail": "Add an email",
+  "web.people-copy.notInvitedCopy.save": "Save",
+  "web.people-copy.notInvitedCopy.saving": "Saving…",
+  "web.people-copy.notInvitedCopy.emailUsed": "{name} already uses this email.",
+  "web.people-copy.notInvitedCopy.noLongerWaiting":
+    "{name} is no longer waiting for an invite.",
+  "web.people-copy.notInvitedCopy.needEmail":
+    "{total} can’t be invited until they have an email: {names}.",
+  "web.people-copy.notInvitedCopy.unsure":
+    "Hum didn’t get an answer, so some invites may have gone out. Invite again to find out. Nobody is invited twice.",
+  "web.people-copy.notInvitedCopy.invited": {
+    one: "{count} person invited",
+    other: "{count} people invited",
+  },
+  "web.people-copy.notInvitedCopy.noneInvited": "No new invites",
+  "web.people-copy.notInvitedCopy.sendLinks": {
+    one: "Send the link yourself by message or email. It works once, for 7 days.",
+    other:
+      "Send each person their own link by message or email. Links work once, for 7 days.",
+  },
+  "web.people-copy.notInvitedCopy.linksWork": {
+    one: "The link works once, for 7 days.",
+    other: "Links work once, for 7 days.",
+  },
+  "web.people-copy.notInvitedCopy.emailing": {
+    one: "Hum is emailing {count} invite.",
+    other: "Hum is emailing {count} invites.",
+  },
+  "web.people-copy.notInvitedCopy.copyLinkFor": "Copy invite link for {name}",
+  "web.people-copy.notInvitedCopy.copyAll": "Copy all {total} links",
+  "web.people-copy.notInvitedCopy.failedTitle": {
+    one: "{count} person wasn’t invited",
+    other: "{count} people weren’t invited",
+  },
+  "web.people-copy.notInvitedCopy.alreadyTitle": {
+    one: "{count} person was already invited",
+    other: "{count} people were already invited",
+  },
+  "web.people-copy.notInvitedCopy.alreadyBody":
+    "If a link is lost, copy a new one from their page.",
+  "web.people-copy.notInvitedCopy.reasons.failed":
+    "Hum couldn’t invite them. Try again.",
+  "web.people-copy.notInvitedCopy.reasons.changed":
+    "Their email or roles changed. Check them before inviting again.",
+  "web.people-copy.notInvitedCopy.reasons.missing_email":
+    "They need an email first.",
+  "web.people-copy.notInvitedCopy.reasons.not_found":
+    "They can’t be invited any more.",
   "web.people-copy.blank.name": "Enter their full name.",
   "web.people-copy.blank.email": "Enter their email.",
   "web.people-copy.problems.no_role": "Pick at least one role.",

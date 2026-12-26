@@ -68,6 +68,8 @@ const peopleApi: PeopleApi = {
   unlock: never,
   restore: never,
   changeRoles: never,
+  saveImportedEmail: never,
+  inviteImported: never,
   mailOn: () => Promise.resolve(false),
 };
 

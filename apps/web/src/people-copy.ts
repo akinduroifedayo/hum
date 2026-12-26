@@ -6,6 +6,8 @@ import { setupProblemMessage } from "./auth-copy.ts";
 export const refusedAction = {
   open: t("web.people-copy.refusedAction.open"),
   roles: t("web.people-copy.refusedAction.roles"),
+  invite: t("web.people-copy.refusedAction.invite"),
+  addEmail: t("web.people-copy.refusedAction.addEmail"),
 };
 
 /** Every word Settings › People & roles shows (DESIGN.md "People & roles", #51). */
@@ -19,6 +21,7 @@ export const peopleCopy = {
   accessStates: {
     active: t("web.people-copy.peopleCopy.accessStates.active"),
     invited: t("web.people-copy.peopleCopy.accessStates.invited"),
+    not_invited: t("web.people-copy.peopleCopy.accessStates.not_invited"),
     ended: t("web.people-copy.peopleCopy.accessStates.ended"),
   },
   you: t("web.people-copy.peopleCopy.you"),
@@ -253,6 +256,71 @@ export const peopleCopy = {
   refusedBody: (site: string, action: string = refusedAction.open) =>
     t("web.people-copy.peopleCopy.refusedBody", { site, action }),
   ok: t("web.people-copy.peopleCopy.ok"),
+} as const;
+
+/** A person an import brought in, and inviting them (DESIGN.md "Not invited", #1483). */
+export const notInvitedCopy = {
+  meta: (number: number, hasEmail: boolean) =>
+    [
+      t("web.people-copy.notInvitedCopy.noRole"),
+      hasEmail
+        ? t("web.people-copy.notInvitedCopy.fromImport", { number })
+        : t("web.people-copy.notInvitedCopy.noEmail"),
+    ].join(" · "),
+  count: (total: number) =>
+    t("web.people-copy.notInvitedCopy.count", { total }),
+  choose: (name: string) =>
+    t("web.people-copy.notInvitedCopy.choose", { name }),
+  notYet: t("web.people-copy.notInvitedCopy.notYet"),
+  cameIn: (number: number, day: string, first: string) =>
+    t("web.people-copy.notInvitedCopy.cameIn", { number, day, first }),
+  invite: t("web.people-copy.notInvitedCopy.invite"),
+  inviteCount: (total: number) =>
+    t("web.people-copy.notInvitedCopy.inviteCount", { total }),
+  invitePeople: (count: number) =>
+    t("web.people-copy.notInvitedCopy.invitePeople", { count }),
+  inviteOne: (name: string) =>
+    t("web.people-copy.notInvitedCopy.inviteOne", { name }),
+  inviteSeveral: t("web.people-copy.notInvitedCopy.inviteSeveral"),
+  inviting: t("web.people-copy.notInvitedCopy.inviting"),
+  addEmail: t("web.people-copy.notInvitedCopy.addEmail"),
+  save: t("web.people-copy.notInvitedCopy.save"),
+  saving: t("web.people-copy.notInvitedCopy.saving"),
+  emailUsed: (name: string) =>
+    t("web.people-copy.notInvitedCopy.emailUsed", { name }),
+  noLongerWaiting: (name: string) =>
+    t("web.people-copy.notInvitedCopy.noLongerWaiting", { name }),
+  needEmail: (names: readonly string[]) =>
+    t("web.people-copy.notInvitedCopy.needEmail", {
+      total: names.length,
+      names: names.join(", "),
+    }),
+  unsure: t("web.people-copy.notInvitedCopy.unsure"),
+  invited: (count: number) =>
+    count === 0
+      ? t("web.people-copy.notInvitedCopy.noneInvited")
+      : t("web.people-copy.notInvitedCopy.invited", { count }),
+  sendLinks: (count: number) =>
+    t("web.people-copy.notInvitedCopy.sendLinks", { count }),
+  linksWork: (count: number) =>
+    t("web.people-copy.notInvitedCopy.linksWork", { count }),
+  emailing: (count: number) =>
+    t("web.people-copy.notInvitedCopy.emailing", { count }),
+  copyLinkFor: (name: string) =>
+    t("web.people-copy.notInvitedCopy.copyLinkFor", { name }),
+  copyAll: (total: number) =>
+    t("web.people-copy.notInvitedCopy.copyAll", { total }),
+  failedTitle: (count: number) =>
+    t("web.people-copy.notInvitedCopy.failedTitle", { count }),
+  alreadyTitle: (count: number) =>
+    t("web.people-copy.notInvitedCopy.alreadyTitle", { count }),
+  alreadyBody: t("web.people-copy.notInvitedCopy.alreadyBody"),
+  reasons: {
+    failed: t("web.people-copy.notInvitedCopy.reasons.failed"),
+    changed: t("web.people-copy.notInvitedCopy.reasons.changed"),
+    missing_email: t("web.people-copy.notInvitedCopy.reasons.missing_email"),
+    not_found: t("web.people-copy.notInvitedCopy.reasons.not_found"),
+  },
 } as const;
 
 const blank: Partial<Record<PersonField, string>> = {
