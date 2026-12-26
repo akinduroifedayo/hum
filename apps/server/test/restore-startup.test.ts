@@ -4,7 +4,12 @@ import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it, type TestContext } from "node:test";
-import { MIGRATE_LOCK } from "@hum/db";
+import { MIGRATE_LOCK, migrate } from "@hum/db";
+import pg from "pg";
+import {
+  ensureDevDatabase,
+  startEphemeralPostgres,
+} from "../../../scripts/postgres.mjs";
 import { fixture } from "./restore-fixture.ts";
 import {
   address,
@@ -214,7 +219,15 @@ describe("restoring at first run with the server and the owner's process", {
     assert.equal(field(refused.body, "error"), "no_room");
     const needed = Number(field(refused.body, "needed_bytes"));
     const free = Number(field(refused.body, "free_bytes"));
-    assert.ok(needed > 2 * 100e6 && free < 60e6 && free > 0);
+    assert.ok(needed > 4 * 100e6 && free === 60e6);
+    // The number it gave is the one to set.
+    const enough = {
+      HUM_RESTORE_DATABASE_LIMIT: `${Math.ceil(needed / 1e6)}MB`,
+    };
+    url = await address(run("index", enough));
+    assert.equal((await small.restore("POST", "prepare")).status, 200);
+    const taken = await small.restore("POST", "start", { size: 100e6 });
+    assert.equal(taken.status, 200, JSON.stringify(taken.body));
 
     const malformed: Record<string, string>[] = [
       { HUM_RESTORE_DATABASE_LIMIT: "lots" },
@@ -277,4 +290,65 @@ it("records the database's disk only when the folder is on it", async (t) => {
   assert.ok(same && other && missing);
   assert.equal(same.device, same.data);
   assert.ok(!other.device && !missing.device);
+});
+
+/** Neither login reads the server's own files, and the app no staging. */
+async function keepsToItself(appUrl: string, ownerUrl: string) {
+  const app = new pg.Pool({ connectionString: appUrl });
+  const owner = new pg.Pool({ connectionString: ownerUrl });
+  const { rows } = await owner.query(
+    `SELECT rolname AS login,
+       has_function_privilege(oid, 'pg_ls_waldir()', 'EXECUTE') AS log,
+       ARRAY(SELECT r.rolname::text FROM pg_roles r
+             WHERE pg_has_role(login.oid, r.oid, 'MEMBER')
+               AND r.oid NOT IN (login.oid, 'pg_database_owner'::regrole)) AS memberships
+     FROM pg_roles login WHERE rolname IN ('hum_app', 'hum_owner') ORDER BY 1`,
+  );
+  assert.deepEqual(rows, [
+    { login: "hum_app", log: false, memberships: [] },
+    { login: "hum_owner", log: false, memberships: [] },
+  ]);
+  const staging = await owner.query(
+    `SELECT has_schema_privilege('hum_app', n.oid, 'USAGE') AS schema,
+       (SELECT count(*)::int FROM pg_class c WHERE relnamespace = n.oid AND relkind = 'r'
+          AND has_table_privilege('hum_app', c.oid, 'SELECT, INSERT, UPDATE, DELETE')) AS tables,
+       (SELECT count(*)::int FROM pg_proc p WHERE pronamespace = n.oid
+          AND has_function_privilege('hum_app', p.oid, 'EXECUTE')) AS functions
+     FROM pg_namespace n WHERE nspname = 'restore_staging'`,
+  );
+  assert.deepEqual(staging.rows, [{ schema: false, tables: 0, functions: 0 }]);
+  for (const sql of [
+    "SELECT * FROM pg_ls_waldir()",
+    "SELECT * FROM restore_staging.upload",
+    "SELECT restore_staging.runner_alive()",
+  ])
+    await assert.rejects(app.query(sql), { code: "42501" }, sql);
+  await Promise.all([app.end(), owner.end()]);
+}
+
+it("gives neither login more than Hum needs, in self-host's database", async (t) => {
+  const c = await cluster();
+  t.after(() => c.close());
+  await c.migrate();
+  await keepsToItself(c.appUrl, c.ownerUrl);
+});
+
+it("gives neither login more than Hum needs, in the one of pnpm dev", async (t) => {
+  const made = await startEphemeralPostgres();
+  t.after(() => made.stop());
+  const as = (user: string) => {
+    const url = new URL(made.databaseUrl);
+    url.username = user;
+    url.pathname = "/hum_dev";
+    return url.href;
+  };
+  const root = new pg.Client({ connectionString: made.databaseUrl });
+  await root.connect();
+  const { rows } = await root.query("SHOW data_directory");
+  await root.end();
+  assert.ok(await ensureDevDatabase(as("postgres"), rows[0].data_directory));
+  const owner = new pg.Pool({ connectionString: as("hum_owner") });
+  await migrate(owner);
+  await owner.end();
+  await keepsToItself(as("hum_app"), as("hum_owner"));
 });

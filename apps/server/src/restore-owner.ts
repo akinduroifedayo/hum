@@ -15,7 +15,7 @@ import {
   restoreBuild,
   restoreDiskSettings,
 } from "./restore-config.ts";
-import { restoreRoom } from "./restore-room.ts";
+import { restoreRoom, shortest } from "./restore-room.ts";
 import { createRestoreRunner, RUNNER_CONNECTIONS } from "./restore-runner.ts";
 
 const RETRY_MS = 2000;
@@ -100,8 +100,8 @@ async function restores() {
         build,
         limits: RESTORE_LIMITS,
         async room(manifest) {
-          const { free, log } = await disk.look();
-          return { needed: restoreRoom(manifest, log), free };
+          const { rooms, log } = await disk.look();
+          return shortest(rooms, () => restoreRoom(manifest, log));
         },
       }).run(signal);
     }

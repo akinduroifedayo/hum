@@ -24,7 +24,20 @@ describe("what the server knows of the database's disk", () => {
       }),
       { folder: tmpdir(), limit: 80 * GB },
     );
-    for (const limit of ["80", "0GB", "-1GB", "1.5TB", "80gb", "80GiB"])
+    // As the page writes it, in a refusal.
+    assert.deepEqual(
+      await restoreDiskSettings({ HUM_RESTORE_DATABASE_LIMIT: "12.4 GB" }),
+      { limit: 12.4 * GB },
+    );
+    for (const limit of [
+      "80",
+      "0GB",
+      "-1GB",
+      "1.55TB",
+      "1.TB",
+      "80gb",
+      "80GiB",
+    ])
       await assert.rejects(
         restoreDiskSettings({ HUM_RESTORE_DATABASE_LIMIT: limit }),
         RestoreConfigError,
@@ -36,7 +49,7 @@ describe("what the server knows of the database's disk", () => {
       );
   });
 
-  it("counts a folder only on the recorded device, and the smaller of the two", async () => {
+  it("counts a folder only on the recorded device, and a limit beside it", async () => {
     const facts = {
       most: 1024 ** 3,
       kept: 0,
@@ -46,24 +59,22 @@ describe("what the server knows of the database's disk", () => {
       device: null as string | null,
       size: 30 * MB,
     };
-    const db = {
-      query: async (sql: string) => ({
-        rows: [/pg_ls_waldir/.test(sql) ? { size: 0 } : facts],
-      }),
-    } as unknown as pg.Pool;
+    const db = { query: async () => ({ rows: [facts] }) } as unknown as pg.Pool;
     const folder = tmpdir();
     const look = async (settings: object) =>
       (await databaseDisk(db, settings))?.look();
 
     assert.equal(await look({}), undefined);
     assert.equal(await look({ folder }), undefined);
-    assert.equal((await look({ folder, limit: GB }))?.free, 970 * MB);
+    const limit = 40 * MB;
+    const stated = { free: 10 * MB, limit };
+    assert.deepEqual((await look({ folder, limit }))?.rooms, [stated]);
     facts.device = "12345";
     assert.equal(await look({ folder }), undefined);
     facts.device = String((await stat(folder)).dev);
-    assert.ok(((await look({ folder }))?.free ?? 0) > 0);
-    assert.equal((await look({ folder, limit: 40 * MB }))?.free, 10 * MB);
-    assert.equal((await look({ folder, limit: 20 * MB }))?.free, 0);
+    const [there, ...more] = (await look({ folder, limit }))?.rooms ?? [];
+    assert.ok(there && there.free > 0 && there.limit === undefined);
+    assert.deepEqual(more, [stated]);
     // A slot without a limit can keep the whole log, as archiving can.
     assert.equal((await look({ folder }))?.log.keepsAll, false);
     facts.slots = true;

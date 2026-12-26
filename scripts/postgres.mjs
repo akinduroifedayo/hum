@@ -203,7 +203,7 @@ async function startLocalDevCluster(binDir, requestedPort, onStart) {
  * @param {string} dataDir
  * @returns {Promise<boolean>} Whether the database can take a restore.
  */
-async function ensureDevDatabase(databaseUrl, dataDir) {
+export async function ensureDevDatabase(databaseUrl, dataDir) {
   const adminUrl = new URL(databaseUrl);
   adminUrl.pathname = "/postgres";
   const admin = new pg.Client({ connectionString: adminUrl.toString() });
@@ -241,7 +241,6 @@ async function ensureDevDatabase(databaseUrl, dataDir) {
         GRANT SELECT, INSERT, UPDATE ON TABLES TO hum_app;
       ALTER DEFAULT PRIVILEGES FOR ROLE ${devOwner} IN SCHEMA public
         GRANT USAGE, SELECT ON SEQUENCES TO hum_app;
-      GRANT EXECUTE ON FUNCTION pg_ls_waldir() TO ${devOwner}, hum_app;
       ALTER DATABASE ${devDatabase}
         SET hum.restore_disk = '${devices[0] === devices[1] ? devices[0] : ""}';
     `);

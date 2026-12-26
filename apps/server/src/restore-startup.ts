@@ -5,7 +5,12 @@ import {
   restoreBuild,
 } from "./restore-config.ts";
 import { createRestoreJobs } from "./restore-orders.ts";
-import { leastRoom, stagingFree, stagingRoom } from "./restore-room.ts";
+import {
+  leastRoom,
+  shortest,
+  stagingFree,
+  stagingRoom,
+} from "./restore-room.ts";
 import { createRestoreSetup, type RestoreSetup } from "./restore-setup.ts";
 import { createRestoreUploads } from "./restore-upload.ts";
 
@@ -59,8 +64,8 @@ export function startRestoreSetup(databaseUrl: string, disk: DatabaseDisk) {
       // The disk decides first. This leaves one more file for deleted parts.
       quotaBytes: 2 * stagingRoom(LARGEST),
       async freeBytes() {
-        const { free, log } = await disk.look();
-        return stagingFree(free, log, LARGEST);
+        const { rooms, log } = await disk.look();
+        return stagingFree(rooms, log, LARGEST);
       },
       uploads: 100,
       partBytes: 1024 ** 2,
@@ -74,11 +79,8 @@ export function startRestoreSetup(databaseUrl: string, disk: DatabaseDisk) {
     build: restoreBuild(),
     limits: RESTORE_LIMITS,
     async room(size) {
-      const { free, log } = await disk.look();
-      return {
-        needed: leastRoom(size, log),
-        free: Math.min(free, leastRoom(LARGEST, log)),
-      };
+      const { rooms, log } = await disk.look();
+      return shortest(rooms, ({ limit }) => leastRoom(size, log, limit));
     },
   });
   return {

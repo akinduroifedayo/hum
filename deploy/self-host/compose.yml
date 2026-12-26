@@ -149,7 +149,6 @@ configs:
         GRANT SELECT, INSERT, UPDATE ON TABLES TO hum_app;
       ALTER DEFAULT PRIVILEGES FOR ROLE hum_owner IN SCHEMA public
         GRANT USAGE, SELECT ON SEQUENCES TO hum_app;
-      GRANT EXECUTE ON FUNCTION pg_ls_waldir() TO hum_owner, hum_app;
       EOSQL
 
       # An empty volume beside the database's. Hum can ask it how much room is

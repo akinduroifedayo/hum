@@ -5,7 +5,7 @@ import { migrationFiles } from "@hum/db";
 import type { Pool } from "pg";
 import type { HumBuild } from "./restore-manifest.ts";
 import type { RestoreLimits } from "./restore-reader.ts";
-import { type LogRules, logRoom } from "./restore-room.ts";
+import type { LogRules, Room } from "./restore-room.ts";
 
 /**
  * The server and the owner's process both take these, so that one doesn't
@@ -60,19 +60,21 @@ export async function restoreDiskSettings(
   const limit = env.HUM_RESTORE_DATABASE_LIMIT?.trim();
   if (limit) {
     const [, number, unit] =
-      /^([1-9][0-9]{0,5}) ?(MB|GB|TB)$/.exec(limit) ?? [];
+      /^([1-9][0-9]{0,5}(?:\.[0-9])?) ?(MB|GB|TB)$/.exec(limit) ?? [];
     if (!number || !unit)
       throw new RestoreConfigError(
-        "HUM_RESTORE_DATABASE_LIMIT must be a whole number of MB, GB or TB, such as 80GB",
+        "HUM_RESTORE_DATABASE_LIMIT must be a number of MB, GB or TB with one decimal at most, such as 80GB",
       );
-    settings.limit = Number(number) * UNITS[unit as keyof typeof UNITS];
+    settings.limit = Math.round(
+      Number(number) * UNITS[unit as keyof typeof UNITS],
+    );
   }
   return settings;
 }
 
 export interface DatabaseDisk {
   /** Asked while first run waits, so it is two short queries and a look at the disk. */
-  look(): Promise<{ free: number; log: LogRules }>;
+  look(): Promise<{ rooms: Room[]; log: LogRules }>;
 }
 
 /**
@@ -86,18 +88,12 @@ export async function databaseDisk(
   db: Pool,
   { folder, limit }: DiskSettings,
 ): Promise<DatabaseDisk | null> {
-  async function measured(log: LogRules, device: string | null) {
-    if (!folder || !device) return null;
+  async function measured(device: string | null): Promise<Room[]> {
+    if (!folder || !device) return [];
     const { dev } = await stat(folder, { bigint: true });
-    if (String(dev) !== device) return null;
+    if (String(dev) !== device) return [];
     const { bavail, bsize } = await statfs(folder);
-    const free = bavail * bsize;
-    if (log.keepsAll) return free;
-    // The log that is there already is used again, not added to.
-    const { rows } = await db.query<{ size: number }>(
-      "SELECT coalesce(sum(size), 0)::float8 AS size FROM pg_ls_waldir()",
-    );
-    return free + Math.min(rows[0]?.size ?? 0, logRoom(Infinity, log));
+    return [{ free: bavail * bsize }];
   }
 
   async function look() {
@@ -126,13 +122,9 @@ export async function databaseDisk(
       kept: Math.max(now.kept, now.slots ? (now.slot_most ?? 0) : 0),
       keepsAll: now.archives || (now.slots && now.slot_most === null),
     };
-    const found = [
-      await measured(log, now.device),
-      limit === undefined ? null : limit - now.size,
-    ].filter((free) => free !== null);
-    return found.length
-      ? { free: Math.max(0, Math.floor(Math.min(...found))), log }
-      : null;
+    const rooms = await measured(now.device);
+    if (limit !== undefined) rooms.push({ free: limit - now.size, limit });
+    return rooms.length ? { rooms, log } : null;
   }
 
   if (!(await look())) return null;
