@@ -42,6 +42,7 @@ const AUDITED: Record<string, number> = {
   "notifications.css": 2,
   "pm-compliance.css": 1,
   "primitives.css": 2,
+  "restore.css": 1,
   // .loc-tree: the selected row draws the ring on :focus-visible. .loc-open: the
   // whole row rings while its button holds focus.
   "locations.css": 2,
