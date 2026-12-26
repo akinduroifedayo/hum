@@ -27,11 +27,13 @@ import {
   parseHoldReasons,
   parseLabourSetting,
   parsePrioritySetting,
+  parseSimilarFixes,
   parseWorkOrderDetail,
   parseWorkOrdersView,
   peaksOf,
   type ReadinessCheckName,
   SessionViewError,
+  type SimilarFix,
   type TimeCategory,
   type TimeEntryInput,
   type Urgency,
@@ -182,6 +184,7 @@ export interface WorkOrdersApi {
     setting: PrioritySetting,
   ): Promise<WorkOrdersResult<PrioritySetting>>;
   forAsset(assetId: string): Promise<WorkOrdersResult<AssetWorkView>>;
+  similarFixes(id: string): Promise<WorkOrdersResult<SimilarFix[]>>;
   /** #159: a Planner or Supervisor picks whether a readiness check applies. */
   setReadinessApplies(
     id: string,
@@ -677,6 +680,12 @@ export function createWorkOrdersApi(
         `/api/assets/${encodeURIComponent(assetId)}/work-orders`,
         { method: "GET" },
         parsed(parseAssetWorkView),
+      ),
+    similarFixes: (id) =>
+      call(
+        `/api/work-orders/${encodeURIComponent(id)}/similar-fixes`,
+        { method: "GET" },
+        parsed(parseSimilarFixes),
       ),
     deleteRecording: (mediaId) =>
       callMedia(

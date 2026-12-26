@@ -296,7 +296,7 @@ describe("scope changes", () => {
 describe("Requester: My requests", () => {
   // The restricted projection a Requester-only phone pulls, read through the
   // same decision as the request's page.
-  const projected = { "wo-a": "scheduled", "wo-m": "closed" } as const;
+  const projected = { "wo-a": "approved", "wo-m": "closed" } as const;
   const store = {
     confirmedRecords: (table: string): LocalRecord[] =>
       table === "request_work_order"
@@ -362,7 +362,7 @@ describe("Requester: My requests", () => {
     const by = new Map(rows.map((r) => [r.id, r]));
     assert.equal(by.get("s")?.stateText, "Sent");
     assert.equal(by.get("s")?.extra, null);
-    assert.equal(by.get("a")?.extra, "Work order status: Scheduled");
+    assert.equal(by.get("a")?.extra, "Work order status: To plan");
     assert.equal(by.get("m")?.extra, "Work order status: Closed");
     assert.equal(by.get("r")?.stateText, "Rejected");
     assert.equal(by.get("r")?.extra, "The light is on a dimmer.");
@@ -370,7 +370,7 @@ describe("Requester: My requests", () => {
     assert.equal(by.get("x")?.extra, null);
     assert.equal(
       by.get("a")?.label,
-      "Leak by door a. Approved · Wed 2 Dec. Work order status: Scheduled",
+      "Leak by door a. Approved · Wed 2 Dec. Work order status: To plan",
     );
   });
 

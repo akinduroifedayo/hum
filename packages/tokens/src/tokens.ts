@@ -468,7 +468,7 @@ export const enamelLayout = {
 
 export const workOrderStatusIcon = {
   requested: "status-requested",
-  approved: "status-approved",
+  approved: "status-to-plan",
   planned: "status-planned",
   scheduled: "status-scheduled",
   in_progress: "status-started",

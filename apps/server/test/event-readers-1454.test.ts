@@ -133,7 +133,7 @@ const kept = async (reader: string) =>
 test("an event names who, when and where, with each changed detail before and after", async () => {
   const order = await createOrder("Inspect the drive motor");
   await assign(order.id, tech);
-  const [event] = await eventsOn(order.id);
+  const [, event] = await eventsOn(order.id);
   assert.ok(event);
   assert.deepEqual(
     [
@@ -216,9 +216,9 @@ test("values keep their type, take in the other records the change wrote, and le
       recordId: order.id,
     });
   });
-  const [event, later, sameWrite] = (await eventsOn(order.id)).sort(
-    (a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind),
-  );
+  const [event, later, sameWrite] = (await eventsOn(order.id))
+    .filter((e) => kinds.includes(e.kind))
+    .sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind));
   assert.deepEqual(fieldsOf(event, "work_order"), {
     estimated_hours: { before: 2, after: 4.5 },
     title: {
@@ -411,15 +411,16 @@ test("a change made with no signal carries the time on the device and the time H
     ],
   })) as { receipts: { outcome: string }[] };
   assert.equal(pushed.receipts[0]?.outcome, "applied");
-  const [event] = await eventsOn(order.id);
+  const [, event] = await eventsOn(order.id);
+  assert.equal(event?.kind, "work_assigned");
   assert.equal(event?.made_offline, true);
   assert.deepEqual(event?.made_at, madeAt);
   assert.ok((event?.created_at.getTime() ?? 0) >= sent - 1000);
 });
 
 test("an event and its change land together or not at all, and an import writes neither event nor reader row", async () => {
-  await addReader("together");
   const order = await createOrder("Check the guard");
+  await addReader("together");
   await assert.rejects(
     withActor(h.appPool, planner, async (tx) => {
       await updateRecord(tx, "work_order", order.id, { title: "Changed" });
@@ -450,7 +451,10 @@ test("an event and its change land together or not at all, and an import writes 
       recordId: order.id,
     });
   });
-  assert.deepEqual(await eventsOn(order.id), []);
+  assert.deepEqual(
+    (await eventsOn(order.id)).map((e) => e.kind),
+    ["work_order_created"],
+  );
   const { rows } = await h.pool.query(
     "SELECT title FROM work_order WHERE id = $1",
     [order.id],
@@ -544,11 +548,11 @@ test("a reader added while an event is being written waits for it, then gets eve
 });
 
 test("a slow or failing reader holds up neither notifications nor another reader", async (t) => {
+  const order = await createOrder("Replace the coupling");
   for (const name of ["slow", "failing", "steady"]) await addReader(name);
   await dispatchEvents(h.appPool);
-  const order = await createOrder("Replace the coupling");
   await assign(order.id, tech);
-  const [event] = await eventsOn(order.id);
+  const [, event] = await eventsOn(order.id);
   assert.ok(event);
 
   const errors = t.mock.method(console, "error", () => {});
@@ -628,5 +632,8 @@ test("an event and its readers' progress last 90 days, and the sweep's mark is n
   assert.equal(await waiting(), 2);
   await pruneNotifications(h.appPool);
   assert.equal(await waiting(), 1);
-  assert.equal((await eventsOn(motor)).length, 1);
+  assert.deepEqual((await eventsOn(motor)).map((e) => e.kind).sort(), [
+    "asset_created",
+    "work_reopened",
+  ]);
 });

@@ -251,6 +251,7 @@ describe("the Inbox and requests to decide", () => {
       "asset-types",
       "conflicts",
       "default-pms",
+      "import",
       "labour/labour-settings",
       "mail-service",
       "request-view",

@@ -240,6 +240,7 @@ export function drawPage({
       onRefused: nothing,
       opening,
       onOpened: nothing,
+      onFollow: () => {},
       kept: {
         ref: {
           current: {
