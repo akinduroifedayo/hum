@@ -709,6 +709,54 @@ describe("what an import made of its proposals (#1486)", () => {
     }
   });
 
+  it("keeps no cell of a column the person split the rows by instead", async () => {
+    const upload = csv(
+      "yard.csv",
+      "Type,Name,Location,Group\nLocation,Coil Bay,,Brindow\nAsset,Coil pump,Coil Bay,Vexalock",
+    );
+    const { proposals, files } = await propose(
+      {
+        proposals: [
+          proposal("f1s1", "location", "asset"),
+          proposal("f1s1c2", "location.name", "asset.name"),
+        ],
+      },
+      upload,
+    );
+    assert.equal(files[0]?.sheets[0]?.split?.column, 0);
+    const batch = await made(
+      [
+        mapped(
+          upload,
+          [
+            mapping("location", 1, null, "name", null, null),
+            mapping("asset", 1, null, "name", "location", null),
+          ],
+          {
+            split: {
+              column: 3,
+              choices: [
+                { value: "Brindow", kind: "location" },
+                { value: "Vexalock", kind: "asset" },
+              ],
+            },
+          },
+        ),
+      ],
+      proposals,
+    );
+    const rows = await rowsOf(batch);
+    const chosen = rows.find(({ about }) => about === "split");
+    assert.deepEqual(
+      [chosen?.decision, chosen?.used],
+      ["edited", { column: "f1s1c4", choices: [] }],
+    );
+    const { rows: audit } = await t.h.pool.query(
+      "SELECT * FROM audit_entry WHERE table_name = 'import_proposal_decision'",
+    );
+    assert.doesNotMatch(JSON.stringify([rows, audit]), /brindow|vexalock/i);
+  });
+
   it("neither proposes nor changes safety text, which no import field takes", async () => {
     const steps = "1. Lock out   E-7.\r\n2.\tTest dead — “twice”. ";
     const upload = workbook("safety.xlsx", [
