@@ -10,6 +10,7 @@ import {
   type BacklogOrder,
   backlogOrderFacts,
   can,
+  type FirstWeekStep,
   MAX_ASK_QUESTION_LENGTH,
   MAX_ASK_QUESTIONS,
   type Role,
@@ -90,6 +91,8 @@ export interface AskHum {
   state: AskState;
   place: AskPlace;
   mayDraft: boolean;
+  /** It is the first week's, and nothing is asked until Hum can be reached. */
+  needsConnection: boolean;
   typed: string;
   setTyped: (text: string) => void;
   /**
@@ -131,14 +134,20 @@ export function useAskHum({
     signedOut.current = onSignedOut;
   });
   const api = useMemo(() => askApi(server, token), [server, token]);
-  const session = useMemo(
-    () =>
-      askSession({
-        ask: api.ask,
-        onSignedOut: (error) => signedOut.current(error),
-      }),
-    [api],
-  );
+  const reachable = useRef(online);
+  useLayoutEffect(() => {
+    reachable.current = online;
+  }, [online]);
+  const session = useMemo(() => {
+    const made = askSession({
+      ask: async (site, request) =>
+        !reachable.current && made.forFirstWeek()
+          ? { state: "unverified" }
+          : api.ask(site, request),
+      onSignedOut: (error) => signedOut.current(error),
+    });
+    return made;
+  }, [api]);
   useSyncExternalStore(session.subscribe, session.version);
   const reader = siteId === null ? null : askReaderOf(personId, siteId, held);
   const key = reader?.key ?? null;
@@ -185,6 +194,7 @@ export function useAskHum({
     state,
     place: session.placeOf(state),
     mayDraft: held.some((role) => can(role, "planWorkOrders")),
+    needsConnection: !online && session.forFirstWeek(),
     typed: draft.key === key && state.kind !== "closed" ? draft.text : "",
     setTyped: (text) => setDraft({ key, text }),
     startChart: (asked, title) =>
@@ -213,6 +223,8 @@ export function useAskPage(
   screen: string,
 ): void {
   const page = JSON.stringify([screen, here]);
+  const session = ask?.session;
+  useLayoutEffect(() => session?.pageIs(here));
   const shown = useRef(page);
   useEffect(() => {
     if (shown.current === page) return;
@@ -412,6 +424,8 @@ export function AskHumPanel({
   note?: string | null;
   /** What the chart this conversation started from is, in place of `note`. */
   chartNote?: string | null;
+  /** The first week's next step, which its suggested questions fit. */
+  step?: FirstWeekStep | null;
   timeZone: string;
   /** Whether this phone holds the job, so its page can open. */
   hasOrder: (id: string) => boolean;
@@ -429,6 +443,7 @@ function AskSheet({
   here,
   note = null,
   chartNote = null,
+  step = null,
   timeZone,
   hasOrder,
   onFetchOrder,
@@ -491,7 +506,7 @@ function AskSheet({
     if (reviewed) leaveFor(() => onReviewDraft(reviewed));
   };
 
-  const starters = ready ? askStarters(ready.scope, ask.mayDraft) : [];
+  const starters = ready ? askStarters(ready.scope, ask.mayDraft, step) : [];
   const unasked = starters.filter(
     ({ question }) => !turns.some((turn) => turn.question === question),
   );
@@ -555,8 +570,14 @@ function AskSheet({
                 ) : null}
                 {state.kind === "unverified" ? (
                   <Message
-                    text={askCopy.unverified}
-                    action={t("mobile.ask.tryAgain")}
+                    text={
+                      ask.needsConnection
+                        ? t("mobile.ask.needsConnection")
+                        : askCopy.unverified
+                    }
+                    action={
+                      ask.needsConnection ? null : t("mobile.ask.tryAgain")
+                    }
                     onPress={() => {
                       toTitle();
                       session.recheck();

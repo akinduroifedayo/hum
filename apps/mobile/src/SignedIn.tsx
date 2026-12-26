@@ -125,6 +125,7 @@ import {
   useRefusedDocumentNotes,
 } from "./documents/offline-notes.ts";
 import type { FirstWeekStore } from "./first-week/store.ts";
+import { aiNow } from "./first-week/suggestion.ts";
 import { pulledFrom } from "./first-week/sync.ts";
 import { useFirstWeek } from "./first-week/useFirstWeek.ts";
 import { assetFlagsOf, flagPhotoSource } from "./flags/api.ts";
@@ -3184,6 +3185,7 @@ export function SignedIn({
               server={server}
               token={token}
               connection={networkDown ? "offline" : connection}
+              onRead={(view) => firstWeek?.aiRead(aiNow(view))}
               onChanged={() => refresh.current()}
               onLost={onLost}
               onClose={() => setScreen(null)}

@@ -26,7 +26,6 @@ const noRows: FirstWeekRow[] = [];
 
 /** Ask Hum, opened from the list. */
 export interface AskFromList {
-  /** Its sheet is open. */
   asking: boolean;
   /** A minimized conversation, for under the bar. */
   strip: ReactNode;

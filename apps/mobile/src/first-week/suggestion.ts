@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  type AiSettingsView,
   dayLabel,
   type FirstWeek,
   type FirstWeekStep,
@@ -9,7 +10,9 @@ import {
   siteClock,
   siteToday,
 } from "@hum/session";
+import type { SyncState } from "@hum/sync/device";
 import type { FirstWeekApi } from "./api.ts";
+import type { HeldSuggestion } from "./saved.ts";
 
 /** A site with AI off answers sooner than this, so it never shows bars. */
 const BARS_AFTER_MS = 300;
@@ -25,7 +28,6 @@ interface Subject {
 
 /** Null where Hum has no fact to offer. */
 export function suggestionSubject(list: FirstWeek): Subject | null {
-  if (list.hidden) return null;
   const { next } = firstWeekProgress(list.steps);
   const step = list.steps.find((each) => each.step === next);
   if (!step?.known) return null;
@@ -43,54 +45,115 @@ export function suggestionSubject(list: FirstWeek): Subject | null {
   };
 }
 
+export interface ShownSuggestion {
+  suggestion: FirstWeekSuggestion;
+  /** When this phone got it, in ms since the epoch. */
+  fetchedAt: number;
+  /** Hum can't be reached, so nothing newer can come. */
+  old: boolean;
+}
+
 /** The AI's suggestion, for Today's card and the page of all six alike. */
 export interface FirstWeekWriting {
-  current(): FirstWeekSuggestion | "waiting" | null;
+  current(): ShownSuggestion | "waiting" | null;
   subscribe(listener: () => void): () => void;
 }
 
+/** Refusals after which nothing here is theirs to read. */
+const ENDS = new Set(["signed_out", "session_ended", "not_found"]);
+
 /**
- * Asks once about each subject and drops what is about another (#1522). It is
- * kept in memory only. An answer after three seconds isn't shown, so the page
- * never moves under someone reading.
+ * Holds the last suggestion and asks for the next one, once a visit for each
+ * subject (#1522). What is held shows only on the list it was written about.
+ * An answer after three seconds is neither shown nor kept, so the page never
+ * moves under someone reading.
  */
-export function firstWeekWriting(ask: FirstWeekApi["suggest"]) {
+export function firstWeekWriting({
+  ask,
+  now,
+  saved,
+}: {
+  ask: FirstWeekApi["suggest"];
+  now: () => number;
+  saved: {
+    held(): HeldSuggestion | null;
+    saveHeld(held: HeldSuggestion | null): void;
+  };
+}) {
   const listeners = new Set<() => void>();
-  let shown: FirstWeekSuggestion | "waiting" | null = null;
+  let held = saved.held();
+  let shown: ReturnType<FirstWeekWriting["current"]> = null;
   let subject: Subject | null = null;
-  let asked = false;
+  let old = true;
+  let bars = false;
+  let off = false;
+  /** The subjects asked about in this visit. */
+  const asked = new Set<string>();
+  /** Syncs that changed what a step counts, and how many the list has in it. */
+  let changes = 0;
+  let readFrom = 0;
+  /** It was in front of the person when a sync did, and a read is coming. */
+  let reading = false;
   let cancel = () => {};
 
-  const show = (next: typeof shown) => {
-    if (next === shown) return;
+  const update = () => {
+    const fits =
+      held !== null && held.key === subject?.key && (!held.unread || reading);
+    const next =
+      held && fits
+        ? { suggestion: held.suggestion, fetchedAt: held.fetchedAt, old }
+        : bars
+          ? "waiting"
+          : null;
+    if (JSON.stringify(next) === JSON.stringify(shown)) return;
     shown = next;
     for (const listener of listeners) listener();
   };
+  const hold = (next: HeldSuggestion | null) => {
+    if (next === held) return;
+    held = next;
+    saved.saveHeld(held);
+  };
 
-  async function write({ site, step }: Subject) {
+  async function write({ site, step, key }: Subject) {
     const request = new AbortController();
-    const bars = setTimeout(() => show("waiting"), BARS_AFTER_MS);
-    const limit = setTimeout(() => {
-      cancel();
-      show(null);
-    }, GIVE_UP_MS);
-    const stopTimers = () => {
-      clearTimeout(bars);
+    const since = now();
+    const stop = () => {
+      clearTimeout(wait);
       clearTimeout(limit);
-    };
-    cancel = () => {
-      stopTimers();
+      bars = false;
       request.abort();
     };
+    const wait = setTimeout(() => {
+      bars = true;
+      update();
+    }, BARS_AFTER_MS);
+    const limit = setTimeout(() => {
+      stop();
+      update();
+    }, GIVE_UP_MS);
+    cancel = stop;
     const answer = await ask(request.signal);
     if (request.signal.aborted) return;
-    stopTimers();
-    const suggestion = answer.kind === "ok" ? answer.value : null;
-    show(
-      suggestion?.site_id === site && suggestion.step === step
-        ? suggestion
-        : null,
-    );
+    stop();
+    // A phone that slept stops its timers, not the clock.
+    if (now() - since < GIVE_UP_MS) {
+      if (answer.kind === "ok") {
+        const { value } = answer;
+        hold(
+          value?.site_id === site && value.step === step
+            ? {
+                key,
+                suggestion: value,
+                fetchedAt: now(),
+                unread: changes !== readFrom,
+              }
+            : null,
+        );
+      } else if (answer.kind === "refused" && ENDS.has(answer.error.error))
+        hold(null);
+    }
+    update();
   }
 
   return {
@@ -101,30 +164,121 @@ export function firstWeekWriting(ask: FirstWeekApi["suggest"]) {
         listeners.delete(listener);
       };
     },
+    /** The list came in front of the person from elsewhere. */
+    visit() {
+      cancel();
+      asked.clear();
+      reading = false;
+      update();
+    },
     /** `ready` once the list in front of the person is what Hum has now. */
-    follow(next: Subject | null, ready: boolean) {
-      if (next?.key !== subject?.key) {
-        cancel();
-        asked = false;
-        show(null);
-      }
+    follow(next: Subject | null, state: { old: boolean; ready: boolean }) {
+      if (next?.key !== subject?.key || state.old) cancel();
       subject = next;
-      if (!next || asked || !ready) return;
-      asked = true;
+      old = state.old;
+      if (old) reading = false;
+      update();
+      if (!next || !state.ready || off || asked.has(next.key)) return;
+      asked.add(next.key);
       void write(next);
+    },
+    /** A sync changed what the steps count. */
+    changed(inFront: boolean) {
+      changes += 1;
+      reading = inFront;
+      if (held && !held.unread) hold({ ...held, unread: true });
+      update();
+    },
+    readStarts() {
+      readFrom = changes;
+    },
+    /** What Hum's own list is about now. */
+    read(next: Subject | null) {
+      if (held?.key !== next?.key) hold(null);
+      if (changes !== readFrom) return;
+      reading = false;
+      if (held?.unread) hold({ ...held, unread: false });
+    },
+    /** Off, it takes what is held and asks for no more. */
+    setOff(next: boolean) {
+      off = next;
+      if (off) this.drop();
+    },
+    /** Takes it off the phone. */
+    drop() {
+      cancel();
+      hold(null);
+      update();
+    },
+    openedAt(site: string) {
+      if (held && held.suggestion.site_id !== site) this.drop();
+    },
+    close() {
+      cancel();
+      subject = null;
+      update();
     },
   };
 }
 
+/** Whether each AI feature the list uses would answer, from AI settings. */
+export interface AiNow {
+  site: string;
+  suggestions: boolean;
+  askHum: boolean;
+}
+export const aiNow = ({
+  site_id,
+  status,
+  features,
+}: Pick<AiSettingsView, "site_id" | "status" | "features">): AiNow => ({
+  site: site_id,
+  suggestions: status.kind === "ready" && features.first_week_suggestions,
+  askHum: status.kind === "ready" && features.ask_hum,
+});
+
+/**
+ * False once a change Hum doesn't have yet can alter what the suggestion says:
+ * any asset where it counts assets, and an asset it names where it counts PMs.
+ */
+export const stillFits = (
+  { step, assets: named }: FirstWeekSuggestion,
+  assets: readonly { id: string; sync: SyncState }[],
+): boolean =>
+  !assets.some(
+    ({ id, sync }) =>
+      sync !== "synced" &&
+      (step === "labels" || named.some((each) => each.id === id)),
+  );
+
 /** The suggestion's words around its links. */
 export function suggestionLines(
-  suggestion: FirstWeekSuggestion,
+  { suggestion, fetchedAt, old }: ShownSuggestion,
   { timeZone, now }: { timeZone: string; now: number },
 ) {
   const more = suggestion.total - suggestion.sources.length;
-  const at = new Date(suggestion.written_at);
-  const day = siteToday(at, timeZone);
-  const time = siteClock(at, timeZone);
+  const today = siteToday(new Date(now), timeZone);
+  const at = (when: Date) => {
+    const day = siteToday(when, timeZone);
+    const time = siteClock(when, timeZone);
+    return day === today
+      ? {
+          alone: t("mobile.firstWeek.suggestion.today", { time }),
+          within: t("mobile.firstWeek.suggestion.todayWithin", { time }),
+        }
+      : {
+          alone: t("mobile.firstWeek.suggestion.on", {
+            day: dayLabel(day),
+            time,
+          }),
+          within: t("mobile.firstWeek.suggestion.on", {
+            day: dayLabel(day),
+            time,
+          }),
+        };
+  };
+  const written = at(new Date(suggestion.written_at));
+  const fetched = at(new Date(fetchedAt)).within;
   return {
     text: firstWeekSuggestionText(suggestion),
     more:
@@ -133,9 +287,13 @@ export function suggestionLines(
             more: more.toLocaleString("en-US"),
           })
         : null,
-    written:
-      day === siteToday(new Date(now), timeZone)
-        ? t("mobile.firstWeek.suggestion.today", { time })
-        : t("mobile.firstWeek.suggestion.on", { day: dayLabel(day), time }),
+    written: !old
+      ? written.alone
+      : written.within === fetched
+        ? t("mobile.firstWeek.suggestion.fetchedThen", { at: fetched })
+        : t("mobile.firstWeek.suggestion.fetchedLater", {
+            written: written.within,
+            fetched,
+          }),
   };
 }

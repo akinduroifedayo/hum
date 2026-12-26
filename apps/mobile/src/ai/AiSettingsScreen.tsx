@@ -82,6 +82,7 @@ export function AiSettingsScreen({
   server,
   token,
   connection,
+  onRead,
   onChanged,
   onLost,
   onClose,
@@ -90,6 +91,8 @@ export function AiSettingsScreen({
   server: string;
   token: string;
   connection: Connection;
+  /** The settings as Hum has them now, read or changed here. */
+  onRead: (view: AiSettingsView) => void;
   /** Hum refused: the session may have lost the role, so read it again. */
   onChanged: () => void;
   onLost: (error: "signed_out" | "session_ended") => void;
@@ -129,6 +132,11 @@ export function AiSettingsScreen({
   lost.current = onLost;
   const changed = useRef(onChanged);
   changed.current = onChanged;
+  const read = useRef(onRead);
+  read.current = onRead;
+  useEffect(() => {
+    if (view) read.current(view);
+  }, [view]);
   const live = useRef(true);
   useEffect(() => {
     live.current = true;

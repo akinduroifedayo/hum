@@ -100,6 +100,12 @@ export const settle = async () => {
 
 type Suggested = Awaited<ReturnType<FirstWeekApi["suggest"]>>;
 
+/** Records' ids, as Hum makes them. */
+const recordId = (code: string) =>
+  `20000000-0000-4000-8000-${Buffer.from(code.padEnd(6).slice(-6)).toString("hex")}`;
+export const sourcesOf = (kind: "asset" | "pm", codes: string[]) =>
+  codes.map((code) => ({ kind, id: recordId(code), code }));
+
 /** What Hum's AI says of `week()`'s PMs. */
 export const suggestion = (
   change: Partial<FirstWeekSuggestion> = {},
@@ -111,15 +117,11 @@ export const suggestion = (
   critical: 3,
   critical_assets: 3,
   assets: [
-    { id: "a-1", code: "BP-1", name: "Boiler" },
-    { id: "a-2", code: "K-2", name: "Compressor" },
-    { id: "a-3", code: "CH-1", name: "Chiller" },
+    { id: recordId("BP-1"), code: "BP-1", name: "Boiler" },
+    { id: recordId("K-2"), code: "K-2", name: "Compressor" },
+    { id: recordId("CH-1"), code: "CH-1", name: "Chiller" },
   ],
-  sources: ["PM-0107", "PM-0112", "PM-0118"].map((code) => ({
-    kind: "pm" as const,
-    id: `id-${code}`,
-    code,
-  })),
+  sources: sourcesOf("pm", ["PM-0107", "PM-0112", "PM-0118"]),
   written_at: "2026-12-30T13:58:00.000Z",
   ...change,
 });
@@ -266,7 +268,7 @@ export function open(
     },
     /** The app comes back from the background. */
     back: async () => {
-      store.refresh();
+      store.returned();
       await settle();
     },
   });

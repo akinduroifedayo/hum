@@ -123,6 +123,26 @@ The first Admin of a company that set up on this version sees **Your first week*
 8. **Without a suggestion.** Delay the provider by 1.5 seconds: two still bars, then the words. Delay it by 5: the bars go after three seconds, and the words are there on the next visit. Answer an unknown fact, 503 or `{"fact":null}`, or switch **First week suggestions** off: the same list with no gap, and **Ask Hum** stays. With AI off at the site, or offline, there is no suggestion. AI off also takes **Ask Hum** out of the panel.
 9. **Ask Hum from the list.** Its button opens the panel about the site and **Your first week**, and sends no question. It answers about jobs only, so its suggested questions are the usual ones.
 
+#### On phones
+
+As Ada on a phone, with the fake provider from step 7 and labels or PMs next. Keep the provider's log and the server's request log open: most steps check what was asked. The counts below are requests to `/api/first-week/suggestion`.
+
+1. **Suggestion.** Open **Today**. The next step has **AI suggestion**, its words, links after **From** and `Today, 07:58` by the site's clock. The page behind **See all six steps** shows the same. Going there and back, or syncing, asks nothing more. Open another tab and return: one more request, with the words there from the start and no bars.
+2. **Links and Back.** Open a link from **Today** and from the page. The asset or PM opens and Back returns to where you were. For a record this phone doesn't hold, a message says so.
+3. **Offline.** Turn on airplane mode. The words stay, now with `Written and fetched today, 07:42`, or both times where they differ. **Skip** the step: the words go. **Put it back**: they return. Nothing is sent until you reconnect.
+4. **Restart offline.** Force-quit Hum and open it still offline. The list, the words and both times are there, and so is **Ask Hum** on the page.
+5. **Out of date.** With Hum open on another tab, change what the step counts on the web, let the phone sync, go offline and open **Today**. There are no words. Reconnect: they come back for the new counts.
+6. **Ask Hum online.** On the page, press **Ask Hum**. The sheet is about the site and **Your first week**, with up to four questions about jobs that change with the next step. Each one gets an answer. Close the sheet: with VoiceOver or TalkBack, focus is on **Ask Hum**.
+7. **Ask Hum offline.** Press it offline. The sheet says it needs a connection, has no **Try again** and sends nothing. Reconnect with the sheet open: the questions appear. Closing it offline also returns focus and leaves no strip.
+8. **Slow provider.** Clear the server's remembered answer by changing a count, then delay the provider by 5 seconds. Two still bars go after three seconds, and nothing appears late. Open another tab and return: the words show, after one more request. The provider's log still has one.
+9. **Only this feature off.** Switch **First week suggestions** off in the phone's **AI settings** and go back. The words are gone, with no gap and no request, also after an offline restart. **Ask Hum** stays. Switch it on and return: one request brings the words back. Switched off on the web instead, they go on the phone's next visit.
+10. **AI off.** Switch AI off for the site. The words and **Ask Hum** both go, also after an offline restart.
+11. **Sign-out and another person.** With words showing, sign out. Sign in offline is impossible, so sign in online as a second Admin: they see none of Ada's list or words. Sign in as Ada again: the words come only after a request.
+12. **Site switch.** Switch to another site and back. The words come only after a new request, and **Ask Hum** once Home has read the site again.
+13. **After a restore.** On this throwaway Hum only, with words showing, run `UPDATE sync_epoch SET id = gen_random_uuid()` and return to **Today**. The old words go before new ones come.
+
+Rules: `apps/mobile/test/first-week-suggestion-1522.test.ts` and `first-week-ask-1522.test.ts`. Wiring: [store.ts](../../../../apps/mobile/src/first-week/store.ts), [suggestion.ts](../../../../apps/mobile/src/first-week/suggestion.ts).
+
 ### Web
 
 1. **Roles.** Open **Home** as Priya, Sam, Dana, Luis, Mei and Owen. The role cards follow [home-model.ts](../../../../apps/web/src/home/home-model.ts): Mei gets **Site performance**, Owen gets only their own requests, Sam gets their crew's work, Dana gets their own shift, and Priya gets planning, PM compliance and Backlog.

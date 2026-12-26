@@ -335,6 +335,7 @@ const settings = (onClose: () => void) => ({
   server: SERVER,
   token: "fixture-token",
   connection: "online",
+  onRead: nothing,
   onChanged: nothing,
   onLost: nothing,
   onClose,

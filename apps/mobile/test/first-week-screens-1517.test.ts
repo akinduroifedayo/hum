@@ -14,10 +14,7 @@ import {
   firstWeekSite,
   isAdminSomewhere,
 } from "../src/first-week/store.ts";
-import {
-  type FirstWeekWriting,
-  suggestionLines,
-} from "../src/first-week/suggestion.ts";
+import { suggestionLines } from "../src/first-week/suggestion.ts";
 import * as shellCopy from "../src/shell/copy.ts";
 import { filterOptions } from "../src/shell/filter-options.ts";
 import * as sheetRows from "../src/shell/sheet.ts";
@@ -133,14 +130,24 @@ const actions = {
   onSeeAll: () => calls.push("see all"),
   onClose: () => calls.push("back"),
 };
-const suggesting = (shown: ReturnType<FirstWeekWriting["current"]>) => ({
-  suggested: {
-    writing: { current: () => shown, subscribe: () => () => {} },
-    timeZone: TZ,
-    onOpen: ({ kind, code }: { kind: string; code: string }) =>
-      calls.push(`${kind} ${code}`),
-  },
-});
+const suggesting = (
+  said: session.FirstWeekSuggestion | "waiting" | null,
+  { old = false, fits = true } = {},
+) => {
+  const shown =
+    said && said !== "waiting"
+      ? { suggestion: said, fetchedAt: Date.parse("2026-12-30T14:15:00Z"), old }
+      : said;
+  return {
+    suggested: {
+      writing: { current: () => shown, subscribe: () => () => {} },
+      timeZone: TZ,
+      fits: () => fits,
+      onOpen: ({ kind, code }: { kind: string; code: string }) =>
+        calls.push(`${kind} ${code}`),
+    },
+  };
+};
 const nothing = suggesting(null);
 const card = (look: Look, props: object) =>
   stage("first-week/FirstWeekCard.tsx", "FirstWeekCard", {
@@ -569,6 +576,37 @@ for (const platform of platforms)
       assert.equal(all.filter((said) => said === "AI suggestion").length, 1);
     });
 
+    it("says when it was written and fetched, where Hum can't be reached", () => {
+      const view = viewOf(onPms, { online: false });
+      for (const drawn of [
+        card(
+          { platform },
+          { view, ...suggesting(suggestion(), { old: true }) },
+        ),
+        page({ platform })({
+          view,
+          ...suggesting(suggestion(), { old: true }),
+        }),
+      ])
+        assert.ok(
+          screen(drawn).includes(
+            "Written Wed 30 Dec, 07:58. Fetched Wed 30 Dec, 08:15",
+          ),
+        );
+    });
+
+    it("leaves no gap once unsent work here can change it", () => {
+      const view = viewOf(onPms);
+      for (const show of [
+        (props: object) => card({ platform }, { view, ...props }),
+        (props: object) => page({ platform })({ view, ...props }),
+      ]) {
+        const unsure = show(suggesting(suggestion(), { fits: false }));
+        assert.deepEqual(screen(unsure), screen(show(nothing)));
+        assert.equal(heightOf(unsure), heightOf(show(nothing)));
+      }
+    });
+
     it("does nothing but open what it counted", () => {
       const view = viewOf(onPms);
       for (const drawn of [
@@ -938,12 +976,41 @@ describe("the first week in the shell (#1517)", () => {
     assert.ok(shell.includes("useBack(leaveTab,"));
   });
 
-  it("asks about the site and the list, and only where Hum said AI may answer (#1522)", () => {
+  it("asks about the site and the list, and only where this phone knows Ask Hum is on (#1522)", () => {
     assert.ok(shell.includes('const about = askWholeSite("first_week");'));
-    assert.ok(shell.includes("ask && askParts && homeAskDates !== undefined"));
+    assert.ok(
+      shell.includes("ask && askParts && firstWeek.store.askHumAt(site.id) ?"),
+    );
+    assert.ok(
+      shell.includes(
+        "askHumRead( backlogRead.after.site_id, backlogRead.insight.ai, );",
+      ),
+    );
+    assert.ok(
+      shell.includes(
+        "if (askHumOff) firstWeekStore?.askHumRead(site.id, false);",
+      ),
+    );
     assert.equal(
       session.askScopeText(askWholeSite("first_week"), ["Dallas Plant 02"]),
       "Dallas Plant 02 · Your first week",
+    );
+  });
+
+  it("fits its questions to the next step, and hears what AI settings say (#1522)", () => {
+    assert.ok(
+      shell.includes("firstWeekProgress(firstWeekState.list.steps).next"),
+    );
+    assert.ok(shell.includes("stillFits(suggestion, locations.assets)"));
+    assert.ok(
+      read("src/SignedIn.tsx").includes(
+        "onRead={(view) => firstWeek?.aiRead(aiNow(view))}",
+      ),
+    );
+    assert.ok(
+      read("src/first-week/useFirstWeek.ts").includes(
+        "onReturn(AppState, store.returned)",
+      ),
     );
   });
 

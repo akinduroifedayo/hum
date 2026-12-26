@@ -7,6 +7,7 @@ import {
   crewHomeView,
   currentSite,
   type FirstWeekStep,
+  firstWeekProgress,
   flagsScope,
   humMarkTiles,
   type LabelRecord,
@@ -104,6 +105,7 @@ import {
 } from "../first-week/place.ts";
 import { reportInFront } from "../first-week/report.ts";
 import { type FirstWeekStore, firstWeekSite } from "../first-week/store.ts";
+import { stillFits } from "../first-week/suggestion.ts";
 import { useFirstWeekState } from "../first-week/useFirstWeek.ts";
 import { AssetFlags, type AssetFlagsSource } from "../flags/AssetFlags";
 import { flagCopy } from "../flags/copy.ts";
@@ -2504,6 +2506,11 @@ function Frame({
                 : null
             }
             chartNote={chartNote}
+            step={
+              firstWeekState?.list
+                ? firstWeekProgress(firstWeekState.list.steps).next
+                : null
+            }
             timeZone={site.time_zone}
             hasOrder={(id) =>
               workOrders?.orders.some((order) => order.id === id) ?? false
@@ -3080,6 +3087,7 @@ function Frame({
     ? {
         writing: firstWeek.store.suggestion,
         timeZone: site.time_zone,
+        fits: (suggestion) => stillFits(suggestion, locations.assets),
         onOpen: (source) =>
           openSource(source, {
             holdsAsset: (id) => assets.assetTree.get(id) !== undefined,
@@ -3199,6 +3207,20 @@ function Frame({
   useEffect(() => {
     firstWeekStore?.siteOpened(site.id);
   }, [firstWeekStore, site.id]);
+  // Each read says it anew, and an ended conversation says it sooner.
+  const backlogRead = homeMonitor?.widgets.backlog.value?.data;
+  useEffect(() => {
+    if (backlogRead)
+      firstWeekStore?.askHumRead(
+        backlogRead.after.site_id,
+        backlogRead.insight.ai,
+      );
+  }, [firstWeekStore, backlogRead]);
+  const askHumOff =
+    ask?.state.kind === "closed" && ask.state.ended === "ai_off";
+  useEffect(() => {
+    if (askHumOff) firstWeekStore?.askHumRead(site.id, false);
+  }, [firstWeekStore, askHumOff, site.id]);
   // A finished list stays up through this visit to Home, whatever covers it.
   useEffect(() => {
     if (homeInView) firstWeekStore?.homeShown(true);
@@ -4137,9 +4159,9 @@ function Frame({
           backLabel={tabLabels[tab]}
           covered={overPage}
           suggested={suggested}
-          // As Home's own Ask Hum buttons: only where Hum said AI may answer.
+          // Only where Hum last said Ask Hum is on, which this phone keeps.
           ask={
-            ask && askParts && homeAskDates !== undefined
+            ask && askParts && firstWeek.store.askHumAt(site.id)
               ? {
                   asking: ask.place === "sheet",
                   strip: askParts.strip,

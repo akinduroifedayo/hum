@@ -11,6 +11,8 @@ import { type FirstWeekWriting, suggestionLines } from "./suggestion.ts";
 export interface Suggested {
   writing: FirstWeekWriting;
   timeZone: string;
+  /** False once unsent work here can change what it says. */
+  fits: (suggestion: FirstWeekSuggestion) => boolean;
   onOpen: (source: FirstWeekSuggestion["sources"][number]) => void;
 }
 
@@ -19,7 +21,7 @@ const WORD_LINES = 4;
 
 /** The AI's words inside the next step, with links to what they count (#1522). */
 export function StepSuggestion({
-  suggested: { writing, timeZone, onOpen },
+  suggested: { writing, timeZone, fits, onOpen },
   style,
 }: {
   suggested: Suggested;
@@ -54,6 +56,7 @@ export function StepSuggestion({
       </View>
     );
   }
+  if (!fits(shown.suggestion)) return null;
   const label = t("mobile.firstWeek.suggestion.label");
   const { text, more, written } = suggestionLines(shown, {
     timeZone,
@@ -78,7 +81,7 @@ export function StepSuggestion({
       </View>
       <View style={styles.from}>
         {quiet(t("mobile.firstWeek.suggestion.from"))}
-        {shown.sources.map((source) => (
+        {shown.suggestion.sources.map((source) => (
           <Press
             key={source.id}
             label={source.code}
