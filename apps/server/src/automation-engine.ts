@@ -138,10 +138,9 @@ async function runRules(
       ],
     );
     const id = rows[0]?.id;
-    if (!id) continue;
+    if (!id || (await pauseIfRunningTooOften(tx, rule, id))) continue;
     const did: Json[] = [];
     if (!rule.conditions) did.push({ did: "nothing", why: "rule_unreadable" });
-    else if (await pauseIfRunningTooOften(tx, rule, id)) continue;
     else
       for (const action of rule.actions) {
         const done = await take(tx, { id, rule, event }, action);

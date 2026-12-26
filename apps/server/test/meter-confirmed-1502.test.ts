@@ -212,11 +212,14 @@ test("a held reading gives none until it is accepted, and is then treated as sav
   await settle(plain, null);
   await settle(low, null);
   await settle(refused, "Wrong machine");
-  assert.deepEqual(await kindsOf(plain), ["confirmed"]);
-  assert.deepEqual(await kindsOf(low), ["flagged"]);
-  assert.deepEqual(await kindsOf(refused), ["voided"]);
+  assert.deepEqual(await kindsOf(plain), ["confirmed", "recorded"]);
+  assert.deepEqual(await kindsOf(low), ["flagged", "recorded"]);
+  assert.deepEqual(await kindsOf(refused), []);
   await decide({ kind: "confirm", reading_id: low });
   await confirmedEvent(low);
+  // Once announced, a void is announced too.
+  await decide({ kind: "void", reading_id: plain, reason: "Misread" });
+  assert.deepEqual(await kindsOf(plain), ["confirmed", "recorded", "voided"]);
 });
 
 test("a void reading never gives it", async () => {

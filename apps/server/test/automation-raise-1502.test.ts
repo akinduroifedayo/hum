@@ -665,6 +665,68 @@ test("a rule Hum can't read, or an action the database refuses, does nothing and
   assert.equal((await didAt(at.site)).at(-1), "raised");
 });
 
+test("a rule Hum can't read is paused like any other past 100 runs in an hour, and its author and the Admins hear", async () => {
+  const at = await plant();
+  const siteAdmin = await h.person("Sample Site Admin");
+  const bystander = await h.person("Sample Bystander");
+  for (const [person_id, role] of [
+    [siteAdmin, "Admin"],
+    [bystander, "Planner"],
+  ])
+    await make("site_member", { site_id: at.site, person_id, roles: [role] });
+  const broken = await steps.addOn(planner, at.site, RULE);
+  await as(h.admin, (tx) =>
+    updateRecord(tx, "automation_rule", broken, {
+      actions: JSON.stringify([{ kind: "close_work_order" }]),
+    }),
+  );
+  const events: string[] = [];
+  for (let i = 0; i < 100; i++) events.push(await changed(at.fan));
+  await deliver(...events);
+  const stateOf = async () =>
+    (
+      await h.pool.query(
+        `SELECT state, hum_reason,
+                (SELECT count(*)::int FROM automation_rule_run WHERE rule_id = r.id) AS runs
+         FROM automation_rule r WHERE id = $1`,
+        [broken],
+      )
+    ).rows[0];
+  assert.deepEqual(await stateOf(), {
+    state: "on",
+    hum_reason: null,
+    runs: 100,
+  });
+
+  const healthy = await steps.addOn(planner, at.site, RULE);
+  await deliver(await changed(at.fan));
+  await deliver(await changed(at.fan));
+  assert.deepEqual(await stateOf(), {
+    state: "paused_by_hum",
+    hum_reason: "too_many_runs",
+    runs: 101,
+  });
+  assert.deepEqual((await didAt(at.site)).slice(100), [
+    "raised",
+    "matched_again",
+  ]);
+  assert.deepEqual(
+    (await steps.rules(planner, at.site)).map((r) => [r.id, r.state.kind]),
+    [[healthy, "on"]],
+  );
+
+  await dispatchEvents(h.appPool);
+  const { rows } = await h.pool.query<{ person_id: string }>(
+    `SELECT person_id FROM notification
+     WHERE site_id = $1 AND kind = 'automation_rule_paused' AND record_id = $2`,
+    [at.site, broken],
+  );
+  assert.deepEqual(
+    rows.map((row) => row.person_id).sort(),
+    [planner, siteAdmin, h.admin].sort(),
+  );
+});
+
 test("a rule is saved only with a title, work type, urgency, limit and meter that can be used", async () => {
   const at = await plant();
   const elsewhere = await plant();

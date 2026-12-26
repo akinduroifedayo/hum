@@ -71697,7 +71697,7 @@
   },
   {
    "name": "meter_reading_recorded",
-   "description": "A meter reading was recorded.",
+   "description": "A meter reading was recorded. One held for review gives this once a supervisor accepts it, and nothing if they refuse it.",
    "record": [
     "meter_reading"
    ]

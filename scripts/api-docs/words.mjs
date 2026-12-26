@@ -1010,7 +1010,8 @@ export const EVENTS = {
     "The site's daily summary of work orders created from PMs.",
   home_default_changed:
     "A published Home layout was added, changed or withdrawn.",
-  meter_reading_recorded: "A meter reading was recorded.",
+  meter_reading_recorded:
+    "A meter reading was recorded. One held for review gives this once a supervisor accepts it, and nothing if they refuse it.",
   meter_reading_flagged:
     "A meter reading looks wrong and is waiting for a person.",
   meter_reading_confirmed:

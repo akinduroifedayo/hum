@@ -77,6 +77,8 @@ export type NewEvent = EventRecord & {
   payload?: Record<string, Json>;
   /** The other records the change wrote. The event's own record is always read. */
   changed?: readonly ChangedRecord[];
+  /** The record was kept back until now: it is told as made here, with each value it has. */
+  heldUntilNow?: boolean;
   /** When it happened, for a sweep that runs on its own clock; else now. */
   at?: Date;
 } & (
@@ -91,7 +93,8 @@ export type NewEvent = EventRecord & {
  * record and it was written again since, the values before are the ones that
  * event left, so this one doesn't repeat them. `created_at = now()` finds
  * those events: it is the transaction's own time. A record's own lock keeps other transactions from adding entries between
- * ours, so ours are the ones after the last of theirs.
+ * ours, so ours are the ones after the last of theirs. A `whole` record's
+ * changes are all of its entries, whoever's transaction wrote them.
  */
 const CHANGES = `
   SELECT coalesce(jsonb_agg(jsonb_build_object('table', c.tbl, 'record_id', c.id,
@@ -107,12 +110,13 @@ const CHANGES = `
         AND k <> ALL (hum_system_columns() || hum_redacted_columns(r.tbl))
         AND coalesce(was.value -> k, 'null') <> latest.after_value -> k) AS fields
     FROM (SELECT at, e ->> 'table' AS tbl, (e ->> 'id')::uuid AS id,
-                 (e ->> 'replaces')::uuid AS replaces
+                 (e ->> 'replaces')::uuid AS replaces,
+                 (e ->> 'whole')::boolean AS whole
           FROM jsonb_array_elements($8::jsonb) WITH ORDINALITY AS x(e, at)) r
     CROSS JOIN LATERAL (
       SELECT coalesce(max(id), 0) AS id FROM (
         SELECT a.id FROM audit_entry a
-        WHERE a.table_name = r.tbl AND a.record_id = r.id
+        WHERE a.table_name = r.tbl AND a.record_id = r.id AND r.whole IS NOT TRUE
           AND (a.sync_txid <> pg_current_xact_id()
                OR a.sync_seq <= (SELECT base_seq FROM sync_epoch))
         ORDER BY a.id DESC LIMIT 1) other) others
@@ -180,7 +184,10 @@ export async function emitEvent(
       JSON.stringify(event.payload ?? {}),
       event.organisationId ?? null,
       event.at ?? null,
-      JSON.stringify([{ table, id: event.recordId }, ...(event.changed ?? [])]),
+      JSON.stringify([
+        { table, id: event.recordId, whole: event.heldUntilNow },
+        ...(event.changed ?? []),
+      ]),
     ],
   );
 }

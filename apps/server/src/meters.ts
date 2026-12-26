@@ -254,21 +254,20 @@ export async function recordMeterReading(
     ],
   );
   if (!result.rowCount) return { error: "id_taken" } as const;
-  await emitEvent(tx, {
-    kind: "meter_reading_recorded",
-    siteId: site,
-    recordId: input.id,
-  });
-  // A held one is neither until a supervisor accepts it.
-  if (!heldForReview)
-    await emitEvent(tx, {
-      kind: flag ? "meter_reading_flagged" : "meter_reading_confirmed",
-      siteId: site,
-      recordId: input.id,
-    });
-  if (!heldForReview && !flag) await settleMeterPms(tx, site, meter.id, now);
+  // A held one gives no event until a supervisor accepts it (Event rules 2).
+  if (!heldForReview) {
+    for (const kind of savedEvents(flag))
+      await emitEvent(tx, { kind, siteId: site, recordId: input.id });
+    if (!flag) await settleMeterPms(tx, site, meter.id, now);
+  }
   return { id: input.id, created: true } as const;
 }
+
+const savedEvents = (flag: MeterCheck["flag"] | null) =>
+  [
+    "meter_reading_recorded",
+    flag ? "meter_reading_flagged" : "meter_reading_confirmed",
+  ] as const;
 
 function flagBasis(meter: Meter, check: MeterCheck | null) {
   return check ? [meter.flag_multiple, check.rate] : [null, null];
@@ -280,6 +279,8 @@ async function appendDecision(
   d:
     | Decision
     | { kind: "release"; reading_id: string; check: MeterCheck | null },
+  /** The reading is held, so nobody has been told of it. */
+  held = false,
 ) {
   const reset = "old_final" in d;
   const check = d.kind === "release" ? d.check : null;
@@ -299,16 +300,22 @@ async function appendDecision(
       ...flagBasis(meter, check),
     ],
   );
-  if (d.reading_id)
+  if (!d.reading_id) return;
+  const kinds =
+    d.kind === "release"
+      ? savedEvents(check?.flag ?? null)
+      : d.kind !== "void"
+        ? (["meter_reading_confirmed"] as const)
+        : // Refused while held: nobody heard of it, so nobody hears it is void.
+          held
+          ? []
+          : (["meter_reading_voided"] as const);
+  for (const kind of kinds)
     await emitEvent(tx, {
+      kind,
       siteId: meter.site_id,
       recordId: d.reading_id,
-      kind:
-        d.kind === "void"
-          ? "meter_reading_voided"
-          : check
-            ? "meter_reading_flagged"
-            : "meter_reading_confirmed",
+      heldUntilNow: held,
       changed: decision.rows.map(({ id }) => ({ table: "meter_decision", id })),
     });
 }
@@ -337,17 +344,20 @@ export async function settleLateReading(
   if (!r) return false;
   if (reason) {
     if (r.status !== "void")
-      await appendDecision(tx, meter, {
-        kind: "void",
-        reading_id: r.id,
-        reason,
-      });
+      await appendDecision(
+        tx,
+        meter,
+        { kind: "void", reading_id: r.id, reason },
+        r.status === "held",
+      );
   } else if (r.status === "held") {
-    await appendDecision(tx, meter, {
-      kind: "release",
-      reading_id: r.id,
-      check: meterCheck(meter, h.confirmed, r.value, r.recorded_at),
-    });
+    const check = meterCheck(meter, h.confirmed, r.value, r.recorded_at);
+    await appendDecision(
+      tx,
+      meter,
+      { kind: "release", reading_id: r.id, check },
+      true,
+    );
   }
   await settleMeterPms(tx, site, meter.id, now);
   return true;
