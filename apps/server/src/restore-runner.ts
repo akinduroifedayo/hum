@@ -30,6 +30,9 @@ const TAKES_ORDERS = 6_400_200;
 /** One each for the restore, the parts of the file and the progress. */
 export const RUNNER_CONNECTIONS = 3;
 const PROGRESS_EVERY_MS = 500;
+/** Loads for one order, when another connection's write was in the way. */
+const LOADS = 4;
+const LOAD_AGAIN_MS = 1000;
 
 type Checked = RestoreInput["check"];
 type Stopped = Pick<
@@ -90,8 +93,10 @@ function meter(owner: pg.Pool, restoreId: string, check: Checked) {
     };
     writing = owner
       .query(
+        // A load that began again never shows less than the one before it.
         `UPDATE restore_staging.job SET organisation = $2, progress = $3
-         WHERE restore_id = $1 AND state = 'running'`,
+         WHERE restore_id = $1 AND state = 'running'
+           AND coalesce((progress ->> 'completed')::bigint, 0) <= ($3::jsonb ->> 'completed')::bigint`,
         [restoreId, organisation.name, progress],
       )
       .then(
@@ -268,25 +273,31 @@ export function createRestoreRunner({
         if (needed > found.free)
           return { reason: "no_room", neededBytes: needed };
       }
-      const progress = meter(owner, job.restore_id, check);
-      await progress.write();
-      const result = await loadRestore({
-        client,
-        check: progress.check,
-        admin: { personId: job.person_id, passwordHash: job.password_hash },
-        restoreId: job.restore_id,
-        signal,
-        async onProgress(step) {
-          if (step === "migrate") await progress.close();
-        },
-        async beforeCommit(c) {
-          await progress.close();
-          await complete(c, job);
-        },
-      });
-      if (result.ok) return null;
-      console.error("restore refused:", result.failure.kind);
-      return { reason: "failed" };
+      for (let load = 1; ; load++) {
+        const progress = meter(owner, job.restore_id, check);
+        await progress.write();
+        const result = await loadRestore({
+          client,
+          check: progress.check,
+          admin: { personId: job.person_id, passwordHash: job.password_hash },
+          restoreId: job.restore_id,
+          signal,
+          async onProgress(step) {
+            if (step === "migrate") await progress.close();
+          },
+          async beforeCommit(c) {
+            await progress.close();
+            await complete(c, job);
+          },
+        });
+        if (result.ok) return null;
+        const { kind } = result.failure;
+        console.error("restore refused:", kind);
+        // Someone else's write passes, and nothing is wrong with the file.
+        if (kind !== "busy") return { reason: "failed" };
+        if (load === LOADS) return { reason: "interrupted" };
+        await sleep(LOAD_AGAIN_MS, undefined, { signal });
+      }
     } catch (err) {
       if (err instanceof RestoreCommitUnknown) throw err;
       report("restore stopped:", err);

@@ -405,6 +405,156 @@ describe("carrying out a restore as the owner", {
     assert.deepEqual(await i.progress(token), { state: "complete" });
   });
 
+  it("waits for another connection's write within the same order, and not for ever", async (t) => {
+    const i = await install(t);
+    const token = await i.sent(zip);
+    const logged = t.mock.method(console, "error", () => {});
+    const refused = () =>
+      logged.mock.calls.filter((c) => c.arguments[1] === "busy").length;
+    const writer = await i.app.connect();
+    // One that matches no row takes the lock all the same.
+    const write = () =>
+      writer.query("BEGIN; UPDATE site SET name = name WHERE false");
+    const told = new Set<string>();
+    let deadlocks = 0;
+    let most = 0;
+    const runner = i.runner({
+      async around(sql, run, loader) {
+        const result = await run();
+        // The second try got as far as its records, and is a deadlock's victim.
+        if (
+          refused() === 1 &&
+          !deadlocks &&
+          /INSERT INTO "work_order"/.test(sql)
+        ) {
+          deadlocks++;
+          await until(async () => {
+            const now = await i.progress(token);
+            return now.state === "restoring" && now.completed > 0;
+          }, "a count is written").catch(() => {});
+          await loader.query(
+            "DO $$ BEGIN RAISE EXCEPTION 'x' USING ERRCODE = '40P01'; END $$",
+          );
+        }
+        return result;
+      },
+    });
+    const watch = async () => {
+      const now = await i.progress(token);
+      told.add(now.state);
+      if (now.state !== "restoring") return true;
+      assert.ok(now.completed >= most);
+      most = now.completed;
+      return false;
+    };
+    await until(i.runnerAlive, "the runner is there");
+    await write();
+    await ordered(i, token);
+    await until(async () => (await watch()) || refused() === 1, "refused once");
+    await writer.query("ROLLBACK");
+    await until(watch, "the restore ends");
+    await runner.done;
+    assert.equal(deadlocks, 1);
+    assert.equal(refused(), 2);
+    assert.deepEqual([...told], ["restoring", "complete"]);
+    writer.release();
+
+    // One that never ends stops the restore, and the file stays.
+    const j = await install(t);
+    const theirs = await j.sent(zip);
+    j.runner();
+    await until(j.runnerAlive, "the runner is there");
+    const stuck = await j.app.connect();
+    await stuck.query("BEGIN; UPDATE site SET name = name WHERE false");
+    await ordered(j, theirs);
+    await until(
+      async () => (await j.progress(theirs)).state === "stopped",
+      "it gives up",
+    );
+    assert.deepEqual(await j.progress(theirs), interrupted);
+    await takenOut(j, theirs);
+    stuck.release(true);
+  });
+
+  it("starts clean again after every way the database can fail it", async (t) => {
+    const i = await install(t);
+    const mine = i.browser();
+    const other = i.browser();
+    await mine.upload(zip);
+    const token = mine.jar.get("hum_restore") ?? "";
+    let around: Around = (_, run) => run();
+    t.mock.method(console, "error", () => {});
+    const runner = i.runner({ around: (...args) => around(...args) });
+    const seen: Record<string, unknown> = {};
+    const fail = (code: string) =>
+      `DO $$ BEGIN RAISE EXCEPTION 'Tinmill' USING ERRCODE = '${code}'; END $$`;
+    /** Does `hurt` once, at the first statement like `where`. */
+    const once = (
+      where: RegExp,
+      hurt: (loader: Parameters<Around>[2]) => Promise<unknown>,
+    ): Around => {
+      let done = false;
+      let loading = false;
+      return async (sql, run, loader) => {
+        loading ||= isLoad(sql);
+        if (loading && !done && where.test(sql)) {
+          done = true;
+          await hurt(loader);
+        }
+        return run();
+      };
+    };
+    const kill = ({ pid }: { pid: number }) =>
+      i.h.admin.query("SELECT pg_terminate_backend($1)", [pid]);
+    const ways: Record<string, [Around, object]> = {
+      "the connection ends while records come in": [
+        once(/^INSERT INTO "work_order"/, kill),
+        interrupted,
+      ],
+      "a statement fails": [
+        once(/^INSERT INTO "work_order"/, ({ query }) => query(fail("XX000"))),
+        failed,
+      ],
+      "a statement fails as the order is completed": [
+        once(/SELECT restore_staging\.finish/, ({ query }) =>
+          query(fail("XX000")),
+        ),
+        failed,
+      ],
+      "the disk is full as the order is completed": [
+        once(/SELECT restore_staging\.finish/, ({ query }) =>
+          query(fail("53100")),
+        ),
+        { ...interrupted, reason: "no_room" },
+      ],
+      "the order can't be ended either": [
+        (() => {
+          const load = once(/^INSERT INTO "work_order"/, ({ query }) =>
+            query(fail("XX000")),
+          );
+          const end = once(/SET state = 'stopped'/, ({ query }) =>
+            query(fail("53100")),
+          );
+          return (sql, run, loader) =>
+            load(sql, () => end(sql, run, loader), loader);
+        })(),
+        interrupted,
+      ],
+    };
+    for (const [name, [way, expected]] of Object.entries(ways)) {
+      around = way;
+      await ordered(i, token);
+      const last = await i.settled(token);
+      seen[name] = [last, (await other.get("progress")).body];
+      assert.deepEqual(seen[name], [expected, idle], name);
+      await takenOut(i, token);
+    }
+    around = (_, run) => run();
+    await ordered(i, token);
+    await runner.done;
+    assert.deepEqual(await i.progress(token), { state: "complete" });
+  });
+
   it("never starts an order whose runner went away, and takes none until the old ones are over", async (t) => {
     const i = await install(t);
     const mine = i.browser();
