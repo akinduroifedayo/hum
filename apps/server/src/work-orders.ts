@@ -521,6 +521,21 @@ async function readGuestDetail(
   };
 }
 
+/** What a person's own write answers: a guest gets no more than a read gives them. */
+async function readDetailFor(
+  tx: ActorTx,
+  id: string,
+  personId: string,
+): Promise<WorkOrderDetail> {
+  const { rows } = await tx.client.query<{ guest: boolean }>(
+    `SELECT ${guestAssigned("w", "$2")} AS guest FROM work_order w WHERE w.id = $1`,
+    [id, personId],
+  );
+  return rows[0]?.guest
+    ? readGuestDetail(tx.client, id, personId)
+    : readDetail(tx.client, id);
+}
+
 /** Its late close-out edits and confirms, open or decided, oldest first (WO rule 18, #162). */
 async function lateCloseOutsOf(db: Db, id: string): Promise<LateCloseOut[]> {
   const late = await db.query(
@@ -1808,7 +1823,7 @@ export function createWorkOrdersService({
           now,
           drafting,
         );
-        return "error" in applied ? applied : readDetail(tx.client, id);
+        return "error" in applied ? applied : readDetailFor(tx, id, personId);
       });
       return "error" in result && result.error === "wrong_site"
         ? { error: "not_found" }
@@ -1820,7 +1835,10 @@ export function createWorkOrdersService({
         const logged = await applyTimeEntry(tx, personId, id, entry, { now });
         return "error" in logged
           ? logged
-          : { time: logged.time, detail: await readDetail(tx.client, id) };
+          : {
+              time: logged.time,
+              detail: await readDetailFor(tx, id, personId),
+            };
       });
       return "error" in result && result.error === "wrong_site"
         ? { error: "not_found" }
@@ -1834,7 +1852,7 @@ export function createWorkOrdersService({
         const edited = await applyCloseOutEdit(tx, personId, id, changes);
         return "error" in edited
           ? edited
-          : { ...edited, detail: await readDetail(tx.client, id) };
+          : { ...edited, detail: await readDetailFor(tx, id, personId) };
       });
       return closeOutAnswer(result);
     },
@@ -1844,7 +1862,7 @@ export function createWorkOrdersService({
         const confirmed = await applyCloseOutCommand(tx, personId, id, command);
         return "error" in confirmed
           ? confirmed
-          : { ...confirmed, detail: await readDetail(tx.client, id) };
+          : { ...confirmed, detail: await readDetailFor(tx, id, personId) };
       });
       return closeOutAnswer(result);
     },
