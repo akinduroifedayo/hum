@@ -218,6 +218,7 @@ export function CrewsShiftsPage({
       count={null}
       notify={notify}
       onPurchasing={navigate(nav.onPurchasing)}
+      onAutomationRules={navigate(nav.onAutomationRules)}
       onSites={navigate(nav.onSites)}
       onAssetTypes={navigate(nav.onAssetTypes) ?? nav.onAssetTypes}
       onPeople={navigate(nav.onPeople)}

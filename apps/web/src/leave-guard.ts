@@ -18,6 +18,7 @@ export const LEAVE_GUARDED_PAGES = [
   "mail-service",
   "pms",
   "reports",
+  "automation-rules",
 ] as const;
 
 export type LeaveGuardedPage = (typeof LEAVE_GUARDED_PAGES)[number];
@@ -68,5 +69,7 @@ export function leaveIntro(page: LeaveGuardedPage, site: string): string {
       return t("web.leave-guard.intro.pms", { site });
     case "reports":
       return t("web.leave-guard.intro.reports", { site });
+    case "automation-rules":
+      return t("web.leave-guard.intro.automation-rules", { site });
   }
 }
