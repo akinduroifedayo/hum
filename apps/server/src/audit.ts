@@ -378,6 +378,7 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name = 'asset_type' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['defaults', 'drawing', 'default_pms'] THEN 'Defaults and drawing'
   WHEN e.table_name = 'asset_type' THEN 'Fields'
+  WHEN e.table_name = 'import_person' THEN 'Details'
   WHEN e.table_name IN ('person', 'login') AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['name', 'email'] THEN 'Details'
   WHEN e.table_name IN ('serial_spare_action', 'serial_spare_repair_cycle') THEN 'Work'
@@ -544,7 +545,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     SELECT e.*,
       CASE WHEN e.made_at IS NOT NULL AND e.made_at < e.created_at
            THEN e.made_at ELSE e.created_at END AS sort_at,
-      CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest', 'agent', 'agent_key', 'agent_grant')
+      CASE WHEN e.table_name IN ('import_person', 'site_member', 'login', 'sign_in_failure', 'site_guest', 'agent', 'agent_key', 'agent_grant')
              THEN 'person'
            WHEN e.table_name IN ${SITE_SETTING_SQL} THEN 'site'
            WHEN e.table_name IN ('media', 'work_order_time', 'work_order_closeout',
@@ -693,6 +694,14 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
             AND NOT EXISTS (SELECT 1 FROM comment c WHERE c.purchase_order_id IS NOT NULL
               AND c.id::text = CASE WHEN e.table_name = 'comment'
                 THEN e.record_id::text ELSE e.after_value ->> 'comment_id' END))
+        -- Both email values are redacted. Only the explicit save is a change
+        -- to show, not moving the address into login during the invitation.
+        OR (${people}::boolean AND e.site_id = ${site}::uuid AND e.table_name = 'import_person'
+            AND e.action = 'update'
+            AND e.after_value -> 'field_versions' ->> 'email' = e.after_value ->> 'version'
+            AND NOT EXISTS (SELECT 1 FROM audit_entry issued
+              WHERE issued.sync_txid = e.sync_txid AND issued.table_name = 'login'
+                AND issued.action = 'create' AND issued.after_value ->> 'person_id' = e.record_id::text))
         -- A grant is that site's Admins' business only.
         OR (${people}::boolean AND e.site_id = ${site}::uuid AND e.table_name = 'agent_grant')
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
@@ -1629,6 +1638,7 @@ function fieldsOf(
       },
     ];
   }
+  if (row.table_name === "import_person") return [];
   if (row.table_name === "media") return mediaFields(row, show);
   if (DOCUMENT_TABLES.includes(row.table_name))
     return documentFields(row, show);
@@ -2714,6 +2724,8 @@ function actionOf(row: Row, viewer: Viewer): string {
       if (row.action === "update" && changed.has("company_role"))
         return t("server.audit.actionOf.47");
       break;
+    case "import_person":
+      return t("server.audit.loginAction.emailChanged");
     case "login": {
       const key = loginActionKey(row);
       if (key) return t(key);

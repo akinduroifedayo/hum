@@ -12,10 +12,13 @@ import {
   addPersonProblem,
   type Client,
   type Emailing,
+  emailProblem,
   type GuestEndReason,
   type GuestError,
   type GuestInvited,
+  type ImportedInviteResult,
   type InviteGuestRequest,
+  type InviteImportedRequest,
   type IssuedLink,
   initials,
   inviteGuestProblem,
@@ -40,6 +43,7 @@ import {
   type Role,
   type RoleChange,
   type RoleChangeAnswer,
+  rolesProblem,
   type SessionView,
   type SiteGuest,
   type SiteRef,
@@ -78,6 +82,7 @@ import {
   lockedUntil,
   openSession,
 } from "./auth.ts";
+import { addImportedEmail } from "./import-person-store.ts";
 import { refreshSitePartReadiness } from "./part-reservation-store.ts";
 import { hashPassword, newPasswordProblem } from "./passwords.ts";
 
@@ -105,7 +110,23 @@ export interface PeopleService {
     siteId?: string,
     /** Internal only. The public Add Person route never claims an import by email. */
     importedPersonId?: string,
+    importSiteId?: string,
   ): Promise<PersonWithLink | PeopleError>;
+  saveImportedEmail(
+    actorId: string,
+    siteId: string,
+    id: string,
+    email: string,
+  ): Promise<
+    | { id: string; email: string }
+    | PeopleError
+    | { error: "email_taken"; name?: string }
+  >;
+  inviteImported(
+    actorId: string,
+    siteId: string,
+    request: InviteImportedRequest,
+  ): Promise<{ results: ImportedInviteResult[] } | PeopleError>;
   /** A new link for the person, cancelling their old one. */
   issueLink(
     actorId: string,
@@ -951,7 +972,135 @@ export function createPeopleService({
     return { error: "email_taken", person };
   }
 
-  return {
+  async function mayInvite(
+    db: Db,
+    actorId: string,
+    source: string,
+    destination: string,
+  ) {
+    const staff = await db.query(
+      `SELECT 1 FROM person p JOIN login l ON l.person_id = p.id
+       JOIN site s ON s.organisation_id = p.organisation_id AND s.id = $2
+       JOIN site d ON d.organisation_id = p.organisation_id AND d.id = $3
+       WHERE p.id = $1 AND l.kind = 'staff' AND l.deleted_at IS NULL
+         AND s.deleted_at IS NULL AND d.deleted_at IS NULL
+       FOR SHARE OF p`,
+      [actorId, source, destination],
+    );
+    if (!staff.rowCount) return false;
+    const actor = await personRoles(db, actorId);
+    return (
+      mayManagePeople(heldAt(actor, source)) &&
+      mayManagePeople(heldAt(actor, destination))
+    );
+  }
+
+  const service: PeopleService = {
+    async saveImportedEmail(actorId, siteId, id, typed) {
+      const email = normaliseEmail(typed);
+      const problem = emailProblem(email);
+      if (problem)
+        return {
+          error: "invalid",
+          field: "email",
+          problem: problem === "blank" ? "blank" : "bad_email",
+        };
+      const status = await withActor(pool, actorId, async (tx) => {
+        if (!(await mayInvite(tx.client, actorId, siteId, siteId)))
+          return "role_refused";
+        return addImportedEmail(tx, siteId, id, email);
+      });
+      if (status === "saved") return { id, email };
+      if (status === "email_taken") {
+        const visible = await service.list(actorId, siteId, true);
+        const holder =
+          "people" in visible
+            ? (visible.people.find((p) => p.may_act && p.email === email) ??
+              visible.not_invited?.find((p) => p.email === email))
+            : undefined;
+        return holder
+          ? { error: "email_taken", name: holder.name }
+          : { error: "email_taken" };
+      }
+      return status === "not_found" ? NOT_FOUND : NOT_ALLOWED;
+    },
+
+    async inviteImported(actorId, siteId, request) {
+      const { site_id: destination, roles } = request;
+      if (!(await mayInvite(pool, actorId, siteId, destination)))
+        return NOT_ALLOWED;
+      const assignment = {
+        sites: [{ site_id: destination, roles }],
+        company_role: null,
+      };
+      const problem = rolesProblem(
+        assignment,
+        await signInSites(pool, actorId),
+      );
+      if (problem) return { error: "invalid", ...problem };
+      const pending = new Map(
+        (await notInvitedAt(pool, siteId)).map((p) => [p.id, p]),
+      );
+      const results: ImportedInviteResult[] = [];
+      for (const { id, email } of request.people) {
+        const person = pending.get(id);
+        if (person && person.email !== email) {
+          results.push({ id, status: "changed" });
+          continue;
+        }
+        if (person && !email) {
+          results.push({ id, status: "missing_email" });
+          continue;
+        }
+        // Each selection commits independently. Retrying after a lost answer
+        // can acknowledge the login but never copies or replaces its link.
+        try {
+          if (person && email) {
+            const added = await service.add(
+              actorId,
+              { ...assignment, name: person.name, email },
+              destination,
+              id,
+              siteId,
+            );
+            if ("link" in added) {
+              results.push({
+                id,
+                status: "invited",
+                link: added.link,
+                emailing: added.emailing ?? null,
+              });
+              continue;
+            }
+            if (added.error !== "not_found") {
+              results.push({ id, status: "failed" });
+              continue;
+            }
+          }
+          const previous = await pool.query<{ roles: Role[] }>(
+            `SELECT m.roles FROM import_person i
+             JOIN login l ON l.person_id = i.id AND l.email = $3 AND l.deleted_at IS NULL
+             JOIN person p ON p.id = i.id AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
+             JOIN site_member m ON m.person_id = i.id::text AND m.site_id = $4 AND m.deleted_at IS NULL
+             WHERE i.id = $1 AND i.site_id = $2 AND i.deleted_at IS NULL`,
+            [id, siteId, email, destination],
+          );
+          const prior = previous.rows[0];
+          results.push({
+            id,
+            status: !prior
+              ? "not_found"
+              : sameRoles(prior.roles, roles)
+                ? "already_invited"
+                : "changed",
+          });
+        } catch {
+          results.push({ id, status: "failed" });
+        }
+      }
+      return { results };
+    },
+
     async list(actorId, siteId, includeImported) {
       const actor = await personRoles(pool, actorId);
       if (!managesAnyone(actor)) return NOT_ALLOWED;
@@ -1002,7 +1151,13 @@ export function createPeopleService({
       return readDetail(pool, actorId, personId);
     },
 
-    async add(actorId, request, selectedSite, importedPersonId) {
+    async add(
+      actorId,
+      request,
+      selectedSite,
+      importedPersonId,
+      importSiteId = selectedSite,
+    ) {
       const actor = await personRoles(pool, actorId);
       if (!managesAnyone(actor)) return NOT_ALLOWED;
       const problem = addPersonProblem(
@@ -1047,7 +1202,10 @@ export function createPeopleService({
             if (
               request.company_role ||
               siteIds.length !== 1 ||
-              siteIds[0] !== selectedSite
+              siteIds[0] !== selectedSite ||
+              !selectedSite ||
+              !importSiteId ||
+              !(await mayInvite(tx.client, actorId, importSiteId, selectedSite))
             )
               return { error: NOT_ALLOWED };
             if (holderId !== importedPersonId) return { error: NOT_FOUND };
@@ -1057,7 +1215,7 @@ export function createPeopleService({
                  AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
                  AND NOT EXISTS (SELECT 1 FROM login WHERE person_id = i.id)
                FOR UPDATE OF i`,
-              [personId, selectedSite, email],
+              [personId, importSiteId, email],
             );
             if (!pending.rowCount) return { error: NOT_FOUND };
           } else if (holderId) return { holderId };
@@ -1095,12 +1253,12 @@ export function createPeopleService({
               `INSERT INTO labour_rate (site_id, kind, person_id, rate, effective_from)
                SELECT i.site_id, 'person', i.id, i.rate, (clock_timestamp() AT TIME ZONE s.time_zone)::date
                FROM import_person i JOIN site s ON s.id = i.site_id
-               WHERE i.id = $1 AND i.rate IS NOT NULL`,
-              [personId],
+               WHERE i.id = $1 AND i.rate IS NOT NULL AND i.site_id = $2`,
+              [personId, selectedSite],
             );
             await updateRecord(tx, "import_person", personId, {
               email: null,
-              rate: null,
+              ...(importSiteId === selectedSite ? { rate: null } : {}),
             });
           }
           if (request.company_role === "Storekeeper") {
@@ -1575,4 +1733,5 @@ export function createPeopleService({
       return { ok: true, token: used, view: await auth.view(found.person_id) };
     },
   };
+  return service;
 }

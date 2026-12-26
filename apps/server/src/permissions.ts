@@ -426,6 +426,8 @@ export const ROUTE_RULES = {
   "POST /api/sites": { kind: "action", action: "editSites" },
   "PATCH /api/sites/:id": { kind: "action", action: "editSites" },
   "GET /api/people": people,
+  "PUT /api/sites/:siteId/people/:id/email": people,
+  "POST /api/sites/:siteId/people/invite": people,
   "POST /api/people": people,
   "GET /api/people/:id": people,
   "POST /api/people/:id/link": people,

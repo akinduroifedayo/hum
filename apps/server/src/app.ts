@@ -79,6 +79,7 @@ import {
   parseHoldCommand,
   parseHoldReasonsInput,
   parseInviteGuestRequest,
+  parseInviteImportedRequest,
   parseLabelPrintRequest,
   parseLabelToken,
   parseLabourRateInput,
@@ -1642,7 +1643,11 @@ export function createApp({
     const site = c.req.query("site") ?? "";
     if (!UUID.test(site)) return peopleAnswer(c, { error: "bad_request" });
     const actorId = who.identity.person_id;
-    const list = await people.list(actorId, site.toLowerCase());
+    const list = await people.list(
+      actorId,
+      site.toLowerCase(),
+      c.req.query("include") === "not_invited",
+    );
     if ("error" in list || !agents) return peopleAnswer(c, list);
     return c.json({
       ...list,
@@ -1673,6 +1678,45 @@ export function createApp({
       201,
     );
   });
+
+  const importedPeople = gate.routes.forbidAgents();
+  importedPeople.put(
+    "/api/sites/:siteId/people/:id/email",
+    async (c, { actor, siteId }) => {
+      c.header("Cache-Control", "no-store");
+      const id = c.req.param("id") ?? "";
+      const body = await readBody(c);
+      if (
+        !UUID.test(id) ||
+        !isObject(body) ||
+        Object.keys(body).length !== 1 ||
+        typeof body.email !== "string" ||
+        body.email.includes("\0")
+      )
+        return peopleAnswer(c, { error: "bad_request" });
+      const result = await people.saveImportedEmail(
+        actor,
+        siteId,
+        id.toLowerCase(),
+        body.email,
+      );
+      if ("error" in result && result.error === "email_taken")
+        return c.json(result, 409);
+      return peopleAnswer(c, result);
+    },
+  );
+  importedPeople.post(
+    "/api/sites/:siteId/people/invite",
+    async (c, { actor, siteId }) => {
+      c.header("Cache-Control", "no-store");
+      const request = parseInviteImportedRequest(await readBody(c));
+      if ("error" in request) return peopleAnswer(c, request);
+      return peopleAnswer(
+        c,
+        await people.inviteImported(actor, siteId, request),
+      );
+    },
+  );
 
   const personRoute = (
     act: (actorId: string, personId: string) => Promise<object | PeopleError>,

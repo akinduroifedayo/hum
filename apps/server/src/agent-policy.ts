@@ -78,6 +78,8 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
 /** Matched as `METHOD pattern`: person-only for these methods alone. */
 const PERSON_ONLY_CALLS: readonly RegExp[] = [
   /^POST \/api\/people$/,
+  /^POST \/api\/sites\/:siteId\/people\/invite$/,
+  /^PUT \/api\/sites\/:siteId\/people\/:id\/email$/,
   /^POST \/api\/sites\/:siteId\/guests$/,
   /^(?:POST|PATCH|PUT|DELETE) \/api\/agents(?:\/|$)/,
   // A person always does this (AI rule 5).
