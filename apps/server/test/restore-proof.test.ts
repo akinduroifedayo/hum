@@ -16,7 +16,11 @@ import { EXPORT_RECORDS } from "../src/full-export-records.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { loadRestore } from "../src/restore-load.ts";
 import { restoreDatabase } from "./restore-db.ts";
-import { exported, server } from "./restore-fixture.ts";
+import { exported, readArchive, server } from "./restore-fixture.ts";
+import {
+  assertCarriedSafety,
+  carriedSafetyRefusals,
+} from "./restore-proof/carried.ts";
 import { comparePlant } from "./restore-proof/compare.ts";
 import {
   disconnect,
@@ -35,6 +39,7 @@ import {
 import { PENDING_TYPES, UNSTORED } from "./restore-proof/unstored.ts";
 import { services, startSyncHarness } from "./sync-harness.ts";
 
+const PASSWORD = "Glintmill red pin 2026!";
 const UNEXPLAINED = "the plant stores none, and no list says why";
 
 /** Flips one bit of a file part, and its checksum with it. */
@@ -150,7 +155,7 @@ describe("an invented plant, exported and restored", () => {
       restoreId: randomUUID(),
       admin: {
         personId: h.admin,
-        passwordHash: await hashPassword("Glintmill red pin 2026!"),
+        passwordHash: await hashPassword(PASSWORD),
       },
     });
     client.release(true);
@@ -186,22 +191,35 @@ describe("an invented plant, exported and restored", () => {
     assert.deepEqual(listProblems(types, stored, pending), []);
 
     // The same check, told of a plant or an export that isn't this one.
-    const imports = ["import_batch", "import_batch_kept", "import_batch_row"];
-    assert.deepEqual(
-      listProblems(
-        types,
-        stored.filter((type) => !imports.includes(type)),
-        pending,
-      ),
-      imports.map((type) => `${type}: ${UNEXPLAINED}`),
-    );
+    for (const family of [
+      ["import_batch", "import_batch_kept", "import_batch_row"],
+      [
+        "asset_downtime",
+        "equipment_flag",
+        "equipment_flag_photo",
+        "label_print",
+        "meter_decision",
+        "meter_reading",
+        "pm_cycle_outcome",
+        "pm_interval_look",
+        "pm_interval_proposal",
+        "pm_procedure",
+      ],
+    ])
+      assert.deepEqual(
+        listProblems(
+          types,
+          stored.filter((type) => !family.includes(type)),
+          pending,
+        ),
+        family.map((type) => `${type}: ${UNEXPLAINED}`),
+      );
     assert.deepEqual(listProblems([...types, "torque_log"], stored, pending), [
       `torque_log: ${UNEXPLAINED}`,
     ]);
-    assert.deepEqual(
-      listProblems(types, [...stored, "meter_reading"], pending),
-      ["meter_reading: stored now, so take it off the list"],
-    );
+    assert.deepEqual(listProblems(types, stored, ["meter_reading"]), [
+      "meter_reading: stored now, so take it off the list",
+    ]);
   });
 
   it("stores every value a status, kind or outcome may have but the listed ones", async () => {
@@ -228,6 +246,38 @@ describe("an invented plant, exported and restored", () => {
     assert.deepEqual(listProblems(statesOf(wider), stored, listed), [
       `work_order.status=parked: ${UNEXPLAINED}`,
     ]);
+  });
+
+  it("opens the approved procedure a PM work order carries", () =>
+    inCopy(target, async (_owner, connectionString) => {
+      const copy = new pg.Pool({ connectionString });
+      try {
+        await assertCarriedSafety(h.pool, copy, {
+          id: h.admin,
+          password: PASSWORD,
+        });
+      } finally {
+        await copy.end();
+      }
+    }));
+
+  it("refuses the plant's package once that procedure is damaged", async () => {
+    const { file, ...refusals } = await carriedSafetyRefusals(
+      h.pool,
+      await readArchive(join(dir, "plant.zip")),
+      () => mkdtemp(join(dir, "case-")),
+    );
+    const damaged = (problem: string) => ({
+      kind: "damaged",
+      files: [{ path: file, problem }],
+    });
+    assert.deepEqual(refusals, {
+      unchanged: "accepted",
+      "bytes missing": damaged("missing"),
+      "bytes altered": damaged("changed"),
+      "record missing": { kind: "invalid" },
+      "copy of another original": { kind: "invalid" },
+    });
   });
 
   it("can't store a requested work order", () =>

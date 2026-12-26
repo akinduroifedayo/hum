@@ -5,27 +5,13 @@
  */
 
 /** Exported record types still to come, each with who adds them. */
-export const PENDING_TYPES: Record<string, string> = Object.fromEntries(
-  [
-    "asset_downtime",
-    "equipment_flag",
-    "equipment_flag_photo",
-    "label_print",
-    "meter_decision",
-    "meter_reading",
-    "pm_cycle_outcome",
-    "pm_interval_look",
-    "pm_interval_proposal",
-    "pm_procedure",
-  ].map((type) => [type, "the equipment seed's owner"]),
-);
+export const PENDING_TYPES: Record<string, string> = {};
 
 /**
  * - `impossible`: Hum refuses it, or nothing writes it.
- * - `waiting`: it comes with the equipment seed.
  * - `option`: a setting with one value for the whole install.
  */
-type Class = "impossible" | "waiting" | "option";
+type Class = "impossible" | "option";
 
 const GROUPS: [Class, column: string, values: string[], why: string][] = [
   [
@@ -109,57 +95,6 @@ const GROUPS: [Class, column: string, values: string[], why: string][] = [
     ["sealed", "off"],
     "one install sends push one way, and this one uses fetch",
   ],
-  ...(
-    [
-      ["equipment_flag.status", ["waiting", "added", "dismissed"]],
-      ["label_print.handoff", ["print", "download", "share"]],
-      ["label_print.size", ["small", "standard", "sheet"]],
-      ["label_print.stock", ["avery_5163", "avery_l7173"]],
-      ["meter_decision.flag", ["lower", "high_use", "hours_per_day"]],
-      [
-        "meter_decision.kind",
-        ["confirm", "void", "rollover", "replacement", "release"],
-      ],
-      ["meter_reading.flag", ["lower", "high_use", "hours_per_day"]],
-      [
-        "meter_reading.source",
-        ["typed", "scanned", "route_checkpoint", "sensor"],
-      ],
-      ["pm_cycle_outcome.governing", ["time", "meter"]],
-      [
-        "pm_cycle_outcome.outcome",
-        [
-          "on_time",
-          "early",
-          "late",
-          "overdue",
-          "skipped",
-          "paused",
-          "switched_off",
-        ],
-      ],
-      ["pm_interval_proposal.state", ["ready", "approved", "dismissed"]],
-      [
-        "hum_event.kind",
-        [
-          "equipment_flagged",
-          "flag_handled",
-          "pm_cycle_outcome_recorded",
-          "meter_reading_recorded",
-          "meter_reading_flagged",
-          "meter_reading_confirmed",
-          "meter_reading_voided",
-        ],
-      ],
-      ["notification.kind", ["equipment_flagged", "flag_handled"]],
-      ["mail_delivery.event", ["equipment_flagged", "flag_handled"]],
-    ] as [string, string[]][]
-  ).map(([column, values]): (typeof GROUPS)[number] => [
-    "waiting",
-    column,
-    values,
-    "it comes with the equipment seed",
-  ]),
 ];
 
 /** Each value Hum allows that the plant doesn't store, as `table.column=value`. */
