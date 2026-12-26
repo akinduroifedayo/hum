@@ -82,6 +82,15 @@ async function runRules(
   const rules = (await runnableRules(client, site)).filter(
     (rule) => rule.event === event.kind && on.includes(rule.switch_id),
   );
+  if (event.record_table === "asset") {
+    // None for one an undone import kept. An undo holds its assets FOR UPDATE:
+    // this waits for one under way, which itself never waits for the site.
+    const shown = await client.query(
+      "SELECT 1 FROM asset WHERE id = $1 AND undone_at IS NULL FOR KEY SHARE",
+      [event.record_id],
+    );
+    if (shown.rows.length === 0) return;
+  }
 
   const tx: ActorTx = { actor: SYSTEM_AUTOMATION, client };
   await client.query("SELECT set_config('hum.actor', $1, true)", [tx.actor]);
