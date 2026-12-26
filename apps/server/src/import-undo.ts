@@ -107,6 +107,8 @@ interface Dependent {
   /** The record it is counted as, when not `x` itself. */
   id?: string;
   key?: string;
+  /** Why an undone import kept it, hidden. */
+  kept?: string;
   where?: string;
 }
 
@@ -125,10 +127,15 @@ const ON_ASSET = {
 const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
   asset: [
     {
-      from: "asset x",
+      from: `asset x LEFT JOIN (
+          SELECT DISTINCT ON (record_id) record_id, reason
+          FROM import_batch_kept WHERE site_id = $1
+          ORDER BY record_id, sync_seq DESC
+        ) k ON k.record_id = x.id AND x.undone_at IS NOT NULL`,
       links: "x.location_id, x.parent_id",
       code: "x.code",
       name: "x.name",
+      kept: "k.reason",
       where: "x.id::text <> ALL ($2::text[])",
     },
   ],
@@ -252,11 +259,12 @@ const DEPENDENTS_SQL = importDependentKinds
         code,
         name,
         key = "NULL",
+        kept = "NULL",
         where = "true",
       }) =>
         `SELECT '${kind}' AS kind, ${id}::text AS id, ${code} AS code,
-                ${name} AS name, ${key} AS key, link::text AS link,
-                x.sync_seq AS seq
+                ${name} AS name, ${key} AS key, ${kept} AS kept,
+                link::text AS link, x.sync_seq AS seq
          FROM ${from} CROSS JOIN LATERAL unnest(ARRAY[${links}]) link
          WHERE x.site_id = $1 AND link::text = ANY ($2::text[])
            ${ADD_ONLY.includes(kind) ? "" : "AND x.deleted_at IS NULL"}
@@ -278,15 +286,16 @@ async function dependentsOn(
     code: string | null;
     name: string;
     key: string | null;
+    kept: ImportKeptReason | null;
     link: string;
   }>(`${DEPENDENTS_SQL} ORDER BY seq, id`, [siteId, ids]);
   return importDependentKinds.flatMap((kind) => {
     const found = rows.filter((r) => r.kind === kind);
     if (found.length === 0) return [];
     const records = new Map(
-      found.map(({ id, code, name, key }) => [
+      found.map(({ id, code, name, key, kept }) => [
         id,
-        { id, code, name: recordText(key, name) },
+        { id, code, name: recordText(key, name), ...(kept && { kept }) },
       ]),
     );
     return {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { type ImportReport, parseImportReport } from "@hum/session";
+import { renderToStaticMarkup } from "react-dom/server";
 import { createImportApi } from "../src/import-api.ts";
 import { importReason } from "../src/import-copy.ts";
 import {
@@ -46,6 +47,17 @@ const BLOCKED = {
     },
   ],
 };
+
+const asset = (n: number, name: string, kept?: string) => ({
+  id: OTHER.replace("1d", `${n}d`),
+  code: `AST-${n}`,
+  name,
+  ...(kept && { kept }),
+});
+const heldUpBy = (records: object[], count = records.length) => ({
+  state: "blocked",
+  dependents: [{ kind: "asset", count, on: 1, records }],
+});
 
 /** Every word in a tree, in order. */
 function text(node: unknown): string {
@@ -161,6 +173,64 @@ describe("undoing an import from its report (#1478)", () => {
     onSubmit({ preventDefault() {} });
     assert.throws(() => page.dialog(), /no Modal/);
     assert.equal(page.sent.length, 1);
+  });
+
+  it("lists assets an undone import kept last, as hidden, each with why", async () => {
+    const page = draw([
+      [
+        200,
+        heldUpBy(
+          [
+            asset(2, "Coil pump", "retired"),
+            asset(3, "Coil press", "linked"),
+            asset(4, "Crane"),
+          ],
+          5,
+        ),
+      ],
+    ]);
+    await page.ask();
+    assert.equal(
+      renderToStaticMarkup(page.dialog().body),
+      '<div class="import-dialog"><ul class="import-dependents"><li><details>' +
+        "<summary><strong>5 assets</strong> <span>On 1 imported asset</span></summary><ul>" +
+        '<li><span class="import-file">AST-4</span>Crane</li>' +
+        '<li>Still in Plant, hidden from everyday lists<ul class="import-kept">' +
+        '<li><span class="import-file">AST-2</span><span class="import-list-name">Coil pump</span>' +
+        '<span class="import-by">Retired</span></li>' +
+        '<li><span class="import-file">AST-3</span><span class="import-list-name">Coil press</span>' +
+        '<span class="import-by">A Retired asset sits under it</span></li></ul></li>' +
+        "<li>And 2 more</li></ul></details></li></ul>" +
+        "<p>Nothing has changed. To fix a mistake, open the asset and change it there, or retire it.</p></div>",
+    );
+    assert.equal(text(page.dialog().actions), "Close");
+  });
+
+  it("without one, the opened list is the plain list", async () => {
+    const page = draw([
+      [200, heldUpBy([asset(4, "Crane"), asset(5, "Hoist")], 3)],
+    ]);
+    await page.ask();
+    assert.equal(
+      renderToStaticMarkup(page.dialog().body),
+      '<div class="import-dialog"><ul class="import-dependents"><li><details>' +
+        "<summary><strong>3 assets</strong> <span>On 1 imported asset</span></summary><ul>" +
+        '<li><span class="import-file">AST-4</span>Crane</li>' +
+        '<li><span class="import-file">AST-5</span>Hoist</li>' +
+        "<li>And 1 more</li></ul></details></li></ul>" +
+        "<p>Nothing has changed. To fix a mistake, open the asset and change it there, or retire it.</p></div>",
+    );
+  });
+
+  it("reads why a listed asset is hidden only as one of the reasons", async () => {
+    for (const kept of ["gone", null, 1]) {
+      const page = draw([
+        [200, heldUpBy([{ ...asset(2, "Coil pump"), kept }])],
+      ]);
+      await page.ask();
+      assert.throws(() => page.dialog(), /no Modal/);
+      assert.equal(page.lost.length, 1);
+    }
   });
 
   it("points at the import to undo first", () => {
