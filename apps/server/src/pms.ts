@@ -90,6 +90,7 @@ import {
   routeView,
   syncCheckpointStates,
 } from "./route-checkpoints.ts";
+import { restoredFrom } from "./since-restore.ts";
 import { cancelWorkOrder, insertWorkOrder } from "./work-orders.ts";
 
 const SYSTEM_PM = "system:pm";
@@ -2010,6 +2011,21 @@ export async function applyPmSkip(
   };
 }
 
+/**
+ * Whether the PM was already due on the day of the restore and not worked out
+ * since. Its work order is made and tells nobody (#1487), unless the server
+ * was off so long that the order belongs to a later day.
+ */
+function dueAtRestore(day: number, before: PmState, after: PmState): boolean {
+  const check = pmNextCheck(before);
+  return (
+    check !== null &&
+    check <= day &&
+    before.day < day &&
+    !(after.open && after.open.created_day > day)
+  );
+}
+
 /** A scheduler tick, also run at startup. Each candidate is rechecked under its row lock. */
 export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
   const candidates = await pool.query<{
@@ -2026,6 +2042,7 @@ export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
       ORDER BY p.id`,
     [now],
   );
+  const restored = await restoredFrom(pool);
   let processed = 0;
   for (const id of candidates.rows) {
     const changed = await withActor(pool, SYSTEM_PM, async (tx) => {
@@ -2076,6 +2093,11 @@ export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
           ? await lockOpenOrder(tx.client, pm.site_id, pm.id)
           : null;
         const cancel = cancelOf(step, order);
+        if (
+          restored &&
+          dueAtRestore(localDay(restored.at, pm), state, step.state)
+        )
+          await setAuditContext(tx, { quiet: true });
         if (cancel) await persistSystem(tx, pm, step, order, cancel, columns);
         else await persist(tx, pm, step, order, columns);
       }

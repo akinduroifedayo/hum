@@ -5,6 +5,7 @@ import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it, type TestContext, test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import {
   createRecord,
   migrate,
@@ -26,6 +27,7 @@ import {
   restoreCompleted,
 } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
+import { documentedChanges } from "./restore-changes.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import {
   before0200,
@@ -211,12 +213,45 @@ describe("owner restore", () => {
       args.check.preview.records + 2 + markers,
     );
     const archive = await readArchive(source);
-    const lines = (table: string) =>
-      Buffer.from(archive.get(`records/${table}.jsonl`) ?? [])
+    const linesIn = (files: Map<string, Uint8Array>, table: string) =>
+      Buffer.from(files.get(`records/${table}.jsonl`) ?? [])
         .toString()
-        .trim()
         .split("\n")
+        .filter(Boolean)
         .map((line) => JSON.parse(line));
+    const lines = (table: string) => linesIn(archive, table);
+    const { Loaded = [], Settled = [], Added = [] } = documentedChanges();
+    const after = await readArchive(join(dir, "again.zip"));
+    for (const table of Object.keys(args.check.manifest.records)) {
+      const { rows: key } = await h.app.query<{ name: string }>(
+        `SELECT attname AS name FROM pg_index JOIN pg_attribute ON attrelid=indrelid AND attnum=ANY(indkey)
+         WHERE indrelid=$1::regclass AND indisprimary`,
+        [table],
+      );
+      const byKey = (rows: Record<string, unknown>[]) =>
+        new Map(
+          rows.map((row) => [
+            JSON.stringify(key.map(({ name }) => row[name])),
+            row,
+          ]),
+        );
+      const had = byKey(lines(table));
+      const has = byKey(linesIn(after, table));
+      const undocumented = new Set<string>();
+      for (const [id, row] of has)
+        for (const [column, value] of Object.entries(had.get(id) ?? {}))
+          if (
+            !isDeepStrictEqual(row[column], value) &&
+            ![...Loaded, ...Settled].includes(`${table}.${column}`)
+          )
+            undocumented.add(column);
+      assert.deepEqual([...undocumented], [], table);
+      assert.ok(
+        [...had.keys()].every((id) => has.has(id)),
+        table,
+      );
+      if (has.size > had.size) assert.ok(Added.includes(table), table);
+    }
     const batch = lines("import_batch")[0];
     const audit = (files: Map<string, Uint8Array>) =>
       Buffer.from(files.get("records/audit_entry.jsonl") ?? [])

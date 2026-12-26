@@ -3,7 +3,9 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import pg from "pg";
 import { EXPORT_RECORDS } from "../src/full-export-records.ts";
+import { replacements } from "../src/restore-content.ts";
 import { settle } from "../src/restore-finish.ts";
+import { documentedChanges } from "./restore-changes.ts";
 import { restoreDatabase } from "./restore-db.ts";
 
 // Isolate the UPDATE predicates with one row per state. Use the actual column
@@ -104,7 +106,40 @@ test("settlement only changes pending work and active credentials", async (t) =>
     await c.query(
       `UPDATE ${pg.escapeIdentifier(name)} x SET original=to_jsonb(x)-'original'`,
     );
+  const sent = t.mock.method(c, "query");
   await settle(c, admin, "invented");
+  const set = sent.mock.calls.flatMap(({ arguments: [text] }) =>
+    [
+      ...String(text).matchAll(
+        /UPDATE (\w+)(?: \w+)? SET ([^;]*?)(?:\sWHERE\s|;)/g,
+      ),
+    ].flatMap(([, table, columns]) =>
+      [...`,${columns}`.matchAll(/,\s*(\w+)\s*=/g)].map(
+        ([, column]) => `${table}.${column}`,
+      ),
+    ),
+  );
+  sent.mock.restore();
+  const documented = (step: string) =>
+    documentedChanges()[step]?.filter(
+      (name) => !/^(pm_interval_look|restore_off)/.test(name),
+    );
+  assert.deepEqual(documented("Settled"), [...new Set(set)].sort());
+  assert.deepEqual(
+    documented("Loaded"),
+    [
+      ...new Set(
+        [
+          ...Object.entries(replacements),
+          ...Object.entries(EXPORT_RECORDS).map(
+            ([table, rule]) => [table, rule.withheld ?? {}] as const,
+          ),
+        ].flatMap(([table, columns]) =>
+          Object.keys(columns).map((column) => `${table}.${column}`),
+        ),
+      ),
+    ].sort(),
+  );
   assert.equal(
     (
       await c.query(

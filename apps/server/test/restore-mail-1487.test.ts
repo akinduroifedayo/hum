@@ -140,12 +140,7 @@ test("mail left on sends nothing the package had waiting", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "hum-restored-mail-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const path = join(dir, "export.zip");
-  const personId = await fixture(path, async (pool, admin, site, lead) => {
-    await seed(pool, admin, site, lead);
-    // Without this, the first sweep after the restore finds the work due,
-    // writes a new event and emails the lead (open on #1487).
-    assert.equal(await sweepDueWork(pool, new Date()), 1);
-  });
+  const personId = await fixture(path, seed);
   const h = await restoreDatabase();
   const client = await h.owner.connect();
   t.after(async () => {
@@ -167,17 +162,18 @@ test("mail left on sends nothing the package had waiting", async (t) => {
   const { rows: kept } = await h.app.query(
     `SELECT (SELECT count(*)::int FROM site_mail_setting WHERE deleted_at IS NULL) AS mail,
       (SELECT count(*)::int FROM mail_delivery WHERE outcome='not_sent') AS stopped,
-      (SELECT count(*)::int FROM hum_event WHERE kind IN ('work_assigned','work_due')) AS events`,
+      (SELECT count(*)::int FROM hum_event WHERE kind='work_assigned') AS events`,
   );
-  assert.deepEqual(kept, [{ mail: 1, stopped: 1, events: 2 }]);
+  assert.deepEqual(kept, [{ mail: 1, stopped: 1, events: 1 }]);
   assert.deepEqual(await sweep(h.app), { queued: [], sent: [] });
-  // The same events, had the restore left them waiting, do send.
+  // The same event, had the restore left it waiting, does send.
   await client.query(
     `ALTER TABLE hum_event DISABLE TRIGGER USER;
-     UPDATE hum_event SET dispatched_at=NULL WHERE kind IN ('work_assigned','work_due');
+     UPDATE hum_event SET dispatched_at=NULL WHERE kind='work_assigned';
      ALTER TABLE hum_event ENABLE TRIGGER USER`,
   );
-  const control = await sweep(h.app);
-  assert.deepEqual(control.queued.sort(), ["work_assigned", "work_due"]);
-  assert.equal(control.sent.length, 2);
+  assert.deepEqual(await sweep(h.app), {
+    queued: ["work_assigned"],
+    sent: ["ivo.west@example.test"],
+  });
 });

@@ -69,11 +69,75 @@ A new table or column stops the tests, and the export itself, until `full-export
 
 A company-level Admin reads what is left at `GET /api/full-exports/restored` and closes that list at `POST /api/full-exports/restored/close`. Closing it switches nothing on. `GET /api/sites/:siteId/off-since-restore` tells a site's Admin which agents, people and settings on its screens are off because of the restore. No agent's key can use any of the three. Hum settles each one where it is switched on again: a new key for an agent, a new link for an invitation, a password the person sets, or saved mail or AI settings. A new key also ends the read-only the restore set, unless an Admin chose read-only.
 
-After restore, reconnect mail and own-key AI, issue new keys and send new invitations as needed. The following actions prevent the first sweeps from sending or deciding anything on your behalf.
+After restore, reconnect mail and own-key AI, issue new keys and send new invitations as needed. Nothing the restore brings back is sent or decided for you:
 
+- A restore tells nobody about what was already so when it ran, on mail that stayed on as well. The restore stops what was waiting to go out. The sweeps leave the rest alone (`apps/server/src/since-restore.ts`): they compare each record with its audit entries after the restore's own.
+  - **Due work:** an order already due stays quiet for the shift the restore fell in, or the one that ended last. A new lead, day or shift, or reopening it, tells people at once. The next shift tells them as usual.
+  - **PMs:** a PM already due gets its work order, with no event for making it. So its crew gets no "Assigned to you" or "Parts short", and no daily summary names it. No summary names an order made before the restore either.
+  - **Stock:** a part already below its minimum gets its alert record, with no notification until it recovers and falls again.
 - Resume report schedules that were due at restore. Future and already-paused schedules keep their dates or pause reason.
 - Review pending late entries and agent proposals again. Hum cancels decisions still awaiting finalization, including those inside Undo time.
 - Hum skips the PM interval AI check or retry due at restore. No switch is needed. Future retries and later completed cycles follow the usual schedule.
+
+### What a restore changes
+
+Every other value in the restored database is the package's own, stamps and sync versions included. `now` is a time during the restore. A column under *Loaded* never reaches the database as the package had it. *Settled* runs after the remaining migrations, and *Added* writes whole rows. An older package also gets what those migrations add or fill in. `apps/server/test/restore-states.test.ts` and `restore-load.test.ts` fail when this table and the code differ.
+
+<!-- restore-changes -->
+| Step | Column | When | Becomes |
+| --- | --- | --- | --- |
+| Loaded | `login.password_hash`, `login.link_hash` | always; not in the package | null |
+| Loaded | `login.link_kind`, `login.link_expires_at`, `login.link_emailed_at` | always | null |
+| Loaded | `request.token_hash` | always; not in the package | the hash of the request's link under the new `sync_epoch.id` |
+| Loaded | `request.device_hash`, `request.ip_hash` | always; not in the package | random, each row its own |
+| Loaded | `agent_key.key_hash` | always; not in the package | random, each row its own |
+| Loaded | `site_mail_setting.password_ciphertext` | always; not in the package | null |
+| Loaded | `site_mail_setting.host`, `site_mail_setting.port`, `site_mail_setting.security`, `site_mail_setting.username`, `site_mail_setting.password_generation`, `site_mail_setting.from_name`, `site_mail_setting.from_address` | `username` is set | null |
+| Loaded | `site_mail_setting.deleted_at` | `username` is set and `deleted_at` is null | now |
+| Loaded | `site_ai_setting.secret`, `site_ai_setting.secret_last4` | always; not in the package | null |
+| Loaded | `site_ai_setting.mode` | it had a key (`slot_mode` is `own_key` or `own_agent`, or `secret_replaced_at` is set) and `mode` = `slot_mode` | `off` |
+| Loaded | `site_ai_setting.resume_mode` | it had a key and `resume_mode` = `slot_mode` | null |
+| Loaded | `site_ai_setting.slot_mode`, `site_ai_setting.profile_id`, `site_ai_setting.profile_label`, `site_ai_setting.secret_replaced_at` | it had a key | null |
+| Loaded | `audit_export.content` | always; not in the package | null |
+| Settled | `login.password_hash` | the chosen Admin's live login | the new password's hash |
+| Settled | `login.failures_cleared_at` | the chosen Admin's live login is locked | now |
+| Settled | `login.failures_cleared_reason` | the same | `new_password` |
+| Settled | `agent.read_only_at` | null, and the agent has a key that is neither revoked nor deleted | now |
+| Settled | `agent.read_only_by` | the same | the chosen Admin |
+| Settled | `agent_key.revoked_at` | null | now |
+| Settled | `agent_key.revoked_by` | `revoked_at` is null | the chosen Admin |
+| Settled | `hum_event.dispatched_at` | null | now |
+| Settled | `mail_delivery.outcome` | null | `not_sent` |
+| Settled | `audit_export.state` | `preparing` | `ready` |
+| Settled | `audit_export.finished_at` | `preparing`, and null | now |
+| Settled | `audit_export.expires_at` | `preparing`, or `ready` and still to expire | now, or the package's value if earlier |
+| Settled | `report_export.state` | `preparing` | `cancelled` |
+| Settled | `report_export.finished_at` | `state` is `preparing` | now |
+| Settled | `time_sheet_export.state` | `preparing` or `counting` | `failed` |
+| Settled | `time_sheet_export.finished_at` | the same | now |
+| Settled | `report_run.state` | `running` | `cancelled` |
+| Settled | `report_run.finished_at` | `state` is `running` | now |
+| Settled | `report_schedule.paused` | not deleted, and `next_run_at` is not after now | `person` |
+| Settled | `report_schedule.next_run_at` | the same | null |
+| Settled | `closeout_draft.state` | `drafting` | `failed` |
+| Settled | `closeout_draft.failed_reason` | `state` is `drafting` | `unreachable` |
+| Settled | `agent_proposal.pending`, `agent_proposal.decided_by`, `agent_proposal.decided_at`, `agent_proposal.decision`, `agent_proposal.decision_reason`, `agent_proposal.undo_until`, `agent_proposal.undo_held_until` | `pending` is set | null |
+| Settled | `sync_conflict.status` | `route` is `review_queue` and `undo_until` is set | `open` |
+| Settled | `sync_conflict.resolution`, `sync_conflict.resolved_value`, `sync_conflict.resolved_by`, `sync_conflict.resolved_at`, `sync_conflict.resolved_change_id`, `sync_conflict.reject_reason`, `sync_conflict.undo_until`, `sync_conflict.undo_held_until` | the same | null |
+| Settled | `pm_interval_look.cycle_index` | the PM's interval check is due | the PM's last completed cycle |
+| Settled | `pm_interval_look.retry_at` | the same | null |
+| Settled | `pm_interval_look.tries` | the same, and `cycle_index` was another cycle | 1 |
+| Settled | `pm_interval_look.looked_at` | the same, and `cycle_index` was another cycle | now |
+| Settled | `restore_off.kept` | an unsettled `agent`, `mail` or `ai` row for something this restore switches off | what this restore keeps for it |
+| Added | `pm_interval_look` | one for each PM whose check is due and that has no row | `tries` 1, `retry_at` null, `looked_at` now |
+| Added | `restore_off` | one for each agent with a key that is neither revoked nor deleted, open invitation, other person with a live login, no invitation and access that has not ended, mail setting with a username, and AI setting switched off. The package's rows go first when they are settled, `password`, or the chosen Admin's | `settled_at` null |
+| Added | `audit_entry` | one | `action` `restore`, `table_name` `restore_completion`, `sync_txid` 0 |
+| Added | `sync_era` | one | the last `sync_seq` given out |
+| Added | `restore_completion` | one; the package never holds this table | the receipt in step 5 |
+| Added | `sync_epoch` | one; the package never holds this table | a new `id`; `base_seq` as in step 5 |
+<!-- /restore-changes -->
+
+The other kinds left out of a package (above) come back empty, except `schema_migration`, which lists this server's migrations.
 
 This is a server library. The upload store is available. The isolated process, first-run screens, phone recovery and import Undo integration are separate work.
 

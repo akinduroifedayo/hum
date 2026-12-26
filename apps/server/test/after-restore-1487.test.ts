@@ -319,8 +319,8 @@ describe("after a restore (#1487)", () => {
   before(async () => {
     dir = await mkdtemp(join(tmpdir(), "hum-after-"));
     source = join(dir, "export.zip");
-    const personId = await fixture(source, async (pool, ...ids) => {
-      from = await seed(pool, ...ids);
+    const personId = await fixture(source, async (pool, by, site, local) => {
+      from = await seed(pool, by, site, local);
     });
     admin = { personId, passwordHash: await hashPassword(NEW_PASSWORD) };
   });

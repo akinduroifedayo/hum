@@ -18,7 +18,7 @@ type Checked = Extract<RestoreCheck, { ok: true }>;
 // i18n-ignore: SQL hash expression
 const randomHash = "encode(sha256(uuid_send(gen_random_uuid())), 'hex')";
 // Values that cannot wait until after INSERT because of CHECK or NOT NULL.
-const replacements: Record<string, Record<string, string>> = {
+export const replacements: Record<string, Record<string, string>> = {
   login: {
     link_kind: "NULL",
     link_expires_at: "NULL",
