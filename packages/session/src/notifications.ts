@@ -728,6 +728,10 @@ export function isNotificationKind(value: unknown): value is NotificationKind {
   return typeof value === "string" && Object.hasOwn(NOTIFICATION_EVENTS, value);
 }
 
+export function isInboxKind(value: unknown): value is InboxKind {
+  return value === "webhook_switched_off" || isNotificationKind(value);
+}
+
 export function notificationEvent(kind: NotificationKind): NotificationEvent {
   return NOTIFICATION_EVENTS[kind];
 }
@@ -739,7 +743,7 @@ export function makesNotification(kind: NotificationKind): boolean {
 }
 
 /** Kinds the Mentions filter shows: a comment that mentions the reader (Comments rule 3). */
-export const MENTION_KINDS: readonly NotificationKind[] = (
+export const MENTION_KINDS: readonly InboxKind[] = (
   Object.keys(NOTIFICATION_EVENTS) as NotificationKind[]
 ).filter((kind) => {
   const event: NotificationEvent = NOTIFICATION_EVENTS[kind];

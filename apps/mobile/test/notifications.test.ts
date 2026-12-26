@@ -326,6 +326,32 @@ describe("the feed", () => {
     );
   });
 
+  it("shows that a webhook was switched off, and opens nothing: phones have no webhooks page", () => {
+    const kind = "webhook_switched_off" as const;
+    const off = row({
+      kind,
+      what: { kind, key: "webhookSwitchedOff", params: {} },
+      record_table: "webhook",
+      code: null,
+      title: "Line board",
+      actor: null,
+    });
+    const text = rowText(off, new Date(NOW), UTC);
+    assert.deepEqual(
+      [text.icon, text.title, text.what, text.who],
+      [
+        "alert",
+        "Line board",
+        "Webhook switched off after 3 days of failed deliveries",
+        "Hum",
+      ],
+    );
+    assert.deepEqual(
+      rowTarget(off, () => true),
+      { kind: "none" },
+    );
+  });
+
   it("folds updates to one record into `N updates`, opened in place", () => {
     const grouped = row({
       update_count: 3,

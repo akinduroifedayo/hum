@@ -12,6 +12,7 @@ import {
   recordOf,
   resendNotice,
   resultView,
+  sinceLabel,
   toggleResult,
   waitReason,
   webhookChoices,
@@ -321,6 +322,18 @@ describe("webhook delivery log state", () => {
     assert.deepEqual(
       toggleResult(["accepted", "retry", "skipped"], "failed"),
       [],
+    );
+  });
+
+  it("says from when, with the day only when it isn't today", () => {
+    const now = new Date("2026-12-24T20:05:00.000Z");
+    assert.equal(
+      sinceLabel("2026-12-24T14:10:00.000Z", zone, now),
+      "Since 08:10",
+    );
+    assert.equal(
+      sinceLabel("2026-12-22T14:10:00.000Z", zone, now),
+      "Since 22 Dec 08:10",
     );
   });
 

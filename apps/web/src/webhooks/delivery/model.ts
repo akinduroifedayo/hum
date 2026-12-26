@@ -1,12 +1,13 @@
 import {
   isNotificationKind,
   notificationEventLabel,
+  siteDay,
   type WebhookLog,
   type WebhookLogRow,
   type WebhookResult,
   type WebhookTry,
 } from "@hum/session";
-import { shortWhen } from "../../audit-model.ts";
+import { clockText, shortWhen } from "../../audit-model.ts";
 import {
   type DeliveryRecordKind,
   type DeliveryRecordTarget,
@@ -29,6 +30,14 @@ export const NO_WEBHOOK_FILTERS: WebhookLogFilters = {
 
 export const isFiltered = ({ results, webhookId, since }: WebhookLogFilters) =>
   results.length > 0 || webhookId !== null || since !== null;
+
+/** `Since 14:05` today, `Since 22 Dec 14:05` on any other day. */
+export function sinceLabel(since: string, timeZone: string, now: Date): string {
+  const today = siteDay(since, timeZone, now).kind === "today";
+  return words.since(
+    today ? clockText(since, timeZone) : shortWhen(since, timeZone, now),
+  );
+}
 
 /** Picking every result is the same as picking none. */
 export function toggleResult(

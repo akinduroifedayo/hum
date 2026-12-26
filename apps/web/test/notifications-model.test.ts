@@ -290,6 +290,34 @@ describe("Waiting for you", () => {
 });
 
 describe("opening the record", () => {
+  it("says that a webhook was switched off, from Hum, with the alert icon", () => {
+    const what = {
+      kind: "webhook_switched_off" as const,
+      key: "webhookSwitchedOff",
+      params: {},
+    };
+    const text = rowText(
+      row({
+        kind: what.kind,
+        what,
+        code: null,
+        title: "Line board",
+        actor: null,
+      }),
+      NOW,
+      TZ,
+    );
+    assert.deepEqual(
+      [text.icon, text.title, text.what, text.who],
+      [
+        "alert",
+        "Line board",
+        "Webhook switched off after 3 days of failed deliveries",
+        "Hum",
+      ],
+    );
+  });
+
   it("opens a webhook that was switched off at its own row", () => {
     assert.deepEqual(
       recordTarget(row({ record_table: "webhook", record_id: "w1" })),

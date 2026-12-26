@@ -374,7 +374,8 @@ function Row({
     ? t("web.webhooks.failure.off")
     : until && oldSecretText(until, at.timeZone);
   const testWait = testWaits(webhook);
-  const result = state.results[webhook.id];
+  const last = state.results[webhook.id];
+  const result = last?.nowOn && webhook.off ? undefined : last;
   const resendable = result?.nowOn ? resendableLink(webhook) : null;
   const linked = ({ text, opens }: WebhookLink) => (
     <button

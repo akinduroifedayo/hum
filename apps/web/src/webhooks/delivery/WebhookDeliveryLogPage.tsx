@@ -30,6 +30,7 @@ import {
   NO_WEBHOOK_FILTERS,
   recordOf,
   resultView,
+  sinceLabel,
   toggleResult,
   waitReason,
   webhookChoices,
@@ -446,8 +447,7 @@ function Filters({
 }) {
   const [expanded, setExpanded] = useState(false);
   const { results, webhookId, since } = filters;
-  const sinceText =
-    since && words.since(shortWhen(since, timeZone, new Date()));
+  const sinceText = since && sinceLabel(since, timeZone, new Date());
   const chips = [
     {
       active: results.length > 0,
