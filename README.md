@@ -238,6 +238,8 @@ Confirm the expected image before migrating. Start only after migrations succeed
 
 Create a separate environment file with unused loopback ports and a matching `HUM_PUBLIC_URL`. Choose an already available Hum image compatible with the archive. For a recovery rehearsal, block outbound mail and push delivery. Use a new project and a fresh PostgreSQL volume, before any Hum migrations or startup. Run this block in the same fail-fast shell as the backup commands, or set `archive` to the saved archive path first.
 
+**Don't start Hum on the copy until its new sync identity is set.** Unlike a full export, a copy of the database keeps the list of events Hum's automation rules had not handled yet, and rules that were on still count as on. Started too early, Hum runs those rules for the waiting events and for new ones, and sends their notices, even if the original Hum does too. Changing the identity later doesn't take that back. Once the identity is set, every copied automation rule is off until an Admin switches it on. The new identity doesn't stop notices, email and push that were already waiting in the copy: Hum sends them when it starts. If people must not get them, block outbound mail and push before that.
+
 ```sh
 restore_project=hum-restore-20261216-example
 restore_env=deploy/self-host/.env.restore
@@ -268,6 +270,7 @@ restore run --rm --pull never migrate
 
 # Give the restored copy a new sync identity before Hum starts. Phones then
 # download it once and don't download the same records again on every sync.
+# It also switches the copied automation rules off.
 restore exec -T postgres sh -ec \
   'exec psql -X -v ON_ERROR_STOP=1 -U postgres -d "$HUM_DB_NAME"' <<'SQL'
 DO $body$
