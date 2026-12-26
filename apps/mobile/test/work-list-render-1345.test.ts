@@ -230,6 +230,7 @@ describe("a Later today row on Home (#1351)", () => {
   it("says who its approval waits for, and shows that in place of its status (#1521)", () => {
     const { drawn, label } = spoken({
       approval: {
+        state: "waiting",
         started_before: false,
         emergency: false,
         asked_at: "2026-12-22T15:00:00.000Z",
@@ -312,7 +313,7 @@ describe("the filled button on a technician's Home (#1351)", () => {
     ]);
     const order = {
       id: "w1",
-      approval: { started_before: false, emergency: false },
+      approval: { state: "waiting", started_before: false, emergency: false },
     };
     assert.deepEqual(told({ order }), [false, false]);
     assert.deepEqual(told(null), [false, false]);

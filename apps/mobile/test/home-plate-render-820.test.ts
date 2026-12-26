@@ -318,6 +318,7 @@ describe("the Now plate's buttons (#820)", () => {
 
   it("locks Start work while an approval waits, and says who for (#1521)", () => {
     const wait: Partial<WorkOrderApproval> = {
+      state: "waiting",
       started_before: false,
       emergency: false,
       asked_at: "2026-12-22T15:00:00.000Z",
