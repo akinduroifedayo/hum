@@ -1,5 +1,6 @@
 import {
   type AgentProposalField,
+  type AgentProposalReading,
   type AgentProposalRow,
   type AgentProposalSource,
   type AgentProposalView,
@@ -53,6 +54,8 @@ import {
   type ProposalPick,
   priorityChange,
   priorityFor,
+  proposedReading,
+  readingFlagNote,
   settledNote,
   staleNote,
   type Typed,
@@ -61,9 +64,11 @@ import {
   valueText,
 } from "../agent-proposals-model.ts";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
+import { meterDate, noneConfirmed, readingText } from "../meters-copy.ts";
 import { ProgramBadge } from "../people/ProgramBadge.tsx";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { UnitInput } from "../shell/UnitInput.tsx";
 import { useFieldCheck } from "../shell/useFieldCheck.ts";
 import { useLeftCheck } from "../shell/useLeftCheck.ts";
 import { useSender } from "../shell/useSender.ts";
@@ -345,110 +350,130 @@ export function ProposalBlock({
         </div>
       ) : null}
 
-      <div className={`ap-table is-${kind}`}>
-        <div className="ap-tr is-head">
-          <span>{copy.field}</span>
-          {kind === "stale" ? <span>{copy.basedOn}</span> : null}
-          {kind === "create" ? null : <span>{copy.now}</span>}
-          {kind === "plain" ? <span aria-hidden="true" /> : null}
-          <span>{copy.proposed}</span>
-        </div>
-        {rows.map((row) => (
-          <div key={row.field} className="ap-tr-group">
-            <div className={`ap-tr${row.changed_since ? " is-changed" : ""}`}>
-              <span className="ap-field">{label(row.field)}</span>
-              {kind === "stale" ? <span>{shown(row, row.base)}</span> : null}
-              {kind === "create" ? null : (
-                <span className="ap-now-cell">
-                  {kind === "stale" ? (
-                    <>
-                      <span
-                        className={row.changed_since ? "ap-changed" : undefined}
-                      >
-                        {shown(row, row.now)}
-                      </span>
-                      {row.changed_since ? (
+      {deciding && view.returned_as ? (
+        <p className="inbox-note is-amber">
+          <Icon id="alert" size={16} />
+          <span>{copy.returned[view.returned_as]}</span>
+        </p>
+      ) : null}
+
+      {view.reading ? (
+        <ReadingTable
+          view={view}
+          reading={view.reading}
+          typed={draftOf("value")}
+          timeZone={timeZone}
+          busy={busy}
+          onChange={(next) => setDraft("value", next)}
+        />
+      ) : (
+        <div className={`ap-table is-${kind}`}>
+          <div className="ap-tr is-head">
+            <span>{copy.field}</span>
+            {kind === "stale" ? <span>{copy.basedOn}</span> : null}
+            {kind === "create" ? null : <span>{copy.now}</span>}
+            {kind === "plain" ? <span aria-hidden="true" /> : null}
+            <span>{copy.proposed}</span>
+          </div>
+          {rows.map((row) => (
+            <div key={row.field} className="ap-tr-group">
+              <div className={`ap-tr${row.changed_since ? " is-changed" : ""}`}>
+                <span className="ap-field">{label(row.field)}</span>
+                {kind === "stale" ? <span>{shown(row, row.base)}</span> : null}
+                {kind === "create" ? null : (
+                  <span className="ap-now-cell">
+                    {kind === "stale" ? (
+                      <>
+                        <span
+                          className={
+                            row.changed_since ? "ap-changed" : undefined
+                          }
+                        >
+                          {shown(row, row.now)}
+                        </span>
+                        {row.changed_since ? (
+                          <span className="ap-changed-word">
+                            <Icon id="alert" size={14} />
+                            {copy.changed}
+                          </span>
+                        ) : (
+                          <span className="ap-small">{settledNote(row)}</span>
+                        )}
+                      </>
+                    ) : (
+                      <NowValue
+                        text={shown(row, row.now)}
+                        empty={isEmptyValue(row.now)}
+                      />
+                    )}
+                  </span>
+                )}
+                {kind === "plain" ? (
+                  <span className="ap-arrow" aria-hidden="true">
+                    <Icon id="arrow-up" size={14} />
+                  </span>
+                ) : null}
+                <span>{proposedCell(row)}</span>
+              </div>
+              {deciding &&
+              row.changed_since &&
+              draftOf(row.field) === undefined ? (
+                <div className="ap-keep">
+                  <span
+                    className="ap-small"
+                    id={`ap-keep-${view.id}-${row.field}`}
+                  >
+                    {copy.keepFor(label(row.field))}
+                  </span>
+                  <SegmentedControl
+                    className="ap-segments"
+                    aria-labelledby={`ap-keep-${view.id}-${row.field}`}
+                    selectedKeys={
+                      choices[row.field] ? [choices[row.field] as string] : []
+                    }
+                    isDisabled={busy}
+                    onSelectionChange={onChoice<"now" | "proposed">((c) =>
+                      setChoices((was) => ({ ...was, [row.field]: c })),
+                    )}
+                  >
+                    <SegmentedControlItem id="now">
+                      {copy.keepNow(valueText(row.field, row.now))}
+                    </SegmentedControlItem>
+                    <SegmentedControlItem id="proposed">
+                      {copy.keepProposed(valueText(row.field, row.proposed))}
+                    </SegmentedControlItem>
+                  </SegmentedControl>
+                </div>
+              ) : null}
+            </div>
+          ))}
+          {needsUrgency ? (
+            <div className={`ap-tr${moved ? " is-changed" : ""}`}>
+              <span className="ap-field">{proposalFieldLabel("priority")}</span>
+              <span className="ap-priority">
+                {priority === null ? (
+                  <span className="ap-small">{copy.setFromUrgency}</span>
+                ) : (
+                  <>
+                    <span className="ap-proposed">
+                      {words.priority(priority)}
+                      {moved ? (
                         <span className="ap-changed-word">
                           <Icon id="alert" size={14} />
                           {copy.changed}
                         </span>
-                      ) : (
-                        <span className="ap-small">{settledNote(row)}</span>
-                      )}
-                    </>
-                  ) : (
-                    <NowValue
-                      text={shown(row, row.now)}
-                      empty={isEmptyValue(row.now)}
-                    />
-                  )}
-                </span>
-              )}
-              {kind === "plain" ? (
-                <span className="ap-arrow" aria-hidden="true">
-                  <Icon id="arrow-up" size={14} />
-                </span>
-              ) : null}
-              <span>{proposedCell(row)}</span>
+                      ) : null}
+                    </span>
+                    <span className="ap-small">
+                      {moved ?? copy.prioritySaved}
+                    </span>
+                  </>
+                )}
+              </span>
             </div>
-            {deciding &&
-            row.changed_since &&
-            draftOf(row.field) === undefined ? (
-              <div className="ap-keep">
-                <span
-                  className="ap-small"
-                  id={`ap-keep-${view.id}-${row.field}`}
-                >
-                  {copy.keepFor(label(row.field))}
-                </span>
-                <SegmentedControl
-                  className="ap-segments"
-                  aria-labelledby={`ap-keep-${view.id}-${row.field}`}
-                  selectedKeys={
-                    choices[row.field] ? [choices[row.field] as string] : []
-                  }
-                  isDisabled={busy}
-                  onSelectionChange={onChoice<"now" | "proposed">((c) =>
-                    setChoices((was) => ({ ...was, [row.field]: c })),
-                  )}
-                >
-                  <SegmentedControlItem id="now">
-                    {copy.keepNow(valueText(row.field, row.now))}
-                  </SegmentedControlItem>
-                  <SegmentedControlItem id="proposed">
-                    {copy.keepProposed(valueText(row.field, row.proposed))}
-                  </SegmentedControlItem>
-                </SegmentedControl>
-              </div>
-            ) : null}
-          </div>
-        ))}
-        {needsUrgency ? (
-          <div className={`ap-tr${moved ? " is-changed" : ""}`}>
-            <span className="ap-field">{proposalFieldLabel("priority")}</span>
-            <span className="ap-priority">
-              {priority === null ? (
-                <span className="ap-small">{copy.setFromUrgency}</span>
-              ) : (
-                <>
-                  <span className="ap-proposed">
-                    {words.priority(priority)}
-                    {moved ? (
-                      <span className="ap-changed-word">
-                        <Icon id="alert" size={14} />
-                        {copy.changed}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="ap-small">
-                    {moved ?? copy.prioritySaved}
-                  </span>
-                </>
-              )}
-            </span>
-          </div>
-        ) : null}
-      </div>
+          ) : null}
+        </div>
+      )}
 
       <div className="ap-why">
         <p>
@@ -595,6 +620,127 @@ const MONO_INPUTS: readonly AgentProposalField[] = [
   "code",
   "serial_number",
 ];
+
+/** A meter reading (#1472): the meter, its newest reading, and the one proposed. */
+function ReadingTable({
+  view,
+  reading,
+  typed,
+  timeZone,
+  busy,
+  onChange,
+}: {
+  view: AgentProposalView;
+  reading: AgentProposalReading;
+  typed: Typed | undefined;
+  timeZone: string;
+  busy: boolean;
+  onChange: (typed: Typed) => void;
+}) {
+  const { meter, last, changed } = reading;
+  const read = proposedReading(view);
+  // A flag for the first digits of a longer number would come and go.
+  const [settled, setSettled] = useState(typed);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(typed), 500);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  const flag = readingFlagNote(view, typed === undefined ? typed : settled);
+  const { error, leave } = useLeftCheck(
+    typed === undefined ? null : typedProblem("value", typed),
+  );
+  const errorId = useId();
+  const edited =
+    typed === undefined
+      ? read.saved !== read.value
+      : editsOf(view, { value: typed }).value !== undefined;
+  const cell = (label: string) => (
+    <span className="ap-cell-label">{label}</span>
+  );
+  return (
+    <div className="ap-reading-rows">
+      <div className="ap-table is-reading">
+        <div className="ap-tr is-head" aria-hidden="true">
+          <span>{copy.meter}</span>
+          <span>{copy.lastReading}</span>
+          <span />
+          <span>{copy.newReading}</span>
+        </div>
+        <div className="ap-tr">
+          <span className="ap-reading">
+            {cell(copy.meter)}
+            <span>{meter.name}</span>
+          </span>
+          <span className="ap-reading">
+            {cell(copy.lastReading)}
+            <span className={changed ? "ap-changed" : undefined}>
+              {last ? readingText(last.value, meter.unit) : noneConfirmed(true)}
+              {changed ? (
+                <span className="ap-changed-word">
+                  <Icon id="alert" size={14} />
+                  {copy.changed}
+                </span>
+              ) : null}
+            </span>
+            {last ? (
+              <span className="ap-small">{meterDate(last.at, timeZone)}</span>
+            ) : null}
+          </span>
+          <span className="ap-arrow" aria-hidden="true">
+            <Icon id="arrow-up" size={14} />
+          </span>
+          <span className="ap-reading">
+            {cell(copy.newReading)}
+            {typed === undefined ? (
+              <span className="ap-proposed">
+                {readingText(read.saved, meter.unit)}
+              </span>
+            ) : (
+              <>
+                <UnitInput
+                  aria-label={copy.newReading}
+                  aria-invalid={error ? true : undefined}
+                  aria-describedby={error ? errorId : undefined}
+                  inputMode="decimal"
+                  unit={meter.unit}
+                  value={String(typed)}
+                  disabled={busy}
+                  onChange={(e) => onChange(e.target.value)}
+                  onBlur={() => {
+                    leave();
+                    setSettled(typed);
+                  }}
+                />
+                {error ? (
+                  <span id={errorId} className="hum-field-error" role="alert">
+                    {error}
+                  </span>
+                ) : null}
+              </>
+            )}
+            <span className="ap-small">{meterDate(read.at, timeZone)}</span>
+            {edited ? (
+              <span className="ap-small">
+                {copy.editedNote(
+                  view.agent.name,
+                  readingText(read.value, meter.unit),
+                )}
+              </span>
+            ) : null}
+          </span>
+        </div>
+      </div>
+      <div aria-live="polite">
+        {flag ? (
+          <p className="inbox-note is-amber">
+            <Icon id="warning" size={16} />
+            <span>{flag}</span>
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
 
 /** What a field holds now: struck, or plain words when it holds nothing. */
 function NowValue({ text, empty }: { text: string; empty: boolean }) {
