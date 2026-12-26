@@ -42,5 +42,4 @@ Raising work from a reading (web):
 
 A reading far above the last one is flagged and waits, and no rule runs until someone confirms it. As Sam, confirm it on the meter first. A rule Hum can't read is left out of the list; the others keep working.
 
-
 `Switch on` and `Resume` wait for the preview. Step 4 needs 100 breakdowns first; raise them with `POST /api/sites/:siteId/work-orders` from Priya's signed-in page and say so in the verdict. After Hum pauses a rule for this, its count starts again from none. Pausing and resuming it yourself doesn’t reset the count.
