@@ -15,8 +15,6 @@ CREATE TABLE webhook_event (
 
 CREATE INDEX webhook_event_captured ON webhook_event (captured_at);
 
-SELECT hum_add_event_reader('webhooks');
-
 CREATE FUNCTION hum_webhook_subscribers() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   INSERT INTO webhook_event (event_id, epoch, subscribed, switched_off)
@@ -25,6 +23,15 @@ BEGIN
   FROM webhook w
   WHERE w.site_id = NEW.site_id AND w.deleted_at IS NULL AND NEW.kind = ANY(w.events)
   HAVING count(*) > 0;
+
+  -- A clean restore target must have no reader rows of its own. Register
+  -- on first use. hum_event_to_readers ran before this trigger, so give
+  -- this event its mark too, even for concurrent first events.
+  IF FOUND AND NOT EXISTS (SELECT FROM hum_event_read
+                           WHERE event_id = NEW.id AND reader = 'webhooks') THEN
+    INSERT INTO hum_event_reader (name) VALUES ('webhooks') ON CONFLICT DO NOTHING;
+    INSERT INTO hum_event_read (event_id, reader) VALUES (NEW.id, 'webhooks');
+  END IF;
   RETURN NULL;
 END;
 $$;
