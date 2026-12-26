@@ -1816,6 +1816,59 @@ describe("which system each file is from (#1497)", () => {
         );
     });
 
+    it("places that came in beside assets are not another import's assets' places, also once said to be apart", async () => {
+      const one = newOf("one");
+      const first = await run([
+        ...filesOf("x", FIRST.x, one),
+        ...filesOf("y", { asset: ["B1,Mixer,H1,,S9"] }, one),
+      ]);
+      const kiln = await codeOf("location", "x L1");
+      const hall = await codeOf("location", "x H1");
+      const saws = await run(
+        filesOf("z", { asset: [`Z1,Saw,${kiln},,`] }, NEW),
+      );
+      for (const batch of [first, saws]) await madeBy("7bc3e603a's", batch);
+      const mine = (asset: string[]) =>
+        filesOf("z", { asset }, { continues: saws.id });
+      const refused = ["Z1,Saw II,L1,,", "Z2,Saw,Main hall,,"];
+      const rows = [...refused, `Z3,Saw,${kiln},,`];
+      const theirs = again(
+        first,
+        filesOf("y", { asset: ["B1,Mixer II,,,S9"] }),
+      );
+      const places = async (parts: readonly Part[]) =>
+        (await preview(parts)).outcomes
+          .filter((o) => o.source_id?.startsWith("Z"))
+          .map((o) => o.reason ?? o.location);
+      const nobodys = (value: string, code: string) => ({
+        code: "ambiguous",
+        field: "location",
+        value,
+        matches: [{ by: "code", value: code }],
+      });
+      const expected = [
+        nobodys("L1", kiln),
+        nobodys("Main hall", hall),
+        "Kiln Hall",
+      ];
+      for (const parts of [mine(rows), ...orders([...mine(rows), ...theirs])])
+        assert.deepEqual(await places(parts), expected);
+      const was = await state("z");
+      await run([...mine(rows), ...theirs]);
+      assert.deepEqual(await state("z"), [
+        ...was,
+        ...was.map((r) => r.replace("Z1", "Z3")),
+      ]);
+      // From then on it is so for the assets alone, and writes nothing.
+      assert.deepEqual(await places(mine(rows)), expected);
+      const all = await database();
+      const files = asFiles(mine(refused));
+      const { digest } = await previewSent(files);
+      const sent = await confirm(files, digest);
+      assert.equal(sent.body.error, "nothing_new");
+      assert.deepEqual(await database(), all);
+    });
+
     it("places that came in as several files are one source for later assets, until someone says they are apart", async () => {
       const one = newOf("one");
       const first = await run([

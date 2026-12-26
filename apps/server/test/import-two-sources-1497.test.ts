@@ -820,6 +820,19 @@ describe("files of two sources in one import (#1497)", () => {
       await h.pool.query("ALTER TABLE import_batch ENABLE TRIGGER USER");
     }
 
+    /** Old Hum took the places in an import for a source of their own. */
+    async function placesApart({ id }: ImportReport) {
+      await h.pool.query("ALTER TABLE import_batch DISABLE TRIGGER USER");
+      await h.pool.query(
+        `UPDATE import_batch SET continues = continues || '{"location": []}',
+           sources = (SELECT jsonb_agg(CASE WHEN s -> 'mapping' ->> 'kind' = 'location'
+             THEN s || '{"first_import": null}' ELSE s END) FROM jsonb_array_elements(sources) s)
+         WHERE id = $1`,
+        [id],
+      );
+      await h.pool.query("ALTER TABLE import_batch ENABLE TRIGGER USER");
+    }
+
     it("old assets that nothing ties to one of two sources of places link to neither, also where only one has the place", async () => {
       const { x, y } = await untied();
       const yard = await call("POST", `/api/sites/${site}/locations`, {
@@ -956,16 +969,7 @@ describe("files of two sources in one import (#1497)", () => {
         ),
       );
       await asBefore();
-      // Old Hum took the places in it for a source of their own.
-      await h.pool.query("ALTER TABLE import_batch DISABLE TRIGGER USER");
-      await h.pool.query(
-        `UPDATE import_batch SET continues = continues || '{"location": []}',
-           sources = (SELECT jsonb_agg(CASE WHEN s -> 'mapping' ->> 'kind' = 'location'
-             THEN s || '{"first_import": null}' ELSE s END) FROM jsonb_array_elements(sources) s)
-         WHERE id = $1`,
-        [split.id],
-      );
-      await h.pool.query("ALTER TABLE import_batch ENABLE TRIGGER USER");
+      await placesApart(split);
       const rows = ["A3,Tap,K4,,", "A4,Tap,L1,,", "A5,Tap,L3,,"];
       const mine = (asset: string[]) =>
         asSplit(partsOf("y", { asset }, { continues: y.id }));
@@ -979,6 +983,66 @@ describe("files of two sources in one import (#1497)", () => {
             .map((o) => o.reason ?? o.location),
           ["Weighbridge", "Tank Farm", nobodys("L3", dock)],
         );
+    });
+
+    it("old assets mean only the places of their own sheet once that import's files are said to be apart", async () => {
+      await run(part("x", "location", ["L9,Pier,"]));
+      const pier = await codeOf("location", "x L9");
+      const y = await runSent(
+        asSplit(partsOf("y", { asset: [`A1,Mixer,${pier},,`] }, own)),
+      );
+      const joint = await runSent([
+        ...asSplit(
+          partsOf(
+            "y",
+            { location: ROWS.y.location, asset: ["A2,Motor,L1,,"] },
+            { continues: y.id },
+          ),
+        ),
+        ...asFiles([part("x", "location", ["L3,Dock,"], ownOf("x"))]),
+      ]);
+      await asBefore();
+      await placesApart(joint);
+      const dock = await codeOf("location", "x L3");
+      const mine = (asset: string[]) =>
+        asSplit(partsOf("y", { asset }, { continues: y.id }));
+      const theirs = asFiles([
+        part("x", "location", ["L3,Dock,", "L5,Loft,"], {
+          continues: joint.id,
+          continues_file: "x-locations.csv",
+        }),
+      ]);
+      const refused = ["A4,Tap,L3,,", "A5,Tap,Dock,,"];
+      const rows = ["A3,Tap,K4,,", ...refused, `A6,Tap,${dock},,`];
+      const places = async (files: readonly Sent[]) =>
+        (await previewSent(files)).outcomes
+          .filter((o) => o.kind === "asset")
+          .map((o) => o.reason ?? o.location);
+      const expected = [
+        "Weighbridge",
+        nobodys("L3", dock),
+        nobodys("Dock", dock),
+        "Dock",
+      ];
+      for (const files of orders([...mine(rows), ...theirs]))
+        assert.deepEqual(await places(files), expected);
+      const was = await state();
+      await runSent([...mine(rows), ...theirs]);
+      assert.deepEqual(
+        (await state()).filter((r) => !was.includes(r)),
+        [
+          "asset | y A3 | Tap | under - | at y K4 |  |  | in_service | ",
+          "asset | y A6 | Tap | under - | at x L3 |  |  | in_service | ",
+          "location | x L5 | Loft | under - | ",
+        ],
+      );
+      // From then on it is so for the assets alone, and writes nothing.
+      assert.deepEqual(await places(mine(rows)), expected);
+      const all = await database();
+      const { digest } = await previewSent(mine(refused));
+      const sent = await confirm(mine(refused), digest);
+      assert.equal(sent.body.error, "nothing_new");
+      assert.deepEqual(await database(), all);
     });
 
     it("a sheet that holds both kinds means its own places, even for a new source of assets", async () => {
