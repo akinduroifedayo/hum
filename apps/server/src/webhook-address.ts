@@ -1,4 +1,5 @@
 import { BlockList, isIP } from "node:net";
+import type { PrivateAddresses, WebhookAddressRefusal } from "@hum/session";
 
 /**
  * What the install and the site's Admin allow (Webhook rule 7, #1490). It
@@ -10,20 +11,13 @@ export type WebhookAddressPolicy =
   | {
       install: "self_host";
       /** "http" allows plain http as well as https, to private addresses only. */
-      privateAddresses: "refused" | "https" | "http";
+      privateAddresses: PrivateAddresses;
     };
-
-export type WebhookAddressRefusal =
-  | "invalid_address"
-  | "https_required"
-  | "cloud_internal"
-  | "private_address"
-  /** Kept for a special use, or public and private at once. */
-  | "unexpected_address"
-  | "not_found";
 
 /** What the site must allow for this address; plain http is always private. */
 export type WebhookAddressNeeds = "nothing" | "private" | "private_http";
+
+export type { WebhookAddressRefusal };
 
 export interface WebhookTarget {
   url: URL;

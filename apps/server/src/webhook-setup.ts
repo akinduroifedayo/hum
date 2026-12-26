@@ -12,10 +12,27 @@ import {
   isRole,
   type NotificationKind,
   nameProblem,
+  type PrivateAddresses,
+  type PrivateAddressesAnswer,
+  type PrivateAddressesChange,
+  type PrivateAddressesSaved,
   type Role,
   sameRoles,
+  type WebhookAccount,
+  type WebhookAccounts,
+  type WebhookCreate,
+  type WebhookDetail,
+  type WebhookEdit,
+  type WebhookIntent,
+  type WebhookList,
+  type WebhookRemoved,
+  type WebhookSaved,
+  type WebhookSecretIssued,
+  type WebhookSettings,
+  type WebhookSetupError,
+  type WebhookView,
 } from "@hum/session";
-import pg, { type Pool, type PoolClient } from "pg";
+import type { DatabaseError, Pool, PoolClient } from "pg";
 import {
   actAs,
   type HeldRoles,
@@ -50,116 +67,6 @@ import type { WebhookSecrets } from "./webhook-signature.ts";
  * (#1490; Webhook rules 1, 2, 4 and 7 to 9). A refusal is an answer; what is
  * thrown never holds an address or a secret.
  */
-
-/** What a site lets webhooks reach inside its own network, on self-host. */
-export type PrivateAddresses = Extract<
-  WebhookAddressPolicy,
-  { install: "self_host" }
->["privateAddresses"];
-
-export interface WebhookSettings {
-  name: string;
-  address: string;
-  /** Kinds from the one event list. None is allowed. */
-  events: readonly string[];
-  /** One of `accounts`, or an account of its own with this role. */
-  account: { id: string } | { role: string };
-}
-
-/** Made by the client once for each change, and sent again when it retries. */
-interface Intended {
-  intent: string;
-}
-/** For a new webhook the intent is its id. */
-export type WebhookCreate = WebhookSettings & Intended;
-export type WebhookEdit = WebhookSettings &
-  Intended & {
-    /** The version the Admin was changing. */
-    version: number;
-  };
-export interface PrivateAddressesChange extends Intended {
-  private_addresses: PrivateAddresses;
-  /** The version read with the setting; 0 when it was never set. */
-  version: number;
-  /** The webhooks the Admin was told will fail, by id. */
-  confirmed?: readonly string[];
-}
-
-export interface WebhookAccount {
-  id: string;
-  name: string;
-  /** At this site. Empty when it has no access here, so nothing is sent. */
-  roles: Role[];
-}
-
-export interface WebhookView {
-  id: string;
-  version: number;
-  name: string;
-  address: string;
-  events: NotificationKind[];
-  /** `dedicated`: made for this webhook, and its role is changed here. */
-  account: WebhookAccount & { dedicated: boolean };
-  off: { reason: "restore"; since: string } | null;
-  secret_issued_at: string | null;
-  /** The secret it replaced, while that still works. */
-  old_secret_works_until: string | null;
-  updated_at: string;
-  updated_by_name: string | null;
-}
-
-export interface WebhookSaved {
-  webhook: WebhookView;
-  /** The new signing secret, only in the first answer to the intent that made it. */
-  secret: string | null;
-  /** The intent was applied before, and nothing was done now. */
-  replayed: boolean;
-}
-
-export interface PrivateAddressesView {
-  private_addresses: PrivateAddresses;
-  version: number;
-}
-
-type CheckRefused = Extract<WebhookSaveCheckResult, { outcome: "refused" }>;
-type WithoutOutcome<T> = T extends unknown ? Omit<T, "outcome"> : never;
-
-export type WebhookSetupError =
-  | {
-      error:
-        | "not_found"
-        | "not_allowed"
-        | "bad_request"
-        /** The intent already did something else. */
-        | "intent_conflict"
-        /** The site's private setting changed since it was read. */
-        | "settings_changed"
-        /** It ended, has no role here, acts for a person or isn't one to choose. */
-        | "account_unavailable"
-        /** No key on this server, or not the one the secret was sealed with. */
-        | "webhook_secret_unavailable"
-        /** The address couldn't be checked this time. Try again. */
-        | "address_no_answer"
-        | "webhook_on"
-        | "webhook_off"
-        /** Hum Cloud never sends to private addresses. */
-        | "cloud_install";
-    }
-  | {
-      error: "invalid";
-      field: "name" | "address" | "events" | "role";
-      problem: "blank" | "too_long" | "unknown" | "requester_no_sign_in";
-    }
-  | ({ error: "address_refused" } & WithoutOutcome<CheckRefused>)
-  /** Someone else changed the webhook since it was read. */
-  | { error: "changed"; by_name: string | null; at: string }
-  /** The secret before this one still works, so a second new one waits. */
-  | { error: "rotation_waits"; until: string }
-  /** Webhooks that send inside the network and would fail. */
-  | {
-      error: "webhooks_need_private";
-      webhooks: { id: string; name: string }[];
-    };
 
 /** What `createWebhookSender` needs from Hum's settings, and who it sends as. */
 export interface WebhookDeliveryTarget {
@@ -235,7 +142,8 @@ function refuse(refused: WebhookSetupError): never {
 
 /**
  * Turns a refusal into its answer. PostgreSQL puts a row's values in some
- * errors, so of its errors only the code and the constraint go on.
+ * errors and a URL parser its input, so of any other error only its kind goes
+ * on.
  */
 async function answered<T>(
   run: () => Promise<T>,
@@ -244,11 +152,9 @@ async function answered<T>(
     return await run();
   } catch (error) {
     if (error instanceof Refusal) return error.refused;
-    if (error instanceof pg.DatabaseError)
-      throw new Error(
-        `Webhook change failed in the database (${error.code}, ${error.constraint ?? "-"})`,
-      );
-    throw error;
+    const { name, code, constraint } = Object(error) as Partial<DatabaseError>;
+    const kind = [name, code, constraint].filter(Boolean).join(", ");
+    throw new Error(`Webhook request failed (${kind})`);
   }
 }
 
@@ -311,7 +217,7 @@ async function access(
   const actor = await personRoles(db, actorId);
   const held = heldAt(actor, siteId);
   if (!found.staff || !mayDo(held, "setUpWebhooks"))
-    refuse({ error: "not_allowed" });
+    refuse({ error: "role_refused" });
   return { actor, held };
 }
 
@@ -518,7 +424,7 @@ export function createWebhookSetup({
         ? row.account_id === account.id
         : row.dedicated && sameRoles(webhook.account.roles, [account.role]));
     if (!same) refuse({ error: "intent_conflict" });
-    return { webhook, secret: null, replayed: true };
+    return { webhook, replayed: true };
   }
 
   /** The answer to a new secret that was already issued, or null. */
@@ -527,7 +433,7 @@ export function createWebhookSetup({
     siteId: string,
     webhookId: string,
     intent: string,
-  ): Promise<WebhookSaved | null> {
+  ): Promise<WebhookSecretIssued | null> {
     if (!(await applied(db, intent, "secret", siteId, webhookId))) return null;
     const row = await findOne(db, siteId, webhookId);
     if (row?.secret_id !== intent) refuse({ error: "intent_conflict" });
@@ -573,8 +479,15 @@ export function createWebhookSetup({
     );
     if (result.outcome === "ok") return result.needs;
     if (result.outcome === "no_answer") refuse({ error: "address_no_answer" });
-    const { outcome: _, ...why } = result;
-    return refuse({ error: "address_refused", ...why });
+    if (result.reason !== "certificate")
+      refuse({ error: "address_refused", reason: result.reason });
+    const { reason, problem, expiredAt } = result;
+    return refuse({
+      error: "address_refused",
+      reason,
+      problem,
+      ...(expiredAt && { expired_at: expiredAt.toISOString() }),
+    });
   }
 
   /**
@@ -604,7 +517,7 @@ export function createWebhookSetup({
    * database, check, then read the same again under lock and write. `ready`
    * refuses what can't be saved, and gives the address to check.
    */
-  async function checkedSave(
+  async function checkedSave<T extends WebhookSaved>(
     actorId: string,
     siteId: string,
     intent: string,
@@ -613,15 +526,15 @@ export function createWebhookSetup({
       ready,
       save,
     }: {
-      before: (db: Db) => Promise<WebhookSaved | null>;
+      before: (db: Db) => Promise<T | null>;
       ready: (db: Db) => Promise<string>;
       save: (
         tx: ActorTx,
         actor: PersonRoles,
         needs: WebhookAddressNeeds,
-      ) => Promise<WebhookSaved>;
+      ) => Promise<T>;
     },
-  ): Promise<WebhookSaved> {
+  ): Promise<T> {
     await access(pool, actorId, siteId);
     const earlier = await before(pool);
     if (earlier) return earlier;
@@ -646,7 +559,7 @@ export function createWebhookSetup({
     siteId: string,
     webhookId: string,
     secretId: string,
-  ): Promise<WebhookSaved> {
+  ): Promise<WebhookSecretIssued> {
     const secret = SECRET_PREFIX + randomBytes(SECRET_BYTES).toString("base64");
     const place = boundTo(siteId, webhookId, secretId);
     await createRecord(tx, "webhook_secret", {
@@ -774,7 +687,7 @@ export function createWebhookSetup({
 
   return {
     list(actorId: string, site: string) {
-      return answered(async () => {
+      return answered(async (): Promise<WebhookList> => {
         const siteId = uuidOf(site);
         await access(pool, actorId, siteId);
         return {
@@ -784,7 +697,7 @@ export function createWebhookSetup({
     },
 
     detail(actorId: string, site: string, id: string) {
-      return answered(async () => {
+      return answered(async (): Promise<WebhookDetail> => {
         const siteId = uuidOf(site);
         await access(pool, actorId, siteId);
         return { webhook: await viewOf(pool, siteId, uuidOf(id)) };
@@ -793,7 +706,7 @@ export function createWebhookSetup({
 
     /** The accounts a webhook at this site may run as, by name. */
     accounts(actorId: string, site: string) {
-      return answered(async () => {
+      return answered(async (): Promise<WebhookAccounts> => {
         const siteId = uuidOf(site);
         await access(pool, actorId, siteId);
         return { accounts: await accountsAt(pool, siteId) };
@@ -804,9 +717,19 @@ export function createWebhookSetup({
       return answered(async () => {
         const siteId = uuidOf(site);
         const id = uuidOf(request.intent, "bad_request");
-        return checkedSave(actorId, siteId, id, {
-          before: (db) =>
-            savedBefore(db, siteId, id, "create", id, draftOf(request)),
+        return checkedSave<WebhookSecretIssued>(actorId, siteId, id, {
+          before: async (db) => {
+            const draft = draftOf(request);
+            const saved = await savedBefore(
+              db,
+              siteId,
+              id,
+              "create",
+              id,
+              draft,
+            );
+            return saved && { ...saved, secret: null };
+          },
           ready: async (db) => {
             keyHere();
             const { address, account } = draftOf(request);
@@ -831,7 +754,7 @@ export function createWebhookSetup({
       return answered(async () => {
         const [siteId, webhookId] = [uuidOf(site), uuidOf(id)];
         const intent = uuidOf(request.intent, "bad_request");
-        return checkedSave(actorId, siteId, intent, {
+        return checkedSave<WebhookSaved>(actorId, siteId, intent, {
           before: (db) =>
             savedBefore(
               db,
@@ -860,7 +783,6 @@ export function createWebhookSetup({
             await updateRecord(tx, "webhook", webhookId, fields);
             return {
               webhook: await viewOf(tx.client, siteId, webhookId),
-              secret: null,
               replayed: false,
             };
           },
@@ -869,7 +791,7 @@ export function createWebhookSetup({
     },
 
     /** A new signing secret. The one it replaces works for 24 more hours. */
-    rotateSecret(actorId: string, site: string, id: string, by: Intended) {
+    rotateSecret(actorId: string, site: string, id: string, by: WebhookIntent) {
       return answered(async () => {
         const [siteId, webhookId] = [uuidOf(site), uuidOf(id)];
         const intent = uuidOf(by.intent, "bad_request");
@@ -905,7 +827,7 @@ export function createWebhookSetup({
     },
 
     /** Switches on a webhook that a restore switched off, with its only secret. */
-    switchOn(actorId: string, site: string, id: string, by: Intended) {
+    switchOn(actorId: string, site: string, id: string, by: WebhookIntent) {
       return answered(async () => {
         const [siteId, webhookId] = [uuidOf(site), uuidOf(id)];
         const intent = uuidOf(by.intent, "bad_request");
@@ -933,8 +855,8 @@ export function createWebhookSetup({
       });
     },
 
-    remove(actorId: string, site: string, id: string, by: Intended) {
-      return answered(async () => {
+    remove(actorId: string, site: string, id: string, by: WebhookIntent) {
+      return answered(async (): Promise<WebhookRemoved> => {
         const [siteId, webhookId] = [uuidOf(site), uuidOf(id)];
         const intent = uuidOf(by.intent, "bad_request");
         return write(actorId, siteId, intent, async (tx) => {
@@ -952,20 +874,18 @@ export function createWebhookSetup({
 
     /** The site's private setting; null on Hum Cloud, which has none. */
     privateAddresses(actorId: string, site: string) {
-      return answered(
-        async (): Promise<{ setting: PrivateAddressesView | null }> => {
-          const siteId = uuidOf(site);
-          await access(pool, actorId, siteId);
-          if (install === "cloud") return { setting: null };
-          const row = await readSetting(pool, siteId);
-          return {
-            setting: {
-              private_addresses: row?.private_addresses ?? "refused",
-              version: row?.version ?? 0,
-            },
-          };
-        },
-      );
+      return answered(async (): Promise<PrivateAddressesAnswer> => {
+        const siteId = uuidOf(site);
+        await access(pool, actorId, siteId);
+        if (install === "cloud") return { setting: null };
+        const row = await readSetting(pool, siteId);
+        return {
+          setting: {
+            private_addresses: row?.private_addresses ?? "refused",
+            version: row?.version ?? 0,
+          },
+        };
+      });
     },
 
     changePrivateAddresses(
@@ -973,54 +893,49 @@ export function createWebhookSetup({
       site: string,
       request: PrivateAddressesChange,
     ) {
-      return answered(
-        async (): Promise<{
-          setting: PrivateAddressesView;
-          replayed: boolean;
-        }> => {
-          const siteId = uuidOf(site);
-          const intent = uuidOf(request.intent, "bad_request");
-          const { version, private_addresses, confirmed = [] } = request;
-          return write(actorId, siteId, intent, async (tx) => {
-            if (install === "cloud") refuse({ error: "cloud_install" });
-            if (!["refused", "https", "http"].includes(private_addresses))
-              refuse({ error: "bad_request" });
-            const db = tx.client;
-            const row = await readSetting(db, siteId);
-            const from = row?.private_addresses ?? "refused";
-            if (await applied(db, intent, "setting", siteId, null)) {
-              if (!row || from !== private_addresses)
-                refuse({ error: "intent_conflict" });
-              return {
-                setting: { private_addresses, version: row.version },
-                replayed: true,
-              };
-            }
-            if ((row?.version ?? 0) !== version)
-              refuse({ error: "settings_changed" });
-            const failing = (await find(db, siteId)).filter(
-              ({ address_needs: needs }) =>
-                fits(needs, from) && !fits(needs, private_addresses),
-            );
-            if (failing.some(({ id }) => !confirmed.includes(id)))
-              refuse({
-                error: "webhooks_need_private",
-                webhooks: failing.map(({ id, name }) => ({ id, name })),
-              });
-            const fields = { private_addresses, last_intent: intent };
-            const saved = row
-              ? await updateRecord(tx, "site_webhook_setting", row.id, fields)
-              : await createRecord(tx, "site_webhook_setting", {
-                  site_id: siteId,
-                  ...fields,
-                });
+      return answered(async (): Promise<PrivateAddressesSaved> => {
+        const siteId = uuidOf(site);
+        const intent = uuidOf(request.intent, "bad_request");
+        const { version, private_addresses, confirmed = [] } = request;
+        return write(actorId, siteId, intent, async (tx) => {
+          if (install === "cloud") refuse({ error: "cloud_install" });
+          if (!["refused", "https", "http"].includes(private_addresses))
+            refuse({ error: "bad_request" });
+          const db = tx.client;
+          const row = await readSetting(db, siteId);
+          const from = row?.private_addresses ?? "refused";
+          if (await applied(db, intent, "setting", siteId, null)) {
+            if (!row || from !== private_addresses)
+              refuse({ error: "intent_conflict" });
             return {
-              setting: { private_addresses, version: saved.version },
-              replayed: false,
+              setting: { private_addresses, version: row.version },
+              replayed: true,
             };
-          });
-        },
-      );
+          }
+          if ((row?.version ?? 0) !== version)
+            refuse({ error: "settings_changed" });
+          const failing = (await find(db, siteId)).filter(
+            ({ address_needs: needs }) =>
+              fits(needs, from) && !fits(needs, private_addresses),
+          );
+          if (failing.some(({ id }) => !confirmed.includes(id)))
+            refuse({
+              error: "webhooks_need_private",
+              webhooks: failing.map(({ id, name }) => ({ id, name })),
+            });
+          const fields = { private_addresses, last_intent: intent };
+          const saved = row
+            ? await updateRecord(tx, "site_webhook_setting", row.id, fields)
+            : await createRecord(tx, "site_webhook_setting", {
+                site_id: siteId,
+                ...fields,
+              });
+          return {
+            setting: { private_addresses, version: saved.version },
+            replayed: false,
+          };
+        });
+      });
     },
 
     /**

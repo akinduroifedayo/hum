@@ -62,6 +62,7 @@ test("Dockerfile builds a non-root multi-stage production image with no baked-in
     /\bDATABASE_URL\b/,
     /\bHUM_AI_SECRET_KEY\b/,
     /\bHUM_MAIL_SECRET_KEY\b/,
+    /\bHUM_WEBHOOK_SECRET_KEY\b/,
     /\bHUM_PUSH_RELAY_KEY\b/,
     /\bHUM_AI_MANAGED_KEY\b/,
     /postgres(?:ql)?:\/\//i,

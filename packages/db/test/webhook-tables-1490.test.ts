@@ -14,8 +14,6 @@ import {
 } from "../src/index.ts";
 import { freshDatabase } from "../src/testing.ts";
 
-// What the database itself holds about webhooks (#1490). Invented data only.
-
 const ACTOR = "system:test";
 
 describe("webhook tables", () => {

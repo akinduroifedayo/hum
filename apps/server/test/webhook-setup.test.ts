@@ -17,7 +17,12 @@ import {
   updateRecord,
   withActor,
 } from "@hum/db";
-import type { Role } from "@hum/session";
+import type {
+  PrivateAddresses,
+  Role,
+  WebhookSecretIssued,
+  WebhookSettings,
+} from "@hum/session";
 import type { PullResponse } from "@hum/sync";
 import pg from "pg";
 import { createAgentsService } from "../src/agents.ts";
@@ -33,10 +38,7 @@ import {
 } from "../src/webhook-send.ts";
 import {
   createWebhookSetup,
-  type PrivateAddresses,
   type WebhookDeliveryTarget,
-  type WebhookSaved,
-  type WebhookSettings,
 } from "../src/webhook-setup.ts";
 import {
   callHeaders,
@@ -294,7 +296,7 @@ describe("webhook setup", () => {
     ] as const) {
       const person = await h.person(`A ${role}`);
       await roles(person, home, [role]);
-      refusedAs.set(person, "not_allowed");
+      refusedAs.set(person, "role_refused");
     }
     const elsewhere = await h.person("East Admin");
     await roles(elsewhere, east, ["Admin"]);
@@ -302,11 +304,11 @@ describe("webhook setup", () => {
     const ended = await h.person("Ended Admin");
     await roles(ended, home, ["Admin"]);
     await end(ended);
-    refusedAs.set(ended, "not_allowed");
-    refusedAs.set(await outsideAccount("Bot", ["Admin"]), "not_allowed");
+    refusedAs.set(ended, "role_refused");
+    refusedAs.set(await outsideAccount("Bot", ["Admin"]), "role_refused");
     refusedAs.set(
       await outsideAccount("Company bot", ["Admin"], { kind: "agent" }),
-      "not_allowed",
+      "role_refused",
     );
 
     const guest = await h.app.request(
@@ -505,7 +507,7 @@ describe("webhook setup", () => {
           error: "address_refused",
           reason: "certificate",
           problem: "expired",
-          expiredAt,
+          expired_at: expiredAt.toISOString(),
         },
       ],
       ...(["expired", "not_yet_valid", "wrong_name", "untrusted"] as const).map(
@@ -599,7 +601,6 @@ describe("webhook setup", () => {
         dedicated: true,
       });
       assert.deepEqual(await rolesHere(id), ["Storekeeper"]);
-      assert.equal(changed.secret, null);
     });
 
     it("loses its access when the webhook is removed or runs as another", async () => {
@@ -800,7 +801,7 @@ describe("webhook setup", () => {
 
     it("ends with the actor's access or role taken away", async () => {
       for (const [name, change, error] of [
-        ["Ending Admin", end, "not_allowed"],
+        ["Ending Admin", end, "role_refused"],
         [
           "Leaving Admin",
           (id: string) =>
@@ -816,7 +817,7 @@ describe("webhook setup", () => {
         [
           "Demoted Admin",
           (id: string) => roles(id, home, ["Manager"]),
-          "not_allowed",
+          "role_refused",
         ],
       ] as const)
         for (const save of all) {
@@ -923,7 +924,7 @@ describe("webhook setup", () => {
 
   describe("an intent sent again", () => {
     /** The same answer without a check, a write or the secret. */
-    async function replays(again: () => Promise<WebhookSaved | object>) {
+    async function replays(again: () => Promise<WebhookSecretIssued | object>) {
       checks = [];
       const answer = await writesNothing(again);
       assert.partialDeepStrictEqual(answer, { replayed: true });
