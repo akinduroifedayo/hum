@@ -493,6 +493,130 @@ test("each try uses the role held now and builds the body again", async () => {
   assert.equal(rowCount, 0, "no table has a place to keep a body");
 });
 
+test("an asset an undone import kept is not told of: on a first try, a retry or a resend", async () => {
+  const f = live();
+  const site = await f.site();
+  const hook = await f.hook(site, "Viewer", ["asset_created"]);
+  const place = await as((tx) =>
+    createRecord(tx, "location", { site_id: site, name: "Hall" }),
+  );
+  const made = async (name: string) =>
+    (
+      await as((tx) =>
+        createRecord(tx, "asset", {
+          site_id: site,
+          name,
+          location_id: place.id,
+        }),
+      )
+    ).id as string;
+  const undo = (id: string) =>
+    as((tx) =>
+      updateRecord(tx, "asset", id, { undone_at: new Date().toISOString() }),
+    );
+  await undo(await made("Gone before its first try"));
+  status = 503;
+  const later = await made("Gone before its retry");
+  while ((await f.setup.drain()) > 0);
+  assert.equal(hook.got().length, 1);
+  await undo(later);
+  status = 200;
+  f.advance(MINUTE);
+  while ((await f.setup.drain()) > 0);
+  const rows = await hook.rows();
+  assert.deepEqual(
+    rows.map((row) => row.skipped),
+    ["no_access", "no_access"],
+  );
+  const again = await f.setup.resend(h.admin, site, {
+    intent: randomUUID(),
+    ids: rows.map((row) => row.id),
+  });
+  assert.ok("skipped" in again);
+  assert.equal(again.skipped.length, 2);
+  assert.equal(hook.got().length, 1);
+});
+
+test("a reading a program saved goes out as its own, without its key, and its grant to Admins only", async () => {
+  const f = live();
+  const [here, there] = [await f.site(), await f.site()];
+  const kinds: NotificationKind[] = [
+    "meter_reading_recorded",
+    "agent_grant_given",
+  ];
+  const admin = await f.hook(here, "Admin", kinds);
+  const viewer = await f.hook(here, "Viewer", kinds);
+  const far = await f.hook(there, "Admin", kinds);
+  const { agent, key } = parseAgentWithKey(
+    await call("POST", "/api/agents", {
+      kind: "integration",
+      name: "Example line reader",
+      acts_for_id: null,
+      sites: [{ site_id: here, roles: ["Technician"] }],
+      company_role: null,
+    }),
+  );
+  await call("PUT", `/api/agents/${agent.id}/grants`, {
+    site_id: here,
+    action: "recordMeterReading",
+    on: true,
+  });
+  const meter = await as(async (tx) => {
+    const place = await createRecord(tx, "location", {
+      site_id: here,
+      name: "Hall",
+    });
+    const asset = await createRecord(tx, "asset", {
+      site_id: here,
+      name: "Stamping press",
+      location_id: place.id,
+    });
+    return createRecord(tx, "meter", {
+      site_id: here,
+      asset_id: asset.id,
+      name: "Strokes",
+      kind: "counter",
+      unit: "strokes",
+      flag_multiple: 3,
+    });
+  });
+  await call(
+    "POST",
+    `/api/sites/${here}/meters/${meter.id}/readings`,
+    {
+      value: 12,
+      recorded_at: new Date(Date.now() - MINUTE).toISOString(),
+      reason: "Read from the line controller",
+    },
+    key.key,
+  );
+  while ((await f.setup.drain()) > 0);
+  const bodies = (got: Got[]) => got.map(({ raw }) => JSON.parse(raw));
+  assert.deepEqual(
+    bodies(admin.got())
+      .map(({ type }) => type)
+      .sort(),
+    [...kinds].sort(),
+  );
+  assert.deepEqual(far.got(), []);
+  assert.deepEqual(await far.rows(), []);
+  const [reading, ...more] = bodies(viewer.got());
+  assert.deepEqual(more, []);
+  assert.deepEqual(
+    [
+      reading.type,
+      reading.data.event.source,
+      reading.data.event.actor.id,
+      reading.data.record.detail.reading.source,
+    ],
+    ["meter_reading_recorded", "integration", agent.id, "api"],
+  );
+  for (const { raw } of [...admin.got(), ...viewer.got()])
+    for (let n = 5; n <= key.key.length; n++)
+      assert.ok(!raw.includes(key.key.slice(-n)), `its last ${n}`);
+  assert.ok(viewer.got().every(({ raw }) => !raw.includes(key.id)));
+});
+
 test("a payload Hum can't build waits longer each time, blames no receiver, and holds nothing up", async (t) => {
   const said: unknown[][] = [];
   t.mock.method(console, "error", (...args: unknown[]) => said.push(args));

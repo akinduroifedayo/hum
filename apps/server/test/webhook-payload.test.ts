@@ -10,6 +10,7 @@ import {
   withActor,
 } from "@hum/db";
 import {
+  agentWrites,
   backlogViewSettings,
   isNotificationKind,
   labelToken,
@@ -30,6 +31,7 @@ import {
   signedInPurchasing,
 } from "../src/purchasing.ts";
 import { sweepStockAlerts } from "../src/stock-replenishment.ts";
+import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import {
   WEBHOOK_EVENTS,
   type WebhookEnvelope,
@@ -2316,6 +2318,209 @@ test("a proposal to make a work order goes only to an account that plans work an
       !JSON.stringify(envelope?.data.event ?? null).includes("noisy bearing"),
     );
   }
+});
+
+/** A program that sends readings, and a meter of its own to send them to. */
+async function meterReader(name: string) {
+  const token = (await h.signIn(h.admin)).token;
+  const { agent, key } = parseAgentWithKey(
+    await call(token, "POST", "/api/agents", {
+      kind: "integration",
+      name,
+      acts_for_id: null,
+      sites: [{ site_id: site, roles: ["Technician"] }],
+      company_role: null,
+    }),
+  );
+  const asset = await as(h.admin, (tx) =>
+    createRecord(tx, "asset", {
+      site_id: site,
+      name: `${name} press`,
+      location_id: line,
+    }),
+  );
+  const meter = text(
+    await api(
+      "Planner",
+      "POST",
+      `/api/sites/${site}/assets/${asset.id}/meters`,
+      { name: "Strokes", kind: "counter", unit: "strokes" },
+    ),
+    "meter.id",
+  );
+  return {
+    id: agent.id,
+    asset: asset.id as string,
+    meter,
+    grant: (on: boolean) =>
+      call(token, "PUT", `/api/agents/${agent.id}/grants`, {
+        site_id: site,
+        action: "recordMeterReading",
+        on,
+      }),
+    send: (value: number) =>
+      call(key.key, "POST", `/api/sites/${site}/meters/${meter}/readings`, {
+        value,
+        recorded_at: new Date(Date.now() - 60_000).toISOString(),
+        reason: "Read from the line controller",
+      }),
+    keyId: key.id,
+    /** Nothing of its key may be in a body. */
+    hidesKey(body: string) {
+      for (const part of [
+        key.key,
+        key.key.slice(-8),
+        `"${key.last_four}"`,
+        createHash("sha256").update(key.key).digest("hex"),
+      ])
+        assert.ok(!body.includes(part), "part of its key");
+    },
+  };
+}
+
+test("a reading a program sent says so, whether it was saved at once or a person confirmed it", async () => {
+  const program = await meterReader("Example line reader");
+  const viewer = await account(["Viewer"], "Readings feed");
+  const far = await account(["Admin"], "Far readings feed", away);
+  await program.grant(true);
+  const direct = text(await program.send(100), "written.reading.id");
+  await program.grant(false);
+  const proposed = text(await program.send(110), "proposal.id");
+  const waiting = await last(proposed, "agent_proposal_made");
+  const service = proposalsAt(Date.now());
+  const seen = await service.detail(id("Technician"), proposed, agentWrites);
+  assert.ok("proposal" in seen, JSON.stringify(seen));
+  const confirmed = await service.confirm(id("Technician"), proposed, {
+    seen: seen.proposal.seen,
+  });
+  assert.ok(!("error" in confirmed), JSON.stringify(confirmed));
+  await proposalsAt(Date.now() + REVIEW_UNDO_GRACE_MS + 1).finalizeDue();
+
+  for (const [reading, accepted] of [
+    [direct, null],
+    [proposed, { by_name: "Sample Technician", edited: false }],
+  ] as const) {
+    const event = await last(reading, "meter_reading_recorded");
+    const envelope = await sent(event, viewer);
+    assert.deepEqual(envelope.data.event.actor, {
+      type: "integration",
+      id: program.id,
+      name: "Example line reader",
+      role: "Technician",
+    });
+    assert.equal(envelope.data.event.source, "integration");
+    const { detail } = envelope.data.record;
+    assert.equal(at(detail, "reading.source"), "api");
+    assert.deepEqual(at(detail, "reading.program.accepted"), accepted);
+    assert.equal(at(detail, "reading.program.id"), program.id);
+    assert.equal(fieldsOf(envelope, "meter_reading")?.source?.after, "api");
+    const body = JSON.stringify(envelope);
+    program.hidesKey(body);
+    assert.ok(!body.includes(program.keyId), "names its key");
+    assert.equal(await attempt(event, far, { siteId: away }), null);
+  }
+
+  // The proposal: to whoever reads its asset, and which meter it is for.
+  const decided = await last(proposed, "agent_proposal_decided");
+  for (const [event, status] of [
+    [waiting, { before: null, after: "waiting" }],
+    [decided, { before: "waiting", after: "confirmed" }],
+  ] as const) {
+    const envelope = await sent(event, viewer);
+    const fields = fieldsOf(envelope, "agent_proposal");
+    assert.deepEqual(fields?.status, status);
+    if (event === waiting) {
+      assert.deepEqual(fields?.kind?.after, "meter_reading");
+      assert.deepEqual(fields?.meter_id?.after, program.meter);
+      assert.deepEqual(fields?.asset_id?.after, program.asset);
+    }
+    const body = JSON.stringify(envelope);
+    program.hidesKey(body);
+    assert.ok(!body.includes(program.keyId), "names its key");
+    assert.equal(await attempt(event, far, { siteId: away }), null);
+    await keepsToItsSite(event, viewer, "agent_proposal");
+    await followsRole(
+      event,
+      viewer,
+      "agent_proposal",
+      { may: ["Viewer"], mayNot: ["Requester"] },
+      [program.meter, "line controller"],
+    );
+  }
+
+  // Why a confirmed one went back to waiting is for those who decide it.
+  const returned = {
+    ...waiting,
+    changes: (waiting.changes ?? []).map((change) => ({
+      ...change,
+      fields: {
+        ...change.fields,
+        returned_as: { before: "reading_flag_changed", after: null },
+      },
+    })),
+  };
+  assert.ok(
+    !JSON.stringify(await sent(returned, viewer)).includes("returned_as"),
+  );
+});
+
+test("a reading grant shows in the agent's own record, to that site's Admins only", async () => {
+  const program = await meterReader("Example granted reader");
+  const [admin, manager, far] = [
+    await account(["Admin"], "Grants feed"),
+    await account(["Manager"], "Manager grants feed"),
+    await account(["Admin"], "Far grants feed", away),
+  ];
+  for (const on of [true, false]) {
+    await program.grant(on);
+    const { rows } = await h.pool.query<ReadEvent>(
+      `SELECT e.* FROM hum_event e JOIN agent_grant g ON g.id = e.record_id
+       WHERE e.kind = $1 AND g.agent_id = $2`,
+      [on ? "agent_grant_given" : "agent_grant_removed", program.id],
+    );
+    const event = rows[0] as ReadEvent;
+    const envelope = await sent(event, admin);
+    const { detail } = envelope.data.record;
+    assert.equal(at(detail, "grant.action"), "recordMeterReading");
+    const grants = at(detail, "agent.grants.0.grants") as { action: string }[];
+    assert.deepEqual(
+      grants.map(({ action }) => action),
+      on ? ["recordMeterReading"] : [],
+    );
+    program.hidesKey(JSON.stringify(envelope));
+    assert.equal(await attempt(event, manager), null);
+    assert.equal(await attempt(event, far, { siteId: away }), null);
+    assert.equal(
+      await attempt({ ...event, site_id: away }, far, { siteId: away }),
+      null,
+    );
+  }
+});
+
+test("an asset an undone import kept is gone: nothing about it is sent", async () => {
+  const copilot = await proposer("Sample Undone Copilot");
+  const viewer = await account(["Viewer"], "Undone feed");
+  const kept = await as(h.admin, (tx) =>
+    createRecord(tx, "asset", {
+      site_id: site,
+      name: "Imported press",
+      location_id: line,
+    }),
+  );
+  await api("Planner", "PATCH", `/api/assets/${kept.id}`, { model: "M-4" });
+  const proposal = await copilot.propose("PATCH", `/api/assets/${kept.id}`, {
+    model: "M-9",
+  });
+  const told = [
+    await last(kept.id, "asset_changed"),
+    await last(proposal, "agent_proposal_made"),
+  ];
+  for (const event of told) assert.ok(await attempt(event, viewer));
+  await as(h.admin, (tx) =>
+    updateRecord(tx, "asset", kept.id, { undone_at: new Date().toISOString() }),
+  );
+  for (const event of told)
+    assert.equal(await attempt(event, viewer), null, event.kind);
 });
 
 test("a PM summary names only the work orders its account reads now, and nothing once its event is gone", async () => {

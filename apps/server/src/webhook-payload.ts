@@ -1,4 +1,5 @@
 import {
+  agentWrites,
   isNotificationKind,
   NOTIFICATION_EVENTS,
   type NotificationEvent,
@@ -273,7 +274,11 @@ interface RecordRead {
  * shows.
  */
 async function agentAt(pool: Pool, account: string, site: string, id: string) {
-  const found = await createAgentsService({ pool }).detail(account, id);
+  const found = await createAgentsService({ pool }).detail(
+    account,
+    id,
+    agentWrites,
+  );
   if ("error" in found) return null;
   const sites = found.sites.filter((s) => s.id === site && s.may_edit);
   if (sites.length === 0) return null;
@@ -467,6 +472,7 @@ const READS: Readonly<Record<SentTable, RecordRead>> = {
         account,
         site,
         meterId,
+        agentWrites,
       );
       if ("error" in found) return null;
       const reading = found.readings.find((r) => r.id === id);

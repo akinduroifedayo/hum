@@ -111,7 +111,8 @@ export const CHANGE_POLICIES = {
   comment_version: { rule: "thread", columns: "shown" },
   part_stock_alert: { rule: "answer", columns: ["target_id", "resolved_at"] },
   // What the trail shows of it in words is the record's `detail`. The values
-  // proposed, their sources and the key it came with stay out.
+  // proposed, their sources and the key it came with stay out. So does
+  // `returned_as`, a code for those who decide it.
   agent_proposal: {
     rule: "answer",
     columns: [
@@ -122,6 +123,7 @@ export const CHANGE_POLICIES = {
       "asset_id",
       "location_id",
       "request_id",
+      "meter_id",
       "reason",
       "decision_reason",
       "closed_as",

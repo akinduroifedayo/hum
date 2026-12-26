@@ -456,6 +456,58 @@ test("a grant goes with its agent", async () => {
     assert.equal(await sends(event, role), rolesSee([role], "agent"), role);
 });
 
+test("a program's meter reading, its proposal and its grant follow the same table", async () => {
+  const admin = (await h.signIn(h.admin)).token;
+  const { agent, key } = parseAgentWithKey(
+    await call(admin, "POST", "/api/agents", {
+      kind: "integration",
+      name: "Example line reader",
+      acts_for_id: null,
+      sites: [{ site_id: site, roles: ["Technician"] }],
+      company_role: null,
+    }),
+  );
+  const { rows } = await h.pool.query<{ meter_id: string }>(
+    "SELECT meter_id FROM meter_reading WHERE site_id = $1 LIMIT 1",
+    [site],
+  );
+  const send = (value: number) =>
+    call(
+      key.key,
+      "POST",
+      `/api/sites/${site}/meters/${rows[0]?.meter_id}/readings`,
+      {
+        value,
+        recorded_at: new Date(Date.now() - 1000).toISOString(),
+        reason: "Read from the line controller",
+      },
+    );
+  await send(100_001);
+  await call(admin, "PUT", `/api/agents/${agent.id}/grants`, {
+    site_id: site,
+    action: "recordMeterReading",
+    on: true,
+  });
+  await send(100_002);
+  for (const kind of [
+    "agent_proposal_made",
+    "agent_grant_given",
+    "meter_reading_recorded",
+  ] as const) {
+    const event = await last(kind);
+    assert.equal(
+      event.actor,
+      kind === "agent_grant_given" ? h.admin : agent.id,
+    );
+    for (const role of roles)
+      assert.equal(
+        await sends(event, role),
+        rolesSee([role], webhookEventGroup(kind)),
+        `${kind} to ${role}`,
+      );
+  }
+});
+
 test("an account that works in Hum itself is sent what it made, too", async () => {
   for (const role of roles) {
     const { id } = personOf(role);
