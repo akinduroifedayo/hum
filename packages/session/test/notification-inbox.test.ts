@@ -246,6 +246,40 @@ describe("reading Hum's answers", () => {
     );
   });
 
+  it("reads why Hum paused an automation rule (#1504)", () => {
+    const pause = (params: object) =>
+      parseNotification(
+        wire({
+          id: "n3",
+          kind: "automation_rule_paused",
+          record_table: "automation_rule",
+          what: {
+            kind: "automation_rule_paused",
+            key: "session.notifications.what.automationRulePaused",
+            params,
+          },
+        }),
+      ).what;
+    const rule = "Hot bearing";
+    const author = "Sample Planner";
+    for (const [params, words] of [
+      [
+        { rule, author, reason: "too_many_runs" },
+        "Hum paused “Hot bearing”. It ran more than 100 times in an hour.",
+      ],
+      [
+        { rule, author, reason: "author_gone" },
+        "Hum paused “Hot bearing”. Sample Planner can’t build rules here any more.",
+      ],
+      [{ rule, author }, "Automation rule paused by Hum"],
+    ] as const) {
+      const what = pause({ ...params, author_id: "x" });
+      assert.deepEqual(what.params, params);
+      assert.equal(notificationWhat(what.kind, what.params), words);
+    }
+    assert.deepEqual(pause({ rule, reason: "newer" }).params, { rule });
+  });
+
   it("reads Waiting for you, null hiding a row", () => {
     assert.deepEqual(
       parseWaitingCounts({

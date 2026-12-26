@@ -290,6 +290,7 @@ const RECORD_TABLES: Record<NotificationEventRecord, string> = {
   purchase_order: "purchase_order",
   home_default: "home_default",
   report_run: "report_run",
+  automation_rule: "automation_rule",
 };
 
 function tableOf(table: string): string {
@@ -378,6 +379,18 @@ export async function canRead(
       );
       const row = res.rows[0];
       return !!row && mayDo(heldAt(person, row.site_id), "readSiteRecords");
+    }
+    case "automation_rule": {
+      // Whoever may build the site's rules (Automation rule 1).
+      const res = await db.query<{ site_id: string }>(
+        `SELECT r.site_id FROM automation_rule r JOIN site s ON s.id = r.site_id
+         WHERE r.id = $1 AND r.deleted_at IS NULL AND s.deleted_at IS NULL`,
+        [recordId],
+      );
+      const rule = res.rows[0];
+      return (
+        !!rule && mayDo(heldAt(person, rule.site_id), "buildAutomationRules")
+      );
     }
     case "home_default": {
       // A withdrawn one still reads to the people it was for: they are told.

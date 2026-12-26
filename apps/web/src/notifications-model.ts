@@ -162,6 +162,7 @@ export function kindIcon(
     case "pm_work_orders_summary":
       return "pm-schedule";
     case "automation_rule_notice":
+    case "automation_rule_paused":
       return "source-automation";
     default:
       // Queue kinds never reach the feed (rule 4).
@@ -192,12 +193,13 @@ export function rowText(
     title: row.title ?? row.code ?? "",
     what: grouped ? words.updates(row.update_count) : whatText(row.what),
     grouped,
-    // Due work, the PM summary and a rule's notice come from Hum: `Hum · 06:00`.
+    // Due work, the PM summary, a rule's notice and its pause come from Hum: `Hum · 06:00`.
     who:
       whoText(row.actor) ??
       (row.what.kind === "work_due" ||
       row.what.kind === "pm_work_orders_summary" ||
-      row.what.kind === "automation_rule_notice"
+      row.what.kind === "automation_rule_notice" ||
+      row.what.kind === "automation_rule_paused"
         ? words.hum
         : null),
     when: whenText(row.at, now, timeZone),
@@ -345,6 +347,7 @@ const RECORD_TARGETS: {
   agent: () => ({ kind: "notifications" }),
   site: () => ({ kind: "notifications" }),
   home_default: () => ({ kind: "notifications" }),
+  automation_rule: () => ({ kind: "notifications" }),
   // Proposal events tell nobody (#572), so no row reaches a person.
   agent_proposal: () => ({ kind: "notifications" }),
   agent_grant: () => ({ kind: "notifications" }),
