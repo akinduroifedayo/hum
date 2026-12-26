@@ -9,16 +9,17 @@ import {
 } from "@hum/db";
 import { t as sessionText } from "@hum/i18n/session";
 import {
+  type AutomationRule,
   type AutomationRuleChoices,
   type AutomationRuleInput,
   type AutomationRuleState,
   type AutomationRulesError,
   type AutomationRulesView,
   isPlanningAction,
-  type RuleNamedKind,
+  type RuleChoice,
+  type RuleCondition,
   type RulePreviewView,
   type RuleRef,
-  type RuleTest,
   readAutomationRuleInput,
   readNewAutomationRule,
   readRulePreview,
@@ -26,7 +27,6 @@ import {
   ruleRecipientRoles,
   ruleRefKinds,
   ruleRefs,
-  type SavedAutomationRule,
   type WorkType,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
@@ -37,8 +37,7 @@ import { withRaises } from "./automation-raise.ts";
 import { lockRuleAuthors } from "./automation-safety.ts";
 
 type Db = Pool | PoolClient;
-type SavedRulesView = AutomationRulesView<SavedAutomationRule>;
-type Answer = SavedRulesView | AutomationRulesError;
+type Answer = AutomationRulesView | AutomationRulesError;
 
 const NOT_FOUND = { error: "not_found" } as const;
 const ROLE_REFUSED = { error: "role_refused" } as const;
@@ -156,11 +155,10 @@ const needsPreview = (row: Row) =>
   stateOf(row).kind !== "paused" ||
   row.previewed !== previewKey(row.site_id, row);
 
-interface Thing extends RuleRef<RuleNamedKind> {
+interface Thing extends RuleRef {
   work_type: WorkType | null;
   parent_id: string | null;
-  /** Of a meter; null for anything else. */
-  unit: string | null;
+  meter: RuleChoice["meter"];
 }
 
 /**
@@ -187,7 +185,7 @@ async function thingsAt(
          ON m.site_id = here.id AND m.person_id = p.id::text AND m.deleted_at IS NULL)
      SELECT * FROM (
        SELECT 'person' AS kind, id, NULL AS code, name, gone OR NOT signs_in AS gone,
-              NULL AS work_type, NULL::uuid AS parent_id, NULL AS unit FROM people
+              NULL AS work_type, NULL::uuid AS parent_id, NULL::jsonb AS meter FROM people
        UNION ALL SELECT 'raised_by', id, NULL, name, gone, NULL, NULL, NULL FROM people
        UNION ALL SELECT 'lead', id, NULL, name, NOT hum_site_worker($1, id::text), NULL, NULL, NULL
          FROM people
@@ -207,7 +205,8 @@ async function thingsAt(
                         deleted_at IS NOT NULL OR retired_at IS NOT NULL, NULL, NULL, NULL
          FROM checklist_template WHERE site_id = $1
        UNION ALL SELECT 'meter', m.id, a.code, m.name,
-              m.deleted_at IS NOT NULL OR a.deleted_at IS NOT NULL OR a.state = 'retired', NULL, NULL, m.unit
+              m.deleted_at IS NOT NULL OR a.deleted_at IS NOT NULL OR a.state = 'retired', NULL, NULL,
+              jsonb_build_object('kind', m.kind, 'unit', m.unit)
          FROM meter m JOIN asset a ON a.id = m.asset_id WHERE m.site_id = $1
      ) thing
      WHERE $2::uuid[] IS NULL OR id = ANY ($2::uuid[])
@@ -225,7 +224,7 @@ async function thingsAt(
 async function viewOf(
   db: Db,
   site: string,
-): Promise<{ rules: SavedAutomationRule[] }> {
+): Promise<{ rules: AutomationRule[] }> {
   const rows = await rowsOf(db, site);
   const things = await thingsAt(
     db,
@@ -261,20 +260,43 @@ async function viewOf(
 
 async function choicesAt(db: Db, site: string): Promise<AutomationRuleChoices> {
   const usable = (await thingsAt(db, site, null)).filter((x) => !x.gone);
-  const of = (kind: RuleNamedKind) =>
-    usable
-      .filter((x) => x.kind === kind)
-      .map(({ id, code, name, work_type, parent_id, unit }) => ({
-        id,
-        code,
-        name,
-        work_type,
-        parent_id,
-        ...(kind === "meter" ? { unit } : {}),
-      }));
   return Object.fromEntries(
-    [...ruleRefKinds, "meter" as const].map((kind) => [kind, of(kind)]),
+    ruleRefKinds.map((kind) => [
+      kind,
+      usable
+        .filter((x) => x.kind === kind)
+        .map(({ id, code, name, work_type, parent_id, meter }) => ({
+          id,
+          code,
+          name,
+          work_type,
+          parent_id,
+          meter,
+        })),
+    ]),
   ) as AutomationRuleChoices;
+}
+
+/** Whether each reading among `conditions` is of a meter the site has now, in the unit it has. */
+async function metersHere(
+  db: Db,
+  site: string,
+  conditions: readonly RuleCondition[],
+): Promise<boolean> {
+  const tests = conditions.flatMap((c) =>
+    c.kind === "reading" ? [c.value] : [],
+  );
+  if (tests.length === 0) return true;
+  const meters = (await thingsAt(db, site, null)).filter((x) => !x.gone);
+  return tests.every((test) =>
+    meters.some(
+      ({ id, meter }) =>
+        meter?.unit === test.unit &&
+        ("meter_id" in test
+          ? id === test.meter_id
+          : meter.kind === test.meter_kind),
+    ),
+  );
 }
 
 /**
@@ -298,15 +320,9 @@ async function refusedField(
     const usable = ({ kind, id }: (typeof named)[number]) =>
       things.some((x) => x.kind === kind && x.id === id && !x.gone);
     if (!named.every(usable)) return { error: "invalid", field };
-    const inItsUnit = (condition: RuleTest) =>
-      condition.kind !== "reading" ||
-      things.some(
-        (x) =>
-          x.id === condition.value.meter_id && x.unit === condition.value.unit,
-      );
-    if (field === "conditions" && !rule.conditions?.every(inItsUnit))
-      return { error: "invalid", field };
   }
+  if (!(await metersHere(db, site, changes.conditions ?? [])))
+    return { error: "invalid", field: "conditions" };
   if (!changes.conditions && !changes.actions) return null;
   const workType = rule.conditions.find((c) => c.kind === "work_type")?.value;
   const filled = rule.actions.flatMap((action) =>

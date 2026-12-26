@@ -278,6 +278,8 @@ export const server = {
     "Readiness checks chosen by rule “{rule}”: {checks}",
   "server.audit.ruleAction.checklist":
     "Checklist step added from {name} by rule “{rule}”",
+  "server.audit.ruleAction.noAsset":
+    "No work order raised: there is no asset on this.",
   "server.audit.ruleAction.step": "Checklist step added by rule “{rule}”",
   "server.audit.readinessAction": "Readiness checks changed",
   "server.audit.readinessAction.2": "Readiness check marked met",

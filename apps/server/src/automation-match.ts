@@ -4,11 +4,12 @@ import {
   criticalityLevel,
   criticalityOf,
   daysBetween,
-  type ReadingCondition,
+  type ReadingTest,
   type Role,
+  type RuleCondition,
+  type RuleEventKind,
+  type RuleMatch,
   type RulePreview,
-  type RuleStart,
-  type RuleTest,
   roles,
   ruleBuilderRoles,
   siteToday,
@@ -35,7 +36,7 @@ type Values = Record<string, unknown>;
  * `hum_event.facts`. A column missing from `Values` is unknown; null is none.
  */
 export interface RuleFacts {
-  /** A reading's holds its value, with its meter's id, name and unit. */
+  /** A reading's holds its value, with its meter's id, kind, name and unit. */
   record: Values;
   /** The record's asset, or the record itself when it is one. */
   asset: Values | null;
@@ -60,18 +61,22 @@ const wordsOf = (text: string) =>
     .split(/[^\p{L}\p{M}\p{N}]+/u)
     .filter(Boolean);
 
-function matchesReading(
-  { meter_id, is, limit, unit }: ReadingCondition["value"],
-  read: Values,
-): boolean | null {
-  if (typeof read.meter_id !== "string") return null;
-  if (read.meter_id !== meter_id) return false;
-  if (typeof read.value !== "number" || read.unit !== unit) return null;
-  return is === "over" ? read.value > limit : read.value < limit;
+function matchesReading(test: ReadingTest, read: Values): boolean | null {
+  const one = "meter_id" in test;
+  const [held, wanted] = one
+    ? [read.meter_id, test.meter_id]
+    : [read.meter_kind, test.meter_kind];
+  if (typeof held !== "string") return null;
+  if (held !== wanted) return false;
+  // A meter of the kind in another unit isn't covered. The one meter named is,
+  // but its limit can't be read in the unit it has now.
+  if (read.unit !== test.unit) return one ? null : false;
+  if (typeof read.value !== "number") return null;
+  return test.is === "over" ? read.value > test.limit : read.value < test.limit;
 }
 
 function matchesOne(
-  condition: RuleTest,
+  condition: RuleCondition,
   { record, asset, places }: RuleFacts,
 ): boolean | null {
   if (condition.kind === "reading")
@@ -104,7 +109,7 @@ function matchesOne(
 
 /** Whether every condition matches; null when what the event kept can't settle it, which is never a match. */
 export function matchesRule(
-  conditions: readonly RuleTest[],
+  conditions: readonly RuleCondition[],
   facts: RuleFacts | null,
 ): boolean | null {
   if (!facts) return null;
@@ -129,7 +134,7 @@ interface StartingEvent {
 async function startingEvents(
   db: Pool | PoolClient,
   siteId: string,
-  kind: RuleStart,
+  kind: RuleEventKind,
   from: Date,
   to: Date,
 ): Promise<StartingEvent[]> {
@@ -186,11 +191,16 @@ const text = (value: unknown) => (typeof value === "string" ? value : null);
  * How often a rule would have matched in the last 30 days on the site's
  * calendar (Automation rule 8), for someone who may build the site's rules.
  */
+const readingOf = ({ record }: RuleFacts): Pick<RuleMatch, "reading"> =>
+  typeof record.value === "number" && typeof record.unit === "string"
+    ? { reading: { value: record.value, unit: record.unit } }
+    : {};
+
 export async function previewRule(
   db: Pool | PoolClient,
   personId: string,
   siteId: string,
-  rule: { event: RuleStart; conditions: readonly RuleTest[] },
+  rule: { event: RuleEventKind; conditions: readonly RuleCondition[] },
   now: Date,
 ): Promise<RulePreview | { error: "not_found" | "role_refused" }> {
   const access = await ruleAccess(db, personId, siteId);
@@ -242,6 +252,7 @@ export async function previewRule(
         title: text(facts.record.title ?? facts.record.name),
         at: event.created_at.toISOString(),
         planning: [],
+        ...readingOf(facts),
       });
   }
   return preview;

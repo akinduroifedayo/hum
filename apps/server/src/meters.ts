@@ -238,8 +238,8 @@ export async function recordMeterReading(
     : meterCheck(meter, history.confirmed, input.value, input.recorded_at);
   const flag = check?.flag ?? null;
   const result = await tx.client.query(
-    `INSERT INTO meter_reading(id,site_id,meter_id,work_order_id,value,source,recorded_at,flag,held,flag_multiple,flag_rate)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT(id) DO NOTHING`,
+    `INSERT INTO meter_reading(id,site_id,meter_id,work_order_id,value,source,recorded_at,flag,held,unannounced,flag_multiple,flag_rate)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10,$11) ON CONFLICT(id) DO NOTHING`,
     [
       input.id,
       site,
@@ -263,11 +263,12 @@ export async function recordMeterReading(
   return { id: input.id, created: true } as const;
 }
 
+const judgedEvent = (
+  flag: MeterCheck["flag"] | null,
+): "meter_reading_flagged" | "meter_reading_confirmed" =>
+  flag ? "meter_reading_flagged" : "meter_reading_confirmed";
 const savedEvents = (flag: MeterCheck["flag"] | null) =>
-  [
-    "meter_reading_recorded",
-    flag ? "meter_reading_flagged" : "meter_reading_confirmed",
-  ] as const;
+  ["meter_reading_recorded", judgedEvent(flag)] as const;
 
 function flagBasis(meter: Meter, check: MeterCheck | null) {
   return check ? [meter.flag_multiple, check.rate] : [null, null];
@@ -279,9 +280,10 @@ async function appendDecision(
   d:
     | Decision
     | { kind: "release"; reading_id: string; check: MeterCheck | null },
-  /** The reading is held, so nobody has been told of it. */
-  held = false,
+  /** Of a held reading: whether an event told of it as it was saved. */
+  held?: { announced: boolean },
 ) {
+  const unannounced = held?.announced === false;
   const reset = "old_final" in d;
   const check = d.kind === "release" ? d.check : null;
   const decision = await tx.client.query<{ id: string }>(
@@ -303,11 +305,13 @@ async function appendDecision(
   if (!d.reading_id) return;
   const kinds =
     d.kind === "release"
-      ? savedEvents(check?.flag ?? null)
+      ? unannounced
+        ? savedEvents(check?.flag ?? null)
+        : [judgedEvent(check?.flag ?? null)]
       : d.kind !== "void"
         ? (["meter_reading_confirmed"] as const)
         : // Refused while held: nobody heard of it, so nobody hears it is void.
-          held
+          unannounced
           ? []
           : (["meter_reading_voided"] as const);
   for (const kind of kinds)
@@ -315,7 +319,7 @@ async function appendDecision(
       kind,
       siteId: meter.site_id,
       recordId: d.reading_id,
-      heldUntilNow: held,
+      heldUntilNow: unannounced,
       changed: decision.rows.map(({ id }) => ({ table: "meter_decision", id })),
     });
 }
@@ -328,11 +332,15 @@ export async function settleLateReading(
   reason: string | null,
   now = new Date(),
 ) {
-  const { rows } = await tx.client.query<{ meter_id: string }>(
-    "SELECT meter_id FROM meter_reading WHERE site_id=$1 AND id=$2",
+  const { rows } = await tx.client.query<{
+    meter_id: string;
+    announced: boolean;
+  }>(
+    "SELECT meter_id, NOT unannounced AS announced FROM meter_reading WHERE site_id=$1 AND id=$2",
     [site, readingId],
   );
   const meterId = rows[0]?.meter_id;
+  const announced = rows[0]?.announced ?? true;
   const meter =
     meterId &&
     (await lockMeterForPms(tx, site, meterId, () =>
@@ -348,7 +356,7 @@ export async function settleLateReading(
         tx,
         meter,
         { kind: "void", reading_id: r.id, reason },
-        r.status === "held",
+        r.status === "held" ? { announced } : undefined,
       );
   } else if (r.status === "held") {
     const check = meterCheck(meter, h.confirmed, r.value, r.recorded_at);
@@ -356,7 +364,7 @@ export async function settleLateReading(
       tx,
       meter,
       { kind: "release", reading_id: r.id, check },
-      true,
+      { announced },
     );
   }
   await settleMeterPms(tx, site, meter.id, now);

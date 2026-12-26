@@ -36,8 +36,8 @@ BEGIN
               AND rule.state = 'on' AND rule.deleted_at IS NULL)
       ELSE '{}' END,
     jsonb_build_object(
-      'record', jsonb_build_object('name', m.name, 'created_by', r.created_by,
-        'meter_id', m.id, 'value', r.value, 'unit', m.unit),
+      'record', jsonb_build_object('code', a.code, 'name', m.name, 'created_by', r.created_by,
+        'meter_id', m.id, 'meter_kind', m.kind, 'value', r.value, 'unit', m.unit),
       'asset', jsonb_build_object('id', a.id, 'asset_type_id', a.asset_type_id,
         'criticality', a.criticality),
       'places', (WITH RECURSIVE up(id) AS (
@@ -56,3 +56,15 @@ $$;
 CREATE TRIGGER hum_reading_confirmed BEFORE INSERT ON hum_event
   FOR EACH ROW WHEN (NEW.kind = 'meter_reading_confirmed')
   EXECUTE FUNCTION hum_reading_confirmed();
+
+-- A held reading that gave no event when it was saved, so its acceptance gives
+-- the first, and a refusal gives none. The code before this file announced a
+-- held reading as it was saved and never sets this. So the default is right for
+-- every row it left, for one a server still running that code adds later, and
+-- for one from an older archive, long after the event itself has gone.
+ALTER TABLE meter_reading
+  ADD COLUMN unannounced boolean NOT NULL DEFAULT false,
+  ADD CONSTRAINT meter_reading_unannounced CHECK (held OR NOT unannounced);
+
+-- What a rule did about one work order, for that work order's page.
+CREATE INDEX automation_rule_run_did ON automation_rule_run USING gin (did jsonb_path_ops);

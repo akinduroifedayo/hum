@@ -5,13 +5,19 @@ import {
   type ActorTx,
   createRecord,
   readAuditTrail,
+  setAuditContext,
   updateRecord,
   withActor,
 } from "@hum/db";
 import {
+  AUDIT_SOURCES_HEADER,
+  type AuditEntryView,
   type AutomationRuleInput,
+  auditSources,
   defaultPrioritySetting,
+  isPlanningAction,
   parseRulePreview,
+  parseWorkOrderDetail,
   type RaiseWorkOrderAction,
   type WorkOrderMove,
   type WorkOrderStatus,
@@ -20,9 +26,15 @@ import {
   runAutomationRules,
   type TakeAction,
 } from "../src/automation-engine.ts";
-import { raisedByRule, raiseWorkOrder } from "../src/automation-raise.ts";
+import { takePlanningAction } from "../src/automation-planning-take.ts";
+import { raiseWorkOrder } from "../src/automation-raise.ts";
+import { raisedByRule } from "../src/automation-raised.ts";
 import { createAutomationRulesService } from "../src/automation-rules.ts";
-import { createMetersService } from "../src/meters.ts";
+import {
+  createMetersService,
+  parseMeterReading,
+  recordMeterReading,
+} from "../src/meters.ts";
 import { dispatchEvents } from "../src/notifications.ts";
 import { applyWorkOrderCommand, insertWorkOrder } from "../src/work-orders.ts";
 import { automationSteps } from "./automation-steps.ts";
@@ -141,11 +153,15 @@ const onlyOrder = async (site: string) => {
 };
 const didAt = async (site: string) =>
   (
-    await h.pool.query<{ did: { did: string; why?: string }[] }>(
+    await h.pool.query<{
+      did: { kind: string; did?: string; why?: string }[];
+    }>(
       "SELECT did FROM automation_rule_run WHERE site_id = $1 ORDER BY created_at",
       [site],
     )
-  ).rows.flatMap((run) => run.did.map(({ did, why }) => why ?? did));
+  ).rows.flatMap((run) =>
+    run.did.map(({ kind, did, why }) => why ?? did ?? kind),
+  );
 
 const move = (tx: ActorTx, id: string, step: WorkOrderMove) =>
   applyWorkOrderCommand(tx, planner, id, step).then((answer) =>
@@ -435,6 +451,121 @@ test("the engine gives way to a write that holds the open work and needs a lock 
   assert.deepEqual(await didAt(at.site), ["raised", "raised", "matched_again"]);
 });
 
+/** The engine's own actions, and a pause after each. */
+const pausing =
+  (after: (kind: string) => Promise<void>): TakeAction =>
+  async (tx, run, action) => {
+    const done = isPlanningAction(action)
+      ? await takePlanningAction(tx, run, action)
+      : await raise(tx, run, action);
+    await after(action.kind);
+    return done;
+  };
+const newWork = (at: Plant, title: string) => ({
+  ...ACTION,
+  title,
+  asset_id: at.oven,
+  location_id: at.line,
+  sub_type_id: null,
+  description: null,
+  estimated_hours: null,
+});
+const lockOrder = (tx: ActorTx, id: string) =>
+  tx.client.query("SELECT 1 FROM work_order WHERE id = $1 FOR NO KEY UPDATE", [
+    id,
+  ]);
+
+// A raise keeps the site's next work order code until its event ends, so a
+// planning action after it must not wait for a work order someone holds: they
+// may be waiting for that code. One before it holds no code, and can wait.
+for (const [first, second] of [
+  ["raise_work_order", "fill_lead"],
+  ["fill_lead", "raise_work_order"],
+] as const)
+  test(`a rule that takes ${first} before another's ${second} gives way to a person, then runs once`, async (t) => {
+    t.mock.method(console, "error", () => {});
+    const at = await plant();
+    const lead = { kind: "fill_lead" as const, value: planner };
+    for (const kind of [first, second])
+      await steps.addOn(planner, at.site, {
+        ...RULE,
+        name: kind,
+        event: "work_order_created",
+        actions: [kind === "fill_lead" ? lead : ACTION],
+      });
+    const order = await as(planner, (tx) =>
+      insertWorkOrder(tx, planner, at.site, newWork(at, "Belt slips")),
+    );
+    const event = await latestEvent(order.id, "work_order_created");
+    let holding = () => {};
+    const held = new Promise<void>((done) => {
+      holding = done;
+    });
+    const slow = pausing(async (kind) => {
+      if (kind !== first) return;
+      holding();
+      await waiting();
+    });
+    let ran: Promise<number> | undefined;
+    // The person has one of the two things the event needs, and asks for the other.
+    const follow = (tx: ActorTx) =>
+      insertWorkOrder(tx, planner, at.site, {
+        ...newWork(at, "Follow-up"),
+        follow_up_of: order.id,
+      });
+    await as(planner, async (tx) => {
+      if (first === "raise_work_order") await lockOrder(tx, order.id);
+      else await insertWorkOrder(tx, planner, at.site, newWork(at, "Other"));
+      ran = steps.deliver([event], slow);
+      await held;
+      if (first === "raise_work_order") await follow(tx);
+      else await lockOrder(tx, order.id);
+    });
+    await ran;
+    assert.ok(await waitingFor(event));
+    assert.deepEqual(await didAt(at.site), []);
+    assert.deepEqual(await raisedAt(at.site), []);
+
+    await deliver(event);
+    await deliver(event);
+    await onlyOrder(at.site);
+    assert.deepEqual(
+      (await didAt(at.site)).toSorted(),
+      ["fill_lead", "raised"].toSorted(),
+    );
+    const { rows } = await h.pool.query(
+      `SELECT w.lead_id, (SELECT count(*)::int FROM audit_entry e
+         WHERE e.record_id = w.id AND e.source = 'automation_rule') AS changes
+       FROM work_order w WHERE w.id = $1`,
+      [order.id],
+    );
+    assert.deepEqual(rows, [{ lead_id: planner, changes: 1 }]);
+  });
+
+test("planning before a raise waits for a person's write, which can still take the next code", async () => {
+  const at = await plant();
+  await steps.addOn(planner, at.site, {
+    ...RULE,
+    event: "work_order_created",
+    actions: [{ kind: "fill_lead", value: planner }, ACTION],
+  });
+  const order = await as(planner, (tx) =>
+    insertWorkOrder(tx, planner, at.site, newWork(at, "Belt slips")),
+  );
+  const event = await latestEvent(order.id, "work_order_created");
+  let ran: Promise<number> | undefined;
+  await as(planner, async (tx) => {
+    await lockOrder(tx, order.id);
+    ran = deliver(event);
+    await waiting();
+    await insertWorkOrder(tx, planner, at.site, newWork(at, "Follow-up"));
+  });
+  await ran;
+  assert.equal(await waitingFor(event), false);
+  await onlyOrder(at.site);
+  assert.deepEqual(await didAt(at.site), ["fill_lead", "raised"]);
+});
+
 test("while two are open after a reopen, matches go on the newest and nothing more is raised", async () => {
   const at = await plant();
   await steps.addOn(planner, at.site, RULE);
@@ -504,9 +635,120 @@ test("a reading past the limit raises work, and one just at it doesn't", async (
   assert.deepEqual(await didAt(other.site), []);
 });
 
+test("a limit on a kind of meter covers every meter of that kind in its unit, and no other", async () => {
+  const at = await plant();
+  const [condition] = overLimit(at).conditions;
+  assert.ok(condition?.kind === "reading");
+  const kind = (over: object) => ({
+    ...overLimit(at),
+    conditions: [
+      {
+        kind: "reading" as const,
+        value: {
+          meter_kind: "counter" as const,
+          is: "over" as const,
+          limit: 90,
+          unit: "°C",
+          ...over,
+        },
+      },
+    ],
+  });
+  const fan = await make("meter", {
+    site_id: at.site,
+    asset_id: at.fan,
+    name: "Bearing temperature",
+    kind: "counter",
+    unit: "°C",
+  });
+  const speed = await make("meter", {
+    site_id: at.site,
+    asset_id: at.fan,
+    name: "Fan speed",
+    kind: "counter",
+    unit: "rpm",
+  });
+  const hours = await make("meter", {
+    site_id: at.site,
+    asset_id: at.fan,
+    name: "Running hours",
+    kind: "hours",
+    unit: "hr",
+  });
+  await steps.addOn(planner, at.site, kind({}));
+  await readAndRun({ ...at, meter: speed }, 500);
+  await readAndRun({ ...at, meter: hours }, 500);
+  await readAndRun(at, 90);
+  assert.deepEqual(await didAt(at.site), []);
+  await readAndRun(at, 91);
+  await readAndRun({ ...at, meter: fan }, 92);
+  assert.deepEqual(
+    (await raisedAt(at.site)).map((order) => order.asset_id),
+    [at.oven, at.fan],
+  );
+  const foreseen = await preview(at, kind({}));
+  assert.deepEqual([foreseen.did, foreseen.unknown], [["raised", "raised"], 0]);
+
+  // Kind and unit go together: no meter here counts hours in °C, or bars.
+  for (const over of [{ meter_kind: "hours" }, { unit: "bar" }])
+    assert.deepEqual(
+      await createAutomationRulesService({ pool: h.appPool }).add(
+        planner,
+        at.site,
+        { id: randomUUID(), ...kind(over) },
+      ),
+      { error: "invalid", field: "conditions" },
+    );
+});
+
+test("Emergency work a rule raised keeps its urgency and is never an agent's, even from an agent's reading", async () => {
+  const at = await plant();
+  const urgent = { ...ACTION, urgency: "emergency" as const };
+  await steps.addOn(planner, at.site, { ...overLimit(at), actions: [urgent] });
+  const reading = await as(planner, async (tx) => {
+    await setAuditContext(tx, { source: "agent" });
+    const input = parseMeterReading(
+      randomUUID(),
+      {
+        value: 95,
+        source: "typed",
+        recorded_at: nextTime().toISOString(),
+        meter_id: at.meter,
+      },
+      null,
+    );
+    assert.ok(input);
+    const saved = await recordMeterReading(tx, at.site, input);
+    assert.ok(!("error" in saved), JSON.stringify(saved));
+    return input.id;
+  });
+  const event = await confirmation(reading);
+  const { rows: from } = await h.pool.query(
+    "SELECT source FROM hum_event WHERE id = $1",
+    [event],
+  );
+  assert.deepEqual(from, [{ source: "agent" }]);
+  await deliver(event);
+  const order = await onlyOrder(at.site);
+  // What an approval rule reads to tell a person's Emergency from an agent's.
+  const { rows } = await h.pool.query(
+    `SELECT urgency, unplanned, created_by, hum_is_agent(created_by) AS by_agent
+     FROM work_order WHERE id = $1`,
+    [order.id],
+  );
+  assert.deepEqual(rows, [
+    {
+      urgency: "emergency",
+      unplanned: false,
+      created_by: "system:automation",
+      by_agent: false,
+    },
+  ]);
+});
+
 test("a flagged reading raises work once it is confirmed, and one voided first never does", async () => {
   const at = await plant();
-  const rule = await steps.addOn(planner, at.site, overLimit(at));
+  await steps.addOn(planner, at.site, overLimit(at));
   await read(at, 89);
   const flagged = await read(at, 88);
   await assert.rejects(confirmation(flagged));
@@ -528,8 +770,8 @@ test("a flagged reading raises work once it is confirmed, and one voided first n
   const order = await onlyOrder(at.site);
   assert.equal(order.asset_id, at.oven);
   const raised = await raisedByRule(h.appPool, order.id);
-  assert.deepEqual(raised?.rule, { id: rule, name: "Hot bearing" });
-  assert.deepEqual(raised?.author, { id: planner, name: "Sample Planner" });
+  assert.equal(raised?.rule, "Hot bearing");
+  assert.equal(raised?.author, "Sample Planner");
   assert.deepEqual(
     [raised?.match, ...(raised?.matched_again ?? [])].map((m) => [
       m?.reading?.value,
@@ -642,6 +884,13 @@ test("a rule Hum can't read, or an action the database refuses, does nothing and
     (await steps.rules(planner, at.site)).map((r) => r.id),
     [next, healthy],
   );
+  await steps.pause(planner, at.site, next);
+  // So can they be changed and previewed, one that plans after the unread ones too.
+  await steps.edit(planner, at.site, next, {
+    event: "work_order_created",
+    actions: [{ kind: "fill_lead", value: planner }, ACTION],
+  });
+  await steps.switchOn(planner, at.site, next);
   await steps.pause(planner, at.site, next);
 
   // A value only the database refuses is given up at once.
@@ -788,10 +1037,16 @@ test("a rule is saved only with a title, work type, urgency, limit and meter tha
   ]);
   const listed = await rules.list(planner, at.site);
   assert.ok("choices" in listed);
-  assert.deepEqual(
-    listed.choices?.meter?.map(({ id, unit }) => [id, unit]),
-    [[at.meter, "°C"]],
-  );
+  assert.deepEqual(listed.choices?.meter, [
+    {
+      id: at.meter,
+      code: "AST-0001",
+      name: "Bearing temperature",
+      work_type: null,
+      parent_id: null,
+      meter: { kind: "counter", unit: "°C" },
+    },
+  ]);
 });
 
 test("an event with no asset, or on a retired one, raises nothing and is not tried again", async (t) => {
@@ -831,6 +1086,135 @@ test("raised work starts no rule, and changes no status, stock or order", async 
   );
 });
 
+const get = async (person: string, path: string) => {
+  const { token } = await h.signIn(person);
+  const res = await h.app.request(`http://hum.test${path}`, {
+    headers: {
+      ...h.bearer(token),
+      [AUDIT_SOURCES_HEADER]: auditSources.join(","),
+    },
+  });
+  const body = (await res.json()) as Record<string, unknown>;
+  return { status: res.status, body };
+};
+
+test("the work order's own answer says what raised it, with the limit as it was, to whoever may open it", async () => {
+  const at = await plant();
+  const id = await steps.addOn(planner, at.site, overLimit(at));
+  await readAndRun(at, 94);
+  const order = await onlyOrder(at.site);
+  await steps.edit(planner, at.site, id, {
+    ...overLimit(at, 80),
+    name: "Warm bearing",
+  });
+  await steps.switchOn(planner, at.site, id);
+  await as(h.admin, (tx) =>
+    updateRecord(tx, "meter", at.meter, { name: "Renamed" }),
+  );
+  await readAndRun(at, 97);
+  const viewer = await h.person("Sample Raise Viewer");
+  await make("site_member", {
+    site_id: at.site,
+    person_id: viewer,
+    roles: ["Viewer"],
+  });
+  const seen = await get(viewer, `/api/work-orders/${order.id}`);
+  assert.equal(seen.status, 200);
+  const raised = parseWorkOrderDetail(seen.body)?.raised_by_rule;
+  assert.ok(raised);
+  assert.deepEqual(
+    { ...raised, match: raised.match?.reading, matched_again: [] },
+    {
+      rule: "Hot bearing",
+      author: "Sample Planner",
+      match: { meter: "Renamed", value: 94, unit: "°C" },
+      limits: [{ is: "over", limit: 90, unit: "°C" }],
+      again: 1,
+      matched_again: [],
+    },
+  );
+  assert.deepEqual(
+    raised.matched_again.map((m) => m.reading?.value),
+    [97],
+  );
+  assert.ok(!JSON.stringify(seen.body.raised_by_rule).includes(id));
+
+  const elsewhere = await h.person("Sample Raise Stranger");
+  const other = await plant();
+  await make("site_member", {
+    site_id: other.site,
+    person_id: elsewhere,
+    roles: ["Admin"],
+  });
+  const refused = await get(elsewhere, `/api/work-orders/${order.id}`);
+  assert.equal(refused.status, 404);
+  assert.ok(!JSON.stringify(refused.body).includes("Hot bearing"));
+
+  // A person's own work says nothing of the kind.
+  const own = await as(planner, (tx) =>
+    insertWorkOrder(tx, planner, at.site, newWork(at, "Belt slips")),
+  );
+  const plain = await get(viewer, `/api/work-orders/${own.id}`);
+  assert.equal("raised_by_rule" in plain.body, false);
+});
+
+test("a run that had no asset to raise work on says so in the record's Activity", async () => {
+  const at = await plant();
+  const both = { ...RULE, event: "work_order_created" as const };
+  await steps.addOn(planner, at.site, both);
+  await steps.addOn(planner, at.site, {
+    ...both,
+    name: "Tells people",
+    actions: [{ kind: "notify", people: [planner], roles: [], crews: [] }],
+  });
+  const add = async (asset_id: string | null) => {
+    const { id } = await as(planner, (tx) =>
+      insertWorkOrder(tx, planner, at.site, {
+        ...newWork(at, "Belt slips"),
+        asset_id,
+      }),
+    );
+    await deliver(await latestEvent(id, "work_order_created"));
+    return id;
+  };
+  const without = await add(null);
+  const withOne = await add(at.oven);
+  const linesOf = async (person: string, record: string) => {
+    const { status, body } = await get(
+      person,
+      `/api/sites/${at.site}/audit?table=work_order&record=${record}`,
+    );
+    return {
+      status,
+      lines: ((body.entries ?? []) as AuditEntryView[])
+        .filter((entry) => entry.source === "Automation rule")
+        .map((e) => [e.action, e.actorName, e.table, e.recordId, e.fields]),
+    };
+  };
+  assert.deepEqual(await linesOf(planner, without), {
+    status: 200,
+    lines: [
+      [
+        "No work order raised: there is no asset on this.",
+        "Hot bearing",
+        "work_order",
+        without,
+        [],
+      ],
+    ],
+  });
+  assert.deepEqual((await linesOf(planner, withOne)).lines, []);
+  const requester = await h.person("Sample Raise Requester");
+  await make("site_member", {
+    site_id: at.site,
+    person_id: requester,
+    roles: ["Requester"],
+  });
+  const refused = await linesOf(requester, without);
+  assert.notEqual(refused.status, 200);
+  assert.deepEqual(refused.lines, []);
+});
+
 /** What the rules page would ask, for a rule as it is or a saved one. */
 async function preview(at: Plant, rule: object) {
   const answer = await createAutomationRulesService({
@@ -868,7 +1252,11 @@ test("the 30-day preview says what the engine then does with the same readings, 
   assert.deepEqual(foreseen.did, ["raised", "matched_again", "matched_again"]);
   assert.equal(foreseen.at_least, 1);
   assert.equal(foreseen.unknown, 0);
-  assert.equal(foreseen.matches[0]?.title, "Bearing temperature");
+  const [last] = foreseen.matches;
+  assert.deepEqual(
+    [last?.code, last?.title, last?.reading],
+    ["AST-0001", "Bearing temperature", { value: 97, unit: "°C" }],
+  );
   assert.deepEqual(await written(), before);
 
   const twin = await plant();
@@ -946,4 +1334,55 @@ test("the preview judges the asset as it was, marks a reading voided since, and 
     "SELECT applied_at AS at FROM schema_migration WHERE name = '0204_reading_confirmed.sql'",
   );
   assert.ok(applied.rows[0] && new Date(seen.from) >= applied.rows[0].at);
+});
+
+test("a rule that both plans and raises previews both, and does both", async () => {
+  const at = await plant();
+  const mixed: AutomationRuleInput = {
+    ...RULE,
+    event: "work_order_created",
+    actions: [{ kind: "fill_lead", value: planner }, ACTION],
+  };
+  const order = await as(planner, (tx) =>
+    insertWorkOrder(tx, planner, at.site, newWork(at, "Belt slips")),
+  );
+  const seen = await preview(at, mixed);
+  assert.deepEqual(
+    seen.matches.map(({ planning, raise }) => ({ planning, raise })),
+    [
+      {
+        planning: [{ kind: "fill_lead", value: planner }],
+        raise: { did: "raised" },
+      },
+    ],
+  );
+  assert.equal(seen.at_least, 1);
+  await steps.addOn(planner, at.site, mixed);
+  const next = await as(planner, (tx) =>
+    insertWorkOrder(tx, planner, at.site, newWork(at, "Belt slips again")),
+  );
+  await deliver(await latestEvent(next.id, "work_order_created"));
+  assert.deepEqual(await didAt(at.site), ["fill_lead", "raised"]);
+  // What it raised starts no rule, this one included.
+  const raised = await onlyOrder(at.site);
+  await deliver(await latestEvent(raised.id, "work_order_created"));
+  assert.equal(raised.lead_id, null);
+  assert.equal((await didAt(at.site)).length, 2);
+  assert.notEqual(order.id, next.id);
+});
+
+test("a reading can't start a planning action", async () => {
+  const at = await plant();
+  for (const action of [
+    { kind: "fill_lead", value: planner },
+    { kind: "apply_readiness", checks: ["machine_available"] },
+  ])
+    assert.deepEqual(
+      await createAutomationRulesService({ pool: h.appPool }).add(
+        planner,
+        at.site,
+        { id: randomUUID(), ...overLimit(at), actions: [action, ACTION] },
+      ),
+      { error: "invalid", field: "actions" },
+    );
 });

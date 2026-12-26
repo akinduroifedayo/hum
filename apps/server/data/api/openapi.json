@@ -37780,7 +37780,7 @@
         "schema": {
          "allOf": [
           {
-           "$ref": "#/components/schemas/SavedRulesView"
+           "$ref": "#/components/schemas/AutomationRulesView"
           },
           {
            "type": "object",
@@ -44720,6 +44720,86 @@
      "activityCounts"
     ]
    },
+   "AutomationRule": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "version": {
+      "type": "number"
+     },
+     "author": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "name"
+      ]
+     },
+     "state": {
+      "$ref": "#/components/schemas/AutomationRuleState"
+     },
+     "needs_preview": {
+      "description": "Switching it on needs the key of a preview of its conditions and actions as they are.",
+      "type": "boolean"
+     },
+     "refs": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleRef"
+      }
+     },
+     "name": {
+      "type": "string"
+     },
+     "event": {
+      "type": "string",
+      "enum": [
+       "asset_changed",
+       "asset_created",
+       "location_changed",
+       "location_created",
+       "meter_reading_confirmed",
+       "pm_changed",
+       "pm_created",
+       "work_order_created",
+       "work_order_status_moved"
+      ]
+     },
+     "conditions": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleCondition"
+      }
+     },
+     "actions": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleAction"
+      }
+     }
+    },
+    "required": [
+     "id",
+     "version",
+     "author",
+     "state",
+     "needs_preview",
+     "refs",
+     "name",
+     "event",
+     "conditions",
+     "actions"
+    ]
+   },
    "AutomationRuleChoices": {
     "description": "What someone who may build rules picks from.",
     "type": "object",
@@ -44766,13 +44846,7 @@
        "$ref": "#/components/schemas/RuleChoice"
       }
      },
-     "raised_by": {
-      "type": "array",
-      "items": {
-       "$ref": "#/components/schemas/RuleChoice"
-      }
-     },
-     "checklist_template": {
+     "meter": {
       "type": "array",
       "items": {
        "$ref": "#/components/schemas/RuleChoice"
@@ -44784,10 +44858,16 @@
        "$ref": "#/components/schemas/RuleChoice"
       }
      },
-     "meter": {
+     "raised_by": {
       "type": "array",
       "items": {
-       "$ref": "#/components/schemas/MeterChoice"
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     },
+     "checklist_template": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
       }
      }
     },
@@ -44799,9 +44879,10 @@
      "lead",
      "person",
      "asset_type",
+     "meter",
+     "sub_type",
      "raised_by",
-     "checklist_template",
-     "sub_type"
+     "checklist_template"
     ]
    },
    "AutomationRuleState": {
@@ -44908,6 +44989,25 @@
        "kind"
       ]
      }
+    ]
+   },
+   "AutomationRulesView": {
+    "type": "object",
+    "properties": {
+     "rules": {
+      "description": "In the order they run.",
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AutomationRule"
+      }
+     },
+     "choices": {
+      "description": "With the list, for someone who may build rules.",
+      "$ref": "#/components/schemas/AutomationRuleChoices"
+     }
+    },
+    "required": [
+     "rules"
     ]
    },
    "Backlog": {
@@ -52019,58 +52119,6 @@
      "created_at"
     ]
    },
-   "MeterChoice": {
-    "description": "A meter to pick; `code` is its asset's.",
-    "type": "object",
-    "properties": {
-     "unit": {
-      "type": "string"
-     },
-     "id": {
-      "type": "string"
-     },
-     "code": {
-      "type": [
-       "null",
-       "string"
-      ]
-     },
-     "name": {
-      "type": "string"
-     },
-     "work_type": {
-      "description": "Of a work sub-type; null for anything else.",
-      "type": [
-       "string",
-       "null"
-      ],
-      "enum": [
-       "breakdown",
-       "corrective",
-       "improvement",
-       "inspection",
-       "preventive",
-       "safety",
-       null
-      ]
-     },
-     "parent_id": {
-      "description": "The location a location is in; null at the top, and for anything else.",
-      "type": [
-       "null",
-       "string"
-      ]
-     }
-    },
-    "required": [
-     "unit",
-     "id",
-     "code",
-     "name",
-     "work_type",
-     "parent_id"
-    ]
-   },
    "MeterPmPlan": {
     "type": "object",
     "properties": {
@@ -56240,6 +56288,46 @@
      "next"
     ]
    },
+   "RaiseMatch": {
+    "description": "A time a rule matched, with the reading that made it match, if one did.",
+    "type": "object",
+    "properties": {
+     "event_id": {
+      "type": "string"
+     },
+     "at": {
+      "description": "When the reading was taken, or else when the rule ran.",
+      "type": "string"
+     },
+     "reading": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "meter": {
+        "type": "string"
+       },
+       "value": {
+        "type": "number"
+       },
+       "unit": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "meter",
+       "value",
+       "unit"
+      ]
+     }
+    },
+    "required": [
+     "event_id",
+     "at",
+     "reading"
+    ]
+   },
    "RaiseWorkOrderAction": {
     "description": "Raises a work order To plan on the asset the event is about, unless this rule already has one open there. The priority comes from the site's table.",
     "type": "object",
@@ -56279,6 +56367,76 @@
      "title",
      "work_type",
      "urgency"
+    ]
+   },
+   "RaisedByRule": {
+    "description": "The automation rule that raised a work order, and what it matched. The names are as they were when it raised the work.",
+    "type": "object",
+    "properties": {
+     "rule": {
+      "type": "string"
+     },
+     "author": {
+      "type": "string"
+     },
+     "match": {
+      "description": "What raised it; null when its run isn't there.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/RaiseMatch"
+       }
+      ]
+     },
+     "limits": {
+      "description": "The limits that match was past, as the rule had them when it ran.",
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "limit": {
+         "type": "number"
+        },
+        "unit": {
+         "description": "The meter's unit as the author saw it. The limit means nothing in another.",
+         "type": "string"
+        },
+        "is": {
+         "type": "string",
+         "enum": [
+          "over",
+          "under"
+         ]
+        }
+       },
+       "required": [
+        "limit",
+        "unit",
+        "is"
+       ]
+      }
+     },
+     "again": {
+      "description": "How often it matched since, while the work was open.",
+      "type": "number"
+     },
+     "matched_again": {
+      "description": "Those matches, newest first: all of them, or the newest 500.",
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RaiseMatch"
+      }
+     }
+    },
+    "required": [
+     "rule",
+     "author",
+     "match",
+     "limits",
+     "again",
+     "matched_again"
     ]
    },
    "ReadSiteFigure": {
@@ -56503,17 +56661,10 @@
      "marked_at"
     ]
    },
-   "ReadingCondition": {
-    "description": "A confirmed reading past a limit. It names one meter, so a limit is never read against another meter or unit. A reading at the limit is neither over nor under it.",
-    "type": "object",
-    "properties": {
-     "kind": {
-      "type": "string",
-      "enum": [
-       "reading"
-      ]
-     },
-     "value": {
+   "ReadingTest": {
+    "description": "A confirmed reading past a limit, of one meter or of every meter of a kind and unit. A limit is never read against another unit: a meter of the kind in another one isn't covered. A reading at the limit is neither over nor under it.",
+    "anyOf": [
+     {
       "type": "object",
       "properties": {
        "meter_id": {
@@ -56540,11 +56691,39 @@
        "limit",
        "unit"
       ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "meter_kind": {
+        "type": "string",
+        "enum": [
+         "counter",
+         "hours"
+        ]
+       },
+       "is": {
+        "type": "string",
+        "enum": [
+         "over",
+         "under"
+        ]
+       },
+       "limit": {
+        "type": "number"
+       },
+       "unit": {
+        "description": "The meter's unit as the author saw it. The limit means nothing in another.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "meter_kind",
+       "is",
+       "limit",
+       "unit"
+      ]
      }
-    },
-    "required": [
-     "kind",
-     "value"
     ]
    },
    "Recipient": {
@@ -60775,6 +60954,29 @@
        "null",
        "string"
       ]
+     },
+     "meter": {
+      "description": "Of a meter, whose `code` is its asset's; null for anything else.",
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "unit": {
+        "type": "string"
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "counter",
+         "hours"
+        ]
+       }
+      },
+      "required": [
+       "unit",
+       "kind"
+      ]
      }
     },
     "required": [
@@ -60782,10 +60984,12 @@
      "code",
      "name",
      "work_type",
-     "parent_id"
+     "parent_id",
+     "meter"
     ]
    },
-   "RuleTest": {
+   "RuleCondition": {
+    "description": "One condition. All of a rule's must match; \"or\" is a second rule.",
     "anyOf": [
      {
       "type": "object",
@@ -60909,6 +61113,24 @@
        "kind": {
         "type": "string",
         "enum": [
+         "reading"
+        ]
+       },
+       "value": {
+        "$ref": "#/components/schemas/ReadingTest"
+       }
+      },
+      "required": [
+       "kind",
+       "value"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
          "asset",
          "asset_type",
          "crew",
@@ -60926,10 +61148,52 @@
        "kind",
        "value"
       ]
-     },
-     {
-      "$ref": "#/components/schemas/ReadingCondition"
      }
+    ]
+   },
+   "RuleRef": {
+    "description": "Something a rule names, as it is now.",
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "asset",
+       "asset_type",
+       "checklist_template",
+       "crew",
+       "lead",
+       "location",
+       "meter",
+       "person",
+       "raised_by",
+       "shift",
+       "sub_type"
+      ]
+     },
+     "id": {
+      "type": "string"
+     },
+     "code": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "name": {
+      "type": "string"
+     },
+     "gone": {
+      "description": "Archived, removed or without access here: that part does nothing until it is changed.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "kind",
+     "id",
+     "code",
+     "name",
+     "gone"
     ]
    },
    "SafetyApproval": {
@@ -60961,128 +61225,6 @@
      "at",
      "by_name",
      "role"
-    ]
-   },
-   "SavedAutomationRule": {
-    "description": "A rule as the server keeps and answers it.",
-    "type": "object",
-    "properties": {
-     "refs": {
-      "type": "array",
-      "items": {
-       "type": "object",
-       "properties": {
-        "kind": {
-         "type": "string",
-         "enum": [
-          "asset",
-          "asset_type",
-          "checklist_template",
-          "crew",
-          "lead",
-          "location",
-          "meter",
-          "person",
-          "raised_by",
-          "shift",
-          "sub_type"
-         ]
-        },
-        "id": {
-         "type": "string"
-        },
-        "code": {
-         "type": [
-          "null",
-          "string"
-         ]
-        },
-        "name": {
-         "type": "string"
-        },
-        "gone": {
-         "description": "Archived, removed or without access here: that part does nothing until it is changed.",
-         "type": "boolean"
-        }
-       },
-       "required": [
-        "kind",
-        "id",
-        "code",
-        "name",
-        "gone"
-       ]
-      }
-     },
-     "id": {
-      "type": "string"
-     },
-     "version": {
-      "type": "number"
-     },
-     "author": {
-      "type": "object",
-      "properties": {
-       "id": {
-        "type": "string"
-       },
-       "name": {
-        "type": "string"
-       }
-      },
-      "required": [
-       "id",
-       "name"
-      ]
-     },
-     "state": {
-      "$ref": "#/components/schemas/AutomationRuleState"
-     },
-     "needs_preview": {
-      "description": "Switching it on needs the key of a preview of its conditions and actions as they are.",
-      "type": "boolean"
-     },
-     "name": {
-      "type": "string"
-     },
-     "event": {
-      "type": "string",
-      "enum": [
-       "asset_changed",
-       "asset_created",
-       "location_changed",
-       "location_created",
-       "meter_reading_confirmed",
-       "pm_changed",
-       "pm_created",
-       "work_order_created",
-       "work_order_status_moved"
-      ]
-     },
-     "conditions": {
-      "type": "array",
-      "items": {
-       "$ref": "#/components/schemas/RuleTest"
-      }
-     },
-     "actions": {
-      "type": "array",
-      "items": {
-       "$ref": "#/components/schemas/RuleAction"
-      }
-     }
-    },
-    "required": [
-     "refs",
-     "id",
-     "version",
-     "author",
-     "state",
-     "needs_preview",
-     "name",
-     "event",
-     "conditions",
-     "actions"
     ]
    },
    "SavedReport": {
@@ -61117,25 +61259,6 @@
      "revision",
      "name",
      "definition"
-    ]
-   },
-   "SavedRulesView": {
-    "type": "object",
-    "properties": {
-     "rules": {
-      "description": "In the order they run.",
-      "type": "array",
-      "items": {
-       "$ref": "#/components/schemas/SavedAutomationRule"
-      }
-     },
-     "choices": {
-      "description": "With the list, for someone who may build rules.",
-      "$ref": "#/components/schemas/AutomationRuleChoices"
-     }
-    },
-    "required": [
-     "rules"
     ]
    },
    "SavedTerms": {
@@ -65098,6 +65221,10 @@
       "items": {
        "$ref": "#/components/schemas/WorkOrderGrantField"
       }
+     },
+     "raised_by_rule": {
+      "description": "The automation rule that raised it. Only the site reader's detail GET includes it.",
+      "$ref": "#/components/schemas/RaisedByRule"
      }
     },
     "required": [

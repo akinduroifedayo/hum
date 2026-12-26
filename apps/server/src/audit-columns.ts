@@ -1879,6 +1879,7 @@ export const AUDIT_COLUMNS = perLanguage(
           "flag_multiple",
           "flag_rate",
           "held",
+          "unannounced",
         ),
         meter_id: reference(t("server.meter.name")),
         value: count(t("server.meter.value")),

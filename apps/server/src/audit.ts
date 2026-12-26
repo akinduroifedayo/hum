@@ -245,6 +245,7 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "work_order_other_cost",
   "work_order_part_reservation",
   "work_order_part_pick",
+  "automation_rule_run",
   "part_movement",
   "part_bin_count",
   "part_bin_count_reversal",
@@ -349,6 +350,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'meter' THEN 'Readings' WHEN 'meter_reading' THEN 'Readings' WHEN 'meter_decision' THEN 'Readings'
   WHEN 'asset_downtime' THEN 'Assets'
   WHEN 'request' THEN 'Work orders' WHEN 'planner_week' THEN 'Work orders'
+  WHEN 'automation_rule_run' THEN 'Work orders'
   WHEN 'document' THEN 'Documents' WHEN 'document_version' THEN 'Documents'
   WHEN 'document_note' THEN 'Documents'
   WHEN 'part' THEN 'Parts' WHEN 'storeroom' THEN 'Parts'
@@ -374,7 +376,7 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name IN ('meter','meter_reading','meter_decision') THEN 'Readings'
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
   WHEN e.table_name IN ('comment', 'comment_version') THEN 'Comments'
-  WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'pm_interval_proposal', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
+  WHEN e.table_name IN ('automation_rule_run', 'pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'pm_interval_proposal', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
                         'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result',
                         'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
                         'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick') THEN 'Work'
@@ -603,6 +605,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ('part_bin_count', 'part_bin_count_reversal',
                                  'part_vendor', 'part_transfer_site', 'part_stock_target', 'part_bin', 'part_site_cost', 'part_opening_balance', 'asset_part', 'asset_type_part') THEN 'part'
            WHEN e.table_name = 'full_export' THEN 'organisation'
+           WHEN e.table_name = 'automation_rule_run' THEN e.after_value ->> 'record_table'
            ELSE e.table_name END AS subject_table,
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest')
              THEN e.after_value ->> 'person_id'
@@ -644,6 +647,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ('part_vendor', 'part_transfer_site', 'part_stock_target', 'part_bin', 'part_site_cost', 'part_opening_balance', 'asset_part', 'asset_type_part')
              THEN e.after_value ->> 'part_id'
            WHEN e.table_name = 'full_export' THEN e.organisation_id::text
+           WHEN e.table_name = 'automation_rule_run' THEN e.after_value ->> 'record_id'
            ELSE e.record_id::text END AS subject_id,
       (SELECT coalesce(array_agg(k.key ORDER BY k.key), '{}')
        FROM jsonb_each(e.after_value) k
@@ -704,7 +708,10 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                 AND e.before_value ->> 'state' IS DISTINCT FROM 'dismissed')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'pm_ai_draft' AND e.action = 'update')
             -- An interval proposal shows when a person decides it (issue 526).
-            OR (e.site_id = ${site}::uuid AND e.table_name = 'pm_interval_proposal' AND e.action = 'update'))
+            OR (e.site_id = ${site}::uuid AND e.table_name = 'pm_interval_proposal' AND e.action = 'update')
+            -- Of a rule's runs only one that had no asset to raise work on (#1502).
+            OR (e.site_id = ${site}::uuid AND e.table_name = 'automation_rule_run' AND e.action = 'update'
+                AND e.after_value -> 'did' @> '[{"kind": "raise_work_order", "why": "no_asset"}]'))
         OR (e.site_id = ${site}::uuid AND e.table_name IN ('comment', 'comment_version')
             AND ${comments}::boolean
             AND NOT EXISTS (SELECT 1 FROM comment c WHERE c.purchase_order_id IS NOT NULL
@@ -1545,6 +1552,8 @@ function fieldsOf(
   emails: boolean,
   labourCost: boolean,
 ) {
+  // Its action says it all; what else the rule did is on the records it did it to.
+  if (row.table_name === "automation_rule_run") return [];
   if (
     row.table_name === "part_bin_count" ||
     row.table_name === "part_bin_count_reversal"
@@ -1978,7 +1987,8 @@ function readinessAction(was: unknown, now: unknown): string {
 
 /**
  * What an automation rule did to a work order, with its value and the rule's
- * name as it was then (Automation rule 10); null for any other entry.
+ * name as it was then, or that it had no asset to raise work on (Automation
+ * rules 3 and 10); null for any other entry.
  */
 function ruleAction(
   row: Row,
@@ -1986,6 +1996,8 @@ function ruleAction(
 ): string | null {
   const rule = row.source_name;
   if (row.source !== "Automation rule" || rule === null) return null;
+  if (row.table_name === "automation_rule_run")
+    return t("server.audit.ruleAction.noAsset");
   const after = row.after_value;
   const nameIn = (column: string) => {
     const id = after[column];

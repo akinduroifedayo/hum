@@ -2,13 +2,17 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import {
+  mayRaiseWork,
   parseAutomationRules,
-  parseSavedAutomationRules,
+  parseWorkOrderDetail,
+  type RaisedByRule,
+  type RuleEventKind,
+  raisedByRuleOf,
+  readAutomationRuleInput,
   ruleEventConditions,
-  ruleStartConditions,
 } from "../src/index.ts";
 
-/** What the web's editor can show, beside everything a rule can have (#1502). */
+/** Rules about readings, and rules that raise work, in the one contract (#1502). */
 
 const meter = randomUUID();
 const told = { kind: "notify", people: [], roles: ["Planner"], crews: [] };
@@ -18,58 +22,96 @@ const raises = {
   work_type: "corrective",
   urgency: "high",
 };
-const reading = {
-  kind: "reading",
-  value: { meter_id: meter, is: "over", limit: 90, unit: "°C" },
-};
-const listed = (rule: object) => ({
-  rules: [
-    {
-      id: randomUUID(),
-      version: 1,
-      name: "Hot bearing",
-      event: "asset_changed",
-      conditions: [],
-      actions: [told],
-      author: { id: randomUUID(), name: "Sample Planner" },
-      state: { kind: "new" },
-      needs_preview: true,
-      refs: [],
-      ...rule,
-    },
-  ],
+const test90 = { is: "over", limit: 90, unit: "°C" };
+const byMeter = { kind: "reading", value: { meter_id: meter, ...test90 } };
+const byKind = { kind: "reading", value: { meter_kind: "counter", ...test90 } };
+const rule = (over: object) => ({
+  id: randomUUID(),
+  version: 1,
+  name: "Hot bearing",
+  event: "asset_changed",
+  conditions: [],
+  actions: [told],
+  author: { id: randomUUID(), name: "Sample Planner" },
+  state: { kind: "new" },
+  needs_preview: true,
+  refs: [],
+  ...over,
 });
+const READINGS = "meter_reading_confirmed";
 
-test("a rule the web's editor can't show fails its list, and reads whole in the full one", () => {
-  const plain = listed({});
-  assert.deepEqual(parseAutomationRules(plain), plain);
+test("the list reads every kind of rule", () => {
   const ref = { kind: "meter", id: meter, code: null, name: "T1", gone: false };
-  for (const rule of [
-    { event: "meter_reading_confirmed" },
-    {
-      event: "meter_reading_confirmed",
-      conditions: [reading],
-      refs: [ref],
-    },
-    { actions: [told, raises] },
-  ]) {
-    const view = listed(rule);
-    assert.throws(() => parseAutomationRules(view));
-    assert.deepEqual(parseSavedAutomationRules(view), view);
-  }
+  const view = {
+    rules: [
+      rule({}),
+      rule({ event: READINGS }),
+      rule({ event: READINGS, conditions: [byMeter, byKind], refs: [ref] }),
+      rule({ actions: [told, raises] }),
+      rule({
+        event: "work_order_created",
+        actions: [
+          told,
+          { kind: "apply_readiness", checks: ["machine_available"] },
+          raises,
+        ],
+      }),
+    ],
+  };
+  assert.deepEqual(parseAutomationRules(view), view);
 });
 
-test("a reading fits only the event of a confirmed one, beside every event the editor has", () => {
+test("a reading names one meter or a kind, always with a unit, and fits only its own event", () => {
+  const read = (condition: unknown, event = READINGS) =>
+    readAutomationRuleInput({
+      name: "Hot bearing",
+      event,
+      conditions: [condition],
+      actions: [raises],
+    });
+  assert.ok("rule" in read(byMeter) && "rule" in read(byKind));
+  for (const value of [
+    { ...test90 },
+    { meter_id: meter, meter_kind: "counter", ...test90 },
+    { meter_kind: "pressure", ...test90 },
+    { meter_kind: "counter", ...test90, unit: " " },
+    { meter_kind: "counter", ...test90, limit: "90" },
+  ])
+    assert.deepEqual(read({ kind: "reading", value }), { field: "conditions" });
+  for (const event of Object.keys(ruleEventConditions))
+    assert.equal("rule" in read(byKind, event), event === READINGS, event);
+});
+
+test("work can be raised from every event about an asset or with one", () => {
+  const events = Object.keys(ruleEventConditions) as RuleEventKind[];
   assert.deepEqual(
-    Object.entries(ruleStartConditions)
-      .filter(([, kinds]) => (kinds as readonly string[]).includes("reading"))
-      .map(([event]) => event),
-    ["meter_reading_confirmed"],
+    events.filter((event) => !mayRaiseWork(event)),
+    ["location_created", "location_changed"],
   );
-  assert.deepEqual(
-    Object.keys(ruleStartConditions).filter(
-      (event) => !(event in ruleEventConditions),
-    ),
-    ["meter_reading_confirmed"],
-  );
+});
+
+test("what raised a work order reads whole, and anything unreadable in it is refused", () => {
+  const match = {
+    event_id: randomUUID(),
+    at: "2026-12-21T08:05:00.000Z",
+    reading: { meter: "Bearing temperature", value: 94, unit: "°C" },
+  };
+  const raised = {
+    rule: "Hot bearing",
+    author: "Sample Planner",
+    match,
+    limits: [test90],
+    again: 1,
+    matched_again: [{ ...match, reading: null }],
+  } as RaisedByRule;
+  assert.deepEqual(raisedByRuleOf(raised), raised);
+  assert.ok(raisedByRuleOf({ ...raised, match: null }));
+  for (const over of [
+    { rule: null },
+    { match: { ...match, reading: { ...match.reading, value: "94" } } },
+    { limits: [{ ...test90, is: "at" }] },
+    { matched_again: [{}] },
+  ])
+    assert.equal(raisedByRuleOf({ ...raised, ...over }), null);
+  assert.equal(parseWorkOrderDetail({ raised_by_rule: raised }), null);
 });

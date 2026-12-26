@@ -1003,6 +1003,14 @@ test("every id must be usable here, and a refusal names only the field", async (
     name: "Sample old checks",
   });
   await edit("checklist_template", retired, { retired_at: new Date() });
+  const meterOf = (site_id: string, asset_id: string) =>
+    make("meter", {
+      site_id,
+      asset_id,
+      name: "Bearing temperature",
+      kind: "counter",
+      unit: "°C",
+    });
   const good: Record<RuleRefKind, string> = {
     sub_type: leak,
     asset: at.pump,
@@ -1014,6 +1022,7 @@ test("every id must be usable here, and a refusal names only the field", async (
     person: technician,
     lead: technician,
     checklist_template: list,
+    meter: await meterOf(at.site, at.pump),
   };
   const bad: Record<RuleRefKind, string[]> = {
     sub_type: [pumpType],
@@ -1026,6 +1035,7 @@ test("every id must be usable here, and a refusal names only the field", async (
     person: [away, requester, invited],
     lead: [away, requester],
     checklist_template: [retired],
+    meter: [await meterOf(other.site, other.pump)],
   };
   const save = (kind: RuleRefKind, value: string) =>
     rules.add(planner, at.site, {
@@ -1037,7 +1047,22 @@ test("every id must be usable here, and a refusal names only the field", async (
             ? { actions: [{ kind: "fill_lead", value }] }
             : kind === "checklist_template"
               ? { actions: [{ kind: "apply_checklist", value }] }
-              : { conditions: [{ kind, value }] },
+              : kind === "meter"
+                ? {
+                    event: "meter_reading_confirmed",
+                    conditions: [
+                      {
+                        kind: "reading",
+                        value: {
+                          meter_id: value,
+                          is: "over",
+                          limit: 90,
+                          unit: "°C",
+                        },
+                      },
+                    ],
+                  }
+                : { conditions: [{ kind, value }] },
       ),
     });
   for (const kind of Object.keys(good) as RuleRefKind[]) {

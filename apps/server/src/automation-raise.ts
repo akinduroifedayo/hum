@@ -13,8 +13,8 @@ import { insertWorkOrder } from "./work-orders.ts";
 
 /**
  * An automation rule's action that raises a work order on the asset its event
- * is about (#1502, Automation rule 3), how often it would have in the last 30
- * days, and what a work order it raised says about its rule.
+ * is about (#1502, Automation rule 3), and how often it would have in the last
+ * 30 days.
  */
 
 type Db = Pool | PoolClient;
@@ -264,69 +264,4 @@ export async function withRaises<P extends RulePreview>(
     .reverse();
   const at_least = matches.filter(({ raise }) => raise.did === "raised").length;
   return { ...preview, matches, raises: { at_least } };
-}
-
-/** One match of the rule, with the reading that made it, if one did. */
-export interface RaiseMatch {
-  event_id: string;
-  /** When the rule ran. */
-  at: Date;
-  reading: { value: number; unit: string; recorded_at: string } | null;
-}
-
-export interface RaisedByRule {
-  /** The rule and its author, as they were named when it raised the work. */
-  rule: { id: string; name: string };
-  author: { id: string; name: string };
-  /** What raised it; null when its run isn't there. */
-  match: RaiseMatch | null;
-  /** The matches since, while it was open: newest first. */
-  matched_again: RaiseMatch[];
-}
-
-/**
- * The rule behind a work order and what it matched, or null when no rule
- * raised it. The caller has checked that the reader may open the work order.
- */
-export async function raisedByRule(
-  db: Db,
-  workOrderId: string,
-): Promise<RaisedByRule | null> {
-  const made = await db.query<{
-    rule_id: string;
-    rule_name: string;
-    author_id: string;
-    author_name: string;
-  }>(
-    `SELECT source_id AS rule_id, source_name AS rule_name,
-            source_by_id AS author_id, source_by_name AS author_name
-     FROM audit_entry
-     WHERE table_name = 'work_order' AND record_id = $1
-       AND action = 'create' AND source = 'automation_rule'`,
-    [workOrderId],
-  );
-  const from = made.rows[0];
-  if (!from) return null;
-  const { rows } = await db.query<RaiseMatch & { did: RaiseOutcome["did"] }>(
-    `SELECT run.event_id, run.created_at AS at, done ->> 'did' AS did,
-            CASE WHEN r.id IS NOT NULL THEN jsonb_build_object(
-              'value', r.value, 'unit', m.unit, 'recorded_at', r.recorded_at) END AS reading
-     FROM automation_rule_run run
-     CROSS JOIN LATERAL jsonb_array_elements(run.did) WITH ORDINALITY AS x (done, position)
-     LEFT JOIN meter_reading r ON run.record_table = 'meter_reading' AND r.id = run.record_id
-     LEFT JOIN meter m ON m.id = r.meter_id
-     WHERE run.rule_id = $1 AND done ->> 'kind' = 'raise_work_order'
-       AND done ->> 'work_order_id' = $2
-     ORDER BY run.created_at DESC, run.sync_seq DESC, x.position DESC`,
-    [from.rule_id, workOrderId],
-  );
-  const matches = rows.map(({ did, ...match }) => ({ did, match }));
-  return {
-    rule: { id: from.rule_id, name: from.rule_name },
-    author: { id: from.author_id, name: from.author_name },
-    match: matches.find(({ did }) => did === "raised")?.match ?? null,
-    matched_again: matches
-      .filter(({ did }) => did === "matched_again")
-      .map(({ match }) => match),
-  };
 }

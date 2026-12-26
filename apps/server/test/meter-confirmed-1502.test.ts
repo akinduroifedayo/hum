@@ -90,13 +90,17 @@ const readFlagged = async () => {
   await read(500);
   return read(90);
 };
-/** A reading taken in for review from someone whose access had ended. */
-async function heldReading(value: number) {
+/**
+ * A reading taken in for review from someone whose access had ended. The
+ * column is left to its default as the code before 0204 left it, which had
+ * announced the reading by then.
+ */
+async function heldReading(value: number, unannounced?: true) {
   const id = randomUUID();
   await as(planner, (tx) =>
     tx.client.query(
-      `INSERT INTO meter_reading (id, site_id, meter_id, value, source, recorded_at, held)
-       VALUES ($1, $2, $3, $4, 'typed', $5, true)`,
+      `INSERT INTO meter_reading (id, site_id, meter_id, value, source, recorded_at, held${unannounced ? ", unannounced" : ""})
+       VALUES ($1, $2, $3, $4, 'typed', $5, true${unannounced ? ", true" : ""})`,
       [id, site, meter, value, nextTime()],
     ),
   );
@@ -204,9 +208,9 @@ test("a flagged reading is confirmed only by a person's confirmation, rollover o
 
 test("a held reading gives none until it is accepted, and is then treated as saved", async () => {
   await read(500);
-  const plain = await heldReading(501);
-  const low = await heldReading(90);
-  const refused = await heldReading(502);
+  const plain = await heldReading(501, true);
+  const low = await heldReading(90, true);
+  const refused = await heldReading(502, true);
   for (const id of [plain, low, refused])
     assert.deepEqual(await kindsOf(id), []);
   await settle(plain, null);
@@ -220,6 +224,35 @@ test("a held reading gives none until it is accepted, and is then treated as sav
   // Once announced, a void is announced too.
   await decide({ kind: "void", reading_id: plain, reason: "Misread" });
   assert.deepEqual(await kindsOf(plain), ["confirmed", "recorded", "voided"]);
+});
+
+test("a reading held before 0204 was announced then: accepting it only confirms or flags it, refusing it voids it, long after its event has gone", async () => {
+  await read(500);
+  for (const pruned of [false, true]) {
+    const plain = await heldReading(pruned ? 520 : 510);
+    const low = await heldReading(90);
+    const refused = await heldReading(530);
+    const all = [plain, low, refused];
+    // What the code that held them sent.
+    await h.pool.query(
+      `INSERT INTO hum_event (organisation_id, site_id, kind, record_table, record_id, actor, source)
+       SELECT s.organisation_id, s.id, 'meter_reading_recorded', 'meter_reading', r.id, $2, 'person'
+       FROM site s, unnest($3::uuid[]) AS r (id) WHERE s.id = $1`,
+      [site, planner, all],
+    );
+    if (pruned)
+      await h.pool.query("DELETE FROM hum_event WHERE record_id = ANY ($1)", [
+        all,
+      ]);
+    await settle(plain, null);
+    await settle(low, null);
+    await settle(refused, "Wrong machine");
+    const before = pruned ? [] : ["recorded"];
+    assert.deepEqual(await kindsOf(plain), [...before, "confirmed"]);
+    assert.deepEqual(await kindsOf(low), [...before, "flagged"]);
+    assert.deepEqual(await kindsOf(refused), [...before, "voided"]);
+    await confirmedEvent(plain);
+  }
 });
 
 test("a void reading never gives it", async () => {
@@ -351,9 +384,11 @@ test("it keeps what a rule's conditions read, as it was then", async () => {
   );
   assert.deepEqual(facts, {
     record: {
+      code: "AST-0001",
       name: "Bearing temperature",
       created_by: planner,
       meter_id: meter,
+      meter_kind: "counter",
       value: 94.5,
       unit: "°C",
     },

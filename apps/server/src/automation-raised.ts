@@ -1,0 +1,86 @@
+import {
+  type RaisedByRule,
+  type RaiseMatch,
+  type RaiseOutcome,
+  readAutomationRuleInput,
+} from "@hum/session";
+import type { Pool, PoolClient } from "pg";
+
+type Db = Pool | PoolClient;
+
+/** The most matches a work order's page is sent. Its count is of them all. */
+const MATCHES_MAX = 500;
+
+/**
+ * The rule behind a work order and what it matched, or null when no rule
+ * raised it. The caller has checked that the reader may open the work order.
+ */
+export async function raisedByRule(
+  db: Db,
+  workOrderId: string,
+): Promise<RaisedByRule | null> {
+  const made = await db.query<{
+    rule_id: string;
+    rule: string;
+    author: string;
+  }>(
+    `SELECT source_id AS rule_id, source_name AS rule, source_by_name AS author
+     FROM audit_entry
+     WHERE table_name = 'work_order' AND record_id = $1
+       AND action = 'create' AND source = 'automation_rule'`,
+    [workOrderId],
+  );
+  const from = made.rows[0];
+  if (!from) return null;
+  // The rule as the run's version had it, which an edit since leaves alone.
+  const { rows } = await db.query<
+    RaiseMatch & { did: RaiseOutcome["did"]; again: number; rule: unknown }
+  >(
+    `SELECT run.event_id, done ->> 'did' AS did,
+            to_char(coalesce(r.recorded_at, run.created_at) AT TIME ZONE 'UTC',
+                    'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
+            CASE WHEN r.id IS NOT NULL THEN jsonb_build_object(
+              'meter', m.name, 'value', r.value, 'unit', m.unit) END AS reading,
+            count(*) FILTER (WHERE done ->> 'did' = 'matched_again') OVER ()::int AS again,
+            CASE WHEN done ->> 'did' = 'raised' THEN (
+              SELECT e.after_value FROM audit_entry e
+              WHERE e.table_name = 'automation_rule' AND e.record_id = run.rule_id
+                AND (e.after_value ->> 'version')::int = run.rule_version
+              ORDER BY e.id DESC LIMIT 1) END AS rule
+     FROM automation_rule_run run
+     CROSS JOIN LATERAL jsonb_array_elements(run.did) WITH ORDINALITY AS x (done, position)
+     LEFT JOIN meter_reading r ON run.record_table = 'meter_reading' AND r.id = run.record_id
+     LEFT JOIN meter m ON m.id = r.meter_id
+     WHERE run.did @> jsonb_build_array(jsonb_build_object('work_order_id', $2::text))
+       AND run.rule_id = $1 AND done ->> 'kind' = 'raise_work_order'
+       AND done ->> 'work_order_id' = $2
+     ORDER BY done ->> 'did' = 'raised' DESC, run.created_at DESC, run.sync_seq DESC, x.position DESC
+     LIMIT $3`,
+    [from.rule_id, workOrderId, MATCHES_MAX + 1],
+  );
+  const matchOf = ({ event_id, at, reading }: RaiseMatch): RaiseMatch => ({
+    event_id,
+    at,
+    reading,
+  });
+  const raised = rows.find(({ did }) => did === "raised");
+  const then = readAutomationRuleInput(raised?.rule);
+  return {
+    rule: from.rule,
+    author: from.author,
+    match: raised ? matchOf(raised) : null,
+    limits:
+      "rule" in then
+        ? then.rule.conditions.flatMap((c) =>
+            c.kind === "reading"
+              ? [{ is: c.value.is, limit: c.value.limit, unit: c.value.unit }]
+              : [],
+          )
+        : [],
+    again: rows[0]?.again ?? 0,
+    matched_again: rows
+      .filter(({ did }) => did === "matched_again")
+      .slice(0, MATCHES_MAX)
+      .map(matchOf),
+  };
+}
