@@ -552,7 +552,7 @@ describe("carrying out a restore as the owner", {
     // One that never ends stops the restore, and the file stays.
     const j = await install(t);
     const theirs = await j.sent(zip);
-    j.runner();
+    const again = j.runner();
     await until(j.runnerAlive, "the runner is there");
     const stuck = await j.app.connect();
     await stuck.query("BEGIN; UPDATE site SET name = name WHERE false");
@@ -561,9 +561,13 @@ describe("carrying out a restore as the owner", {
       async () => (await j.progress(theirs)).state === "stopped",
       "it gives up",
     );
-    assert.deepEqual(await j.progress(theirs), interrupted);
-    await takenOut(j, theirs);
     stuck.release(true);
+    // Nothing restarted: Hum took it all out again, and the file is still there.
+    assert.deepEqual(await j.progress(theirs), failed);
+    await takenOut(j, theirs);
+    await ordered(j, theirs);
+    await again.done;
+    assert.deepEqual(await j.progress(theirs), { state: "complete" });
   });
 
   it("starts clean again after every way the database can fail it", async (t) => {

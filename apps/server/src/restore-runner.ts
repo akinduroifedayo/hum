@@ -294,8 +294,7 @@ export function createRestoreRunner({
         const { kind } = result.failure;
         console.error("restore refused:", kind);
         // Someone else's write passes, and nothing is wrong with the file.
-        if (kind !== "busy") return { reason: "failed" };
-        if (load === LOADS) return { reason: "interrupted" };
+        if (kind !== "busy" || load === LOADS) return { reason: "failed" };
         await sleep(LOAD_AGAIN_MS, undefined, { signal });
       }
     } catch (err) {
