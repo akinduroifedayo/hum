@@ -417,8 +417,26 @@ The key works two ways, both answered within the agent's roles at each site:
 
 Its tools, each one API call that returns its JSON answer word for word:
 
-- Reads: `list_sites`, `list_work_orders` (with each site's shifts, crews, people and sub-types), `get_work_order`, `get_work_order_labour`, `list_assets`, `get_asset`, `list_locations`, `list_requests`, `list_comments` and `list_my_proposals` (the agent's own proposals).
+- Sites, work orders and requests: `get_label`, `list_sites`, `list_work_orders`, `get_work_order`, `list_comments`, `get_work_order_labour`, `get_similar_fixes`, `list_assets`, `get_asset`, `list_locations`, `get_location`, `list_requests`, `get_request`, `list_my_proposals`.
+- Asset types and meters: `list_asset_types`, `get_asset_type`, `list_meters`, `get_meter`.
+- PMs and routes: `list_pms`, `get_pm`, `list_pm_versions`, `get_pm_version`, `get_pm_interval_proposal`, `list_pm_drafts`, `get_pm_draft`, `list_routes`, `get_route`, `get_pm_tolerance`.
+- Reports and performance: `get_backlog`, `get_backlog_change`, `get_backlog_limits`, `get_metric_targets`, `get_performance`, `get_performance_measure`, `get_pm_compliance`, `list_pm_cycles`, `get_pm_recovery`, `list_reports`, `get_report`, `get_report_numbers`.
+- People and agents: `list_people`, `get_person`, `get_agent`, `list_guests`.
+- Activity and flags: `list_asset_photos`, `get_asset_activity`, `get_location_activity`, `list_conflicts`, `list_flags`, `list_asset_flags`.
+- Scheduling: `get_week`, `get_week_draft`, `get_recovery_plan`, `list_week_pms`, `get_bin_count_assignment`, `get_work_order_close_out_settings`.
+- Proposals and checklists: `get_proposal`, `list_work_order_proposals`, `list_asset_proposals`, `list_location_proposals`, `list_request_proposals`, `get_checklist`, `list_checklist_templates`, `get_close_out_settings`, `list_part_suggestions`, `list_hold_reasons`.
+- Time and costs: `list_time_categories`, `get_site_labour`, `get_work_order_cost`, `list_time_sheet_people`, `list_other_cost_categories`, `list_other_costs`, `get_asset_cost`, `list_asset_cost_lines`, `get_location_cost`.
+- Kitting and planning: `get_part_kitting`, `get_pick_list`, `list_part_reservations`, `get_part_kit`, `get_priority_setting`, `get_schedule_setup`, `list_asset_work_orders`.
+- Documents and media: `list_asset_documents`, `list_location_documents`, `list_asset_type_documents`, `list_pm_documents`, `list_part_documents`, `list_work_order_documents`, `get_document`, `list_document_parts`, `list_phone_documents`, `list_media_parts`, `get_media_peaks`.
+- Request settings: `get_request_email`, `list_request_codes`.
+- Parts and stock: `list_storerooms`, `list_parts`, `get_part`, `list_available_serials`, `get_serial_repair`, `list_serial_spares`, `get_serial_spare_cycle`, `list_part_issues`, `get_part_issue`, `get_part_costs`, `get_stock_alert`, `get_part_usage`, `get_stock_target_suggestion`, `list_asset_parts`, `list_asset_type_parts`.
+- Purchasing: `get_purchase_approval_settings`, `list_purchase_requests`, `get_purchase_request`, `list_receivable_orders`, `get_purchase_order`, `get_allocated_order`, `get_held_amendment`, `get_allocated_held_amendment`.
+- Vendors and transfers: `list_vendors`, `get_vendor`, `list_part_vendors`, `list_part_transfers`, `get_part_transfer`, `list_opening_balances`.
+- Audit and exports: `list_audit_entries`, `list_audit_exports`, `list_time_sheet_exports`.
+- Site settings and delivery: `get_ai_settings`, `get_ai_acceptance`, `get_mail_service`, `get_waiting_mail`, `get_notification_defaults`, `list_delivery_log`, `list_delivery_recipients`, `get_push_mode`, `list_push_log`, `list_home_defaults`, `get_home_default`, `get_nameplate_availability`.
 - Writes: `propose_work_order`, `propose_work_order_changes`, `propose_priority`, `propose_asset`, `propose_asset_changes`, `propose_location`, `propose_location_changes` and `propose_triage` (approve, merge or reject a Sent request).
+
+The purchase request list includes orders and combined orders. Meter details include readings. Report numbers cover the charts and combined records of the published version shared with the site or role. A chart or combined record Hum can't work out has an `error` instead of `figures`, and the others still answer. A report shared with one person or a crew isn't open to a key.
 
 A key reads a work order that waits for a planner as status `to_plan`, and asks for them with `GET /api/sites/:siteId/work-orders?status=to_plan` or `list_work_orders` with `status`. Any status works there, and an unknown one is refused. `approved` stays the word for a request, a purchase and other approvals.
 
