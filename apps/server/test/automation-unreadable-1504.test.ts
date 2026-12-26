@@ -368,22 +368,34 @@ test("after a restore an unreadable rule is left alone, switched on again or not
   }
 });
 
-test("the list, a save and a new order still refuse a site with a rule that doesn't read", async () => {
+test("a mixed list still accepts healthy edits and moves, and a repaired rule survives stale removal", async () => {
   const at = await plant();
   await at.redefine(unknown);
-  const refused = new RegExp(`^Error: automation_rule ${at.bad} actions does`);
   const rules = createAutomationRulesService({ pool: h.appPool });
   const { planner, site, first, bad, last } = at;
-  await assert.rejects(rules.list(planner, site), refused);
-  await assert.rejects(
-    rules.edit(planner, site, first, { version: 1, ...at.rule() }),
-    refused,
+  const { version } = await at.stored();
+  const saved = await rules.edit(planner, site, first, {
+    version: 1,
+    ...at.rule({ name: "Updated", ...tell(at.bo) }),
+  });
+  assert.ok("rules" in saved);
+  assert.equal(saved.rules[0]?.name, "Updated");
+  const moved = await rules.reorder(planner, site, {
+    from: [first, bad, last],
+    to: [last, first, bad],
+  });
+  assert.ok("rules" in moved);
+  assert.deepEqual(
+    moved.rules.map((r) => r.id),
+    [last, first],
   );
-  const [from, to] = [
-    [first, bad, last],
-    [last, bad, first],
-  ];
-  await assert.rejects(rules.reorder(planner, site, { from, to }), refused);
+  assert.equal(moved.unavailable?.[0]?.position, 3);
+  await at.redefine(tell(at.bo));
+  const stale = await rules.remove(planner, site, bad, { version });
+  assert.ok("error" in stale && stale.error === "automation_rule_changed");
+  const current = await rules.list(planner, site);
+  assert.ok("rules" in current);
+  assert.equal(current.rules[2]?.id, bad);
 });
 
 /** What each lock stops: `site_member` the site's rules, `audit_entry` the rules as they were. */

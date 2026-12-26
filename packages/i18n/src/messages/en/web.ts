@@ -10431,6 +10431,7 @@ export const web = {
   "web.automationRules.did.more": "Show more",
   "web.automationRules.did.moreFailed": "Couldn’t load more.",
   "web.automationRules.remove": "Remove",
+  "web.automationRules.unreadable": "Hum can’t read this rule",
   "web.automationRules.removeTitle": "Remove “{name}”?",
   "web.automationRules.removeHelp":
     "It stops now. What it already did stays on the records.",

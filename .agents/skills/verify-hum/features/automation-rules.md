@@ -57,3 +57,18 @@ By hand, use the network panel of the browser’s developer tools: block the req
 ## Gotchas
 
 `Switch on` and `Resume` wait for the preview. Step 4 needs 100 breakdowns first; raise them with `POST /api/sites/:siteId/work-orders` from Priya's signed-in page and say so in the verdict. After Hum pauses a rule for this, its count starts again from none. Pausing and resuming it yourself doesn’t reset the count. `Find by code or name` in the audit trail finds no rule by its name; `GET /api/sites/:siteId/audit?record=<rule id>` gives one rule’s history. The notifications badge catches up with a removal at its next refresh.
+
+## Unreadable rule on web (#1504)
+
+Use a fresh local automation fixture. Before opening the list, simulate a rule from a newer Hum in that fixture only. Run this against its receipt’s database with psql.
+
+```sql
+BEGIN;
+SET LOCAL hum.actor = 'system:fixture';
+UPDATE automation_rule SET actions = '[{"kind":"future"}]' WHERE position = 2;
+COMMIT;
+```
+
+As Priya, open Automation rules. At wide and narrow widths in light and dark, check that the long second name wraps above `Hum can’t read this rule`. Its only control is More with just Remove. Compare the list response with the page. The unavailable row carries only id, name, position and version. Check that the adjacent rules still open.
+
+With the keyboard, choose Remove and press Escape. Focus returns to that row’s More. Repeat and confirm Remove rule. The next rule takes its place and its More gets focus. Reload to verify the removal. Check the Audit trail for Priya’s change. Dana still has no Automation rules page.

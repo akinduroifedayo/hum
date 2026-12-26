@@ -22,6 +22,7 @@ import {
   goneTexts,
   isDirty,
   latestView,
+  listedRules,
   misfits,
   movedTo,
   parseAutomationRulesError,
@@ -619,4 +620,17 @@ describe("the calls", () => {
     await observed(`${root}/${RULE}/pause`, { method: "POST" });
     assert.equal(writeSignal.current(), before + 1);
   });
+});
+
+it("keeps unavailable rows in the order used for moves and focus", () => {
+  const rules = [rule({ id: "a" }), rule({ id: "c" })];
+  const rows = listedRules({
+    rules,
+    unavailable: [{ id: "b", position: 2, name: "Sample", version: 4 }],
+  });
+  assert.deepEqual(movedTo(rows, "c", 1), {
+    from: ["a", "b", "c"],
+    to: ["a", "c", "b"],
+  });
+  assert.equal(afterRemoved(rows, rules, "b"), "c");
 });

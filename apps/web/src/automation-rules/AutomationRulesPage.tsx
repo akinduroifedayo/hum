@@ -5,6 +5,7 @@ import type {
   AutomationRulesError,
   AutomationRulesView,
   Site,
+  UnavailableRule,
 } from "@hum/session";
 import {
   type ComponentProps,
@@ -33,6 +34,7 @@ import {
   failureText,
   goneTexts,
   latestView,
+  listedRules,
   movedTo,
   quietText,
   restoredText,
@@ -100,10 +102,14 @@ export function AutomationRulesPage({
   const [dirty, setDirty] = useState(false);
   const [leaving, setLeaving] = useState(false);
   /** The dialog a row's More opened. */
-  const [dialog, setDialog] = useState<{
-    kind: "did" | "remove";
-    rule: AutomationRule;
-  } | null>(null);
+  const [dialog, setDialog] = useState<
+    | {
+        kind: "remove";
+        rule: AutomationRule | UnavailableRule;
+      }
+    | { kind: "did"; rule: AutomationRule }
+    | null
+  >(null);
   const moved = useRef<{ id: string; way: "up" | "down" } | null>(null);
   /** Where focus goes once a dialog has closed: a rule's More, or `Add rule`. */
   const landing = useRef<{ more: string | null } | null>(null);
@@ -165,7 +171,8 @@ export function AutomationRulesPage({
     linked.current = null;
     const rule = read.rules.find(({ id }) => id === wanted);
     if (rule) setEditing({ rule });
-    else setProblem(t("web.automationRules.ruleGone"));
+    else if (!read.unavailable?.some((r) => r.id === wanted))
+      setProblem(t("web.automationRules.ruleGone"));
   }, [reload]);
 
   useEffect(() => {
@@ -213,7 +220,7 @@ export function AutomationRulesPage({
     return "view" in answer ? answer.view : null;
   };
 
-  const rules = view?.rules ?? [];
+  const rules = listedRules(view);
   const locked = !online || sending !== null;
 
   const move = async (rule: AutomationRule, to: number, way: "up" | "down") => {
@@ -260,10 +267,12 @@ export function AutomationRulesPage({
     landing.current = { more };
     setDialog(null);
   };
-  const remove = async (rule: AutomationRule) => {
+  const remove = async (rule: AutomationRule | UnavailableRule) => {
     const left = await send(rule.id, () => api.remove(site.id, rule));
     if (!live.current) return;
-    closeDialog(left ? afterRemoved(rules, left.rules, rule.id) : rule.id);
+    closeDialog(
+      left ? afterRemoved(rules, listedRules(left), rule.id) : rule.id,
+    );
     if (left)
       notify(t("web.automationRules.removed", { name: rule.name }), true);
   };
@@ -312,7 +321,7 @@ export function AutomationRulesPage({
   };
   const title = t("web.automationRules.title");
   const choices = view?.choices;
-  const restored = restoredText(rules);
+  const restored = restoredText(view?.rules ?? []);
   const editor = editing && mayBuild && choices ? editing : null;
   const editorTitle = editor?.rule?.name ?? t("web.automationRules.newTitle");
   const addButton = (label: string) => (
@@ -504,31 +513,65 @@ export function AutomationRulesPage({
                         : null}
                     </div>
                     <ol className="reason-list">
-                      {rules.map((rule, index) => (
-                        <RuleRow
-                          key={rule.id}
-                          id={`${id}-${rule.id}`}
-                          rule={rule}
-                          index={index}
-                          count={rules.length}
-                          timeZone={site.time_zone}
-                          access={{ ...access, builds: mayBuild }}
-                          small={small}
-                          locked={locked}
-                          busy={sending === rule.id}
-                          onMove={(way) =>
-                            void move(
-                              rule,
-                              way === "up" ? index - 1 : index + 1,
-                              way,
-                            )
-                          }
-                          onRunning={(on) => void setRunning(rule, on)}
-                          onOpen={() => open(rule)}
-                          onDid={() => setDialog({ kind: "did", rule })}
-                          onRemove={() => setDialog({ kind: "remove", rule })}
-                        />
-                      ))}
+                      {rules.map((rule, index) =>
+                        "position" in rule ? (
+                          <li key={rule.id} className="automation-rule">
+                            <span className="automation-number">
+                              {index + 1}
+                            </span>
+                            <div className="automation-text">
+                              <p className="automation-name">{rule.name}</p>
+                              <Warning
+                                text={t("web.automationRules.unreadable")}
+                              />
+                            </div>
+                            {mayBuild ? (
+                              <div className="automation-actions">
+                                <RowMore
+                                  label={t("web.automationRules.more", {
+                                    name: rule.name,
+                                  })}
+                                  data-rule-more={rule.id}
+                                >
+                                  <MenuItem
+                                    isDestructive
+                                    isDisabled={locked}
+                                    onAction={() =>
+                                      setDialog({ kind: "remove", rule })
+                                    }
+                                  >
+                                    {t("web.automationRules.remove")}
+                                  </MenuItem>
+                                </RowMore>
+                              </div>
+                            ) : null}
+                          </li>
+                        ) : (
+                          <RuleRow
+                            key={rule.id}
+                            id={`${id}-${rule.id}`}
+                            rule={rule}
+                            index={index}
+                            count={rules.length}
+                            timeZone={site.time_zone}
+                            access={{ ...access, builds: mayBuild }}
+                            small={small}
+                            locked={locked}
+                            busy={sending === rule.id}
+                            onMove={(way) =>
+                              void move(
+                                rule,
+                                way === "up" ? index - 1 : index + 1,
+                                way,
+                              )
+                            }
+                            onRunning={(on) => void setRunning(rule, on)}
+                            onOpen={() => open(rule)}
+                            onDid={() => setDialog({ kind: "did", rule })}
+                            onRemove={() => setDialog({ kind: "remove", rule })}
+                          />
+                        ),
+                      )}
                     </ol>
                   </>
                 )}

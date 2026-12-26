@@ -30,6 +30,7 @@ import {
   ruleRefs,
   siteToday,
   siteWeekBounds,
+  type UnavailableRule,
   type WorkType,
   weekStartOf,
 } from "@hum/session";
@@ -100,16 +101,6 @@ async function storedOf(db: Db, site: string): Promise<Stored[]> {
     [site, ruleBuilderRoles],
   );
   return rows;
-}
-
-/** The site's rules in the order they run. Throws when one doesn't read. */
-async function rowsOf(db: Db, site: string): Promise<Row[]> {
-  return (await storedOf(db, site)).map((row) => {
-    const read = readAutomationRuleInput(row);
-    if ("field" in read)
-      throw new Error(`automation_rule ${row.id} ${read.field} does not read`);
-    return { ...row, ...read.rule };
-  });
 }
 
 function stateOf(row: Stored): AutomationRuleState {
@@ -259,11 +250,21 @@ async function restoredOn(db: Db, timeZone: string): Promise<string | null> {
   return rows[0] ? siteToday(rows[0].at, timeZone) : null;
 }
 
-async function viewOf(
-  db: Db,
-  site: string,
-): Promise<{ rules: AutomationRule[] }> {
-  const rows = await rowsOf(db, site);
+async function viewOf(db: Db, site: string): Promise<AutomationRulesView> {
+  const rows: Row[] = [];
+  const unavailable: UnavailableRule[] = [];
+  for (const stored of await storedOf(db, site)) {
+    const read = readAutomationRuleInput(stored);
+    if ("field" in read) {
+      const { id, version, name, position } = stored;
+      unavailable.push({
+        id,
+        version,
+        position,
+        name: name.replace(/[\p{Cc}\p{Cs}]/gu, "�"),
+      });
+    } else rows.push({ ...stored, ...read.rule });
+  }
   const { rows: zones } = await db.query<{ time_zone: string }>(
     "SELECT time_zone FROM site WHERE id = $1",
     [site],
@@ -283,6 +284,7 @@ async function viewOf(
     rows.flatMap((row) => ruleRefs(row).map((ref) => ref.id)),
   );
   return {
+    ...(unavailable.length ? { unavailable } : {}),
     rules: rows.map((row) => {
       const named = ruleRefs(row);
       const state = stateOf(row);
@@ -405,7 +407,7 @@ async function refusedField(
 /** Who last changed any of `fields`, when that was after `version`. */
 async function changedSince(
   db: Db,
-  row: Row,
+  row: Stored,
   fields: readonly string[],
   version: number,
 ): Promise<AutomationRulesError | null> {
@@ -457,7 +459,7 @@ async function hereAndNow(db: Db): Promise<{ seq: string; at: Date }> {
 }
 
 /** Gives each rule its place in `order`, from 1. */
-async function place(tx: ActorTx, order: readonly Row[]): Promise<void> {
+async function place(tx: ActorTx, order: readonly Stored[]): Promise<void> {
   for (const [index, { id, position }] of order.entries())
     if (position !== index + 1)
       await updateRecord(tx, "automation_rule", id, { position: index + 1 });
@@ -568,7 +570,7 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
     site: string,
     apply: (
       tx: ActorTx,
-      rules: Row[],
+      rules: Stored[],
       held: HeldRoles,
     ) => Promise<AutomationRulesError | undefined>,
   ): Promise<Answer> =>
@@ -586,7 +588,7 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
       await setAuditContext(tx, { role });
       const refused = await apply(
         tx,
-        await rowsOf(tx.client, site),
+        await storedOf(tx.client, site),
         access.held,
       );
       return refused ?? viewOf(tx.client, site);
@@ -604,7 +606,10 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
   ) =>
     change(actor, site, async (tx, rules, held) => {
       const rule = rules.find((r) => r.id === id);
-      return rule ? apply(tx, rule, held) : NOT_FOUND;
+      if (!rule) return NOT_FOUND;
+      const read = readAutomationRuleInput(rule);
+      if ("field" in read) return NOT_FOUND;
+      return apply(tx, { ...rule, ...read.rule }, held);
     });
 
   return {
