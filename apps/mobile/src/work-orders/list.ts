@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  creditedWords,
   dayLabel,
   hasUnmetChecks,
   initials,
@@ -8,6 +9,7 @@ import {
   NEEDS_DAY_AND_SHIFT,
   namesOf,
   openHold,
+  type WordsBy as Program,
   permitBlocksStart,
   type ReadinessCheckName,
   type StartReadiness,
@@ -386,6 +388,7 @@ export function thirdLineOf(
 export interface WorkRow {
   id: string;
   title: string;
+  title_by?: Program | undefined;
   cancelled: boolean;
   /** Null once the work is over, when no bars show. */
   priority: WorkOrderNode["priority"] | null;
@@ -435,6 +438,7 @@ export function workRowOf(
   return {
     id: order.id,
     title: unbroken(order.title),
+    title_by: order.title_by,
     cancelled: order.status === "cancelled",
     priority: isLocked(order.status) ? null : order.priority,
     day: { text: day.text, late: day.late },
@@ -445,7 +449,7 @@ export function workRowOf(
     plan: showPlan ? { text: plan?.text ?? null, start } : null,
     spoken: [
       codeOf(order),
-      order.title,
+      creditedWords(order.title, order.title_by),
       day.late
         ? t("mobile.work-orders.list.late", { day: day.full })
         : t("mobile.work-orders.list.finish", { day: day.full }),

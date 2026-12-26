@@ -8,6 +8,7 @@ import {
   phoneType,
   type Scheme,
 } from "@hum/tokens";
+import { programIcon } from "../src/agents/model.ts";
 import { laterTimeOf, plateFilledOf } from "../src/home/home.ts";
 import { buttonLook } from "../src/primitives.ts";
 import {
@@ -21,7 +22,7 @@ import { formatPhoneDuration } from "../src/work-orders/hold-model.ts";
 import * as list from "../src/work-orders/list.ts";
 import * as model from "../src/work-orders/model.ts";
 import { device } from "./phone-screen.ts";
-import { type Drawn, h, mount } from "./render-bar.ts";
+import { asShipped, type Drawn, h, mount } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
 // Draws the work list, its row and its filter sheet from their
@@ -48,6 +49,7 @@ function mounted(
   name: string,
   { platform = "ios", scheme = "light", fontScale = 1 }: Look,
   extra: Record<string, unknown> = {},
+  files: string[] = [],
 ) {
   const shell = {
     platform,
@@ -81,7 +83,7 @@ function mounted(
       toolIcon: 22,
       ...extra,
     },
-    ["work-orders/blocks.tsx", "asset-types/ui.tsx", "auth/ui.tsx"],
+    ["work-orders/blocks.tsx", "asset-types/ui.tsx", "auth/ui.tsx", ...files],
   );
 }
 
@@ -137,6 +139,35 @@ const row = (over: Partial<list.WorkRow> = {}, look: Look = {}) =>
   mounted("work-orders/WorkOrderRow.tsx", "WorkOrderRow", look)
     .show(() => ({ row: { ...plain, ...over }, onPress: () => {} }))
     .at(-1) as Drawn;
+
+describe("a row whose title is a program's words (#1475)", () => {
+  it("draws the program beside the title, where a clamp can't cut it", () => {
+    const by = { agent_name: "Line Watch", kind: "integration" } as const;
+    const shown = (title_by?: typeof by) =>
+      mounted(
+        "work-orders/WorkOrderRow.tsx",
+        "WorkOrderRow",
+        {},
+        {
+          ...session,
+          WordsBy: asShipped,
+          programIcon,
+        },
+        ["agents/WordsBy.tsx"],
+      )
+        .show(() => ({ row: { ...plain, title_by }, onPress: () => {} }))
+        .at(-1) as Drawn;
+    const drawn = shown(by);
+    assert.equal(textOf(drawn, "Line Watch").props.lines, undefined);
+    assert.ok(
+      drawn.parts.some(
+        (p) => p.props.accessibilityLabel === "by Integration Line Watch",
+      ),
+    );
+    const plainRow = shown();
+    assert.ok(!plainRow.parts.some((p) => p.props.accessibilityLabel));
+  });
+});
 
 describe("a Later today row on Home (#1351)", () => {
   const spoken = (

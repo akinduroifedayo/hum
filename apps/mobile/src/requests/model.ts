@@ -4,12 +4,16 @@ import {
   isLocked,
   type Priority,
   type PrioritySetting,
+  type ProblemRaisedBy,
   parseTriageDecision,
+  type RequestRaisedBy,
   type Role,
   requestPhotoOf,
   type SiteRequest,
   siteRequestOf,
+  type TitleBy,
   type TriageDecision,
+  titleFromRequest,
   triageFields,
   triageQueue,
   type WorkOrderStatus,
@@ -21,6 +25,8 @@ import type {
   RefusedChange,
   SyncState,
 } from "@hum/sync/device";
+import { agentRow } from "../agents/copy.ts";
+import { requestsCopy as words } from "./copy.ts";
 
 /**
  * Triage on a phone (#168): the Inbox's `Requests` section, for a Planner
@@ -108,6 +114,69 @@ export function siteRequests(
   });
 }
 
+/** `Raised by Integration Line Watch`, as a row is read out (#1475). */
+export const raisedByName = (by: RequestRaisedBy): string =>
+  words.raisedByName(agentRow.badge(by.kind), by.agent_name);
+
+/**
+ * `Raised by Integration Line Watch · confirmed by Lena Okafor`, with the
+ * time where nothing beside it gives one; no person under a grant (#1475).
+ */
+export function raisedByLine(
+  by: RequestRaisedBy,
+  at: string | null = null,
+): string {
+  const name = by.confirmed_by_name;
+  return [
+    raisedByName(by),
+    at,
+    name &&
+      (by.edited ? words.raisedEdited(name) : words.raisedConfirmed(name)),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** The programs' requests that became a work order, by its id (#1475). */
+export function raisedOrders(
+  store: Pick<DeviceStore, "confirmedRecords">,
+  siteId: string,
+): Map<string, { description: string; by: ProblemRaisedBy }> {
+  const raised = new Map<
+    string,
+    { description: string; by: ProblemRaisedBy }
+  >();
+  for (const row of store.confirmedRecords("request")) {
+    if (row.site_id !== siteId || row.data.deleted_at || !row.data.raised_by)
+      continue;
+    const request = siteRequestOf(row.data);
+    if (
+      request?.state === "approved" &&
+      request.work_order_id &&
+      request.raised_by
+    )
+      raised.set(request.work_order_id, {
+        description: request.description,
+        by: { ...request.raised_by, raised_at: request.created_at },
+      });
+  }
+  return raised;
+}
+
+/**
+ * The program whose words a work order's title still is: while it is what Hum
+ * fills in from the request, by the server's own rule.
+ */
+export const quotedTitle = (
+  source: { description: string; by: ProblemRaisedBy } | undefined,
+  title: string,
+): TitleBy =>
+  source && titleFromRequest(source.description) === title
+    ? {
+        title_by: { agent_name: source.by.agent_name, kind: source.by.kind },
+      }
+    : {};
+
 /** Only the server-confirmed link carries photos. An offline merge can still be refused. */
 export function reportPhotoIds(
   store: Pick<DeviceStore, "confirmedRecords" | "mediaOn">,
@@ -188,7 +257,7 @@ export function decidedFirst(
 
 // Merge targets and the approve preview ------------------------------------------
 
-export interface TriageOrder {
+export interface TriageOrder extends TitleBy {
   id: string;
   code: string | null;
   title: string;

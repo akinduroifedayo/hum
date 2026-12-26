@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/mobile";
 import {
   type BacklogView,
   createHomeShortcuts,
+  creditedWords,
   crewHomeView,
   type HomeDestinations,
   homeSummary,
@@ -9,6 +10,7 @@ import {
   movementMoney,
   openingBacklogView,
   type PmComplianceViewSettings,
+  type WordsBy as Program,
   type Session,
   siteClock,
 } from "@hum/session";
@@ -278,6 +280,7 @@ interface RowData {
   key: string;
   code: string | null;
   title: string;
+  by?: Program | undefined;
   aside?: string | null;
   /** Beside the code, under the title. */
   where?: string | null;
@@ -294,7 +297,17 @@ function PanelRows({ rows }: { rows: readonly RowData[] }) {
     <View>
       {(all ? rows : rows.slice(0, ROWS_SHOWN)).map(
         (
-          { key, code, title, aside, where, third = [], facts = [], onPress },
+          {
+            key,
+            code,
+            title,
+            by,
+            aside,
+            where,
+            third = [],
+            facts = [],
+            onPress,
+          },
           index,
         ) => (
           <View
@@ -307,7 +320,7 @@ function PanelRows({ rows }: { rows: readonly RowData[] }) {
             <HomeRow
               label={[
                 code,
-                title,
+                creditedWords(title, by),
                 where,
                 ...third.map((item) => item.label),
                 ...facts,
@@ -316,6 +329,7 @@ function PanelRows({ rows }: { rows: readonly RowData[] }) {
                 .filter(Boolean)
                 .join(", ")}
               title={title}
+              by={by}
               aside={aside}
               where={[code, where].filter(Boolean).join(" · ")}
               third={third}
@@ -412,6 +426,7 @@ function BlockedCards({
                   key: row.order.id,
                   code: codeOf(row.order),
                   title: row.order.title,
+                  by: row.order.title_by,
                   where: row.order.asset ?? row.order.location,
                   third: [
                     {
@@ -865,6 +880,7 @@ function BreakdownBody({
               key: job.id,
               code: codeOf(job),
               title: job.title,
+              by: job.title_by,
               onPress: () => onOpenWorkOrder(job.id),
             }))}
           />

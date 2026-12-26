@@ -17,6 +17,7 @@ import {
   isTarget,
   looks,
   paint,
+  press,
   pressable,
   readable,
   right,
@@ -26,7 +27,7 @@ import {
   typeName,
   words,
 } from "./inbox-screen.ts";
-import { alerts, scrolls } from "./phone-week-1359-draw.ts";
+import { alerts, at, scrolls } from "./phone-week-1359-draw.ts";
 import {
   crews,
   lockedRows,
@@ -36,6 +37,13 @@ import {
   placed,
   backlog as waiting,
 } from "./phone-week-1359-samples.ts";
+import {
+  credited,
+  LINE,
+  markFile,
+  markStands,
+  uncredited,
+} from "./program-mark.ts";
 import type { Drawn } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -752,4 +760,45 @@ describe("words in colour on the week", () => {
           colors.surfaceElevated,
         ]);
     });
+});
+
+describe("a program's words in the Backlog sheet (#1475)", () => {
+  const sheet = (over: object, look: Look) =>
+    at(
+      "work-orders/WeekBacklogSheet.tsx",
+      "WeekBacklogList",
+      { ...look, more: [markFile] },
+      markStands,
+    )({
+      entries: [
+        {
+          kind: "single",
+          card: {
+            order: order("wo-12", {
+              title: "Outfeed bearing is hot",
+              status: "approved",
+              ...over,
+            }),
+            pm: null,
+            hours: 2,
+            ready: true,
+            unmetLabels: [],
+            needsPlanFirst: false,
+          },
+        },
+      ],
+      count: 1,
+      weekStart: "2026-12-14",
+      canSchedule: true,
+      onPlace: press,
+      onOpenOrder: press,
+      onClose: press,
+    });
+
+  it("draws the name under the title, and none under a person's", () => {
+    for (const look of looks) {
+      credited(sheet({ title_by: LINE }, look), "Outfeed bearing is hot");
+      uncredited(sheet({}, look));
+    }
+  });
 });
