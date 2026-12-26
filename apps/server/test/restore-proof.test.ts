@@ -47,6 +47,10 @@ const flip = (from: string) => `
   UPDATE ${from}_part SET data = set_byte(data, 0, get_byte(data, 0) # 1),
     sha256 = encode(sha256(set_byte(data, 0, get_byte(data, 0) # 1)), 'hex')`;
 
+/** The notices seed's invite, still being sent when the plant was exported. */
+const MID_SEND = `(SELECT id FROM mail_delivery
+  WHERE event = 'invite' AND recipient_address = 'nt.hal.viewer@example.test')`;
+
 // `$id` is the record a fault changed; every line the comparison may say is listed.
 const FAULTS: [name: string, sql: string, problems: string[]][] = [
   [
@@ -135,6 +139,20 @@ const FAULTS: [name: string, sql: string, problems: string[]][] = [
      WHERE site_id = (SELECT id FROM site WHERE code = 'AX6') RETURNING id`,
     ["site_ai_setting id=$id: mode"],
   ],
+  [
+    "an email cut off mid-send that still reads as under way",
+    `UPDATE mail_delivery SET outcome = 'sent', failure_reason = NULL, may_have_left = false
+     WHERE id = ${MID_SEND} RETURNING id`,
+    ["mail_delivery id=$id: failure_reason, may_have_left, outcome"],
+  ],
+  [
+    "a delivered email that reads as interrupted too",
+    `UPDATE mail_delivery SET outcome = 'failed', failure_reason = 'interrupted', may_have_left = true
+     WHERE id = ${MID_SEND};
+     UPDATE mail_delivery SET outcome = 'failed', failure_reason = 'interrupted', may_have_left = true
+     WHERE id = (SELECT id FROM mail_delivery WHERE outcome = 'delivered' ORDER BY id LIMIT 1) RETURNING id`,
+    ["mail_delivery id=$id: failure_reason, may_have_left, outcome"],
+  ],
 ];
 
 describe("an invented plant, exported and restored", () => {
@@ -169,8 +187,11 @@ describe("an invented plant, exported and restored", () => {
   });
 
   const matches = async () => {
-    await comparePlant(h.pool, target.app);
-    await disconnect(target.app);
+    try {
+      await comparePlant(h.pool, target.app);
+    } finally {
+      await disconnect(target.app);
+    }
   };
 
   it("matches record by record and byte by byte", matches);
