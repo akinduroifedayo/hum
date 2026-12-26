@@ -95,6 +95,16 @@ async function member(person: string, roles: Role[], at = site) {
   );
 }
 
+async function setRoles(person: string, roles: Role[]) {
+  const { rows } = await h.pool.query<{ id: string }>(
+    "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
+    [site, person],
+  );
+  await withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "site_member", rows[0]?.id ?? "", { roles }),
+  );
+}
+
 before(async () => {
   h = await startSyncHarness();
   manager = await h.person("Sample Manager");
@@ -285,15 +295,7 @@ it("takes only people who may decide at the site now", async () => {
 
 it("shows when the person who decides no longer may", async () => {
   await add("Big jobs");
-  const { rows } = await h.pool.query<{ id: string }>(
-    "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
-    [site, manager],
-  );
-  const setRoles = (roles: Role[]) =>
-    withActor(h.pool, h.admin, (tx) =>
-      updateRecord(tx, "site_member", rows[0]?.id ?? "", { roles }),
-    );
-  await setRoles(["Viewer"]);
+  await setRoles(manager, ["Viewer"]);
   try {
     const [shown] = (await ok(rules("GET"))).rules;
     assert.deepEqual(shown?.approver, {
@@ -304,7 +306,33 @@ it("shows when the person who decides no longer may", async () => {
     });
     assert.equal(shown?.backup.can_decide, true);
   } finally {
-    await setRoles(["Manager"]);
+    await setRoles(manager, ["Manager"]);
+  }
+});
+
+it("shows when the backup no longer may decide, and saves only with another", async () => {
+  const [made] = (await add("Big jobs")).rules;
+  await setRoles(backup, ["Viewer"]);
+  try {
+    const [shown] = (await ok(rules("GET"))).rules;
+    assert.deepEqual(shown?.backup, {
+      id: backup,
+      name: "Sample Backup",
+      can_decide: false,
+    });
+    const save = (over: object) =>
+      rules("PUT", `/${made?.id}`, {
+        ...rule({ name: "Bigger jobs", ...over }),
+        version: shown?.version,
+      });
+    const kept = await save({});
+    assert.equal(kept.status, 400);
+    assert.deepEqual(kept.data, { error: "invalid", field: "backup" });
+    const [saved] = (await ok(save({ backup_person_id: companyManager })))
+      .rules;
+    assert.equal(saved?.backup.can_decide, true);
+  } finally {
+    await setRoles(backup, ["Supervisor"]);
   }
 });
 
@@ -512,4 +540,17 @@ it("lets an agent's key read the rules and change none", async () => {
   assert.deepEqual(namesOf(page), ["Big jobs"]);
   assert.equal(view.choices, undefined);
   assert.equal((await rules("POST", "", rule(), agent)).status, 403);
+  const far = await call(agent, "GET", "approval-rules", undefined, elsewhere);
+  assert.equal(far.status, 404);
+  try {
+    for (const role of ["Viewer", "Technician", "Manager"] as const) {
+      await setRoles(agent, [role]);
+      const seen = await ok(rules("GET", "", undefined, agent));
+      assert.deepEqual(namesOf(seen), ["Big jobs", "Small jobs"], role);
+    }
+    await setRoles(agent, ["Requester"]);
+    assert.equal((await rules("GET", "", undefined, agent)).status, 404);
+  } finally {
+    await setRoles(agent, ["Planner"]);
+  }
 });
