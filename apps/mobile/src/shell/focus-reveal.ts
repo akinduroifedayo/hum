@@ -6,6 +6,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
 } from "react";
 import {
   Keyboard,
@@ -38,8 +39,9 @@ export const RevealField = createContext<(field: ViewRef, on: boolean) => void>(
 
 /**
  * Where a scroll view makes room for the keyboard: its `body` shrinks, as in a
- * sheet; an iPhone's page keeps its height and gains the room `under` its
- * content (`automaticallyAdjustKeyboardInsets`); or `none`, and nothing asks.
+ * sheet, and on Android's pages (`usePageRoom`); an iPhone's page keeps its
+ * height and gains the room `under` its content
+ * (`automaticallyAdjustKeyboardInsets`); or `none`, and nothing asks.
  */
 export type RevealRoom = "body" | "under" | "none";
 
@@ -262,4 +264,49 @@ export function useFocusReveal({
       clearTimeout(rest.current);
     },
   };
+}
+
+/**
+ * An Android page's scroll view, ended at the keyboard's top. The app draws to
+ * the screen's edges, so its window keeps its height with the keyboard up, and
+ * the page would go on under it (#1363). The answer is the space below the
+ * scroll view, `own` with no keyboard; `measure` is for its onLayout.
+ */
+export function usePageRoom(
+  follows: boolean,
+  scroll: RefObject<ScrollViewInstance | null>,
+  own: number,
+): { below: number; measure: () => void } {
+  const [covered, setCovered] = useState<number | null>(null);
+  const below = Math.max(covered ?? own, own);
+  const laidOut = useRef(below);
+  useLayoutEffect(() => {
+    laidOut.current = below;
+  }, [below]);
+  const measure = () => {
+    const top = Keyboard.metrics()?.screenY;
+    const input = TextInput.State.currentlyFocusedInput();
+    const content = scroll.current?.getInnerViewRef();
+    if (!follows || top === undefined || !input || !content) return;
+    // A window over the page makes its own room.
+    if (windowOf(input) !== windowOf(content)) return;
+    scroll.current?.measureInWindow((_x, y, _w, height) =>
+      setCovered(formSheetKeyboardInset(y + height + laidOut.current, top)),
+    );
+  };
+  const measureNow = useRef(measure);
+  useEffect(() => {
+    measureNow.current = measure;
+  });
+  useEffect(() => {
+    if (!follows) return;
+    const events = [
+      Keyboard.addListener("keyboardDidShow", () => measureNow.current()),
+      Keyboard.addListener("keyboardDidHide", () => setCovered(null)),
+    ];
+    return () => {
+      for (const event of events) event.remove();
+    };
+  }, [follows]);
+  return { below, measure };
 }
