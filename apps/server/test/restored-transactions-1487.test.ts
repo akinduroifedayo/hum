@@ -51,7 +51,6 @@ async function api(who: Who, method: string, path: string, body?: object) {
 const restore = () =>
   h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
 
-/** The ID of the transaction that last wrote an audit entry of `record`. */
 async function lastWrite(record: string): Promise<string> {
   const { rows } = await h.pool.query<{ xid: string }>(
     `SELECT sync_txid::text AS xid FROM audit_entry
