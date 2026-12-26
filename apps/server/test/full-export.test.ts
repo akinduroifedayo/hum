@@ -34,6 +34,7 @@ import {
   parseApprovalRules,
   parseImportPreview,
   parseImportReport,
+  parseImportUndo,
   type Role,
 } from "@hum/session";
 import type pg from "pg";
@@ -1858,6 +1859,103 @@ describe("where each earlier restore happened (#1487)", () => {
       assert.ok(made.about.hum.migrations.includes("0185_sync_era.sql"));
     }
   });
+});
+
+test("a full export keeps saved value and kind choices and the retired asset kept by Undo", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const token = (await h.signIn(h.admin)).token;
+  const site = (await h.createSite("Quay", [])).id;
+  await importCsv(
+    h,
+    token,
+    site,
+    "location",
+    "rooms.csv",
+    [
+      ["ID", null],
+      ["Room", "name"],
+    ],
+    [["L1", "Dock"]],
+  );
+
+  const split = {
+    column: 0,
+    choices: [
+      { value: "Machine", kind: "asset" },
+      { value: "Dial", kind: "left_out" },
+    ],
+  };
+  const mappings = [
+    {
+      kind: "asset",
+      identify: 1,
+      columns: [null, null, "name", "location"],
+      rules: [
+        {
+          column: 3,
+          matches: [
+            { from: "D", to: "Dock" },
+            { from: "Offsite", to: null },
+          ],
+        },
+      ],
+    },
+  ];
+  const file_name = "equipment.csv";
+  const files = [
+    {
+      file_name,
+      file: Buffer.from(
+        "Kind,ID,Name,Area\nMachine,A1,Press,D\nMachine,A2,Saw,Offsite\nDial,M1,Gauge,D",
+      ).toString("base64"),
+      sources: [{ sheet: null, header_row: 1, split, mappings }],
+    },
+  ];
+  const imports = `/api/sites/${site}/imports`;
+  const post = (path: string, body: unknown) =>
+    call(h, h.app, token, "POST", path, body);
+  const preview = parseImportPreview(
+    await (await post(`${imports}/preview`, { files })).json(),
+  );
+  assert.deepEqual([preview.counts.new, preview.counts.left_out], [1, 2]);
+  const ran = await post(imports, {
+    id: randomUUID(),
+    digest: preview.digest,
+    files,
+    save: [{ sources: [file_name], name: "Equipment" }],
+  });
+  assert.equal(ran.status, 201);
+  const batch = parseImportReport(await ran.json());
+  const press = batch.outcomes.find((o) => o.source_id === "A1")?.record_id;
+  assert.ok(press);
+  const retired = await post(`/api/assets/${press}/retire`, {
+    reason: "Scrapped",
+    children: "move_up",
+    child_ids: [],
+  });
+  assert.equal(retired.status, 200);
+  const path = `${imports}/${batch.id}/undo`;
+  const undo = parseImportUndo(
+    await (await call(h, h.app, token, "GET", path)).json(),
+  );
+  assert.equal(undo.state, "ready");
+  assert.equal((await post(path, { digest: undo.digest })).status, 200);
+
+  const { latest } = await make(h, token);
+  assert.ok(latest);
+  const made = unpack((await downloaded(h, token, latest.id)).bytes);
+  t.after(made.remove);
+  const sets = await sameAsStored(h, made, "import_matches");
+  assert.equal(sets.length, 1);
+  assert.equal(sets[0]?.name, "Equipment");
+  assert.deepEqual(sets[0]?.split, split);
+  assert.deepEqual(sets[0]?.mappings, mappings);
+  const kept = await sameAsStored(h, made, "import_batch_kept", "record_id");
+  assert.deepEqual(
+    kept.map((r) => [r.batch_id, r.record_id, r.reason]),
+    [[batch.id, press, "retired"]],
+  );
 });
 
 test("an export holds one moment while people keep working, and blocks none of them", async (t) => {
