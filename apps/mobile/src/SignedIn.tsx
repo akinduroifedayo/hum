@@ -502,6 +502,8 @@ export function SignedIn({
       token,
       send: credentialFetch(server, devBuild),
       readAccess: () => opened.access(),
+      restorePending: () => opened.restorePending(),
+      syncIdentity,
     });
     refreshKeptDocuments.current = keptDocuments.refresh;
     const transport = httpTransport({
