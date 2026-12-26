@@ -5,7 +5,12 @@ import {
   apiCaller,
   type Fetch,
 } from "../auth/api.ts";
-import { credentialFetch, devBuild, humFetch } from "../auth/server.ts";
+import {
+  automaticReads,
+  credentialFetch,
+  devBuild,
+  humFetch,
+} from "../auth/server.ts";
 import { auditQuery } from "./model.ts";
 import {
   type AuditError,
@@ -27,8 +32,11 @@ export type ExportStart =
   | { kind: "job"; job: AuditExport };
 
 export interface AuditApi {
-  /** One page of 50, newest first; `filter.cursor` asks for the next one. */
-  page(filter: AuditFilter): Promise<AuditAnswer<AuditPage>>;
+  /** One page of 50, newest first; `filter.cursor` asks for the next one. `automatic` when no person asks, so it tells them nothing. */
+  page(
+    filter: AuditFilter,
+    automatic?: boolean,
+  ): Promise<AuditAnswer<AuditPage>>;
   startExport(filter: AuditFilter): Promise<AuditAnswer<ExportStart>>;
   latestExport(): Promise<AuditAnswer<AuditExport | null>>;
   download(id: string): Promise<AuditAnswer<string>>;
@@ -58,6 +66,10 @@ export function auditApi(
       },
     });
   const call = apiCaller(baseUrl, parseAuditError, { ...options, fetch });
+  const callAgain = apiCaller(baseUrl, parseAuditError, {
+    ...options,
+    fetch: automaticReads(fetch),
+  });
   const send: Fetch = credentialFetch(baseUrl, devBuild, fetch);
   const base = `/api/sites/${encodeURIComponent(siteId)}/audit`;
 
@@ -101,8 +113,8 @@ export function auditApi(
   }
 
   return {
-    page: (filter) =>
-      call(
+    page: (filter, automatic = false) =>
+      (automatic ? callAgain : call)(
         `${base}${auditQuery(filter)}`,
         { method: "GET", secret: true, token },
         parseAuditPage,

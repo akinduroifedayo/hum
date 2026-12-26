@@ -36,6 +36,8 @@ export interface PhoneHomeReads
   layout: HomeLayoutApi;
   site: SiteHomeReads;
   shortages: (signal: AbortSignal) => Promise<MonitorRead<ShortageBoard>>;
+  /** The reads no person asked for, so Hum doesn't take it that they saw the answer. */
+  again?: Pick<PhoneHomeReads, "monitor" | "shortages">;
 }
 
 /** The person as they are now, asked again before anything opens. */
@@ -82,6 +84,7 @@ export function openPhoneHome({
   const changes = dataChanged ? { dataChanged } : {};
   const monitor = createMonitor({
     reads: reads.monitor,
+    ...(reads.again ? { again: reads.again.monitor } : {}),
     filters: openingBacklogView.filters,
     ...changes,
   });
@@ -111,7 +114,12 @@ export function openPhoneHome({
   const scope = siteHomeScope(session, person_id, reads.site);
   const site = scope && createSiteHome();
   const shortages = mayReadShortages(session)
-    ? createShortageBoard({ read: reads.shortages, access, ...changes })
+    ? createShortageBoard({
+        read: reads.shortages,
+        ...(reads.again ? { again: reads.again.shortages } : {}),
+        access,
+        ...changes,
+      })
     : null;
   const watch = (current: () => { lost: string | null }) => () => {
     if (current().lost === "session") lose("session_ended");
@@ -153,15 +161,15 @@ export function openPhoneHome({
     async layoutChanged(): Promise<void> {
       await Promise.all([arrange.load(), start.load()]);
     },
-    /** As when a person pulls down or the app comes back. */
-    async refresh(): Promise<void> {
+    /** As when a person pulls down or the app comes back. `automatic` when only the connection did. */
+    async refresh(automatic = false): Promise<void> {
       for (const again of refreshing) again();
       await Promise.all([
-        monitor.refresh(),
+        monitor.refresh(automatic),
         arrange.load(),
         start.refresh(),
         site?.refresh(),
-        shortages?.refresh(),
+        shortages?.refresh(automatic),
       ]);
     },
     close(): void {

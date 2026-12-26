@@ -186,7 +186,11 @@ it("still sends one push for a rejection in a silent group that Hum read by itse
   await good(reassign("Admin", order, id("Manager")));
   await dispatch();
   await readAll(first);
-  assert.deepEqual(await pushes(), [], "a move never pushes");
+  assert.deepEqual(
+    await pushes(),
+    ["Manager: Waiting for your approval. Asked by Priya Sample."],
+    "a move pushes only to who has to answer now",
+  );
 
   await good(reject("Manager", order, REASON));
   await dispatch();
@@ -207,8 +211,8 @@ it("still sends one push for a rejection in a silent group that Hum read by itse
     [],
     "the group has sent its one",
   );
-  assert.deepEqual(await peopleTold(first), []);
-  assert.deepEqual(await peopleTold(second), []);
+  assert.equal(await told({ order, approval: first }), 0);
+  assert.equal(await told({ order, approval: second }), 0);
   assert.equal(await settings(), kept);
 
   await one(by, row.id);
@@ -217,9 +221,9 @@ it("still sends one push for a rejection in a silent group that Hum read by itse
 
 // A late read of each answer, failing once it has read the approval.
 const LATE: Record<string, RegExp> = {
-  "the work order list": /FROM shift\b/,
+  "the work order list": /FROM site_shift\b/,
   "a work order": /JOIN media m ON m\.request_id/,
-  "an asset's work": /FROM crew\b/,
+  "an asset's work": /FROM site_crew\b/,
 };
 for (const [what, late] of Object.entries(LATE))
   it(`tells nobody by an answer that failed: ${what}`, async (t) => {

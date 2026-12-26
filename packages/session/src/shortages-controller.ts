@@ -99,10 +99,13 @@ function openerOf(
 /** One person's board at one site. Another person or site needs a new one. */
 export function createShortageBoard({
   read,
+  again,
   access,
   dataChanged,
 }: {
   read: (signal: AbortSignal) => Promise<MonitorRead<ShortageBoard>>;
+  /** The read no person asked for; `read` without one. */
+  again?: (signal: AbortSignal) => Promise<MonitorRead<ShortageBoard>>;
   /** Answers with current rights, so each look and press is checked again. */
   access: () => ShortageAccess;
   /** Announces a change made on this device. */
@@ -117,6 +120,7 @@ export function createShortageBoard({
   let visit: ShortageVisit | null = null;
   const slot = createMonitorSlot<ShortageBoard>({
     read,
+    again,
     live: () => permitted() !== null,
     changed,
     lost: end,
@@ -160,13 +164,13 @@ export function createShortageBoard({
       : null;
   }
 
-  async function refresh(): Promise<void> {
-    if (permitted()) await slot.refresh();
+  async function refresh(automatic = false): Promise<void> {
+    if (permitted()) await slot.refresh(automatic);
     else end("access");
   }
 
-  const timer = setInterval(() => void refresh(), MONITOR_REFRESH_MS);
-  const unsubscribe = dataChanged?.(() => void refresh());
+  const timer = setInterval(() => void refresh(true), MONITOR_REFRESH_MS);
+  const unsubscribe = dataChanged?.(() => void refresh(true));
 
   function stop() {
     clearInterval(timer);

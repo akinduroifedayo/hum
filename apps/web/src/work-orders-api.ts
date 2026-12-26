@@ -136,12 +136,15 @@ export type SiteWorkOrdersView = WorkOrdersView & {
 };
 
 export interface WorkOrdersApi {
-  /** `automatic` when a timer asks, which isn't the person's activity and tells them nothing. */
+  /** `automatic` when no person asks, here and below: it tells them nothing, and a list isn't their activity. */
   list(
     siteId: string,
     automatic?: boolean,
   ): Promise<WorkOrdersResult<SiteWorkOrdersView>>;
-  detail(id: string): Promise<WorkOrdersResult<WorkOrderDetail>>;
+  detail(
+    id: string,
+    automatic?: boolean,
+  ): Promise<WorkOrdersResult<WorkOrderDetail>>;
   estimatedCostSuggestion(
     id: string,
   ): Promise<WorkOrdersResult<EstimatedCostSuggestion>>;
@@ -200,7 +203,10 @@ export interface WorkOrdersApi {
     siteId: string,
     setting: PrioritySetting,
   ): Promise<WorkOrdersResult<PrioritySetting>>;
-  forAsset(assetId: string): Promise<WorkOrdersResult<AssetWorkView>>;
+  forAsset(
+    assetId: string,
+    automatic?: boolean,
+  ): Promise<WorkOrdersResult<AssetWorkView>>;
   similarFixes(id: string): Promise<WorkOrdersResult<SimilarFix[]>>;
   /** The AI lines already written for that list. Asks the AI nothing. */
   similarFixSummary(id: string): Promise<WorkOrdersResult<SimilarFixSummary>>;
@@ -594,7 +600,8 @@ export function createWorkOrdersApi(
         { method: "GET" },
         parsed(parseSiteWorkOrdersView),
       ),
-    detail: (id) => call(orderPath(id), { method: "GET" }, detail),
+    detail: (id, automatic = false) =>
+      (automatic ? callAgain : call)(orderPath(id), { method: "GET" }, detail),
     approvalRules: (siteId) =>
       call(
         `/api/sites/${encodeURIComponent(siteId)}/approval-rules`,
@@ -746,8 +753,8 @@ export function createWorkOrdersApi(
         { method: "PUT", body },
         parsed(parsePrioritySetting),
       ),
-    forAsset: (assetId) =>
-      call(
+    forAsset: (assetId, automatic = false) =>
+      (automatic ? callAgain : call)(
         `/api/assets/${encodeURIComponent(assetId)}/work-orders`,
         { method: "GET" },
         parsed(parseAssetWorkView),

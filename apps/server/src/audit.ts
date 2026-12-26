@@ -153,11 +153,13 @@ export { csvCell };
 type Db = Pool | PoolClient;
 
 export interface AuditService {
+  /** `automatic` when no person asked for it, so it tells them of no rejection. */
   page(
     personId: string,
     siteId: string,
     filter: AuditFilter,
     size?: number,
+    automatic?: boolean,
   ): Promise<AuditPage | AuditError>;
   /**
    * A CSV at once, or a background export over the threshold. `worded` puts
@@ -3870,7 +3872,7 @@ export function createAuditService({
   }
 
   return {
-    async page(personId, siteId, filter, size = PAGE_SIZE) {
+    async page(personId, siteId, filter, size = PAGE_SIZE, automatic = false) {
       const viewer = await readViewer(pool, personId, siteId);
       if ("error" in viewer) return viewer;
       const { table } = filter;
@@ -3898,7 +3900,6 @@ export function createAuditService({
       const names = await readNames(pool, viewer, shown);
       const counts = await readCounts(pool, viewer, filter);
       const last = shown.at(-1);
-      await tellOf(personId, shown);
       // i18n-ignore: audit activity filter code
       const keys: readonly string[] =
         table === "pm"
@@ -3906,7 +3907,7 @@ export function createAuditService({
           : table
             ? auditActivityKinds[table]
             : [...auditKinds, ...auditSources];
-      return {
+      const page = {
         entries: shown.map((r) => toView(r, viewer, names, true, table)),
         total: counts.total,
         nextCursor: more && last ? encodeCursor(last.sort_at, last.id) : null,
@@ -3923,6 +3924,8 @@ export function createAuditService({
           ]),
         ),
       };
+      if (!automatic) await tellOf(personId, shown);
+      return page;
     },
 
     async startExport(personId, siteId, input, request, worded = (job) => job) {

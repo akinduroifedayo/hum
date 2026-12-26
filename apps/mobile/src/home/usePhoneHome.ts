@@ -7,6 +7,7 @@ import type {
 import type { SiteHomeState } from "@hum/session/site-home";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
+import { automaticReads, humFetch } from "../auth/server.ts";
 import { backlogApi } from "../backlog/api.ts";
 import type { InsightChoice } from "../backlog/insight-choice.ts";
 import { complianceApi } from "../pm-compliance/api.ts";
@@ -113,6 +114,7 @@ export function usePhoneHome(options: PhoneHomeOptions): PhoneHome | null {
   useEffect(() => {
     const person = signedInAs.current;
     if (key === null || siteId === null || person === null) return;
+    const timer = { fetch: automaticReads(humFetch) };
     const made = openPhoneHome({
       reads: {
         monitor: monitorApi(server, token, siteId),
@@ -122,6 +124,10 @@ export function usePhoneHome(options: PhoneHomeOptions): PhoneHome | null {
         summary: complianceApi(server, token, siteId).summary,
         site: siteHomeReads(server, token, siteId),
         shortages: shortagesRead(server, token, siteId),
+        again: {
+          monitor: monitorApi(server, token, siteId, timer),
+          shortages: shortagesRead(server, token, siteId, timer),
+        },
       },
       access: () => ({
         person_id: latest.current.personId,
@@ -143,7 +149,7 @@ export function usePhoneHome(options: PhoneHomeOptions): PhoneHome | null {
     const back = online && !wasOnline.current;
     wasOnline.current = online;
     if (!home) return;
-    if (back) void home.refresh();
+    if (back) void home.refresh(true);
     const foreground = AppState.addEventListener("change", (now) => {
       if (now === "active") void home.refresh();
     });

@@ -258,15 +258,17 @@ export function createMonitorService({
       return held ? run(db, held) : NOT_FOUND;
     });
 
-  /** An answer with orders in it, keeping whom it tells of a rejection once its snapshot is read. */
+  /** An answer with orders in it, keeping whom it tells of a rejection once its snapshot is read. A timer's tells nobody. */
   const telling = async <
     T extends { orders: Parameters<typeof tellRejections>[2] },
   >(
     person: string,
+    automatic: boolean,
     answer: Promise<T | typeof NOT_FOUND>,
   ) => {
     const read = await answer;
-    if (!("error" in read)) await tellRejections(pool, person, read.orders);
+    if (!automatic && !("error" in read))
+      await tellRejections(pool, person, read.orders);
     return read;
   };
 
@@ -324,11 +326,13 @@ export function createMonitorService({
     person: string,
     site: string,
     filters: BacklogFilters,
+    automatic: boolean,
   ) {
     switch (widget) {
       case "assigned_work":
         return telling(
           person,
+          automatic,
           reading(person, site, (db, held) =>
             assignedWork(db, site, person, held, filters),
           ),
@@ -346,6 +350,7 @@ export function createMonitorService({
       case "crew":
         return telling(
           person,
+          automatic,
           reading(person, site, (db, held) => crewHome(db, site, person, held)),
         );
     }
@@ -413,9 +418,10 @@ export function createMonitorService({
       person: string,
       site: string,
       filters: BacklogFilters,
+      automatic = false,
     ) {
       const as_of = new Date().toISOString();
-      const data = await dataOf(widget, person, site, filters);
+      const data = await dataOf(widget, person, site, filters, automatic);
       return "error" in data ? data : { site_id: site, as_of, filters, data };
     },
 

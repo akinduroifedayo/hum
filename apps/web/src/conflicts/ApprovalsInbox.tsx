@@ -321,7 +321,9 @@ export function ApprovalsInbox({
   const wasOnline = useRef(online);
   useEffect(() => {
     if (online && !wasOnline.current && openNow.current)
-      void read(openNow.current);
+      void read(openNow.current, {
+        automatic: shownNow.current?.item.approval_id === openNow.current,
+      });
     wasOnline.current = online;
   }, [online, read]);
 

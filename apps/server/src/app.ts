@@ -3798,7 +3798,11 @@ export function createApp({
     app.get("/api/assets/:id/work-orders", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
-      const result = await workOrders.forAsset(req.personId, req.id);
+      const result = await workOrders.forAsset(
+        req.personId,
+        req.id,
+        isAutomatic(c),
+      );
       return "error" in result ? workOrderError(c, result) : c.json(result);
     });
   }
@@ -4993,7 +4997,13 @@ export function createApp({
       const { query, limit } = ownPage(c, "cursor");
       const filter = auditFilter(c, query);
       if (!filter) return auditError(c, { error: "bad_request" });
-      const result = await audit.page(req.personId, req.siteId, filter, limit);
+      const result = await audit.page(
+        req.personId,
+        req.siteId,
+        filter,
+        limit,
+        isAutomatic(c),
+      );
       return "error" in result
         ? auditError(c, result)
         : c.json(auditPageAs(result, readable(c)));

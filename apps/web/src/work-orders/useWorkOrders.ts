@@ -44,8 +44,13 @@ export interface WorkOrders {
   list: ListState;
   details: Readonly<Record<string, DetailState>>;
   reload: () => void;
-  /** Answers once the read is over, with what it read or null. */
-  loadDetail: (id: string) => Promise<WorkOrderDetail | null>;
+  /** `reload` when no person asked, so it tells them of no rejection. */
+  reloadAutomatically: () => void;
+  /** Answers once the read is over, with what it read or null. `automatic` when no person asked. */
+  loadDetail: (
+    id: string,
+    automatic?: boolean,
+  ) => Promise<WorkOrderDetail | null>;
   submitApproval: (
     id: string,
     approvalId: string,
@@ -177,11 +182,26 @@ export function useWorkOrders({
   );
 
   const reload = useCallback(() => loadList(false), [loadList]);
+  const reloadAutomatically = useCallback(
+    () => loadList(false, true),
+    [loadList],
+  );
 
+  // A connection that came back reads again what the person already has.
+  const read = useRef<{ online: boolean; load: typeof loadList } | null>(null);
+  const loaded = list.kind !== "loading" && list.view !== null;
+  const hasList = useRef(loaded);
+  hasList.current = loaded;
   useEffect(() => {
-    void online;
-    if (active) reload();
-  }, [active, online, reload]);
+    if (!active) {
+      read.current = null;
+      return;
+    }
+    const was = read.current;
+    read.current = { online, load: loadList };
+    const changed = was?.load === loadList && was.online !== online;
+    loadList(false, changed && hasList.current);
+  }, [active, online, loadList]);
 
   useEffect(() => {
     if (!active || !online || !watchQueue) return;
@@ -227,12 +247,12 @@ export function useWorkOrders({
   );
 
   const loadDetail = useCallback(
-    (id: string) => {
+    (id: string, automatic = false) => {
       const asked = siteId;
       setDetails((was) =>
         was[id] ? was : { ...was, [id]: { kind: "loading" } },
       );
-      return api.detail(id).then((answered) => {
+      return api.detail(id, automatic).then((answered) => {
         // An address can pair a work order with another of its reader's sites.
         const result: typeof answered =
           answered.ok && answered.value.work_order.site_id !== asked
@@ -278,6 +298,7 @@ export function useWorkOrders({
     list,
     details,
     reload,
+    reloadAutomatically,
     loadDetail,
     submitApproval: async (id, approvalId) => {
       const asked = api.submitApproval(id, approvalId);

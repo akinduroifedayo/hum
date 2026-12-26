@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, afterEach, before, it, type TestContext } from "node:test";
 import {
   AUTOMATIC_READ_HEADER,
+  defaultPrioritySetting,
   MONITOR_REFRESH_MS,
   sampleSession,
   withRole,
@@ -81,6 +82,7 @@ function running(type: Parameters<typeof mount>[0], first: Props) {
 const ORDERS = {
   work_orders: [],
   sub_types: [],
+  priority_setting: defaultPrioritySetting,
   shifts: [],
   crews: [],
   people: [],

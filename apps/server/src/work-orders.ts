@@ -158,12 +158,17 @@ import {
   createWeekLockService,
   type WeekLockService,
 } from "./week-lock.ts";
-import { approvalRefusedStart, toldOf } from "./work-order-approval-reads.ts";
+import {
+  approvalRefusedStart,
+  tellRejections,
+  toldOf,
+} from "./work-order-approval-reads.ts";
 import {
   approvalAsksOn,
   approvalAtStart,
   askForApproval,
   endCancelledApproval,
+  readApprovals,
   recordStartedBefore,
   ruledWorkOf,
   withApprovals,
@@ -347,6 +352,7 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
   forAsset(
     personId: string,
     assetId: string,
+    automatic?: boolean,
   ): Promise<AssetWorkView | WorkOrderError>;
 }
 
@@ -423,6 +429,17 @@ async function readDetail(
   personId: string,
   automatic = false,
 ): Promise<WorkOrderDetail> {
+  const detail = await readUntold(db, id, personId);
+  if (!automatic) await tellRejections(db, personId, [detail.work_order]);
+  return detail;
+}
+
+/** `readDetail` for an answer with more still to read, which tells once it is whole. */
+async function readUntold(
+  db: Db,
+  id: string,
+  personId: string,
+): Promise<WorkOrderDetail> {
   const events = await db.query(
     `SELECT ${EVENT_COLUMNS} FROM work_order_event e
      WHERE e.work_order_id = $1 ORDER BY e.created_at, e.id`,
@@ -439,11 +456,11 @@ async function readDetail(
     [id],
   );
   const order = toOrder(await readRow(db, id));
-  const [approved] = await withApprovals(db, [order], {
-    id: personId,
-    held: await rolesOnWorkOrder(db, personId, order),
-    automatic,
-  });
+  const [approved] = await readApprovals(
+    db,
+    [order],
+    await rolesOnWorkOrder(db, personId, order),
+  );
   return {
     work_order: approved as WorkOrder,
     approval_asks_on: await approvalAsksOn(db, id),
@@ -472,12 +489,7 @@ async function readGuestDetail(
   guestId: string,
   automatic = false,
 ): Promise<WorkOrderDetail> {
-  const { approval_asks_on: _, ...full } = await readDetail(
-    db,
-    id,
-    guestId,
-    automatic,
-  );
+  const { approval_asks_on: _, ...full } = await readUntold(db, id, guestId);
   const assignedBinCount = (
     await db.query<NonNullable<WorkOrderDetail["assigned_bin_count"]>>(
       `SELECT a.id, b.id AS bin_id, p.name AS part_name,
@@ -525,6 +537,7 @@ async function readGuestDetail(
      ORDER BY c.resolved_at DESC, c.id`,
     [id, guestId],
   );
+  if (!automatic) await tellRejections(db, guestId, [full.work_order]);
   return {
     ...full,
     guest_rejections: rejected.rows,
@@ -1442,12 +1455,9 @@ export function createWorkOrdersService({
         [siteId],
       );
       const orders = await workOrdersAt(pool, siteId);
-      return {
-        work_orders: await withApprovals(pool, orders, {
-          id: personId,
-          held,
-          automatic,
-        }),
+      const shown = await readApprovals(pool, orders, held);
+      const view = {
+        work_orders: shown,
         ...(includeBreakIn
           ? {
               break_in_work_order_ids: await breakInWorkOrderIds(
@@ -1465,6 +1475,8 @@ export function createWorkOrdersService({
         crews: await crewsOf(pool, siteId),
         people: await peopleOf(pool, siteId),
       };
+      if (!automatic) await tellRejections(pool, personId, shown);
+      return view;
     },
 
     async prioritySetting(personId, siteId) {
@@ -1691,7 +1703,7 @@ export function createWorkOrdersService({
       if (!visible) return { error: "not_found" };
       if (visible.held.guest)
         return readGuestDetail(pool, id, personId, automatic);
-      const detail = await readDetail(pool, id, personId, automatic);
+      const detail = await readUntold(pool, id, personId);
       const photos = await pool.query<{ id: string }>(
         `SELECT m.id FROM request r
          JOIN media m ON m.request_id = r.id AND m.site_id = r.site_id
@@ -1703,14 +1715,15 @@ export function createWorkOrdersService({
       );
       if (photos.rows.length)
         detail.request_photo_ids = photos.rows.map((photo) => photo.id);
-      if (detail.work_order.purchase_services_booked == null) return detail;
-      const service_bookings = await serviceBookingsOf(
-        pool,
-        visible.site_id,
-        id,
-        mayDo(visible.held, "readPurchases"),
-      );
-      return { ...detail, service_bookings };
+      if (detail.work_order.purchase_services_booked != null)
+        detail.service_bookings = await serviceBookingsOf(
+          pool,
+          visible.site_id,
+          id,
+          mayDo(visible.held, "readPurchases"),
+        );
+      if (!automatic) await tellRejections(pool, personId, [detail.work_order]);
+      return detail;
     },
 
     async create(personId, siteId, input) {
@@ -1957,7 +1970,7 @@ export function createWorkOrdersService({
       }
     },
 
-    async forAsset(personId, assetId) {
+    async forAsset(personId, assetId, automatic) {
       const res = await pool.query<{ site_id: string }>(
         `SELECT a.site_id FROM asset a JOIN site s ON s.id = a.site_id
          WHERE a.id = $2::uuid AND a.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
@@ -1990,14 +2003,15 @@ export function createWorkOrdersService({
          ORDER BY e.work_order_id, e.created_at DESC`,
         [site, ids],
       );
-      const workOrders = await withApprovals(
+      const workOrders = await readApprovals(
         pool,
         orders.rows.map((r) => toOrder(toRow(r))),
-        { id: personId, held },
+        held,
       );
       const crews = mayDo(held, "recordAssetDowntime")
         ? await crewsOf(pool, site)
         : [];
+      if (!automatic) await tellRejections(pool, personId, workOrders);
       return {
         work_orders: workOrders,
         child_assets: below.rows.length,

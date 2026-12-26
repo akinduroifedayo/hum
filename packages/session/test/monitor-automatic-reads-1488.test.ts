@@ -56,6 +56,7 @@ it("asks for every Monitor widget as the timer each minute and after a save, and
     reads: c.widgets("person"),
     again: c.widgets("timer"),
     filters: NONE,
+    follows: ["assigned_work", "maintenance", "recent_activity"],
     dataChanged: c.dataChanged,
   });
   t.after(() => monitor.close());

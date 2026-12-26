@@ -69,11 +69,15 @@ export function AssetWork({
     | { kind: "failed" }
   >({ kind: "loading" });
   const [tries, setTries] = useState(0);
+  const asked = useRef("");
   useEffect(() => {
-    void tries;
     void version;
+    const ask = `${assetId} ${tries}`;
+    // A new version is another reader's change, so no person asked.
+    const automatic = asked.current === ask;
     let live = true;
-    void api.forAsset(assetId).then((result) => {
+    void api.forAsset(assetId, automatic).then((result) => {
+      if (live && result.ok) asked.current = ask;
       if (live)
         setState(
           result.ok

@@ -478,7 +478,7 @@ export function WorkOrdersPage({
     refreshProjection: board === "work_orders",
     watchQueue: board === "work_orders" && mayHere(session, "planWorkOrders"),
   });
-  const { list, details, loadDetail, reload } = works;
+  const { list, details, loadDetail, reload, reloadAutomatically } = works;
   const view = list.kind === "loading" ? null : list.view;
   const orders = view?.work_orders ?? [];
   const breakIn = useMemo(
@@ -759,7 +759,7 @@ export function WorkOrdersPage({
   const drafting = detail?.closeout_draft?.state === "drafting";
   useEffect(() => {
     if (!drafting || !online || selected === null) return;
-    const id = setInterval(() => loadDetail(selected), DRAFT_POLL_MS);
+    const id = setInterval(() => loadDetail(selected, true), DRAFT_POLL_MS);
     return () => clearInterval(id);
   }, [drafting, online, selected, loadDetail]);
   const record = useRecordActivity(
@@ -790,9 +790,9 @@ export function WorkOrdersPage({
     (orderId && lateEntries?.late("work_order", orderId)?.open) || 0;
   const lateSeen = useRef<{ id: string; open: number } | null>(null);
   const readAgain = useEffectEvent((id: string) => {
-    reload();
-    record?.retry();
-    loadDetail(id);
+    reloadAutomatically();
+    record?.readAgain();
+    loadDetail(id, true);
     setPartsRefresh((n) => n + 1);
   });
   useEffect(() => {

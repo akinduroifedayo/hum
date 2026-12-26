@@ -221,7 +221,7 @@ export function createPlannerHome({
 }: {
   who: () => Pick<HomeAccess, "person_id" | "session">;
   read: (signal: AbortSignal) => Promise<MonitorRead<PlannerWork>>;
-  /** The timer's read; `read` without one. */
+  /** The read no person asked for; `read` without one. */
   again?: (signal: AbortSignal) => Promise<MonitorRead<PlannerWork>>;
   day?: string | undefined;
   dataChanged?: (listener: () => void) => () => void;
@@ -307,7 +307,7 @@ export function createPlannerHome({
   }
 
   const timer = setInterval(() => void refresh(true), MONITOR_REFRESH_MS);
-  const unsubscribe = dataChanged?.(() => void refresh());
+  const unsubscribe = dataChanged?.(() => void refresh(true));
 
   function stop() {
     clearInterval(timer);
