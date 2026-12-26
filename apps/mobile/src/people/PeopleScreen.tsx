@@ -253,7 +253,13 @@ export function PeopleScreen({
       <Banner
         icon="no-connection"
         lead={noConnection.title}
-        body={list ? noConnection.saved(clock(list.at)) : noConnection.body}
+        body={
+          list
+            ? noConnection.saved(clock(list.at))
+            : tab === "roles"
+              ? noConnection.body
+              : noConnection.nothingSaved
+        }
         inset
       />
     ) : notice === "load-error" ? (
@@ -373,7 +379,7 @@ export function PeopleScreen({
                       )}
                     </View>
                   ) : null}
-                  {ios || large ? null : (
+                  {ios || large || !(list || reach === "asking") ? null : (
                     <SectionTitle title={site.name} style={styles.inset} />
                   )}
                   {list && showAgents ? (

@@ -84,7 +84,26 @@ const personFirst: Move = (lines, name) => {
   return [...rest.slice(0, first), person, ...rest.slice(first)];
 };
 
-const moves: Move[] = [search, roleUnderName, lock, readOnlySites, personFirst];
+/** With nothing saved, the page says why its list is missing, with no heading over the gap. */
+const nothingSaved: Move = (lines, name) =>
+  /^people: .*, nothing saved$/.test(name)
+    ? lines
+        .filter((line) => line !== "# Dallas Plant 02")
+        .map((line) =>
+          line === "People and roles change only with a connection."
+            ? "Connect to Hum to load people and agents."
+            : line,
+        )
+    : lines;
+
+const moves: Move[] = [
+  search,
+  roleUnderName,
+  lock,
+  readOnlySites,
+  personFirst,
+  nothingSaved,
+];
 
 export const moved = (name: string, before: Lines, platform: string): Lines =>
   moves.reduce((lines, move) => move(lines, name, platform), before);

@@ -339,6 +339,26 @@ describe("audit entries", () => {
     assert.equal(recordActivityTotal(withoutCounts, true, oldAll), 1);
   });
 
+  it("has no total until the history loads, however many comments it has", () => {
+    assert.equal(recordActivityTotal(null, false, null, 0), null);
+    assert.equal(recordActivityTotal(null, false, null, 2), null);
+    const all = trailFrom("all", page({ total: 6 }), 1);
+    assert.equal(recordActivityTotal(all, false, null, 2), 8);
+    assert.equal(recordActivityTotal(null, false, all, 2), 8);
+  });
+
+  it("gives a kind no count until the history loads", () => {
+    assert.deepEqual(
+      kindChips("work_order", null, null, 2).map((c) => [c.label, c.count]),
+      [
+        ["All", null],
+        ["Comments", 2],
+        ["Work", null],
+        ["Conflicts", null],
+      ],
+    );
+  });
+
   it("offers every kind for the record type, 0 included, All first", () => {
     assert.deepEqual(
       kindChips("asset", { "Field edits": 4, Conflicts: 1 }, 6).map((c) => [

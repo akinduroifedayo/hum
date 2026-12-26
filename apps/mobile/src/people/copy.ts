@@ -44,6 +44,7 @@ export const peopleScreen = {
 export const noConnection = {
   title: t("mobile.people.copy.noConnection.title"),
   body: t("mobile.people.copy.noConnection.body"),
+  nothingSaved: t("mobile.people.copy.noConnection.nothingSaved"),
   saved: (time: string) => t("mobile.people.copy.noConnection.saved", { time }),
 };
 

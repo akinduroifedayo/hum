@@ -680,7 +680,7 @@ export function KindFilter({
             options={chips.map((c) => ({
               id: c.value ?? "",
               label: c.label,
-              detail: c.count.toLocaleString("en-US"),
+              detail: c.count?.toLocaleString("en-US"),
             }))}
             selected={value ?? ""}
             onPick={(id) => {
@@ -711,8 +711,12 @@ export function KindFilter({
           }
         >
           <Chip
-            label={activityCopy.chip(chip.label, chip.count)}
-            count={chip.count}
+            label={
+              chip.count === null
+                ? chip.label
+                : activityCopy.chip(chip.label, chip.count)
+            }
+            count={chip.count ?? undefined}
             name={chip.label}
             chosen={chip.value === value}
             radio
@@ -851,6 +855,8 @@ export interface RecordActivity extends Pages {
   kind: string | null;
   /** `All` and the tab's count: every entry on the record, once Hum has said. */
   all: number | null;
+  /** How many of each kind, from what Hum last said about the record. */
+  counts: Record<string, number> | null;
   local: LocalEdit[];
   setKind: (kind: string | null) => void;
 }
@@ -890,7 +896,12 @@ export function useRecordActivity(
   );
   const allKey = filterKey({ table, record: recordId });
   const cachedAll = scope ? auditMemory.read(scope, allKey) : null;
-  const all = recordActivityTotal(pages.trail, kind !== null, cachedAll);
+  const all = recordActivityTotal(
+    pages.trail,
+    kind !== null,
+    cachedAll,
+    thread?.views.length,
+  );
   const localEdits = access?.localEdits;
   const local = useMemo(
     () => (localEdits ? localEdits(table, recordId) : []),
@@ -902,8 +913,8 @@ export function useRecordActivity(
     table,
     recordId,
     kind,
-    all:
-      all === null && !thread ? null : (all ?? 0) + (thread?.views.length ?? 0),
+    all,
+    counts: (pages.trail ?? cachedAll)?.activityCounts ?? null,
     local,
     setKind: (next) => setKind(validKind(table, next)),
   };
@@ -957,11 +968,9 @@ export function ActivityPanel({
   );
   const chips = kindChips(
     activity.table,
-    {
-      ...(t?.activityCounts ?? {}),
-      ...(thread ? { Comments: thread.views.length } : {}),
-    },
-    activity.all ?? 0,
+    activity.counts,
+    activity.all,
+    thread?.views.length,
   );
   const stale = t !== null && (load === "unreachable" || load === "failed");
   const footer =
@@ -1063,15 +1072,19 @@ export function ActivityPanel({
           {activityCopy.inHum(clockText(t.loadedAt, zone))}
         </HumText>
       ) : null}
-      {kind !== "Comments" && t === null && access && !thread ? (
+      {kind !== "Comments" && t === null && access?.maySee ? (
         load === "asking" ? (
-          showSkeleton ? (
+          showSkeleton && !thread ? (
             <StepBones label={trail.loadingOlder} rows={3} />
           ) : null
         ) : (
           <View style={[styles.note, styles.flush]}>
             <HumText type="body" color={colors.textSecondary}>
-              {load === "failed" ? trail.errorBody : activityCopy.noCache}
+              {load === "failed"
+                ? trail.errorBody
+                : activity.all === null
+                  ? activityCopy.noCache
+                  : trail.offlineNothing}
             </HumText>
             {load === "failed" && online ? (
               <TextButton

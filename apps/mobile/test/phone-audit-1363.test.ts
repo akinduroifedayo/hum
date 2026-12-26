@@ -10,6 +10,7 @@ import type { AuditEntryView, AuditExport } from "../src/audit/types.ts";
 import { auditKinds, auditSources } from "../src/audit/types.ts";
 import { timeZoneLabel } from "../src/auth/first-run.ts";
 import { filterOptions } from "../src/shell/filter-options.ts";
+import { largeTextScale } from "../src/shell/layout.ts";
 import { offlineGlyph } from "../src/shell/states-model.ts";
 import { type Look, type Part, stage, styleOf } from "./draw-part.ts";
 import {
@@ -1276,5 +1277,80 @@ describe("how one entry looks", () => {
       }
       inside(drawn);
     }
+  });
+});
+
+describe("A record's Activity before its history loads", () => {
+  const { activity } = auditCopy;
+  const shown = (look: Look, load: string, over: object = {}) =>
+    stage("audit/ui.tsx", "ActivityPanel", {
+      ...look,
+      more,
+      extra: {
+        ...phone,
+        usePhoneCommentControls: () => ({}),
+        PhoneCommentComposer: () => h("View", {}),
+      },
+    })({
+      activity: {
+        trail: null,
+        load,
+        older: null,
+        local: [],
+        kind: null,
+        thread: { ref: { table: "asset", id: "a1" }, views: [], zone: ZONE },
+        table: "asset",
+        recordId: "a1",
+        all: null,
+        counts: null,
+        setKind: press,
+        retry: press,
+        ...over,
+      },
+      access: { online: load === "failed", timeZone: ZONE, maySee: true },
+      name: "Main pump",
+    });
+
+  it("counts nothing as 0 and says when it shows, beside the comments", () => {
+    for (const look of looks) {
+      const drawn = shown(look, "unreachable");
+      const text = texts(drawn).map(said);
+      assert.ok(text.includes(activity.noCache));
+      const kinds = pressable(drawn).map((p) => String(p.props.label));
+      if (look.fontScale < largeTextScale)
+        assert.deepEqual(
+          kinds.filter((kind) => /\d/.test(kind)),
+          [activity.chip("Comments", 0)],
+        );
+    }
+  });
+
+  it("keeps what it knew when a kind isn't loaded, and says when that loads", () => {
+    for (const load of ["asking", "unreachable"]) {
+      const drawn = shown({}, load, {
+        all: 9,
+        counts: { "Field edits": 4, Readings: 5 },
+        kind: "Readings",
+      });
+      const kinds = pressable(drawn).map((p) => String(p.props.label));
+      for (const [kind, count] of [
+        ["All", 9],
+        ["Field edits", 4],
+        ["Readings", 5],
+      ] as const)
+        assert.ok(kinds.includes(activity.chip(kind, count)), kind);
+      const text = texts(drawn).map(said);
+      assert.ok(!text.includes(activity.noCache));
+      assert.equal(
+        text.includes(auditCopy.trail.offlineNothing),
+        load === "unreachable",
+      );
+    }
+  });
+
+  it("offers Try again when the history fails", () => {
+    const drawn = shown({}, "failed");
+    assert.ok(texts(drawn).map(said).includes(auditCopy.trail.errorBody));
+    button(drawn, auditCopy.trail.tryAgain);
   });
 });
