@@ -6,6 +6,8 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import {
   type AiFeature,
+  dayIn,
+  parseAgentWithKey,
   parseSimilarFixes,
   parseSimilarFixSummary,
   type Role,
@@ -14,6 +16,7 @@ import { createAiGateway, parseAiConfig } from "../src/ai.ts";
 import { createApp } from "../src/app.ts";
 import { createSimilarFixSummaries } from "../src/similar-fixes-summary.ts";
 import {
+  noonZone,
   PASSWORD,
   type SyncHarness,
   services,
@@ -34,6 +37,7 @@ let stub: Server;
 let h: SyncHarness;
 let app: ReturnType<typeof createApp>;
 let clock = Date.parse("2026-08-20T07:58:00.000Z");
+const zone = noonZone();
 let site = "";
 let elsewhere = "";
 let line = "";
@@ -107,8 +111,8 @@ async function job({
   const id = randomUUID();
   await direct(
     `INSERT INTO work_order (id, site_id, code, asset_id, location_id, title, work_type,
-       status, status_since, urgency, priority, target_from, finish_by, assignee_ids)
-     VALUES ($1, $2, $3, $4, $5, $6, 'breakdown', $7, $8, 'normal', 3, $8, $8, $9)`,
+       status, status_since, urgency, priority, target_from, finish_by, assignee_ids, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, 'breakdown', $7, $8, 'normal', 3, $8, $8, $9, $10)`,
     [
       id,
       site,
@@ -119,6 +123,7 @@ async function job({
       status,
       on(day),
       JSON.stringify(assignees),
+      h.admin,
     ],
   );
   const pick = (text: string | null) =>
@@ -252,7 +257,14 @@ before(async () => {
     people.set(who, { id, token: (await h.signIn(id)).token });
   }
   const member = (who: string) => people.get(who)?.id ?? "";
-  site = (await h.createSite("Lakeside Plant", [member("Technician")])).id;
+  site = (
+    await h.createSite(
+      "Lakeside Plant",
+      [member("Technician")],
+      ["Technician"],
+      zone,
+    )
+  ).id;
   elsewhere = (await h.createSite("Hillside Plant", [])).id;
   await withActor(h.pool, h.admin, async (tx) => {
     for (const role of ["Manager", "Planner", "Requester"] as Role[])
@@ -433,6 +445,100 @@ describe("what leaves Hum", () => {
       assert.match(typedOnly, /Drive belt/);
     });
 
+  it("sends an Admin's request no rate, labour cost or total the site holds", async (t) => {
+    const admin = (await h.signIn(h.admin)).token;
+    people.set("Admin", { id: h.admin, token: admin });
+    const was = clock;
+    clock = Date.now();
+    t.after(() => {
+      clock = was;
+    });
+    const ok = async (who: string, path: string, body: unknown) => {
+      const res = await app.request(path, {
+        method: "POST",
+        headers: {
+          ...h.bearer(tokenOf(who)),
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+      assert.ok(res.ok, `${path} ${await res.clone().text()}`);
+      return res.json();
+    };
+    const today = dayIn(zone, new Date());
+    for (const [target, rate] of [
+      [{ kind: "site_default" }, "613.00"],
+      [{ kind: "person", person_id: people.get("Technician")?.id }, "617.00"],
+    ])
+      await ok("Admin", `/api/sites/${site}/labour-rates`, {
+        target,
+        rate,
+        from: today,
+      });
+    const open = await job({ status: "in_progress", day: 20 });
+    const past = await job({
+      status: "in_progress",
+      title: "Belt slips, labour rate forty-five an hour",
+      assignees: [people.get("Technician")?.id ?? ""],
+    });
+    await direct("UPDATE work_order SET lead_id = $2 WHERE id = $1", [
+      past,
+      people.get("Technician")?.id,
+    ]);
+    await ok("Technician", `/api/work-orders/${past}/time`, {
+      kind: "manual",
+      started_at: new Date(Date.now() - 62 * 60_000).toISOString(),
+      ended_at: new Date(Date.now() - 60_000).toISOString(),
+    });
+    await ok("Technician", `/api/work-orders/${past}/other-costs`, {
+      id: randomUUID(),
+      description: "Crane hire",
+      amount: "619.00",
+      category_key: "equipment_hire",
+      receipt_media_id: null,
+    });
+    await direct(
+      `INSERT INTO work_order_closeout (id, site_id, cause, remedy, parts_used)
+       VALUES ($1, $2, $3, $4, '[]')`,
+      [
+        past,
+        site,
+        JSON.stringify({ key: "other", text: "Worn belt B-52" }),
+        JSON.stringify({ key: "other", text: "Tensioned to 45 Nm, 45/h" }),
+      ],
+    );
+    await direct("UPDATE work_order SET status = 'closed' WHERE id = $1", [
+      past,
+    ]);
+    const costs = await app.request(`/api/work-orders/${past}/labour`, {
+      headers: h.bearer(admin),
+    });
+    assert.match(await costs.text(), /617/, "the Admin may see the rate");
+
+    assert.ok((await write(open, "Admin")).summary);
+    assert.deepEqual(requests, [
+      {
+        path: "/hum",
+        body: JSON.stringify({
+          feature: "similar_fixes",
+          data: {
+            fixes: [
+              JSON.stringify({
+                problem: "Belt slips",
+                cause: "Worn belt B-52",
+                remedy: "Tensioned to 45 Nm",
+                parts: [],
+                time: "1 h 1 min",
+                same_asset: true,
+              }),
+            ],
+            language: "en",
+          },
+        }),
+      },
+    ]);
+  });
+
   it("refuses an answer with a figure that was only typed", async () => {
     const open = await job({ status: "in_progress", day: 20 });
     await job({ remedy: "Belt replaced 420", minutes: 38 });
@@ -524,6 +630,8 @@ describe("the summary", () => {
 
   for (const [what, reply] of [
     ["names an amount", says("A new belt fixed it for 420 USD.")],
+    ["names a labour rate", says("A new belt, at the labour rate.")],
+    ["names an amount in words", says("A new belt, forty-five in all.")],
     ["names a cost in words", says("A new belt cost four hundred.")],
     ["holds a number the list doesn't", says("Three belts in 77 min.")],
     ["names a work order", says("See WO-1012 for the belt.")],
@@ -613,6 +721,80 @@ describe("who gets it", () => {
     for (const method of ["GET", "POST"])
       assert.equal((await call(method, open)).status, 404);
     assert.equal(requests.length, 0);
+  });
+
+  it("a key reads it where it reads the list, and never has the AI write it", async () => {
+    people.set("Admin", {
+      id: h.admin,
+      token: (await h.signIn(h.admin)).token,
+    });
+    const asAdmin = async (method: string, path: string, body: unknown) => {
+      const res = await app.request(path, {
+        method,
+        headers: {
+          ...h.bearer(tokenOf("Admin")),
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+      assert.ok(res.ok, `${path} ${await res.clone().text()}`);
+      return res;
+    };
+    const agent = async (name: string, at: string, role: Role) => {
+      const made = parseAgentWithKey(
+        await (
+          await asAdmin("POST", "/api/agents", {
+            name,
+            acts_for_id: null,
+            sites: [{ site_id: at, roles: [role] }],
+            company_role: null,
+          })
+        ).json(),
+      );
+      people.set(name, { id: made.agent.id, token: made.key.key });
+      return made.agent.id;
+    };
+    await agent("Reader Bot", site, "Technician");
+    await agent("Far Bot", elsewhere, "Technician");
+    const quiet = await agent("Quiet Bot", site, "Planner");
+    await asAdmin("PUT", `/api/agents/${quiet}/read-only`, { on: true });
+
+    const { open } = await pair();
+    const refusal = async (res: Response) => {
+      const body = (await res.json()) as { error: string; message: string };
+      assert.equal(typeof body.message, "string");
+      return [res.status, body.error];
+    };
+    for (const who of ["Reader Bot", "Quiet Bot", "Far Bot"])
+      assert.deepEqual(await refusal(await call("POST", open, who)), [
+        403,
+        who === "Quiet Bot" ? "agent_read_only" : "not_yet_for_agents",
+      ]);
+    assert.equal(requests.length, 0);
+
+    assert.deepEqual(await peek(open, "Reader Bot"), UNWRITTEN);
+    const { summary } = await write(open);
+    for (const who of ["Reader Bot", "Quiet Bot"]) {
+      const list = await call("GET", open, who, "");
+      const lines = await call("GET", open, who);
+      assert.deepEqual([list.status, lines.status], [200, 200]);
+      assert.equal(lines.headers.get("x-hum-api-version"), "1");
+      const { fixes } = (await list.json()) as { fixes: unknown };
+      assert.deepEqual(await lines.json(), {
+        ready: true,
+        summary: { ...summary, fixes },
+      });
+    }
+    for (const [who, id] of [
+      ["Far Bot", open],
+      ["Reader Bot", randomUUID()],
+      ["Reader Bot", "nonsense"],
+    ] as const) {
+      const list = await refusal(await call("GET", id, who, ""));
+      assert.notEqual(list[0], 200);
+      assert.deepEqual(await refusal(await call("GET", id, who)), list);
+    }
+    assert.equal(requests.length, 1);
   });
 
   it("is dropped when access, the switch or the list changes while the AI writes", async () => {
