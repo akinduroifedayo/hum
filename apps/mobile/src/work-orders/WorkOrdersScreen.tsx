@@ -359,7 +359,9 @@ import {
   type CheckpointAsset,
   runActionOf,
 } from "./route-run-view.ts";
+import { SimilarFixes } from "./SimilarFixes";
 import { ReadinessPreview, StatusChip } from "./StatusChip";
+import type { similarReader } from "./similar-fixes.ts";
 import { FieldLabel, StepButton, StepInput } from "./step-blocks";
 import type {
   CrewTime,
@@ -398,6 +400,11 @@ export interface WorkAssetRef {
 }
 
 export interface PhoneWorkOrders {
+  similar?: {
+    reader: ReturnType<typeof similarReader>;
+    sync?: (signal: AbortSignal) => Promise<boolean>;
+    completions: () => Map<string, string>;
+  };
   partIssueAccess?: PhonePartIssueAccess;
   reservationClient?: ReservationClient;
   refreshReservations?: () => void;
@@ -422,7 +429,7 @@ export interface PhoneWorkOrders {
   /** The work order's Cost readout, when this person may read money (#416). */
   costOf?: (id: string, revision: number) => ReactNode;
   assets: readonly WorkAssetRef[];
-  assetTypes: readonly { id: string; drawing: string | null }[];
+  assetTypes: readonly { id: string; name?: string; drawing: string | null }[];
   places: readonly {
     id: string;
     name: string;
@@ -843,7 +850,7 @@ function WorkOrderPage({
   data,
   order,
   ask,
-  over,
+  over: purchaseWindow,
   fromToday,
   fromInbox,
   fromPm,
@@ -882,6 +889,8 @@ function WorkOrderPage({
 }) {
   const { colors, platform, fontScale, reduceMotion } = useShell();
   const status = useShellStatus();
+  const [nestedOpen, setNestedOpen] = useState(false);
+  const over = nestedOpen ? null : purchaseWindow;
   const reportPhotos = data.media?.reportPhotos;
   const photos = useMemo(
     () => reportPhotos?.(order.id),
@@ -2396,7 +2405,54 @@ function WorkOrderPage({
               ? showSection("plan")
               : pickAction(opens)
         }
-      />
+      >
+        {data.similar && (
+          <SimilarFixes
+            key={[
+              order.site_id,
+              order.id,
+              data.personId,
+              data.guest,
+              ...data.roles,
+            ].join("/")}
+            data={data}
+            onRecordOpen={setNestedOpen}
+            reader={data.similar.reader}
+            order={order}
+            online={status.connection === "online"}
+            record={(id, close, returnHere) => (
+              <WorkOrderScreens
+                data={data}
+                open={{
+                  kind: "page",
+                  id,
+                  returnLabel: t("mobile.similar.title"),
+                }}
+                ask={null}
+                over={purchaseWindow}
+                pmVersion={pmVersion}
+                renderPurchase={renderPurchase}
+                onOpen={(next) => {
+                  if (!next) return close();
+                  if (next.kind === "page" && next.id === order.id) {
+                    returnHere();
+                    if (
+                      Object.keys(next).every(
+                        (key) => key === "kind" || key === "id",
+                      )
+                    )
+                      return;
+                  }
+                  onOpen(next);
+                }}
+                onClose={close}
+                onMessage={onMessage}
+                onSettle={onSettle}
+              />
+            )}
+          />
+        )}
+      </RecordFacts>
     ),
     problem:
       order.description || (photos?.length && data.media) || source ? (

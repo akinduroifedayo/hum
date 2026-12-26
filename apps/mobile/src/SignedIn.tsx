@@ -297,6 +297,11 @@ import {
   skipCheckpoint,
 } from "./work-orders/route-run.ts";
 import {
+  completionDates,
+  fixSync,
+  similarReader,
+} from "./work-orders/similar-fixes.ts";
+import {
   changeReadiness,
   closeOutDraftShown,
   closeOutLedgerOf,
@@ -451,6 +456,7 @@ export function SignedIn({
   );
   const recentChoices = useRef<RecentChoices>(new Map());
   const lane = useRef<SyncLane | null>(null);
+  const [similarSync] = useState(() => fixSync(() => lane.current?.sync()));
   const linkUp = useRef(!networkDown);
   linkUp.current = !networkDown;
   const offlineAtEdit = useRef(false);
@@ -525,11 +531,13 @@ export function SignedIn({
       active:
         AppState.currentState == null || AppState.currentState === "active",
       onStatus: (status) => {
+        similarSync.status(status.failureId);
         setStoreStatus({ status: "ready", pending: status.pending });
         setSyncStatus(status);
         setRevision((r) => r + 1);
       },
       onSynced: () => {
+        similarSync.synced();
         callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() }));
         // Roles changed elsewhere reach this phone with its next sync (#67).
         ask();
@@ -757,6 +765,7 @@ export function SignedIn({
   useEffect(() => {
     loadDeviceId().then(setThisDevice, () => {});
   }, []);
+  const similar = useMemo(() => similarReader(server, token), [server, token]);
   // Money is read live per session and kept in memory only (#416); a new
   // token or server makes a new reader so old answers can't land.
   const costReader = useMemo(() => costApi(server, token), [server, token]);
@@ -2152,6 +2161,11 @@ export function SignedIn({
               }
             : null,
           orders: workOrderData.orders,
+          similar: {
+            reader: similar,
+            sync: similarSync.sync,
+            completions: () => completionDates(opened, workOrderData.pending),
+          },
           partIssueAccess: siteId
             ? { siteId, api: partsApi, revision }
             : undefined,

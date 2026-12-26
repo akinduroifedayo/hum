@@ -358,9 +358,11 @@ function RunningTimer({
 }
 
 export function RecordFacts({
+  children,
   facts,
   onOpen,
 }: {
+  children?: ReactNode;
   facts: readonly RecordFact[];
   onOpen: (opens: NonNullable<RecordFact["opens"]>) => void;
 }) {
@@ -369,6 +371,7 @@ export function RecordFacts({
       {facts.map((fact) => (
         <FactRow key={fact.id} fact={fact} onOpen={onOpen} />
       ))}
+      {children}
     </View>
   );
 }
@@ -430,7 +433,7 @@ function FactRow({
 }
 
 /** Said as one, whether or not it opens anything. */
-function FactBox({
+export function FactBox({
   spoken,
   onPress,
   children,
