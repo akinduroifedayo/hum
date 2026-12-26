@@ -594,7 +594,7 @@ describe("Home in the shell", () => {
   it("reads approvals again after a purchase closes", () => {
     assert.match(
       shell,
-      /const closePurchase = \(\) => \{\s*setPurchaseNotice\(null\);[^}]*\bvoid phoneHome\?\.site\?\.refresh\(\);\s*\};/,
+      /const closePurchase = \(\) => \{\s*setPurchaseNotice\(null\);\s*void phoneHome\?\.site\?\.refresh\(\);/,
     );
     assert.match(shell, /onClose=\{closePurchase\}/);
   });
