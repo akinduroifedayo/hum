@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { EventEmitter, once } from "node:events";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { after, before, describe, it } from "node:test";
+import { after, before, beforeEach, describe, it } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   aiFeatures,
@@ -14,6 +14,8 @@ import { SYNC_REGISTRY } from "@hum/sync";
 import {
   type AiConfig,
   AiConfigError,
+  type AiSendChecks,
+  type AiSendResult,
   createAiGateway,
   createAiService,
   openSecret,
@@ -624,6 +626,117 @@ describe("AI settings (#164, AI rules 8 and 11)", () => {
     assert.deepEqual(JSON.parse(seen[0]?.body ?? ""), {
       feature: "triage_suggestions",
       data: { request_text: "Pump 4 is loud", place: "Pump 4 · Line 2" },
+    });
+  });
+
+  describe("a send with checks (#1498)", () => {
+    const cloud = parseAiConfig(
+      {
+        install: "cloud",
+        managed: profile(
+          "managed",
+          "Managed sample",
+          "https://managed.example.test",
+        ),
+      },
+      { HUM_AI_MANAGED_KEY: "managed-sample-key" },
+    );
+    let site: string;
+    let steps: string[];
+    let ai: ReturnType<typeof createAiGateway>;
+
+    const setMatching = (on: boolean) =>
+      createAiService({ pool: h.appPool, config: cloud }).setFeature(
+        h.admin,
+        site,
+        "import_matching",
+        on,
+      );
+    const question = { question: "Why?" };
+
+    beforeEach(async () => {
+      ({ id: site } = await h.createSite(`Checks ${randomUUID()}`, []));
+      steps = [];
+      ai = createAiGateway({
+        pool: h.appPool,
+        config: cloud,
+        fetch: async (_, init) => {
+          steps.push(String(init?.body));
+          return Response.json({ answer: "sample" });
+        },
+      });
+    });
+
+    it("needs every further feature on, and never one stored for it", async () => {
+      const features = ["import_matching"] as const;
+      const person = async () => {
+        steps.push("person");
+        return true;
+      };
+      const send = () =>
+        ai.send(site, "ask_hum", question, undefined, { features, person });
+      const off = { sent: false, reason: "feature_off" };
+      assert.deepEqual(await send(), off);
+      await setMatching(true);
+      await setMatching(false);
+      assert.deepEqual(await send(), off);
+      assert.deepEqual(steps, []);
+      await setMatching(true);
+      assert.equal((await send()).sent, true);
+      assert.deepEqual(steps, [
+        "person",
+        JSON.stringify({ feature: "ask_hum", data: question }),
+      ]);
+    });
+
+    it("sends nothing when the person is refused, or the check fails", async () => {
+      const checked = (person: () => Promise<boolean>) =>
+        ai.send(site, "ask_hum", question, undefined, { person });
+      assert.deepEqual(await checked(async () => false), {
+        sent: false,
+        reason: "person_refused",
+      });
+      await assert.rejects(
+        checked(async () => {
+          throw new Error("no answer");
+        }),
+        /^Error: no answer$/,
+      );
+      assert.deepEqual(steps, []);
+      // Neither leaves the site's settings locked.
+      await setMatching(true);
+      assert.equal((await checked(async () => true)).sent, true);
+      assert.equal(steps.length, 1);
+    });
+
+    it("gives the check its own transaction, and holds the settings lock around it", async () => {
+      const seen: unknown[] = [];
+      const checks: AiSendChecks = {
+        person: async (db) => {
+          const { rows } = await db.query(
+            `SELECT current_setting('hum.actor') AS actor,
+               EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory'
+                 AND pid = pg_backend_pid() AND mode = 'ShareLock' AND granted) AS locked`,
+          );
+          seen.push(...rows);
+          return true;
+        },
+      };
+      await ai.send(site, "ask_hum", question, undefined, checks);
+      assert.deepEqual(seen, [{ actor: "system:ai", locked: true }]);
+    });
+
+    it("changes nothing for a caller without checks", async () => {
+      // Import matching was never turned on here. The type allows no new outcome.
+      const sent: AiSendResult = await ai.send(site, "ask_hum", question);
+      assert.deepEqual(sent, {
+        sent: true,
+        status: 200,
+        body: { answer: "sample" },
+      });
+      assert.deepEqual(steps, [
+        JSON.stringify({ feature: "ask_hum", data: question }),
+      ]);
     });
   });
 

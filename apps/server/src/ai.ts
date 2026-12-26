@@ -476,6 +476,27 @@ export type AiSendResult =
     }
   | { sent: false; reason: "unreachable" };
 
+/** What must also hold as a request goes out. The site's AI settings can't change until it answers. */
+export interface AiSendChecks {
+  /** Further features that must be on, by the settings the request itself uses. */
+  features?: readonly AiFeature[];
+  /**
+   * Whether the person asking still may, checked last of all. Read through
+   * `db`, the send's own transaction, and lock nothing: it stays open until
+   * the provider answers. When this throws, nothing is sent and `send` throws.
+   */
+  person?: (db: PoolClient) => Promise<boolean>;
+}
+
+type CheckedSendResult =
+  | AiSendResult
+  | { sent: false; reason: "person_refused" };
+
+/** `person_refused` is only for a caller that passes checks, so no other has to handle it. */
+type SendResultFor<C> =
+  | AiSendResult
+  | (C extends AiSendChecks ? CheckedSendResult : never);
+
 /** The only way AI feature code reaches a provider. Nothing in the browser calls it. */
 export interface AiGateway {
   /**
@@ -485,13 +506,14 @@ export interface AiGateway {
    * the check doesn't take a second connection from the pool.
    */
   ready(siteId: string, feature: AiFeature, db?: Db): Promise<boolean>;
-  send(
+  send<C extends AiSendChecks = never>(
     siteId: string,
     feature: AiFeature,
     input: Record<string, unknown>,
     /** Ends the request before the gateway's own time limit. */
     signal?: AbortSignal,
-  ): Promise<AiSendResult>;
+    checks?: C,
+  ): Promise<SendResultFor<C>>;
 }
 
 export function createAiGateway({
@@ -517,9 +539,15 @@ export function createAiGateway({
       );
     },
 
-    async send(siteId, feature, input, signal) {
+    async send<C extends AiSendChecks>(
+      siteId: string,
+      feature: AiFeature,
+      input: Record<string, unknown>,
+      signal?: AbortSignal,
+      checks?: C,
+    ): Promise<SendResultFor<C>> {
       const limit = AbortSignal.timeout(SEND_TIMEOUT_MS);
-      const response = await withActor<Response | AiSendResult>(
+      const response = await withActor<Response | CheckedSendResult>(
         pool,
         "system:ai",
         async ({ client }) => {
@@ -533,7 +561,8 @@ export function createAiGateway({
           const row = await readRow(client, siteId);
           const policy = policyFor(config, siteId, row);
           if (policy.kind === "off") return { sent: false, reason: "site_off" };
-          if (!featuresOf(row)[feature])
+          const on = featuresOf(row);
+          if (![feature, ...(checks?.features ?? [])].every((f) => on[f]))
             return { sent: false, reason: "feature_off" };
           if (policy.kind === "unavailable")
             return { sent: false, reason: "unavailable" };
@@ -544,6 +573,9 @@ export function createAiGateway({
               reason: "refused_field",
               field: payload.field,
             };
+          // Nothing may be awaited between this and the request.
+          if (checks?.person && !(await checks.person(client)))
+            return { sent: false, reason: "person_refused" };
           try {
             return await fetchImpl(
               endpoint(policy.profile, policy.profile.request_path),
@@ -563,7 +595,7 @@ export function createAiGateway({
           }
         },
       );
-      if (!(response instanceof Response)) return response;
+      if (!(response instanceof Response)) return response as SendResultFor<C>;
       return {
         sent: true,
         status: response.status,
