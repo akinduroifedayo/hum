@@ -48,6 +48,8 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "home_start_choice",
     "home_starting_layout",
     "hum_event",
+    "import_batch",
+    "import_batch_row",
     "label_print",
     "labour_rate",
     "mail_delivery",
@@ -302,6 +304,8 @@ export const NOT_CREDENTIALS: Readonly<Record<string, string>> = {
   "document.title_message_key": "the name of Hum's own words",
   "document_part.sha256": "a checksum",
   "document_version.digest": "a checksum",
+  "import_batch.digest":
+    "a checksum of the preview the person confirmed; it opens nothing",
   "location.name_message_key": "the name of Hum's own words",
   "media.digest": "a checksum",
   "media.peaks": "a recording's loudness",

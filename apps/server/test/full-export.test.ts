@@ -24,15 +24,23 @@ import {
   AGENT_KEY_PREFIX,
   type FullExportContents,
   type FullExportPage,
+  type ImportField,
+  type ImportKind,
+  type ImportPreview,
+  type ImportReport,
   parseAgentWithKey,
+  parseImportPreview,
+  parseImportReport,
   type Role,
 } from "@hum/session";
 import type pg from "pg";
+import sharp from "sharp";
 import { createApp } from "../src/app.ts";
 import { EXPORT_RECORDS, SECRET_KEYS } from "../src/full-export-records.ts";
 import { createFullExports } from "../src/full-exports.ts";
 import { createMailDispatcher } from "../src/mail-dispatch.ts";
 import { createMailSetup } from "../src/mail-setup.ts";
+import { MCP_TOOL_NAMES } from "../src/mcp.ts";
 import { mayEmail } from "../src/notification-mail.ts";
 import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
 import { sha256, unpack } from "./full-export-package.ts";
@@ -117,6 +125,88 @@ function parts(bytes: Buffer) {
 /** A stored file's digest: the hash of its pieces' hashes. */
 const digest = (bytes: Buffer) =>
   sha256(Buffer.concat(parts(bytes).map((p) => Buffer.from(sha256(p), "hex"))));
+
+/** One CSV record, with every cell quoted as RFC 4180 has it. */
+const csvLine = (cells: readonly string[]) =>
+  cells.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(",");
+
+/** Cells a careless reader or writer of CSV and JSON would break. */
+const AWKWARD = 'Said "stop",\nthen left – Überholung 泵';
+
+/** Imports invented files the way the web app does: a preview, then its digest. */
+async function importCsv(
+  h: SyncHarness,
+  token: string,
+  site: string,
+  kind: ImportKind,
+  file_name: string,
+  heads: readonly (readonly [string, ImportField | null])[],
+  rows: readonly (readonly string[])[],
+): Promise<{ preview: ImportPreview; report: ImportReport }> {
+  const send = {
+    file_name,
+    file: Buffer.from(
+      [heads.map(([head]) => head), ...rows].map(csvLine).join("\r\n"),
+    ).toString("base64"),
+    mapping: { kind, columns: heads.map(([, field]) => field), identify: 0 },
+  };
+  const at = `/api/sites/${site}/imports`;
+  const seen = await call(h, h.app, token, "POST", `${at}/preview`, send);
+  assert.equal(seen.status, 200);
+  const preview = parseImportPreview(await seen.json());
+  const ran = await call(h, h.app, token, "POST", at, {
+    ...send,
+    id: randomUUID(),
+    digest: preview.digest,
+  });
+  assert.equal(ran.status, 201);
+  return { preview, report: parseImportReport(await ran.json()) };
+}
+
+/** Uploads a picture to an asset and makes it the main one, as the web app does. */
+async function addMainPhoto(
+  h: SyncHarness,
+  token: string,
+  asset: string,
+  bytes: Buffer,
+): Promise<string> {
+  const version_id = randomUUID();
+  const pieces = parts(bytes);
+  const made = await call(h, h.app, token, "POST", "/api/documents", {
+    owner: { kind: "asset", id: asset },
+    title: "Nameplate",
+    file: {
+      version_id,
+      file_name: "nameplate.jpg",
+      mime_type: "image/jpeg",
+      byte_size: bytes.length,
+      part_size: PART,
+      part_count: pieces.length,
+      digest: digest(bytes),
+    },
+  });
+  assert.equal(made.status, 201);
+  for (const [index, piece] of pieces.entries()) {
+    const put = await h.app.request(
+      `http://hum.test/api/document-versions/${version_id}/parts/${index}`,
+      {
+        method: "PUT",
+        headers: {
+          ...h.bearer(token),
+          "content-type": "application/octet-stream",
+          "x-hum-part-sha256": sha256(piece),
+        },
+        body: new Uint8Array(piece),
+      },
+    );
+    assert.equal(put.status, 200);
+  }
+  const chosen = await call(h, h.app, token, "PATCH", `/api/assets/${asset}`, {
+    main_photo: { kind: "document_version", id: version_id },
+  });
+  assert.equal(chosen.status, 200);
+  return version_id;
+}
 
 /** Runs `work` while every build waits at its first stored piece, its moment fixed. */
 async function whileBuilding<T>(
@@ -218,6 +308,8 @@ describe("a full export's package", () => {
   let zipBytes: Uint8Array;
   let response: Response;
   const ids: Record<string, string> = {};
+  const imports: { preview: ImportPreview; report: ImportReport }[] = [];
+  let nameplate: Buffer;
   const photo = randomBytes(PART * 2 + 17);
   const manual = randomBytes(PART * 3 + 1);
   const partial = randomBytes(PART * 2);
@@ -733,6 +825,76 @@ describe("a full export's package", () => {
       JSON.stringify({ power: 7.5, secret: word("asset.field_values") }),
     ]);
 
+    // Four files an Admin imports, the second of each kind sent after a change (#1471).
+    const locationHeads = [
+      ["ID", null],
+      ["Name", "name"],
+      ["Under", "parent"],
+      ['Old "note", ø\nline 2', null],
+    ] as const;
+    const bad = ["L3", 'Crane, "Øst"', "Nowhere", AWKWARD];
+    const assetHeads = [
+      ["ID", null],
+      ["Name", "name"],
+      ["Place", "location"],
+      ["Make", "make"],
+      ["Remark", null],
+    ] as const;
+    const badAsset = [
+      "A2",
+      'Fan, "großer"',
+      "No such hall",
+      "Ødegård",
+      AWKWARD,
+    ];
+    for (const [kind, name, heads, rows] of [
+      [
+        "location",
+        'places, "June" – ø.csv',
+        locationHeads,
+        [
+          ["L1", 'Kiln Hall, "Süd"', "", AWKWARD],
+          ["L2", "Coil Bay", "L1", ""],
+          bad,
+        ],
+      ],
+      [
+        "location",
+        "places, July.csv",
+        locationHeads,
+        [
+          ["L1", 'Kiln Hall, "Süd"', "", ""],
+          ["L2", "Coil Bay renamed", "L1", ""],
+          ["L4", "Dock Ä", "L1", ""],
+          bad,
+        ],
+      ],
+      [
+        "asset",
+        "machines.csv",
+        assetHeads,
+        [["A1", 'Mixer, "Größe 2"', "L2", "Müller, Söhne", AWKWARD], badAsset],
+      ],
+      [
+        "asset",
+        "machines, July.csv",
+        assetHeads,
+        [
+          ["A1", 'Mixer, "Größe 2"', "L2", "Müller, Söhne", ""],
+          ["A3", "Conveyor", "L4", "", ""],
+          badAsset,
+        ],
+      ],
+    ] as const)
+      imports.push(await importCsv(h, token, siteB, kind, name, heads, rows));
+    ids.mixer = imports[2]?.report.outcomes[0]?.record_id as string;
+    nameplate = await sharp({
+      create: { width: 48, height: 32, channels: 3, background: "#3a6ea5" },
+    })
+      .jpeg()
+      .toBuffer();
+    ids.nameplate = await addMainPhoto(h, token, ids.mixer, nameplate);
+
     page = await make(h, token);
     assert.equal(page.latest?.state, "ready");
     ({ res: response, bytes: zipBytes } = await downloaded(
@@ -931,6 +1093,172 @@ describe("a full export's package", () => {
       (e) => e.record_id === ids.priced && e.action === "update",
     );
     assert.deepEqual(madeBy(byHand), ["person", ...unnamed]);
+  });
+
+  it("holds each import whole, column by column, with what became of every row", async () => {
+    assert.deepEqual(
+      imports.map(({ report }) => report.counts),
+      [
+        { new: 2, no_change: 0, skipped: 0, error: 1 },
+        { new: 1, no_change: 1, skipped: 1, error: 1 },
+        { new: 1, no_change: 0, skipped: 0, error: 1 },
+        { new: 1, no_change: 1, skipped: 0, error: 1 },
+      ],
+    );
+    for (const [table, rows] of [
+      ["import_batch", 4],
+      ["import_batch_row", 12],
+    ] as const) {
+      const { rows: columns } = await h.pool.query<{
+        name: string;
+        type: string;
+      }>(
+        `SELECT column_name AS name, data_type AS type FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = $1 ORDER BY ordinal_position`,
+        [table],
+      );
+      const { rows: stored } = await h.pool.query<
+        Record<string, string | null>
+      >(
+        `SELECT ${columns
+          .map(({ name, type }) =>
+            type === "timestamp with time zone"
+              ? `to_char("${name}" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') AS "${name}"`
+              : `"${name}"::text`,
+          )
+          .join(", ")} FROM "${table}" ORDER BY id`,
+      );
+      const written = made.records(table);
+      assert.equal(stored.length, rows);
+      assert.equal(written.length, rows);
+      assert.equal(made.about.records[table]?.count, rows);
+      for (const [index, row] of written.entries()) {
+        assert.deepEqual(
+          Object.keys(row),
+          columns.map(({ name }) => name),
+        );
+        for (const { name, type } of columns) {
+          const text = stored[index]?.[name] ?? null;
+          const value = row[name];
+          const where = `${table}.${name}`;
+          if (text === null || value === null) assert.equal(value, text, where);
+          else if (type === "jsonb")
+            assert.deepEqual(value, JSON.parse(text), where);
+          else if (type === "timestamp with time zone") {
+            const [, second, micro = ""] =
+              /^(.{19})(?:\.(\d+))?\+00:00$/.exec(value) ?? [];
+            assert.equal(`${second}.${micro.padEnd(6, "0")}`, text, where);
+          } else assert.equal(String(value), text, where);
+        }
+      }
+    }
+    const batches = new Map(
+      made.records("import_batch").map((b) => [b.id, b] as const),
+    );
+    for (const { preview, report } of imports) {
+      const batch = batches.get(report.id);
+      assert.match(preview.digest, /^[0-9a-f]{64}$/);
+      assert.equal(batch?.digest, preview.digest);
+      assert.equal(batch?.file_name, report.file_name);
+    }
+    assert.deepEqual(batches.get(imports[0]?.report.id)?.headers, [
+      "ID",
+      "Name",
+      "Under",
+      'Old "note", ø\nline 2',
+    ]);
+    assert.deepEqual(batches.get(imports[0]?.report.id)?.columns, [
+      null,
+      "name",
+      "parent",
+      null,
+    ]);
+    const errors = made
+      .records("import_batch_row")
+      .filter((r) => r.batch_id === imports[0]?.report.id && r.cells);
+    assert.deepEqual(
+      errors.map((r) => [
+        r.source_id,
+        r.name,
+        r.rows.length,
+        r.reason,
+        r.cells,
+      ]),
+      [
+        [
+          "L3",
+          'Crane, "Øst"',
+          1,
+          { code: "unknown", field: "parent", value: "Nowhere" },
+          [["L3", 'Crane, "Øst"', "Nowhere", AWKWARD]],
+        ],
+      ],
+    );
+    assert.ok(made.about.hum.migrations.includes("0166_import_batches.sql"));
+  });
+
+  it("links what an import made to it: the record, its copy, its history and its photo", async () => {
+    const batches = new Map(
+      made.records("import_batch").map((b) => [b.id, b] as const),
+    );
+    const trail = made
+      .records("audit_entry")
+      .filter((e) => batches.has(e.source_id));
+    const own = made
+      .records("audit_entry")
+      .filter((e) => e.table_name === "import_batch");
+    assert.equal(own.length, 4);
+    for (const e of [...trail, ...own]) {
+      const batch = batches.get(e.source_id);
+      assert.deepEqual(
+        [e.source, e.source_name, e.source_by_id, e.created_by],
+        ["import", batch?.file_name, h.admin, h.admin],
+      );
+    }
+    for (const e of own) {
+      assert.equal(e.record_id, e.source_id);
+      assert.equal(e.after_value.digest, batches.get(e.record_id)?.digest);
+    }
+    const fresh = made
+      .records("import_batch_row")
+      .filter((r) => r.result === "new");
+    assert.equal(fresh.length, 5);
+    for (const row of fresh) {
+      const kind = batches.get(row.batch_id)?.kind as ImportKind;
+      const record = made.records(kind).find((r) => r.id === row.record_id);
+      assert.equal(record?.name, row.name);
+      assert.equal(record?.site_id, siteB);
+      assert.ok(
+        made.read(`csv/${kind}s.csv`).includes(`\r\n"${row.record_id}",`),
+        `${row.name} in csv/${kind}s.csv`,
+      );
+      assert.deepEqual(
+        trail
+          .filter((e) => e.record_id === row.record_id)
+          .map((e) => [e.table_name, e.action, e.source_id]),
+        [[kind, "create", row.batch_id]],
+      );
+    }
+    assert.equal(trail.length, own.length + fresh.length);
+
+    const path = `files/documents/${ids.nameplate}.jpg`;
+    const listed = made.about.files.find((f) => f.path === path);
+    assert.deepEqual(listed, {
+      path,
+      bytes: nameplate.length,
+      sha256: sha256(nameplate),
+      record: { type: "document_version", id: ids.nameplate },
+    });
+    assert.deepEqual(made.read(path), nameplate);
+    assert.equal(
+      made.records("document_version").find((v) => v.id === ids.nameplate)
+        ?.digest,
+      digest(nameplate),
+    );
+    assert.deepEqual(
+      made.records("asset").find((a) => a.id === ids.mixer)?.main_photo,
+      { kind: "document_version", id: ids.nameplate },
+    );
   });
 
   it("holds every site's records, linked by Hum's own ids", () => {
@@ -1329,31 +1657,97 @@ test("only a company-level Admin starts, sees or downloads one, and only while t
     assert.deepEqual(await statuses(tokens[role]), [404, 404, 404, 404], role);
   assert.deepEqual(await statuses(null), [401, 401, 401, 401]);
 
-  // An agent's key gets nothing, whatever its roles.
-  const added = parseAgentWithKey(
-    await (
-      await call(h, h.app, tokens.admin, "POST", "/api/agents", {
-        name: "Plant Copilot",
+  // HEAD answers as GET does, and sends no bytes.
+  const reads = [
+    "/api/full-exports",
+    "/api/full-exports/contents",
+    `/api/full-exports/${id}/file`,
+  ];
+  for (const [who, token, status] of [
+    ["admin", tokens.admin, 200],
+    ["manager", tokens.manager, 404],
+    ["siteAdmin", tokens.siteAdmin, 404],
+    ["technician", tokens.technician, 404],
+    ["signed out", null, 401],
+  ] as const)
+    for (const path of reads) {
+      const got = await call(h, h.app, token, "GET", path);
+      const bytes = (await got.arrayBuffer()).byteLength;
+      const head = await call(h, h.app, token, "HEAD", path);
+      assert.deepEqual([head.status, got.status], [status, status], who);
+      assert.equal((await head.arrayBuffer()).byteLength, 0, `${who} ${path}`);
+      assert.ok(bytes > 0);
+      if (status === 200 && path.endsWith("/file"))
+        assert.equal(head.headers.get("content-length"), String(bytes));
+    }
+
+  // A key gets nothing, whatever it is and whatever its roles.
+  const made = async () =>
+    (
+      await h.pool.query<{ exports: string; audit: string }>(
+        `SELECT (SELECT count(*) FROM full_export) AS exports,
+           (SELECT count(*) FROM audit_entry WHERE table_name = 'full_export') AS audit`,
+      )
+    ).rows[0];
+  const newest = (await pageOf(h, tokens.admin)).latest?.id;
+  for (const kind of ["agent", "integration"] as const)
+    for (const [held, company_role, sites] of [
+      ["site roles", null, [{ site_id: site.id, roles: ["Admin", "Manager"] }]],
+      ["a company-level Admin", "Admin", []],
+    ] satisfies [
+      string,
+      AddAgentRequest["company_role"],
+      AddAgentRequest["sites"],
+    ][]) {
+      const who = `${kind} with ${held}`;
+      const joined = await call(h, h.app, tokens.admin, "POST", "/api/agents", {
+        kind,
+        name: `Plant ${who}`,
         acts_for_id: null,
-        company_role: null,
-        sites: [{ site_id: site.id, roles: ["Admin"] }],
-      } satisfies AddAgentRequest)
-    ).json(),
-  );
-  for (const [method, path] of [
-    ["POST", "/api/full-exports"],
-    ["GET", "/api/full-exports"],
-    ["GET", "/api/full-exports/contents"],
-    ["GET", `/api/full-exports/${id}/file`],
-  ] as const) {
-    const res = await h.app.request(`http://hum.test${path}`, {
-      method,
-      headers: callHeaders({ authorization: `Bearer ${added.key.key}` }),
-      ...(method === "POST" ? { body: "{}" } : {}),
-    });
-    assert.equal(res.status, 403, path);
-    assert.match(await res.text(), /^\{"error":"person_only"/, path);
-  }
+        company_role,
+        sites,
+      } satisfies AddAgentRequest);
+      assert.equal(joined.status, 201, who);
+      const { key } = parseAgentWithKey(await joined.json()).key;
+      // The key works, so a refusal below is this rule's and no other's.
+      const known = await call(h, h.app, key, "GET", "/api/sites");
+      assert.equal(known.status, 200, who);
+      const was = await made();
+      for (const path of reads)
+        for (const method of ["GET", "HEAD"]) {
+          const res = await call(h, h.app, key, method, path);
+          assert.equal(res.status, 403, `${who}: ${method} ${path}`);
+          const text = await res.text();
+          if (method === "HEAD") assert.equal(text, "");
+          else assert.equal(JSON.parse(text).error, "person_only", who);
+        }
+      for (const after of [newest, null]) {
+        const res = await call(h, h.app, key, "POST", "/api/full-exports", {
+          site_id: null,
+          after,
+        });
+        assert.equal(res.status, 403, who);
+        assert.equal(JSON.parse(await res.text()).error, "person_only", who);
+      }
+      await h.fullExports.idle();
+      assert.deepEqual(await made(), was, who);
+
+      const list = await h.app.request("http://hum.test/api/mcp", {
+        method: "POST",
+        headers: {
+          ...h.bearer(key),
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": "2025-11-25",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      });
+      assert.equal(list.status, 200, who);
+      const answer = await list.text();
+      const names = MCP_TOOL_NAMES.filter((n) => answer.includes(`"${n}"`));
+      assert.deepEqual(names, [...MCP_TOOL_NAMES], who);
+      assert.doesNotMatch(answer, /full.?export/i, who);
+    }
 
   // The Admin who made it loses the role: the finished file is closed to them.
   const { body } = await call(

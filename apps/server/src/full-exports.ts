@@ -72,6 +72,7 @@ const ROW = `e.id::text, e.person_id::text, p.name AS person_name, e.started_at,
        ELSE e.file_deleted_at END AS file_deleted_at`;
 
 /** The order that makes one the newest, on the page and for a start that follows it. */
+// i18n-ignore: SQL
 const NEWEST_FIRST = "e.started_at DESC, e.id";
 
 const iso = (at: Date | null) => at?.toISOString() ?? null;
