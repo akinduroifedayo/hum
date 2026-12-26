@@ -556,6 +556,17 @@ describe("the proposal block (#572)", () => {
       "3 sources · WO-1031, Line 3 PLC, …",
     );
     assert.equal(sourcesLine([]), null);
+    // A program's words keep its name; a source shown by its code quotes none (#1475).
+    const title_by = { agent_name: "Line Watch", kind: "integration" } as const;
+    const by = (code: string | null) =>
+      sourcesLine([
+        { kind: "request", id: "r-1", code, title: "Bearing is hot", title_by },
+      ]);
+    assert.equal(
+      by(null),
+      "1 source · Bearing is hot · by Integration Line Watch",
+    );
+    assert.equal(by("WO-1031"), "1 source · WO-1031");
     assert.equal(noSources(view({ sources: [], cited: false })), true);
     // A source the reader can't read still counts as cited.
     assert.equal(noSources(view({ sources: [], cited: true })), false);

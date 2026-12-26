@@ -11,7 +11,7 @@ import * as states from "../src/shell/states-model.ts";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
 import { files as inboxFiles, NOW, phone, ZONE } from "./inbox-1352.ts";
 import { button, press, slot, tap } from "./inbox-screen.ts";
-import { type Drawn, h, mount } from "./render-bar.ts";
+import { asShipped, type Drawn, h, mount } from "./render-bar.ts";
 
 // Agent proposals as the phone's screens meet them: an invented agent, work
 // order and sources.
@@ -176,6 +176,7 @@ export const stands = {
   ...states,
   agentRow,
   programIcon,
+  WordsBy: asShipped,
   words: workOrderCopy,
   useBack: press,
   typePage: { cancel: "Cancel" },
@@ -193,6 +194,7 @@ export const files = [
   ...inboxFiles,
   "shell/states.tsx",
   "agents/ui.tsx",
+  "agents/WordsBy.tsx",
   "work-orders/step-blocks.tsx",
   "work-orders/WorkOrdersScreen.tsx",
   "work-orders/HoldSection.tsx",

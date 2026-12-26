@@ -522,7 +522,9 @@ export function sourcesLine(
   sources: readonly AgentProposalSource[],
 ): string | null {
   if (sources.length === 0) return null;
-  const names = sources.slice(0, 2).map((s) => s.code ?? s.title);
+  const names = sources
+    .slice(0, 2)
+    .map((s) => s.code ?? creditedWords(s.title, s.title_by));
   if (sources.length > 2) names.push("…");
   return blockCopy.sources(sources.length, names.join(", "));
 }

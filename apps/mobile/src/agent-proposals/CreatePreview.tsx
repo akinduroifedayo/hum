@@ -7,6 +7,7 @@ import {
 import { spacing } from "@hum/tokens";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { WordsBy } from "../agents/WordsBy";
 import { Tag } from "../asset-types/ui";
 import { Note, TextButton } from "../auth/ui";
 import { SKELETON_DELAY_MS } from "../inbox/notifications.ts";
@@ -234,6 +235,7 @@ export function CreatePreview({
           ) : null}
         </View>
         <LargeTitle kind="record" text={createTitle(view)} />
+        <WordsBy by={view.record?.title_by} />
         {place ? (
           <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
             {place}

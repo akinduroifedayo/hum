@@ -1,6 +1,7 @@
 import {
   type AgentProposalField,
   type AgentProposalView,
+  creditedWords,
   mayConfirm,
   type Priority,
   spokenText,
@@ -10,6 +11,7 @@ import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { type ReactNode, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { AgentName } from "../agents/ui";
+import { WordsBy } from "../agents/WordsBy";
 import { Segments } from "../asset-types/ui";
 import { Field, Note } from "../auth/ui";
 import { ItemButton } from "../inbox/ItemButton";
@@ -265,7 +267,9 @@ export function ProposalBlock({
                 return (
                   <PanelRow
                     key={`${s.kind}:${s.id}`}
-                    label={[s.code, s.title].filter(Boolean).join(", ")}
+                    label={[s.code, creditedWords(s.title, s.title_by)]
+                      .filter(Boolean)
+                      .join(", ")}
                     onPress={opens ? () => onOpenWorkOrder(s.id) : undefined}
                   >
                     <Icon
@@ -274,14 +278,16 @@ export function ProposalBlock({
                       color={colors.textSecondary}
                     />
                     {s.code ? <RecordTag code={s.code} /> : null}
-                    <HumText
-                      type="body-large"
-                      text={type.fact}
-                      color={colors.textPrimary}
-                      style={styles.fill}
-                    >
-                      {s.title}
-                    </HumText>
+                    <View style={styles.fill}>
+                      <HumText
+                        type="body-large"
+                        text={type.fact}
+                        color={colors.textPrimary}
+                      >
+                        {s.title}
+                      </HumText>
+                      <WordsBy by={s.title_by} />
+                    </View>
                     {opens && ios ? (
                       <Icon
                         name="chevron-right"

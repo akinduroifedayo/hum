@@ -38,6 +38,7 @@ import {
   stale,
   stands,
 } from "./proposals-1352.ts";
+import type { Drawn } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
 // An outside agent's proposal on the phone (#1352), drawn from its shipped
@@ -309,6 +310,83 @@ describe("a proposal's look", () => {
     tap(button(drawn, "WO-1031, Seal swap"));
     assert.deepEqual(opened, ["wo-9"]);
     assert.deepEqual(button(drawn, sources).props.state, { expanded: true });
+  });
+});
+
+describe("a title that is a program's words (#1475)", () => {
+  const LINE = { agent_name: "Line Watch", kind: "integration" } as const;
+  const SAID = "by Integration Line Watch";
+  const WORDS = "Outfeed bearing is hot";
+  const request = { kind: "request", id: "r-1", code: null, title: WORDS };
+  const order = {
+    kind: "work_order",
+    id: "wo-9",
+    code: "WO-1031",
+    title: WORDS,
+  };
+  const cited = (...sources: object[]) =>
+    change({ sources: sources as AgentProposalView["sources"] });
+  const spoken = (drawn: Drawn) =>
+    drawn.parts
+      .map((p) => p.props.accessibilityLabel)
+      .filter((label) => label === SAID);
+
+  it("names it in the collapsed line, beside the source and in what the row says", () => {
+    for (const look of looks) {
+      const show = proposal(
+        cited({ ...request, title_by: LINE }, { ...order, title_by: LINE }),
+        { onOpenWorkOrder: press },
+        look,
+      );
+      const line = `2 sources · ${WORDS} · ${SAID}, WO-1031`;
+      tap(button(show(), line));
+      const drawn = show();
+      assert.equal(spoken(drawn).length, 2);
+      button(drawn, `WO-1031, ${WORDS} · ${SAID}`);
+      const names = texts(drawn).filter((p) => said(p) === "Line Watch");
+      assert.equal(names.length, 2);
+      for (const name of names) assert.equal(name.props.lines, undefined);
+      inside(drawn);
+    }
+  });
+
+  it("leaves a person's source, and a work order given a new title, as they were", () => {
+    const show = proposal(
+      cited(request, { ...order, title: "Swap the bearing" }),
+      { onOpenWorkOrder: press },
+    );
+    tap(button(show(), `2 sources · ${WORDS}, WO-1031`));
+    const drawn = show();
+    button(drawn, "WO-1031, Swap the bearing");
+    assert.deepEqual(spoken(drawn), []);
+  });
+
+  it("names it under the request a triage proposal opens on", async () => {
+    const opened = async (title_by?: typeof LINE) => {
+      const record = { id: "r-1", code: "REQ-7", title: WORDS, title_by };
+      const view = change({
+        kind: "triage",
+        record: record as NonNullable<AgentProposalView["record"]>,
+        sources: [],
+      });
+      const page = proposalPage(
+        "agent-proposals/CreatePreview.tsx",
+        "CreatePreview",
+        { detail: async () => ({ kind: "ok", value: { proposal: view } }) },
+        {
+          proposalId: "p-1",
+          priorityOf: () => null,
+          onOpenWorkOrder: press,
+          onOpenRecord: press,
+          onDone: press,
+        },
+      );
+      page.show();
+      await page.settle();
+      return page.show();
+    };
+    assert.equal(spoken(await opened(LINE)).length, 1);
+    assert.deepEqual(spoken(await opened()), []);
   });
 });
 
