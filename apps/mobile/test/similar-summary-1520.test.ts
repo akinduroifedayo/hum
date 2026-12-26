@@ -17,8 +17,10 @@ import { type Drawn, h, mount } from "./render-bar.ts";
 
 const SERVER = "https://hum.example.test";
 const WRITTEN = "2026-08-20T07:58:00.000Z";
+/** What each fixture's work took, and the lines a real Hum writes for two of them. */
+const WORKED = 6 * 60_000;
 const TEXT =
-  "The same cause was recorded on 2 of 2 work orders. Work usually took about 5 min.";
+  "The same cause was recorded on 2 of 2 work orders. Work usually took about 6 min.";
 const finished = "2026-08-12T10:00:00.000Z";
 
 function job(n: number, extra: Partial<WorkOrderNode> = {}): WorkOrderNode {
@@ -45,7 +47,7 @@ const fix = (w: WorkOrderNode, over: Partial<SimilarFix> = {}): SimilarFix => ({
   problem: "Belt slipping",
   ...NOTES,
   parts: [],
-  worked_ms: 5000,
+  worked_ms: WORKED,
   completed_at: finished,
   other_asset: null,
   ...over,
@@ -146,7 +148,7 @@ function phone(kept = shelf()) {
     assetTypes: [{ id: "belt", name: "Conveyor" }],
     places: [],
     timeZone: "UTC",
-    timeSheetOf: () => ({ ...timeSheet([], [], finished), worked_ms: 5000 }),
+    timeSheetOf: () => ({ ...timeSheet([], [], finished), worked_ms: WORKED }),
     closeOut: {
       shown: (id: string) => {
         const own = notes.get(id);
@@ -347,7 +349,7 @@ describe("online", () => {
     const shown = p.draw();
     assert.match(
       words(shown),
-      /AI The same cause was recorded on 2 of 2 work orders\. Work usually took about 5 min\. From WO-2 WO-1 Written today, 07:58 Belt slipping/,
+      /AI The same cause was recorded on 2 of 2 work orders\. Work usually took about 6 min\. From WO-2 WO-1 Written today, 07:58 Belt slipping/,
     );
     assert.ok(
       shown.parts.some(

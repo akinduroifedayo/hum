@@ -564,6 +564,26 @@ it("keeps a guest's lines over only their work and time, until it is no longer t
   assert.equal(phone(kai, id).order, undefined, "it has left their phone");
 });
 
+for (const [minutes, usual, says] of [
+  [[6, 6], 6, " Work usually took about 6 min."],
+  [[1, 2], undefined, ""],
+] as const)
+  it(`says ${usual ? "about 6 min" : "no usual time"} for work of ${minutes.join(" and ")} minutes`, async () => {
+    const asset = await machine();
+    await job(asset, { day: 12, done: true, minutes: minutes[0] });
+    await job(asset, { day: 9, done: true, minutes: minutes[1] });
+    const { id } = await job(asset);
+    if (!usual) show = ["same_cause"];
+    await pull();
+    const { text } = await online(id);
+    assert.equal(
+      text,
+      `The same cause was recorded on 2 of 2 work orders.${says}`,
+    );
+    assert.equal(offline(id), text);
+    assert.equal(JSON.parse(received.at(-1) ?? "").data.usual_minutes, usual);
+  });
+
 for (const [role, seesMoney] of [
   ["Technician", false],
   ["Manager", true],
