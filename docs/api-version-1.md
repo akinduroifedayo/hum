@@ -51,6 +51,10 @@ Checked on a running Hum on 2026-12-26, against the 141 reads a key can call wit
 - Files: `/api/assets/:id/main-photo/:photoId`, `/api/sites/:siteId/audit/exports/:id`, `/api/flag-photos/:id`, `/api/sites/:siteId/time-sheet/exports/:pressId`, `/api/media/:id/content`, `/api/media/:id/peaks`, `/api/document-versions/:id/content`. `peaks` is one waveform and comes whole.
 - `POST /api/sync/pull`, the phone's protocol, keeps its own pages of 500 rows a site.
 
+## Audit trail sources
+
+An audit trail entry's `source` says what made the change. List the sources you can read in `X-Hum-Audit-Sources`, for example `Person,Import,Sensor feed,Agent,Integration,Automation rule,Hum`. Without the header, `Integration` comes as `Agent` and `Automation rule` as `Hum`, in entries, counts, filters and an export's filter. The CSV always gives the exact source. A repeated export request gets the names its first answer used.
+
 ## Error codes
 
 | Code | Message |

@@ -413,6 +413,21 @@ describe("Under grant in the audit trail (#573)", () => {
     );
   });
 
+  it("reads who proposed it and who is behind the source (#1464)", () => {
+    const by = { name: "Priya Nair", role: "Planner", company: false };
+    const entry = parseAuditEntry({
+      ...wire,
+      source: "Automation rule",
+      sourceBy: by,
+      proposedBy: "Line Watch",
+      proposedByKind: "integration",
+    });
+    assert.deepEqual(entry.sourceBy, by);
+    assert.equal(entry.proposedByKind, "integration");
+    const old = parseAuditEntry(wire);
+    assert.equal("sourceBy" in old || "proposedByKind" in old, false);
+  });
+
   it("leaves the line out for an entry with none, or a garbled list", () => {
     assert.equal(auditUnderGrant(parseAuditEntry(wire)), null);
     assert.equal(
@@ -571,7 +586,7 @@ describe("agents words on phones (#573)", () => {
   it("says grants and new keys are set on the web", () => {
     assert.equal(
       copy.agentScreen.webOnly,
-      "Agents, grants and new keys are set on the web.",
+      "Agents, integrations, grants and new keys are set on the web.",
     );
   });
 

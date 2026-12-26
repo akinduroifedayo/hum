@@ -27,7 +27,8 @@ import type { Role } from "./roles.ts";
 
 /**
  * The outside agents API's shapes (#571, AI rule 7), shared by the server,
- * the web app and the phone. An agent is a person with no sign-in: its roles
+ * the web app and the phone. An outside program, an AI agent or an
+ * integration, is one `agent` record: a person with no sign-in. Its roles
  * are given and changed by the people rules, and it calls the API with its
  * own key. Parsers here run at the client boundary, except
  * `parseAddAgentRequest`, which the server runs.
@@ -48,6 +49,13 @@ export function agentKeyLastFour(key: string): string {
   return key.slice(-4);
 }
 
+/**
+ * What an outside program is (#1464): an agent is an AI program, an
+ * integration isn't. Both follow the same rules, and it never changes.
+ */
+export const agentKinds = ["agent", "integration"] as const; // i18n-ignore: stored kinds; screens show them through a catalog lookup
+export type AgentKind = (typeof agentKinds)[number];
+
 export interface PersonRef {
   id: string;
   name: string;
@@ -66,6 +74,8 @@ export interface AgentActsFor extends PersonRef {
 export interface AgentRow {
   id: string;
   name: string;
+  /** Always sent; a server before #1464 sends none, and it has only agents. */
+  kind?: AgentKind;
   /** Null: a service account. */
   acts_for: AgentActsFor | null;
   company_role: Role | null;
@@ -118,6 +128,8 @@ export interface AgentAdmins {
 export interface AgentDetail {
   id: string;
   name: string;
+  /** As in `AgentRow`. */
+  kind?: AgentKind;
   acts_for: AgentActsFor | null;
   /** Null when no person added it. */
   added_by: string | null;
@@ -156,6 +168,8 @@ export interface AgentDetail {
 /** The body of `POST /api/agents`. */
 export interface AddAgentRequest
   extends Pick<AddPersonRequest, "sites" | "company_role"> {
+  /** None from a client before #1464: an agent. */
+  kind?: AgentKind;
   name: string;
   /** Null: a service account. */
   acts_for_id: string | null;
@@ -180,7 +194,7 @@ export interface AgentAnswer {
   agent: AgentDetail | null;
 }
 
-export type AgentField = "name" | "acts_for" | "roles" | "sites";
+export type AgentField = "kind" | "name" | "acts_for" | "roles" | "sites";
 
 export type AgentProblem =
   | PersonProblem
@@ -301,7 +315,7 @@ export function endAccessAgentsLine(
     return t("session.agents.endAccess.one", { agent: one });
   return agents.length === 2
     ? t("session.agents.endAccess.two", { first: one, second: two })
-    : t("session.agents.endAccess.many", {
+    : t("session.agents.endAccess.manyPrograms", {
         count: agents.length,
         name: firstNameOf(personName),
       });
@@ -319,7 +333,8 @@ export function parseAddAgentRequest(
 ): AddAgentRequest | AgentError {
   const bad = { error: "bad_request" } as const;
   if (!isObject(body)) return bad;
-  const { name, acts_for_id } = body;
+  const { kind, name, acts_for_id } = body;
+  if (kind !== undefined && !isAgentKind(kind)) return bad;
   if (typeof name !== "string" || name.length > MAX_TEXT || name.includes("\0"))
     return bad;
   if (
@@ -330,6 +345,7 @@ export function parseAddAgentRequest(
   const given = parseGivenRoles(body);
   if ("error" in given) return given;
   return {
+    ...(kind ? { kind } : {}),
     name,
     acts_for_id: acts_for_id === null ? null : acts_for_id.toLowerCase(),
     ...given,
@@ -384,12 +400,26 @@ function actsFor(value: unknown, path: string): AgentActsFor {
   };
 }
 
+const isAgentKind = (value: unknown): value is AgentKind =>
+  (agentKinds as readonly unknown[]).includes(value);
+
+/** A program's `kind`, or nothing from a server before #1464. */
+export function programKind(
+  value: unknown,
+  path: string,
+): { kind?: AgentKind } {
+  if (value === undefined) return {};
+  if (!isAgentKind(value)) throw new SessionViewError(`${path} is not a kind`);
+  return { kind: value };
+}
+
 /** Reads one of `GET /api/people?site=`'s `agents`, or throws SessionViewError. */
 export function parseAgentRow(value: unknown, path = "agent"): AgentRow {
   const body = object(value, path);
   return {
     id: str(body.id, `${path}.id`),
     name: str(body.name, `${path}.name`),
+    ...programKind(body.kind, `${path}.kind`),
     acts_for: nullable(body.acts_for, (v) => actsFor(v, `${path}.acts_for`)),
     company_role: nullable(body.company_role, (r) =>
       role(r, `${path}.company_role`),
@@ -440,6 +470,7 @@ export function parseAgentDetail(value: unknown, path = "agent"): AgentDetail {
   return {
     id: str(body.id, `${path}.id`),
     name: str(body.name, `${path}.name`),
+    ...programKind(body.kind, `${path}.kind`),
     acts_for: nullable(body.acts_for, (v) => actsFor(v, `${path}.acts_for`)),
     added_by: nullable(body.added_by, (n) => str(n, `${path}.added_by`)),
     added_at: str(body.added_at, `${path}.added_at`),
@@ -518,6 +549,7 @@ export function parseAgentAnswer(value: unknown): AgentAnswer {
 
 function isAgentField(value: unknown): value is AgentField {
   return (
+    value === "kind" ||
     value === "name" ||
     value === "acts_for" ||
     value === "roles" ||

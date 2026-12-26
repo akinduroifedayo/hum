@@ -79,7 +79,7 @@ function QueueRow({ row, onOpen }: { row: QueueRowView; onOpen: () => void }) {
   const { colors, type } = useShell();
   return (
     <ListRow
-      leading={<AgentMark />}
+      leading={<AgentMark kind={row.kind} />}
       title={row.title}
       titleLines={2}
       under={

@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/mobile";
+import type { AgentKind } from "@hum/session";
 
 /**
  * Every word the phone shows for outside agents (#571, #573, DESIGN *Outside
@@ -8,13 +9,14 @@ import { t } from "@hum/i18n/mobile";
  */
 
 export const kindFilter = {
-  label: t("mobile.agents.copy.kindFilter.label"),
-  people: t("mobile.agents.copy.kindFilter.people"),
-  agents: t("mobile.agents.copy.kindFilter.agents"),
+  programs: t("mobile.agents.copy.kindFilter.programs"),
 };
 
 export const agentRow = {
-  badge: t("mobile.agents.copy.agentRow.badge"),
+  badge: (kind: AgentKind | undefined) =>
+    kind === "integration"
+      ? t("mobile.agents.copy.agentRow.integrationBadge")
+      : t("mobile.agents.copy.agentRow.badge"),
   serviceAccount: t("mobile.agents.copy.agentRow.serviceAccount"),
   actsFor: (name: string) => t("mobile.agents.copy.agentRow.actsFor", { name }),
   keyRevoked: t("mobile.agents.copy.agentRow.keyRevoked"),
@@ -29,13 +31,12 @@ export const agentRow = {
 };
 
 export const agentsEmpty = {
-  title: t("mobile.agents.copy.agentsEmpty.title"),
-  body: t("mobile.agents.copy.agentsEmpty.body"),
-  web: t("mobile.agents.copy.agentsEmpty.web"),
+  title: t("mobile.agents.copy.agentsEmpty.titleV2"),
+  body: t("mobile.agents.copy.agentsEmpty.bodyV2"),
+  web: t("mobile.agents.copy.agentsEmpty.webV2"),
 };
 
 export const agentScreen = {
-  title: t("mobile.agents.copy.agentScreen.title"),
   loading: t("mobile.agents.copy.agentScreen.loading"),
   loadFailed: t("mobile.agents.copy.agentScreen.loadFailed"),
   roles: t("mobile.agents.copy.agentScreen.roles"),
@@ -59,7 +60,7 @@ export const agentScreen = {
   lastActivity: t("mobile.agents.copy.agentScreen.lastActivity"),
   keyLastUsed: t("mobile.agents.copy.agentScreen.keyLastUsed"),
   /** The #151 web-only guard: grants are never set on phones. */
-  webOnly: t("mobile.agents.copy.agentScreen.webOnlyGrants"),
+  webOnly: t("mobile.agents.copy.agentScreen.webOnlyGrantsV2"),
 };
 
 export const onlyAdmin = {
@@ -84,11 +85,17 @@ export const onlyAdmin = {
 
 export const revokeKey = {
   /** For "Your roles at <site> no longer let you …". */
-  refused: t("mobile.agents.copy.revokeKey.refused"),
+  refused: (kind: AgentKind | undefined) =>
+    kind === "integration"
+      ? t("mobile.agents.copy.revokeKey.refusedIntegration")
+      : t("mobile.agents.copy.revokeKey.refused"),
 };
 
 export const readOnly = {
   /** For "Your roles at <site> no longer let you …". */
-  refused: t("mobile.agents.copy.readOnly.refused"),
+  refused: (kind: AgentKind | undefined) =>
+    kind === "integration"
+      ? t("mobile.agents.copy.readOnly.refusedIntegration")
+      : t("mobile.agents.copy.readOnly.refused"),
   failed: t("mobile.agents.copy.readOnly.failed"),
 };

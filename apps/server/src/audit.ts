@@ -10,6 +10,7 @@ import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/server";
 import { recordKeyAt, recordText, t as sessionText } from "@hum/i18n/session";
 import {
+  type AgentKind,
   type AgentProposalField,
   type AgentProposalKind,
   AI_FEATURES,
@@ -26,6 +27,7 @@ import {
   auditActivityKinds,
   auditDisplayWords,
   auditKinds,
+  auditSourceBy,
   auditSourceName,
   auditSources,
   type CloseOutRule,
@@ -148,12 +150,17 @@ export interface AuditService {
     filter: AuditFilter,
     size?: number,
   ): Promise<AuditPage | AuditError>;
-  /** A CSV at once, or a background export over the threshold. */
+  /**
+   * A CSV at once, or a background export over the threshold. `worded` puts
+   * the job in the caller's words before its answer is saved, so the same
+   * request sent again hears the same (#1456).
+   */
   startExport(
     personId: string,
     siteId: string,
     filter: AuditFilter,
     request?: KeyRequest,
+    worded?: (job: AuditExport) => AuditExport,
   ): Promise<{ csv: string } | { job: AuditExport } | AuditError>;
   latestExport(
     personId: string,
@@ -296,7 +303,8 @@ const CURSOR = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)\|(\d{1,19})$/;
 // i18n-ignore: SQL syntax and audit codes
 const SOURCE_SQL = `CASE WHEN e.source = 'hum' OR e.table_name = 'sign_in_failure' THEN 'Hum'
   WHEN e.source = 'import' THEN 'Import' WHEN e.source = 'sensor_feed' THEN 'Sensor feed'
-  WHEN e.source = 'agent' THEN 'Agent' ELSE 'Person' END`;
+  WHEN e.source = 'agent' THEN 'Agent' WHEN e.source = 'integration' THEN 'Integration'
+  WHEN e.source = 'automation_rule' THEN 'Automation rule' ELSE 'Person' END`;
 
 // i18n-ignore: SQL syntax and audit codes
 const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print' THEN 'Assets'
@@ -483,7 +491,14 @@ interface Row {
   while_on_hold: boolean | null;
   copied_pm_count: number | null;
   /** A work order change a person confirmed from an agent's proposal: the agent (#572). */
-  proposed_by: string | null;
+  proposed_by: { name: string; kind: AgentKind } | null;
+  /** What the outside program an entry is about is (#1464); null for other entries. */
+  program_kind: AgentKind | null;
+  /** The automation rule or import that made it, as kept then (#1464). */
+  source_name: string | null;
+  source_by_name: string | null;
+  source_by_role: string | null;
+  source_by_company_role: boolean | null;
   /** The grant rows an outside agent wrote this under (#573). */
   grant_actions: string[] | null;
 }
@@ -907,6 +922,7 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
   e.subject_table, e.subject_id, e.changed, e.kind, e.activity,
   e.source_label AS source, e.code, e.label, e.actor_name, e.actor_role,
   e.actor_company_role, e.company_wide, ${WHILE_ON_HOLD_SQL} AS while_on_hold, e.grant_actions,
+  e.source_name, e.source_by_name, e.source_by_role, e.source_by_company_role,
   coalesce(ev.kind, wev.kind) AS event_kind,
   coalesce(ev.reason, wev.reason) AS event_reason, wev.reason_message_key AS event_reason_key,
   coalesce(ev.role, wev.role) AS event_role,
@@ -921,12 +937,16 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
             AND c.asset_id = (e.after_value ->> 'asset_id')::uuid
             AND c.copied_from_type_id IS NOT NULL) END AS copied_pm_count,
   CASE WHEN e.table_name IN ('work_order', 'asset', 'location', 'request') THEN (
-    SELECT pa.name FROM agent_proposal p
+    SELECT jsonb_build_object('name', pa.name, 'kind', ag.kind) FROM agent_proposal p
     JOIN audit_entry pe ON pe.table_name = 'agent_proposal' AND pe.record_id = p.id
       AND pe.sync_txid = e.sync_txid
     JOIN person pa ON pa.id = p.agent_id
+    JOIN agent ag ON ag.id = p.agent_id
     WHERE ${PROPOSAL_LINK_SQL} = e.record_id AND p.site_id = e.site_id
     LIMIT 1) END AS proposed_by,
+  CASE WHEN e.table_name IN ('agent', 'agent_key', 'agent_proposal') THEN (
+    SELECT ag.kind FROM agent ag
+    WHERE ag.id::text = coalesce(e.after_value ->> 'agent_id', e.record_id::text)) END AS program_kind,
   CASE WHEN e.table_name = 'pm' AND e.action = 'update' AND e.after_value ->> 'meter_id' IS NOT NULL
     THEN (SELECT d.kind FROM meter_decision d
           WHERE d.site_id = e.site_id AND d.meter_id = (e.after_value ->> 'meter_id')::uuid
@@ -1448,11 +1468,24 @@ function proposalFields(row: Row, context: ShowContext): AuditField[] {
     const shown = proposalColumn(kind, field, from[field]);
     return showValue(shown.table, shown.column, shown.value, context);
   };
-  const own = (column: string): AuditField => ({
-    name: columnName("agent_proposal", column),
-    before: null,
-    after: showValue("agent_proposal", column, after[column], context),
-  });
+  const integration = row.program_kind === "integration";
+  const own = (column: string): AuditField => {
+    const words = showValue("agent_proposal", column, after[column], context);
+    return {
+      name:
+        integration && column === "reason"
+          ? t("server.audit.integration.reason")
+          : columnName("agent_proposal", column),
+      before: null,
+      after:
+        integration && column === "agent_id" && words
+          ? t("server.audit.integration.named", { name: words })
+          : words,
+      ...(integration && column === "agent_id"
+        ? { program: "integration" }
+        : {}),
+    };
+  };
   const shown = (list: AuditField[]) =>
     list.filter((f) => f.before !== null || f.after !== null);
   if (row.action === "create") {
@@ -2511,25 +2544,39 @@ const PM_SETTINGS = [
   "meter_lead_percent",
 ];
 
+const PROPOSAL_WORDS = {
+  agent: {
+    made: "server.audit.agentProposal.made",
+    backToWaiting: "server.audit.agentProposal.backToWaiting",
+    rejected: "server.audit.agentProposal.rejected",
+    closed: "server.audit.agentProposal.closed",
+    edited: "server.audit.agentProposal.edited",
+    confirmed: "server.audit.agentProposal.confirmed",
+  },
+  integration: {
+    made: "server.audit.integrationProposal.made",
+    backToWaiting: "server.audit.integrationProposal.backToWaiting",
+    rejected: "server.audit.integrationProposal.rejected",
+    closed: "server.audit.integrationProposal.closed",
+    edited: "server.audit.integrationProposal.edited",
+    confirmed: "server.audit.integrationProposal.confirmed",
+  },
+} as const;
+
 /** `Agent proposal made · 3 fields`, `Agent proposal edited · Scheduled` (#572). */
 function proposalAction(row: Row): string {
   const after = row.after_value;
   const fields = proposedFields(after);
-  if (row.action === "create")
-    return t("server.audit.agentProposal.made", { count: fields.length });
-  if (row.before_value?.status === after.status)
-    return t("server.audit.agentProposal.backToWaiting");
-  if (after.status === "rejected")
-    return t("server.audit.agentProposal.rejected");
-  if (after.status === "closed") return t("server.audit.agentProposal.closed");
+  const words = PROPOSAL_WORDS[row.program_kind ?? "agent"];
+  if (row.action === "create") return t(words.made, { count: fields.length });
+  if (row.before_value?.status === after.status) return t(words.backToWaiting);
+  if (after.status === "rejected") return t(words.rejected);
+  if (after.status === "closed") return t(words.closed);
   const outcomes = Object.values(objectOf(objectOf(after.decision).outcomes));
   const edited = outcomes.some((o) => o !== "unchanged");
-  return t(
-    edited
-      ? "server.audit.agentProposal.edited"
-      : "server.audit.agentProposal.confirmed",
-    { fields: whatChanges(fields, kindOf(after)) },
-  );
+  return t(edited ? words.edited : words.confirmed, {
+    fields: whatChanges(fields, kindOf(after)),
+  });
 }
 
 function actionOf(row: Row, viewer: Viewer): string {
@@ -2690,7 +2737,10 @@ function actionOf(row: Row, viewer: Viewer): string {
       break;
     }
     case "agent":
-      if (row.action === "create") return t("server.audit.agent.added");
+      if (row.action === "create")
+        return row.program_kind === "integration"
+          ? t("server.audit.integration.added")
+          : t("server.audit.agent.added");
       if (changed.has("read_only_at"))
         return after.read_only_at
           ? t("server.audit.agent.readOnlyOn")
@@ -2709,10 +2759,15 @@ function actionOf(row: Row, viewer: Viewer): string {
     case "agent_key": {
       const lastFour =
         typeof after.last_four === "string" ? after.last_four : "";
+      const integration = row.program_kind === "integration";
       if (row.action === "create")
-        return t("server.audit.agent.keyIssued", { lastFour });
+        return integration
+          ? t("server.audit.integration.keyIssued", { lastFour })
+          : t("server.audit.agent.keyIssued", { lastFour });
       if (changed.has("revoked_at") && after.revoked_at)
-        return t("server.audit.agent.keyRevoked", { lastFour });
+        return integration
+          ? t("server.audit.integration.keyRevoked", { lastFour })
+          : t("server.audit.agent.keyRevoked", { lastFour });
       break;
     }
     case "full_export":
@@ -3050,7 +3105,10 @@ function requestDecision(
   if (state !== "approved" && state !== "merged" && state !== "rejected")
     return view;
   const code = row.code ?? "";
-  const name = view.actorName;
+  const name =
+    view.source === "Integration"
+      ? t("server.audit.integration.named", { name: view.actorName })
+      : view.actorName;
   const action =
     on === "request"
       ? state === "approved"
@@ -3118,6 +3176,8 @@ function toView(
     : row.event_role
       ? row.event_company_role
       : !selfSiteRole && row.self_company_role !== null;
+  const actorRole = role && isRole(role) ? role : null;
+  const named = row.source_name !== null;
   const subjectTable = SUBJECT_IS_ANOTHER_RECORD.includes(row.table_name)
     ? row.subject_table
     : row.table_name;
@@ -3164,9 +3224,9 @@ function toView(
         ? labourFields(row, context, viewer)
         : fieldsOf(row, context, viewer.people, viewer.labour.cost),
     actorId: row.created_by,
-    actorName: actorName(row),
-    actorRole: role && isRole(role) ? role : null,
-    companyRole: role && isRole(role) ? company === true : false,
+    actorName: row.source_name ?? actorName(row),
+    actorRole: named ? null : actorRole,
+    companyRole: !named && actorRole !== null && company === true,
     ...(viewer.people && row.actor_email
       ? { actorEmail: row.actor_email }
       : {}),
@@ -3176,8 +3236,23 @@ function toView(
     offline,
     clockAhead,
     source: row.source,
+    ...(row.source_by_name
+      ? {
+          sourceBy: {
+            name: row.source_by_name,
+            role:
+              row.source_by_role && isRole(row.source_by_role)
+                ? row.source_by_role
+                : null,
+            company: row.source_by_company_role === true,
+          },
+        }
+      : {}),
     reason: recordText(row.event_reason_key, row.event_reason),
-    ...(row.proposed_by ? { proposedBy: row.proposed_by } : {}),
+    ...(row.proposed_by ? { proposedBy: row.proposed_by.name } : {}),
+    ...(row.proposed_by?.kind === "integration"
+      ? { proposedByKind: row.proposed_by.kind }
+      : {}),
     ...(row.grant_actions?.length
       ? {
           underGrant: GRANT_ACTIONS.filter((a) =>
@@ -3354,9 +3429,13 @@ export function auditCsv(
   for (const e of entries) {
     const made = siteTime.format(new Date(e.madeAt));
     const received = siteTime.format(new Date(e.receivedAt));
-    const role = e.actorRole
-      ? `${roleName(e.actorRole)}${e.companyRole ? t("server.audit.auditCsv.role") : ""}`
+    const person = e.sourceBy ?? { role: e.actorRole, company: e.companyRole };
+    const role = person.role
+      ? `${roleName(person.role)}${person.company ? t("server.audit.auditCsv.role") : ""}`
       : "";
+    const who = e.sourceBy
+      ? auditSourceBy({ ...e, sourceBy: { ...e.sourceBy, role: null } })
+      : e.actorName;
     const fields = e.fields.length > 0 ? e.fields : [null];
     for (const field of fields)
       lines.push(
@@ -3373,8 +3452,8 @@ export function auditCsv(
             ? t("server.audit.auditCsv")
             : t("server.audit.auditCsv.2"),
           auditSourceName(e.source),
-          "",
-          e.actorName,
+          e.sourceBy ? e.actorName : "",
+          who,
           role,
           ...(emails ? [e.actorEmail ?? ""] : []),
           e.code,
@@ -3628,7 +3707,7 @@ export function createAuditService({
       };
     },
 
-    async startExport(personId, siteId, input, request) {
+    async startExport(personId, siteId, input, request, worded = (job) => job) {
       const filter = siteFilter(input);
       if (!filter) return BAD_REQUEST;
       const viewer = await exporter(personId, siteId);
@@ -3672,7 +3751,7 @@ export function createAuditService({
             `SELECT ${EXPORT_COLUMNS} FROM audit_export WHERE id = $1`,
             [made.id],
           );
-          return toExport(row.rows[0] as ExportRow);
+          return worded(toExport(row.rows[0] as ExportRow));
         };
         const job = await withActor(pool, personId, (tx) =>
           answerOnce(
