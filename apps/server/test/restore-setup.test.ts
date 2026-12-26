@@ -146,8 +146,7 @@ function controlledJobs(h: Awaited<ReturnType<typeof restoreDatabase>>) {
 
 interface Reply {
   status: number;
-  // biome-ignore lint/suspicious/noExplicitAny: each test asserts the whole JSON
-  body: any;
+  body: unknown;
   cookies: string[];
 }
 
@@ -291,7 +290,98 @@ async function install(
   };
 }
 
-const error = (reply: Reply) => [reply.status, reply.body.error];
+function object(value: unknown): object {
+  assert.ok(typeof value === "object" && value !== null);
+  assert.ok(!Array.isArray(value));
+  return value;
+}
+/** Reads the fields of an answer that must have all of these. */
+function fields<K extends string>(value: unknown, ...names: K[]) {
+  const found = new Map<string, unknown>(Object.entries(object(value)));
+  for (const name of names) assert.ok(found.has(name), `no ${name}`);
+  return (name: K) => found.get(name);
+}
+/** And no others. */
+function only<K extends string>(value: unknown, ...names: K[]) {
+  assert.deepEqual(Object.keys(object(value)).sort(), [...names].sort());
+  return fields(value, ...names);
+}
+function text(value: unknown): string {
+  assert.ok(typeof value === "string", `${value} is no text`);
+  return value;
+}
+function count(value: unknown): number {
+  assert.ok(typeof value === "number" && Number.isSafeInteger(value));
+  assert.ok(value >= 0);
+  return value;
+}
+function yes(value: unknown): boolean {
+  assert.ok(typeof value === "boolean");
+  return value;
+}
+function list<T>(value: unknown, each: (item: unknown) => T): T[] {
+  assert.ok(Array.isArray(value));
+  return value.map((item: unknown) => each(item));
+}
+
+const error = (reply: Reply) => [
+  reply.status,
+  text(fields(reply.body, "error")("error")),
+];
+const stateOf = (reply: Reply) => text(fields(reply.body, "state")("state"));
+function uploadOf({ body }: Reply) {
+  const at = only(body, "expiresAt", "partBytes", "received", "size", "state");
+  assert.ok(Date.parse(text(at("expiresAt"))) > Date.now());
+  return {
+    state: text(at("state")),
+    size: count(at("size")),
+    partBytes: count(at("partBytes")),
+    received: count(at("received")),
+  };
+}
+function exportOf({ body }: Reply) {
+  const at = only(
+    body,
+    "organisation",
+    "sites",
+    "made_at",
+    "made_by",
+    "records",
+    "files",
+    "bytes",
+    "version",
+    "current_version",
+    "older",
+    "admins",
+  );
+  return {
+    organisation: text(at("organisation")),
+    sites: list(at("sites"), text),
+    made_at: text(at("made_at")),
+    made_by: text(at("made_by")),
+    records: count(at("records")),
+    files: count(at("files")),
+    bytes: count(at("bytes")),
+    version: text(at("version")),
+    current_version: text(at("current_version")),
+    older: yes(at("older")),
+    admins: list(at("admins"), (admin) => {
+      const its = only(admin, "id", "name", "email");
+      return {
+        id: text(its("id")),
+        name: text(its("name")),
+        email: text(its("email")),
+      };
+    }),
+  };
+}
+function sessionOf({ body }: Reply) {
+  const at = fields(body, "person", "company_role");
+  return {
+    personId: text(fields(at("person"), "id")("id")),
+    companyRole: text(at("company_role")),
+  };
+}
 
 describe("restoring at first run, over HTTP", { timeout: 180_000 }, () => {
   let dir: string;
@@ -326,14 +416,14 @@ describe("restoring at first run, over HTTP", { timeout: 180_000 }, () => {
     );
 
     const started = await mine.post("start", { size: zip.length });
-    assert.deepEqual(Object.keys(started.body).sort(), [
+    assert.deepEqual(Object.keys(object(started.body)).sort(), [
       "expiresAt",
       "partBytes",
       "received",
       "size",
       "state",
     ]);
-    assert.equal(started.body.state, "accepting");
+    assert.equal(uploadOf(started).state, "accepting");
     // The answer to a start, a prepare and a part can each be lost.
     assert.deepEqual(
       (await mine.post("start", { size: zip.length })).body,
@@ -347,7 +437,7 @@ describe("restoring at first run, over HTTP", { timeout: 180_000 }, () => {
     ]);
     const first = zip.subarray(0, PART);
     for (let tries = 0; tries < 2; tries++)
-      assert.equal((await mine.part(0, first)).body.received, PART);
+      assert.equal(uploadOf(await mine.part(0, first)).received, PART);
     assert.deepEqual((await mine.part(2 * PART, first)).body, {
       error: "offset",
       received: PART,
@@ -370,11 +460,11 @@ describe("restoring at first run, over HTTP", { timeout: 180_000 }, () => {
 
     for (let at = PART; at < zip.length; at += PART)
       await mine.part(at, zip.subarray(at, at + PART));
-    assert.equal((await mine.get("upload")).body.state, "finalized");
+    assert.equal(uploadOf(await mine.get("upload")).state, "finalized");
     const about = JSON.parse(
       new TextDecoder().decode(archive.get("about.json")),
     );
-    const { body: found } = await mine.post("check");
+    const found = exportOf(await mine.post("check"));
     const { sites, admins, records, files, ...rest } = found;
     assert.deepEqual(rest, {
       organisation: about.organisation.name,
@@ -387,10 +477,12 @@ describe("restoring at first run, over HTTP", { timeout: 180_000 }, () => {
     });
     assert.ok(sites.includes("Tinmill") && records > 0 && files > 0);
     assert.deepEqual(
-      admins.map((a: object) => Object.keys(a).sort()),
+      admins.map((a) => Object.keys(a).sort()),
       [["email", "id", "name"]],
     );
-    assert.equal(admins[0].id, admin);
+    const [offered] = admins;
+    assert.ok(offered);
+    assert.equal(offered.id, admin);
 
     const confirm = { person_id: admin, password: PASSWORD };
     for (let tries = 0; tries < 2; tries++)
@@ -433,16 +525,16 @@ describe("restoring at first run, over HTTP", { timeout: 180_000 }, () => {
     assert.deepEqual(ends.map((r) => r.status).sort(), [200, 409]);
     assert.deepEqual(ends.find((r) => r.status === 200)?.body, { ok: true });
     assert.ok(!mine.jar.has("hum_restore"));
-    const session = await mine.send("GET", "session");
-    assert.equal(session.body.person.id, admin);
-    assert.equal(session.body.company_role, "Admin");
+    const session = sessionOf(await mine.send("GET", "session"));
+    assert.equal(session.personId, admin);
+    assert.equal(session.companyRole, "Admin");
     const { rows } = await i.h.app.query(
       "SELECT person_id FROM auth_session WHERE deleted_at IS NULL",
     );
     assert.deepEqual(rows, [{ person_id: admin }]);
 
     const signedIn = await other.send("POST", "auth/sign-in", {
-      email: admins[0].email,
+      email: offered.email,
       password: PASSWORD,
       client: "web",
       device_id: randomUUID(),
@@ -489,8 +581,8 @@ describe("restoring at first run, over HTTP", { timeout: 180_000 }, () => {
         replies,
         late,
       ]);
-      assert.equal(own.body.state, "restoring");
-      assert.equal(theirs.body.state, "restoring");
+      assert.equal(stateOf(own), "restoring");
+      assert.equal(stateOf(theirs), "restoring");
       assert.deepEqual(setup.body, { state: "new" });
       assert.deepEqual(again.body, { state: "restoring" });
       for (const reply of refusals)
@@ -524,7 +616,7 @@ describe("restoring at first run, over HTTP", { timeout: 180_000 }, () => {
     assert.deepEqual(error(await mine.post("finish")), [404, "unknown"]);
 
     await i.restart();
-    assert.equal((await mine.get("upload")).body.state, "finalized");
+    assert.equal(uploadOf(await mine.get("upload")).state, "finalized");
     assert.equal((await mine.post("confirm", confirm)).status, 200);
     assert.equal(i.checksRun(), 2 * once);
     assert.equal(i.control.orders.length, 2);
@@ -726,7 +818,7 @@ describe("restoring at first run, over HTTP", { timeout: 180_000 }, () => {
       413,
       "invalid",
     ]);
-    assert.equal((await mine.get("upload")).body.received, 0);
+    assert.equal(uploadOf(await mine.get("upload")).received, 0);
 
     let last = await mine.post("stop");
     for (let tries = 0; tries < 40 && last.status !== 429; tries++)
@@ -749,7 +841,7 @@ describe("restoring at first run, over HTTP", { timeout: 180_000 }, () => {
         503,
         "unavailable",
       ]);
-    assert.equal((await mine.get("upload")).body.state, "finalized");
+    assert.equal(uploadOf(await mine.get("upload")).state, "finalized");
   });
 
   it("passes on nothing that a broken restore job adds, and signs in nobody it shouldn't", async (t) => {

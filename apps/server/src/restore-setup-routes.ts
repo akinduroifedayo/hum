@@ -78,7 +78,6 @@ export function restoreSetupGuard(publicUrl?: string): MiddlewareHandler {
   };
 }
 
-/** The body's fields when it has exactly these, or null. */
 function exactly<K extends string>(
   body: unknown,
   ...names: K[]
