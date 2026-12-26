@@ -37,6 +37,7 @@ import {
   parseImportPreview,
   parseImportReport,
   type Role,
+  titleFromRequest,
 } from "@hum/session";
 import type pg from "pg";
 import sharp from "sharp";
@@ -139,6 +140,10 @@ const csvLine = (cells: readonly string[]) =>
 
 /** Cells a careless reader or writer of CSV and JSON would break. */
 const AWKWARD = 'Said "stop",\nthen left – Überholung 泵';
+
+/** What a program asks for: a cell a spreadsheet would run, with a title of its own. */
+const RAISED = '=Pump "loud", at the outfeed. Worse since 07:40';
+const DIRECT = "Oil under the gearbox";
 
 /** Imports invented files the way the web app does: a preview, then its digest. */
 async function importCsv(
@@ -975,6 +980,78 @@ describe("a full export's package", () => {
     );
     assert.equal(readingGrant.status, 200);
     assert.ok((await readBy(1020, 10)).ok);
+    // Its requests (#1475): one a person confirms, one sent under its grant and
+    // one still waiting. A planner approves the first as it is and the second
+    // with a title of their own.
+    const raise = (description: string) =>
+      call(h, h.app, key, "POST", `/api/sites/${siteA}/requests`, {
+        asset_id: ids.pump,
+        description,
+        reason: "Vibration over its limit",
+      });
+    ids.confirmedRequest = await proposed(await raise(RAISED));
+    const sent = await call(
+      h,
+      h.app,
+      plannerToken,
+      "POST",
+      `/api/agent-proposals/${ids.confirmedRequest}/confirm`,
+      { seen: {} },
+      asWeb,
+    );
+    assert.equal(sent.status, 200);
+    ids.waitingRequest = await proposed(await raise("Guard rattles"));
+    const requestGrant = await call(
+      h,
+      h.app,
+      token,
+      "PUT",
+      `/api/agents/${ids.gateway}/grants`,
+      { site_id: siteA, action: "sendAppRequest", on: true },
+    );
+    assert.equal(requestGrant.status, 200);
+    const directly = await raise(DIRECT);
+    assert.equal(directly.status, 200);
+    ids.directRequest = (
+      (await directly.json()) as { written: { record_id: string } }
+    ).written.record_id;
+    const { rows: hashes } = await h.pool.query<{ token_hash: string }>(
+      "SELECT token_hash FROM request WHERE id = ANY($1::uuid[])",
+      [[ids.confirmedRequest, ids.directRequest]],
+    );
+    assert.equal(hashes.length, 2);
+    for (const [i, { token_hash }] of hashes.entries())
+      canaries[`a program's request.token_hash ${i}`] = token_hash;
+    for (const [order, request, title] of [
+      ["quotedOrder", ids.confirmedRequest, titleFromRequest(RAISED)],
+      ["retitledOrder", ids.directRequest, titleFromRequest(DIRECT)],
+    ] as const) {
+      ids[order] = randomUUID();
+      const approved = await call(
+        h,
+        h.app,
+        plannerToken,
+        "POST",
+        `/api/requests/${request}/decision`,
+        {
+          kind: "approve",
+          work_order_id: ids[order],
+          title,
+          work_type: "corrective",
+          urgency: "normal",
+        },
+      );
+      assert.equal(approved.status, 200);
+    }
+    const retitled = await call(
+      h,
+      h.app,
+      plannerToken,
+      "PATCH",
+      `/api/work-orders/${ids.retitledOrder}`,
+      { title: "Swap the gearbox seal" },
+    );
+    assert.equal(retitled.status, 200);
     for (const source of namedSources(planner))
       await withActor(h.pool, h.admin, async (tx) => {
         await setAuditContext(tx, { source });
@@ -1365,6 +1442,110 @@ describe("a full export's package", () => {
       );
     assert.equal(confirmed?.grant_actions, null);
     assert.deepEqual(direct?.grant_actions, ["recordMeterReading"]);
+  });
+
+  it("holds a program's requests as that program's, with who confirmed one and the grant behind the other", async () => {
+    const requests = made.records("request");
+    const raised = [ids.confirmedRequest, ids.directRequest].map((id) =>
+      requests.find((r) => r.id === id),
+    );
+    assert.deepEqual(
+      raised.map((r) => [r?.description, r?.created_by, r?.work_order_id]),
+      [
+        [RAISED, ids.gateway, ids.quotedOrder],
+        [DIRECT, ids.gateway, ids.retitledOrder],
+      ],
+    );
+    for (const request of raised)
+      for (const column of [
+        "token_hash",
+        "device_hash",
+        "ip_hash",
+        "raised_by",
+      ])
+        assert.ok(request && !(column in request), column);
+    assert.ok(!requests.some((r) => r.id === ids.waitingRequest));
+    const named = (type: string, id: string | undefined) =>
+      made.records(type).find((row) => row.id === id);
+    assert.equal(named("person", ids.gateway)?.name, "Line gateway");
+    assert.equal(named("agent", ids.gateway)?.kind, "integration");
+
+    const proposals = (await sameAsStored(h, made, "agent_proposal")).filter(
+      (p) => p.kind === "request_create",
+    );
+    assert.equal(proposals.length, 2, "none for the one sent under a grant");
+    assert.deepEqual(
+      [ids.confirmedRequest, ids.waitingRequest].map((id) => {
+        const p = proposals.find((row) => row.id === id);
+        return [p?.agent_id, p?.status, p?.decided_by, p?.request_id];
+      }),
+      [
+        [ids.gateway, "confirmed", ids.planner, ids.confirmedRequest],
+        [ids.gateway, "waiting", null, null],
+      ],
+    );
+
+    const trail = made.records("audit_entry");
+    for (const [id, grants] of [
+      [ids.confirmedRequest, null],
+      [ids.directRequest, ["sendAppRequest"]],
+    ] as const) {
+      const entry = trail.find(
+        (e) =>
+          e.table_name === "request" &&
+          e.record_id === id &&
+          e.action === "create",
+      );
+      assert.deepEqual(
+        [
+          entry?.created_by,
+          entry?.actor_name,
+          entry?.source,
+          entry?.grant_actions,
+        ],
+        [ids.gateway, "Line gateway", "integration", grants],
+      );
+    }
+
+    // The exact words, credited nowhere in the records.
+    const orders = made.records("work_order");
+    assert.deepEqual(
+      [ids.quotedOrder, ids.retitledOrder].map((id) => {
+        const order = orders.find((o) => o.id === id);
+        return [order?.title, order?.description];
+      }),
+      [
+        [titleFromRequest(RAISED), RAISED],
+        ["Swap the gearbox seal", DIRECT],
+      ],
+    );
+  });
+
+  it("names the program after its words in the work orders' CSV, and nobody after a person's", () => {
+    const rows = made
+      .read("csv/work-orders.csv")
+      .toString("utf8")
+      .split("\r\n");
+    assert.match(
+      rows[0] ?? "",
+      /^\uFEFF"id","site","code","title","description","work_type",/,
+    );
+    const siteCode = made.records("site").find((r) => r.id === siteA)?.code;
+    const cells = (id: string | undefined) => {
+      const { code } = made.records("work_order").find((o) => o.id === id);
+      const start = `"${id}","${siteCode}","${code}",`;
+      const row = rows.find((text) => text.startsWith(start)) ?? "";
+      return row.slice(start.length, row.indexOf(',"corrective",'));
+    };
+    assert.equal(
+      cells(ids.quotedOrder),
+      `"'=Pump ""loud"", at the outfeed. · by Integration Line gateway","'=Pump ""loud"", at the outfeed. Worse since 07:40 · by Integration Line gateway"`,
+    );
+    assert.equal(
+      cells(ids.retitledOrder),
+      '"Swap the gearbox seal","Oil under the gearbox · by Integration Line gateway"',
+    );
+    assert.equal(cells(ids.priced), '"Replace the pump seal",""');
   });
 
   it("holds each import whole, column by column, with what became of every row", async () => {
