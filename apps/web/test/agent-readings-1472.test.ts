@@ -15,6 +15,7 @@ import {
   readingFlagNote,
   returnedLine,
 } from "../src/agent-proposals-model.ts";
+import { acceptedText } from "../src/meters-copy.ts";
 
 // A program's meter reading in the web's proposal block (#1472). Names invented.
 
@@ -193,6 +194,29 @@ describe("a program's meter reading (#1472)", () => {
         reading(1210, { returned_as: "role_refused", state: "confirmed" }),
       ),
       null,
+    );
+  });
+
+  it("says who accepted it on the meter's history, and nothing under a grant", () => {
+    const program = {
+      id: "00000000-0000-4000-8000-00000000a603",
+      name: "Shift Log",
+      kind: "integration" as const,
+    };
+    assert.equal(acceptedText({ ...program, accepted: null }), null);
+    assert.equal(
+      acceptedText({
+        ...program,
+        accepted: { by_name: "Marco Vélez", edited: false },
+      }),
+      "Accepted by Marco Vélez",
+    );
+    assert.equal(
+      acceptedText({
+        ...program,
+        accepted: { by_name: "Priya Nair", edited: true },
+      }),
+      "Edited and confirmed by Priya Nair",
     );
   });
 });
