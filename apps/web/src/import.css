@@ -892,7 +892,9 @@
 .import-narrow [role="combobox"],
 .import-narrow > .ai-text-button,
 .import-narrow .import-actions > .ai-text-button,
-.import-narrow .import-question .site-form-close {
+.import-narrow .import-note > .ai-text-button,
+.import-narrow .import-question .site-form-close,
+.is-narrow .import-ask :is(.site-form-close, .import-source > button) {
   min-width: 44px;
   min-height: 44px;
 }
