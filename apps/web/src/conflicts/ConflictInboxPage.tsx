@@ -87,7 +87,7 @@ import { useSender } from "../shell/useSender.ts";
 import type { Layout } from "../shell-model.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { AgentProposalsInbox } from "./AgentProposalsInbox.tsx";
-import { ApprovalsInbox } from "./ApprovalsInbox.tsx";
+import { type ApprovalSources, ApprovalsInbox } from "./ApprovalsInbox.tsx";
 import { RefusalSheet } from "./RefusalSheet.tsx";
 import { ReviewRows, ReviewSheet, ReviewTimeline } from "./ReviewQueue.tsx";
 import {
@@ -176,7 +176,12 @@ export function ConflictInboxPage({
     queue: Approvals;
     /** What opened this queue: one item, or the queue itself (`id` null). */
     opening: { id: string | null } | null;
+    siteId: string;
+    /** The reader and the roles they hold here, as one text. */
+    access: string;
+    assetTypeOf: (assetId: string) => string | undefined;
     onOpenOrder: (orderId: string, approvalId: string) => void;
+    openSource: ApprovalSources;
     onOpened: () => void;
     onSignedOut: () => void;
   };
@@ -975,6 +980,9 @@ export function ConflictInboxPage({
       <ApprovalsInbox
         api={approvals.api}
         approvals={approvals.queue}
+        siteId={approvals.siteId}
+        access={approvals.access}
+        assetTypeOf={approvals.assetTypeOf}
         personId={personId}
         siteName={siteName}
         timeZone={timeZone}
@@ -985,6 +993,7 @@ export function ConflictInboxPage({
         onOpened={approvals.onOpened}
         notify={notify}
         onOpenOrder={approvals.onOpenOrder}
+        openSource={approvals.openSource}
         onSignedOut={approvals.onSignedOut}
       />
     );

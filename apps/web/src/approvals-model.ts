@@ -8,6 +8,7 @@ import {
   type ApprovalQueueItem,
   type ApprovalReservedParts,
   approvalFacts,
+  type EvidenceSource,
   estimatedCostText,
   labourEstimateText,
   moveReasonProblem,
@@ -18,6 +19,7 @@ import {
   urgencyLabels,
   workTypeLabels,
 } from "@hum/session";
+import type { WrittenBrief } from "./approval-evidence-model.ts";
 import { firstName } from "./device.ts";
 import type { ApprovalsWaiting } from "./notifications-model.ts";
 import { readinessCopy } from "./readiness-copy.ts";
@@ -239,6 +241,36 @@ function atText(at: string, timeZone: string, now: Date): string {
   return siteToday(new Date(at), timeZone) === siteToday(now, timeZone)
     ? t("web.approvals.at", { time: siteClock(at, timeZone) })
     : t("web.approvals.on", { time: siteDayTime(at, timeZone) });
+}
+
+/** `Written today, 07:58`, or with its day before that. */
+export function writtenText(at: string, timeZone: string, now: Date): string {
+  return siteToday(new Date(at), timeZone) === siteToday(now, timeZone)
+    ? t("web.approvals.briefWrittenToday", { time: siteClock(at, timeZone) })
+    : t("web.approvals.briefWritten", { time: siteDayTime(at, timeZone) });
+}
+
+/** Each record the brief was read from, once, in the order its lines name them. */
+export const briefSources = ({ lines }: WrittenBrief): EvidenceSource[] => [
+  ...new Map(
+    lines
+      .flatMap((line) => line.sources)
+      .map((source) => [`${source.kind}:${source.id}`, source]),
+  ).values(),
+];
+
+export function sourceName({ kind, code }: EvidenceSource): string {
+  if (code) return code;
+  switch (kind) {
+    case "approval":
+      return t("web.approvals.sourceApproval");
+    case "request":
+      return t("web.approvals.sourceRequest");
+    case "pm":
+      return t("web.approvals.sourcePm");
+    case "work_order":
+      return t("web.approvals.sourceOrder");
+  }
 }
 
 /** `today, 08:30`, or `on Wed 23 Dec, 14:40`. */

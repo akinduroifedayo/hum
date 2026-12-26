@@ -95,6 +95,41 @@
 .apv-panel :is(h3, p) {
   margin: 0;
 }
+.apv-brief .hum-skeleton:last-child {
+  width: 60%;
+}
+.apv-brief ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.apv-brief-lines {
+  display: grid;
+  gap: var(--space-unit);
+  overflow-wrap: anywhere;
+}
+.apv-brief-from,
+.apv-brief-from > ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-md);
+}
+.apv-brief-from .nq-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.apv-panel.nq-similar > .wo-plan-head {
+  justify-content: flex-start;
+  margin: 0;
+}
+.apv-panel.nq-similar h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
 .apv-words {
   overflow-wrap: anywhere;
   white-space: pre-line;

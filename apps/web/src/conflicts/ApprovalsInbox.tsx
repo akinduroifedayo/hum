@@ -38,8 +38,11 @@ import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, OfflineNote, QuietLine } from "../shell/States.tsx";
 import type { Layout } from "../shell-model.ts";
+import { similarScopeOf } from "../similar-fixes-model.ts";
 import { age } from "../triage-model.ts";
+import { SimilarFixesPanel } from "../work-orders/SimilarFixesPanel.tsx";
 import { codeOf } from "../work-orders-model.ts";
+import { ApprovalBrief } from "./ApprovalBrief.tsx";
 import { ReassignApproval, RejectApproval } from "./ApprovalDialogs.tsx";
 import {
   ApprovalAside,
@@ -48,7 +51,13 @@ import {
   UnsentReason,
 } from "./ApprovalItemView.tsx";
 import { SheetHead } from "./SheetParts.tsx";
+import { useApprovalEvidence } from "./useApprovalEvidence.ts";
 import type { Approvals } from "./useApprovals.ts";
+
+/** Opens what a brief was read from, so Back returns to the approval. */
+export type ApprovalSources = Partial<
+  Record<"request" | "pm", (id: string, approvalId: string) => void>
+>;
 
 const POLL_MS = 15_000;
 /** How long the item before stays while the next one loads. */
@@ -56,7 +65,12 @@ const KEEP_MS = 150;
 /** After the facts move, a press meant for the ones before does nothing. */
 const SETTLE_MS = 1_000;
 
-type Shown = { item: ApprovalItem; changes: SeenChange[] };
+type Shown = {
+  item: ApprovalItem;
+  changes: SeenChange[];
+  /** A timer read it, not the person. */
+  automatic: boolean;
+};
 /** Why there is no item: it couldn't be read, or it isn't theirs to read any more. */
 type Trouble = { id: string; kind: "failed" | "lost" };
 
@@ -71,6 +85,9 @@ type Trouble = { id: string; kind: "failed" | "lost" };
 export function ApprovalsInbox({
   api,
   approvals,
+  siteId,
+  access,
+  assetTypeOf,
   personId,
   siteName,
   timeZone,
@@ -81,10 +98,16 @@ export function ApprovalsInbox({
   onOpened,
   notify,
   onOpenOrder,
+  openSource,
   onSignedOut,
 }: {
   api: ApprovalsApi;
   approvals: Approvals;
+  siteId: string;
+  /** The reader and the roles they hold here, as one text. */
+  access: string;
+  /** The name of an asset's type, when this page knows it. */
+  assetTypeOf: (assetId: string) => string | undefined;
   personId: string;
   siteName: string;
   timeZone: string;
@@ -97,6 +120,7 @@ export function ApprovalsInbox({
   onOpened: () => void;
   notify: (text: string, done?: boolean) => void;
   onOpenOrder: (orderId: string, approvalId: string) => void;
+  openSource: ApprovalSources;
   onSignedOut: () => void;
 }) {
   const { queue, scope, reload, answered, hold, reasons, setReason } =
@@ -202,6 +226,7 @@ export function ApprovalsInbox({
           const before = was?.item.approval_id === id ? was : null;
           return {
             item: next,
+            automatic,
             changes:
               next.state === "waiting"
                 ? seenChanges(before?.item ?? null, next, told, before?.changes)
@@ -225,6 +250,14 @@ export function ApprovalsInbox({
     },
     [api],
   );
+
+  const evidence = useApprovalEvidence({
+    api,
+    shown,
+    open: current !== null,
+    access: JSON.stringify([siteId, access, scope]),
+    reread: async (id, automatic) => (await read(id, automatic)) !== null,
+  });
 
   useEffect(() => {
     if (!openId) return;
@@ -383,7 +416,7 @@ export function ApprovalsInbox({
         const { decided } = failure;
         const over = { ...asked, state: decided.decision, decided };
         learn(over);
-        if (!away(id)) setShown({ item: over, changes: [] });
+        if (!away(id)) setShown({ item: over, changes: [], automatic: false });
         break;
       }
       case "approval_ended":
@@ -631,6 +664,38 @@ export function ApprovalsInbox({
       titleRef={titleRef}
       head={compact ? null : head}
       aside={compact ? aside : null}
+      brief={
+        evidence.view ? (
+          <ApprovalBrief
+            brief={evidence.view.brief}
+            siteId={siteId}
+            timeZone={timeZone}
+            onOpenOrder={(id) => onOpenOrder(id, item.approval_id)}
+            onOpenSource={(kind) => {
+              const open = openSource[kind];
+              return open && ((id) => open(id, item.approval_id));
+            }}
+          />
+        ) : null
+      }
+      similar={
+        evidence.view ? (
+          <SimilarFixesPanel
+            level={3}
+            className="apv-panel"
+            load={evidence.view.similar}
+            siteId={siteId}
+            scope={similarScopeOf(
+              { asset_id: item.asset?.id ?? null },
+              item.asset ? assetTypeOf(item.asset.id) : undefined,
+            )}
+            timeZone={timeZone}
+            online={online}
+            onOpen={(id) => onOpenOrder(id, item.approval_id)}
+            onRetry={evidence.retry}
+          />
+        ) : null
+      }
       onOpenOrder={() => onOpenOrder(item.work_order.id, item.approval_id)}
     />
   ) : openId ? (

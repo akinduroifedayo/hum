@@ -1,8 +1,12 @@
 import type {
+  ApprovalBrief,
   ApprovalDecision,
+  ApprovalEvidence,
   ApprovalItem,
   ApprovalQueue,
   ApprovalQueueItem,
+  EvidenceCost,
+  SimilarWork,
 } from "@hum/session";
 
 // Invented approvals as Hum sends them (#1488). Grace is asked and Sam backs up.
@@ -86,3 +90,76 @@ export const queue = (items: ApprovalQueueItem[]): ApprovalQueue => ({
   count: items.length,
   items,
 });
+
+export const similar = (
+  id: string,
+  cost: Partial<EvidenceCost> = {},
+  over: Partial<SimilarWork> = {},
+): SimilarWork => {
+  const whole: EvidenceCost = {
+    currency: "USD",
+    total: null,
+    excludes_labour: false,
+    labour: null,
+    parts: null,
+    services: null,
+    other: null,
+    unpriced: [],
+    ...cost,
+  };
+  return {
+    id,
+    code: `WO-${id}`,
+    problem: `Past ${id}`,
+    cause: "Worn bearing",
+    remedy: "Bearing replaced",
+    parts: [],
+    worked_ms: 200 * 60_000,
+    completed_at: "2026-08-12T23:30:00.000Z",
+    other_asset: null,
+    cost: whole,
+    source: { kind: "work_order", id, code: `WO-${id}` },
+    ...over,
+  };
+};
+
+export const evidence = (
+  id: string,
+  over: Partial<ApprovalEvidence> = {},
+): ApprovalEvidence => ({
+  approval_id: id,
+  facts_version: "1",
+  similar: [similar("w1")],
+  ai_on: true,
+  ...over,
+});
+
+export const written = (facts_version: string) =>
+  ({
+    ai_on: true,
+    ready: true,
+    brief: {
+      facts_version,
+      written_at: "2026-12-26T13:58:00.000Z",
+      lines: [
+        {
+          part: "what",
+          fact: "work_type",
+          text: "The work type is Corrective.",
+          sources: [{ kind: "work_order", id: "w-a1", code: "WO-a1" }],
+        },
+        {
+          part: "why",
+          fact: "rule_asked",
+          text: "An approval rule asked for approval.",
+          sources: [{ kind: "approval", id: "a1", code: null }],
+        },
+        {
+          part: "similar",
+          fact: "similar_cost",
+          text: "The similar work order cost $90.",
+          sources: [{ kind: "work_order", id: "w1", code: "WO-w1" }],
+        },
+      ],
+    },
+  }) satisfies ApprovalBrief;

@@ -382,6 +382,16 @@ const hosts: Record<string, Host[]> = {
       grounds: ["bg-sheet"],
     },
   ],
+  "conflicts/ApprovalBrief.tsx": [
+    own(
+      "The brief on an approval",
+      [
+        cssPaint("approvals.css", ".apv-panel", "bg-sheet"),
+        ["conflicts/ApprovalBrief.tsx", /className="apv-panel apv-brief"/],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
   "conflicts/ApprovalsInbox.tsx": [
     {
       name: "Approval sheet",
@@ -1191,8 +1201,16 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet", "bg-ground"],
     ),
   ],
-  "work-orders/SimilarFixes.tsx": [
+  "work-orders/SimilarFixesPanel.tsx": [
     recordPanel("Similar past fixes on the work order record page"),
+    own(
+      "Similar past fixes on an approval",
+      [
+        cssPaint("approvals.css", ".apv-panel", "bg-sheet"),
+        ["conflicts/ApprovalsInbox.tsx", /className="apv-panel"/],
+      ],
+      ["bg-sheet"],
+    ),
   ],
   "work-orders/WorkOrdersPage.tsx": [
     sheet("Work orders", ["work-orders/WorkOrdersPage.tsx", /shell-sheet/]),

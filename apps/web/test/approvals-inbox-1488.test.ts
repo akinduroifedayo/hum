@@ -58,6 +58,9 @@ function inbox(over: Partial<ApprovalsApi> = {}, props: Props = {}) {
   const api: ApprovalsApi = {
     queue: async () => good(queue([])),
     item: async (id) => good(items[id]),
+    // Neither ever answers, and nothing here waits for them (#1492).
+    evidence: () => new Promise(() => {}),
+    brief: () => new Promise(() => {}),
     decide: async (id, input) =>
       good(
         decision(id, {
@@ -104,6 +107,10 @@ function inbox(over: Partial<ApprovalsApi> = {}, props: Props = {}) {
       reassign: count("reassign", api.reassign),
     },
     approvals,
+    siteId: "s1",
+    access: GRACE.id,
+    assetTypeOf: () => undefined,
+    openSource: {},
     personId: GRACE.id,
     siteName: "Dallas Plant 02",
     timeZone: "America/Chicago",

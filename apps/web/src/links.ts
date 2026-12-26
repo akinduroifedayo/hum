@@ -9,6 +9,7 @@ import {
   parseSessionView,
   type SessionView,
 } from "@hum/session";
+import type { MouseEvent } from "react";
 import * as api from "./api-call.ts";
 
 /**
@@ -94,6 +95,22 @@ export interface WorkOrderLink {
 
 export const workOrderAddress = (siteId: string, id: string): string =>
   `/?work-order=${id}&site=${siteId}`;
+
+/** A link to a work order: a plain press opens it in Hum, any other is the browser's. */
+export const orderLink = (
+  siteId: string,
+  id: string,
+  onOpen: (id: string) => void,
+) => ({
+  href: workOrderAddress(siteId, id),
+  onClick: (event: MouseEvent) => {
+    if (event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
+    event.preventDefault();
+    onOpen(id);
+  },
+});
 
 export function workOrderLink(search: string): WorkOrderLink | null {
   const query = new URLSearchParams(search);

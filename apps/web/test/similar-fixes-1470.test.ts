@@ -157,7 +157,14 @@ describe("the panel", () => {
       online: true,
       onOpen: (id: string) => opened.push(id),
     };
-    const panel = mount(SimilarFixes as (props: Props) => unknown, props);
+    const page = mount(SimilarFixes as (props: Props) => unknown, props);
+    const panel = {
+      ...page,
+      tree() {
+        const { type, props } = one(page.tree(), "SimilarFixesPanel");
+        return mount(type, props).tree();
+      },
+    };
     panel.tree();
     return { asked, opened, panel, props };
   }

@@ -1163,10 +1163,11 @@ export function Shell({
       pms.openPm(id);
     setPage("pms");
   };
+  const accessKey = `${assetTypes.identity.personId}:${session.rolesAt[site.code]?.join(",")}:${session.companyRole}`;
   const pmCompliance = usePmCompliance({
     may: pms.may.read,
     siteId: site.id,
-    accessKey: `${assetTypes.identity.personId}:${session.rolesAt[site.code]?.join(",")}:${session.companyRole}`,
+    accessKey,
     active:
       settings === "reports" && !reportPage && reportView === "pm-compliance",
     online: sites.online,
@@ -1739,6 +1740,12 @@ export function Shell({
         : null,
   });
   const { opened: openedFromActivity } = activityHistory;
+  /** Opens a record from an approval, which Back then shows again. */
+  const leaveApproval = (approval: string, opens: string, open: () => void) => {
+    approvalVisit.leftFrom(approval);
+    activityHistory.openedScreens("conflicts", opens);
+    open();
+  };
   /** Opens a record or Reports from Home, so its Back and the browser's both return. */
   const openFromHome = (opened: string, open: () => void, pickList = false) => {
     const stamped = activityHistory.openedScreens("home", opened);
@@ -3784,13 +3791,29 @@ export function Shell({
                       api: workOrders.approvals,
                       queue: approvals,
                       opening: approvalVisit.opening,
-                      onOpenOrder: (orderId, approvalId) => {
-                        approvalVisit.leftFrom(approvalId);
-                        activityHistory.openedScreens(
-                          "conflicts",
-                          `work_order:${orderId}`,
-                        );
-                        openWorkOrder(orderId);
+                      siteId: site.id,
+                      access: accessKey,
+                      assetTypeOf: (id) =>
+                        assets.assetTypes.get(
+                          assets.tree.get(id)?.asset_type_id ?? "",
+                        )?.name,
+                      onOpenOrder: (orderId, approvalId) =>
+                        leaveApproval(approvalId, `work_order:${orderId}`, () =>
+                          openWorkOrder(orderId),
+                        ),
+                      openSource: {
+                        ...(hasRequestView &&
+                          requestRoute(session, hasRequestView) !==
+                            "refused" && {
+                            request: (id, approvalId) =>
+                              leaveApproval(approvalId, `request:${id}`, () =>
+                                openTarget({ kind: "request", id }),
+                              ),
+                          }),
+                        ...(pms.may.read && {
+                          pm: (id, approvalId) =>
+                            leaveApproval(approvalId, "pms", () => openPm(id)),
+                        }),
                       },
                       onOpened: approvalVisit.onOpened,
                       onSignedOut: sites.onSitesChanged,

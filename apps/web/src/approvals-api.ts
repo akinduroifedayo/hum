@@ -1,15 +1,19 @@
 import {
+  type ApprovalBrief,
   type ApprovalDecision,
   type ApprovalDecisionError,
   type ApprovalDecisionInput,
+  type ApprovalEvidence,
   type ApprovalItem,
   type ApprovalQueue,
   type ApprovalReassignError,
   type ApprovalReassigned,
   type ApprovalReassignInput,
   approvalPaths,
+  parseApprovalBrief,
   parseApprovalChanges,
   parseApprovalDecision,
+  parseApprovalEvidence,
   parseApprovalItem,
   parseApprovalQueue,
   parseApprovalReassigned,
@@ -35,6 +39,19 @@ export interface ApprovalsApi {
     automatic?: boolean,
   ): Promise<ApprovalResult<ApprovalQueue>>;
   item(id: string, automatic?: boolean): Promise<ApprovalResult<ApprovalItem>>;
+  /** Similar past work beside an approval (#1492). */
+  evidence(
+    id: string,
+    automatic?: boolean,
+    signal?: AbortSignal,
+  ): Promise<ApprovalResult<ApprovalEvidence>>;
+  /** The AI's brief over the evidence for these facts. */
+  brief(
+    id: string,
+    facts_version: string,
+    automatic?: boolean,
+    signal?: AbortSignal,
+  ): Promise<ApprovalResult<ApprovalBrief>>;
   decide(
     id: string,
     input: ApprovalDecisionInput,
@@ -105,6 +122,18 @@ export function createApprovalsApi(
         approvalPaths.item(id(approval)),
         { method: "GET" },
         parseApprovalItem,
+      ),
+    evidence: (approval, automatic = false, signal) =>
+      (automatic ? callAgain : call)(
+        approvalPaths.evidence(id(approval)),
+        { method: "GET", ...(signal && { signal }) },
+        parseApprovalEvidence,
+      ),
+    brief: (approval, facts_version, automatic = false, signal) =>
+      (automatic ? callAgain : call)(
+        approvalPaths.brief(id(approval)),
+        { method: "POST", body: { facts_version }, ...(signal && { signal }) },
+        parseApprovalBrief,
       ),
     decide: (approval, body) =>
       call(
