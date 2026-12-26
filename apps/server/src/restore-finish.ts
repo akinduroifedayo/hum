@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import { lockedUntil } from "./auth.ts";
+import { intervalCandidates } from "./pm-interval-look.ts";
 import { ident, insist } from "./restore-stage.ts";
 
 export async function validateLoaded(
@@ -49,6 +50,14 @@ export async function validateLoaded(
          (SELECT FROM site_guest g WHERE g.person_id=p.id)))
     UNION ALL SELECT FROM site_guest g WHERE NOT hum_is_guest(g.person_id::text)
     UNION ALL SELECT FROM site_member m WHERE m.deleted_at IS NULL AND hum_is_guest(m.person_id)
+    UNION ALL SELECT FROM site_crew c JOIN site_shift s ON s.id=c.shift_id WHERE s.site_id<>c.site_id
+    UNION ALL SELECT FROM site_crew c WHERE NOT (c.member_ids @> c.lead_ids)
+    UNION ALL SELECT FROM report_export e JOIN report_run r ON r.id=e.run_id
+      WHERE e.site_id<>r.site_id OR e.person_id<>r.person_id
+    UNION ALL SELECT FROM report_schedule s JOIN report r ON r.id=s.report_id
+      WHERE s.paused IS NULL AND s.deleted_at IS NULL AND s.sender_id<>r.person_id
+    UNION ALL SELECT FROM report_snapshot s JOIN report_run r ON r.id=s.run_id
+      WHERE NOT r.published OR (s.site_id,s.person_id,s.report_id) IS DISTINCT FROM (r.site_id,r.person_id,r.report_id)
     UNION ALL SELECT FROM agent a WHERE NOT EXISTS(SELECT FROM person WHERE id=a.id AND organisation_id=a.organisation_id)
       OR (a.acts_for_id IS NOT NULL AND NOT EXISTS(SELECT FROM login WHERE person_id=a.acts_for_id AND kind='staff'))
     UNION ALL SELECT FROM agent_key k JOIN agent a ON a.id=k.agent_id WHERE a.organisation_id<>k.organisation_id
@@ -118,24 +127,28 @@ export async function settle(
   await c.query(`
     UPDATE hum_event SET dispatched_at=now() WHERE dispatched_at IS NULL;
     UPDATE mail_delivery SET outcome='not_sent' WHERE outcome IS NULL;
-    UPDATE audit_export SET state='ready',finished_at=coalesce(finished_at,now()),expires_at=least(expires_at,now());
+    UPDATE audit_export SET state='ready',finished_at=coalesce(finished_at,now()),expires_at=least(expires_at,now())
+      WHERE state='preparing' OR (state='ready' AND expires_at>now());
     UPDATE report_export SET state='cancelled',finished_at=now() WHERE state='preparing';
     UPDATE time_sheet_export SET state='failed',finished_at=now() WHERE state IN ('preparing','counting');
     UPDATE report_run SET state='cancelled',finished_at=now() WHERE state='running';
-    UPDATE report_schedule SET paused='person',next_run_at=NULL WHERE paused IS NULL;
+    UPDATE report_schedule SET paused='person',next_run_at=NULL WHERE deleted_at IS NULL AND next_run_at<=clock_timestamp();
     UPDATE closeout_draft SET state='failed',failed_reason='unreachable' WHERE state='drafting';
     UPDATE agent_proposal SET pending=NULL,decided_by=NULL,decided_at=NULL,decision=NULL,decision_reason=NULL,
       undo_until=NULL,undo_held_until=NULL WHERE pending IS NOT NULL;
     UPDATE sync_conflict SET status='open', resolution=NULL,resolved_value=NULL,resolved_by=NULL,resolved_at=NULL,
       resolved_change_id=NULL,reject_reason=NULL,undo_until=NULL,undo_held_until=NULL
       WHERE route='review_queue' AND undo_until IS NOT NULL;
-    UPDATE pm_interval_look SET retry_at=NULL WHERE retry_at IS NOT NULL;
-    INSERT INTO pm_interval_look AS l(pm_id,site_id,cycle_index,tries,looked_at)
-      SELECT pm_id,site_id,max(cycle_index),1,now() FROM pm_cycle_outcome
-      WHERE outcome IN ('on_time','early','late') GROUP BY pm_id,site_id
-      ON CONFLICT(pm_id) DO UPDATE SET cycle_index=excluded.cycle_index,tries=1,looked_at=now()
-      WHERE l.cycle_index<excluded.cycle_index;
   `);
+  const { text, values } = intervalCandidates(new Date());
+  await c.query(
+    `INSERT INTO pm_interval_look AS l(pm_id,site_id,cycle_index,tries,looked_at)
+    SELECT id,site_id,cycle_index,1,now() FROM (${text}) due
+    ON CONFLICT(pm_id) DO UPDATE SET cycle_index=excluded.cycle_index,retry_at=NULL,
+      tries=CASE WHEN l.cycle_index=excluded.cycle_index THEN l.tries ELSE 1 END,
+      looked_at=CASE WHEN l.cycle_index=excluded.cycle_index THEN l.looked_at ELSE now() END`,
+    values,
+  );
   await c.query(toggle("ENABLE"));
 }
 

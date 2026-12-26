@@ -77,7 +77,11 @@ export async function seedQuiet(
       [site],
     );
     await db.query(
-      "INSERT INTO audit_export(site_id,person_id,filter,with_emails,entry_count) VALUES($1,$2,'{}',false,0)",
+      `INSERT INTO audit_export(site_id,person_id,filter,with_emails,entry_count,state,finished_at,expires_at)
+       VALUES ($1,$2,'{}',false,0,'preparing',null,null),
+              ($1,$2,'{}',false,1,'failed','2025-01-01',null),
+              ($1,$2,'{}',false,2,'ready','2025-01-02','2100-01-01'),
+              ($1,$2,'{}',false,3,'ready','2025-01-03','2025-01-10')`,
       [site, admin],
     );
     await db.query(
@@ -150,7 +154,7 @@ export async function assertQuiet(pool: Pool) {
     "SELECT FROM agent_key WHERE revoked_at IS NULL",
     "SELECT FROM site_ai_setting WHERE mode<>'off'",
     "SELECT FROM site_mail_setting WHERE deleted_at IS NULL",
-    "SELECT FROM audit_export WHERE expires_at IS NULL OR expires_at>now()",
+    "SELECT FROM audit_export WHERE state='preparing' OR expires_at>now()",
     "SELECT FROM mail_delivery WHERE outcome IS DISTINCT FROM 'not_sent'",
     "SELECT FROM report_schedule WHERE next_run_at IS NOT NULL",
     "SELECT FROM hum_event WHERE dispatched_at IS NULL",
@@ -165,6 +169,20 @@ export async function assertQuiet(pool: Pool) {
     "SELECT FROM api_request",
   ])
     assert.equal((await pool.query(sql)).rowCount, 0, sql);
+  assert.deepEqual(
+    (
+      await pool.query(`SELECT entry_count,state FROM audit_export
+    WHERE (entry_count=0 AND expires_at<=now())
+       OR (entry_count=1 AND finished_at='2025-01-01' AND expires_at IS NULL)
+       OR (entry_count=2 AND finished_at='2025-01-02' AND expires_at<=now())
+       OR (entry_count=3 AND finished_at='2025-01-03' AND expires_at='2025-01-10')
+    ORDER BY entry_count`)
+    ).rows,
+    ["ready", "failed", "ready", "ready"].map((state, entry_count) => ({
+      state,
+      entry_count,
+    })),
+  );
   let attempted = 0;
   const never = async (): Promise<never> => {
     attempted++;

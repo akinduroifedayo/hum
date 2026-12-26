@@ -301,6 +301,128 @@ describe("owner restore", () => {
       await unchanged();
     }
   });
+  it("rejects malformed shift rotations, asset fields and mismatched report owners", async (t) => {
+    const { client, unchanged } = await target(t);
+    for (const sql of [
+      "INSERT INTO site_shift(site_id,name,start_time,end_time,effective_on) SELECT id,'Invalid','08:00','12:00',current_date FROM site LIMIT 1",
+      "INSERT INTO asset_type(organisation_id,name,fields) SELECT id,'Invalid','[{}]' FROM organisation",
+      "UPDATE report_export SET person_id=(SELECT id FROM person WHERE company_role IS NULL LIMIT 1)",
+      "UPDATE report_schedule SET sender_id=(SELECT id FROM person WHERE company_role IS NULL LIMIT 1)",
+    ]) {
+      assert.deepEqual(
+        await loadRestore({
+          ...args,
+          client,
+          onProgress: async (step) => {
+            if (step === "migrate") await client.query(sql);
+          },
+        }),
+        no("invalid_data"),
+        sql,
+      );
+      await unchanged();
+    }
+  });
+  it("preserves the README schema ACL", async (t) => {
+    const h = await restoreDatabase(undefined, "readme");
+    const client = await h.owner.connect();
+    t.after(async () => {
+      client.release();
+      await h.close();
+    });
+    const acl = async () =>
+      (
+        await client.query(
+          "SELECT nspowner,nspacl::text FROM pg_namespace WHERE nspname='public'",
+        )
+      ).rows;
+    const before = await acl();
+    const result = await loadRestore({ ...args, client });
+    assert.ok(result.ok);
+    assert.deepEqual(await acl(), before);
+    assert.equal(await databaseLoginProblem(h.app), null);
+  });
+  it("keeps waiting app writers out of every holding table", async (t) => {
+    const { client, h } = await target(t);
+    const writers = await Promise.all([
+      h.app.connect(),
+      h.app.connect(),
+      h.app.connect(),
+    ]);
+    try {
+      const [plain, inside, prior] = writers;
+      assert.ok(plain && inside && prior);
+      await inside.query(`CREATE FUNCTION pg_temp.write_reader() RETURNS void LANGUAGE plpgsql AS $$
+        BEGIN INSERT INTO public.hum_event_reader(name) VALUES('nested'); END $$`);
+      await prior.query("BEGIN; SELECT FROM public.hum_event_reader");
+      const ids = await Promise.all(
+        writers.map(
+          async (c) =>
+            (await c.query("SELECT pg_backend_pid() AS id")).rows[0].id,
+        ),
+      );
+      let outcomes: Promise<PromiseSettledResult<unknown>[]> | undefined;
+      const result = await loadRestore({
+        ...args,
+        client,
+        beforeCommit: async () => {
+          outcomes = Promise.allSettled([
+            plain.query(
+              "INSERT INTO public.hum_event_reader(name) VALUES('plain')",
+            ),
+            inside.query("SELECT pg_temp.write_reader()"),
+            prior.query(
+              "INSERT INTO public.hum_event_reader(name) VALUES('prior')",
+            ),
+          ]);
+          for (let i = 0; i < 300; i++) {
+            const locks = await client.query(
+              "SELECT DISTINCT pid FROM pg_locks WHERE NOT granted AND pid=ANY($1) AND relation='hum_before_restore.hum_event_reader'::regclass",
+              [ids],
+            );
+            if (locks.rowCount === 3) return;
+            await new Promise((r) => setTimeout(r, 10));
+          }
+          assert.fail("writers did not block on the original table");
+        },
+      });
+      assert.ok(result.ok);
+      const settled = await outcomes;
+      assert.ok(settled);
+      await prior.query("COMMIT");
+      const names = ["plain", "nested", "prior"];
+      const current = (
+        await client.query("SELECT name FROM public.hum_event_reader")
+      ).rows.map((r) => r.name);
+      for (const [i, o] of settled.entries()) {
+        if (o.status === "rejected") assert.equal(o.reason.code, "42501");
+        assert.equal(current.includes(names[i]), o.status === "fulfilled");
+      }
+      const tables = await client.query(
+        "SELECT tablename FROM pg_tables WHERE schemaname='hum_before_restore'",
+      );
+      assert.ok(tables.rows.length > 100);
+      for (const { tablename } of tables.rows) {
+        const expected =
+          tablename === "schema_migration"
+            ? migrationFiles().length
+            : tablename === "sync_epoch"
+              ? 1
+              : 0;
+        assert.equal(
+          (
+            await client.query(
+              `SELECT FROM hum_before_restore.${pg.escapeIdentifier(tablename)}`,
+            )
+          ).rowCount,
+          expected,
+          tablename,
+        );
+      }
+    } finally {
+      for (const writer of writers) writer.release(true);
+    }
+  });
   it("refuses non-owner, invalid credentials, nested transactions, grant drift and foreign objects", async (t) => {
     const { client, h, unchanged } = await target(t);
     const app = await h.app.connect();
@@ -347,19 +469,37 @@ describe("owner restore", () => {
       ],
       ["CREATE TABLE unexpected(n int)", "not_clean"],
       ["GRANT DELETE ON person TO hum_app", "wrong_grants"],
+      [
+        "REVOKE EXECUTE ON FUNCTION hum_record_stamp() FROM PUBLIC",
+        "wrong_grants",
+      ],
       ["INSERT INTO hum_event_reader(name) VALUES('sample')", "not_clean"],
       [
         "ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE UPDATE ON TABLES FROM hum_app",
         "wrong_grants",
       ],
+      [
+        "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO hum_app",
+        "wrong_grants",
+      ],
       ["CREATE VIEW unexpected AS SELECT 1", "not_clean"],
+      [
+        "CREATE FUNCTION unexpected() RETURNS int LANGUAGE sql AS 'SELECT 1'",
+        "not_clean",
+      ],
+      ["ALTER TABLE person DISABLE TRIGGER hum_record_stamp", "not_clean"],
+      [
+        "CREATE TRIGGER unexpected BEFORE INSERT ON person FOR EACH ROW EXECUTE FUNCTION hum_record_stamp()",
+        "not_clean",
+      ],
     ] as const) {
       assert.deepEqual(
         await loadRestore({
           ...args,
           client,
           onProgress: async (step) => {
-            if (step === "stage") await client.query(sql);
+            assert.equal(step, "stage", sql);
+            await client.query(sql);
           },
         }),
         no(kind),

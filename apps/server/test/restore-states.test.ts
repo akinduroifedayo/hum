@@ -1,0 +1,166 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import pg from "pg";
+import { EXPORT_RECORDS } from "../src/full-export-records.ts";
+import { settle } from "../src/restore-finish.ts";
+import { restoreDatabase } from "./restore-db.ts";
+
+// Isolate the UPDATE predicates with one row per state. Use the actual column
+// types but omit unrelated fields and constraints. The round trip checks those.
+test("settlement only changes pending work and active credentials", async (t) => {
+  const h = await restoreDatabase();
+  const c = await h.owner.connect();
+  t.after(async () => {
+    c.release(true);
+    await h.close();
+  });
+  const admin = randomUUID();
+  const past = "2020-01-01";
+  const cases: Record<string, [string, unknown[], unknown[]]> = {
+    audit_export: ["state", ["preparing", "ready"], ["failed"]],
+    report_export: [
+      "state",
+      ["preparing"],
+      ["cancelled", "ready", "expired", "failed"],
+    ],
+    report_run: [
+      "state",
+      ["running"],
+      ["cancelled", "ready", "expired", "failed"],
+    ],
+    time_sheet_export: [
+      "state",
+      ["counting", "preparing"],
+      [null, "empty", "ready", "expired", "failed"],
+    ],
+    closeout_draft: [
+      "state",
+      ["drafting"],
+      ["ready", "failed", "dismissed", "confirmed"],
+    ],
+    agent: ["read_only_at", [null], [past]],
+    agent_key: ["revoked_at", [null], [past]],
+    hum_event: ["dispatched_at", [null], [past]],
+    mail_delivery: [
+      "outcome",
+      [null],
+      ["sent", "delivered", "failed", "not_sent"],
+    ],
+    agent_proposal: ["pending", ["confirm", "reject"], [null]],
+    report_schedule: [
+      "paused",
+      [null],
+      ["person", "report_deleted", "owner_lost"],
+    ],
+    login: ["person_id", [admin], [randomUUID()]],
+    sync_conflict: ["route", ["review_queue"], ["conflict_inbox"]],
+  };
+  await c.query("BEGIN");
+  for (const [name, [field, active, done]] of Object.entries(cases)) {
+    const table = pg.escapeIdentifier(name);
+    await c.query(
+      `CREATE TEMP TABLE ${table} AS SELECT *,false AS expect_change,NULL::jsonb AS original FROM public.${table} WITH NO DATA`,
+    );
+    for (const v of [...active, ...done])
+      await c.query(
+        `INSERT INTO ${table}(${pg.escapeIdentifier(field)},expect_change) VALUES ($1,$2)`,
+        [v, active.includes(v)],
+      );
+  }
+  await c.query(`
+ UPDATE audit_export SET finished_at='2020-01-01',expires_at=CASE WHEN state='ready' THEN '2100-01-01'::date END WHERE state<>'preparing';
+ INSERT INTO audit_export(state,expires_at,finished_at,expect_change) VALUES ('ready','2020-01-08','2020-01-01',false);
+ UPDATE report_schedule SET next_run_at='2020-01-01' WHERE paused IS NULL;
+ INSERT INTO report_schedule(next_run_at,deleted_at,expect_change) VALUES ('2100-01-01',NULL,false),('2020-01-01','2019-01-01',false);
+ UPDATE agent_proposal SET status='waiting',undo_until=CASE WHEN pending='confirm' THEN '2100-01-01'::date ELSE '2020-01-01'::date END WHERE pending IS NOT NULL;
+ INSERT INTO agent_proposal(status,expect_change) SELECT unnest(ARRAY['waiting','closed','confirmed','rejected']),false;
+ UPDATE sync_conflict SET status='resolved',undo_until='2020-01-01';
+ INSERT INTO sync_conflict(status,route,undo_until,expect_change) VALUES ('resolved','review_queue','2100-01-01',true),('resolved','review_queue',NULL,false),('open','review_queue',NULL,false);
+ CREATE TEMP TABLE sign_in_failure AS SELECT * FROM public.sign_in_failure WITH NO DATA;
+ UPDATE login SET organisation_id=gen_random_uuid(),email='paused@example.test' WHERE expect_change;
+ INSERT INTO sign_in_failure(organisation_id,email,reason,created_at) SELECT organisation_id,email,'wrong_details',now() FROM login,generate_series(1,10) WHERE expect_change;
+ INSERT INTO login(person_id,deleted_at,expect_change) SELECT person_id,now(),false FROM login WHERE expect_change;
+ CREATE TEMP TABLE pm_interval_look (LIKE public.pm_interval_look INCLUDING INDEXES);
+ CREATE TEMP TABLE site AS SELECT gen_random_uuid() id,NULL::timestamptz deleted_at;
+ CREATE TEMP TABLE asset AS SELECT gen_random_uuid() id,NULL::timestamptz deleted_at,'active' state;
+ CREATE TEMP TABLE pm AS SELECT gen_random_uuid() id,s.id site_id,a.id asset_id,n, n=2 switched_off, CASE WHEN n=3 THEN now() END deleted_at, jsonb_build_object('ended',n=4) schedule FROM site s,asset a,generate_series(1,10) n;
+ CREATE TEMP TABLE pm_cycle_outcome AS SELECT id pm_id,site_id,2 cycle_index,CASE WHEN n=5 THEN 'skipped' ELSE 'early' END outcome FROM pm;
+ INSERT INTO pm_interval_look SELECT id,site_id,CASE WHEN n=9 THEN 1 ELSE 2 END,CASE WHEN n=8 THEN 4 ELSE 1 END, CASE WHEN n=7 THEN '2100-01-01'::date WHEN n<>10 THEN '2020-01-01'::date END,'2020-01-01' FROM pm WHERE n>=6;
+ CREATE TEMP TABLE look_before AS SELECT * FROM pm_interval_look;
+ `);
+  for (const name of Object.keys(cases))
+    await c.query(
+      `UPDATE ${pg.escapeIdentifier(name)} x SET original=to_jsonb(x)-'original'`,
+    );
+  await settle(c, admin, "invented");
+  assert.equal(
+    (
+      await c.query(
+        "SELECT FROM login WHERE failures_cleared_reason='new_password' AND failures_cleared_at IS NOT NULL",
+      )
+    ).rowCount,
+    1,
+  );
+  const wrong: string[] = [];
+  for (const name of Object.keys(cases)) {
+    const mismatch = await c.query(
+      `SELECT FROM ${pg.escapeIdentifier(name)} x WHERE (original IS DISTINCT FROM (to_jsonb(x)-'original'))<>expect_change`,
+    );
+    if (mismatch.rowCount) wrong.push(name);
+  }
+
+  const updated = await c.query(
+    `SELECT n FROM pm p LEFT JOIN pm_interval_look l ON p.id=l.pm_id LEFT JOIN look_before b ON p.id=b.pm_id WHERE to_jsonb(l) IS DISTINCT FROM to_jsonb(b) ORDER BY n`,
+  );
+  assert.deepEqual(
+    { wrong, pm: updated.rows.map((r) => r.n) },
+    { wrong: [], pm: [1, 6, 9] },
+  );
+  assert.equal(
+    (
+      await c.query(
+        "SELECT FROM pm_interval_look l JOIN pm p ON p.id=l.pm_id WHERE n IN (1,6,9) AND cycle_index=2 AND retry_at IS NULL",
+      )
+    ).rowCount,
+    3,
+  );
+});
+
+// Every newly exported table must explicitly opt in to history-only replay
+// or decide how to disable credentials, automation and outbound activity.
+test("every exported kind has a restore decision", () => {
+  const settled = `agent agent_key agent_proposal audit_export closeout_draft hum_event login mail_delivery
+ pm_interval_look report_export report_run report_schedule request site_ai_setting site_mail_setting sync_conflict time_sheet_export`;
+  const history = `agent_grant asset asset_downtime asset_event asset_part asset_type asset_type_part
+audit_entry backlog_insight_dismissal backlog_view chart_insight_dismissal
+checklist_result checklist_signoff checklist_step checklist_template checkpoint_result
+closeout_ai_field comment comment_version document document_note document_part
+document_version equipment_flag equipment_flag_photo home_default home_filter home_layout
+home_layout_name home_pin home_start_choice home_starting_layout label_print labour_rate
+location media media_part meter meter_decision meter_reading notification
+notification_item organisation part part_bin part_bin_count part_bin_count_movement
+part_bin_count_reversal part_issue_hole part_movement part_opening_balance part_site_cost
+part_stock_alert part_stock_target part_transfer part_transfer_site part_vendor person
+person_insight_setting person_notification_setting planner_week planner_week_baseline
+planner_week_change planner_week_event pm pm_ai_draft pm_ai_field pm_compliance_view
+pm_cycle_outcome pm_interval_proposal pm_procedure pm_version purchase_allocated_order
+purchase_authority purchase_balance_closure purchase_held_amendment purchase_held_return
+purchase_history purchase_order purchase_order_allocation purchase_order_allocation_job
+purchase_receipt purchase_request purchase_request_job purchase_service_date
+purchase_terms report report_audience report_block report_delivery report_draft
+report_folder report_folder_share report_formula report_grant report_handover
+report_handover_line report_library_entry report_overview_view report_snapshot
+report_snapshot_reader report_template report_view request_email request_suggestion
+serial_spare_action serial_spare_repair_cycle sign_in_failure site site_closeout_setting
+site_crew site_guest site_hold_reasons site_labour_setting site_member
+site_notification_setting site_other_cost_setting site_priority_setting site_shift
+storeroom storeroom_bin sync_change time_category_multiplier vendor work_order
+work_order_bin_count_assignment work_order_checkpoint work_order_closeout
+work_order_event work_order_hold work_order_other_cost work_order_part_pick
+work_order_part_reservation work_order_time work_order_time_cost work_sub_type`;
+  assert.deepEqual(
+    [...settled.split(/\s+/), ...history.split(/\s+/)].sort(),
+    Object.keys(EXPORT_RECORDS).sort(),
+  );
+});

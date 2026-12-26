@@ -132,25 +132,33 @@ const sendable = (text: string | null) =>
 
 const json = (value: unknown) => JSON.stringify(value);
 
-async function candidates(pool: Pool, now: Date, limit: number) {
-  const result = await pool.query<Candidate>(
-    `SELECT p.id, p.site_id, last.cycle_index
+/** Restore settles exactly the looks this sweep could claim at handoff. */
+export function intervalCandidates(now: Date) {
+  return {
+    // i18n-ignore: SQL for the PM sweep and restore
+    text: `SELECT p.id, p.site_id, last.cycle_index
       FROM pm p
       JOIN asset a ON a.id = p.asset_id AND a.deleted_at IS NULL AND a.state <> 'retired'
       JOIN site s ON s.id = p.site_id AND s.deleted_at IS NULL
       CROSS JOIN LATERAL (
         SELECT o.cycle_index FROM pm_cycle_outcome o
-        WHERE o.pm_id = p.id AND o.outcome = ANY($3::text[])
+        WHERE o.pm_id = p.id AND o.outcome = ANY($2::text[])
         ORDER BY o.cycle_index DESC LIMIT 1) last
       LEFT JOIN pm_interval_look l ON l.pm_id = p.id
       WHERE p.deleted_at IS NULL AND NOT p.switched_off
         AND NOT coalesce((p.schedule->>'ended')::boolean, false)
         AND (l.pm_id IS NULL OR l.cycle_index < last.cycle_index
-          OR (l.cycle_index = last.cycle_index AND l.retry_at <= $1 AND l.tries < $4))
-      ORDER BY p.id
-      LIMIT $2`,
-    [now, limit, COMPLETED, MAX_TRIES],
-  );
+          OR (l.cycle_index = last.cycle_index AND l.retry_at <= $1 AND l.tries < $3))`,
+    values: [now, COMPLETED, MAX_TRIES],
+  };
+}
+
+async function candidates(pool: Pool, now: Date, limit: number) {
+  const { text, values } = intervalCandidates(now);
+  const result = await pool.query<Candidate>(`${text} ORDER BY p.id LIMIT $4`, [
+    ...values,
+    limit,
+  ]);
   return result.rows;
 }
 
