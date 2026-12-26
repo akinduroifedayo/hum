@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import { forReader } from "@hum/i18n/server";
+import { t } from "@hum/i18n/session";
 import {
   AGENT_WRITES_HEADER,
   agentWrites,
@@ -393,6 +394,144 @@ describe("a proposed status move in the audit trail (#1474)", () => {
       }
     });
 
+  async function checkTrail(
+    id: string,
+    entries: { action: string; fields: (string | null)[][] }[],
+  ) {
+    assert.deepEqual(await trail(id), entries);
+    const page = await done(
+      as("Mara"),
+      "GET",
+      `/api/sites/${north}/audit?record=${id}`,
+    );
+    assert.deepEqual(
+      page.entries
+        .filter((e: Answer) => e.action.startsWith("Agent proposal"))
+        .map((e: Answer) => ({
+          action: e.action,
+          fields: e.fields.map((f: Answer) => [f.name, f.before, f.after]),
+        })),
+      entries,
+    );
+    const csv: string = await done(
+      as("Mara"),
+      "POST",
+      `/api/sites/${north}/audit/exports`,
+      { record: id },
+    );
+    for (const { action, fields } of entries)
+      assert.deepEqual(
+        csv
+          .split("\r\n")
+          .filter((line) => line.includes(`"${action}"`))
+          .map((line) => line.split('","').slice(-5, -2)),
+        fields.map((cells) => cells.map((c) => c ?? "")),
+        action,
+      );
+  }
+
+  for (const toHold of [true, false])
+    it(`shows an edit from ${toHold ? "Plan to Hold" : "Hold to Plan"} only in the authorized trail`, async () => {
+      const id = await order();
+      const note = "Crane booked for Tuesday";
+      const move: Move = toHold
+        ? {
+            kind: "plan",
+            edits: { status: "on_hold", reason_key: crane, note },
+          }
+        : {
+            kind: "hold",
+            sends: { reason_key: "parts", note },
+            edits: { status: "planned" },
+          };
+      const { proposal } = await send(id, move);
+      await confirm(proposal.id, move.edits);
+      await pastUndo();
+
+      // Only proposed fields have outcomes in the program's own readback.
+      const mine = await done(as("Watch"), "GET", "/api/agent-proposals/mine");
+      const own = mine.proposals.find((p: Answer) => p.id === proposal.id);
+      assert.equal(own.state, "edited");
+      assert.deepEqual(
+        own.fields.map((f: Answer) => [f.field, f.saved, f.outcome]),
+        toHold
+          ? [["status", "on_hold", "edited"]]
+          : [
+              ["status", "planned", "edited"],
+              ["reason_key", null, "edited"],
+              ["note", null, "edited"],
+            ],
+      );
+
+      const reason = toHold ? "Waiting for crane" : "Waiting for parts";
+      const edited = {
+        action: "Agent proposal edited · Status, Hold reason and Note",
+        fields: [
+          ["Proposed by", null, "Watch"],
+          [
+            "Status",
+            ...(toHold ? ["Planned", "On hold"] : ["On hold", "Planned"]),
+          ],
+          ["Hold reason", toHold ? null : reason, toHold ? reason : null],
+          ["Note", toHold ? null : note, toHold ? note : null],
+        ],
+      };
+      await checkTrail(id, [
+        edited,
+        toHold
+          ? made(["Status", "To plan", "Planned"])
+          : made(
+              ["Status", "To plan", "On hold"],
+              ["Hold reason", null, reason],
+              ["Note", null, note],
+            ),
+      ]);
+      assert.deepEqual((await trail(id, "Lookout"))[0], edited);
+
+      const path = `/api/sites/${north}/audit`;
+      for (const [res, status] of [
+        [
+          await call(as("Sol"), "GET", `${path}?record=${id}&table=work_order`),
+          404,
+        ],
+        [await call(as("Lookout"), "GET", `${path}?record=${id}`), 403],
+        [
+          await call(as("Lookout"), "POST", `${path}/exports`, { record: id }),
+          403,
+        ],
+      ] as const) {
+        assert.equal(res.status, status);
+        for (const word of [reason, note, WHY])
+          assert.ok(!JSON.stringify(res.body).includes(word));
+      }
+
+      await forReader("pseudo", async () => {
+        const { entries } = await done(
+          as("Chief"),
+          "GET",
+          `${path}?record=${id}`,
+        );
+        const decision = entries.find(
+          (e: Answer) => e.fields[0]?.after === "Watch",
+        );
+        const translated = toHold
+          ? reason
+          : t("session.work-order-time.DEFAULT_HOLD_REASONS");
+        assert.deepEqual(decision.fields.slice(2), [
+          {
+            name: t("session.statusMove.reason_key"),
+            before: toHold ? null : translated,
+            after: toHold ? translated : null,
+          },
+          {
+            name: t("session.statusMove.note"),
+            before: toHold ? null : note,
+            after: toHold ? note : null,
+          },
+        ]);
+      });
+    });
+
   it("reads whole entries the same in Activity, the audit page and the export, and says what a grant wrote", async () => {
     const hold: Move = {
       kind: "hold",
@@ -419,37 +558,7 @@ describe("a proposed status move in the audit trail (#1474)", () => {
         ["Note", null, "Crane out of service"],
       ),
     ];
-    assert.deepEqual(await trail(id), entries);
-    const page = await done(
-      as("Mara"),
-      "GET",
-      `/api/sites/${north}/audit?record=${id}`,
-    );
-    assert.deepEqual(
-      page.entries
-        .filter((e: Answer) => e.action.startsWith("Agent proposal"))
-        .map((e: Answer) => ({
-          action: e.action,
-          fields: e.fields.map((f: Answer) => [f.name, f.before, f.after]),
-        })),
-      entries,
-    );
-    const csv: string = await done(
-      as("Mara"),
-      "POST",
-      `/api/sites/${north}/audit/exports`,
-      { record: id },
-    );
-    for (const { action, fields } of entries)
-      for (const cells of fields)
-        assert.ok(
-          csv.includes(
-            [action, ...cells.map((c) => c ?? "")]
-              .map((c) => `"${c}"`)
-              .join(","),
-          ),
-          `${action}: ${cells[0]}`,
-        );
+    await checkTrail(id, entries);
 
     // Under a grant there is no proposal: the order's own entry says why.
     const direct = await order();
