@@ -21,6 +21,10 @@ const refused = (error: RestoreError["error"], more = {}): Answer<never> => ({
   error: { error, ...more },
 });
 const lost: Answer<never> = { ok: false, error: { error: "no_connection" } };
+const broken: Answer<never> = {
+  ok: false,
+  error: { error: "server_error", status: 500 },
+};
 
 const found: RestoreExport = {
   organisation: "Alder Foods",
@@ -818,6 +822,30 @@ describe("opening Hum", () => {
     const hum = start();
     hum.next("progress", () => lost);
     assert.equal(await hum.flow.resume("new"), "no_connection");
+  });
+
+  for (const [name, answer] of [
+    ["with its own word", refused("failed")],
+    ["with no word", broken],
+  ] as const)
+    it(`says it can't tell when the server fails ${name}, and offers no fresh start`, async () => {
+      const hum = start();
+      hum.says({ state: "restoring", completed: 3, total: 9 });
+      hum.next("progress", () => answer);
+      hum.next("upload", () => answer);
+      assert.equal(await hum.flow.resume("new"), "server_error");
+      assert.equal(await hum.flow.resume("new"), true);
+      assert.equal(hum.step().at, "restoring");
+    });
+
+  it("says so as well when it can't ask for the file it sent", async () => {
+    const hum = start();
+    hum.holds("abcdefghij");
+    hum.next("upload", () => refused("failed"));
+    assert.equal(await hum.flow.resume("new"), "server_error");
+    assert.equal(await hum.flow.resume("new"), true);
+    await settle();
+    assert.equal(hum.step().at, "checked");
   });
 
   /** The steps shown from here on. */

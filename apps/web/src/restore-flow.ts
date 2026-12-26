@@ -42,7 +42,7 @@ export type StoppedProgress = Extract<RestoreProgress, { state: "stopped" }>;
  * What opening Hum finds. `over`: the restore ended meanwhile, and `onOver` is
  * opening Hum afresh, so the caller has nothing left to show.
  */
-export type Resumed = boolean | "no_connection" | "over";
+export type Resumed = boolean | "no_connection" | "server_error" | "over";
 
 export type RestoreStep =
   | { at: "choose"; problem: ChooseProblem | null }
@@ -89,6 +89,15 @@ const EMPTY: RestoreState = {
 const lost = (error: Failure<RestoreError>): boolean =>
   error.error === "no_connection" ||
   (error.error === "server_error" && [502, 503, 504].includes(error.status));
+
+/** Why nobody can say what this browser has. A server with no restore says 404. */
+function unsure(error: Failure<RestoreError>) {
+  if (lost(error)) return "no_connection";
+  return error.error === "failed" ||
+    (error.error === "server_error" && error.status !== 404)
+    ? "server_error"
+    : null;
+}
 
 const isRefusal = (error: Failure<RestoreError>): error is RestoreRefusal =>
   ["damaged", "newer", "invalid", "limit", "already_set_up"].includes(
@@ -466,7 +475,8 @@ export function createRestoreFlow({
   async function reopen(setup: "new" | "ready"): Promise<Resumed> {
     if (finished) return false;
     const now = await api.progress();
-    if (!now.ok && lost(now.error)) return "no_connection";
+    const unknown = now.ok ? null : unsure(now.error);
+    if (unknown) return unknown;
     const progress: RestoreProgress = now.ok ? now.value : { state: "idle" };
     if (progress.state === "complete") return claim(setup);
     if (progress.state === "restoring") {
@@ -479,7 +489,7 @@ export function createRestoreFlow({
       return true;
     }
     const kept = await api.upload();
-    if (!kept.ok) return lost(kept.error) ? "no_connection" : false;
+    if (!kept.ok) return unsure(kept.error) ?? false;
     const mine = begin();
     if (kept.value.state === "accepting") go(CHOOSE);
     else void check(mine);

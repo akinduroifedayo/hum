@@ -244,8 +244,10 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
         type: "booted",
         setup:
           restoreOpen === "no_connection"
-            ? { ok: false, error: { error: "no_connection" } }
-            : setup,
+            ? { ok: false, error: { error: restoreOpen } }
+            : restoreOpen === "server_error"
+              ? { ok: false, error: { error: restoreOpen, status: 500 } }
+              : setup,
         session,
         restore: restoreOpen === true,
         defaults,
