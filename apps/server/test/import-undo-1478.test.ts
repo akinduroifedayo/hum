@@ -1181,6 +1181,70 @@ describe("undoing an import (#1478)", () => {
     assert.deepEqual(report.outcomes, first.outcomes);
   });
 
+  it("a record kept from a later import holds how its source is identified", async () => {
+    const heads = "ID,Tag,Name,Location\n";
+    const [press, pump] = ["A1,T1,Coil press,Yard\n", "A2,T2,Coil pump,Yard\n"];
+    const refused = async (identify: string | null) => {
+      const sent = file("asset", heads + pump, identify);
+      const { status, body } = await call(
+        ada,
+        "POST",
+        `${imports()}/preview`,
+        sent,
+      );
+      const made = await call(ada, "POST", imports(), {
+        ...sent,
+        id: randomUUID(),
+        digest: "0".repeat(64),
+      });
+      assert.deepEqual([made.status, made.body], [status, body]);
+      return { status, body };
+    };
+    for (const retired of [true, false]) {
+      site = (await h.createSite(`Plant ${randomUUID().slice(0, 8)}`, [])).id;
+      await make("location", { name: "Yard" });
+      const first = await run("asset", heads + press);
+      const later = await run("asset", heads + press + pump);
+      const id = idOf(later, "A2");
+      if (retired) await retire(id);
+      await undo(later);
+      await undo(first);
+      if (!retired) {
+        const again = await run("asset", heads + pump, "Tag");
+        assert.equal(again.counts.new, 1);
+        continue;
+      }
+      assert.deepEqual(await refused(null), {
+        status: 409,
+        body: { error: "needs_identifying_column" },
+      });
+      assert.deepEqual(await refused("Tag"), {
+        status: 409,
+        body: {
+          error: "identified_by_other_column",
+          batch: later.number,
+          column: 0,
+        },
+      });
+      const again = await run(
+        "asset",
+        `${heads}${pump}A9,T9,Spare hoist,Yard\n`,
+      );
+      assert.deepEqual(
+        again.outcomes.map((o) => [o.source_id, o.result, o.reason?.code]),
+        [
+          ["A2", "error", "kept_undone"],
+          ["A9", "new", undefined],
+        ],
+      );
+      const rows = await h.pool.query(
+        "SELECT id FROM asset WHERE site_id = $1 AND name = 'Coil pump'",
+        [site],
+      );
+      assert.deepEqual(rows.rows, [{ id }]);
+    }
+  });
+
   it("importing again never makes a second copy of a kept record", async () => {
     await run("location", HALLS);
     const pumps = await run("asset", PUMPS);
