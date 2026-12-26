@@ -18,6 +18,7 @@ import type {
   PriorityChangeInput,
   PutOnHoldInput,
   SiteWorkOrdersView,
+  SubmitApprovalResult,
   WorkOrdersApi,
   WorkOrdersFailure,
   WorkOrdersResult,
@@ -45,6 +46,10 @@ export interface WorkOrders {
   reload: () => void;
   /** Answers once the read is over, whether or not it worked. */
   loadDetail: (id: string) => Promise<void>;
+  submitApproval: (
+    id: string,
+    approvalId: string,
+  ) => Promise<SubmitApprovalResult>;
   create: (
     input: CreateWorkOrder,
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
@@ -273,6 +278,17 @@ export function useWorkOrders({
     details,
     reload,
     loadDetail,
+    submitApproval: async (id, approvalId) => {
+      const asked = api.submitApproval(id, approvalId);
+      const read = asked.then(
+        (result): WorkOrdersResult<WorkOrderDetail> =>
+          result.ok
+            ? { ok: true, value: result.value.detail }
+            : { ok: false, error: { error: "server_error", status: 0 } },
+      );
+      await answer(null, read, true);
+      return asked;
+    },
     create: (input) => answer(null, api.create(siteId, input)),
     update: (id, changes) =>
       answer(id, api.update(id, changes), "scheduled_day" in changes),

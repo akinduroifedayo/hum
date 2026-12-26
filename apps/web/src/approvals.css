@@ -1,0 +1,213 @@
+/* Conflict Inbox › Approvals (#1488, DESIGN.md "Where a person decides"). */
+.apv-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-unit) var(--space-sm);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.inbox-row.apv-row {
+  gap: 2px var(--space-sm);
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  min-height: 60px;
+}
+.apv-tile {
+  display: grid;
+  grid-row: 1 / 3;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: var(--bg-ground);
+  color: var(--text-secondary);
+}
+.inbox-row.apv-row .inbox-name {
+  grid-column: 2;
+}
+.apv-row-second,
+.apv-row-end {
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+  line-height: 18px;
+}
+.apv-row-second {
+  overflow: hidden;
+  grid-column: 2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.apv-row-end {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.apv-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.apv-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-unit) var(--space-sm);
+  font-size: 13px;
+}
+.apv-item .inbox-record {
+  align-items: flex-start;
+}
+.apv-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5em), 1fr));
+  gap: var(--space-md);
+  margin: 0;
+  padding: var(--space-lg);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
+}
+.apv-facts dt {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.apv-facts dd {
+  margin: 2px 0 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.apv-facts .is-cost dd {
+  font-weight: 600;
+}
+.apv-panel {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
+}
+.apv-panel :is(h3, p) {
+  margin: 0;
+}
+.apv-words {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.apv-quiet {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+.apv-lost {
+  display: grid;
+  gap: var(--space-sm);
+}
+.apv-lost :is(h2, p) {
+  margin: 0;
+}
+
+/* The answer stays in view, over a solid ground. */
+.apv-foot {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md) var(--space-lg);
+  margin-top: auto;
+  padding: var(--space-md) var(--space-2xl);
+  border-top: 1px solid var(--border-strong);
+  background: var(--bg-sheet);
+}
+.apv-foot-text {
+  display: grid;
+  flex: 1 1 20em;
+  gap: var(--space-unit);
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.apv-foot-text p {
+  margin: 0;
+}
+.apv-foot-text .is-amber,
+.apv-foot-text.is-amber {
+  color: var(--signal-amber-text);
+}
+.apv-foot-title,
+.apv-changed {
+  font-weight: 600;
+}
+.apv-foot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+/* A long reason scrolls in the foot, so it never covers the item. */
+.apv-foot:has(blockquote) {
+  overflow-y: auto;
+  max-height: 60%;
+}
+.apv-unsent {
+  display: grid;
+  gap: var(--space-sm);
+  justify-items: start;
+}
+.apv-sheet blockquote,
+.wo-rejected blockquote {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.apv-reason-input {
+  width: 100%;
+  resize: vertical;
+}
+
+@media (max-width: 767px) {
+  .apv-foot {
+    padding-inline: var(--space-lg);
+  }
+  .apv-foot-text {
+    flex-basis: 100%;
+  }
+  .apv-foot-actions {
+    flex: 1 1 100%;
+  }
+  .apv-foot-actions > .hum-btn {
+    flex: 1 1 8em;
+  }
+}
+
+/* A rejection leads the work order's record. */
+.wo-rejected {
+  display: grid;
+  gap: var(--space-sm);
+  justify-items: start;
+  padding: var(--space-lg);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
+}
+.wo-rejected :is(h2, p) {
+  margin: 0;
+}
+.wo-rejected h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.wo-rejected.is-holding h2 > .shell-icon {
+  color: var(--signal-amber-text);
+}
+.wo-rejected-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+}

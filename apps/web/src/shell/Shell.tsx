@@ -50,6 +50,8 @@ import { AiSettingsPage } from "../ai/AiSettingsPage.tsx";
 import type { AiApi } from "../ai-api.ts";
 import { aiCopy } from "../ai-copy.ts";
 import { ApprovalRulesPage } from "../approval-rules/ApprovalRulesPage.tsx";
+import type { ApprovalsApi } from "../approvals-api.ts";
+import { approvalsWaiting } from "../approvals-model.ts";
 import { AskHumPanel, AskHumTrigger } from "../ask/AskHum.tsx";
 import { type AskLeaving, askLeave } from "../ask/ask-leave.ts";
 import {
@@ -94,6 +96,7 @@ import {
   ReviewContext,
   type ReviewContextValue,
 } from "../conflicts/ReviewBanner.tsx";
+import { useApprovals } from "../conflicts/useApprovals.ts";
 import { useConflicts } from "../conflicts/useConflicts.ts";
 import type { ConflictsApi } from "../conflicts-api.ts";
 import { fieldReviews, queueOf, reviewOf } from "../conflicts-model.ts";
@@ -442,6 +445,8 @@ export function Shell({
     schedule?: ScheduleApi;
     /** Outside agents' proposals, decided by a person (#572). */
     proposals?: AgentProposalsApi;
+    /** Work orders waiting for a person's approval (#1488). */
+    approvals?: ApprovalsApi;
   };
   /** Technical documents (#172): asset, location and asset-type manuals and drawings. */
   documents?: { api: DocumentsApi };
@@ -755,9 +760,16 @@ export function Shell({
   const proposalCount = workOrders?.proposals
     ? (notifications.waiting?.agent_proposals?.count ?? null)
     : null;
+  const approvals = useApprovals({
+    api: workOrders?.approvals,
+    siteId: site.id,
+    online: sites.online,
+    onSignedOut: sites.onSitesChanged,
+  });
   const mayInbox =
     maySettle ||
     (conflicts.view?.refused.length ?? 0) > 0 ||
+    approvals.shown ||
     proposalCount !== null;
   const mayNotificationSettings =
     notificationsProp !== undefined && notifications.inbox;
@@ -792,6 +804,17 @@ export function Shell({
     [setPage],
   );
   const clearInboxOpening = useCallback(() => setInboxOpening(null), []);
+  const [approvalOpening, setApprovalOpening] = useState<{
+    id: string | null;
+  } | null>(null);
+  const clearApprovalOpening = useCallback(() => setApprovalOpening(null), []);
+  /** The approval Back and Forward show again. */
+  const approvalSeen = useRef<string | null>(null);
+  const openApprovals = (id: string | null) => {
+    approvalSeen.current = id;
+    setApprovalOpening({ id });
+    setPage("conflicts");
+  };
   const [reviewTarget, setReviewTarget] = useState<string | null>(null);
   const landed = useCallback(() => setReviewTarget(null), []);
   const reviewContext = useMemo<ReviewContextValue>(
@@ -1660,6 +1683,8 @@ export function Shell({
       if (shows === "part-activity") {
         if (activePartActivitySource) partActivityReturn();
         else setPage("parts");
+      } else if (shows === "conflicts" && approvalSeen.current) {
+        openApprovals(approvalSeen.current);
       } else if (screen?.kind === "work_order") {
         replayWorkOrder(screen.id);
         if (activePartActivitySource?.orderId === screen.id)
@@ -1893,6 +1918,7 @@ export function Shell({
     guard(() =>
       leavePage(() => {
         if (key === "conflicts") openInbox(null);
+        else if (key === "approvals") openApprovals(null);
         else {
           setRequestsOpening(true);
           setPage("work-orders");
@@ -3013,7 +3039,10 @@ export function Shell({
             }
             onSignOut={() => guard(() => leavePage(onSignOut))}
             inbox={mayInbox}
-            inboxBadge={inboxBadge(reviewCount, proposalCount)}
+            inboxBadge={inboxBadge(
+              reviewCount,
+              (proposalCount ?? 0) + (approvals.queue?.count ?? 0),
+            )}
             onNotificationSettings={
               mayNotificationSettings ? openNotificationSettings : undefined
             }
@@ -3257,6 +3286,18 @@ export function Shell({
               onHome={returnHome}
               reservationClient={partsApi?.reservations}
               purchaseParts={partsApi}
+              onOpenApproval={
+                workOrders.approvals
+                  ? (id) => {
+                      if (orderShown)
+                        activityHistory.openedScreens(
+                          `work_order:${orderShown}`,
+                          "conflicts",
+                        );
+                      openApprovals(id);
+                    }
+                  : undefined
+              }
               onOpenPurchaseOrder={
                 mayPurchase
                   ? (id, allocated) =>
@@ -3740,6 +3781,25 @@ export function Shell({
               }
               notify={notify}
               onOpenRecord={openConflictRecord}
+              {...(workOrders?.approvals && approvals.shown
+                ? {
+                    approvals: {
+                      api: workOrders.approvals,
+                      queue: approvals,
+                      opening: approvalOpening,
+                      onOpenOrder: (orderId, approvalId) => {
+                        approvalSeen.current = approvalId;
+                        activityHistory.openedScreens(
+                          "conflicts",
+                          `work_order:${orderId}`,
+                        );
+                        openWorkOrder(orderId);
+                      },
+                      onOpened: clearApprovalOpening,
+                      onSignedOut: sites.onSitesChanged,
+                    },
+                  }
+                : {})}
               {...(workOrders?.proposals
                 ? {
                     proposals: {
@@ -3758,6 +3818,7 @@ export function Shell({
               timeZone={site.time_zone}
               onBack={() => setPage(notificationsBack)}
               onOpenRow={openNotification}
+              approvals={approvalsWaiting(approvals.queue)}
               onOpenWaiting={openWaiting}
               onOpenSettings={openNotificationSettings}
             />
@@ -4386,6 +4447,7 @@ export function Shell({
               onClose={() => setPanelOpen(false)}
               onOpenFullList={openNotificationsPage}
               onOpenRow={openNotification}
+              approvals={approvalsWaiting(approvals.queue)}
               onOpenWaiting={openWaiting}
               onOpenSettings={openNotificationSettings}
             />

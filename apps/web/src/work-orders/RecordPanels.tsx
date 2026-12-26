@@ -188,6 +188,7 @@ export function ChecksPanel({
   onChooseChecks,
   waitsOn,
   onOpenParts,
+  approval,
 }: {
   order: WorkOrder;
   /** Starting is this person's next step. */
@@ -208,6 +209,8 @@ export function ChecksPanel({
   waitsOn: Parameters<typeof unmetReason>[1];
   /** Absent when the record has no Parts panel. */
   onOpenParts: (() => void) | undefined;
+  /** What the reader can do about a waiting approval, in the Inbox (#1488). */
+  approval: { action: "review" | "reassign"; onOpen: () => void } | null;
 }) {
   const rows = readinessRows(order, may, timeZone);
   const choose = mayChooseChecks(order, may);
@@ -243,7 +246,7 @@ export function ChecksPanel({
         row.check !== "tools_or_contractor_booked" ||
         order.purchase_services_booked === undefined,
     ),
-    filled,
+    filled || (held && approval?.action === "review"),
   );
   return (
     <section
@@ -330,6 +333,18 @@ export function ChecksPanel({
                   {approvalCheckLine(order, timeZone)}
                 </span>
               </div>
+              {approval ? (
+                <button
+                  type="button"
+                  className={`hum-btn hum-btn--${approval.action === "review" && !filled ? "primary" : "secondary"}`}
+                  aria-label={`${approval.action === "review" ? t("web.workOrderApproval.review") : t("web.approvals.reassign")} · ${t("web.workOrderApproval.check")}`}
+                  onClick={approval.onOpen}
+                >
+                  {approval.action === "review"
+                    ? t("web.workOrderApproval.review")
+                    : t("web.approvals.reassign")}
+                </button>
+              ) : null}
             </li>
           ) : null}
           {rows.map((row, index) => {

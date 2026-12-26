@@ -787,13 +787,13 @@ export function proposalKey(e: {
   }
 }
 
-/** The sidebar's one badge: crimson Needs review wins, else the neutral proposals count. */
+/** The sidebar's one badge: crimson Needs review wins, else the neutral count of approvals and proposals. */
 export function inboxBadge(
   needsReview: number,
-  proposals: number | null | undefined,
+  waiting: number | null | undefined,
 ): { count: number; alert: boolean } | null {
   if (needsReview > 0) return { count: needsReview, alert: true };
-  if (proposals && proposals > 0) return { count: proposals, alert: false };
+  if (waiting && waiting > 0) return { count: waiting, alert: false };
   return null;
 }
 

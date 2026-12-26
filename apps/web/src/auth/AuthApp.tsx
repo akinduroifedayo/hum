@@ -17,6 +17,7 @@ import {
 import { createAgentProposalsApi } from "../agent-proposals-api.ts";
 import { createAiApi } from "../ai-api.ts";
 import { humFetch } from "../api-call.ts";
+import { createApprovalsApi } from "../approvals-api.ts";
 import { createAssetTypesApi } from "../asset-types-api.ts";
 import { createAssetsApi } from "../assets-api.ts";
 import { createAuditApi } from "../audit-api.ts";
@@ -165,6 +166,7 @@ export function AuthApp({ onSignedIn }: { onSignedIn?: () => void }) {
       triage: createTriageApi(),
       schedule: createScheduleApi(),
       proposals: createAgentProposalsApi(),
+      approvals: createApprovalsApi(),
     }),
     [],
   );

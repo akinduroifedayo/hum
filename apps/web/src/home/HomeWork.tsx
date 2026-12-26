@@ -889,10 +889,12 @@ export function FollowFilters({
 /** The approval on a row whose group already names its status. */
 function approvalState(order: MonitorOrder): RowState | null {
   const mark = approvalMark(order);
+  // A decision that stops nothing leaves the row to what still needs doing.
+  if (mark?.decision && mark.tone === "quiet") return null;
   return (
     mark && {
       text: mark.text,
-      icon: "approval",
+      icon: mark.decision ? `status-${mark.decision}` : "approval",
       quiet: mark.tone === "quiet",
     }
   );

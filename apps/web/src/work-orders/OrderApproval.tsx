@@ -19,7 +19,10 @@ export function ApprovalWords({
 }) {
   return (
     <span className={`wo-approval is-${mark.tone} ${className}`.trimEnd()}>
-      <Icon id="approval" size={14} />
+      <Icon
+        id={mark.decision ? `status-${mark.decision}` : "approval"}
+        size={14}
+      />
       <span aria-hidden="true">{mark.text}</span>
       <span className="sr-only">{mark.spoken}</span>
     </span>
@@ -37,7 +40,7 @@ export function OrderStatePill({
   order,
   className = "pill-start",
 }: {
-  order: Approved;
+  order: Approved & Partial<Pick<WorkOrder, "readiness">>;
   className?: string;
 }) {
   const { showStatus, approval } = orderState(order);

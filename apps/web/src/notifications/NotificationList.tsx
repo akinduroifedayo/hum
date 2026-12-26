@@ -12,6 +12,7 @@ import {
 import type { NotificationView } from "../notifications-api.ts";
 import { notificationsCopy as words } from "../notifications-copy.ts";
 import {
+  type ApprovalsWaiting,
   badgeText,
   groupByDay,
   itemOpen,
@@ -26,7 +27,7 @@ import {
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed, TryAgain } from "../shell/States.tsx";
-import { copy } from "../shell-model.ts";
+import { copy, type IconId } from "../shell-model.ts";
 import type { Notifications } from "./useNotifications.ts";
 
 /** Who · when, with the site clock in mono. */
@@ -197,6 +198,12 @@ function Row({
   );
 }
 
+const WAITING_ICONS: Record<WaitingView["key"], IconId> = {
+  approvals: "approval",
+  requests: "status-requested",
+  conflicts: "alert",
+};
+
 function Waiting({
   rows,
   onOpen,
@@ -222,10 +229,7 @@ function Waiting({
               <span className="notif-waiting-icon">
                 {/* The kit's `requested` flag (board 409-01) and the sidebar's
                     `alert`, 20px in neutral ink; only the count is coloured. */}
-                <Icon
-                  id={row.key === "requests" ? "status-requested" : "alert"}
-                  size={iconSize.prominent}
-                />
+                <Icon id={WAITING_ICONS[row.key]} size={iconSize.prominent} />
               </span>
               <span className="notif-body">
                 <span className="notif-waiting-label">{row.label}</span>
@@ -293,11 +297,13 @@ export function NotificationList({
   notifications: n,
   fullPage = false,
   timeZone,
+  approvals = null,
   onOpenRow,
   onOpenWaiting,
   onOpenSettings,
 }: {
   notifications: Notifications;
+  approvals?: ApprovalsWaiting;
   fullPage?: boolean;
   timeZone: string;
   onOpenRow: (row: NotificationView) => void;
@@ -315,7 +321,7 @@ export function NotificationList({
     filter === "unread" && unread
       ? words.unreadCount(unread)
       : words.filters[filter];
-  const waiting = waitingRows(n.waiting, copy.conflictInbox, now);
+  const waiting = waitingRows(n.waiting, copy.conflictInbox, now, approvals);
   const groups = groupByDay(feed.rows, now, timeZone);
   const queues =
     waiting.length > 0 ? (
