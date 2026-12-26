@@ -247,6 +247,351 @@ describe("confirming a renamed ID column (#1497)", () => {
   });
   const first = () => run(sheet("location", HALLS), sheet("asset", PUMPS));
 
+  describe("explicit ID confirmation context", () => {
+    const choose = (file: Sent, choice: Partial<ImportSelection>): Sent => ({
+      ...file,
+      sources: file.sources.map((s) => ({ ...s, ...choice })),
+    });
+    const ask = async (files: Sent[], heading = "ID") => {
+      const { status, body } = await see(files);
+      assert.deepEqual(
+        [status, body.error, body.heading],
+        [409, "identifier_unconfirmed", heading],
+      );
+      assert.equal(typeof body.context, "string");
+      return body.context as string;
+    };
+    for (const kind of ["location", "asset"] as const)
+      it(`${kind}: zero overlap asks before preview and writes only on Import`, async () => {
+        const was = await first();
+        const file = choose(
+          sheet(
+            kind,
+            kind === "location"
+              ? "Tag,Title\nN1,Garden\n"
+              : "Tag,Title,Stands at\nN1,Shear,L2\n",
+          ),
+          { continues: was.id, continues_file: `${kind}s.csv` },
+        );
+        const before = await database();
+        const context = await ask([file]);
+        assert.equal(
+          (await confirm([file], "0".repeat(64))).body.error,
+          "identifier_unconfirmed",
+        );
+        const numeric = choose(file, { confirmed_id_column: 0 });
+        assert.equal((await see([numeric])).body.error, "no_shared_ids");
+        const yes = choose(numeric, { id_context: { [kind]: context } });
+        const seen = await preview(yes);
+        assert.deepEqual(
+          [seen.counts.new, seen.counts.refreshed, seen.missing.length],
+          [1, 0, 3],
+        );
+        assert.deepEqual(await database(), before);
+        const report = await run(yes);
+        const again = parseImportReport(
+          (await call(ada, "GET", `${imports()}/${report.id}`)).body,
+        );
+        assert.equal(again.sources?.[0]?.continues_file, `${kind}s.csv`);
+        assert.equal(again.sources?.[0]?.continues, was.id);
+        assert.deepEqual(again.read_as, seen.read_as);
+        // The exact same upload now fits outright. A stale tick still cannot be replayed.
+        assert.equal((await see([yes])).body.error, "bad_request");
+        assert.equal(
+          (await confirm([yes], seen.digest)).body.error,
+          "bad_request",
+        );
+        assert.equal((await preview(file)).counts.no_change, 1);
+        assert.equal(await total(kind), 4);
+      });
+
+    it("an older selection keeps its own origin and the actual latest ID heading", async () => {
+      const was = await first();
+      const from = { continues: was.id, continues_file: "locations.csv" };
+      const next = choose(
+        sheet("location", "Key,Name\nL1,Kiln Hall\nN1,New Hall\n"),
+        from,
+      );
+      const prior = await run(
+        sheet("location", "Tag,Name\nL1,Kiln Hall\nN2,Creek\n", {
+          continues: was.id,
+          confirmed_id_column: 0,
+          file_name: "may.csv",
+        }),
+      );
+      const { body } = await see([next]);
+      assert.deepEqual(body.previous, {
+        import: { id: prior.id, number: 2 },
+        file: "may.csv",
+      });
+      assert.equal(body.batch, 1);
+      const context = await ask([next], "Tag");
+      const yes = choose(next, {
+        confirmed_id_column: 0,
+        id_context: { location: context },
+      });
+      const seen = await preview(yes);
+      assert.equal(seen.read_as?.[0]?.continues?.import.id, was.id);
+      const report = await run(yes);
+      assert.equal(report.sources?.[0]?.continues_file, "locations.csv");
+      assert.equal(report.sources?.[0]?.continues, was.id);
+    });
+
+    it("only an explicit, genuinely renamed, unmapped ID can start a new range", async () => {
+      const was = await first();
+      const selected = { continues: was.id, continues_file: "locations.csv" };
+      const source = sheet("location", "Tag,Name\nN1,Park\n");
+      assert.equal((await see([source])).body.error, "sources_needed");
+      for (const choice of [{}, { confirmed_id_column: 0 }])
+        assert.equal(
+          (await see([choose(source, { continues: was.id, ...choice })])).body
+            .error,
+          "no_shared_ids",
+        );
+      for (const csv of [
+        ",Name\nN1,Park\n",
+        "1,Name\nN1,Park\n",
+        "Tag,Name,tAg\nN1,Park,N2\n",
+        "Tag,Name,ID\nN1,Park,L2\n",
+        "Tag,Name\n,Park\n",
+        "Name,Tag\nPark,N1\n",
+      ]) {
+        const invalid = choose(sheet("location", csv), selected);
+        assert.ok(
+          ["no_shared_ids", "identified_by_other_column"].includes(
+            String((await see([invalid])).body.error),
+          ),
+          csv,
+        );
+      }
+      const file = choose(source, selected);
+      const yes = choose(file, {
+        confirmed_id_column: 0,
+        id_context: { location: await ask([file]) },
+      });
+      const person = await h.person(`Mona ${randomUUID().slice(0, 6)}`);
+      const mona = h.bearer((await h.signIn(person)).token);
+      await refused([yes], { error: "not_found" }, 404, mona);
+      site = (await h.createSite("Garden", [person], ["Manager"])).id;
+      await refused([yes], { error: "role_refused" }, 403, mona);
+      await refused([yes], { error: "bad_request" }, 400);
+    });
+
+    it("another system's same numbers are additions, never a refresh", async () => {
+      const north = await run(sheet("location", "ID,Name\nL1,North\n"));
+      const south = await run(
+        sheet("location", "ID,Name\nN1,South\n", { continues: null }),
+      );
+      const file = choose(sheet("location", "Tag,Name\nN1,North Annex\n"), {
+        continues: north.id,
+        continues_file: "locations.csv",
+      });
+      const yes = choose(file, {
+        confirmed_id_column: 0,
+        id_context: { location: await ask([file]) },
+      });
+      assert.notEqual(
+        (await see([choose(yes, { continues: south.id })])).status,
+        200,
+      );
+      const report = await run(yes);
+      assert.equal(report.counts.new, 1);
+      assert.notEqual(idOf(report, "N1"), idOf(south, "N1"));
+      assert.equal(await nameOf("location", idOf(south, "N1")), "South");
+    });
+
+    it("two workbook ticks are independent and a known page supports only its own heading", async () => {
+      const was = await first();
+      const pages = async (one: string, two: string): Promise<Sent> => ({
+        file_name: "places.xlsx",
+        file: await workbook({ One: one, Two: two }),
+        sources: ["One", "Two"].map((sheet) => ({
+          sheet,
+          header_row: 1,
+          mappings: [mappingOf("location", "Tag,Name")],
+          continues: was.id,
+          continues_file: "locations.csv",
+          id_context: {},
+        })),
+      });
+      const tick = (book: Sent, i: number, context: string) => ({
+        ...book,
+        sources: book.sources.map((s, j) =>
+          j === i
+            ? {
+                ...s,
+                confirmed_id_column: 0,
+                id_context: { location: context },
+              }
+            : s,
+        ),
+      });
+      const book = await pages("Tag,Name\nN1,Gate\n", "Tag,Name\nN2,Jetty\n");
+      const one = await ask([book]);
+      const half = tick(book, 0, one);
+      const two = await ask([half]);
+      assert.notEqual(one, two);
+      assert.equal((await see([tick(half, 1, one)])).body.error, "bad_request");
+      const both = tick(half, 1, two);
+      assert.equal((await preview(both)).counts.new, 2);
+      const shared = await pages(
+        "Tag,Name\nL1,Kiln Hall\n",
+        "Tag,Name\nN2,Jetty\n",
+      );
+      assert.equal(
+        (await see([tick(shared, 1, two)])).body.error,
+        "bad_request",
+      );
+      const right = tick(shared, 1, await ask([shared]));
+      assert.deepEqual(results(await preview(right)), [
+        ["L1", "no_change", null],
+        ["N2", "new", null],
+      ]);
+      const other = await pages(
+        "Tag,Name\nL1,Kiln Hall\n",
+        "Key,Name\nN2,Jetty\n",
+      );
+      assert.equal((await see([other])).body.error, "no_shared_ids");
+      assert.equal((await run(both)).counts.new, 2);
+    });
+
+    it("mixed kinds have independent heading origins, even on a shared ID column", async () => {
+      const was = await first();
+      const place = await run(
+        sheet("location", "Plot,Title\nL1,Kiln Hall\nN2,Creek\n", {
+          continues: was.id,
+          confirmed_id_column: 0,
+          file_name: "plots.csv",
+        }),
+      );
+      const machine = await run(
+        sheet("asset", "Unit,Name,Location\nA1,Coil press,L2\nA7,Shear,L2\n", {
+          continues: was.id,
+          confirmed_id_column: 0,
+          file_name: "units.csv",
+        }),
+      );
+      const mixed: Sent = {
+        file_name: "combined.csv",
+        file: Buffer.from(
+          "Kind,Tag,Name,Location\nPlace,N3,Annex,\nMachine,A8,Lamp,N3\n",
+        ).toString("base64"),
+        sources: [
+          {
+            continues: was.id,
+            continues_file: "locations.csv",
+            id_context: {},
+            sheet: null,
+            header_row: 1,
+            split: {
+              column: 0,
+              choices: [
+                { value: "Place", kind: "location" },
+                { value: "Machine", kind: "asset" },
+              ],
+            },
+            mappings: [
+              {
+                kind: "location",
+                identify: 1,
+                columns: [null, null, "name", null],
+              },
+              {
+                kind: "asset",
+                identify: 1,
+                columns: [null, null, "name", "location"],
+              },
+            ],
+          },
+        ],
+      };
+      const question = async (
+        file: Sent,
+        kind: Kind,
+        heading: string,
+        report: ImportReport,
+      ) => {
+        const { body } = await see([file]);
+        assert.deepEqual(
+          [body.kind, body.heading, body.previous],
+          [
+            kind,
+            heading,
+            {
+              import: { id: report.id, number: report.number },
+              file: report.file_name,
+            },
+          ],
+        );
+        return body.context as string;
+      };
+      const location = await question(mixed, "location", "Plot", place);
+      const half = choose(mixed, {
+        confirmed_id_column: 1,
+        id_context: { location },
+      });
+      const asset = await question(half, "asset", "Unit", machine);
+      assert.notEqual(location, asset);
+      const done = await run(choose(half, { id_context: { location, asset } }));
+      assert.equal(done.counts.new, 2);
+      assert.equal(done.read_as?.[0]?.continues?.import.id, was.id);
+      assert.equal(done.read_as?.[0]?.continues?.file, "locations.csv");
+    });
+
+    it("stale bytes, mapping, origin and prior heading cannot fall through to numeric confirmation", async () => {
+      const was = await first();
+      const file = choose(
+        sheet("location", "Tag,Name,Other\nN1,Garden,Yard\n"),
+        { continues: was.id, continues_file: "locations.csv" },
+      );
+      const yes = choose(file, {
+        confirmed_id_column: 0,
+        id_context: { location: await ask([file]) },
+      });
+      const { digest } = await preview(yes);
+      for (const changed of [
+        { ...yes, file_name: "copy.csv" },
+        {
+          ...yes,
+          file: Buffer.from(
+            "Tag,Name,Other\nL1,Bay,West\nN2,Field,East\n",
+          ).toString("base64"),
+        },
+        choose(yes, { continues_file: "assets.csv" }),
+        choose(yes, { continues_file: undefined }),
+        choose(yes, {
+          mappings: [
+            { kind: "location", identify: 0, columns: [null, null, "name"] },
+          ],
+        }),
+        choose(yes, {
+          mappings: [
+            { kind: "location", identify: 2, columns: [null, "name", null] },
+          ],
+          confirmed_id_column: 2,
+        }),
+      ]) {
+        assert.notEqual((await see([changed])).status, 200);
+        assert.notEqual((await confirm([changed], digest)).status, 201);
+      }
+      await run(
+        sheet("location", "Code,Name\nL1,Kiln Hall\nN2,Creek\n", {
+          continues: was.id,
+          confirmed_id_column: 0,
+          file_name: "later.csv",
+        }),
+      );
+      const before = await database();
+      assert.notEqual((await see([yes])).status, 200);
+      assert.notEqual((await confirm([yes], digest)).status, 201);
+      assert.notEqual(
+        await ask([file], "Code"),
+        yes.sources[0]?.id_context?.location,
+      );
+      assert.deepEqual(await database(), before);
+    });
+  });
+
   for (const kind of ["location", "asset"] as const)
     it(`${kind}s: refused, confirmed, previewed, then imported once`, async () => {
       const was = await first();

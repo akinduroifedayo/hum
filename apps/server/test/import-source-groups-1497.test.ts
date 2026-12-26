@@ -1584,6 +1584,32 @@ describe("which system each file is from (#1497)", () => {
       return { first, was: await storedText(first.id) };
     };
 
+    it("explicit ID confirmation context covers all of a legacy import only by explicit null", async () => {
+      const { first } = await start("main's");
+      const files = asFiles(
+        filesOf(
+          "x",
+          { location: ["N9,Orchard,"] },
+          { continues: first.id, continues_file: null, id: "Plot" },
+        ),
+      );
+      const source = files[0]?.sources[0];
+      assert.ok(source);
+      const { body } = await see({ files });
+      assert.equal(body.error, "identifier_unconfirmed");
+      assert.ok(typeof body.context === "string");
+      source.confirmed_id_column = 0;
+      source.id_context = { location: body.context };
+      const seen = await previewSent(files);
+      assert.equal(seen.counts.new, 1);
+      assert.deepEqual(seen.read_as?.[0]?.continues, {
+        import: numbered(first),
+        file: null,
+      });
+      source.continues_file = undefined;
+      assert.equal((await see({ files })).body.error, "bad_request");
+    });
+
     for (const format of Object.keys(FORMATS) as Format[]) {
       it(`${format} with several files of a kind: each is offered, and all as one`, async () => {
         for (const id of Object.values(HEADINGS)) {

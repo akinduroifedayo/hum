@@ -13,6 +13,7 @@ import { createImportApi } from "../src/import-api.ts";
 import {
   changeDraft,
   type Draft,
+  idsAsk,
   requestOf,
   type SourceAnswer,
 } from "../src/import-model.ts";
@@ -744,3 +745,80 @@ const REPORT = {
   })),
   missing: [],
 };
+
+it("explicit ID confirmation context keeps the selected file apart from the latest heading", async () => {
+  const context = "c".repeat(64);
+  const run = await open(([s]) =>
+    s?.continues === undefined
+      ? unclear()
+      : s.confirmed_id_column === undefined
+        ? no({
+            ...unconfirmed().body,
+            context,
+            previous: { import: SECOND.import, file: SECOND.file },
+          })
+        : { status: 200, body: CHANGES },
+  );
+  await run.from(FIRST);
+  await run.press(CHECK);
+  const { type, props } = one(run.page.tree(), "SameIdsQuestion");
+  const facts = text(mount(type as Drawn["type"], props).tree());
+  assert.match(facts, /old-assets\.csv from Import 1/);
+  assert.match(facts, /more-assets\.csv from Import 2/);
+  props.onConfirm();
+  run.page.tree();
+  await tick();
+  const source = run.last()[0];
+  assert.deepEqual(
+    [source?.continues, source?.continues_file, source?.id_context],
+    [ONE, FIRST.file, { asset: context }],
+  );
+  for (const continues of [SECOND, FIRST]) {
+    elements(run.page.tree())
+      .find((e) => e.props["aria-label"] === "Change where assets.csv is from")
+      ?.props.onClick();
+    one(run.page.tree(), "SourceQuestion").props.onConfirm({ continues });
+    run.page.tree();
+    await tick();
+    assert.equal(run.last()[0]?.id_context?.asset, undefined);
+    assert.equal(run.last()[0]?.confirmed_id_column, undefined);
+    assert.ok(hasButton(run.page, CHECK));
+  }
+});
+
+it("explicit ID confirmation context for one kind cannot answer for another on the same column", () => {
+  const draft: Draft = {
+    upload: { file_name: FILE, file: "" },
+    source: { name: FILE, sheet: null, rows: [] },
+    table: { header_row: 1, headers: HEADERS, rows: [] },
+    matches: (["location", "asset"] as const).map((kind) => ({
+      kind,
+      identify: 0,
+      columns: ["left_out", "name", "left_out"],
+    })),
+    from: {
+      continues: FIRST,
+      confirmed: {
+        column: 0,
+        was: "Plot",
+        contexts: { location: "a".repeat(64) },
+      },
+    },
+  };
+  const next = idsAsk([draft], {
+    error: "identifier_unconfirmed",
+    source: FILE,
+    kind: "asset",
+    batch: 1,
+    heading: "Unit",
+    previous: { import: SECOND.import, file: SECOND.file },
+    context: "b".repeat(64),
+    value: "A9",
+  });
+  assert.ok(next);
+  assert.equal(next.kind, "asset");
+  assert.equal(next.continues, FIRST);
+  assert.equal(next.heading, "Unit");
+  assert.equal(next.previous?.file, SECOND.file);
+  assert.equal(next.context, "b".repeat(64));
+});

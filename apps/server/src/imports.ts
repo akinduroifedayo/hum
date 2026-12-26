@@ -229,10 +229,13 @@ function resolvePlacements(file: ReadSet, site: SiteRecords, plan: ImportPlan) {
 
 /** Why what the Admin said a file continues can't stand, by the old numbers in it. */
 function unprovenAnswer(
+  siteId: string,
   files: readonly SourcedFile[],
   site: SiteRecords,
   { outcomes }: ImportPlan,
-): ImportRefusal | null {
+): ImportRefusal | { error: "bad_request" } | null {
+  if (files.some((f) => f.idCheck?.context && !f.answer))
+    return { error: "bad_request" };
   // By kind, then name, so the first refusal is the same in any order.
   const said = files
     .flatMap(({ answer, ...f }) => (answer ? [{ ...f, answer }] : []))
@@ -256,31 +259,75 @@ function unprovenAnswer(
         r.lists?.has(listOf(from)) ? r.source_ids : [],
       ),
     );
+    const known = (names: ReadonlySet<string>) =>
+      numbersIn(kind, names).some((n) => given.has(n.number));
+    const shared = answer.fits || known(answer.files);
+    const unknown = numbersIn(kind, new Set([name])).find(
+      (n) => !n.leftOut && !given.has(n.number),
+    )?.number;
+    const explicit = f.continues_file !== undefined;
+    const zero =
+      !shared &&
+      explicit &&
+      answer.renamed &&
+      unknown !== undefined &&
+      !known(answer.listFiles);
+    const previous = answer.previous;
+    const different =
+      previous.import.id !== f.continues || previous.file !== f.continues_file;
+    const bound = explicit && (zero || f.idCheck?.requested || different);
+    const context =
+      bound && answer.unproven !== null && unknown !== undefined
+        ? createHash("sha256")
+            .update(
+              JSON.stringify([
+                siteId,
+                f.idCheck?.upload,
+                kind,
+                listOf(from),
+                previous,
+                answer.previousColumn,
+                answer.unproven,
+                unknown,
+                zero,
+              ]),
+            )
+            .digest("hex")
+        : undefined;
+    const tick = f.confirmed_id_column === mapping.identify;
+    const sent = f.idCheck?.context;
+    // Validate an echoed answer even when a changed request would now
+    // match by the old rules, or no longer need a question at all.
+    const stale = sent !== undefined && (!tick || sent !== context);
+    const confirmed =
+      tick && (sent !== undefined || (!zero && !f.idCheck?.requested));
     return {
       ...answer,
       where: { source: name, kind },
+      stale,
       proven:
-        answer.fits ||
-        numbersIn(kind, answer.files).some((n) => given.has(n.number)),
-      // A number its list didn't give, in a column it never named: a new
-      // record's, or a number of another sort beside a chance match. Only the
-      // Admin can say.
-      unknown:
-        f.confirmed_id_column === mapping.identify
-          ? undefined
-          : numbersIn(kind, new Set([name])).find(
-              (n) => !n.leftOut && !given.has(n.number),
-            )?.number,
+        shared ||
+        (zero && (f.confirmed_id_column === undefined || f.idCheck?.requested)),
+      unknown: confirmed ? undefined : unknown,
+      evidence: context ? { context, previous } : {},
     };
   });
   for (const kind of importKinds) {
     const its = checked.filter((c) => c.where.kind === kind);
+    if (its.some((c) => c.stale)) return { error: "bad_request" };
     for (const { batch, proven, where } of its)
       if (!proven) return { error: "no_shared_ids", batch, ...where };
-    for (const { batch, unproven: heading, unknown: value, where } of its)
+    for (const {
+      batch,
+      unproven: heading,
+      unknown: value,
+      where,
+      evidence,
+    } of its)
       if (heading !== null && value !== undefined)
         return {
           error: "identifier_unconfirmed",
+          ...evidence,
           batch,
           heading,
           value,
@@ -308,7 +355,7 @@ async function planFor(
   const plan = placements.size
     ? planImportSet(files, site, placements)
     : initial;
-  const unproven = unprovenAnswer(files, site, plan);
+  const unproven = unprovenAnswer(siteId, files, site, plan);
   if (unproven) return unproven;
   for (const o of file.omitted.sort((a, b) =>
     (a.origins?.[0]?.source ?? "").localeCompare(b.origins?.[0]?.source ?? ""),
@@ -337,6 +384,9 @@ async function planFor(
           file.files[0]?.mapping,
         files.map(({ name, from: { near, links, ...from } }) => [name, from]),
         read_as,
+        ...files.flatMap((f) =>
+          f.idCheck?.context ? [f.idCheck.context] : [],
+        ),
         plan,
       ]),
     )

@@ -71,6 +71,9 @@ interface SourceChoices {
   confirmed_id_column?: number;
 }
 export interface ImportSelection extends SourceChoices {
+  /** Empty to request bound ID questions. Echo each kind's context only
+   * after confirming that sheet's column. Never stored in the report. */
+  id_context?: Partial<Record<ImportKind, string>>;
   sheet: string | null;
   header_row: number;
   mappings: ImportMapping[];
@@ -356,6 +359,9 @@ export type ImportRefusal = {
    */
   | {
       error: "identifier_unconfirmed";
+      /** The selected import stays in batch. This is where heading was read. */
+      previous?: NonNullable<ImportReadAs["continues"]>;
+      context?: string;
       batch: number;
       heading: string;
       value: string;
@@ -813,7 +819,7 @@ const parseKinds = (value: unknown, path: string): ImportKind[] =>
   list(value, path).map((kind) => oneOf(importKinds, kind, path));
 
 /** An import, and which of its files. */
-function parseImportFile(value: unknown, path: string) {
+export function parseImportFile(value: unknown, path: string) {
   const at = object(value, path);
   return {
     import: parseBatchName(at.import, `${path}.import`),

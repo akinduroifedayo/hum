@@ -72,6 +72,10 @@ interface ImportAnswer {
    * had the heading this one gives it.
    */
   unproven: string | null;
+  previous: { import: ImportBatchName; file: string };
+  previousColumn: number | null;
+  renamed: boolean;
+  listFiles: ReadonlySet<string>;
   /**
    * The files that can show it holds the list's numbers. An export can be
    * capped, so one page of it may hold only new records (rule 10). Under a new
@@ -639,6 +643,27 @@ function otherIdColumn(
     : null;
 }
 
+/** With no common number, a mapped field or an ambiguous heading cannot
+ * establish a rename. Check all older layouts of this kind and list. */
+function canConfirmRename(layout: Layout, prior: readonly Read[]): boolean {
+  const valid = (l: Layout) => {
+    const headings = l.headers.map((h) => h.toLowerCase());
+    return (
+      l.identify !== null &&
+      l.columns[l.identify] === null &&
+      headings.every((h) => /\p{L}/u.test(h)) &&
+      new Set(headings).size === headings.length
+    );
+  };
+  const last = prior.at(-1);
+  if (!last || !valid(last) || !valid(layout)) return false;
+  const has = (l: Layout, id: string) =>
+    l.headers.some((h) => h.toLowerCase() === id.toLowerCase());
+  return !prior.some(
+    (l) => has(l, idHeading(layout)) || has(layout, idHeading(l)),
+  );
+}
+
 const byName = (a: { name: string }, b: { name: string }) =>
   a.name < b.name ? -1 : 1;
 
@@ -778,17 +803,23 @@ export async function sourcesFor(
     if (refusal) return { ...refusal, ...whereOf(file) };
     const proven = its.some((l) => sameIdColumn(l, layout));
     const list = listOf(fromOf(file));
+    const sameList = files.filter(
+      (f) => f.mapping.kind === file.mapping.kind && listOf(fromOf(f)) === list,
+    );
     answers.set(file, {
+      previous: {
+        import: { id: last.id, number: last.number },
+        file: last.file,
+      },
+      previousColumn: last.identify,
+      renamed: !proven && canConfirmRename(layout, its),
+      listFiles: new Set(sameList.map((f) => f.name)),
       batch: history.numberOf(file.continues),
       fits: its.some((l) => sameSource(l, layout)),
       unproven: proven ? null : idHeading(last),
       files: new Set(
-        files.flatMap((f) =>
-          f.mapping.kind === file.mapping.kind &&
-          listOf(fromOf(f)) === list &&
-          (proven || sameIdColumn(layoutOf(f), layout))
-            ? [f.name]
-            : [],
+        sameList.flatMap((f) =>
+          proven || sameIdColumn(layoutOf(f), layout) ? [f.name] : [],
         ),
       ),
     });

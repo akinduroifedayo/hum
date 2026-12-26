@@ -10,6 +10,7 @@ import {
   type ImportUndo,
   type ImportUpload,
   parseImportBatches,
+  parseImportFile,
   parseImportPreview,
   parseImportReport,
   parseImportSources,
@@ -76,12 +77,29 @@ function parseError(body: unknown): ImportCallError | null {
         : null;
     case "sources_needed":
       return parseImportSourcesNeeded(body);
-    case "identifier_unconfirmed":
+    case "identifier_unconfirmed": {
+      const { previous, context } = body as Record<string, unknown>;
+      if (
+        context !== undefined &&
+        (typeof context !== "string" || !/^[a-f0-9]{64}$/.test(context))
+      )
+        return null;
       return typeof batch === "number" &&
         typeof heading === "string" &&
         typeof value === "string"
-        ? { ...from, error: body.error, batch, heading, value }
+        ? {
+            ...from,
+            error: body.error,
+            batch,
+            heading,
+            value,
+            ...(context && { context }),
+            ...(previous === undefined
+              ? {}
+              : { previous: parseImportFile(previous, "previous") }),
+          }
         : null;
+    }
     case "preview_changed":
       return "preview" in body
         ? {

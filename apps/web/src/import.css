@@ -569,6 +569,8 @@
 }
 /* The names are the point here, so they read as text, and a long one wraps. */
 .import-same dd {
+  flex-shrink: 0;
+  max-width: 50%;
   color: var(--text-primary);
   text-align: end;
 }

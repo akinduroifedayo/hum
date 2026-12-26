@@ -253,6 +253,7 @@ export function SameIdsQuestion({
   table,
   column,
   continues,
+  previous,
   heading,
   value,
   onConfirm,
@@ -262,6 +263,7 @@ export function SameIdsQuestion({
   table: ImportTable;
   column: number;
   continues: ImportSourceOption;
+  previous?: Pick<ImportSourceOption, "import" | "file">;
   heading: string;
   value: string;
   onConfirm: () => void;
@@ -274,7 +276,12 @@ export function SameIdsQuestion({
   };
   const facts = [
     [t("web.import.from.file"), words.origin(continues, continues.files)],
-    [t("web.import.from.wasColumn"), names.was],
+    [
+      t("web.import.from.wasColumn"),
+      previous && !sameOption(previous, continues)
+        ? [names.was, words.origin(previous, [])].join(" · ")
+        : names.was,
+    ],
     [t("web.import.from.now", { file }), names.now],
     [
       t("web.import.from.samples"),

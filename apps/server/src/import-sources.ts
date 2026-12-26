@@ -210,6 +210,30 @@ export async function readRequest(
           ? undefined
           : readConfirmedIdColumn(choice, table.headers.length);
       if (confirmed_id_column === null) return bad;
+      const contexts = choice.id_context;
+      if (
+        contexts !== undefined &&
+        (!object(contexts) ||
+          from.continues_file === undefined ||
+          Object.keys(contexts).length > 0 !==
+            (confirmed_id_column !== undefined))
+      )
+        return bad;
+      // The bytes include all workbook cells. Answers on sibling sheets
+      // and confirmation ticks are deliberately outside this fingerprint.
+      const fingerprint = createHash("sha256")
+        .update(
+          JSON.stringify([
+            hashes.at(-1),
+            read.name,
+            source.sheet,
+            table.header_row,
+            from,
+            split,
+            choice.mappings,
+          ]),
+        )
+        .digest("hex");
       const groups = split ? splitRows(table, split) : undefined;
       if (groups === null) return bad;
       const info = {
@@ -225,6 +249,12 @@ export async function readRequest(
         const mapping = readImportMapping(raw, table.headers.length);
         // The one-file request came before confirmed values.
         if (!mapping || (legacy && mapping.rules) || kinds.has(mapping.kind))
+          return bad;
+        const context = contexts?.[mapping.kind];
+        if (
+          context !== undefined &&
+          (typeof context !== "string" || !/^[a-f0-9]{64}$/.test(context))
+        )
           return bad;
         kinds.add(mapping.kind);
         const selected = groups ? groups.get(mapping.kind) : table.rows;
@@ -245,6 +275,11 @@ export async function readRequest(
             ?.map(({ cells }) => (cells[mapping.identify ?? -1] ?? "").trim()),
           ...from,
           confirmed_id_column,
+          idCheck: {
+            upload: fingerprint,
+            requested: contexts !== undefined,
+            context,
+          },
         });
         sources.push({
           ...info,
@@ -252,6 +287,8 @@ export async function readRequest(
           ...(placements && mapping.kind === "asset" ? { placements } : {}),
         });
       }
+      if (contexts && Object.keys(contexts).some((k) => !kinds.has(k)))
+        return bad;
       if (placements && !kinds.has("asset")) return bad;
       if (groups && split) {
         for (const kind of groups.keys())

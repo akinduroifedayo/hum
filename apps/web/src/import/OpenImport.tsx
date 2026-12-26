@@ -965,6 +965,7 @@ export function OpenImport({
         table={table}
         column={ids.column}
         continues={ids.continues}
+        previous={ids.previous}
         heading={ids.heading}
         value={ids.value}
         onClose={closeQuestion}
@@ -976,7 +977,16 @@ export function OpenImport({
                     ...d,
                     from: {
                       continues: ids.continues,
-                      confirmed: { column: ids.column, was: ids.heading },
+                      confirmed: {
+                        column: ids.column,
+                        was: ids.heading,
+                        ...(ids.context && {
+                          contexts: {
+                            ...d.from?.confirmed?.contexts,
+                            [ids.kind]: ids.context,
+                          },
+                        }),
+                      },
                     },
                   }
                 : d,
@@ -1051,7 +1061,7 @@ export function OpenImport({
             current.refusal.kind ?? kind,
             siteName,
             refusedSource?.table?.headers ?? table.headers,
-            refusedSource?.from,
+            ids ? undefined : refusedSource?.from,
           )}
         </ImportNote>
       ) : null}

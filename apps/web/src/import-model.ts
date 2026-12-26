@@ -365,7 +365,11 @@ export function sourceProblem(source: ImportSource, items: OpenFiles["items"]) {
 /** Where the Admin says a file is from. */
 export type SourceAnswer = {
   /** The ID column they said is only renamed, and what that system called it. */
-  confirmed?: { column: number; was: string };
+  confirmed?: {
+    column: number;
+    was: string;
+    contexts?: Partial<Record<ImportKind, string>>;
+  };
 } & (
   | { continues: ImportSourceOption }
   /** New to Hum. Files here with one key are one system. */
@@ -608,6 +612,8 @@ export function wrongSource(
 }
 
 export interface IdsAsk {
+  previous?: NonNullable<ImportReadAs["continues"]>;
+  context?: string;
   draft: Draft;
   kind: ImportKind;
   column: number;
@@ -629,8 +635,11 @@ export function idsAsk(
   if (
     refusal.error !== "identifier_unconfirmed" ||
     !draft?.from?.continues ||
-    draft.from.confirmed ||
-    typeof match?.identify !== "number"
+    typeof match?.identify !== "number" ||
+    (draft.from.confirmed &&
+      (!refusal.context ||
+        draft.from.confirmed.column !== match.identify ||
+        draft.from.confirmed.contexts?.[match.kind]))
   )
     return null;
   return {
@@ -639,6 +648,8 @@ export function idsAsk(
     column: match.identify,
     continues: draft.from.continues,
     heading: refusal.heading,
+    previous: refusal.previous,
+    context: refusal.context,
     value: refusal.value,
   };
 }
@@ -672,6 +683,11 @@ export function requestOf(drafts: Draft[]): ImportSet | null {
           ? {
               continues: from.continues.import.id,
               continues_file: from.continues.file,
+              ...(!from.confirmed
+                ? { id_context: {} }
+                : from.confirmed.contexts
+                  ? { id_context: from.confirmed.contexts }
+                  : {}),
             }
           : { continues: null, system: from.system }),
       ...(from?.confirmed

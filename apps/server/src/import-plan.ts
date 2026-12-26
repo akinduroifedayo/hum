@@ -122,6 +122,8 @@ export interface PlanSource {
   continues_file?: string | null;
   system?: string;
   confirmed_id_column?: number;
+  /** Transient request evidence for one sheet, independent of other ticks. */
+  idCheck?: { upload: string; context?: string; requested: boolean };
   /** Not there where only one system ever came in. */
   from?: FileSource;
 }
