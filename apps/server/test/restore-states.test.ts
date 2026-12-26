@@ -174,10 +174,12 @@ test("imports are history, record events stay quiet and the receiving install ow
     FROM pg_trigger JOIN pg_class ON pg_class.oid=tgrelid
     WHERE relnamespace='public'::regnamespace AND NOT tgisinternal`)
     ).rows,
-    [{ triggers: "827", tables: "156" }],
+    [{ triggers: "829", tables: "156" }],
   );
   for (const name of [
     "hum_undone_link()",
+    "hum_agent_proposal_comment()",
+    "hum_comment_program_scope()",
     "hum_location_tree()",
     "hum_asset_code()",
     "hum_sync_era(bigint)",

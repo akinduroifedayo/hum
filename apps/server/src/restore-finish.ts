@@ -66,6 +66,11 @@ export async function validateLoaded(
     UNION ALL SELECT FROM agent_key k JOIN agent a ON a.id=k.agent_id WHERE a.organisation_id<>k.organisation_id
     UNION ALL SELECT FROM agent_proposal p JOIN agent_key k ON k.id=p.agent_key_id WHERE p.agent_id<>k.agent_id
     UNION ALL SELECT FROM agent_proposal p JOIN work_order w ON w.id=p.work_order_id WHERE w.site_id<>p.site_id
+    UNION ALL SELECT FROM agent_proposal p JOIN meter m ON m.id=p.meter_id
+      WHERE (m.site_id,m.asset_id) IS DISTINCT FROM (p.site_id,p.asset_id)
+    UNION ALL SELECT FROM agent_proposal p JOIN comment c ON c.id=p.comment_id
+      WHERE (c.work_order_id,c.created_by) IS DISTINCT FROM (p.work_order_id,p.agent_id::text)
+    UNION ALL SELECT FROM comment c JOIN agent a ON a.id::text=c.created_by WHERE c.work_order_id IS NULL
     UNION ALL SELECT FROM media m JOIN work_order w ON w.id=m.work_order_id WHERE m.site_id<>w.site_id
     UNION ALL SELECT FROM media m JOIN request r ON r.id=m.request_id WHERE m.site_id<>r.site_id
     UNION ALL SELECT FROM document_version v JOIN document d ON d.id=v.document_id
@@ -154,7 +159,7 @@ export async function settle(
     UPDATE report_schedule SET paused='person',next_run_at=NULL WHERE deleted_at IS NULL AND next_run_at<=clock_timestamp();
     UPDATE closeout_draft SET state='failed',failed_reason='unreachable' WHERE state='drafting';
     UPDATE agent_proposal SET pending=NULL,decided_by=NULL,decided_at=NULL,decision=NULL,decision_reason=NULL,
-      undo_until=NULL,undo_held_until=NULL WHERE pending IS NOT NULL;
+      undo_until=NULL,undo_held_until=NULL,confirm_reached_at=NULL WHERE pending IS NOT NULL;
     UPDATE sync_conflict SET status='open', resolution=NULL,resolved_value=NULL,resolved_by=NULL,resolved_at=NULL,
       resolved_change_id=NULL,reject_reason=NULL,undo_until=NULL,undo_held_until=NULL
       WHERE route='review_queue' AND undo_until IS NOT NULL;

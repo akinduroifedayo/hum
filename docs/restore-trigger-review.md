@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 827 user triggers on 156 public tables through migration 0195. It uses the names from PostgreSQL, grouped by table. The four exported tables without user triggers are `mail_delivery`, `notification`, `notification_item` and `pm_interval_look`.
+This list covers all 829 user triggers on 156 public tables through migration 0195. It uses the names from PostgreSQL, grouped by table. The four exported tables without user triggers are `mail_delivery`, `notification`, `notification_item` and `pm_interval_look`.
 
 ## Safety boundary
 
@@ -24,6 +24,8 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 
 0169 adds `hum_undone_link` on `agent_proposal`, `approval_rule`, `asset`, `asset_downtime`, `asset_event`, `asset_part`, `comment`, `document`, `equipment_flag`, `location`, `meter`, `part_movement`, `pm`, `pm_ai_draft`, `request`, `work_order` and `work_order_checkpoint`. Each guard checks a new link under lock. Existing links may predate removal. Keep those links and `asset.undone_at` during replay. After handoff the guards refuse new links to removed or hidden records.
 
+0172 adds the meter to `hum_a_agent_proposal_rules`. 0173 adds `hum_agent_proposal_comment` on `agent_proposal` and `hum_comment_program_scope` on `comment`, and lets `hum_a_comment_version_rules` save a program's edit that a person confirmed in time. They stamp the confirm and refuse a late one, so replaying them would change when a person confirmed. The loader checks what must still hold: a proposal's meter is on its asset and site, a `comment_edit` names a comment by that program on that work order, and a program's comments are on work orders only. After handoff an edit that came back open can be confirmed only within its comment's 15 minutes.
+
 0195 fixes the search path for the close-out, time category and PM checkpoint validators at `public, pg_temp`. CHECKs stay on and resolve helpers in the new public schema.
 
 0176 changes only how `hum_location_tree` and `hum_asset_code` find the next code. Keep the original codes and rebuild both lookup indexes. 0185 makes `hum_record_event`, `hum_work_order_time_rules` and `hum_request_rules` distinguish a new write from a restored one with the same transaction ID. Do not emit events, replay timer decisions or approve requests again. After handoff `hum_sync_era(seq)` groups rows by the greatest boundary strictly below their sequence.
@@ -35,7 +37,7 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 | `agent` | Record, `hum_a_agent_read_only_rules`, `hum_a_agent_rules` | Person, staff principal and login separation are checked. The original switch actor cannot be reconstructed. Restore makes the agent read-only. |
 | `agent_grant` | Record, `hum_a_agent_grant_rules` | One organisation and the agent and site foreign keys bind scope. The original grantor is historical. Keys are revoked and writes disabled. |
 | `agent_key` | Record, `hum_a_agent_key_rules` | The agent and organisation must match. Old revocations must survive, so the start-active rule cannot run. All keys are unusable. |
-| `agent_proposal` | Record, `hum_a_agent_proposal_rules` | Key, agent and work-order site must agree. Past choices need no new author or initial state. Pending choices reopen for human review. |
+| `agent_proposal` | Record, `hum_a_agent_proposal_rules`, `hum_agent_proposal_comment` | Key, agent, work-order site, meter and comment must agree. Past choices need no new author or initial state, and keep `confirm_reached_at`. Pending choices reopen for human review with no decision or confirm time. |
 | `approval_rule` | Record, `hum_a_approval_rule_site` | Keep the rule, its position and `site.approval_rules_on`. Recheck location and asset site and the single organisation for all people. The fixed-site update guard has no previous row to compare. |
 | `asset` | Record, `hum_a_asset_rules`, `hum_asset_nameplate_ai`, `hum_asset_tree_check`, `hum_b_asset_main_photo`, `hum_b_asset_place`, `hum_c_asset_code`, `hum_c_asset_criticality` | Check site, location, parent and acyclicity. Keep codes, nameplate results, photos and scores. An asset may since have retired or its fields changed. No new scoring or AI call runs. |
 | `asset_downtime` | Record, `hum_a_asset_downtime_rules` | These facts describe earlier equipment links. Requiring a live original target would lose history. No new downtime is started. |
@@ -56,7 +58,7 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 | `checkpoint_result` | Append, `hum_a_checkpoint_result_rules`, `hum_checkpoint_result_audit` | Answers and signatures can predate closure or a changed checklist. Preserve their authors and audits. No new signature, completion or result is issued. |
 | `closeout_ai_field` | Append, `hum_a_closeout_ai_field_rules`, `hum_closeout_ai_field_audit` | Draft attribution and confirmation are historical. Restore cancels interrupted drafting. It never adopts AI output or confirms a close-out. |
 | `closeout_draft` | Record, `hum_a_closeout_draft_rules` | Draft attribution and confirmation are historical. Restore cancels interrupted drafting. It never adopts AI output or confirms a close-out. |
-| `comment` | Append, `hum_a_comment_rules`, `hum_comment_audit`, `hum_comment_has_post` | Keep the stored thread and revisions, including withdrawals. No new post, editor, delivery or edit window is created. |
+| `comment` | Append, `hum_a_comment_rules`, `hum_comment_audit`, `hum_comment_has_post`, `hum_comment_program_scope` | Keep the stored thread and revisions, including withdrawals. No new post, editor, delivery or edit window is created. |
 | `comment_version` | Append, `hum_a_comment_version_rules`, `hum_comment_version_audit` | Keep the stored thread and revisions, including withdrawals. No new post, editor, delivery or edit window is created. |
 | `document` | Record, `hum_a_document_rules`, `hum_b_document_retitled`, `hum_document_main_photo_gone`, `hum_z_pm_version` | The owner may have been removed or the order locked. Preserve archive, version, title, note and photo references. Avoid issuing PM revisions again. |
 | `document_note` | Record, `hum_a_document_note_rules` | The owner may have been removed or the order locked. Preserve archive, version, title, note and photo references. Avoid issuing PM revisions again. |

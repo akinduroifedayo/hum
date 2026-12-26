@@ -71,7 +71,7 @@ A new table or column stops the tests, and the export itself, until `full-export
 After restore, reconnect mail, issue new keys and send new invitations as needed. Set up your own AI provider or agent again before switching it on. A local model needs a matching server on this install and a new token if it requires one. The following actions prevent the first sweeps from sending or deciding anything on your behalf.
 
 - Resume report schedules that were due at restore. Future and already-paused schedules keep their dates or pause reason.
-- Review pending late entries and agent proposals again. Hum cancels decisions still awaiting finalization, including those inside Undo time.
+- Review pending late entries and agent proposals again. Hum cancels decisions still awaiting finalization, including those inside Undo time. A program's edit of its own comment can then be confirmed only within 15 minutes of the comment.
 - Hum skips the PM interval AI check or retry due at restore. No switch is needed. Future retries and later completed cycles follow the usual schedule.
 
 This is a server library. The upload store is available. The isolated process, first-run screens and phone recovery are separate work.
