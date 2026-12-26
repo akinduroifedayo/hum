@@ -712,6 +712,7 @@ export function createVendorsService({
         if (duplicate.rows.length > 0)
           return { error: "already_linked" } as const;
 
+        const unpreferred: string[] = [];
         if (isPreferred) {
           const prev = await tx.client.query<{ id: string }>(
             `SELECT id::text FROM part_vendor
@@ -724,6 +725,7 @@ export function createVendorsService({
             await updateRecord(tx, "part_vendor", row.id, {
               is_preferred: false,
             });
+            unpreferred.push(row.id);
           }
         }
 
@@ -756,6 +758,10 @@ export function createVendorsService({
               pack_size: packSize,
               lead_time_days: checked.lead_time_days ?? null,
             },
+            changed: [
+              { table: "part_vendor", id: created.id },
+              ...unpreferred.map((id) => ({ table: "part_vendor", id })),
+            ],
           });
           const row = await loadPartVendorById(
             tx.client,
@@ -825,6 +831,7 @@ export function createVendorsService({
 
         await actAs(tx, held, "editVendors");
 
+        const unpreferred: string[] = [];
         if (input.is_preferred === true && !existing.is_preferred) {
           const prev = await tx.client.query<{ id: string }>(
             `SELECT id::text FROM part_vendor
@@ -837,6 +844,7 @@ export function createVendorsService({
             await updateRecord(tx, "part_vendor", row.id, {
               is_preferred: false,
             });
+            unpreferred.push(row.id);
           }
         }
 
@@ -861,6 +869,10 @@ export function createVendorsService({
             pack_size: updated.pack_size,
             lead_time_days: updated.lead_time_days,
           },
+          changed: [linkId, ...unpreferred].map((id) => ({
+            table: "part_vendor",
+            id,
+          })),
         });
 
         const orderDate = dayIn(ctx.time_zone, now());
@@ -903,6 +915,7 @@ export function createVendorsService({
             pack_size: existing.pack_size,
             lead_time_days: existing.lead_time_days,
           },
+          changed: [{ table: "part_vendor", id: linkId }],
         });
         return { removed: true };
       });

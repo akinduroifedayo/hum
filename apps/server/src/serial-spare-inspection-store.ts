@@ -605,7 +605,8 @@ export async function writeSerialInspection(
     return { kind: "deny", reason: "action_id_taken" } as const;
   }
 
-  if (decision.state.kind === "failed") await reconcileFailure(tx, cycle);
+  if (decision.state.kind === "failed")
+    await reconcileFailure(tx, cycle, command.id);
   if (command.kind === "release") {
     const result = await stockLedger(tx).releaseSerialSpare(siteId, {
       id: command.id,
@@ -616,7 +617,11 @@ export async function writeSerialInspection(
   return decision;
 }
 
-async function reconcileFailure(tx: ActorTx, cycle: Cycle): Promise<void> {
+async function reconcileFailure(
+  tx: ActorTx,
+  cycle: Cycle,
+  actionId: string,
+): Promise<void> {
   await reconcilePartBinReservations(
     tx,
     cycle.site_id,
@@ -641,6 +646,7 @@ async function reconcileFailure(tx: ActorTx, cycle: Cycle): Promise<void> {
         siteId: cycle.site_id,
         recordId: order.id,
         payload: { lead_id: order.lead_id },
+        changed: [{ table: "serial_spare_action", id: actionId }],
       });
     }
   }
