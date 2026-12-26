@@ -513,6 +513,8 @@ export interface ComplianceReportProps {
   views?: SaveViewSheetProps["views"] | null;
   /** Told the filters in use, on opening and at each change. */
   onFilters?: (filters: PmComplianceFilters) => void;
+  /** Told the range on show, on opening and at each change. */
+  onRange?: (range: PmComplianceRange) => void;
   ask?: AskParts | null;
   siteName: string;
   timeZone: string;
@@ -532,6 +534,7 @@ export function PmComplianceReport({
   opening = null,
   views = null,
   onFilters,
+  onRange,
   ask,
   siteName,
   timeZone,
@@ -562,6 +565,9 @@ export function PmComplianceReport({
   useEffect(() => {
     onFilters?.(filters);
   }, [onFilters, filters]);
+  useEffect(() => {
+    onRange?.(pick.shown);
+  }, [onRange, pick.shown]);
 
   const choose = (range: PmComplianceRange) => {
     const next = pickRange(pick, range);

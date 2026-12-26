@@ -510,18 +510,9 @@ describe("the first week in the shell (#1517)", () => {
     assert.equal(shell.split("overSettings={firstWeekRow}").length, 3);
   });
 
-  it("counts a report only from the two places a person has one open", () => {
-    assert.equal(shell.split(".reportOpened(").length, 3);
-    assert.ok(
-      shell.includes(
-        "if (ownReport) firstWeek?.store.reportOpened(site.id, null);",
-      ),
-    );
-    assert.ok(
-      shell.includes(
-        'read?.kind === "open" && !read.unchecked ? read.report.id : null;',
-      ),
-    );
+  it("tells Hum only of the report in front of the person", () => {
+    assert.equal(shell.split(".reportOpened(").length, 2);
+    assert.ok(shell.includes("const reportOpening = reportInFront({"));
   });
 
   it("is forgotten at every way out that forgets this week's PMs", () => {

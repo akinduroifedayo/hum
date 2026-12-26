@@ -97,6 +97,7 @@ import {
   type FirstWeekPlace,
   openStep,
 } from "../first-week/place.ts";
+import { reportInFront } from "../first-week/report.ts";
 import { type FirstWeekStore, firstWeekSite } from "../first-week/store.ts";
 import { useFirstWeekState } from "../first-week/useFirstWeek.ts";
 import { AssetFlags, type AssetFlagsSource } from "../flags/AssetFlags";
@@ -180,6 +181,7 @@ import { TransferNotice } from "../parts/TransferNotice.tsx";
 import { complianceCopy } from "../pm-compliance/copy.ts";
 import {
   PM_COMPLIANCE_START,
+  type PmComplianceRange,
   wholeSiteFilters,
 } from "../pm-compliance/model.ts";
 import {
@@ -1426,6 +1428,8 @@ function Frame({
   const [complianceView, setComplianceView] =
     useState<PmComplianceViewSettings | null>(null);
   const [complianceFilters, setComplianceFilters] = useState(wholeSiteFilters);
+  const [complianceRange, setComplianceRange] =
+    useState<PmComplianceRange | null>(null);
   useComplianceStore(compliance);
   const [backlogSite, setBacklogSite] = useState<string | null>(null);
   useComplianceStore(backlog);
@@ -1611,6 +1615,7 @@ function Frame({
   useEffect(() => {
     if (!complianceOpen) setComplianceView(null);
     if (!complianceOpen) setComplianceFilters(wholeSiteFilters);
+    if (!complianceOpen) setComplianceRange(null);
   }, [complianceOpen]);
   const readsBacklog = backlog !== null;
   const backlogOpen = readsBacklog && backlogSite === site.id;
@@ -2298,25 +2303,6 @@ function Frame({
       },
     });
   }, [readyReport]);
-  // A report counts for the first week once the person has one open to read,
-  // and a custom one only after Hum let them read it.
-  const ownReport =
-    backlogOpen && backlog?.read().saved != null
-      ? "backlog"
-      : complianceOpen &&
-          (status.connection === "online" ||
-            compliance?.summary(PM_COMPLIANCE_START).saved != null)
-        ? "compliance"
-        : null;
-  const read = customOpen ? reader?.state() : undefined;
-  const customReport =
-    read?.kind === "open" && !read.unchecked ? read.report.id : null;
-  useEffect(() => {
-    if (ownReport) firstWeek?.store.reportOpened(site.id, null);
-  }, [ownReport]);
-  useEffect(() => {
-    if (customReport) firstWeek?.store.reportOpened(site.id, customReport);
-  }, [customReport]);
   const customCovered =
     customOpen && (pmTrail.length > 0 || workOrderOpen !== null);
   const connected = status.connection === "online";
@@ -3089,11 +3075,7 @@ function Frame({
     purchaseNotice.scope === orderScope;
   const transferApi = parts?.api.transferNotice;
   const showingTransfer = !!transferApi && transferNotice?.siteId === site.id;
-  const rootCovered =
-    rootHidden ||
-    reportOpen ||
-    insightJobs !== null ||
-    firstWeekOpen ||
+  const overReports =
     pmTrail.length > 0 ||
     showingSheet ||
     choosingAction ||
@@ -3101,6 +3083,12 @@ function Frame({
     (!!flags && flagsOpen !== null) ||
     showingPurchase ||
     showingTransfer;
+  const rootCovered =
+    rootHidden ||
+    reportOpen ||
+    insightJobs !== null ||
+    firstWeekOpen ||
+    overReports;
   const firstWeekStore = firstWeek?.store;
   const overPage = pmTrail.length > 0 || workOrderOpen !== null || reportOpen;
   const homeInView =
@@ -3121,6 +3109,34 @@ function Frame({
     if (homeInView) firstWeekStore?.homeShown(true);
     else if (tab !== "home" || !weekHere) firstWeekStore?.homeShown(false);
   }, [firstWeekStore, homeInView, tab, weekHere]);
+  const reportOpening = reportInFront({
+    page: customOpen
+      ? "custom"
+      : complianceOpen
+        ? "compliance"
+        : backlogOpen
+          ? "backlog"
+          : tab === "reports" && reportsOverview && !rootCovered
+            ? "overview"
+            : null,
+    covered:
+      overReports || !!screen || accessibilityHidden || ask?.place === "sheet",
+    gone: reportsOverview?.overview.gone() ?? false,
+    backlog: backlog?.read() ?? null,
+    compliance: compliance && {
+      store: compliance,
+      range: complianceRange,
+      filters: complianceFilters,
+    },
+    custom: reader?.state(),
+  });
+  const reportOpened = useRef(reportOpening);
+  reportOpened.current = reportOpening;
+  const reportKey = reportOpening?.key;
+  useEffect(() => {
+    if (reportKey && reportOpened.current)
+      firstWeekStore?.reportOpened(site.id, reportOpened.current.report);
+  }, [firstWeekStore, site.id, reportKey]);
   const inProposalList =
     tab === "inbox" &&
     inboxList === "agent_proposals" &&
@@ -4088,6 +4104,7 @@ function Frame({
           store={compliance}
           opening={complianceView}
           onFilters={setComplianceFilters}
+          onRange={setComplianceRange}
           views={
             reportsOverview
               ? {
