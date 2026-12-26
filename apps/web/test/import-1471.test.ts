@@ -34,6 +34,7 @@ import {
   importFileName,
   leaveOutRest,
   leftOutColumns,
+  type Matching,
   mappingOf,
   matchingLayouts,
   moveCell,
@@ -970,6 +971,40 @@ describe("saved layout review", () => {
       ["import-file", "a.csv, b.csv"],
       ["import-file", "c.csv"],
     ]);
+  });
+
+  it("says a value has no match only when the confirmed matches miss it", async (t) => {
+    t.after(unmountAll);
+    const { ValueQuestion } = await import("../src/import/ValueQuestion.tsx");
+    const areas: ImportTable = {
+      headers: ["ID", "Area"],
+      rows: [
+        { row: 2, cells: ["X1", "Coil Bay"] },
+        { row: 3, cells: ["X2", "Out"] },
+      ],
+    };
+    const shown = (rules?: Matching["rules"]) =>
+      elements(
+        mount(ValueQuestion as Drawn["type"], {
+          table: areas,
+          matching: {
+            kind: "asset",
+            columns: ["left_out", "location"],
+            identify: 0,
+            ...(rules ? { rules } : {}),
+          },
+          column: 1,
+          onClose: () => undefined,
+          onConfirm: () => undefined,
+        }).tree(),
+      )
+        .filter((e) => e.type === "option" && e.props.value === "")
+        .map((e) => e.props.children);
+    assert.deepEqual(shown(), ["Choose", "Choose"]);
+    assert.deepEqual(
+      shown([{ column: 1, matches: [{ from: "Coil Bay", to: "Coil Bay" }] }]),
+      ["No match", "No match"],
+    );
   });
 
   it("reapplies the fitting set when the column names row is chosen again", (t) => {

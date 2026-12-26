@@ -202,7 +202,7 @@ export function ValueQuestion({
                           }
                         >
                           <option value="" disabled>
-                            {t("web.import.noMatch")}
+                            {t(rule ? "web.import.noMatch" : "web.import.choose")}
                           </option>
                           <option value="keep">
                             {t("web.import.keepValue")}
