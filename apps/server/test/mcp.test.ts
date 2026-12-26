@@ -51,6 +51,7 @@ const TOOLS = [
   "get_work_order",
   "get_work_order_labour",
   "list_assets",
+  "list_automation_rules",
   "list_comments",
   "list_locations",
   "list_my_proposals",

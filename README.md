@@ -417,7 +417,7 @@ The key works two ways, both answered within the agent's roles at each site:
 
 Its tools, each one API call that returns its JSON answer word for word:
 
-- Reads: `list_sites`, `list_work_orders` (with each site's shifts, crews, people and sub-types), `get_work_order`, `get_work_order_labour`, `list_assets`, `get_asset`, `list_locations`, `list_requests`, `list_comments` and `list_my_proposals` (the agent's own proposals).
+- Reads: `list_sites`, `list_work_orders` (with each site's shifts, crews, people and sub-types), `get_work_order`, `get_work_order_labour`, `list_assets`, `get_asset`, `list_locations`, `list_automation_rules`, `list_requests`, `list_comments` and `list_my_proposals` (the agent's own proposals).
 - Writes: `propose_work_order`, `propose_work_order_changes`, `propose_priority`, `propose_asset`, `propose_asset_changes`, `propose_location`, `propose_location_changes` and `propose_triage` (approve, merge or reject a Sent request).
 
 A key reads a work order that waits for a planner as status `to_plan`, and asks for them with `GET /api/sites/:siteId/work-orders?status=to_plan` or `list_work_orders` with `status`. Any status works there, and an unknown one is refused. `approved` stays the word for a request, a purchase and other approvals.

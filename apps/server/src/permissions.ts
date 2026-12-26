@@ -5,6 +5,7 @@ import {
   MARK_MEDIA_MISSING_ROLES,
   MARK_READINESS_ACTIONS,
   type Role,
+  ruleBuilderRoles,
 } from "@hum/session";
 import { PURCHASE_ACTIONS, type PurchasingPolicy } from "./purchasing.ts";
 
@@ -137,6 +138,11 @@ const reservationCommand = {
   why: "issue 1106: reserve and move each require their own action, including previews",
 } as const;
 const kitParts = { kind: "action", action: "kitPartReservations" } as const;
+const automationRules = {
+  kind: "roles",
+  roles: ruleBuilderRoles,
+  why: "Automation rule 1: Planners, Managers and Admins build, switch on and pause a site's rules",
+} as const;
 const siteSettings = { kind: "action", action: "editSites" } as const;
 const readMeter = { kind: "action", action: "recordMeterReading" } as const;
 const notificationDefaults = {
@@ -234,6 +240,13 @@ export const ROUTE_RULES = {
   // The cost target is left out for whoever may not see labour cost, by `site-targets.ts`.
   "GET /api/sites/:siteId/metric-targets": read,
   "PATCH /api/sites/:siteId/metric-targets": siteSettings,
+  "GET /api/sites/:siteId/automation-rules": automationRules,
+  "POST /api/sites/:siteId/automation-rules": automationRules,
+  "POST /api/sites/:siteId/automation-rules/preview": automationRules,
+  "PUT /api/sites/:siteId/automation-rules/order": automationRules,
+  "PUT /api/sites/:siteId/automation-rules/:ruleId": automationRules,
+  "POST /api/sites/:siteId/automation-rules/:ruleId/pause": automationRules,
+  "POST /api/sites/:siteId/automation-rules/:ruleId/switch-on": automationRules,
   "GET /api/sites/:siteId/backlog/change": read,
   "PUT /api/sites/:siteId/backlog/dismissal": read,
   "PUT /api/sites/:siteId/backlog/insights": read,

@@ -32,6 +32,7 @@ import { createAskService } from "../src/ask.ts";
 import { createAssetsService } from "../src/assets.ts";
 import { createAuditService } from "../src/audit.ts";
 import { createAuthService } from "../src/auth.ts";
+import { createAutomationRulesService } from "../src/automation-rules.ts";
 import { createBacklogService } from "../src/backlog.ts";
 import { createBacklogViewsService } from "../src/backlog-views.ts";
 import { createChartInsights } from "../src/chart-insights.ts";
@@ -264,6 +265,7 @@ export function services(
     homeWidgets: createHomeWidgetsService({ pool }),
     homeLayouts: createHomeLayoutsService({ pool }),
     homeDefaults: createHomeDefaultsService({ pool, now }),
+    automationRules: createAutomationRulesService({ pool }),
     ask: createAskService({
       pool,
       now,

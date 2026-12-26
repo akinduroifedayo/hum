@@ -276,6 +276,18 @@ const TOOLS: readonly Tool[] = [
     }),
   },
   {
+    name: "list_automation_rules",
+    title: "List automation rules",
+    description:
+      "A site's automation rules, in the order they run, for an agent whose role there is Planner, Manager or Admin. A person makes every change to them.",
+    input: object({ site_id: siteId }, ["site_id"]),
+    read: true,
+    call: (a) => ({
+      method: "GET",
+      path: `/api/sites/${pathId(a.site_id)}/automation-rules`,
+    }),
+  },
+  {
     name: "list_requests",
     title: "List requests",
     description: "A site's maintenance requests.",
