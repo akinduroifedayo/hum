@@ -50264,6 +50264,145 @@
      }
     ]
    },
+   "ImportedHistory": {
+    "description": "The rest of the old record. A guest reads no names and no time.",
+    "type": "object",
+    "properties": {
+     "people": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "field": {
+         "type": "string",
+         "enum": [
+          "assigned_to",
+          "completed_by",
+          "contractors",
+          "primary_user"
+         ]
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "field",
+        "name"
+       ]
+      }
+     },
+     "lines": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ImportedLine"
+      }
+     }
+    },
+    "required": [
+     "people",
+     "lines"
+    ]
+   },
+   "ImportedLine": {
+    "description": "One line of the old record, each value as its file wrote it.",
+    "type": "object",
+    "properties": {
+     "problem": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "cause": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "remedy": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "parts_used": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "time_taken": {
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "problem",
+     "cause",
+     "remedy",
+     "parts_used",
+     "time_taken"
+    ]
+   },
+   "ImportedWork": {
+    "description": "What the old system said of work an import brought in. A day its file lacked is null, and never guessed.",
+    "type": "object",
+    "properties": {
+     "source_id": {
+      "description": "The old system's number.",
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "created_on": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "due": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "started_on": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "completed_on": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "closed_on": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "closed_there": {
+      "description": "It came Closed and hasn't been reopened, so only these days say when it closed.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "source_id",
+     "created_on",
+     "due",
+     "started_on",
+     "completed_on",
+     "closed_on",
+     "closed_there"
+    ]
+   },
    "InboxConflict": {
     "description": "A conflict row as `hum_conflict_view` projects it, with the record as it is now.",
     "type": "object",
@@ -61209,7 +61348,11 @@
       "type": "number"
      },
      "completed_at": {
-      "type": "string"
+      "description": "Null for imported work whose file gave no closing day.",
+      "type": [
+       "null",
+       "string"
+      ]
      },
      "other_asset": {
       "description": "Set when the work was on another asset of the same type.",
@@ -64348,6 +64491,10 @@
        "string"
       ]
      },
+     "imported": {
+      "description": "Set on work an import brought in.",
+      "$ref": "#/components/schemas/ImportedWork"
+     },
      "created_by": {
       "type": "string"
      },
@@ -64708,6 +64855,10 @@
       "items": {
        "$ref": "#/components/schemas/WorkOrderGrantField"
       }
+     },
+     "imported_history": {
+      "description": "Set on work an import brought in: the rest of the old record.",
+      "$ref": "#/components/schemas/ImportedHistory"
      }
     },
     "required": [
@@ -71819,6 +71970,10 @@
   }
  ],
  "x-hum-changelog": [
+  {
+   "title": "Coming",
+   "text": "- **Similar past fixes** (`/api/work-orders/{id}/similar-fixes` and its summary): `completed_at` can be null, for a work order an import brought in whose file gave no closing day. It starts with work order import, no sooner than 26 March 2027. (#1489)"
+  },
   {
    "title": "Version 1",
    "text": "The first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests and meter readings, audit trail exports, QR labels, and the MCP server."

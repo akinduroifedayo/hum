@@ -3091,6 +3091,10 @@ function actionOf(row: Row, viewer: Viewer): string {
       if (changed.has("state")) return t("server.audit.actionOf.102");
       break;
     case "work_order":
+      if (row.action === "remove" && row.source === "Import")
+        return t("server.audit.importUndo.removed");
+      if (row.action === "update" && changed.has("undone_at"))
+        return t("server.audit.importUndo.kept");
       if (row.action === "update" && changed.has("readiness"))
         return readinessAction(before.readiness, after.readiness);
       if (row.action === "update" && changed.has("parts_kit_marked_ready"))

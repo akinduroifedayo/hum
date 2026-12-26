@@ -13,6 +13,7 @@ import {
   type RecordActivityState,
 } from "../audit/RecordActivity.tsx";
 import { RequestMark } from "../conflicts/AgentMark.tsx";
+import { raisedText } from "../imported-work-model.ts";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { requestViewCopy as words } from "../request-view-copy.ts";
 import {
@@ -218,7 +219,7 @@ function OrderRow({
       <span className="rq-order-state">
         <StatusPill status={order.status} />
         {timeZone ? (
-          <span>{siteDayTime(order.created_at, timeZone)}</span>
+          <span>{raisedText(order, timeZone, siteDayTime)}</span>
         ) : null}
       </span>
     </div>

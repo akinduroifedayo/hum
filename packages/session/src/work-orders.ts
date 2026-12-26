@@ -34,6 +34,13 @@ import {
   workOrderPlanOf,
 } from "./schedule.ts";
 import {
+  type ImportedHistory,
+  type ImportedWork,
+  importedHistoryOf,
+  importedWorkOf,
+  knownSince,
+} from "./work-order-import.ts";
+import {
   isLocked,
   isWorkOrderStatus,
   moveReasonProblem,
@@ -188,6 +195,8 @@ export interface WorkOrder extends WorkOrderPlan {
   follow_up_of?: string | null;
   /** The checklist step it was raised from, on the work order it follows up (#171). */
   follow_up_step_id?: string | null;
+  /** Set on work an import brought in. */
+  imported?: ImportedWork;
   created_by: string;
   created_at: string;
   version: number;
@@ -686,6 +695,7 @@ export function workOrderOf(row: unknown): WorkOrder | null {
       : null;
   const headcount = hours(row.planned_headcount);
   const labourOverride = hours(row.labour_hours_override);
+  const imported = importedWorkOf(row.imported);
   return {
     id: orderId,
     site_id: site,
@@ -732,6 +742,7 @@ export function workOrderOf(row: unknown): WorkOrder | null {
       purchase_services_booked: row.purchase_services_booked,
     }),
     ...(partsKit && { parts_kit: partsKit }),
+    ...(imported && { imported }),
     unplanned: row.unplanned === true,
     follow_up_of: id(row.follow_up_of),
     follow_up_step_id: id(row.follow_up_step_id),
@@ -1014,6 +1025,8 @@ export interface WorkOrderDetail {
   agent_fields?: WorkOrderAgentField[];
   /** Fields an outside agent wrote under a grant (#573). */
   agent_grant_fields?: WorkOrderGrantField[];
+  /** Set on work an import brought in: the rest of the old record (#1489). */
+  imported_history?: ImportedHistory;
 }
 
 /**
@@ -1131,6 +1144,7 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
   const grantFields = listOf(body.agent_grant_fields ?? [], grantFieldOf);
   const assignedBinCount = assignedBinCountOf(body.assigned_bin_count);
   if (body.assigned_bin_count !== undefined && !assignedBinCount) return null;
+  const importedHistory = importedHistoryOf(body.imported_history);
   const guestRejections =
     body.guest_rejections === undefined
       ? undefined
@@ -1173,6 +1187,7 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
         ...(body.agent_grant_fields !== undefined
           ? { agent_grant_fields: grantFields }
           : {}),
+        ...(importedHistory ? { imported_history: importedHistory } : {}),
         ...(guestRejections ? { guest_rejections: guestRejections } : {}),
         ...(assignedBinCount ? { assigned_bin_count: assignedBinCount } : {}),
       }
@@ -1229,7 +1244,7 @@ export function workOrderLists<W extends WorkOrder>(
       .filter((w) => isLocked(w.status))
       .sort(
         (a, b) =>
-          b.status_since.localeCompare(a.status_since) || byCodeNewest(a, b),
+          knownSince(b).localeCompare(knownSince(a)) || byCodeNewest(a, b),
       ),
   };
 }
@@ -1256,6 +1271,7 @@ export function searchWorkOrders<W extends WorkOrder>(
     (w) =>
       containsRecordText(w.title, q) ||
       containsRecordText(w.code ?? "", q) ||
+      containsRecordText(w.imported?.source_id ?? "", q) ||
       (place && containsRecordText(place(w), q)),
   );
 }
@@ -1307,11 +1323,22 @@ export interface StepperStep {
   status: WorkOrderStatus;
   state: "done" | "current" | "future";
   at: string | null;
+  /** For work an import brought in, the old system's day in place of `at`; null when its file didn't say. */
+  old_day?: string | null;
 }
+
+const OLD_DAYS = {
+  approved: "created_on",
+  planned: null,
+  in_progress: "started_on",
+  complete: "completed_on",
+  closed: "closed_on",
+} as const;
 
 export function stepperOf(
   status: WorkOrderStatus,
   events: readonly WorkOrderEvent[],
+  imported?: ImportedWork,
 ): StepperStep[] {
   const ordered = [...events].sort(oldestFirst);
   const cancelled = status === "cancelled";
@@ -1320,20 +1347,22 @@ export function stepperOf(
     : status;
   const index = reached === null ? -1 : stepperStatuses.indexOf(reached);
   return stepperStatuses.map((step, i) => {
+    const done = i < index || (cancelled && i === index);
+    if (!done && i !== index)
+      return { status: step, state: "future", at: null };
     const entered = lastWhere(ordered, (e) => e.to_status === step);
-    if (i < index || (cancelled && i === index))
+    const state = done ? "done" : "current";
+    // The import's own `created` event says when Hum got it, not when it happened.
+    if (imported && (!entered || entered.kind === "created")) {
+      const day = OLD_DAYS[step as keyof typeof OLD_DAYS];
       return {
         status: step,
-        state: "done",
-        at: entered ? shownAt(entered) : null,
+        state,
+        at: null,
+        old_day: day ? imported[day] : null,
       };
-    if (i === index)
-      return {
-        status: step,
-        state: "current",
-        at: entered ? shownAt(entered) : null,
-      };
-    return { status: step, state: "future", at: null };
+    }
+    return { status: step, state, at: entered ? shownAt(entered) : null };
   });
 }
 

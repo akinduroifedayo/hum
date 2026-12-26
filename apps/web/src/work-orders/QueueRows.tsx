@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/web";
 import type { WorkOrder } from "@hum/session";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { TypeIconSvg } from "../asset-types/Drawing.tsx";
+import { hasFinish } from "../imported-work-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import { codeOf } from "../work-orders-model.ts";
@@ -223,11 +224,12 @@ function QueueRow({
           {late && finish.kind === "day" ? (
             <span className="sr-only">{t("web.orderPage.late")} </span>
           ) : null}
-          {finishWords(finish)}
+          {hasFinish(order) ? finishWords(finish) : null}
         </span>
         <span className="nq-meta">
           <span className="nq-code">{codeOf(order)}</span>
           <span className="nq-place">{placeCode(order)}</span>
+          {order.imported ? <span>{t("web.imported.mark")}</span> : null}
           {isStopped(order) ? (
             <span className="nq-stopped">
               <Icon id="downtime" size={13} />

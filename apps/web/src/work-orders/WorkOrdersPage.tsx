@@ -262,6 +262,7 @@ import {
 import { pmOrderPausedBy } from "../pm-state-model.ts";
 import { PmOrderFlag } from "../pms/PmSwitch.tsx";
 import { onChoice } from "../segments.ts";
+import { ImportedRecord } from "./ImportedRecord.tsx";
 import { OrderTable, useOrderRegister } from "./OrderTable.tsx";
 import {
   OrderColumns,
@@ -2349,6 +2350,7 @@ export function WorkOrdersPage({
                   closing={closing}
                   closeOut={
                     <>
+                      {detail ? <ImportedRecord detail={detail} /> : null}
                       {closeOut}
                       {partsUsed}
                     </>
@@ -3091,6 +3093,9 @@ function WorkOrderList({
                             )}
                             {placeText(w)}
                           </span>
+                          {w.imported ? (
+                            <span>{t("web.imported.mark")}</span>
+                          ) : null}
                           {w.unplanned ? (
                             <span className="wo-unplanned">
                               {t("web.workOrders.unplanned")}
@@ -3171,6 +3176,9 @@ function WorkOrderList({
                         <UnmetChecks order={w} compact />
                         <span className="wo-narrow-line">
                           <span className="wo-code">{rowCodes(w)}</span>
+                          {w.imported ? (
+                            <span>{t("web.imported.mark")}</span>
+                          ) : null}
                           {w.unplanned ? (
                             <span className="wo-unplanned">
                               {t("web.workOrders.unplanned")}

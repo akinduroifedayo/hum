@@ -24,11 +24,13 @@ import {
   editableWorkOrderFields,
   finishBy,
   type GuestWork,
+  guestImportedHistory,
   guestView,
   type HoldCommand,
   type HoldReasonInput,
   type HoldReasons,
   type HoldReasonsError,
+  importedHistoryOf,
   isLocked,
   isPriority,
   isUrgency,
@@ -352,6 +354,15 @@ type Db = Pool | PoolClient;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** SQL: what the old system said of `w`, null for work made in Hum (#1489). */
+const IMPORTED = `(SELECT jsonb_build_object('source_id', i.source_id,
+      'created_on', i.created_on, 'due', i.due, 'started_on', i.started_on,
+      'completed_on', i.completed_on, 'closed_on', i.closed_on,
+      'closed_there', i.status = 'closed' AND w.status = 'closed' AND NOT EXISTS (
+        SELECT 1 FROM work_order_event e
+        WHERE e.work_order_id = w.id AND e.kind = 'reopened'))
+    FROM work_order_import i WHERE i.work_order_id = w.id) AS imported`;
+
 const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   w.work_type, w.sub_type_id, w.description, w.estimated_hours::float8 AS estimated_hours,
   w.estimated_cost, w.planned_headcount, w.labour_hours_override::float8 AS labour_hours_override,
@@ -369,7 +380,7 @@ const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   (SELECT (x.schedule #>> '{open,asset_paused}')::boolean FROM pm x
     WHERE x.id = w.pm_id
       AND (x.schedule #>> '{open,cycle}')::int = w.pm_cycle_index) AS pm_asset_paused,
-  w.readiness, w.parts_kitted_stock_met, w.parts_direct_purchase_required, w.purchase_services_booked, w.parts_kit_staging_spot, w.parts_kit_marked_ready, w.parts_kit_ready_at, w.parts_kit_ready_by, w.unplanned, w.follow_up_of, w.follow_up_step_id, w.created_by, w.created_at, w.version, w.field_versions`;
+  w.readiness, w.parts_kitted_stock_met, w.parts_direct_purchase_required, w.purchase_services_booked, w.parts_kit_staging_spot, w.parts_kit_marked_ready, w.parts_kit_ready_at, w.parts_kit_ready_by, w.unplanned, w.follow_up_of, w.follow_up_step_id, ${IMPORTED}, w.created_by, w.created_at, w.version, w.field_versions`;
 
 const EVENT_COLUMNS = `e.id, e.site_id, e.work_order_id, e.kind, e.from_status,
   e.to_status, e.from_priority, e.to_priority, e.reason, e.reason_message_key, e.role, e.company_role,
@@ -418,6 +429,14 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
      ORDER BY m.created_at, m.id`,
     [id],
   );
+  const imported = importedHistoryOf(
+    (
+      await db.query(
+        `SELECT people, history AS lines FROM work_order_import WHERE work_order_id = $1`,
+        [id],
+      )
+    ).rows[0],
+  );
   return {
     work_order: toOrder(await readRow(db, id)),
     events: events.rows.map(toEvent),
@@ -431,6 +450,7 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
     closeout_ai_fields: await aiFieldsOf(db, id),
     agent_fields: await agentFieldsOf(db, id),
     agent_grant_fields: await agentGrantFieldsOf(db, id),
+    ...(imported && { imported_history: imported }),
   };
 }
 
@@ -504,6 +524,9 @@ async function readGuestDetail(
     late_closeout: full.late_closeout.filter((l) => l.person_id === guestId),
     agent_fields: [],
     agent_grant_fields: [],
+    ...(full.imported_history && {
+      imported_history: guestImportedHistory(full.imported_history),
+    }),
   };
 }
 

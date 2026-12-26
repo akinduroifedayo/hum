@@ -1,10 +1,12 @@
 import { t } from "@hum/i18n/web";
 import {
   type Action,
+  dayWithYear,
   directPurchaseCopy,
   hoursText,
   labourCopy,
   labourEstimateText,
+  oldClosedDay,
   type Priority,
   purchaseCopy,
   type ReadinessCheckName,
@@ -25,6 +27,7 @@ import {
   type RecordActivityState,
 } from "../audit/RecordActivity.tsx";
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
+import { closedText, hasFinish, raisedText } from "../imported-work-model.ts";
 import { AssetStatePill } from "../locations/AssetStatePill.tsx";
 import { readinessCopy } from "../readiness-copy.ts";
 import {
@@ -75,12 +78,15 @@ export function RecordTitle({
         <span className={order.priority === 1 ? "is-first" : undefined}>
           {header.chip}
         </span>
-        <span
-          className={isLate(order, now) ? "is-late" : undefined}
-          title={header.finish}
-        >
-          {mark.kind === "late" ? finishWords(mark) : header.finish}
-        </span>
+        {hasFinish(order) ? (
+          <span
+            className={isLate(order, now) ? "is-late" : undefined}
+            title={header.finish}
+          >
+            {mark.kind === "late" ? finishWords(mark) : header.finish}
+          </span>
+        ) : null}
+        {order.imported ? <span>{t("web.imported.mark")}</span> : null}
         {order.unplanned ? <span>{t("web.workOrders.unplanned")}</span> : null}
         {breakIn ? <span>{t("web.orderPage.breakIn")}</span> : null}
         {detail ? (
@@ -399,7 +405,7 @@ export function MachinePanel({
           >
             <span className="nq-code">{codeOf(last)}</span> {last.title}
           </button>
-          <span>{siteDayTime(last.status_since, timeZone)}</span>
+          <span>{closedText(last, timeZone, siteDayTime)}</span>
         </p>
       ) : null}
     </section>
@@ -534,7 +540,7 @@ export function RecordDetails({
         </>
       ),
     },
-    { label: words.created, value: siteDayTime(order.created_at, timeZone) },
+    { label: words.created, value: raisedText(order, timeZone, siteDayTime) },
   ];
   return (
     <section
@@ -560,7 +566,11 @@ export function RecordDetails({
           <dt>{t("web.orderPage.status")}</dt>
           <dd className="nq-fact-status">
             <span
-              title={words.since(siteDayTime(order.status_since, timeZone))}
+              title={
+                oldClosedDay(order) === null
+                  ? undefined
+                  : words.since(closedText(order, timeZone, siteDayTime))
+              }
             >
               {workOrderStatusLabels[order.status]}
               {order.status === "closed" ? ` · ${words.locked}` : null}
@@ -580,22 +590,30 @@ export function RecordDetails({
           {history && detail ? (
             <dd id={stepsId} className="nq-steps">
               <ol aria-label={words.stepper}>
-                {stepperOf(order.status, detail.events).map((step) => (
-                  <li
-                    key={step.status}
-                    className={`is-${step.state}`}
-                    aria-current={step.state === "current" ? "step" : undefined}
-                  >
-                    <span>{workOrderStatusLabels[step.status]}</span>
-                    <span>
-                      {loading && step.state !== "future"
-                        ? ""
-                        : step.at
-                          ? siteStepTime(step.at, timeZone)
-                          : words.notReached}
-                    </span>
-                  </li>
-                ))}
+                {stepperOf(order.status, detail.events, order.imported).map(
+                  (step) => (
+                    <li
+                      key={step.status}
+                      className={`is-${step.state}`}
+                      aria-current={
+                        step.state === "current" ? "step" : undefined
+                      }
+                    >
+                      <span>{workOrderStatusLabels[step.status]}</span>
+                      <span>
+                        {loading && step.state !== "future"
+                          ? ""
+                          : step.at
+                            ? siteStepTime(step.at, timeZone)
+                            : step.old_day
+                              ? dayWithYear(step.old_day)
+                              : step.old_day === null
+                                ? t("web.imported.notInFile")
+                                : words.notReached}
+                      </span>
+                    </li>
+                  ),
+                )}
               </ol>
             </dd>
           ) : null}
@@ -609,7 +627,9 @@ export function RecordDetails({
         </RailValue>
         <RailValue label={t("web.orderPage.finishBy")}>
           <span className={isLate(order, new Date()) ? "is-late" : undefined}>
-            {siteDayTime(order.finish_by, timeZone)}
+            {hasFinish(order)
+              ? siteDayTime(order.finish_by, timeZone)
+              : t("web.imported.notInFile")}
           </span>
         </RailValue>
         <RailValue label={words.lead}>{schedule.lead}</RailValue>

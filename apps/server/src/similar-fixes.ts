@@ -6,13 +6,31 @@ import { holdsOf, timeOf } from "./work-order-time.ts";
 
 const MAX_FIXES = 3;
 
-/** SQL: when work order `w` was completed. Work imported as Closed has only its status date. */
+/**
+ * SQL: when work order `w` was completed. Work imported as Closed has the old
+ * system's day, or `-infinity` when its file gave none, which sorts it last.
+ */
 const completedAt = (w: string) => `coalesce(
   (SELECT least(coalesce(e.made_at, e.created_at), e.created_at)
    FROM work_order_event e
    WHERE e.work_order_id = ${w}.id AND e.kind = 'moved' AND e.to_status = 'complete'
    ORDER BY e.created_at DESC, e.id DESC LIMIT 1),
+  (SELECT coalesce(coalesce(i.completed_on, i.closed_on)::timestamp AT TIME ZONE z.time_zone,
+                   '-infinity')
+   FROM work_order_import i JOIN site z ON z.id = i.site_id
+   WHERE i.work_order_id = ${w}.id AND i.status = 'closed'),
   ${w}.status_since)`;
+
+/** SQL: a detail of `w`'s old record, each line's own once. */
+export const importedText = (
+  w: string,
+  field: "problem" | "cause" | "remedy",
+) =>
+  `(SELECT string_agg(said.text, '; ' ORDER BY said.at) FROM (
+     SELECT line ->> '${field}' AS text, min(n) AS at FROM work_order_import i,
+       jsonb_array_elements(i.history) WITH ORDINALITY AS h (line, n)
+     WHERE i.work_order_id = ${w}.id AND btrim(line ->> '${field}') <> ''
+     GROUP BY 1) said)`;
 
 interface Row {
   id: string;
@@ -21,7 +39,7 @@ interface Row {
   cause: string | null;
   remedy: string | null;
   parts_used: PartUsed[] | null;
-  completed_at: Date;
+  completed_at: Date | null;
   asset_code: string | null;
   asset_name: string | null;
   other: boolean;
@@ -65,9 +83,10 @@ export async function readSimilarFixes(
   { guest, now }: { guest: boolean; now: number },
 ): Promise<SimilarFix[]> {
   const { rows } = await db.query<Row>(
-    `SELECT w.id, w.code, coalesce(c.problem ->> 'text', w.title) AS problem,
-            c.cause ->> 'text' AS cause, c.remedy ->> 'text' AS remedy, c.parts_used,
-            done.at AS completed_at, a.code AS asset_code, a.name AS asset_name,
+    `SELECT w.id, w.code, coalesce(c.problem ->> 'text', ${importedText("w", "problem")}, w.title) AS problem,
+            coalesce(c.cause ->> 'text', ${importedText("w", "cause")}) AS cause,
+            coalesce(c.remedy ->> 'text', ${importedText("w", "remedy")}) AS remedy, c.parts_used,
+            nullif(done.at, '-infinity') AS completed_at, a.code AS asset_code, a.name AS asset_name,
             w.asset_id IS DISTINCT FROM o.asset_id AS other
      FROM work_order o
      JOIN site s ON s.id = o.site_id
@@ -114,7 +133,7 @@ export async function readSimilarFixes(
       holds.filter((hold) => hold.work_order_id === row.id),
       at,
     ).worked_ms,
-    completed_at: row.completed_at.toISOString(),
+    completed_at: row.completed_at?.toISOString() ?? null,
     other_asset:
       row.other && row.asset_name !== null
         ? { code: row.asset_code, name: row.asset_name }

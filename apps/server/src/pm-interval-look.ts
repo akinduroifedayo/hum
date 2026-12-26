@@ -12,6 +12,7 @@ import {
 import type { Pool, PoolClient } from "pg";
 import type { AiGateway } from "./ai.ts";
 import { type Meter, readMeterHistory } from "./meter-history.ts";
+import { importedText } from "./similar-fixes.ts";
 
 /**
  * Hum's look at a PM's interval (#526; PM rule 14, AI rules 1 to 11). Each
@@ -314,15 +315,20 @@ async function breakdownsOf(
 ): Promise<Breakdown[]> {
   const result = await db.query<Omit<Breakdown, "ref">>(
     `SELECT w.id, w.code, w.title,
-        (w.created_at AT TIME ZONE $3)::date::text AS reported_on,
-        c.problem->>'text' AS problem, c.cause->>'text' AS cause,
-        c.remedy->>'text' AS remedy
+        raised.day::text AS reported_on,
+        coalesce(c.problem->>'text', ${importedText("w", "problem")}) AS problem,
+        coalesce(c.cause->>'text', ${importedText("w", "cause")}) AS cause,
+        coalesce(c.remedy->>'text', ${importedText("w", "remedy")}) AS remedy
       FROM work_order w
+      LEFT JOIN work_order_import i ON i.work_order_id = w.id
+      -- Imported work was reported on the old system's day, if it gave one.
+      CROSS JOIN LATERAL (SELECT CASE WHEN i.id IS NULL
+        THEN (w.created_at AT TIME ZONE $3)::date ELSE i.created_on END AS day) raised
       LEFT JOIN work_order_closeout c ON c.id = w.id AND c.deleted_at IS NULL
       WHERE w.site_id = $1 AND w.asset_id = $2 AND w.work_type = 'breakdown'
         AND w.status <> 'cancelled' AND w.deleted_at IS NULL
-        AND (w.created_at AT TIME ZONE $3)::date BETWEEN $4::date AND $5::date
-      ORDER BY w.created_at DESC, w.id`,
+        AND raised.day BETWEEN $4::date AND $5::date
+      ORDER BY raised.day DESC, w.created_at DESC, w.id`,
     [pm.site_id, pm.asset_id, pm.time_zone, since, until],
   );
   return result.rows.map((row, i) => ({ ...row, ref: `w${i + 1}` }));

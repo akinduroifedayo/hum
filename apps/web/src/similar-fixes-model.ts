@@ -73,8 +73,12 @@ export function noSimilarFixes(scope: SimilarScope): string {
     : t("web.similarFixes.noneHere");
 }
 
-/** `12 Aug 2026`, at the site. */
-export const completedDay = (fix: SimilarFix, timeZone: string): string =>
+/** `12 Aug 2026`, at the site. Null for imported work with no closing day. */
+export const completedDay = (
+  fix: SimilarFix,
+  timeZone: string,
+): string | null =>
+  fix.completed_at &&
   new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
     month: "short",
