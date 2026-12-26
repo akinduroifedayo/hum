@@ -1,14 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import type { EventChange } from "./events.ts";
 
-/**
- * Feeds the event list to readers other than the notifications sender (#1454,
- * Event rules 1). A migration adds a reader with
- * `SELECT hum_add_event_reader('<name>')`; from then on each event is written
- * with that reader's own waiting row. The reader calls `readEvents` on a timer
- * of its own, so a slow or failing one holds up no other.
- */
-
 /** An event as a reader gets it. What it may pass on is the reader's to decide (Event rules 3). */
 export interface ReadEvent {
   id: string;
@@ -27,14 +19,15 @@ export interface ReadEvent {
   made_at: Date | null;
   /** When it reached Hum; for a sweep's event, the time the sweep gave it. */
   created_at: Date;
-  /** Null only on an event a server from before migration 0160 wrote. */
+  /** Null when the event's writer recorded none, as before migration 0160; `[]` when nothing changed. */
   changes: EventChange[] | null;
 }
 
 /**
  * Hands `reader` its waiting events, each in a transaction of its own that
  * also marks it read: what `handle` writes on `client` lands exactly once,
- * with the mark or not at all. An event whose `handle` throws waits
+ * with the mark or not at all. `handle` must not begin, commit or roll back:
+ * the transaction is `readEvents`' own. An event whose `handle` throws waits
  * and is tried again. Anything sent outside the database is not covered, so a
  * reader writes what to send and sends it later. Several servers share the
  * work (`SKIP LOCKED`). Returns how many events it read.

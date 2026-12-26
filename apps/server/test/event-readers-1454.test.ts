@@ -20,9 +20,6 @@ import {
 import { purchasePhoneData } from "./purchase-phone-data.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
-// The one event list (#1454, Event rules 1, 3 and 6): what an event carries,
-// and readers that each take every event once.
-
 let h: SyncHarness;
 let site: string;
 let planner: string;
@@ -54,8 +51,7 @@ before(async () => {
     ).id;
   });
   plannerToken = (await h.signIn(planner)).token;
-  // A test's reader keeps what it was handed here. Its reference to the event
-  // locks the event's row, as a webhook's delivery row will.
+  // The reference locks the event's row, as a webhook's delivery row will.
   await h.pool.query(
     `CREATE TABLE test_effect (reader text NOT NULL, event_id uuid NOT NULL REFERENCES hum_event(id))`,
   );
@@ -108,7 +104,6 @@ const fieldsOf = (
   table: string,
 ) => event?.changes?.find((c) => c.table === table)?.fields;
 
-/** Writes one event about the site as `person`, inside the caller's transaction. */
 const siteEvent = (tx: Parameters<typeof emitEvent>[0]) =>
   emitEvent(tx, {
     kind: "pm_work_orders_summary",
@@ -165,10 +160,15 @@ test("an event names who, when and where, with each changed detail before and af
     ],
   );
   assert.ok(event.created_at instanceof Date);
+  const entry = await h.pool.query<{ id: string }>(
+    "SELECT max(id) AS id FROM audit_entry WHERE table_name = 'work_order' AND record_id = $1",
+    [order.id],
+  );
   assert.deepEqual(event.changes, [
     {
       table: "work_order",
       record_id: order.id,
+      audit_entry_id: Number(entry.rows[0]?.id),
       site_id: site,
       fields: { lead_id: { before: null, after: tech } },
     },
@@ -180,8 +180,9 @@ test("an event names who, when and where, with each changed detail before and af
   );
 });
 
-test("values keep their type, cover the whole transaction, and take in the other records the change wrote", async () => {
+test("values keep their type, take in the other records the change wrote, and leave out what an earlier event reported", async () => {
   const order = await createOrder("Grease the motor bearings");
+  const kinds = ["work_reopened", "work_cancelled", "work_rescheduled"];
   await withActor(h.appPool, planner, async (tx) => {
     await updateRecord(tx, "work_order", order.id, { estimated_hours: 3 });
     await updateRecord(tx, "work_order", order.id, {
@@ -202,14 +203,22 @@ test("values keep their type, cover the whole transaction, and take in the other
       ],
     });
     await removeRecord(tx, "location", placed.id);
+    await updateRecord(tx, "work_order", order.id, { estimated_hours: null });
     await emitEvent(tx, {
       kind: "work_cancelled",
       siteId: site,
       recordId: order.id,
       changed: [{ table: "location", id: placed.id }],
     });
+    await emitEvent(tx, {
+      kind: "work_rescheduled",
+      siteId: site,
+      recordId: order.id,
+    });
   });
-  const [event, later] = await eventsOn(order.id);
+  const [event, later, sameWrite] = (await eventsOn(order.id)).sort(
+    (a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind),
+  );
   assert.deepEqual(fieldsOf(event, "work_order"), {
     estimated_hours: { before: 2, after: 4.5 },
     title: {
@@ -226,7 +235,17 @@ test("values keep their type, cover the whole transaction, and take in the other
     undefined,
     "a record the transaction didn't write is left out",
   );
-  assert.ok(fieldsOf(later, "location")?.deleted_at?.after);
+  const removed = fieldsOf(later, "location");
+  assert.equal(removed?.deleted_at?.before, null);
+  assert.ok(removed?.deleted_at?.after);
+  assert.ok(!("name" in removed), "the first event told of the new location");
+  const cleared = { estimated_hours: { before: 4.5, after: null } };
+  assert.deepEqual(fieldsOf(later, "work_order"), cleared);
+  assert.deepEqual(
+    fieldsOf(sameWrite, "work_order"),
+    cleared,
+    "two events for one write both carry it",
+  );
 });
 
 test("no secret reaches an event", async () => {
@@ -397,7 +416,6 @@ test("a second reader gets every event once: across servers, a crash, a restart 
     for (let i = 0; i < 12; i++)
       await withActor(h.appPool, planner, (tx) => siteEvent(tx));
 
-    // The server dies after the reader's work and before its commit.
     const crash = new pg.Pool({ ...h.appPool.options, max: 1 });
     crash.on("connect", (client) => client.on("error", () => {}));
     await assert.rejects(

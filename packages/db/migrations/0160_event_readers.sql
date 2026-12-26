@@ -1,18 +1,14 @@
--- What an event carries, and more than one reader of the event list (#1454,
--- Event rules 1, 3 and 6).
-
 -- `changes` lists the records the event's change touched, each with the values
--- before and after of the details that changed. `payload` stays what the
--- notifications sender needs. Both are null on events from before this file,
--- which is not the same as an event that changed nothing ('[]').
+-- before and after of the details that changed; '[]' means nothing changed.
+-- Null means the writer recorded none: an event from before this file, one a
+-- server not yet updated wrote, or the sweep's own mark.
 -- `made_at` is the time on the device; `created_at` is when the event reached
 -- Hum. hum_prune_notifications() keeps both for the event's 90 days.
 ALTER TABLE hum_event
   ADD COLUMN made_at timestamptz,
   ADD COLUMN changes jsonb CHECK (jsonb_typeof(changes) = 'array');
 
--- Every reader of the list but the notifications sender, which keeps its own
--- progress in hum_event.dispatched_at.
+-- The notifications sender is not here: its progress is hum_event.dispatched_at.
 CREATE TABLE hum_event_reader (
   name text PRIMARY KEY CHECK (name ~ '^[a-z][a-z0-9_]*$'),
   created_at timestamptz NOT NULL DEFAULT now()

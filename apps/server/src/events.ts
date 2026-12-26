@@ -16,8 +16,7 @@ import type { Pool, PoolClient } from "pg";
  * AI, whose writes are a person's confirm or Hum's ('hum'); an outside
  * agent's granted write raises what a person's same change would, and its
  * own events tell nobody (rule 13). The dispatcher in `./notifications.ts`
- * turns events into notifications; `./event-readers.ts` feeds every other
- * reader.
+ * turns events into notifications.
  */
 
 type Db = Pool | PoolClient;
@@ -56,6 +55,8 @@ export interface ChangedRecord {
 export interface EventChange {
   table: string;
   record_id: string;
+  /** The audit entry that holds the values after. */
+  audit_entry_id: number;
   site_id: string | null;
   fields: Record<string, { before: Json; after: Json }>;
 }
@@ -79,15 +80,19 @@ export type NewEvent = EventRecord & {
 /**
  * The `EventChange` list for `$8` (`ChangedRecord`s), from this transaction's
  * audit entries: the values before its first write to a record against those
- * after its latest. A record's own lock keeps other transactions from adding
- * entries between ours, so ours are the ones after the last of theirs.
+ * after its latest. When an earlier event of this transaction reported the
+ * record and it was written again since, the values before are the ones that
+ * event left, so this one doesn't repeat them. `created_at = now()` finds
+ * those events: it is the transaction's own time. A record's own lock keeps other transactions from adding entries between
+ * ours, so ours are the ones after the last of theirs.
  */
 const CHANGES = `
   SELECT coalesce(jsonb_agg(jsonb_build_object('table', c.tbl, 'record_id', c.id,
+                                               'audit_entry_id', c.entry,
                                                'site_id', c.site_id, 'fields', c.fields)
                             ORDER BY c.at), '[]')
   FROM (
-    SELECT r.at, r.tbl, r.id, latest.site_id, (
+    SELECT r.at, r.tbl, r.id, latest.id AS entry, latest.site_id, (
       SELECT jsonb_object_agg(k, jsonb_build_object('before', was.value -> k,
                                                     'after', latest.after_value -> k))
       FROM jsonb_object_keys(latest.after_value) k
@@ -108,14 +113,25 @@ const CHANGES = `
       WHERE a.table_name = r.tbl AND a.record_id = r.id AND a.id > others.id
       ORDER BY a.id LIMIT 1) first
     CROSS JOIN LATERAL (
-      SELECT a.site_id, a.after_value FROM audit_entry a
+      SELECT a.id, a.site_id, a.after_value FROM audit_entry a
       WHERE a.table_name = r.tbl AND a.record_id = r.id AND a.id > others.id
       ORDER BY a.id DESC LIMIT 1) latest
     CROSS JOIN LATERAL (
-      SELECT CASE WHEN r.replaces IS NULL THEN first.before_value ELSE (
-        SELECT a.after_value FROM audit_entry a
-        WHERE a.table_name = r.tbl AND a.record_id = r.replaces
-        ORDER BY a.id DESC LIMIT 1) END AS value) was
+      SELECT max((told ->> 'audit_entry_id')::bigint) AS id
+      FROM hum_event e CROSS JOIN LATERAL jsonb_array_elements(e.changes) told
+      WHERE e.created_at = now()
+        AND told ->> 'table' = r.tbl AND told ->> 'record_id' = r.id::text
+        AND (told ->> 'audit_entry_id')::bigint > others.id
+        AND (told ->> 'audit_entry_id')::bigint < latest.id) reported
+    CROSS JOIN LATERAL (
+      SELECT CASE
+        WHEN reported.id IS NOT NULL THEN (
+          SELECT a.after_value FROM audit_entry a WHERE a.id = reported.id)
+        WHEN r.replaces IS NULL THEN first.before_value
+        ELSE (
+          SELECT a.after_value FROM audit_entry a
+          WHERE a.table_name = r.tbl AND a.record_id = r.replaces
+          ORDER BY a.id DESC LIMIT 1) END AS value) was
   ) c WHERE c.fields IS NOT NULL`;
 
 /**
