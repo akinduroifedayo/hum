@@ -129,7 +129,7 @@ export function evidenceVisit({
     put({ similar: "failed" });
   }
 
-  async function askBrief(on: Target, over: string) {
+  async function askBrief(on: Target, over: string, automatic: boolean) {
     briefed = over;
     const control = new AbortController();
     writing = control;
@@ -143,6 +143,7 @@ export function evidenceVisit({
     const answer = await api.brief(
       on.approval_id,
       on.facts_version,
+      automatic,
       control.signal,
     );
     clearTimeout(limit);
@@ -160,10 +161,14 @@ export function evidenceVisit({
     put({ brief: brief && { ...brief, fetched_at: new Date().toISOString() } });
   }
 
-  async function ask(on: Target) {
+  async function ask(on: Target, automatic: boolean) {
     const control = new AbortController();
     asking = control;
-    const answer = await api.evidence(on.approval_id, control.signal);
+    const answer = await api.evidence(
+      on.approval_id,
+      automatic,
+      control.signal,
+    );
     if (control.signal.aborted) return;
     asking = null;
     if (answer.kind === "unreachable") {
@@ -190,7 +195,7 @@ export function evidenceVisit({
       put({ similar, fetched_at, brief: null });
     }
     if (ai_on && target?.state === "waiting" && now !== briefed)
-      await askBrief(on, now);
+      await askBrief(on, now, automatic);
   }
 
   const same = (item: Target) =>
@@ -198,8 +203,11 @@ export function evidenceVisit({
     item.facts_version === target.facts_version;
 
   return {
-    /** The item was read: what to draw beside it now, while this asks again. */
-    follow(item: Target): EvidenceView {
+    /**
+     * The item was read, `automatic` when nobody pressed for it: what to draw
+     * beside it now, while this asks again.
+     */
+    follow(item: Target, automatic: boolean): EvidenceView {
       mayReread = !rereading;
       rereading = false;
       if (!same(item)) {
@@ -208,7 +216,7 @@ export function evidenceVisit({
       } else if (view.similar === "missing")
         view = { ...view, similar: "loading" };
       target = item;
-      if (!asking) void ask(item);
+      if (!asking) void ask(item, automatic);
       return view;
     },
     /** The item was opened with no signal, beside what was kept of it. */
@@ -243,7 +251,7 @@ export function evidenceVisit({
       if (!online) view = withoutSignal(view);
       show(view);
       // An item being read again asks for its own.
-      if (online && !rereading) void ask(target);
+      if (online && !rereading) void ask(target, true);
     },
     /** The item left the screen. */
     leave() {
@@ -258,7 +266,7 @@ export function evidenceVisit({
       if (!target || asking) return;
       mayReread = true;
       put({ similar: "loading" });
-      void ask(target);
+      void ask(target, false);
     },
   };
 }

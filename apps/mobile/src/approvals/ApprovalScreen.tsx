@@ -178,7 +178,7 @@ function ConnectedScreen({
   const state = useSyncExternalStore(store.subscribe, store.state);
   useFormChanged(!!state.reason, onChanged);
   useEffect(() => {
-    if (!id) void store.queue();
+    if (!id) void store.queue(undefined, true);
   }, [store, id]);
   const { queue, online, failed } = state;
   function open(next: string | null) {
@@ -221,7 +221,7 @@ function ConnectedScreen({
           ) : failed ? (
             <ItemButton
               label={t("mobile.approvals.retry")}
-              onPress={() => void store.queue()}
+              onPress={() => void store.queue(undefined, true)}
             />
           ) : null}
           {queue?.may_see_everyone && online ? (
@@ -232,7 +232,9 @@ function ConnectedScreen({
                 { value: "everyone", label: t("mobile.approvals.everyone") },
               ]}
               value={queue.scope}
-              onChange={(scope: "me" | "everyone") => void store.queue(scope)}
+              onChange={(scope: "me" | "everyone") =>
+                void store.queue(scope, true)
+              }
             />
           ) : null}
         </View>
@@ -512,7 +514,7 @@ function Detail({
   }
   const check = () => {
     void store.load(true);
-    void store.queue();
+    void store.queue(undefined, true);
   };
   const goOrder = () => {
     if (order) onOrder(order.id, order.code ?? order.title);

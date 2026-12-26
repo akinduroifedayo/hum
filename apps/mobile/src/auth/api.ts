@@ -1,4 +1,5 @@
 import {
+  AUTOMATIC_READ_HEADER,
   type AuthError,
   parseAuthError,
   parsePhoneSignIn,
@@ -74,6 +75,8 @@ export function apiCaller<E>(
       fallbackHttpError?: F;
       /** Stops the call early, as the person's `Stop` does; it answers unreachable. */
       signal?: AbortSignal;
+      /** Nobody pressed for this read: Hum isn't to take it for the person's activity. */
+      automatic?: boolean;
     },
     parse: (body: unknown) => T,
   ): Promise<Answer<T, E | F>> {
@@ -97,6 +100,7 @@ export function apiCaller<E>(
                 authorization: `Bearer ${init.token}`,
               }
             : {}),
+          ...(init.automatic ? { [AUTOMATIC_READ_HEADER]: "1" } : {}),
         },
         body: sent === undefined ? undefined : JSON.stringify(sent),
       });

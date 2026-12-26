@@ -57,6 +57,7 @@ import { useAgentProposals } from "./agent-proposals/useAgentProposals.ts";
 import { AiFeaturesScreen } from "./ai/AiFeaturesScreen";
 import { AiSettingsScreen } from "./ai/AiSettingsScreen";
 import { useApprovals } from "./approvals/useApprovals.ts";
+import { trackWholeSites } from "./approvals/whole-sites.ts";
 import { useAskHum } from "./ask/AskHum";
 import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
 import { assetTypesApi } from "./asset-types/api.ts";
@@ -493,7 +494,7 @@ export function SignedIn({
       return;
     }
     store.current = opened;
-    setWholeSites([]);
+    const whole = trackWholeSites(opened, setWholeSites);
     const stopHearing = humReplies.subscribe(server, () =>
       opened.heardFromHum(),
     );
@@ -561,7 +562,7 @@ export function SignedIn({
         setRevision((r) => r + 1);
       },
       onSynced: () => {
-        setWholeSites(Object.keys(opened.cursors()));
+        whole.synced();
         callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() }));
         // Roles changed elsewhere reach this phone with its next sync (#67).
         ask();

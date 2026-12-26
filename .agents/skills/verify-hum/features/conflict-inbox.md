@@ -45,6 +45,9 @@ Preconditions: as on the web, with step 9's finished work and step 10's fake pro
 4. Turn on airplane mode with the item open: the similar work and the brief stay with the time they were fetched. An item never opened online says nothing was fetched.
 5. Change the estimate as Priya, then sign out and in as Sam: neither the old brief nor anything of Mei's shows.
 6. Set text to 200%: nothing is cut off, and a screen reader reads each fix as one button.
+7. Close Hum on an Android phone and send it an approval. Press the push: that approval opens, with its evidence and brief. Hum's request log has the reads of the opening without `x-hum-automatic-read`; each 15-second refresh, and the reads after a sync or a reconnect, have it as `1`. An iPhone opens the work order instead.
+8. Press a push for one site while another is open: the push's site opens, then its approval, and nothing of the first site shows, with signal or without.
+9. Note the count on the `Approvals` row, then approve one item: the row, the tab's badge and the list agree. Take away every role that approves while the Inbox shows: after the next sync the row and its part of the badge go, without a second sync.
 
 ## Gotchas
 

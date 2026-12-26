@@ -58,20 +58,31 @@ export function approvalApi(
   const call = apiCaller(server, refusal, options);
   const get = { method: "GET", secret: true, token } as const;
   const post = (body: unknown) => ({ ...get, method: "POST", body }) as const;
+  // `automatic` when nobody pressed for the read.
   return {
-    queue: (site: string, scope: ApprovalQueue["scope"]) =>
-      call(approvalPaths.queue(site, scope), get, parseApprovalQueue),
-    item: (id: string) => call(approvalPaths.item(id), get, parseApprovalItem),
-    evidence: (id: string, signal: AbortSignal) =>
+    queue: (site: string, scope: ApprovalQueue["scope"], automatic: boolean) =>
+      call(
+        approvalPaths.queue(site, scope),
+        { ...get, automatic },
+        parseApprovalQueue,
+      ),
+    item: (id: string, automatic: boolean) =>
+      call(approvalPaths.item(id), { ...get, automatic }, parseApprovalItem),
+    evidence: (id: string, automatic: boolean, signal: AbortSignal) =>
       call(
         approvalPaths.evidence(id),
-        { ...get, signal },
+        { ...get, automatic, signal },
         parseApprovalEvidence,
       ),
-    brief: (id: string, facts_version: string, signal: AbortSignal) =>
+    brief: (
+      id: string,
+      facts_version: string,
+      automatic: boolean,
+      signal: AbortSignal,
+    ) =>
       call(
         approvalPaths.brief(id),
-        { ...post({ facts_version }), signal },
+        { ...post({ facts_version }), automatic, signal },
         parseApprovalBrief,
       ),
     decide: (id: string, input: ApprovalDecisionInput) =>

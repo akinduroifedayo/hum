@@ -67,6 +67,7 @@ import {
   reviewFromOrder,
 } from "../approvals/review.ts";
 import type { PhoneApprovals } from "../approvals/useApprovals.ts";
+import { useTappedApproval } from "../approvals/useTappedApproval.ts";
 import {
   type AskHum,
   AskHumPanel,
@@ -2129,11 +2130,6 @@ function Frame({
   }, [scrollTopAsked]);
   /** The tap whose site is opening; it carries on once `site.id` moves. */
   const tapSwitching = useRef<TapTarget | null>(null);
-  /** The approval a tapped push opens, until the open site's store takes it. */
-  const [tappedApproval, setTappedApproval] = useState<{
-    siteId: string;
-    id: string;
-  } | null>(null);
   /** The purchase or transfer window. */
   const notice = useRef<WindowHandle>(null);
   const pushTap = useTapInTheClear(pressedTap, notice, () =>
@@ -2176,8 +2172,7 @@ function Frame({
     assets.show(null);
     setPresses((n) => n + 1);
     setTab(plan.tab);
-    const approval = plan.open?.kind === "approval" ? plan.open.id : null;
-    setTappedApproval(approval ? { siteId: site.id, id: approval } : null);
+    openTappedApproval(plan.open?.kind === "approval" ? plan.open.id : null);
     if (plan.open?.kind === "approval") return;
     if (plan.open) openTarget(plan.open, (open) => open());
     else {
@@ -2185,18 +2180,13 @@ function Frame({
       feedOpened();
     }
   }, [pushTap, site.id]);
-  // On a cold start the tap comes before the site's approvals do. Someone who
-  // has gone elsewhere meanwhile stays there.
-  const approvalStore = inbox.approvals?.store;
-  useEffect(() => {
-    if (tappedApproval === null || !approvalStore) return;
-    setTappedApproval(null);
-    const { siteId, id: detailId } = tappedApproval;
-    if (siteId !== site.id || tab !== "inbox" || inboxPushed || workOrderOpen)
-      return;
-    approvalStore.open(detailId);
-    setInboxNav({ siteId, list: "approvals", detailId });
-  }, [tappedApproval, approvalStore]);
+  const openTappedApproval = useTappedApproval({
+    store: inbox.approvals?.store,
+    siteId: site.id,
+    atInbox: tab === "inbox" && !inboxPushed && !workOrderOpen,
+    show: (detailId) =>
+      setInboxNav({ siteId: site.id, list: "approvals", detailId }),
+  });
   // The record a feed row waits for opens by itself when it lands (rule 9).
   const arrived =
     fetching !== null &&

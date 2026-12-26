@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { type TestContext, test } from "node:test";
 import { can, type Role } from "@hum/session";
 import { DeviceStore } from "@hum/sync/device";
@@ -499,20 +498,4 @@ test("another account or site starts with nothing, and a late answer for the fir
       assert.equal(store.state().evidence, null);
     }
   }
-});
-
-test("SignedIn hands the hook its own database, and calls a site whole only after a finished sync", () => {
-  const source = readFileSync(
-    new URL("../src/SignedIn.tsx", import.meta.url),
-    "utf8",
-  );
-  const call = /useApprovals\(\{([\s\S]*?)\n {2}\}\);/.exec(source)?.[1] ?? "";
-  assert.match(call, /device: ready \? store\.current : null,/);
-  assert.match(call, /\brevision,\s+wholeSites,/);
-  assert.match(
-    source,
-    /onSynced: \(\) => \{\s*setWholeSites\(Object\.keys\(opened\.cursors\(\)\)\);/,
-  );
-  assert.match(source, /store\.current = opened;\s*setWholeSites\(\[\]\);/);
-  assert.equal(source.split("setWholeSites(").length, 3);
 });

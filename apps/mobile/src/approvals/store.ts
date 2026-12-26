@@ -77,8 +77,11 @@ export function approvalStore(
     admin = held.some((r) => can(r, "setUpApprovalRules"));
     enabled = held.some((r) => can(r, "decideWorkOrderApproval"));
     // A role change invalidates all server reads. Only this person's own words survive.
-    if (roles !== null) deny();
+    const changed = roles !== null;
     roles = key;
+    if (!changed) return;
+    deny();
+    refreshOrders();
   }
   let labour: string | null = null;
   /**
@@ -174,7 +177,8 @@ export function approvalStore(
       failed: state.denied,
     });
   }
-  async function queue(scope = state.scope) {
+  /** `asked` when a person pressed for it, and not a timer or a sync. */
+  async function queue(scope = state.scope, asked = false) {
     if (
       !active ||
       !enabled ||
@@ -185,7 +189,7 @@ export function approvalStore(
       return;
     const read = ++queueRead;
     if (scope !== state.scope) set({ scope, queue: null, failed: false });
-    const result = await api.queue(site, scope);
+    const result = await api.queue(site, scope, !asked);
     if (read !== queueRead) return;
     if (result.kind === "unreachable") {
       if (!state.id) set({ failed: true });
@@ -246,7 +250,8 @@ export function approvalStore(
     });
     if (missing) void load();
   }
-  async function load(check = false) {
+  /** `check` when they asked to check again. An opening is `asked` too. */
+  async function load(check = false, asked = check) {
     const { id, item } = state;
     if (
       !active ||
@@ -258,7 +263,7 @@ export function approvalStore(
     )
       return;
     const read = ++itemRead;
-    const result = await api.item(id);
+    const result = await api.item(id, !asked);
     if (read !== itemRead) return;
     if (result.kind === "unreachable") {
       if (!state.item || state.checking) set({ failed: true });
@@ -287,7 +292,7 @@ export function approvalStore(
         canAnswer(item) !== canAnswer(next));
     if (changed || (next.state !== "waiting" && next.state !== item?.state))
       refreshOrders();
-    const evidence = visit.follow(next);
+    const evidence = visit.follow(next, !asked);
     if (next.state === "waiting")
       cache.set(id, { item: { ...next, reassign: null }, evidence });
     else cache.delete(id);
@@ -319,7 +324,7 @@ export function approvalStore(
       changed: false,
       changes: [],
     });
-    if (id) void load();
+    if (id) void load(false, true);
   }
   function remainingDraft(decision: ApprovalDecision | null) {
     return decision?.by.id === personId &&
