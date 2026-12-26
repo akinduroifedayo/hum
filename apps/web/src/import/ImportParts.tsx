@@ -45,6 +45,7 @@ import {
   recordCount,
 } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import type { LeftOutFile } from "./import-lines.ts";
 
 /** Records an undone import kept, each with why. */
 export function KeptList({
@@ -134,6 +135,24 @@ export function ImportNote({
       </div>
       {actions}
     </div>
+  );
+}
+
+/** The names of the columns that stay out, under the file they are in. */
+export function LeftOutColumns({ files }: { files: readonly LeftOutFile[] }) {
+  return (
+    <section className="form-panel">
+      <h2>{t("web.import.leftOut")}</h2>
+      <p>{t("web.import.leftOutIntro")}</p>
+      <dl className="import-left-out">
+        {files.map(({ file, columns }) => (
+          <div key={file}>
+            <dt className="import-file">{file}</dt>
+            <dd>{columns.join(", ")}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
@@ -231,6 +250,7 @@ export function ImportCountsTable({
   total,
   onOpen,
 }: {
+  /** One block under another, with what is zero folded away. */
   narrow: boolean;
   outcomes?: ImportOutcome[];
   groups: {
@@ -288,7 +308,8 @@ export function ImportCountsTable({
         : kind
           ? t(`web.import.kind.${kind}`)
           : t("web.import.total");
-    if (narrow)
+    if (narrow) {
+      const zeros = counts ? importResults.filter((r) => counts[r] === 0) : [];
       return (
         <section className="form-panel" key={key}>
           <h2>{title}</h2>
@@ -304,19 +325,37 @@ export function ImportCountsTable({
                 <dd>{words.number(left ?? 0)}</dd>
               </div>
             ) : null}
-            {importResults.map((result) => (
-              <div key={result}>
-                <dt>{words.filter(result)}</dt>
-                <dd>{cell(result, counts?.[result])}</dd>
-              </div>
-            ))}
+            {importResults
+              .filter((result) => !zeros.includes(result))
+              .map((result) => (
+                <div key={result}>
+                  <dt>{words.filter(result)}</dt>
+                  <dd>{cell(result, counts?.[result])}</dd>
+                </div>
+              ))}
           </dl>
+          {zeros.length > 0 ? (
+            <details className="import-zeros">
+              <summary>{words.noRecords(zeros.length)}</summary>
+              <ul>
+                {zeros.map((result) => (
+                  <li key={result}>{words.filter(result)}</li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
         </section>
       );
+    }
     return (
       <tr key={key}>
         <th scope="row">{title}</th>
-        <td className="import-file">{file}</td>
+        <td
+          className="import-file"
+          title={typeof file === "string" ? file : undefined}
+        >
+          {file}
+        </td>
         <td className="is-count">
           {cell("all", counts ? importTotal(counts) : undefined)}
         </td>
@@ -372,7 +411,7 @@ export function ImportCountsTable({
     );
   return (
     <div className="import-table-box">
-      <table className="import-table">
+      <table className="import-table is-counts">
         <thead>
           <tr>
             <th scope="col">{t("web.import.whatItIs")}</th>
@@ -470,6 +509,12 @@ export function HeaderQuestion({
   );
 }
 
+/** A question opens at its title. On a narrow page it takes the place of a list that may be scrolled. */
+function startAtTitle(title: HTMLHeadingElement | null) {
+  title?.focus({ preventScroll: true });
+  title?.closest(".import-narrow")?.scrollTo(0, 0);
+}
+
 /** What the file holds. Nothing is chosen for the Admin. */
 export function KindQuestion({
   file,
@@ -518,6 +563,8 @@ export function IdentifyQuestion({
   table,
   chosen,
   excluded,
+  file,
+  noneRefused,
   onConfirm,
   onClose,
 }: {
@@ -525,15 +572,19 @@ export function IdentifyQuestion({
   table: ImportTable;
   chosen: number | null | undefined;
   excluded?: number;
+  file: string;
+  /** Why `None of these` can't be chosen here, or null while it can. */
+  noneRefused: string | null;
   onConfirm: (column: number | null) => void;
   onClose: () => void;
 }) {
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
-  const [value, setValue] = useState(
+  const [picking, setValue] = useState(
     chosen === undefined ? null : chosen === null ? "none" : String(chosen),
   );
-  useEffect(() => title.current?.focus({ preventScroll: true }), []);
+  const value = noneRefused && picking === "none" ? null : picking;
+  useEffect(() => startAtTitle(title.current), []);
   const choices = identifierChoices(table).filter((c) => c.column !== excluded);
   const picked = choices.find(({ column }) => String(column) === value);
   const unclear = picked ? picked.empty + picked.repeated : 0;
@@ -584,13 +635,26 @@ export function IdentifyQuestion({
               </span>
             </Radio>
           ))}
-          <Radio value="none">
-            <span className="import-choice">
-              <span>{t("web.import.identifyNone")}</span>
-              <span>{t("web.import.identifyNoneBody")}</span>
-            </span>
-          </Radio>
+          {noneRefused ? null : (
+            <Radio value="none">
+              <span className="import-choice">
+                <span>{t("web.import.identifyNone")}</span>
+                <span>{t("web.import.identifyNoneBody")}</span>
+              </span>
+            </Radio>
+          )}
         </RadioGroup>
+        {noneRefused ? (
+          <div className="import-note">
+            <Icon id="alert" size={16} />
+            <div>
+              <p className="import-note-title">
+                {t("web.import.missingIdentifier", { file })}
+              </p>
+              <p>{noneRefused}</p>
+            </div>
+          </div>
+        ) : null}
       </div>
       <footer>
         {unclear > 0 ? (
@@ -613,7 +677,10 @@ export function IdentifyQuestion({
 
 interface ValueRow {
   key: string;
+  /** The whole name of the choice, and what shows for it where that is shorter. */
   label: string;
+  name?: string;
+  where?: string;
   count: number;
   options: { label: string; value: string }[];
   note?: string;
@@ -625,6 +692,7 @@ function ValueQuestion({
   body,
   rows,
   optional,
+  narrow,
   onConfirm,
   onClose,
 }: {
@@ -632,16 +700,38 @@ function ValueQuestion({
   body: string;
   rows: ValueRow[];
   optional?: boolean;
+  /** Each value is a block of its own, not a row of a table. */
+  narrow: boolean;
   onClose: () => void;
   onConfirm: (values: string[]) => void;
 }) {
   const [values, setValues] = useState(() => rows.map((r) => r.chosen ?? ""));
   const heading = useRef<HTMLHeadingElement>(null);
   const id = useId();
-  useEffect(() => heading.current?.focus(), []);
+  useEffect(() => startAtTitle(heading.current), []);
   const count = rows.reduce((n, r, i) => n + (values[i] ? r.count : 0), 0);
   const total = rows.reduce((n, r) => n + r.count, 0);
   const enabled = optional ? count > 0 : count === total;
+  const answerName = optional
+    ? t("web.import.field.location")
+    : t("web.import.whatItIs");
+  const select = (r: ValueRow, i: number) => (
+    <Select
+      aria-label={r.label}
+      value={values[i] ?? ""}
+      onChange={(e) => setValues(values.with(i, e.target.value))}
+    >
+      <option value="" disabled={!optional}>
+        {t("web.import.choose")}
+      </option>
+      {r.options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+      <option value="left_out">{t("web.import.skipRecords")}</option>
+    </Select>
+  );
   return (
     <form
       className="import-question"
@@ -672,49 +762,57 @@ function ValueQuestion({
       </header>
       <div className="import-question-body">
         <p>{body}</p>
-        <table className="import-table import-values">
-          <thead>
-            <tr>
-              <th scope="col">{t("web.import.inFile")}</th>
-              <th scope="col">{t("web.import.records")}</th>
-              <th scope="col">
-                {optional
-                  ? t("web.import.field.location")
-                  : t("web.import.whatItIs")}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
+        {narrow ? (
+          <ul className="import-value-blocks">
             {rows.map((r, i) => (
-              <tr key={r.key}>
-                <th scope="row">
-                  {r.label}
-                  {r.note ? <p>{r.note}</p> : null}
-                </th>
-                <td className="is-count">{words.number(r.count)}</td>
-                <td>
-                  <Select
-                    aria-label={r.label}
-                    value={values[i] ?? ""}
-                    onChange={(e) => setValues(values.with(i, e.target.value))}
-                  >
-                    <option value="" disabled={!optional}>
-                      {t("web.import.choose")}
-                    </option>
-                    {r.options.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                    <option value="left_out">
-                      {t("web.import.skipRecords")}
-                    </option>
-                  </Select>
-                </td>
-              </tr>
+              <li key={r.key}>
+                <dl>
+                  <div>
+                    <dt>{t("web.import.inFile")}</dt>
+                    <dd>
+                      <strong>{r.name ?? r.label}</strong>
+                      {r.where ? <p>{r.where}</p> : null}
+                      {r.note ? <p>{r.note}</p> : null}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{t("web.import.records")}</dt>
+                    <dd>{words.number(r.count)}</dd>
+                  </div>
+                </dl>
+                <span aria-hidden="true">{answerName}</span>
+                {select(r, i)}
+              </li>
             ))}
-          </tbody>
-        </table>
+          </ul>
+        ) : (
+          <table className="import-table import-values">
+            <thead>
+              <tr>
+                <th scope="col">{t("web.import.inFile")}</th>
+                <th scope="col">{t("web.import.records")}</th>
+                <th scope="col">{answerName}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={r.key}>
+                  <th scope="row">
+                    {r.name ?? r.label}
+                    {r.where ? (
+                      <p className="import-value-where" title={r.where}>
+                        {r.where}
+                      </p>
+                    ) : null}
+                    {r.note ? <p>{r.note}</p> : null}
+                  </th>
+                  <td className="is-count">{words.number(r.count)}</td>
+                  <td>{select(r, i)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
       <footer>
         <button
@@ -736,12 +834,14 @@ export function KindValuesQuestion({
   table,
   column,
   previous,
+  narrow,
   onConfirm,
   onClose,
 }: {
   table: ImportTable;
   column: number;
   previous?: ImportSplit;
+  narrow: boolean;
   onConfirm: (split: ImportSplit) => void;
   onClose: () => void;
 }) {
@@ -753,6 +853,7 @@ export function KindValuesQuestion({
   const earlier = new Map(previous?.choices.map((c) => [c.value, c.kind]));
   return (
     <ValueQuestion
+      narrow={narrow}
       title={t("web.import.kindQuestion", {
         column: words.columnName(table.headers, column),
       })}
@@ -783,10 +884,12 @@ export function KindValuesQuestion({
 
 export function PlaceQuestion({
   preview,
+  narrow,
   onConfirm,
   onClose,
 }: {
   preview: ImportPreview;
+  narrow: boolean;
   onClose: () => void;
   onConfirm: (
     answers: { origin: ImportOrigin; target: PlacementTarget }[],
@@ -802,6 +905,11 @@ export function PlaceQuestion({
             origin,
             key: JSON.stringify(origin),
             label: originLabel(o.name, origin),
+            name: o.name || t("web.import.blank"),
+            where: [
+              t("web.import.ref.row", { row: String(origin.row) }),
+              origin.source,
+            ].join(" · "),
             count: 1,
             options,
           },
@@ -810,6 +918,7 @@ export function PlaceQuestion({
   });
   return (
     <ValueQuestion
+      narrow={narrow}
       optional
       title={t("web.import.placeQuestion")}
       body={t("web.import.placeBody")}

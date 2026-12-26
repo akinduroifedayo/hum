@@ -26,7 +26,8 @@ export interface GridColumn {
 }
 
 /** A pinned head, which the stylesheet draws above the others, as wide screens pin one more. */
-const isPinned = (head: Element) => getComputedStyle(head).zIndex === "2";
+export const isPinned = (head: Element) =>
+  getComputedStyle(head).zIndex === "2";
 
 /**
  * Scrolls sideways until a cell or its control stands clear of the pinned
@@ -176,6 +177,7 @@ export function RecordGrid({
             {columns.map((column, i) => (
               <th
                 key={column.key}
+                data-key={column.key}
                 scope="col"
                 className={nameOf(column)}
                 style={places[i]}

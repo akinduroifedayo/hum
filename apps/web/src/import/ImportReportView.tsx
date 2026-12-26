@@ -11,6 +11,7 @@ import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { Tab, TabList, TabPanel, Tabs } from "@/tabs.tsx";
 import { importFieldName, importCopy as words } from "../import-copy.ts";
 import type { Filter } from "../import-model.ts";
+import { liftToast } from "../shell/lift-toast.ts";
 import { ImportCountsTable, ImportFilters, KeptList } from "./ImportParts.tsx";
 import {
   DownloadErrors,
@@ -221,7 +222,9 @@ export function ImportReportView({
             outcomes={outcomes}
           />
         </section>
-        <div className="import-narrow-foot">{next}</div>
+        <div ref={liftToast} className="import-narrow-foot">
+          {next}
+        </div>
       </div>
     );
   return (

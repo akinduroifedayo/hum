@@ -274,9 +274,49 @@
   font-weight: 600;
 }
 .import-table .import-file {
-  max-width: 280px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.import-table tbody tr + tr > :is(th, td) {
+  border-block-start: 1px solid var(--border-hairline);
+}
+/* The counts keep fixed lanes, so a long name never pushes one out of sight. */
+.import-table.is-counts {
+  --import-lane: 96px;
+  min-width: 580px;
+  table-layout: fixed;
+}
+.import-table.is-counts th:first-child {
+  width: 160px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.import-table.is-counts .is-count {
+  width: var(--import-lane);
+  padding-inline: 6px;
+  white-space: normal;
+}
+.import-table.is-counts .is-count:last-child {
+  padding-inline-end: 12px;
+}
+@media (max-width: 1279px) {
+  .import-table.is-counts {
+    --import-lane: 72px;
+  }
+  .import-table.is-counts th:first-child {
+    width: 120px;
+  }
+}
+@media (max-width: 1023px) {
+  .import-table.is-counts {
+    --import-lane: 56px;
+  }
+  .import-table.is-counts .is-count {
+    padding-inline: 4px;
+  }
+  .import-table.is-counts th:first-child {
+    width: 86px;
+  }
 }
 .import-actions {
   display: flex;
@@ -508,16 +548,19 @@
   font-weight: 600;
 }
 
-.import-question {
+/* QuestionPlace sets where it stands. */
+.import-question-place {
   position: absolute;
   z-index: 3;
-  inset-block-start: 70px;
-  inset-inline-start: min(168px, calc(100% - 440px));
   display: flex;
+  width: 424px;
+}
+.import-question {
+  display: flex;
+  flex: 1;
   flex-direction: column;
   box-sizing: border-box;
-  width: 424px;
-  max-height: calc(100% - 86px);
+  min-width: 0;
   border: 1px solid var(--border-hairline);
   border-radius: 10px;
   background: var(--bg-sheet);
@@ -618,6 +661,26 @@
   font-size: 13px;
   line-height: 18px;
 }
+.import-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.import-lines > li {
+  padding-block: var(--space-sm);
+}
+.import-lines > li + li {
+  border-block-start: 1px solid var(--border-hairline);
+}
+.import-left-out {
+  display: grid;
+  gap: var(--space-md);
+  margin: var(--space-md) 0 0;
+}
+.import-left-out dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .import-dependents {
   display: grid;
   margin: 0;
@@ -689,6 +752,51 @@
   min-height: 44px;
   border-block-end: 1px solid var(--border-hairline);
 }
+.import-zeros > summary {
+  min-height: 44px;
+  box-sizing: border-box;
+  padding-block: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.import-zeros > summary:focus-visible {
+  outline-offset: -2px;
+}
+.import-zeros > ul {
+  display: grid;
+  gap: var(--space-unit);
+  margin: 0;
+  padding: var(--space-unit) 0 var(--space-md) var(--space-lg);
+  color: var(--text-secondary);
+  list-style: none;
+}
+.import-value-blocks {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.import-value-blocks > li {
+  display: grid;
+  gap: 6px;
+  padding-block: var(--space-lg);
+  border-block-start: 1px solid var(--border-hairline);
+}
+.import-value-blocks dl {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+}
+.import-value-blocks dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.import-value-blocks :is(dt, li > span, dd p) {
+  color: var(--text-secondary);
+}
+.import-value-blocks strong {
+  font-weight: 600;
+}
 .import-facts dd {
   display: flex;
   margin: 0;
@@ -741,6 +849,7 @@
   border-radius: var(--radius-md);
   background: var(--bg-sheet);
 }
+.import-narrow .import-question > footer,
 .import-narrow-foot {
   position: sticky;
   z-index: 1;
@@ -753,22 +862,34 @@
   background: var(--bg-sheet);
 }
 @media (max-height: 599px) {
+  .import-narrow .import-question > footer,
   .import-narrow-foot {
     position: static;
   }
 }
+/* Room to scroll the last action or words out from under a toast. */
+.is-narrow:has(.shell-toast) .import-narrow-foot {
+  margin-block-start: 80px;
+}
+.is-narrow .at-dialog:has(.shell-toast) .import-dialog {
+  padding-block-end: 80px;
+}
 .import-narrow .import-question {
-  position: static;
-  width: 100%;
-  max-height: none;
   border: 0;
   background: none;
   box-shadow: none;
 }
-.import-narrow .import-question > :is(header, div, footer) {
+.import-narrow .import-question > :is(header, div) {
   padding-inline: 0;
 }
 .import-narrow .hum-btn {
+  min-height: 44px;
+}
+.import-narrow [role="combobox"],
+.import-narrow > .ai-text-button,
+.import-narrow .import-actions > .ai-text-button,
+.import-narrow .import-question .site-form-close {
+  min-width: 44px;
   min-height: 44px;
 }
 
@@ -789,9 +910,39 @@
   font-size: 13px;
   line-height: 18px;
 }
+/* The file's name on a line of its own, and what can be done about it under it. */
+.import-file .import-source {
+  gap: 0 var(--space-sm);
+  font-family: var(--font-sans);
+}
+.import-file .import-source-name {
+  flex: 1 0 100%;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-align: start;
+}
 .import-table .import-source {
-  min-width: 280px;
-  padding-block: var(--space-sm);
+  padding-block: 6px;
+  font-size: 12.5px;
+}
+.import-table .import-source-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.import-narrow .import-source {
+  gap: 0 var(--space-lg);
+}
+.import-narrow :is(.import-source, .import-facts dd) > button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.import-narrow .import-facts dd > button {
+  text-align: end;
+}
+.import-table .import-source-name:focus-visible {
+  outline-offset: -2px;
+  white-space: normal;
 }
 
 .import-page .import-crumb {
@@ -813,17 +964,18 @@
 .import-table.import-values th:first-child {
   position: static;
 }
-@media (max-width: 767px) {
-  .import-table.import-values tbody th:first-child {
-    background: transparent;
-  }
-}
 .import-table.import-values th:nth-child(2) {
-  width: 80px;
+  width: 60px;
   white-space: nowrap;
 }
+/* Holds `Leave these records out` whole. */
 .import-table.import-values th:last-child {
-  width: 44%;
+  width: 216px;
+}
+.import-value-where {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .import-table.import-values th p {
   font-weight: 400;

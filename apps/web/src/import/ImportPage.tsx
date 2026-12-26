@@ -31,6 +31,7 @@ import { statesCopy } from "../states-copy.ts";
 import { ImportNote } from "./ImportParts.tsx";
 import { ImportReportView } from "./ImportReportView.tsx";
 import { ImportStart, type Past } from "./ImportStart.tsx";
+import { kindsInHum } from "./import-lines.ts";
 import { OpenImport } from "./OpenImport.tsx";
 import { UndoImport } from "./UndoImport.tsx";
 
@@ -77,9 +78,7 @@ export function ImportPage({
   const [view, setView] = useState<View>({ kind: "start" });
   const [past, setPast] = useState<Past>({ kind: "loading" });
   const [reading, setReading] = useState<string | null>(null);
-  const [problem, setProblem] = useState<{ file: string; text: string } | null>(
-    null,
-  );
+  const [problems, setProblems] = useState<OpenFiles["issues"]>([]);
   const [refused, setRefused] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerId = useId();
@@ -132,7 +131,7 @@ export function ImportPage({
 
   const start = () => {
     setView({ kind: "start" });
-    setProblem(null);
+    setProblems([]);
     readPast();
   };
   const leave = useLeaveAsk({
@@ -145,7 +144,9 @@ export function ImportPage({
     if (!files.length) return;
     const open: OpenFiles = { items: [], issues: [] };
     let total = 0;
-    setProblem(null);
+    setProblems([]);
+    // Someone else may have imported since, which decides what can come in.
+    readPast();
     for (const file of files) {
       const name = importFileName(file.name);
       const fail = (text: string) => open.issues.push({ file: name, text });
@@ -187,11 +188,7 @@ export function ImportPage({
     }
     setReading(null);
     if (open.items.length) setView({ kind: "file", open });
-    else
-      setProblem({
-        file: open.issues.map((i) => i.file).join(", "),
-        text: open.issues.map((i) => i.text).join(" "),
-      });
+    else setProblems(open.issues);
   };
 
   const openReport = (batch: Pick<ImportBatch, "id" | "number">) => {
@@ -324,7 +321,7 @@ export function ImportPage({
         ) : view.kind === "start" ? (
           <ImportStart
             siteName={site.name}
-            problem={problem}
+            problems={problems}
             reading={reading}
             past={past}
             online={online}
@@ -346,6 +343,7 @@ export function ImportPage({
             online={online}
             compact={compact}
             narrow={narrow}
+            inHum={kindsInHum(past.kind === "loaded" ? past.batches : null)}
             heading={heading}
             onAnother={leave.close}
             onLost={refuse}

@@ -154,6 +154,10 @@ export const importCopy = {
   dialogTitle: (kind: ImportKind, count: number, site: string) =>
     t(`web.import.dialogTitle.${kind}`, { ...counted(count), site }),
   dialogErrors: (count: number) => t("web.import.dialogErrors", counted(count)),
+  columnsStayOut: (count: number) =>
+    t("web.import.columnsStayOut", counted(count)),
+  allLeftOut: (count: number) => t("web.import.allLeftOut", counted(count)),
+  noRecords: (count: number) => t("web.import.noRecords", { n: number(count) }),
   dialogHere: (count: number) => t("web.import.dialogHere", counted(count)),
   doneToast: (kind: ImportKind, count: number, site: string) =>
     t(`web.import.doneToast.${kind}`, { ...counted(count), site }),
