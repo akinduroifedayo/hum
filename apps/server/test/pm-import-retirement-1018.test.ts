@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { it, type TestContext } from "node:test";
 import { createRecord, withActor } from "@hum/db";
+import { pmDay } from "@hum/session";
+import { applyAssetCommand } from "../src/assets.ts";
 import { runPmSweep } from "../src/pms.ts";
 import { startSyncHarness } from "./sync-harness.ts";
 
@@ -99,10 +101,44 @@ async function fixture(t: TestContext) {
     assetCommand(id, "restore", { reason: "Keep for spares" });
   const switchOn = (id: string) =>
     request(plannerToken, `${pmsPath}/${id}/switch-on`, "POST");
+  const stop = (name: string) =>
+    withActor(h.appPool, h.admin, (tx) =>
+      createRecord(tx, "asset", {
+        site_id: site,
+        location_id: location.id,
+        name,
+      }),
+    );
+  const importRoute = (title: string, stops: string[]) =>
+    withActor(h.appPool, h.admin, async (tx) => {
+      await tx.client.query("SELECT set_config('hum.source', 'import', true)");
+      return createRecord(tx, "pm", {
+        site_id: site,
+        kind: "route",
+        location_id: location.id,
+        title,
+        interval_days: 10,
+        start_on: "2026-10-01",
+        lead_days: 4,
+        checkpoints: JSON.stringify(
+          stops.map((asset_id) => ({
+            asset_id,
+            checklist: [],
+            readings: [],
+          })),
+        ),
+      });
+    });
+  const returnToService = async (id: string) => {
+    await restore(id);
+    await assetCommand(id, "state", { from: "in_storage", to: "in_service" });
+  };
   return {
     h,
     site,
-    location,
+    stop,
+    importRoute,
+    returnToService,
     asset,
     imported,
     pmsPath,
@@ -193,84 +229,87 @@ it("ends an imported PM retired before its first scheduler tick", async (t) => {
   });
 });
 
-it("ends an imported route when its last stop retires before the first tick", async (t) => {
+it("ends an imported route when its last original stop retires after another stop was restored", async (t) => {
   const {
     h,
-    site,
-    location,
     asset,
     imported,
+    stop,
+    importRoute,
     inspect,
     stored,
     retire,
-    restore,
-    assetCommand,
+    returnToService,
     switchOn,
     sweep,
+    setClock,
   } = await fixture(t);
-  const { second, third, endedRoute, liveRoute } = await withActor(
-    h.appPool,
-    h.admin,
-    async (tx) => {
-      const stop = (name: string) =>
-        createRecord(tx, "asset", {
-          site_id: site,
-          location_id: location.id,
-          name,
-        });
-      const second = await stop("Sample Fan");
-      const third = await stop("Sample Conveyor");
-      await tx.client.query("SELECT set_config('hum.source', 'import', true)");
-      const route = (title: string, stops: string[]) =>
-        createRecord(tx, "pm", {
-          site_id: site,
-          kind: "route",
-          location_id: location.id,
-          title,
-          interval_days: 10,
-          start_on: "2026-10-01",
-          lead_days: 4,
-          checkpoints: JSON.stringify(
-            stops.map((asset_id) => ({
-              asset_id,
-              checklist: [],
-              readings: [],
-            })),
-          ),
-        });
-      return {
-        second,
-        endedRoute: await route("Check pump and fan", [second.id, third.id]),
-        liveRoute: await route("Check fan and pump seals", [
-          second.id,
-          asset.id,
-        ]),
-        third,
-      };
-    },
-  );
-  await retire(second.id);
-  assert.equal((await stored(endedRoute.id)).schedule, null);
-  assert.equal((await stored(liveRoute.id)).schedule, null);
-  await retire(third.id);
-  const retired = await stored(endedRoute.id);
-  await restore(second.id);
-  assert.equal((await inspect(endedRoute.id)).pm.state, "ended");
-  assert.deepEqual(await switchOn(endedRoute.id), {
+  const first = await stop("Sample Fan");
+  const last = await stop("Sample Conveyor");
+  const route = await importRoute("Check fan and conveyor", [
+    first.id,
+    last.id,
+  ]);
+  const unrelated = await importRoute("Check conveyor and pump", [
+    last.id,
+    asset.id,
+  ]);
+
+  await retire(first.id);
+  assert.equal((await inspect(route.id)).pm.state, "switched_off");
+  assert.equal((await stored(imported.id)).schedule, null);
+  assert.equal((await stored(unrelated.id)).schedule, null);
+  await returnToService(first.id);
+  await retire(last.id);
+  assert.equal((await inspect(route.id)).pm.state, "ended");
+  assert.deepEqual(await switchOn(route.id), {
     status: 409,
     data: { error: "pm_asset_retired" },
   });
 
-  await retire(second.id);
+  await sweep();
+  setClock(new Date("2026-11-01T12:00:00Z"));
+  await sweep();
+  assert.equal((await inspect(route.id)).pm.state, "ended");
+  assert.deepEqual((await inspect(route.id)).outcomes, []);
+  assert.equal(
+    (await h.pool.query("SELECT id FROM work_order WHERE pm_id=$1", [route.id]))
+      .rowCount,
+    0,
+  );
+});
+
+it("keeps a restored stop off an imported route's first work order", async (t) => {
+  const {
+    h,
+    asset,
+    imported,
+    stop,
+    importRoute,
+    inspect,
+    stored,
+    retire,
+    returnToService,
+    assetCommand,
+    switchOn,
+    sweep,
+    setClock,
+  } = await fixture(t);
+  const retired = await stop("Sample Fan");
+  const live = await stop("Sample Conveyor");
+  const route = await importRoute("Check fan and conveyor", [
+    retired.id,
+    live.id,
+  ]);
+
+  await retire(retired.id);
+  await returnToService(retired.id);
   await assetCommand(asset.id, "state", {
     from: "in_service",
     to: "out_of_service",
   });
-  assert.equal((await stored(liveRoute.id)).schedule, null);
   assert.equal((await stored(imported.id)).schedule, null);
-  assert.equal(await sweep(), 2);
-  assert.equal((await stored(liveRoute.id)).schedule?.ended, false);
-  assert.equal((await stored(imported.id)).schedule?.ended, false);
+  await sweep();
   assert.equal((await switchOn(imported.id)).status, 200);
   assert.equal((await inspect(imported.id)).pm.state, "paused");
   await assetCommand(asset.id, "state", {
@@ -278,8 +317,61 @@ it("ends an imported route when its last stop retires before the first tick", as
     to: "in_service",
   });
   assert.equal((await inspect(imported.id)).pm.state, "on");
-  assert.equal(retired.schedule?.ended, true);
-  assert.equal(retired.next_check_on, null);
-  assert.deepEqual(await stored(endedRoute.id), retired);
-  assert.equal(await sweep(), 0);
+
+  assert.equal((await switchOn(route.id)).status, 200);
+  setClock(new Date("2026-10-10T12:00:00Z"));
+  await sweep();
+  const order = (await inspect(route.id)).open_work_order;
+  assert.ok(order);
+  const checkpoints = await h.pool.query(
+    "SELECT asset_id, state FROM work_order_checkpoint WHERE work_order_id=$1 AND deleted_at IS NULL ORDER BY position",
+    [order.id],
+  );
+  assert.deepEqual(checkpoints.rows, [
+    { asset_id: retired.id, state: "dropped" },
+    { asset_id: live.id, state: "active" },
+  ]);
+});
+
+it("starts an imported route on the day Hum receives a late retirement", async (t) => {
+  const { h, site, stop, importRoute, inspect, stored, sweep } =
+    await fixture(t);
+  const retired = await stop("Sample Fan");
+  const live = await stop("Sample Conveyor");
+  const stops = [retired.id, live.id];
+  const route = await importRoute("Inspect fan and conveyor", stops);
+
+  const received = new Date("2026-10-07T12:00:00Z");
+  const madeAt = new Date("2026-09-01T12:00:00Z");
+  const result = await withActor(h.appPool, h.admin, (tx) =>
+    applyAssetCommand(
+      tx,
+      h.admin,
+      retired.id,
+      {
+        kind: "retire",
+        reason: "Fan removed offline",
+        children: "retire",
+        child_ids: [],
+      },
+      site,
+      madeAt,
+      received,
+    ),
+  );
+  assert.ok("row" in result, JSON.stringify(result));
+  assert.ok(
+    (await stored(route.id)).schedule,
+    "the retirement starts the route",
+  );
+  assert.deepEqual((await inspect(route.id)).outcomes, []);
+
+  const control = await importRoute("Compare scheduler start", stops);
+  assert.equal((await stored(control.id)).schedule, null);
+  await sweep();
+  assert.deepEqual((await inspect(route.id)).outcomes, []);
+  assert.deepEqual(
+    (await stored(route.id)).schedule,
+    (await stored(control.id)).schedule,
+  );
 });
