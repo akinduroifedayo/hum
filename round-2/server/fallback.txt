@@ -1,0 +1,4 @@
+own_report beside a report_id: {"status":400,"done":null}
+today's body, no own_report: {"status":200,"done":{"at":"2026-12-26T13:55:23.523Z","by_name":"Ada Admin","record":null}}
+a second open, named, doesn't replace the first: {"status":200,"done":{"at":"2026-12-26T13:55:23.523Z","by_name":"Ada Admin","record":null}}
+row: Opened today

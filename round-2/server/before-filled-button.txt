@@ -1,0 +1,70 @@
+▶ the one filled button
+  ✖ CLAIM 1 Admin and Technician, empty shift (19.325373ms)
+  ✖ CLAIM 1 Admin and Supervisor, nothing to review (6.329836ms)
+  ✔ CLAIM 1 Admin alone (3.478429ms)
+✖ the one filled button (34.806149ms)
+ℹ tests 3
+ℹ suites 1
+ℹ pass 1
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1880.762876
+
+✖ failing tests:
+
+test at test/home-1351.test.ts:946:3
+✖ CLAIM 1 Admin and Technician, empty shift (19.325373ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   'Import'
+  - ]
+  
+      at TestContext.<anonymous> (file:///tmp/claude-0/s/977061450474/scratchpad/r2/old/apps/web/test/home-1351.test.ts:946:64)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Test.start (node:internal/test_runner/test:944:17)
+      at node:internal/test_runner/test:1440:71
+      at node:internal/per_context/primordials:466:82
+      at new Promise (<anonymous>)
+      at new SafePromise (node:internal/per_context/primordials:435:3)
+      at node:internal/per_context/primordials:466:9
+      at Array.map (<anonymous>) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'Import' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at test/home-1351.test.ts:947:3
+✖ CLAIM 1 Admin and Supervisor, nothing to review (6.329836ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   'Import'
+  - ]
+  
+      at TestContext.<anonymous> (file:///tmp/claude-0/s/977061450474/scratchpad/r2/old/apps/web/test/home-1351.test.ts:947:70)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:744:18)
+      at Test.postRun (node:internal/test_runner/test:1173:19)
+      at Test.run (node:internal/test_runner/test:1101:12)
+      at async Promise.all (index 74)
+      at async Suite.run (node:internal/test_runner/test:1442:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'Import' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

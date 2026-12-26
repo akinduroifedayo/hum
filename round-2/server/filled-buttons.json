@@ -1,0 +1,626 @@
+[
+ {
+  "state": "a0-admin-alone",
+  "view": "1440-dark",
+  "filled": [
+   "Import"
+  ],
+  "expected": [
+   "Import"
+  ],
+  "import": "filled",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "a0-admin-alone",
+  "view": "1440-light",
+  "filled": [
+   "Import"
+  ],
+  "expected": [
+   "Import"
+  ],
+  "import": "filled",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "a0-admin-alone",
+  "view": "390-dark",
+  "filled": [
+   "Import"
+  ],
+  "expected": [
+   "Import"
+  ],
+  "import": "filled",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "a0-admin-alone",
+  "view": "390-light",
+  "filled": [
+   "Import"
+  ],
+  "expected": [
+   "Import"
+  ],
+  "import": "filled",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "a1-technician-empty-shift",
+  "view": "1440-dark",
+  "filled": [
+   "Import"
+  ],
+  "expected": [
+   "Import"
+  ],
+  "import": "filled",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "a1-technician-empty-shift",
+  "view": "1440-light",
+  "filled": [
+   "Import"
+  ],
+  "expected": [
+   "Import"
+  ],
+  "import": "filled",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "a1-technician-empty-shift",
+  "view": "390-dark",
+  "filled": [
+   "Import"
+  ],
+  "expected": [
+   "Import"
+  ],
+  "import": "filled",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "a1-technician-empty-shift",
+  "view": "390-light",
+  "filled": [
+   "Import"
+  ],
+  "expected": [
+   "Import"
+  ],
+  "import": "filled",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "a2-shift-still-loading",
+  "view": "1440-light",
+  "filled": [],
+  "expected": [],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "a2-shift-still-loading",
+  "view": "390-light",
+  "filled": [],
+  "expected": [],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "a3-shift-failed",
+  "view": "1440-light",
+  "filled": [
+   "Import"
+  ],
+  "expected": [
+   "Import"
+  ],
+  "import": "filled",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "a3-shift-failed",
+  "view": "390-light",
+  "filled": [
+   "Import"
+  ],
+  "expected": [
+   "Import"
+  ],
+  "import": "filled",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "a4-customizing",
+  "view": "1440-light",
+  "filled": [
+   "Save"
+  ],
+  "expected": [
+   "Save"
+  ],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "a4-customizing",
+  "view": "390-light",
+  "filled": [
+   "Save"
+  ],
+  "expected": [
+   "Save"
+  ],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "b1-technician-start-timer",
+  "view": "1440-dark",
+  "filled": [
+   "Start timer"
+  ],
+  "expected": [
+   "Start timer"
+  ],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "b1-technician-start-timer",
+  "view": "1440-light",
+  "filled": [
+   "Start timer"
+  ],
+  "expected": [
+   "Start timer"
+  ],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "b1-technician-start-timer",
+  "view": "390-dark",
+  "filled": [
+   "Start timer"
+  ],
+  "expected": [
+   "Start timer"
+  ],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "b1-technician-start-timer",
+  "view": "390-light",
+  "filled": [
+   "Start timer"
+  ],
+  "expected": [
+   "Start timer"
+  ],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "b2-technician-stop-timer",
+  "view": "1440-dark",
+  "filled": [
+   "Stop timer"
+  ],
+  "expected": [
+   "Stop timer"
+  ],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "b2-technician-stop-timer",
+  "view": "1440-light",
+  "filled": [
+   "Stop timer"
+  ],
+  "expected": [
+   "Stop timer"
+  ],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "b2-technician-stop-timer",
+  "view": "390-dark",
+  "filled": [
+   "Stop timer"
+  ],
+  "expected": [
+   "Stop timer"
+  ],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "b2-technician-stop-timer",
+  "view": "390-light",
+  "filled": [
+   "Stop timer"
+  ],
+  "expected": [
+   "Stop timer"
+  ],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "b3-technician-offline",
+  "view": "1440-light",
+  "filled": [
+   "Stop timer (off)"
+  ],
+  "expected": [
+   "Stop timer"
+  ],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "b3-technician-offline",
+  "view": "390-light",
+  "filled": [
+   "Stop timer (off)"
+  ],
+  "expected": [
+   "Stop timer"
+  ],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "c1-supervisor-nothing-to-review",
+  "view": "1440-dark",
+  "filled": [
+   "Import"
+  ],
+  "expected": [
+   "Import"
+  ],
+  "import": "filled",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "c1-supervisor-nothing-to-review",
+  "view": "1440-light",
+  "filled": [
+   "Import"
+  ],
+  "expected": [
+   "Import"
+  ],
+  "import": "filled",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "c1-supervisor-nothing-to-review",
+  "view": "390-dark",
+  "filled": [
+   "Import"
+  ],
+  "expected": [
+   "Import"
+  ],
+  "import": "filled",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "c1-supervisor-nothing-to-review",
+  "view": "390-light",
+  "filled": [
+   "Import"
+  ],
+  "expected": [
+   "Import"
+  ],
+  "import": "filled",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "c2-crew-still-loading",
+  "view": "1440-light",
+  "filled": [],
+  "expected": [],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "c2-crew-still-loading",
+  "view": "390-light",
+  "filled": [],
+  "expected": [],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "c3-crew-failed",
+  "view": "1440-light",
+  "filled": [
+   "Import"
+  ],
+  "expected": [
+   "Import"
+  ],
+  "import": "filled",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "c3-crew-failed",
+  "view": "390-light",
+  "filled": [
+   "Import"
+  ],
+  "expected": [
+   "Import"
+  ],
+  "import": "filled",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "c4-supervisor-review-waiting",
+  "view": "1440-dark",
+  "filled": [
+   "Review"
+  ],
+  "expected": [
+   "Review"
+  ],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "c4-supervisor-review-waiting",
+  "view": "1440-light",
+  "filled": [
+   "Review"
+  ],
+  "expected": [
+   "Review"
+  ],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "c4-supervisor-review-waiting",
+  "view": "390-dark",
+  "filled": [
+   "Review"
+  ],
+  "expected": [
+   "Review"
+  ],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "c4-supervisor-review-waiting",
+  "view": "390-light",
+  "filled": [
+   "Review"
+  ],
+  "expected": [
+   "Review"
+  ],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "d1-all-three-nothing-to-review",
+  "view": "1440-light",
+  "filled": [
+   "Import"
+  ],
+  "expected": [
+   "Import"
+  ],
+  "import": "filled",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "d1-all-three-nothing-to-review",
+  "view": "390-light",
+  "filled": [
+   "Import"
+  ],
+  "expected": [
+   "Import"
+  ],
+  "import": "filled",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "d2-all-three-review-waiting",
+  "view": "1440-light",
+  "filled": [
+   "Review"
+  ],
+  "expected": [
+   "Review"
+  ],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ },
+ {
+  "state": "d2-all-three-review-waiting",
+  "view": "390-light",
+  "filled": [
+   "Review"
+  ],
+  "expected": [
+   "Review"
+  ],
+  "import": "outlined",
+  "ask_hum_in_the_shell": [
+   "Ask Hum"
+  ],
+  "add_an_asset": "outlined",
+  "ok": true
+ }
+]

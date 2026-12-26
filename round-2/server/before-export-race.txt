@@ -1,0 +1,48 @@
+(node:11480) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+▶ the first week list (#1493)
+  ✖ holds a phone's close that lands right before its moment, in the order and in the list (2054.641071ms)
+  ▶ in one company, export after export
+    ✔ holds the list whole, with the person's own choices and no step a web close did (478.539337ms)
+    ✔ holds nothing of a phone's close that lands after its moment (366.476417ms)
+    ✖ holds a step nobody has read yet as done, and changes nothing itself (407.035278ms)
+    ✔ keeps the first one the list already has over an earlier one in the trail (324.439038ms)
+    ✔ makes no package while it can't read a step (9.794275ms)
+  ✖ in one company, export after export (1742.79073ms)
+  ✖ holds neither a Hum's identity nor anything of a sign-in session, in any file (5.801505ms)
+✖ the first week list (#1493) (3973.666118ms)
+ℹ tests 7
+ℹ suites 2
+ℹ pass 4
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7134.364875
+
+✖ failing tests:
+
+test at test/full-export.test.ts:2040:3
+✖ holds a phone's close that lands right before its moment, in the order and in the list (2054.641071ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   'close'
+  - ]
+  
+      at TestContext.<anonymous> (file:///home/user/hum/apps/server/test/full-export.test.ts:2049:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1442:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'close' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
