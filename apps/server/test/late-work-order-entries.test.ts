@@ -497,6 +497,34 @@ describe("an entry on a work order whose asset is Retired (#177, #153)", () => {
 });
 
 describe("an entry made before the device saw someone else's Complete (#177)", () => {
+  it("holds entries with a future access generation or status version for review (#1487)", async () => {
+    const site = await plant("Return Plant");
+    const wo = await workOrder(site);
+    await started(wo);
+    const {
+      rows: [author],
+    } = await h.pool.query<{ access_generation: number }>(
+      "SELECT access_generation FROM person WHERE id=$1",
+      [id("Dana")],
+    );
+    assert.ok(author);
+    const access = await push(as("Dana"), {
+      ...manualTime(site, wo, id("Dana")),
+      access: author.access_generation + 1,
+    });
+    assert.equal((await review(lateId(access)))?.late_reason, "access_ended");
+    await move("Supervisor", wo, "complete", { from: "in_progress" });
+    const status = await push(as("Dana"), {
+      ...manualTime(site, wo, id("Dana")),
+      seen_status: (await order(wo)).status_version + 1,
+    });
+    assert.equal((await review(lateId(status)))?.late_reason, "completed");
+    assert.equal(
+      await rows("SELECT 1 FROM work_order_time WHERE work_order_id=$1", [wo]),
+      0,
+    );
+  });
+
   it("is late only when the author's device hadn't seen Complete", async () => {
     const site = await plant("Complete Plant");
     const wo = await workOrder(site);

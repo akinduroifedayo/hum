@@ -1027,6 +1027,12 @@ test("stock movements apply once, settle late charges and keep site and cost his
         (await push(tech, [issueAfter(seen)])).receipts[0]?.outcome,
         "applied",
       );
+      const future = (await push(tech, [issueAfter(seen + 1)])).receipts[0];
+      assert.equal(
+        future?.outcome,
+        "late",
+        "A status version ahead of a restored Complete cannot prove it was seen",
+      );
       const unseen = (await push(tech, [issueAfter(seen - 1)])).receipts[0];
       assert.equal(unseen?.outcome, "late");
       await api(supervisor, "POST", `${work}/close`, { from: "complete" });

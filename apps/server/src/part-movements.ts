@@ -242,10 +242,10 @@ async function resolveTarget(
   }
   if (
     !late &&
-    options.offline &&
     order?.status === "complete" &&
     options.seenStatus !== undefined &&
-    options.seenStatus < order.status_version &&
+    (options.seenStatus > order.status_version ||
+      (options.offline && options.seenStatus < order.status_version)) &&
     order.completed_by !== null &&
     order.completed_by !== tx.actor
   )

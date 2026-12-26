@@ -52,13 +52,13 @@ export interface Change {
   resends?: string;
   /**
    * The author's access generation the device last pulled when the change
-   * was made (`PullResponse.access`). Lower than Hum's: the change was
-   * queued before the author's access ended, so it arrives late (#77).
+   * was made (`PullResponse.access`). A mismatch in either direction
+   * sends eligible work to review, including after an export restore.
    */
   access?: number;
   /**
    * For an entry on a work order, the field version of its `status` the
-   * device showed when the change was made (#177). Lower than Hum's while
+   * device showed when the change was made (#177). A different version while
    * someone else marked it Complete: the author hadn't seen Complete, so the
    * entry arrives late (WO rule 18). Absent: Hum takes it as seen.
    */

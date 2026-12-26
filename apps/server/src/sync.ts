@@ -2119,7 +2119,7 @@ export function createSyncService({
       if (
         locked?.status === "complete" &&
         change.seen_status !== undefined &&
-        change.seen_status < locked.status_version
+        change.seen_status !== locked.status_version
       ) {
         const completed = await tx.client.query<{
           created_by: string;
