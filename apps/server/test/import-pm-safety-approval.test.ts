@@ -359,6 +359,80 @@ it("approves only the bytes Hum holds: another file's digest or none is refused"
   );
 });
 
+/** Changes stored media as only the database's owner can, past the rule that a part never changes. */
+async function damage(statement: string, version: string) {
+  const client = await h.pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SET LOCAL session_replication_role = replica");
+    const { rowCount } = await client.query(statement, [version]);
+    assert.equal(rowCount, 1, statement);
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+const ALTERED = "convert_to('1. Lock out the DRIVE', 'UTF8')";
+const SHORTER = "convert_to('1. Lock out', 'UTF8')";
+const storing = (data: string) =>
+  `UPDATE document_part SET data = ${data}, byte_size = length(${data}),
+     sha256 = encode(sha256(${data}), 'hex') WHERE version_id = $1`;
+
+for (const [name, statement] of Object.entries({
+  altered: storing(ALTERED),
+  "cut short": storing(SHORTER),
+  missing: "DELETE FROM document_part WHERE version_id = $1",
+  "a different length from its record":
+    "UPDATE document_version SET byte_size = byte_size + 1 WHERE id = $1",
+}))
+  it(`the recorded digest can't approve text whose stored copy is ${name}`, async () => {
+    const { file } = await imported("1. Lock out the drive");
+    await damage(statement, file.id);
+    await refused(
+      await approve(as("Supervisor"), file.id, file.digest),
+      409,
+      "document_digest_mismatch",
+      file.id,
+    );
+    const { rows } = await h.pool.query(
+      `SELECT 1 FROM audit_entry WHERE table_name = 'document_version'
+         AND record_id = $1 AND after_value ->> 'approved_at' IS NOT NULL`,
+      [file.id],
+    );
+    assert.equal(rows.length, 0, "no approval in the audit trail");
+  });
+
+it("the stored bytes are hashed, not the hash kept beside them", async () => {
+  const { file } = await imported("1. Lock out the drive");
+  const { rows } = await h.pool.query(
+    "SELECT pg_get_constraintdef(oid) AS rule FROM pg_constraint WHERE conname = 'document_part_bytes'",
+  );
+  await h.pool.query(
+    "ALTER TABLE document_part DROP CONSTRAINT document_part_bytes",
+  );
+  try {
+    await damage(
+      `UPDATE document_part SET data = ${ALTERED} WHERE version_id = $1`,
+      file.id,
+    );
+    await refused(
+      await approve(as("Supervisor"), file.id, file.digest),
+      409,
+      "document_digest_mismatch",
+      file.id,
+    );
+  } finally {
+    await damage("DELETE FROM document_part WHERE version_id = $1", file.id);
+    await h.pool.query(
+      `ALTER TABLE document_part ADD CONSTRAINT document_part_bytes ${rows[0].rule}`,
+    );
+  }
+});
+
 it("a replacement sent while the text is open needs its own PDF or image, and the text on screen is what gets approved", async () => {
   const { pm, document, file } = await imported("1. Lock out the drive");
   const text = await upload({ document }, Buffer.from("1. Skip the lock"));
