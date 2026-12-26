@@ -3,14 +3,17 @@ import { describe, it } from "node:test";
 import type { WebhookInstall, WebhookLogRow } from "@hum/session";
 import {
   createWebhookLogApi,
+  type WebhookLogFilters,
   type WebhookState,
 } from "../src/webhooks/delivery/api.ts";
 import {
+  allSkipped,
   happenedText,
   initialWebhookLog,
   NO_WEBHOOK_FILTERS,
   recordOf,
   resendNotice,
+  resultChip,
   resultView,
   toggleResult,
   waitReason,
@@ -52,7 +55,13 @@ const answers = (body: unknown, status = 200) => {
 
 describe("webhook delivery log API", () => {
   it("asks for the results, one webhook and the next page", async () => {
-    const page = { deliveries: [row()], total: 9, skipped_count: 2, next: "c" };
+    const page = {
+      deliveries: [row()],
+      total: 9,
+      skipped_count: 2,
+      off_since: null,
+      next: "c",
+    };
     const { api, asked } = answers(page);
     const result = await api.list(
       "s 1",
@@ -83,7 +92,7 @@ describe("webhook delivery log API", () => {
     });
     assert.deepEqual(await list.api.webhooks("s"), {
       ok: true,
-      value: [{ id: "w1", name: "Line board", off: "paused" }],
+      value: [{ id: "w1", name: "Line board", off: "paused", off_since: "x" }],
     });
     const detail = await answers({
       delivery: { ...row(), payload: "canary", secret: "canary" },
@@ -235,7 +244,9 @@ describe("webhook delivery log rows", () => {
 describe("when sending again waits", () => {
   const ask = {
     rows: [row()],
-    webhooks: [{ id: "w1", name: "Line board", off: null }] as WebhookState[],
+    webhooks: [
+      { id: "w1", name: "Line board", off: null, off_since: null },
+    ] as WebhookState[],
     online: true,
     readOnly: false,
     resend: { kind: "idle" } as const,
@@ -243,7 +254,7 @@ describe("when sending again waits", () => {
   const off = (reason: WebhookState["off"]) =>
     waitReason({
       ...ask,
-      webhooks: [{ id: "w1", name: "Line board", off: reason }],
+      webhooks: [{ id: "w1", name: "Line board", off: reason, off_since: "x" }],
     });
   it("gives the reason", () => {
     assert.equal(waitReason(ask), null);
@@ -340,6 +351,7 @@ describe("webhook delivery log state", () => {
     deliveries: rows,
     total: rows.length,
     skipped_count: 0,
+    off_since: null,
     next,
   });
   const at = "2026-12-24T18:00:00Z";
@@ -438,7 +450,7 @@ describe("webhook delivery log state", () => {
     });
     state = webhookLogReducer(state, {
       type: "webhooks",
-      webhooks: [{ id: "w1", name: "Line board", off: null }],
+      webhooks: [{ id: "w1", name: "Line board", off: null, off_since: null }],
     });
     assert.equal(state.rows.length, 0);
     assert.equal(state.webhooks.length, 0);
@@ -448,7 +460,9 @@ describe("webhook delivery log state", () => {
   it("offers the site's webhooks, then removed ones that still have rows", () => {
     assert.deepEqual(
       webhookChoices({
-        webhooks: [{ id: "w1", name: "Line board", off: null }],
+        webhooks: [
+          { id: "w1", name: "Line board", off: null, off_since: null },
+        ],
         rows: [
           row(),
           row({ webhook_id: "w2", name: "Old feed", removed: true }),
@@ -459,5 +473,169 @@ describe("webhook delivery log state", () => {
         { id: "w2", name: "Old feed, removed" },
       ],
     );
+  });
+});
+
+describe("the log opened from `2 events skipped`", () => {
+  const since = "2026-12-24T09:00:00.000Z";
+  const opened: WebhookLogFilters = {
+    webhookId: "w1",
+    results: [],
+    skippedSinceOff: 2,
+  };
+  const plain: WebhookLogFilters = { webhookId: "w1", results: ["skipped"] };
+  const skipped = (id: string) => row({ id, result: "skipped" });
+  const page = (
+    ids: string[],
+    { off_since = since as string | null, total = ids.length, next = "" } = {},
+  ) => ({
+    deliveries: ids.map(skipped),
+    total,
+    skipped_count: total,
+    off_since,
+    next: next || null,
+  });
+  const at = "2026-12-24T18:00:00Z";
+  const loaded = (answer = page(["a", "b"])) =>
+    webhookLogReducer(initialWebhookLog(opened), {
+      type: "loaded",
+      seq: 0,
+      page: answer,
+      at,
+    });
+  const hook = (off_since: string | null): WebhookState => ({
+    id: "w1",
+    name: "Line board",
+    off: off_since ? "paused" : null,
+    off_since,
+  });
+
+  it("asks the server which those are, and sends it no time", async () => {
+    const { api, asked } = answers(page(["a", "b"]));
+    await api.list("s", opened, null);
+    await api.list("s", opened, "c");
+    assert.deepEqual(asked, [
+      "GET /api/sites/s/webhooks/deliveries?webhook_id=w1&skipped_since_off=true",
+      "GET /api/sites/s/webhooks/deliveries?webhook_id=w1&skipped_since_off=true&before=c",
+    ]);
+  });
+
+  it("says so in the Result chip, with nothing ticked in its menu", () => {
+    assert.deepEqual(resultChip(opened), {
+      value: "2 events skipped",
+      ticked: [],
+    });
+    assert.equal(
+      resultChip({ ...opened, skippedSinceOff: 1 }).value,
+      "1 event skipped",
+    );
+    assert.deepEqual(resultChip(plain), {
+      value: "Skipped",
+      ticked: ["skipped"],
+    });
+    assert.deepEqual(resultChip(NO_WEBHOOK_FILTERS), {
+      value: null,
+      ticked: ["any"],
+    });
+  });
+
+  it("takes its number from each answer", () => {
+    let state = loaded(page(["b"], { total: 3, next: "c" }));
+    assert.equal(state.filters.skippedSinceOff, 3);
+    state = webhookLogReducer(state, { type: "more" });
+    state = webhookLogReducer(state, {
+      type: "moreLoaded",
+      seq: 0,
+      page: page(["a"], { total: 4 }),
+    });
+    assert.equal(state.filters.skippedSinceOff, 4);
+    assert.deepEqual(
+      state.rows.map(({ id }) => id),
+      ["b", "a"],
+    );
+  });
+
+  it("keeps it through Refresh, a tick and a resend", () => {
+    let state = loaded();
+    state = webhookLogReducer(state, { type: "choose", ids: ["a"], on: true });
+    state = webhookLogReducer(state, {
+      type: "rows",
+      rows: [row({ id: "a" })],
+    });
+    state = webhookLogReducer(state, {
+      type: "webhooks",
+      webhooks: [hook(since)],
+    });
+    assert.equal(state.seq, 0);
+    assert.deepEqual(state.filters, opened);
+    state = webhookLogReducer(state, { type: "reload" });
+    assert.equal(state.status, "loading");
+    assert.deepEqual(state.filters, opened);
+  });
+
+  it("ends with the chip's ×, a choice in either chip, and Clear filters", () => {
+    const after = (patch: Partial<WebhookLogFilters>) => {
+      const state = webhookLogReducer(loaded(), {
+        type: "filters",
+        filters: { ...allSkipped(opened), ...patch },
+      });
+      assert.equal(state.seq, 1);
+      return state.filters;
+    };
+    assert.deepEqual(after({ results: [] }), { webhookId: "w1", results: [] });
+    assert.deepEqual(
+      after({ results: toggleResult(opened.results, "skipped") }),
+      plain,
+    );
+    assert.deepEqual(
+      after({ results: toggleResult(opened.results, "failed") }),
+      { webhookId: "w1", results: ["failed"] },
+    );
+    for (const webhookId of ["w1", "w2", null])
+      assert.deepEqual(after({ webhookId }), {
+        webhookId,
+        results: ["skipped"],
+      });
+    assert.deepEqual(after(NO_WEBHOOK_FILTERS), NO_WEBHOOK_FILTERS);
+  });
+
+  it("is plain Skipped when the webhook is on by the time the log answers", () => {
+    const state = loaded(page(["a", "b", "c"], { off_since: null }));
+    assert.deepEqual(state.filters, plain);
+    assert.equal(state.rows.length, 3);
+    assert.equal(state.status, "loaded");
+  });
+
+  it("starts again, rather than mix two pauses, when an older page is from another", () => {
+    for (const off_since of ["2026-12-24T17:00:00.000Z", null]) {
+      let state = loaded(page(["b"], { total: 2, next: "c" }));
+      state = webhookLogReducer(state, { type: "more" });
+      state = webhookLogReducer(state, {
+        type: "moreLoaded",
+        seq: 0,
+        page: page(["z"], { off_since }),
+      });
+      assert.equal(state.status, "loading");
+      assert.equal(state.seq, 1);
+      assert.deepEqual(state.rows, []);
+    }
+  });
+
+  it("starts again when the webhook is found on, off again or gone", () => {
+    for (const webhooks of [
+      [hook(null)],
+      [hook("2026-12-24T17:00:00.000Z")],
+      [],
+    ]) {
+      const state = webhookLogReducer(loaded(), { type: "webhooks", webhooks });
+      assert.equal(state.status, "loading");
+      assert.equal(state.seq, 1);
+      assert.equal(state.webhooks, webhooks);
+    }
+    const other = webhookLogReducer(
+      { ...loaded(), filters: plain, offSince: null },
+      { type: "webhooks", webhooks: [hook(since)] },
+    );
+    assert.equal(other.status, "loaded");
   });
 });

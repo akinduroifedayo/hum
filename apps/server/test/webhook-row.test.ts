@@ -102,7 +102,7 @@ test("a pause keeps who made it through a later edit, and counts what it skipped
   assert.equal(edited.updated_by_name, "Ada Admin");
   assert.deepEqual(edited.off, paused);
   assert.equal(edited.skipped_count, 2);
-  // The log has no date filter, so it also shows the two from before the pause.
+  // `Result: Skipped` also has the two from before the pause.
   assert.equal(await listed(id, ["skipped"]), 4);
 
   advance(30 * DAY - 1000);

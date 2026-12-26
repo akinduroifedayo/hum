@@ -75,6 +75,7 @@ import {
 } from "./webhook-delivery.ts";
 import {
   loggedDeliveries,
+  SKIPPED_SINCE_OFF,
   webhookLog,
   webhookLogDetail,
 } from "./webhook-log.ts";
@@ -369,8 +370,7 @@ export function createWebhookSetup({
        CROSS JOIN LATERAL (
          SELECT max((SELECT max(t.tried_at) FROM webhook_try t
                      WHERE t.delivery_id = d.id AND t.outcome = 'accepted')) AS last_accepted_at,
-                count(*) FILTER (WHERE d.result = 'skipped' AND (w.off_since IS NULL
-                  OR d.created_at >= w.off_since))::int AS skipped_count,
+                count(*) FILTER (WHERE ${SKIPPED_SINCE_OFF})::int AS skipped_count,
                 count(*) FILTER (WHERE d.result IN ('failed', 'skipped'))::int AS resendable_count,
                 count(*) FILTER (WHERE d.result = 'retry')::int AS retrying_count
          FROM (${logged}) d WHERE d.webhook_id = w.id

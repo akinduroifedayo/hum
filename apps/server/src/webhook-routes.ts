@@ -172,18 +172,28 @@ export function mountWebhookRoutes(routes: RouteGate, webhooks: WebhookSetup) {
   gate.get(
     "/api/sites/:siteId/webhooks/deliveries",
     async (c, { actor, siteId }) => {
-      const { webhook_id, result, before, limit } = c.req.query();
+      const { webhook_id, result, skipped_since_off, before, limit } =
+        c.req.query();
       const results = result?.split(",");
       if (
         Object.entries(c.req.queries()).some(
           ([key, values]) =>
-            !["webhook_id", "result", "before", "limit"].includes(key) ||
-            values.length !== 1,
+            ![
+              "webhook_id",
+              "result",
+              "skipped_since_off",
+              "before",
+              "limit",
+            ].includes(key) || values.length !== 1,
         ) ||
         (webhook_id !== undefined && !uuid(webhook_id)) ||
         (before !== undefined && !decodeCursor(before)) ||
         (limit !== undefined && !/^(?:[1-9][0-9]?|100)$/.test(limit)) ||
-        (results !== undefined && !listOf(isResult)(results))
+        (results !== undefined && !listOf(isResult)(results)) ||
+        (skipped_since_off !== undefined &&
+          (skipped_since_off !== "true" ||
+            !webhook_id ||
+            results !== undefined))
       )
         return answer(c, { error: "bad_request" });
       return answer(
@@ -191,6 +201,7 @@ export function mountWebhookRoutes(routes: RouteGate, webhooks: WebhookSetup) {
         await webhooks.deliveries(actor, siteId, {
           webhook_id,
           result: results,
+          skipped_since_off: skipped_since_off === "true",
           before,
           limit: limit ? Number(limit) : undefined,
         }),

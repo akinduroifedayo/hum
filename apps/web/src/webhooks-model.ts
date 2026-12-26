@@ -334,7 +334,8 @@ export function webhookRow(
               amber: false,
               opens: {
                 webhookId: id,
-                results: ["skipped"],
+                results: [],
+                skippedSinceOff: webhook.skipped_count,
               } satisfies WebhookLogFilters,
             },
           ]

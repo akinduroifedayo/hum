@@ -7,6 +7,7 @@ import {
   type WebhookResult,
   type WebhookTry,
 } from "@hum/session";
+import { ANY } from "../../audit/chip-menu.ts";
 import { shortWhen } from "../../audit-model.ts";
 import {
   type DeliveryRecordKind,
@@ -29,6 +30,29 @@ export const NO_WEBHOOK_FILTERS: WebhookLogFilters = {
 
 export const isFiltered = ({ results, webhookId }: WebhookLogFilters) =>
   results.length > 0 || webhookId !== null;
+
+/** Every delivery the webhook skipped, once `2 events skipped` no longer holds. */
+export const allSkipped = ({
+  skippedSinceOff,
+  ...filters
+}: WebhookLogFilters): WebhookLogFilters =>
+  skippedSinceOff === undefined
+    ? filters
+    : { ...filters, results: ["skipped"] };
+
+/** What the `Result` chip says, and the choices ticked in its menu. */
+export function resultChip({ results, skippedSinceOff }: WebhookLogFilters): {
+  value: string | null;
+  ticked: readonly string[];
+} {
+  if (skippedSinceOff !== undefined)
+    return { value: words.skippedSinceOff(skippedSinceOff), ticked: [] };
+  if (results.length === 0) return { value: null, ticked: [ANY] };
+  return {
+    value: results.map((result) => words.result[result]()).join(", "),
+    ticked: results,
+  };
+}
 
 /** Picking every result is the same as picking none. */
 export function toggleResult(
@@ -250,6 +274,8 @@ interface WebhookLogState {
   next: string | null;
   more: "idle" | "loading" | "failed";
   loadedAt: string | null;
+  /** When the webhook of `skippedSinceOff` went off. Every row is from since then. */
+  offSince: string | null;
   webhooks: WebhookState[];
   /** Hum refused a send because the workspace is read-only. Refresh asks again. */
   readOnly: boolean;
@@ -281,6 +307,7 @@ export function initialWebhookLog(filters: WebhookLogFilters): WebhookLogState {
     next: null,
     more: "idle",
     loadedAt: null,
+    offSince: null,
     webhooks: [],
     readOnly: false,
     chosen: new Set(),
@@ -296,6 +323,17 @@ const load = (
   webhooks: state.webhooks,
 });
 
+/** The filters as the server's answer has them. An answer names no pause while the webhook is on. */
+function counted(
+  filters: WebhookLogFilters,
+  { total, off_since }: WebhookLog,
+): WebhookLogFilters {
+  if (filters.skippedSinceOff === undefined) return filters;
+  return off_since === null
+    ? allSkipped(filters)
+    : { ...filters, skippedSinceOff: total };
+}
+
 export function webhookLogReducer(
   state: WebhookLogState,
   action: WebhookLogAction,
@@ -309,20 +347,30 @@ export function webhookLogReducer(
       };
     case "filters":
       return state.filters.webhookId === action.filters.webhookId &&
-        state.filters.results.join() === action.filters.results.join()
+        state.filters.results.join() === action.filters.results.join() &&
+        state.filters.skippedSinceOff === action.filters.skippedSinceOff
         ? state
         : load(state, action.filters);
     case "reload":
       return load(state, state.filters);
-    case "webhooks":
-      return state.status === "refused"
-        ? state
-        : { ...state, webhooks: action.webhooks };
+    case "webhooks": {
+      if (state.status === "refused") return state;
+      const next = { ...state, webhooks: action.webhooks };
+      const { skippedSinceOff, webhookId } = state.filters;
+      if (state.status !== "loaded" || skippedSinceOff === undefined)
+        return next;
+      const now = action.webhooks.find(({ id }) => id === webhookId);
+      return (now?.off_since ?? null) === state.offSince
+        ? next
+        : load(next, state.filters);
+    }
     case "loaded":
       return action.seq !== state.seq || state.status === "refused"
         ? state
         : {
             ...state,
+            filters: counted(state.filters, action.page),
+            offSince: action.page.off_since,
             status: "loaded",
             rows: action.page.deliveries,
             total: action.page.total,
@@ -337,9 +385,12 @@ export function webhookLogReducer(
       return { ...state, more: "loading" };
     case "moreLoaded": {
       if (action.seq !== state.seq || state.more !== "loading") return state;
+      if (action.page.off_since !== state.offSince)
+        return load(state, state.filters);
       const known = new Set(state.rows.map(({ id }) => id));
       return {
         ...state,
+        filters: counted(state.filters, action.page),
         rows: [
           ...state.rows,
           ...action.page.deliveries.filter(({ id }) => !known.has(id)),

@@ -1062,7 +1062,7 @@ describe("the row", () => {
       {
         text: "14 events skipped",
         amber: false,
-        opens: { webhookId: webhook().id, results: ["skipped"] },
+        opens: { webhookId: webhook().id, results: [], skippedSinceOff: 14 },
       },
     ]);
   });

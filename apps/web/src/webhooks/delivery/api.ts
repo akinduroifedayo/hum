@@ -23,7 +23,11 @@ export interface WebhookLogFilters {
   /** Any of these, or every one when empty. */
   results: readonly WebhookResult[];
   webhookId: string | null;
-  /** From the count this was opened from, such as `14 events skipped`. */
+  /**
+   * How many `webhookId` skipped since it went off, as the server last said,
+   * when the log is open on `2 events skipped`. `results` is then empty.
+   */
+  skippedSinceOff?: number;
 }
 
 /** What this page needs of a webhook. Its address is never kept here. */
@@ -31,6 +35,7 @@ export interface WebhookState {
   id: string;
   name: string;
   off: NonNullable<WebhookView["off"]>["reason"] | null;
+  off_since: string | null;
 }
 
 const errors = [
@@ -147,6 +152,7 @@ function parseLog(v: unknown): WebhookLog {
     deliveries: listOf(log.deliveries, parseRow),
     total: whole(log.total),
     skipped_count: whole(log.skipped_count),
+    off_since: textOrNull(log.off_since),
     next: textOrNull(log.next),
   };
 }
@@ -161,16 +167,12 @@ function parseDetail(v: unknown): WebhookLogDetail {
 
 function parseWebhook(v: unknown): WebhookState {
   const webhook = fields(v);
+  const off = webhook.off === null ? null : fields(webhook.off);
   return {
     id: text(webhook.id),
     name: text(webhook.name),
-    off:
-      webhook.off === null
-        ? null
-        : oneOf(
-            ["restore", "paused", "failures"] as const,
-            fields(webhook.off).reason,
-          ),
+    off: off && oneOf(["restore", "paused", "failures"] as const, off.reason),
+    off_since: off && text(off.since),
   };
 }
 
@@ -200,10 +202,11 @@ export function createWebhookLogApi(
   const base = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}/webhooks`;
   return {
-    list: (siteId, { results, webhookId }, before, signal) => {
+    list: (siteId, { results, webhookId, skippedSinceOff }, before, signal) => {
       const query = new URLSearchParams();
       if (webhookId) query.set("webhook_id", webhookId);
-      if (results.length > 0) query.set("result", results.join(","));
+      if (skippedSinceOff !== undefined) query.set("skipped_since_off", "true");
+      else if (results.length > 0) query.set("result", results.join(","));
       if (before) query.set("before", before);
       return call(
         `${base(siteId)}/deliveries${query.size ? `?${query}` : ""}`,

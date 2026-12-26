@@ -18,6 +18,13 @@ export const loggedDeliveries = (now: string) => `
  WHERE d.created_at > ${now}::timestamptz - interval '720 hours'
    AND coalesce(s.epoch,d.test_epoch)=(SELECT id FROM sync_epoch)`;
 
+/**
+ * Whether delivery `d` was skipped since webhook `w` went off. While `w` is on
+ * there is no such time, so each one skipped counts.
+ */
+export const SKIPPED_SINCE_OFF = `(d.result='skipped'
+ AND (w.off_since IS NULL OR w.deleted_at IS NOT NULL OR d.created_at >= w.off_since))`;
+
 // Only the record reference and event times cross the log boundary.
 export async function webhookLog(
   pool: Pool,
@@ -32,6 +39,8 @@ export async function webhookLog(
     delivery: WebhookLogRow | null;
     total: number;
     skipped_count: number;
+    off_since: Date | null;
+    cursor_at: string | null;
   }>(
     `
  WITH available AS (
@@ -40,6 +49,7 @@ export async function webhookLog(
  WHERE w.site_id=$1
    AND ($3::uuid IS NULL OR w.id=$3)
    AND ($4::uuid IS NULL OR d.id=$4)
+   AND (NOT $9 OR ${SKIPPED_SINCE_OFF})
  ), page AS (
  SELECT * FROM available WHERE ($5::text[] IS NULL OR result=ANY($5))
  AND ($6::timestamptz IS NULL OR (created_at,id)<($6,$7::uuid))
@@ -48,7 +58,10 @@ export async function webhookLog(
  SELECT count(*) FILTER (WHERE $5::text[] IS NULL OR result=ANY($5))::int total,
  count(*) FILTER (WHERE result='skipped')::int skipped_count FROM available
  )
- SELECT totals.*, CASE WHEN p.id IS NOT NULL THEN jsonb_build_object(
+ SELECT totals.*,
+ (SELECT off_since FROM webhook WHERE $9 AND id=$3 AND site_id=$1 AND deleted_at IS NULL) AS off_since,
+ to_char(p.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at,
+ CASE WHEN p.id IS NOT NULL THEN jsonb_build_object(
  'id',p.id,'webhook_id',p.webhook_id,'name',p.name,'removed',p.removed,
  'event',coalesce(e.kind,'test'),'record_id',e.record_id,'record_table',e.record_table,
  'created_at',p.created_at,'made_at',e.made_at,'reached_at',coalesce(e.created_at,p.created_at),
@@ -67,17 +80,19 @@ export async function webhookLog(
       cursor?.at,
       cursor?.id,
       limit + 1,
+      query.skipped_since_off ?? false,
     ],
   );
   const deliveries = rows.flatMap((r) => (r.delivery ? [r.delivery] : []));
-  const last = deliveries[limit - 1];
+  const last = rows[limit - 1];
   return {
     deliveries: deliveries.slice(0, limit),
     total: rows[0]?.total ?? 0,
     skipped_count: rows[0]?.skipped_count ?? 0,
+    off_since: rows[0]?.off_since?.toISOString() ?? null,
     next:
-      deliveries.length > limit && last
-        ? encodeCursor(new Date(last.created_at).toISOString(), last.id)
+      deliveries.length > limit && last?.delivery && last.cursor_at
+        ? encodeCursor(last.cursor_at, last.delivery.id)
         : null,
   };
 }

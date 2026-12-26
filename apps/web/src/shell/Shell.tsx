@@ -297,6 +297,7 @@ import {
   unsavedDraft,
 } from "../unsaved-draft.ts";
 import type { WebhookLogFilters } from "../webhooks/delivery/api.ts";
+import { allSkipped, NO_WEBHOOK_FILTERS } from "../webhooks/delivery/model.ts";
 import { WebhookDeliveryLogPage } from "../webhooks/delivery/WebhookDeliveryLogPage.tsx";
 import {
   type WebhooksArrival,
@@ -995,9 +996,16 @@ export function Shell({
   }, [lostWebhooks, notify, page, session, site.id, site.name, setPage]);
   const [webhookLog, setWebhookLog] = useState<{
     siteId: string;
-    filters: Partial<WebhookLogFilters>;
+    filters: WebhookLogFilters;
     install: WebhookInstall;
   } | null>(null);
+  const openedWebhookLog = useCallback(
+    () =>
+      setWebhookLog(
+        (log) => log && { ...log, filters: allSkipped(log.filters) },
+      ),
+    [],
+  );
   const [webhooksArrive, setWebhooksArrive] = useState<WebhooksArrival | null>(
     null,
   );
@@ -1007,7 +1015,11 @@ export function Shell({
     install: WebhookInstall,
   ) =>
     guard(() => {
-      setWebhookLog({ siteId: site.id, filters, install });
+      setWebhookLog({
+        siteId: site.id,
+        filters: { ...NO_WEBHOOK_FILTERS, ...filters },
+        install,
+      });
       setPage("webhook-log");
     });
   const backToWebhooks = () => {
@@ -4025,6 +4037,7 @@ export function Shell({
               initial={
                 webhookLog?.siteId === site.id ? webhookLog.filters : undefined
               }
+              onOpened={openedWebhookLog}
               onBack={backToWebhooks}
               onOpenRecord={openDeliveryLogRecord}
               onSignedOut={sites.onSitesChanged}

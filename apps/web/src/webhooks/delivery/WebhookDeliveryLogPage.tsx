@@ -26,10 +26,12 @@ import {
 import { webhookLogCopy as words } from "./copy.ts";
 import { DeliverySheet } from "./DeliverySheet.tsx";
 import {
+  allSkipped,
   eventText,
   isFiltered,
   NO_WEBHOOK_FILTERS,
   recordOf,
+  resultChip,
   resultView,
   toggleResult,
   waitReason,
@@ -57,6 +59,8 @@ export interface WebhookDeliveryLogPageProps {
   install: WebhookInstall;
   /** A webhook's `Show its deliveries`, or its trouble or skipped line. */
   initial?: Partial<WebhookLogFilters>;
+  /** It has taken `initial`, whose count is this opening's alone. */
+  onOpened?: () => void;
   api?: WebhookLogApi;
   /** Back to the webhooks list. */
   onBack: () => void;
@@ -79,6 +83,7 @@ function LogPage({
   online,
   install,
   initial,
+  onOpened,
   api: given,
   onBack,
   onOpenRecord,
@@ -104,11 +109,15 @@ function LogPage({
   const focusFrom = useRef<number | null>(null);
 
   useEffect(() => heading.current?.focus(), []);
+  useEffect(() => onOpened?.(), [onOpened]);
   useEffect(() => {
     const from = focusFrom.current;
     if (from === null || state.more === "loading") return;
     focusFrom.current = null;
-    list.current?.querySelector<HTMLElement>(`[data-index="${from}"]`)?.focus();
+    const row = list.current?.querySelector<HTMLElement>(
+      `[data-index="${from}"]`,
+    );
+    (row ?? heading.current)?.focus();
   }, [state.more]);
   // Settling a send can take away the button that had focus.
   useEffect(() => {
@@ -216,7 +225,9 @@ function LogPage({
             matches={
               filtered && view !== "loading" ? log.matches(state.total) : null
             }
-            onSet={(patch) => setFilters({ ...state.filters, ...patch })}
+            onSet={(patch) =>
+              setFilters({ ...allSkipped(state.filters), ...patch })
+            }
             onClear={() => setFilters(NO_WEBHOOK_FILTERS)}
           />
         ) : null}
@@ -427,27 +438,26 @@ function Filters({
 }) {
   const [expanded, setExpanded] = useState(false);
   const { results, webhookId } = filters;
+  const { value, ticked } = resultChip(filters);
   const chips = [
     {
-      active: results.length > 0,
+      active: value !== null,
       chip: (
         <ChipMenu
           key="result"
           label={log.filter.chip(
             words.columns.result(),
-            results.length > 0
-              ? results.map((r) => words.result[r]()).join(", ")
-              : log.filter.all(),
+            value ?? log.filter.all(),
           )}
           name={words.columns.result()}
-          active={results.length > 0}
+          active={value !== null}
           onClear={() => onSet({ results: [] })}
           choice="multiple"
         >
           <ChipMenuRows>
             <ChipMenuGroup
               choice="single"
-              selected={results.length === 0 ? [ANY] : []}
+              selected={ticked.includes(ANY) ? [ANY] : []}
             >
               <MenuOption
                 id={ANY}
@@ -456,7 +466,7 @@ function Filters({
               />
             </ChipMenuGroup>
             <MenuSeparator />
-            <ChipMenuGroup choice="multiple" selected={results}>
+            <ChipMenuGroup choice="multiple" selected={ticked}>
               {webhookResults.map((choice) => (
                 <MenuOption
                   key={choice}
