@@ -769,6 +769,9 @@ export function SignedIn({
     online: connection === "online" && !networkDown,
     syncedAt: profile.syncedAt,
   });
+  // Read through a ref: a new approvals store would drop a typed rejection.
+  const recountApprovals = useRef(notifications.recount);
+  recountApprovals.current = notifications.recount;
   // Outside agents' proposals (#572), kept here for the Inbox row and badge on every tab.
   const agentProposals = useAgentProposals({
     server,
@@ -1051,8 +1054,13 @@ export function SignedIn({
         : null,
     [server, token, personId, siteId, mayReadRecords, guest],
   );
+  // A decision or a reassignment changes what waits, so Hum counts it again.
+  const refreshOrders = useCallback(() => {
+    approvals?.load();
+    recountApprovals.current();
+  }, [approvals]);
   const workApprovals = useApprovals({
-    refreshOrders: approvals?.load,
+    refreshOrders,
     server,
     token,
     personId,

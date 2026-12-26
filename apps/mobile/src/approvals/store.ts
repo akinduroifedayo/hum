@@ -274,19 +274,18 @@ export function approvalStore(
     cache.delete(item.approval_id);
     const queue = state.queue;
     const row = queue?.items.find((r) => r.approval_id === item.approval_id);
-    const counted = (r: ApprovalQueue["items"][number]) =>
-      r.waits_for_me || r.waits_for.kind === "nobody";
-    const items = queue?.items.filter((r) => r !== row) ?? [];
     set({
       reason: remainingDraft(decision),
       queue:
         queue && row
           ? {
               ...queue,
-              items,
-              count: Math.max(0, queue.count - Number(counted(row))),
-              // Until Hum is read again. The list comes oldest first.
-              oldest_asked_at: items.find(counted)?.asked_at ?? null,
+              items: queue.items.filter((r) => r !== row),
+              count: Math.max(
+                0,
+                queue.count -
+                  Number(row.waits_for_me || row.waits_for.kind === "nobody"),
+              ),
             }
           : queue,
       item: {

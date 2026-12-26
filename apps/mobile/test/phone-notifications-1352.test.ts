@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
-import { parseApprovalQueue } from "@hum/session";
 import { humTheme } from "@hum/tokens";
 import * as notifications from "../src/inbox/notifications.ts";
 import * as swipe from "../src/inbox/swipe-read.ts";
@@ -124,6 +123,7 @@ function open(over: object = {}, props: object = {}, look: Look = {}) {
       },
       waitedPastDelay: true,
       online: true,
+      open: note("open"),
       refresh: note("refresh"),
       markRead: note("read"),
       recordOnPhone: () => true,
@@ -190,17 +190,14 @@ describe("the Inbox tab on a phone", () => {
   it("opens approvals from the waiting row", () => {
     for (const platform of platforms) {
       const { calls, show } = open(
-        {},
         {
-          approvals: parseApprovalQueue({
-            available: true,
-            scope: "me",
-            may_see_everyone: false,
+          approvals: {
             count: 1,
-            oldest_asked_at: new Date(NOW - 60000).toISOString(),
-            items: [],
-          }),
+            oldest_at: new Date(NOW - 60000).toISOString(),
+            oldest_age_seconds: 60,
+          },
         },
+        {},
         { platform },
       );
       tap(button(show(), "Approvals, 1 waiting · oldest 1 min"));
@@ -419,7 +416,8 @@ describe("the Inbox tab on a phone", () => {
     );
     assert.ok(lines.includes(`[${readRow}]`));
     tap(button(show(), "Try again"));
-    assert.deepEqual(calls, [["refresh"]]);
+    // The feed is in view, so this opens it.
+    assert.deepEqual(calls, [["open"]]);
     // Android says it in the bar at the bottom of the screen.
     const android = screen(open(failed, {}, { platform: "android" }).show());
     assert.ok(!android.includes("[Try again]"));

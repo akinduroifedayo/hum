@@ -180,27 +180,20 @@ test("Approvals comes first, remains empty without a count and disappears withou
     requests: null,
     now: NOW,
   };
-  const rows = waitingRows({ ...input, approvals: queue });
+  const waits = { count: 2, oldest_at: at, oldest_age_seconds: 3600 };
+  const rows = waitingRows({ ...input, approvals: waits });
   assert.equal(rows[0]?.id, "approvals");
   assert.equal(rows[0]?.tone, "neutral");
   assert.match(rows[0]?.sub ?? "", /2 waiting.*1 h/);
+  const nothing = { count: 0, oldest_at: null, oldest_age_seconds: null };
   assert.equal(
-    waitingRows({
-      ...input,
-      approvals: {
-        ...queue,
-        count: 0,
-        oldest_asked_at: null,
-        items: [],
-      },
-    })[0]?.sub,
+    waitingRows({ ...input, approvals: nothing })[0]?.sub,
     "Nothing is waiting for your approval",
   );
-  assert.ok(
-    !waitingRows({ ...input, approvals: { ...queue, available: false } }).some(
-      (r) => r.id === "approvals",
-    ),
-  );
+  for (const approvals of [null, undefined])
+    assert.ok(
+      !waitingRows({ ...input, approvals }).some((r) => r.id === "approvals"),
+    );
 });
 test("a stale answer reloads without replay, retaining the exact reason and the changed fields", async () => {
   const { store, calls, server } = setup();
@@ -1113,72 +1106,6 @@ test("the facts keep the rule's name from when it asked", async () => {
     show(),
     "Sky Reed stays the backup. The rule “Costly repairs” doesn’t change, so the next one still goes to Rio Bell.",
   );
-});
-
-const ago = (days: number) => new Date(NOW - days * 86400000).toISOString();
-test("the Inbox row reads the age and count Hum sent, whatever the list shows", async () => {
-  for (const scope of ["me", "everyone"] as const) {
-    const { store, server } = setup(true);
-    const others = { ...item("z"), asked_at: ago(9), waits_for_me: false };
-    server.list = () => ({
-      ...queue,
-      scope,
-      may_see_everyone: true,
-      oldest_asked_at: ago(3),
-      items: scope === "me" ? queue.items : [others, ...queue.items],
-    });
-    await store.queue(scope);
-    const row = () =>
-      waitingRows({
-        held: ["Admin"],
-        inbox: emptyInbox,
-        requests: null,
-        approvals: store.state().queue,
-        now: NOW,
-      })[0];
-    assert.equal(row()?.sub, "2 waiting · oldest 3 d");
-    const badge = () =>
-      inboxBadge({
-        unread: 1,
-        requestsWaiting: 0,
-        needsReview: 0,
-        approvals: store.state().queue?.count ?? 0,
-      });
-    assert.deepEqual(badge(), { count: 3, tone: "neutral" });
-    server.list = () => ({
-      ...queue,
-      scope,
-      may_see_everyone: true,
-      count: 0,
-      oldest_asked_at: null,
-      items: scope === "me" ? [] : [others],
-    });
-    await store.queue(scope);
-    assert.equal(row()?.sub, "Nothing is waiting for your approval");
-    assert.equal(row()?.count, 0);
-    assert.deepEqual(badge(), { count: 1, tone: "neutral" });
-  }
-});
-
-test("after a decision the oldest age is of what still waits, before Hum is read again", async () => {
-  const { store, server } = setup();
-  server.list = () => ({
-    ...queue,
-    oldest_asked_at: ago(3),
-    items: [{ ...item("a"), asked_at: ago(3) }, item("b")],
-  });
-  await store.queue();
-  store.open("a");
-  await tick();
-  const row = store.state().item;
-  assert.ok(row);
-  server.list = () => {
-    throw new Error("signal lost");
-  };
-  await store.send(row, { kind: "reject", reason: "Check seal size" });
-  await tick();
-  assert.equal(store.state().queue?.count, 1);
-  assert.equal(store.state().queue?.oldest_asked_at, at);
 });
 
 test("access that ends leaves nothing of the approval on screen or in memory", async () => {
