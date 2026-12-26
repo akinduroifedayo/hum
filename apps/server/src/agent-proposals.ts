@@ -33,6 +33,7 @@ import {
   type AssetError,
   type AssetFieldValue,
   type AssetState,
+  agentProposalKinds,
   agentProposeReason,
   agentTextFields,
   closedLine,
@@ -1003,6 +1004,7 @@ export type ProposalThen = Readonly<
   Pick<
     ProposalRow,
     | "site_id"
+    | "kind"
     | "status"
     | "work_order_id"
     | "asset_id"
@@ -1011,12 +1013,24 @@ export type ProposalThen = Readonly<
   >
 >;
 
+const STATUSES: Readonly<Record<Status, true>> = {
+  waiting: true,
+  confirmed: true,
+  rejected: true,
+  closed: true,
+};
+export const isProposalKind = (value: unknown): value is AgentProposalKind =>
+  (agentProposalKinds as readonly unknown[]).includes(value);
+export const isProposalStatus = (value: unknown): value is Status =>
+  typeof value === "string" && Object.hasOwn(STATUSES, value);
+
 /**
  * Whether the person may now read a proposal as it was `then`, by the rules
  * `detail` reads it by; `role_refused` is a create that made no record. Its one
  * word is all it gives, and it only reads: the service's own reads first make
  * decisions past their Undo final, which writes records as the person who
- * decided. A location removed since is gone to it, as to the location's readers.
+ * decided. A location removed since is gone to it, as to the location's readers,
+ * and so is a kind or status Hum doesn't know: no rule says who reads that.
  */
 export async function proposalReadable(
   db: Db,
@@ -1025,7 +1039,12 @@ export async function proposalReadable(
   then: ProposalThen,
 ): Promise<"readable" | "not_found" | "role_refused"> {
   const row = await readProposal(db, id);
-  if (row?.site_id !== then.site_id) return "not_found";
+  if (
+    row?.site_id !== then.site_id ||
+    !isProposalKind(then.kind) ||
+    !isProposalStatus(then.status)
+  )
+    return "not_found";
   const { location_id } = then;
   if (
     location_id &&

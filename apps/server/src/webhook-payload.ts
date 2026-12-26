@@ -14,7 +14,12 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
-import { type ProposalThen, proposalReadable } from "./agent-proposals.ts";
+import {
+  isProposalKind,
+  isProposalStatus,
+  type ProposalThen,
+  proposalReadable,
+} from "./agent-proposals.ts";
 import { createAgentsService } from "./agents.ts";
 import { createAssetsService } from "./assets.ts";
 import { readAuditEntry } from "./audit.ts";
@@ -323,8 +328,17 @@ async function proposalAt(
     (change) => change.table === "agent_proposal" && change.record_id === id,
   );
   if (!told) return null;
+  const known = (
+    [
+      [told.fields.kind, isProposalKind],
+      [told.fields.status, isProposalStatus],
+    ] as const
+  ).every(([says, is]) =>
+    [says?.before, says?.after].every((value) => value == null || is(value)),
+  );
+  if (!known) return null;
   const { rows } = await pool.query<ProposalThen>(
-    `SELECT site_id, after_value ->> 'status' AS status,
+    `SELECT site_id, after_value ->> 'kind' AS kind, after_value ->> 'status' AS status,
             after_value ->> 'work_order_id' AS work_order_id, after_value ->> 'asset_id' AS asset_id,
             after_value ->> 'location_id' AS location_id, after_value ->> 'request_id' AS request_id
      FROM audit_entry

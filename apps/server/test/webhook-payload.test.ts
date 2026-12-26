@@ -10,6 +10,7 @@ import {
   withActor,
 } from "@hum/db";
 import {
+  type AgentProposalKind,
   agentWrites,
   backlogViewSettings,
   isNotificationKind,
@@ -2571,14 +2572,28 @@ async function everyKind(copilot: Awaited<ReturnType<typeof proposer>>) {
       [order],
     )
   ).rows[0] as { priority: number };
-  const [asset, bay] = await as(h.admin, async (tx) => [
+  const [asset, bay, filler] = await as(h.admin, async (tx) => [
     await createRecord(tx, "asset", {
       site_id: site,
       name: "Packer fan",
       location_id: line,
     }),
     await createRecord(tx, "location", { site_id: site, name: "Packing bay" }),
+    await createRecord(tx, "asset", {
+      site_id: site,
+      name: "Filler",
+      location_id: line,
+    }),
   ]);
+  const meter = text(
+    await api(
+      "Planner",
+      "POST",
+      `/api/sites/${site}/assets/${filler.id}/meters`,
+      { name: "Strokes", kind: "counter", unit: "strokes" },
+    ),
+    "meter.id",
+  );
   const request = randomUUID();
   await as(id("Technician"), (tx) =>
     createRecord(tx, "request", {
@@ -2654,7 +2669,14 @@ async function everyKind(copilot: Awaited<ReturnType<typeof proposer>>) {
       `/api/requests/${request}/decision`,
       { kind: "approve", title: "Refit the guard", work_type: "corrective" },
     ),
-  };
+    meter_reading: await ask(
+      "asset",
+      filler.id,
+      "POST",
+      `${at}/meters/${meter}/readings`,
+      { value: 120, recorded_at: new Date(Date.now() - 60_000).toISOString() },
+    ),
+  } satisfies Record<AgentProposalKind, object>;
 }
 
 /** Every envelope's proposal is safe to send: no address, key, source, proposed value's column or decider's list. */
@@ -2690,7 +2712,7 @@ test("each kind of proposal goes to the roles the trail shows it to, in the trai
     "Planner and Manager",
   ];
   // One that made no record: who may export the trail and could make the record.
-  const expected: Record<string, string[]> = {
+  const expected: Record<AgentProposalKind, string[]> = {
     create: ["Planner and Manager"],
     change: readsSite,
     priority: readsSite,
@@ -2699,6 +2721,7 @@ test("each kind of proposal goes to the roles the trail shows it to, in the trai
     location_create: ["Admin", "Manager", "Planner and Manager"],
     location_change: readsSite,
     triage: readsSite,
+    meter_reading: readsSite,
   };
   const pages: Parameters<typeof trailShows>[2] = new Map();
   const check = async (kind: NotificationKind, parity = true) => {
@@ -2907,8 +2930,17 @@ test("a proposal sent late says what its own change said, and nothing once its r
     "Too long",
   );
   assert.ok(!("error" in refused), JSON.stringify(refused));
-  for (const name of ["create", "asset_create", "location_create"] as const) {
-    const seen = await planner.detail(id("Planner"), asked[name].id);
+  for (const name of [
+    "create",
+    "asset_create",
+    "location_create",
+    "meter_reading",
+  ] as const) {
+    const seen = await planner.detail(
+      id("Planner"),
+      asked[name].id,
+      agentWrites,
+    );
     assert.ok(!("error" in seen), JSON.stringify(seen));
     const confirmed = await planner.confirm(id("Planner"), asked[name].id, {
       seen: seen.proposal.seen,
@@ -2921,7 +2953,12 @@ test("a proposal sent late says what its own change said, and nothing once its r
     attempt(await last(asked[name].id, "agent_proposal_made"), who, {
       deliveryId: asked[name].id,
     });
-  for (const name of ["change", "create", "asset_create"] as const)
+  for (const name of [
+    "change",
+    "create",
+    "asset_create",
+    "meter_reading",
+  ] as const)
     assert.deepEqual(await again(name), early.get(name), name);
   assert.ok(!JSON.stringify(await again("change")).includes("Too long"));
 
@@ -2963,6 +3000,7 @@ test("a proposal sent late says what its own change said, and nothing once its r
   for (const [name, table] of [
     ["asset_change", "asset"],
     ["location_change", "location"],
+    ["meter_reading", "asset"],
   ] as const) {
     assert.ok(await again(name, viewer), name);
     await remove(table, asked[name].linked as string);
@@ -3009,31 +3047,38 @@ test("reading a proposal writes nothing, with an Undo overdue, and needs no more
   const asked = await everyKind(copilot);
   const wide = await account(["Planner", "Manager"], "Read only feed");
   // Each is decided with its Undo long over, so any read that decides would write.
-  for (const { id: proposal } of Object.values(asked)) {
-    const answer = await proposalsAt(Date.now() - 3_600_000).reject(
-      id("Planner"),
-      proposal,
-      "Kept to ourselves",
-    );
-    assert.ok(!("error" in answer), JSON.stringify(answer));
+  // A confirmed one would write its record, as the person who confirmed it. A
+  // confirmed create has no Undo: it is made at once.
+  const planner = proposalsAt(Date.now() - 3_600_000);
+  const shown = [];
+  for (const [name, { id: proposal }] of Object.entries(asked)) {
+    const seen = await planner.detail(id("Planner"), proposal, agentWrites);
+    assert.ok(!("error" in seen), JSON.stringify(seen));
+    shown.push({ name, proposal, seen: seen.proposal.seen });
+  }
+  for (const { name, proposal, seen } of shown) {
+    const answer =
+      name === "change" || name === "triage"
+        ? await planner.reject(id("Planner"), proposal, "Kept to ourselves")
+        : await planner.confirm(id("Planner"), proposal, {
+            seen,
+            ...(name === "create" && { urgency: "normal", priority: 3 }),
+          });
+    assert.ok(!("error" in answer), `${name}: ${JSON.stringify(answer)}`);
   }
   const everything = async () => {
-    const all: Record<string, unknown[]> = {};
-    for (const table of [
-      "agent_proposal",
-      "work_order",
-      "asset",
-      "location",
-      "request",
-      "audit_entry",
-      "hum_event",
-      "notification",
-    ])
-      all[table] = (
+    const { rows: tables } = await h.pool.query<{ name: string }>(
+      "SELECT c.oid::regclass::text AS name FROM pg_class c WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace ORDER BY 1",
+    );
+    const all: Record<string, unknown> = {};
+    for (const { name } of tables)
+      all[name] = (
         await h.pool.query(
-          `SELECT to_jsonb(t) AS row FROM ${table} t ORDER BY to_jsonb(t)::text`,
+          `SELECT count(*), md5(string_agg(t::text, ',' ORDER BY t::text)) FROM ${name} t`,
         )
-      ).rows;
+      ).rows[0];
+    for (const written of ["agent_proposal", "meter_reading", "notification"])
+      assert.ok(all[written], written);
     return all;
   };
   const pool = new Pool({
@@ -3056,9 +3101,13 @@ test("reading a proposal writes nothing, with an Undo overdue, and needs no more
         );
       }
       const { rows: pending } = await h.pool.query<{ id: string }>(
-        "SELECT max(id) AS id FROM audit_entry WHERE record_id = $1 AND table_name = 'agent_proposal'",
+        `SELECT max(e.id) AS id FROM audit_entry e JOIN agent_proposal p ON p.id = e.record_id
+         WHERE p.id = $1 AND p.pending IS NOT NULL AND e.table_name = 'agent_proposal'
+         HAVING count(*) > 0`,
         [proposal],
       );
+      assert.equal(pending.length, name.endsWith("create") ? 0 : 1, name);
+      if (!pending[0]) continue;
       const changes = (made.changes ?? []).map((c) => ({
         ...c,
         audit_entry_id: Number(pending[0]?.id),
@@ -3071,11 +3120,113 @@ test("reading a proposal writes nothing, with an Undo overdue, and needs no more
         );
     }
     assert.deepEqual(await everything(), before);
+
+    // The Undo was overdue all along: Hum's own sweep now writes the decisions.
+    assert.ok((await proposalsAt(Date.now()).finalizeDue()) >= 6);
+    const decided = await everything();
+    assert.notDeepEqual(decided.meter_reading, before.meter_reading);
+    const admin = await account(["Admin"], "Read only agent feed");
+    const program = await meterReader("Read only line reader");
+    await program.grant(true);
+    const { rows: about } = await h.pool.query<ReadEvent>(
+      `SELECT * FROM hum_event WHERE record_id = $1 AND kind IN ('agent_added', 'agent_key_issued')
+       UNION ALL SELECT e.* FROM hum_event e JOIN agent_grant g ON g.id = e.record_id WHERE g.agent_id = $1`,
+      [program.id],
+    );
+    assert.deepEqual(about.map(({ kind }) => kind).sort(), [
+      "agent_added",
+      "agent_grant_given",
+      "agent_key_issued",
+    ]);
+    const settled = await everything();
+    for (const event of about) await sent(event, admin, { pool });
+    for (const { id: proposal } of Object.values(asked))
+      for (const kind of [
+        "agent_proposal_made",
+        "agent_proposal_decided",
+      ] as const)
+        await sent(await last(proposal, kind), wide, { pool });
+    assert.deepEqual(await everything(), settled);
   } finally {
     await pool.end();
   }
-  // The Undo was overdue all along: Hum's own sweep now writes the decisions.
-  assert.ok((await proposalsAt(Date.now()).finalizeDue()) >= 8);
+});
+
+/** A made proposal's event, on an audit entry like its own but for `with`, as a newer Hum might leave one. */
+async function onEntry(
+  made: ReadEvent,
+  changed: { value?: object; site?: string },
+): Promise<ReadEvent> {
+  const { rows } = await withActor(h.pool, "system:example", (tx) =>
+    tx.client.query<{ id: string }>(
+      `INSERT INTO audit_entry (organisation_id, site_id, table_name, record_id, action, after_value, sync_seq, created_at, created_by)
+       SELECT organisation_id, coalesce($2::uuid, site_id), table_name, record_id, action, after_value || $3::jsonb, sync_seq, created_at, created_by
+       FROM audit_entry WHERE id = $1 RETURNING id`,
+      [
+        made.changes?.[0]?.audit_entry_id,
+        changed.site ?? null,
+        JSON.stringify(changed.value ?? {}),
+      ],
+    ),
+  );
+  return {
+    ...made,
+    changes: (made.changes ?? []).map((change) => ({
+      ...change,
+      audit_entry_id: Number(rows[0]?.id),
+    })),
+  };
+}
+
+test("a proposal of a kind or status Hum doesn't know isn't sent, and a column it doesn't know is left out", async () => {
+  const copilot = await proposer("Newer Copilot");
+  const order = await createOrder("Check the seal");
+  const wide = await account(["Planner", "Manager"], "Newer feed");
+  const made = await last(
+    await copilot.propose("PATCH", `/api/work-orders/${order}`, {
+      estimated_hours: 3,
+    }),
+    "agent_proposal_made",
+  );
+  const envelope = await sent(await onEntry(made, {}), wide);
+  assert.equal(fieldsOf(envelope, "agent_proposal")?.kind?.after, "change");
+
+  for (const value of [
+    { kind: "invented_kind" },
+    { kind: null },
+    { status: "invented_status" },
+    { status: null },
+  ])
+    assert.equal(
+      await attempt(await onEntry(made, { value }), wide),
+      null,
+      JSON.stringify(value),
+    );
+  const saying = (fields: object): ReadEvent => ({
+    ...made,
+    changes: (made.changes ?? []).map((change) => ({
+      ...change,
+      fields: { ...change.fields, ...fields },
+    })),
+  });
+  for (const fields of [
+    { kind: { before: null, after: "invented_kind" } },
+    { status: { before: "invented_status", after: "waiting" } },
+    { status: { before: null, after: 7 } },
+  ])
+    assert.equal(
+      await attempt(saying(fields), wide),
+      null,
+      JSON.stringify(fields),
+    );
+  assert.equal(await attempt(await onEntry(made, { site: away }), wide), null);
+
+  const canary = `canary${randomUUID()}`;
+  const body = JSON.stringify([
+    await sent(await onEntry(made, { value: { invented: canary } }), wide),
+    await sent(saying({ invented: { before: null, after: canary } }), wide),
+  ]);
+  assert.ok(!body.includes(canary) && !body.includes("invented"));
 });
 
 test("a PM summary names only the work orders its account reads now, and nothing once its event is gone", async () => {
