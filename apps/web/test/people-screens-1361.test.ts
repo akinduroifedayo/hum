@@ -988,6 +988,7 @@ const agentRow = (over: Any = {}) => ({
 const list = (over: Any = {}) =>
   ({
     people: [you, row()],
+    not_invited: [],
     agents: [],
     may_give_company_role: true,
     sign_in_sites: [],

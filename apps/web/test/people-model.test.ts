@@ -203,16 +203,14 @@ describe("people list", () => {
     assert.equal(
       onlyYou({
         people: [priya],
-        may_give_company_role: true,
-        sign_in_sites: [],
+        not_invited: [],
       }),
       true,
     );
     assert.equal(
       onlyYou({
         people: [priya, lena],
-        may_give_company_role: true,
-        sign_in_sites: [],
+        not_invited: [],
       }),
       false,
     );

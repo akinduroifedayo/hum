@@ -41,6 +41,7 @@ const AUDITED: Record<string, number> = {
   "delivery-log.css": 1,
   "import.css": 1,
   "notifications.css": 2,
+  "people.css": 1, // the invite results, focused from code the same way
   "pm-compliance.css": 1,
   "primitives.css": 2,
   // .loc-tree: the selected row draws the ring on :focus-visible. .loc-open: the
