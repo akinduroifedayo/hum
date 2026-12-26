@@ -413,7 +413,7 @@ export function PhoneDeliveryResolution({
       {reviewed ? (
         <Modal
           visible
-          animationType={reduceMotion ? "none" : "slide"}
+          animationType={reduceMotion ? "fade" : "slide"}
           presentationStyle="pageSheet"
           statusBarTranslucent={platform === "android"}
           navigationBarTranslucent={platform === "android"}

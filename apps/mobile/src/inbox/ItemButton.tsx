@@ -1,6 +1,4 @@
-import { StyleSheet } from "react-native";
 import { ActionButton } from "../shell/action-button";
-import { useShell } from "../shell/ui";
 
 /** A button inside something to decide: a pair or a stack keeps one height. */
 export function ItemButton({
@@ -17,7 +15,6 @@ export function ItemButton({
   busy?: boolean;
   onPress: () => void;
 }) {
-  const { platform } = useShell();
   return (
     <ActionButton
       label={label}
@@ -25,10 +22,7 @@ export function ItemButton({
       size="list"
       disabled={disabled}
       busy={busy}
-      style={platform === "ios" ? styles.iosButton : null}
       onPress={onPress}
     />
   );
 }
-
-const styles = StyleSheet.create({ iosButton: { minHeight: 50 } });

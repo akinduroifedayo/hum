@@ -236,7 +236,7 @@ const styles = StyleSheet.create({
   line: {
     minHeight: 40,
     paddingVertical: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
   },
   /** Takes back the button's own side padding. */
   flush: { marginLeft: -spacing.sm },
@@ -245,6 +245,6 @@ const styles = StyleSheet.create({
   more: {
     justifyContent: "center",
     alignItems: "flex-start",
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
   },
 });

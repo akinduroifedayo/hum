@@ -11,6 +11,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Note, TextButton } from "../auth/ui";
 import { ActionButton } from "../shell/action-button";
+import { useSheetMotion } from "../shell/sheet-motion";
 import { HumText, useShell } from "../shell/ui";
 import { Panel } from "../work-orders/blocks";
 import { saveError } from "./copy.ts";
@@ -51,11 +52,13 @@ export function RemoveDefaultPmSheet({
     });
   };
 
+  const motion = useSheetMotion();
+  const close = () => motion.leave(onClose);
   return (
     <FormSheet
       title={defaultPmText.remove()}
-      bottom
-      onClose={onClose}
+      bottom={motion}
+      onClose={close}
       footer={
         <>
           <ActionButton
@@ -68,7 +71,7 @@ export function RemoveDefaultPmSheet({
             label={defaultPmText.keep()}
             align="stretch"
             disabled={saving}
-            onPress={onClose}
+            onPress={close}
           />
         </>
       }

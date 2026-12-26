@@ -269,7 +269,7 @@ function DrawingPicker({
   return (
     <Modal
       visible
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle={ios ? "pageSheet" : "fullScreen"}
       onRequestClose={onClose}
     >

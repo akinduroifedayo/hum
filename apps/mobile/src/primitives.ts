@@ -129,10 +129,13 @@ export interface SegmentedLook {
   /** Grows past this when large text wraps a label. */
   minHeight: number;
   padding: number;
+  borderWidth: number;
   borderRadius: number;
   segmentRadius: number;
   trackColor: string;
+  trackLine: string;
   chosenColor: string;
+  chosenLine: string;
 }
 
 /** A segment label's words: where its lines may break (#676). */
@@ -142,7 +145,7 @@ export const labelWords = (label: string) => label.match(/\S+/g) ?? [];
  * Whether a row of `count` segments would split a word (#803). `track` is
  * the control's measured width and `widest` the widest label word measured
  * on one line. Each segment gets an equal share inside the track's padding
- * and the gaps, less its own side padding `padX`. When the widest word is
+ * and the gaps, less its own line and side padding `padX`. When the widest word is
  * wider than that, the segments stack into a list.
  */
 export function segmentsStack({
@@ -156,32 +159,35 @@ export function segmentsStack({
   track: number;
   widest: number;
   count: number;
-  look: Pick<SegmentedLook, "padding">;
+  look: Pick<SegmentedLook, "padding" | "borderWidth">;
   /** Between one segment and the next. */
   gap?: number;
   padX: number;
 }) {
   if (track <= 0 || widest <= 0 || count < 2) return false;
-  const share = (track - 2 * look.padding - gap * (count - 1)) / count;
-  return widest > share - 2 * padX;
+  const share =
+    (track - 2 * (look.padding + look.borderWidth) - gap * (count - 1)) / count;
+  return widest > share - 2 * (padX + look.borderWidth);
 }
 
 /** A segmented control: one tray with a raised choice (DESIGN.md *Phones*). */
 export function segmentedLook(
   colors: HumColors,
-  scheme: Scheme,
   platform: NativePlatform,
 ): SegmentedLook {
-  const dark = scheme === "dark";
   const { height, radius: corner } = phoneSizes.tabs;
-  const padding = 3;
+  const padding = 2;
+  const borderWidth = 1;
   return {
     minHeight: height[platform],
     padding,
+    borderWidth,
     borderRadius: corner,
-    segmentRadius: corner - padding,
-    trackColor: dark ? colors.surfaceElevated : colors.hairline,
-    chosenColor: dark ? colors.hairlineStrong : colors.surface,
+    segmentRadius: corner - padding - borderWidth,
+    trackColor: colors.surfaceElevated,
+    trackLine: colors.hairline,
+    chosenColor: colors.surface,
+    chosenLine: colors.controlLine,
   };
 }
 

@@ -356,8 +356,7 @@ function auditValueText(name: string, value: string | null): string | null {
 
 export function auditMonoValue(name: string, value: string): boolean {
   return (
-    /(?:code|serial number|model|count|number|unit)/i.test(name) ||
-    /^(?:[A-Z]+-\d+|[-+]?\d[\d,.]*(?:\s+[A-Za-z%/]+)?)$/.test(value)
+    /(?:code|serial number|model)/i.test(name) || /^[A-Z]+-\d+$/.test(value)
   );
 }
 
