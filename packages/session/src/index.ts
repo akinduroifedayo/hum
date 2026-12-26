@@ -56,6 +56,7 @@ export * from "./hum-mark.ts";
 export * from "./import.ts";
 export * from "./import-csv.ts";
 export * from "./import-matches.ts";
+export * from "./import-proposals.ts";
 export * from "./import-values.ts";
 export * from "./labels.ts";
 export * from "./labour-cost.ts";

@@ -349,6 +349,7 @@ test("sends the kinds and fields the caller passes, without procedure or safety 
       ...importFields.location.map((field) => `location.${field}`),
       ...importFields.asset.map((field) => `asset.${field}`),
     ],
+    systems: ["Atlas CMMS", "MaintainX", "UpKeep"],
   });
   const { kinds, fields } =
     importAiInput(source, {
@@ -698,10 +699,12 @@ test("each eligible target comes back once, with its proposal or as one Hum can'
       placed(nameProposal),
       unplaced("f1s1c2"),
     ],
+    systems: {},
     refused: [],
   });
   assert.deepEqual(read(), {
     decisions: ["f1s1", "f1s1c1", "f1s1c2"].map(unplaced),
+    systems: {},
     refused: [],
   });
 });
@@ -715,6 +718,7 @@ test("a reply keeps its valid proposals beside the refused ones", () => {
         placed(nameProposal),
         unplaced("f1s1c2"),
       ],
+      systems: {},
       refused: [{ index: 2, why: "unknown_target" }],
     },
   );
@@ -725,7 +729,8 @@ test("a reply cannot reach a manual, unknown or misplaced target", () => {
     [{ target: "f1s1c3" }, "manual_only"],
     [{ target: "f1s1c3", values: ["pm.steps"] }, "manual_only"],
     [{ target: "f1s1c4" }, "unknown_target"],
-    [{ target: "f1" }, "unknown_target"],
+    [{ target: "f1" }, "unknown_value"],
+    [{ target: "f2", values: ["MaintainX"] }, "unknown_target"],
     [{ target: "Name" }, "unknown_target"],
     [{ target: "__proto__" }, "unknown_target"],
     [{ target: "f1s1" }, "duplicate_target"],
@@ -790,10 +795,40 @@ test("a reply of another shape, or with more proposals than targets, proposes no
     { proposals: {} },
     { proposals: [nameProposal], certified: true },
     {
-      proposals: [sheetProposal, nameProposal, statusProposal, nameProposal],
+      proposals: Array(5).fill(nameProposal),
     },
   ])
     assert.equal(readImportAiReply(replySource, reply), null);
+});
+
+test("a file's source system is one listed name, and never a decision", () => {
+  const named = (...values: string[]) => ({
+    target: "f1",
+    values,
+    reason: "The headings match its export.",
+  });
+  for (const system of ["Atlas CMMS", "MaintainX", "UpKeep"]) {
+    const answer = read(named(system));
+    assert.deepEqual(answer?.systems, { f1: system });
+    assert.deepEqual(answer, { ...read(), systems: { f1: system } });
+  }
+  for (const [values, why] of [
+    [["maintainx"], "unknown_value"],
+    [["Vexa Quillbeam"], "unknown_value"],
+    [["[masked]"], "unknown_value"],
+    [["asset"], "unknown_value"],
+    [["Atlas CMMS", "MaintainX"], "unknown_value"],
+    [[], "malformed"],
+  ] as const)
+    assert.deepEqual(
+      read(named(...values)),
+      { ...read(), refused: [{ index: 0, why }] },
+      values.join(),
+    );
+  assert.deepEqual(read(named("UpKeep"), named("MaintainX")), {
+    ...read(),
+    refused: [0, 1].map((index) => ({ index, why: "duplicate_target" })),
+  });
 });
 
 test("a column's field belongs to the kind proposed and accepted for its own sheet", () => {

@@ -1,10 +1,12 @@
 import {
   IMPORT_HEADER_ROWS,
+  type ImportFieldWord,
   type ImportFileProblem,
   type ImportKind,
   type ImportMapping,
   type ImportSource,
   type ImportSplit,
+  type ImportSystem,
   type ImportTable,
   importFields,
   importKinds,
@@ -12,15 +14,18 @@ import {
   readImportMapping,
   readImportSplit,
 } from "@hum/session";
+import type { AiReceipt } from "./ai.ts";
 import { type ImportMatches, proposeImportMatches } from "./import-ai.ts";
 import {
   columnId,
+  fileId,
   type ImportAiDecision,
   type ImportAiInput,
   projectHeading,
   type RefusedImportAiProposal,
   sheetId,
 } from "./import-ai-input.ts";
+import { kindValue } from "./import-ai-outputs.ts";
 
 /** A sheet's finished mapping, as a person chose it or a saved set holds it. */
 export interface ImportSheetMapping {
@@ -37,6 +42,8 @@ export interface ImportSheetChoices {
   /** Missing or empty until they confirm one. */
   kinds?: ImportKind[];
   left_out?: boolean;
+  /** They map it themselves, so none of it is sent. */
+  by_hand?: boolean;
   identify?: ImportIdentify;
   mapped?: ImportSheetMapping;
 }
@@ -59,6 +66,12 @@ export interface ImportColumnMatch {
   manual: ImportAiInput["manual"][number]["why"] | null;
 }
 
+/** A column whose every filled cell is a word for a kind of record. Hum finds it without the AI. */
+export interface ImportKindColumn extends ImportSplit {
+  /** Rows with no value there. */
+  blank: number;
+}
+
 export interface ImportSheetMatch {
   id: string;
   /** Its place in the upload, from 0. */
@@ -66,12 +79,14 @@ export interface ImportSheetMatch {
   /** For display only. Names can repeat, so a sheet is known by its `id`. */
   sheet: string | null;
   header_row: number | null;
-  state: "asked" | "mapped" | "left_out" | "unreadable";
+  state: "asked" | "mapped" | "by_hand" | "left_out" | "unreadable";
   /** Set when `unreadable`. `no_header`: nobody chose a heading row. */
   problem: ImportFileProblem["problem"] | null;
   /** The kinds a person confirmed. They win over `kind`. */
   confirmed: ImportKind[];
   kind: ImportAiDecision | null;
+  /** How the sheet's several kinds divide its rows, when one column says so. */
+  split: ImportKindColumn | null;
   identify: Record<ImportKind, number | null>;
   /** Set when `mapped`, unchanged. */
   mapped: ImportSheetMapping | null;
@@ -81,12 +96,22 @@ export interface ImportSheetMatch {
 
 /** Every outcome has the same sheets, so a person can always go on by hand. */
 export type ImportSourceMatches = (
-  | { outcome: "proposals"; refused: RefusedImportAiProposal[] }
+  | {
+      outcome: "proposals";
+      refused: RefusedImportAiProposal[];
+      receipt: AiReceipt;
+    }
   | Exclude<ImportMatches, { outcome: "proposals" }>
 ) & {
   /** Empty when the choices don't fit the files. */
-  uploads: { sheets: ImportSheetMatch[] }[];
+  uploads: ImportUploadMatch[];
 };
+
+export interface ImportUploadMatch {
+  /** A hint of where the file came from. It sets nothing. */
+  system: ImportSystem | null;
+  sheets: ImportSheetMatch[];
+}
 
 const isColumn = (at: number | null, width: number) =>
   at === null || (Number.isInteger(at) && at >= 0 && at < width);
@@ -113,6 +138,30 @@ function tableOf(
   return importTable(source.rows, headerRow);
 }
 
+/** The one column that tells a sheet's kinds of record apart. Null when none or several could. */
+export function kindColumn(table: ImportTable): ImportKindColumn | null {
+  const found = table.headers.flatMap((_, column) => {
+    const kinds = new Map<string, ImportKind>();
+    let blank = 0;
+    for (const { cells } of table.rows) {
+      const value = (cells[column] ?? "").trim();
+      const kind = kindValue(value)?.kind;
+      if (value === "") blank++;
+      else if (kind) kinds.set(value, kind);
+      else return [];
+    }
+    if (new Set(kinds.values()).size < 2) return [];
+    const choices = Array.from(kinds, ([value, kind]) => ({ value, kind }));
+    return [{ column, choices, blank }];
+  });
+  return (found.length === 1 && found[0]) || null;
+}
+
+const sameKinds = (split: ImportSplit, kinds: readonly string[]) => {
+  const held = new Set<string>(split.choices.map(({ kind }) => kind));
+  return held.size === kinds.length && kinds.every((kind) => held.has(kind));
+};
+
 /** A sheet before any answer, with its table when it goes to the AI. Null when the choices don't fit it. */
 function openSheet(
   id: string,
@@ -120,7 +169,7 @@ function openSheet(
   source: ImportSource,
   choices: ImportSheetChoices,
 ): { sheet: ImportSheetMatch; sent: ImportTable | null } | null {
-  const { header_row, kinds = [], left_out, mapped } = choices;
+  const { header_row, kinds = [], left_out, by_hand, mapped } = choices;
   if (!isHeaderRow(header_row)) return null;
   const read = tableOf(source, header_row);
   const headings = "problem" in read ? null : read.headers;
@@ -144,7 +193,9 @@ function openSheet(
       ? "unreadable"
       : mapped
         ? "mapped"
-        : "asked";
+        : by_hand
+          ? "by_hand"
+          : "asked";
   return {
     sent: state === "asked" && !("problem" in read) ? read : null,
     sheet: {
@@ -157,6 +208,7 @@ function openSheet(
         state === "unreadable" && "problem" in read ? read.problem : null,
       confirmed: kinds,
       kind: null,
+      split: null,
       identify,
       mapped:
         state === "mapped" && mapped
@@ -175,6 +227,36 @@ function openSheet(
       })),
     },
   };
+}
+
+export interface OpenedImport {
+  files: { sources: (ImportTable | null)[] }[];
+  confirmed: Record<string, ImportKind[]>;
+  uploads: ImportUploadMatch[];
+}
+
+/** Every sheet before any answer. Null when the choices don't fit the files. */
+export function openImportSources(
+  uploads: readonly ImportAiUpload[],
+): OpenedImport | null {
+  const opened: OpenedImport = { files: [], confirmed: {}, uploads: [] };
+  for (const [file, { sources, choices }] of uploads.entries()) {
+    const sent: (ImportTable | null)[] = [];
+    const sheets: ImportSheetMatch[] = [];
+    for (const [position, source] of sources.entries()) {
+      const chosen = choices[position];
+      const id = sheetId(file, position);
+      const open = chosen && openSheet(id, position, source, chosen);
+      if (!open || choices.length !== sources.length) return null;
+      sent.push(open.sent);
+      sheets.push(open.sheet);
+      if (open.sent && open.sheet.confirmed.length > 0)
+        opened.confirmed[id] = open.sheet.confirmed;
+    }
+    opened.files.push({ sources: sent });
+    opened.uploads.push({ system: null, sheets });
+  }
+  return opened;
 }
 
 /**
@@ -198,27 +280,9 @@ export async function matchImportSources(
     signal?: AbortSignal;
   },
 ): Promise<ImportSourceMatches> {
-  const files: { sources: (ImportTable | null)[] }[] = [];
-  const opened: { sheets: ImportSheetMatch[] }[] = [];
-  const confirmed: Record<string, ImportKind[]> = {};
-  for (const [file, { sources, choices }] of uploads.entries()) {
-    const sent: (ImportTable | null)[] = [];
-    const sheets: ImportSheetMatch[] = [];
-    for (const [position, source] of sources.entries()) {
-      const chosen = choices[position];
-      const id = sheetId(file, position);
-      const open = chosen && openSheet(id, position, source, chosen);
-      if (!open || choices.length !== sources.length)
-        return { error: "bad_request", uploads: [] };
-      sent.push(open.sent);
-      sheets.push(open.sheet);
-      if (open.sent && open.sheet.confirmed.length > 0)
-        confirmed[id] = open.sheet.confirmed;
-    }
-    files.push({ sources: sent });
-    opened.push({ sheets });
-  }
-
+  const opened = openImportSources(uploads);
+  if (!opened) return { error: "bad_request", uploads: [] };
+  const { files, confirmed } = opened;
   const answer = await proposeImportMatches(on, {
     person,
     site,
@@ -228,34 +292,50 @@ export async function matchImportSources(
     ...(signal && { signal }),
   });
   if (!("outcome" in answer) || answer.outcome !== "proposals")
-    return { ...answer, uploads: opened };
+    return { ...answer, uploads: opened.uploads };
   const decisions = new Map(answer.decisions.map((d) => [d.target, d]));
   const manual = new Map(answer.manual.map(({ id, why }) => [id, why]));
   return {
     outcome: "proposals",
     refused: answer.refused,
-    uploads: opened.map(({ sheets }) => ({
-      sheets: sheets.map((sheet) => ({
-        ...sheet,
-        kind: decisions.get(sheet.id) ?? null,
-        columns: sheet.columns.map((column) => ({
-          ...column,
-          decision: decisions.get(column.id) ?? null,
-          manual: manual.get(column.id) ?? null,
-        })),
-      })),
+    receipt: answer.receipt,
+    uploads: opened.uploads.map(({ sheets }, file) => ({
+      system: answer.systems[fileId(file)] ?? null,
+      sheets: sheets.map((sheet) => {
+        const kind = decisions.get(sheet.id) ?? null;
+        const kinds = sheet.confirmed.length
+          ? sheet.confirmed
+          : kind?.group === "needs_a_look"
+            ? kind.values
+            : [];
+        const table = files[file]?.sources[sheet.position];
+        const found = table && kindColumn(table);
+        const split = found && sameKinds(found, kinds) ? found : null;
+        return {
+          ...sheet,
+          kind,
+          split,
+          columns: sheet.columns.map((column) => {
+            const decision = decisions.get(column.id) ?? null;
+            return {
+              ...column,
+              // An import takes nothing else from the column that tells the kinds apart.
+              decision:
+                decision && column.index === split?.column
+                  ? { group: "cant_place" as const, target: column.id }
+                  : decision,
+              manual: manual.get(column.id) ?? null,
+            };
+          }),
+        };
+      }),
     })),
   };
 }
 
-/** A field with its kind, as a proposal names it: `asset.name`. */
-export type ImportFieldWord = {
-  [K in ImportKind]: `${K}.${(typeof importFields)[K][number]}`;
-}[ImportKind];
-
 export interface ImportSheetDecisions {
   kinds: readonly ImportKind[];
-  /** The kind column and what each of its values is. Needed for several kinds. */
+  /** The kind column and what each of its values is. Without it, each kind reads every row. */
   split?: ImportSplit;
   /** Wins over the sheet's own `identify`, for the kinds it names. */
   identify?: ImportIdentify;
@@ -276,7 +356,7 @@ export type ImportMappingDraft =
        * `bad_split`: it doesn't fit the columns or the confirmed kinds.
        * `not_asked`: the sheet is mapped, left out or unreadable.
        */
-      refused: "not_asked" | "no_kind" | "needs_split" | "bad_split";
+      refused: "not_asked" | "no_kind" | "bad_split";
     }
   | {
       /**
@@ -322,7 +402,6 @@ export function draftImportMappings(
   const confirmed = importKinds.filter((kind) => kinds.includes(kind));
   if (sheet.state !== "asked") return { refused: "not_asked" };
   if (confirmed.length === 0) return { refused: "no_kind" };
-  if (confirmed.length > 1 && !split) return { refused: "needs_split" };
   if (split && !fitsSplit(split, confirmed, width))
     return { refused: "bad_split" };
 

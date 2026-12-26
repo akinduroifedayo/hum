@@ -202,6 +202,8 @@ export type ImportError =
   | { error: "nothing_new" }
   /** The name for these saved matches is used, or the set to update is gone. Nothing was saved. */
   | { error: "matches_taken"; name?: string }
+  /** The proposals named don't belong to these files at this site. Nothing was saved. */
+  | { error: "proposals_mismatch" }
   /** The batch id already names another import. */
   | { error: "id_taken" }
   /** The undo isn't what the person confirmed any more. Nothing was changed. */

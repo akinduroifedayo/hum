@@ -124,6 +124,8 @@ const FIELDS = [
   "asset.installed_on",
 ];
 
+const SYSTEMS = ["Atlas CMMS", "MaintainX", "UpKeep"];
+
 export interface SentColumn {
   sheet: string;
   id: string;
@@ -138,14 +140,15 @@ export interface SentColumn {
  */
 export function readClosedBody(body: string): SentColumn[] {
   const { feature, data, ...rest } = JSON.parse(body);
-  const { columns, kinds, fields, ...others } = data;
+  const { columns, kinds, fields, systems, ...others } = data;
   assert.deepEqual([rest, others], [{}, {}]);
   assert.equal(feature, "import_matching");
   assert.deepEqual(kinds, KINDS);
   assert.deepEqual(fields, FIELDS);
+  assert.deepEqual(systems, SYSTEMS);
   assert.equal(
     body,
-    JSON.stringify({ feature, data: { columns, kinds, fields } }),
+    JSON.stringify({ feature, data: { columns, kinds, fields, systems } }),
   );
   const ids = new Set<string>();
   return columns.map((text: string) => {

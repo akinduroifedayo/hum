@@ -1,4 +1,9 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  randomBytes,
+} from "node:crypto";
 import fs from "node:fs";
 import { isIP } from "node:net";
 import {
@@ -476,6 +481,14 @@ export type AiSendResult =
     }
   | { sent: false; reason: "unreachable" };
 
+type Sent = Extract<AiSendResult, { sent: true }>;
+
+/** Which destination got a request, and a checksum of the exact bytes it was sent. */
+export interface AiReceipt {
+  profile: AiProfileView;
+  sha256: string;
+}
+
 /** The only way AI feature code reaches a provider. Nothing in the browser calls it. */
 export interface AiGateway {
   /**
@@ -494,6 +507,15 @@ export interface AiGateway {
   ): Promise<AiSendResult>;
 }
 
+/** The gateway, for a feature that keeps a record of what was asked. */
+export interface AiReceiptGateway extends AiGateway {
+  send(
+    ...request: Parameters<AiGateway["send"]>
+  ): Promise<
+    Exclude<AiSendResult, { sent: true }> | (Sent & { receipt: AiReceipt })
+  >;
+}
+
 export function createAiGateway({
   pool,
   config,
@@ -502,7 +524,7 @@ export function createAiGateway({
   pool: Pool;
   config: AiConfig;
   fetch?: typeof fetch;
-}): AiGateway {
+}): AiReceiptGateway {
   return {
     async ready(siteId, feature, db = pool) {
       const site = await db.query(
@@ -519,55 +541,63 @@ export function createAiGateway({
 
     async send(siteId, feature, input, signal) {
       const limit = AbortSignal.timeout(SEND_TIMEOUT_MS);
-      const response = await withActor<Response | AiSendResult>(
-        pool,
-        "system:ai",
-        async ({ client }) => {
-          await lockSite(client, siteId, "shared");
-          const site = await client.query(
-            "SELECT id FROM site WHERE id = $1 AND deleted_at IS NULL",
-            [siteId],
-          );
-          if (site.rowCount === 0)
-            return { sent: false, reason: "site_missing" };
-          const row = await readRow(client, siteId);
-          const policy = policyFor(config, siteId, row);
-          if (policy.kind === "off") return { sent: false, reason: "site_off" };
-          if (!featuresOf(row)[feature])
-            return { sent: false, reason: "feature_off" };
-          if (policy.kind === "unavailable")
-            return { sent: false, reason: "unavailable" };
-          const payload = projectPayload(feature, input);
-          if (!payload.ok)
-            return {
-              sent: false,
-              reason: "refused_field",
-              field: payload.field,
-            };
-          try {
-            return await fetchImpl(
-              endpoint(policy.profile, policy.profile.request_path),
-              {
-                method: "POST",
-                headers: {
-                  "content-type": "application/json",
-                  ...authorization(policy.secret()),
-                },
-                body: JSON.stringify({ feature, data: payload.data }),
-                redirect: "error",
-                signal: signal ? AbortSignal.any([signal, limit]) : limit,
+      const answered = await withActor<
+        | { response: Response; receipt: AiReceipt }
+        | Exclude<AiSendResult, { sent: true }>
+      >(pool, "system:ai", async ({ client }) => {
+        await lockSite(client, siteId, "shared");
+        const site = await client.query(
+          "SELECT id FROM site WHERE id = $1 AND deleted_at IS NULL",
+          [siteId],
+        );
+        if (site.rowCount === 0) return { sent: false, reason: "site_missing" };
+        const row = await readRow(client, siteId);
+        const policy = policyFor(config, siteId, row);
+        if (policy.kind === "off") return { sent: false, reason: "site_off" };
+        if (!featuresOf(row)[feature])
+          return { sent: false, reason: "feature_off" };
+        if (policy.kind === "unavailable")
+          return { sent: false, reason: "unavailable" };
+        const payload = projectPayload(feature, input);
+        if (!payload.ok)
+          return {
+            sent: false,
+            reason: "refused_field",
+            field: payload.field,
+          };
+        const sent = JSON.stringify({ feature, data: payload.data });
+        try {
+          const response = await fetchImpl(
+            endpoint(policy.profile, policy.profile.request_path),
+            {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                ...authorization(policy.secret()),
               },
-            );
-          } catch {
-            return { sent: false, reason: "unreachable" };
-          }
-        },
-      );
-      if (!(response instanceof Response)) return response;
+              body: sent,
+              redirect: "error",
+              signal: signal ? AbortSignal.any([signal, limit]) : limit,
+            },
+          );
+          return {
+            response,
+            receipt: {
+              profile: view(policy.profile),
+              sha256: createHash("sha256").update(sent).digest("hex"),
+            },
+          };
+        } catch {
+          return { sent: false, reason: "unreachable" };
+        }
+      });
+      if ("sent" in answered) return answered;
+      const { response, receipt } = answered;
       return {
         sent: true,
         status: response.status,
         body: await response.json().catch(() => null),
+        receipt,
       };
     },
   };
@@ -609,6 +639,10 @@ async function access(
   const held = await rolesAt(db, personId, siteId);
   return mayEditSite(held) ? { held } : { error: NOT_ALLOWED };
 }
+
+/** Holds the site's AI settings as they are until this transaction ends. */
+export const holdAiSettings = (client: PoolClient, siteId: string) =>
+  lockSite(client, siteId, "shared");
 
 async function lockSite(
   client: PoolClient,

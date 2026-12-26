@@ -1,6 +1,7 @@
-import type { Pool } from "pg";
+import type { ImportSystem } from "@hum/session";
+import type { Pool, PoolClient } from "pg";
 import { mayDo, rolesAt, siteVisibleTo } from "./access.ts";
-import type { AiGateway } from "./ai.ts";
+import type { AiReceipt, AiReceiptGateway } from "./ai.ts";
 import {
   type ConfirmedKinds,
   fitsConfirmedKinds,
@@ -15,6 +16,9 @@ import {
 
 /** Shorter than the gateway's own limit, so Hum can tell a slow provider from one it can't reach. */
 const REPLY_LIMIT_MS = 55_000;
+/** The most one request sends. Past either, nothing goes and the import goes on by hand. */
+const MAX_SENT_COLUMNS = 300;
+const MAX_SENT_BYTES = 256 * 1024;
 
 export type ImportMatches =
   | {
@@ -23,10 +27,16 @@ export type ImportMatches =
       decisions: ImportAiDecision[];
       /** Columns kept from the AI. A person maps them. */
       manual: ImportAiInput["manual"];
+      /** The system each file looks like it came from, by its id, where the AI could tell. */
+      systems: Record<string, ImportSystem>;
       refused: RefusedImportAiProposal[];
+      receipt: AiReceipt;
     }
   /** Nothing was sent, and trying again won't change that. */
-  | { outcome: "by_hand"; why: "ai_off" | "nothing_to_send" | "malformed" }
+  | {
+      outcome: "by_hand";
+      why: "ai_off" | "nothing_to_send" | "too_large" | "malformed";
+    }
   /** No usable answer. The person tries again or goes on by hand. */
   | {
       outcome: "try_again";
@@ -41,8 +51,9 @@ export type ImportMatches =
   /** `bad_request`: `confirmed` names a sheet or kind that isn't there. */
   | { error: "not_found" | "role_refused" | "bad_request" };
 
-async function refusal(
-  pool: Pool,
+/** Why this person can't import at the site now, or null when they can. */
+export async function importRefusal(
+  pool: Pool | PoolClient,
   person: string,
   site: string,
 ): Promise<{ error: "not_found" | "role_refused" } | null> {
@@ -65,7 +76,7 @@ export async function proposeImportMatches(
     pool,
     gateway,
     limitMs = REPLY_LIMIT_MS,
-  }: { pool: Pool; gateway: AiGateway; limitMs?: number },
+  }: { pool: Pool; gateway: AiReceiptGateway; limitMs?: number },
   {
     person,
     site,
@@ -82,7 +93,7 @@ export async function proposeImportMatches(
     signal?: AbortSignal;
   },
 ): Promise<ImportMatches> {
-  const refused = await refusal(pool, person, site);
+  const refused = await importRefusal(pool, person, site);
   if (refused) return refused;
   const input = importAiInput(files, vocabulary);
   if (!input) return { outcome: "by_hand", why: "malformed" };
@@ -90,6 +101,11 @@ export async function proposeImportMatches(
     return { error: "bad_request" };
   if (input.columns.length === 0 || input.data.kinds.length === 0)
     return { outcome: "by_hand", why: "nothing_to_send" };
+  if (
+    input.columns.length > MAX_SENT_COLUMNS ||
+    Buffer.byteLength(JSON.stringify(input.data)) > MAX_SENT_BYTES
+  )
+    return { outcome: "by_hand", why: "too_large" };
 
   const limit = AbortSignal.timeout(limitMs);
   const answer = await gateway.send(
@@ -103,7 +119,7 @@ export async function proposeImportMatches(
     : limit.aborted
       ? "timed_out"
       : null;
-  const lost = await refusal(pool, person, site);
+  const lost = await importRefusal(pool, person, site);
   if (lost) return lost;
 
   if (!answer.sent)
@@ -129,5 +145,10 @@ export async function proposeImportMatches(
       outcome: "try_again",
       why: (answer.body === null && stopped) || "unreadable_reply",
     };
-  return { outcome: "proposals", ...read, manual: input.manual };
+  return {
+    outcome: "proposals",
+    ...read,
+    manual: input.manual,
+    receipt: answer.receipt,
+  };
 }

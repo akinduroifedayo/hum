@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import http from "node:http";
 import { crc32 } from "node:zlib";
-import type { ImportUpload } from "@hum/session";
+import type {
+  ImportProposalSource,
+  ImportProposalsRequest,
+  ImportUpload,
+} from "@hum/session";
 import {
   type AiConfig,
   createAiGateway,
@@ -16,7 +20,7 @@ import {
 } from "../src/import-ai-sources.ts";
 import { readSources } from "../src/import-sources.ts";
 import { createImportsService } from "../src/imports.ts";
-import { startSyncHarness } from "./sync-harness.ts";
+import { callHeaders, startSyncHarness } from "./sync-harness.ts";
 
 const escaped = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
@@ -125,16 +129,31 @@ export const csv = (
 export async function opened(
   upload: ImportUpload,
   ...choices: ImportSheetChoices[]
-): Promise<ImportAiUpload> {
+): Promise<ImportAiUpload & { upload: ImportUpload }> {
   const read = await readSources(upload);
   assert.ok("sources" in read, JSON.stringify(read));
-  return { sources: read.sources, choices };
+  return { sources: read.sources, choices, upload };
+}
+
+/** What a client sends for a file: every sheet, with the choices for each in turn. */
+export async function asked(
+  upload: ImportUpload,
+  ...choices: Partial<Omit<ImportProposalSource, "sheet">>[]
+): Promise<ImportProposalsRequest["files"][number]> {
+  const read = await readSources(upload);
+  assert.ok("sources" in read, JSON.stringify(read));
+  return {
+    ...upload,
+    sources: read.sources.map(({ sheet }, at) => ({
+      sheet,
+      header_row: 1,
+      ...choices[at],
+    })),
+  };
 }
 
 /** Hum with a loopback provider switched on, and a new site for each test. */
 export async function startImportAi() {
-  const h = await startSyncHarness();
-  const sam = await h.person("Sam Sample");
   const requests: string[] = [];
   let answer: (res: http.ServerResponse) => void | Promise<void> = () => {};
   const server = http.createServer((req, res) => {
@@ -169,12 +188,49 @@ export async function startImportAi() {
     },
     { HUM_AI_SECRET_KEY: randomBytes(32).toString("base64") },
   );
+  const h = await startSyncHarness({ ai: { config, fetch } });
+  const sam = await h.person("Sam Sample");
+  const headers = h.bearer((await h.signIn(sam)).token);
   const ai = createAiService({ pool: h.appPool, config });
   const gateway = createAiGateway({ pool: h.appPool, config });
+
+  /** One call to the real routes, as Sam unless `who` says otherwise. */
+  async function call(
+    method: string,
+    path: string,
+    body?: unknown,
+    who: Record<string, string> = headers,
+    app: Pick<typeof h.app, "request"> = h.app,
+  ) {
+    const res = await app.request(`http://hum.test${path}`, {
+      method,
+      headers: callHeaders(who),
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await res.text();
+    // biome-ignore lint/suspicious/noExplicitAny: answers vary by route
+    return { status: res.status, body: text ? JSON.parse(text) : null } as any;
+  }
 
   return {
     h,
     sam,
+    headers,
+    config,
+    call,
+    /** Asks the route for proposals about these files. */
+    ask: (
+      site: string,
+      files: ImportProposalsRequest["files"],
+      id: string = randomUUID(),
+      ...who: [Record<string, string>?, Pick<typeof h.app, "request">?]
+    ) =>
+      call(
+        "POST",
+        `/api/sites/${site}/imports/proposals`,
+        { id, files },
+        ...who,
+      ),
     ai,
     gateway,
     imports: createImportsService({ pool: h.appPool }),
@@ -186,6 +242,10 @@ export async function startImportAi() {
         res.writeHead(status, { "content-type": "application/json" });
         res.end(typeof body === "string" ? body : JSON.stringify(body));
       };
+    },
+    /** Leaves the provider's reply to `next`. */
+    hold(next: typeof answer) {
+      answer = next;
     },
     /** `matching: false` leaves import matching as every site starts: off. */
     async newSite({ matching = true } = {}): Promise<string> {

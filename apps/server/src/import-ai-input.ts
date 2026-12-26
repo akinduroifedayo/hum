@@ -1,4 +1,8 @@
-import type { ImportTable } from "@hum/session";
+import {
+  type ImportSystem,
+  type ImportTable,
+  importSystems,
+} from "@hum/session";
 import type { AiPayload } from "./ai.ts";
 import {
   closedHeading,
@@ -46,8 +50,9 @@ export interface ImportAiFile {
 }
 
 /** Ids count from 1, by place: the first file's second sheet is `f1s2`. */
+export const fileId = (file: number) => `f${file + 1}`;
 export const sheetId = (file: number, sheet: number) =>
-  `f${file + 1}s${sheet + 1}`;
+  `${fileId(file)}s${sheet + 1}`;
 export const columnId = (sheet: string, column: number) =>
   `${sheet}c${column + 1}`;
 
@@ -69,13 +74,19 @@ interface ManualColumn {
 export interface ImportAiInput {
   /**
    * Flat, as the AI gateway takes it: one JSON string per column, the kinds of
-   * record, and their fields as `kind.field`.
+   * record, their fields as `kind.field`, and the systems a file may come from.
    */
-  data: { columns: string[]; kinds: string[]; fields: string[] } & AiPayload;
+  data: {
+    columns: string[];
+    kinds: string[];
+    fields: string[];
+    systems: string[];
+  } & AiPayload;
   /**
    * What a reply may name, by position: the first file's second sheet is
    * `f1s2`, and that sheet's third column `f1s2c3`.
    */
+  files: readonly string[];
   sheets: readonly string[];
   columns: readonly string[];
   /** The columns whose heading isn't on Hum's list, by id. Each is `manual`. Never sent. */
@@ -245,12 +256,14 @@ export function importAiInput(
   vocabulary: ImportAiVocabulary,
 ): ImportAiInput | null {
   if (!files.every(isFile)) return null;
+  const named: string[] = [];
   const sheets: string[] = [];
   const columns: string[] = [];
   const masked: string[] = [];
   const manual: ManualColumn[] = [];
   const packet: string[] = [];
   for (const [fileAt, { sources }] of files.entries()) {
+    const sent = columns.length;
     const samples = sampleRows(sources);
     for (const [sheetAt, table] of sources.entries()) {
       if (!table) continue;
@@ -295,9 +308,15 @@ export function importAiInput(
       }
       if (columns.length > before) sheets.push(sheet);
     }
+    if (columns.length > sent) named.push(fileId(fileAt));
   }
   return {
-    data: { columns: packet, ...closedVocabulary(vocabulary) },
+    data: {
+      columns: packet,
+      ...closedVocabulary(vocabulary),
+      systems: [...importSystems],
+    },
+    files: named,
     sheets,
     columns,
     masked,
@@ -346,8 +365,9 @@ function readProposal(value: unknown): ImportAiProposal | null {
  * Every sheet and column sent, once each, with the proposal a person may be
  * shown for it. The reply is untrusted: it can't name a column Hum kept back, a
  * word Hum didn't send, a field of another kind than its sheet's, or its own
- * certainty. A kind in `confirmed` wins over the reply's. Null when the reply
- * isn't a list of at most one proposal per target.
+ * certainty. A kind in `confirmed` wins over the reply's. `systems` holds the
+ * system of each file it could tell. Null when the reply isn't a list of at most
+ * one proposal per target.
  */
 export function readImportAiReply(
   input: ImportAiInput,
@@ -355,9 +375,11 @@ export function readImportAiReply(
   confirmed: ConfirmedKinds = {},
 ): {
   decisions: ImportAiDecision[];
+  systems: Record<string, ImportSystem>;
   refused: RefusedImportAiProposal[];
 } | null {
-  const targets = [...input.sheets, ...input.columns];
+  const matched = [...input.sheets, ...input.columns];
+  const targets = [...input.files, ...matched];
   if (
     !isObject(reply) ||
     Object.keys(reply).join() !== "proposals" ||
@@ -377,6 +399,8 @@ export function readImportAiReply(
   const accepted = new Map<string, ImportAiProposal & { index: number }>();
   const refused: RefusedImportAiProposal[] = [];
   const isSheet = (target = "") => input.sheets.includes(target);
+  const systemOf = (value = "") =>
+    importSystems.find((system) => system === value);
   const sheetOf = (column: string) => column.replace(/c\d+$/, "");
   const problem = (
     proposal: ImportAiProposal | null,
@@ -388,6 +412,10 @@ export function readImportAiReply(
     if (repeated.has(target)) return "duplicate_target";
     if (values.some(namesProcedure) || holdsProcedure(reason))
       return "procedure";
+    if (input.files.includes(target))
+      return values.length === 1 && systemOf(values[0])
+        ? null
+        : "unknown_value";
     const known = isSheet(target) ? input.data.kinds : input.data.fields;
     if (!values.every((value) => known.includes(value))) return "unknown_value";
     if (isSheet(target)) {
@@ -415,6 +443,13 @@ export function readImportAiReply(
     else if (proposal) accepted.set(proposal.target, { ...proposal, index });
   }
 
+  const systems: Record<string, ImportSystem> = {};
+  for (const file of input.files) {
+    const system = systemOf(accepted.get(file)?.values[0]);
+    if (system) systems[file] = system;
+    accepted.delete(file);
+  }
+
   const claims = new Map<string, string[]>();
   for (const { target, values } of accepted.values())
     for (const value of isSheet(target) ? [] : values) {
@@ -431,7 +466,8 @@ export function readImportAiReply(
   }
 
   return {
-    decisions: targets.map((target) => {
+    systems,
+    decisions: matched.map((target) => {
       const proposal = accepted.get(target);
       return proposal
         ? {

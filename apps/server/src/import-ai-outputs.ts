@@ -1,4 +1,4 @@
-import { importFields } from "@hum/session";
+import { type ImportKind, importFields } from "@hum/session";
 
 /**
  * All the text about an import's files that may leave Hum. A heading or value
@@ -160,6 +160,16 @@ const KIND_FIELDS = new Set<string>([
   ),
 ]);
 
+/** What a cell of a kind column says, in the listed value's spelling, and the kind it means. */
+const KIND_VALUES: ReadonlyMap<string, ImportKind> = new Map([
+  ["asset", "asset"],
+  ["assets", "asset"],
+  ["equipment", "asset"],
+  ["machine", "asset"],
+  ["location", "location"],
+  ["locations", "location"],
+]);
+
 export function plain(text: string): string {
   return text.normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "");
 }
@@ -194,6 +204,15 @@ export const sendsOf = (heading: string): FieldSends | undefined =>
 export function closedValue(cell: string): string {
   if (plain(cell).trim() === "") return "";
   return spellings(cell).find((spelling) => VALUES.has(spelling)) ?? MASK;
+}
+
+/** The listed word this cell is and the kind of record it means, or null. */
+export function kindValue(
+  cell: string,
+): { word: string; kind: ImportKind } | null {
+  const word = closedValue(cell);
+  const kind = KIND_VALUES.get(word);
+  return kind ? { word, kind } : null;
 }
 
 const DAY =

@@ -218,6 +218,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "POST /api/sites/:siteId/imports",
         "POST /api/sites/:siteId/imports/:id/undo",
         "POST /api/sites/:siteId/imports/preview",
+        "POST /api/sites/:siteId/imports/proposals",
         "POST /api/sites/:siteId/imports/read",
         "POST /api/sites/:siteId/report-combinations",
         "POST /api/sites/:siteId/report-drafts/:id/publish",
@@ -447,6 +448,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "POST /api/sites/:siteId/imports",
         "POST /api/sites/:siteId/imports/:id/undo",
         "POST /api/sites/:siteId/imports/preview",
+        "POST /api/sites/:siteId/imports/proposals",
         "POST /api/sites/:siteId/imports/read",
       ],
     );

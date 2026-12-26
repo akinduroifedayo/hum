@@ -2,12 +2,17 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
 import type { ImportUpload } from "@hum/session";
 import { proposeImportMatches } from "../src/import-ai.ts";
-import type {
-  ImportAiUpload,
-  ImportSourceMatches,
-} from "../src/import-ai-sources.ts";
+import type { ImportSourceMatches } from "../src/import-ai-sources.ts";
 import { HEADINGS, readClosedBody, VALUES } from "./import-ai-closed-set.ts";
-import { csv, opened, startImportAi, workbook } from "./import-ai-harness.ts";
+import {
+  asked,
+  csv,
+  opened,
+  startImportAi,
+  workbook,
+} from "./import-ai-harness.ts";
+
+type Opened = Awaited<ReturnType<typeof opened>>;
 
 const quoted = (cell: string) => `"${cell.replaceAll('"', '""')}"`;
 const table = (...rows: string[][]) =>
@@ -137,12 +142,20 @@ describe("only reviewed words and shapes leave Hum for an import (#1486)", () =>
     t.reply({ proposals: [] });
   });
 
-  async function received(...uploads: ImportAiUpload[]) {
+  async function received(...uploads: Opened[]) {
     t.requests.length = 0;
     const result = await t.match(site, uploads);
     assert.ok("outcome" in result, JSON.stringify(result));
-    assert.ok(t.requests.length <= 1);
-    const body = t.requests[0];
+    const direct = t.requests.splice(0);
+    assert.ok(direct.length <= 1);
+    // The person's route sends the same bytes, or none for a file it refuses.
+    const answer = await t.ask(
+      site,
+      await Promise.all(uploads.map(({ upload }) => asked(upload))),
+    );
+    if (answer.status === 200) assert.deepEqual(t.requests, direct);
+    else assert.deepEqual([answer.status, t.requests], [422, []]);
+    const body = direct[0];
     return { result, body, sent: body ? readClosedBody(body) : [] };
   }
 

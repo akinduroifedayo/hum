@@ -219,6 +219,7 @@ export const AI_FEATURES: Record<
       { field: "columns", label: t("session.ai.importMatching.columns") },
       { field: "kinds", label: t("session.ai.importMatching.kinds") },
       { field: "fields", label: t("session.ai.importMatching.fields") },
+      { field: "systems", label: t("session.ai.importMatching.systems") },
     ],
   },
   report_drafts: {

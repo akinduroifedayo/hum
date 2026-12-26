@@ -710,6 +710,8 @@ export const session = {
     "masked column names and samples from the files",
   "session.ai.importMatching.kinds": "the kinds of record Hum can import",
   "session.ai.importMatching.fields": "the names of Hum’s fields",
+  "session.ai.importMatching.systems":
+    "the names of other maintenance systems a file may come from",
   "session.ai.reportDrafts.label": "Report drafts",
   "session.ai.reportDrafts.request": "the words typed for the chart",
   "session.ai.reportDrafts.earlier": "what was asked earlier about it",

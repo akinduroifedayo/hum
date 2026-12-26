@@ -41,12 +41,15 @@ export const NOTIFICATION_TABLES: ReadonlyArray<string> = [
  * paging; `hum_prune_api_calls()` (0161) deletes both after their keep time.
  * `full_export` and `full_export_part` (#1466) are a full export's job and its
  * file, deleted after 7 days; making one writes its own audit entry.
+ * `import_proposal_claim` (#1486) marks a request for import proposals that is
+ * being asked now, and is deleted with its answer.
  */
 export const BOOKKEEPING_TABLES: ReadonlyArray<string> = [
   "api_page",
   "api_request",
   "full_export",
   "full_export_part",
+  "import_proposal_claim",
   "pm_interval_look",
 ];
 

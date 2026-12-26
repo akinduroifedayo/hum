@@ -219,8 +219,15 @@ describe("asking the site's AI to match an import (#1486)", () => {
         { group: "cant_place", target: "f1s1c3" },
         { group: "needs_a_look", ...given[3], heading_masked: false },
       ],
+      systems: {},
       manual: [{ id: "f1s1c4", why: "procedure" }],
       refused: [],
+      receipt: {
+        profile: { id: "plant-model", label: "Plant model server" },
+        sha256: createHash("sha256")
+          .update(requests[0] ?? "")
+          .digest("hex"),
+      },
     });
     assert.deepEqual(await written(), before);
   });
@@ -346,7 +353,7 @@ describe("asking the site's AI to match an import (#1486)", () => {
       "null",
       { proposals: "none" },
       { proposals: [], certified: true },
-      { proposals: Array(7).fill(proposal("f1s1", "asset")) },
+      { proposals: Array(8).fill(proposal("f1s1", "asset")) },
     ]) {
       answer = reply(body);
       assert.equal(await why(), "unreadable_reply", JSON.stringify(body));

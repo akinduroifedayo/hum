@@ -187,6 +187,7 @@ describe("import files on their way to the AI and back (#1486)", () => {
             "asset.model",
             "asset.installed_on",
           ],
+          systems: ["Atlas CMMS", "MaintainX", "UpKeep"],
         },
       }),
     ]);
@@ -742,10 +743,6 @@ describe("import files on their way to the AI and back (#1486)", () => {
     const both = { kinds: ["location", "asset"], split } as const;
     const refusals: [ImportSheetDecisions, object][] = [
       [{ kinds: [], columns: { 1: name } }, { refused: "no_kind" }],
-      [
-        { kinds: ["location", "asset"], columns: { 1: "accept" } },
-        { refused: "needs_split" },
-      ],
       [{ ...asset, split, columns: { 1: name } }, { refused: "bad_split" }],
       [
         { ...both, split: { ...split, column: 9 }, columns: { 1: "accept" } },
@@ -807,6 +804,23 @@ describe("import files on their way to the AI and back (#1486)", () => {
     assert.deepEqual(identified({ asset: null }), [
       { kind: "asset", columns, identify: null },
     ]);
+    // The base reads every row once for each mapping, so a row may hold both.
+    assert.deepEqual(
+      drafted(asked, {
+        kinds: ["location", "asset"],
+        columns: { 1: "accept", 3: { fields: ["asset.location"] } },
+      }),
+      {
+        mappings: [
+          { kind: "location", columns, identify: null },
+          {
+            kind: "asset",
+            columns: [null, "name", null, "location"],
+            identify: 1,
+          },
+        ],
+      },
+    );
     assert.deepEqual(drafted(asked, { ...both, columns: { 1: "accept" } }), {
       mappings: [
         { kind: "location", columns, identify: null },

@@ -51,6 +51,7 @@ function parseError(body: unknown): ImportCallError | null {
     case "role_refused":
     case "needs_identifying_column":
     case "nothing_new":
+    case "proposals_mismatch":
     case "id_taken":
     case "signed_out":
     case "session_ended":
@@ -112,6 +113,8 @@ export interface ImportApi {
           id: string;
           digest: string;
           save?: SaveMatches[];
+          /** The answered proposals the person decided on. */
+          proposals?: string;
         }),
   ): Promise<ImportResultOf<ImportReport>>;
   /** What undoing it now would do. */
