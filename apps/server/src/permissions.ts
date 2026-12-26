@@ -287,6 +287,7 @@ export const ROUTE_RULES = {
   "PUT /api/sites/:siteId/home-start": read,
   "GET /api/sites/:siteId/reports": read,
   "GET /api/sites/:siteId/reports/:id": read,
+  "GET /api/sites/:siteId/reports/:id/numbers": read,
   "PUT /api/sites/:siteId/reports/:id": read,
   "GET /api/sites/:siteId/reports/:id/views": read,
   "PUT /api/sites/:siteId/reports/:id/views/:viewId": read,
@@ -445,6 +446,7 @@ export const ROUTE_RULES = {
   "GET /api/links/:token": link,
   "POST /api/links/:token": link,
   "GET /api/sites/:siteId/locations": read,
+  "GET /api/sites/:siteId/locations/:id": read,
   "POST /api/sites/:siteId/locations": masterData,
   "PATCH /api/locations/:id": masterData,
   "GET /api/sites/:siteId/asset-types": read,
@@ -890,6 +892,7 @@ export const ROUTE_RULES = {
   "PUT /api/public/requests/:token/photos/:id/parts/:index": requestLink,
   "GET /api/public/requests/:token/photos/:id/content": requestLink,
   "GET /api/sites/:siteId/requests": { ...read, requestOwner: true },
+  "GET /api/sites/:siteId/requests/:id": { ...read, requestOwner: true },
   "GET /api/sites/:siteId/my-requests": ownRequests,
   "GET /api/sites/:siteId/my-requests/labels": ownRequests,
   // The spec has no row; DESIGN.md shows a requester's email to an Admin only.
