@@ -138,7 +138,8 @@ export function SourceSheet({
       <div className="pmd-sheet-bar" ref={opened}>
         {width === "narrow" ? (
           <button type="button" className="pmd-back" onClick={onClose}>
-            <span aria-hidden="true">‹</span> {copy.backToReview}
+            <Icon id="chevron-right" size={16} />
+            {copy.backToReview}
           </button>
         ) : (
           <button

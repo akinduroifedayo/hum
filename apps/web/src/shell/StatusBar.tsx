@@ -49,12 +49,15 @@ export function StatusBar({
 }) {
   // In sync, neither the footer nor the narrow head shows a status (#821).
   const view = syncStatusView(sync, online);
-  const pillClass = view
-    ? `sync-pill tone-${view.tone}${view.offline ? " is-offline" : ""}`
-    : "";
+  const pillClass = view ? `sync-pill tone-${view.tone}` : "";
   const statusText = view ? (
     <>
-      <span className="sync-dot" aria-hidden="true" />
+      <Icon
+        id={
+          view.offline ? "wifi-off" : view.review !== null ? "alert" : "clock"
+        }
+        size={14}
+      />
       <span className="status-pill-text">{view.text}</span>
       {narrow && view.review !== null ? (
         <span className="status-pill-count" aria-hidden="true">

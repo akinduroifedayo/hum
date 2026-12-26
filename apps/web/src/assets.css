@@ -83,6 +83,8 @@
 }
 .asset-table .asset-col-state.loc-count {
   color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
 }
 .asset-table .asset-col-crit {
   /* 12px lead + the 94px "Not scored" chip with its icon */
@@ -540,11 +542,11 @@
   cursor: pointer;
 }
 .register-filters button {
-  min-height: 34px;
+  min-height: 32px;
   padding: 4px 9px;
   border-radius: var(--radius-md);
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 500;
   transition: background-color var(--duration-fade) var(--ease-out);
 }
 .register-filters button:first-child {
@@ -600,7 +602,7 @@
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 1.36;
-  font-weight: 450;
+  font-weight: 400;
 }
 .register-alert {
   display: flex;
@@ -852,17 +854,11 @@
   }
 }
 
-.asset-picture .asset-picture-tile {
-  background: var(--tab-current-bg);
-  color: var(--tab-current-fg);
-  border-color: transparent;
-  border-radius: 10px;
-}
 .asset-register .register-open-jobs {
   color: var(--tab-current-fg);
   background: var(--tab-current-bg);
-  border-radius: 7px;
-  font-weight: 650;
+  border-radius: var(--radius-md);
+  font-weight: 600;
   min-width: 44px;
   justify-content: center;
 }

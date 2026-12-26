@@ -76,19 +76,17 @@ describe("The criticality chip is quiet everywhere (#1353)", () => {
     for (const part of ["AssetRowView", "AssetPage", "AssetRail"])
       assert.match(start(part), /<CritChip\b/, part);
     // Nothing else in the file draws the class by hand.
-    assert.equal(page.match(/`at-chip /g)?.length, 1);
+    assert.equal(page.match(/`at-chip/g)?.length, 1);
   });
 
   it("gives a level and Not scored plain secondary text with no box", () => {
     const quiet = rules(read("../src/asset-types.css")).filter(
-      (r) => r.selector === ".at-chip.is-mono, .at-chip.is-amber",
+      (r) => r.selector === ".at-chip",
     );
     assert.equal(quiet.length, 1);
     const body = quiet[0]?.body ?? "";
     assert.match(body, /[^-]color: var\(--text-secondary\);/);
-    assert.match(body, /border: 0;/);
-    assert.match(body, /background: transparent;/);
-    assert.match(body, /padding: 0;/);
+    assert.doesNotMatch(body, /border|background|padding/);
   });
 
   it("has one owning colour rule: no sheet turns it amber on any screen", () => {
@@ -104,10 +102,7 @@ describe("The criticality chip is quiet everywhere (#1353)", () => {
         )
         .map((r) => `${file} ${r.selector}`),
     );
-    assert.deepEqual(coloured, [
-      "asset-types.css .at-chip",
-      "asset-types.css .at-chip.is-mono, .at-chip.is-amber",
-    ]);
+    assert.deepEqual(coloured, ["asset-types.css .at-chip"]);
   });
 
   it("says what Not scored means in the asset's own quiet text", () => {

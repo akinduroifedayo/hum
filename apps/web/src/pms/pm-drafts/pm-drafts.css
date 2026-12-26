@@ -147,6 +147,9 @@
   font-weight: 600;
   cursor: pointer;
 }
+.pmd-back .shell-icon {
+  transform: rotate(180deg);
+}
 .pmd-back:disabled {
   opacity: var(--opacity-disabled);
   cursor: not-allowed;

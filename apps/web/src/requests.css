@@ -805,11 +805,6 @@ a.req-link {
   padding: 0 var(--space-unit);
   white-space: nowrap;
 }
-.triage-group .row-quantity {
-  background: none;
-  border: 0;
-  padding: 0;
-}
 .triage-group-rows {
   border-top: 1px solid var(--border-hairline);
   margin-inline: calc(-1 * var(--space-sm));
@@ -897,7 +892,7 @@ a.req-link {
   margin: 8px 0 0;
   padding: 8px 12px;
   border: 1px solid var(--border-hairline);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 .triage-typed dt {
   color: var(--text-secondary);
@@ -957,7 +952,7 @@ a.req-link {
 }
 .triage-body > .wo-note {
   border-color: var(--border-hairline);
-  border-radius: 10px;
+  border-radius: var(--radius-sheet);
   background: var(--bg-sheet);
 }
 .wo-page.triage-request {
@@ -981,7 +976,7 @@ a.req-link {
 .triage-request > :is(.wo-plan, .triage-panel) {
   background: var(--bg-sheet);
   border: 1px solid var(--border-hairline);
-  border-radius: 10px;
+  border-radius: var(--radius-sheet);
   padding: var(--space-lg);
 }
 .triage-panel h2:focus-visible {

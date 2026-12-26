@@ -13,14 +13,10 @@ export const words = {
   partFile: (name: string, file: string) =>
     t("web.documents-copy.words.partFile", { name, file }),
   documents: t("web.documents-copy.words.documents"),
-  documentsCount: (n: number) =>
-    t("web.documents-copy.words.documentsCount", { n }),
   technical: t("web.documents-copy.words.technical"),
   findFile: t("web.documents-copy.words.findFile"),
   noFiles: t("web.documents-copy.words.noFiles"),
   earlier: t("web.documents-copy.words.earlier"),
-  technicalCount: (n: number) =>
-    t("web.documents-copy.words.technicalCount", { n }),
   empty: t("web.documents-copy.words.empty"),
   add: t("web.documents-copy.words.add"),
   loading: t("web.documents-copy.words.loading"),

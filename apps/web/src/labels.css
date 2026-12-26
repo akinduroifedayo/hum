@@ -193,7 +193,6 @@ td.lbl-choice-cell .lbl-choice label::after {
 .lbl-card-head h3 {
   font-size: 11px;
   font-weight: 600;
-  text-transform: uppercase;
   color: var(--text-secondary);
 }
 .lbl-card-preview {

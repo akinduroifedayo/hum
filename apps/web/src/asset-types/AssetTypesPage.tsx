@@ -1130,7 +1130,7 @@ function TypePage({
             ) : null}
             {summary ? (
               <>
-                <li className="at-chip is-mono">{words.crit(summary.level)}</li>
+                <li className="at-chip">{words.crit(summary.level)}</li>
                 <li className="at-chip-note">
                   {words.setsLevel(summary.question, summary.answer)}
                 </li>
@@ -1294,7 +1294,7 @@ function TypePage({
                 <span className="at-removed-name">
                   {f.name}
                   {f.kind === "number" && f.unit ? (
-                    <span className="at-mono at-removed-unit">{f.unit}</span>
+                    <span className="at-removed-unit">{f.unit}</span>
                   ) : null}
                 </span>
                 <span className="at-removed-kept">

@@ -24,7 +24,7 @@
   min-width: 0;
   padding: var(--space-lg);
   border: 1px solid var(--border-hairline);
-  border-radius: 10px;
+  border-radius: var(--radius-sheet);
   background: var(--bg-elevated);
 }
 .ap-block.is-skeleton {

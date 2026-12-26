@@ -1235,7 +1235,7 @@ export function PartsPage({
                         key={`part:${siteId}:${selected.id}`}
                         api={documentsApi}
                         owner={{ kind: "part", id: selected.id }}
-                        heading={documentsCopy.technicalCount}
+                        heading={documentsCopy.technical}
                         load={async () => {
                           const r = await documentsApi.forOwner(
                             "part",
