@@ -876,7 +876,7 @@ it("gives the shell's windows their place", () => {
   assert.match(shell, /<WorkOrderScreens\s[^>]*?over=\{purchaseWindow\}/);
   const orders = source("work-orders/WorkOrdersScreen.tsx");
   assert.match(orders, /<WorkOrderPage\s[^>]*?over=\{over\}/);
-  assert.match(orders, /\{over\}\s*\{ask\?\.panel\}\s*<\/Modal>/);
+  assert.match(orders, /\{over\}\s*\{ask\?\.panel\}\s*<\/RecordWindow>/);
   // Both windows can be asked to leave, and a pressed notification asks.
   for (const name of ["PurchaseOrderNotice", "TransferNotice"])
     assert.match(shell, new RegExp(`<${name}\\s+ref=\\{notice\\}`));

@@ -438,7 +438,7 @@ it("draws one sheet: in the order page's Modal, or in the shell without one", ()
     readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
   const orders = source("work-orders/WorkOrdersScreen.tsx");
   assert.equal(orders.match(/\{ask\?\.panel\}/g)?.length, 1);
-  assert.match(orders, /\{ask\?\.panel\}\s*<\/Modal>/);
+  assert.match(orders, /\{ask\?\.panel\}\s*<\/RecordWindow>/);
   const shell = source("shell/PhoneShell.tsx");
   assert.equal(shell.match(/askParts\?\.panel/g)?.length, 1);
   assert.match(shell, /\{openOrderId === null \? askParts\?\.panel : null\}/);

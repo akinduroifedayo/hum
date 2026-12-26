@@ -847,6 +847,7 @@ export function SheetHeader({
   // full width under Cancel; stretching it in a row would draw it at the top.
   const heading = (
     <HumText
+      ref={titleRef}
       type="title-section"
       accessibilityRole="header"
       color={colors.textPrimary}
