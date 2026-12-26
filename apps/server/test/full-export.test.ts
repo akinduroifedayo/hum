@@ -1737,7 +1737,11 @@ describe("where each earlier restore happened (#1487)", () => {
   let token = "";
   /** Every identity either install has had. */
   const identities: Record<string, string> = {};
-  const packages: Awaited<ReturnType<typeof exported>>[] = [];
+  const packages: {
+    id: string;
+    bytes: Uint8Array;
+    made: ReturnType<typeof unpack>;
+  }[] = [];
 
   async function exported(from: SyncHarness, as: string) {
     const id = (await make(from, as)).latest?.id as string;
