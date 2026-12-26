@@ -3248,8 +3248,6 @@ td.wo-muted {
   rotate: 180deg;
 }
 .nq-record-title .wo-title {
-  display: -webkit-box;
-  overflow: hidden;
   margin: 0;
   color: var(--text-primary);
   font-family: var(--font-sans);
@@ -3258,8 +3256,6 @@ td.wo-muted {
   letter-spacing: -0.022em;
   line-height: 32px;
   text-wrap: balance;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 .nq-record-title .wo-title:focus-visible {
   border-radius: var(--radius-xs);
