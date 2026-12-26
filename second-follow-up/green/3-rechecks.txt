@@ -1,0 +1,230 @@
+TAP version 13
+# (node:19129) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: comments on work orders from a key (\#1473)
+    # Subtest: who confirms, and what it says, checked twice (\#1473)
+        # Subtest: at the confirm of a new comment: the person's access to the site was removed
+        ok 1 - at the confirm of a new comment: the person's access to the site was removed
+          ---
+          duration_ms: 161.789971
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of a new comment: the person's access to the site was removed
+        ok 2 - between the confirm and the save of a new comment: the person's access to the site was removed
+          ---
+          duration_ms: 159.570768
+          type: 'test'
+          ...
+        # Subtest: at the confirm of an edit: the person's access to the site was removed
+        ok 3 - at the confirm of an edit: the person's access to the site was removed
+          ---
+          duration_ms: 190.928172
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of an edit: the person's access to the site was removed
+        ok 4 - between the confirm and the save of an edit: the person's access to the site was removed
+          ---
+          duration_ms: 225.956559
+          type: 'test'
+          ...
+        # Subtest: at the confirm of a new comment: the person's role can no longer comment
+        ok 5 - at the confirm of a new comment: the person's role can no longer comment
+          ---
+          duration_ms: 102.134634
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of a new comment: the person's role can no longer comment
+        ok 6 - between the confirm and the save of a new comment: the person's role can no longer comment
+          ---
+          duration_ms: 132.129431
+          type: 'test'
+          ...
+        # Subtest: at the confirm of an edit: the person's role can no longer comment
+        ok 7 - at the confirm of an edit: the person's role can no longer comment
+          ---
+          duration_ms: 155.868788
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of an edit: the person's role can no longer comment
+        ok 8 - between the confirm and the save of an edit: the person's role can no longer comment
+          ---
+          duration_ms: 191.660494
+          type: 'test'
+          ...
+        # Subtest: at the confirm of a new comment: the person can no longer read the work order
+        ok 9 - at the confirm of a new comment: the person can no longer read the work order
+          ---
+          duration_ms: 77.586568
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of a new comment: the person can no longer read the work order
+        ok 10 - between the confirm and the save of a new comment: the person can no longer read the work order
+          ---
+          duration_ms: 113.176554
+          type: 'test'
+          ...
+        # Subtest: at the confirm of an edit: the person can no longer read the work order
+        ok 11 - at the confirm of an edit: the person can no longer read the work order
+          ---
+          duration_ms: 149.30521
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of an edit: the person can no longer read the work order
+        ok 12 - between the confirm and the save of an edit: the person can no longer read the work order
+          ---
+          duration_ms: 172.11927
+          type: 'test'
+          ...
+        # Subtest: at the confirm of a new comment: the person's access to Hum ended
+        ok 13 - at the confirm of a new comment: the person's access to Hum ended
+          ---
+          duration_ms: 73.855591
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of a new comment: the person's access to Hum ended
+        ok 14 - between the confirm and the save of a new comment: the person's access to Hum ended
+          ---
+          duration_ms: 118.268313
+          type: 'test'
+          ...
+        # Subtest: at the confirm of an edit: the person's access to Hum ended
+        ok 15 - at the confirm of an edit: the person's access to Hum ended
+          ---
+          duration_ms: 143.996562
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of an edit: the person's access to Hum ended
+        ok 16 - between the confirm and the save of an edit: the person's access to Hum ended
+          ---
+          duration_ms: 182.533742
+          type: 'test'
+          ...
+        # Subtest: at the confirm of a new comment: the work order was removed
+        ok 17 - at the confirm of a new comment: the work order was removed
+          ---
+          duration_ms: 69.837208
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of a new comment: the work order was removed
+        ok 18 - between the confirm and the save of a new comment: the work order was removed
+          ---
+          duration_ms: 107.193169
+          type: 'test'
+          ...
+        # Subtest: at the confirm of an edit: the work order was removed
+        ok 19 - at the confirm of an edit: the work order was removed
+          ---
+          duration_ms: 166.713883
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of an edit: the work order was removed
+        ok 20 - between the confirm and the save of an edit: the work order was removed
+          ---
+          duration_ms: 357.858829
+          type: 'test'
+          ...
+        # Subtest: at the confirm of an edit: the comment was withdrawn
+        ok 21 - at the confirm of an edit: the comment was withdrawn
+          ---
+          duration_ms: 161.834444
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of an edit: the comment was withdrawn
+        ok 22 - between the confirm and the save of an edit: the comment was withdrawn
+          ---
+          duration_ms: 174.668613
+          type: 'test'
+          ...
+        # Subtest: at the confirm of an edit: the comment changed
+        ok 23 - at the confirm of an edit: the comment changed
+          ---
+          duration_ms: 176.990064
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of an edit: the comment changed
+        ok 24 - between the confirm and the save of an edit: the comment changed
+          ---
+          duration_ms: 231.274379
+          type: 'test'
+          ...
+        # Subtest: at the confirm of a new comment: a person it mentions lost their access
+        ok 25 - at the confirm of a new comment: a person it mentions lost their access
+          ---
+          duration_ms: 160.644878
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of a new comment: a person it mentions lost their access
+        ok 26 - between the confirm and the save of a new comment: a person it mentions lost their access
+          ---
+          duration_ms: 120.836747
+          type: 'test'
+          ...
+        # Subtest: at the confirm of an edit: a person it mentions lost their access
+        ok 27 - at the confirm of an edit: a person it mentions lost their access
+          ---
+          duration_ms: 131.400657
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of an edit: a person it mentions lost their access
+        ok 28 - between the confirm and the save of an edit: a person it mentions lost their access
+          ---
+          duration_ms: 178.653973
+          type: 'test'
+          ...
+        # Subtest: at the confirm of a new comment: a crew it mentions was archived
+        ok 29 - at the confirm of a new comment: a crew it mentions was archived
+          ---
+          duration_ms: 88.918665
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of a new comment: a crew it mentions was archived
+        ok 30 - between the confirm and the save of a new comment: a crew it mentions was archived
+          ---
+          duration_ms: 121.980266
+          type: 'test'
+          ...
+        # Subtest: at the confirm of an edit: a crew it mentions was archived
+        ok 31 - at the confirm of an edit: a crew it mentions was archived
+          ---
+          duration_ms: 137.86547
+          type: 'test'
+          ...
+        # Subtest: between the confirm and the save of an edit: a crew it mentions was archived
+        ok 32 - between the confirm and the save of an edit: a crew it mentions was archived
+          ---
+          duration_ms: 209.273385
+          type: 'test'
+          ...
+        # Subtest: takes no proposal for a work order at another site, and none ever moves
+        ok 33 - takes no proposal for a work order at another site, and none ever moves
+          ---
+          duration_ms: 34.636223
+          type: 'test'
+          ...
+        # Subtest: saves what a person confirmed though the program was cut off since
+        ok 34 - saves what a person confirmed though the program was cut off since
+          ---
+          duration_ms: 169.009243
+          type: 'test'
+          ...
+        1..34
+    ok 1 - who confirms, and what it says, checked twice (\#1473)
+      ---
+      duration_ms: 5153.743737
+      type: 'suite'
+      ...
+    1..1
+ok 1 - comments on work orders from a key (\#1473)
+  ---
+  duration_ms: 6274.394175
+  type: 'suite'
+  ...
+1..1
+# tests 34
+# suites 2
+# pass 34
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7745.857728

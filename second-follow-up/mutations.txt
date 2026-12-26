@@ -1,0 +1,23 @@
+## At the save, the person's roles are not read again
+  not ok 2 - between the confirm and the save of a new comment: the person's access to the site was removed
+  not ok 4 - between the confirm and the save of an edit: the person's access to the site was removed
+  not ok 10 - between the confirm and the save of a new comment: the person can no longer read the work order
+  not ok 12 - between the confirm and the save of an edit: the person can no longer read the work order
+  not ok 14 - between the confirm and the save of a new comment: the person's access to Hum ended
+  not ok 16 - between the confirm and the save of an edit: the person's access to Hum ended
+# pass 28 # fail 6 
+## At the save, the comment's version is not compared
+  not ok 24 - between the confirm and the save of an edit: the comment changed
+# pass 33 # fail 1 
+## At the confirm, the person's role is not checked
+# pass 34 # fail 0 
+## The program's answer is not kept for a replay
+  not ok 1 - a post, an edit and a withdrawal under the grant are each made once
+  not ok 2 - a proposal stays that proposal, whatever grant comes later
+  not ok 3 - a revoked key hears nothing again; the program's next key does
+  not ok 1 - REST
+  not ok 1 - a post, an edit and a withdrawal under the grant are each made once
+  not ok 2 - a proposal stays that proposal, whatever grant comes later
+  not ok 3 - a revoked key hears nothing again; the program's next key does
+  not ok 2 - MCP
+# pass 1 # fail 6 

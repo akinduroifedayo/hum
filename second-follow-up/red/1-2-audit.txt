@@ -1,0 +1,372 @@
+TAP version 13
+# (node:18421) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: comments on work orders from a key (\#1473)
+    # Subtest: one line in the audit trail for one comment (\#1473)
+        # Subtest: shows a person's, a granted and a confirmed post once, with its words
+        not ok 1 - shows a person's, a granted and a confirmed post once, with its words
+          ---
+          duration_ms: 126.868042
+          type: 'test'
+          location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:2025:5'
+          failureType: 'testCodeFailure'
+          error: |-
+            Expected values to be strictly deep-equal:
+            + actual - expected
+            ... Skipped lines
+            
+              [
+                [
+                  'Comment posted',
+                  'Line Watch',
+                  'Integration'
+            ...
+                  'Comment posted',
+            +     'Line Watch',
+            +     'Integration'
+            +   ],
+            +   [
+            +     'Comment posted',
+                  'Plant Copilot',
+                  'Agent'
+                ],
+                [
+                  'Comment posted',
+            +     'Plant Copilot',
+            +     'Agent'
+            +   ],
+            +   [
+            +     'Comment posted',
+                  'Sam Sample',
+                  'Person'
+                ],
+            +   [
+            +     'Comment posted',
+            +     'Sam Sample',
+            +     'Person'
+            +   ]
+              ]
+            
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected:
+            0:
+              0: 'Comment posted'
+              1: 'Line Watch'
+              2: 'Integration'
+            1:
+              0: 'Comment posted'
+              1: 'Plant Copilot'
+              2: 'Agent'
+            2:
+              0: 'Comment posted'
+              1: 'Sam Sample'
+              2: 'Person'
+          actual:
+            0:
+              0: 'Comment posted'
+              1: 'Line Watch'
+              2: 'Integration'
+            1:
+              0: 'Comment posted'
+              1: 'Line Watch'
+              2: 'Integration'
+            2:
+              0: 'Comment posted'
+              1: 'Plant Copilot'
+              2: 'Agent'
+            3:
+              0: 'Comment posted'
+              1: 'Plant Copilot'
+              2: 'Agent'
+            4:
+              0: 'Comment posted'
+              1: 'Sam Sample'
+              2: 'Person'
+            5:
+              0: 'Comment posted'
+              1: 'Sam Sample'
+              2: 'Person'
+          operator: 'deepStrictEqual'
+          stack: |-
+            TestContext.<anonymous> (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:2027:14)
+            process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+            async Test.run (node:internal/test_runner/test:1054:7)
+            async Promise.all (index 0)
+            async Suite.run (node:internal/test_runner/test:1442:7)
+            async Promise.all (index 23)
+            async Suite.run (node:internal/test_runner/test:1442:7)
+            async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+          ...
+        # Subtest: keeps both entries of each post stored, as they were
+        ok 2 - keeps both entries of each post stored, as they were
+          ---
+          duration_ms: 229.914227
+          type: 'test'
+          ...
+        # Subtest: counts it once in the totals, the filters, the record's trail and both exports
+        not ok 3 - counts it once in the totals, the filters, the record's trail and both exports
+          ---
+          duration_ms: 114.463871
+          type: 'test'
+          location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:2065:5'
+          failureType: 'testCodeFailure'
+          error: |-
+            Expected values to be strictly equal:
+            
+            6 !== 3
+            
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected: 3
+          actual: 6
+          operator: 'strictEqual'
+          stack: |-
+            TestContext.<anonymous> (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:2068:14)
+            process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+            async Test.run (node:internal/test_runner/test:1054:7)
+            async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+          ...
+        # Subtest: neither skips nor repeats one at a page's edge
+        ok 4 - neither skips nor repeats one at a page's edge
+          ---
+          duration_ms: 2003.332127
+          type: 'test'
+          ...
+        # Subtest: titles a message to a requester as one, once
+        not ok 5 - titles a message to a requester as one, once
+          ---
+          duration_ms: 150.524812
+          type: 'test'
+          location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:2142:5'
+          failureType: 'testCodeFailure'
+          error: |-
+            Expected values to be strictly deep-equal:
+            + actual - expected
+            
+              [
+                [
+                  'Comment posted',
+            +     undefined
+            -     'Only for the team'
+                ],
+                [
+            +     'Comment posted',
+            +     undefined
+            +   ],
+            +   [
+            +     'Comment posted',
+            +     undefined
+            +   ],
+            +   [
+                  'Message to the requester posted',
+            +     undefined
+            -     'We will look today'
+                ]
+              ]
+            
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected:
+            0:
+              0: 'Comment posted'
+              1: 'Only for the team'
+            1:
+              0: 'Message to the requester posted'
+              1: 'We will look today'
+          actual:
+            0:
+              0: 'Comment posted'
+            1:
+              0: 'Comment posted'
+            2:
+              0: 'Comment posted'
+            3:
+              0: 'Message to the requester posted'
+          operator: 'deepStrictEqual'
+          stack: |-
+            TestContext.<anonymous> (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:2164:14)
+            process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+            async Test.run (node:internal/test_runner/test:1054:7)
+            async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+          ...
+        # Subtest: keeps an edit's and a withdrawal's own entries
+        not ok 6 - keeps an edit's and a withdrawal's own entries
+          ---
+          duration_ms: 170.570552
+          type: 'test'
+          location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:2174:5'
+          failureType: 'testCodeFailure'
+          error: |-
+            Expected values to be strictly deep-equal:
+            + actual - expected
+            
+              [
+                [
+                  'Comment withdrawn',
+                  undefined
+                ],
+                [
+                  'Comment edited',
+            +     undefined
+            -     'Second words'
+                ],
+                [
+                  'Comment posted',
+            +     undefined
+            -     'First words'
+                ],
+            +   [
+            +     'Comment posted',
+            +     undefined
+            +   ]
+              ]
+            
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected:
+            0:
+              0: 'Comment withdrawn'
+            1:
+              0: 'Comment edited'
+              1: 'Second words'
+            2:
+              0: 'Comment posted'
+              1: 'First words'
+          actual:
+            0:
+              0: 'Comment withdrawn'
+            1:
+              0: 'Comment edited'
+            2:
+              0: 'Comment posted'
+            3:
+              0: 'Comment posted'
+          operator: 'deepStrictEqual'
+          stack: |-
+            TestContext.<anonymous> (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:2192:14)
+            process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+            async Test.run (node:internal/test_runner/test:1054:7)
+            async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+          ...
+        # Subtest: still shows either half when the other isn't there
+        ok 7 - still shows either half when the other isn't there
+          ---
+          duration_ms: 133.63385
+          type: 'test'
+          ...
+        1..7
+    not ok 1 - one line in the audit trail for one comment (\#1473)
+      ---
+      duration_ms: 3203.073771
+      type: 'suite'
+      location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1997:3'
+      failureType: 'subtestsFailed'
+      error: '4 subtests failed'
+      code: 'ERR_TEST_FAILURE'
+      stack: |-
+        async Promise.all (index 23)
+      ...
+    # Subtest: the grant or the person, on every entry of a program's (\#1473)
+        # Subtest: names one of them, never both and never neither
+        not ok 1 - names one of them, never both and never neither
+          ---
+          duration_ms: 105.300115
+          type: 'test'
+          location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:2284:5'
+          failureType: 'testCodeFailure'
+          error: |-
+            Expected values to be strictly equal:
+            
+            7 !== 5
+            
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected: 5
+          actual: 7
+          operator: 'strictEqual'
+          stack: |-
+            TestContext.<anonymous> (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:2288:14)
+            process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+            async Test.run (node:internal/test_runner/test:1054:7)
+            async Promise.all (index 0)
+            async Suite.run (node:internal/test_runner/test:1442:7)
+            async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+          ...
+        # Subtest: says the same in the CSV, in the columns it has
+        not ok 2 - says the same in the CSV, in the columns it has
+          ---
+          duration_ms: 188.956329
+          type: 'test'
+          location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:2308:5'
+          failureType: 'testCodeFailure'
+          error: |-
+            Posted at once: Comment: Posted at once,Version: Posted
+            
+            false !== true
+            
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected: true
+          actual: false
+          operator: 'strictEqual'
+          stack: |-
+            TestContext.<anonymous> (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:2337:16)
+            process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+            async Test.run (node:internal/test_runner/test:1054:7)
+            async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+          ...
+        # Subtest: names the grant in the CSV for every other direct write too
+        not ok 3 - names the grant in the CSV for every other direct write too
+          ---
+          duration_ms: 201.202315
+          type: 'test'
+          location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:2355:5'
+          failureType: 'testCodeFailure'
+          error: '[["2026-12-26 11:45:26","2026-12-26T10:45:26.554Z","2026-12-26 11:45:26","2026-12-26T10:45:26.554Z","No","No","No","Agent","","Plan Bot","Planner","","WO-0005","Granted plan","Edited","Estimated duration","","3 h","",""]]'
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected: true
+          actual: false
+          operator: '=='
+          stack: |-
+            TestContext.<anonymous> (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:2372:14)
+            process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+            async Test.run (node:internal/test_runner/test:1054:7)
+            async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+          ...
+        # Subtest: never carries a grant to a later write, or past a refused one
+        ok 4 - never carries a grant to a later write, or past a refused one
+          ---
+          duration_ms: 59.100882
+          type: 'test'
+          ...
+        1..4
+    not ok 2 - the grant or the person, on every entry of a program's (\#1473)
+      ---
+      duration_ms: 901.32507
+      type: 'suite'
+      location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:2250:3'
+      failureType: 'subtestsFailed'
+      error: '3 subtests failed'
+      code: 'ERR_TEST_FAILURE'
+      ...
+    1..2
+not ok 1 - comments on work orders from a key (\#1473)
+  ---
+  duration_ms: 5068.897407
+  type: 'suite'
+  location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:82:1'
+  failureType: 'subtestsFailed'
+  error: '2 subtests failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..1
+# tests 11
+# suites 3
+# pass 4
+# fail 7
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6153.95351

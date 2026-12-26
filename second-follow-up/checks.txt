@@ -1,0 +1,67 @@
+At fbb335486f3d73e692db1ff22b0aada1267a4de6
+
+pnpm test:changed
+# tests 9535
+# pass 9535
+# fail 0
+# cancelled 0
+    not ok 1 - answers the key and its tool as it answers a person with the same roles
+    not ok 2 - refuses the key every purchasing and transfer write, and changes nothing
+    not ok 3 - keeps the new reads for a read-only agent and ends them with its person's access or key (\#571)
+not ok 423 - every read a key is offered is open to it (\#1467)
+# tests 2577
+# pass 2574
+# fail 0
+# cancelled 3
+# tests 4825
+# pass 4825
+# fail 0
+# cancelled 0
+# tests 271
+# pass 271
+# fail 0
+# cancelled 0
+# tests 2
+# pass 2
+# fail 0
+# cancelled 0
+# tests 22
+# pass 22
+# fail 0
+# cancelled 0
+# tests 2368
+# pass 2368
+# fail 0
+# cancelled 0
+# tests 113
+# pass 113
+# fail 0
+# cancelled 0
+# tests 125
+# pass 125
+# fail 0
+# cancelled 0
+# tests 86
+# pass 86
+# fail 0
+# cancelled 0
+EXIT 1
+
+pnpm lint
+Found 5 errors.
+Found 558 warnings.
+Found 45 infos.
+EXIT 1
+
+pnpm typecheck
+apps/server typecheck: test/key-reads.test.ts(172,7): error TS2345: Argument of type 'string[][]' is not assignable to parameter of type 'string | Iterable<[string, string]> | readonly [string, string][] | Record<string, string | readonly string[]> | URLSearchParams | undefined'.
+EXIT 2
+
+node scripts/i18n-text.mjs
+EXIT 0
+
+check.mjs --touches 4c135307
+Covered code changed since 4c135307d55cfbb36d065eb4d57823ebac3253ea; compare the diff with the model (SKILL.md, "When a change needs it"):
+apps/server/src/comments.ts
+apps/server/src/sync/comments.ts
+EXIT 0

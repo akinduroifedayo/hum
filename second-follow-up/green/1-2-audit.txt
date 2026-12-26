@@ -1,0 +1,99 @@
+TAP version 13
+# (node:18335) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: comments on work orders from a key (\#1473)
+    # Subtest: one line in the audit trail for one comment (\#1473)
+        # Subtest: shows a person's, a granted and a confirmed post once, with its words
+        ok 1 - shows a person's, a granted and a confirmed post once, with its words
+          ---
+          duration_ms: 447.115817
+          type: 'test'
+          ...
+        # Subtest: keeps both entries of each post stored, as they were
+        ok 2 - keeps both entries of each post stored, as they were
+          ---
+          duration_ms: 223.313478
+          type: 'test'
+          ...
+        # Subtest: counts it once in the totals, the filters, the record's trail and both exports
+        ok 3 - counts it once in the totals, the filters, the record's trail and both exports
+          ---
+          duration_ms: 621.104617
+          type: 'test'
+          ...
+        # Subtest: neither skips nor repeats one at a page's edge
+        ok 4 - neither skips nor repeats one at a page's edge
+          ---
+          duration_ms: 1314.882781
+          type: 'test'
+          ...
+        # Subtest: titles a message to a requester as one, once
+        ok 5 - titles a message to a requester as one, once
+          ---
+          duration_ms: 144.392123
+          type: 'test'
+          ...
+        # Subtest: keeps an edit's and a withdrawal's own entries
+        ok 6 - keeps an edit's and a withdrawal's own entries
+          ---
+          duration_ms: 161.95799
+          type: 'test'
+          ...
+        # Subtest: still shows either half when the other isn't there
+        ok 7 - still shows either half when the other isn't there
+          ---
+          duration_ms: 133.610355
+          type: 'test'
+          ...
+        1..7
+    ok 1 - one line in the audit trail for one comment (\#1473)
+      ---
+      duration_ms: 3332.10372
+      type: 'suite'
+      ...
+    # Subtest: the grant or the person, on every entry of a program's (\#1473)
+        # Subtest: names one of them, never both and never neither
+        ok 1 - names one of them, never both and never neither
+          ---
+          duration_ms: 105.063292
+          type: 'test'
+          ...
+        # Subtest: says the same in the CSV, in the columns it has
+        ok 2 - says the same in the CSV, in the columns it has
+          ---
+          duration_ms: 199.266787
+          type: 'test'
+          ...
+        # Subtest: names the grant in the CSV for every other direct write too
+        ok 3 - names the grant in the CSV for every other direct write too
+          ---
+          duration_ms: 212.524959
+          type: 'test'
+          ...
+        # Subtest: never carries a grant to a later write, or past a refused one
+        ok 4 - never carries a grant to a later write, or past a refused one
+          ---
+          duration_ms: 63.33982
+          type: 'test'
+          ...
+        1..4
+    ok 2 - the grant or the person, on every entry of a program's (\#1473)
+      ---
+      duration_ms: 927.567134
+      type: 'suite'
+      ...
+    1..2
+ok 1 - comments on work orders from a key (\#1473)
+  ---
+  duration_ms: 5224.671266
+  type: 'suite'
+  ...
+1..1
+# tests 11
+# suites 3
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6290.594365

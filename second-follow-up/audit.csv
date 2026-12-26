@@ -1,0 +1,797 @@
+"When made (America/Chicago)","When made (UTC)","Received by Hum (America/Chicago)","Received by Hum (UTC)","Made offline","Device clock ahead","Company-wide","Source","Run","Who","Role","Email","Record code","Record name","Change","Field","Was","Now","AI decision","Reason"
+"2026-12-26 04:59:52","2026-12-26T10:59:52.165Z","2026-12-26 04:59:52","2026-12-26T10:59:52.165Z","No","No","No","Person","","Hum","","","WO-0008","Belt speed low on line 6","Integration proposal closed","Why it closed","","The person who confirmed this edit can’t save it any more, so it closed. Nothing changed.","",""
+"2026-12-26 04:59:51","2026-12-26T10:59:51.182Z","2026-12-26 04:59:51","2026-12-26T10:59:51.182Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0006","Belt speed low on line 4","Integration proposal confirmed · New comment","Proposed by","","Integration Line Watch","",""
+"2026-12-26 04:59:51","2026-12-26T10:59:51.182Z","2026-12-26 04:59:51","2026-12-26T10:59:51.182Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0006","Belt speed low on line 4","Integration proposal confirmed · New comment","Comment","","Belt slips at start-up.","",""
+"2026-12-26 04:59:51","2026-12-26T10:59:51.175Z","2026-12-26 04:59:51","2026-12-26T10:59:51.175Z","No","No","No","Integration","","Line Watch","Technician","","WO-0006","Belt speed low on line 4","Comment posted","Comment","","Belt slips at start-up.","",""
+"2026-12-26 04:59:51","2026-12-26T10:59:51.175Z","2026-12-26 04:59:51","2026-12-26T10:59:51.175Z","No","No","No","Integration","","Line Watch","Technician","","WO-0006","Belt speed low on line 4","Comment posted","Version","","Posted","",""
+"2026-12-26 04:59:51","2026-12-26T10:59:51.175Z","2026-12-26 04:59:51","2026-12-26T10:59:51.175Z","No","No","No","Integration","","Line Watch","Technician","","WO-0006","Belt speed low on line 4","Comment posted","Confirmed by","","Priya Nair","",""
+"2026-12-26 04:59:40","2026-12-26T10:59:40.611Z","2026-12-26 04:59:40","2026-12-26T10:59:40.611Z","No","No","No","Person","","Ada Admin","Admin","ada.admin@example.test","","Mei Tanaka","Roles changed at Dallas Plant 02","Roles","Technician","Viewer","",""
+"2026-12-26 04:59:40","2026-12-26T10:59:40.432Z","2026-12-26 04:59:40","2026-12-26T10:59:40.432Z","No","No","No","Integration","","Line Watch","Technician","","WO-0008","Belt speed low on line 6","Integration proposal made · 1 field","Comment","Speed is back to 80 m/min.","Speed is back to 78 m/min.","",""
+"2026-12-26 04:59:40","2026-12-26T10:59:40.432Z","2026-12-26 04:59:40","2026-12-26T10:59:40.432Z","No","No","No","Integration","","Line Watch","Technician","","WO-0008","Belt speed low on line 6","Integration proposal made · 1 field","Integration’s reason","","I sent the reading before it settled.","",""
+"2026-12-26 04:59:40","2026-12-26T10:59:40.118Z","2026-12-26 04:59:40","2026-12-26T10:59:40.118Z","No","No","No","Person","","Ada Admin","Admin","ada.admin@example.test","","Mei Tanaka","Roles changed at Dallas Plant 02","Roles","Viewer","Technician","",""
+"2026-12-26 04:59:40","2026-12-26T10:59:40.087Z","2026-12-26 04:59:40","2026-12-26T10:59:40.087Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0007","Belt speed low on line 5","Comment posted","Comment","","I will look at line 5 today.","",""
+"2026-12-26 04:59:40","2026-12-26T10:59:40.087Z","2026-12-26 04:59:40","2026-12-26T10:59:40.087Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0007","Belt speed low on line 5","Comment posted","Version","","Posted","",""
+"2026-12-26 04:59:40","2026-12-26T10:59:40.013Z","2026-12-26 04:59:40","2026-12-26T10:59:40.013Z","No","No","No","Integration","","Line Watch","Technician","","WO-0006","Belt speed low on line 4","Integration proposal made · 1 field","Comment","","Belt slips at start-up.","",""
+"2026-12-26 04:59:40","2026-12-26T10:59:40.013Z","2026-12-26 04:59:40","2026-12-26T10:59:40.013Z","No","No","No","Integration","","Line Watch","Technician","","WO-0006","Belt speed low on line 4","Integration proposal made · 1 field","Integration’s reason","","Seen on three starts.","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.979Z","2026-12-26 04:59:39","2026-12-26T10:59:39.979Z","No","No","No","Person","","Ada Admin","Admin","ada.admin@example.test","","Line Watch","Direct-write grant removed · Comment on work orders","","","","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.962Z","2026-12-26 04:59:39","2026-12-26T10:59:39.962Z","No","No","No","Integration","","Line Watch","Technician","","WO-0008","Belt speed low on line 6","Comment posted","Comment","","Speed is back to 80 m/min.","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.962Z","2026-12-26 04:59:39","2026-12-26T10:59:39.962Z","No","No","No","Integration","","Line Watch","Technician","","WO-0008","Belt speed low on line 6","Comment posted","Version","","Posted","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.962Z","2026-12-26 04:59:39","2026-12-26T10:59:39.962Z","No","No","No","Integration","","Line Watch","Technician","","WO-0008","Belt speed low on line 6","Comment posted","Under grant","","Comment on work orders","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.931Z","2026-12-26 04:59:39","2026-12-26T10:59:39.931Z","No","No","No","Integration","","Line Watch","Technician","","WO-0005","Belt speed low on line 3","Comment edited","Comment","","Speed dropped to 42 m/min.","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.931Z","2026-12-26 04:59:39","2026-12-26T10:59:39.931Z","No","No","No","Integration","","Line Watch","Technician","","WO-0005","Belt speed low on line 3","Comment edited","Version","","Edited","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.931Z","2026-12-26 04:59:39","2026-12-26T10:59:39.931Z","No","No","No","Integration","","Line Watch","Technician","","WO-0005","Belt speed low on line 3","Comment edited","Under grant","","Comment on work orders","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.884Z","2026-12-26 04:59:39","2026-12-26T10:59:39.884Z","No","No","No","Integration","","Line Watch","Technician","","WO-0005","Belt speed low on line 3","Comment posted","Comment","","Speed dropped to 40 m/min.","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.884Z","2026-12-26 04:59:39","2026-12-26T10:59:39.884Z","No","No","No","Integration","","Line Watch","Technician","","WO-0005","Belt speed low on line 3","Comment posted","Version","","Posted","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.884Z","2026-12-26 04:59:39","2026-12-26T10:59:39.884Z","No","No","No","Integration","","Line Watch","Technician","","WO-0005","Belt speed low on line 3","Comment posted","Under grant","","Comment on work orders","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.782Z","2026-12-26 04:59:39","2026-12-26T10:59:39.782Z","No","No","No","Person","","Ada Admin","Admin","ada.admin@example.test","","Line Watch","Direct-write grant given · Comment on work orders","","","","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0008","Belt speed low on line 6","Work order created","Asset","","AST-0001 Drive Motor M-304","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0008","Belt speed low on line 6","Work order created","Other technicians","","None","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0008","Belt speed low on line 6","Work order created","Code","","WO-0008","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0008","Belt speed low on line 6","Work order created","Finish by","","Sat 2 Jan, 04:59","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0008","Belt speed low on line 6","Work order created","Location","","LOC-0002 Line 3","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0008","Belt speed low on line 6","Work order created","Planned parts","","No planned parts","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0008","Belt speed low on line 6","Work order created","Unplaced planned parts","","No planned parts","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0008","Belt speed low on line 6","Work order created","Priority given","","Priority 3","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0008","Belt speed low on line 6","Work order created","Status","","To plan","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0008","Belt speed low on line 6","Work order created","Title","","Belt speed low on line 6","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0008","Belt speed low on line 6","Work order created","Started on the spot","","No","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0008","Belt speed low on line 6","Work order created","Urgency","","Normal","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","2026-12-26 04:59:39","2026-12-26T10:59:39.058Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0008","Belt speed low on line 6","Work order created","Work type","","Corrective","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0007","Belt speed low on line 5","Work order created","Asset","","AST-0001 Drive Motor M-304","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0007","Belt speed low on line 5","Work order created","Other technicians","","None","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0007","Belt speed low on line 5","Work order created","Code","","WO-0007","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0007","Belt speed low on line 5","Work order created","Finish by","","Sat 2 Jan, 04:59","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0007","Belt speed low on line 5","Work order created","Location","","LOC-0002 Line 3","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0007","Belt speed low on line 5","Work order created","Planned parts","","No planned parts","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0007","Belt speed low on line 5","Work order created","Unplaced planned parts","","No planned parts","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0007","Belt speed low on line 5","Work order created","Priority given","","Priority 3","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0007","Belt speed low on line 5","Work order created","Status","","To plan","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0007","Belt speed low on line 5","Work order created","Title","","Belt speed low on line 5","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0007","Belt speed low on line 5","Work order created","Started on the spot","","No","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0007","Belt speed low on line 5","Work order created","Urgency","","Normal","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","2026-12-26 04:59:39","2026-12-26T10:59:39.040Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0007","Belt speed low on line 5","Work order created","Work type","","Corrective","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0006","Belt speed low on line 4","Work order created","Asset","","AST-0001 Drive Motor M-304","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0006","Belt speed low on line 4","Work order created","Other technicians","","None","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0006","Belt speed low on line 4","Work order created","Code","","WO-0006","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0006","Belt speed low on line 4","Work order created","Finish by","","Sat 2 Jan, 04:59","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0006","Belt speed low on line 4","Work order created","Location","","LOC-0002 Line 3","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0006","Belt speed low on line 4","Work order created","Planned parts","","No planned parts","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0006","Belt speed low on line 4","Work order created","Unplaced planned parts","","No planned parts","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0006","Belt speed low on line 4","Work order created","Priority given","","Priority 3","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0006","Belt speed low on line 4","Work order created","Status","","To plan","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0006","Belt speed low on line 4","Work order created","Title","","Belt speed low on line 4","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0006","Belt speed low on line 4","Work order created","Started on the spot","","No","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0006","Belt speed low on line 4","Work order created","Urgency","","Normal","",""
+"2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","2026-12-26 04:59:39","2026-12-26T10:59:39.017Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0006","Belt speed low on line 4","Work order created","Work type","","Corrective","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0005","Belt speed low on line 3","Work order created","Asset","","AST-0001 Drive Motor M-304","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0005","Belt speed low on line 3","Work order created","Other technicians","","None","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0005","Belt speed low on line 3","Work order created","Code","","WO-0005","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0005","Belt speed low on line 3","Work order created","Finish by","","Sat 2 Jan, 04:59","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0005","Belt speed low on line 3","Work order created","Location","","LOC-0002 Line 3","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0005","Belt speed low on line 3","Work order created","Planned parts","","No planned parts","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0005","Belt speed low on line 3","Work order created","Unplaced planned parts","","No planned parts","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0005","Belt speed low on line 3","Work order created","Priority given","","Priority 3","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0005","Belt speed low on line 3","Work order created","Status","","To plan","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0005","Belt speed low on line 3","Work order created","Title","","Belt speed low on line 3","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0005","Belt speed low on line 3","Work order created","Started on the spot","","No","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0005","Belt speed low on line 3","Work order created","Urgency","","Normal","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","2026-12-26 04:59:38","2026-12-26T10:59:38.985Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0005","Belt speed low on line 3","Work order created","Work type","","Corrective","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.685Z","2026-12-26 04:59:38","2026-12-26T10:59:38.685Z","No","No","No","Person","","Ada Admin","Admin","ada.admin@example.test","","Line Watch","Integration key issued, ending MuSQ","","","","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.663Z","2026-12-26 04:59:38","2026-12-26T10:59:38.663Z","No","No","No","Person","","Ada Admin","Admin","ada.admin@example.test","","Line Watch","Integration key issued, ending 3_wg","","","","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.659Z","2026-12-26 04:59:38","2026-12-26T10:59:38.659Z","No","No","No","Person","","Ada Admin","Admin","ada.admin@example.test","","Line Watch","Added to the site","Roles","","Technician","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.658Z","2026-12-26 04:59:38","2026-12-26T10:59:38.658Z","No","No","No","Person","","Ada Admin","Admin","ada.admin@example.test","","Line Watch","Connected as an integration","","","","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.657Z","2026-12-26 04:59:38","2026-12-26T10:59:38.657Z","No","No","No","Person","","Ada Admin","Admin","ada.admin@example.test","","Line Watch","Added to Northfield Foods","Name","","Line Watch","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.294Z","2026-12-26 04:59:38","2026-12-26T10:59:38.294Z","No","No","No","Person","","Ada Admin","Admin","ada.admin@example.test","","Mei Tanaka","Roles changed at Dallas Plant 02","Roles","Manager","Viewer","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.259Z","2026-12-26 04:59:38","2026-12-26T10:59:38.259Z","No","No","No","Person","","Ada Admin","Admin","ada.admin@example.test","","Plant Copilot","Agent key issued, ending rq4o","","","","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.214Z","2026-12-26 04:59:38","2026-12-26T10:59:38.214Z","No","No","No","Person","","Ada Admin","Admin","ada.admin@example.test","","Plant Copilot","Agent key issued, ending wKGI","","","","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.207Z","2026-12-26 04:59:38","2026-12-26T10:59:38.207Z","No","No","No","Person","","Ada Admin","Admin","ada.admin@example.test","","Plant Copilot","Added to the site","Roles","","Planner","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.201Z","2026-12-26 04:59:38","2026-12-26T10:59:38.201Z","No","No","No","Person","","Ada Admin","Admin","ada.admin@example.test","","Plant Copilot","Connected as an outside agent","","","","",""
+"2026-12-26 04:59:38","2026-12-26T10:59:38.198Z","2026-12-26 04:59:38","2026-12-26T10:59:38.198Z","No","No","No","Person","","Ada Admin","Admin","ada.admin@example.test","","Plant Copilot","Added to Northfield Foods","Name","","Plant Copilot","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.642Z","2026-12-26 04:59:34","2026-12-26T10:59:34.642Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","","Palletizer light curtain beeps","Request rejected","Reason the requester sees","","The beep is the normal start warning.","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.642Z","2026-12-26 04:59:34","2026-12-26T10:59:34.642Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","","Palletizer light curtain beeps","Request rejected","Request state","Sent","Rejected","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.627Z","2026-12-26 04:59:34","2026-12-26T10:59:34.627Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0001","Replace bearing on M-304","Request merged into this work order","Request state","Sent","Merged","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.609Z","2026-12-26 04:59:34","2026-12-26T10:59:34.609Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0004","Secure fan guard on F-304","Request approved into this work order","Request state","Sent","Approved","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0004","Secure fan guard on F-304","Work order created","Asset","","AST-0002 Cooling Fan F-304","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0004","Secure fan guard on F-304","Work order created","Other technicians","","None","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0004","Secure fan guard on F-304","Work order created","Code","","WO-0004","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0004","Secure fan guard on F-304","Work order created","Description","","Fan guard rattles at full speed","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0004","Secure fan guard on F-304","Work order created","Finish by","","Sat 2 Jan, 04:59","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0004","Secure fan guard on F-304","Work order created","Location","","LOC-0002 Line 3","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0004","Secure fan guard on F-304","Work order created","Planned parts","","No planned parts","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0004","Secure fan guard on F-304","Work order created","Unplaced planned parts","","No planned parts","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0004","Secure fan guard on F-304","Work order created","Priority given","","Priority 3","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0004","Secure fan guard on F-304","Work order created","Status","","To plan","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0004","Secure fan guard on F-304","Work order created","Title","","Secure fan guard on F-304","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0004","Secure fan guard on F-304","Work order created","Started on the spot","","No","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0004","Secure fan guard on F-304","Work order created","Urgency","","Normal","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","2026-12-26 04:59:34","2026-12-26T10:59:34.604Z","No","No","No","Person","","Priya Nair","Planner","priya.nair@example.test","WO-0004","Secure fan guard on F-304","Work order created","Work type","","Corrective","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.586Z","2026-12-26 04:59:34","2026-12-26T10:59:34.586Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0003","Inspect palletizer PZ-1 guards","Lead and others set","Lead","","Dana Reyes","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.577Z","2026-12-26 04:59:34","2026-12-26T10:59:34.577Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0003","Inspect palletizer PZ-1 guards","Status changed","Status","To plan","Planned","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0003","Inspect palletizer PZ-1 guards","Work order created","Asset","","AST-0003 Palletizer PZ-1","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0003","Inspect palletizer PZ-1 guards","Work order created","Other technicians","","None","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0003","Inspect palletizer PZ-1 guards","Work order created","Code","","WO-0003","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0003","Inspect palletizer PZ-1 guards","Work order created","Estimated duration","","2.5 h","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0003","Inspect palletizer PZ-1 guards","Work order created","Finish by","","Sat 2 Jan, 04:59","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0003","Inspect palletizer PZ-1 guards","Work order created","Location","","LOC-0002 Line 3","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0003","Inspect palletizer PZ-1 guards","Work order created","Planned parts","","No planned parts","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0003","Inspect palletizer PZ-1 guards","Work order created","Unplaced planned parts","","No planned parts","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0003","Inspect palletizer PZ-1 guards","Work order created","Priority given","","Priority 3","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0003","Inspect palletizer PZ-1 guards","Work order created","Status","","To plan","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0003","Inspect palletizer PZ-1 guards","Work order created","Title","","Inspect palletizer PZ-1 guards","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0003","Inspect palletizer PZ-1 guards","Work order created","Started on the spot","","No","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0003","Inspect palletizer PZ-1 guards","Work order created","Urgency","","Normal","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","2026-12-26 04:59:34","2026-12-26T10:59:34.575Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0003","Inspect palletizer PZ-1 guards","Work order created","Work type","","Corrective","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.572Z","2026-12-26 04:59:34","2026-12-26T10:59:34.572Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0002","Check cooling fan F-304 vibration","Lead and others set","Lead","","Marco Vélez","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.569Z","2026-12-26 04:59:34","2026-12-26T10:59:34.569Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0002","Check cooling fan F-304 vibration","Status changed","Status","To plan","Planned","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0002","Check cooling fan F-304 vibration","Work order created","Asset","","AST-0001 Drive Motor M-304","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0002","Check cooling fan F-304 vibration","Work order created","Other technicians","","None","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0002","Check cooling fan F-304 vibration","Work order created","Code","","WO-0002","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0002","Check cooling fan F-304 vibration","Work order created","Estimated duration","","2.5 h","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0002","Check cooling fan F-304 vibration","Work order created","Finish by","","Sat 2 Jan, 04:59","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0002","Check cooling fan F-304 vibration","Work order created","Location","","LOC-0002 Line 3","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0002","Check cooling fan F-304 vibration","Work order created","Planned parts","","No planned parts","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0002","Check cooling fan F-304 vibration","Work order created","Unplaced planned parts","","No planned parts","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0002","Check cooling fan F-304 vibration","Work order created","Priority given","","Priority 3","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0002","Check cooling fan F-304 vibration","Work order created","Status","","To plan","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0002","Check cooling fan F-304 vibration","Work order created","Title","","Check cooling fan F-304 vibration","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0002","Check cooling fan F-304 vibration","Work order created","Started on the spot","","No","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0002","Check cooling fan F-304 vibration","Work order created","Urgency","","Normal","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","2026-12-26 04:59:34","2026-12-26T10:59:34.567Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0002","Check cooling fan F-304 vibration","Work order created","Work type","","Corrective","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.557Z","2026-12-26 04:59:34","2026-12-26T10:59:34.557Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0001","Replace bearing on M-304","Status changed","Status","Planned","Scheduled","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.555Z","2026-12-26 04:59:34","2026-12-26T10:59:34.555Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0001","Replace bearing on M-304","Assigned and scheduled","Other technicians","None","Marco Vélez, Ahmed Siddiqui","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.555Z","2026-12-26 04:59:34","2026-12-26T10:59:34.555Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0001","Replace bearing on M-304","Assigned and scheduled","Crew","","Crew A","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.555Z","2026-12-26 04:59:34","2026-12-26T10:59:34.555Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0001","Replace bearing on M-304","Assigned and scheduled","Lead","","Dana Reyes","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.555Z","2026-12-26 04:59:34","2026-12-26T10:59:34.555Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0001","Replace bearing on M-304","Assigned and scheduled","Day","","Mon 28 Dec 2026","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.555Z","2026-12-26 04:59:34","2026-12-26T10:59:34.555Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0001","Replace bearing on M-304","Assigned and scheduled","Shift","","Day shift","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.548Z","2026-12-26 04:59:34","2026-12-26T10:59:34.548Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0001","Replace bearing on M-304","Status changed","Status","To plan","Planned","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0001","Replace bearing on M-304","Work order created","Asset","","AST-0001 Drive Motor M-304","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0001","Replace bearing on M-304","Work order created","Other technicians","","None","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0001","Replace bearing on M-304","Work order created","Code","","WO-0001","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0001","Replace bearing on M-304","Work order created","Estimated duration","","2.5 h","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0001","Replace bearing on M-304","Work order created","Finish by","","Sat 2 Jan, 04:59","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0001","Replace bearing on M-304","Work order created","Location","","LOC-0002 Line 3","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0001","Replace bearing on M-304","Work order created","Planned parts","","No planned parts","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0001","Replace bearing on M-304","Work order created","Unplaced planned parts","","No planned parts","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0001","Replace bearing on M-304","Work order created","Priority given","","Priority 3","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0001","Replace bearing on M-304","Work order created","Status","","To plan","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0001","Replace bearing on M-304","Work order created","Title","","Replace bearing on M-304","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0001","Replace bearing on M-304","Work order created","Started on the spot","","No","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0001","Replace bearing on M-304","Work order created","Urgency","","Normal","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","2026-12-26 04:59:34","2026-12-26T10:59:34.542Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","WO-0001","Replace bearing on M-304","Work order created","Work type","","Corrective","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.532Z","2026-12-26 04:59:34","2026-12-26T10:59:34.532Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","D02","Dallas Plant 02","Crew added","Crew leads","","None","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.532Z","2026-12-26 04:59:34","2026-12-26T10:59:34.532Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","D02","Dallas Plant 02","Crew added","Members","","Ahmed Siddiqui","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.532Z","2026-12-26 04:59:34","2026-12-26T10:59:34.532Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","D02","Dallas Plant 02","Crew added","Name","","Crew B","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.532Z","2026-12-26 04:59:34","2026-12-26T10:59:34.532Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","D02","Dallas Plant 02","Crew added","Default shift","","Night shift","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.530Z","2026-12-26 04:59:34","2026-12-26T10:59:34.530Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","D02","Dallas Plant 02","Crew added","Crew leads","","None","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.530Z","2026-12-26 04:59:34","2026-12-26T10:59:34.530Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","D02","Dallas Plant 02","Crew added","Members","","Dana Reyes, Marco Vélez, Sam Kim","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.530Z","2026-12-26 04:59:34","2026-12-26T10:59:34.530Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","D02","Dallas Plant 02","Crew added","Name","","Crew A","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.530Z","2026-12-26 04:59:34","2026-12-26T10:59:34.530Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","D02","Dallas Plant 02","Crew added","Default shift","","Day shift","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.526Z","2026-12-26 04:59:34","2026-12-26T10:59:34.526Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","D02","Dallas Plant 02","Shift added","Cycle","","4 on / 4 off","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.526Z","2026-12-26 04:59:34","2026-12-26T10:59:34.526Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","D02","Dallas Plant 02","Shift added","Takes effect","","Tue 1 Dec 2026","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.526Z","2026-12-26 04:59:34","2026-12-26T10:59:34.526Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","D02","Dallas Plant 02","Shift added","Ends","","06:00","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.526Z","2026-12-26 04:59:34","2026-12-26T10:59:34.526Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","D02","Dallas Plant 02","Shift added","Name","","Night shift","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.526Z","2026-12-26 04:59:34","2026-12-26T10:59:34.526Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","D02","Dallas Plant 02","Shift added","Rotation","","Repeating cycle","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.526Z","2026-12-26 04:59:34","2026-12-26T10:59:34.526Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","D02","Dallas Plant 02","Shift added","Starts","","18:00","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.524Z","2026-12-26 04:59:34","2026-12-26T10:59:34.524Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","D02","Dallas Plant 02","Shift added","Days","","Mon, Tue, Wed, Thu, Fri","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.524Z","2026-12-26 04:59:34","2026-12-26T10:59:34.524Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","D02","Dallas Plant 02","Shift added","Takes effect","","Mon 30 Nov 2026","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.524Z","2026-12-26 04:59:34","2026-12-26T10:59:34.524Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","D02","Dallas Plant 02","Shift added","Ends","","14:00","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.524Z","2026-12-26 04:59:34","2026-12-26T10:59:34.524Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","D02","Dallas Plant 02","Shift added","Name","","Day shift","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.524Z","2026-12-26 04:59:34","2026-12-26T10:59:34.524Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","D02","Dallas Plant 02","Shift added","Rotation","","Same days each week","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.524Z","2026-12-26 04:59:34","2026-12-26T10:59:34.524Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","D02","Dallas Plant 02","Shift added","Starts","","06:00","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.502Z","2026-12-26 04:59:34","2026-12-26T10:59:34.502Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","AST-0004","Dock Leveller DL-1","Added in Dock 1","Code","","AST-0004","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.502Z","2026-12-26 04:59:34","2026-12-26T10:59:34.502Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","AST-0004","Dock Leveller DL-1","Added in Dock 1","Location","","LOC-0003 Dock 1","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.502Z","2026-12-26 04:59:34","2026-12-26T10:59:34.502Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","AST-0004","Dock Leveller DL-1","Added in Dock 1","Name","","Dock Leveller DL-1","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.502Z","2026-12-26 04:59:34","2026-12-26T10:59:34.502Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","AST-0004","Dock Leveller DL-1","Added in Dock 1","Requests paused","","No","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.502Z","2026-12-26 04:59:34","2026-12-26T10:59:34.502Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","AST-0004","Dock Leveller DL-1","Added in Dock 1","State","","In service","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.500Z","2026-12-26 04:59:34","2026-12-26T10:59:34.500Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","AST-0003","Palletizer PZ-1","Added in Line 3","Code","","AST-0003","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.500Z","2026-12-26 04:59:34","2026-12-26T10:59:34.500Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","AST-0003","Palletizer PZ-1","Added in Line 3","Location","","LOC-0002 Line 3","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.500Z","2026-12-26 04:59:34","2026-12-26T10:59:34.500Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","AST-0003","Palletizer PZ-1","Added in Line 3","Name","","Palletizer PZ-1","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.500Z","2026-12-26 04:59:34","2026-12-26T10:59:34.500Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","AST-0003","Palletizer PZ-1","Added in Line 3","Requests paused","","No","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.500Z","2026-12-26 04:59:34","2026-12-26T10:59:34.500Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","AST-0003","Palletizer PZ-1","Added in Line 3","State","","In service","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.499Z","2026-12-26 04:59:34","2026-12-26T10:59:34.499Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","AST-0002","Cooling Fan F-304","Added in Line 3","Code","","AST-0002","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.499Z","2026-12-26 04:59:34","2026-12-26T10:59:34.499Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","AST-0002","Cooling Fan F-304","Added in Line 3","Location","","LOC-0002 Line 3","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.499Z","2026-12-26 04:59:34","2026-12-26T10:59:34.499Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","AST-0002","Cooling Fan F-304","Added in Line 3","Name","","Cooling Fan F-304","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.499Z","2026-12-26 04:59:34","2026-12-26T10:59:34.499Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","AST-0002","Cooling Fan F-304","Added in Line 3","Parent asset","","AST-0001 Drive Motor M-304","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.499Z","2026-12-26 04:59:34","2026-12-26T10:59:34.499Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","AST-0002","Cooling Fan F-304","Added in Line 3","Requests paused","","No","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.499Z","2026-12-26 04:59:34","2026-12-26T10:59:34.499Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","AST-0002","Cooling Fan F-304","Added in Line 3","State","","In service","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.495Z","2026-12-26 04:59:34","2026-12-26T10:59:34.495Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","AST-0001","Drive Motor M-304","Added in Line 3","Code","","AST-0001","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.495Z","2026-12-26 04:59:34","2026-12-26T10:59:34.495Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","AST-0001","Drive Motor M-304","Added in Line 3","Location","","LOC-0002 Line 3","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.495Z","2026-12-26 04:59:34","2026-12-26T10:59:34.495Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","AST-0001","Drive Motor M-304","Added in Line 3","Name","","Drive Motor M-304","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.495Z","2026-12-26 04:59:34","2026-12-26T10:59:34.495Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","AST-0001","Drive Motor M-304","Added in Line 3","Requests paused","","No","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.495Z","2026-12-26 04:59:34","2026-12-26T10:59:34.495Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","AST-0001","Drive Motor M-304","Added in Line 3","State","","In service","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.488Z","2026-12-26 04:59:34","2026-12-26T10:59:34.488Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","LOC-0003","Dock 1","Added","Code","","LOC-0003","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.488Z","2026-12-26 04:59:34","2026-12-26T10:59:34.488Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","LOC-0003","Dock 1","Added","Name","","Dock 1","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.488Z","2026-12-26 04:59:34","2026-12-26T10:59:34.488Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","LOC-0003","Dock 1","Added","Requests paused","","No","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.486Z","2026-12-26 04:59:34","2026-12-26T10:59:34.486Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","LOC-0002","Line 3","Added","Code","","LOC-0002","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.486Z","2026-12-26 04:59:34","2026-12-26T10:59:34.486Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","LOC-0002","Line 3","Added","Name","","Line 3","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.486Z","2026-12-26 04:59:34","2026-12-26T10:59:34.486Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","LOC-0002","Line 3","Added","Parent location","","LOC-0001 Packaging Hall","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.486Z","2026-12-26 04:59:34","2026-12-26T10:59:34.486Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","LOC-0002","Line 3","Added","Requests paused","","No","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.483Z","2026-12-26 04:59:34","2026-12-26T10:59:34.483Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","LOC-0001","Packaging Hall","Added","Code","","LOC-0001","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.483Z","2026-12-26 04:59:34","2026-12-26T10:59:34.483Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","LOC-0001","Packaging Hall","Added","Name","","Packaging Hall","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.483Z","2026-12-26 04:59:34","2026-12-26T10:59:34.483Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","LOC-0001","Packaging Hall","Added","Requests paused","","No","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.480Z","2026-12-26 04:59:34","2026-12-26T10:59:34.480Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","","Owen Clarke","Added to the site","Roles","","Requester","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.477Z","2026-12-26 04:59:34","2026-12-26T10:59:34.477Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","","Owen Clarke","Added to Northfield Foods","Name","","Owen Clarke","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.476Z","2026-12-26 04:59:34","2026-12-26T10:59:34.476Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","","Mei Tanaka","Added to the site","Roles","","Manager","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.471Z","2026-12-26 04:59:34","2026-12-26T10:59:34.471Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","","Mei Tanaka","Added to Northfield Foods","Name","","Mei Tanaka","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.470Z","2026-12-26 04:59:34","2026-12-26T10:59:34.470Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","","Luis Ortega","Added to the site","Roles","","Storekeeper","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.467Z","2026-12-26 04:59:34","2026-12-26T10:59:34.467Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","","Luis Ortega","Added to Northfield Foods","Name","","Luis Ortega","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.466Z","2026-12-26 04:59:34","2026-12-26T10:59:34.466Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","","Ahmed Siddiqui","Added to the site","Roles","","Technician","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.464Z","2026-12-26 04:59:34","2026-12-26T10:59:34.464Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","","Ahmed Siddiqui","Added to Northfield Foods","Name","","Ahmed Siddiqui","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.463Z","2026-12-26 04:59:34","2026-12-26T10:59:34.463Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","","Marco Vélez","Added to the site","Roles","","Team lead","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.458Z","2026-12-26 04:59:34","2026-12-26T10:59:34.458Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","","Marco Vélez","Added to Northfield Foods","Name","","Marco Vélez","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.456Z","2026-12-26 04:59:34","2026-12-26T10:59:34.456Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","","Dana Reyes","Added to the site","Roles","","Technician","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.454Z","2026-12-26 04:59:34","2026-12-26T10:59:34.454Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","","Dana Reyes","Added to Northfield Foods","Name","","Dana Reyes","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.452Z","2026-12-26 04:59:34","2026-12-26T10:59:34.452Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","","Sam Kim","Added to the site","Roles","","Supervisor","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.449Z","2026-12-26 04:59:34","2026-12-26T10:59:34.449Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","","Sam Kim","Added to Northfield Foods","Name","","Sam Kim","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.446Z","2026-12-26 04:59:34","2026-12-26T10:59:34.446Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","","Priya Nair","Added to the site","Roles","","Planner","",""
+"2026-12-26 04:59:34","2026-12-26T10:59:34.433Z","2026-12-26 04:59:34","2026-12-26T10:59:34.433Z","No","No","No","Person","","Ada Admin","","ada.admin@example.test","","Priya Nair","Added to Northfield Foods","Name","","Priya Nair","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.963Z","2026-12-26 04:59:33","2026-12-26T10:59:33.963Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Building or roof","Added","Defaults","","Crit B: Safety 3, Production 3, Quality 3, Repair cost 4","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.963Z","2026-12-26 04:59:33","2026-12-26T10:59:33.963Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Building or roof","Added","Icon","","Building or roof","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.963Z","2026-12-26 04:59:33","2026-12-26T10:59:33.963Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Building or roof","Added","Extra fields","","Kind: Choice
+Name: Structure type
+Options: Steel frame, Pre-engineered metal, Concrete, Masonry, Wood frame, Other
+Required: No
+Kind: Number
+Name: Floor area
+Unit: ft²
+Required: No
+Kind: Text
+Name: Roof material
+Required: No
+Kind: Text
+Name: Drainage zone
+Required: No
+Kind: Date
+Name: Last survey
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.963Z","2026-12-26 04:59:33","2026-12-26T10:59:33.963Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Building or roof","Added","Name","","Building or roof","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.963Z","2026-12-26 04:59:33","2026-12-26T10:59:33.963Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Fire protection system","Added","Defaults","","Crit A: Safety 5, Production 3, Quality 2, Repair cost 4","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.963Z","2026-12-26 04:59:33","2026-12-26T10:59:33.963Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Fire protection system","Added","Icon","","Fire protection system","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.963Z","2026-12-26 04:59:33","2026-12-26T10:59:33.963Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Fire protection system","Added","Extra fields","","Kind: Choice
+Name: System type
+Options: Wet sprinkler, Dry sprinkler, Pre-action, Deluge, Foam, Clean agent, Fire alarm, Other
+Required: No
+Kind: Text
+Name: Zone covered
+Required: No
+Kind: Date
+Name: Next inspection
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.963Z","2026-12-26 04:59:33","2026-12-26T10:59:33.963Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Fire protection system","Added","Name","","Fire protection system","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Dock door or leveller","Added","Defaults","","Crit B: Safety 4, Production 3, Quality 2, Repair cost 3","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Dock door or leveller","Added","Icon","","Dock door or leveller","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Dock door or leveller","Added","Extra fields","","Kind: Text
+Name: Bay number
+Required: No
+Kind: Choice
+Name: Door type
+Options: Sectional overhead, Roll-up, High-speed, Sliding, Pit leveller, Edge-of-dock leveller, Other
+Required: No
+Kind: Number
+Name: Leveller capacity
+Unit: ton (US)
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Dock door or leveller","Added","Name","","Dock door or leveller","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Vehicle","Added","Defaults","","Crit B: Safety 4, Production 2, Quality 1, Repair cost 3","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Vehicle","Added","Icon","","Vehicle","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Vehicle","Added","Extra fields","","Kind: Text
+Name: Registration
+Required: No
+Kind: Text
+Name: VIN
+Required: No
+Kind: Choice
+Name: Fuel type
+Options: Diesel, Gasoline, Electric, Hybrid, Propane (LPG), Other
+Required: No
+Kind: Number
+Name: Gross weight
+Unit: lb
+Required: No
+Kind: Date
+Name: Inspection due
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Vehicle","Added","Name","","Vehicle","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Forklift","Added","Defaults","","Crit B: Safety 4, Production 3, Quality 2, Repair cost 3","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Forklift","Added","Icon","","Forklift","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Forklift","Added","Extra fields","","Kind: Choice
+Name: Power source
+Options: Electric, Propane (LPG), Diesel, Natural gas, Other
+Required: No
+Kind: Number
+Name: Capacity
+Unit: lb
+Required: No
+Kind: Number
+Name: Max lift height
+Unit: ft
+Required: No
+Kind: Choice
+Name: Tyre type
+Options: Cushion, Solid pneumatic, Air pneumatic, Non-marking, Other
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","2026-12-26 04:59:33","2026-12-26T10:59:33.962Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Forklift","Added","Name","","Forklift","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Crane or hoist","Added","Defaults","","Crit A: Safety 5, Production 3, Quality 2, Repair cost 4","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Crane or hoist","Added","Icon","","Crane or hoist","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Crane or hoist","Added","Extra fields","","Kind: Number
+Name: Safe working load
+Unit: ton (US)
+Required: No
+Kind: Number
+Name: Span
+Unit: ft
+Required: No
+Kind: Number
+Name: Lift height
+Unit: ft
+Required: No
+Kind: Date
+Name: Load test due
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Crane or hoist","Added","Name","","Crane or hoist","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Packaging machine","Added","Defaults","","Crit A: Safety 3, Production 5, Quality 4, Repair cost 4","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Packaging machine","Added","Icon","","Packaging machine","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Packaging machine","Added","Extra fields","","Kind: Number
+Name: Line speed
+Unit: packs/min
+Required: No
+Kind: Text
+Name: Format range
+Required: No
+Kind: Number
+Name: Air supply
+Unit: psi
+Required: No
+Kind: Yes / No
+Name: Washdown rated
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Packaging machine","Added","Name","","Packaging machine","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Press","Added","Defaults","","Crit A: Safety 5, Production 4, Quality 3, Repair cost 4","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Press","Added","Icon","","Press","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Press","Added","Extra fields","","Kind: Number
+Name: Capacity
+Unit: ton (US)
+Required: No
+Kind: Number
+Name: Stroke
+Unit: in
+Required: No
+Kind: Choice
+Name: Drive type
+Options: Hydraulic, Mechanical, Pneumatic, Servo, Other
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","2026-12-26 04:59:33","2026-12-26T10:59:33.961Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Press","Added","Name","","Press","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Machine tool","Added","Defaults","","Crit B: Safety 4, Production 4, Quality 4, Repair cost 4","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Machine tool","Added","Icon","","Machine tool","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Machine tool","Added","Extra fields","","Kind: Number
+Name: Spindle speed
+Unit: RPM
+Required: No
+Kind: Number
+Name: Axes
+Required: No
+Kind: Text
+Name: Coolant type
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Machine tool","Added","Name","","Machine tool","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Robot","Added","Defaults","","Crit A: Safety 5, Production 5, Quality 4, Repair cost 5","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Robot","Added","Icon","","Robot","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Robot","Added","Extra fields","","Kind: Number
+Name: Payload
+Unit: lb
+Required: No
+Kind: Number
+Name: Reach
+Unit: in
+Required: No
+Kind: Number
+Name: Axes
+Required: No
+Kind: Text
+Name: Controller
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Robot","Added","Name","","Robot","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Control system (PLC)","Added","Defaults","","Crit A: Safety 4, Production 5, Quality 4, Repair cost 4","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Control system (PLC)","Added","Icon","","Control system (PLC)","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Control system (PLC)","Added","Extra fields","","Kind: Text
+Name: CPU family
+Required: No
+Kind: Text
+Name: Firmware
+Required: No
+Kind: Text
+Name: IP address
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Control system (PLC)","Added","Name","","Control system (PLC)","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Sensor or instrument","Added","Defaults","","Crit B: Safety 3, Production 3, Quality 4, Repair cost 2","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Sensor or instrument","Added","Icon","","Sensor or instrument","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Sensor or instrument","Added","Extra fields","","Kind: Choice
+Name: Measured variable
+Options: Temperature, Pressure, Flow, Level, Vibration, Speed, pH, Weight, Other
+Required: No
+Kind: Text
+Name: Range
+Required: No
+Kind: Choice
+Name: Output signal
+Options: 4–20 mA, 0–10 V, Digital on/off, RTD / thermocouple, HART, Fieldbus, Other
+Required: No
+Kind: Date
+Name: Calibration due
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","2026-12-26 04:59:33","2026-12-26T10:59:33.960Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Sensor or instrument","Added","Name","","Sensor or instrument","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","UPS or battery system","Added","Defaults","","Crit B: Safety 3, Production 4, Quality 3, Repair cost 3","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","UPS or battery system","Added","Icon","","UPS or battery system","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","UPS or battery system","Added","Extra fields","","Kind: Number
+Name: Rating
+Unit: kVA
+Required: No
+Kind: Number
+Name: Runtime at load
+Unit: min
+Required: No
+Kind: Date
+Name: Battery replaced
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","UPS or battery system","Added","Name","","UPS or battery system","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Generator","Added","Defaults","","Crit A: Safety 4, Production 5, Quality 2, Repair cost 5","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Generator","Added","Icon","","Generator","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Generator","Added","Extra fields","","Kind: Number
+Name: Standby rating
+Unit: kVA
+Required: No
+Kind: Choice
+Name: Fuel type
+Options: Diesel, Natural gas, Propane, Dual fuel, Other
+Required: No
+Kind: Number
+Name: Tank capacity
+Unit: gal
+Required: No
+Kind: Text
+Name: Transfer switch
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Generator","Added","Name","","Generator","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Variable speed drive","Added","Defaults","","Crit B: Safety 3, Production 4, Quality 2, Repair cost 3","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Variable speed drive","Added","Icon","","Variable speed drive","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Variable speed drive","Added","Extra fields","","Kind: Number
+Name: Rated power
+Unit: hp
+Required: No
+Kind: Number
+Name: Input voltage
+Unit: V
+Required: No
+Kind: Text
+Name: Firmware
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Variable speed drive","Added","Name","","Variable speed drive","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Transformer","Added","Defaults","","Crit A: Safety 5, Production 5, Quality 2, Repair cost 5","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Transformer","Added","Icon","","Transformer","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Transformer","Added","Extra fields","","Kind: Number
+Name: Rating
+Unit: kVA
+Required: No
+Kind: Text
+Name: Primary / secondary
+Required: No
+Kind: Choice
+Name: Cooling type
+Options: Dry type, Oil-filled, Cast resin, Water-cooled, Other
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Transformer","Added","Name","","Transformer","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Electrical panel","Added","Defaults","","Crit A: Safety 5, Production 4, Quality 2, Repair cost 4","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Electrical panel","Added","Icon","","Electrical panel","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Electrical panel","Added","Extra fields","","Kind: Number
+Name: Voltage
+Unit: V
+Required: No
+Kind: Number
+Name: Rated current
+Unit: A
+Required: No
+Kind: Number
+Name: Arc flash cal
+Unit: cal/cm²
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","2026-12-26 04:59:33","2026-12-26T10:59:33.959Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Electrical panel","Added","Name","","Electrical panel","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Mixer or agitator","Added","Defaults","","Crit B: Safety 3, Production 4, Quality 4, Repair cost 3","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Mixer or agitator","Added","Icon","","Mixer or agitator","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Mixer or agitator","Added","Extra fields","","Kind: Number
+Name: Power
+Unit: hp
+Required: No
+Kind: Number
+Name: Shaft speed
+Unit: RPM
+Required: No
+Kind: Choice
+Name: Impeller type
+Options: Propeller, Turbine, Paddle, Anchor, Ribbon, High-shear, Other
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Mixer or agitator","Added","Name","","Mixer or agitator","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Filter","Added","Defaults","","Crit B: Safety 2, Production 3, Quality 4, Repair cost 2","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Filter","Added","Icon","","Filter","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Filter","Added","Extra fields","","Kind: Number
+Name: Micron rating
+Unit: µm
+Required: No
+Kind: Text
+Name: Element code
+Required: No
+Kind: Number
+Name: Max differential
+Unit: psi
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Filter","Added","Name","","Filter","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Piping section","Added","Defaults","","Crit C: Safety 3, Production 3, Quality 3, Repair cost 3","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Piping section","Added","Icon","","Piping section","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Piping section","Added","Extra fields","","Kind: Choice
+Name: Material
+Options: Stainless steel, Carbon steel, Galvanised steel, Copper, PVC, HDPE, Other
+Required: No
+Kind: Number
+Name: Nominal size
+Unit: NPS (in)
+Required: No
+Kind: Text
+Name: Service
+Required: No
+Kind: Number
+Name: Design pressure
+Unit: psi
+Required: No
+Kind: Yes / No
+Name: Insulated
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Piping section","Added","Name","","Piping section","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Tank or vessel","Added","Defaults","","Crit B: Safety 4, Production 4, Quality 4, Repair cost 4","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Tank or vessel","Added","Icon","","Tank or vessel","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Tank or vessel","Added","Extra fields","","Kind: Number
+Name: Capacity
+Unit: gal
+Required: No
+Kind: Choice
+Name: Material
+Options: Stainless steel, Carbon steel, Plastic, Fibreglass, Lined steel, Other
+Required: No
+Kind: Text
+Name: Contents
+Required: No
+Kind: Number
+Name: Design pressure
+Unit: psi
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","2026-12-26 04:59:33","2026-12-26T10:59:33.958Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Tank or vessel","Added","Name","","Tank or vessel","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Air handling unit","Added","Defaults","","Crit B: Safety 3, Production 3, Quality 4, Repair cost 3","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Air handling unit","Added","Icon","","Air handling unit","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Air handling unit","Added","Extra fields","","Kind: Number
+Name: Supply airflow
+Unit: cfm
+Required: No
+Kind: Text
+Name: Filter grade
+Required: No
+Kind: Text
+Name: Zone served
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Air handling unit","Added","Name","","Air handling unit","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Cooling tower","Added","Defaults","","Crit B: Safety 4, Production 4, Quality 3, Repair cost 4","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Cooling tower","Added","Icon","","Cooling tower","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Cooling tower","Added","Extra fields","","Kind: Number
+Name: Heat rejection
+Unit: kW
+Required: No
+Kind: Number
+Name: Water flow
+Unit: gpm
+Required: No
+Kind: Number
+Name: Cells
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Cooling tower","Added","Name","","Cooling tower","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Chiller","Added","Defaults","","Crit A: Safety 3, Production 5, Quality 4, Repair cost 4","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Chiller","Added","Icon","","Chiller","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Chiller","Added","Extra fields","","Kind: Number
+Name: Cooling capacity
+Unit: kW
+Required: No
+Kind: Text
+Name: Refrigerant
+Required: No
+Kind: Number
+Name: Charge weight
+Unit: lb
+Required: No
+Kind: Number
+Name: Glycol %
+Unit: %
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","2026-12-26 04:59:33","2026-12-26T10:59:33.957Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Chiller","Added","Name","","Chiller","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.953Z","2026-12-26 04:59:33","2026-12-26T10:59:33.953Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Boiler","Added","Defaults","","Crit A: Safety 5, Production 5, Quality 3, Repair cost 5","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.953Z","2026-12-26 04:59:33","2026-12-26T10:59:33.953Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Boiler","Added","Icon","","Boiler","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.953Z","2026-12-26 04:59:33","2026-12-26T10:59:33.953Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Boiler","Added","Extra fields","","Kind: Choice
+Name: Fuel
+Options: Natural gas, Fuel oil, Dual fuel, Electric, Propane, Biomass, Other
+Required: No
+Kind: Number
+Name: Steam capacity
+Unit: lb/h
+Required: No
+Kind: Number
+Name: Working pressure
+Unit: psi
+Required: No
+Kind: Date
+Name: Inspection due
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.953Z","2026-12-26 04:59:33","2026-12-26T10:59:33.953Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Boiler","Added","Name","","Boiler","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.953Z","2026-12-26 04:59:33","2026-12-26T10:59:33.953Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Heat exchanger","Added","Defaults","","Crit B: Safety 3, Production 4, Quality 4, Repair cost 4","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.953Z","2026-12-26 04:59:33","2026-12-26T10:59:33.953Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Heat exchanger","Added","Icon","","Heat exchanger","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.953Z","2026-12-26 04:59:33","2026-12-26T10:59:33.953Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Heat exchanger","Added","Extra fields","","Kind: Choice
+Name: Design
+Options: Plate, Shell and tube, Air cooled, Spiral, Coil, Other
+Required: No
+Kind: Number
+Name: Duty
+Unit: kW
+Required: No
+Kind: Number
+Name: Max pressure
+Unit: psi
+Required: No
+Kind: Number
+Name: Max temperature
+Unit: °F
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.953Z","2026-12-26 04:59:33","2026-12-26T10:59:33.953Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Heat exchanger","Added","Name","","Heat exchanger","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Actuator","Added","Defaults","","Crit C: Safety 3, Production 3, Quality 3, Repair cost 2","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Actuator","Added","Icon","","Actuator","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Actuator","Added","Extra fields","","Kind: Choice
+Name: Actuation
+Options: Pneumatic, Electric, Hydraulic, Manual, Other
+Required: No
+Kind: Choice
+Name: Fail position
+Options: Fail closed, Fail open, Fail in place, Other
+Required: No
+Kind: Number
+Name: Supply pressure
+Unit: psi
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Actuator","Added","Name","","Actuator","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Valve","Added","Defaults","","Crit C: Safety 3, Production 3, Quality 3, Repair cost 2","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Valve","Added","Icon","","Valve","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Valve","Added","Extra fields","","Kind: Choice
+Name: Valve type
+Options: Ball, Butterfly, Gate, Globe, Check, Diaphragm, Relief, Control, Other
+Required: No
+Kind: Number
+Name: Nominal size
+Unit: NPS (in)
+Required: No
+Kind: Number
+Name: Pressure rating
+Unit: psi
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Valve","Added","Name","","Valve","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Fan or blower","Added","Defaults","","Crit C: Safety 2, Production 3, Quality 2, Repair cost 2","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Fan or blower","Added","Icon","","Fan or blower","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Fan or blower","Added","Extra fields","","Kind: Number
+Name: Airflow
+Unit: cfm
+Required: No
+Kind: Number
+Name: Static pressure
+Unit: inH₂O
+Required: No
+Kind: Choice
+Name: Drive type
+Options: Direct drive, Belt drive, Gear drive, Other
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","2026-12-26 04:59:33","2026-12-26T10:59:33.952Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Fan or blower","Added","Name","","Fan or blower","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.951Z","2026-12-26 04:59:33","2026-12-26T10:59:33.951Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Compressor","Added","Defaults","","Crit A: Safety 4, Production 5, Quality 3, Repair cost 4","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.951Z","2026-12-26 04:59:33","2026-12-26T10:59:33.951Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Compressor","Added","Icon","","Compressor","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.951Z","2026-12-26 04:59:33","2026-12-26T10:59:33.951Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Compressor","Added","Extra fields","","Kind: Number
+Name: Discharge pressure
+Unit: psi
+Required: No
+Kind: Number
+Name: Capacity
+Unit: cfm
+Required: No
+Kind: Number
+Name: Drive power
+Unit: hp
+Required: No
+Kind: Text
+Name: Oil type
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.951Z","2026-12-26 04:59:33","2026-12-26T10:59:33.951Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Compressor","Added","Name","","Compressor","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.951Z","2026-12-26 04:59:33","2026-12-26T10:59:33.951Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Conveyor","Added","Defaults","","Crit B: Safety 3, Production 4, Quality 2, Repair cost 3","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.951Z","2026-12-26 04:59:33","2026-12-26T10:59:33.951Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Conveyor","Added","Icon","","Conveyor","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.951Z","2026-12-26 04:59:33","2026-12-26T10:59:33.951Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Conveyor","Added","Extra fields","","Kind: Number
+Name: Belt width
+Unit: in
+Required: No
+Kind: Number
+Name: Length
+Unit: ft
+Required: No
+Kind: Number
+Name: Belt speed
+Unit: ft/min
+Required: No
+Kind: Number
+Name: Drive power
+Unit: hp
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.951Z","2026-12-26 04:59:33","2026-12-26T10:59:33.951Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Conveyor","Added","Name","","Conveyor","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.944Z","2026-12-26 04:59:33","2026-12-26T10:59:33.944Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Gearbox","Added","Defaults","","Crit B: Safety 2, Production 4, Quality 2, Repair cost 3","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.944Z","2026-12-26 04:59:33","2026-12-26T10:59:33.944Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Gearbox","Added","Icon","","Gearbox","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.944Z","2026-12-26 04:59:33","2026-12-26T10:59:33.944Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Gearbox","Added","Extra fields","","Kind: Text
+Name: Gear ratio
+Required: No
+Kind: Text
+Name: Oil grade
+Required: No
+Kind: Number
+Name: Oil capacity
+Unit: gal
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.944Z","2026-12-26 04:59:33","2026-12-26T10:59:33.944Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Gearbox","Added","Name","","Gearbox","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.943Z","2026-12-26 04:59:33","2026-12-26T10:59:33.943Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Pump","Added","Defaults","","Crit B: Safety 3, Production 4, Quality 3, Repair cost 3","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.943Z","2026-12-26 04:59:33","2026-12-26T10:59:33.943Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Pump","Added","Icon","","Pump","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.943Z","2026-12-26 04:59:33","2026-12-26T10:59:33.943Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Pump","Added","Extra fields","","Kind: Number
+Name: Flow rate
+Unit: gpm
+Required: No
+Kind: Number
+Name: Head
+Unit: ft
+Required: No
+Kind: Choice
+Name: Seal type
+Options: Mechanical, Packing, Magnetic drive, Diaphragm, Other
+Required: No
+Kind: Text
+Name: Fluid
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.943Z","2026-12-26 04:59:33","2026-12-26T10:59:33.943Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Pump","Added","Name","","Pump","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.942Z","2026-12-26 04:59:33","2026-12-26T10:59:33.942Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Motor","Added","Defaults","","Crit B: Safety 3, Production 4, Quality 2, Repair cost 3","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.942Z","2026-12-26 04:59:33","2026-12-26T10:59:33.942Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Motor","Added","Icon","","Motor","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.942Z","2026-12-26 04:59:33","2026-12-26T10:59:33.942Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Motor","Added","Extra fields","","Kind: Number
+Name: Rated power
+Unit: hp
+Required: No
+Kind: Number
+Name: Voltage
+Unit: V
+Required: No
+Kind: Number
+Name: Speed
+Unit: RPM
+Required: No
+Kind: Text
+Name: Frame size
+Required: No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.942Z","2026-12-26 04:59:33","2026-12-26T10:59:33.942Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Motor","Added","Name","","Motor","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.931Z","2026-12-26 04:59:33","2026-12-26T10:59:33.931Z","No","No","No","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Ada Admin","Added to the site","Roles","","Admin","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","No","No","No","Person","","Ada Admin","Admin (company)","ada.admin@example.test","D02","Dallas Plant 02","Added","Code","","D02","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","No","No","No","Person","","Ada Admin","Admin (company)","ada.admin@example.test","D02","Dallas Plant 02","Added","Currency","","USD","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","No","No","No","Person","","Ada Admin","Admin (company)","ada.admin@example.test","D02","Dallas Plant 02","Added","Close-out draft language","","English","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","No","No","No","Person","","Ada Admin","Admin (company)","ada.admin@example.test","D02","Dallas Plant 02","Added","Largest file","","100 MB","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","No","No","No","Person","","Ada Admin","Admin (company)","ada.admin@example.test","D02","Dallas Plant 02","Added","Name","","Dallas Plant 02","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","No","No","No","Person","","Ada Admin","Admin (company)","ada.admin@example.test","D02","Dallas Plant 02","Added","PM tolerance share","","10%","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","No","No","No","Person","","Ada Admin","Admin (company)","ada.admin@example.test","D02","Dallas Plant 02","Added","Keep recordings","","For a number of days","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","No","No","No","Person","","Ada Admin","Admin (company)","ada.admin@example.test","D02","Dallas Plant 02","Added","Days to keep recordings","","90","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","No","No","No","Person","","Ada Admin","Admin (company)","ada.admin@example.test","D02","Dallas Plant 02","Added","Requests per QR code an hour","","10","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","No","No","No","Person","","Ada Admin","Admin (company)","ada.admin@example.test","D02","Dallas Plant 02","Added","Requests per device an hour","","5","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","No","No","No","Person","","Ada Admin","Admin (company)","ada.admin@example.test","D02","Dallas Plant 02","Added","Photos per request","","5","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","No","No","No","Person","","Ada Admin","Admin (company)","ada.admin@example.test","D02","Dallas Plant 02","Added","Require sign-in for requests","","No","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","2026-12-26 04:59:33","2026-12-26T10:59:33.927Z","No","No","No","Person","","Ada Admin","Admin (company)","ada.admin@example.test","D02","Dallas Plant 02","Added","Time zone","","America/Chicago","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.885Z","2026-12-26 04:59:33","2026-12-26T10:59:33.885Z","No","No","No","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Ada Admin","Added to Northfield Foods","Company role","","Admin","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.885Z","2026-12-26 04:59:33","2026-12-26T10:59:33.885Z","No","No","No","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Ada Admin","Added to Northfield Foods","Name","","Ada Admin","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.876Z","2026-12-26 04:59:33","2026-12-26T10:59:33.876Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Northfield Foods","Added","Name","","Northfield Foods","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.876Z","2026-12-26 04:59:33","2026-12-26T10:59:33.876Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Northfield Foods","Added","Push from this server","","Fetch text from this server","",""
+"2026-12-26 04:59:33","2026-12-26T10:59:33.876Z","2026-12-26 04:59:33","2026-12-26T10:59:33.876Z","No","No","Yes","Person","","Ada Admin","Admin (company)","ada.admin@example.test","","Northfield Foods","Added","Units","","US","",""

@@ -1,0 +1,574 @@
+TAP version 13
+# (node:19242) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# could not finalize agent proposal 5c4991d7-fa0a-49cf-aab1-8baaca39f88c: error: terminating connection due to administrator command
+#     at /home/user/hum/node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:694:17
+#     at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+#     at async save (file:///home/user/hum/apps/server/src/comments.ts:568:22)
+#     at async asSystem (file:///home/user/hum/apps/server/src/close-out.ts:719:20)
+#     at async writeProgramComment (file:///home/user/hum/apps/server/src/agent-comments.ts:211:9)
+#     at async file:///home/user/hum/apps/server/src/agent-proposals.ts:3637:25
+#     at async attempt (file:///home/user/hum/apps/server/src/agent-proposals.ts:1513:18)
+#     at async finalizeComment (file:///home/user/hum/apps/server/src/agent-proposals.ts:3635:8)
+#     at async withActor (file:///home/user/hum/packages/db/src/records.ts:156:20)
+#     at async Object.finalizeDue (file:///home/user/hum/apps/server/src/agent-proposals.ts:4017:21) {
+#   length: 236,
+#   severity: 'FATAL',
+#   code: '57P01',
+#   detail: undefined,
+#   hint: undefined,
+#   position: undefined,
+#   internalPosition: undefined,
+#   internalQuery: undefined,
+#   where: 'SQL statement "SELECT pg_terminate_backend(pg_backend_pid())"\\n' +
+#     'PL/pgSQL function test_passing_fault() line 6 at PERFORM',
+#   schema: undefined,
+#   table: undefined,
+#   column: undefined,
+#   dataType: undefined,
+#   constraint: undefined,
+#   file: 'postgres.c',
+#   line: '3328',
+#   routine: 'ProcessInterrupts'
+# }
+# could not finalize agent proposal e4cece68-b2f5-468a-89f7-3d47fc44f88c: error: deadlock detected
+#     at /home/user/hum/node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:694:17
+#     at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+#     at async save (file:///home/user/hum/apps/server/src/comments.ts:568:22)
+#     at async asSystem (file:///home/user/hum/apps/server/src/close-out.ts:719:20)
+#     at async writeProgramComment (file:///home/user/hum/apps/server/src/agent-comments.ts:211:9)
+#     at async file:///home/user/hum/apps/server/src/agent-proposals.ts:3637:25
+#     at async attempt (file:///home/user/hum/apps/server/src/agent-proposals.ts:1513:18)
+#     at async finalizeComment (file:///home/user/hum/apps/server/src/agent-proposals.ts:3635:8)
+#     at async withActor (file:///home/user/hum/packages/db/src/records.ts:156:20)
+#     at async Object.finalizeDue (file:///home/user/hum/apps/server/src/agent-proposals.ts:4017:21) {
+#   length: 135,
+#   severity: 'ERROR',
+#   code: '40P01',
+#   detail: undefined,
+#   hint: undefined,
+#   position: undefined,
+#   internalPosition: undefined,
+#   internalQuery: undefined,
+#   where: 'PL/pgSQL function test_passing_fault() line 4 at RAISE',
+#   schema: undefined,
+#   table: undefined,
+#   column: undefined,
+#   dataType: undefined,
+#   constraint: undefined,
+#   file: 'pl_exec.c',
+#   line: '3913',
+#   routine: 'exec_stmt_raise'
+# }
+# Subtest: comments on work orders from a key (\#1473)
+    # Subtest: an edit confirmed in its comment's last seconds (\#1473)
+        # Subtest: posts it as the program's, naming who confirmed, and tells people once
+        ok 1 - posts it as the program's, naming who confirmed, and tells people once
+          ---
+          duration_ms: 14.138495
+          type: 'test'
+          ...
+        # Subtest: reaches a syncing phone once, as the program's
+        ok 2 - reaches a syncing phone once, as the program's
+          ---
+          duration_ms: 42.7129
+          type: 'test'
+          ...
+        # Subtest: doesn't call a repeat of an Undo that worked too late
+        not ok 3 - doesn't call a repeat of an Undo that worked too late
+          ---
+          duration_ms: 1.45525
+          type: 'test'
+          location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1737:5'
+          failureType: 'testCodeFailure'
+          error: |-
+            Expected values to be strictly deep-equal:
+            + actual - expected
+            
+              [
+                409,
+            +   'undo_too_late'
+            -   'undo_unavailable'
+              ]
+            
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected:
+            0: 409
+            1: 'undo_unavailable'
+          actual:
+            0: 409
+            1: 'undo_too_late'
+          operator: 'deepStrictEqual'
+          stack: |-
+            TestContext.<anonymous> (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1738:14)
+            Test.runInAsyncScope (node:async_hooks:214:14)
+            Test.run (node:internal/test_runner/test:1047:25)
+            process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+            async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+          ...
+        # Subtest: posts nothing after Undo, and refuses a new confirm
+        ok 4 - posts nothing after Undo, and refuses a new confirm
+          ---
+          duration_ms: 11.505806
+          type: 'test'
+          ...
+        # Subtest: posts nothing and closes it, not left waiting: changed since
+        not ok 5 - posts nothing and closes it, not left waiting: changed since
+          ---
+          duration_ms: 38.925569
+          type: 'test'
+          location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1770:7'
+          failureType: 'testCodeFailure'
+          error: |-
+            Expected values to be strictly deep-equal:
+            + actual - expected
+            
+              [
+                'closed',
+            +   'comment_edit_window'
+            -   'comment_changed'
+              ]
+            
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected:
+            0: 'closed'
+            1: 'comment_changed'
+          actual:
+            0: 'closed'
+            1: 'comment_edit_window'
+          operator: 'deepStrictEqual'
+          stack: |-
+            TestContext.<anonymous> (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1773:16)
+            process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+            async Test.run (node:internal/test_runner/test:1054:7)
+            async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+          ...
+        # Subtest: posts nothing and closes it, not left waiting: withdrawn
+        not ok 6 - posts nothing and closes it, not left waiting: withdrawn
+          ---
+          duration_ms: 279.521325
+          type: 'test'
+          location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1770:7'
+          failureType: 'testCodeFailure'
+          error: '[{"id":"358","table":"work_order","recordId":"e2e7eedc-9ab0-444a-9f73-17c6a3c41093","code":"WO-0006","name":"Late save: withdrawn","kind":"Work orders","activityKind":"Comments","action":"Agent proposal closed","fields":[],"actorId":"ba83dc65-ad80-4583-8bab-2d438479957e","actorName":"Plant Copilot","actorRole":"Technician","companyRole":false,"companyWide":false,"madeAt":"2026-12-26T10:49:04.057Z","receivedAt":"2026-12-26T10:49:04.057Z","offline":false,"clockAhead":false,"source":"Agent","reason":null}]'
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected: true
+          actual: false
+          operator: '=='
+          stack: |-
+            agrees (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1805:14)
+            process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+            async TestContext.<anonymous> (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1783:9)
+            async Test.run (node:internal/test_runner/test:1054:7)
+            async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+          ...
+        # Subtest: posts nothing and closes it, not left waiting: decider
+        not ok 7 - posts nothing and closes it, not left waiting: decider
+          ---
+          duration_ms: 44.243786
+          type: 'test'
+          location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1770:7'
+          failureType: 'testCodeFailure'
+          error: |-
+            Expected values to be strictly deep-equal:
+            + actual - expected
+            
+              [
+                'closed',
+            +   'comment_edit_window'
+            -   'role_refused'
+              ]
+            
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected:
+            0: 'closed'
+            1: 'role_refused'
+          actual:
+            0: 'closed'
+            1: 'comment_edit_window'
+          operator: 'deepStrictEqual'
+          stack: |-
+            TestContext.<anonymous> (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1773:16)
+            process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+            async Test.run (node:internal/test_runner/test:1054:7)
+            async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+          ...
+        # Subtest: posts nothing and closes it, not left waiting: lost role
+        not ok 8 - posts nothing and closes it, not left waiting: lost role
+          ---
+          duration_ms: 38.647289
+          type: 'test'
+          location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1770:7'
+          failureType: 'testCodeFailure'
+          error: |-
+            Expected values to be strictly deep-equal:
+            + actual - expected
+            
+              [
+                'closed',
+            +   'comment_edit_window'
+            -   'role_refused'
+              ]
+            
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected:
+            0: 'closed'
+            1: 'role_refused'
+          actual:
+            0: 'closed'
+            1: 'comment_edit_window'
+          operator: 'deepStrictEqual'
+          stack: |-
+            TestContext.<anonymous> (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1773:16)
+            process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+            async Test.run (node:internal/test_runner/test:1054:7)
+            async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+          ...
+        # Subtest: posts nothing and closes it, not left waiting: access ended
+        not ok 9 - posts nothing and closes it, not left waiting: access ended
+          ---
+          duration_ms: 37.677611
+          type: 'test'
+          location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1770:7'
+          failureType: 'testCodeFailure'
+          error: |-
+            Expected values to be strictly deep-equal:
+            + actual - expected
+            
+              [
+                'closed',
+            +   'comment_edit_window'
+            -   'role_refused'
+              ]
+            
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected:
+            0: 'closed'
+            1: 'role_refused'
+          actual:
+            0: 'closed'
+            1: 'comment_edit_window'
+          operator: 'deepStrictEqual'
+          stack: |-
+            TestContext.<anonymous> (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1773:16)
+            process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+            async Test.run (node:internal/test_runner/test:1054:7)
+            async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+          ...
+        # Subtest: posts nothing and closes it, not left waiting: mention
+        not ok 10 - posts nothing and closes it, not left waiting: mention
+          ---
+          duration_ms: 39.44817
+          type: 'test'
+          location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1770:7'
+          failureType: 'testCodeFailure'
+          error: |-
+            Expected values to be strictly deep-equal:
+            + actual - expected
+            
+              [
+                'closed',
+            +   'comment_edit_window'
+            -   'mention_refused'
+              ]
+            
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected:
+            0: 'closed'
+            1: 'mention_refused'
+          actual:
+            0: 'closed'
+            1: 'comment_edit_window'
+          operator: 'deepStrictEqual'
+          stack: |-
+            TestContext.<anonymous> (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1773:16)
+            process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+            async Test.run (node:internal/test_runner/test:1054:7)
+            async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+          ...
+        # Subtest: posts nothing and closes it, not left waiting: crew
+        not ok 11 - posts nothing and closes it, not left waiting: crew
+          ---
+          duration_ms: 45.607784
+          type: 'test'
+          location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1770:7'
+          failureType: 'testCodeFailure'
+          error: |-
+            Expected values to be strictly deep-equal:
+            + actual - expected
+            
+              [
+                'closed',
+            +   'comment_edit_window'
+            -   'mention_refused'
+              ]
+            
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected:
+            0: 'closed'
+            1: 'mention_refused'
+          actual:
+            0: 'closed'
+            1: 'comment_edit_window'
+          operator: 'deepStrictEqual'
+          stack: |-
+            TestContext.<anonymous> (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1773:16)
+            process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+            async Test.run (node:internal/test_runner/test:1054:7)
+            async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+          ...
+        # Subtest: says time ran out only when it did, and Last activity says the same
+        not ok 12 - says time ran out only when it did, and Last activity says the same
+          ---
+          duration_ms: 210.83016
+          type: 'test'
+          location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1832:5'
+          failureType: 'testCodeFailure'
+          error: '[{"id":"355","table":"work_order","recordId":"255e26d2-8aa5-46fa-b425-986871bd3374","code":"WO-0002","name":"Late save: undone","kind":"Work orders","activityKind":"Comments","action":"Agent proposal closed","fields":[],"actorId":"system:agent-proposals","actorName":"Hum","actorRole":null,"companyRole":false,"companyWide":false,"madeAt":"2026-12-26T10:49:03.993Z","receivedAt":"2026-12-26T10:49:03.993Z","offline":false,"clockAhead":false,"source":"Person","reason":null}]'
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected: true
+          actual: false
+          operator: '=='
+          stack: |-
+            agrees (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1805:14)
+            process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+            async TestContext.<anonymous> (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1833:7)
+            async Test.run (node:internal/test_runner/test:1054:7)
+            async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+          ...
+        # Subtest: closes one whose work order was removed, for its program to read
+        not ok 13 - closes one whose work order was removed, for its program to read
+          ---
+          duration_ms: 1.544431
+          type: 'test'
+          location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1856:5'
+          failureType: 'testCodeFailure'
+          error: |-
+            Expected values to be strictly deep-equal:
+            + actual - expected
+            
+              [
+                'closed',
+            +   'comment_edit_window'
+            -   'not_saved'
+              ]
+            
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected:
+            0: 'closed'
+            1: 'not_saved'
+          actual:
+            0: 'closed'
+            1: 'comment_edit_window'
+          operator: 'deepStrictEqual'
+          stack: |-
+            TestContext.<anonymous> (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1859:14)
+            process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+            async Test.run (node:internal/test_runner/test:1054:7)
+            async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+          ...
+        # Subtest: keeps a confirmed edit through a deadlock or a lost connection, and posts it once after
+        not ok 14 - keeps a confirmed edit through a deadlock or a lost connection, and posts it once after
+          ---
+          duration_ms: 69.08986
+          type: 'test'
+          location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1864:5'
+          failureType: 'testCodeFailure'
+          error: |-
+            Expected values to be strictly equal:
+            + actual - expected
+            
+            + undefined
+            - 'undo_too_late'
+            
+          code: 'ERR_ASSERTION'
+          name: 'AssertionError'
+          expected: 'undo_too_late'
+          operator: 'strictEqual'
+          stack: |-
+            TestContext.<anonymous> (file:///home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1883:16)
+            process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+            async Test.run (node:internal/test_runner/test:1054:7)
+            async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+          ...
+        # Subtest: still posts what a person confirmed when the program is read only
+        ok 15 - still posts what a person confirmed when the program is read only
+          ---
+          duration_ms: 22.50163
+          type: 'test'
+          ...
+        # Subtest: still posts what a person confirmed when the program is revoked
+        ok 16 - still posts what a person confirmed when the program is revoked
+          ---
+          duration_ms: 21.741932
+          type: 'test'
+          ...
+        # Subtest: still posts what a person confirmed when the program is off
+        ok 17 - still posts what a person confirmed when the program is off
+          ---
+          duration_ms: 22.055747
+          type: 'test'
+          ...
+        # Subtest: is refused by the database when the app's clock runs behind
+        ok 18 - is refused by the database when the app's clock runs behind
+          ---
+          duration_ms: 261.05368
+          type: 'test'
+          ...
+        # Subtest: refuses a late direct edit, a program's or a person's, over the API and through sync
+        ok 19 - refuses a late direct edit, a program's or a person's, over the API and through sync
+          ---
+          duration_ms: 58.684292
+          type: 'test'
+          ...
+        # Subtest: written straight to the database
+            # Subtest: takes the very edit a person confirmed in time
+            ok 1 - takes the very edit a person confirmed in time
+              ---
+              duration_ms: 3.387926
+              type: 'test'
+              ...
+            # Subtest: refuses no proposal
+            ok 2 - refuses no proposal
+              ---
+              duration_ms: 1.754446
+              type: 'test'
+              ...
+            # Subtest: refuses another proposal's id
+            ok 3 - refuses another proposal's id
+              ---
+              duration_ms: 2.00685
+              type: 'test'
+              ...
+            # Subtest: refuses another comment
+            ok 4 - refuses another comment
+              ---
+              duration_ms: 1.663678
+              type: 'test'
+              ...
+            # Subtest: refuses another author's comment
+            ok 5 - refuses another author's comment
+              ---
+              duration_ms: 1.790823
+              type: 'test'
+              ...
+            # Subtest: refuses a changed body
+            ok 6 - refuses a changed body
+              ---
+              duration_ms: 1.445708
+              type: 'test'
+              ...
+            # Subtest: refuses changed mentions
+            ok 7 - refuses changed mentions
+              ---
+              duration_ms: 1.310274
+              type: 'test'
+              ...
+            # Subtest: refuses words the proposal never had
+            ok 8 - refuses words the proposal never had
+              ---
+              duration_ms: 4.346959
+              type: 'test'
+              ...
+            # Subtest: refuses a decision that isn't the proposal's words
+            ok 9 - refuses a decision that isn't the proposal's words
+              ---
+              duration_ms: 1.816475
+              type: 'test'
+              ...
+            # Subtest: refuses a reject
+            ok 10 - refuses a reject
+              ---
+              duration_ms: 1.669532
+              type: 'test'
+              ...
+            # Subtest: refuses no stamp
+            ok 11 - refuses no stamp
+              ---
+              duration_ms: 89.701387
+              type: 'test'
+              ...
+            # Subtest: refuses a program as who confirmed
+            ok 12 - refuses a program as who confirmed
+              ---
+              duration_ms: 1.658476
+              type: 'test'
+              ...
+            # Subtest: refuses a proposal marked confirmed with nothing saved
+            ok 13 - refuses a proposal marked confirmed with nothing saved
+              ---
+              duration_ms: 3.131878
+              type: 'test'
+              ...
+            # Subtest: refuses an already confirmed proposal
+            ok 14 - refuses an already confirmed proposal
+              ---
+              duration_ms: 1.680201
+              type: 'test'
+              ...
+            # Subtest: refuses another program writing the edit
+            ok 15 - refuses another program writing the edit
+              ---
+              duration_ms: 1.655529
+              type: 'test'
+              ...
+            # Subtest: refuses an edit over an older version than the one now
+            ok 16 - refuses an edit over an older version than the one now
+              ---
+              duration_ms: 3.20922
+              type: 'test'
+              ...
+            # Subtest: stamps a confirm itself, and keeps what was decided while it stands
+            ok 17 - stamps a confirm itself, and keeps what was decided while it stands
+              ---
+              duration_ms: 188.560942
+              type: 'test'
+              ...
+            1..17
+        ok 20 - written straight to the database
+          ---
+          duration_ms: 311.826969
+          type: 'suite'
+          ...
+        1..20
+    not ok 1 - an edit confirmed in its comment's last seconds (\#1473)
+      ---
+      duration_ms: 9633.574815
+      type: 'suite'
+      location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:1441:3'
+      failureType: 'subtestsFailed'
+      error: '11 subtests failed'
+      code: 'ERR_TEST_FAILURE'
+      stack: |-
+        async Promise.all (index 22)
+      ...
+    1..1
+not ok 1 - comments on work orders from a key (\#1473)
+  ---
+  duration_ms: 10586.227886
+  type: 'suite'
+  location: '/home/user/hum/apps/server/test/work-order-comments-1473.test.ts:86:1'
+  failureType: 'subtestsFailed'
+  error: '1 subtest failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Error: Test hook "before" at apps/server/test/work-order-comments-1473.test.ts:1493:5 generated asynchronous activity after the test ended. This activity created the error "Error: Connection terminated unexpectedly" and would have caused the test to fail, but instead triggered an uncaughtException event.
+1..1
+# tests 36
+# suites 3
+# pass 25
+# fail 11
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 11728.71901

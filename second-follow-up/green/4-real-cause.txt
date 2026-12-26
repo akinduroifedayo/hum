@@ -1,0 +1,426 @@
+TAP version 13
+# (node:20334) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# could not finalize agent proposal f9af5761-07c1-4cdc-a6a9-34c57392e11d: error: deadlock detected
+#     at /home/user/hum/node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:694:17
+#     at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+#     at async save (file:///home/user/hum/apps/server/src/comments.ts:568:22)
+#     at async asSystem (file:///home/user/hum/apps/server/src/close-out.ts:719:20)
+#     at async writeProgramComment (file:///home/user/hum/apps/server/src/agent-comments.ts:216:9)
+#     at async file:///home/user/hum/apps/server/src/agent-proposals.ts:3647:25
+#     at async attempt (file:///home/user/hum/apps/server/src/agent-proposals.ts:1521:18)
+#     at async finalizeComment (file:///home/user/hum/apps/server/src/agent-proposals.ts:3645:8)
+#     at async withActor (file:///home/user/hum/packages/db/src/records.ts:156:20)
+#     at async Object.finalizeDue (file:///home/user/hum/apps/server/src/agent-proposals.ts:4029:21) {
+#   length: 135,
+#   severity: 'ERROR',
+#   code: '40P01',
+#   detail: undefined,
+#   hint: undefined,
+#   position: undefined,
+#   internalPosition: undefined,
+#   internalQuery: undefined,
+#   where: 'PL/pgSQL function test_passing_fault() line 4 at RAISE',
+#   schema: undefined,
+#   table: undefined,
+#   column: undefined,
+#   dataType: undefined,
+#   constraint: undefined,
+#   file: 'pl_exec.c',
+#   line: '3913',
+#   routine: 'exec_stmt_raise'
+# }
+# could not finalize agent proposal f83752a5-e77e-4714-90e5-c229b5781089: error: terminating connection due to administrator command
+#     at /home/user/hum/node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:694:17
+#     at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+#     at async save (file:///home/user/hum/apps/server/src/comments.ts:568:22)
+#     at async asSystem (file:///home/user/hum/apps/server/src/close-out.ts:719:20)
+#     at async writeProgramComment (file:///home/user/hum/apps/server/src/agent-comments.ts:216:9)
+#     at async file:///home/user/hum/apps/server/src/agent-proposals.ts:3647:25
+#     at async attempt (file:///home/user/hum/apps/server/src/agent-proposals.ts:1521:18)
+#     at async finalizeComment (file:///home/user/hum/apps/server/src/agent-proposals.ts:3645:8)
+#     at async withActor (file:///home/user/hum/packages/db/src/records.ts:156:20)
+#     at async Object.finalizeDue (file:///home/user/hum/apps/server/src/agent-proposals.ts:4029:21) {
+#   length: 236,
+#   severity: 'FATAL',
+#   code: '57P01',
+#   detail: undefined,
+#   hint: undefined,
+#   position: undefined,
+#   internalPosition: undefined,
+#   internalQuery: undefined,
+#   where: 'SQL statement "SELECT pg_terminate_backend(pg_backend_pid())"\\n' +
+#     'PL/pgSQL function test_passing_fault() line 6 at PERFORM',
+#   schema: undefined,
+#   table: undefined,
+#   column: undefined,
+#   dataType: undefined,
+#   constraint: undefined,
+#   file: 'postgres.c',
+#   line: '3328',
+#   routine: 'ProcessInterrupts'
+# }
+# Subtest: comments on work orders from a key (\#1473)
+    # Subtest: an edit confirmed in its comment's last seconds (\#1473)
+        # Subtest: posts it as the program's, naming who confirmed, and tells people once
+        ok 1 - posts it as the program's, naming who confirmed, and tells people once
+          ---
+          duration_ms: 21.30818
+          type: 'test'
+          ...
+        # Subtest: reaches a syncing phone once, as the program's
+        ok 2 - reaches a syncing phone once, as the program's
+          ---
+          duration_ms: 51.41653
+          type: 'test'
+          ...
+        # Subtest: doesn't call a repeat of an Undo that worked too late
+        ok 3 - doesn't call a repeat of an Undo that worked too late
+          ---
+          duration_ms: 0.440366
+          type: 'test'
+          ...
+        # Subtest: posts nothing after Undo, and refuses a new confirm
+        ok 4 - posts nothing after Undo, and refuses a new confirm
+          ---
+          duration_ms: 13.991705
+          type: 'test'
+          ...
+        # Subtest: posts nothing and closes it, not left waiting: changed since
+        ok 5 - posts nothing and closes it, not left waiting: changed since
+          ---
+          duration_ms: 348.629337
+          type: 'test'
+          ...
+        # Subtest: posts nothing and closes it, not left waiting: withdrawn
+        ok 6 - posts nothing and closes it, not left waiting: withdrawn
+          ---
+          duration_ms: 319.653296
+          type: 'test'
+          ...
+        # Subtest: posts nothing and closes it, not left waiting: decider
+        ok 7 - posts nothing and closes it, not left waiting: decider
+          ---
+          duration_ms: 291.773994
+          type: 'test'
+          ...
+        # Subtest: posts nothing and closes it, not left waiting: lost role
+        ok 8 - posts nothing and closes it, not left waiting: lost role
+          ---
+          duration_ms: 303.002715
+          type: 'test'
+          ...
+        # Subtest: posts nothing and closes it, not left waiting: access ended
+        ok 9 - posts nothing and closes it, not left waiting: access ended
+          ---
+          duration_ms: 285.535052
+          type: 'test'
+          ...
+        # Subtest: posts nothing and closes it, not left waiting: mention
+        ok 10 - posts nothing and closes it, not left waiting: mention
+          ---
+          duration_ms: 302.046605
+          type: 'test'
+          ...
+        # Subtest: posts nothing and closes it, not left waiting: crew
+        ok 11 - posts nothing and closes it, not left waiting: crew
+          ---
+          duration_ms: 271.796373
+          type: 'test'
+          ...
+        # Subtest: says time ran out only when it did, and Last activity says the same
+        ok 12 - says time ran out only when it did, and Last activity says the same
+          ---
+          duration_ms: 284.564667
+          type: 'test'
+          ...
+        # Subtest: closes one whose work order was removed, for its program to read
+        ok 13 - closes one whose work order was removed, for its program to read
+          ---
+          duration_ms: 2.063253
+          type: 'test'
+          ...
+# could not finalize agent proposal f9af5761-07c1-4cdc-a6a9-34c57392e11d: error: deadlock detected
+#     at /home/user/hum/node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:694:17
+#     at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+#     at async save (file:///home/user/hum/apps/server/src/comments.ts:568:22)
+#     at async asSystem (file:///home/user/hum/apps/server/src/close-out.ts:719:20)
+#     at async writeProgramComment (file:///home/user/hum/apps/server/src/agent-comments.ts:216:9)
+#     at async file:///home/user/hum/apps/server/src/agent-proposals.ts:3647:25
+#     at async attempt (file:///home/user/hum/apps/server/src/agent-proposals.ts:1521:18)
+#     at async finalizeComment (file:///home/user/hum/apps/server/src/agent-proposals.ts:3645:8)
+#     at async withActor (file:///home/user/hum/packages/db/src/records.ts:156:20)
+#     at async finalizeDue (file:///home/user/hum/apps/server/src/agent-proposals.ts:4029:21) {
+#   length: 135,
+#   severity: 'ERROR',
+#   code: '40P01',
+#   detail: undefined,
+#   hint: undefined,
+#   position: undefined,
+#   internalPosition: undefined,
+#   internalQuery: undefined,
+#   where: 'PL/pgSQL function test_passing_fault() line 4 at RAISE',
+#   schema: undefined,
+#   table: undefined,
+#   column: undefined,
+#   dataType: undefined,
+#   constraint: undefined,
+#   file: 'pl_exec.c',
+#   line: '3913',
+#   routine: 'exec_stmt_raise'
+# }
+# could not finalize agent proposal f83752a5-e77e-4714-90e5-c229b5781089: error: terminating connection due to administrator command
+#     at /home/user/hum/node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:694:17
+#     at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+#     at async save (file:///home/user/hum/apps/server/src/comments.ts:568:22)
+#     at async asSystem (file:///home/user/hum/apps/server/src/close-out.ts:719:20)
+#     at async writeProgramComment (file:///home/user/hum/apps/server/src/agent-comments.ts:216:9)
+#     at async file:///home/user/hum/apps/server/src/agent-proposals.ts:3647:25
+#     at async attempt (file:///home/user/hum/apps/server/src/agent-proposals.ts:1521:18)
+#     at async finalizeComment (file:///home/user/hum/apps/server/src/agent-proposals.ts:3645:8)
+#     at async withActor (file:///home/user/hum/packages/db/src/records.ts:156:20)
+#     at async finalizeDue (file:///home/user/hum/apps/server/src/agent-proposals.ts:4029:21) {
+#   length: 236,
+#   severity: 'FATAL',
+#   code: '57P01',
+#   detail: undefined,
+#   hint: undefined,
+#   position: undefined,
+#   internalPosition: undefined,
+#   internalQuery: undefined,
+#   where: 'SQL statement "SELECT pg_terminate_backend(pg_backend_pid())"\\n' +
+#     'PL/pgSQL function test_passing_fault() line 6 at PERFORM',
+#   schema: undefined,
+#   table: undefined,
+#   column: undefined,
+#   dataType: undefined,
+#   constraint: undefined,
+#   file: 'postgres.c',
+#   line: '3328',
+#   routine: 'ProcessInterrupts'
+# }
+# could not finalize agent proposal f9af5761-07c1-4cdc-a6a9-34c57392e11d: error: deadlock detected
+#     at /home/user/hum/node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:694:17
+#     at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+#     at async save (file:///home/user/hum/apps/server/src/comments.ts:568:22)
+#     at async asSystem (file:///home/user/hum/apps/server/src/close-out.ts:719:20)
+#     at async writeProgramComment (file:///home/user/hum/apps/server/src/agent-comments.ts:216:9)
+#     at async file:///home/user/hum/apps/server/src/agent-proposals.ts:3647:25
+#     at async attempt (file:///home/user/hum/apps/server/src/agent-proposals.ts:1521:18)
+#     at async finalizeComment (file:///home/user/hum/apps/server/src/agent-proposals.ts:3645:8)
+#     at async withActor (file:///home/user/hum/packages/db/src/records.ts:156:20)
+#     at async finalizeDue (file:///home/user/hum/apps/server/src/agent-proposals.ts:4029:21) {
+#   length: 135,
+#   severity: 'ERROR',
+#   code: '40P01',
+#   detail: undefined,
+#   hint: undefined,
+#   position: undefined,
+#   internalPosition: undefined,
+#   internalQuery: undefined,
+#   where: 'PL/pgSQL function test_passing_fault() line 4 at RAISE',
+#   schema: undefined,
+#   table: undefined,
+#   column: undefined,
+#   dataType: undefined,
+#   constraint: undefined,
+#   file: 'pl_exec.c',
+#   line: '3913',
+#   routine: 'exec_stmt_raise'
+# }
+# could not finalize agent proposal f83752a5-e77e-4714-90e5-c229b5781089: error: terminating connection due to administrator command
+#     at /home/user/hum/node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:694:17
+#     at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+#     at async save (file:///home/user/hum/apps/server/src/comments.ts:568:22)
+#     at async asSystem (file:///home/user/hum/apps/server/src/close-out.ts:719:20)
+#     at async writeProgramComment (file:///home/user/hum/apps/server/src/agent-comments.ts:216:9)
+#     at async file:///home/user/hum/apps/server/src/agent-proposals.ts:3647:25
+#     at async attempt (file:///home/user/hum/apps/server/src/agent-proposals.ts:1521:18)
+#     at async finalizeComment (file:///home/user/hum/apps/server/src/agent-proposals.ts:3645:8)
+#     at async withActor (file:///home/user/hum/packages/db/src/records.ts:156:20)
+#     at async finalizeDue (file:///home/user/hum/apps/server/src/agent-proposals.ts:4029:21) {
+#   length: 236,
+#   severity: 'FATAL',
+#   code: '57P01',
+#   detail: undefined,
+#   hint: undefined,
+#   position: undefined,
+#   internalPosition: undefined,
+#   internalQuery: undefined,
+#   where: 'SQL statement "SELECT pg_terminate_backend(pg_backend_pid())"\\n' +
+#     'PL/pgSQL function test_passing_fault() line 6 at PERFORM',
+#   schema: undefined,
+#   table: undefined,
+#   column: undefined,
+#   dataType: undefined,
+#   constraint: undefined,
+#   file: 'postgres.c',
+#   line: '3328',
+#   routine: 'ProcessInterrupts'
+# }
+        # Subtest: keeps a confirmed edit through a deadlock or a lost connection, and posts it once after
+        ok 14 - keeps a confirmed edit through a deadlock or a lost connection, and posts it once after
+          ---
+          duration_ms: 243.14098
+          type: 'test'
+          ...
+        # Subtest: still posts what a person confirmed when the program is read only
+        ok 15 - still posts what a person confirmed when the program is read only
+          ---
+          duration_ms: 22.476757
+          type: 'test'
+          ...
+        # Subtest: still posts what a person confirmed when the program is revoked
+        ok 16 - still posts what a person confirmed when the program is revoked
+          ---
+          duration_ms: 22.739462
+          type: 'test'
+          ...
+        # Subtest: still posts what a person confirmed when the program is off
+        ok 17 - still posts what a person confirmed when the program is off
+          ---
+          duration_ms: 22.787495
+          type: 'test'
+          ...
+        # Subtest: is refused by the database when the app's clock runs behind
+        ok 18 - is refused by the database when the app's clock runs behind
+          ---
+          duration_ms: 266.34277
+          type: 'test'
+          ...
+        # Subtest: refuses a late direct edit, a program's or a person's, over the API and through sync
+        ok 19 - refuses a late direct edit, a program's or a person's, over the API and through sync
+          ---
+          duration_ms: 56.370517
+          type: 'test'
+          ...
+        # Subtest: written straight to the database
+            # Subtest: takes the very edit a person confirmed in time
+            ok 1 - takes the very edit a person confirmed in time
+              ---
+              duration_ms: 9.683997
+              type: 'test'
+              ...
+            # Subtest: refuses no proposal
+            ok 2 - refuses no proposal
+              ---
+              duration_ms: 1.718821
+              type: 'test'
+              ...
+            # Subtest: refuses another proposal's id
+            ok 3 - refuses another proposal's id
+              ---
+              duration_ms: 1.341129
+              type: 'test'
+              ...
+            # Subtest: refuses another comment
+            ok 4 - refuses another comment
+              ---
+              duration_ms: 1.241148
+              type: 'test'
+              ...
+            # Subtest: refuses another author's comment
+            ok 5 - refuses another author's comment
+              ---
+              duration_ms: 1.396
+              type: 'test'
+              ...
+            # Subtest: refuses a changed body
+            ok 6 - refuses a changed body
+              ---
+              duration_ms: 1.295487
+              type: 'test'
+              ...
+            # Subtest: refuses changed mentions
+            ok 7 - refuses changed mentions
+              ---
+              duration_ms: 1.196185
+              type: 'test'
+              ...
+            # Subtest: refuses words the proposal never had
+            ok 8 - refuses words the proposal never had
+              ---
+              duration_ms: 1.324528
+              type: 'test'
+              ...
+            # Subtest: refuses a decision that isn't the proposal's words
+            ok 9 - refuses a decision that isn't the proposal's words
+              ---
+              duration_ms: 1.359425
+              type: 'test'
+              ...
+            # Subtest: refuses a reject
+            ok 10 - refuses a reject
+              ---
+              duration_ms: 1.24476
+              type: 'test'
+              ...
+            # Subtest: refuses no stamp
+            ok 11 - refuses no stamp
+              ---
+              duration_ms: 87.132954
+              type: 'test'
+              ...
+            # Subtest: refuses a program as who confirmed
+            ok 12 - refuses a program as who confirmed
+              ---
+              duration_ms: 1.566383
+              type: 'test'
+              ...
+            # Subtest: refuses a proposal marked confirmed with nothing saved
+            ok 13 - refuses a proposal marked confirmed with nothing saved
+              ---
+              duration_ms: 3.220221
+              type: 'test'
+              ...
+            # Subtest: refuses an already confirmed proposal
+            ok 14 - refuses an already confirmed proposal
+              ---
+              duration_ms: 1.647934
+              type: 'test'
+              ...
+            # Subtest: refuses another program writing the edit
+            ok 15 - refuses another program writing the edit
+              ---
+              duration_ms: 1.802872
+              type: 'test'
+              ...
+            # Subtest: refuses an edit over an older version than the one now
+            ok 16 - refuses an edit over an older version than the one now
+              ---
+              duration_ms: 3.664592
+              type: 'test'
+              ...
+            # Subtest: stamps a confirm itself, and keeps what was decided while it stands
+            ok 17 - stamps a confirm itself, and keeps what was decided while it stands
+              ---
+              duration_ms: 205.75205
+              type: 'test'
+              ...
+            1..17
+        ok 20 - written straight to the database
+          ---
+          duration_ms: 327.71252
+          type: 'suite'
+          ...
+        1..20
+    ok 1 - an edit confirmed in its comment's last seconds (\#1473)
+      ---
+      duration_ms: 11882.228269
+      type: 'suite'
+      ...
+    1..1
+ok 1 - comments on work orders from a key (\#1473)
+  ---
+  duration_ms: 13022.970914
+  type: 'suite'
+  ...
+1..1
+# tests 36
+# suites 3
+# pass 36
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 14497.480282

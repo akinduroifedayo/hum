@@ -61,7 +61,7 @@ The server tests age a comment the same way, with 5 seconds left, confirm, then 
 
 Not checked again, for any kind of proposal: the program's own role, access to the order, or key. A program set to read only, or whose key is revoked or whose access ended between the confirm and the save, still has its confirmed edit posted. DESIGN.md says its waiting proposals stay for a person to decide. Tests cover all three.
 
-The window reason hides the first cause (a lost role, a mention, a newer version), because by then the edit can't be confirmed again whatever is put right.
+This table is what `d5270b9` did. It gave the window reason for every cause but a withdrawal, which was false. The next section replaces that.
 
 ## The same mention elsewhere (words not changed)
 
@@ -73,6 +73,133 @@ The window reason hides the first cause (a lost role, a mention, a newer version
 
 ## Caveats
 
-- The export names each comment by code and title and has a `Confirmed by` row. It doesn't state the grant for any kind of direct write; it didn't before this work either.
+- Corrected: this said the grant wasn't stated for any direct write. The entry panel and the phone's entry did name it. The export did not, and the comment's words were missing from the entry. See the next section.
 - Under a narrow table (desktop with the entry open) the trail shows a program's glyph and name without the badge. That is how the trail already worked.
 - Phone, push and email words come from code and tests, not from a real device or mailbox.
+
+# Second follow-up: five items
+
+Taken at `fbb335486f3d73e692db1ff22b0aada1267a4de6` with the integration key (Line Watch). Raw log `second-follow-up/run.txt`; launcher's receipt `run-fbb3354/`; the whole export `second-follow-up/audit.csv`; test output before and after each fix in `second-follow-up/red` and `second-follow-up/green`.
+
+| Step | Files, each `-desktop` and `-390` |
+| --- | --- |
+| Line Watch's trail: one line per post | `25-audit-trail` |
+| The site's trail: a person's post, the decision, the closed edits | `25-site-trail` |
+| A granted comment, naming the grant | `26-granted-entry` |
+| A confirmed comment, naming the person | `27-confirmed-entry` |
+| The decision's own entry | `28-decision-entry` |
+| Last activity with the real reason | `29-last-activity` |
+| The closed edit's entry | `30-closed-entry` |
+| Mei confirms in time, loses the role, and the page says why it closed | `31-lost-role-before-save` |
+
+As before, one `UPDATE` made a comment really old; the wait past the 15 minutes was real. Mei's three confirms were stamped with 2.97, 5.82 and 5.83 seconds left.
+
+## 1. Which entry stays
+
+The first **version's** entry (`comment_version`, `post`) is shown. The `comment` entry is left out when that version's entry is there. Only the version holds the words. Last activity already reads the version's entry, and its ID leads to `Confirmed by` and the grant just as the comment's does. `visibleEntries` matches them on ID, transaction, organisation and site, so the list, totals, filters, pages, search, record trail and both exports agree. If the version's entry is missing, the comment's shows. Purchase-order comments keep both. `run.txt` has the stored rows, read from PostgreSQL: both halves are there for each post.
+
+The words were hidden before, because the apps show no fields for a new record. They show now, on phones already installed too, because the server decides it. A message to a requester reads `Message to the requester posted` on the one line that stays.
+
+## 2. Where the grant is named
+
+| Place | Before | Now |
+| --- | --- | --- |
+| Entry panel, desktop and 390 | `Under grant: Comment on work orders` | the same, with the words |
+| Phone's entry screen (code and tests only) | the same line | the same, with the words |
+| List row and 390 card | not named, for any kind of write | the same; opening the entry names it |
+| Export | not named | one more row in the change: Field `Under grant`, Now `Comment on work orders` |
+
+The export's header and columns are unchanged. **A file someone imports gets one more row for each direct write, of any kind.** Comment posts lose the duplicate row. `Confirmed by` is still a row of the same shape.
+
+## 3. The person is checked at the confirm and again at the save
+
+Test names are `at the confirm of a new comment: …`, `at the confirm of an edit: …`, `between the confirm and the save of a new comment: …` and `between the confirm and the save of an edit: …`, each ending with the words in the last column. None was missing: all passed when first run, so there is no red output for this item. `mutations.txt` shows what fails when checks are taken out. Taking out the confirm's own role check alone fails nothing, because the trial save behind it refuses too.
+
+| Check | At the confirm | At the save | After the save is refused, still in the 15 minutes / after them | Test name ends |
+| --- | --- | --- | --- | --- |
+| Site access | `accessTo`: 404 | `finalize`: roles read again | waits, `role_refused` / closed `role_refused` | the person's access to the site was removed |
+| Role can comment | `mayDecide`, then the trial save: 403 `role_refused` | `finalize` | the same | the person's role can no longer comment |
+| Can read the order | `accessTo`: 404 | `finalize` | the same | the person can no longer read the work order |
+| Access to Hum | sign-in: 401 `signed_out` | `finalize` | the same | the person's access to Hum ended |
+| Order there | `accessTo`: 404 | `targetOf` in `comments.ts` | waits, `not_saved` / closed `not_saved` | the work order was removed |
+| Order at that site | `send` answers 404 for another site; the database lets no order move | the same | can't happen | takes no proposal for a work order at another site, and none ever moves |
+| Comment not withdrawn (edit) | the withdrawal closes it: 409 | `finalizeComment` | closed `comment_withdrawn` | the comment was withdrawn |
+| Comment unchanged (edit) | 409 `proposal_changed` | `finalizeComment` | waits, `not_saved` / closed `comment_changed` | the comment changed |
+| Person mentioned can read it | trial save: 409 `mention_refused` | `comments.ts` | waits, `mention_refused` / closed `mention_refused` | a person it mentions lost their access |
+| Crew mentioned | the same | the same | the same | a crew it mentions was archived |
+
+The database refuses to remove a work order at all. The test forces it with the triggers off to prove Hum's own check. A new comment has no 15 minutes, so it always goes back to waiting.
+
+If only the program changed (revoked, off, read only), the save still goes ahead, as before. Tests cover it.
+
+## 4. Why a confirmed edit closed
+
+Four values join `closed_as` in 0173. **New sentences for the design lead:**
+
+| `closed_as` | Page, `closed_reason`, audit entry, export | Last activity |
+| --- | --- | --- |
+| `role_refused` | The person who confirmed this edit can’t save it any more, so it closed. Nothing changed. | Closed because who confirmed it can’t save it any more |
+| `mention_refused` | Someone this edit mentions can no longer read the work order, so it closed. Nothing changed. | Closed because someone it mentions can’t read the work order |
+| `comment_changed` | The comment changed before this edit was saved, so this can’t be confirmed. Nothing changed. | Closed because the comment changed |
+| `not_saved` | Hum couldn’t save this edit, so it closed. Nothing changed. | Closed because Hum couldn’t save it |
+
+Also new: the field name `Why it closed` on a closed comment's audit entry. The export shows it; an entry with one field shows no name. `Under grant` is the export's field name.
+
+- One line covers a lost role, lost site access and ended access. Nobody is told which.
+- `comment_edit_window` is left for an edit nobody confirmed in time, a late confirm, and an Undo after the 15 minutes.
+- Clients that don't say they read these kinds still get none of them. The phone doesn't say so yet. Web and phone share the parser, which takes the new values.
+- **A passing database error.** After a deadlock or a lost connection, the save rolls back whole. The edit stays confirmed with its stamp, and the next `finalizeDue` tries again. It is never closed as out of time. The test causes both faults, then finds one version saved after them.
+- **Already in the base:** a connection lost in the middle of any transaction stops the server process, because nothing listens for that connection's `error` event (`withActor` in `packages/db/src/records.ts`). The confirmed edit is kept in PostgreSQL and is saved once the server is back. Not changed here.
+
+## 5. The same thing sent again
+
+Over REST with the same `X-Hum-Request-Id`, and over MCP with the same `call_id`:
+
+| Sent again | Answer |
+| --- | --- |
+| Post, edit, withdrawal or proposal, also after the 15 minutes | the first answer. One version, one audit line, one notification |
+| After the grant was removed: a post or an edit made under it | 403 `grant_ended`. Nothing is made or proposed. With the grant back, the first answer again |
+| After the grant was removed: a withdrawal | the first answer, since it used no grant |
+| With a revoked key | 401. The program's next key gets the first answer |
+| Same ID, other words | 409 `request_id_reused` |
+| A proposal, once the grant is given | still that proposal, never a direct post |
+| A direct post, once the grant is gone | `grant_ended`, never a proposal |
+| A person's confirm, during Undo, after the save or after the 15 minutes | 409 `already_decided`, confirmed, by that person. No new version, Undo time or stamp |
+| A person's Undo that worked, after the 15 minutes | 409 `undo_unavailable`. **This was wrong:** it said `undo_too_late`. Fixed |
+
+Hum keeps answers for 24 hours; after that an ID is new again. Only the repeated Undo failed when first run.
+
+# The shared audit hook, for #1472, #1474 and #1475
+
+## What a new kind of program write uses
+
+| Need | Use |
+| --- | --- |
+| Program and badge | Write as the program: `withActor(pool, agentId, …)`, or `asSystem(tx, name, [agentId], …)` inside a person's transaction, as `writeProgramComment` in `agent-comments.ts` does. The trigger `hum_audit_context` (0162) stores `agent` or `integration` from the actor |
+| Grant | Wrap the write in `underGrant(tx, granted, write)` in `agent-proposals.ts`. It sets `hum.grant_actions` for that write only and clears it after a success or a refusal. The trigger stores it in `audit_entry.grant_actions` |
+| `Confirmed by` | Save the record with **the proposal's own ID**, and add its table to the `confirmed_by` case in `PAGE_COLUMNS`, `audit.ts` |
+
+## What comes for free
+
+- With the grant stored: `Under grant: …` in the entry panel, on the phone and in the export. Any table, no code. The words come from the grant's row label, so a new grant needs an `agentRowLabel`.
+- With the table in `confirmed_by`: the `Confirmed by` row in the panel, on the phone and in the export, and the new record's fields stop being hidden.
+- Last activity finds direct writes by `grant_actions`, but its list of tables and labels in `agent-activity.ts` is by name.
+
+## What each ticket adds
+
+- **#1472, meter readings.** `confirmed_by` already names `meter_reading`, only with `source = 'api'`. One audit row per reading, so nothing to fold. The export's grant row arrives by itself. Its fields already show, since a reading's entry is filed under its asset.
+- **#1474, status moves.** A direct move updates `work_order` as the program, so `underGrant` is enough. A confirmed move is recorded as the **person's**, so don't add `work_order` to `confirmed_by`. It gets `Proposed by` from the `proposed_by` case when the proposal has the `work_order_id` and is saved in the same transaction.
+- **#1475, requests.** A confirmed request is recorded as the **program's**, so add `request` to `confirmed_by` and give the request the proposal's ID. `proposed_by` also names `request`, for triage. Exclude the new kind there, or its entry could name the program twice.
+- Any write that stores two rows for one act needs its own rule beside the comment one in `visibleEntries`.
+
+## Lines that will conflict
+
+- `audit.ts`: the `confirmed_by` case (#1472 has a narrower copy: keep this one, it covers both), `created` in `toView`, `ACTIVITY_SQL`, `KIND_SQL`, `proposalFields`.
+- `agent-proposals.ts` on the server: `underGrant` is exported now; `finalize`'s list of kinds; `closeLapsed`; the `undo` refusal.
+- `packages/session/src/agent-proposals.ts`: `laterWrites`, `AgentProposalClosedAs`, `closedLine`. `agent-grants.ts`: `agentActivityOutcome`.
+- `packages/db/migrations`: the `agent_proposal` checks for kind and `closed_as` are dropped and made again in each file, so the last one must list every value.
+- `packages/i18n/src/messages/en/session.ts` and `server.ts`: keys added side by side.
+
+## What would make it automatic (not built)
+
+Store who confirmed on the entry itself: a `hum.confirmed_by` setting read by the trigger into a new `audit_entry` column, as `hum.grant_actions` is, set in one place by `finalize`. The list of tables and the shared ID would both go. It needs a migration and a decision on entries already stored.
