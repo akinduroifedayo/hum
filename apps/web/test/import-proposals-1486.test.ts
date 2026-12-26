@@ -561,6 +561,7 @@ describe("what lets the page ask", () => {
     const gateAfter = async (
       first: () => unknown,
       later: () => unknown = first,
+      began?: boolean,
     ) => {
       let read = first;
       const site = { id: "s1", code: "OP1", name: "Osier Plant" };
@@ -595,7 +596,7 @@ describe("what lets the page ask", () => {
         return found.props;
       };
       const { asks } = start();
-      start().onFiles([new File(["Name\nTern"], "tern.csv")], asks);
+      start().onFiles([new File(["Name\nTern"], "tern.csv")], began ?? asks);
       await settle();
       await settle();
       const open = elements(page.tree()).find((e) => e.type === OpenImport);
@@ -613,6 +614,11 @@ describe("what lets the page ask", () => {
       );
       assert.equal(await gateAfter(off), null);
       assert.equal(await gateAfter(off, on), null);
+      assert.equal(
+        await gateAfter(on, on, false),
+        null,
+        "the person began before the words were there",
+      );
       assert.equal(
         await gateAfter(() => ({
           ok: false,
