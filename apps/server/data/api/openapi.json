@@ -21134,6 +21134,44 @@
            }
           }
          ]
+        },
+        "example": {
+         "labour": null,
+         "results": [
+          {
+           "id": "00000000-0000-4000-8000-000000000001",
+           "measure": "backlog_count",
+           "figures": {
+            "details": {},
+            "unit": "work_orders",
+            "calculation": null,
+            "scope": "site",
+            "total": {
+             "value": 2,
+             "records": 2,
+             "counted": 2
+            },
+            "groups": [
+             {
+              "key": "to_plan",
+              "label": "To plan",
+              "value": 2,
+              "records": 2,
+              "counted": 2
+             }
+            ],
+            "gaps": []
+           }
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000002",
+           "measure": "backlog_count",
+           "error": "record_not_here",
+           "message": "This chart filters by a record that isn’t at this site any more, so it has no figures."
+          }
+         ],
+         "combined": [],
+         "next_cursor": null
         }
        }
       },

@@ -252,6 +252,11 @@ describe("the API reference (#1468)", () => {
       results.items.anyOf.some(({ required }) => required.includes("figures")),
     );
     assert.ok(labour.type.includes("null"));
+    const example = numbers.responses[200].content["application/json"].example;
+    assert.equal(example.results[0].figures.groups[0].key, "to_plan");
+    assert.equal(example.results[1].error, "record_not_here");
+    assert.equal(example.results[1].figures, undefined);
+    assert.equal(example.next_cursor, null);
     const cases = result.allOf[0].properties.combined.items.anyOf;
     assert.ok(
       cases.some(

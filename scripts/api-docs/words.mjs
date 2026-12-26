@@ -5,6 +5,7 @@
 
 import { keyWorkOrderStatuses } from "../../apps/server/src/key-status.ts";
 import { pushLogStatuses } from "../../apps/server/src/push.ts";
+import { server } from "../../packages/i18n/src/messages/en/server.ts";
 import {
   auditKinds,
   auditSources,
@@ -48,6 +49,7 @@ const FILE = {
  * @property {string[]} [file] The types of file it answers with.
  * @property {string} [has] Of the answers its type allows, the ones with this field are its own.
  * @property {Record<string, string>} [rows] Answer lists that hold a table's rows as Hum stores them (`ROWS`).
+ * @property {object} [example] A synthetic 200 response.
  */
 
 const sizes = may(
@@ -552,6 +554,40 @@ export const AREAS = {
     "GET /api/sites/:siteId/reports/:id/numbers": {
       is: "The figures and breakdowns for a published report the key can read.",
       more: "Each chart appears in `results` in report order. A chart whose filter refers to a record that has left the site has `error: record_not_here` and a message in place of figures. Other charts and combined records still appear. The figures follow the key's access to the underlying records. A combined record that cannot be calculated can give a problem under its own id. `labour` is null when none of the readable charts use costs. In backlog figures, the To plan status group uses the key `to_plan`. Other groups keep their own keys and labels. Comparisons appear when the report asks for one.",
+      example: {
+        labour: null,
+        results: [
+          {
+            id: "00000000-0000-4000-8000-000000000001",
+            measure: "backlog_count",
+            figures: {
+              details: {},
+              unit: "work_orders",
+              calculation: null,
+              scope: "site",
+              total: { value: 2, records: 2, counted: 2 },
+              groups: [
+                {
+                  key: "to_plan",
+                  label: "To plan",
+                  value: 2,
+                  records: 2,
+                  counted: 2,
+                },
+              ],
+              gaps: [],
+            },
+          },
+          {
+            id: "00000000-0000-4000-8000-000000000002",
+            measure: "backlog_count",
+            error: "record_not_here",
+            message: server["server.report-numbers.recordNotHere"],
+          },
+        ],
+        combined: [],
+        next_cursor: null,
+      },
     },
     "GET /api/sites/:siteId/schedule-setup": {
       is: "The site's shifts, crews and the people in them.",

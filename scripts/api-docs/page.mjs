@@ -207,8 +207,11 @@ ${
           const files = kinds
             .filter(([type]) => type !== "application/json")
             .map(([type]) => `<code>${type}</code>`);
-          const json = r.content?.["application/json"]?.schema;
-          return `<p><strong>${status} ${REASONS[status] ?? ""}</strong> ${inline(r.description)}${files.length > 0 ? ` A file: ${files.join(" or ")}.` : ""}</p>${json ? bodyOf(json) : ""}`;
+          const json = r.content?.["application/json"];
+          const example = json?.example
+            ? `<details><summary>Example response</summary><pre tabindex="0"><code>${esc(JSON.stringify(json.example, null, 2))}</code></pre></details>`
+            : "";
+          return `<p><strong>${status} ${REASONS[status] ?? ""}</strong> ${inline(r.description)}${files.length > 0 ? ` A file: ${files.join(" or ")}.` : ""}</p>${json ? bodyOf(json.schema) : ""}${example}`;
         })
         .join("\n")
 }

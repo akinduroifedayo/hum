@@ -59,7 +59,7 @@ const GUIDE = [
   "Events and webhooks",
 ];
 
-/** @typedef {{ query?: Record<string, any>, is: string, more?: string, file?: string[], has?: string, rows?: Record<string, string> }} Words */
+/** @typedef {{ query?: Record<string, any>, is: string, more?: string, file?: string[], has?: string, rows?: Record<string, string>, example?: object }} Words */
 
 /**
  * The calls that become a proposal: the kind of proposal, the type naming what
@@ -786,7 +786,10 @@ export async function buildReference({
             },
           ],
         };
-      content["application/json"] = { schema };
+      content["application/json"] = {
+        schema,
+        ...(status === 200 && said.example && { example: said.example }),
+      };
     }
     const why = {
       200: "Done.",
