@@ -5,6 +5,8 @@ import {
   type ImportOutcome,
   type ImportPreview,
   type ImportReadAs,
+  type ImportReason,
+  type ImportRef,
   type ImportReport,
   type ImportSet,
   type ImportSourceOption,
@@ -14,7 +16,11 @@ import {
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createImportApi } from "../src/import-api.ts";
-import { importCopy } from "../src/import-copy.ts";
+import {
+  importCopy,
+  importReason,
+  importReasonParts,
+} from "../src/import-copy.ts";
 import type { SourceAnswer, SourceChoices } from "../src/import-model.ts";
 import {
   button,
@@ -592,6 +598,85 @@ describe("a later file", () => {
       { continues: ONE, continues_file: "north.csv" },
       { continues: null, system: "1" },
     ]);
+  });
+});
+
+describe("why a record isn't taken for one another file gave", () => {
+  const link = (
+    field: "location" | "parent",
+    value: string,
+    ...matches: ImportRef[]
+  ): ImportReason => ({ code: "ambiguous", field, value, matches });
+  const code = (value: string): ImportRef => ({ by: "code", value });
+
+  it("names Hum's record and its import, and claims no other system", () => {
+    const reason: ImportReason = {
+      code: "source_unconfirmed",
+      value: "LOC-0007",
+      batch: { id: ONE, number: 4 },
+    };
+    for (const kind of ["location", "asset"] as const) {
+      const said = importReason(reason, kind);
+      assert.equal(
+        said,
+        "It has the same old number as LOC-0007 from Import 4, but Hum can’t tell if this file continues the one that gave it. If they’re the same record, check which file this one continues.",
+      );
+      // LOC-0007 is Hum's code, never the old number.
+      assert.doesNotMatch(said, /old number is|another|system/);
+    }
+    assert.equal(importReasonParts(reason, "asset").value, "LOC-0007");
+  });
+
+  it("a lone match in Hum is offered by its code, not taken", () => {
+    const reason = link("location", "L2", code("LOC-0006"));
+    assert.equal(
+      importReason(reason, "asset"),
+      "Location “L2” only matches LOC-0006 in Hum, which may be from another system. If you mean that one, use its Hum code in the file.",
+    );
+    assert.deepEqual(importReasonParts(reason, "asset"), {
+      before: "Location “",
+      value: "L2",
+      after:
+        "” only matches LOC-0006 in Hum, which may be from another system. If you mean that one, use its Hum code in the file.",
+    });
+    assert.match(
+      importReason(link("parent", "Press", code("AST-0009")), "asset"),
+      /^Parent asset “Press” only matches AST-0009 in Hum/,
+    );
+    assert.match(
+      importReason(link("parent", "Hall", code("LOC-0009")), "location"),
+      /^Parent location “Hall” only matches LOC-0009 in Hum/,
+    );
+  });
+
+  it("a lone match in the same files is its file and row, with no code yet", () => {
+    const row: ImportRef = { by: "row", value: 3, source: "x-locations.csv" };
+    const reason = link("location", "K9", row);
+    const said = importReason(reason, "asset");
+    assert.equal(
+      said,
+      "Location “K9” only matches x-locations.csv · row 3, which may be from another system. If you mean that one, import it first, then use its Hum code in the file.",
+    );
+    assert.doesNotMatch(said, /LOC-|in Hum,/);
+    assert.equal(importReasonParts(reason, "asset").value, "K9");
+  });
+
+  it("several matches are all named, with the way out where one has a code", () => {
+    const row: ImportRef = { by: "row", value: 3, source: "x-locations.csv" };
+    const both = link("location", "K2", code("LOC-0006"), code("LOC-0011"));
+    assert.equal(
+      importReason(both, "asset"),
+      "Location “K2” could be LOC-0006 or LOC-0011. If you mean one that’s in Hum, use its Hum code in the file.",
+    );
+    assert.equal(importReasonParts(both, "asset").value, "K2");
+    assert.equal(
+      importReason(link("location", "K2", row, code("LOC-0006")), "asset"),
+      "Location “K2” could be x-locations.csv · row 3 or LOC-0006. If you mean one that’s in Hum, use its Hum code in the file.",
+    );
+    assert.equal(
+      importReason(link("location", "K2", row, { ...row, value: 4 }), "asset"),
+      "Location “K2” could be x-locations.csv · row 3 or x-locations.csv · row 4.",
+    );
   });
 });
 

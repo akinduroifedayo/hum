@@ -115,12 +115,24 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
             field: importFieldName(reason.field, kind),
             value: reason.value,
           });
-    case "ambiguous":
-      return t("web.import.reason.ambiguous", {
-        field: importFieldName(reason.field, kind),
-        value: reason.value,
-        matches: orList(reason.matches.map(refText)),
-      });
+    case "ambiguous": {
+      const { value, matches } = reason;
+      const field = importFieldName(reason.field, kind);
+      const [only, ...more] = matches;
+      // Hum takes a lone match itself, unless only another system calls it that.
+      if (only && !more.length) {
+        const match = refText(only);
+        if (only.by === "code")
+          return t("web.import.reason.onlyInHum", { field, value, match });
+        // A row of these files, which has no Hum code to use yet.
+        if (only.by === "row")
+          return t("web.import.reason.onlyInRow", { field, value, match });
+      }
+      const words = { field, value, matches: orList(matches.map(refText)) };
+      return matches.some(({ by }) => by === "code")
+        ? t("web.import.reason.ambiguousInHum", words)
+        : t("web.import.reason.ambiguous", words);
+    }
     case "parent_error":
       if (reason.left_out !== undefined)
         return t("web.import.reason.parentLeftOut", {
@@ -143,7 +155,7 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
     case "child_elsewhere":
       return t("web.import.reason.child_elsewhere", { value: reason.value });
     case "source_unconfirmed":
-      return t("web.import.reason.otherList", {
+      return t("web.import.reason.unsureSource", {
         value: reason.value,
         batch: importCopy.batch(reason.batch.number),
       });
