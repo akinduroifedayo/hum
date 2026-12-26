@@ -212,13 +212,14 @@ export const importCopy = {
     kind: ImportKind,
     site: string,
     headers: readonly string[],
+    sharedKind = refusal.source !== undefined,
   ): string => {
     const label = refusal.kind
       ? `${t(`web.import.kind.${refusal.kind}`)} · `
       : "";
     switch (refusal.error) {
       case "needs_identifying_column":
-        return refusal.source
+        return sharedKind
           ? label + t("web.import.needsSourceId")
           : t(`web.import.needsId.${kind}`, { site });
       case "imported_without_ids":

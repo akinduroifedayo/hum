@@ -989,6 +989,12 @@ export function OpenImport({
     current?.state === "refused"
       ? drafts.find((d) => d.source.name === current.refusal.source)
       : null;
+  // Another file of this import holds the kind that was refused.
+  const sharedKind =
+    current?.state === "refused" &&
+    choices.some(
+      ({ d, m }) => d !== refusedSource && m.kind === current.refusal.kind,
+    );
   const notes = (
     <>
       {fileProblem}
@@ -1009,14 +1015,7 @@ export function OpenImport({
       ) : null}
       {current?.state === "refused" ? (
         <ImportNote
-          title={words.refusalTitle(
-            current.refusal,
-            name,
-            choices.some(
-              ({ d, m }) =>
-                d !== refusedSource && m.kind === current.refusal.kind,
-            ),
-          )}
+          title={words.refusalTitle(current.refusal, name, sharedKind)}
           actions={
             refusedSource && drafts.length > 1 ? (
               <button
@@ -1034,6 +1033,7 @@ export function OpenImport({
             current.refusal.kind ?? kind,
             siteName,
             refusedSource?.table?.headers ?? table.headers,
+            sharedKind,
           )}
         </ImportNote>
       ) : null}

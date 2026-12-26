@@ -190,6 +190,7 @@ function open(
   more: {
     narrow?: boolean;
     online?: boolean;
+    inHum?: string[];
     api?: unknown;
     onLost?: () => void;
   } = {},
@@ -1571,6 +1572,10 @@ describe("with the import's own layout", () => {
     const note = () =>
       elements(page.tree()).find((e) => nameOf(e) === "ImportNote");
     assert.equal(note()?.props.title, "fans.csv can’t be imported again");
+    assert.match(
+      String(note()?.props.children),
+      /^Assets came into Plant from an import before\. .*can’t tell which are already here\.$/,
+    );
     assert.equal(page.head("Name").value, "asset.name");
     // What the server says now is asked with, and an answer it can use goes through.
     page.update({ inHum: ["asset"] });
