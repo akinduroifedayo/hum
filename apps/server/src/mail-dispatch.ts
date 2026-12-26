@@ -26,7 +26,12 @@ if (MAIL_SEND_DEADLINE_MS * 2 > MAIL_CLAIM_LEASE_MS)
 export type DueMail = {
   id: string;
   site_id: string;
-  event: NotificationKind | "invite" | "password_reset" | "report_schedule";
+  event:
+    | NotificationKind
+    | "invite"
+    | "password_reset"
+    | "report_schedule"
+    | "full_export";
   recipient_person_id: string | null;
   recipient_address: string;
   record_table: string | null;
