@@ -197,10 +197,12 @@ export function programFields(row: string, version = false): string {
   const named = (kind: AgentKind) =>
     // i18n-ignore: the place SQL puts the name
     pg.escapeLiteral(programInText({ kind, name: "{name}" }));
+  // i18n-ignore: SQL
+  const program = `, 'program_name', ${row}.author_name, 'program_kind', ag.kind`;
   return `coalesce((SELECT jsonb_build_object(
       'author_name', replace(CASE ag.kind WHEN 'integration' THEN ${named("integration")}
         ELSE ${named("agent")} END, '{name}', ${row}.author_name)
-      ${version ? "" : `, 'program_name', ${row}.author_name, 'program_kind', ag.kind`})
+      ${version ? "" : program})
       ${
         version
           ? `|| coalesce((SELECT jsonb_build_object('confirmed', jsonb_build_object(
