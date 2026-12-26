@@ -168,11 +168,14 @@ function openStage(store: Store, actor: string, site: string, id: string) {
     timer: setTimeout(() => discard(store, id, stage), lifetime).unref(),
   };
   store.stages.set(id, stage);
+  // Uploads waiting on it fail with it, and the next one starts afresh.
+  stage.file.catch(() => discard(store, id, stage));
   return stage;
 }
 
 function inTurn<T>(stage: Stage, work: () => Promise<T>): Promise<T> {
-  const turn = stage.turn.then(() => {
+  const turn = stage.turn.then(async () => {
+    await stage.file;
     live(stage);
     stage.timer.refresh();
     return work();

@@ -487,6 +487,58 @@ describe("photos and documents beside the import files (#1485)", () => {
     }
   });
 
+  it("no room for a scratch file fails that request alone, and the same supply works after", async () => {
+    const { TMPDIR } = process.env;
+    const id = randomUUID();
+    const put = async (supply: string, size?: number) =>
+      (
+        await h.app.request(at(`/attachments/${supply}`), {
+          method: "PUT",
+          headers: {
+            ...ada,
+            "content-type": "application/octet-stream",
+            "x-file-name": "big.pdf",
+            ...(size && { "x-file-size": String(size) }),
+          },
+          body: size ? null : pdf("big"),
+        })
+      ).status;
+    const tooBig = 2 ** 40;
+    try {
+      process.env.TMPDIR = `/nowhere/${randomUUID()}`;
+      const alone = [await put(id, tooBig), await put(id)];
+      const together = await Promise.all([put(id, tooBig), put(id), put(id)]);
+      // More supplies than a server holds, so one left behind each time would fill it.
+      const others = [];
+      for (let i = 0; i < 65; i++) others.push(await put(randomUUID(), tooBig));
+      assert.deepEqual(
+        {
+          alone,
+          together,
+          others: [...new Set(others)],
+        },
+        {
+          alone: [500, 500],
+          together: [500, 500, 500],
+          others: [500],
+        },
+      );
+    } finally {
+      if (TMPDIR === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = TMPDIR;
+    }
+    assert.deepEqual(refusal(await cancel(id)), [409, "attachments", "gone"]);
+    assert.equal(await put(id, tooBig), 201);
+    assert.equal((await send(id, "guide.pdf", pdf("guide"))).status, 201);
+    const { attachments } = await run(
+      request("ID,Name,Files\nP1,Feed pump,guide.pdf", {
+        attachments: { id, files: 2 },
+      }),
+    );
+    assert.equal(attachments?.matched.length, 1);
+    assert.equal(attachments?.rejected.length, 1);
+  });
+
   it("a supply left alone for an hour is let go, and a full server refuses a new one", async (t) => {
     const timers = t.mock.method(globalThis, "setTimeout");
     const { attachments, body } = await three();

@@ -803,6 +803,10 @@
   background: none;
   box-shadow: none;
 }
+/* Nothing scrolls inside it here, so nothing cuts the focus ring. */
+.import-narrow .import-question-body:has(> .import-split) {
+  overflow: visible;
+}
 .import-narrow .import-question > :is(header, div, footer) {
   padding-inline: 0;
 }
