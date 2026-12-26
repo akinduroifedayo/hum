@@ -277,6 +277,7 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
   await day(20);
   await work(filter, 28);
   await work(seal, 65);
+  await read(pumpHours, 20, 360);
   const jump = await read(loads, 20, 9900);
   await decide(loads, { kind: "confirm", reading_id: jump });
 
@@ -314,9 +315,10 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
   });
 
   await day(36);
+  await read(pumpHours, 36, 408);
   await work(belt);
 
-  await day(38);
+  await day(37);
   await contractor();
 
   await day(40);
@@ -576,7 +578,7 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
     });
   }
 
-  /** Two readings a contractor's phone sent after their access ended: one released, one released and then flagged, one still held. */
+  /** Two readings a contractor's phone sent after their access ended: one released, three flagged as they are released, one still held. */
   async function contractor() {
     const order = await openOrder(seal);
     const invited = await plan(`${at}/guests`, {
@@ -592,13 +594,15 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
     await api.send(planner.token, "PATCH", `/work-orders/${order}`, {
       assignee_ids: [invited.guest.id],
     });
+    await day(38);
     await post(admin, `/people/${invited.guest.id}/end-access`);
-    const sendLate = async (value: number) => {
+    const sendLate = async (value: number, on = 38) => {
       const receipt = await api.phone(guest.token, "/sync/ended-guest", {
         table: "meter_reading",
         op: "create",
         record_id: randomUUID(),
         made_offline: true,
+        made_at: api.at(on).toISOString(),
         access: 0,
         fields: {
           meter_id: pumpHours,
@@ -610,16 +614,19 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
       assert.equal(receipt?.outcome, "late", JSON.stringify(receipt));
       return receipt.review_id as string;
     };
-    for (const value of [420, 90]) {
+    const accept = async (review: string) => {
       const accepted = await api.phone(supervisor.token, "/sync/push", {
         table: "sync_conflict",
         op: "command",
-        record_id: await sendLate(value),
+        record_id: review,
         fields: { kind: "accept", seen: 0 },
       });
       assert.equal(accepted.outcome, "applied", JSON.stringify(accepted));
-    }
-    await sendLate(431);
+    };
+    await accept(await sendLate(412, 37));
+    // Too low, then 23 and 48 hours of running in the day since that reading.
+    for (const value of [90, 435, 460]) await accept(await sendLate(value));
+    await sendLate(415);
     await day(39);
     await api.settleReviews();
   }
@@ -661,7 +668,7 @@ const COVERED = {
   "meter_reading.flag": "high_use hours_per_day lower",
   "meter_reading.held": "false true",
   "meter_decision.kind": "confirm release replacement rollover void",
-  "meter_decision.flag": "lower",
+  "meter_decision.flag": "high_use hours_per_day lower",
   "pm.kind": "asset route",
   "pm.mode": "fixed floating",
   "pm.switched_off": "false true",
