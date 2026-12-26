@@ -507,11 +507,28 @@ test("a save check completes a strict handshake with the checked IP and sends no
           return [PUBLIC];
         },
       });
-      assert.deepEqual(await check(ADDRESS, CLOUD), { outcome: "ok" });
+      assert.deepEqual(await check(ADDRESS, CLOUD), {
+        outcome: "ok",
+        needs: "nothing",
+      });
       assert.equal(await settled(), 0);
       assert.equal(received.length, 0);
       assert.deepEqual(asked, [HOST]);
       assert.deepEqual(dialled, [`${PUBLIC} 443`]);
+    }
+});
+
+test("a save check says when an address needs private ones allowed", async (t) => {
+  for (const privateAddresses of ["https", "http"] as const)
+    for (const [ip, needs] of [
+      [PRIVATE, "private"],
+      [PUBLIC, "nothing"],
+    ] as const) {
+      const { check } = await setUp(t, { leadsTo: async () => [ip] });
+      assert.deepEqual(
+        await check(ADDRESS, { install: "self_host", privateAddresses }),
+        { outcome: "ok", needs },
+      );
     }
 });
 
@@ -560,7 +577,12 @@ test("a save check dials nothing for a refused address or allowed plain http", a
       refused("unexpected_address"),
     ],
     [ADDRESS, CLOUD, missing, refused("not_found")],
-    [plain, inside, async () => [PRIVATE], { outcome: "ok" }],
+    [
+      plain,
+      inside,
+      async () => [PRIVATE],
+      { outcome: "ok", needs: "private_http" },
+    ],
   ] as const) {
     const { check, dialled } = await setUp(t, { leadsTo });
     assert.deepEqual(await check(address, policy), result);

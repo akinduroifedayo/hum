@@ -7,6 +7,7 @@ import tls from "node:tls";
 import {
   checkWebhookAddress,
   type ResolveHost,
+  type WebhookAddressNeeds,
   type WebhookAddressPolicy,
   type WebhookAddressRefusal,
   type WebhookTarget,
@@ -74,7 +75,7 @@ export type WebhookSendResult =
 
 /** What a save learns about an address. It is as safe to log as a send's. */
 export type WebhookSaveCheckResult =
-  | { outcome: "ok" }
+  | { outcome: "ok"; needs: WebhookAddressNeeds }
   | AddressRefused
   | WebhookCertificateRefused
   | NoAnswer;
@@ -141,7 +142,8 @@ export function createWebhookSaveCheck({
     const deadline = AbortSignal.timeout(deadlineMs);
     const target = await lookUp(address, policy, resolve, deadline);
     if ("outcome" in target) return target;
-    if (target.url.protocol !== "https:") return { outcome: "ok" };
+    const { needs } = target;
+    if (target.url.protocol !== "https:") return { outcome: "ok", needs };
 
     return new Promise((resolve) => {
       let result: WebhookSaveCheckResult = { outcome: "no_answer" };
@@ -150,7 +152,7 @@ export function createWebhookSaveCheck({
       });
       addAbortSignal(deadline, socket);
       socket.on("secureConnect", () => {
-        result = { outcome: "ok" };
+        result = { outcome: "ok", needs };
         socket.destroySoon();
       });
       socket.on("close", () => resolve(result));

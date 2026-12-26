@@ -22,12 +22,16 @@ export type WebhookAddressRefusal =
   | "unexpected_address"
   | "not_found";
 
+/** What the site must allow for this address; plain http is always private. */
+export type WebhookAddressNeeds = "nothing" | "private" | "private_http";
+
 export interface WebhookTarget {
   url: URL;
   /** The name to check the certificate against, without an IPv6's brackets. */
   hostname: string;
   /** The one address to connect to. Looking the name up again could change it. */
   ip: string;
+  needs: WebhookAddressNeeds;
 }
 
 /** Every address a name leads to. */
@@ -155,5 +159,11 @@ export async function checkWebhookAddress(
   if (refused) return { refused };
   // IPv4 first: a server without an IPv6 route could never reach the other.
   const ip = ips.find((candidate) => isIP(candidate) === 4) ?? ips[0];
-  return ip ? { url, hostname, ip } : { refused: "not_found" };
+  if (!ip) return { refused: "not_found" };
+  const needs = !secure
+    ? "private_http"
+    : kindOf(ip) === "private"
+      ? "private"
+      : "nothing";
+  return { url, hostname, ip, needs };
 }
