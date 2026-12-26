@@ -1,0 +1,612 @@
+TAP version 13
+# Subtest: the proposal block's footer
+    # Subtest: offers Confirm, Edit and Reject to a reader who may decide, online
+    ok 1 - offers Confirm, Edit and Reject to a reader who may decide, online
+      ---
+      duration_ms: 1.200882
+      type: 'test'
+      ...
+    # Subtest: hides the buttons offline, so a decision is never made on old data
+    ok 2 - hides the buttons offline, so a decision is never made on old data
+      ---
+      duration_ms: 0.139038
+      type: 'test'
+      ...
+    # Subtest: names who it waits for when the reader's role can't confirm
+    ok 3 - names who it waits for when the reader's role can't confirm
+      ---
+      duration_ms: 0.197779
+      type: 'test'
+      ...
+    # Subtest: shows another reader's decision inside its Undo, not buttons
+    ok 4 - shows another reader's decision inside its Undo, not buttons
+      ---
+      duration_ms: 7.275427
+      type: 'test'
+      ...
+    # Subtest: shows my own reject inside its Undo even while the state still reads waiting
+    ok 5 - shows my own reject inside its Undo even while the state still reads waiting
+      ---
+      duration_ms: 0.261001
+      type: 'test'
+      ...
+    # Subtest: says a closed work order's proposal can't be confirmed
+    ok 6 - says a closed work order's proposal can't be confirmed
+      ---
+      duration_ms: 0.234153
+      type: 'test'
+      ...
+    1..6
+ok 1 - the proposal block's footer
+  ---
+  duration_ms: 10.175957
+  type: 'suite'
+  ...
+# Subtest: Confirm and the C key
+    # Subtest: is on for a plain proposal with nothing to pick
+    ok 1 - is on for a plain proposal with nothing to pick
+      ---
+      duration_ms: 0.381125
+      type: 'test'
+      ...
+    # Subtest: is off offline and for a reader who may not decide
+    ok 2 - is off offline and for a reader who may not decide
+      ---
+      duration_ms: 0.187466
+      type: 'test'
+      ...
+    # Subtest: waits for a choice on every changed field
+    ok 3 - waits for a choice on every changed field
+      ---
+      duration_ms: 0.213992
+      type: 'test'
+      ...
+    # Subtest: waits for urgency on a create, with nothing preselected
+    ok 4 - waits for urgency on a create, with nothing preselected
+      ---
+      duration_ms: 0.234976
+      type: 'test'
+      ...
+    # Subtest: is off while an edited title is blank or an estimate isn't hours
+    ok 5 - is off while an edited title is blank or an estimate isn't hours
+      ---
+      duration_ms: 0.346269
+      type: 'test'
+      ...
+    # Subtest: is off once the proposal is decided
+    ok 6 - is off once the proposal is decided
+      ---
+      duration_ms: 0.113234
+      type: 'test'
+      ...
+    1..6
+ok 2 - Confirm and the C key
+  ---
+  duration_ms: 1.699831
+  type: 'suite'
+  ...
+# Subtest: what a confirm sends
+    # Subtest: sends only the values a person changed; one left as proposed stays the agent's
+    ok 1 - sends only the values a person changed; one left as proposed stays the agent's
+      ---
+      duration_ms: 0.21969
+      type: 'test'
+      ...
+    # Subtest: sends the seen versions, the choices and the edits
+    ok 2 - sends the seen versions, the choices and the edits
+      ---
+      duration_ms: 0.263267
+      type: 'test'
+      ...
+    # Subtest: drops a choice the person replaced with an edit
+    ok 3 - drops a choice the person replaced with an edit
+      ---
+      duration_ms: 0.090483
+      type: 'test'
+      ...
+    # Subtest: sends a create's urgency with the priority the person saw for it
+    ok 4 - sends a create's urgency with the priority the person saw for it
+      ---
+      duration_ms: 0.078137
+      type: 'test'
+      ...
+    # Subtest: empties a cleared description and reads an estimate as hours
+    ok 5 - empties a cleared description and reads an estimate as hours
+      ---
+      duration_ms: 0.087299
+      type: 'test'
+      ...
+    1..5
+ok 3 - what a confirm sends
+  ---
+  duration_ms: 0.83077
+  type: 'suite'
+  ...
+# Subtest: values in the record's own words
+    # Subtest: names a shift, lead or assignees rather than showing an id
+    ok 1 - names a shift, lead or assignees rather than showing an id
+      ---
+      duration_ms: 0.152966
+      type: 'test'
+      ...
+    # Subtest: writes days, hours, work types and priority as the record does
+    ok 2 - writes days, hours, work types and priority as the record does
+      ---
+      duration_ms: 0.234435
+      type: 'test'
+      ...
+    # Subtest: says what an empty value means
+    ok 3 - says what an empty value means
+      ---
+      duration_ms: 0.10083
+      type: 'test'
+      ...
+    1..3
+ok 4 - values in the record's own words
+  ---
+  duration_ms: 0.55243
+  type: 'suite'
+  ...
+# Subtest: the table
+    # Subtest: draws Field / Proposed for a create, and adds a column when stale
+    ok 1 - draws Field / Proposed for a create, and adds a column when stale
+      ---
+      duration_ms: 0.149392
+      type: 'test'
+      ...
+    # Subtest: names every changed field in the amber note
+    ok 2 - names every changed field in the amber note
+      ---
+      duration_ms: 0.377187
+      type: 'test'
+      ...
+    1..2
+ok 5 - the table
+  ---
+  duration_ms: 0.748419
+  type: 'suite'
+  ...
+# Subtest: a create's priority
+    # Subtest: marks a rescore as Changed with the new level
+    ok 1 - marks a rescore as Changed with the new level
+      ---
+      duration_ms: 0.182666
+      type: 'test'
+      ...
+    1..1
+ok 6 - a create's priority
+  ---
+  duration_ms: 0.26247
+  type: 'suite'
+  ...
+# Subtest: refused decisions
+    # Subtest: shows who decided first
+    ok 1 - shows who decided first
+      ---
+      duration_ms: 0.284178
+      type: 'test'
+      ...
+    # Subtest: refreshes to a closed work order with the DESIGN words
+    ok 2 - refreshes to a closed work order with the DESIGN words
+      ---
+      duration_ms: 0.142623
+      type: 'test'
+      ...
+    # Subtest: takes the record's new values when it changed
+    ok 3 - takes the record's new values when it changed
+      ---
+      duration_ms: 0.077505
+      type: 'test'
+      ...
+    # Subtest: says nothing was saved once the role or the proposal is gone
+    ok 4 - says nothing was saved once the role or the proposal is gone
+      ---
+      duration_ms: 0.05175
+      type: 'test'
+      ...
+    # Subtest: doesn't say a choice Undo couldn't reach was kept
+    ok 5 - doesn't say a choice Undo couldn't reach was kept
+      ---
+      duration_ms: 0.151678
+      type: 'test'
+      ...
+    # Subtest: says when it can't tell what became of an Undo
+    ok 6 - says when it can't tell what became of an Undo
+      ---
+      duration_ms: 0.062591
+      type: 'test'
+      ...
+    # Subtest: stops naming who a proposal waits for once the reader is barred
+    ok 7 - stops naming who a proposal waits for once the reader is barred
+      ---
+      duration_ms: 0.09014
+      type: 'test'
+      ...
+    # Subtest: names the proposal in a toast once it has left the screen
+    ok 8 - names the proposal in a toast once it has left the screen
+      ---
+      duration_ms: 0.22536
+      type: 'test'
+      ...
+    # Subtest: says why when the work order's own rules refuse the values
+    ok 9 - says why when the work order's own rules refuse the values
+      ---
+      duration_ms: 0.125289
+      type: 'test'
+      ...
+    # Subtest: says plainly when nothing could be sent
+    ok 10 - says plainly when nothing could be sent
+      ---
+      duration_ms: 0.090643
+      type: 'test'
+      ...
+    # Subtest: says a rejection wasn't saved, and that its reason is kept
+    ok 11 - says a rejection wasn't saved, and that its reason is kept
+      ---
+      duration_ms: 0.104777
+      type: 'test'
+      ...
+    1..11
+ok 7 - refused decisions
+  ---
+  duration_ms: 1.607689
+  type: 'suite'
+  ...
+# Subtest: toasts
+    # Subtest: leaves out a field kept as it is now
+    ok 1 - leaves out a field kept as it is now
+      ---
+      duration_ms: 0.249466
+      type: 'test'
+      ...
+    # Subtest: counts the confirmed changes and names the work order
+    ok 2 - counts the confirmed changes and names the work order
+      ---
+      duration_ms: 0.142423
+      type: 'test'
+      ...
+    # Subtest: names the agent on a reject and the new work order on a create
+    ok 3 - names the agent on a reject and the new work order on a create
+      ---
+      duration_ms: 0.088957
+      type: 'test'
+      ...
+    1..3
+ok 8 - toasts
+  ---
+  duration_ms: 0.545064
+  type: 'suite'
+  ...
+# Subtest: the Agent proposals tray
+    # Subtest: names each program with a waiting proposal once, by name
+    ok 1 - names each program with a waiting proposal once, by name
+      ---
+      duration_ms: 0.275725
+      type: 'test'
+      ...
+    # Subtest: lists rows oldest first, filtered by agent, without those just decided
+    ok 2 - lists rows oldest first, filtered by agent, without those just decided
+      ---
+      duration_ms: 0.104223
+      type: 'test'
+      ...
+    # Subtest: moves the selection to the next row after a decision
+    ok 3 - moves the selection to the next row after a decision
+      ---
+      duration_ms: 0.084998
+      type: 'test'
+      ...
+    # Subtest: keeps the open proposal separate from the waiting rows
+    ok 4 - keeps the open proposal separate from the waiting rows
+      ---
+      duration_ms: 0.124998
+      type: 'test'
+      ...
+    # Subtest: titles a create with its place
+    ok 5 - titles a create with its place
+      ---
+      duration_ms: 0.092837
+      type: 'test'
+      ...
+    1..5
+ok 9 - the Agent proposals tray
+  ---
+  duration_ms: 0.809829
+  type: 'suite'
+  ...
+# Subtest: keys
+    # Subtest: maps J, K, C and E, and has no key for Reject
+    ok 1 - maps J, K, C and E, and has no key for Reject
+      ---
+      duration_ms: 0.122423
+      type: 'test'
+      ...
+    # Subtest: leaves typing alone
+    ok 2 - leaves typing alone
+      ---
+      duration_ms: 0.055731
+      type: 'test'
+      ...
+    1..2
+ok 10 - keys
+  ---
+  duration_ms: 0.234493
+  type: 'suite'
+  ...
+# Subtest: the sidebar badge
+    # Subtest: shows crimson Needs review first, else the neutral proposals count
+    ok 1 - shows crimson Needs review first, else the neutral proposals count
+      ---
+      duration_ms: 0.086347
+      type: 'test'
+      ...
+    1..1
+ok 11 - the sidebar badge
+  ---
+  duration_ms: 0.116777
+  type: 'suite'
+  ...
+# Subtest: provenance on the record
+    # Subtest: says who proposed and who confirmed or edited
+    ok 1 - says who proposed and who confirmed or edited
+      ---
+      duration_ms: 0.150237
+      type: 'test'
+      ...
+    # Subtest: reads once for fields shown together
+    ok 2 - reads once for fields shown together
+      ---
+      duration_ms: 0.138832
+      type: 'test'
+      ...
+    1..2
+ok 12 - provenance on the record
+  ---
+  duration_ms: 0.337175
+  type: 'suite'
+  ...
+# Subtest: the rail
+    # Subtest: words each earlier outcome and leaves a closed one out
+    ok 1 - words each earlier outcome and leaves a closed one out
+      ---
+      duration_ms: 0.076846
+      type: 'test'
+      ...
+    # Subtest: shows today's time alone and an earlier day with its date
+    ok 2 - shows today's time alone and an earlier day with its date
+      ---
+      duration_ms: 1.015478
+      type: 'test'
+      ...
+    1..2
+ok 13 - the rail
+  ---
+  duration_ms: 1.22092
+  type: 'suite'
+  ...
+# Subtest: stillHidden
+    # Subtest: hides my decision until its Undo closes, then shows one back in waiting
+    ok 1 - hides my decision until its Undo closes, then shows one back in waiting
+      ---
+      duration_ms: 0.15927
+      type: 'test'
+      ...
+    1..1
+ok 14 - stillHidden
+  ---
+  duration_ms: 0.213097
+  type: 'suite'
+  ...
+# Subtest: triage proposals on a request
+    # Subtest: reads the decision as the person would say it
+    ok 1 - reads the decision as the person would say it
+      ---
+      duration_ms: 0.296158
+      type: 'test'
+      ...
+    # Subtest: shows the merge target keeps its priority, only when Hum knows it
+    ok 2 - shows the merge target keeps its priority, only when Hum knows it
+      ---
+      duration_ms: 0.210573
+      type: 'test'
+      ...
+    # Subtest: lays a triage or create out as one proposed column
+    ok 3 - lays a triage or create out as one proposed column
+      ---
+      duration_ms: 0.077584
+      type: 'test'
+      ...
+    # Subtest: sends urgency and its priority only on an approve
+    ok 4 - sends urgency and its priority only on an approve
+      ---
+      duration_ms: 0.218062
+      type: 'test'
+      ...
+    # Subtest: makes a record on an approve or a create, never on a merge or reject
+    ok 5 - makes a record on an approve or a create, never on a merge or reject
+      ---
+      duration_ms: 0.077834
+      type: 'test'
+      ...
+    # Subtest: finds the record a confirm made
+    ok 6 - finds the record a confirm made
+      ---
+      duration_ms: 0.082416
+      type: 'test'
+      ...
+    # Subtest: says what each decision did
+    ok 7 - says what each decision did
+      ---
+      duration_ms: 0.170419
+      type: 'test'
+      ...
+    # Subtest: shows a request decided by hand meanwhile as a closed line
+    ok 8 - shows a request decided by hand meanwhile as a closed line
+      ---
+      duration_ms: 0.301831
+      type: 'test'
+      ...
+    # Subtest: closes the proposal on a retired asset or a decided request
+    ok 9 - closes the proposal on a retired asset or a decided request
+      ---
+      duration_ms: 0.095808
+      type: 'test'
+      ...
+    1..9
+ok 15 - triage proposals on a request
+  ---
+  duration_ms: 1.655692
+  type: 'suite'
+  ...
+# Subtest: asset and location create proposals
+    # Subtest: titles each kind with its place
+    ok 1 - titles each kind with its place
+      ---
+      duration_ms: 0.224974
+      type: 'test'
+      ...
+    # Subtest: reads a state and an install date in words
+    ok 2 - reads a state and an install date in words
+      ---
+      duration_ms: 0.400731
+      type: 'test'
+      ...
+    # Subtest: lets a person type only the text fields
+    ok 3 - lets a person type only the text fields
+      ---
+      duration_ms: 0.238783
+      type: 'test'
+      ...
+    1..3
+ok 16 - asset and location create proposals
+  ---
+  duration_ms: 1.018158
+  type: 'suite'
+  ...
+# Subtest: who reads proposals on a record page (\#575)
+    # Subtest: makes no call for a Requester alone or a contractor guest
+    ok 1 - makes no call for a Requester alone or a contractor guest
+      ---
+      duration_ms: 0.209263
+      type: 'test'
+      ...
+    # Subtest: loads them for anyone holding more than Requester at the open site
+    ok 2 - loads them for anyone holding more than Requester at the open site
+      ---
+      duration_ms: 0.100594
+      type: 'test'
+      ...
+    1..2
+ok 17 - who reads proposals on a record page (\#575)
+  ---
+  duration_ms: 0.38907
+  type: 'suite'
+  ...
+# Subtest: a proposal whose agent's person lost access (\#1008)
+    # Subtest: says the key or keys are off, and that it still waits for a decider
+    ok 1 - says the key or keys are off, and that it still waits for a decider
+      ---
+      duration_ms: 1.329097
+      type: 'test'
+      ...
+    # Subtest: says nothing once the key is revoked, or with no key_off
+    ok 2 - says nothing once the key is revoked, or with no key_off
+      ---
+      duration_ms: 0.190808
+      type: 'test'
+      ...
+    1..2
+ok 18 - a proposal whose agent's person lost access (\#1008)
+  ---
+  duration_ms: 1.607488
+  type: 'suite'
+  ...
+# Subtest: a program's comment on a work order (\#1473)
+    # Subtest: says who it tells, from the words typed while editing
+    ok 1 - says who it tells, from the words typed while editing
+      ---
+      duration_ms: 0.30302
+      type: 'test'
+      ...
+    # Subtest: sends typed words trimmed with their mentions, and nothing when they are the program's
+    ok 2 - sends typed words trimmed with their mentions, and nothing when they are the program's
+      ---
+      duration_ms: 0.321345
+      type: 'test'
+      ...
+    # Subtest: lets an edit of its own comment be confirmed or rejected, never edited
+    ok 3 - lets an edit of its own comment be confirmed or rejected, never edited
+      ---
+      duration_ms: 0.058983
+      type: 'test'
+      ...
+    # Subtest: says why a confirm was refused, and shows what closed
+    ok 4 - says why a confirm was refused, and shows what closed
+      ---
+      duration_ms: 0.177119
+      type: 'test'
+      ...
+    # Subtest: gives the real reason when the edit closed before the confirm reached Hum
+    ok 5 - gives the real reason when the edit closed before the confirm reached Hum
+      ---
+      duration_ms: 0.285333
+      type: 'test'
+      ...
+    # Subtest: shows what stopped an edit confirmed in time, not that time ran out
+    ok 6 - shows what stopped an edit confirmed in time, not that time ran out
+      ---
+      duration_ms: 0.194078
+      type: 'test'
+      ...
+    # Subtest: asks until Hum has finished, then says why it wasn't posted
+    ok 7 - asks until Hum has finished, then says why it wasn't posted
+      ---
+      duration_ms: 0.356248
+      type: 'test'
+      ...
+    # Subtest: puts who an edit tells under its label where the table is one column
+    not ok 8 - puts who an edit tells under its label where the table is one column
+      ---
+      duration_ms: 1.269737
+      type: 'test'
+      location: '/home/user/hum/apps/web/test/agent-proposals-model.test.ts:1385:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly equal:
+        + actual - expected
+        
+        + undefined
+        - 'auto'
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: 'auto'
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/web/test/agent-proposals-model.test.ts:1393:12)
+        Test.runInAsyncScope (node:async_hooks:214:14)
+        Test.run (node:internal/test_runner/test:1047:25)
+        Suite.processPendingSubtests (node:internal/test_runner/test:744:18)
+        Test.postRun (node:internal/test_runner/test:1173:19)
+        Test.run (node:internal/test_runner/test:1101:12)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    1..8
+not ok 19 - a program's comment on a work order (\#1473)
+  ---
+  duration_ms: 3.154344
+  type: 'suite'
+  location: '/home/user/hum/apps/web/test/agent-proposals-model.test.ts:1195:1'
+  failureType: 'subtestsFailed'
+  error: '1 subtest failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..19
+# tests 74
+# suites 19
+# pass 73
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 630.412503

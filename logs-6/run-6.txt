@@ -1,0 +1,311 @@
+14:01:18.886 [base] add Plant Copilot 201
+14:01:18.931 [base] add Line Watch 201
+14:01:19.125 [base] orders ["WO-0005 Belt speed low on line 3","WO-0006 Guard switch trips on line 4","WO-0007 Bearing noise at drive end","WO-0008 Seal weeps on pump 2","WO-0009 Guide rail out of line"]
+14:01:19.391 [base] Dana's comment 201
+14:01:19.413 [base] meter on AST-0001 200
+14:01:19.524 [base] reading under its grant 200 ["recordMeterReading"]
+14:01:19.605 [base] reading proposed 202 cb44206d-0096-4c8f-961b-869bdeeca3f3
+14:01:19.651 [base] reading proposed 202 3645bfb1-9d25-44dc-a112-a7a0d44bbbba
+14:01:19.698 [base] reading proposed 202 a630e620-2495-449f-8bcf-ea8db1ee76f5
+14:01:19.707 [base] a comment call from a key: 403 {"error":"not_yet_for_agents","reason":"Not yet for agents.","message":"Not yet for agents."}
+14:01:20.419 [head] add Plant Copilot 201
+14:01:20.454 [head] add Line Watch 201
+14:01:20.642 [head] orders ["WO-0005 Belt speed low on line 3","WO-0006 Guard switch trips on line 4","WO-0007 Bearing noise at drive end","WO-0008 Seal weeps on pump 2","WO-0009 Guide rail out of line"]
+14:01:20.928 [head] Dana's comment 201
+14:01:20.952 [head] meter on AST-0001 200
+14:01:21.050 [head] reading under its grant 200 ["recordMeterReading"]
+14:01:21.147 [head] reading proposed 202 b1b5f0b2-b730-497f-8387-f30c53cf5f9b
+14:01:21.189 [head] reading proposed 202 5e41071a-04db-4ff2-b896-ddd1736de047
+14:01:21.232 [head] reading proposed 202 5dfba94a-b3d6-4577-b62a-4aa64f94a89f
+14:01:21.280 [head] a comment call from a key: 202 d181fc73-6de6-4022-a622-2e1ea231703f
+14:01:30.460 [head] desktop queue rows 4
+14:01:30.469 [head]    AST-0001 | just now | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+14:01:30.472 [head]    AST-0001 | just now | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+14:01:30.476 [head]    AST-0001 | just now | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+14:01:30.479 [head]    WO-0005 | just now | Belt speed low on line 3 | New comment | Integration | Line Watch
+14:01:30.609 [head] shot 48-queue-after-desktop page 1440 of 1440 no sideways scroll 
+14:01:30.609 [head] desktop console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:01:30.623 [base] desktop queue rows 3
+14:01:30.635 [base]    AST-0001 | just now | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+14:01:30.639 [base]    AST-0001 | just now | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+14:01:30.642 [base]    AST-0001 | just now | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+14:01:30.767 [base] shot 48-queue-before-desktop page 1440 of 1440 no sideways scroll 
+14:01:30.767 [base] desktop console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:01:37.684 [head] 390 queue rows 4
+14:01:37.693 [head]    AST-0001 | just now | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+14:01:37.697 [head]    AST-0001 | just now | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+14:01:37.701 [head]    AST-0001 | just now | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+14:01:37.704 [head]    WO-0005 | just now | Belt speed low on line 3 | New comment | Integration | Line Watch
+14:01:37.777 [head] shot 48-queue-after-390 page 390 of 390 no sideways scroll 
+14:01:37.777 [head] 390 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:01:37.864 [base] 390 queue rows 3
+14:01:37.873 [base]    AST-0001 | just now | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+14:01:37.877 [base]    AST-0001 | just now | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+14:01:37.881 [base]    AST-0001 | just now | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+14:01:37.945 [base] shot 48-queue-before-390 page 390 of 390 no sideways scroll 
+14:01:37.945 [base] 390 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:01:38.641 [head] grant to Plant Copilot 200
+14:01:38.676 [head] Plant Copilot, under its grant: 200 {"target":"work_order","record_id":"7e6aba0f-af5e-481b-bd5f-91f4464378da","work_order_id":"7e6aba0f-af5e-481b-bd5f-91f4464378da","code":"WO-0005","fields":["comment"],"under_grants":["commentOnWorkOrders"],"comment":{"id":"7f720a54-fd2c-4ad4-8a03-9efccab331e7","withdrawn":false}}
+14:01:38.826 [head] Priya confirms Line Watch's: 200
+14:01:52.874 [head] now confirmed
+14:02:01.105 [base]   comment: Dana Reyes · Technician | Dana Reyes, Technician | 08:01 | Checked at the start of the shift. It still slips.
+14:02:01.257 [base] shot 49-comments-before-desktop page 1440 of 1440 no sideways scroll 
+14:02:01.257 [base] desktop console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:02:01.405 [head]   comment: Integration | Line Watch | 08:01 | The drive tripped twice last night. | Confirmed by Priya Nair
+14:02:01.409 [head]   comment: Agent | Plant Copilot | 08:01 | Speed fell to 40 m/min at 05:10. | Written under grant
+14:02:01.413 [head]   comment: Dana Reyes · Technician | Dana Reyes, Technician | 08:01 | Checked at the start of the shift. It still slips.
+14:02:01.581 [head] shot 49-comments-after-desktop page 1440 of 1440 no sideways scroll 
+14:02:01.581 [head] desktop console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:02:09.499 [head]   comment: Integration | Line Watch | 08:01 | The drive tripped twice last night. | Confirmed by Priya Nair
+14:02:09.503 [head]   comment: Agent | Plant Copilot | 08:01 | Speed fell to 40 m/min at 05:10. | Written under grant
+14:02:09.506 [head]   comment: Dana Reyes · Technician | Dana Reyes, Technician | 08:01 | Checked at the start of the shift. It still slips.
+14:02:09.533 [base]   comment: Dana Reyes · Technician | Dana Reyes, Technician | 08:01 | Checked at the start of the shift. It still slips.
+14:02:09.574 [head] shot 49-comments-after-390 page 390 of 390 no sideways scroll 
+14:02:09.574 [head] 390 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:02:09.621 [base] shot 49-comments-before-390 page 390 of 390 no sideways scroll 
+14:02:09.622 [base] 390 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:02:18.518 [head]    What Line Watch may do directly | At Dallas Plant 02. Anything switched off still works, but waits for a person to confirm it. | Work orders | Comment on work orders | Proposals only | Assets and meters | Record meter readings | Proposals only | 13 more a Technician can do · not yet for integrations | 13 more a Technician can do, not yet for integrations
+14:02:18.521 [head]    Never granted | No agent or integration can be given these. | Approve a safety procedure | A person always does this | Can’t be granted | Comment on a record and mention people | A person always does this, except on a work order, which has its own grant above. | Can’t be granted | Post a message to a requester on their request | A person always does this | Can’t be granted | Choose which readiness checks a work order needs | A person always does this | Can’t be granted | Mark the machine available or tools or contractor booked check met or not met | A person always does this | Can’t be granted | Mark the permit or lockout check met or not met | A person always does this | Can’t be granted | 
+14:02:18.641 [base]    What Line Watch may do directly | At Dallas Plant 02. Anything switched off still works, but waits for a person to confirm it. | Assets and meters | Record meter readings | Proposals only | 13 more a Technician can do · not yet for integrations | 13 more a Technician can do, not yet for integrations
+14:02:18.645 [base]    Never granted | No agent or integration can be given these. | Approve a safety procedure | A person always does this | Can’t be granted | Comment on a record and mention people | A person always does this | Can’t be granted | Post a message to a requester on their request | A person always does this | Can’t be granted | Choose which readiness checks a work order needs | A person always does this | Can’t be granted | Mark the machine available or tools or contractor booked check met or not met | A person always does this | Can’t be granted | Mark the permit or lockout check met or not met | A person always does this | Can’t be granted | Mark the parts kitted check met or not met | A person al
+14:02:18.694 [head] shot 50-grants-after-desktop page 1440 of 1440 no sideways scroll 
+14:02:18.694 [head] desktop console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:02:18.810 [base] shot 50-grants-before-desktop page 1440 of 1440 no sideways scroll 
+14:02:18.810 [base] desktop console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:02:27.386 [base]    What Line Watch may do directly | At Dallas Plant 02. Anything switched off still works, but waits for a person to confirm it. | Assets and meters | Record meter readings | Proposals only | 13 more a Technician can do · not yet for integrations | 13 more a Technician can do, not yet for integrations
+14:02:27.390 [base]    Never granted | No agent or integration can be given these. | Approve a safety procedure | A person always does this | Can’t be granted | Comment on a record and mention people | A person always does this | Can’t be granted | Post a message to a requester on their request | A person always does this | Can’t be granted | Choose which readiness checks a work order needs | A person always does this | Can’t be granted | Mark the machine available or tools or contractor booked check met or not met | A person always does this | Can’t be granted | Mark the permit or lockout check met or not met | A person always does this | Can’t be granted | Mark the parts kitted check met or not met | A person al
+14:02:27.457 [base] shot 50-grants-before-390 page 390 of 390 no sideways scroll 
+14:02:27.457 [base] 390 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:02:27.486 [head]    What Line Watch may do directly | At Dallas Plant 02. Anything switched off still works, but waits for a person to confirm it. | Work orders | Comment on work orders | Proposals only | Assets and meters | Record meter readings | Proposals only | 13 more a Technician can do · not yet for integrations | 13 more a Technician can do, not yet for integrations
+14:02:27.490 [head]    Never granted | No agent or integration can be given these. | Approve a safety procedure | A person always does this | Can’t be granted | Comment on a record and mention people | A person always does this, except on a work order, which has its own grant above. | Can’t be granted | Post a message to a requester on their request | A person always does this | Can’t be granted | Choose which readiness checks a work order needs | A person always does this | Can’t be granted | Mark the machine available or tools or contractor booked check met or not met | A person always does this | Can’t be granted | Mark the permit or lockout check met or not met | A person always does this | Can’t be granted | 
+14:02:27.560 [head] shot 50-grants-after-390 page 390 of 390 no sideways scroll 
+14:02:27.561 [head] 390 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:02:34.950 [head]   trail: 08:01 | Dana Reyes | · Technician | , Technician | WO-0005 | Belt speed low on line 3 | Comment posted | Now | Checked at the start of the shift. It still slips. | +1 more field | · Version | , Version
+14:02:35.039 [head] desktop lines for Dana's one comment: 1
+14:02:35.260 [head] shot 51a-trail-after-desktop page 1440 of 1440 no sideways scroll 
+14:02:36.207 [base]   trail: 08:01 | Dana Reyes | · Technician | , Technician | Unknown record | Comment posted | — | none
+14:02:36.211 [base]   trail: 08:01 | Dana Reyes | · Technician | , Technician | Unknown record | Comment posted | — | none
+14:02:36.324 [base] desktop lines for Dana's one comment: 2
+14:02:36.539 [base] shot 51a-trail-before-desktop page 1440 of 1440 no sideways scroll 
+14:02:36.641 [head]   entry: Entry | Comment posted | WO-0005 | Belt speed low on line 3 | Who | DR | Dana Reyes | Technician at Dallas Plant 02 when this happened | dana.reyes@example.test | When | 26 Dec 2026 · 08:01 · Central Time (Chicago) | 26 Dec 2026, 08:01, Central Time (Chicago) | Comment | Now | Checked at the start of the shift. It still slips. | Version | Now | Posted | Entries can’t be edited or deleted. Every entry is in the export.
+14:02:36.817 [head] shot 51-audit-entry-after-desktop page 1440 of 1440 no sideways scroll 
+14:02:36.818 [head] desktop console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:02:37.924 [base]   entry: Entry | Comment posted | Unknown record | Who | DR | Dana Reyes | Technician at Dallas Plant 02 when this happened | dana.reyes@example.test | When | 26 Dec 2026 · 08:01 · Central Time (Chicago) | 26 Dec 2026, 08:01, Central Time (Chicago) | Entries can’t be edited or deleted. Every entry is in the export.
+14:02:38.102 [base] shot 51-audit-entry-before-desktop page 1440 of 1440 no sideways scroll 
+14:02:38.102 [base] desktop console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:02:47.048 [head]   trail: Comment posted | 08:01 | Dana Reyes | · Technician | , Technician | WO-0005 | Belt speed low on line 3 | Now | Checked at the start of the shift. It still slips. | +1 more field · Version | +1 more field, Version
+14:02:47.132 [head] 390 lines for Dana's one comment: 1
+14:02:47.265 [head] shot 51a-trail-after-390 page 390 of 390 no sideways scroll 
+14:02:48.443 [base]   trail: Comment posted | 08:01 | Dana Reyes | · Technician | , Technician | Unknown record
+14:02:48.446 [base]   trail: Comment posted | 08:01 | Dana Reyes | · Technician | , Technician | Unknown record
+14:02:48.549 [base] 390 lines for Dana's one comment: 2
+14:02:48.628 [head]   entry: Entry | Comment posted | WO-0005 | Belt speed low on line 3 | Who | DR | Dana Reyes | Technician at Dallas Plant 02 when this happened | dana.reyes@example.test | When | 26 Dec 2026 · 08:01 · Central Time (Chicago) | 26 Dec 2026, 08:01, Central Time (Chicago) | Comment | Now | Checked at the start of the shift. It still slips. | Version | Now | Posted | Entries can’t be edited or deleted. Every entry is in the export.
+14:02:48.656 [base] shot 51a-trail-before-390 page 390 of 390 no sideways scroll 
+14:02:48.686 [head] shot 51-audit-entry-after-390 page 390 of 390 no sideways scroll 
+14:02:48.687 [head] 390 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:02:49.849 [base]   entry: Entry | Comment posted | Unknown record | Who | DR | Dana Reyes | Technician at Dallas Plant 02 when this happened | dana.reyes@example.test | When | 26 Dec 2026 · 08:01 · Central Time (Chicago) | 26 Dec 2026, 08:01, Central Time (Chicago) | Entries can’t be edited or deleted. Every entry is in the export.
+14:02:49.918 [base] shot 51-audit-entry-before-390 page 390 of 390 no sideways scroll 
+14:02:49.918 [base] 390 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:02:55.711 [head] calls with comments in the path: ["GET /api/comments","POST /api/work-orders/{id}/comments","PATCH /api/work-orders/{id}/comments/{commentId}","POST /api/work-orders/{id}/comments/{commentId}/withdraw"]
+14:02:55.755 [base] calls with comments in the path: ["GET /api/comments"]
+14:02:56.577 [head] shot 52-api-docs-after-desktop page 1440 of 1440 no sideways scroll ["pre. 2834>928"]
+14:02:56.598 [base] shot 52-api-docs-before-desktop page 1440 of 1440 no sideways scroll ["pre. 2834>928"]
+14:02:56.599 [base] desktop console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:02:57.279 [head] shot 53-api-docs-comment-call-desktop page 1440 of 1440 no sideways scroll ["pre. 2834>928"]
+14:02:57.279 [head] desktop console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:03:02.592 [head] calls with comments in the path: ["GET /api/comments","POST /api/work-orders/{id}/comments","PATCH /api/work-orders/{id}/comments/{commentId}","POST /api/work-orders/{id}/comments/{commentId}/withdraw"]
+14:03:02.810 [base] calls with comments in the path: ["GET /api/comments"]
+14:03:03.398 [head] shot 52-api-docs-after-390 page 390 of 390 no sideways scroll ["pre. 577>358","pre. 2834>358"]
+14:03:03.595 [base] shot 52-api-docs-before-390 page 390 of 390 no sideways scroll ["pre. 577>358","pre. 2834>358"]
+14:03:03.595 [base] 390 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:03:04.028 [head] shot 53-api-docs-comment-call-390 page 390 of 390 no sideways scroll ["pre. 577>358","pre. 2834>358"]
+14:03:04.028 [head] 390 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:03:10.857 [head]   Tells row: Tells | Dana Reyes, when you confirm
+14:03:10.970 [head] shot 54-comment-with-mention-desktop page 1440 of 1440 no sideways scroll 
+14:03:10.971 [head] desktop console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:03:17.400 [head]   edit: Field | Now | Proposed | Comment | Guard switch tripped twice. | Guard switch tripped three times. @Dana Reyes please check it. | Tells | Dana Reyes, when you confirm | Can be confirmed until 08:18 | Edit button: 0
+14:03:17.515 [head] shot 55-comment-edit-desktop page 1440 of 1440 no sideways scroll 
+14:03:17.515 [head] desktop console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:03:25.157 [head]   after Confirm: Confirmed Line Watch’s comment on WO-0007 | Undo
+14:03:25.187 [head] Ada, on Sam Kim: end-access 200 
+14:03:36.605 [head]   toast: WO-0007: Line Watch’s comment wasn’t posted. Someone it mentions can’t read the work order any more, so it’s waiting again.
+14:03:36.795 [head] shot 56a-sent-back-toast-desktop page 1440 of 1440 no sideways scroll 
+14:03:40.070 [head]   on the proposal: This was confirmed but not posted: someone it mentions can’t read the work order any more. It’s waiting again.
+14:03:40.184 [head] shot 56-sent-back-desktop page 1440 of 1440 no sideways scroll 
+14:03:40.216 [head]   Hum says: {"state":"waiting","returned_as":"mention_refused"}
+14:03:40.217 [head] desktop console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:03:40.286 [head] Ada, on Sam Kim: restore 200 
+14:03:48.009 [head]   Tells row: Tells | Dana Reyes, when you confirm
+14:03:48.068 [head] shot 54-comment-with-mention-390 page 390 of 390 no sideways scroll 
+14:03:48.068 [head] 390 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:03:55.274 [head]   edit: Comment | Guard switch tripped twice. | Guard switch tripped three times. @Dana Reyes please check it. | Tells | Dana Reyes, when you confirm | Can be confirmed until 08:18 | Edit button: 0
+14:03:55.328 [head] shot 55-comment-edit-390 page 390 of 390 no sideways scroll 
+14:03:55.329 [head] 390 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:04:03.703 [head]   after Confirm: Confirmed Line Watch’s comment on WO-0006 | Undo
+14:04:03.732 [head] Ada, on Sam Kim: end-access 200 
+14:04:15.128 [head]   toast: WO-0006: Line Watch’s comment wasn’t posted. Someone it mentions can’t read the work order any more, so it’s waiting again.
+14:04:15.208 [head] shot 56a-sent-back-toast-390 page 390 of 390 no sideways scroll 
+14:04:20.395 [head]   on the proposal: This was confirmed but not posted: someone it mentions can’t read the work order any more. It’s waiting again.
+14:04:20.446 [head] shot 56-sent-back-390 page 390 of 390 no sideways scroll 
+14:04:20.484 [head]   Hum says: {"state":"waiting","returned_as":"mention_refused"}
+14:04:20.484 [head] 390 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:04:20.583 [head] Ada, on Sam Kim: restore 200 
+14:04:28.612 [head] desktop read straight after typing 1254: ["54 hr in 0.9 days. An hour meter can’t run more than 24 hours a day. If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it."]
+14:04:28.755 [head] shot 57-warning-at-once-desktop page 1440 of 1440 no sideways scroll 
+14:04:28.985 [head] desktop read straight after typing 1212: no warning
+14:04:29.101 [head] shot 57b-no-warning-desktop page 1440 of 1440 no sideways scroll 
+14:04:29.101 [head]   each keystroke, read in the next frame:
+14:04:29.104 [head]     {"value":"","frame_ms":12,"warning":"none"}
+14:04:29.105 [head]     {"value":"1","frame_ms":13,"warning":"Lower than the last confirmed reading (1,200 hr). If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it."}
+14:04:29.105 [head]     {"value":"12","frame_ms":8,"warning":"Lower than the last confirmed reading (1,200 hr). If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it."}
+14:04:29.105 [head]     {"value":"125","frame_ms":6,"warning":"Lower than the last confirmed reading (1,200 hr). If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it."}
+14:04:29.105 [head]     {"value":"1254","frame_ms":10,"warning":"54 hr in 0.9 days. An hour meter can’t run more than 24 hours a day. If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it."}
+14:04:29.105 [head]     {"value":"1","frame_ms":7,"warning":"Lower than the last confirmed reading (1,200 hr). If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it."}
+14:04:29.105 [head]     {"value":"12","frame_ms":7,"warning":"Lower than the last confirmed reading (1,200 hr). If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it."}
+14:04:29.105 [head]     {"value":"121","frame_ms":6,"warning":"Lower than the last confirmed reading (1,200 hr). If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it."}
+14:04:29.105 [head]     {"value":"1212","frame_ms":11,"warning":"none"}
+14:04:29.105 [head] desktop console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:04:35.338 [head]   Tab x9 reaches button "WO-0007 just now Bearing noise at drive end New comment Inte" ring 2px
+14:04:36.501 [head]   Enter opens it; focus: button "WO-0007 just now Bearing noise at drive end New comment Inte" ring 2px
+14:04:36.526 [head]   Tab x4 reaches button "Confirm" ring 2px
+14:04:36.654 [head] shot 58a-keyboard-on-confirm-desktop page 1440 of 1440 no sideways scroll 
+14:04:37.609 [head]   Enter confirms: Confirmed Line Watch’s comment on WO-0007 | Undo ; focus: button "WO-0006 just now Guard switch trips on line 4 Edit a comment" ring 2px
+14:04:37.695 [head]   Tab x8 reaches button "Undo" ring 2px
+14:04:37.838 [head] shot 58b-keyboard-on-undo-desktop page 1440 of 1440 no sideways scroll 
+14:04:37.875 [head]   Hum holds the confirm: {"state":"confirmed","by":"Priya Nair"}
+14:04:39.271 [head]   Enter undoes:  ; focus: body "D02 Home Work orders PMs Assets Parts Reports Notifications " no ring ; Hum: {"state":"waiting","decided":null}
+14:04:39.406 [head] shot 58c-keyboard-after-undo-desktop page 1440 of 1440 no sideways scroll 
+14:04:39.407 [head] desktop console errors: ["Failed to load resource: the server responded with a status of 409 (Conflict) /api/agent-proposals/7b3d4c2b-6b12-44b6-8f77-74fadc27720b/undo-hold"] (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:04:48.155 [head] 390 read straight after typing 1254: ["54 hr in 0.9 days. An hour meter can’t run more than 24 hours a day. If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it."]
+14:04:48.213 [head] shot 57-warning-at-once-390 page 390 of 390 no sideways scroll 
+14:04:48.454 [head] 390 read straight after typing 1212: no warning
+14:04:48.511 [head] shot 57b-no-warning-390 page 390 of 390 no sideways scroll 
+14:04:48.511 [head]   each keystroke, read in the next frame:
+14:04:48.515 [head]     {"value":"","frame_ms":14,"warning":"none"}
+14:04:48.515 [head]     {"value":"1","frame_ms":16,"warning":"Lower than the last confirmed reading (1,200 hr). If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it."}
+14:04:48.515 [head]     {"value":"12","frame_ms":8,"warning":"Lower than the last confirmed reading (1,200 hr). If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it."}
+14:04:48.515 [head]     {"value":"125","frame_ms":6,"warning":"Lower than the last confirmed reading (1,200 hr). If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it."}
+14:04:48.515 [head]     {"value":"1254","frame_ms":8,"warning":"54 hr in 0.9 days. An hour meter can’t run more than 24 hours a day. If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it."}
+14:04:48.515 [head]     {"value":"1","frame_ms":12,"warning":"Lower than the last confirmed reading (1,200 hr). If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it."}
+14:04:48.515 [head]     {"value":"12","frame_ms":10,"warning":"Lower than the last confirmed reading (1,200 hr). If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it."}
+14:04:48.515 [head]     {"value":"121","frame_ms":8,"warning":"Lower than the last confirmed reading (1,200 hr). If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it."}
+14:04:48.515 [head]     {"value":"1212","frame_ms":20,"warning":"none"}
+14:04:48.515 [head] 390 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:04:55.332 [head]   Tab x9 reaches button "WO-0006 just now Guard switch trips on line 4 New comment In" ring 2px
+14:04:56.461 [head]   Enter opens it; focus: button "Inbox" ring 2px
+14:04:56.483 [head]   Tab x4 reaches button "Confirm" ring 2px
+14:04:56.550 [head] shot 58a-keyboard-on-confirm-390 page 390 of 390 no sideways scroll 
+14:04:57.501 [head]   Enter confirms: Confirmed Line Watch’s comment on WO-0006 | Undo ; focus: button "Inbox" ring 2px
+14:04:57.551 [head]   Tab x6 reaches button "Undo" ring 2px
+14:04:57.619 [head] shot 58b-keyboard-on-undo-390 page 390 of 390 no sideways scroll 
+14:04:57.665 [head]   Hum holds the confirm: {"state":"confirmed","by":"Priya Nair"}
+14:04:59.033 [head]   Enter undoes:  ; focus: h1 "Conflict Inbox" ring 2px ; Hum: {"state":"waiting","decided":null}
+14:04:59.076 [head] shot 58c-keyboard-after-undo-390 page 390 of 390 no sideways scroll 
+14:04:59.077 [head] 390 console errors: ["Failed to load resource: the server responded with a status of 409 (Conflict) /api/agent-proposals/c8cbf269-e7f1-4319-853c-500a86cd266a/undo-hold"] (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:05:06.532 [base] desktop the queue's last proposal, confirmed by keyboard; focus: button "AST-0001 3 min Drive Motor M-304 New reading, Samp"
+14:05:07.938 [base] desktop undone by keyboard; focus: body "D02 Home Work orders PMs Assets Parts Reports Noti"
+14:05:07.938 [base] desktop console errors: ["Failed to load resource: the server responded with a status of 409 (Conflict) /api/agent-proposals/a630e620-2495-449f-8bcf-ea8db1ee76f5/undo-hold"] (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:05:15.570 [head] desktop the queue's last proposal, confirmed by keyboard; focus: button "WO-0007 2 min Bearing noise at drive end Edit a co"
+14:05:16.975 [head] desktop undone by keyboard; focus: body "D02 Home Work orders PMs Assets Parts Reports Noti"
+14:05:16.975 [head] desktop console errors: ["Failed to load resource: the server responded with a status of 409 (Conflict) /api/agent-proposals/e12d9a16-5f68-458c-9869-1ef30a2527e1/undo-hold"] (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:05:24.928 [base] 390 the queue's last proposal, confirmed by keyboard; focus: button "Inbox"
+14:05:26.291 [base] 390 undone by keyboard; focus: h1 "Conflict Inbox"
+14:05:26.292 [base] 390 console errors: ["Failed to load resource: the server responded with a status of 409 (Conflict) /api/agent-proposals/a630e620-2495-449f-8bcf-ea8db1ee76f5/undo-hold"] (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:05:34.096 [head] 390 the queue's last proposal, confirmed by keyboard; focus: button "Inbox"
+14:05:35.467 [head] 390 undone by keyboard; focus: h1 "Conflict Inbox"
+14:05:35.467 [head] 390 console errors: ["Failed to load resource: the server responded with a status of 409 (Conflict) /api/agent-proposals/e12d9a16-5f68-458c-9869-1ef30a2527e1/undo-hold"] (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:05:43.706 [head] shot 59a-zoom-comment-390-200 page 195 of 195 no sideways scroll 
+14:05:43.706 [head] 390-200 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:05:43.953 [head] shot 59a-zoom-comment-desktop-200 page 720 of 720 no sideways scroll 
+14:05:43.955 [head] desktop-200 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:05:52.495 [head] shot 59b-zoom-comment-editing-390-200 page 195 of 195 no sideways scroll 
+14:05:52.495 [head] 390-200 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:05:52.866 [head] shot 59b-zoom-comment-editing-desktop-200 page 720 of 720 no sideways scroll 
+14:05:52.866 [head] desktop-200 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:06:00.355 [head] shot 59c-zoom-edit-390-200 page 195 of 195 no sideways scroll 
+14:06:00.356 [head] 390-200 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:06:00.875 [head] shot 59c-zoom-edit-desktop-200 page 720 of 720 no sideways scroll 
+14:06:00.875 [head] desktop-200 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:06:06.963 [head] shot 59d-zoom-comments-390-200 page 195 of 195 no sideways scroll 
+14:06:06.964 [head] 390-200 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:06:07.751 [head] shot 59d-zoom-comments-desktop-200 page 720 of 720 no sideways scroll 
+14:06:07.751 [head] desktop-200 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:06:14.298 [head] desktop-200 queue rows 6
+14:06:14.306 [head]    AST-0001 | 4 min | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+14:06:14.310 [head]    AST-0001 | 4 min | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+14:06:14.312 [head]    AST-0001 | 4 min | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+14:06:14.315 [head]    WO-0005 | 4 min | Belt speed low on line 3 | New comment | Integration | Line Watch
+14:06:14.317 [head]    WO-0007 | 3 min | Bearing noise at drive end | Edit a comment | Integration | Line Watch
+14:06:14.319 [head]    WO-0006 | 2 min | Guard switch trips on line 4 | Edit a comment | Integration | Line Watch
+14:06:14.426 [head] shot 48-queue-after-desktop-200 page 720 of 720 no sideways scroll 
+14:06:14.426 [head] desktop-200 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:06:14.448 [head] 390-200 queue rows 6
+14:06:14.455 [head]    AST-0001 | 4 min | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+14:06:14.458 [head]    AST-0001 | 4 min | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+14:06:14.461 [head]    AST-0001 | 4 min | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+14:06:14.463 [head]    WO-0005 | 4 min | Belt speed low on line 3 | New comment | Integration | Line Watch
+14:06:14.466 [head]    WO-0007 | 3 min | Bearing noise at drive end | Edit a comment | Integration | Line Watch
+14:06:14.469 [head]    WO-0006 | 2 min | Guard switch trips on line 4 | Edit a comment | Integration | Line Watch
+14:06:14.525 [head] shot 48-queue-after-390-200 page 195 of 195 no sideways scroll 
+14:06:14.525 [head] 390-200 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:06:22.740 [head]    What Line Watch may do directly | At Dallas Plant 02. Anything switched off still works, but waits for a person to confirm it. | Work orders | Comment on work orders | Proposals only | Assets and meters | Record meter readings | Proposals only | 13 more a Technician can do · not yet for integrations | 13 more a Technician can do, not yet for integrations
+14:06:22.743 [head]    Never granted | No agent or integration can be given these. | Approve a safety procedure | A person always does this | Can’t be granted | Comment on a record and mention people | A person always does this, except on a work order, which has its own grant above. | Can’t be granted | Post a message to a requester on their request | A person always does this | Can’t be granted | Choose which readiness checks a work order needs | A person always does this | Can’t be granted | Mark the machine available or tools or contractor booked check met or not met | A person always does this | Can’t be granted | Mark the permit or lockout check met or not met | A person always does this | Can’t be granted | 
+14:06:22.812 [head] shot 50-grants-after-390-200 page 195 of 195 no sideways scroll ["main.shell-sheet sites-sheet people-sheet 258>195"]
+14:06:22.813 [head] 390-200 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:06:22.920 [head]    What Line Watch may do directly | At Dallas Plant 02. Anything switched off still works, but waits for a person to confirm it. | Work orders | Comment on work orders | Proposals only | Assets and meters | Record meter readings | Proposals only | 13 more a Technician can do · not yet for integrations | 13 more a Technician can do, not yet for integrations
+14:06:22.924 [head]    Never granted | No agent or integration can be given these. | Approve a safety procedure | A person always does this | Can’t be granted | Comment on a record and mention people | A person always does this, except on a work order, which has its own grant above. | Can’t be granted | Post a message to a requester on their request | A person always does this | Can’t be granted | Choose which readiness checks a work order needs | A person always does this | Can’t be granted | Mark the machine available or tools or contractor booked check met or not met | A person always does this | Can’t be granted | Mark the permit or lockout check met or not met | A person always does this | Can’t be granted | 
+14:06:23.062 [head] shot 50-grants-after-desktop-200 page 720 of 720 no sideways scroll 
+14:06:23.063 [head] desktop-200 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:06:31.936 [head]   trail: Comment posted | 08:01 | Dana Reyes | · Technician | , Technician | WO-0005 | Belt speed low on line 3 | Now | Checked at the start of the shift. It still slips. | +1 more field · Version | +1 more field, Version
+14:06:31.964 [head] desktop-200 lines for Dana's one comment: 1
+14:06:32.120 [head]   trail: Comment posted | 08:01 | Dana Reyes | · Technician | , Technician | WO-0005 | Belt speed low on line 3 | Now | Checked at the start of the shift. It still slips. | +1 more field · Version | +1 more field, Version
+14:06:32.132 [head] shot 51a-trail-after-desktop-200 page 720 of 720 no sideways scroll 
+14:06:32.146 [head] 390-200 lines for Dana's one comment: 1
+14:06:32.246 [head] shot 51a-trail-after-390-200 page 195 of 195 no sideways scroll ["main.shell-sheet audit-sheet 292>195"]
+14:06:33.317 [head]   entry: Entry | Comment posted | WO-0005 | Belt speed low on line 3 | Who | DR | Dana Reyes | Technician at Dallas Plant 02 when this happened | dana.reyes@example.test | When | 26 Dec 2026 · 08:01 · Central Time (Chicago) | 26 Dec 2026, 08:01, Central Time (Chicago) | Comment | Now | Checked at the start of the shift. It still slips. | Version | Now | Posted | Entries can’t be edited or deleted. Every entry is in the export.
+14:06:33.438 [head]   entry: Entry | Comment posted | WO-0005 | Belt speed low on line 3 | Who | DR | Dana Reyes | Technician at Dallas Plant 02 when this happened | dana.reyes@example.test | When | 26 Dec 2026 · 08:01 · Central Time (Chicago) | 26 Dec 2026, 08:01, Central Time (Chicago) | Comment | Now | Checked at the start of the shift. It still slips. | Version | Now | Posted | Entries can’t be edited or deleted. Every entry is in the export.
+14:06:33.474 [head] shot 51-audit-entry-after-desktop-200 page 720 of 720 no sideways scroll 
+14:06:33.474 [head] desktop-200 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:06:33.525 [head] shot 51-audit-entry-after-390-200 page 195 of 195 no sideways scroll ["main.shell-sheet audit-sheet 292>195"]
+14:06:33.526 [head] 390-200 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:06:39.459 [head] calls with comments in the path: ["GET /api/comments","POST /api/work-orders/{id}/comments","PATCH /api/work-orders/{id}/comments/{commentId}","POST /api/work-orders/{id}/comments/{commentId}/withdraw"]
+14:06:39.630 [head] calls with comments in the path: ["GET /api/comments","POST /api/work-orders/{id}/comments","PATCH /api/work-orders/{id}/comments/{commentId}","POST /api/work-orders/{id}/comments/{commentId}/withdraw"]
+14:06:40.308 [head] shot 52-api-docs-after-desktop-200 page 720 of 720 no sideways scroll ["pre. 2834>688"]
+14:06:40.430 [head] shot 52-api-docs-after-390-200 page 238 of 195 SIDEWAYS SCROLL ["pre. 577>163","div.scroll 182>163","div.scroll 169>163","pre. 2834>163","div.scroll 173>163","div.scroll 173>163","div.scroll 166>163","div.scroll 197>163","div.scroll 208>163","div.scroll 170>163","div.scroll 185>163","div.scroll 182>163","div.scroll 206>163","div.scroll 211>163","div.scroll 180>163","div.scroll 167>163","div.scroll 166>163","div.scroll 176>163"]
+14:06:40.966 [head] shot 53-api-docs-comment-call-desktop-200 page 720 of 720 no sideways scroll ["pre. 2834>688"]
+14:06:40.967 [head] desktop-200 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:06:41.058 [head] shot 53-api-docs-comment-call-390-200 page 238 of 195 SIDEWAYS SCROLL ["pre. 577>163","div.scroll 182>163","div.scroll 169>163","pre. 2834>163","div.scroll 173>163","div.scroll 173>163","div.scroll 166>163","div.scroll 197>163","div.scroll 208>163","div.scroll 170>163","div.scroll 185>163","div.scroll 182>163","div.scroll 206>163","div.scroll 211>163","div.scroll 180>163","div.scroll 167>163","div.scroll 166>163","div.scroll 176>163"]
+14:06:41.059 [head] 390-200 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:06:46.843 [base] 390-200 queue rows 3
+14:06:46.850 [base]    AST-0001 | 5 min | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+14:06:46.853 [base]    AST-0001 | 5 min | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+14:06:46.856 [base]    AST-0001 | 5 min | Drive Motor M-304 | New reading, Sample run hours | Integration | Line Watch
+14:06:46.907 [base] shot 48-queue-before-390-200 page 195 of 195 no sideways scroll 
+14:06:46.907 [base] 390-200 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:06:54.357 [head] Tells 390 /Edit a comment/ {"label":[29,408,56,425],"names":[29,428],"stacked":true,"overlap":false}
+14:06:56.000 [head] Tells 390 /New comment/ {"label":[29,338,56,355],"names":[29,358],"stacked":true,"overlap":false}
+14:07:03.186 [head] Tells 390-200 /Edit a comment/ {"label":[29,735,56,752],"names":[29,755],"stacked":true,"overlap":false}
+14:07:04.834 [head] Tells 390-200 /New comment/ {"label":[29,627,56,644],"names":[29,647],"stacked":true,"overlap":false}
+14:07:11.459 [head] Tells desktop /Edit a comment/ {"label":[493,394,520,411],"names":[621,394],"stacked":false,"overlap":false}
+14:07:13.054 [head] Tells desktop /New comment/ {"label":[493,344,520,361],"names":[621,344],"stacked":false,"overlap":false}
+14:07:19.263 [head] buttons: ["Make a full export"]
+14:07:23.504 [head] the page: Northfield Foods | Full export | Full export | All of Northfield Foods in one file that is yours to keep, across every site. | Ready to download | Hum as it was on 26 Dec at 08:07. One ZIP file, 113 KB, made by Ada Admin. | Download it by 2 Jan, 08:07. After that Hum deletes the file. | Download 113 KB | Make a new one | Ready to download | What’s in it | People, crews and roles | 13 | Assets and locations | 7 | Work orders and requests | 13 | PMs and routes | 0 | Parts, stock and purchasing | 0 | Photos, documents and recordings | 0 | Audit trail | 237 | Never in it: passwords, keys, secrets and who is signed in. Keep the file somewhere safe all the same. It holds people’s names and everything they wrote. | To bring an export back, set up Hum on a new server and choose Restore from an export.
+14:07:23.946 [head] shot 60-full-export-ready-desktop page 1440 of 1440 no sideways scroll 
+14:07:23.998 [head] downloaded hum-full-export-2026-12-26.zip
+14:07:23.998 [head] desktop console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:07:32.698 [head] the page: Northfield Foods | Full export | Full export | All of Northfield Foods in one file that is yours to keep, across every site. | Ready to download | Hum as it was on 26 Dec at 08:07. One ZIP file, 113 KB, made by Ada Admin. | Download it by 2 Jan, 08:07. After that Hum deletes the file. | Download 113 KB | Make a new one | Ready to download | What’s in it | People, crews and roles | 13 | Assets and locations | 7 | Work orders and requests | 13 | PMs and routes | 0 | Parts, stock and purchasing | 0 | Photos, documents and recordings | 0 | Audit trail | 237 | Never in it: passwords, keys, secrets and who is signed in. Keep the file somewhere safe all the same. It holds people’s names and everything they wrote. | To bring an export back, set up Hum on a new server and choose Restore from an export.
+14:07:33.093 [head] shot 60-full-export-ready-390 page 390 of 390 no sideways scroll 
+14:07:33.093 [head] 390 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:07:42.166 [head] the page: Northfield Foods | Full export | Full export | All of Northfield Foods in one file that is yours to keep, across every site. | Ready to download | Hum as it was on 26 Dec at 08:07. One ZIP file, 113 KB, made by Ada Admin. | Download it by 2 Jan, 08:07. After that Hum deletes the file. | Download 113 KB | Make a new one | Ready to download | What’s in it | People, crews and roles | 13 | Assets and locations | 7 | Work orders and requests | 13 | PMs and routes | 0 | Parts, stock and purchasing | 0 | Photos, documents and recordings | 0 | Audit trail | 237 | Never in it: passwords, keys, secrets and who is signed in. Keep the file somewhere safe all the same. It holds people’s names and everything they wrote. | To bring an export back, set up Hum on a new server and choose Restore from an export.
+14:07:42.622 [head] shot 60-full-export-ready-desktop-200 page 720 of 720 no sideways scroll 
+14:07:42.622 [head] desktop-200 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:07:51.778 [head] the page: Northfield Foods | Full export | Full export | All of Northfield Foods in one file that is yours to keep, across every site. | Ready to download | Hum as it was on 26 Dec at 08:07. One ZIP file, 113 KB, made by Ada Admin. | Download it by 2 Jan, 08:07. After that Hum deletes the file. | Download 113 KB | Make a new one | Ready to download | What’s in it | People, crews and roles | 13 | Assets and locations | 7 | Work orders and requests | 13 | PMs and routes | 0 | Parts, stock and purchasing | 0 | Photos, documents and recordings | 0 | Audit trail | 237 | Never in it: passwords, keys, secrets and who is signed in. Keep the file somewhere safe all the same. It holds people’s names and everything they wrote. | To bring an export back, set up Hum on a new server and choose Restore from an export.
+14:07:52.179 [head] shot 60-full-export-ready-390-200 page 195 of 195 no sideways scroll 
+14:07:52.179 [head] 390-200 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)
+14:07:52.330 [base] raw: POST /api/work-orders/<WO-0008>/comments 403 {"error":"not_yet_for_agents","reason":"Not yet for agents.","message":"Not yet for agents."}
+14:07:52.402 [base] raw: MCP tools 200 150 tools; about comments: list_comments
+14:07:52.601 [head] raw: POST /api/work-orders/<WO-0008>/comments 202 state waiting
+14:07:52.675 [head] raw: MCP tools 200 153 tools; about comments: list_comments, propose_work_order_comment, propose_work_order_comment_edit, withdraw_work_order_comment
+14:08:08.171 [base] calls with comments in the path: ["GET /api/comments"]
+14:08:08.994 [base] shot 52-api-docs-before-390-200 page 238 of 195 SIDEWAYS SCROLL ["pre. 577>163","div.scroll 182>163","div.scroll 169>163","pre. 2834>163","div.scroll 173>163","div.scroll 173>163","div.scroll 166>163","div.scroll 197>163","div.scroll 208>163","div.scroll 170>163","div.scroll 185>163","div.scroll 182>163","div.scroll 206>163","div.scroll 211>163","div.scroll 180>163","div.scroll 167>163","div.scroll 166>163","div.scroll 176>163"]
+14:08:08.995 [base] 390-200 console errors: none (and 2 before sign-in: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session)

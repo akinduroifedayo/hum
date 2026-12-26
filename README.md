@@ -1,3 +1,109 @@
+# Round 6: export, restore, permissions, and #1473 on main
+
+Final head `9b478bc5645fbb586335806350037f001fbca250`. The base for all evidence here is main `22359053604535e504e3f15d10bcb2d2ab6f5059`, not `97ce252b`: #1472 landed on main as `65abb6254fcb41590b85ba7d317d5c0b90f34613`, and main then moved once more (#1627).
+
+- `contract-1473.md`: the contract for #1474, #1475 and #1525, at this head. Section 7 is new: export and restore.
+- `device-plan-1473.md` and `device-seed-1473.mjs`: the device plan, not run on a device. Its seed script was run once against the final head, every step.
+- `pr-body-1473.md`: text for the PR.
+- `logs-6/`: raw logs. `logs-6/run-6.txt` is what the browser script read, `logs-6/package-lines.txt` the export package's lines.
+
+## Commits since `236f31e`
+
+| | |
+| --- | --- |
+| `af845ba5` | Merge of `97ce252b15e3457a838c56fb16b3f90e7bd8cd72`, parents `236f31e6` and `97ce252b`. No conflicts |
+| `78a16ace` | Export, restore and combined permission tests, one bullet in `docs/full-export.md`, and the order test without its recursive delete |
+| `33d94757` | Merge of main `65abb625`, parents `78a16ace` and `65abb625`, with `-s ours`. #1472 landed as a squash, so a plain merge conflicted in 30 files with itself. Main's tree is the same object as `97ce252b`'s, which was already merged, so no file changes |
+| `c0f749e7` | Fix 1 below |
+| `a1b2dca5` | Merge of main `22359053`, parents `c0f749e7` and `22359053`. #1627 changes three sample-data files, none of them #1473's |
+| `9b478bc5` | Fix 2 below |
+
+`git diff origin/main...HEAD` and `git diff origin/main HEAD` are the same. `0172` and `0195` are byte-identical to main. No migration needed an edit, `0173` included.
+
+## Bugs found and fixed
+
+1. **A reading's confirm sent `mentions: []`.** #1473's `ProposalBlock` added the key for every kind. Hum ignored it, but #1472's own test for the warning failed on the merged head. Now only a comment sends it. Red: `t-web-red.log`.
+2. **On a narrow screen, who an edit tells sat beside its label, and at 200% zoom on top of it.** Now it's under the label, as for a new comment. Red: `tells-red.log`.
+
+## The reading warning
+
+It still follows each keystroke, with no wait. #1472's test passes on the merged head. In the browser, each key was typed about 40 ms after the last and the page read in the next frame, 5 to 20 ms later: `1254` shows its warning at once, `1212` has none at once, at both sizes. Images `57` and `57b`, and every keystroke in `run-6.txt`.
+
+## Full export
+
+`apps/server/test/full-export.test.ts`, 5 new tests on a real package read back. Attribution, every proposal state, both audit halves and the credentials are exact, joined only from what's in the package. No #1473 column needs an entry in `EXPORT_RECORDS`, `LEFT_OUT` or `NOT_CREDENTIALS`; `full-export-records.test.ts` passes. A comment edit that closed after its confirm keeps no confirmer on its row: only the audit trail says who.
+
+## Restore
+
+`apps/server/test/restored-comments-1473.test.ts`, 6 tests with real `pg_dump` and `pg_restore` into a new, empty database. It is its own file because it needs the server's code, which `packages/db` can't import. Rows are equal, every check of `0173` loads, and the trail, a confirm still in Undo, the 15 minutes and a late withdrawal behave as the brief asks.
+
+`0173` has two functions that call others by bare name, `hum_comment_program_scope` and `hum_comment_version_rules`. Both run only as triggers, and `pg_restore` makes triggers after the rows, so neither runs during a load. Its checks call no function. A `--data-only` load with triggers on would run them, as it would every Hum trigger; the README's steps don't do that.
+
+## Combined permissions
+
+`apps/server/test/key-permissions-1473.test.ts`, 27 tests over HTTP and MCP on PostgreSQL, from a table whose answers come from the role table and the spec. Three deliberate faults were each caught. No bug found. Worth knowing:
+
+- No built-in role records readings but can't comment, so "readings only" is reached only through the header or a grant. An Admin can comment but not record readings, so an Admin's queue counts only comments.
+- Where a program has no role, a comment call answers 404 `not_found` and a reading 403 `role_refused` (#1472's).
+- A confirm's answer doesn't depend on `X-Hum-Agent-Writes`; only what is listed and opened does.
+
+## Sync model
+
+`check.mjs --touches origin/main` lists `apps/server/src/comments.ts` and `apps/server/src/sync/comments.ts` (`touches.txt`). Compared again with the model:
+
+- `HumAppliesEdit`, for a phone's own comment, is the same step: one insert under the phone's ID, the same receipt, the same answer to a repeat. A program's comment never comes in by sync.
+- `sync/comments.ts` adds the program's name, kind and confirmer to a pulled row. Which rows a phone pulls, and when, is unchanged.
+- `hum_comment_version_rules` is on the model's own list of checks that no model holds.
+- What main brought to covered files since the last comparison (`access.ts`, `meters.ts`, `sync/pms.ts`) touches no step #1473 uses.
+
+No modelled step changed, so the model was neither changed nor run.
+
+## On screen
+
+Two servers from two clean clones: base `22359053` and head `9b478bc5`, same invented data, one integration and one agent key. Hum's `/health` has no version, so `servers.txt` ties each running process to its folder's commit; the head also reports it itself, in the export's `about.json`. `before` is the base, `after` the head. Each image is at 1440 (`-desktop`) and 390, and the pages #1473 changes also at 200% zoom (`-200`). Every image was opened.
+
+| | |
+| --- | --- |
+| `48` | The queue. The base refuses a comment call, so it has none |
+| `49` | A work order's comments |
+| `50` | The grants screen |
+| `51a`, `51` | The audit trail and one entry. A person's comment is 2 lines and `Unknown record` on the base, 1 line with its words here |
+| `52`, `53` | The API reference's Comments part, and the new call |
+| `54` | A waiting comment with a mention and its `Tells` row |
+| `55` | A comment edit |
+| `56a`, `56` | A confirm sent back: the notice, then the proposal with its reason |
+| `57`, `57b` | The reading warning, and none |
+| `58a` to `58c` | Keyboard only: on Confirm, on Undo, after Undo |
+| `59a` to `59d` | A comment, its editing, an edit and the thread at 200% zoom |
+| `60` | Full export with a finished package |
+
+The base's raw answer to a key's comment: `403 {"error":"not_yet_for_agents","reason":"Not yet for agents.","message":"Not yet for agents."}`. Its MCP has no tool to write one. The head answers 202 and has three.
+
+- **Sideways scroll:** none at 1440, 390 or 1440 at 200%. At 390 and 200% (195 px) only the API reference scrolls, to 238 px, the same as on the base. The app's header is also tall and cut there, as on the base.
+- **Keyboard:** Confirm and Undo both work with Tab and Enter, and each stop shows a ring. After Confirm, focus is on the next proposal's row, or `Inbox` at 390. After Undo at 1440 it falls to the page, and at 390 it goes to the heading. The base does the same with a reading, so #1473 didn't cause it.
+- **Console:** no errors but two. Before sign-in, 401 on `/api/session`. After Undo, 409 on `undo-hold`. The base has both.
+
+## Checks
+
+| | Tests | Exit |
+| --- | --- | --- |
+| Web, 80 files, at `9b478bc5` | 1951 pass, 0 fail | 0 |
+| Server, 33 files | 593 pass, 0 fail | 0 |
+| Database, 8 files | 74 pass, 0 fail | 0 |
+| Session, 9 files | 166 pass, 0 fail | 0 |
+| Phone, 17 files | 323 pass, 0 fail | 0 |
+| `api-docs.test.mjs` | 13 pass, 0 fail | 0 |
+| `agents-fixture.test.ts`, which #1627 reaches | 5 pass, 0 fail | 0 |
+| Lint, typecheck, build, API reference check at `9b478bc5`; i18n | | 0 each |
+
+The server, database, session and phone files ran at `33d94757`. After it come only the two web fixes, their tests and #1627's sample data. Left out: the other files of the full suite, which passed at `236f31e` and which nothing here reaches, and the formal model. Not run: phones, simulators, Android, a real push.
+
+## Seen on main, not fixed
+
+- After Undo at 1440, keyboard focus falls to the page.
+- `undo-hold` answers 409 after an Undo, which the browser logs as an error.
+- The proposal's side panel always says `Can write: Proposals only`.
+
 # Round 5: #1473 with main and #1472 merged in
 
 Final head `236f31e6f816cc409eb44317fc251b2839b11e1e`. Merge `0824cd562b58b5a33098dc02cfef66d41bc18a76`, parents `fbb335486f3d73e692db1ff22b0aada1267a4de6` (this branch), `8529f1012b08a950a9d2aedf89a103f0b7dd9af5` (main) and `c955357d40c78eb97d3dbf53587203bf22423264` (#1472). It was made as asked: base `4c135307`, six files and nine hunks in conflict. `U` below is main and #1472 without #1473.

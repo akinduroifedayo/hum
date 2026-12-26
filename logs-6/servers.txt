@@ -1,0 +1,4 @@
+server base: pid's folder is the base clone, HEAD 22359053604535e504e3f15d10bcb2d2ab6f5059, changed files 0
+web base: pid's folder is the base clone, HEAD 22359053604535e504e3f15d10bcb2d2ab6f5059, changed files 0
+server head: pid's folder is the head clone, HEAD 9b478bc5645fbb586335806350037f001fbca250, changed files 0
+web head: pid's folder is the head clone, HEAD 9b478bc5645fbb586335806350037f001fbca250, changed files 0

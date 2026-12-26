@@ -1,6 +1,6 @@
 # The agent-write contract after #1473, for #1474 and #1525
 
-Taken from the code at `236f31e6f816cc409eb44317fc251b2839b11e1e`. Every `file:line` was looked up at that commit; the columns, checks and JSON came from a running server and its database at `df50d3b`, not by hand; the two commits since change no column, check or JSON shape. **(#1473)** marks what differs from #1472 alone (`c955357d`); everything else is as #1472 or main has it. Names and IDs are invented.
+Taken from the code at `9b478bc5645fbb586335806350037f001fbca250`, whose base is main `22359053604535e504e3f15d10bcb2d2ab6f5059` (#1472 landed there as `65abb625`). Every `file:line` was looked up at that commit, and the columns and checks were read from a database made from its migrations. The JSON came from a running server at `df50d3b`, not by hand; the merges since change no answer's shape. **(#1473)** marks what main doesn't have. Names and IDs are invented.
 
 ## 1. What is stored
 
@@ -1089,11 +1089,11 @@ An edit's answer is the new comment's shape, with the comment's own ID. **(#1473
 
 | Call | Body | 202 / 200 | Refusals (generated API reference) |
 |---|---|---|---|
-| `POST /api/sites/:siteId/meters/:id/readings` `apps/server/src/app.ts:2462` | `value`, `recorded_at`, `reason`, `sources?` | `{proposal}` / `{written}` | 400: `reason_required`, `meter_input_invalid`, `source_refused`, `request_id_required`, `request_id_invalid`; 403: `not_yet_for_agents`, `role_refused`, `agent_read_only`, `person_only`, `grant_ended`; 404: `not_found`; 409: `asset_retired`, `request_id_reused`; 415: `unsupported_media_type` |
-| `POST /api/work-orders/:id/comments` **(#1473)** `apps/server/src/app.ts:2477` | `body`, `mentions?`, `reason`, `sources?` | `{proposal}` / `{written}` | 400: `reason_required`, `comment_input_invalid`, `source_refused`, `request_id_required`, `request_id_invalid`; 403: `not_yet_for_agents`, `role_refused`, `agent_read_only`, `person_only`, `grant_ended`; 404: `not_found`; 409: `mention_refused`, `request_id_reused`; 415: `unsupported_media_type` |
+| `POST /api/sites/:siteId/meters/:id/readings` `apps/server/src/app.ts:2466` | `value`, `recorded_at`, `reason`, `sources?` | `{proposal}` / `{written}` | 400: `reason_required`, `meter_input_invalid`, `source_refused`, `request_id_required`, `request_id_invalid`; 403: `not_yet_for_agents`, `role_refused`, `agent_read_only`, `person_only`, `grant_ended`; 404: `not_found`; 409: `asset_retired`, `request_id_reused`; 415: `unsupported_media_type` |
+| `POST /api/work-orders/:id/comments` **(#1473)** `apps/server/src/app.ts:2481` | `body`, `mentions?`, `reason`, `sources?` | `{proposal}` / `{written}` | 400: `reason_required`, `comment_input_invalid`, `source_refused`, `request_id_required`, `request_id_invalid`; 403: `not_yet_for_agents`, `role_refused`, `agent_read_only`, `person_only`, `grant_ended`; 404: `not_found`; 409: `mention_refused`, `request_id_reused`; 415: `unsupported_media_type` |
 | `PATCH /api/work-orders/:id/comments/:commentId` **(#1473)** | the same | `{proposal}` / `{written}` | 400: `reason_required`, `comment_input_invalid`, `source_refused`, `request_id_required`, `request_id_invalid`; 403: `not_yet_for_agents`, `role_refused`, `agent_read_only`, `person_only`, `comment_not_author`, `grant_ended`; 404: `not_found`; 409: `mention_refused`, `comment_edit_window`, `comment_withdrawn`, `request_id_reused`; 415: `unsupported_media_type` |
-| `POST /api/work-orders/:id/comments/:commentId/withdraw` **(#1473)** `apps/server/src/app.ts:2505` | empty | – / `{written}` | 400: `request_id_required`, `request_id_invalid`; 403: `role_refused`, `agent_read_only`, `comment_not_author`; 404: `not_found`; 409: `comment_withdrawn`, `request_id_reused`; 415: `unsupported_media_type` |
-| `GET /api/agent-proposals/mine` `apps/server/src/app.ts:2735` | `before`, `limit` or `cursor` | 200 `{proposals, next}` | 400: `bad_request`, `page_limit_invalid`, `cursor_invalid`, `cursor_expired`; 403: `role_refused` |
+| `POST /api/work-orders/:id/comments/:commentId/withdraw` **(#1473)** `apps/server/src/app.ts:2509` | empty | – / `{written}` | 400: `request_id_required`, `request_id_invalid`; 403: `role_refused`, `agent_read_only`, `comment_not_author`; 404: `not_found`; 409: `comment_withdrawn`, `request_id_reused`; 415: `unsupported_media_type` |
+| `GET /api/agent-proposals/mine` `apps/server/src/app.ts:2739` | `before`, `limit` or `cursor` | 200 `{proposals, next}` | 400: `bad_request`, `page_limit_invalid`, `cursor_invalid`, `cursor_expired`; 403: `role_refused` |
 
 Any call: 401 `key_refused`, `person_access_ended`; 429 `too_many_requests`; 500 `internal_error`. Every error to a key is `{error, message}` (`apps/server/src/key-errors.ts:60`). A person's session on the three comment calls gets 404: a person uses `/api/comments`. **(#1473)** The unknown body key, an author, an ID, a requester flag or a photo is `comment_input_invalid` (`apps/server/src/agent-comments.ts:52`). **(#1473)**
 
@@ -1110,15 +1110,15 @@ Any call: 401 `key_refused`, `person_access_ended`; 429 `too_many_requests`; 500
 
 | Call | Body | Answer |
 |---|---|---|
-| `GET /api/sites/:siteId/agent-proposals` `apps/server/src/app.ts:2750` | – | `{proposals: AgentProposalQueueRow[]}`, oldest first |
-| `GET /api/agent-proposals/:id` `apps/server/src/app.ts:2761` | – | `{proposal, earlier}` |
+| `GET /api/sites/:siteId/agent-proposals` `apps/server/src/app.ts:2754` | – | `{proposals: AgentProposalQueueRow[]}`, oldest first |
+| `GET /api/agent-proposals/:id` `apps/server/src/app.ts:2765` | – | `{proposal, earlier}` |
 | `GET /api/{work-orders,assets,locations,requests}/:id/agent-proposals` | – | `{proposals: AgentProposalView[]}`; a comment is on its work order, a reading on its meter's asset |
-| `POST /api/agent-proposals/:id/confirm` `apps/server/src/app.ts:2790` | `seen` (the view's), `edits?` (`{value}` for a reading, `{comment}` for a new comment **(#1473)**), `mentions?` with an edited new comment **(#1473)** | `{proposal}` in its Undo |
+| `POST /api/agent-proposals/:id/confirm` `apps/server/src/app.ts:2794` | `seen` (the view's), `edits?` (`{value}` for a reading, `{comment}` for a new comment **(#1473)**), `mentions?` with an edited new comment **(#1473)** | `{proposal}` in its Undo |
 | `POST /api/agent-proposals/:id/reject` | `reason` | `{proposal}` in its Undo |
 | `POST /api/agent-proposals/:id/undo` | – | `{proposal}`, waiting again; an edit whose 15 minutes passed meanwhile answers closed **(#1473)** |
 | `POST /api/agent-proposals/:id/undo-hold` | `{hold: boolean}` | `{left_ms, held}` |
 
-Refusals and statuses, `apps/server/src/app.ts:664`: 400 `bad_request`, `invalid`, `meter_input_invalid`, `comment_input_invalid` **(#1473)**; 401 `signed_out`, `session_ended`; 403 `role_refused`, `person_only`, `comment_not_author` **(#1473)**; 404 `not_found`; 409 `already_decided` (with `state`, `decided`, and `closed_as` when it closed **(#1473)**), `proposal_changed` (with `proposal`), `asset_retired` (with `proposal`), `undo_too_late`, `undo_unavailable`, `mention_refused` **(#1473)**, and `comment_withdrawn` / `comment_edit_window` with the closed `proposal` **(#1473)**.
+Refusals and statuses, `apps/server/src/app.ts:666`: 400 `bad_request`, `invalid`, `meter_input_invalid`, `comment_input_invalid` **(#1473)**; 401 `signed_out`, `session_ended`; 403 `role_refused`, `person_only`, `comment_not_author` **(#1473)**; 404 `not_found`; 409 `already_decided` (with `state`, `decided`, and `closed_as` when it closed **(#1473)**), `proposal_changed` (with `proposal`), `asset_retired` (with `proposal`), `undo_too_late`, `undo_unavailable`, `mention_refused` **(#1473)**, and `comment_withdrawn` / `comment_edit_window` with the closed `proposal` **(#1473)**.
 
 - A new comment confirmed as it is takes no `mentions` (400 `bad_request`) and keeps the program's. With `edits.comment` and no `mentions`, nobody is mentioned: `@Name` alone tells no one. An edit takes no `edits`, `mentions` or `choices` (400). **(#1473)**
 - An edit's confirm must **reach** Hum inside the 15 minutes, by the database's clock. Undo may then run past them and the edit still saves. **(#1473)**
@@ -1140,7 +1140,7 @@ A confirm on a proposal that had already closed:
 
 ## 5. `X-Hum-Agent-Writes`
 
-- A person's client sends `x-hum-agent-writes: meter_reading,comment,comment_edit`: comma-separated kinds, spaces allowed, unknown names ignored (`packages/session/src/agent-proposals.ts:105`). The web sends its whole list on every call (`apps/web/src/api-call.ts:96`). A key's calls read every kind and need no header (`apps/server/src/app.ts:1036`).
+- A person's client sends `x-hum-agent-writes: meter_reading,comment,comment_edit`: comma-separated kinds, spaces allowed, unknown names ignored (`packages/session/src/agent-proposals.ts:105`). The web sends its whole list on every call (`apps/web/src/api-call.ts:96`). A key's calls read every kind and need no header (`apps/server/src/app.ts:1038`).
 - A kind not named is left out of: the queue, the record's proposals, `earlier`, the `Agent proposals` row and count of Waiting for you, and Last activity; `GET /api/agent-proposals/:id` answers 404. A grant shows on the agent's page and in counts when at least one of its kinds is named, so either comment kind shows `commentOnWorkOrders` (`packages/session/src/agent-proposals.ts:121`). **(#1473)**
 - The queue and the count go by each kind on its own. Last activity shows a comment written at once to a client that names `comment`. **(#1473)**
 - Without `meter_reading`, a reading's `source` reads `sensor` instead of `api` (#1472).
@@ -1168,14 +1168,27 @@ A confirmed move should be the **person's** write, as `change` and `priority` ar
 3. **Session, grant** (`packages/session/src/agent-grants.ts`): `GRANT_ACTIONS`, `grantNeeds` if it is only part of a Role table row, `KINDS` (`packages/session/src/agent-grants.ts:80`), `GRANT_GROUPS` (`packages/session/src/agent-grants.ts:119`), `agentRowLabel`, and the two switches of on and off words (`packages/session/src/agent-grants.ts:630` and the one after it).
 4. **Server, propose**: a `ProposeCall` member (`apps/server/src/agent-proposals.ts:1373`), a case in `propose` (`apps/server/src/agent-proposals.ts:4085`), and its refusals in `TargetError` (`apps/server/src/agent-proposals.ts:1405`). Follow `proposeComment`: `lockAgent`, the record's lock, `dryRun`, `checkSources`, `liveGrants`, then `underGrant` or `insertProposal`, all in `writeOnce` so the answer is saved with the write.
 5. **Server, decide**: `confirmableSql` (`apps/server/src/agent-proposals.ts:510`) and its two callers' lists, the queue's (`apps/server/src/agent-proposals.ts:4120`) and `ConfirmSites` in `apps/server/src/notification-inbox.ts:691`; a case in `confirm` (`apps/server/src/agent-proposals.ts:4272`); a line in `finalize` (`apps/server/src/agent-proposals.ts:3983`) before the fall-through, which treats every other work order kind as fields; `viewOf` for the row it shows.
-6. **Routes**: `ROUTE_RULES` (`apps/server/src/permissions.ts:424`), `WRITES_ALLOWED` (`apps/server/src/agent-policy.ts:56`), `app.ts` statuses if a code is new, `MESSAGES` in `key-errors.ts`, and a tool in `mcp.ts`. A person's own `/start`, `/complete` and `/hold` must stay as they are for a session.
+6. **Routes**: `ROUTE_RULES` (`apps/server/src/permissions.ts:426`), `WRITES_ALLOWED` (`apps/server/src/agent-policy.ts:57`), `app.ts` statuses if a code is new, `MESSAGES` in `key-errors.ts`, and a tool in `mcp.ts`. A person's own `/start`, `/complete` and `/hold` must stay as they are for a session.
 7. **API reference**: `PROPOSALS` (`scripts/api-docs.mjs:122`) and words in `scripts/api-docs/words.mjs`, `docs/api-changelog.md`, then `node scripts/api-docs.mjs`.
 8. **Web**: `agent-proposals-model.ts`, `agent-proposals-copy.ts`, `ProposalBlock.tsx` for the row; `agent-grants-model.ts` for the switch. `agentWrites` reaches the header by itself.
 9. **Last activity**: a direct `work_order` write already shows; add `status` to its field names in `apps/server/src/agent-activity.ts:63`.
 
-### How the audit names the grant or the confirmer
+## 7. Full export and restore
 
-- **Grant.** `underGrant` (`apps/server/src/agent-proposals.ts:1564`) sets `hum.grant_actions` for its savepoint; the trigger stores it on every entry written there as `audit_entry.grant_actions`. The trail turns it into `Under grant: …` (`apps/server/src/audit.ts:3336`), the CSV into its own row, Last activity finds direct writes by it. Nothing to add for a new kind but its label.
-- **Confirmer, when the program is the author** (readings, and comments **(#1473)**): the one `confirmed_by` case (`apps/server/src/audit.ts:983`) finds the proposal whose ID is the record's own; shown as `Confirmed by` or `Edited and confirmed by` (`apps/server/src/audit.ts:1856`).
-- **Confirmer, when the person is the author** (create, change, priority, assets, locations, triage, and so #1474): the entry is the person's, and `proposed_by` (`apps/server/src/audit.ts:977`) names the program, matched on the transaction **and** `hum_sync_era` (0185). It needs the proposal's `work_order_id` and its save in the same transaction as the move. **Don't add `work_order` to `confirmed_by`**, or one entry would name a person twice.
+True for a comment today. What #1474 and #1525 have to keep, and what #1475 can say.
+
+- **Nothing to register.** `agent_proposal`, `comment`, `comment_version` and `audit_entry` were already exported whole, so a new column of theirs goes out by itself. A new **table** needs an entry in `EXPORT_RECORDS` or `LEFT_OUT` (`apps/server/src/full-export-records.ts:35`, `apps/server/src/full-export-records.ts:254`), and a column whose name looks like a credential goes in `NOT_CREDENTIALS` or stays out. `agent_proposal.agent_key_id` is an id and is exported. `api_request`, with its kept answers, never is.
+- **Who wrote it.** `comment.created_by` and `comment_version.author_name` are the program's. Its kind is in `agent`.
+- **Who confirmed it.** The `agent_proposal` whose `id` is the version's `id`: `decided_by`, and `edited` in `decision.outcomes` when the person changed the words. No such proposal means a grant (`audit_entry.grant_actions`) or a withdrawal (neither).
+- **#1474.** A confirmed move is the person's write, so the package names the program only by the proposal's `work_order_id` and the shared transaction. `sync_txid` alone isn't enough after a restore: match `hum_sync_era(sync_seq)` too, as the trail does. Its export test should join only what is in the package.
+- **A closed edit** that had been confirmed loses `decided_by`, `decision` and `confirm_reached_at` on its row. Who confirmed it is then only in the audit trail.
+- **Restore.** `pg_dump` and `pg_restore` into an empty database load every row and check of 0173. Its functions run only as triggers, which `pg_restore` makes after the rows, so none runs with the empty `search_path` of a load. A new CHECK or generated column must not call a function by bare name, or it will. After the new `sync_epoch` id a confirm still inside Undo saves once with its first stamp, and the 15 minutes still count from `comment.created_at`.
+- **#1475.** There is no restore screen yet. A client keeps working after a restore, but a request ID sent before it may be new to the restored database, so a repeat can propose again.
+- **#1525.** A phone that sees a new `sync_epoch` downloads again; a program's comment comes back with the same `program_name`, `program_kind` and `confirmed`.
+
+## 8. How the audit names the grant or the confirmer
+
+- **Grant.** `underGrant` (`apps/server/src/agent-proposals.ts:1564`) sets `hum.grant_actions` for its savepoint; the trigger stores it on every entry written there as `audit_entry.grant_actions`. The trail turns it into `Under grant: …` (`apps/server/src/audit.ts:3343`), the CSV into its own row, Last activity finds direct writes by it. Nothing to add for a new kind but its label.
+- **Confirmer, when the program is the author** (readings, and comments **(#1473)**): the one `confirmed_by` case (`apps/server/src/audit.ts:988`) finds the proposal whose ID is the record's own; shown as `Confirmed by` or `Edited and confirmed by` (`apps/server/src/audit.ts:1861`).
+- **Confirmer, when the person is the author** (create, change, priority, assets, locations, triage, and so #1474): the entry is the person's, and `proposed_by` (`apps/server/src/audit.ts:982`) names the program, matched on the transaction **and** `hum_sync_era` (0185). It needs the proposal's `work_order_id` and its save in the same transaction as the move. **Don't add `work_order` to `confirmed_by`**, or one entry would name a person twice.
 - One entry never has both a grant and a confirmer: a grant is read when the program calls, a confirm only acts on a proposal, and a proposal stays one whatever grant comes later.

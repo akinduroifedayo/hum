@@ -1,0 +1,2444 @@
+TAP version 13
+# Subtest: Inbox row and badge (\#572)
+    # Subtest: adds `Agent proposals` after Conflicts and review with a neutral count
+    ok 1 - adds `Agent proposals` after Conflicts and review with a neutral count
+      ---
+      duration_ms: 4.663071
+      type: 'test'
+      ...
+    # Subtest: reads `Nothing to review` with no count when empty
+    ok 2 - reads `Nothing to review` with no count when empty
+      ---
+      duration_ms: 0.16932
+      type: 'test'
+      ...
+    # Subtest: hides the row on a 403 and before Hum has answered
+    ok 3 - hides the row on a 403 and before Hum has answered
+      ---
+      duration_ms: 0.11451
+      type: 'test'
+      ...
+    # Subtest: joins the neutral badge; crimson stays only for Needs review
+    ok 4 - joins the neutral badge; crimson stays only for Needs review
+      ---
+      duration_ms: 0.187338
+      type: 'test'
+      ...
+    # Subtest: drops a proposal I decided here from every count until Hum catches up
+    ok 5 - drops a proposal I decided here from every count until Hum catches up
+      ---
+      duration_ms: 0.245147
+      type: 'test'
+      ...
+    1..5
+ok 1 - Inbox row and badge (\#572)
+  ---
+  duration_ms: 6.206728
+  type: 'suite'
+  ...
+# Subtest: the pushed list (\#572)
+    # Subtest: shows a change row: tag chip, title, what changes, agent and age
+    ok 1 - shows a change row: tag chip, title, what changes, agent and age
+      ---
+      duration_ms: 0.556718
+      type: 'test'
+      ...
+    # Subtest: speaks an integration's kind, as the row shows only its glyph (\#1464)
+    ok 2 - speaks an integration's kind, as the row shows only its glyph (\#1464)
+      ---
+      duration_ms: 0.278651
+      type: 'test'
+      ...
+    # Subtest: shows a create row with the neutral `New` chip and the place
+    ok 3 - shows a create row with the neutral `New` chip and the place
+      ---
+      duration_ms: 0.281034
+      type: 'test'
+      ...
+    # Subtest: keeps a create preview in the Inbox's detail slot by its own id
+    ok 4 - keeps a create preview in the Inbox's detail slot by its own id
+      ---
+      duration_ms: 0.18374
+      type: 'test'
+      ...
+    1..4
+ok 2 - the pushed list (\#572)
+  ---
+  duration_ms: 1.541653
+  type: 'suite'
+  ...
+# Subtest: queue store (\#572)
+    # Subtest: loads the list and asks once while a load is running
+    ok 1 - loads the list and asks once while a load is running
+      ---
+      duration_ms: 0.488306
+      type: 'test'
+      ...
+    # Subtest: hides everything on `role_refused`
+    ok 2 - hides everything on `role_refused`
+      ---
+      duration_ms: 0.109799
+      type: 'test'
+      ...
+    # Subtest: keeps the list in hand and counts each failure for the Snackbar
+    ok 3 - keeps the list in hand and counts each failure for the Snackbar
+      ---
+      duration_ms: 0.134518
+      type: 'test'
+      ...
+    # Subtest: holds a decided proposal, and lets it back on Undo
+    ok 4 - holds a decided proposal, and lets it back on Undo
+      ---
+      duration_ms: 0.205641
+      type: 'test'
+      ...
+    1..4
+ok 3 - queue store (\#572)
+  ---
+  duration_ms: 1.03564
+  type: 'suite'
+  ...
+# Subtest: the proposal block (\#572)
+    # Subtest: heads with the agent and the meta line
+    ok 1 - heads with the agent and the meta line
+      ---
+      duration_ms: 11.133397
+      type: 'test'
+      ...
+    # Subtest: keeps the buttons with a neutral note while the person it acts for has no access (\#1008)
+    ok 2 - keeps the buttons with a neutral note while the person it acts for has no access (\#1008)
+      ---
+      duration_ms: 0.861904
+      type: 'test'
+      ...
+    # Subtest: keeps the buttons with a neutral note when the key was revoked
+    ok 3 - keeps the buttons with a neutral note when the key was revoked
+      ---
+      duration_ms: 4.427667
+      type: 'test'
+      ...
+    # Subtest: shows the buttons only while the proposal waits for this person, online
+    ok 4 - shows the buttons only while the proposal waits for this person, online
+      ---
+      duration_ms: 0.10409
+      type: 'test'
+      ...
+    # Subtest: puts the waits-for line where the buttons go without permission
+    ok 5 - puts the waits-for line where the buttons go without permission
+      ---
+      duration_ms: 0.171088
+      type: 'test'
+      ...
+    # Subtest: drops the buttons offline: a decision is never queued
+    ok 6 - drops the buttons offline: a decision is never queued
+      ---
+      duration_ms: 0.131233
+      type: 'test'
+      ...
+    # Subtest: reads the decided line, mine while my Undo runs, elsewhere after
+    ok 7 - reads the decided line, mine while my Undo runs, elsewhere after
+      ---
+      duration_ms: 0.207676
+      type: 'test'
+      ...
+    # Subtest: reads the closed line once the record is Closed
+    ok 8 - reads the closed line once the record is Closed
+      ---
+      duration_ms: 0.209128
+      type: 'test'
+      ...
+    # Subtest: asks Hum again a second after the Undo closes
+    ok 9 - asks Hum again a second after the Undo closes
+      ---
+      duration_ms: 0.087157
+      type: 'test'
+      ...
+    # Subtest: stacks each field: Now struck, then Proposed, in the record's words
+    ok 10 - stacks each field: Now struck, then Proposed, in the record's words
+      ---
+      duration_ms: 0.500537
+      type: 'test'
+      ...
+    # Subtest: collapses sources to one row, and says when none was given
+    ok 11 - collapses sources to one row, and says when none was given
+      ---
+      duration_ms: 0.345559
+      type: 'test'
+      ...
+    1..11
+ok 4 - the proposal block (\#572)
+  ---
+  duration_ms: 26.496263
+  type: 'suite'
+  ...
+# Subtest: a stale proposal (\#572)
+    # Subtest: shows based-on, now and proposed, and offers a choice per changed field
+    ok 1 - shows based-on, now and proposed, and offers a choice per changed field
+      ---
+      duration_ms: 0.510136
+      type: 'test'
+      ...
+    # Subtest: tells a field that already matches from one nobody touched
+    ok 2 - tells a field that already matches from one nobody touched
+      ---
+      duration_ms: 0.40857
+      type: 'test'
+      ...
+    # Subtest: labels Confirm `Confirm with my choices` and sends only what was picked
+    ok 3 - labels Confirm `Confirm with my choices` and sends only what was picked
+      ---
+      duration_ms: 0.218854
+      type: 'test'
+      ...
+    # Subtest: counts kept-as-now fields out of the confirmed toast
+    ok 4 - counts kept-as-now fields out of the confirmed toast
+      ---
+      duration_ms: 0.13716
+      type: 'test'
+      ...
+    1..4
+ok 5 - a stale proposal (\#572)
+  ---
+  duration_ms: 1.371387
+  type: 'suite'
+  ...
+# Subtest: Edit (\#572)
+    # Subtest: gives each field its own control
+    ok 1 - gives each field its own control
+      ---
+      duration_ms: 0.100784
+      type: 'test'
+      ...
+    # Subtest: lists workers, contractors and the proposed people to tick
+    ok 2 - lists workers, contractors and the proposed people to tick
+      ---
+      duration_ms: 3.44913
+      type: 'test'
+      ...
+    # Subtest: starts at the agent's value and keeps it a choice off the list
+    ok 3 - starts at the agent's value and keeps it a choice off the list
+      ---
+      duration_ms: 0.752923
+      type: 'test'
+      ...
+    # Subtest: refuses a value Hum can't store, and sends back only changed values
+    ok 4 - refuses a value Hum can't store, and sends back only changed values
+      ---
+      duration_ms: 0.622935
+      type: 'test'
+      ...
+    # Subtest: shows the edited line once the value differs from the agent's
+    ok 5 - shows the edited line once the value differs from the agent's
+      ---
+      duration_ms: 3.502364
+      type: 'test'
+      ...
+    # Subtest: counts the reject reason from 450 characters
+    ok 6 - counts the reject reason from 450 characters
+      ---
+      duration_ms: 0.102539
+      type: 'test'
+      ...
+    1..6
+ok 6 - Edit (\#572)
+  ---
+  duration_ms: 8.773309
+  type: 'suite'
+  ...
+# Subtest: create preview (\#572)
+    # Subtest: heads with the proposed title and the place path
+    ok 1 - heads with the proposed title and the place path
+      ---
+      duration_ms: 0.498493
+      type: 'test'
+      ...
+    # Subtest: preselects no urgency; suggests one; priority set from it once picked
+    ok 2 - preselects no urgency; suggests one; priority set from it once picked
+      ---
+      duration_ms: 0.40461
+      type: 'test'
+      ...
+    # Subtest: marks a moved priority as Changed and says why
+    ok 3 - marks a moved priority as Changed and says why
+      ---
+      duration_ms: 0.347715
+      type: 'test'
+      ...
+    1..3
+ok 7 - create preview (\#572)
+  ---
+  duration_ms: 1.387224
+  type: 'suite'
+  ...
+# Subtest: decisions and refusals (\#572)
+    # Subtest: passes on the decision and a create's new work order
+    ok 1 - passes on the decision and a create's new work order
+      ---
+      duration_ms: 0.324605
+      type: 'test'
+      ...
+    # Subtest: shows another person's decision with the state Hum sent
+    ok 2 - shows another person's decision with the state Hum sent
+      ---
+      duration_ms: 0.206834
+      type: 'test'
+      ...
+    # Subtest: shows a moved record again for the person to choose
+    ok 3 - shows a moved record again for the person to choose
+      ---
+      duration_ms: 0.185538
+      type: 'test'
+      ...
+    # Subtest: says why the work order's own rules refused, and keeps the proposal
+    ok 4 - says why the work order's own rules refused, and keeps the proposal
+      ---
+      duration_ms: 0.263539
+      type: 'test'
+      ...
+    # Subtest: closes the proposal on a locked record, and reloads on any other refusal
+    ok 5 - closes the proposal on a locked record, and reloads on any other refusal
+      ---
+      duration_ms: 0.167615
+      type: 'test'
+      ...
+    1..5
+ok 8 - decisions and refusals (\#572)
+  ---
+  duration_ms: 1.379774
+  type: 'suite'
+  ...
+# Subtest: provenance on the record (\#572)
+    # Subtest: reads confirmed or edited by, once per fact
+    ok 1 - reads confirmed or edited by, once per fact
+      ---
+      duration_ms: 0.326247
+      type: 'test'
+      ...
+    1..1
+ok 9 - provenance on the record (\#572)
+  ---
+  duration_ms: 0.38781
+  type: 'suite'
+  ...
+# Subtest: API client (\#572)
+    # Subtest: reads the queue and posts each decision on its own route
+    ok 1 - reads the queue and posts each decision on its own route
+      ---
+      duration_ms: 82.679929
+      type: 'test'
+      ...
+    # Subtest: reads a refusal as Hum sent it
+    ok 2 - reads a refusal as Hum sent it
+      ---
+      duration_ms: 0.646705
+      type: 'test'
+      ...
+    1..2
+ok 10 - API client (\#572)
+  ---
+  duration_ms: 83.557843
+  type: 'suite'
+  ...
+# Subtest: words (\#572)
+    # Subtest: uses the glossary's words
+    ok 1 - uses the glossary's words
+      ---
+      duration_ms: 1.370345
+      type: 'test'
+      ...
+    # Subtest: leaves out what this slice doesn't ship
+    ok 2 - leaves out what this slice doesn't ship
+      ---
+      duration_ms: 0.29061
+      type: 'test'
+      ...
+    # Subtest: never queues a decision: no screen or module reaches the phone's outbox
+    ok 3 - never queues a decision: no screen or module reaches the phone's outbox
+      ---
+      duration_ms: 5.961401
+      type: 'test'
+      ...
+    1..3
+ok 11 - words (\#572)
+  ---
+  duration_ms: 7.745995
+  type: 'suite'
+  ...
+# Subtest: agent rows (\#571)
+    # Subtest: says who an agent acts for
+    ok 1 - says who an agent acts for
+      ---
+      duration_ms: 1.044893
+      type: 'test'
+      ...
+    # Subtest: shows the newest key's ending, or a dash once every key is revoked
+    ok 2 - shows the newest key's ending, or a dash once every key is revoked
+      ---
+      duration_ms: 0.95907
+      type: 'test'
+      ...
+    # Subtest: lists roles at the site, or the company role at every site
+    ok 3 - lists roles at the site, or the company role at every site
+      ---
+      duration_ms: 0.244773
+      type: 'test'
+      ...
+    # Subtest: filters by the agent's name or the person it acts for
+    ok 4 - filters by the agent's name or the person it acts for
+      ---
+      duration_ms: 0.255103
+      type: 'test'
+      ...
+    # Subtest: opens an agent online, or offline only when its page was loaded
+    ok 5 - opens an agent online, or offline only when its page was loaded
+      ---
+      duration_ms: 0.240695
+      type: 'test'
+      ...
+    1..5
+ok 12 - agent rows (\#571)
+  ---
+  duration_ms: 4.240558
+  type: 'suite'
+  ...
+# Subtest: agent screen (\#571)
+    # Subtest: puts the company role first and skips sites with no role
+    ok 1 - puts the company role first and skips sites with no role
+      ---
+      duration_ms: 0.424784
+      type: 'test'
+      ...
+    # Subtest: shows the time on the site's day, else the day
+    ok 2 - shows the time on the site's day, else the day
+      ---
+      duration_ms: 11.582178
+      type: 'test'
+      ...
+    # Subtest: describes each active key: it works for the API and the MCP server, never expires
+    ok 3 - describes each active key: it works for the API and the MCP server, never expires
+      ---
+      duration_ms: 0.917332
+      type: 'test'
+      ...
+    # Subtest: says when each key was last used
+    ok 4 - says when each key was last used
+      ---
+      duration_ms: 0.432924
+      type: 'test'
+      ...
+    # Subtest: says who revoked the last key and that its calls are refused
+    ok 5 - says who revoked the last key and that its calls are refused
+      ---
+      duration_ms: 0.369784
+      type: 'test'
+      ...
+    # Subtest: tells an Admin who may not act which Admin may
+    ok 6 - tells an Admin who may not act which Admin may
+      ---
+      duration_ms: 0.486877
+      type: 'test'
+      ...
+    # Subtest: joins three or more sites with commas and a final and
+    ok 7 - joins three or more sites with commas and a final and
+      ---
+      duration_ms: 0.124901
+      type: 'test'
+      ...
+    # Subtest: offers revoke online, to an Admin who may act, for an active key
+    ok 8 - offers revoke online, to an Admin who may act, for an active key
+      ---
+      duration_ms: 0.166157
+      type: 'test'
+      ...
+    # Subtest: maps refusals as the people screens do
+    ok 9 - maps refusals as the people screens do
+      ---
+      duration_ms: 0.221226
+      type: 'test'
+      ...
+    1..9
+ok 13 - agent screen (\#571)
+  ---
+  duration_ms: 15.318602
+  type: 'suite'
+  ...
+# Subtest: an agent whose person's access ended (\#1008)
+    # Subtest: says on the row when access ended, and pills Key off or Keys off after Key revoked
+    ok 1 - says on the row when access ended, and pills Key off or Keys off after Key revoked
+      ---
+      duration_ms: 0.600303
+      type: 'test'
+      ...
+    # Subtest: writes a key as off until access is restored, under its ending
+    ok 2 - writes a key as off until access is restored, under its ending
+      ---
+      duration_ms: 0.685694
+      type: 'test'
+      ...
+    # Subtest: writes the screen's note for one key, many keys, a revoked key and waiting proposals
+    ok 3 - writes the screen's note for one key, many keys, a revoked key and waiting proposals
+      ---
+      duration_ms: 0.833612
+      type: 'test'
+      ...
+    1..3
+ok 14 - an agent whose person's access ended (\#1008)
+  ---
+  duration_ms: 2.311953
+  type: 'suite'
+  ...
+# Subtest: revoke confirm (\#571, \#1046)
+    # Subtest: asks on Android with Keep key and a destructive Revoke key
+    ok 1 - asks on Android with Keep key and a destructive Revoke key
+      ---
+      duration_ms: 0.651848
+      type: 'test'
+      ...
+    # Subtest: asks on iOS with an action sheet, Revoke key destructive
+    ok 2 - asks on iOS with an action sheet, Revoke key destructive
+      ---
+      duration_ms: 26.153696
+      type: 'test'
+      ...
+    1..2
+ok 15 - revoke confirm (\#571, \#1046)
+  ---
+  duration_ms: 27.263197
+  type: 'suite'
+  ...
+# Subtest: agents API client (\#571)
+    # Subtest: reads an agent and revokes a key on their own routes
+    ok 1 - reads an agent and revokes a key on their own routes
+      ---
+      duration_ms: 72.153884
+      type: 'test'
+      ...
+    1..1
+ok 16 - agents API client (\#571)
+  ---
+  duration_ms: 72.350892
+  type: 'suite'
+  ...
+# Subtest: Manage › Agents (\#571)
+    # Subtest: shows the Agents row to an Admin only, after People & roles
+    ok 1 - shows the Agents row to an Admin only, after People & roles
+      ---
+      duration_ms: 0.933257
+      type: 'test'
+      ...
+    1..1
+ok 17 - Manage › Agents (\#571)
+  ---
+  duration_ms: 1.049627
+  type: 'suite'
+  ...
+# Subtest: agents words (\#571)
+    # Subtest: keeps the glossary's banned words out
+    ok 1 - keeps the glossary's banned words out
+      ---
+      duration_ms: 2.231624
+      type: 'test'
+      ...
+    # Subtest: never offers a grant, end access or an audit link here
+    ok 2 - never offers a grant, end access or an audit link here
+      ---
+      duration_ms: 0.679846
+      type: 'test'
+      ...
+    1..2
+ok 18 - agents words (\#571)
+  ---
+  duration_ms: 3.135086
+  type: 'suite'
+  ...
+# Subtest: the Read-only switch (\#573)
+    # Subtest: is a switch for an Admin who may act, disabled offline
+    ok 1 - is a switch for an Admin who may act, disabled offline
+      ---
+      duration_ms: 1.741305
+      type: 'test'
+      ...
+    # Subtest: is text for an Admin who may not act, never a disabled switch
+    ok 2 - is text for an Admin who may not act, never a disabled switch
+      ---
+      duration_ms: 0.252786
+      type: 'test'
+      ...
+    # Subtest: names the key and read-only in the line for an Admin who may not act
+    ok 3 - names the key and read-only in the line for an Admin who may not act
+      ---
+      duration_ms: 0.406956
+      type: 'test'
+      ...
+    # Subtest: switches on its own route, and a refusal reads as the people screens do
+    ok 4 - switches on its own route, and a refusal reads as the people screens do
+      ---
+      duration_ms: 29.247987
+      type: 'test'
+      ...
+    1..4
+ok 19 - the Read-only switch (\#573)
+  ---
+  duration_ms: 32.989681
+  type: 'suite'
+  ...
+# Subtest: Last activity (\#573)
+    # Subtest: reads the last change, each key's last use and the recent entries
+    ok 1 - reads the last change, each key's last use and the recent entries
+      ---
+      duration_ms: 8.179771
+      type: 'test'
+      ...
+    # Subtest: says why a comment's edit closed, not that its work order did (\#1473)
+    ok 2 - says why a comment's edit closed, not that its work order did (\#1473)
+      ---
+      duration_ms: 0.175202
+      type: 'test'
+      ...
+    # Subtest: says `Last change: none yet` alone for an agent that only reads
+    ok 3 - says `Last change: none yet` alone for an agent that only reads
+      ---
+      duration_ms: 0.296928
+      type: 'test'
+      ...
+    # Subtest: offers Open in audit trail online, with the trail, when there is something to see
+    ok 4 - offers Open in audit trail online, with the trail, when there is something to see
+      ---
+      duration_ms: 0.268586
+      type: 'test'
+      ...
+    1..4
+ok 20 - Last activity (\#573)
+  ---
+  duration_ms: 9.225986
+  type: 'suite'
+  ...
+# Subtest: People rows for agents (\#573)
+    # Subtest: shows one trailing meta: Key revoked, then Read-only, then the grant count
+    ok 1 - shows one trailing meta: Key revoked, then Read-only, then the grant count
+      ---
+      duration_ms: 0.341789
+      type: 'test'
+      ...
+    # Subtest: shows no count to a reader who isn't Admin at the listed site
+    ok 2 - shows no count to a reader who isn't Admin at the listed site
+      ---
+      duration_ms: 0.220768
+      type: 'test'
+      ...
+    1..2
+ok 21 - People rows for agents (\#573)
+  ---
+  duration_ms: 0.689424
+  type: 'suite'
+  ...
+# Subtest: the proposal block's paused note (\#573)
+    # Subtest: tells a reader who may decide that it waits for them
+    ok 1 - tells a reader who may decide that it waits for them
+      ---
+      duration_ms: 0.260485
+      type: 'test'
+      ...
+    # Subtest: doesn't tell a reader who can't decide that it waits for them
+    ok 2 - doesn't tell a reader who can't decide that it waits for them
+      ---
+      duration_ms: 0.074102
+      type: 'test'
+      ...
+    # Subtest: leaves the revoked key's note as it was
+    ok 3 - leaves the revoked key's note as it was
+      ---
+      duration_ms: 0.079845
+      type: 'test'
+      ...
+    1..3
+ok 22 - the proposal block's paused note (\#573)
+  ---
+  duration_ms: 0.488912
+  type: 'suite'
+  ...
+# Subtest: Written under a grant (\#573)
+    # Subtest: puts the line under the fact it wrote
+    ok 1 - puts the line under the fact it wrote
+      ---
+      duration_ms: 0.540242
+      type: 'test'
+      ...
+    1..1
+ok 23 - Written under a grant (\#573)
+  ---
+  duration_ms: 0.634687
+  type: 'suite'
+  ...
+# Subtest: Under grant in the audit trail (\#573)
+    # Subtest: reads the grant rows and shows them as one detail line
+    ok 1 - reads the grant rows and shows them as one detail line
+      ---
+      duration_ms: 0.388666
+      type: 'test'
+      ...
+    # Subtest: reads who proposed it and who is behind the source (\#1464)
+    ok 2 - reads who proposed it and who is behind the source (\#1464)
+      ---
+      duration_ms: 0.119685
+      type: 'test'
+      ...
+    # Subtest: leaves the line out for an entry with none, or a garbled list
+    ok 3 - leaves the line out for an entry with none, or a garbled list
+      ---
+      duration_ms: 0.109277
+      type: 'test'
+      ...
+    1..3
+ok 24 - Under grant in the audit trail (\#573)
+  ---
+  duration_ms: 0.692405
+  type: 'suite'
+  ...
+# Subtest: answers from before \#573 still open (\#573)
+    # Subtest: opens an agent page with no read-only or activity: keys only
+    ok 1 - opens an agent page with no read-only or activity: keys only
+      ---
+      duration_ms: 0.253914
+      type: 'test'
+      ...
+    # Subtest: lists an agent row with no read-only or count
+    ok 2 - lists an agent row with no read-only or count
+      ---
+      duration_ms: 0.199461
+      type: 'test'
+      ...
+    # Subtest: opens a proposal with no read-only on its agent
+    ok 3 - opens a proposal with no read-only on its agent
+      ---
+      duration_ms: 0.660815
+      type: 'test'
+      ...
+    # Subtest: reads a work order with no grant fields
+    ok 4 - reads a work order with no grant fields
+      ---
+      duration_ms: 2.353381
+      type: 'test'
+      ...
+    1..4
+ok 25 - answers from before \#573 still open (\#573)
+  ---
+  duration_ms: 3.567932
+  type: 'suite'
+  ...
+# Subtest: agents words on phones (\#573)
+    # Subtest: says grants and new keys are set on the web
+    ok 1 - says grants and new keys are set on the web
+      ---
+      duration_ms: 0.108034
+      type: 'test'
+      ...
+    # Subtest: offers no grant switch, new key, key off or send back
+    ok 2 - offers no grant switch, new key, key off or send back
+      ---
+      duration_ms: 0.799353
+      type: 'test'
+      ...
+    # Subtest: never calls a grant route or issues a key from the phone
+    ok 3 - never calls a grant route or issues a key from the phone
+      ---
+      duration_ms: 0.819308
+      type: 'test'
+      ...
+    1..3
+ok 26 - agents words on phones (\#573)
+  ---
+  duration_ms: 1.842034
+  type: 'suite'
+  ...
+# Subtest: answers from before \#575 still open (\#575)
+    # Subtest: opens a proposal with no record target or request decision as a work order's
+    ok 1 - opens a proposal with no record target or request decision as a work order's
+      ---
+      duration_ms: 8.378883
+      type: 'test'
+      ...
+    # Subtest: reads an agent's own proposal with no target or record from its work order
+    ok 2 - reads an agent's own proposal with no target or record from its work order
+      ---
+      duration_ms: 0.834274
+      type: 'test'
+      ...
+    # Subtest: reads a decision with no record, and a queue row of before
+    ok 3 - reads a decision with no record, and a queue row of before
+      ---
+      duration_ms: 0.781265
+      type: 'test'
+      ...
+    # Subtest: opens an asset page and a location with no agent marks
+    ok 4 - opens an asset page and a location with no agent marks
+      ---
+      duration_ms: 0.525278
+      type: 'test'
+      ...
+    # Subtest: reads a cached request row with no agent decision
+    ok 5 - reads a cached request row with no agent decision
+      ---
+      duration_ms: 1.675703
+      type: 'test'
+      ...
+    # Subtest: reads the agent waiting on a Sent request, and drops one off-shape
+    ok 6 - reads the agent waiting on a Sent request, and drops one off-shape
+      ---
+      duration_ms: 0.234738
+      type: 'test'
+      ...
+    1..6
+ok 27 - answers from before \#575 still open (\#575)
+  ---
+  duration_ms: 13.335248
+  type: 'suite'
+  ...
+# Subtest: the new proposal kinds on a phone (\#575)
+    # Subtest: opens an asset, location or triage proposal on its record
+    ok 1 - opens an asset, location or triage proposal on its record
+      ---
+      duration_ms: 0.386606
+      type: 'test'
+      ...
+    # Subtest: edits a new asset's name with its make, model and serial number left blank
+    ok 2 - edits a new asset's name with its make, model and serial number left blank
+      ---
+      duration_ms: 0.712791
+      type: 'test'
+      ...
+    # Subtest: titles a create's queue row by what it makes
+    ok 3 - titles a create's queue row by what it makes
+      ---
+      duration_ms: 0.365975
+      type: 'test'
+      ...
+    # Subtest: shows an asset change's extra fields as label, value and unit
+    ok 4 - shows an asset change's extra fields as label, value and unit
+      ---
+      duration_ms: 0.685306
+      type: 'test'
+      ...
+    1..4
+ok 28 - the new proposal kinds on a phone (\#575)
+  ---
+  duration_ms: 2.794581
+  type: 'suite'
+  ...
+# Subtest: a triage proposal on a request (\#575)
+    # Subtest: reads the decision in words, the title as the agent's words, and no merge row
+    ok 1 - reads the decision in words, the title as the agent's words, and no merge row
+      ---
+      duration_ms: 0.867353
+      type: 'test'
+      ...
+    # Subtest: asks urgency only for an approve, with nothing picked
+    ok 2 - asks urgency only for an approve, with nothing picked
+      ---
+      duration_ms: 0.459969
+      type: 'test'
+      ...
+    # Subtest: edits the title and reason, never the decision or the merge target
+    ok 3 - edits the title and reason, never the decision or the merge target
+      ---
+      duration_ms: 0.16738
+      type: 'test'
+      ...
+    # Subtest: toasts an approve with its work order and priority, a merge as one change
+    ok 4 - toasts an approve with its work order and priority, a merge as one change
+      ---
+      duration_ms: 0.248524
+      type: 'test'
+      ...
+    # Subtest: notes a merge target's priority when the phone holds it
+    ok 5 - notes a merge target's priority when the phone holds it
+      ---
+      duration_ms: 0.143896
+      type: 'test'
+      ...
+    # Subtest: says who decided the request by hand, with no buttons
+    ok 6 - says who decided the request by hand, with no buttons
+      ---
+      duration_ms: 0.380338
+      type: 'test'
+      ...
+    # Subtest: marks the requests with a triage proposal waiting, not one decided here
+    ok 7 - marks the requests with a triage proposal waiting, not one decided here
+      ---
+      duration_ms: 0.146659
+      type: 'test'
+      ...
+    1..7
+ok 29 - a triage proposal on a request (\#575)
+  ---
+  duration_ms: 2.570862
+  type: 'suite'
+  ...
+# Subtest: a decision on an asset, location or request (\#575)
+    # Subtest: opens the record a confirmed create made, a work order as before
+    ok 1 - opens the record a confirmed create made, a work order as before
+      ---
+      duration_ms: 0.182725
+      type: 'test'
+      ...
+    # Subtest: closes a proposal whose asset retired or request was decided
+    ok 2 - closes a proposal whose asset retired or request was decided
+      ---
+      duration_ms: 0.427564
+      type: 'test'
+      ...
+    # Subtest: keys an asset's agent-set fields by field, once each
+    ok 3 - keys an asset's agent-set fields by field, once each
+      ---
+      duration_ms: 0.187985
+      type: 'test'
+      ...
+    1..3
+ok 30 - a decision on an asset, location or request (\#575)
+  ---
+  duration_ms: 0.876208
+  type: 'suite'
+  ...
+# Subtest: a reader who can confirm none (\#575)
+    # Subtest: sees the blocks on records, whose queue Hum refuses
+    ok 1 - sees the blocks on records, whose queue Hum refuses
+      ---
+      duration_ms: 0.893811
+      type: 'test'
+      ...
+    # Subtest: gets no Agent proposals list, count or preview
+    ok 2 - gets no Agent proposals list, count or preview
+      ---
+      duration_ms: 0.68505
+      type: 'test'
+      ...
+    1..2
+ok 31 - a reader who can confirm none (\#575)
+  ---
+  duration_ms: 1.665541
+  type: 'suite'
+  ...
+# Subtest: the record proposals api (\#575)
+    # Subtest: reads a record's waiting proposals from its own path
+    ok 1 - reads a record's waiting proposals from its own path
+      ---
+      duration_ms: 30.03963
+      type: 'test'
+      ...
+    # Subtest: finds a location's marks in its site's list
+    ok 2 - finds a location's marks in its site's list
+      ---
+      duration_ms: 1.409093
+      type: 'test'
+      ...
+    1..2
+ok 32 - the record proposals api (\#575)
+  ---
+  duration_ms: 31.5804
+  type: 'suite'
+  ...
+# (node:2500) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: audit export followed away from the trail (\#74)
+    # Subtest: asks at the trail's cadence and tells once when the same job is ready, with its site
+    ok 1 - asks at the trail's cadence and tells once when the same job is ready, with its site
+      ---
+      duration_ms: 2.013726
+      type: 'test'
+      ...
+    # Subtest: tells when the job couldn't be prepared
+    ok 2 - tells when the job couldn't be prepared
+      ---
+      duration_ms: 0.386062
+      type: 'test'
+      ...
+    # Subtest: ends quietly for another job, an expired one, none, or a refusal
+    ok 3 - ends quietly for another job, an expired one, none, or a refusal
+      ---
+      duration_ms: 0.524649
+      type: 'test'
+      ...
+    # Subtest: hands a signed-out session to lost
+    ok 4 - hands a signed-out session to lost
+      ---
+      duration_ms: 1.557013
+      type: 'test'
+      ...
+    # Subtest: stops when its owner stops it
+    ok 5 - stops when its owner stops it
+      ---
+      duration_ms: 0.279121
+      type: 'test'
+      ...
+    # Subtest: hands a preparing job to SignedIn when the trail closes, and SignedIn downloads through shareAuditCsv
+    ok 6 - hands a preparing job to SignedIn when the trail closes, and SignedIn downloads through shareAuditCsv
+      ---
+      duration_ms: 0.983624
+      type: 'test'
+      ...
+    1..6
+ok 33 - audit export followed away from the trail (\#74)
+  ---
+  duration_ms: 6.66918
+  type: 'suite'
+  ...
+# Subtest: omits the previous label for a first value and keeps it when comparing a clash
+ok 34 - omits the previous label for a first value and keeps it when comparing a clash
+  ---
+  duration_ms: 0.897851
+  type: 'test'
+  ...
+# Subtest: audit requests
+    # Subtest: sends only the filters in use, search from 2 characters
+    ok 1 - sends only the filters in use, search from 2 characters
+      ---
+      duration_ms: 0.330496
+      type: 'test'
+      ...
+    # Subtest: keys a filter set without its page cursor
+    ok 2 - keys a filter set without its page cursor
+      ---
+      duration_ms: 0.305735
+      type: 'test'
+      ...
+    # Subtest: turns date choices into inclusive site days
+    ok 3 - turns date choices into inclusive site days
+      ---
+      duration_ms: 8.110662
+      type: 'test'
+      ...
+    # Subtest: builds the request from the trail's chips and search
+    ok 4 - builds the request from the trail's chips and search
+      ---
+      duration_ms: 0.447659
+      type: 'test'
+      ...
+    # Subtest: keeps picked sources in the menu's order
+    ok 5 - keeps picked sources in the menu's order
+      ---
+      duration_ms: 0.227865
+      type: 'test'
+      ...
+    1..5
+ok 35 - audit requests
+  ---
+  duration_ms: 9.741092
+  type: 'suite'
+  ...
+# Subtest: audit pages
+    # Subtest: puts older pages under the loaded ones, each entry once
+    ok 1 - puts older pages under the loaded ones, each entry once
+      ---
+      duration_ms: 0.35538
+      type: 'test'
+      ...
+    # Subtest: loads older by itself only with a next page, nothing running and a connection
+    ok 2 - loads older by itself only with a next page, nothing running and a connection
+      ---
+      duration_ms: 0.258615
+      type: 'test'
+      ...
+    # Subtest: asks for the next page 5 rows from the end
+    ok 3 - asks for the next page 5 rows from the end
+      ---
+      duration_ms: 0.201015
+      type: 'test'
+      ...
+    1..3
+ok 36 - audit pages
+  ---
+  duration_ms: 1.096327
+  type: 'suite'
+  ...
+# Subtest: audit entries
+    # Subtest: includes the site date and full zone in the entry, even on the current day
+    ok 1 - includes the site date and full zone in the entry, even on the current day
+      ---
+      duration_ms: 1.466249
+      type: 'test'
+      ...
+    # Subtest: shows who with the role they held then, and when in the site's zone
+    ok 2 - shows who with the role they held then, and when in the site's zone
+      ---
+      duration_ms: 0.904922
+      type: 'test'
+      ...
+    # Subtest: names an automatic source by what it is, never as a person
+    ok 3 - names an automatic source by what it is, never as a person
+      ---
+      duration_ms: 0.399592
+      type: 'test'
+      ...
+    # Subtest: shows a made-offline entry by when it was made, unless the device clock ran ahead
+    ok 4 - shows a made-offline entry by when it was made, unless the device clock ran ahead
+      ---
+      duration_ms: 0.108824
+      type: 'test'
+      ...
+    # Subtest: groups entries under site-day headers
+    ok 5 - groups entries under site-day headers
+      ---
+      duration_ms: 2.198171
+      type: 'test'
+      ...
+    # Subtest: lists two fields, then names the hidden ones
+    ok 6 - lists two fields, then names the hidden ones
+      ---
+      duration_ms: 3.436046
+      type: 'test'
+      ...
+    # Subtest: keeps the latest record total while a kind is selected
+    ok 7 - keeps the latest record total while a kind is selected
+      ---
+      duration_ms: 0.29473
+      type: 'test'
+      ...
+    # Subtest: has no total until the history loads, however many comments it has
+    ok 8 - has no total until the history loads, however many comments it has
+      ---
+      duration_ms: 0.194996
+      type: 'test'
+      ...
+    # Subtest: gives a kind no count until the history loads
+    ok 9 - gives a kind no count until the history loads
+      ---
+      duration_ms: 0.187178
+      type: 'test'
+      ...
+    # Subtest: offers every kind for the record type, 0 included, All first
+    ok 10 - offers every kind for the record type, 0 included, All first
+      ---
+      duration_ms: 0.301765
+      type: 'test'
+      ...
+    1..10
+ok 37 - audit entries
+  ---
+  duration_ms: 12.613907
+  type: 'suite'
+  ...
+# Subtest: audit memory
+    # Subtest: keeps answers for one person, site and set of roles only
+    ok 1 - keeps answers for one person, site and set of roles only
+      ---
+      duration_ms: 0.273063
+      type: 'test'
+      ...
+    # Subtest: reads roles in any order as the same access
+    ok 2 - reads roles in any order as the same access
+      ---
+      duration_ms: 0.062028
+      type: 'test'
+      ...
+    # Subtest: forgets a refused filter set, clears on sign-out, and stays small
+    ok 3 - forgets a refused filter set, clears on sign-out, and stays small
+      ---
+      duration_ms: 0.265245
+      type: 'test'
+      ...
+    # Subtest: never touches the disk
+    ok 4 - never touches the disk
+      ---
+      duration_ms: 0.398016
+      type: 'test'
+      ...
+    1..4
+ok 38 - audit memory
+  ---
+  duration_ms: 1.117508
+  type: 'suite'
+  ...
+# Subtest: this phone's own changes in Activity
+    # Subtest: shows unsent, applied but not yet pulled, and refused changes for this record only, newest first
+    ok 1 - shows unsent, applied but not yet pulled, and refused changes for this record only, newest first
+      ---
+      duration_ms: 0.522909
+      type: 'test'
+      ...
+    # Subtest: names places and types, never ids or field keys
+    ok 2 - names places and types, never ids or field keys
+      ---
+      duration_ms: 0.108173
+      type: 'test'
+      ...
+    # Subtest: describes queued commands in the words the record uses
+    ok 3 - describes queued commands in the words the record uses
+      ---
+      duration_ms: 0.334474
+      type: 'test'
+      ...
+    # Subtest: shows a PM's queued skip with its reason (\#518)
+    ok 4 - shows a PM's queued skip with its reason (\#518)
+      ---
+      duration_ms: 0.086121
+      type: 'test'
+      ...
+    1..4
+ok 39 - this phone's own changes in Activity
+  ---
+  duration_ms: 1.171489
+  type: 'suite'
+  ...
+# Subtest: audit wire shapes
+    # Subtest: keeps portable code styling for a translated field label
+    ok 1 - keeps portable code styling for a translated field label
+      ---
+      duration_ms: 0.43485
+      type: 'test'
+      ...
+    # Subtest: reads a page and refuses one that isn't
+    ok 2 - reads a page and refuses one that isn't
+      ---
+      duration_ms: 0.331839
+      type: 'test'
+      ...
+    # Subtest: keeps a clash's two values as a clash, and nothing else as one (\#238)
+    ok 3 - keeps a clash's two values as a clash, and nothing else as one (\#238)
+      ---
+      duration_ms: 0.114555
+      type: 'test'
+      ...
+    # Subtest: reads an export job, and null as none
+    ok 4 - reads an export job, and null as none
+      ---
+      duration_ms: 0.200652
+      type: 'test'
+      ...
+    1..4
+ok 40 - audit wire shapes
+  ---
+  duration_ms: 1.157373
+  type: 'suite'
+  ...
+# Subtest: audit API
+    # Subtest: names the sources it reads on every call (\#1464)
+    ok 1 - names the sources it reads on every call (\#1464)
+      ---
+      duration_ms: 21.724053
+      type: 'test'
+      ...
+    # Subtest: reads a page from a server before Integration and Automation rule (\#1464)
+    ok 2 - reads a page from a server before Integration and Automation rule (\#1464)
+      ---
+      duration_ms: 0.712138
+      type: 'test'
+      ...
+    # Subtest: asks for pages with the token in the header, never the address
+    ok 3 - asks for pages with the token in the header, never the address
+      ---
+      duration_ms: 0.517615
+      type: 'test'
+      ...
+    # Subtest: takes a CSV at once, or a background job, without the page cursor
+    ok 4 - takes a CSV at once, or a background job, without the page cursor
+      ---
+      duration_ms: 2.465721
+      type: 'test'
+      ...
+    # Subtest: downloads a prepared file through the header too
+    ok 5 - downloads a prepared file through the header too
+      ---
+      duration_ms: 0.480801
+      type: 'test'
+      ...
+    # Subtest: passes the server's refusal on, and treats no answer as unreachable
+    ok 6 - passes the server's refusal on, and treats no answer as unreachable
+      ---
+      duration_ms: 0.576569
+      type: 'test'
+      ...
+    # Subtest: hands back the export already running, one per person
+    ok 7 - hands back the export already running, one per person
+      ---
+      duration_ms: 0.3523
+      type: 'test'
+      ...
+    # Subtest: won't send the token to a plain http server in a release build
+    ok 8 - won't send the token to a plain http server in a release build
+      ---
+      duration_ms: 0.295415
+      type: 'test'
+      ...
+    1..8
+ok 41 - audit API
+  ---
+  duration_ms: 27.363594
+  type: 'suite'
+  ...
+# Subtest: audit words
+    # Subtest: builds the plain no-match sentence from the filters
+    ok 1 - builds the plain no-match sentence from the filters
+      ---
+      duration_ms: 0.585434
+      type: 'test'
+      ...
+    # Subtest: keeps the product's words
+    ok 2 - keeps the product's words
+      ---
+      duration_ms: 2.754795
+      type: 'test'
+      ...
+    # Subtest: summarizes the site, active filters and entry count before export
+    ok 3 - summarizes the site, active filters and entry count before export
+      ---
+      duration_ms: 0.20468
+      type: 'test'
+      ...
+    1..3
+ok 42 - audit words
+  ---
+  duration_ms: 3.653499
+  type: 'suite'
+  ...
+# Subtest: comment recording waits for rewind before replaying a finished clip
+ok 43 - comment recording waits for rewind before replaying a finished clip
+  ---
+  duration_ms: 148.161095
+  type: 'test'
+  ...
+# Subtest: Comments reopens a canceled draft at full before focus (\#977)
+ok 44 - Comments reopens a canceled draft at full before focus (\#977)
+  ---
+  duration_ms: 784.446208
+  type: 'test'
+  ...
+# Subtest: Comments keeps what was typed when a pressed notification closes it (\#1363)
+ok 45 - Comments keeps what was typed when a pressed notification closes it (\#1363)
+  ---
+  duration_ms: 23.221435
+  type: 'test'
+  ...
+# Subtest: the notification settings page
+    # Subtest: keeps its card inside the page's side margins on both phones
+    ok 1 - keeps its card inside the page's side margins on both phones
+      ---
+      duration_ms: 631.82526
+      type: 'test'
+      ...
+    1..1
+ok 46 - the notification settings page
+  ---
+  duration_ms: 632.593163
+  type: 'suite'
+  ...
+# Subtest: Waiting for you rows
+    # Subtest: gives a Planner Requests and Conflicts and review, with the queue's age
+    ok 1 - gives a Planner Requests and Conflicts and review, with the queue's age
+      ---
+      duration_ms: 2.550006
+      type: 'test'
+      ...
+    # Subtest: leaves a request with a decision queued here out of the count
+    ok 2 - leaves a request with a decision queued here out of the count
+      ---
+      duration_ms: 0.559488
+      type: 'test'
+      ...
+    # Subtest: gives a Technician only Conflicts and review
+    ok 3 - gives a Technician only Conflicts and review
+      ---
+      duration_ms: 0.340016
+      type: 'test'
+      ...
+    # Subtest: gives a Viewer no rows, unless they hold their own refused change
+    ok 4 - gives a Viewer no rows, unless they hold their own refused change
+      ---
+      duration_ms: 0.391891
+      type: 'test'
+      ...
+    # Subtest: turns a Supervisor's row crimson with the Needs review count
+    ok 5 - turns a Supervisor's row crimson with the Needs review count
+      ---
+      duration_ms: 0.372736
+      type: 'test'
+      ...
+    # Subtest: says ages in minutes, hours, then days
+    ok 6 - says ages in minutes, hours, then days
+      ---
+      duration_ms: 0.184983
+      type: 'test'
+      ...
+    1..6
+ok 47 - Waiting for you rows
+  ---
+  duration_ms: 5.833846
+  type: 'suite'
+  ...
+# Subtest: the Inbox tab badge
+    # Subtest: is crimson with the Needs review count while anything needs review
+    ok 1 - is crimson with the Needs review count while anything needs review
+      ---
+      duration_ms: 0.298122
+      type: 'test'
+      ...
+    # Subtest: is otherwise neutral: unread notifications plus waiting requests
+    ok 2 - is otherwise neutral: unread notifications plus waiting requests
+      ---
+      duration_ms: 0.240691
+      type: 'test'
+      ...
+    # Subtest: is gone at 0
+    ok 3 - is gone at 0
+      ---
+      duration_ms: 0.272968
+      type: 'test'
+      ...
+    1..3
+ok 48 - the Inbox tab badge
+  ---
+  duration_ms: 1.14646
+  type: 'suite'
+  ...
+# Subtest: the feed
+    # Subtest: groups Today and Earlier by the site's day, newest first
+    ok 1 - groups Today and Earlier by the site's day, newest first
+      ---
+      duration_ms: 19.997104
+      type: 'test'
+      ...
+    # Subtest: reads a row: tag, one-line title, what happened, who · when
+    ok 2 - reads a row: tag, one-line title, what happened, who · when
+      ---
+      duration_ms: 1.884609
+      type: 'test'
+      ...
+    # Subtest: names a program's kind with its name where a person's would be (\#1473)
+    ok 3 - names a program's kind with its name where a person's would be (\#1473)
+      ---
+      duration_ms: 0.818965
+      type: 'test'
+      ...
+    # Subtest: names each kind's icon
+    ok 4 - names each kind's icon
+      ---
+      duration_ms: 0.122009
+      type: 'test'
+      ...
+    # Subtest: shows the daily PM summary from Hum, opening nothing (\#524)
+    ok 5 - shows the daily PM summary from Hum, opening nothing (\#524)
+      ---
+      duration_ms: 0.492078
+      type: 'test'
+      ...
+    # Subtest: folds updates to one record into `N updates`, opened in place
+    ok 6 - folds updates to one record into `N updates`, opened in place
+      ---
+      duration_ms: 0.546541
+      type: 'test'
+      ...
+    # Subtest: opens the exact purchase order from a mention without a cached record
+    ok 7 - opens the exact purchase order from a mention without a cached record
+      ---
+      duration_ms: 0.182959
+      type: 'test'
+      ...
+    # Subtest: opens purchase reapproval notices through the live purchase request
+    ok 8 - opens purchase reapproval notices through the live purchase request
+      ---
+      duration_ms: 0.062958
+      type: 'test'
+      ...
+    # Subtest: opens the allocated order rather than its purchase request anchor
+    ok 9 - opens the allocated order rather than its purchase request anchor
+      ---
+      duration_ms: 0.063042
+      type: 'test'
+      ...
+    # Subtest: opens a record on the phone, and waits for one that isn't here yet
+    ok 10 - opens a record on the phone, and waits for one that isn't here yet
+      ---
+      duration_ms: 0.477483
+      type: 'test'
+      ...
+    # Subtest: opens a tapped push's record with its feed row's words
+    ok 11 - opens a tapped push's record with its feed row's words
+      ---
+      duration_ms: 0.18957
+      type: 'test'
+      ...
+    1..11
+ok 49 - the feed
+  ---
+  duration_ms: 25.235286
+  type: 'suite'
+  ...
+# Subtest: feed states
+    # Subtest: says offline what this phone had, and when
+    ok 1 - says offline what this phone had, and when
+      ---
+      duration_ms: 0.717679
+      type: 'test'
+      ...
+    # Subtest: shows the load error online, and nothing when all is well
+    ok 2 - shows the load error online, and nothing when all is well
+      ---
+      duration_ms: 0.094126
+      type: 'test'
+      ...
+    # Subtest: shows skeletons only online, after 300ms, with nothing saved
+    ok 3 - shows skeletons only online, after 300ms, with nothing saved
+      ---
+      duration_ms: 0.078883
+      type: 'test'
+      ...
+    # Subtest: says You’re up to date only when there is nothing on its way
+    ok 4 - says You’re up to date only when there is nothing on its way
+      ---
+      duration_ms: 0.087183
+      type: 'test'
+      ...
+    1..4
+ok 50 - feed states
+  ---
+  duration_ms: 1.064238
+  type: 'suite'
+  ...
+# Subtest: the notification routes
+    # Subtest: lists with the token in the header and marks rows read
+    ok 1 - lists with the token in the header and marks rows read
+      ---
+      duration_ms: 26.756741
+      type: 'test'
+      ...
+    # Subtest: hears a Requester's refusal, and calls anything else no answer
+    ok 2 - hears a Requester's refusal, and calls anything else no answer
+      ---
+      duration_ms: 2.156988
+      type: 'test'
+      ...
+    1..2
+ok 51 - the notification routes
+  ---
+  duration_ms: 31.625566
+  type: 'suite'
+  ...
+# Subtest: Requesters
+    # Subtest: have no Inbox tab
+    ok 1 - have no Inbox tab
+      ---
+      duration_ms: 0.904297
+      type: 'test'
+      ...
+    1..1
+ok 52 - Requesters
+  ---
+  duration_ms: 0.995731
+  type: 'suite'
+  ...
+# Subtest: opens a transfer projection live without waiting for a local sync row
+ok 53 - opens a transfer projection live without waiting for a local sync row
+  ---
+  duration_ms: 0.261458
+  type: 'test'
+  ...
+# Subtest: hides cached purchase alerts immediately when the current site loses purchase access
+ok 54 - hides cached purchase alerts immediately when the current site loses purchase access
+  ---
+  duration_ms: 0.165717
+  type: 'test'
+  ...
+# Subtest: keeps the target comment on an order mention, and drops one that isn't a comment id
+ok 55 - keeps the target comment on an order mention, and drops one that isn't a comment id
+  ---
+  duration_ms: 0.842301
+  type: 'test'
+  ...
+# (node:2657) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: the audit trail
+    # Subtest: lists every change under its day, newest first, on both phones
+    ok 1 - lists every change under its day, newest first, on both phones
+      ---
+      duration_ms: 1108.364651
+      type: 'test'
+      ...
+    # Subtest: says where it stands while there is nothing to list
+    ok 2 - says where it stands while there is nothing to list
+      ---
+      duration_ms: 131.668555
+      type: 'test'
+      ...
+    # Subtest: keeps what it loaded with no signal, and says when that was
+    ok 3 - keeps what it loaded with no signal, and says when that was
+      ---
+      duration_ms: 66.777911
+      type: 'test'
+      ...
+    # Subtest: offers to try again when a refresh or older entries don't come
+    ok 4 - offers to try again when a refresh or older entries don't come
+      ---
+      duration_ms: 125.627865
+      type: 'test'
+      ...
+    # Subtest: offers Export only to those who may, with signal and entries
+    ok 5 - offers Export only to those who may, with signal and entries
+      ---
+      duration_ms: 182.582649
+      type: 'test'
+      ...
+    # Subtest: follows an export from asking to downloading it
+    ok 6 - follows an export from asking to downloading it
+      ---
+      duration_ms: 267.30389
+      type: 'test'
+      ...
+    # Subtest: waits for signal to download, and says so
+    ok 7 - waits for signal to download, and says so
+      ---
+      duration_ms: 50.135611
+      type: 'test'
+      ...
+    # Subtest: asks before it exports, and says how many
+    ok 8 - asks before it exports, and says how many
+      ---
+      duration_ms: 25.377843
+      type: 'test'
+      ...
+    # Subtest: filters by date, person, record, change and source
+    ok 9 - filters by date, person, record, change and source
+      ---
+      duration_ms: 552.704163
+      type: 'test'
+      ...
+    # Subtest: asks the server for what was picked, and shows it on the filter
+    ok 10 - asks the server for what was picked, and shows it on the filter
+      ---
+      duration_ms: 449.485158
+      type: 'test'
+      ...
+    # Subtest: keeps the sources open while several are ticked
+    ok 11 - keeps the sources open while several are ticked
+      ---
+      duration_ms: 164.147598
+      type: 'test'
+      ...
+    # Subtest: finds by what is typed, once typing stops
+    ok 12 - finds by what is typed, once typing stops
+      ---
+      duration_ms: 40.962027
+      type: 'test'
+      ...
+    # Subtest: says when nothing matches the filters, and clears them
+    ok 13 - says when nothing matches the filters, and clears them
+      ---
+      duration_ms: 14.192867
+      type: 'test'
+      ...
+    # Subtest: opens on the record or agent it was opened from
+    ok 14 - opens on the record or agent it was opened from
+      ---
+      duration_ms: 58.643446
+      type: 'test'
+      ...
+    1..14
+ok 56 - the audit trail
+  ---
+  duration_ms: 3239.771537
+  type: 'suite'
+  ...
+# Subtest: how the audit trail looks
+    # Subtest: groups each day's entries in one card under the day
+    ok 1 - groups each day's entries in one card under the day
+      ---
+      duration_ms: 435.592106
+      type: 'test'
+      ...
+    # Subtest: sets an entry's change over the rest, its marks in quiet words
+    ok 2 - sets an entry's change over the rest, its marks in quiet words
+      ---
+      duration_ms: 457.203854
+      type: 'test'
+      ...
+    # Subtest: has its search field and filters at one height, and outlines one in use
+    ok 3 - has its search field and filters at one height, and outlines one in use
+      ---
+      duration_ms: 5786.133097
+      type: 'test'
+      ...
+    # Subtest: keeps an export in a card, filled only when it can be downloaded
+    ok 4 - keeps an export in a card, filled only when it can be downloaded
+      ---
+      duration_ms: 1845.173558
+      type: 'test'
+      ...
+    # Subtest: counts in words, not in the type a code has
+    ok 5 - counts in words, not in the type a code has
+      ---
+      duration_ms: 105.12536
+      type: 'test'
+      ...
+    # Subtest: can be tapped wherever it offers to go on
+    ok 6 - can be tapped wherever it offers to go on
+      ---
+      duration_ms: 1897.67103
+      type: 'test'
+      ...
+    1..6
+ok 57 - how the audit trail looks
+  ---
+  duration_ms: 10527.389695
+  type: 'suite'
+  ...
+# Subtest: one entry
+    # Subtest: says who, when, what it was and is now, and why
+    ok 1 - says who, when, what it was and is now, and why
+      ---
+      duration_ms: 350.336942
+      type: 'test'
+      ...
+    # Subtest: says which part of Hum made it when no person did
+    ok 2 - says which part of Hum made it when no person did
+      ---
+      duration_ms: 137.717541
+      type: 'test'
+      ...
+    # Subtest: names the integration, the rule and its author, and the import (\#1464)
+    ok 3 - names the integration, the rule and its author, and the import (\#1464)
+      ---
+      duration_ms: 263.136915
+      type: 'test'
+      ...
+    # Subtest: sets both readings side by side when two clashed
+    ok 4 - sets both readings side by side when two clashed
+      ---
+      duration_ms: 59.517804
+      type: 'test'
+      ...
+    # Subtest: says what Hum read from a nameplate and what the person did with it
+    ok 5 - says what Hum read from a nameplate and what the person did with it
+      ---
+      duration_ms: 94.426372
+      type: 'test'
+      ...
+    # Subtest: gives the email it was sent, and says when a clock was ahead
+    ok 6 - gives the email it was sent, and says when a clock was ahead
+      ---
+      duration_ms: 84.433125
+      type: 'test'
+      ...
+    # Subtest: shortens a long value until it is asked for, and says when one is empty
+    ok 7 - shortens a long value until it is asked for, and says when one is empty
+      ---
+      duration_ms: 135.262088
+      type: 'test'
+      ...
+    # Subtest: opens its record, and goes back to the trail
+    ok 8 - opens its record, and goes back to the trail
+      ---
+      duration_ms: 131.010371
+      type: 'test'
+      ...
+    1..8
+ok 58 - one entry
+  ---
+  duration_ms: 1256.883643
+  type: 'suite'
+  ...
+# Subtest: how one entry looks
+    # Subtest: sets who, when, each change and why as facts in one card
+    ok 1 - sets who, when, each change and why as facts in one card
+      ---
+      duration_ms: 429.718329
+      type: 'test'
+      ...
+    1..1
+ok 59 - how one entry looks
+  ---
+  duration_ms: 429.840545
+  type: 'suite'
+  ...
+# Subtest: A record's Activity before its history loads
+    # Subtest: counts nothing as 0 and says when it shows, beside the comments
+    ok 1 - counts nothing as 0 and says when it shows, beside the comments
+      ---
+      duration_ms: 108.952616
+      type: 'test'
+      ...
+    # Subtest: keeps what it knew when a kind isn't loaded, and says when that loads
+    ok 2 - keeps what it knew when a kind isn't loaded, and says when that loads
+      ---
+      duration_ms: 6.657433
+      type: 'test'
+      ...
+    # Subtest: offers Try again when the history fails
+    ok 3 - offers Try again when the history fails
+      ---
+      duration_ms: 3.650366
+      type: 'test'
+      ...
+    1..3
+ok 60 - A record's Activity before its history loads
+  ---
+  duration_ms: 119.454337
+  type: 'suite'
+  ...
+# Subtest: an edit that Hum sent back
+    # Subtest: says why, shows the words, and offers both ways on
+    ok 1 - says why, shows the words, and offers both ways on
+      ---
+      duration_ms: 747.52823
+      type: 'test'
+      ...
+    # Subtest: offers only what the person may still do
+    ok 2 - offers only what the person may still do
+      ---
+      duration_ms: 7.926856
+      type: 'test'
+      ...
+    # Subtest: outlines both, with red words on Discard, and paints the note no colour
+    ok 3 - outlines both, with red words on Discard, and paints the note no colour
+      ---
+      duration_ms: 44.290968
+      type: 'test'
+      ...
+    # Subtest: posts the words as a new comment, then lets the refusal go
+    ok 4 - posts the words as a new comment, then lets the refusal go
+      ---
+      duration_ms: 3.496733
+      type: 'test'
+      ...
+    1..4
+ok 61 - an edit that Hum sent back
+  ---
+  duration_ms: 804.862995
+  type: 'suite'
+  ...
+# Subtest: a comment an agent or integration wrote (\#1473)
+    # Subtest: names the program and who confirmed it, with its mark in place of initials
+    ok 1 - names the program and who confirmed it, with its mark in place of initials
+      ---
+      duration_ms: 2.404332
+      type: 'test'
+      ...
+    1..1
+ok 62 - a comment an agent or integration wrote (\#1473)
+  ---
+  duration_ms: 2.613412
+  type: 'suite'
+  ...
+# Subtest: writing a comment
+    # Subtest: has the same things in the same order, with the box named above it
+    ok 1 - has the same things in the same order, with the box named above it
+      ---
+      duration_ms: 83.948326
+      type: 'test'
+      ...
+    # Subtest: chooses who reads it in one row, and says where a message shows
+    ok 2 - chooses who reads it in one row, and says where a message shows
+      ---
+      duration_ms: 44.584043
+      type: 'test'
+      ...
+    # Subtest: lists the people who can read it in one card, and writes the one picked
+    ok 3 - lists the people who can read it in one card, and writes the one picked
+      ---
+      duration_ms: 110.834804
+      type: 'test'
+      ...
+    # Subtest: locks the box while the comment is on its way
+    ok 4 - locks the box while the comment is on its way
+      ---
+      duration_ms: 25.16431
+      type: 'test'
+      ...
+    # Subtest: fills one button, the one that sends
+    ok 5 - fills one button, the one that sends
+      ---
+      duration_ms: 49.161745
+      type: 'test'
+      ...
+    1..5
+ok 63 - writing a comment
+  ---
+  duration_ms: 314.355126
+  type: 'suite'
+  ...
+# (node:2826) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: the notification settings on a phone
+    # Subtest: ends the page and its Save at an iPhone keyboard's top (\#1363)
+    ok 1 - ends the page and its Save at an iPhone keyboard's top (\#1363)
+      ---
+      duration_ms: 898.127739
+      type: 'test'
+      ...
+    # Subtest: lists each event with a named switch for push and email
+    ok 2 - lists each event with a named switch for push and email
+      ---
+      duration_ms: 55.536576
+      type: 'test'
+      ...
+    # Subtest: leaves out the channels this server doesn't send
+    ok 3 - leaves out the channels this server doesn't send
+      ---
+      duration_ms: 56.346511
+      type: 'test'
+      ...
+    # Subtest: finds an event by its name and says when there is none
+    ok 4 - finds an event by its name and says when there is none
+      ---
+      duration_ms: 62.923138
+      type: 'test'
+      ...
+    # Subtest: offers the way back to the site's choice under a changed switch, then saves
+    ok 5 - offers the way back to the site's choice under a changed switch, then saves
+      ---
+      duration_ms: 165.077868
+      type: 'test'
+      ...
+    # Subtest: sets quiet hours in rows, with the hours below their own switch
+    ok 6 - sets quiet hours in rows, with the hours below their own switch
+      ---
+      duration_ms: 127.903786
+      type: 'test'
+      ...
+    # Subtest: locks every setting without a signal, while it saves and with no access
+    ok 7 - locks every setting without a signal, while it saves and with no access
+      ---
+      duration_ms: 101.991561
+      type: 'test'
+      ...
+    # Subtest: keeps what was chosen when a save fails, and asks before it is left
+    ok 8 - keeps what was chosen when a save fails, and asks before it is left
+      ---
+      duration_ms: 32.688786
+      type: 'test'
+      ...
+    # Subtest: says that it is loading, and that it couldn't
+    ok 9 - says that it is loading, and that it couldn't
+      ---
+      duration_ms: 7.374554
+      type: 'test'
+      ...
+    # Subtest: gives every row its full height and every word its room and contrast
+    ok 10 - gives every row its full height and every word its room and contrast
+      ---
+      duration_ms: 388.747298
+      type: 'test'
+      ...
+    # Subtest: opens from Settings as a row with its icon
+    ok 11 - opens from Settings as a row with its icon
+      ---
+      duration_ms: 71.078774
+      type: 'test'
+      ...
+    1..11
+ok 64 - the notification settings on a phone
+  ---
+  duration_ms: 1970.530539
+  type: 'suite'
+  ...
+# (node:2897) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: the notifications at the largest text
+    # Subtest: ios: gives the heading its own line and cuts no title
+    ok 1 - ios: gives the heading its own line and cuts no title
+      ---
+      duration_ms: 959.417741
+      type: 'test'
+      ...
+    # Subtest: android: gives the heading its own line and cuts no title
+    ok 2 - android: gives the heading its own line and cuts no title
+      ---
+      duration_ms: 30.419967
+      type: 'test'
+      ...
+    1..2
+ok 65 - the notifications at the largest text
+  ---
+  duration_ms: 990.783496
+  type: 'suite'
+  ...
+# Subtest: the Inbox tab on a phone
+    # Subtest: lists what waits, then the notifications, in today's order
+    ok 1 - lists what waits, then the notifications, in today's order
+      ---
+      duration_ms: 81.223583
+      type: 'test'
+      ...
+    # Subtest: counts what waits in the row's own words, with no filled badge
+    ok 2 - counts what waits in the row's own words, with no filled badge
+      ---
+      duration_ms: 186.064346
+      type: 'test'
+      ...
+    # Subtest: offers Mark all read as a blue text button, only while something is unread
+    ok 3 - offers Mark all read as a blue text button, only while something is unread
+      ---
+      duration_ms: 124.2072
+      type: 'test'
+      ...
+    # Subtest: tells an unread row by its weight and a word, in the same colours as a read one
+    ok 4 - tells an unread row by its weight and a word, in the same colours as a read one
+      ---
+      duration_ms: 95.323138
+      type: 'test'
+      ...
+    # Subtest: marks a row read from its menu where it can't be swiped
+    ok 5 - marks a row read from its menu where it can't be swiped
+      ---
+      duration_ms: 24.119231
+      type: 'test'
+      ...
+    # Subtest: opens the updates of a row that stands for several
+    ok 6 - opens the updates of a row that stands for several
+      ---
+      duration_ms: 21.97775
+      type: 'test'
+      ...
+    # Subtest: keeps every state in today's words
+    ok 7 - keeps every state in today's words
+      ---
+      duration_ms: 93.810311
+      type: 'test'
+      ...
+    # Subtest: says a failed load on an iPhone and tries again
+    ok 8 - says a failed load on an iPhone and tries again
+      ---
+      duration_ms: 46.148925
+      type: 'test'
+      ...
+    # Subtest: gives every control its full target and every word enough contrast
+    ok 9 - gives every control its full target and every word enough contrast
+      ---
+      duration_ms: 106.488636
+      type: 'test'
+      ...
+    1..9
+ok 66 - the Inbox tab on a phone
+  ---
+  duration_ms: 780.219095
+  type: 'suite'
+  ...
+# (node:2980) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: a proposal says what it said, in the same order
+    # Subtest: a change
+    ok 1 - a change
+      ---
+      duration_ms: 771.790142
+      type: 'test'
+      ...
+    # Subtest: its sources open
+    ok 2 - its sources open
+      ---
+      duration_ms: 55.986118
+      type: 'test'
+      ...
+    # Subtest: being edited
+    ok 3 - being edited
+      ---
+      duration_ms: 203.746228
+      type: 'test'
+      ...
+    # Subtest: changed since
+    ok 4 - changed since
+      ---
+      duration_ms: 96.69749
+      type: 'test'
+      ...
+    # Subtest: a new work order
+    ok 5 - a new work order
+      ---
+      duration_ms: 25.572587
+      type: 'test'
+      ...
+    # Subtest: for a person who can't decide
+    ok 6 - for a person who can't decide
+      ---
+      duration_ms: 5.933333
+      type: 'test'
+      ...
+    # Subtest: with no signal
+    ok 7 - with no signal
+      ---
+      duration_ms: 14.213467
+      type: 'test'
+      ...
+    # Subtest: without a source, after Hum said no
+    ok 8 - without a source, after Hum said no
+      ---
+      duration_ms: 12.649969
+      type: 'test'
+      ...
+    1..8
+ok 67 - a proposal says what it said, in the same order
+  ---
+  duration_ms: 1188.088033
+  type: 'suite'
+  ...
+# Subtest: a proposal's look
+    # Subtest: gives the three choices one outline each at full width, and red words to Reject
+    ok 1 - gives the three choices one outline each at full width, and red words to Reject
+      ---
+      duration_ms: 46.888516
+      type: 'test'
+      ...
+    # Subtest: puts what changes in one card and the sources in another, with nothing round them
+    ok 2 - puts what changes in one card and the sources in another, with nothing round them
+      ---
+      duration_ms: 56.930022
+      type: 'test'
+      ...
+    # Subtest: strikes the value that goes, and sets the new one in bold on a line of its own
+    ok 3 - strikes the value that goes, and sets the new one in bold on a line of its own
+      ---
+      duration_ms: 8.313913
+      type: 'test'
+      ...
+    # Subtest: marks a value that moved with a sign and a word
+    ok 4 - marks a value that moved with a sign and a word
+      ---
+      duration_ms: 27.624432
+      type: 'test'
+      ...
+    # Subtest: opens a source that is a work order, and only that
+    ok 5 - opens a source that is a work order, and only that
+      ---
+      duration_ms: 5.901679
+      type: 'test'
+      ...
+    1..5
+ok 68 - a proposal's look
+  ---
+  duration_ms: 146.119139
+  type: 'suite'
+  ...
+# Subtest: deciding
+    # Subtest: sends the proposal as it stands, or with what the person wrote
+    ok 1 - sends the proposal as it stands, or with what the person wrote
+      ---
+      duration_ms: 15.628409
+      type: 'test'
+      ...
+    # Subtest: waits for both sides of a clash to be chosen from, and none is chosen first
+    ok 2 - waits for both sides of a clash to be chosen from, and none is chosen first
+      ---
+      duration_ms: 18.713969
+      type: 'test'
+      ...
+    # Subtest: keeps the values still while the choice is on its way
+    ok 3 - keeps the values still while the choice is on its way
+      ---
+      duration_ms: 8.89253
+      type: 'test'
+      ...
+    1..3
+ok 69 - deciding
+  ---
+  duration_ms: 43.43321
+  type: 'suite'
+  ...
+# Subtest: rejecting
+    # Subtest: asks for a reason first, and sends it without its spaces
+    ok 1 - asks for a reason first, and sends it without its spaces
+      ---
+      duration_ms: 120.627757
+      type: 'test'
+      ...
+    # Subtest: shows the full reject question in the iOS sheet body
+    ok 2 - shows the full reject question in the iOS sheet body
+      ---
+      duration_ms: 13.135495
+      type: 'test'
+      ...
+    # Subtest: counts only near the end, and stops at it
+    ok 3 - counts only near the end, and stops at it
+      ---
+      duration_ms: 110.448538
+      type: 'test'
+      ...
+    # Subtest: fills one button with red, on Android's sheet, and nothing on the page
+    ok 4 - fills one button with red, on Android's sheet, and nothing on the page
+      ---
+      duration_ms: 101.401793
+      type: 'test'
+      ...
+    1..4
+ok 70 - rejecting
+  ---
+  duration_ms: 345.879005
+  type: 'suite'
+  ...
+# Subtest: the list of proposals
+    # Subtest: reads as it did, in one card on both phones, and opens each
+    ok 1 - reads as it did, in one card on both phones, and opens each
+      ---
+      duration_ms: 131.351195
+      type: 'test'
+      ...
+    # Subtest: keeps its loading, empty and failed states
+    ok 2 - keeps its loading, empty and failed states
+      ---
+      duration_ms: 49.209648
+      type: 'test'
+      ...
+    1..2
+ok 71 - the list of proposals
+  ---
+  duration_ms: 180.741897
+  type: 'suite'
+  ...
+# Subtest: a choice that comes back late
+    # Subtest: is named by its record and its agent, without a guess
+    ok 1 - is named by its record and its agent, without a guess
+      ---
+      duration_ms: 0.732041
+      type: 'test'
+      ...
+    # Subtest: is said after the person has left the proposal's own page
+    ok 2 - is said after the person has left the proposal's own page
+      ---
+      duration_ms: 82.449337
+      type: 'test'
+      ...
+    # Subtest: says that an Undo didn't go through, and lets the list say where the proposal stands
+    ok 3 - says that an Undo didn't go through, and lets the list say where the proposal stands
+      ---
+      duration_ms: 27.088037
+      type: 'test'
+      ...
+    # Subtest: reveals the tapped proposal at its offset inside the stack
+    ok 4 - reveals the tapped proposal at its offset inside the stack
+      ---
+      duration_ms: 56.584608
+      type: 'test'
+      ...
+    # Subtest: shows Undo beside the proposal it takes back
+    ok 5 - shows Undo beside the proposal it takes back
+      ---
+      duration_ms: 37.1096
+      type: 'test'
+      ...
+    # Subtest: is said on a work order whose proposal has gone, in the page
+    ok 6 - is said on a work order whose proposal has gone, in the page
+      ---
+      duration_ms: 16.215754
+      type: 'test'
+      ...
+    # Subtest: is said once the work order is closed
+    ok 7 - is said once the work order is closed
+      ---
+      duration_ms: 6.210564
+      type: 'test'
+      ...
+    # Subtest: says in the work order that an Undo came too late
+    ok 8 - says in the work order that an Undo came too late
+      ---
+      duration_ms: 7.967929
+      type: 'test'
+      ...
+    1..8
+ok 72 - a choice that comes back late
+  ---
+  duration_ms: 235.110586
+  type: 'suite'
+  ...
+# Subtest: the interval proposal card (\#526)
+    # Subtest: shows a waiting proposal, and nothing without one
+    ok 1 - shows a waiting proposal, and nothing without one
+      ---
+      duration_ms: 0.744356
+      type: 'test'
+      ...
+    # Subtest: offline shows the kept copy only, and a failed read asks for a retry
+    ok 2 - offline shows the kept copy only, and a failed read asks for a retry
+      ---
+      duration_ms: 0.124649
+      type: 'test'
+      ...
+    # Subtest: keeps a copy for one version of the PM
+    ok 3 - keeps a copy for one version of the PM
+      ---
+      duration_ms: 0.19742
+      type: 'test'
+      ...
+    # Subtest: gives each row its count, and no count with nothing to open
+    ok 4 - gives each row its count, and no count with nothing to open
+      ---
+      duration_ms: 12.325722
+      type: 'test'
+      ...
+    # Subtest: lists a row's records to pick from, a work order with its title
+    ok 5 - lists a row's records to pick from, a work order with its title
+      ---
+      duration_ms: 0.295727
+      type: 'test'
+      ...
+    # Subtest: names the version approving makes
+    ok 6 - names the version approving makes
+      ---
+      duration_ms: 0.088426
+      type: 'test'
+      ...
+    1..6
+ok 73 - the interval proposal card (\#526)
+  ---
+  duration_ms: 14.671504
+  type: 'suite'
+  ...
+# Subtest: the next due line from the phone's PM (\#526)
+    # Subtest: moves the date, or keeps an open order's
+    ok 1 - moves the date, or keeps an open order's
+      ---
+      duration_ms: 4.207124
+      type: 'test'
+      ...
+    # Subtest: moves a combined PM's due reading, from the readings the phone holds
+    ok 2 - moves a combined PM's due reading, from the readings the phone holds
+      ---
+      duration_ms: 4.33104
+      type: 'test'
+      ...
+    # Subtest: says nothing for a PM switched off or paused
+    ok 3 - says nothing for a PM switched off or paused
+      ---
+      duration_ms: 0.488305
+      type: 'test'
+      ...
+    1..3
+ok 74 - the next due line from the phone's PM (\#526)
+  ---
+  duration_ms: 9.336428
+  type: 'suite'
+  ...
+# Subtest: deciding an interval proposal (\#526)
+    # Subtest: approves with an empty body and dismisses with the reason
+    ok 1 - approves with an empty body and dismisses with the reason
+      ---
+      duration_ms: 41.349662
+      type: 'test'
+      ...
+    # Subtest: closes with who changed the PM or decided first
+    ok 2 - closes with who changed the PM or decided first
+      ---
+      duration_ms: 1.724236
+      type: 'test'
+      ...
+    # Subtest: tells a lost role from a proposal that is gone
+    ok 3 - tells a lost role from a proposal that is gone
+      ---
+      duration_ms: 1.407589
+      type: 'test'
+      ...
+    # Subtest: keeps the sheet for a reason or a PM save refusal
+    ok 4 - keeps the sheet for a reason or a PM save refusal
+      ---
+      duration_ms: 2.575799
+      type: 'test'
+      ...
+    # Subtest: never resends a lost answer: it reads what happened
+    ok 5 - never resends a lost answer: it reads what happened
+      ---
+      duration_ms: 4.50124
+      type: 'test'
+      ...
+    # Subtest: takes the card away once decided, and only its buttons with the role
+    ok 6 - takes the card away once decided, and only its buttons with the role
+      ---
+      duration_ms: 0.204995
+      type: 'test'
+      ...
+    # Subtest: reads the PM and its versions again, and notes the approval
+    ok 7 - reads the PM and its versions again, and notes the approval
+      ---
+      duration_ms: 1.306321
+      type: 'test'
+      ...
+    # Subtest: fails the load on an answer it can't read
+    ok 8 - fails the load on an answer it can't read
+      ---
+      duration_ms: 0.652051
+      type: 'test'
+      ...
+    1..8
+ok 75 - deciding an interval proposal (\#526)
+  ---
+  duration_ms: 54.096062
+  type: 'suite'
+  ...
+# (node:3037) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: close-out from a note on the phone (\#165)
+    # Subtest: lets Complete go with no typed fields once a note is queued at a site that drafts, and holds Close
+    ok 1 - lets Complete go with no typed fields once a note is queued at a site that drafts, and holds Close
+      ---
+      duration_ms: 74.296414
+      type: 'test'
+      ...
+    # Subtest: holds Complete for the typed fields at a site that doesn't draft
+    ok 2 - holds Complete for the typed fields at a site that doesn't draft
+      ---
+      duration_ms: 21.436772
+      type: 'test'
+      ...
+    # Subtest: lets Complete go and says Hum decides when the phone was never told
+    ok 3 - lets Complete go and says Hum decides when the phone was never told
+      ---
+      duration_ms: 39.642087
+      type: 'test'
+      ...
+    # Subtest: completes from the sheet with no confirm queued while the draft is on its way
+    ok 4 - completes from the sheet with no confirm queued while the draft is on its way
+      ---
+      duration_ms: 27.060707
+      type: 'test'
+      ...
+    # Subtest: confirms Hum's draft offline: offered fields fill, a typed cause stays, and Close is free
+    ok 5 - confirms Hum's draft offline: offered fields fill, a typed cause stays, and Close is free
+      ---
+      duration_ms: 15.042113
+      type: 'test'
+      ...
+    # Subtest: sends explicit omissions for a proposal field and follow-up when confirming for Dana
+    ok 6 - sends explicit omissions for a proposal field and follow-up when confirming for Dana
+      ---
+      duration_ms: 20.958736
+      type: 'test'
+      ...
+    # Subtest: keeps the typed close-out and queues neither decision if a replacement arrives before the tap
+    ok 7 - keeps the typed close-out and queues neither decision if a replacement arrives before the tap
+      ---
+      duration_ms: 15.161521
+      type: 'test'
+      ...
+    # Subtest: refuses an edit on a field Hum didn't offer, and confirms nothing before Hum has drafted
+    ok 8 - refuses an edit on a field Hum didn't offer, and confirms nothing before Hum has drafted
+      ---
+      duration_ms: 27.69391
+      type: 'test'
+      ...
+    # Subtest: dismisses the draft offline: Complete waits for the typed fields again
+    ok 9 - dismisses the draft offline: Complete waits for the typed fields again
+      ---
+      duration_ms: 44.746922
+      type: 'test'
+      ...
+    # Subtest: holds Close while the pulled draft is drafting or ready, whatever the work type requires
+    ok 10 - holds Close while the pulled draft is drafting or ready, whatever the work type requires
+      ---
+      duration_ms: 31.31871
+      type: 'test'
+      ...
+    # Subtest: frees Close once the draft is confirmed, dismissed (queued or pulled) or failed
+    ok 11 - frees Close once the draft is confirmed, dismissed (queued or pulled) or failed
+      ---
+      duration_ms: 108.091045
+      type: 'test'
+      ...
+    1..11
+ok 76 - close-out from a note on the phone (\#165)
+  ---
+  duration_ms: 427.341984
+  type: 'suite'
+  ...
+1..76
+# tests 323
+# suites 69
+# pass 323
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 43373.035345
+EXIT 0

@@ -1,0 +1,4 @@
+Covered code changed since origin/main; compare the diff with the model (SKILL.md, "When a change needs it"):
+apps/server/src/comments.ts
+apps/server/src/sync/comments.ts
+EXIT 0
