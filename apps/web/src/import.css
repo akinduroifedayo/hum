@@ -759,8 +759,12 @@
   overflow-wrap: anywhere;
 }
 .import-table.import-values th:first-child {
-  background: transparent;
   position: static;
+}
+@media (max-width: 767px) {
+  .import-table.import-values tbody th:first-child {
+    background: transparent;
+  }
 }
 .import-table.import-values th:nth-child(2) {
   width: 80px;
