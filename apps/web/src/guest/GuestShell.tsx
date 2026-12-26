@@ -28,6 +28,7 @@ import {
   type GuestAction,
   guestActions,
   guestMinutes,
+  guestStartHeld,
   guestToday,
 } from "../guest-model.ts";
 import { emailLink } from "../links.ts";
@@ -421,6 +422,8 @@ function Work({
 
   const value = detail.value;
   const order = value.work_order;
+  const startHeld = guestStartHeld(value);
+  const heldId = `${order.id}-held`;
   const assignedCount = value.assigned_bin_count;
   const countState =
     assignedCount &&
@@ -459,7 +462,10 @@ function Work({
         : await works.logTime(order.id, { kind: action.entry });
     setBusy(false);
     if (got.ok) setDetail({ kind: "ready", value: got.value });
-    else
+    else if (got.error.error === "work_order_waiting_approval") {
+      notify(guestCopy.startHeld);
+      void load();
+    } else
       notify(
         got.error.error === "no_connection"
           ? guestCopy.reconnect
@@ -662,6 +668,11 @@ function Work({
         <p className="guest-body">
           {guestCopy.yourTime(guestMinutes(value, personId, nowIso))}
         </p>
+        {startHeld ? (
+          <p id={heldId} className="guest-note">
+            {guestCopy.startHeld}
+          </p>
+        ) : null}
         <div className="guest-actions">
           {guestActions(value, personId, nowIso).map((action) => (
             <button
@@ -672,7 +683,8 @@ function Work({
                   ? "hum-btn hum-btn--secondary"
                   : "hum-btn hum-btn--primary"
               }
-              disabled={!online || busy}
+              disabled={!online || busy || startHeld}
+              aria-describedby={startHeld ? heldId : undefined}
               onClick={() => void act(action)}
             >
               {label(action)}

@@ -158,11 +158,12 @@ import {
 } from "./week-lock.ts";
 import {
   approvalAtStart,
-  approvalsWaiting,
   askForApproval,
   endCancelledApproval,
+  guestApproval,
   recordStartedBefore,
   ruledWorkOf,
+  withApprovals,
 } from "./work-order-approvals.ts";
 import { effectiveWorkOrderReadiness } from "./work-order-readiness.ts";
 import {
@@ -426,12 +427,9 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
      ORDER BY m.created_at, m.id`,
     [id],
   );
-  const approval = (await approvalsWaiting(db, [id])).get(id);
+  const [approved] = await withApprovals(db, [toOrder(await readRow(db, id))]);
   return {
-    work_order: {
-      ...toOrder(await readRow(db, id)),
-      ...(approval && { approval }),
-    },
+    work_order: approved as WorkOrder,
     events: events.rows.map(toEvent),
     media: media.rows.map(mediaOf).filter((m): m is Media => m !== null),
     holds: await holdsOf(db, id),
@@ -457,8 +455,10 @@ async function readGuestDetail(
   guestId: string,
 ): Promise<WorkOrderDetail> {
   const full = await readDetail(db, id);
-  // Who an approval waits for is staff's to see, as with an agent's proposal.
-  const { approval: _, ...order } = full.work_order;
+  const order = {
+    ...full.work_order,
+    approval: guestApproval(full.work_order.approval),
+  };
   const assignedBinCount = (
     await db.query<NonNullable<WorkOrderDetail["assigned_bin_count"]>>(
       `SELECT a.id, b.id AS bin_id, p.name AS part_name,
@@ -870,7 +870,7 @@ export async function applyWorkOrderCommand(
     )
   )
     return { error: "work_order_not_assigned" };
-  const approval =
+  const waiting =
     step.to === "in_progress"
       ? await approvalAtStart(tx, current.site_id, id)
       : null;
@@ -880,7 +880,8 @@ export async function applyWorkOrderCommand(
     hasStarted:
       step.to === "in_progress" && (await hasWorkOrderStarted(tx.client, id)),
     readiness: readinessOf(current.readiness),
-    approval,
+    approval: waiting?.approval ?? null,
+    offline: waiting?.offline ?? false,
   });
   if ("error" in start) return { error: start.error };
 
@@ -930,8 +931,8 @@ export async function applyWorkOrderCommand(
     status: step.to,
     ...(move.from === "scheduled" && step.to === "planned" ? unscheduled : {}),
   });
-  if (approval && start.start === "first")
-    await recordStartedBefore(tx, approval.id, id);
+  if (waiting && start.start === "first")
+    await recordStartedBefore(tx, waiting.id, id);
   if (draftPending) await setDraftPending(tx, "");
   await setReason(tx, "");
   // Notifications rule 3: the people on the work hear of these moves.
@@ -1414,15 +1415,8 @@ export function createWorkOrdersService({
         [siteId],
       );
       const orders = await workOrdersAt(pool, siteId);
-      const approvals = await approvalsWaiting(
-        pool,
-        orders.map((order) => order.id),
-      );
       return {
-        work_orders: orders.map((order) => {
-          const approval = approvals.get(order.id);
-          return approval ? { ...order, approval } : order;
-        }),
+        work_orders: await withApprovals(pool, orders),
         ...(includeBreakIn
           ? {
               break_in_work_order_ids: await breakInWorkOrderIds(
@@ -1670,7 +1664,13 @@ export function createWorkOrdersService({
          ORDER BY w.priority, w.code, w.id`,
         [personId],
       );
-      return { work_orders: res.rows };
+      const orders = await withApprovals(pool, res.rows);
+      return {
+        work_orders: orders.map((order) => ({
+          ...order,
+          approval: guestApproval(order.approval),
+        })),
+      };
     },
 
     async detail(personId, id) {
@@ -1971,7 +1971,10 @@ export function createWorkOrdersService({
          ORDER BY e.work_order_id, e.created_at DESC`,
         [site, ids],
       );
-      const workOrders = orders.rows.map((r) => toOrder(toRow(r)));
+      const workOrders = await withApprovals(
+        pool,
+        orders.rows.map((r) => toOrder(toRow(r))),
+      );
       const crews = mayDo(held, "recordAssetDowntime")
         ? await crewsOf(pool, site)
         : [];

@@ -55,10 +55,7 @@ it("asks nobody at a site with rules off, or for work no rule matches", async ()
   assert.equal(await approvalOf(other), null);
   await rules("PATCH", "", { on: false });
   const off = await make({ work_type: "improvement" });
-  const { work_order } = await ok(
-    call("Planner", "GET", `/api/work-orders/${off}`),
-  );
-  assert.ok(!("approval" in work_order), "the answer is as it was before");
+  assert.equal(await approvalOf(off), null);
   await schedule(off);
   assert.deepEqual(await answer(start(off)), [200, "in_progress"]);
   assert.deepEqual(await history(off), []);

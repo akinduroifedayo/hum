@@ -6,7 +6,10 @@ import {
 } from "@hum/db";
 import {
   approvalDeciders,
+  approvalStopsStart,
   type Role,
+  type StartApproval,
+  type WaitingApproval,
   type WorkOrderApproval,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
@@ -34,7 +37,7 @@ const EMERGENCY = `(w.unplanned OR (w.urgency = 'emergency' AND NOT hum_is_agent
 export async function approvalsWaiting(
   db: Db,
   orders: readonly string[],
-): Promise<Map<string, WorkOrderApproval>> {
+): Promise<Map<string, WaitingApproval>> {
   const { rows } = await db.query<{
     id: string;
     site_id: string;
@@ -94,6 +97,31 @@ export async function approvalsWaiting(
       },
     ]),
   );
+}
+
+/** Work orders with what Hum finds of each one's approval, null for none, in one read. */
+export async function withApprovals<W extends { id: string }>(
+  db: Db,
+  orders: readonly W[],
+): Promise<(W & { approval: WaitingApproval | null })[]> {
+  const waiting = await approvalsWaiting(
+    db,
+    orders.map((order) => order.id),
+  );
+  return orders.map((order) => ({
+    ...order,
+    approval: waiting.get(order.id) ?? null,
+  }));
+}
+
+/**
+ * An approval as a guest reads it: only that the start is held. Who decides,
+ * by which rule and since when are staff's to see.
+ */
+export function guestApproval(
+  approval: WorkOrderApproval | null | undefined,
+): WorkOrderApproval | null {
+  return approvalStopsStart(approval) ? { state: "held" } : null;
 }
 
 /** The part of a work order's row the rules read. */
@@ -160,8 +188,8 @@ export async function askForApproval(
   const row = rows[0];
   if (!row) return;
   const work = ruledWorkOf(row);
-  // An import asks nobody (rule 4).
-  if (before ? sameWork(before, work) : row.imported) return;
+  // An import asks nobody, for work it brings or changes (rule 4).
+  if (row.imported || (before && sameWork(before, work))) return;
   await lockApprovals(tx, row.site_id, "work_order");
   const rule = await firstApprovalRule(
     tx.client,
@@ -197,7 +225,7 @@ export async function approvalAtStart(
   tx: ActorTx,
   site: string,
   order: string,
-): Promise<{ id: string; emergency: boolean; offline: boolean } | null> {
+): Promise<{ id: string; approval: StartApproval; offline: boolean } | null> {
   if (!(await waitingOn(tx, order))) return null;
   await lockApprovals(tx, site, "work_order");
   const { rows } = await tx.client.query<{
@@ -211,7 +239,18 @@ export async function approvalAtStart(
      WHERE a.work_order_id = $1 AND a.state = 'waiting'`,
     [order],
   );
-  return rows[0] ?? null;
+  const row = rows[0];
+  return row
+    ? {
+        id: row.id,
+        approval: {
+          state: "waiting",
+          emergency: row.emergency,
+          started_before: false,
+        },
+        offline: row.offline,
+      }
+    : null;
 }
 
 /** Records that the work started before anyone decided (rules 6 and 7). */

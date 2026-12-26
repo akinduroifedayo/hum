@@ -66,6 +66,7 @@ import {
   type WorkOrderStatus,
   type WorkOrdersView,
   type WorkType,
+  withKnownApproval,
   workingRunsAround,
   workOrderLists,
   workOrderStatuses,
@@ -606,9 +607,12 @@ export function detailAfter(
       fromWrite && previous?.work_order.id === result.value.work_order.id
         ? previous.request_photo_ids
         : undefined;
-    const detail = photos
-      ? { request_photo_ids: photos, ...result.value }
-      : result.value;
+    const { value } = result;
+    const detail = {
+      ...(photos && { request_photo_ids: photos }),
+      ...value,
+      work_order: withKnownApproval(previous?.work_order, value.work_order),
+    };
     return { kind: "loaded", detail, at: now };
   }
   if (result.error.error === "not_found")
@@ -657,7 +661,22 @@ export function withOrder(
   order: WorkOrder,
 ): WorkOrdersView {
   const others = view.work_orders.filter((w) => w.id !== order.id);
-  return { ...view, work_orders: [order, ...others] };
+  const known = view.work_orders.find((w) => w.id === order.id);
+  return { ...view, work_orders: [withKnownApproval(known, order), ...others] };
+}
+
+/** A list read again, with what the one before it knew of each approval. */
+export function listAfter(
+  was: WorkOrdersView | null,
+  view: WorkOrdersView,
+): WorkOrdersView {
+  const known = new Map(was?.work_orders.map((order) => [order.id, order]));
+  return {
+    ...view,
+    work_orders: view.work_orders.map((order) =>
+      withKnownApproval(known.get(order.id), order),
+    ),
+  };
 }
 
 export function refusalText(

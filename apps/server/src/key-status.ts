@@ -104,7 +104,10 @@ const ANSWERS: Readonly<Record<string, (body: Answer) => void>> = {
     statuses(body.work_orders);
     each(body.work_orders, withoutApproval);
   },
-  "/api/assets/:id/work-orders": (body) => statuses(body.work_orders),
+  "/api/assets/:id/work-orders": (body) => {
+    statuses(body.work_orders);
+    each(body.work_orders, withoutApproval);
+  },
   "/api/work-orders/:id": (body) => {
     withoutApproval(body.work_order);
     rename(body.work_order, "status");

@@ -13,6 +13,7 @@ import {
   parseAgentWithKey,
   parseApprovalRules,
   type Role,
+  type WaitingApproval,
   type WorkOrderDetail,
   workOrderOf,
 } from "@hum/session";
@@ -120,9 +121,16 @@ export const edit = (order: string, changes: object) =>
 export const cost = (order: string, estimated_cost: number | null) =>
   edit(order, { estimated_cost });
 
-export async function approvalOf(order: string, who: Who = "Technician") {
+/** What staff read: always said, and never only that it is held. */
+export async function approvalOf(
+  order: string,
+  who: Who = "Technician",
+): Promise<WaitingApproval | null> {
   const detail = await ok(call(who, "GET", `/api/work-orders/${order}`));
-  return workOrderOf(detail.work_order)?.approval ?? null;
+  const approval = workOrderOf(detail.work_order)?.approval;
+  assert.ok(approval !== undefined, "a staff answer says it");
+  assert.ok(approval?.state !== "held", "staff read all of it");
+  return approval;
 }
 export const ruleOf = async (order: string) =>
   (await approvalOf(order))?.rule.name ?? null;
@@ -286,3 +294,30 @@ export const endAccess = (person: string) =>
       access_ended_by: h.admin,
     }),
   );
+
+let guests = 0;
+/** A contractor guest on this work order, signed in through their link. */
+export async function guestOn(order: string) {
+  guests += 1;
+  const invited = await ok(
+    call("Planner", "POST", `/api/sites/${site}/guests`, {
+      name: `Kai Sample ${guests}`,
+      email: `kai.${guests}@contractor.example`,
+      ends_on: "2099-12-31",
+    }),
+  );
+  const { body } = await send({}, "POST", `/api/links/${invited.link.token}`, {
+    password: "correct horse battery staple",
+    client: "phone",
+    device_id: randomUUID(),
+  });
+  assert.ok(body.token, JSON.stringify(body));
+  const person = invited.guest.id as string;
+  await edit(order, { assignee_ids: [person] });
+  const guest = h.bearer(body.token);
+  return {
+    person,
+    call: (method: string, path: string, sent?: unknown) =>
+      send(guest, method, path, sent),
+  };
+}
