@@ -985,6 +985,287 @@ describe("drafting at a site", () => {
         : reviewed.error;
     }
 
+    describe("a part answers only for its own place in the request", () => {
+      const event = { value: "work_order_created", said: "is created" };
+      const raised = (said: string) => ({ value: "work_order_created", said });
+      const breakdown = (said = "breakdown") => ({
+        kind: "work_type",
+        value: "breakdown",
+        said,
+      });
+      const to = (kind: string, said: string, value?: string) => ({
+        kind,
+        said,
+        ...(value && { value }),
+      });
+      const tell = (...recipients: object[]) => ({
+        kind: "notify",
+        said: "tell",
+        recipients,
+      });
+      const crewB = to("crew", "Crew B");
+      const riley = to("person", "Riley Sample");
+      const planner = to("role", "the Planner", "Planner");
+      let at: Awaited<ReturnType<typeof plant>>;
+      before(async () => {
+        at = await plant("Planner");
+        await make("site_member", {
+          site_id: at.site,
+          person_id: await h.person("Riley Sample"),
+          roles: ["Technician"],
+        });
+      });
+      const drafted = async (request: string, over: object) => {
+        reply = () => Response.json({ ...answer(), name: null, ...over });
+        const got = isDraft(await drafts.draft(at.person, at.site, request));
+        const reviewed = await drafts.review(at.person, at.site, {
+          proof: got.proof,
+          rule: {
+            ...got.draft,
+            id: randomUUID(),
+            name: "Mine",
+            event: "work_order_created",
+            actions: [
+              {
+                kind: "notify",
+                people: [],
+                roles: ["Admin"],
+                crews: [at.crew],
+              },
+            ],
+          },
+        });
+        return { got, reviewed };
+      };
+
+      for (const [request, over, left] of [
+        [
+          "When a breakdown is created for Crew B, tell Crew B",
+          { event, conditions: [breakdown()], actions: [tell(crewB)] },
+          "Crew B",
+        ],
+        [
+          "When a breakdown is created for Crew B tell Crew B",
+          { event, conditions: [breakdown()], actions: [tell(crewB)] },
+          "Crew B",
+        ],
+        [
+          "Tell Crew B when a breakdown is created for Crew B",
+          { event, conditions: [breakdown()], actions: [tell(crewB)] },
+          "Crew B",
+        ],
+        [
+          "When a breakdown is created for Crew Z, tell Crew Z",
+          {
+            event,
+            conditions: [breakdown()],
+            actions: [tell(to("crew", "Crew Z"))],
+          },
+          "Crew Z",
+        ],
+        [
+          "When a breakdown is created, tell Crew B about jobs for Crew B",
+          { event, conditions: [breakdown()], actions: [tell(crewB)] },
+          "Crew B",
+        ],
+        [
+          "When the Planner raises a breakdown, tell the Planner",
+          {
+            event: raised("raises"),
+            conditions: [breakdown()],
+            actions: [tell(planner)],
+          },
+          "Planner",
+        ],
+        [
+          "When Riley Sample raises a breakdown, tell Riley Sample",
+          {
+            event: raised("raises"),
+            conditions: [breakdown()],
+            actions: [tell(riley)],
+          },
+          "Riley Sample",
+        ],
+        [
+          "When a breakdown is created for Crew B, tell the Planner",
+          { event, conditions: [breakdown()], actions: [tell(crewB, planner)] },
+          "Crew B",
+        ],
+        [
+          "When a breakdown is created, tell Crew B and the Planner",
+          {
+            event,
+            conditions: [breakdown(), crewB],
+            actions: [tell(planner)],
+          },
+          "Crew B",
+        ],
+        [
+          "When a breakdown is created, tell Riley Sample and the Planner",
+          {
+            event,
+            conditions: [breakdown(), to("raised_by", "Riley Sample")],
+            actions: [tell(planner)],
+          },
+          "Riley Sample",
+        ],
+        [
+          "When a breakdown is created by the Planner, tell Crew B",
+          { event, conditions: [breakdown()], actions: [tell(crewB, planner)] },
+          "Planner",
+        ],
+        [
+          "When a breakdown is created for Crew Z, tell the Planner",
+          {
+            event,
+            conditions: [breakdown()],
+            actions: [tell(to("crew", "Crew Z"), planner)],
+          },
+          "Crew Z",
+        ],
+        [
+          "When a breakdown is created, tell the Planner when Crew B is on",
+          { event, conditions: [breakdown()], actions: [tell(planner, crewB)] },
+          "Crew B",
+        ],
+        [
+          "When a breakdown is created, tell Crew B people raise Line 9 breakdowns",
+          {
+            event,
+            conditions: [breakdown()],
+            actions: [
+              tell(crewB),
+              { kind: "raise_work_order", said: "raise Line 9 breakdowns" },
+            ],
+          },
+          "Line 9",
+        ],
+        ...[
+          "When people raise Line 9 breakdowns, tell Crew B",
+          "When people raise Line 9 breakdowns tell Crew B",
+          "Tell Crew B when people raise Line 9 breakdowns",
+          "Tell Crew B as people raise Line 9 breakdowns",
+          "As people raise Line 9 breakdowns, tell Crew B when they do",
+          "When people log, raise Line 9 breakdowns, tell Crew B",
+        ].map(
+          (request) =>
+            [
+              request,
+              {
+                event: raised("raise"),
+                conditions: [breakdown("breakdowns")],
+                actions: [
+                  tell(crewB),
+                  { kind: "raise_work_order", said: "raise Line 9 breakdowns" },
+                ],
+              },
+              "Line 9",
+            ] as const,
+        ),
+        ...(
+          [
+            ["fill_blanks", "set Line 9"],
+            ["use_checklist", "use Line 9"],
+            ["call_webhook", "call Line 9"],
+            ["choose_readiness", "require Line 9"],
+            ["suggest_purchase", "suggest Line 9"],
+          ] as const
+        ).flatMap(([kind, said]) =>
+          [
+            `When people ${said} and a breakdown is created, tell Crew B`,
+            `Tell Crew B when people ${said} and a breakdown is created`,
+          ].map(
+            (request) =>
+              [
+                request,
+                {
+                  event,
+                  conditions: [breakdown()],
+                  actions: [tell(crewB), { kind, said }],
+                },
+                "Line 9",
+              ] as const,
+          ),
+        ),
+      ] as const)
+        it(`leaves "${left}" in "${request}" ${JSON.stringify(over.actions)}`, async () => {
+          const { got, reviewed } = await drafted(request, over);
+          assert.ok(
+            got.unsettled.some(
+              (u) => u.reason === "not_used" && u.said?.includes(left),
+            ),
+            JSON.stringify(got.unsettled),
+          );
+          assert.equal(got.preview, null);
+          assert.ok(
+            "error" in reviewed && reviewed.error === "draft_unsettled",
+            JSON.stringify(reviewed),
+          );
+        });
+
+      for (const [request, over] of [
+        [
+          "When a breakdown is created for Crew B, tell Crew B",
+          { event, conditions: [breakdown(), crewB], actions: [tell(crewB)] },
+        ],
+        [
+          "Tell Crew B when a breakdown is created for Crew B",
+          { event, conditions: [breakdown(), crewB], actions: [tell(crewB)] },
+        ],
+        [
+          "When a breakdown is created for Crew B tell Crew B",
+          { event, conditions: [breakdown(), crewB], actions: [tell(crewB)] },
+        ],
+        [
+          "When Riley Sample raises a breakdown, tell Riley Sample",
+          {
+            event: raised("raises"),
+            conditions: [breakdown(), to("raised_by", "Riley Sample")],
+            actions: [tell(riley)],
+          },
+        ],
+        [
+          "When a breakdown is created send a message to Crew B and the Planner",
+          {
+            event,
+            conditions: [breakdown()],
+            actions: [{ ...tell(crewB, planner), said: "send a message" }],
+          },
+        ],
+        [
+          "When a breakdown is created, raise a work order and tell Crew B",
+          {
+            event,
+            conditions: [breakdown()],
+            actions: [
+              { kind: "raise_work_order", said: "raise a work order" },
+              tell(crewB),
+            ],
+          },
+        ],
+        [
+          "When a breakdown is created, tell Crew B if it is on Line 3",
+          {
+            event,
+            conditions: [breakdown(), to("location", "Line 3")],
+            actions: [tell(crewB)],
+          },
+        ],
+      ] as const)
+        it(`settles "${request}"`, async () => {
+          const { got, reviewed } = await drafted(request, over);
+          assert.deepEqual(
+            got.unsettled.filter(
+              (u) => u.field !== "name" && u.reason !== "not_available",
+            ),
+            [],
+          );
+          assert.equal(got.draft.conditions.length, over.conditions.length);
+          assert.ok(got.preview);
+          assert.ok("decision" in reviewed, JSON.stringify(reviewed));
+        });
+    });
+
     it("holds a draft until each open part itself is supplied", async () => {
       const at = await plant("Planner");
       const { crew } = at;
