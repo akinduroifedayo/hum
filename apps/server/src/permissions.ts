@@ -853,6 +853,7 @@ export const ROUTE_RULES = {
   "GET /api/notifications": ownInbox,
   "GET /api/notifications/waiting": ownWaiting,
   "GET /api/notifications/:id": ownInbox,
+  "GET /api/notifications/:id/work-orders": ownInbox,
   "POST /api/notifications/read": ownInbox,
   "GET /api/notification-settings": ownNotificationSettings,
   "PUT /api/notification-settings": ownNotificationSettings,

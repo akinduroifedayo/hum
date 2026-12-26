@@ -242,6 +242,20 @@ it("sends one for each site to someone who approves at two", async () => {
   ]);
   assert.deepEqual(await rows("Manager"), [1]);
   assert.deepEqual(await rows("Manager", other), [2]);
+  const [row] = await feed("Manager", { site: other });
+  const path = `/api/notifications/${row?.id}/work-orders?site=`;
+  assert.equal((await ask("Manager", "GET", path + site)).status, 404);
+  const links = await good(ask("Manager", "GET", path + other));
+  assert.deepEqual(links.body, {
+    count: 2,
+    next: null,
+    orders: (
+      await h.pool.query(
+        "SELECT id, code, title FROM work_order WHERE site_id = $1 ORDER BY id",
+        [other],
+      )
+    ).rows,
+  });
 });
 
 it("lists what is asked and still waits, and nothing that had started", async () => {
@@ -598,4 +612,46 @@ it("tells a key nothing, and seals no more than the row says", async () => {
     [SUMMARY],
   );
   assert.deepEqual(unread, [], "another reader of events could see it");
+});
+
+it("pages only my readable upgrade work, even across a decision at the boundary", async () => {
+  await costly();
+  const jobs = [];
+  for (let i = 0; i < 27; i++)
+    jobs.push(await madeBefore(5100, { title: `Seal ${i}` }));
+  await upgraded();
+  await dispatch();
+  const [row] = await feed("Manager");
+  assert.ok(row);
+  const path = `/api/notifications/${row.id}/work-orders?site=${site}`;
+  const first = await good(ask("Manager", "GET", path));
+  assert.equal((await ask("Supervisor", "GET", path)).status, 404);
+  assert.equal((await ask("Manager", "GET", `${path}&after=no`)).status, 400);
+  const expected = (
+    await h.pool.query(
+      "SELECT id, code, title FROM work_order WHERE id = ANY($1::uuid[]) ORDER BY id",
+      [jobs],
+    )
+  ).rows;
+  const next = expected[24].id;
+  assert.deepEqual(first.body, {
+    count: 27,
+    orders: expected.slice(0, 25),
+    next,
+  });
+  await good(approve("Supervisor", next));
+  assert.deepEqual(
+    (await good(ask("Manager", "GET", `${path}&after=${next}`))).body,
+    { count: 26, orders: expected.slice(25), next: null },
+  );
+  await good(reassign("Admin", expected[0].id, id("Planner")));
+  assert.deepEqual(await rows("Manager"), [25]);
+  assert.deepEqual((await good(ask("Manager", "GET", path))).body, {
+    count: 25,
+    orders: expected.filter(({ id }) => id !== next && id !== expected[0].id),
+    next: null,
+  });
+  await setRoles(id("Manager"), "Viewer");
+  assert.equal((await ask("Manager", "GET", path)).status, 404);
+  await setRoles(id("Manager"), "Manager");
 });

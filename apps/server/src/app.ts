@@ -5156,6 +5156,25 @@ export function createApp({
       return "error" in result ? answer(c, result) : c.json(result);
     });
 
+    app.get("/api/notifications/:id/work-orders", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      c.header("Cache-Control", "no-store");
+      const id = c.req.param("id");
+      const site = siteOf(c.req.query("site"));
+      const after = c.req.query("after") ?? null;
+      if (!site || !UUID.test(id) || (after !== null && !UUID.test(after)))
+        return c.json({ error: "bad_request" }, 400);
+      const result = await notifications.upgradeOrders(
+        who.identity.person_id,
+        id,
+        site,
+        after,
+      );
+      if (!result) return c.json({ error: "not_found" }, 404);
+      return "error" in result ? answer(c, result) : c.json(result);
+    });
+
     app.post("/api/notifications/read", async (c) => {
       const who = await identify(c);
       if (!who.ok) return deny(c, who.error, 401);
