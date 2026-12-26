@@ -312,12 +312,16 @@ export class ImportModel {
     );
     const editedRefreshes = new Set<number>();
     const restoredLinks = new Map<number, readonly number[]>();
+    const hiddenAgain = new Set<number>();
     for (const change of batch.changes) {
       if (change.kind !== "refreshed") continue;
-      const { id, links } = change.before;
+      const { id, links, undone } = change.before;
       const edit = this.get(id).edit;
       if (edit && edit.at > batch.id) editedRefreshes.add(id);
-      else restoredLinks.set(id, links);
+      else {
+        restoredLinks.set(id, links);
+        if (undone) hiddenAgain.add(id);
+      }
     }
 
     const kept = new Set<number>();
@@ -341,12 +345,16 @@ export class ImportModel {
     const removed = new Set(
       [...created].filter((id) => !kept.has(id) && !people.includes(id)),
     );
-    // A kept record is hidden, so nothing made since may still name it.
+    // A kept record is hidden, so nothing made since may still name it. Nor
+    // one the batch had brought back, except what stayed hidden with it.
     const gone = new Set([...removed, ...kept]);
     const dependents = this.all()
       .filter((entry) => {
         const links = restoredLinks.get(entry.id) ?? entry.links;
-        return !gone.has(entry.id) && links.some((id) => gone.has(id));
+        if (gone.has(entry.id) || hiddenAgain.has(entry.id)) return false;
+        return links.some(
+          (id) => gone.has(id) || (hiddenAgain.has(id) && !entry.undone),
+        );
       })
       .map((entry) => entry.id);
     const movements = this.stockMovements.filter(({ part }) =>

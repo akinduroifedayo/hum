@@ -21,6 +21,7 @@ import {
   parseImportUndo,
 } from "@hum/session";
 import { parseAuditPage } from "../../mobile/src/audit/types.ts";
+import { editsSince } from "../src/import-history.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import { crossFileKeys, fixtures } from "./import-fixtures/cases.ts";
 import { type Editor, ImportModel, type MappedRow } from "./import-model.ts";
@@ -1737,23 +1738,6 @@ describe("importing again (#1497)", () => {
       assert.equal((await confirm([newer], digest)).status, 201);
     });
 
-    it("an import that refreshed anything says it can't be undone yet, and changes nothing", async () => {
-      const { digest } = await ready();
-      const id = randomUUID();
-      await confirm([newer], digest, id);
-      const before = await everything();
-      const path = `${imports()}/${id}/undo`;
-      assert.deepEqual(parseImportUndo(await ok(ada, "GET", path)), {
-        state: "unavailable",
-      });
-      const sent = await call(ada, "POST", path, { digest: "0".repeat(64) });
-      assert.deepEqual(
-        [sent.status, sent.body.undo],
-        [409, { state: "unavailable" }],
-      );
-      assert.deepEqual(await everything(), before);
-    });
-
     it("a phone's unsent edit to a refreshed detail goes to a person", async () => {
       const first = await run(sheet("location", HALLS), sheet("asset", PUMPS));
       const press = idOf(first, "A1");
@@ -1958,6 +1942,14 @@ describe("importing again (#1497)", () => {
         const { kind, id: record } = this.#hum(id);
         if (by === "person") {
           await rename(record, title, kind);
+          const to = links?.map((link) => this.#hum(link));
+          if (!to) return;
+          const { location_id, parent_id } = await rowOf("asset", record);
+          const at = (of: Kind) => to.find((t) => t.kind === of)?.id ?? null;
+          await ok(ada, "POST", `/api/assets/${record}/move`, {
+            from: { location_id, parent_id },
+            to: { location_id: at("location"), parent_id: at("asset") },
+          });
           return;
         }
         const actor =
@@ -1983,17 +1975,40 @@ describe("importing again (#1497)", () => {
         await retire(this.#hum(id).id);
       }
 
+      /** Whether it is undone. When something stops it, both name the same records and stay as they were. */
       async undo(done: { batch: number; report: ImportReport }) {
         const said = this.model.undo(done.batch, h.admin);
         const path = `${imports()}/${done.report.id}/undo`;
         const plan = parseImportUndo(await ok(ada, "GET", path));
-        assert.ok(plan.state === "ready" && said.kind === "undone");
+        const idsOf = (entries: readonly number[]) =>
+          entries.map((id) => this.#hum(id).id).sort();
+        if (said.kind === "blocked") {
+          assert.ok(plan.state === "blocked", JSON.stringify(plan));
+          assert.deepEqual(
+            plan.dependents.flatMap((d) => d.records.map((r) => r.id)).sort(),
+            idsOf(said.dependents.map(Number)),
+          );
+          await this.same();
+          return false;
+        }
+        assert.ok(
+          plan.state === "ready" && said.kind === "undone",
+          JSON.stringify([plan, said]),
+        );
         const report = parseImportReport(
           await ok(ada, "POST", path, { digest: plan.digest }),
         );
+        assert.deepEqual(report.kept.map((k) => k.id).sort(), idsOf(said.kept));
+        assert.equal(plan.removed, said.removed.length);
+        assert.equal(plan.refreshes?.restored ?? 0, said.restored.length);
         assert.deepEqual(
-          report.kept.map((k) => k.id).sort(),
-          said.kept.map((id) => this.#hum(id).id).sort(),
+          (plan.refreshes?.edited ?? []).map((r) => r.id).sort(),
+          idsOf(said.edited),
+        );
+        assert.equal(report.refreshes?.restored, plan.refreshes?.restored);
+        assert.deepEqual(
+          report.refreshes?.edited.map((r) => r.id).sort(),
+          plan.refreshes?.edited.map((r) => r.id).sort(),
         );
         for (const [key, ids] of this.#last)
           if (said.kept.length === 0)
@@ -2002,6 +2017,7 @@ describe("importing again (#1497)", () => {
               ids.filter((id) => id !== done.report.id),
             );
         await this.same();
+        return true;
       }
 
       #hum(id: number) {
@@ -2010,7 +2026,7 @@ describe("importing again (#1497)", () => {
         return at;
       }
 
-      /** Every record: its details, its links and whether it is hidden. */
+      /** Every record: its details, its links, whether it is hidden and who last edited it. */
       async same() {
         const entries = this.model.all();
         const { rows } = await h.pool.query(
@@ -2025,8 +2041,15 @@ describe("importing again (#1497)", () => {
         );
         const byId = (a: { id: string }, b: { id: string }) =>
           a.id < b.id ? -1 : 1;
+        const ids = rows.map((r) => r.id);
+        const edits = new Map([
+          ...(await editsSince(h.pool, "asset", ids)),
+          ...(await editsSince(h.pool, "location", ids)),
+        ]);
         assert.deepEqual(
-          rows.sort(byId),
+          rows
+            .map((r) => ({ ...r, edited: edits.get(r.id)?.by ?? null }))
+            .sort(byId),
           entries
             .map((e) => ({
               id: this.#hum(e.id).id,
@@ -2034,6 +2057,7 @@ describe("importing again (#1497)", () => {
               note: e.details.note,
               links: e.links.map((link) => this.#hum(link).id),
               undone: e.undone,
+              edited: e.edit && EDITOR[e.edit.by],
             }))
             .sort(byId),
         );
@@ -2149,8 +2173,67 @@ describe("importing again (#1497)", () => {
       await pair.edit(pair.find("Plant A", "A1"), "person", "Press by hand");
       await pair.retire(pair.find("Plant A", "A2"));
       await pair.undo(first);
-      await pair.load(file(" II"));
-      await pair.load(file(" III"));
+      const second = await pair.load(file(" II"));
+      const third = await pair.load(file(" III"));
+      assert.ok(second && third);
+      // Each edit from before the first undo is there again once it is hidden again.
+      assert.ok(await pair.undo(third));
+      assert.ok(await pair.undo(second));
+      await pair.load(file(" IV"));
+    });
+
+    it("an edited asset in a place a refresh made stops its undo until it moves out, between two refreshes", async () => {
+      const pair = new Pair(false);
+      const file = (suffix: string, place: string) => ({
+        location: [
+          L("L1", "Hall"),
+          ...(place === "L1" ? [] : [L(place, "Annex")]),
+        ],
+        asset: ["A1", "A2", "A3"].map((id) =>
+          A(id, `Unit ${id}${suffix}`, { place }),
+        ),
+      });
+      const loads = [
+        await pair.load(file("", "L1")),
+        await pair.load(file(" II", "L2")),
+        await pair.load(file(" III", "L3")),
+      ];
+      const [first, second, third] = loads;
+      assert.ok(first && second && third);
+      const [one, two] = ["A1", "A2"].map((id) => pair.find("Plant A", id));
+      assert.ok(one && two);
+      await pair.edit(one, "agent", "Unit by hand");
+      await pair.edit(one, "person", "Unit A1 III");
+      assert.equal(await pair.undo(third), false);
+      const at = (place: string) => [pair.find("Plant A", place)];
+      await pair.edit(one, "person", "Unit A1 III", at("L2"));
+      assert.equal(await pair.undo(third), true);
+      assert.equal(await pair.undo(second), false);
+      await pair.edit(one, "person", "Unit A1 III", at("L1"));
+      assert.equal(await pair.undo(second), true);
+      assert.equal(await pair.undo(first), true);
+    });
+
+    it("what a refresh brought back is hidden again only when nothing visible is left on it", async () => {
+      const pair = new Pair(false);
+      const file = {
+        location: [L("L1", "Hall")],
+        asset: [A("A1", "Press"), A("A2", "Pump", { under: "A1" })],
+      };
+      const first = await pair.load(file);
+      assert.ok(first);
+      await pair.retire(pair.find("Plant A", "A2"));
+      assert.equal(await pair.undo(first), true);
+
+      // The assets were hidden all along, so they are nothing made since.
+      const place = await pair.load({ location: [L("L1", "Hall II")] });
+      assert.ok(place);
+      assert.equal(await pair.undo(place), true);
+
+      const again = await pair.load(file);
+      assert.ok(again);
+      await pair.edit(pair.find("Plant A", "A1"), "person", "Press by hand");
+      assert.equal(await pair.undo(again), false);
     });
 
     it("seeded sequences of imports, edits and undos agree at every step", async () => {
@@ -2163,15 +2246,20 @@ describe("importing again (#1497)", () => {
           of[Math.floor(random() * of.length)] as T;
         const named = seed % 2 === 0;
         const pair = new Pair(named);
+        const standing: NonNullable<Awaited<ReturnType<Pair["load"]>>>[] = [];
         const plants = named ? ["Plant A", "Plant B"] : ["Plant A"];
         // Assets stand still and trade parents, or stand alone and move:
         // the model has no rule that a part is where its asset is.
         const tree = seed % 4 < 2;
         const some = <T>(of: readonly T[]) => of.filter(() => random() < 0.75);
-        const file = (): Set => ({
+        const file = (
+          annex = pair.model.all().length > 0 && random() < 0.5,
+        ): Set => ({
           location: [
             L("L1", pick(["Hall", "Hall II"])),
             L("L2", "Bay", pick(["L1", undefined])),
+            // New in a later import, so what moves there can stop its undo.
+            ...(annex ? [L("L3", "Annex")] : []),
           ],
           asset: [
             A("A5", "Belt"),
@@ -2185,7 +2273,7 @@ describe("importing again (#1497)", () => {
                 note: pick(["", "S1", "S2"]),
                 ...(tree
                   ? { under: pick(["T1", "T2", undefined]) }
-                  : { place: pick(["L1", "L2"]) }),
+                  : { place: pick(annex ? ["L2", "L3"] : ["L1", "L2"]) }),
                 omit: random() < 0.1,
                 error: random() < 0.1,
               }),
@@ -2216,11 +2304,30 @@ describe("importing again (#1497)", () => {
               seen.set("edit", (seen.get("edit") ?? 0) + 1);
               continue;
             }
+            if (standing.length > 0 && roll < 0.6) {
+              // Newest first, as many as go.
+              for (let n = pick([1, 2, 3]); n > 0; n--) {
+                const newest = standing.at(-1);
+                if (!newest) break;
+                const again = newest.report.counts.refreshed > 0;
+                const what = (await pair.undo(newest)) ? "undo" : "blocked";
+                seen.set(what, (seen.get(what) ?? 0) + 1);
+                if (what === "blocked") break;
+                standing.pop();
+                if (again)
+                  seen.set(
+                    "undo of a refresh",
+                    (seen.get("undo of a refresh") ?? 0) + 1,
+                  );
+              }
+              continue;
+            }
             const loaded = await pair.load(file(), pick(plants));
             if (!loaded) continue;
+            standing.push(loaded);
             for (const o of loaded.report.outcomes)
               seen.set(o.result, (seen.get(o.result) ?? 0) + 1);
-            if (loaded.report.counts.refreshed === 0 && random() < 0.4) {
+            if (random() < (loaded.report.counts.refreshed ? 0.1 : 0.25)) {
               const [first] = loaded.report.outcomes.filter(
                 (o) => o.kind === "asset" && o.result === "new",
               );
@@ -2232,8 +2339,10 @@ describe("importing again (#1497)", () => {
                     !e.sourceId.startsWith("T"),
                 );
               if (leaf && random() < 0.5) await pair.retire(leaf.id);
-              await pair.undo(loaded);
-              seen.set("undo", (seen.get("undo") ?? 0) + 1);
+              if (await pair.undo(loaded)) {
+                standing.pop();
+                seen.set("undo", (seen.get("undo") ?? 0) + 1);
+              }
             }
           }
         } catch (err) {
@@ -2250,6 +2359,7 @@ describe("importing again (#1497)", () => {
         "error",
         "edit",
         "undo",
+        "undo of a refresh",
       ])
         assert.ok((seen.get(what) ?? 0) > 3, `${what}: ${seen.get(what)}`);
     });

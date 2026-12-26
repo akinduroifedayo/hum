@@ -329,6 +329,8 @@ export interface ImportReport extends ImportBatch {
   missing: ImportMissing[];
   /** What its undo left at the site, out of everyday lists. */
   kept: ImportKept[];
+  /** Once undone, what became of the records it refreshed. Absent when it refreshed none. */
+  refreshes?: ImportRefreshesUndone;
   /** The newest import still in Hum, when it isn't this one: that one is undone first. */
   undo_first: ImportBatchName | null;
 }
@@ -346,6 +348,21 @@ export interface ImportKept {
   code: string;
   name: string;
   reason: ImportKeptReason;
+}
+
+/** What undoing a refresh does with the records it refreshed (Import rule 16). */
+export interface ImportRefreshesUndone {
+  /** How many go back to what they were. */
+  restored: number;
+  /** Changed in Hum after the refresh, so left alone. */
+  edited: ImportLeftAlone[];
+}
+
+export interface ImportLeftAlone {
+  kind: ImportKind;
+  id: string;
+  code: string;
+  name: string;
 }
 
 /** What can be made on an imported record later, and so stop its undo. */
@@ -396,10 +413,12 @@ export type ImportUndo =
       removed: number;
       by_kind?: { asset: number; location: number; kept_locations: number };
       kept: Record<ImportKeptReason, number>;
+      /** Absent when it refreshed none. */
+      refreshes?: ImportRefreshesUndone;
     }
   | { state: "blocked"; dependents: ImportDependents[] }
   | { state: "later"; first: ImportBatchName }
-  /** It refreshed records, which Hum can't put back yet (#1506). */
+  /** It refreshed records, and Hum can't put them back: it was itself restored since. */
   | { state: "unavailable" }
   | { state: "undone" };
 
@@ -818,10 +837,29 @@ export function parseImportReport(body: unknown): ImportReport {
         reason: oneOf(importKeptReasons, kept.reason, "kept.reason"),
       };
     }),
+    ...(report.refreshes !== undefined && {
+      refreshes: parseRefreshes(report.refreshes),
+    }),
     undo_first:
       report.undo_first === null
         ? null
         : parseBatchName(report.undo_first, "undo_first"),
+  };
+}
+
+function parseRefreshes(value: unknown): ImportRefreshesUndone {
+  const { restored, edited } = object(value, "refreshes");
+  return {
+    restored: amount(restored, "refreshes.restored"),
+    edited: list(edited, "refreshes.edited").map((entry) => {
+      const record = object(entry, "refreshes.edited");
+      return {
+        kind: oneOf(importKinds, record.kind, "refreshes.kind"),
+        id: recordId(record.id, "refreshes.id"),
+        code: str(record.code, "refreshes.code"),
+        name: str(record.name, "refreshes.name"),
+      };
+    }),
   };
 }
 
@@ -847,6 +885,9 @@ export function parseImportUndo(body: unknown): ImportUndo {
           retired: amount(kept.retired, "kept.retired"),
           linked: amount(kept.linked, "kept.linked"),
         },
+        ...(undo.refreshes !== undefined && {
+          refreshes: parseRefreshes(undo.refreshes),
+        }),
       };
     }
     case "blocked":

@@ -18,6 +18,7 @@ import {
   type ImportMissing,
   type ImportOutcome,
   type ImportPreview,
+  type ImportRefreshesUndone,
   type ImportRefusal,
   type ImportReport,
   type ImportUndo,
@@ -60,9 +61,12 @@ import {
 } from "./import-plan.ts";
 import { type ReadSet, readRequest, readSources } from "./import-sources.ts";
 import {
-  lockCreated,
+  columnOf,
+  isLink,
+  lockUndo,
   newestBatch,
   planUndo,
+  writeMove,
   writeUndo,
 } from "./import-undo.ts";
 import { treeRefusal, writeNewLocation } from "./locations.ts";
@@ -332,6 +336,38 @@ const toBatch = (row: DbBatch, counts: ImportCounts): ImportBatch => ({
   },
 });
 
+/**
+ * What an undo did with each record the import had refreshed. One it put back
+ * was written by the import a second time; one it left alone, only once.
+ */
+async function refreshesUndone(
+  db: Db,
+  batchId: string,
+): Promise<ImportRefreshesUndone | null> {
+  const { rows } = await db.query<
+    ImportRefreshesUndone["edited"][number] & { restored: boolean }
+  >(
+    `SELECT f.kind, f.record_id AS id, coalesce(a.code, l.code) AS code,
+            coalesce(a.name, l.name) AS name,
+            (SELECT count(*) > 1 FROM audit_entry e
+             WHERE e.table_name = f.kind AND e.record_id = f.record_id
+               AND e.source = 'import' AND e.source_id = f.batch_id) AS restored
+     FROM import_batch_refresh f
+     LEFT JOIN asset a ON a.id = f.record_id
+     LEFT JOIN location l ON l.id = f.record_id
+     WHERE f.batch_id = $1
+     ORDER BY f.kind DESC, length(coalesce(a.code, l.code)), code`,
+    [batchId],
+  );
+  if (rows.length === 0) return null;
+  return {
+    restored: rows.filter((r) => r.restored).length,
+    edited: rows.flatMap(({ restored, ...record }) =>
+      restored ? [] : [record],
+    ),
+  };
+}
+
 async function readReport(
   db: Db,
   siteId: string,
@@ -371,6 +407,7 @@ async function readReport(
      WHERE m.batch_id = $1 ORDER BY m.kind DESC, length(coalesce(a.code, l.code)), code`,
     [id],
   );
+  const refreshes = batch.undone_at ? await refreshesUndone(db, id) : null;
   const newest = batch.undone_at ? null : await newestBatch(db, siteId);
   return {
     ...toBatch(batch, countImport(outcomes.rows)),
@@ -380,6 +417,7 @@ async function readReport(
     kept: kept.rows.map(({ location, ...row }) =>
       location ? { ...row, location } : row,
     ),
+    ...(refreshes && { refreshes }),
     undo_first: newest?.id === id ? null : newest,
   };
 }
@@ -435,9 +473,6 @@ async function writeRecord(
   return String(made.id);
 }
 
-const COLUMN = { parent: "parent_id", location: "location_id" } as const;
-const isLink = (field: string): field is keyof typeof COLUMN => field in COLUMN;
-
 /** Writes only what the newer file changes, and brings the record back if an undo hid it. */
 async function refreshRecord(
   tx: ActorTx,
@@ -448,36 +483,25 @@ async function refreshRecord(
   links: { parent: string | null; location: string | null },
   acting: { role: string; company: boolean },
 ): Promise<string> {
-  const places = fields.filter(isLink);
-  // Its History tab reads moves from here. One coming back made none anybody
-  // saw, and the place it was at may still be hidden.
-  if (kind === "asset" && places.length > 0 && !revive) {
-    await tx.client.query(
-      `INSERT INTO asset_event (site_id, asset_id, kind, from_state, to_state,
-         from_location_id, from_parent_id, to_location_id, to_parent_id,
-         role, company_role, actor_name)
-       SELECT $1, a.id, 'move', a.state, a.state, a.location_id, a.parent_id,
-              CASE WHEN $3 THEN $4::uuid ELSE a.location_id END,
-              CASE WHEN $5 THEN $6::uuid ELSE a.parent_id END,
-              $7, $8, (SELECT name FROM person WHERE id = $9::uuid)
-       FROM asset a WHERE a.id = $2`,
-      [
-        site.id,
-        id,
-        places.includes("location"),
-        links.location,
-        places.includes("parent"),
-        links.parent,
-        acting.role,
-        acting.company,
-        tx.actor,
-      ],
+  // One coming back made no move anybody saw, and the place it was at may
+  // still be hidden.
+  if (kind === "asset" && !revive)
+    await writeMove(
+      tx,
+      site.id,
+      id,
+      {
+        ...(fields.includes("location") && { location_id: links.location }),
+        ...(fields.includes("parent") && { parent_id: links.parent }),
+      },
+      acting,
     );
-  }
   await updateRecord(tx, kind, id, {
     ...Object.fromEntries(
       fields.map((field) =>
-        isLink(field) ? [COLUMN[field], links[field]] : [field, record[field]],
+        isLink(field)
+          ? [columnOf[field], links[field]]
+          : [field, record[field]],
       ),
     ),
     ...(revive ? { undone_at: null } : {}),
@@ -816,7 +840,7 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
       return withActor(pool, personId, async (tx) => {
         const at = await importingAt(tx, siteId);
         if ("error" in at) return at;
-        await lockCreated(tx, siteId, batchId);
+        await lockUndo(tx, siteId, batchId);
         const plan = await planUndo(tx.client, siteId, batchId);
         const before = await readReport(tx.client, siteId, batchId);
         if (!plan || !before) return { error: "not_found" };
@@ -827,7 +851,7 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
         const role = actingRole(at.held, "importRecords");
         if (!role) return { error: "role_refused" };
         await nameSource(tx, role, batchId, importFileNames(before).join(", "));
-        await writeUndo(tx, siteId, batchId, plan);
+        await writeUndo(tx, siteId, batchId, plan, role);
         const report = await readReport(tx.client, siteId, batchId);
         if (!report) throw new Error(`import ${batchId} is gone`);
         return report;
