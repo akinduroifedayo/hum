@@ -1,6 +1,6 @@
 # Hum import files · #1479
 
-Code head 7c8cff6dcc58328fd3168c1517d804ac437f8b00 adds two route expectations to the tested revision. No runtime change.
+Earlier code head 7c8cff6dcc58328fd3168c1517d804ac437f8b00 adds two route expectations to the tested revision. No runtime change.
 
 Before dcba0334ce27a034e7db0ce82f6d740e0614904d, after and recovery 19c94fc9094905fe761682a8069b9673ad77fd08. Fresh local verify-hum sites, invented data, Chromium. Full viewport PNGs, 850 px tall. Suffixes give width in px. Other frames are 1280 px unless marked.
 
@@ -31,3 +31,15 @@ Before dcba0334ce27a034e7db0ce82f6d740e0614904d, after and recovery 19c94fc90949
 - competing-batch — another window created Blue Press.
 - replacement-preview (390 px) — 409 preview_changed. The batch list stayed identical.
 - confirmed (390 px) — second confirmation returned 201. Blue Press unchanged and West Fan new.
+
+## Failures and retries
+
+Final code head 0ed9e9c7249d9d95d31df48e414eca576575d850 moves an unchanged button rule to clear a CSS warning. These new 1280 px captures use this head. Chromium network interception simulated failures against a fresh local site.
+
+- read-timeout — the browser reports that it could not read yard.csv.
+- one-refusal — archive.xls is refused by name while yard.csv remains available.
+- preview-timeout, preview-recovered — the preview failed, then Try again used the same choices.
+- import-timeout — confirmation failed before sending. No batch existed.
+- lost-reply — the server returned 201 but the browser connection was reset before delivery.
+- retry — all three attempts used the same ID. The second 201 returned the saved batch. Only one batch existed.
+- named-preview — the server identified west.csv in a two-file set, with the identifying column from Import 1.
