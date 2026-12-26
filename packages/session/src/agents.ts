@@ -243,6 +243,18 @@ export function keysOffFor(agent: {
     : null;
 }
 
+export function revokeConfirm(name: string, waiting?: number) {
+  return {
+    title: t("session.agents.revokeConfirm.title", { name }),
+    body:
+      waiting !== undefined && waiting > 0
+        ? t("session.agents.revokeConfirm.bodyWithWaiting", { count: waiting })
+        : t("session.agents.revokeConfirm.body"),
+    keep: t("session.agents.revokeConfirm.keep"),
+    revoke: t("session.agents.revokeConfirm.revoke"),
+  };
+}
+
 /**
  * The Agent detail's Key off note (#1008), or null when its keys aren't off
  * or every key is already revoked. `day` writes the date the platform's way.

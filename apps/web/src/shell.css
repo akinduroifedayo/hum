@@ -1103,7 +1103,7 @@ button.sync-pill {
   color: var(--link-fg);
   font: inherit;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
 }
 @media (hover: hover) and (pointer: fine) {

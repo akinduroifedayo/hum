@@ -345,6 +345,7 @@ export async function applyHoldCommand(
       siteId: order.site_id,
       recordId: id,
       payload: { hold_id: command.hold_id },
+      changed: [{ table: "work_order_hold", id: command.hold_id }],
     });
     return { done: true };
   }

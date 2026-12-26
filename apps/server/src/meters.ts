@@ -282,9 +282,9 @@ async function appendDecision(
 ) {
   const reset = "old_final" in d;
   const check = d.kind === "release" ? d.check : null;
-  await tx.client.query(
+  const decision = await tx.client.query<{ id: string }>(
     `INSERT INTO meter_decision(site_id,meter_id,kind,reading_id,reason,effective_at,old_final,new_start,flag,flag_multiple,flag_rate)
-     VALUES($1,$2,$3,$4,$5,coalesce($6::timestamptz,clock_timestamp()),$7,$8,$9,$10,$11)`,
+     VALUES($1,$2,$3,$4,$5,coalesce($6::timestamptz,clock_timestamp()),$7,$8,$9,$10,$11) RETURNING id`,
     [
       meter.site_id,
       meter.id,
@@ -308,6 +308,7 @@ async function appendDecision(
           : check
             ? "meter_reading_flagged"
             : "meter_reading_confirmed",
+      changed: decision.rows.map(({ id }) => ({ table: "meter_decision", id })),
     });
 }
 
