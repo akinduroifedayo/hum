@@ -166,7 +166,7 @@ export interface NotInvitedPerson {
   imported_at: string;
 }
 
-/** The optional section of GET /api/people?site=…&not_invited=1 (#1519). */
+/** The optional Not invited section of the People service result (#1519). */
 export function parseImportedPeople(value: unknown): NotInvitedPerson[] {
   const rows = object(value, "people").not_invited;
   if (rows === undefined) return [];

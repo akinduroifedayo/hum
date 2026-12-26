@@ -106,7 +106,7 @@ describe("Not invited people (#1483)", () => {
       parseScheduleError(await crew.json())?.error,
       "site_crew_member_invalid",
     );
-    const pending = parseImportedPeople(await (await list(admin, site)).json());
+    const pending = parseImportedPeople(await people().list(admin, site, true));
     assert.equal(pending.find((p) => p.id === saved.id)?.email, null);
     assert.deepEqual(await save("", "only@example.invalid"), {
       error: "name_required",
@@ -123,22 +123,38 @@ describe("Not invited people (#1483)", () => {
       company_role: null,
     };
   }
-  async function list(actor: string, siteId: string, include = true) {
-    return h.app.request(
-      `http://hum.test/api/people?site=${siteId}${include ? "&not_invited=1" : ""}`,
-      { headers: h.bearer((await h.signIn(actor)).token) },
+  async function httpList(query = "") {
+    const response = await h.app.request(
+      `http://hum.test/api/people?site=${site}${query}`,
+      { headers: h.bearer((await h.signIn(admin)).token) },
     );
+    assert.equal(response.status, 200);
+    return response.json();
   }
 
-  it("negotiates a separate, site-only list that the unchanged login parser ignores", async () => {
+  it("rejects an address embedded in a new history name", async () => {
+    const name = "Birch <silver.birch@example.invalid>";
+    assert.deepEqual(await save(name, "silver.birch@example.invalid"), {
+      error: "name_required",
+    });
+    assert.deepEqual(await save(name, null), { error: "name_required" });
+    assert.equal(
+      (await h.pool.query("SELECT 1 FROM person WHERE name = $1", [name]))
+        .rowCount,
+      0,
+    );
+  });
+
+  it("keeps HTTP unchanged even with an unknown parameter and limits opt-in reads to the service", async () => {
     const email = "linnet@example.invalid";
-    const baseline = await (await list(admin, site, false)).json();
+    const baseline = await httpList();
     const saved = await save("Linnet", email, "42.57");
     assert.ok("id" in saved);
-    const legacy = await (await list(admin, site, false)).json();
+    const legacy = await httpList();
     assert.deepEqual(legacy, baseline);
+    assert.deepEqual(await httpList("&not_invited=1"), legacy);
     assert.deepEqual(parseImportedPeople(legacy), []);
-    const extended = await (await list(admin, site)).json();
+    const extended = await people().list(admin, site, true);
     assert.deepEqual(parsePeopleView(extended), parsePeopleView(legacy));
     const row = parseImportedPeople(extended).find((p) => p.id === saved.id);
     const { rows } = await h.pool.query(
@@ -159,19 +175,23 @@ describe("Not invited people (#1483)", () => {
       /42\.57|labour_rate|link_hash/,
     );
     assert.deepEqual(
-      parseImportedPeople(await (await list(admin, other)).json()),
+      parseImportedPeople(await people().list(admin, other, true)),
       [],
     );
     const manager = await h.person("Reed", "Manager");
-    assert.equal((await list(manager, site)).status, 403);
+    assert.deepEqual(await people().list(manager, site, true), {
+      error: "not_allowed",
+    });
     assert.deepEqual(await save("Elm", null, null, manager), {
       error: "role_refused",
     });
     const local = await h.person("Fir");
     const outside = await h.createSite("Lake", [local], ["Admin"]);
-    assert.equal((await list(local, site)).status, 404);
+    assert.deepEqual(await people().list(local, site, true), {
+      error: "not_found",
+    });
     assert.deepEqual(
-      parseImportedPeople(await (await list(local, outside.id)).json()),
+      parseImportedPeople(await people().list(local, outside.id, true)),
       [],
     );
     assert.deepEqual(await save("Elm", null, null, local), {
@@ -223,6 +243,13 @@ describe("Not invited people (#1483)", () => {
         action: "no_change",
       });
     }
+    assert.deepEqual(
+      await save("Pine <pine@example.invalid>", "pine@example.invalid"),
+      {
+        id: added.person.id,
+        action: "no_change",
+      },
+    );
     assert.deepEqual(await save("", "pine@example.invalid"), {
       id: added.person.id,
       action: "no_change",
@@ -326,7 +353,7 @@ describe("Not invited people (#1483)", () => {
     assert.ok(result.ok);
     assert.equal(result.view.person.id, id);
     assert.ok(
-      !parseImportedPeople(await (await list(admin, site)).json()).some(
+      !parseImportedPeople(await people().list(admin, site, true)).some(
         (p) => p.id === id,
       ),
     );
