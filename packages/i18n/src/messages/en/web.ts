@@ -9828,7 +9828,7 @@ export const web = {
     other: "Import {n} assets",
   },
   "web.import.importNone": "Import",
-  "web.import.nothingNew": "Nothing in this file is new.",
+  "web.import.nothingComesIn": "Nothing in this file is new or refreshed.",
   "web.import.nothingSaved": "Nothing is saved.",
   "web.import.checking": "Checking every record",
   "web.import.row": "Row",
@@ -9868,6 +9868,7 @@ export const web = {
   "web.import.filter.no_change": "No change",
   "web.import.filter.skipped": "Skipped",
   "web.import.filter.error": "Errors",
+  "web.import.filter.missing": "Not in this file",
   "web.import.filters": "Which records show",
   "web.import.none.all": "No records.",
   "web.import.none.new": "No new records.",
@@ -9875,7 +9876,12 @@ export const web = {
   "web.import.none.no_change": "No records without a change.",
   "web.import.none.skipped": "No skipped records.",
   "web.import.none.error": "No errors.",
+  "web.import.none.missing": "No records that are only in Hum.",
   "web.import.shown": "{shown} of {total} records shown",
+  "web.import.shownMissing": {
+    one: "{n} record shown",
+    other: "{n} records shown",
+  },
   "web.import.rowsRead": {
     one: "{n} row read",
     other: "{n} rows read",
@@ -9919,6 +9925,18 @@ export const web = {
   "web.import.stateReady.asset": {
     one: "{n} new asset comes in.",
     other: "{n} new assets come in.",
+  },
+  "web.import.refreshed.location": {
+    one: "{n} location will be refreshed.",
+    other: "{n} locations will be refreshed.",
+  },
+  "web.import.refreshed.asset": {
+    one: "{n} asset will be refreshed.",
+    other: "{n} assets will be refreshed.",
+  },
+  "web.import.refreshed.records": {
+    one: "{n} record will be refreshed.",
+    other: "{n} records will be refreshed.",
   },
   "web.import.reason.left_out_value":
     "You chose to leave out records with “{value}”.",
@@ -10020,6 +10038,14 @@ export const web = {
     one: "{n} record is already in Hum and isn’t changed.",
     other: "{n} records are already in Hum and aren’t changed.",
   },
+  "web.import.dialogEdited": {
+    one: "{n} record edited in Hum stays as it is.",
+    other: "{n} records edited in Hum stay as they are.",
+  },
+  "web.import.dialogMissing": {
+    one: "{n} record is only in Hum. It’s left alone.",
+    other: "{n} records are only in Hum. They’re left alone.",
+  },
   "web.import.dialogOnce": "{file} can’t be imported a second time",
   "web.import.notYet": "Not yet",
   "web.import.confirm": "Import",
@@ -10043,6 +10069,7 @@ export const web = {
     one: "{n} asset imported into {site}",
     other: "{n} assets imported into {site}",
   },
+  "web.import.doneRefreshed": "{name} is done: {parts}",
   "web.import.by": "{who} · {when}",
   "web.import.code": "In Hum",
   "web.import.reportFailed": "This import didn’t load",
@@ -10116,11 +10143,16 @@ export const web = {
   "web.import.reason.parent_elsewhere":
     "Its parent “{value}” is at another location.",
   "web.import.reason.differs": "Hum’s stays: {differences}.",
-  "web.import.reason.refreshed": "The file changes it: {differences}.",
+  "web.import.reason.no_change": "Hum already has the same values.",
+  "web.import.reason.fileChanges": "The file changes {changes}.",
+  "web.import.reason.change": "{field} from {hum} to {file}",
   "web.import.reason.revived":
     "It comes back into everyday lists. An undone import had kept it.",
-  "web.import.reason.revivedWith":
-    "It comes back into everyday lists. An undone import had kept it. The file changes it: {differences}.",
+  "web.import.reason.revivedChanges":
+    "It comes back into everyday lists. An undone import had kept it. The file changes {changes}.",
+  "web.import.reason.missing": "It’s only in Hum, and it’s left alone.",
+  "web.import.reason.missingHidden":
+    "An undone import kept it, out of everyday lists. It’s left alone.",
   "web.import.reason.edited":
     "{who} edited it in Hum, so Hum’s stays: {differences}.",
   "web.import.reason.editedSame":

@@ -278,6 +278,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.import-table .is-apart {
+  border-inline-start: 1px solid var(--border-hairline);
+}
 .import-actions {
   display: flex;
   flex-wrap: wrap;
@@ -489,6 +492,11 @@
 .import-filters {
   display: flex;
   gap: 2px;
+}
+.import-filter-line {
+  width: 1px;
+  margin: 6px var(--space-sm);
+  background: var(--border-hairline);
 }
 .import-filters button {
   height: 32px;

@@ -144,7 +144,8 @@ export function mappingOf(matching: Matching): ImportMapping | null {
   };
 }
 
-export type Filter = ImportResult | "all";
+/** Which records show. `missing` are only in Hum, so `all` leaves them out. */
+export type Filter = ImportResult | "all" | "missing";
 
 /** One line of the sheet: a row of the file, and the record it belongs to once Hum has checked. */
 export interface SheetLine {
@@ -199,12 +200,12 @@ export function cellText(
         : null;
   if (file && (mapped === undefined || (field === "installed_on" && !mapped)))
     return { file, hum: null, noMatch: true };
-  const hum =
-    outcome?.result === "new" && (field === "parent" || field === "location")
+  const saved = outcome?.result === "new" || outcome?.result === "refreshed";
+  const hum = !saved
+    ? null
+    : field === "parent" || field === "location"
       ? outcome[field]
-      : outcome?.result === "new"
-        ? (mapped ?? null)
-        : null;
+      : (mapped ?? null);
   return { file, hum: hum !== file ? hum : null };
 }
 

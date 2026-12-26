@@ -15,6 +15,8 @@ import { ImportCountsTable, ImportFilters, KeptList } from "./ImportParts.tsx";
 import {
   DownloadErrors,
   firstColumns,
+  MissingList,
+  missingColumns,
   RecordList,
   SheetFoot,
 } from "./ImportSheet.tsx";
@@ -53,6 +55,7 @@ export function ImportReportView({
     (o) => (report.sources ? o.kind : report.kind) === kind,
   );
   const counts = countImport(outcomes);
+  const missing = report.missing.filter((m) => m.kind === kind);
   const groups = kinds.map((k) => ({
     kind: k,
     file:
@@ -91,7 +94,7 @@ export function ImportReportView({
     };
     return { key, width, head, className, cell: of, title: of };
   };
-  const columns: GridColumn[] = [
+  const recordColumns = (): GridColumn[] => [
     ...firstColumns(kind, filter, compact, (at) => ({
       row: lines[at]?.rows.map(words.number).join(", ") ?? "",
       outcome: lines[at] ?? null,
@@ -139,6 +142,13 @@ export function ImportReportView({
         ]
       : []),
   ];
+  const sheet =
+    filter === "missing"
+      ? {
+          columns: missingColumns(kind, missing, compact),
+          lines: missing.length,
+        }
+      : { columns: recordColumns(), lines: lines.length };
   const next = (
     <button type="button" className="hum-btn hum-btn--primary" onClick={onNext}>
       {t("web.import.nextFiles")}
@@ -187,6 +197,7 @@ export function ImportReportView({
       <ImportCountsTable
         narrow={narrow}
         outcomes={report.outcomes}
+        missing={report.missing}
         groups={groups}
         total={report.counts}
         onOpen={open}
@@ -210,16 +221,21 @@ export function ImportReportView({
         >
           <ImportFilters
             counts={counts}
+            missing={missing.length}
             filter={filter}
             onFilter={setFilter}
             narrow
           />
-          <RecordList
-            key={filter}
-            kind={kind}
-            filter={filter}
-            outcomes={outcomes}
-          />
+          {filter === "missing" ? (
+            <MissingList kind={kind} missing={missing} />
+          ) : (
+            <RecordList
+              key={filter}
+              kind={kind}
+              filter={filter}
+              outcomes={outcomes}
+            />
+          )}
         </section>
         <div className="import-narrow-foot">{next}</div>
       </div>
@@ -251,12 +267,13 @@ export function ImportReportView({
           <RecordGrid
             key={filter}
             label={t(`web.import.kind.${kind}`)}
-            columns={columns}
-            lines={lines.length}
+            columns={sheet.columns}
+            lines={sheet.lines}
             empty={t(`web.import.none.${filter}`)}
           />
           <SheetFoot
             counts={counts}
+            missing={missing.length}
             filter={filter}
             onFilter={setFilter}
             shown=""

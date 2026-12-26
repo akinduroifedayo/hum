@@ -23,6 +23,7 @@ import { Tab, TabList, TabPanel, Tabs } from "@/tabs.tsx";
 import { Modal, Primary } from "../asset-types/TypeDialogs.tsx";
 import type { ImportApi, ImportResultOf } from "../import-api.ts";
 import {
+  comingIn,
   importFieldName,
   importFileProblem,
   importCopy as words,
@@ -74,6 +75,8 @@ import {
 import {
   DownloadErrors,
   firstColumns,
+  MissingList,
+  missingColumns,
   RecordList,
   SheetFoot,
 } from "./ImportSheet.tsx";
@@ -389,6 +392,8 @@ export function OpenImport({
   const { kind } = matching;
   const name = draft.source.name;
   const visible = preview ? rowsIn(preview.outcomes, kind, name) : null;
+  // These are missing from every file of their kind, so no one file holds them.
+  const missing = preview?.missing.filter((m) => m.kind === kind) ?? [];
   const selectSource = (d: Draft, k: ImportKind, next: Filter = "all") => {
     setActive(d.source.name);
     setSelected(k);
@@ -400,7 +405,9 @@ export function OpenImport({
   const showKind = (k: ImportKind, next: Filter = "all") => {
     const options = choices.filter((c) => c.m.kind === k);
     const first =
-      (next === "all" ? options.find((c) => c.d === draft) : undefined) ??
+      (next === "all" || next === "missing"
+        ? options.find((c) => c.d === draft)
+        : undefined) ??
       options.find(
         ({ d }) =>
           next !== "all" &&
@@ -446,6 +453,12 @@ export function OpenImport({
       : [],
   );
   const counts = preview?.counts ?? null;
+  const incoming = counts && comingIn(counts);
+  const filterBy = (next: Filter) => {
+    setFilter(next);
+    // A question stands under a column of the file, and this list has none.
+    if (next === "missing") setPanel(null);
+  };
   const change = (next: Matching) => {
     replace(draft, {
       matches: draft.matches.map((m) => (m === matching ? next : m)),
@@ -519,10 +532,10 @@ export function OpenImport({
         : t("web.import.needsDecisions")
       : !mapping
         ? t("web.import.needsName")
-        : counts?.new === 0
-          ? t("web.import.nothingNew")
+        : incoming === 0
+          ? t("web.import.nothingComesIn")
           : null;
-  const ready = left === 0 && counts !== null && counts.new > 0;
+  const ready = left === 0 && !!incoming;
   const another = (primary: boolean) => (
     <button
       type="button"
@@ -545,13 +558,8 @@ export function OpenImport({
       }
       onClick={() => setAsking(true)}
     >
-      {counts && counts.new > 0
-        ? singleKind
-          ? words.importAction(singleKind, counts.new)
-          : t("web.import.setAction", {
-              count: counts.new,
-              n: words.number(counts.new),
-            })
+      {counts && incoming
+        ? words.importAction(singleKind, counts)
         : t("web.import.importNone")}
     </button>
   );
@@ -579,7 +587,7 @@ export function OpenImport({
           </button>
         </>
       ) : null}
-      {current?.state === "refused" || (left === 0 && counts?.new === 0) ? (
+      {current?.state === "refused" || (left === 0 && incoming === 0) ? (
         another(true)
       ) : (
         <>
@@ -915,14 +923,9 @@ export function OpenImport({
       : !mapping
         ? t("web.import.needsName")
         : counts
-          ? counts.new > 0
-            ? singleKind
-              ? words.stateReady(singleKind, counts.new)
-              : t("web.import.setReady", {
-                  count: counts.new,
-                  n: words.number(counts.new),
-                })
-            : t("web.import.nothingNew")
+          ? incoming
+            ? words.stateReady(singleKind, counts)
+            : t("web.import.nothingComesIn")
           : current
             ? t("web.import.nothingSaved")
             : t("web.import.checking");
@@ -1099,6 +1102,7 @@ export function OpenImport({
         narrow={narrow}
         groups={groups}
         outcomes={preview?.outcomes}
+        missing={preview?.missing}
         total={counts}
         onOpen={(f, k) => showKind(k ?? kind, f)}
       />
@@ -1141,21 +1145,16 @@ export function OpenImport({
   const dialog = asking && preview && mapping && (
     <Modal
       width={520}
-      title={
-        singleKind
-          ? words.dialogTitle(singleKind, preview.counts.new, siteName)
-          : t("web.import.setConfirm", {
-              site: siteName,
-              count: preview.counts.new,
-              n: words.number(preview.counts.new),
-            })
-      }
+      title={words.dialogTitle(singleKind, preview.counts, siteName)}
       intro={t("web.import.dialogIntro", { file: names })}
       busy={sending}
       onClose={() => setAsking(false)}
       onSubmit={run}
       body={
         <div className="import-dialog">
+          {preview.counts.refreshed > 0 ? (
+            <p>{words.stateReady(singleKind, preview.counts)}</p>
+          ) : null}
           {leftOut.length > 0 ? (
             <p>
               {t("web.import.leftOutBody", {
@@ -1166,12 +1165,14 @@ export function OpenImport({
           {preview.counts.error > 0 ? (
             <p>{words.dialogErrors(preview.counts.error)}</p>
           ) : null}
-          {preview.counts.no_change + preview.counts.skipped > 0 ? (
-            <p>
-              {words.dialogHere(
-                preview.counts.no_change + preview.counts.skipped,
-              )}
-            </p>
+          {preview.counts.no_change > 0 ? (
+            <p>{words.dialogHere(preview.counts.no_change)}</p>
+          ) : null}
+          {preview.counts.skipped > 0 ? (
+            <p>{words.dialogEdited(preview.counts.skipped)}</p>
+          ) : null}
+          {preview.missing.length > 0 ? (
+            <p>{words.dialogMissing(preview.missing.length)}</p>
           ) : null}
           {drafts
             .filter((d) => d.matches.some((m) => m.identify === null))
@@ -1308,16 +1309,21 @@ export function OpenImport({
                   >
                     <ImportFilters
                       counts={countImport(visible ?? [])}
+                      missing={missing.length}
                       filter={filter}
-                      onFilter={setFilter}
+                      onFilter={filterBy}
                       narrow
                     />
-                    <RecordList
-                      key={filter}
-                      kind={kind}
-                      filter={filter}
-                      outcomes={visible ?? []}
-                    />
+                    {filter === "missing" ? (
+                      <MissingList kind={kind} missing={missing} />
+                    ) : (
+                      <RecordList
+                        key={filter}
+                        kind={kind}
+                        filter={filter}
+                        outcomes={visible ?? []}
+                      />
+                    )}
                     {filter === "error" ? download : null}
                   </section>
                 ) : null}
@@ -1340,7 +1346,7 @@ export function OpenImport({
   const shownColumns = table.headers
     .map((_, index) => index)
     .filter((index) => !onlyToDecide || toDecide.includes(index));
-  const columns: GridColumn[] = [
+  const fileColumns = (): GridColumn[] => [
     ...firstColumns(kind, filter, compact, (at) => ({
       row: words.number(lines[at]?.row ?? 0),
       outcome: lines[at]?.first ? lines[at].outcome : null,
@@ -1401,6 +1407,14 @@ export function OpenImport({
       };
     }),
   ];
+
+  const sheet =
+    filter === "missing"
+      ? {
+          columns: missingColumns(kind, missing, compact),
+          lines: missing.length,
+        }
+      : { columns: fileColumns(), lines: lines.length };
 
   // The dialog stays outside the tabs, which draw what is in them twice.
   return (
@@ -1488,23 +1502,24 @@ export function OpenImport({
                   <RecordGrid
                     key={`${filter} ${onlyToDecide}`}
                     label={t(`web.import.kind.${kind}`)}
-                    columns={columns}
-                    lines={lines.length}
+                    columns={sheet.columns}
+                    lines={sheet.lines}
                     empty={t(`web.import.none.${filter}`)}
                   />
                   {question}
                 </div>
                 <SheetFoot
                   counts={visible ? countImport(visible) : null}
+                  missing={missing.length}
                   filter={filter}
-                  onFilter={setFilter}
+                  onFilter={filterBy}
                   shown={
                     key && !current && online
                       ? t("web.import.checking")
                       : words.rowsRead(table.rows.length)
                   }
                 >
-                  {toDecide.length > 0 ? (
+                  {toDecide.length > 0 && filter !== "missing" ? (
                     <button
                       type="button"
                       className="hum-btn hum-btn--secondary"
