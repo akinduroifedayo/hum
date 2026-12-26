@@ -583,19 +583,17 @@ describe("a stale proposal (#572)", () => {
   });
 
   it("tells a field that already matches from one nobody touched", () => {
-    const hours = {
-      field: "estimated_hours",
-      base: { value: 2, names: [] },
-      proposed: { value: 3.5, names: [] },
-    } as const;
+    const hours = (now: number) =>
+      row({
+        field: "estimated_hours",
+        base: { value: 2, names: [] },
+        now: { value: now, names: [] },
+        proposed: { value: 3.5, names: [] },
+      });
     const [day] = stale.rows as [AgentProposalRow];
     const [moved, matches, untouched] = rowViews(
       view({
-        rows: [
-          day,
-          row({ ...hours, now: { value: 3.5, names: [] } }),
-          row({ ...hours, now: hours.base }),
-        ],
+        rows: [day, hours(3.5), hours(2)],
       }),
     );
     assert.equal(
