@@ -1,4 +1,5 @@
 import {
+  type ApprovalAskedAgain,
   type ApprovalChoices,
   type ApprovalWaiting,
   approvalDeciders,
@@ -46,52 +47,103 @@ export async function decidersOf(
 export const EMERGENCY = `(w.unplanned OR (w.urgency = 'emergency' AND NOT hum_is_agent(w.created_by)))`;
 
 /**
- * The approvals that wait on these work orders, by work order. Each row keeps
- * who was asked; who can decide is worked out now, because people leave and
- * change roles.
+ * Everyone who asked for work order `w`, whom a rule can bar from approving
+ * it (rule 11): the person who raised it and the signed-in sender of the
+ * request it came from. The sender's name and id never leave the server.
  */
-export async function approvalsWaiting(
+export const ASKERS = `ARRAY(SELECT w.created_by UNION
+  SELECT r.created_by FROM request r
+  WHERE r.work_order_id = w.id AND r.state = 'approved')`;
+
+export interface AskedOf {
+  approver_person_id: string | null;
+  approver_role: Role | null;
+  backup_person_id: string;
+  forbid_own_request: boolean;
+  askers: string[];
+}
+
+export type Decider = ApprovalChoices["people"][number];
+
+export const isApprover = (
+  asked: Pick<AskedOf, "approver_person_id" | "approver_role">,
+  person: Pick<Decider, "id" | "roles">,
+): boolean =>
+  asked.approver_role
+    ? person.roles.includes(asked.approver_role)
+    : person.id === asked.approver_person_id;
+
+export const barredAsAsker = (
+  asked: Pick<AskedOf, "forbid_own_request" | "askers">,
+  person: string,
+): boolean => asked.forbid_own_request && asked.askers.includes(person);
+
+export const canDecide = (
+  asked: AskedOf,
+  people: readonly Decider[],
+): Decider[] =>
+  people.filter(
+    (person) =>
+      (isApprover(asked, person) || person.id === asked.backup_person_id) &&
+      !barredAsAsker(asked, person.id),
+  );
+
+export interface WaitingNow {
+  work_order_id: string;
+  approval: WaitingApproval;
+  deciders: Decider[];
+}
+
+/**
+ * The approvals that wait on these work orders, or at a whole site, oldest
+ * first. Each row keeps who was asked; who can decide is worked out now,
+ * because people leave and change roles.
+ */
+export async function waitingNow(
   db: Db,
-  orders: readonly string[],
-): Promise<Map<string, WaitingApproval>> {
-  const { rows } = await db.query<{
-    id: string;
-    site_id: string;
-    work_order_id: string;
-    started_before: boolean;
-    emergency: boolean;
-    rule_id: string;
-    rule_name: string;
-    asked_at: Date;
-    approver_person_id: string | null;
-    approver_name: string | null;
-    approver_role: Role | null;
-    backup_person_id: string;
-    backup_name: string;
-    forbid_own_request: boolean;
-    raised_by: string;
-  }>(
-    `SELECT a.id, a.site_id, a.work_order_id, a.started_event_id IS NOT NULL AS started_before,
+  where: { orders: readonly string[] } | { site: string },
+): Promise<WaitingNow[]> {
+  const { rows } = await db.query<
+    AskedOf & {
+      id: string;
+      version: number;
+      site_id: string;
+      work_order_id: string;
+      started_before: boolean;
+      emergency: boolean;
+      rule_id: string;
+      rule_name: string;
+      asked_at: Date;
+      asked_again: ApprovalAskedAgain | null;
+      approver_name: string | null;
+      backup_name: string;
+    }
+  >(
+    `SELECT a.id, a.version, a.site_id, a.work_order_id, a.started_event_id IS NOT NULL AS started_before,
             ${EMERGENCY} AS emergency, a.rule_id, a.rule_name, a.created_at AS asked_at,
+            a.matched -> 'asked_again' AS asked_again,
             a.approver_person_id, approver.name AS approver_name, a.approver_role,
             a.backup_person_id, backup.name AS backup_name,
-            a.forbid_own_request, w.created_by AS raised_by
+            a.forbid_own_request, ${ASKERS} AS askers
      FROM work_order_approval a
      JOIN work_order w ON w.id = a.work_order_id
      JOIN person backup ON backup.id = a.backup_person_id
      LEFT JOIN person approver ON approver.id = a.approver_person_id
-     WHERE a.work_order_id = ANY ($1::uuid[]) AND a.state = 'waiting'`,
-    [orders],
+     WHERE a.state = 'waiting' AND ${"site" in where ? "a.site_id = $1" : "a.work_order_id = ANY ($1::uuid[])"}
+     ORDER BY a.created_at, a.id`,
+    ["site" in where ? where.site : where.orders],
   );
-  const deciders = new Map<string, Awaited<ReturnType<typeof decidersOf>>>();
+  const people = new Map<string, Decider[]>();
   for (const { site_id } of rows)
-    if (!deciders.has(site_id))
-      deciders.set(site_id, await decidersOf(db, site_id));
-  return new Map(
-    rows.map((row) => [
-      row.work_order_id,
-      {
+    if (!people.has(site_id))
+      people.set(site_id, await decidersOf(db, site_id));
+  return rows.map((row) => {
+    const here = people.get(row.site_id) ?? [];
+    return {
+      work_order_id: row.work_order_id,
+      approval: {
         id: row.id,
+        version: row.version,
         state: "waiting",
         started_before: row.started_before,
         emergency: row.emergency,
@@ -107,32 +159,45 @@ export async function approvalsWaiting(
               },
           backup: { id: row.backup_person_id, name: row.backup_name },
           forbid_own_request: row.forbid_own_request,
-          raised_by: row.raised_by,
-          people: deciders.get(row.site_id) ?? [],
+          askers: row.askers,
+          people: here,
         }),
+        ...(row.asked_again && { asked_again: row.asked_again }),
       },
+      deciders: canDecide(row, here),
+    };
+  });
+}
+
+export const approvalsWaiting = async (
+  db: Db,
+  orders: readonly string[],
+): Promise<Map<string, WaitingApproval>> =>
+  new Map(
+    (await waitingNow(db, { orders })).map((w) => [
+      w.work_order_id,
+      w.approval,
     ]),
   );
-}
 
 /** What waits at the site, oldest first, for whoever sets its rules up. */
 export async function waitingAt(
   db: Db,
   site: string,
 ): Promise<ApprovalWaiting[]> {
-  const { rows } = await db.query<Omit<ApprovalWaiting, "waits_for">>(
-    `SELECT a.rule_id, w.id, w.code, w.title, w.estimated_cost::float8 AS estimated_cost
-     FROM work_order_approval a JOIN work_order w ON w.id = a.work_order_id
-     WHERE a.site_id = $1 AND a.state = 'waiting'
-     ORDER BY a.created_at, a.id`,
-    [site],
+  const waiting = await waitingNow(db, { site });
+  const { rows } = await db.query<
+    Pick<ApprovalWaiting, "id" | "code" | "title" | "estimated_cost">
+  >(
+    `SELECT id, code, title, estimated_cost::float8 AS estimated_cost
+     FROM work_order WHERE id = ANY ($1::uuid[])`,
+    [waiting.map(({ work_order_id }) => work_order_id)],
   );
-  const waiting = await approvalsWaiting(
-    db,
-    rows.map((row) => row.id),
-  );
-  return rows.flatMap((row) => {
-    const approval = waiting.get(row.id);
-    return approval ? [{ ...row, waits_for: approval.waits_for }] : [];
+  const orders = new Map(rows.map((row) => [row.id, row]));
+  return waiting.flatMap(({ work_order_id, approval }) => {
+    const order = orders.get(work_order_id);
+    return order
+      ? [{ rule_id: approval.rule.id, ...order, waits_for: approval.waits_for }]
+      : [];
   });
 }

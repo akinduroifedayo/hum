@@ -11,12 +11,13 @@ import {
 import type { PoolClient } from "pg";
 import { type HeldRoles, heldList, mayDo } from "./access.ts";
 import { crewsOf, peopleOf, shiftsOf } from "./schedule.ts";
-import { withApprovals } from "./work-order-approvals.ts";
+import { readApprovals } from "./work-order-approvals.ts";
 import { holdsOf, timeOf } from "./work-order-time.ts";
 
 async function openOrders(
   db: PoolClient,
   site: string,
+  held: HeldRoles,
 ): Promise<PlacedOrder[]> {
   const { rows } = await db.query<{
     asset_name: string | null;
@@ -37,7 +38,7 @@ async function openOrders(
     const { asset_name, location_name } = row;
     return { ...order, asset_name, location_name };
   });
-  return withApprovals(db, orders);
+  return readApprovals(db, orders, held);
 }
 
 /** Finished work counts too: a timer left on it means its person isn't Free. */
@@ -91,7 +92,7 @@ export async function crewHome(
       orders: [],
     };
   const crews = await crewsOf(db, site);
-  const orders = await openOrders(db, site);
+  const orders = await openOrders(db, site, held);
   const worked = await db.query<{ id: string }>(
     `SELECT DISTINCT work_order_id AS id FROM work_order_time
      WHERE site_id = $1 AND person_id = $2`,

@@ -18,6 +18,7 @@ const { WeekBlock } = await import("../src/planner/WeekPmTiles.tsx");
 
 const waiting: WaitingApproval = {
   id: "a1",
+  version: 1,
   state: "waiting",
   started_before: false,
   emergency: false,
@@ -61,6 +62,7 @@ const panel = (work: WorkOrder, over: object = {}) =>
     may: () => false,
     online: true,
     timeZone: "America/Chicago",
+    currency: "USD",
     onMarkMet: noop,
     onSetBack: noop,
     onChooseChecks: noop,
@@ -86,6 +88,36 @@ it("puts the Approval check first and counts it with the others", () => {
     panel(order({ status: "in_progress", approval: started })),
     /Waiting for/,
   );
+});
+
+it("says why it was asked again after its line, and only while it holds the start", () => {
+  const again: WaitingApproval = {
+    ...waiting,
+    asked_again: { estimated_cost: { from: 2400, to: 4850 } },
+  };
+  const said =
+    "Asked again because the estimated cost went from $2,400 to $4,850.";
+  const html = panel(order({ approval: again, estimated_cost: 5000 }));
+  assert.ok(
+    words(html).includes(
+      `Approval Waiting for Grace Mensah since Tue 22 Dec. Sam Kim is the backup. ${said} Permit or lockout`,
+    ),
+    words(html),
+  );
+  assert.equal(html.split(said).length, 2);
+  const quiet: Partial<WorkOrder>[] = [
+    { approval: waiting },
+    { approval: null },
+    { approval: { state: "held" } },
+    { status: "in_progress", approval: { ...again, started_before: true } },
+    { approval: { ...again, emergency: true } },
+  ];
+  for (const over of quiet)
+    assert.doesNotMatch(
+      panel(order(over)),
+      /Asked again/,
+      JSON.stringify(over),
+    );
 });
 
 it("keeps a locked Start in reach, with its reason beside it", () => {

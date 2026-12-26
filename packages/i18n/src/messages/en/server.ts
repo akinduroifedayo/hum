@@ -1084,7 +1084,18 @@ export const server = {
   "server.audit-columns.AUDIT_COLUMNS.site_other_cost_setting.categories":
     "Other cost categories",
   "server.workOrderApproval.asked": "Asked for approval",
+  "server.workOrderApproval.askedAgain": "Asked again",
+  "server.workOrderApproval.askedAgainWhy": "Why",
   "server.workOrderApproval.startedBefore": "Started before approval",
+  "server.workOrderApproval.submittedAgain": "Submitted again",
+  "server.workOrderApproval.reassigned": "Approval reassigned",
+  "server.workOrderApproval.approvedThis": "{name} approved this",
+  "server.workOrderApproval.approvedOwn":
+    "{name} approved this, their own request",
+  "server.workOrderApproval.rejectedThis": "{name} rejected this",
+  "server.workOrderApproval.estimatedCost": "Estimated cost",
+  "server.workOrderApproval.endCause.no_longer_needed":
+    "It was submitted again, and no rule asks about it any more",
   "server.workOrderApproval.ended": "Approval ended",
   "server.workOrderApproval.rule": "Rule",
   "server.workOrderApproval.approver": "Waits for",
@@ -1636,6 +1647,8 @@ export const server = {
     "A scheduled work order needs a day and a shift.",
   "server.key-errors.workOrderWaitingApproval":
     "The work order is waiting for a person to approve it, so work can’t start.",
+  "server.key-errors.workOrderApprovalRejected":
+    "A person rejected the work order, so work can’t start until it is submitted again and approved.",
   "server.key-errors.workOrderShiftOff": "That shift doesn’t run on that day.",
   "server.key-errors.workOrderShiftInvalid":
     "That shift doesn’t exist at this site.",

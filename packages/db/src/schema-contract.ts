@@ -41,6 +41,8 @@ export const NOTIFICATION_TABLES: ReadonlyArray<string> = [
  * paging; `hum_prune_api_calls()` (0161) deletes both after their keep time.
  * `full_export` and `full_export_part` (#1466) are a full export's job and its
  * file, deleted after 7 days; making one writes its own audit entry.
+ * `work_order_approval_told` (#1488, 0197) remembers whom Hum told of a
+ * rejection, once each, and nobody reads it back.
  */
 export const BOOKKEEPING_TABLES: ReadonlyArray<string> = [
   "api_page",
@@ -48,6 +50,7 @@ export const BOOKKEEPING_TABLES: ReadonlyArray<string> = [
   "full_export",
   "full_export_part",
   "pm_interval_look",
+  "work_order_approval_told",
 ];
 
 type Column = { type: string; nullable: boolean };

@@ -36,6 +36,7 @@ import { moveOptions } from "../src/work-orders-model.ts";
 
 const waiting: WaitingApproval = {
   id: "a1",
+  version: 1,
   state: "waiting",
   started_before: false,
   emergency: false,

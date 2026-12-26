@@ -401,7 +401,7 @@ export async function applyHoldCommand(
   if (!rule || !mayDo(held, rule.action)) return { error: "role_refused" };
   if (rule.assigned && !(await logsTime(tx, order, held, personId)))
     return { error: "work_order_not_assigned" };
-  const waiting = await approvalAtStart(tx, order.site_id, id);
+  const waiting = await approvalAtStart(tx, order.site_id, id, held);
   if (waiting && !waiting.offline && approvalStopsStart(waiting.approval))
     return { error: "work_order_waiting_approval" };
   const start = checkWorkOrderStart({

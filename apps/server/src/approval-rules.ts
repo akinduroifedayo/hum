@@ -10,12 +10,14 @@ import { t as sessionText } from "@hum/i18n/session";
 import {
   type ApprovalAsksOn,
   type ApprovalChoices,
+  type ApprovalFactRead,
   type ApprovalPerson,
   type ApprovalRule,
   type ApprovalRuleInput,
   type ApprovalRulesError,
   type ApprovalRulesView,
   type ApprovalWork,
+  approvalFactsCrossed,
   approvalRuleAsked,
   readApprovalRuleInput,
   type WorkType,
@@ -156,6 +158,22 @@ async function viewOf(db: Db, site: string, held: HeldRoles): Promise<Answer> {
   };
 }
 
+/** The site's rules as they are now; none while the site has them off. */
+async function rulesNow(db: Db, site: string): Promise<ApprovalRule[]> {
+  const view = await viewOf(db, site, { company: null, site: [] });
+  return "error" in view || !view.on ? [] : view.rules;
+}
+
+/** The rule as it is now, or null when it asks nobody any more. */
+export async function askingRule(
+  db: Db,
+  site: string,
+  rule: string,
+): Promise<ApprovalRule | null> {
+  const rules = await rulesNow(db, site);
+  return rules.find(({ id, enabled }) => enabled && id === rule) ?? null;
+}
+
 async function refusedField(
   db: Db,
   site: string,
@@ -287,20 +305,29 @@ async function asRead(
 /**
  * The first rule in the site's list that matches this work (rule 3), or null
  * when none does or the site has approval rules off. `edit` is the work as it
- * was and which edits ask about it, or nothing for new work.
+ * was and which edits ask about it, or nothing for new work. `crossed` is what
+ * that edit changed to cross a rule, whether or not one had to be crossed.
  */
 export async function firstApprovalRule(
   db: Db,
   site: string,
   work: RuledWork,
   edit?: { before: RuledWork; asks_on: ApprovalAsksOn },
-): Promise<ApprovalRule | null> {
-  const view = await viewOf(db, site, { company: null, site: [] });
-  if ("error" in view || !view.on) return null;
-  return approvalRuleAsked(
-    view.rules,
-    await asRead(db, site, work),
-    edit && { ...edit, before: await asRead(db, site, edit.before) },
+): Promise<{ rule: ApprovalRule; crossed: ApprovalFactRead[] } | null> {
+  const rules = await rulesNow(db, site);
+  if (rules.length === 0) return null;
+  const now = await asRead(db, site, work);
+  const before = edit && (await asRead(db, site, edit.before));
+  const rule = approvalRuleAsked(
+    rules,
+    now,
+    edit && before && { before, asks_on: edit.asks_on },
+  );
+  return (
+    rule && {
+      rule,
+      crossed: before ? approvalFactsCrossed(rules, now, before) : [],
+    }
   );
 }
 

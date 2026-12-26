@@ -224,7 +224,7 @@ export const edit = (order: string, changes: object) =>
 export const cost = (order: string, estimated_cost: number | null) =>
   edit(order, { estimated_cost });
 
-/** What staff read: always said, and never only that it is held. */
+/** The approval staff read while it waits: always said, and never only that it is held. */
 export async function approvalOf(
   order: string,
   who: Who = "Technician",
@@ -232,7 +232,8 @@ export async function approvalOf(
   const detail = await ok(call(who, "GET", `/api/work-orders/${order}`));
   const { approval } = detailOf(detail).work_order;
   assert.ok(approval !== undefined, "a staff answer says it");
-  assert.ok(approval?.state !== "held", "staff read all of it");
+  if (approval !== null && approval.state !== "waiting")
+    assert.fail(`staff read all of it: ${JSON.stringify(approval)}`);
   return approval;
 }
 export const ruleOf = async (order: string) =>

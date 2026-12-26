@@ -13,7 +13,7 @@ export interface WorkOrderStartInput {
   hasStarted: boolean;
   readiness: Readiness;
   /**
-   * The approval that waits, or null for none (Approval rules 5 to 7). Left
+   * The approval that waits or was decided, or null for none (Approval rules 5 to 7). Left
    * out where it isn't known: a phone's own replay, which the server checks.
    */
   approval?: StartApproval | null;
@@ -27,6 +27,10 @@ export type WorkOrderStartCheck =
   | {
       error: "work_order_waiting_approval";
       reasonKey: "session.work-order-approval.waiting";
+    }
+  | {
+      error: "work_order_approval_rejected";
+      reasonKey: "session.work-order-approval.rejected";
     }
   | {
       error: "work_order_permit_not_met";
@@ -44,10 +48,15 @@ export function checkWorkOrderStart({
 }: WorkOrderStartInput): WorkOrderStartCheck {
   if (to !== "in_progress") return { start: null };
   if (!hasStarted && !offline && approvalStopsStart(approval))
-    return {
-      error: "work_order_waiting_approval",
-      reasonKey: "session.work-order-approval.waiting",
-    };
+    return approval?.state === "rejected"
+      ? {
+          error: "work_order_approval_rejected",
+          reasonKey: "session.work-order-approval.rejected",
+        }
+      : {
+          error: "work_order_waiting_approval",
+          reasonKey: "session.work-order-approval.waiting",
+        };
   const startsScheduledWork = from === "scheduled";
   if (startsScheduledWork && permitBlocksStart(readiness))
     return {

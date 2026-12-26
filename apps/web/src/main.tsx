@@ -14,6 +14,7 @@ import "./labels.css";
 import "./conflicts.css";
 import "./notifications.css";
 import "./agent-proposals.css";
+import "./approvals.css";
 import "./flags.css";
 import "./work-orders.css";
 import "./cost.css";

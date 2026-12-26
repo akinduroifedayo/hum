@@ -1059,6 +1059,9 @@ export const AUDIT_COLUMNS = perLanguage(
           "forbid_own_request",
           "state",
           "started_event_id",
+          "asked_order",
+          "resubmitted_from",
+          "matched",
         ),
         rule_name: literal(t("server.workOrderApproval.rule")),
         approver_person_id: person(t("server.workOrderApproval.approver")),
@@ -1084,9 +1087,33 @@ export const AUDIT_COLUMNS = perLanguage(
               replaced: t("server.workOrderApproval.endCause.replaced", {
                 rule,
               }),
+              no_longer_needed: t(
+                "server.workOrderApproval.endCause.no_longer_needed",
+              ),
             };
           },
         ),
+      },
+      // Its words say the decision and whose request it was; its reason is the entry's.
+      work_order_approval_decision: {
+        ...hidden(
+          "id",
+          "sync_seq",
+          "sync_txid",
+          "created_at",
+          "created_by",
+          "site_id",
+          "work_order_id",
+          "approval_id",
+          "rule_id",
+          "decision",
+          "reason",
+          "decided_as",
+          "own_request",
+          "decided_on",
+        ),
+        rule_name: literal(t("server.workOrderApproval.rule")),
+        estimated_cost: jobCost(t("server.workOrderApproval.estimatedCost")),
       },
       site_guest: {
         ...RECORD,

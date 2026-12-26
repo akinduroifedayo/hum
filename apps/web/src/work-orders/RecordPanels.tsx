@@ -28,6 +28,7 @@ import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { AssetStatePill } from "../locations/AssetStatePill.tsx";
 import { readinessCopy } from "../readiness-copy.ts";
 import {
+  checkIcon,
   mayChooseChecks,
   readinessRows,
   unmetReason,
@@ -36,6 +37,7 @@ import { firstToMark } from "../record-page-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { useUnsavedDraft } from "../unsaved-draft.ts";
 import {
+  approvalAgainLine,
   approvalCheckLine,
   approvalHolds,
 } from "../work-order-approval-model.ts";
@@ -138,15 +140,6 @@ function BookingLines({
   ));
 }
 
-const checkIcon = (check: ReadinessCheckName) =>
-  check === "parts_kitted"
-    ? "part"
-    : check === "machine_available"
-      ? "asset"
-      : check === "permit_or_lockout"
-        ? "lock"
-        : "vendor";
-
 /** Start work, on the checks it waits for. */
 export interface StartHere {
   action: (describedBy: string | undefined) => ReactNode;
@@ -183,11 +176,13 @@ export function ChecksPanel({
   may,
   online,
   timeZone,
+  currency,
   onMarkMet,
   onSetBack,
   onChooseChecks,
   waitsOn,
   onOpenParts,
+  approval,
 }: {
   order: WorkOrder;
   /** Starting is this person's next step. */
@@ -202,17 +197,21 @@ export function ChecksPanel({
   may: (action: Action) => boolean;
   online: boolean;
   timeZone: string;
+  currency: string;
   onMarkMet: (check: ReadinessCheckName) => void;
   onSetBack: (check: ReadinessCheckName) => void;
   onChooseChecks: () => void;
   waitsOn: Parameters<typeof unmetReason>[1];
   /** Absent when the record has no Parts panel. */
   onOpenParts: (() => void) | undefined;
+  /** What the reader can do about a waiting approval, in the Inbox (#1488). */
+  approval: { action: "review" | "reassign"; onOpen: () => void } | null;
 }) {
   const rows = readinessRows(order, may, timeZone);
   const choose = mayChooseChecks(order, may);
   // The approval is no readiness check: nobody marks it met, and it goes once decided.
   const held = approvalHolds(order);
+  const again = approvalAgainLine(order, currency);
   const total = rows.length + Number(held);
   const unmet = rows.filter((row) => !row.met).length + Number(held);
   const [open, setOpen] = useState(false);
@@ -243,7 +242,7 @@ export function ChecksPanel({
         row.check !== "tools_or_contractor_booked" ||
         order.purchase_services_booked === undefined,
     ),
-    filled,
+    filled || (held && approval?.action === "review"),
   );
   return (
     <section
@@ -329,7 +328,20 @@ export function ChecksPanel({
                 <span className="nq-check-state">
                   {approvalCheckLine(order, timeZone)}
                 </span>
+                {again ? <span>{again}</span> : null}
               </div>
+              {approval ? (
+                <button
+                  type="button"
+                  className={`hum-btn hum-btn--${approval.action === "review" && !filled ? "primary" : "secondary"}`}
+                  aria-label={`${approval.action === "review" ? t("web.workOrderApproval.review") : t("web.approvals.reassign")} · ${t("web.workOrderApproval.check")}`}
+                  onClick={approval.onOpen}
+                >
+                  {approval.action === "review"
+                    ? t("web.workOrderApproval.review")
+                    : t("web.approvals.reassign")}
+                </button>
+              ) : null}
             </li>
           ) : null}
           {rows.map((row, index) => {
