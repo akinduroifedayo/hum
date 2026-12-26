@@ -198,6 +198,25 @@ export function approveOffer(input: {
   };
 }
 
+/**
+ * What approving the version on screen does to its PM, when it replaces a
+ * safety text an import brought in (Import rule 25); null for any other.
+ */
+export function replacementNote(
+  versions: Pick<
+    DocumentFile,
+    "id" | "number" | "mime_type" | "imported_text"
+  >[],
+  versionId: string,
+): string | null {
+  const version = versions.find((v) => v.id === versionId);
+  if (!version || !versions.some((v) => v.imported_text && v !== version))
+    return null;
+  return version.mime_type === "application/pdf"
+    ? words.replacesImported(version.number)
+    : words.replacesImportedNotPdf(version.number);
+}
+
 export function approvalRefusal(failure: DocumentsFailure) {
   switch (failure.error) {
     case "not_allowed":

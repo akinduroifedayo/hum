@@ -9,7 +9,11 @@ import { freshDatabase } from "../src/testing.ts";
 
 // Pull requests land in any order, so an install can have 0165 before 0163
 // exists, or 0195 before 0191. The next start applies the late one by itself.
-const LATE = ["0163_full_export.sql", "0191_imported_pm_procedures.sql"];
+// A migration that builds on the late one waits with it.
+const LATE = [
+  ["0163_full_export.sql"],
+  ["0191_imported_pm_procedures.sql", "0215_imported_pm_replacements.sql"],
+] as const;
 
 /** Everything migrations make, by name and text. */
 async function shape(pool: pg.Pool) {
@@ -34,8 +38,8 @@ async function shape(pool: pg.Pool) {
   return rows.map(({ what }) => what);
 }
 
-for (const late of LATE)
-  it(`applies ${late} when it lands after a higher number, and ends the same`, async (t) => {
+for (const files of LATE)
+  it(`applies ${files[0]} when it lands after a higher number, and ends the same`, async (t) => {
     const before = fs.mkdtempSync(path.join(os.tmpdir(), "hum-migrations-"));
     t.after(() => {
       for (const file of fs.readdirSync(before))
@@ -43,7 +47,7 @@ for (const late of LATE)
       fs.rmdirSync(before);
     });
     for (const file of fs.readdirSync(migrationsDir))
-      if (file !== late)
+      if (!files.some((held) => held === file))
         fs.copyFileSync(
           path.join(migrationsDir, file),
           path.join(before, file),
@@ -56,9 +60,9 @@ for (const late of LATE)
     const applied = await older.pool.query<{ last: string }>(
       "SELECT max(name) AS last FROM schema_migration",
     );
-    assert.ok((applied.rows[0]?.last ?? "") > late);
+    assert.ok((applied.rows[0]?.last ?? "") > files[0]);
 
-    assert.deepEqual(await migrate(older.pool), [late]);
+    assert.deepEqual(await migrate(older.pool), [...files]);
     assert.deepEqual(await shape(older.pool), await shape(fresh.pool));
     assert.deepEqual(await migrate(older.pool), []);
   });

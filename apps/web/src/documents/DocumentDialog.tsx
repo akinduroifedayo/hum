@@ -35,6 +35,7 @@ import {
   approvalRefusal,
   approveOffer,
   postApprovalOnce,
+  replacementNote,
   showsKeepOnPhones,
   type ViewerReport,
   viewingAfter,
@@ -355,6 +356,7 @@ export function DocumentDialog({
               <ApproveVersion
                 number={approve.number}
                 newer={offer.newer}
+                replaces={replacementNote(detail.versions, approve.versionId)}
                 busy={approving}
                 filled={filled === "approve"}
                 onApprove={() => void approveShown(approve, offer.digest)}
@@ -1029,12 +1031,14 @@ function ArchiveConfirm({
 function ApproveVersion({
   number,
   newer,
+  replaces,
   busy,
   filled,
   onApprove,
 }: {
   number: number;
   newer: number | null;
+  replaces: string | null;
   busy: boolean;
   /** False while the note form holds the one filled button. */
   filled: boolean;
@@ -1050,6 +1054,7 @@ function ApproveVersion({
       {newer !== null ? (
         <p className="doc-muted">{words.approveNewer(newer, number)}</p>
       ) : null}
+      {replaces !== null ? <p className="doc-muted">{replaces}</p> : null}
       <div className="doc-dialog-actions">
         <button
           type="button"

@@ -32,6 +32,7 @@ import {
   approveOffer,
   instructionRowView,
   postApprovalOnce,
+  replacementNote,
   sectionActions,
   showsKeepOnPhones,
   technicalChips,
@@ -867,4 +868,20 @@ describe("approval submission", () => {
       ),
     );
   });
+});
+
+it("approving a file that replaces a PM's imported safety text says what happens to the PM", () => {
+  const text = {
+    id: "text",
+    number: 1,
+    mime_type: "text/plain",
+    imported_text: true as const,
+  };
+  const pdf = { id: "pdf", number: 2, mime_type: "application/pdf" };
+  const photo = { id: "photo", number: 3, mime_type: "image/png" };
+  const all = [photo, pdf, text];
+  assert.equal(replacementNote(all, "text"), null);
+  assert.equal(replacementNote([photo, pdf], "pdf"), null);
+  assert.match(replacementNote(all, "pdf") ?? "", /^v2 .*switches the PM off/);
+  assert.match(replacementNote(all, "photo") ?? "", /^Only a PDF .*v3/);
 });

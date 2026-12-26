@@ -5321,6 +5321,10 @@ export const web = {
     "Upload this procedure as a PDF or image to approve it.",
   "web.documents-copy.words.approveNewer":
     "v{newer} is newer. This approves v{n} only.",
+  "web.documents-copy.words.replacesImported":
+    "v{n} replaces safety text imported with this PM. Approving it switches the PM off until someone switches it on again.",
+  "web.documents-copy.words.replacesImportedNotPdf":
+    "Only a PDF can replace safety text imported with this PM. If you approve v{n}, this PM can’t make work orders.",
   "web.documents-copy.words.approvedToast": "v{n} approved",
   "web.documents-copy.words.versionSummary": "Issued v{issued}",
   "web.documents-copy.words.versionSummary.2":
