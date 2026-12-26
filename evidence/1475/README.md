@@ -36,3 +36,6 @@ renamed by a person between shots 04 and 05.
 | 08-notification-after-change | The same notifications: WO-0006 has lost its mark |
 
 Hum prints no work order titles (only labels, by code), so there is no print shot.
+
+The final head, `b0fa3744b80e1a30bf35303c2ee0da6f3940f656`, changes one line of data after these shots: a person's
+row in Schedule changes has no empty program field. Nothing drawn changes.
