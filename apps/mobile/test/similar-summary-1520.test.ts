@@ -283,6 +283,7 @@ async function visit(
   order: WorkOrderNode,
   list: SimilarFix[],
   answers: readonly (SimilarFixSummary | "down")[],
+  after = 0,
 ) {
   p.data.orders = [open, later, elsewhere, ...jobs, before];
   p.props.order = order;
@@ -292,6 +293,7 @@ async function visit(
   const asked = p.asked.length;
   await p.show();
   for (const answer of answers) {
+    mock.timers.tick(after);
     await p.asked.at(-1)?.answer(answer);
     p.draw();
   }
@@ -586,16 +588,18 @@ describe("with no signal", () => {
     assert.doesNotMatch(p.text(), /both times/);
   });
 
-  for (const [why, list, answers] of [
+  for (const [why, list, answers, after] of [
     ["has no lines written", NOTED, [UNWRITTEN, UNWRITTEN]],
     ["gets no answer from the provider", NOTED, [UNWRITTEN, DOWN]],
+    ["gets an answer the phone can't read", NOTED, [DOWN]],
+    ["hears too late that AI is off", NOTED, [OFF], model.SUMMARY_WAIT_MS],
     ["has nothing similar", [], []],
     ["lists only notes Hum won't send", SAFETY, [NOTHING_TO_SEND]],
     ["lists work without notes", BARE, [NOTHING_TO_SEND]],
-  ] as const)
+  ] as [string, SimilarFix[], (SimilarFixSummary | "down")[], number?][])
     it(`still shows them after another work order ${why}`, async () => {
       const p = await fetched();
-      await visit(p, elsewhere, [...list], answers);
+      await visit(p, elsewhere, list, answers, after);
       assert.match(await offline(p), KEPT);
     });
 
@@ -606,9 +610,10 @@ describe("with no signal", () => {
     assert.doesNotMatch(await offline(p), KEPT);
   });
 
-  for (const [why, list] of [
-    ["with notes", NOTED],
-    ["without a cause, remedy or part", BARE],
+  for (const [why, list, answers] of [
+    ["with notes", NOTED, [OFF]],
+    ["without a cause, remedy or part", BARE, [OFF]],
+    ["it was about to sum up", NOTED, [UNWRITTEN, OFF]],
   ] as const)
     it(`forgets every kept line of the site, and no other site's, once Hum says AI is off over work ${why}`, async () => {
       const p = await fetched();
@@ -622,7 +627,7 @@ describe("with no signal", () => {
       p.data.similar.summaries = here;
       assert.match(await offline(p), KEPT);
       assert.match(await offline(p, later), KEPT);
-      await visit(p, elsewhere, list, [OFF]);
+      await visit(p, elsewhere, list, answers);
       assert.doesNotMatch(await offline(p), KEPT);
       assert.doesNotMatch(await offline(p, later), KEPT);
       p.data.similar.summaries = there;
@@ -739,16 +744,19 @@ it("reads and writes at the list's own address, as this person", async () => {
       },
     });
   const { signal } = new AbortController();
-  const answer = await api(written()).read(open.id, signal);
-  assert.ok(answer.kind === "ok");
-  assert.equal(answer.value.ready, true);
-  assert.deepEqual(answer.value.summary, written().summary);
+  assert.deepEqual(await api(written()).read(open.id, signal), {
+    kind: "ok",
+    value: written(),
+  });
   await api(OFF).write(open.id, signal);
   const url = `${SERVER}/api/work-orders/${open.id}/similar-fixes/summary`;
   assert.deepEqual(seen, [
     ["GET", url, "Bearer test-token", undefined],
     ["POST", url, "Bearer test-token", "{}"],
   ]);
-  const odd = { ai_on: true, ready: true, summary: { text: 1 } };
-  assert.equal((await api(odd).read(open.id, signal)).kind, "unreachable");
+  for (const odd of [
+    { ai_on: true, ready: true, summary: { text: 1 } },
+    { ready: false, summary: null },
+  ])
+    assert.equal((await api(odd).read(open.id, signal)).kind, "unreachable");
 });

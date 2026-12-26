@@ -206,7 +206,6 @@ export function followSummary({
   summaries,
   id,
   list,
-  noted,
   copy,
   show,
 }: {
@@ -214,8 +213,6 @@ export function followSummary({
   id: string;
   /** The fixes on screen, as JSON. */
   list: string;
-  /** The list says what fixed something, so Hum writes unless AI is off. */
-  noted: boolean;
   /** The same work as this phone holds it now; null when it holds it otherwise. */
   copy: () => string | null;
   show: (shown: SummaryShown) => void;
@@ -230,7 +227,7 @@ export function followSummary({
   const end = (answer: Answer<SimilarFixSummary, null> | null) => {
     stop();
     const found = answer?.kind === "ok" ? answer.value : null;
-    if (found && !found.ready) kept.drop(noted ? undefined : id);
+    if (found && !found.ready) kept.drop(found.ai_on ? id : undefined);
     const summary = found?.ready ? found.summary : null;
     if (!summary || JSON.stringify(summary.fixes) !== list) return show(null);
     const { text, written_at } = summary;

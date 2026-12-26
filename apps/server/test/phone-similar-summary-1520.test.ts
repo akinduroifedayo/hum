@@ -70,7 +70,7 @@ const correct = (remedy: string) =>
   act((tx) =>
     tx.client.query(
       `UPDATE work_order_closeout SET remedy = $2, version = version + 1,
-         sync_seq = DEFAULT, sync_txid = DEFAULT WHERE id = $1`,
+         sync_seq = nextval('hum_sync_seq'), sync_txid = DEFAULT WHERE id = $1`,
       [older, JSON.stringify({ key: "other", text: remedy })],
     ),
   );
@@ -282,7 +282,6 @@ async function online(id = open) {
       summaries,
       id,
       list: JSON.stringify(fixes),
-      noted: true,
       copy: () => {
         const { held, orders } = phone(id);
         return summary.holdsSame(held, fixes)
