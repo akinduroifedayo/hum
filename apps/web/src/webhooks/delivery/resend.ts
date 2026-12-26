@@ -43,7 +43,10 @@ interface Pending {
   ids: string[];
 }
 
-/** Hum checked these in the step that would have kept the intent, so it kept nothing. */
+/**
+ * Hum checked these in the step that would have kept the intent, so it kept
+ * nothing. A `not_found` counts only once `send` knows it's about a delivery.
+ */
 const SETTLES: readonly Refusal[] = [
   "bad_request",
   "not_found",
@@ -66,11 +69,11 @@ export function createWebhookResend({
   onRefused = () => {},
   newId = () => crypto.randomUUID(),
 }: {
-  api: Pick<WebhookLogApi, "resend" | "detail">;
+  api: Pick<WebhookLogApi, "resend" | "detail" | "webhooks">;
   siteId: string;
   personId: string;
   journal: ResendJournal | undefined;
-  onRefused?: (error: WebhookLogFailure) => void;
+  onRefused?: (error: WebhookLogFailure, atSite?: boolean) => void;
   newId?: () => string;
 }) {
   const key = `hum.webhook_resend:${personId}:${siteId}`;
@@ -135,6 +138,16 @@ export function createWebhookResend({
       return;
     }
     const { error } = result.error;
+    if (error === "not_found") {
+      // Hum also says this of a site the person can't see any more, which it
+      // checks again after sending.
+      const site = await api.webhooks(siteId);
+      if (!site.ok) {
+        show({ kind: "unknown", ids, why: "no_reply" });
+        onRefused(site.error, true);
+        return;
+      }
+    }
     if (error === "no_connection" || error === "server_error")
       show({ kind: "unknown", ids, why: "no_reply" });
     else if (error === "intent_conflict")
@@ -167,10 +180,14 @@ export function createWebhookResend({
     again() {
       if (pending && state.kind === "unknown") void send(pending, false);
     },
-    /** The Admin checked the tries themselves, or has read the outcome. */
+    /** Clears the notice of a settled send. Never lets go of an unsettled one. */
     dismiss() {
-      if (state.kind === "sending") return;
-      if (state.kind === "unknown" && state.why !== "unfinished") return;
+      if (state.kind === "done" || state.kind === "refused")
+        show({ kind: "idle" });
+    },
+    /** The Admin looked at an unfinished send's tries themselves. */
+    release() {
+      if (state.kind !== "unknown" || state.why !== "unfinished") return;
       keep(null);
       show({ kind: "idle" });
     },

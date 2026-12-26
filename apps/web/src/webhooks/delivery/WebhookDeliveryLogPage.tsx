@@ -289,6 +289,7 @@ function LogPage({
             timeZone={timeZone}
             online={online}
             onAgain={sender.again}
+            onRelease={sender.release}
             onDismiss={sender.dismiss}
             onOpen={setOpened}
           />
@@ -361,6 +362,7 @@ function LogPage({
           reasonFor={reasonFor}
           onSend={() => sender.start([opened])}
           onAgain={sender.again}
+          onRelease={sender.release}
           onDismiss={sender.dismiss}
           onOpen={setOpened}
           onOpenRecord={onOpenRecord}

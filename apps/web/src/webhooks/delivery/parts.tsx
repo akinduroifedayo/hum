@@ -79,6 +79,7 @@ export function ResendStatus({
   online,
   showing,
   onAgain,
+  onRelease,
   onDismiss,
   onOpen,
 }: {
@@ -89,6 +90,7 @@ export function ResendStatus({
   /** The delivery already open beside this. */
   showing?: string;
   onAgain: () => void;
+  onRelease: () => void;
   onDismiss: () => void;
   onOpen: (id: string) => void;
 }) {
@@ -141,7 +143,7 @@ export function ResendStatus({
             {state.why === "no_reply" ? log.tryAgain() : words.checkAgain()}
           </button>
           {state.why === "unfinished" ? (
-            <button type="button" className="audit-link" onClick={onDismiss}>
+            <button type="button" className="audit-link" onClick={onRelease}>
               {words.checked()}
             </button>
           ) : null}

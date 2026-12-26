@@ -18,7 +18,8 @@ const failed = (
     | "intent_conflict"
     | "webhook_off"
     | "role_refused"
-    | "delivery_unavailable",
+    | "delivery_unavailable"
+    | "not_found",
 ): Answer => ({ ok: false, error: { error } });
 const lost = failed("no_connection");
 
@@ -32,8 +33,16 @@ function storage() {
   };
 }
 
-function setup(answers: Answer[], journal = storage()) {
+type Webhooks = Awaited<ReturnType<WebhookLogApi["webhooks"]>>;
+const readable: Webhooks = { ok: true, value: [] };
+
+function setup(
+  answers: Answer[],
+  journal = storage(),
+  webhooks: Webhooks[] = [],
+) {
   const asked: WebhookResend[] = [];
+  const refusals: { error: string; atSite: boolean }[] = [];
   let made = 0;
   const open = (personId = "ada") =>
     createWebhookResend({
@@ -41,7 +50,10 @@ function setup(answers: Answer[], journal = storage()) {
       personId,
       journal,
       newId: () => `intent-${++made}`,
+      onRefused: ({ error }, atSite = false) =>
+        void refusals.push({ error, atSite }),
       api: {
+        webhooks: async () => webhooks.shift() ?? assert.fail("not expected"),
         resend: async (_, body) => {
           asked.push(body);
           return answers.shift() ?? assert.fail("sent once too often");
@@ -58,7 +70,7 @@ function setup(answers: Answer[], journal = storage()) {
               },
       },
     });
-  return { asked, journal, open, session: open() };
+  return { asked, refusals, journal, open, session: open() };
 }
 const settled = () => new Promise((done) => setTimeout(done));
 
@@ -120,7 +132,7 @@ describe("sending webhook deliveries again (#1499)", () => {
     assert.equal(reopened.current().kind, "done");
   });
 
-  it("an unfinished send lets go only when the Admin says so", async () => {
+  it("an unfinished send outlasts Refresh, and lets go only when the Admin says so", async () => {
     const { session, asked, journal } = setup([
       lost,
       failed("intent_conflict"),
@@ -131,11 +143,36 @@ describe("sending webhook deliveries again (#1499)", () => {
     await settled();
     const state = session.current();
     assert.ok(state.kind === "unknown" && state.why === "unfinished");
+    session.dismiss();
+    assert.deepEqual(session.current(), state, "Refresh clears only a notice");
+    assert.equal(journal.kept.size, 1);
     session.start(["a"]);
     assert.equal(asked.length, 2);
-    session.dismiss();
+    session.release();
     assert.equal(session.current().kind, "idle");
     assert.equal(journal.kept.size, 0);
+  });
+
+  it("only an unfinished send can be let go", async () => {
+    const { session, journal } = setup([lost]);
+    session.start(["a"]);
+    session.release();
+    assert.equal(session.current().kind, "sending");
+    await settled();
+    session.release();
+    assert.equal(session.current().kind, "unknown");
+    assert.equal(journal.kept.size, 1);
+  });
+
+  it("dismissing clears a refusal or an outcome", async () => {
+    const { session } = setup([failed("webhook_off"), sent(["a"])]);
+    for (const kind of ["refused", "done"]) {
+      session.start(["a"]);
+      await settled();
+      assert.equal(session.current().kind, kind);
+      session.dismiss();
+      assert.equal(session.current().kind, "idle");
+    }
   });
 
   it("a refusal settles a send only when Hum can't have it already", async () => {
@@ -165,6 +202,78 @@ describe("sending webhook deliveries again (#1499)", () => {
     assert.equal(down.session.current().kind, "unknown");
     assert.equal(down.journal.kept.size, 1);
   });
+
+  // Hum says `not_found` for a delivery, before sending, and for a site this
+  // person can't see any more, which it also checks after sending.
+  for (const [send, before] of [
+    ["a first send", []],
+    ["a repeated send", [lost]],
+  ] as const) {
+    const refusedWith = async (webhooks: Webhooks) => {
+      const run = setup(
+        [...before, failed("not_found"), sent(["b"])],
+        storage(),
+        [webhooks],
+      );
+      run.session.start(["a"]);
+      await settled();
+      if (before.length > 0) {
+        run.session.again();
+        await settled();
+      }
+      return run;
+    };
+
+    it(`${send}: a delivery that is gone settles while the site can be read`, async () => {
+      const { session, journal, asked } = await refusedWith(readable);
+      assert.deepEqual(session.current(), {
+        kind: "refused",
+        ids: ["a"],
+        error: "not_found",
+      });
+      assert.equal(journal.kept.size, 0);
+      session.start(["b"]);
+      await settled();
+      assert.equal(session.current().kind, "done", "the page works again");
+      assert.notEqual(asked.at(-1)?.intent, asked[0]?.intent);
+    });
+
+    it(`${send}: a site that can't be read keeps the intent and closes the page`, async () => {
+      for (const error of ["not_found", "role_refused"] as const) {
+        const run = await refusedWith({ ok: false, error: { error } });
+        assert.deepEqual(run.session.current(), {
+          kind: "unknown",
+          ids: ["a"],
+          why: "no_reply",
+        });
+        assert.equal(run.journal.kept.size, 1);
+        assert.deepEqual(run.refusals.at(-1), { error, atSite: true });
+        run.session.start(["b"]);
+        assert.equal(run.asked.length, before.length + 1);
+      }
+    });
+
+    it(`${send}: a check that fails keeps the intent, and the next try can settle it`, async () => {
+      const run = setup(
+        [...before, failed("not_found"), failed("not_found")],
+        storage(),
+        [{ ok: false, error: { error: "no_connection" } }, readable],
+      );
+      run.session.start(["a"]);
+      await settled();
+      if (before.length > 0) {
+        run.session.again();
+        await settled();
+      }
+      assert.equal(run.session.current().kind, "unknown");
+      assert.equal(run.journal.kept.size, 1);
+      run.session.again();
+      await settled();
+      assert.equal(run.session.current().kind, "refused");
+      assert.deepEqual(run.asked.at(-1), run.asked[0]);
+      assert.equal(run.journal.kept.size, 0);
+    });
+  }
 
   it("holds the intent in memory when the browser refuses storage", async () => {
     const deny = () => {

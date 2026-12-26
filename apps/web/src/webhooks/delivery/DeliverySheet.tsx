@@ -39,6 +39,7 @@ export function DeliverySheet({
   reasonFor,
   onSend,
   onAgain,
+  onRelease,
   onDismiss,
   onOpen,
   onOpenRecord,
@@ -58,6 +59,7 @@ export function DeliverySheet({
   reasonFor: (rows: readonly WebhookLogRow[]) => string | null;
   onSend: () => void;
   onAgain: () => void;
+  onRelease: () => void;
   onDismiss: () => void;
   onOpen: (id: string) => void;
   onOpenRecord: ((target: DeliveryRecordTarget) => void) | undefined;
@@ -115,6 +117,7 @@ export function DeliverySheet({
             online={online}
             showing={id}
             onAgain={onAgain}
+            onRelease={onRelease}
             onDismiss={onDismiss}
             onOpen={onOpen}
           />
