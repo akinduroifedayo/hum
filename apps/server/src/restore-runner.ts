@@ -320,6 +320,7 @@ export function createRestoreRunner({
     async run(signal?: AbortSignal): Promise<void> {
       const pause = () =>
         sleep(pollMs, undefined, { signal }).catch(() => undefined);
+      let said: unknown;
       while (!signal?.aborted) {
         let client: pg.PoolClient | undefined;
         try {
@@ -333,6 +334,7 @@ export function createRestoreRunner({
           if (rows[0]?.alone) {
             await settle(client);
             await client.query("SELECT pg_advisory_lock($1)", [TAKES_ORDERS]);
+            said = undefined;
             while (!signal?.aborted) {
               const job = await take(client);
               if (job) {
@@ -345,7 +347,11 @@ export function createRestoreRunner({
             }
           }
         } catch (err) {
-          report("restore runner starts again:", err);
+          // Once for each reason, however long the database is away.
+          const { code } = err as { code?: string };
+          if (!said || said !== code)
+            report("restore runner starts again:", err);
+          said = code;
         } finally {
           client?.release(true);
         }
