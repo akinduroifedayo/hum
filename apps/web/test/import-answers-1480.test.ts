@@ -176,7 +176,7 @@ describe("answers an Admin gave by hand", () => {
     );
   });
 
-  it("focus the active file heading when a saved set replaces the Assets tab", () => {
+  it("focus the active file button when a saved set replaces the Assets tab", () => {
     const focused: string[] = [];
     const page = mount(
       OpenImport as Drawn["type"],
@@ -189,10 +189,20 @@ describe("answers an Admin gave by hand", () => {
         narrow: true,
         heading: { current: null },
       },
-      (e) =>
-        e.type === "h1"
-          ? { focus: () => focused.push(e.props.children) }
-          : null,
+      (e) => {
+        if (e.props["aria-label"] === "Saved matches")
+          return { getClientRects: () => [] };
+        if (e.props.className === "import-whole")
+          return {
+            querySelector: (selector: string) => {
+              assert.equal(selector, "button[data-active-source]");
+              return { focus: () => focused.push("button") };
+            },
+          };
+        return e.type === "h1"
+          ? { focus: () => focused.push("heading") }
+          : null;
+      },
     );
     const choose = (label: string, value: string) =>
       elements(page.tree())
@@ -202,11 +212,18 @@ describe("answers an Admin gave by hand", () => {
     choose("Show", "asset");
     page.tree();
     focused.length = 0;
-    // The outgoing picker can still have focus when React commits the change.
-    Object.assign(document, { activeElement: {} });
     choose("Saved matches", "other");
-    page.tree();
-    assert.deepEqual(focused, ["fans.csv"]);
+    const { groups } = one(page.tree(), "ImportCountsTable").props;
+    const active = groups.flatMap(({ file }: { file: Drawn[] }) =>
+      elements(file).filter(
+        (e) => e.type === "button" && e.props["data-active-source"],
+      ),
+    );
+    assert.deepEqual(
+      active.map((e: Drawn) => e.props.children),
+      ["fans.csv"],
+    );
+    assert.deepEqual(focused, ["button"]);
   });
 
   it("keep every file's placements when a value is confirmed again", async () => {

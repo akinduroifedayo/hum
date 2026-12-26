@@ -12,6 +12,7 @@ import {
   type SaveMatches,
 } from "@hum/session";
 import {
+  createRef,
   type FormEvent,
   type RefObject,
   useEffect,
@@ -193,10 +194,16 @@ export function OpenImport({
   const [sending, setSending] = useState(false);
   const [unheard, setUnheard] = useState<Attempt | null>(null);
   const work = useRef<HTMLDivElement>(null);
+  const overview = useRef<HTMLDivElement>(null);
   const records = useRef<HTMLElement>(null);
   /** What takes focus once it is drawn: a column's own `Select`, the old number's head, or the records. */
   const focusNext = useRef<
-    number | "identify" | "records" | "set" | { values: number } | null
+    | number
+    | "identify"
+    | "records"
+    | { picker: HTMLButtonElement | null }
+    | { values: number }
+    | null
   >(null);
   const [faults, setFaults] = useState<Record<string, PlaceFaults>>({});
 
@@ -285,10 +292,14 @@ export function OpenImport({
   useEffect(() => {
     const next = focusNext.current;
     if (next === null) return;
-    if (next === "set") {
+    if (typeof next === "object" && "picker" in next) {
       focusNext.current = null;
-      // The outgoing picker may still own focus as its tab disappears.
-      heading.current?.focus();
+      // A picker that stayed on screen restores its own focus.
+      if (next.picker?.getClientRects().length) return;
+      const file = overview.current?.querySelector<HTMLButtonElement>(
+        "button[data-active-source]",
+      );
+      (file ?? heading.current)?.focus();
       return;
     }
     if (next === "records") {
@@ -361,9 +372,11 @@ export function OpenImport({
   const layoutSelect = (d: Draft) => {
     const fits = matchingLayouts(sets, d.table);
     if (!fits.length) return null;
+    const picker = createRef<HTMLButtonElement>();
     return (
       <div className="import-set">
         <Select
+          ref={picker}
           aria-label={t("web.import.matches")}
           value={
             d.saved === undefined
@@ -375,7 +388,7 @@ export function OpenImport({
           onChange={(event) => {
             const next = fits.find((set) => set.id === event.target.value);
             replace(d, applySet(d, next ?? null));
-            focusNext.current = "set";
+            focusNext.current = { picker: picker.current };
             setSetChanges({});
             setActive(d.source.name);
             setTab(drafts.length > 1 ? "whole" : "sheet");
@@ -1046,6 +1059,7 @@ export function OpenImport({
         <button
           className="ai-text-button"
           type="button"
+          data-active-source={d === draft && k === kind ? true : undefined}
           onClick={() => selectSource(d, k)}
         >
           {d.source.name}
@@ -1199,7 +1213,7 @@ export function OpenImport({
     </button>
   ) : null;
   const whole = (
-    <div className="import-whole">
+    <div ref={overview} className="import-whole">
       <p className="import-state" role="status">
         {state}
       </p>
