@@ -3597,6 +3597,41 @@ li[data-met="true"] .nq-check-state {
   margin: 0;
   padding-block: 0;
 }
+.nq-similar-ai {
+  display: grid;
+  gap: 4px;
+  margin: 0 calc(-1 * var(--nq-pad)) 12px;
+  padding: 0 var(--nq-pad) 12px;
+  border-bottom: 1px solid var(--border-hairline);
+  overflow-wrap: anywhere;
+}
+.nq-similar .nq-similar-ai > p {
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 20px;
+}
+.nq-similar-from {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+.nq-similar-from > .nq-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.nq-similar .nq-similar-ai > .hum-skeleton {
+  height: 12px;
+  margin-block: 4px;
+}
+.nq-similar .nq-similar-ai > .hum-skeleton + .hum-skeleton {
+  width: 60%;
+  margin-block: 10px;
+}
 .nq-similar > ul {
   display: grid;
   gap: 12px;

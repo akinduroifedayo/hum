@@ -27,6 +27,7 @@ const SERVICES = [
   "ai",
   "flags",
   "workOrders",
+  "similarFixSummaries",
   "media",
   "documents",
   "requests",
@@ -387,6 +388,12 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
     assert.equal(
       agentCall("HEAD", "/api/work-orders/:id/estimated-cost-suggestion"),
       "person_only",
+    );
+    // A key reads the AI's lines over similar fixes; a person has them written (#1477).
+    const lines = "/api/work-orders/:id/similar-fixes/summary";
+    assert.deepEqual(
+      ["GET", "HEAD", "POST"].map((method) => agentCall(method, lines)),
+      ["read", "read", "not_yet"],
     );
     assert.equal(
       agentCall("HEAD", "/api/sites/:siteId/my-requests"),

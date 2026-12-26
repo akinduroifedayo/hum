@@ -74,6 +74,7 @@ export function eventText(entry: DeliveryEntry): string {
   if (event === "invite") return words.invite();
   if (event === "password_reset") return words.passwordReset();
   if (event === "report_schedule") return words.scheduledReport();
+  if (event === "full_export") return words.fullExport();
   if (
     entry.channel === "email" &&
     entry.recipient.id === null &&
