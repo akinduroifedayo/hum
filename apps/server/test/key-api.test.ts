@@ -1,0 +1,1176 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import { after, before, describe, it } from "node:test";
+import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
+import {
+  type AddAgentRequest,
+  AGENT_KEY_PREFIX,
+  parseAgentWithKey,
+} from "@hum/session";
+import { Hono } from "hono";
+import type { Pool, PoolClient } from "pg";
+import { createAgentsService } from "../src/agents.ts";
+import { createApp } from "../src/app.ts";
+import { createAuditService } from "../src/audit.ts";
+import {
+  API_VERSION_HEADER,
+  KEY_ERROR_CODES,
+  shapeKeyError,
+} from "../src/key-errors.ts";
+import { itemKey } from "../src/key-pages.ts";
+import { pruneKeyCalls, REQUEST_ID_HEADER } from "../src/key-requests.ts";
+import {
+  type SyncHarness,
+  services,
+  startSyncHarness,
+} from "./sync-harness.ts";
+
+// What every caller with a key is promised (#1456, API rules 3 to 5): one
+// error shape, safe repeats, pages, and "slow down". Over app.request and
+// MCP on one database. Keys stay in memory and are never printed.
+
+type Headers = Record<string, string>;
+// biome-ignore lint/suspicious/noExplicitAny: test answers vary by route
+type Answer = any;
+type App = ReturnType<typeof createApp>;
+interface Sent {
+  /** The caller's own request ID; a new one for each write unless given, none when null. */
+  requestId?: string | null;
+  headers?: Headers;
+  on?: App;
+}
+
+/** A JSON body, or the last message of an MCP event stream. */
+function jsonOf(type: string, text: string): Answer {
+  if (/json/.test(type)) return JSON.parse(text);
+  const sent = text.split("\n").filter((line) => /^data: ./.test(line));
+  return /event-stream/.test(type)
+    ? JSON.parse(sent.at(-1)?.slice(6) ?? "null")
+    : null;
+}
+
+const why = { reason: "Bearing noise rose on the last three rounds" };
+
+describe("the contract of every key call (#1456)", () => {
+  let h: SyncHarness;
+  let app: App;
+  /** The same Hum with pages of 3, 5 at most. */
+  let small: App;
+  let low: App;
+  let audit: ReturnType<typeof createAuditService>;
+  let ada: Headers;
+  let north: string;
+  let south: string;
+  let bay: string;
+  let filler: string;
+  let southAsset: string;
+  const keys = new Map<string, Headers>();
+  const agents = new Map<string, string>();
+
+  const as = (who: string) => keys.get(who) as Headers;
+  const agentId = (name: string) => agents.get(name) as string;
+
+  async function call(
+    who: Headers,
+    method: string,
+    path: string,
+    body?: unknown,
+    { requestId, headers, on = app }: Sent = {},
+  ) {
+    const res = await on.request(
+      `http://hum.test${path}`,
+      {
+        method,
+        headers: {
+          "content-type": "application/json",
+          ...(who === ada || method === "GET" || requestId === null
+            ? {}
+            : { [REQUEST_ID_HEADER]: requestId ?? randomUUID() }),
+          ...headers,
+          ...who,
+        },
+        body:
+          body === undefined
+            ? undefined
+            : typeof body === "string"
+              ? body
+              : JSON.stringify(body),
+      },
+      { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
+    );
+    const text = await res.text();
+    return {
+      status: res.status,
+      headers: res.headers,
+      text,
+      body: jsonOf(res.headers.get("content-type") ?? "", text),
+    };
+  }
+
+  async function addAgent(name: string, sites: AddAgentRequest["sites"]) {
+    const res = await call(ada, "POST", "/api/agents", {
+      name,
+      acts_for_id: null,
+      sites,
+      company_role: null,
+    });
+    assert.equal(res.status, 201, `adding ${name}`);
+    const added = parseAgentWithKey(res.body);
+    agents.set(name, added.agent.id);
+    keys.set(name, { authorization: `Bearer ${added.key.key}` });
+  }
+
+  const grant = async (agent: string, action: string, on = true) => {
+    const res = await call(ada, "PUT", `/api/agents/${agentId(agent)}/grants`, {
+      site_id: north,
+      action,
+      on,
+    });
+    assert.equal(res.status, 200, res.text);
+  };
+
+  const readOnly = async (agent: string, on: boolean) => {
+    const path = `/api/agents/${agentId(agent)}/read-only`;
+    assert.equal((await call(ada, "PUT", path, { on })).status, 200);
+  };
+
+  async function roles(agent: string, held: string[] | null) {
+    const found = await h.pool.query<{ id: string }>(
+      "SELECT id FROM site_member WHERE person_id = $1 AND site_id = $2",
+      [agentId(agent), north],
+    );
+    const id = found.rows[0]?.id as string;
+    await withActor(h.pool, h.admin, (tx) =>
+      held
+        ? updateRecord(tx, "site_member", id, { roles: held })
+        : removeRecord(tx, "site_member", id),
+    );
+  }
+
+  const location = (name: string) => ({ ...why, name, parent_id: null });
+  const locations = (site = () => north) => `/api/sites/${site()}/locations`;
+  const named = async (name: string) =>
+    (
+      await h.pool.query<{ id: string }>(
+        "SELECT id FROM location WHERE name = $1",
+        [name],
+      )
+    ).rows.map((r) => r.id);
+  const proposalsFor = async (name: string) =>
+    (
+      await h.pool.query(
+        "SELECT 1 FROM agent_proposal WHERE proposed ->> 'name' = $1",
+        [name],
+      )
+    ).rowCount;
+
+  async function mcp(who: Headers, name: string, args: object, on = app) {
+    const res = await call(
+      who,
+      "POST",
+      "/api/mcp",
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name, arguments: args },
+      },
+      {
+        requestId: null,
+        on,
+        headers: {
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": "2025-06-18",
+        },
+      },
+    );
+    assert.equal(res.status, 200, res.text);
+    const { isError, content } = res.body.result;
+    return { isError, body: JSON.parse(content[0].text) as Answer };
+  }
+
+  function assertError(answer: { body: Answer; text?: string }, code: string) {
+    assert.equal(answer.body?.error, code, answer.text);
+    assert.equal(typeof answer.body.message, "string");
+    assert.ok(answer.body.message.length > 0);
+    assert.ok(
+      (KEY_ERROR_CODES as string[]).includes(code),
+      `${code} is listed`,
+    );
+  }
+
+  before(async () => {
+    h = await startSyncHarness();
+    const svc = services(h.appPool);
+    const { relay: _, ...rest } = svc;
+    audit = createAuditService({ pool: h.appPool, backgroundAbove: 2 });
+    const build = (callsPerMinute: number, more: object = {}) =>
+      createApp({
+        checkDatabase: async () => ({ version: "test" }),
+        services: {
+          ...rest,
+          audit,
+          agents: createAgentsService({ pool: h.appPool, callsPerMinute }),
+        },
+        ...more,
+      });
+    app = build(100_000);
+    small = build(100_000, { pageSizes: { size: 3, max: 5 } });
+    low = build(2);
+    ada = h.bearer((await h.signIn(h.admin)).token);
+    north = (await h.createSite("North Works", [])).id;
+    south = (await h.createSite("South Works", [])).id;
+    await withActor(h.pool, h.admin, async (tx) => {
+      bay = (
+        await createRecord(tx, "location", { site_id: north, name: "Bay 2" })
+      ).id;
+      filler = (
+        await createRecord(tx, "asset", {
+          site_id: north,
+          name: "Filler F-12",
+          location_id: bay,
+        })
+      ).id;
+      const hall = await createRecord(tx, "location", {
+        site_id: south,
+        name: "Hall 1",
+      });
+      southAsset = (
+        await createRecord(tx, "asset", {
+          site_id: south,
+          name: "Capper C-3",
+          location_id: hall.id,
+        })
+      ).id;
+    });
+    const both = (role: "Planner" | "Admin" | "Technician") =>
+      [north, south].map((site_id) => ({ site_id, roles: [role] }));
+    for (const name of [
+      "Plant Copilot",
+      "Second Bot",
+      "Demoted Bot",
+      "Gone Bot",
+      "Quiet Bot",
+      "Ungranted Bot",
+    ])
+      await addAgent(name, both("Planner"));
+    await addAgent("Records Bot", both("Admin"));
+    await addAgent("Round Bot", both("Technician"));
+    await addAgent("Busy Bot", both("Planner"));
+    for (const name of ["Plant Copilot", "Ungranted Bot", "Quiet Bot"])
+      await grant(name, "editAssetsAndLocations");
+  });
+  after(() => h.close());
+
+  describe("one error shape (rule 5)", () => {
+    it("gives every refusal a listed code and plain words, whichever layer refused", async () => {
+      const bot = as("Plant Copilot");
+      const wrong = { authorization: `Bearer ${AGENT_KEY_PREFIX}wrong` };
+      const nothing = randomUUID();
+      const cases: [
+        string,
+        number,
+        string,
+        Headers,
+        string,
+        string,
+        unknown?,
+      ][] = [
+        ["a bad key", 401, "key_refused", wrong, "GET", "/api/sites"],
+        ["no route", 404, "not_found", bot, "GET", "/api/nothing-here"],
+        ["no record", 404, "not_found", bot, "GET", `/api/assets/${nothing}`],
+        [
+          "a person's call",
+          403,
+          "person_only",
+          bot,
+          "GET",
+          "/api/notifications",
+        ],
+        [
+          "no such write",
+          403,
+          "not_yet_for_agents",
+          bot,
+          "POST",
+          `/api/assets/${filler}/retire`,
+          {},
+        ],
+        [
+          "a role",
+          403,
+          "role_refused",
+          as("Round Bot"),
+          "POST",
+          locations(),
+          location("Bay 9"),
+        ],
+        [
+          "no reason",
+          400,
+          "reason_required",
+          bot,
+          "POST",
+          locations(),
+          { name: "Bay 9" },
+        ],
+        ["not an object", 400, "bad_request", bot, "POST", locations(), "[1"],
+        [
+          "a blank name",
+          400,
+          "invalid",
+          bot,
+          "POST",
+          locations(),
+          location(" "),
+        ],
+        [
+          "a rule of the record",
+          409,
+          "location_parent_missing",
+          bot,
+          "POST",
+          locations(),
+          { ...location("Bay 9"), parent_id: nothing },
+        ],
+        [
+          "a read's own check",
+          400,
+          "bad_request",
+          bot,
+          "GET",
+          `/api/sites/${north}/audit?colour=red`,
+        ],
+        [
+          "the phone's own protocol",
+          400,
+          "bad_request",
+          bot,
+          "POST",
+          "/api/sync/pull",
+          {},
+        ],
+        [
+          "MCP opened as a stream",
+          405,
+          "method_not_allowed",
+          bot,
+          "GET",
+          "/api/mcp",
+        ],
+      ];
+      for (const [what, status, code, who, method, path, body] of cases) {
+        const res = await call(who, method, path, body);
+        assert.equal(res.status, status, `${what}: ${res.text}`);
+        assertError(res, code);
+        assert.equal(res.headers.get(API_VERSION_HEADER), "1", what);
+      }
+      for (const [type, status, code] of [
+        ["text/plain", 403, "forbidden"],
+        ["application/xml", 415, "unsupported_media_type"],
+      ] as const) {
+        const other = await call(bot, "POST", locations(), "name=x", {
+          headers: { "content-type": type },
+        });
+        assert.equal(other.status, status);
+        assertError(other, code);
+      }
+      const invalid = await call(bot, "POST", locations(), location(" "));
+      assert.equal(invalid.body.field, "name");
+      assert.match(invalid.body.message, /name/);
+    });
+
+    it("turns a code outside the list into its status's, and never repeats a fault's words", () => {
+      assert.deepEqual(shapeKeyError(409, { error: "drawer_stuck", n: 1 }), {
+        error: "conflict",
+        message: shapeKeyError(409, null).message,
+        detail: "drawer_stuck",
+        n: 1,
+      });
+      const fault = shapeKeyError(500, { error: "relation x does not exist" });
+      assert.equal(fault.error, "internal_error");
+      assert.doesNotMatch(JSON.stringify(fault), /relation/);
+      assert.equal(shapeKeyError(404, "404 Not Found").error, "not_found");
+    });
+
+    it("lists every code in the docs, and no other", () => {
+      const docs = fs.readFileSync(
+        new URL("../../../docs/api-version-1.md", import.meta.url),
+        "utf8",
+      );
+      const table = docs.split("## Error codes")[1]?.split("\n## ")[0] ?? "";
+      assert.deepEqual(
+        [...table.matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]),
+        KEY_ERROR_CODES,
+      );
+    });
+
+    it("leaves a person's answers as they were", async () => {
+      const missing = await call(ada, "GET", `/api/assets/${randomUUID()}`);
+      assert.deepEqual(missing.body, { error: "not_found" });
+      assert.equal(missing.headers.get(API_VERSION_HEADER), null);
+      const noRoute = await call(ada, "GET", "/api/nothing-here");
+      assert.equal(noRoute.text, "404 Not Found");
+      const list = await call(ada, "GET", locations(), undefined, {
+        on: small,
+      });
+      assert.equal("next_cursor" in list.body, false);
+      const made = await call(ada, "POST", locations(), { name: "Bay 1" });
+      assert.equal(made.status, 201, made.text);
+    });
+
+    it("says to slow down, and for how many seconds, over the API and MCP (rule 4)", async () => {
+      const bot = as("Busy Bot");
+      for (let i = 0; i < 2; i++)
+        await call(bot, "GET", "/api/sites", undefined, { on: low });
+      for (const [method, path] of [
+        ["GET", "/api/sites"],
+        ["POST", "/api/mcp"],
+      ] as const) {
+        const res = await call(
+          bot,
+          method,
+          path,
+          method === "POST" ? {} : undefined,
+          { on: low },
+        );
+        assert.equal(res.status, 429);
+        assertError(res, "too_many_requests");
+        const wait = Number(res.headers.get("retry-after"));
+        assert.ok(wait >= 1 && wait <= 60, `${wait}`);
+        assert.equal(res.body.retry_after, wait);
+        assert.match(res.body.message, new RegExp(`\\b${wait} second`));
+        assert.equal(res.headers.get(API_VERSION_HEADER), "1");
+      }
+    });
+  });
+
+  describe("safe repeats (rule 5)", () => {
+    const send = (
+      who: string,
+      name: string,
+      requestId: string | null,
+      more: Sent = {},
+    ) =>
+      call(as(who), "POST", locations(), location(name), {
+        requestId,
+        ...more,
+      });
+
+    it("refuses a write with no request ID, or one it can't keep, and does nothing", async () => {
+      const none = await send("Plant Copilot", "Bay 20", null);
+      assert.equal(none.status, 400);
+      assertError(none, "request_id_required");
+      for (const id of ["", "has space", "x".repeat(129)]) {
+        const res = await send("Plant Copilot", "Bay 20", id);
+        assert.equal(res.status, 400);
+        assertError(res, "request_id_invalid");
+      }
+      assert.deepEqual(await named("Bay 20"), []);
+    });
+
+    it("gives the same request its first answer and makes no second change", async () => {
+      const id = randomUUID();
+      const first = await send("Plant Copilot", "Bay 21", id);
+      assert.equal(first.status, 200, first.text);
+      assert.equal(first.body.written.target, "location");
+      const again = await send("Plant Copilot", "Bay 21", id);
+      assert.deepEqual([again.status, again.text], [first.status, first.text]);
+      // The same content in another order, spacing and address case.
+      const reordered = await call(
+        as("Plant Copilot"),
+        "POST",
+        `/api/sites/${north.toUpperCase()}/locations`,
+        `{ "parent_id": null, "name": "Bay 21",  "reason": ${JSON.stringify(why.reason)} }`,
+        { requestId: id },
+      );
+      assert.equal(reordered.text, first.text);
+      assert.equal((await named("Bay 21")).length, 1);
+    });
+
+    it("keeps a proposal's first answer too, 202 and all", async () => {
+      const id = randomUUID();
+      const first = await send("Second Bot", "Bay 22", id);
+      assert.equal(first.status, 202, first.text);
+      const again = await send("Second Bot", "Bay 22", id);
+      assert.deepEqual([again.status, again.text], [202, first.text]);
+      assert.equal(await proposalsFor("Bay 22"), 1);
+    });
+
+    it("refuses the ID with different content, on any route", async () => {
+      const id = randomUUID();
+      await send("Plant Copilot", "Bay 23", id);
+      const other = await send("Plant Copilot", "Bay 24", id);
+      assert.equal(other.status, 409);
+      assertError(other, "request_id_reused");
+      const [made] = await named("Bay 23");
+      const elsewhere = await call(
+        as("Plant Copilot"),
+        "PATCH",
+        `/api/locations/${made}`,
+        location("Bay 23"),
+        { requestId: id },
+      );
+      assertError(elsewhere, "request_id_reused");
+      assert.deepEqual(await named("Bay 24"), []);
+    });
+
+    it("keeps each agent's IDs apart, and one agent's across its keys", async () => {
+      const id = randomUUID();
+      const first = await send("Plant Copilot", "Bay 25", id);
+      const other = await send("Second Bot", "Bay 25", id);
+      assert.equal(other.status, 202, "another agent's own first use");
+      const issued = await call(
+        ada,
+        "POST",
+        `/api/agents/${agentId("Plant Copilot")}/keys`,
+        {},
+      );
+      const next = {
+        authorization: `Bearer ${parseAgentWithKey(issued.body).key.key}`,
+      };
+      const retried = await call(
+        next,
+        "POST",
+        locations(),
+        location("Bay 25"),
+        {
+          requestId: id,
+        },
+      );
+      assert.equal(retried.text, first.text);
+    });
+
+    it("repeats a refusal of what was asked, and judges the caller afresh", async () => {
+      const id = randomUUID();
+      const refused = { ...location("Bay 26"), parent_id: randomUUID() };
+      const body = { requestId: id };
+      const first = await call(
+        as("Plant Copilot"),
+        "POST",
+        locations(),
+        refused,
+        body,
+      );
+      assert.equal(first.status, 409);
+      const again = await call(
+        as("Plant Copilot"),
+        "POST",
+        locations(),
+        refused,
+        body,
+      );
+      assert.equal(again.text, first.text);
+      await readOnly("Second Bot", true);
+      const later = randomUUID();
+      assertError(await send("Second Bot", "Bay 27", later), "agent_read_only");
+      await readOnly("Second Bot", false);
+      assert.equal((await send("Second Bot", "Bay 27", later)).status, 202);
+    });
+
+    it("makes one change of many sent at once on different connections", async () => {
+      const id = randomUUID();
+      const answers = await Promise.all(
+        Array.from({ length: 8 }, () => send("Plant Copilot", "Bay 28", id)),
+      );
+      assert.equal(new Set(answers.map((a) => a.text)).size, 1);
+      assert.deepEqual([...new Set(answers.map((a) => a.status))], [200]);
+      assert.equal((await named("Bay 28")).length, 1);
+
+      const mixed = randomUUID();
+      const race = await Promise.all(
+        Array.from({ length: 8 }, (_, i) =>
+          send("Plant Copilot", i % 2 ? "Bay 29" : "Bay 30", mixed),
+        ),
+      );
+      const made = [...(await named("Bay 29")), ...(await named("Bay 30"))];
+      assert.equal(made.length, 1);
+      assert.equal(race.filter((a) => a.status === 200).length, 4);
+      assert.equal(
+        race.filter((a) => a.body.error === "request_id_reused").length,
+        4,
+      );
+    });
+
+    it("keeps neither the change nor the answer when the commit fails, so a retry makes it", async () => {
+      let fail = true;
+      const broken = new Proxy(h.appPool, {
+        get(pool, name) {
+          if (name !== "connect")
+            return (
+              Reflect.get(pool, name).bind?.(pool) ?? Reflect.get(pool, name)
+            );
+          return async () => {
+            const client = await pool.connect();
+            const query = client.query.bind(client) as PoolClient["query"];
+            client.query = ((...args: unknown[]) => {
+              if (fail && args[0] === "COMMIT") {
+                fail = false;
+                return Promise.reject(new Error("the connection was lost"));
+              }
+              return (query as (...a: unknown[]) => unknown)(...args);
+            }) as PoolClient["query"];
+            const release = client.release.bind(client);
+            client.release = (err) => {
+              client.query = query;
+              release(err);
+            };
+            return client;
+          };
+        },
+      }) as Pool;
+      const { relay: _, ...rest } = services(broken);
+      const flaky = createApp({
+        checkDatabase: async () => ({ version: "test" }),
+        services: {
+          ...rest,
+          agents: createAgentsService({
+            pool: h.appPool,
+            callsPerMinute: 1000,
+          }),
+        },
+      });
+      const id = randomUUID();
+      const log = console.error;
+      console.error = () => {};
+      const lost = await send("Plant Copilot", "Bay 31", id, { on: flaky });
+      console.error = log;
+      assert.equal(lost.status, 500);
+      assertError(lost, "internal_error");
+      assert.deepEqual(await named("Bay 31"), []);
+      assert.equal((await send("Plant Copilot", "Bay 31", id)).status, 200);
+      assert.equal((await named("Bay 31")).length, 1);
+    });
+
+    it("checks the agent's site, role, grant and read-only switch before repeating anything", async () => {
+      const cases: [string, string, number, () => Promise<unknown>][] = [
+        [
+          "Demoted Bot",
+          "role_refused",
+          403,
+          () => roles("Demoted Bot", ["Technician"]),
+        ],
+        ["Gone Bot", "not_found", 404, () => roles("Gone Bot", null)],
+        [
+          "Quiet Bot",
+          "agent_read_only",
+          403,
+          () => readOnly("Quiet Bot", true),
+        ],
+        [
+          "Ungranted Bot",
+          "grant_ended",
+          403,
+          () => grant("Ungranted Bot", "editAssetsAndLocations", false),
+        ],
+      ];
+      for (const [who, code, status, change] of cases) {
+        const id = randomUUID();
+        const name = `Bay of ${who}`;
+        const first = await send(who, name, id);
+        assert.ok([200, 202].includes(first.status), first.text);
+        await change();
+        const again = await send(who, name, id);
+        assert.equal(again.status, status, `${who}: ${again.text}`);
+        assertError(again, code);
+        assert.doesNotMatch(again.text, /written|proposal"/);
+      }
+    });
+
+    it("repeats a label print byte for byte and records one", async () => {
+      const print = {
+        entries: [{ kind: "asset", id: filler, copies: 1 }],
+        options: { size: "standard", stock: "avery_5163", cut_guides: false },
+        handoff: "download",
+      };
+      const id = randomUUID();
+      const path = `/api/sites/${north}/labels`;
+      const bot = as("Records Bot");
+      const first = await call(bot, "POST", path, print, { requestId: id });
+      assert.equal(first.status, 200, first.text.slice(0, 200));
+      const again = await call(bot, "POST", path, print, { requestId: id });
+      assert.equal(again.text, first.text);
+      assert.equal(again.headers.get("content-type"), "application/pdf");
+      assert.equal(again.headers.get("x-hum-labels"), "1");
+      const made = await h.pool.query("SELECT 1 FROM label_print");
+      assert.equal(made.rowCount, 1);
+    });
+
+    it("starts one audit export, and makes a small CSV again rather than keep it", async () => {
+      const path = `/api/sites/${north}/audit/exports`;
+      const bot = as("Records Bot");
+      const id = randomUUID();
+      const [first, twin] = await Promise.all([
+        call(bot, "POST", path, {}, { requestId: id }),
+        call(bot, "POST", path, {}, { requestId: id }),
+      ]);
+      assert.equal(first.status, 202, first.text);
+      assert.equal(twin.text, first.text);
+      const jobs = await h.pool.query("SELECT 1 FROM audit_export");
+      assert.equal(jobs.rowCount, 1);
+
+      const csv = randomUUID();
+      const filter = { q: "nothing says this" };
+      const small = await call(as("Round Bot"), "POST", path, filter, {
+        requestId: csv,
+      });
+      assertError(small, "not_allowed");
+      await audit.idle();
+      const sheet = await call(bot, "POST", path, filter, { requestId: csv });
+      assert.equal(sheet.status, 200, sheet.text);
+      const kept = await h.pool.query<{
+        status: number | null;
+        body: Buffer | null;
+      }>("SELECT status, body FROM api_request WHERE request_id = $1", [csv]);
+      assert.deepEqual(kept.rows, [{ status: null, body: null }]);
+      assertError(
+        await call(bot, "POST", path, { q: "other" }, { requestId: csv }),
+        "request_id_reused",
+      );
+    });
+
+    it("stores a hash of the request and never its words, the key or an audit entry", async () => {
+      const id = randomUUID();
+      const secret = "Badge code 4471 behind the panel";
+      await call(
+        as("Plant Copilot"),
+        "POST",
+        locations(),
+        { ...location("Bay 32"), reason: secret },
+        { requestId: id },
+      );
+      const row = (
+        await h.pool.query<{ body: Buffer }>(
+          "SELECT * FROM api_request WHERE request_id = $1",
+          [id],
+        )
+      ).rows[0];
+      const words = JSON.stringify({ ...row, body: row?.body.toString() });
+      assert.doesNotMatch(words, /4471/);
+      assert.doesNotMatch(words, /hum_sa_|Bearer/);
+      const audited = await h.pool.query(
+        "SELECT 1 FROM audit_entry WHERE table_name IN ('api_request', 'api_page')",
+      );
+      assert.equal(audited.rowCount, 0);
+    });
+
+    it("remembers an ID for at least 24 hours, then forgets it", async () => {
+      const id = randomUUID();
+      const first = await send("Plant Copilot", "Bay 33", id);
+      const age = (interval: string) =>
+        h.pool.query(
+          "UPDATE api_request SET created_at = now() - $2::interval WHERE request_id = $1",
+          [id, interval],
+        );
+      await age("23 hours 59 minutes");
+      await pruneKeyCalls(h.appPool);
+      assert.equal(
+        (await send("Plant Copilot", "Bay 33", id)).text,
+        first.text,
+      );
+      await age("24 hours 1 minute");
+      await pruneKeyCalls(h.appPool);
+      const left = await h.pool.query(
+        "SELECT 1 FROM api_request WHERE request_id = $1",
+        [id],
+      );
+      assert.equal(left.rowCount, 0);
+    });
+  });
+
+  describe("pages (rule 4)", () => {
+    type Page = { items: Answer[]; next: string | null };
+
+    /** Reads a list to its end, running `between` after each page. */
+    async function pages(
+      who: Headers,
+      path: string,
+      field: string,
+      {
+        on = small,
+        between = async () => {},
+      }: { on?: App; between?: (page: number) => Promise<unknown> } = {},
+    ) {
+      const read: Page[] = [];
+      let cursor: string | null = null;
+      do {
+        const join = path.includes("?") ? "&" : "?";
+        const at: string = cursor
+          ? `${path}${join}cursor=${encodeURIComponent(cursor)}`
+          : path;
+        const res = await call(who, "GET", at, undefined, { on });
+        assert.equal(res.status, 200, res.text);
+        cursor = res.body.next_cursor;
+        assert.ok(cursor === null || typeof cursor === "string", res.text);
+        read.push({ items: res.body[field], next: cursor });
+        assert.ok(read.length < 200, "paging ends");
+        if (cursor) await between(read.length);
+      } while (cursor !== null);
+      return read;
+    }
+
+    const ids = (read: Page[]) => read.flatMap((p) => p.items.map((i) => i.id));
+
+    /** Locations with names that tie: the list sorts by name. */
+    async function add(names: string[], site = south) {
+      const made: string[] = [];
+      await withActor(h.pool, h.admin, async (tx) => {
+        for (const name of names)
+          made.push(
+            (await createRecord(tx, "location", { site_id: site, name })).id,
+          );
+      });
+      return made;
+    }
+
+    before(async () => {
+      for (let i = 0; i < 8; i++) await add([`Same name ${i % 2}`], south);
+    });
+
+    it("gives 100 unless asked, at most 500, and refuses any other number", async () => {
+      await add(
+        Array.from({ length: 130 }, (_, i) => `Shelf ${i}`),
+        north,
+      );
+      const bot = as("Plant Copilot");
+      const all = (await call(ada, "GET", locations())).body.locations;
+      assert.ok(all.length > 130);
+      const usual = await call(bot, "GET", locations());
+      assert.equal(usual.body.locations.length, 100);
+      assert.equal(typeof usual.body.next_cursor, "string");
+      const most = await call(bot, "GET", `${locations()}?limit=500`);
+      assert.equal(most.body.locations.length, all.length);
+      assert.equal(most.body.next_cursor, null);
+      for (const limit of ["501", "0", "-1", "ten", "", "1.5"]) {
+        const res = await call(bot, "GET", `${locations()}?limit=${limit}`);
+        assert.equal(res.status, 400, limit);
+        assertError(res, "page_limit_invalid");
+        assert.match(res.body.message, /500/);
+      }
+      const read = await pages(bot, locations(), "locations", { on: app });
+      assert.deepEqual(
+        ids(read),
+        all.map((l: Answer) => l.id),
+      );
+    });
+
+    it("neither skips nor repeats while records with the same sort value are added", async () => {
+      const path = locations(() => south);
+      const before = (await call(ada, "GET", path)).body.locations.map(
+        (l: Answer) => l.id,
+      );
+      const read = await pages(as("Plant Copilot"), path, "locations", {
+        between: () => add(["Same name 0", "Same name 1", "AAA first"]),
+      });
+      assert.deepEqual(ids(read), before);
+      assert.ok(read.length >= 3);
+    });
+
+    it("shows a record as it now is, leaves out one that is gone, and keeps the rest", async () => {
+      const path = locations(() => south);
+      const list = (await call(ada, "GET", path)).body.locations;
+      const [renamed, removed] = [list.at(-1).id, list.at(-2).id];
+      const read = await pages(as("Plant Copilot"), path, "locations", {
+        between: async (n) => {
+          if (n !== 1) return;
+          await withActor(h.pool, h.admin, async (tx) => {
+            await updateRecord(tx, "location", renamed, { name: "AAA moved" });
+            await removeRecord(tx, "location", removed);
+          });
+        },
+      });
+      assert.deepEqual(
+        ids(read),
+        list.map((l: Answer) => l.id).filter((id: string) => id !== removed),
+      );
+      assert.equal(read.at(-1)?.items.at(-1).name, "AAA moved");
+    });
+
+    it("refuses a cursor that is made up, another list's, another agent's or expired", async () => {
+      const path = locations(() => south);
+      const bot = as("Plant Copilot");
+      const at = (cursor: string, on = path, who = bot) =>
+        call(who, "GET", `${on}?cursor=${cursor}`, undefined, { on: small });
+      const { next_cursor: cursor } = (
+        await call(bot, "GET", path, undefined, { on: small })
+      ).body;
+      assertError(await at("nonsense"), "cursor_invalid");
+      assertError(await at(cursor, locations()), "cursor_invalid");
+      assertError(await at(cursor, path, as("Second Bot")), "cursor_expired");
+      assert.equal((await at(cursor)).status, 200);
+      await h.pool.query(
+        "UPDATE api_page SET used_at = now() - interval '61 minutes'",
+      );
+      await pruneKeyCalls(h.appPool);
+      const late = await at(cursor);
+      assert.equal(late.status, 400);
+      assertError(late, "cursor_expired");
+    });
+
+    it("reads each later page as the agent may now, not as it could at the first", async () => {
+      const path = locations();
+      const bot = as("Round Bot");
+      const first = await call(bot, "GET", path, undefined, { on: small });
+      await roles("Round Bot", null);
+      const next = await call(
+        bot,
+        "GET",
+        `${path}?cursor=${first.body.next_cursor}`,
+        undefined,
+        { on: small },
+      );
+      assert.equal(next.status, 404);
+      assertError(next, "not_found");
+    });
+
+    it("remembers only the order, never what the list said", async () => {
+      await call(
+        as("Plant Copilot"),
+        "GET",
+        locations(() => south),
+        undefined,
+        { on: small },
+      );
+      const kept = await h.pool.query<{ items: Record<string, string> }>(
+        "SELECT items FROM api_page ORDER BY used_at DESC LIMIT 1",
+      );
+      const items = kept.rows[0]?.items ?? {};
+      assert.deepEqual(Object.keys(items), ["locations"]);
+      assert.match(items.locations ?? "", /^[\w-]+$/);
+      assert.doesNotMatch(items.locations ?? "", /Same|AAA/);
+    });
+
+    it("pages the lists whose own query pages, at the key's sizes", async () => {
+      const bot = as("Records Bot");
+      const audit = `/api/sites/${north}/audit`;
+      const first = await call(bot, "GET", audit);
+      assert.equal(first.body.entries.length, 100);
+      const two = await call(bot, "GET", `${audit}?limit=2`);
+      assert.equal(two.body.entries.length, 2);
+      const next = await call(
+        bot,
+        "GET",
+        `${audit}?limit=2&cursor=${encodeURIComponent(two.body.next_cursor)}`,
+      );
+      assert.deepEqual(
+        [...two.body.entries, ...next.body.entries].map((e) => e.id),
+        first.body.entries.slice(0, 4).map((e: Answer) => e.id),
+      );
+      assert.equal((await call(ada, "GET", audit)).body.entries.length, 50);
+
+      const mine = await pages(
+        as("Second Bot"),
+        "/api/agent-proposals/mine",
+        "proposals",
+      );
+      const made = await h.pool.query(
+        "SELECT id FROM agent_proposal WHERE agent_id = $1 ORDER BY created_at DESC, id DESC",
+        [agentId("Second Bot")],
+      );
+      assert.ok(made.rows.length > 1);
+      assert.deepEqual(
+        ids(mine),
+        made.rows.map((r) => r.id),
+      );
+    });
+
+    it("names an item with no id by what it is, so a change to it is no new item", () => {
+      const cases: [string, object, object][] = [
+        ["people", { person_id: "p", rate: 1 }, { person_id: "p", rate: 2 }],
+        ["open", { row: { id: "r", v: 1 } }, { row: { id: "r", v: 2 } }],
+        ["pms", { work_order_id: "w", day: 1 }, { work_order_id: "w", day: 2 }],
+        [
+          "cycles",
+          { pm: { id: "p" }, cycle: 3, on: 1 },
+          { pm: { id: "p" }, cycle: 3, on: 2 },
+        ],
+      ];
+      for (const [field, one, two] of cases)
+        assert.equal(itemKey(field, one), itemKey(field, two), field);
+      assert.notEqual(itemKey("rows", { a: 1 }), itemKey("rows", { a: 2 }));
+    });
+  });
+
+  it("holds when a later step rewrites a work order status in the body, as #1453 does", async () => {
+    // Renames a stored status in an OK answer, as that change's step does
+    // after the routes and the page and request steps have run.
+    const renamed = new Hono();
+    renamed.all("*", async (c) => {
+      const res = await small.fetch(c.req.raw, c.env);
+      if (!res.ok || !/json/.test(res.headers.get("content-type") ?? ""))
+        return res;
+      const body = (await res.json()) as Answer;
+      for (const order of body.work_orders ?? [])
+        if (order.status === "approved") order.status = "to_plan";
+      if (body.written) body.written.target = "place";
+      return new Response(JSON.stringify(body), res);
+    });
+    const on = renamed as unknown as App;
+    const bot = as("Plant Copilot");
+    const path = `/api/sites/${south}/work-orders`;
+    const lena = await h.person("Lena Ward");
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: south,
+        person_id: lena,
+        roles: ["Planner"],
+      }),
+    );
+    const planner = h.bearer((await h.signIn(lena)).token);
+    const order = async (n: number) => {
+      const made = await call(planner, "POST", path, {
+        location_id: null,
+        asset_id: southAsset,
+        title: `Reseat valve ${n}`,
+        work_type: "corrective",
+        urgency: "normal",
+      });
+      assert.equal(made.status, 201, made.text);
+      return made.body.work_order.id as string;
+    };
+    for (let n = 0; n < 7; n++) await order(n);
+    const { body: whole } = await call(planner, "GET", path);
+    const [fields, all] = [Object.keys(whole), whole.work_orders];
+    assert.ok(all.every((o: Answer) => o.status === "approved"));
+
+    const read: Answer[] = [];
+    let cursor: string | null = null;
+    do {
+      const res = await call(
+        bot,
+        "GET",
+        cursor ? `${path}?cursor=${cursor}` : path,
+        undefined,
+        { on },
+      );
+      assert.equal(res.status, 200, res.text);
+      assert.equal(res.headers.get(API_VERSION_HEADER), "1");
+      // Today's fields under their own names, and the cursor beside them.
+      assert.deepEqual(Object.keys(res.body), [...fields, "next_cursor"]);
+      read.push(...res.body.work_orders);
+      cursor = res.body.next_cursor;
+      assert.doesNotMatch(cursor ?? "", /approved|to_plan/);
+      if (read.length === 3) {
+        // Another filter is another list: its cursor is refused, not misread.
+        const filtered = await call(
+          bot,
+          "GET",
+          `${path}?break_in=1&cursor=${cursor}`,
+          undefined,
+          { on },
+        );
+        assertError(filtered, "cursor_invalid");
+        await order(99);
+      }
+    } while (cursor !== null);
+    assert.deepEqual(
+      read,
+      all.map((o: Answer) => ({ ...o, status: "to_plan" })),
+    );
+
+    const id = randomUUID();
+    const send = () =>
+      call(bot, "POST", locations(), location("Bay 50"), { requestId: id, on });
+    const first = await send();
+    const again = await send();
+    assert.equal(first.body.written.target, "place");
+    assert.deepEqual([again.status, again.text], [first.status, first.text]);
+    assert.equal(again.headers.get(API_VERSION_HEADER), "1");
+  });
+
+  describe("the same promises over MCP", () => {
+    it("needs call_id, repeats the first answer and refuses other content", async () => {
+      const bot = as("Plant Copilot");
+      const args = { site_id: north, ...location("Bay 40") };
+      const none = await mcp(bot, "propose_location", args);
+      assert.equal(none.isError, true);
+      assertError(none, "request_id_required");
+      assertError(
+        await mcp(bot, "propose_location", { ...args, call_id: "line\nbreak" }),
+        "request_id_invalid",
+      );
+      const call_id = randomUUID();
+      const first = await mcp(bot, "propose_location", { ...args, call_id });
+      assert.equal(first.isError, false, JSON.stringify(first.body));
+      const again = await mcp(bot, "propose_location", { ...args, call_id });
+      assert.deepEqual(again, first);
+      // The API and MCP are one caller making one request.
+      const api = await call(bot, "POST", locations(), location("Bay 40"), {
+        requestId: call_id,
+      });
+      assert.deepEqual(api.body, first.body);
+      assertError(
+        await mcp(bot, "propose_location", {
+          ...args,
+          name: "Bay 41",
+          call_id,
+        }),
+        "request_id_reused",
+      );
+      assert.equal((await named("Bay 40")).length, 1);
+      assert.deepEqual(await named("Bay 41"), []);
+    });
+
+    it("pages every list tool with limit and cursor, and says it is version 1", async () => {
+      const bot = as("Plant Copilot");
+      const args = { site_id: south, limit: 4 };
+      const first = await mcp(bot, "list_locations", args, small);
+      assert.equal(first.body.locations.length, 4);
+      const next = await mcp(
+        bot,
+        "list_locations",
+        { ...args, cursor: first.body.next_cursor },
+        small,
+      );
+      const seen = new Set(
+        [...first.body.locations, ...next.body.locations].map((l) => l.id),
+      );
+      assert.equal(seen.size, 8);
+      assertError(
+        await mcp(bot, "list_locations", { ...args, limit: 6 }, small),
+        "page_limit_invalid",
+      );
+      const hello = await call(
+        bot,
+        "POST",
+        "/api/mcp",
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: {
+            protocolVersion: "2025-06-18",
+            capabilities: {},
+            clientInfo: { name: "test", version: "1" },
+          },
+        },
+        {
+          requestId: null,
+          headers: { accept: "application/json, text/event-stream" },
+        },
+      );
+      assert.equal(hello.body.result.serverInfo.version, "1");
+      assert.equal(hello.headers.get(API_VERSION_HEADER), "1");
+      const tools = await call(
+        bot,
+        "POST",
+        "/api/mcp",
+        { jsonrpc: "2.0", id: 1, method: "tools/list" },
+        {
+          requestId: null,
+          headers: {
+            accept: "application/json, text/event-stream",
+            "mcp-protocol-version": "2025-06-18",
+          },
+        },
+      );
+      for (const tool of tools.body.result.tools) {
+        const { properties, required } = tool.inputSchema;
+        if (tool.annotations.readOnlyHint)
+          assert.ok(properties.limit && properties.cursor, tool.name);
+        else assert.ok(required.includes("call_id"), tool.name);
+      }
+    });
+  });
+});

@@ -1,0 +1,165 @@
+# API version 1: what every call with a key can rely on
+
+For an outside agent's key, over the API and over MCP (`specs/hum-v1.md`, *API and MCP rules* 3 to 5). README.md, *Connect an outside agent*, says how to get a key. A person's own session keeps the answers the web and phone apps read.
+
+## Version
+
+Every answer to a key carries `X-Hum-Api-Version: 1`. Over MCP, the server's own version is also `1`.
+
+## Errors
+
+Every error is JSON with `error`, a stable code to act on, and `message`, plain words to show. Some carry more, such as `field`, `max` or `detail`. Over MCP a refused tool call has `isError: true` and the same JSON as its text. Only MCP's own protocol errors keep JSON-RPC's shape.
+
+## Slow down
+
+Each key may make 120 calls a minute, over the API and MCP together (`HUM_AGENT_CALLS_PER_MINUTE`). Past that, Hum answers 429 `too_many_requests`. `retry_after` in the body and the `Retry-After` header both give the seconds to wait.
+
+## Safe repeats
+
+Every write needs your own request ID: 1 to 128 visible ASCII characters with no spaces, such as a new UUID. Send it as `X-Hum-Request-Id`, or as `call_id` in an MCP tool call. Hum refuses a write without one.
+
+- **No answer came back?** Send the same request with the same ID. You get the first answer, and Hum makes no second change, even if both arrive at once.
+- **Changed anything in the request?** Use a new ID. The same ID with other content is refused with `request_id_reused`.
+- **Refused with 400, 409 or 422?** That answer is remembered too, so use a new ID once you have fixed the cause. Other refusals are judged again each time.
+- Hum remembers an ID for **24 hours**, then forgets it, normally within the next hour. After that the same ID makes a new change.
+- IDs belong to the agent, so any of its keys, over the API or MCP, can finish a retry.
+- Before it repeats an answer, Hum checks that the agent may still have it. An agent that lost its site, role or grant, or was made read-only, gets that refusal instead.
+
+A small audit trail CSV is made afresh on a repeat, because Hum doesn't keep a copy. `POST /api/sync/pull` changes nothing and needs no ID.
+
+## Pages
+
+A list comes 100 items at a time (`HUM_API_PAGE_SIZE`). Ask for another number with `limit`, up to 500 (`HUM_API_PAGE_MAX`). Every answer with a list has `next_cursor` beside it: send it back as `cursor`, with the same path and filters, for the next page. `null` means that was the last one.
+
+- Records added while you read appear only when you start again. One that was removed, or that you may no longer read, is left out, so a page can be short: read until `next_cursor` is `null`.
+- A cursor works for one hour after its last use, then answers `cursor_expired`. One sent with another path or filter is refused with `cursor_invalid`. The seven lists marked below keep their own cursor, which doesn't expire and which they refuse in their own way.
+- When an answer has several lists, all of them move on together and one cursor serves them. A list inside an item always comes whole with it.
+
+### Every read, and how it is paged
+
+Checked on a running Hum on 2026-12-26, against the 141 reads a key can call with a role.
+
+**The list's own query pages (7):** `/api/sites/:siteId/audit`, `/api/agent-proposals/mine`, `/api/assets/:id/cost/lines`, `/api/sites/:siteId/delivery-log`, `/api/push/log`, `/api/sites/:siteId/parts/:partId/usage`, `/api/sites/:siteId/purchase-requests`. The side lists beside three of them come whole on each page: `people` on the audit trail, `schedules` on the delivery log, `scopes` on cost lines.
+
+**Paged from the whole answer, seen on the running server (65):** `/api/sites/:siteId/pms`, `/api/sites/:siteId/pm-drafts`, `/api/sites/:siteId/routes`, `/api/sites/:siteId/backlog`, `/api/sites/:siteId/backlog/change`, `/api/sites/:siteId/performance`, `/api/sites/:siteId/home-defaults`, `/api/sites/:siteId/pm-compliance`, `/api/sites/:siteId/pm-compliance/cycles`, `/api/sites/:siteId/pm-compliance/recovery`, `/api/sites`, `/api/people/:id`, `/api/sites/:siteId/guests`, `/api/sites/:siteId/locations`, `/api/sites/:siteId/asset-types`, `/api/sites/:siteId/asset-types/:id`, `/api/sites/:siteId/assets`, `/api/assets/:id/photos`, `/api/sites/:siteId/assets/:id/meters`, `/api/assets/:id/activity`, `/api/locations/:id/activity`, `/api/sites/:siteId/conflicts`, `/api/sites/:siteId/flags`, `/api/assets/:id/flags`, `/api/sites/:siteId/work-orders`, `/api/work-orders/:id`, `/api/work-orders/:id/bin-count-assignment`, `/api/work-orders/:id/close-out-settings`, `/api/work-orders/:id/agent-proposals`, `/api/assets/:id/agent-proposals`, `/api/locations/:id/agent-proposals`, `/api/requests/:id/agent-proposals`, `/api/work-orders/:id/checklist`, `/api/sites/:siteId/checklist-templates`, `/api/sites/:siteId/close-out-settings`, `/api/sites/:siteId/part-suggestions`, `/api/sites/:siteId/hold-reasons`, `/api/sites/:siteId/time-categories`, `/api/sites/:siteId/labour`, `/api/work-orders/:id/labour`, `/api/sites/:siteId/other-cost-categories`, `/api/work-orders/:id/other-costs`, `/api/sites/:siteId/pick-list`, `/api/work-orders/:id/part-reservations`, `/api/work-orders/:id/part-kit`, `/api/sites/:siteId/schedule-setup`, `/api/assets/:id/work-orders`, `/api/sites/:siteId/ai-acceptance`, `/api/sites/:siteId/notification-defaults`, `/api/sites/:siteId/delivery-log/recipients`, `/api/assets/:id/documents`, `/api/locations/:id/documents`, `/api/asset-types/:id/documents`, `/api/work-orders/:id/documents`, `/api/phone-documents`, `/api/sites/:siteId/requests`, `/api/sites/:siteId/request-codes`, `/api/sites/:siteId/storerooms`, `/api/sites/:siteId/parts`, `/api/sites/:siteId/work-orders/:orderId/serial-repair`, `/api/sites/:siteId/part-issues`, `/api/sites/:siteId/assets/:assetId/parts`, `/api/sites/:siteId/asset-types/:assetTypeId/parts`, `/api/sites/:siteId/vendors`, `/api/sites/:siteId/parts/opening-balances`.
+
+**Paged the same way, but the sample data had no such record or the call needed more (49):** `/api/sites/:siteId/pms/:id`, `/api/sites/:siteId/pms/:id/versions`, `/api/sites/:siteId/pms/:id/versions/:number`, `/api/sites/:siteId/pms/:id/interval-proposal`, `/api/sites/:siteId/pm-drafts/:id`, `/api/sites/:siteId/routes/:id`, `/api/sites/:siteId/performance/:measure`, `/api/sites/:siteId/home-defaults/:id`, `/api/comments`, `/api/people`, `/api/agents/:id`, `/api/sites/:siteId/meters/:id`, `/api/sites/:siteId/weeks/:weekStart/draft`, `/api/sites/:siteId/weeks/:weekStart/recovery-plan`, `/api/agent-proposals/:id`, `/api/sites/:siteId/time-sheet`, `/api/sites/:siteId/time-sheet/people`, `/api/assets/:id/cost`, `/api/locations/:id/cost`, `/api/sites/:siteId/weeks/:weekStart`, `/api/sites/:siteId/weeks/:weekStart/pms`, `/api/sites/:siteId/mail-service`, `/api/sites/:siteId/mail-service/waiting`, `/api/push/mode`, `/api/media/:id/parts`, `/api/pms/:id/documents`, `/api/parts/:id/documents`, `/api/documents/:id`, `/api/document-versions/:id/parts`, `/api/public/requests/:token/refusals`, `/api/sites/:siteId/part-bins/:binId/available-serials`, `/api/sites/:siteId/parts/:partId/serial-spares`, `/api/sites/:siteId/serial-spare-cycles/:cycleId`, `/api/sites/:siteId/part-issues/:issueId`, `/api/sites/:siteId/part-costs`, `/api/sites/:siteId/parts/:id`, `/api/sites/:siteId/stock-alerts/:alertId`, `/api/sites/:siteId/parts/:partId/stock-target-suggestion`, `/api/sites/:siteId/purchase-approval-settings`, `/api/sites/:siteId/purchase-requests/:requestId`, `/api/sites/:siteId/purchase-orders/receivable`, `/api/sites/:siteId/purchase-orders/:orderId`, `/api/sites/:siteId/purchase-orders/:orderId/receipts/:receiptId/held-amendment`, `/api/sites/:siteId/purchase-allocated-orders/:requestId`, `/api/sites/:siteId/purchase-allocated-orders/:requestId/lines/:lineId/receipts/:receiptId/held-amendment`, `/api/sites/:siteId/vendors/:id`, `/api/sites/:siteId/parts/:id/vendors`, `/api/sites/:siteId/part-transfers`, `/api/sites/:siteId/part-transfers/:id`. A few of these hold no list.
+
+**Not paged:**
+
+- No list in the answer: `/api/sites/:siteId/pm-tolerance`, `/api/sites/:siteId/backlog-limits`, `/api/sites/:siteId/metric-targets`, `/api/assets/:id`, `/api/sites/:siteId/nameplate-reads/availability`, `/api/sites/:siteId/audit/exports`, `/api/labels/:token`, `/api/work-orders/:id/cost`, `/api/sites/:siteId/time-sheet/exports`, `/api/sites/:siteId/part-kitting`, `/api/sites/:siteId/priority-setting`, `/api/sites/:siteId/ai`, `/api/sites/:siteId/requests/:id/email`. The lists inside `/api/assets/:id` and `/api/sites/:siteId/ai` are short fixed ones that belong to the record, and are paged only if longer than `limit`.
+- Files: `/api/assets/:id/main-photo/:photoId`, `/api/sites/:siteId/audit/exports/:id`, `/api/flag-photos/:id`, `/api/sites/:siteId/time-sheet/exports/:pressId`, `/api/media/:id/content`, `/api/media/:id/peaks`, `/api/document-versions/:id/content`. `peaks` is one waveform and comes whole.
+- `POST /api/sync/pull`, the phone's protocol, keeps its own pages of 500 rows a site.
+
+## Error codes
+
+| Code | Message |
+| --- | --- |
+| `key_refused` | This key isn’t valid: it was revoked or never issued. |
+| `person_access_ended` | The person this agent acts for no longer has access to Hum. This key works again if an Admin restores their access. |
+| `too_many_requests` | Slow down. Try again in 12 seconds. |
+| `person_only` | A person always does this. |
+| `not_yet_for_agents` | Not yet for agents. |
+| `agent_read_only` | This agent is read-only, so it makes no new changes or proposals. Reads still work. |
+| `role_refused` | This agent’s role can’t make this change at this site. |
+| `reason_required` | Every proposal must say why. Send a reason. |
+| `override_not_allowed` | A new work order can’t carry a priority override. Propose the override on the work order once it exists. |
+| `source_refused` | A source isn’t a record you can read. |
+| `bad_request` | Hum couldn’t read this request. Check its fields and send it again. |
+| `forbidden` | This key may not make this call. |
+| `not_found` | There is nothing here that this key can see. |
+| `method_not_allowed` | This address doesn’t take that method. |
+| `conflict` | This doesn’t fit what Hum holds now. Read the record again, then decide. |
+| `gone` | This is no longer kept. |
+| `payload_too_large` | This request is too large. |
+| `unsupported_media_type` | Send the body as application/json. |
+| `range_not_satisfiable` | The file has no bytes in that range. |
+| `unavailable` | Hum can’t do this right now. Try again later. |
+| `internal_error` | Something went wrong in Hum. Try again; a write sent with the same request ID is never made twice. |
+| `request_id_required` | Every write needs your own request ID: send X-Hum-Request-Id, or call_id in an MCP tool call. |
+| `request_id_invalid` | A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces. |
+| `request_id_reused` | This request ID was already used for a different request. Send a new ID. |
+| `grant_ended` | The direct-write grant this request used has ended, so Hum won’t repeat its answer. |
+| `page_limit_invalid` | limit is a whole number from 1 to 500. |
+| `cursor_invalid` | This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters. |
+| `cursor_expired` | This cursor has expired. Start again from the first page. |
+| `invalid` | The value of name isn’t allowed. |
+| `not_allowed` | This agent’s role doesn’t allow this. |
+| `id_taken` | That id already belongs to another record. |
+| `expired` | This has expired and is no longer kept. |
+| `export_running` | An export is already being prepared. Wait for it to finish. |
+| `labels_missing` | Some of these records are no longer at the site, so no labels were printed. |
+| `priority_setting_changed` | The site’s priority table changed. Read it again, then send the work order. |
+| `code_taken` | Another record already has that code. |
+| `location_cycle` | A location can’t be inside itself. |
+| `location_parent_missing` | The parent location doesn’t exist. |
+| `location_parent_other_site` | The parent location is at another site. |
+| `asset_location_missing` | The asset’s location doesn’t exist. |
+| `asset_location_other_site` | The asset’s location is at another site. |
+| `asset_parent_missing` | The parent asset doesn’t exist. |
+| `asset_parent_other_site` | The parent asset is at another site. |
+| `asset_parent_other_location` | The parent asset is at another location. |
+| `asset_parent_retired` | The parent asset is retired. |
+| `asset_retired` | This asset is retired, so it takes no changes. |
+| `asset_created_retired` | A new asset can’t start as retired. |
+| `asset_type_archived` | That asset type is archived. |
+| `asset_type_other_organisation` | That asset type doesn’t exist. |
+| `asset_value_unknown_field` | The asset type has no such field. |
+| `asset_value_field_removed` | That field was removed from the asset type. |
+| `asset_value_invalid` | A field value doesn’t fit its field. |
+| `work_order_status_changed` | The work order’s status changed. Read it again, then decide. |
+| `work_order_priority_changed` | The work order’s priority changed. Read it again, then decide. |
+| `work_order_locked` | This work order is closed or cancelled, so it takes no changes. |
+| `work_order_asset_missing` | The work order’s asset doesn’t exist at this site. |
+| `work_order_asset_retired` | The work order’s asset is retired. |
+| `work_order_location_missing` | The work order’s location doesn’t exist at this site. |
+| `work_order_sub_type_invalid` | That sub-type doesn’t belong to the work type. |
+| `work_order_place_fixed` | A work order’s asset and location can’t change. |
+| `work_order_follow_up_missing` | The work order this follows up doesn’t exist. |
+| `work_order_follow_up_fixed` | A work order’s follow-up link can’t change. |
+| `work_order_schedule_incomplete` | A schedule needs both a day and a shift, and a start time needs them too. |
+| `work_order_needs_schedule` | A scheduled work order needs a day and a shift. |
+| `work_order_shift_off` | That shift doesn’t run on that day. |
+| `work_order_shift_invalid` | That shift doesn’t exist at this site. |
+| `work_order_crew_invalid` | That crew doesn’t exist at this site. |
+| `work_order_person_invalid` | One of these people can’t be assigned at this site. |
+| `work_order_lead_twice` | The lead can’t also be listed as an assignee. |
+| `work_order_not_assigned` | This agent isn’t assigned to the work order. |
+| `request_decided` | This request was already decided. |
+| `request_reason_required` | A reject needs a reason for the requester. |
+| `request_work_order_missing` | The work order to merge into doesn’t exist at this site. |
+| `request_work_order_not_new` | That work order can’t take this request. |
+| `request_work_order_locked` | The work order to merge into is closed or cancelled. |
+| `related_request_unavailable` | A related request is no longer available. |
+
+## Measured limits
+
+Measured on 2026-12-26 to test the proposed numbers (`specs/hum-v1.md`, Open questions 10).
+
+**Method.** One Hum server and PostgreSQL 16 on one 4-core, 15 GB Linux machine that also ran the caller. The site had 2,504 invented work orders, 2,504 assets and 2,504 locations, with only 50 different names, so most sort values tie. 20 calls each, one at a time, over HTTP with a key. The rate limit was raised for the test. No call failed.
+
+| Call | Median | 95th percentile | Size |
+| --- | --- | --- | --- |
+| Work orders, whole list, as a person | 150 ms | 265 ms | 2,038 KB |
+| Work orders, first page of 100 | 196 ms | 248 ms | 85 KB |
+| Work orders, later page of 100 | 178 ms | 249 ms | 82 KB |
+| Work orders, later page of 500 | 173 ms | 237 ms | 406 KB |
+| Assets, later page of 100 | 42 ms | 60 ms | 35 KB |
+| Assets, later page of 500 | 45 ms | 64 ms | 174 KB |
+| Locations, later page of 100 | 54 ms | 64 ms | 19 KB |
+| Locations, later page of 500 | 51 ms | 63 ms | 97 KB |
+| A new write | 48 ms | 59 ms | under 1 KB |
+| The same write repeated | 11 ms | 28 ms | under 1 KB |
+
+- **Reading everything.** All 2,504 work orders took 26 calls and 4.6 s at 100 a page, or 6 calls and 1.2 s at 500. Each came exactly once.
+- **Under load.** With 8 callers at once for 4 s, the server answered 272 calls a second for the site list (1,091 calls) and 8 a second for a page of work orders (37 calls at 100, 40 at 500).
+- **Purchase requests** (520 invented ones, 10 calls to the service without HTTP): 761 ms for 100 and 2,995 ms for 500. This list runs several queries for each row.
+
+**Recommendation: keep 120 calls a minute, 100 by default and 500 at most.**
+
+- 120 a minute reads up to 12,000 records at 100 a page, or 60,000 at 500.
+- One key at its limit makes 2 calls a second. That is under 1% of what this server managed for a small read, but about a quarter for a page of 2,504 work orders. So raising the limit would let one key slow a large site down for people.
+- A page costs the server as much as the whole list, because the routes read all of it. A bigger page is therefore cheaper overall, and 500 stays affordable.
+- Don't raise 500 until purchase requests reads its rows together.
+
+**Limits of this test.** One machine, one data size, short runs, and no phones or people working at the same time. The audit trail wasn't timed: with about 7,600 entries its existing query took over 25 seconds, for a person too.
