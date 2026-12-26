@@ -96,10 +96,11 @@ BEGIN
     ELSE current_setting('hum.actor_company_role', true) = 'true' END;
   NEW.source := CASE WHEN NEW.table_name = 'sign_in_failure' THEN 'hum'
     ELSE coalesce(nullif(current_setting('hum.source', true), ''), hum_actor_source(actor)) END;
-  -- Hum's own writes inside a rule or an import set their own source, so
-  -- they never carry its name.
-  IF NEW.source IN ('import', 'automation_rule') THEN
-    named := nullif(current_setting('hum.source_named', true), '')::jsonb;
+  -- A name counts only for the source it was set with, so a source set
+  -- later in the transaction, Hum's own included, never carries it.
+  named := nullif(current_setting('hum.source_named', true), '')::jsonb;
+  IF named ->> 'kind' IS DISTINCT FROM NEW.source THEN
+    named := NULL;
   END IF;
   NEW.source_id := (named ->> 'id')::uuid;
   NEW.source_name := named ->> 'name';

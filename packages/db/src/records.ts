@@ -187,6 +187,7 @@ export async function setAuditContext(
         "hum.source_named",
         named
           ? JSON.stringify({
+              kind: named.kind,
               id: named.id,
               name: named.name,
               by_id: named.by.personId,

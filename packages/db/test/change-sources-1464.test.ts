@@ -246,6 +246,35 @@ describe("the source of a change (#1464)", () => {
     const later = (await readAuditTrail(pool, "site", site)).at(-1);
     assert.equal(later?.source, "import");
     assert.equal(later?.source_id, null);
+
+    const bare = await entryBy(
+      planner,
+      { source: rule() },
+      { "hum.source": "import" },
+    );
+    assert.equal(bare.source, "import");
+    assert.equal(bare.source_name, null);
+  });
+
+  it("leaves nothing behind for the next transaction on the same connection", async () => {
+    const client = await pool.connect();
+    const one = { connect: async () => client } as unknown as typeof pool;
+    const release = client.release;
+    client.release = () => {};
+    try {
+      for (const context of [{ source: rule() }, {}])
+        await withActor(one, planner, async (tx) => {
+          await setAuditContext(tx, context);
+          await updateRecord(tx, "site", site, { name: `Plant ${++renames}` });
+        });
+    } finally {
+      client.release = release;
+      client.release();
+    }
+    const [ruled, plain] = (await readAuditTrail(pool, "site", site)).slice(-2);
+    assert.equal(ruled?.source, "automation_rule");
+    assert.equal(plain?.source, "person");
+    assert.equal(plain?.source_id, null);
   });
 
   it("ignores a source an insert supplies", async () => {
