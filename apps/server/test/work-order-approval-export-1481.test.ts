@@ -5,11 +5,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { it, type TestContext } from "node:test";
-import { dropDatabase } from "@hum/db/testing";
+import { dropDatabase, freshDatabase } from "@hum/db/testing";
 import pg from "pg";
 import { findPostgresBin } from "../../../scripts/postgres.mjs";
 import { createApp } from "../src/app.ts";
-import { approve, good, REJECTED, reject } from "./approval-calls.ts";
+import { EXPORT_RECORDS } from "../src/full-export-records.ts";
+import { approve, good, REJECTED, reassign, reject } from "./approval-calls.ts";
 import {
   agentKey,
   answer,
@@ -54,11 +55,12 @@ function temporary(t: TestContext, name: string): string {
 async function everyKind() {
   const big = await rule("Everything");
   await rule("Big jobs", { cost_over: 2500 });
-  const [waiting, cancelled, urgent, off, again, rejected] = [
+  const [waiting, cancelled, urgent, off, again, rejected, moved] = [
     await make(),
     await make(),
     await make({ urgency: "emergency" }),
     await make({ work_type: "safety" }),
+    await make(),
     await make(),
     await make(),
   ];
@@ -76,8 +78,9 @@ async function everyKind() {
   await good(approve("Manager", again));
   await cost(again, 4850);
   await good(reject("Manager", rejected));
+  await good(reassign("Admin", moved, id("Technician")));
   assert.deepEqual(await answer(start(rejected)), [...REJECTED]);
-  return { big, waiting, cancelled, urgent, off, again, rejected };
+  return { big, waiting, cancelled, urgent, off, again, rejected, moved };
 }
 
 const TABLES = {
@@ -108,7 +111,8 @@ it("holds a waiting, an ended and a started approval whole in a full export, and
   await rule("Dear jobs", { cost_over: 2500 });
   await cost(firsts[0], 4850);
   await cost(firsts[1], 4000);
-  const { waiting, cancelled, urgent, again, rejected } = await everyKind();
+  const { waiting, cancelled, urgent, again, rejected, moved } =
+    await everyKind();
   await ok(
     call("Admin", "POST", "/api/full-exports", { site_id: null, after: null }),
   );
@@ -146,7 +150,7 @@ it("holds a waiting, an ended and a started approval whole in a full export, and
       ]),
     );
   const wanted = {
-    work_order_approval: 9,
+    work_order_approval: 10,
     work_order_approval_decision: 2,
     work_order_approval_told: 2,
   };
@@ -187,6 +191,12 @@ it("holds a waiting, an ended and a started approval whole in a full export, and
     "Everything",
     id("Manager"),
   ]);
+  assert.deepEqual(says(moved), [
+    "waiting",
+    null,
+    "Everything",
+    id("Technician"),
+  ]);
   const first = records("work_order_event").find(
     (event) =>
       event.work_order_id === urgent && event.to_status === "in_progress",
@@ -221,7 +231,7 @@ it("holds a waiting, an ended and a started approval whole in a full export, and
   const unexplained = rows.filter(
     (row) => !("asked_again" in objectAt(row, "matched")),
   );
-  assert.equal(unexplained.length, 8, "every other one is a first ask");
+  assert.equal(unexplained.length, 9, "every other one is a first ask");
   for (const order of firsts)
     assert.ok(unexplained.some((row) => row.work_order_id === order));
 
@@ -245,6 +255,25 @@ it("holds a waiting, an ended and a started approval whole in a full export, and
   );
   assert.equal(trail.length, entries.length);
   assert.ok(trail.some((e) => JSON.stringify(e).includes('"cancelled"')));
+
+  // Hum has no restore of a package yet, so its rows go straight into an
+  // empty install of the same version, and read back the same.
+  const { pool: empty, close } = await freshDatabase();
+  t.after(close);
+  const into = await empty.connect();
+  try {
+    await into.query("SET session_replication_role = replica");
+    for (const table of Object.keys(TABLES) as Table[]) {
+      assert.deepEqual(await stored(empty, table), []);
+      await into.query(
+        `INSERT INTO ${table} SELECT * FROM jsonb_populate_recordset(NULL::${table}, $1::jsonb)`,
+        [JSON.stringify(records(table))],
+      );
+      assert.deepEqual(await stored(empty, table), await stored(h.pool, table));
+    }
+  } finally {
+    into.release(true);
+  }
   const text = JSON.stringify([rows, trail]);
   assert.ok(!text.includes("[redacted]"));
   for (const secret of [agentKey, ...tokens.values()])
@@ -254,7 +283,7 @@ it("holds a waiting, an ended and a started approval whole in a full export, and
 it("comes back from a backup with its history, and still holds the start", async (t) => {
   const dump = temporary(t, "hum.dump");
   const name = `hum_db_test_${randomBytes(6).toString("hex")}`;
-  const { big, waiting, cancelled, urgent, off, again, rejected } =
+  const { big, waiting, cancelled, urgent, off, again, rejected, moved } =
     await everyKind();
   await rules("PATCH", `/${big}`, { enabled: false });
   const safety = await rule("Safety work", { work_type: "safety" });
@@ -272,6 +301,7 @@ it("comes back from a backup with its history, and still holds the start", async
       work_type: "safety",
     }),
   );
+  await good(reassign("Admin", waiting, id("Technician")));
   assert.deepEqual(await history(waiting), [
     "Everything ended rule_off",
     "Safety work waiting",
@@ -280,11 +310,16 @@ it("comes back from a backup with its history, and still holds the start", async
     "Everything approved",
     "Everything ended rule_off",
   ]);
-  const orders = [waiting, cancelled, urgent, off, again, rejected];
+  const orders = [waiting, cancelled, urgent, off, again, rejected, moved];
   const trailOf = (order: string) =>
     `/api/sites/${site}/audit?record=${order}&table=work_order`;
   const trail = await Promise.all(
     orders.map((order) => ok(call("Planner", "GET", trailOf(order)))),
+  );
+  const details = await Promise.all(
+    orders.map((order) =>
+      ok(call("Planner", "GET", `/api/work-orders/${order}`)),
+    ),
   );
   const rows = await allStored(h.pool);
   assert.ok(JSON.stringify(trail).includes("Asked again because"));
@@ -332,11 +367,17 @@ it("comes back from a backup with its history, and still holds the start", async
     const read: unknown = await res.json();
     return { status: res.status, body: read };
   };
-  for (const [index, order] of orders.entries())
+  for (const [index, order] of orders.entries()) {
     assert.deepEqual(
       (await there("Planner", "GET", trailOf(order))).body,
       trail[index],
     );
+    // Whom it waits for, its reason and whether work started before it.
+    assert.deepEqual(
+      (await there("Planner", "GET", `/api/work-orders/${order}`)).body,
+      details[index],
+    );
+  }
 
   const refusedStart = await there(
     "Technician",
@@ -375,4 +416,29 @@ it("comes back from a backup with its history, and still holds the start", async
       .work_order.status,
     "on_hold",
   );
+});
+
+it("fails a full export while any approval table is in neither list", async () => {
+  await rule("Everything");
+  await make();
+  const listed = EXPORT_RECORDS as Record<string, unknown>;
+  for (const table of Object.keys(TABLES)) {
+    const was = listed[table];
+    delete listed[table];
+    try {
+      const page = await ok(call("Admin", "GET", "/api/full-exports"));
+      const { latest } = objectAt(page);
+      await ok(
+        call("Admin", "POST", "/api/full-exports", {
+          site_id: null,
+          after: latest ? textAt(latest, "id") : null,
+        }),
+      );
+      await h.fullExports.idle();
+    } finally {
+      listed[table] = was;
+    }
+    const after = await ok(call("Admin", "GET", "/api/full-exports"));
+    assert.equal(textAt(after, "latest", "state"), "failed", table);
+  }
 });

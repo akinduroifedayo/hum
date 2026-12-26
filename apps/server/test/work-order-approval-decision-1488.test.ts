@@ -33,6 +33,7 @@ import {
   itemIn,
   read,
 } from "./approval-answers.ts";
+import { eachToldOnce } from "./approval-told-once.ts";
 import {
   callHeaders,
   noCloseOutRequired,
@@ -273,7 +274,13 @@ before(async () => {
     parseAgentWithKey,
   ).agent.id;
 });
-after(() => h?.close());
+after(async () => {
+  try {
+    await eachToldOnce(h.pool);
+  } finally {
+    await h?.close();
+  }
+});
 
 beforeEach(async () => {
   for (const { id: old } of (await rules("GET")).rules)

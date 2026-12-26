@@ -370,12 +370,8 @@ export async function approvalAtStart(
      WHERE a.work_order_id = $1 AND a.id = $2`,
     [order, id, tx.actor],
   );
-  const {
-    emergency = false,
-    started_before = false,
-    offline = false,
-    told = true,
-  } = rows[0] ?? {};
+  if (!rows[0]) throw new Error(`no approval ${id} on work order ${order}`);
+  const { emergency, started_before, offline, told } = rows[0];
   if (!rejected)
     return {
       id,
