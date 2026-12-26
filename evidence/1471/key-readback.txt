@@ -1,0 +1,9 @@
+An agent named "Sample import checker" with the Admin role at Dallas Plant 02, made in the app: Manage, Agents and integrations, Add agent or integration. Its key is not written here.
+Ada's own session, GET /api/sites/:siteId/imports: 200
+GET /api/sites/:siteId/assets (control): 200
+GET /api/sites/:siteId/imports: 403 {"error":"person_only","reason":"A person always does this.","message":"A person always does this."}
+HEAD /api/sites/:siteId/imports: 403 
+GET /api/sites/:siteId/imports/:id: 403 {"error":"person_only","reason":"A person always does this.","message":"A person always does this."}
+HEAD /api/sites/:siteId/imports/:id: 403 
+POST /api/sites/:siteId/imports/preview: 403 {"error":"person_only","reason":"A person always does this.","message":"A person always does this."}
+POST /api/sites/:siteId/imports: 403 {"error":"person_only","reason":"A person always does this.","message":"A person always does this."}

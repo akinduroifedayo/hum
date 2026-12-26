@@ -1,0 +1,52 @@
+BEGIN
+Batches
+ number |   kind   |     file_name      |              created_by              | records | new | not_new 
+--------+----------+--------------------+--------------------------------------+---------+-----+---------
+      1 | location | atlas-location.csv | d581e666-ab73-41e2-bd3a-27dcb96cc450 |       2 |   2 |       0
+      2 | asset    | atlas-asset.csv    | d581e666-ab73-41e2-bd3a-27dcb96cc450 |       5 |   3 |       2
+(2 rows)
+
+Rows
+ number | position | rows | source_id |      name      | result |                                                                    reason                                                                     |     parent     | location | has_record 
+--------+----------+------+-----------+----------------+--------+-----------------------------------------------------------------------------------------------------------------------------------------------+----------------+----------+------------
+      1 |        0 | [2]  | L1        | Glintkiln Hall | new    |                                                                                                                                               |                |          | t
+      1 |        1 | [3]  | L2        | Coil Bay       | new    |                                                                                                                                               | Glintkiln Hall |          | t
+      2 |        0 | [2]  | A1        | Coil pump      | new    |                                                                                                                                               |                | Coil Bay | t
+      2 |        1 | [3]  | A2        | Coil pump      | new    |                                                                                                                                               |                | Coil Bay | t
+      2 |        2 | [4]  | A3        | Sample valve   | error  | {"code": "ambiguous", "field": "parent", "value": "Coil pump", "matches": [{"by": "source", "value": "A1"}, {"by": "source", "value": "A2"}]} |                |          | f
+      2 |        3 | [5]  | A4        | Valve collar   | error  | {"code": "parent_error", "value": "Sample valve", "parent": {"by": "source", "value": "A3"}}                                                  |                |          | f
+      2 |        4 | [6]  | A5        | Quench fan     | new    |                                                                                                                                               |                | Coil Bay | t
+(7 rows)
+
+Audit entries of the imported records
+ number | table_name | source_id |      name      | action | actor_name | source |    source_name     | names_batch | source_by_name | source_by_role 
+--------+------------+-----------+----------------+--------+------------+--------+--------------------+-------------+----------------+----------------
+      1 | location   | L1        | Glintkiln Hall | create | Ada Admin  | import | atlas-location.csv | t           | Ada Admin      | Admin
+      1 | location   | L2        | Coil Bay       | create | Ada Admin  | import | atlas-location.csv | t           | Ada Admin      | Admin
+      2 | asset      | A1        | Coil pump      | create | Ada Admin  | import | atlas-asset.csv    | t           | Ada Admin      | Admin
+      2 | asset      | A2        | Coil pump      | create | Ada Admin  | import | atlas-asset.csv    | t           | Ada Admin      | Admin
+      2 | asset      | A5        | Quench fan     | create | Ada Admin  | import | atlas-asset.csv    | t           | Ada Admin      | Admin
+(5 rows)
+
+Every audit entry made by an import, by table and file
+  table_name  |    source_name     | source_by_name | count 
+--------------+--------------------+----------------+-------
+ asset        | atlas-asset.csv    | Ada Admin      |     3
+ import_batch | atlas-asset.csv    | Ada Admin      |     1
+ import_batch | atlas-location.csv | Ada Admin      |     1
+ location     | atlas-location.csv | Ada Admin      |     2
+(4 rows)
+
+hum_event rows for the imported records, the batches or anything the imports wrote
+ count 
+-------
+     0
+(1 row)
+
+hum_event rows in all, as a control
+ count 
+-------
+     6
+(1 row)
+
+COMMIT

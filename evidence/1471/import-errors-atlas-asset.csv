@@ -1,0 +1,3 @@
+﻿"Row","Why it can’t come in","ID","Name","Description","Status","Archived","Location Name","Parent Asset","Area","Barcode","Category","Primary User","Warranty Expiration Date","Additional Information","Serial Number","Assigned To","Teams","Parts","Vendors","Contractors","Acquisition cost"
+"4","Parent asset “Coil pump” could be A1 or A2.","A3","Sample valve","","","","","Coil pump","","","","","","","","","","","","",""
+"5","It goes under A3, which has an error.","A4","Valve collar","","","","","Sample valve","","","","","","","","","","","","",""
