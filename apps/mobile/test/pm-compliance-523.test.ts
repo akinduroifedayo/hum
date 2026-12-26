@@ -9,6 +9,7 @@ import {
   type PmComplianceState,
   type PmRecoveryAnswer,
   parsePmComplianceAnswer,
+  parsePmComplianceCycle,
   pmComplianceCycleLine,
   type Role,
   type Session,
@@ -786,6 +787,36 @@ describe("a cycle's words", () => {
       statusText(skipped.status, TZ),
       "Skipped · 30 Nov 2026, 14:10",
     );
+  });
+
+  it("shows import attribution only with a known import source", () => {
+    const off = cycle({
+      outcome: "switched_off",
+      at: "2026-11-30T20:10:00Z",
+      by: { name: "Sample Planner", role: "Planner" },
+      reason: "import",
+    });
+    const imported = pmComplianceCycleLine(
+      parsePmComplianceCycle({ ...off, imported: true }),
+    ).status;
+    assert.equal(
+      statusText(imported, TZ),
+      "Switched off by an import · 30 Nov 2026, 14:10",
+    );
+    assert.ok(imported.kind === "act");
+    assert.equal(imported.by, null);
+    assert.equal(imported.reason, null);
+    for (const source of [false, null, undefined]) {
+      const human = pmComplianceCycleLine(
+        parsePmComplianceCycle({ ...off, imported: source }),
+      ).status;
+      assert.equal(
+        statusText(human, TZ),
+        "Switched off · Sample Planner, Planner · 30 Nov 2026, 14:10",
+      );
+      assert.ok(human.kind === "act");
+      assert.equal(human.reason, "import");
+    }
   });
 
   it("says an import switched a PM off, and a route has no asset", () => {
