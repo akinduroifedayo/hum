@@ -360,9 +360,9 @@ export interface ImportReport extends ImportBatch {
   kept: ImportKept[];
   /** Once undone, what became of the records it refreshed. Absent when it refreshed none. */
   refreshes?: ImportRefreshesUndone;
-  /** The newest import still in Hum, when it isn't this one: that one is undone first. */
   /** Known to predate the last restore. Older servers omit this. */
   before_restore?: boolean;
+  /** The newest import still in Hum, when it isn't this one: that one is undone first. */
   undo_first: ImportBatchName | null;
 }
 

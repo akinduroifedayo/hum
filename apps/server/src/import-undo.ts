@@ -487,6 +487,12 @@ export async function planUndo(
   const remove = childrenFirst(created).filter(({ id }) => !keep.has(id));
   const kept = { retired: 0, linked: 0 };
   for (const reason of keep.values()) kept[reason]++;
+  const leftAlone = edited.flatMap((id): ImportLeftAlone[] => {
+    const record = live.get(id);
+    if (!record) return [];
+    const { kind, code, name, key } = record;
+    return [{ kind, id, code, name: recordText(key, name) }];
+  });
   return {
     created,
     refresh,
@@ -510,7 +516,7 @@ export async function planUndo(
             [...created.values()],
             [...keep],
             restore.map((r) => [r, live.get(r.id)?.version]),
-            edited,
+            leftAlone,
           ]),
         )
         .digest("hex"),
@@ -519,12 +525,7 @@ export async function planUndo(
       ...(before.length > 0 && {
         refreshes: {
           restored: restore.length,
-          edited: edited.flatMap((id): ImportLeftAlone[] => {
-            const record = live.get(id);
-            if (!record) return [];
-            const { kind, code, name, key } = record;
-            return [{ kind, id, code, name: recordText(key, name) }];
-          }),
+          edited: leftAlone,
         },
       }),
     },

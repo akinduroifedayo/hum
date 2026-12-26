@@ -491,6 +491,34 @@ describe("undoing a refresh (#1506)", () => {
       };
     }
 
+    it("asks again if a listed edit changes name, then replays the confirmed plan", async () => {
+      const { again, yard, fan } = await ready();
+      await move(fan, yard);
+      const old = await look(again);
+      assert.ok(old.state === "ready");
+      await edit("asset", fan, { name: "North fan" });
+      const before = await everything();
+      const send = (digest: string) => call("POST", undoOf(again), { digest });
+      const stale = await send(old.digest);
+      assert.equal(stale.status, 409);
+      assert.deepEqual(await everything(), before);
+      const now = parseImportUndo(stale.body.undo);
+      assert.ok(now.state === "ready");
+      assert.notEqual(now.digest, old.digest);
+      assert.deepEqual(now, await look(again));
+      assert.equal(now.refreshes?.edited[0]?.name, "North fan");
+      const confirmed = await send(now.digest);
+      assert.equal(confirmed.status, 200);
+      assert.deepEqual(confirmed.body.refreshes, now.refreshes);
+      const done = await everything();
+      assert.deepEqual(await send(now.digest), confirmed);
+      assert.deepEqual(await everything(), done);
+      assert.deepEqual(
+        await ok("GET", `${imports()}/${again.id}`),
+        confirmed.body,
+      );
+    });
+
     it("after someone edits what it would put back, it writes nothing and says what it would do now", async () => {
       const { again, send, yard, fan } = await ready();
       await move(fan, yard);
@@ -1105,6 +1133,7 @@ describe("undoing a refresh (#1506)", () => {
     for (const [order, client] of [
       ["pull v1", "current"],
       ["pull v3", "current"],
+      ["restore before enqueue", "current"],
       ["catch up after pull", "current"],
       ["push first", "current"],
       ["pull v3", "upgrade"],
@@ -1124,6 +1153,9 @@ describe("undoing a refresh (#1506)", () => {
         await restoreInto(h.pool, restored.pool);
         await undo(await load(TO_BAY));
         await phone.engine.syncUntilDrained();
+        const rotate = () =>
+          restored.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+        if (order === "restore before enqueue") await rotate();
         moveOn(phone, pump, dock);
         phone.store.update("asset", fan, { model: "QF-9" });
         if (client === "upgrade during redownload")
@@ -1145,9 +1177,7 @@ describe("undoing a refresh (#1506)", () => {
             (await h.pool.query("SELECT id FROM sync_epoch")).rows[0].id,
           );
 
-        await restored.pool.query(
-          "UPDATE sync_epoch SET id = gen_random_uuid()",
-        );
+        if (order !== "restore before enqueue") await rotate();
         const app = createApp({
           checkDatabase: async () => ({ version: "test" }),
           services: services(restored.appPool),
@@ -1301,15 +1331,27 @@ describe("undoing a refresh (#1506)", () => {
       parseImportReport(await ok("GET", `${imports()}/${batch.id}`));
     const newer = await load({ location: "ID,Name,Parent\nL3,Mill,\n" });
     await undo(newer);
+    const mixed = await load({
+      asset: UNITS.replace("Fan", "Fan II") + "A3,Press,L1,S3\n",
+    });
+    const pending = await look(mixed);
+    assert.ok(pending.state === "ready");
+    assert.equal(pending.removed, 1);
+    assert.equal(pending.refreshes?.restored, 2);
     await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
     const refused = { state: "unavailable", before_restore: true };
+    assert.deepEqual(await look(mixed), refused);
+    const stale = await call("POST", undoOf(mixed), { digest: pending.digest });
+    assert.deepEqual([stale.status, stale.body.undo], [409, refused]);
     assert.deepEqual(await look(again), refused);
     const later = await load({ location: "ID,Name,Parent\nL4,Hall,\n" });
     assert.equal((await look(later)).state, "ready");
     assert.deepEqual(await look(newer), { state: "undone" });
-    assert.ok((await report(newer)).undone);
+    const undone = await report(newer);
+    assert.ok(undone.undone);
+    assert.equal(undone.before_restore, undefined);
     const before = await everything();
-    for (const batch of [first, again]) {
+    for (const batch of [first, again, mixed]) {
       const restored = await report(batch);
       assert.equal(restored.before_restore, true);
       assert.equal(restored.undo_first, null);
