@@ -363,13 +363,22 @@ export function ImportPage({
                   sets={sets}
                   when={when}
                   online={online}
-                  edit={async (id, name) => {
-                    const result = await api.matches(site.id, { id, name });
+                  edit={async (change) => {
+                    const request = ++latest.current;
+                    const result = await api.matches(site.id, change);
+                    if (request !== latest.current) return null;
                     if (result.ok) {
                       setSets(result.value);
                       if (!result.value.length) heading.current?.focus();
                     } else if (result.error.error === "matches_changed") {
+                      const { id, name } = change;
+                      const { set } = result.error;
+                      if (set) {
+                        setSets([set, ...sets.filter((s) => s.id !== id)]);
+                        return "matches_changed";
+                      }
                       const now = await api.matches(site.id);
+                      if (request !== latest.current) return null;
                       const left = now.ok
                         ? now.value
                         : sets.filter((s) => s.id !== id);
