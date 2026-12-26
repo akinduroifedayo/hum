@@ -22,6 +22,7 @@ import {
 } from "../src/notifications.ts";
 import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
 import { automationSteps } from "./automation-steps.ts";
+import { importedAs, importSteps } from "./import-steps.ts";
 import { readMessage, smtpStub } from "./smtp-stub.ts";
 import { startSyncHarness } from "./sync-harness.ts";
 
@@ -402,6 +403,50 @@ test("an automation rule's notice emails whoever chose it, once, and only them",
   assert.match(mail.text, /Location changed · rule “(Moved lines|Any line)”/);
   const notification = await s.notificationOf("dana", line.id);
   assert.ok(mail.text.includes(`${PUBLIC_URL}/?notification=${notification}`));
+});
+
+test("an automation rule's notice still queued on an asset whose import is undone is not emailed, and one beside it is", async (t) => {
+  const s = await setUp(t);
+  const steps = automationSteps(s.h.appPool, s.h.pool);
+  const imports = await importSteps(s.h, s.site.id);
+  await s.choose("dana", { automation_rule_notice: { email: true } });
+  await steps.addOn(s.id("planner"), s.site.id, {
+    name: "Changed assets",
+    event: "asset_changed",
+    conditions: [],
+    actions: [{ kind: "notify", people: [s.id("dana")], roles: [], crews: [] }],
+  });
+  const batch = await imports.bringIn(
+    "A1,Coil press,Line 3,\nA2,Coil pump,Line 3,Coil press\n",
+  );
+  const press = importedAs(batch, "A1");
+  await imports.retire(importedAs(batch, "A2"));
+  const { rows } = await s.h.pool.query<{ id: string }>(
+    "SELECT id FROM asset WHERE site_id = $1 AND name = 'Drive Motor M-304'",
+    [s.site.id],
+  );
+  const motor = rows[0]?.id ?? assert.fail();
+  await withActor(s.h.pool, s.h.admin, async (tx) => {
+    await updateRecord(tx, "asset", press, { name: "Coil press 2" });
+    await updateRecord(tx, "asset", motor, { name: "Drive Motor M-305" });
+  });
+  const { rows: events } = await s.h.pool.query<{ id: string }>(
+    "SELECT id FROM hum_event WHERE record_id = ANY($1) AND kind = 'asset_changed'",
+    [[press, motor]],
+  );
+  await steps.deliver(events.map((e) => e.id));
+  await s.dispatch();
+  assert.deepEqual(
+    (await s.queued()).map((r) => r.record_id).sort(),
+    [press, motor].sort(),
+  );
+  await imports.undo(batch);
+  await s.sender.dispatch();
+  assert.equal(s.smtp.messages.length, 1);
+  assert.match(
+    readMessage(s.smtp.messages[0]?.raw ?? "").text,
+    /Drive Motor M-305/,
+  );
 });
 
 test("a save at a site without mail keeps email chosen at a site with it, and refuses turning email on", async (t) => {

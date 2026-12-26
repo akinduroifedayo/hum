@@ -50,6 +50,7 @@ import { MCP_TOOL_NAMES } from "../src/mcp.ts";
 import { mayEmail } from "../src/notification-mail.ts";
 import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
+import { automationSteps } from "./automation-steps.ts";
 import { sha256, unpack } from "./full-export-package.ts";
 import { smtpStub } from "./smtp-stub.ts";
 import {
@@ -2027,6 +2028,22 @@ test("an export after an import is undone holds what it removed, what it kept an
     children: "move_up",
     child_ids: [],
   });
+  assert.ok(press);
+  const rules = automationSteps(h.appPool, h.pool);
+  const rule = await rules.addOn(h.admin, site, {
+    name: "Changed assets",
+    event: "asset_changed",
+    conditions: [{ kind: "asset", value: press }],
+    actions: [{ kind: "notify", people: [], roles: ["Manager"], crews: [] }],
+  });
+  await withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "asset", press, { name: "Coil press 2" }),
+  );
+  const { rows: changes } = await h.pool.query<{ id: string }>(
+    "SELECT id FROM hum_event WHERE record_id = $1 AND kind = 'asset_changed'",
+    [press],
+  );
+  await rules.deliver(changes.map((change) => change.id));
   const undo = `/api/sites/${site}/imports/${report.id}/undo`;
   const ready = parseImportUndo(await sent("GET", undo));
   assert.ok(ready.state === "ready");
@@ -2058,6 +2075,13 @@ test("an export after an import is undone holds what it removed, what it kept an
     assert.equal(assets.get(id)?.deleted_at, null);
     assert.equal(assets.get(id)?.undone_at, batch.undone_at);
   }
+  const [named] = await sameAsStored(h, made, "automation_rule");
+  assert.deepEqual([named?.id, named?.name], [rule, "Changed assets"]);
+  const runs = await sameAsStored(h, made, "automation_rule_run");
+  assert.deepEqual(
+    runs.map((run) => [run.rule_id, run.record_id]),
+    [[rule, press]],
+  );
 
   const [heading = [], ...rows] = made
     .read("csv/assets.csv")

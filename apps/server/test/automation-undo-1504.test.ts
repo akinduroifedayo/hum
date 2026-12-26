@@ -2,13 +2,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, type TestContext, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import {
-  parseImportPreview,
-  parseImportReport,
-  parseImportUndo,
-} from "@hum/session";
 import { createAutomationRulesService } from "../src/automation-rules.ts";
 import { automationPlant } from "./automation-plant.ts";
+import { importedAs, importSteps } from "./import-steps.ts";
 import { startServer } from "./server-process.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
@@ -23,10 +19,10 @@ before(async () => {
 after(() => h?.close());
 
 const CSV =
-  "ID,Name,Location,Parent\nA1,Coil press,Line 3,\nA2,Coil pump,Line 3,Coil press\nA3,Quench fan,Line 3,\n";
+  "A1,Coil press,Line 3,\nA2,Coil pump,Line 3,Coil press\nA3,Quench fan,Line 3,\n";
 
 let plants = 0;
-/** A plant with a rule for any change to an asset, and what an import needs. */
+/** A plant with a rule for any change to an asset, and an import's steps. */
 async function plantWithRule() {
   const at = await automationPlant(h, `Example Mill ${++plants}`);
   const rule = await at.addOn(
@@ -34,44 +30,15 @@ async function plantWithRule() {
     at.site,
     at.rule({ name: "Any asset", event: "asset_changed", conditions: [] }),
   );
-  const imports = `/api/sites/${at.site}/imports`;
-  const sent = async (method: string, path: string, body?: unknown) => {
-    const answer = await at.call(h.admin, method, path, body);
-    assert.ok(answer.status < 300, `${path} ${answer.status} ${answer.text}`);
-    return answer.json();
-  };
+  const imports = await importSteps(h, at.site);
   const bringIn = async () => {
-    const file = {
-      file_name: "assets.csv",
-      file: Buffer.from(CSV).toString("base64"),
-      mapping: {
-        kind: "asset",
-        columns: [null, "name", "location", "parent"],
-        identify: 0,
-      },
-    };
-    const { digest } = parseImportPreview(
-      await sent("POST", `${imports}/preview`, file),
-    );
-    const report = parseImportReport(
-      await sent("POST", imports, { ...file, id: randomUUID(), digest }),
-    );
-    const idOf = (source: string) =>
-      report.outcomes.find((o) => o.source_id === source)?.record_id ??
-      assert.fail(source);
+    const report = await imports.bringIn(CSV);
     return {
-      id: report.id,
-      press: idOf("A1"),
-      pump: idOf("A2"),
-      fan: idOf("A3"),
+      report,
+      press: importedAs(report, "A1"),
+      pump: importedAs(report, "A2"),
+      fan: importedAs(report, "A3"),
     };
-  };
-  const undo = async (batch: { id: string }) => {
-    const plan = parseImportUndo(
-      await sent("GET", `${imports}/${batch.id}/undo`),
-    );
-    assert.ok(plan.state === "ready", JSON.stringify(plan));
-    return sent("POST", `${imports}/${batch.id}/undo`, { digest: plan.digest });
   };
   /** Changes the asset as a person and names the event it raised. */
   const touch = async (asset: string) => {
@@ -83,12 +50,6 @@ async function plantWithRule() {
     );
     return rows[0]?.id ?? assert.fail("no event");
   };
-  const retire = (asset: string) =>
-    sent("POST", `/api/assets/${asset}/retire`, {
-      reason: "Scrapped",
-      children: "move_up",
-      child_ids: [],
-    });
   const ran = async () =>
     (
       await h.pool.query<{ record: string }>(
@@ -117,9 +78,10 @@ async function plantWithRule() {
     ...at,
     ruleId: rule,
     bringIn,
-    undo,
+    undo: (batch: Awaited<ReturnType<typeof bringIn>>) =>
+      imports.undo(batch.report),
+    retire: imports.retire,
     touch,
-    retire,
     ran,
     raised,
     waiting,

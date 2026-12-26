@@ -67,20 +67,6 @@ const takeAction: TakeAction = async (tx, { rule, event }, action) => {
   return { kind: action.kind };
 };
 
-/**
- * Whether the asset is gone: only an import's undo removes or hides one. The
- * undo holds its assets FOR UPDATE, so it lands wholly before this or after
- * the run.
- */
-async function assetGone(client: PoolClient, id: string): Promise<boolean> {
-  const { rows } = await client.query<{ gone: boolean }>(
-    `SELECT deleted_at IS NOT NULL OR undone_at IS NOT NULL AS gone
-     FROM asset WHERE id = $1 FOR KEY SHARE`,
-    [id],
-  );
-  return rows[0]?.gone ?? true;
-}
-
 async function runRules(
   client: PoolClient,
   event: ReadEvent,
@@ -98,11 +84,17 @@ async function runRules(
   const rules = (await runnableRules(client, site)).filter(
     (rule) => rule.event === event.kind && on.includes(rule.switch_id),
   );
-  if (
-    event.record_table === "asset" &&
-    (await assetGone(client, event.record_id))
-  )
-    return;
+  if (event.record_table === "asset") {
+    // None for one an undone import kept or removed. An undo holds its assets
+    // FOR UPDATE: this waits for one under way, which itself never waits for
+    // the site.
+    const shown = await client.query(
+      `SELECT 1 FROM asset WHERE id = $1
+         AND deleted_at IS NULL AND undone_at IS NULL FOR KEY SHARE`,
+      [event.record_id],
+    );
+    if (shown.rows.length === 0) return;
+  }
 
   const tx: ActorTx = { actor: SYSTEM_AUTOMATION, client };
   await client.query("SELECT set_config('hum.actor', $1, true)", [tx.actor]);
