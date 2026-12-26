@@ -469,6 +469,12 @@ export const permissions = perLanguage(
         specLabel: t("session.roles.permissions.connectAgents.specLabel"),
         allowed: ["Admin"],
       },
+      makeFullExport: {
+        specLabel: t("session.roles.permissions.makeFullExport.specLabel"),
+        allowed: ["Admin"],
+        level: "company",
+        specRule: "Import, export and restore rule 30",
+      },
     }) as const satisfies Record<string, Row>,
 );
 

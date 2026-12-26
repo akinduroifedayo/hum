@@ -60,6 +60,7 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/notifications(?:\/|$)/,
   /^\/api\/notification-settings$/,
   /^\/api\/push\/device$/,
+  /^\/api\/full-exports(?:\/|$)/,
   /^\/api\/push\/wakes\//,
   /^\/api\/sync\/ended-guest$/,
   /^\/api\/guest\//,

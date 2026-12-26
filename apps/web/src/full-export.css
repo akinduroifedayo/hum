@@ -1,0 +1,195 @@
+/* Settings › Full export (#1466): panels and widths as in settings.css. */
+.fx-body {
+  padding-bottom: var(--space-3xl);
+}
+.fx-panel {
+  display: grid;
+  gap: var(--space-md);
+  padding-block: var(--space-lg);
+}
+.form-panel.fx-panel > .fx-title:first-child {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: 600 18px / 24px var(--font-sans);
+}
+.fx-title > .shell-icon {
+  flex: none;
+}
+.fx-panel.is-building > .fx-title:first-child {
+  color: var(--link-fg);
+}
+.fx-panel.is-ready > .fx-title:first-child {
+  color: var(--signal-clear);
+}
+.fx-panel.is-failed > .fx-title:first-child {
+  color: var(--signal-redline-text);
+}
+.fx-panel > p,
+.fx-progress > p {
+  margin: 0;
+}
+.fx-text {
+  max-width: 68ch;
+  color: var(--text-secondary);
+  font: 14px / 20px var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.fx-progress {
+  display: grid;
+  gap: var(--space-sm);
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.fx-progress > p {
+  min-height: 18px;
+  overflow-wrap: anywhere;
+}
+.fx-progress progress {
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--bg-tray);
+  overflow: hidden;
+}
+.fx-progress progress::-webkit-progress-bar {
+  background: var(--bg-tray);
+}
+.fx-progress progress::-webkit-progress-value {
+  background: var(--link-fg);
+}
+.fx-progress progress::-moz-progress-bar {
+  background: var(--link-fg);
+}
+.fx-deadline {
+  display: flex;
+  gap: var(--space-sm);
+  padding-block: var(--space-md);
+  border-block: 1px solid var(--border-hairline);
+  color: var(--text-secondary);
+  font: 14px / 20px var(--font-sans);
+}
+.fx-deadline > .shell-icon {
+  flex: none;
+  margin-block-start: 2px;
+}
+.fx-deadline strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.fx-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+/* Rows of a name and its count, or an earlier export and its file. */
+.fx-rows {
+  margin: calc(-1 * var(--space-lg)) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.fx-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px var(--space-lg);
+  padding-block: 14px 13px;
+  border-block-end: 1px solid var(--border-hairline);
+  font: 14px / 20px var(--font-sans);
+}
+.fx-row :is(dt, .fx-who) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fx-row dd {
+  margin: 0;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.fx-never {
+  display: flex;
+  gap: var(--space-sm);
+  margin: 0;
+  padding-block-start: var(--space-lg);
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+  line-height: 18px;
+}
+.fx-never > .shell-icon {
+  flex: none;
+  margin-block-start: 1px;
+}
+.fx-earlier {
+  font-variant-numeric: tabular-nums;
+}
+.fx-earlier:last-child {
+  border-block-end: 0;
+  padding-block-end: 0;
+}
+.fx-when {
+  flex: 0 0 112px;
+  font-weight: 500;
+}
+.fx-earlier :is(.fx-who, .fx-size, .fx-end) {
+  color: var(--text-secondary);
+}
+.fx-end {
+  flex: 0 0 96px;
+  text-align: end;
+}
+.fx-link {
+  position: relative;
+  color: var(--link-fg);
+  font-weight: 500;
+}
+.fx-bar {
+  height: 20px;
+}
+.fx-bar.is-title {
+  width: 240px;
+  height: 24px;
+}
+.fx-bar.is-button {
+  width: 160px;
+  height: 32px;
+}
+.fx-bar.is-count {
+  width: 48px;
+}
+@media (pointer: coarse) {
+  a.fx-link::after {
+    content: "";
+    position: absolute;
+    inset: min(0px, calc(50% - 22px));
+  }
+}
+
+@media (max-width: 767px) {
+  .fx-actions {
+    flex-direction: column;
+  }
+  .fx-earlier {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 2px var(--space-sm);
+  }
+  .fx-earlier .fx-when {
+    grid-column: 1 / 3;
+  }
+  .fx-earlier .fx-end {
+    grid-area: 1 / 3;
+  }
+  .fx-earlier .fx-size {
+    grid-column: 2;
+  }
+}

@@ -1966,6 +1966,8 @@ export const session = {
     "See the audit trail on a record",
   "session.roles.permissions.exportAuditTrail.specLabel":
     "Export the audit trail",
+  "session.roles.permissions.makeFullExport.specLabel":
+    "Make and download a full export",
   "session.roles.permissions.settleOwnConflict.specLabel":
     "Settle a conflict on their own edit",
   "session.roles.permissions.editDocuments.specLabel":

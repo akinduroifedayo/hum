@@ -193,6 +193,8 @@ import {
   readUseVersion,
 } from "./documents.ts";
 import { type FlagsService, readNewFlag } from "./flags.ts";
+import { mountFullExportRoutes } from "./full-export-routes.ts";
+import type { FullExportsService } from "./full-exports.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
 import { mountHomeDefaultRoutes } from "./home-default-routes.ts";
 import type { HomeDefaultsService } from "./home-defaults.ts";
@@ -1158,6 +1160,7 @@ export function createApp({
     sitePerformance?: SitePerformanceService;
     reportHandovers?: ReportHandoversService;
     reportExports?: ReportExportsService;
+    fullExports?: FullExportsService;
     reportSchedules?: ReportSchedulesService;
     reportSharing?: ReportSharingService;
     reportSnapshots?: ReportSnapshotsService;
@@ -1256,6 +1259,7 @@ export function createApp({
     sitePerformance,
     reportHandovers,
     reportExports,
+    fullExports,
     reportSchedules,
     reportSharing,
     reportSnapshots,
@@ -4004,6 +4008,13 @@ export function createApp({
   }
   if (reportHandovers) mountReportHandoverRoutes(gate.routes, reportHandovers);
   if (reportExports) mountReportExportRoutes(gate.routes, reportExports);
+  if (fullExports)
+    mountFullExportRoutes(
+      gate.routes.forbidAgents(),
+      access,
+      fullExports,
+      readBody,
+    );
   if (reportSchedules) mountReportScheduleRoutes(gate.routes, reportSchedules);
   if (reportSharing) mountReportSharingRoutes(gate.routes, reportSharing);
   if (reportSnapshots) mountReportSnapshotRoutes(gate.routes, reportSnapshots);

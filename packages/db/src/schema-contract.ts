@@ -33,8 +33,14 @@ export const NOTIFICATION_TABLES: ReadonlyArray<string> = [
  * Bookkeeping a background job keeps for itself: not a record, not audited
  * and never synced. Rows are overwritten in place.
  * `pm_interval_look` (#526) remembers the last PM cycle Hum looked at.
+ * `full_export` and `full_export_part` (#1466) are a full export's job and its
+ * file, deleted after 7 days; making one writes its own audit entry.
  */
-export const BOOKKEEPING_TABLES: ReadonlyArray<string> = ["pm_interval_look"];
+export const BOOKKEEPING_TABLES: ReadonlyArray<string> = [
+  "full_export",
+  "full_export_part",
+  "pm_interval_look",
+];
 
 type Column = { type: string; nullable: boolean };
 

@@ -1,0 +1,1148 @@
+import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
+import { after, before, describe, it, test } from "node:test";
+import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
+import type { FullExportPage, Role } from "@hum/session";
+import type pg from "pg";
+import { createApp } from "../src/app.ts";
+import { EXPORT_RECORDS, SECRET_KEYS } from "../src/full-export-records.ts";
+import { createFullExports } from "../src/full-exports.ts";
+import { createMailDispatcher } from "../src/mail-dispatch.ts";
+import { createMailSetup } from "../src/mail-setup.ts";
+import { mayEmail } from "../src/notification-mail.ts";
+import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
+import { sha256, unpack } from "./full-export-package.ts";
+import { smtpStub } from "./smtp-stub.ts";
+import {
+  type SyncHarness,
+  services,
+  startSyncHarness,
+} from "./sync-harness.ts";
+
+// Full export (#1466, Import, export and restore rules 29 and 30), against the
+// real app with the app's own database role. Packages are unpacked with
+// `unzip`. Invented data: Example Foods Ltd and its people.
+
+const PART = 65_536;
+const PUBLIC_URL = "https://hum.example.test";
+
+async function call(
+  h: SyncHarness,
+  app: { request: SyncHarness["app"]["request"] },
+  token: string | null,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<Response> {
+  return app.request(`http://hum.test${path}`, {
+    method,
+    headers: {
+      ...(token ? h.bearer(token) : {}),
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+}
+
+/** Starts an export as `token`'s person and waits for its end. */
+async function make(h: SyncHarness, token: string): Promise<FullExportPage> {
+  const res = await call(h, h.app, token, "POST", "/api/full-exports", {});
+  assert.equal(res.status, 202);
+  await h.fullExports.idle();
+  const page = await call(h, h.app, token, "GET", "/api/full-exports");
+  assert.equal(page.status, 200);
+  return (await page.json()) as FullExportPage;
+}
+
+async function downloaded(h: SyncHarness, token: string, id: string) {
+  const res = await call(
+    h,
+    h.app,
+    token,
+    "GET",
+    `/api/full-exports/${id}/file`,
+  );
+  assert.equal(res.status, 200);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  return { res, bytes };
+}
+
+/** Bytes stored in parts, as phones and browsers upload them. */
+function parts(bytes: Buffer) {
+  const list = [];
+  for (let from = 0; from < bytes.length; from += PART)
+    list.push(bytes.subarray(from, from + PART));
+  return list;
+}
+
+/** A stored file's digest: the hash of its pieces' hashes. */
+const digest = (bytes: Buffer) =>
+  sha256(Buffer.concat(parts(bytes).map((p) => Buffer.from(sha256(p), "hex"))));
+
+/** Runs `work` while every build waits at its first stored piece, its moment fixed. */
+async function whileBuilding<T>(
+  h: SyncHarness,
+  work: () => Promise<T>,
+): Promise<T> {
+  const gate = await h.pool.connect();
+  try {
+    await gate.query("BEGIN");
+    await gate.query("LOCK TABLE full_export_part IN SHARE MODE");
+    return await work();
+  } finally {
+    await gate.query("COMMIT");
+    gate.release();
+    await h.fullExports.idle();
+  }
+}
+
+/** Rows no service writes here, past their triggers and links. */
+async function plant(
+  pool: pg.Pool,
+  sql: string,
+  values: unknown[] = [],
+): Promise<void> {
+  const db = await pool.connect();
+  try {
+    await db.query("BEGIN");
+    await db.query(
+      "SET LOCAL session_replication_role = replica; SET LOCAL hum.actor = 'test'",
+    );
+    await db.query(sql, values);
+    await db.query("COMMIT");
+  } catch (err) {
+    await db.query("ROLLBACK");
+    throw err;
+  } finally {
+    db.release();
+  }
+}
+
+describe("a full export's package", () => {
+  let h: SyncHarness;
+  let token = "";
+  let siteA = "";
+  let siteB = "";
+  let made: ReturnType<typeof unpack>;
+  let page: FullExportPage;
+  let zipBytes: Uint8Array;
+  let response: Response;
+  const ids: Record<string, string> = {};
+  const photo = randomBytes(PART * 2 + 17);
+  const manual = randomBytes(PART * 3 + 1);
+  const partial = randomBytes(PART * 2);
+  const flagPhoto = Buffer.concat([
+    Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+    randomBytes(302),
+  ]);
+
+  /** A credential nothing else holds, by where it was put. */
+  const canaries: Record<string, string | Buffer> = {};
+  const hex = (name: string) => {
+    const value = randomBytes(32).toString("hex");
+    canaries[name] = value;
+    return value;
+  };
+  const word = (name: string) => {
+    const value = `canary-${randomBytes(12).toString("hex")}`;
+    canaries[name] = value;
+    return value;
+  };
+
+  async function storeMedia(
+    kind: "photo" | "recording",
+    bytes: Buffer,
+    order: string,
+    { whole = true } = {},
+  ) {
+    return withActor(h.pool, h.admin, async (tx) => {
+      const pieces = parts(bytes);
+      const media = await createRecord(tx, "media", {
+        id: randomUUID(),
+        site_id: siteA,
+        work_order_id: order,
+        kind,
+        mime_type: kind === "photo" ? "image/jpeg" : "audio/mp4",
+        byte_size: bytes.length,
+        part_size: PART,
+        part_count: pieces.length,
+        ...(kind === "recording" ? { duration_ms: 1200 } : {}),
+        digest: digest(bytes),
+      });
+      for (const [part_index, data] of pieces.entries())
+        if (whole || part_index === 1)
+          await createRecord(tx, "media_part", {
+            site_id: siteA,
+            media_id: media.id,
+            part_index,
+            byte_size: data.length,
+            sha256: sha256(data),
+            data,
+          });
+      if (whole)
+        await updateRecord(tx, "media", media.id, { verified_at: new Date() });
+      return media.id;
+    });
+  }
+
+  before(async () => {
+    h = await startSyncHarness();
+    siteA = (await h.createSite("Dallas Plant 02", [])).id;
+    siteB = (await h.createSite("Fort Worth Plant 05", [])).id;
+    token = (await h.signIn(h.admin)).token;
+    const organisation = (
+      await h.pool.query<{ id: string }>("SELECT id::text FROM organisation")
+    ).rows[0]?.id as string;
+
+    await withActor(h.pool, h.admin, async (tx) => {
+      for (const [name, site] of [
+        ["hallA", siteA],
+        ["hallB", siteB],
+      ] as const)
+        ids[name] = (
+          await createRecord(tx, "location", {
+            site_id: site,
+            name: `Hall ${name}`,
+            code: name.toUpperCase(),
+          })
+        ).id;
+      ids.pump = (
+        await createRecord(tx, "asset", {
+          site_id: siteA,
+          location_id: ids.hallA,
+          name: '=HYPERLINK("https://example.test","Pump")',
+          code: "PMP-1",
+          make: "Müller, Söhne",
+          model: 'A "quoted"\nname 泵 🛠',
+          serial_number: null,
+        })
+      ).id;
+      await createRecord(tx, "asset", {
+        site_id: siteB,
+        location_id: ids.hallB,
+        name: "Oven",
+        code: "OVN-1",
+      });
+      ids.order = (
+        await createRecord(tx, "work_order", {
+          site_id: siteA,
+          location_id: ids.hallA,
+          asset_id: ids.pump,
+          title: "+1 leaking seal",
+          work_type: "corrective",
+          urgency: "normal",
+          priority: 3,
+          estimated_hours: "1.50",
+          target_from: new Date(),
+          finish_by: new Date(),
+        })
+      ).id;
+      ids.part = (
+        await createRecord(tx, "part", {
+          organisation_id: organisation,
+          name: "-Seal kit",
+          stock_unit: "each",
+        })
+      ).id;
+      ids.document = (
+        await createRecord(tx, "document", {
+          id: randomUUID(),
+          organisation_id: organisation,
+          site_id: siteA,
+          asset_id: ids.pump,
+          title: "Pump manual",
+        })
+      ).id;
+      const pieces = parts(manual);
+      ids.version = (
+        await createRecord(tx, "document_version", {
+          id: randomUUID(),
+          organisation_id: organisation,
+          site_id: siteA,
+          document_id: ids.document,
+          file_name: "../../etc/manual.PDF",
+          mime_type: "application/pdf",
+          byte_size: manual.length,
+          part_size: PART,
+          part_count: pieces.length,
+          digest: digest(manual),
+        })
+      ).id;
+      for (const [part_index, data] of pieces.entries())
+        await createRecord(tx, "document_part", {
+          organisation_id: organisation,
+          site_id: siteA,
+          version_id: ids.version,
+          part_index,
+          byte_size: data.length,
+          sha256: sha256(data),
+          data,
+        });
+      await updateRecord(tx, "document_version", ids.version, {
+        verified_at: new Date(),
+        number: 1,
+      });
+      ids.flagPhoto = (
+        await createRecord(tx, "equipment_flag_photo", {
+          site_id: siteA,
+          data: flagPhoto.toString("base64"),
+        })
+      ).id;
+    });
+    ids.photo = await storeMedia("photo", photo, ids.order as string);
+    ids.partial = await storeMedia("photo", partial, ids.order as string, {
+      whole: false,
+    });
+    ids.recording = await storeMedia(
+      "recording",
+      randomBytes(900),
+      ids.order as string,
+    );
+    // An admin deletes a recording: its row stays and its bytes go.
+    await withActor(h.pool, h.admin, async (tx) => {
+      await updateRecord(tx, "media", ids.recording as string, {
+        purged_at: new Date(),
+        purge_reason: "deleted",
+      });
+      await tx.client.query(
+        "UPDATE media_part SET data = NULL WHERE media_id = $1",
+        [ids.recording],
+      );
+      await removeRecord(tx, "media", ids.recording as string);
+    });
+
+    // Exact numbers no double holds, and a time to the microsecond.
+    await plant(
+      h.pool,
+      `INSERT INTO part_site_cost (site_id, part_id, currency, stock_value, average_cost, created_at)
+       VALUES ($1, $2, 'EUR', 900719925474.0990, 0.1, '2026-03-04T05:06:07.123456Z')`,
+      [siteA, ids.part],
+    );
+
+    // Every credential Hum keeps, each with a value of its own.
+    await withActor(h.pool, h.admin, (tx) =>
+      tx.client.query(
+        `UPDATE login SET password_hash = $1, link_hash = $2, link_kind = 'reset',
+           link_expires_at = now() + interval '1 day' WHERE person_id = $3`,
+        [
+          `scrypt$${word("login.password_hash")}`,
+          hex("login.link_hash"),
+          h.admin,
+        ],
+      ),
+    );
+    canaries["auth_session.token"] = token;
+    const session = await h.pool.query<{ id: string; token_hash: string }>(
+      "SELECT id, token_hash FROM auth_session LIMIT 1",
+    );
+    canaries["auth_session.token_hash"] = session.rows[0]?.token_hash as string;
+    canaries["sync_epoch.id"] = (
+      await h.pool.query<{ id: string }>("SELECT id::text FROM sync_epoch")
+    ).rows[0]?.id as string;
+    ids.agent = randomUUID();
+    await plant(
+      h.pool,
+      `INSERT INTO person (id, organisation_id, name) VALUES ($1, $2, 'Line agent')`,
+      [ids.agent, organisation],
+    );
+    await plant(
+      h.pool,
+      "INSERT INTO agent (id, organisation_id) VALUES ($1, $2)",
+      [ids.agent, organisation],
+    );
+    await plant(
+      h.pool,
+      "INSERT INTO agent_key (organisation_id, agent_id, key_hash, last_four) VALUES ($1, $2, $3, 'Q7X2')",
+      [organisation, ids.agent, hex("agent_key.key_hash")],
+    );
+    await plant(
+      h.pool,
+      `INSERT INTO agent_grant (site_id, agent_id, action) VALUES ($1, $2, 'planWorkOrders')`,
+      [siteA, ids.agent],
+    );
+    await plant(
+      h.pool,
+      `INSERT INTO site_ai_setting (site_id, mode, slot_mode, profile_id, profile_label, secret, secret_last4)
+       VALUES ($1, 'own_key', 'own_key', 'own-model', 'Own model', $2, $3)`,
+      [siteA, word("site_ai_setting.secret"), "zq9%"],
+    );
+    canaries["site_ai_setting.secret_last4"] = "zq9%";
+    await plant(
+      h.pool,
+      `INSERT INTO site_mail_setting (site_id, host, port, security, username, password_ciphertext, password_generation, from_name, from_address)
+       VALUES ($1, 'smtp.example.test', 587, 'starttls', 'mailer', $2, 1, 'Example Foods', 'maintenance@example.test')`,
+      [siteA, word("site_mail_setting.password_ciphertext")],
+    );
+    await plant(
+      h.pool,
+      `INSERT INTO mail_queue (delivery_id, setting_id, payload_ciphertext, link_hash)
+       VALUES (gen_random_uuid(), gen_random_uuid(), $1, $2)`,
+      [word("mail_queue.payload_ciphertext"), hex("mail_queue.link_hash")],
+    );
+    const sealedKey = randomBytes(65).toString("base64url");
+    canaries["push_device.sealed_key"] = sealedKey;
+    await plant(
+      h.pool,
+      `INSERT INTO push_device (organisation_id, person_id, auth_session_id, platform, token, sealed_key)
+       VALUES ($1, $2, $3, 'ios', $4, $5)`,
+      [
+        organisation,
+        h.admin,
+        session.rows[0]?.id,
+        word("push_device.token"),
+        sealedKey,
+      ],
+    );
+    await plant(
+      h.pool,
+      `INSERT INTO request (id, site_id, location_id, description, state, token_hash, device_hash, ip_hash)
+       VALUES ($1, $2, $3, 'Water on the floor', 'sent', $4, $5, $6)`,
+      [
+        randomUUID(),
+        siteA,
+        ids.hallA,
+        hex("request.token_hash"),
+        hex("request.device_hash"),
+        hex("request.ip_hash"),
+      ],
+    );
+    await plant(
+      h.pool,
+      `INSERT INTO sign_in_failure (organisation_id, email, reason) VALUES ($1, $2, 'wrong_details')`,
+      [organisation, word("sign_in_failure.email of nobody")],
+    );
+
+    // Copies an older Hum could have written before it knew a column was
+    // secret: unredacted in the audit trail, and nested in other JSON.
+    const entry = (table: string, before: unknown, value: unknown) =>
+      plant(
+        h.pool,
+        `INSERT INTO audit_entry (organisation_id, site_id, table_name, record_id, action,
+           before_value, after_value, sync_seq, created_at, created_by, actor_name)
+         VALUES ($1, $2, $3, gen_random_uuid(), 'update', $4, $5, 1, now(), $6, 'Ada Admin')`,
+        [
+          organisation,
+          siteA,
+          table,
+          JSON.stringify(before),
+          JSON.stringify(value),
+          h.admin,
+        ],
+      );
+    for (const [table, { withheld = {} }] of Object.entries(EXPORT_RECORDS))
+      for (const column of Object.keys(withheld))
+        await entry(
+          table,
+          {
+            id: "x",
+            note: "kept",
+            [column]: word(`audit before ${table}.${column}`),
+          },
+          {
+            id: "x",
+            note: "kept",
+            deep: [{ [column]: word(`audit nested ${table}.${column}`) }, 1.1],
+          },
+        );
+    await entry(
+      "auth_session",
+      {
+        token_hash: hex("audit before auth_session"),
+        device_id: word("audit session device"),
+      },
+      { token_hash: hex("audit after auth_session") },
+    );
+    await entry("push_device", null, { token: word("audit push_device") });
+    await entry("sign_in_failure", null, {
+      person_id: null,
+      email: word("audit sign_in_failure.email"),
+    });
+    await plant(
+      h.pool,
+      `INSERT INTO sync_change (change_id, site_id, device_id, person_id, table_name, record_id, outcome, response, payload)
+       VALUES ('c-1', $1, 'phone-1', $2, 'request', gen_random_uuid(), 'refused', $3, $4)`,
+      [
+        siteA,
+        h.admin,
+        JSON.stringify({ record: { ip_hash: hex("sync_change.response") } }),
+        JSON.stringify({
+          fields: { token_hash: hex("sync_change.payload"), n: 0.1 },
+        }),
+      ],
+    );
+    await plant(
+      h.pool,
+      `INSERT INTO sync_conflict (site_id, table_name, record_id, field, base_value, server_value, client_value,
+         base_field_version, server_field_version, server_updated_by, client_person_id, client_device_id, change_id)
+       VALUES ($1, 'request', gen_random_uuid(), 'token_hash', $2, $3, '"[redacted]"', 1, 2, $4, $4, 'phone-1', 'c-1')`,
+      [
+        siteA,
+        JSON.stringify(hex("sync_conflict.base_value")),
+        JSON.stringify(hex("sync_conflict.server_value")),
+        h.admin,
+      ],
+    );
+    // As #1454 will record what an event changed.
+    await plant(
+      h.pool,
+      `INSERT INTO hum_event (organisation_id, site_id, kind, record_table, record_id, actor, source, payload)
+       VALUES ($1, $2, 'agent_key_changed', 'agent_key', gen_random_uuid(), $3, 'person', $4)`,
+      [
+        organisation,
+        siteA,
+        h.admin,
+        JSON.stringify({
+          changes: [
+            {
+              table: "agent_key",
+              fields: {
+                key_hash: { before: null, after: hex("hum_event changes") },
+                revoked_at: { before: null, after: "2026-12-01T00:00:00Z" },
+              },
+            },
+          ],
+        }),
+      ],
+    );
+    await plant(h.pool, "UPDATE asset SET field_values = $2 WHERE id = $1", [
+      ids.pump,
+      JSON.stringify({ power: 7.5, secret: word("asset.field_values") }),
+    ]);
+
+    page = await make(h, token);
+    assert.equal(page.latest?.state, "ready");
+    ({ res: response, bytes: zipBytes } = await downloaded(
+      h,
+      token,
+      page.latest?.id as string,
+    ));
+    made = unpack(zipBytes);
+  });
+  after(async () => {
+    made?.remove();
+    await h?.close();
+  });
+
+  it("downloads as one ZIP that names itself and is never cached", () => {
+    assert.equal(response.headers.get("content-type"), "application/zip");
+    assert.equal(
+      response.headers.get("content-length"),
+      String(zipBytes.length),
+    );
+    assert.equal(page.latest?.byte_size, zipBytes.length);
+    assert.match(
+      response.headers.get("content-disposition") ?? "",
+      /^attachment; filename="hum-full-export-\d{4}-\d\d-\d\d\.zip"$/,
+    );
+    assert.equal(response.headers.get("cache-control"), "no-store");
+  });
+
+  it("lists every file with its size and checksum, and every record type with its count", async () => {
+    const { about } = made;
+    assert.equal(about.format, "hum-full-export");
+    assert.equal(about.format_version, 1);
+    assert.match(about.hum.schema, /^\d{4}_\w+\.sql$/);
+    assert.equal(about.made_at, page.latest?.snapshot_at);
+    assert.equal(about.organisation.name, "Example Foods Ltd");
+    assert.deepEqual(about.made_by, { id: h.admin, name: "Ada Admin" });
+    assert.deepEqual(
+      about.files.map((f) => f.path).sort(),
+      made.paths.filter((p) => p !== "about.json"),
+    );
+    for (const file of about.files) {
+      const bytes = made.read(file.path);
+      assert.equal(bytes.length, file.bytes, file.path);
+      assert.equal(sha256(bytes), file.sha256, file.path);
+    }
+    assert.deepEqual(
+      Object.keys(about.records).sort(),
+      Object.keys(EXPORT_RECORDS).sort(),
+    );
+    for (const [type, { count }] of Object.entries(about.records))
+      assert.equal(made.lines(type).length, count, type);
+  });
+
+  it("holds each record exactly: reading its rows back gives the stored rows", async () => {
+    for (const [type, rule] of Object.entries(EXPORT_RECORDS)) {
+      const absent = [
+        ...Object.keys(rule.withheld ?? {}),
+        ...Object.keys(rule.inFiles ?? {}),
+      ];
+      // These hold planted credentials on purpose; the next tests read them.
+      if (
+        ["audit_entry", "sync_change", "sync_conflict", "hum_event"].includes(
+          type,
+        ) ||
+        type === "sign_in_failure"
+      )
+        continue;
+      const stored = await h.pool.query<{ row: string }>(
+        `SELECT (to_jsonb(t) - $1::text[])::text AS row FROM "${type}" t ORDER BY 1`,
+        [absent],
+      );
+      const back = await h.pool.query<{ row: string }>(
+        `SELECT (to_jsonb(jsonb_populate_record(NULL::"${type}", line::jsonb)) - $1::text[])::text AS row
+         FROM unnest($2::text[]) line ORDER BY 1`,
+        [absent, made.lines(type)],
+      );
+      const secret = canaries["asset.field_values"] as string;
+      assert.deepEqual(
+        back.rows,
+        stored.rows.map(({ row }) => ({
+          row: row.replace(secret, "[redacted]"),
+        })),
+        type,
+      );
+      for (const row of made.records(type))
+        for (const column of absent)
+          assert.ok(!(column in row), `${type}.${column}`);
+    }
+    const cost = made.lines("part_site_cost")[0] ?? "";
+    assert.match(cost, /"stock_value":"900719925474\.0990"/);
+    assert.match(cost, /"average_cost":"0\.1000"/);
+    assert.match(cost, /"created_at":"2026-03-04T05:06:07\.123456\+00:00"/);
+  });
+
+  it("holds every site's records, linked by Hum's own ids", () => {
+    const assets = made.records("asset");
+    assert.deepEqual(
+      new Set(assets.map((a) => a.site_id)),
+      new Set([siteA, siteB]),
+    );
+    const locations = new Set(made.records("location").map((l) => l.id));
+    assert.ok(assets.every((a) => locations.has(a.location_id)));
+  });
+
+  it("holds photos and documents byte for byte, and what has arrived of one still uploading", () => {
+    const of = (type: string, id = "") =>
+      made.about.files.filter(
+        (f) => f.record?.type === type && f.record.id === id,
+      );
+    assert.deepEqual(
+      of("media", ids.photo).map((f) => f.path),
+      [`files/photos/${ids.photo}.jpg`],
+    );
+    assert.deepEqual(made.read(`files/photos/${ids.photo}.jpg`), photo);
+    assert.deepEqual(
+      of("document_version", ids.version).map((f) => f.path),
+      [`files/documents/${ids.version}.pdf`],
+    );
+    assert.deepEqual(made.read(`files/documents/${ids.version}.pdf`), manual);
+    assert.deepEqual(
+      made.read(`files/flag-photos/${ids.flagPhoto}.jpg`),
+      flagPhoto,
+    );
+    const [arrived, ...more] = of("media", ids.partial);
+    assert.equal(more.length, 0);
+    assert.equal(arrived?.record?.part_index, 1);
+    assert.deepEqual(
+      made.read(arrived?.path ?? ""),
+      partial.subarray(PART, PART * 2),
+    );
+  });
+
+  it("holds a deleted recording as deleted", () => {
+    const row = made.records("media").find((m) => m.id === ids.recording);
+    assert.equal(row?.purge_reason, "deleted");
+    assert.ok(row?.purged_at && row.deleted_at);
+    assert.ok(made.about.files.every((f) => f.record?.id !== ids.recording));
+    assert.equal(
+      made.records("media_part").filter((p) => p.media_id === ids.recording)
+        .length,
+      1,
+    );
+  });
+
+  it("never holds a key, secret, password or sign-in session, in any file or copy", async () => {
+    assert.ok(Object.keys(canaries).length > 35);
+    const found: string[] = [];
+    for (const file of made.paths) {
+      const bytes = made.read(file);
+      for (const [where, canary] of Object.entries(canaries)) {
+        const raw = Buffer.from(canary);
+        const forms = [
+          raw,
+          Buffer.from(raw.toString("base64")),
+          Buffer.from(raw.toString("hex")),
+          ...(/^[0-9a-f]{64}$/.test(String(canary))
+            ? [
+                Buffer.from(String(canary), "hex"),
+                Buffer.from(
+                  Buffer.from(String(canary), "hex").toString("base64"),
+                ),
+              ]
+            : []),
+        ];
+        if (forms.some((form) => bytes.includes(form)))
+          found.push(`${where} in ${file}`);
+      }
+    }
+    assert.deepEqual(found, []);
+    // The search works: it finds what the package may hold.
+    assert.ok(
+      made.read("records/asset.jsonl").includes(Buffer.from('"name":"Oven"')),
+    );
+    for (const table of Object.keys(made.about.left_out))
+      assert.ok(!made.paths.includes(`records/${table}.jsonl`), table);
+    for (const type of Object.keys(EXPORT_RECORDS))
+      for (const line of made.lines(type))
+        for (const [, name, value] of line.matchAll(
+          new RegExp(`"(${SECRET_KEYS.join("|")})": ?("[^"]*"|[^,}]+)`, "g"),
+        ))
+          assert.ok(
+            value === '"[redacted]"' || /^(null|\d+)$/.test(value ?? ""),
+            `${type}: ${name}`,
+          );
+  });
+
+  it("keeps the audit trail whole, and every value in it that is no credential", async () => {
+    const stored = await h.pool.query<{ row: string }>(
+      `SELECT (to_jsonb(e) - 'before_value' - 'after_value')::text AS row FROM audit_entry e
+       WHERE table_name <> 'full_export' ORDER BY id`,
+    );
+    const back = await h.pool.query<{ row: string }>(
+      `SELECT (to_jsonb(jsonb_populate_record(NULL::audit_entry, line::jsonb)) - 'before_value' - 'after_value')::text AS row
+       FROM unnest($1::text[]) WITH ORDINALITY l (line, place) ORDER BY place`,
+      [made.lines("audit_entry")],
+    );
+    assert.deepEqual(back.rows, stored.rows);
+
+    const plain = await h.pool.query<{
+      id: string;
+      before: string;
+      after: string;
+    }>(
+      `SELECT id::text, before_value::text AS before, after_value::text AS after FROM audit_entry
+       WHERE table_name IN ('asset', 'location', 'work_order', 'person', 'media', 'site') ORDER BY id`,
+    );
+    assert.ok(plain.rows.length > 10);
+    const entries = new Map(made.records("audit_entry").map((e) => [e.id, e]));
+    for (const row of plain.rows) {
+      assert.deepEqual(entries.get(row.id)?.after_value, JSON.parse(row.after));
+      assert.deepEqual(
+        entries.get(row.id)?.before_value,
+        JSON.parse(row.before),
+      );
+    }
+
+    const planted = made
+      .records("audit_entry")
+      .filter((e) => e.after_value.note === "kept");
+    assert.ok(planted.length >= 10);
+    for (const { before_value, after_value } of planted) {
+      assert.equal(before_value.note, "kept");
+      assert.equal(after_value.deep[1], 1.1);
+      assert.deepEqual(Object.values(after_value.deep[0]), ["[redacted]"]);
+    }
+    const sessions = made
+      .records("audit_entry")
+      .filter((e) => e.table_name === "auth_session");
+    assert.ok(sessions.length >= 2);
+    for (const e of sessions) {
+      assert.deepEqual(e.after_value, {});
+      assert.ok(e.id && e.action && e.created_by && e.created_at);
+    }
+  });
+
+  it("keeps the settings around a credential, so restore can bring them back switched off", () => {
+    const [mail] = made.records("site_mail_setting");
+    assert.deepEqual(
+      [mail.host, mail.port, mail.username, mail.from_address],
+      ["smtp.example.test", 587, "mailer", "maintenance@example.test"],
+    );
+    const [ai] = made.records("site_ai_setting");
+    assert.deepEqual([ai.mode, ai.profile_id], ["own_key", "own-model"]);
+    const [key] = made.records("agent_key");
+    assert.deepEqual([key.agent_id, key.last_four], [ids.agent, "Q7X2"]);
+    assert.equal(made.records("agent_grant")[0].action, "planWorkOrders");
+    const [event] = made
+      .records("hum_event")
+      .filter((e) => e.kind === "agent_key_changed");
+    assert.equal(
+      event.payload.changes[0].fields.revoked_at.after,
+      "2026-12-01T00:00:00Z",
+    );
+  });
+
+  it("copies records to CSV that Excel opens, with no cell read as a formula", async () => {
+    assert.deepEqual(
+      made.about.copies.map((c) => c.path),
+      [
+        "people",
+        "locations",
+        "assets",
+        "meters",
+        "pms",
+        "parts",
+        "work-orders",
+      ].map((name) => `csv/${name}.csv`),
+    );
+    const assets = made.read("csv/assets.csv").toString("utf8");
+    assert.ok(assets.startsWith('\uFEFF"id","site","code","name"'));
+    assert.ok(
+      assets.includes('"\'=HYPERLINK(""https://example.test"",""Pump"")"'),
+    );
+    assert.ok(assets.includes('"Müller, Söhne","A ""quoted""\nname 泵 🛠"'));
+    assert.ok(made.read("csv/work-orders.csv").includes('"\'+1 leaking seal"'));
+    assert.ok(made.read("csv/parts.csv").includes('"\'-Seal kit"'));
+    assert.match(
+      made.lines("asset").join("\n"),
+      /"name":"=HYPERLINK\(\\"https:\/\/example\.test\\",\\"Pump\\"\)"/,
+    );
+    for (const { path, record, rows } of made.about.copies)
+      assert.equal(rows, made.about.records[record]?.count, path);
+  });
+
+  it("changes nothing but its own rows, and says in the audit trail that it was made", async () => {
+    const fingerprint = async () => {
+      const tables = Object.keys(EXPORT_RECORDS).filter(
+        (t) => t !== "audit_entry",
+      );
+      const hashes: Record<string, string> = {};
+      for (const t of tables)
+        hashes[t] = (
+          await h.pool.query<{ hash: string }>(
+            `SELECT count(*) || md5(coalesce(string_agg(md5(t::text), '' ORDER BY md5(t::text)), '')) AS hash FROM "${t}" t`,
+          )
+        ).rows[0]?.hash as string;
+      return hashes;
+    };
+    const entries = async () =>
+      Number(
+        (await h.pool.query("SELECT count(*) AS n FROM audit_entry")).rows[0].n,
+      );
+    const was = await fingerprint();
+    const trail = await entries();
+    const again = await make(h, token);
+    assert.equal(again.latest?.state, "ready");
+    assert.deepEqual(await fingerprint(), was);
+    assert.equal(await entries(), trail + 1);
+
+    const res = await call(
+      h,
+      h.app,
+      token,
+      "GET",
+      `/api/sites/${siteA}/audit?kind=Settings`,
+    );
+    assert.equal(res.status, 200);
+    const { entries: shown } = (await res.json()) as {
+      // biome-ignore lint/suspicious/noExplicitAny: the trail's own shape is audit.test.ts's
+      entries: any[];
+    };
+    const made = shown.find((e) => e.action === "Full export made");
+    assert.equal(made?.actorName, "Ada Admin");
+    assert.equal(made?.companyWide, true);
+    assert.deepEqual(
+      made?.fields.map((f: { name: string }) => f.name),
+      ["Size"],
+    );
+  });
+});
+
+test("an export holds one moment while people keep working, and blocks none of them", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const token = (await h.signIn(h.admin)).token;
+  const site = (await h.createSite("Dallas Plant 02", [])).id;
+  const place = (name: string) =>
+    withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "location", { site_id: site, name, code: name }),
+    );
+  const before = await place("BEFORE");
+  await whileBuilding(h, async () => {
+    const started = await call(
+      h,
+      h.app,
+      token,
+      "POST",
+      "/api/full-exports",
+      {},
+    );
+    assert.equal(
+      ((await started.json()) as FullExportPage).latest?.state,
+      "building",
+    );
+
+    await place("DURING");
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "location", before.id, { name: "RENAMED" }),
+    );
+  });
+
+  const page = (await (
+    await call(h, h.app, token, "GET", "/api/full-exports")
+  ).json()) as FullExportPage;
+  const { bytes } = await downloaded(h, token, page.latest?.id as string);
+  const made = unpack(bytes);
+  t.after(made.remove);
+  const names = made.records("location").map((l) => l.name);
+  assert.ok(names.includes("BEFORE"));
+  assert.ok(!names.includes("RENAMED") && !names.includes("DURING"));
+  const trail = JSON.stringify(made.records("audit_entry"));
+  assert.ok(!trail.includes("DURING") && !trail.includes("RENAMED"));
+  assert.ok(!made.read("csv/locations.csv").includes("DURING"));
+});
+
+test("only a company-level Admin starts, sees or downloads one, and only while they are one", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const other = await h.person("Bea Second", "Admin");
+  const manager = await h.person("Cal Manager", "Manager");
+  const siteAdmin = await h.person("Dee Site");
+  const technician = await h.person("Eli Tech");
+  const site = await h.createSite("Dallas Plant 02", [siteAdmin], ["Admin"]);
+  await withActor(h.pool, h.admin, (tx) =>
+    createRecord(tx, "site_member", {
+      site_id: site.id,
+      person_id: technician,
+      roles: ["Technician"] satisfies Role[],
+    }),
+  );
+  const tokens = {
+    admin: (await h.signIn(h.admin)).token,
+    other: (await h.signIn(other)).token,
+    manager: (await h.signIn(manager)).token,
+    siteAdmin: (await h.signIn(siteAdmin)).token,
+    technician: (await h.signIn(technician)).token,
+  };
+  const page = await make(h, tokens.other);
+  const id = page.latest?.id as string;
+  const statuses = async (token: string | null) => {
+    const results = [];
+    for (const [method, path, body] of [
+      ["POST", "/api/full-exports", {}],
+      ["GET", "/api/full-exports", undefined],
+      ["GET", "/api/full-exports/contents", undefined],
+      ["GET", `/api/full-exports/${id}/file`, undefined],
+    ] as const) {
+      const res = await call(h, h.app, token, method, path, body);
+      results.push(res.status);
+      await res.arrayBuffer();
+      await h.fullExports.idle();
+    }
+    return results;
+  };
+  assert.deepEqual(await statuses(tokens.admin), [202, 200, 200, 200]);
+  for (const role of ["manager", "siteAdmin", "technician"] as const)
+    assert.deepEqual(await statuses(tokens[role]), [404, 404, 404, 404], role);
+  assert.deepEqual(await statuses(null), [401, 401, 401, 401]);
+
+  // The Admin who made it loses the role: the finished file is closed to them.
+  const { body } = await call(
+    h,
+    h.app,
+    tokens.other,
+    "GET",
+    `/api/full-exports/${id}/file`,
+  );
+  await withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "person", other, { company_role: null }),
+  );
+  await assert.rejects(new Response(body).arrayBuffer());
+  assert.deepEqual(await statuses(tokens.other), [404, 404, 404, 404]);
+  assert.deepEqual(await statuses(tokens.admin), [202, 200, 200, 200]);
+});
+
+test("one is built at a time, and everyone sees the same one", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const other = await h.person("Bea Second", "Admin");
+  const tokens = [
+    (await h.signIn(h.admin)).token,
+    (await h.signIn(other)).token,
+  ];
+  const pages = await whileBuilding(h, () => {
+    return Promise.all(
+      tokens.map(
+        async (token) =>
+          (
+            await call(h, h.app, token, "POST", "/api/full-exports", {})
+          ).json() as Promise<FullExportPage>,
+      ),
+    );
+  });
+  assert.equal(pages[0]?.latest?.id, pages[1]?.latest?.id);
+  const { rows } = await h.pool.query("SELECT state FROM full_export");
+  assert.deepEqual(rows, [{ state: "ready" }]);
+});
+
+test("a file is kept 7 days, then its bytes are deleted; a newer one doesn't shorten that", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const token = (await h.signIn(h.admin)).token;
+  const first = (await make(h, token)).latest;
+  const page = await make(h, token);
+  assert.equal(page.earlier[0]?.id, first?.id);
+  assert.equal(page.earlier[0]?.state, "ready");
+  assert.equal(
+    Date.parse(first?.expires_at ?? "") - Date.parse(first?.finished_at ?? ""),
+    7 * 24 * 60 * 60 * 1000,
+  );
+  await downloaded(h, token, first?.id as string);
+
+  await h.pool.query(
+    "UPDATE full_export SET expires_at = now() - interval '1 second' WHERE id = $1",
+    [first?.id],
+  );
+  // Refused from that moment, before the sweep has run.
+  const late = await call(
+    h,
+    h.app,
+    token,
+    "GET",
+    `/api/full-exports/${first?.id}/file`,
+  );
+  assert.equal(late.status, 404);
+  await h.fullExports.sweep();
+  const { rows } = await h.pool.query<{ export_id: string }>(
+    "SELECT DISTINCT export_id::text FROM full_export_part",
+  );
+  assert.deepEqual(rows, [{ export_id: page.latest?.id }]);
+  const after = (await (
+    await call(h, h.app, token, "GET", "/api/full-exports")
+  ).json()) as FullExportPage;
+  assert.equal(after.earlier[0]?.state, "expired");
+  assert.ok(after.earlier[0]?.file_deleted_at);
+  await downloaded(h, token, page.latest?.id as string);
+});
+
+test("a build that can't finish leaves no bytes and says why", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const token = (await h.signIn(h.admin)).token;
+  const other = await h.person("Bea Second", "Admin");
+  const otherToken = (await h.signIn(other)).token;
+  const bytes = async () =>
+    Number(
+      (await h.pool.query("SELECT count(*) AS n FROM full_export_part")).rows[0]
+        .n,
+    );
+
+  const stopAt = async (code: string) => {
+    await h.pool.query(`
+      CREATE OR REPLACE FUNCTION test_stop() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'stopped by the test' USING ERRCODE = '${code}'; END $$`);
+    await h.pool.query(
+      "CREATE OR REPLACE TRIGGER test_stop AFTER INSERT ON full_export_part FOR EACH ROW EXECUTE FUNCTION test_stop()",
+    );
+  };
+  t.mock.method(console, "error", () => {});
+  await stopAt("53100");
+  let page = await make(h, token);
+  assert.equal(page.latest?.state, "failed");
+  assert.equal(page.latest?.failure, "no_room");
+  assert.ok((page.latest?.needed_bytes ?? 0) > 0);
+  await stopAt("XX000");
+  page = await make(h, token);
+  assert.equal(page.latest?.failure, "unknown");
+  await h.pool.query("DROP TRIGGER test_stop ON full_export_part");
+  assert.equal(await bytes(), 0);
+  assert.deepEqual(page.earlier, []);
+
+  // Its server stopped: another one finds the lock free and settles it.
+  await h.pool.query(
+    `INSERT INTO full_export (organisation_id, person_id, started_at, snapshot_at)
+     SELECT organisation_id, id, now() - interval '2 minutes', now() FROM person WHERE id = $1`,
+    [h.admin],
+  );
+  await h.pool.query(
+    "INSERT INTO full_export_part SELECT id, 0, 'left over' FROM full_export WHERE state = 'building'",
+  );
+  await h.fullExports.sweep();
+  assert.equal(await bytes(), 0);
+  const { rows } = await h.pool.query(
+    "SELECT failure FROM full_export ORDER BY started_at LIMIT 1",
+  );
+  assert.deepEqual(rows, [{ failure: "unknown" }]);
+
+  // The Admin who started it loses the role before it is done.
+  await whileBuilding(h, async () => {
+    await call(h, h.app, otherToken, "POST", "/api/full-exports", {});
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "person", other, { company_role: null }),
+    );
+  });
+  page = (await (
+    await call(h, h.app, token, "GET", "/api/full-exports")
+  ).json()) as FullExportPage;
+  assert.equal(page.latest?.failure, "access");
+  assert.equal(await bytes(), 0);
+  const trail = await h.pool.query(
+    "SELECT 1 FROM audit_entry WHERE table_name = 'full_export'",
+  );
+  assert.equal(trail.rowCount, 0);
+});
+
+test("the Admin who started it gets an email with a link to the page, unless they lost the role", async (t) => {
+  const smtp = await smtpStub();
+  t.after(() => smtp.close());
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  // Started from a site with no mail: another site's service sends it.
+  const quiet = await h.createSite("Austin Plant 09", []);
+  const dallas = await h.createSite("Dallas Plant 02", []);
+  const secretKey = Buffer.alloc(32, 43);
+  const resolve = async () => "127.0.0.1";
+  const saved = await createMailSetup({
+    pool: h.appPool,
+    secretKey,
+    sendTest: createSmtpTestSender(resolve),
+  }).save(h.admin, dallas.id, {
+    host: "smtp.example.test",
+    port: smtp.port,
+    security: "none",
+    from_name: "Example Foods Maintenance",
+    from_address: "maintenance@example.test",
+    username: "mailer",
+    password: "fake-smtp-password",
+  });
+  assert.ok("status" in saved && saved.status === "on");
+  const fullExports = createFullExports({
+    pool: h.appPool,
+    mail: { secretKey, publicUrl: PUBLIC_URL },
+  });
+  const app = createApp({
+    checkDatabase: async () => ({ version: "test" }),
+    services: { ...services(h.appPool), fullExports },
+  });
+  const dispatcher = createMailDispatcher({
+    pool: h.appPool,
+    secretKey,
+    maySend: mayEmail,
+    send: createSmtpSender(resolve),
+  });
+  const other = await h.person("Bea Second", "Admin");
+  const token = (await h.signIn(other)).token;
+  const start = async () => {
+    const res = await call(h, app, token, "POST", "/api/full-exports", {
+      site_id: quiet.id,
+    });
+    assert.equal(res.status, 202);
+    const page = (await res.json()) as FullExportPage;
+    assert.equal(page.emails, true);
+    await fullExports.idle();
+  };
+  await start();
+  smtp.messages.length = 0;
+  await dispatcher.dispatch();
+  assert.equal(smtp.messages.length, 1);
+  const text = (smtp.messages[0]?.raw ?? "")
+    .replace(/=\n/g, "")
+    .replaceAll("=3D", "=");
+  assert.match(text, /The full export is ready/);
+  assert.match(text, /https:\/\/hum\.example\.test\/\?page=full-export/);
+  assert.doesNotMatch(text, /api\/full-exports|token|attachment/i);
+  const { rows } = await h.pool.query<{ id: string }>(
+    "SELECT id::text FROM full_export",
+  );
+  assert.ok(!text.includes(rows[0]?.id as string));
+
+  await start();
+  await withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "person", other, { company_role: "Manager" }),
+  );
+  smtp.messages.length = 0;
+  await dispatcher.dispatch();
+  assert.equal(smtp.messages.length, 0);
+});
