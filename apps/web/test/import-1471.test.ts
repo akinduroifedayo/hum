@@ -32,6 +32,7 @@ import {
   leftOutColumns,
   mappingOf,
   moveCell,
+  revealShift,
   sheetLines,
   startMatching,
   tabLineOf,
@@ -212,6 +213,25 @@ describe("the sheet", () => {
     assert.deepEqual(moveCell(at, "ArrowUp", 3, 3), at);
     assert.deepEqual(moveCell(at, "ArrowRight", 3, 3), { line: 0, column: 1 });
     assert.equal(moveCell(at, "Enter", 3, 3), null);
+  });
+
+  it("brings a focused cell clear of the pinned columns, and no further", () => {
+    const view = { left: 352, right: 980 };
+    const at = (left: number, width = 200) => ({
+      left,
+      right: left + width,
+    });
+    const shift = (left: number, width = 200) =>
+      revealShift(at(left, width), at(left + 12, width - 24), view);
+    assert.equal(shift(400), 0);
+    assert.equal(shift(352), 0);
+    assert.equal(shift(780), 0);
+    assert.equal(shift(165), 165 - 352, "behind them");
+    assert.equal(shift(351), -1, "one pixel behind them");
+    assert.equal(shift(976), 976 + 200 - 980, "past the right edge");
+    // A cell wider than the room left shows its control, from its start.
+    assert.equal(shift(300, 640), 312 - 352);
+    assert.equal(shift(500, 700), 512 - 352);
   });
 });
 

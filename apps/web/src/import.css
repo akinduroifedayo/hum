@@ -301,7 +301,6 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  scroll-padding-inline-start: 168px;
 }
 .import-grid {
   border-collapse: separate;
@@ -365,6 +364,7 @@
   box-shadow: none;
 }
 .import-grid .is-pinned-always {
+  inset-inline-start: var(--import-pin);
   position: sticky;
   z-index: 1;
 }
@@ -372,10 +372,8 @@
   z-index: 2;
 }
 @media (min-width: 1024px) {
-  .import-scroll {
-    scroll-padding-inline-start: 352px;
-  }
   .import-grid .is-pinned-wide {
+    inset-inline-start: var(--import-pin);
     position: sticky;
     z-index: 1;
   }
