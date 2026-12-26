@@ -1,5 +1,22 @@
 # Your first week (#1493): evidence
 
+## Round 3 (`round-3/`): upgrading an older 0181
+
+Product head: `be88b49f5f4f5ed2fa75d6b249c59ba4ce3db272` on `claude/operator-workflow-rules-s7zsa0`. Base: `origin/main` at `22359053604535e504e3f15d10bcb2d2ab6f5059`.
+
+**Correction.** The second round's report said a database that ran an older 0181 needs a fresh start. That is wrong, and so was changing 0181 in place: an install never runs a migration twice. 0181 is back to its first published text (blob `5a3aa24d`), and `0218_first_week_own_reports.sql` upgrades a database that ran any of the four texts. No database needs a fresh start. Where the rounds below speak of the search path or `own_report` in 0181, both now come from 0218.
+
+| File | Shows |
+| --- | --- |
+| `before-fault.txt` | The second round's code on a populated database with the original 0181: `own_report` refused, and `pg_restore` stopped on a done step |
+| `before-older-hum.png` | The real older Hum (`bb86c10dc`, original 0181): three steps done, one skipped |
+| `after-upgrade-and-report.png` | The same database under today's Hum: those steps still done, and `Reports overview, today` |
+| `app-readout.txt`, `app-rows.txt` | The words on both pages, and the stored row before the upgrade, after it and after the report. The upgrade changed neither the row nor its audit trail |
+| `upgrade-tests.txt`, `mutants.txt` | Each upgrade, dump and restore; eight mutants, all caught |
+| `test-parts.txt` | The final run part by part, with what was skipped |
+
+The older Hum's location, asset, invitation and PM were made with its own API from the signed-in page. The skip and the report were pressed on the screen.
+
 ## Round 2 (`round-2/`)
 
 Product head: `a12b83898254f687b7d88cf655b75ec6e9ff3b9b` on `claude/operator-workflow-rules-s7zsa0`. Base: `origin/main` at `22359053604535e504e3f15d10bcb2d2ab6f5059`.

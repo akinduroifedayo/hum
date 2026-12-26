@@ -1,0 +1,32 @@
+Head be88b49f5f4f5ed2fa75d6b249c59ba4ce3db272, base origin/main 22359053604535e504e3f15d10bcb2d2ab6f5059
+files 1187 in 22 parts
+server-2: 36 files, exit 0, tests 281, pass 281, fail 0, skipped 0, todo 0, cancelled 0, 75 s
+server-1: 36 files, exit 0, tests 305, pass 305, fail 0, skipped 0, todo 0, cancelled 0, 140 s
+server-3: 36 files, exit 0, tests 375, pass 375, fail 0, skipped 0, todo 0, cancelled 0, 94 s
+server-4: 36 files, exit 0, tests 336, pass 336, fail 0, skipped 0, todo 0, cancelled 0, 78 s
+server-5: 36 files, exit 0, tests 379, pass 379, fail 0, skipped 0, todo 0, cancelled 0, 103 s
+server-6: 35 files, exit 0, tests 339, pass 339, fail 0, skipped 0, todo 0, cancelled 0, 58 s
+server-7: 35 files, exit 0, tests 473, pass 473, fail 0, skipped 0, todo 0, cancelled 0, 167 s
+web-1: 83 files, exit 0, tests 1028, pass 1028, fail 0, skipped 0, todo 0, cancelled 0, 34 s
+server-8: 35 files, exit 0, tests 358, pass 358, fail 0, skipped 0, todo 0, cancelled 0, 199 s
+web-2: 83 files, exit 0, tests 1147, pass 1147, fail 0, skipped 0, todo 0, cancelled 0, 50 s
+web-3: 83 files, exit 0, tests 1211, pass 1211, fail 0, skipped 0, todo 0, cancelled 0, 51 s
+web-4: 82 files, exit 0, tests 1844, pass 1844, fail 0, skipped 0, todo 0, cancelled 0, 44 s
+mobile-1: 107 files, exit 0, tests 2941, pass 2941, fail 0, skipped 0, todo 0, cancelled 0, 102 s
+mobile-2: 107 files, exit 0, tests 3314, pass 3314, fail 0, skipped 0, todo 0, cancelled 0, 122 s
+db: 49 files, exit 0, tests 312, pass 312, fail 0, skipped 0, todo 0, cancelled 0, 30 s
+session: 171 files, exit 0, tests 2444, pass 2444, fail 0, skipped 0, todo 0, cancelled 0, 41 s
+sync: 8 files, exit 0, tests 117, pass 117, fail 0, skipped 0, todo 0, cancelled 0, 3 s
+labels: 2 files, exit 0, tests 22, pass 22, fail 0, skipped 0, todo 0, cancelled 0, 1 s
+i18n: 2 files, exit 0, tests 9, pass 9, fail 0, skipped 0, todo 0, cancelled 0, 0 s
+tokens: 7 files, exit 0, tests 131, pass 131, fail 0, skipped 0, todo 0, cancelled 0, 1 s
+scripts: 11 files, exit 0, tests 109, pass 104, fail 0, skipped 5, todo 0, cancelled 0, 28 s
+mobile-3: 107 files, exit 0, tests 3330, pass 3330, fail 0, skipped 0, todo 0, cancelled 0, 182 s
+lint exit 0
+typecheck exit 0
+build exit 0
+test:proofs exit 0
+Sum of the parts: 20,805 tests, 20,800 pass, 0 fail, 5 skipped. Proofs: 37 of 37.
+The 5 (scripts/postgres.test.mjs) skip because DATABASE_URL is set. Run apart as the postgres user without it, with HUM_PG_BIN set: 5 of 5 pass.
+Two whole suites skip here and are in no count: 'iOS push attribution and publication (#414)' needs swiftc on macOS, 'sealed push text opens on the phone (#414)' needs CryptoKit. Not run.
+first-week-upgrade-1493.test.ts ran with nothing skipped, against the PostgreSQL 16.16 service and again on a throwaway cluster: 18 of 18 both times.

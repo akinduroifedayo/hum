@@ -1,0 +1,30 @@
+setup calls: [["/api/sites/<site>/locations",201],["/api/sites/<site>/assets",201],["/api/people",201],["/api/sites/<site>/pms",201]]
+reading: Your first week |  | 3 of 6 done
+   Step 1 of 6, Bring in your data, done | 1 asset, the first today
+   Step 2 of 6, Print QR labels, not done, next | Anyone can scan one to report a problem
+   Step 3 of 6, Invite your people, done | 1 invited, 0 have joined
+   Step 4 of 6, Review and switch on your PMs, done | 1 of 1 is on
+   Step 5 of 6, Close a work order from a phone, not done | No work orders yet
+   Step 6 of 6, Look at your first report, not done | There’s something to read once work is closed
+before, on the older Hum: Your first week |  | 3 of 6 done, 1 skipped
+   Step 1 of 6, Bring in your data, done | 1 asset, the first today
+   Step 2 of 6, Print QR labels, skipped | Skipped. Anyone can scan one to report a problem
+   Step 3 of 6, Invite your people, done | 1 invited, 0 have joined
+   Step 4 of 6, Review and switch on your PMs, done | 1 of 1 is on
+   Step 5 of 6, Close a work order from a phone, not done, next | No work orders yet
+   Step 6 of 6, Look at your first report, not done | There’s something to read once work is closed
+after the upgrade: Your first week |  | 3 of 6 done, 1 skipped
+   Step 1 of 6, Bring in your data, done | 1 asset, the first today
+   Step 2 of 6, Print QR labels, skipped | Skipped. Anyone can scan one to report a problem
+   Step 3 of 6, Invite your people, done | 1 invited, 0 have joined
+   Step 4 of 6, Review and switch on your PMs, done | 1 of 1 is on
+   Step 5 of 6, Close a work order from a phone, not done, next | No work orders yet
+   Step 6 of 6, Look at your first report, not done | There’s something to read once work is closed
+opened: Reports
+after opening Hum's own report: Your first week |  | 4 of 6 done, 1 skipped
+   Step 1 of 6, Bring in your data, done | 1 asset, the first today
+   Step 2 of 6, Print QR labels, skipped | Skipped. Anyone can scan one to report a problem
+   Step 3 of 6, Invite your people, done | 1 invited, 0 have joined
+   Step 4 of 6, Review and switch on your PMs, done | 1 of 1 is on
+   Step 5 of 6, Close a work order from a phone, not done, next | No work orders yet
+   Step 6 of 6, Look at your first report, done | Reports overview, today

@@ -1,0 +1,24 @@
+steps done: [ 'data' ]
+today's migrate() applies: []
+opened with own_report FAILS: 23514 new row for relation "first_week_list" violates check constraint "first_week_list_done" | constraint first_week_list_done
+done now: [ 'data' ]
+pg_restore exit 1 
+pg_restore: error: COPY failed for table "first_week_list": ERROR:  function hum_first_week_steps() does not exist
+LINE 5:       step = ANY (hum_first_week_steps())
+                          ^
+HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
+QUERY:  
+  SELECT jsonb_typeof(done) = 'object' AND NOT EXISTS (
+    SELECT 1 FROM jsonb_each(done) AS d(step, first)
+    WHERE NOT coalesce(
+      step = ANY (hum_first_week_steps())
+      AND first ?& ARRAY['at', 'by_name', 'record_id']
+      AND first - ARRAY['at', 'by_name', 'record_id'] = '{}'::jsonb
+      AND first ->> 'at' ~ '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$'
+      AND jsonb_typeof(first -> 'by_name') IN ('string', 'null')
+      AND CASE WHEN first -> 'record_id' = 'null'::jsonb THEN step = 'report'
+        ELSE first ->> 'record_id' ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' END,
+      false))
+
+CONTEXT:  SQL function "hum_first_week_done_fits" during inlining
+COPY first_week_list, line 1: "a3dcf775-c630-4125-9693-32699ab155ac	d20d3d55-5444-4dd0-ad5c-37141eeb4614	278210bd-179b-425d-8bbe-05..."

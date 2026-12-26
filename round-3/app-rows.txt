@@ -1,0 +1,16 @@
+Stopped, after the older Hum (bb86c10dc, 0181 original):
+list xmin 348341 version 3 sync_seq 51 sync_txid 348341 updated_at 2026-12-26 14:32:41.227024+00 md5 98eb0e01805fcf4b2f167a65b3c5ab3b
+list audit entries 3
+done data,people,pms
+last migrations 0176_next_code_lookup.sql, 0178_sync_epoch_base.sql, 0181_first_week.sql, 0185_sync_era.sql
+Today's Hum started on it, before anyone signed in:
+list xmin 348341 version 3 sync_seq 51 sync_txid 348341 updated_at 2026-12-26 14:32:41.227024+00 md5 98eb0e01805fcf4b2f167a65b3c5ab3b
+list audit entries 3
+done data,people,pms
+last migrations 0185_sync_era.sql, 0172_meter_readings_from_keys.sql, 0195_checks_survive_restore.sql, 0218_first_week_own_reports.sql
+After opening Reports overview:
+list xmin 348352 version 4 sync_seq 52 sync_txid 348352 updated_at 2026-12-26 14:32:56.429898+00 md5 78e93268da53e20fc8950875ceb69768
+list audit entries 4
+done data,people,pms,report
+last migrations 0185_sync_era.sql, 0172_meter_readings_from_keys.sql, 0195_checks_survive_restore.sql, 0218_first_week_own_reports.sql
+report: {"at": "2026-12-26T14:32:56.427Z", "by_name": "Ada Admin", "record_id": null, "own_report": "overview"}

@@ -1,0 +1,24 @@
+  ✔ has every published text as it was, and the first is 0181 itself (0.790666ms)
+  ✔ gets the checks a restore needs and own_report on a fresh install (3.697279ms)
+  ✔ upgrades the original (5a3aa24d), report opened: none (1469.205959ms)
+  ✔ upgrades the original (5a3aa24d), report opened: unnamed (1185.615326ms)
+  ✔ upgrades a search path on two functions (690b45c9), report opened: none (1129.807331ms)
+  ✔ upgrades a search path on two functions (690b45c9), report opened: unnamed (1114.699672ms)
+  ✔ upgrades a search path on all three (7497387d), report opened: none (1040.766732ms)
+  ✔ upgrades a search path on all three (7497387d), report opened: unnamed (1069.704832ms)
+  ✔ upgrades own_report allowed (aff16fdc), report opened: none (1104.460038ms)
+  ✔ upgrades own_report allowed (aff16fdc), report opened: unnamed (1074.203407ms)
+  ✔ upgrades own_report allowed (aff16fdc), report opened: named (1061.127936ms)
+  ✔ upgrades main's migrations with the original 0181, used through Hum, report opened: none (1371.719485ms)
+  ✔ upgrades main's migrations with the original 0181, used through Hum, report opened: unnamed (1195.289053ms)
+✔ an install that ran any published 0181 (#1493) (13008.348798ms)
+  ✔ restores from a fresh install, report opened: named (1839.220005ms)
+  ✔ restores from a fresh install, report opened: saved (1775.572357ms)
+  ✔ restores from an upgraded original, report opened: named (2703.641549ms)
+  ✔ restores from an upgraded original, report opened: saved (2656.763632ms)
+  ✔ restores one made before 0218 the way the README says (2582.129647ms)
+✔ a first week list in a pg_dump archive (#1493, #1487) (11557.74228ms)
+ℹ tests 18
+ℹ pass 18
+ℹ fail 0
+ℹ skipped 0

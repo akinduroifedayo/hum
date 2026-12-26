@@ -1,0 +1,8 @@
+KILLED   no search path on hum_first_week_steps: 2 failing (gets the checks a restore needs and own_report on a fresh install; upgrades a search path on all three (7497387d), report opened: none)
+KILLED   no search path on hum_first_week_skipped_fits: 2 failing (gets the checks a restore needs and own_report on a fresh install; upgrades a search path on two functions (690b45c9), report opened: none)
+KILLED   no search path on hum_first_week_done_fits: 5 failing (gets the checks a restore needs and own_report on a fresh install; restores from an upgraded original, report opened: saved)
+KILLED   0218 without own_report: 13 failing (gets the checks a restore needs and own_report on a fresh install; restores from an upgraded original, report opened: named)
+KILLED   own_report allowed beside a record: 11 failing (upgrades the original (5a3aa24d), report opened: none; upgrades main's migrations with the original 0181, used through Hum, report opened: unnamed)
+KILLED   any own_report key allowed: 11 failing (upgrades the original (5a3aa24d), report opened: none; upgrades main's migrations with the original 0181, used through Hum, report opened: unnamed)
+KILLED   0218 rewrites the lists: 14 failing (upgrades the original (5a3aa24d), report opened: none; restores one made before 0218 the way the README says)
+KILLED   0181 edited: 1 failing (has every published text as it was, and the first is 0181 itself; has every published text as it was, and the first is 0181 itself)
