@@ -1,11 +1,11 @@
-// The pages an iPhone's keyboard covers from below, for
+// The pages a phone's keyboard covers from below, for
 // keyboard-pages-1363.test.ts: PhoneShell's frame round an Inbox page and
 // WorkOrdersScreen's round a checklist step, with plain space where the rest
 // of the page is. The shell and the work order's page need too much of the app
 // to mount here; what a person types in is drawn as shipped.
 import { spacing } from "@hum/tokens";
-import type { ComponentType } from "react";
-import { Modal, ScrollView, StyleSheet, View } from "react-native";
+import type { ComponentType, ReactNode } from "react";
+import { Modal, StyleSheet, useWindowDimensions, View } from "react-native";
 import { FormSheet } from "../src/asset-types/ui";
 import { Field } from "../src/auth/ui";
 import { SheetScrollView } from "../src/shell/DetentSheet";
@@ -17,9 +17,14 @@ declare const LateSheet: ComponentType<Props>;
 declare const ClashSheet: ComponentType<Props>;
 declare const ChecklistRow: ComponentType<Props>;
 
+function Page({ children }: { children: ReactNode }) {
+  const { height } = useWindowDimensions();
+  return <View style={{ height }}>{children}</View>;
+}
+
 export function InboxPage({ late, clash }: { late?: Props; clash?: Props }) {
   return (
-    <View style={styles.page}>
+    <Page>
       <View style={styles.header} />
       <SheetScrollView
         automaticallyAdjustKeyboardInsets
@@ -29,26 +34,22 @@ export function InboxPage({ late, clash }: { late?: Props; clash?: Props }) {
         {late ? <LateSheet {...late} /> : null}
         {clash ? <ClashSheet {...clash} /> : null}
       </SheetScrollView>
-    </View>
+    </Page>
   );
 }
 
 export function StepPage({
   step,
   above,
-  plain = false,
   action = 52,
 }: {
   step: Props;
   above: number;
   /** How tall what the bar holds is. */
   action?: number;
-  /** In React Native's own scroll view, as the page was before #1363. */
-  plain?: boolean;
 }) {
-  const Body = plain ? ScrollView : SheetScrollView;
   return (
-    <View style={styles.page}>
+    <Page>
       <View style={styles.header} />
       <PinnedBarScope
         bar={
@@ -58,7 +59,7 @@ export function StepPage({
         }
       >
         {(clearance) => (
-          <Body
+          <SheetScrollView
             automaticallyAdjustKeyboardInsets
             scrollEventThrottle={64}
             style={styles.fill}
@@ -70,17 +71,17 @@ export function StepPage({
             <View style={{ height: above }} />
             <ChecklistRow {...step} />
             <View style={styles.rest} />
-          </Body>
+          </SheetScrollView>
         )}
       </PinnedBarScope>
-    </View>
+    </Page>
   );
 }
 
 /** A page with a window open over it, and a field in the window. */
 export function CoveredPage() {
   return (
-    <View style={styles.page}>
+    <Page>
       <SheetScrollView automaticallyAdjustKeyboardInsets style={styles.fill}>
         <View style={styles.rest} />
         <Modal>
@@ -89,7 +90,7 @@ export function CoveredPage() {
         </Modal>
         <View style={styles.rest} />
       </SheetScrollView>
-    </View>
+    </Page>
   );
 }
 
@@ -104,7 +105,6 @@ export function LongForm() {
 }
 
 const styles = StyleSheet.create({
-  page: { height: 874 },
   header: { height: 118 },
   fill: { flex: 1 },
   body: { paddingHorizontal: spacing.lg, paddingBottom: spacing["3xl"] },

@@ -16,7 +16,7 @@ import {
   reportScene,
   type Scene,
 } from "./report-problem-scene.ts";
-import { type Frame, frame } from "./yoga-style.ts";
+import { type Frame, flat, frame } from "./yoga-style.ts";
 
 // With the keyboard up, the box being typed in and the button that ends it
 // both stay in sight, in Close out and in the screens over it.
@@ -97,7 +97,11 @@ const open = (
     more: {
       ...sheetParts,
       outsideSheet: { scrollEnabled: true, onScroll: () => {} },
-      StyleSheet: { absoluteFill: fillOf(phone, name), hairlineWidth: 0.5 },
+      StyleSheet: {
+        absoluteFill: fillOf(phone, name),
+        flatten: flat,
+        hairlineWidth: 0.5,
+      },
       ...(clock ? shippedRoom : standInRoom(platform, () => scene)),
       ...more,
     },
