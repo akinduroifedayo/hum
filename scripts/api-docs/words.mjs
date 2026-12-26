@@ -201,6 +201,7 @@ export const PATH_WORDS = {
   "pm-drafts": ["The draft's id.", id],
   routes: ["The route's id.", id],
   "home-defaults": ["The Home default's id.", id],
+  "automation-rules": ["The automation rule's id.", id],
   people: ["The person's id.", id],
   agents: ["The agent's id.", id],
   "main-photo": ["The photo's id, from the asset.", id],
@@ -305,6 +306,10 @@ export const AREAS = {
     "GET /api/work-orders/:id/similar-fixes": {
       is: "Up to three completed work orders most like this one, with their fixes, parts and time.",
       more: "Hum includes only work orders the key can read.",
+    },
+    "GET /api/work-orders/:id/similar-fixes/summary": {
+      is: "The summary already written over a work order's similar fixes, and the fixes it was made from.",
+      more: "Hum counts what those fixes have in common and words `summary.text` itself. The AI only picks which counts to show. `summary` is `null` until someone opens the work order in Hum and one is written, and again after the fixes change or the server restarts. When `ready` is false, `ai_on` tells a list with nothing to sum up (true) from AI that is off for this feature at the site (false). This call never asks the AI, and a key can't have a summary written.",
     },
     "PATCH /api/work-orders/:id": {
       is: "Change a work order's details or its plan.",
@@ -905,6 +910,14 @@ export const AREAS = {
     "GET /api/sites/:siteId/approval-rules": {
       is: "A site's approval rules, in the order they are read.",
       more: "The first rule switched on that matches a work order names who decides. on is the site's own switch. choices, the people and places a rule can name, comes only to an Admin.",
+    },
+    "GET /api/sites/:siteId/automation-rules": {
+      is: "A site's automation rules, in the order they run.",
+      more: "Only an agent whose role there may build rules reads them. A person adds, changes, orders, switches on, pauses and removes them. runs counts every run since the site's Monday, also one that found nothing to do. choices, what a rule can name, never comes to a key.",
+    },
+    "GET /api/sites/:siteId/automation-rules/:ruleId/runs": {
+      is: "What one automation rule did, newest first.",
+      more: "A run is here only when it did something and its record is one the caller may open now. A rule that was removed answers `not_found`; what it did stays in the audit trail.",
     },
     "GET /api/sites/:siteId/close-out-settings": {
       is: "What the site asks for when work is closed out.",

@@ -46,7 +46,7 @@ export function ExportNotice({
               top: topInset + spacing.sm,
               backgroundColor: dark ? colors.surface : colors.surfaceElevated,
               borderColor: colors.hairline,
-              borderWidth: StyleSheet.hairlineWidth,
+              borderWidth: 1,
               boxShadow: dark ? undefined : shadows.light.float,
             }
           : {

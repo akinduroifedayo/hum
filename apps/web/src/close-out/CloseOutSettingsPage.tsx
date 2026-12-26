@@ -307,10 +307,12 @@ export function CloseOutSettingsPage({
       notify={notify}
       onPurchasing={navigate(nav.onPurchasing)}
       onApprovalRules={navigate(nav.onApprovalRules)}
+      onAutomationRules={navigate(nav.onAutomationRules)}
       onSites={navigate(nav.onSites)}
       onAssetTypes={navigate(nav.onAssetTypes) ?? nav.onAssetTypes}
       onPeople={navigate(nav.onPeople)}
       onAudit={navigate(nav.onAudit)}
+      onFullExport={navigate(nav.onFullExport)}
       onAi={navigate(nav.onAi)}
       onPriority={navigate(nav.onPriority)}
       onHoldReasons={navigate(nav.onHoldReasons)}

@@ -25,7 +25,7 @@ type NewMail = {
       linkHash?: string;
     }
   | {
-      event: NotificationKind | "report_schedule";
+      event: NotificationKind | "report_schedule" | "full_export";
       record: MailRecord;
       linkHash?: never;
     }

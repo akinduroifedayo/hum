@@ -196,6 +196,8 @@ export interface AuditEntryView {
    * made the change.
    */
   sourceBy?: { name: string; role: Role | null; company: boolean };
+  /** The automation rule that made it, for a reader who may build rules, while it is on the list (#1494). */
+  ruleId?: string;
   reason: string | null;
   /** A work order change confirmed from an agent's proposal: the agent's name (#572). */
   proposedBy?: string;
@@ -356,8 +358,7 @@ function auditValueText(name: string, value: string | null): string | null {
 
 export function auditMonoValue(name: string, value: string): boolean {
   return (
-    /(?:code|serial number|model|count|number|unit)/i.test(name) ||
-    /^(?:[A-Z]+-\d+|[-+]?\d[\d,.]*(?:\s+[A-Za-z%/]+)?)$/.test(value)
+    /(?:code|serial number|model)/i.test(name) || /^[A-Z]+-\d+$/.test(value)
   );
 }
 

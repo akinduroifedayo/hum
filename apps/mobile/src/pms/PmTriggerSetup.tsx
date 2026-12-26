@@ -285,7 +285,6 @@ function MeterFields({
           error={block.errors.meter_interval}
           help={sessionText("session.pm-meter.intervalHelp")}
           keyboardType="decimal-pad"
-          mono
           unit={unit}
         />
       </FieldGroup>
@@ -299,7 +298,6 @@ function MeterFields({
           error={block.errors.start_reading}
           help={block.startHelp ?? undefined}
           keyboardType="decimal-pad"
-          mono
           unit={unit}
         />
       </FieldGroup>
@@ -314,7 +312,6 @@ function MeterFields({
           error={block.errors.meter_lead_percent}
           help={sessionText("session.pm-meter.leadHelp")}
           keyboardType="number-pad"
-          mono
           // i18n-ignore: the percent sign as a unit
           unit="%"
         />

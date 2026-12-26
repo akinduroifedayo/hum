@@ -125,7 +125,7 @@ function PreviewLine({
           <View key={`${i}-${value}`} style={styles.cell}>
             <HumText
               type={strong ? "row-title" : "body"}
-              mono={!strong}
+              tabular
               color={colors.textPrimary}
             >
               {value}

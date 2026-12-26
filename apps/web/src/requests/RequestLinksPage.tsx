@@ -293,10 +293,12 @@ export function RequestLinksPage({
       notify={notify}
       onPurchasing={guarded(nav.onPurchasing)}
       onApprovalRules={guarded(nav.onApprovalRules)}
+      onAutomationRules={guarded(nav.onAutomationRules)}
       onSites={guarded(nav.onSites)}
       onAssetTypes={guarded(nav.onAssetTypes) ?? nav.onAssetTypes}
       onPeople={guarded(nav.onPeople)}
       onAudit={guarded(nav.onAudit)}
+      onFullExport={guarded(nav.onFullExport)}
       onAi={guarded(nav.onAi)}
       onPriority={guarded(nav.onPriority)}
       onHoldReasons={guarded(nav.onHoldReasons)}

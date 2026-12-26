@@ -436,6 +436,11 @@ export function dayLabel(iso: string, timeZone: string): string {
   }).replace(",", "");
 }
 
+/** `24 Dec`. */
+export function dateText(iso: string, timeZone: string): string {
+  return format(iso, timeZone, { day: "numeric", month: "short" });
+}
+
 export function auditZoneLabel(timeZone: string): string {
   return timeZoneOptions([timeZone], "en-US")[0]?.label ?? timeZone;
 }
@@ -454,10 +459,7 @@ export function momentText(iso: string, timeZone: string): string {
 export function shortWhen(iso: string, timeZone: string, now: Date): string {
   const day = siteDate(new Date(iso), timeZone);
   const today = siteDate(now, timeZone);
-  const date =
-    day === today
-      ? words.today
-      : format(iso, timeZone, { day: "numeric", month: "short" });
+  const date = day === today ? words.today : dateText(iso, timeZone);
   return `${date} ${clockText(iso, timeZone)}`;
 }
 
@@ -515,6 +517,19 @@ export function roleText(entry: AuditEntryView): string | null {
 export function whoLine(entry: AuditEntryView): string {
   const role = roleText(entry);
   return role ? `${entry.actorName}, ${role}` : entry.actorName;
+}
+
+/** A title split at `name`, which keeps its quote marks, or null when it isn't there. */
+export function splitAtName(
+  title: string,
+  name: string,
+): [before: string, quoted: string, after: string] | null {
+  const at = title.lastIndexOf(name);
+  if (at < 0) return null;
+  const from = at - (title.slice(0, at).match(/\S*$/)?.[0].length ?? 0);
+  const end = at + name.length;
+  const to = end + (title.slice(end).match(/^\S*/)?.[0].length ?? 0);
+  return [title.slice(0, from), title.slice(from, to), title.slice(to)];
 }
 
 export function isPerson(entry: AuditEntryView): boolean {

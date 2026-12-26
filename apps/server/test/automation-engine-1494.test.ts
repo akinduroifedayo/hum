@@ -12,6 +12,7 @@ import {
 import {
   type AutomationRuleInput,
   parseAgentWithKey,
+  parseGuestInvited,
   type Role,
   type RuleCondition,
   type RuleEventKind,
@@ -171,7 +172,6 @@ async function held(count: number, over?: Promise<unknown>) {
   if (done) return;
   assert.fail(`${count} calls should be waiting on a lock`);
 }
-/** Keeps a row locked while `meanwhile` runs. */
 async function holding<T>(
   sql: string,
   id: string,
@@ -432,9 +432,7 @@ test("only a rule that is on, set here, by an author who may still build runs", 
   await steps.pause(planner, at.site, await on("Paused"));
   for (const hum_reason of ["too_many_runs", "author_gone"])
     await edit("automation_rule", await on(hum_reason), { ...hum, hum_reason });
-  await edit("automation_rule", await on("Restored"), {
-    install_id: randomUUID(),
-  });
+  await edit("automation_rule", await on("Restored"), { state_seq: 0 });
   await on("Demoted", demoted.person);
   await on("Left", left.person);
   await edit("site_member", demoted.membership, { roles: ["Technician"] });
@@ -495,8 +493,9 @@ async function open(actor: string) {
   unfinished.add(client);
   await client.query("BEGIN");
   await client.query("SELECT set_config('hum.actor', $1, true)", [actor]);
+  const tx: ActorTx = { actor, client };
   return {
-    tx: { actor, client } as ActorTx,
+    tx,
     async end(how: "COMMIT" | "ROLLBACK") {
       await client.query(how);
       unfinished.delete(client);
@@ -844,6 +843,7 @@ test("each rule's run is Hum's, under its own name, author and cause, and says w
         run.rule_id,
         {
           rule_id: run.rule_id,
+          rule_name: run.rule_id === one ? "One" : "Rule two",
           rule_version: run.rule_version,
           started_by: "work_order_created",
           person_ids: [tech],
@@ -915,9 +915,9 @@ const guest = async (site: string, by: string) => {
       ends_on: "2099-12-31",
     }),
   });
-  const answer = (await res.json()) as { guest: { id: string } };
+  const answer: unknown = await res.json();
   assert.equal(res.status, 201, JSON.stringify(answer));
-  return answer.guest.id;
+  return parseGuestInvited(answer).guest.id;
 };
 
 test("whoever the action names and may read the record hears once, for work, assets, locations and PMs", async () => {

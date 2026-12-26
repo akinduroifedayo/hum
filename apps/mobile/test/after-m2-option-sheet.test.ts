@@ -44,7 +44,6 @@ function open(count: number) {
       SheetDismiss: () => h("View", { style: { width: 60, height: 44 } }),
       typePage: {},
       fieldForm: {},
-      shadows: {},
     },
   )
     .show(() => ({

@@ -11,7 +11,7 @@ import {
   str,
   strOrNull,
 } from "./parse.ts";
-import { type Role, roles } from "./roles.ts";
+import { can, type Role, roles } from "./roles.ts";
 import {
   criticalityLevels,
   isPriority,
@@ -27,12 +27,9 @@ import { isWorkType, type WorkType } from "./work-orders.ts";
  */
 
 /** Who builds, switches on, pauses and orders a site's rules (rule 1). */
-// i18n-ignore: role codes
-export const ruleBuilderRoles: readonly Role[] = [
-  "Planner",
-  "Manager",
-  "Admin",
-];
+export const ruleBuilderRoles: readonly Role[] = roles.filter((role) =>
+  can(role, "buildAutomationRules"),
+);
 
 /** The roles a rule may tell: every one with an inbox (Notifications rule 1). */
 export const ruleRecipientRoles: readonly Role[] = roles.filter(
@@ -152,17 +149,28 @@ export type AutomationRuleState =
       /** Null until Hum has recorded the pause. */
       at: string | null;
     }
-  /** Off since a restore or a copy: only an Admin switches it on (Import rule 31). */
-  | { kind: "restored" };
+  /**
+   * Off since a restore or a copy: only an Admin switches it on (Import rule
+   * 31). `at` is the site's day of the restore, `YYYY-MM-DD`; null when Hum
+   * has no record of one.
+   */
+  | { kind: "restored"; at: string | null };
 
 export interface AutomationRule extends AutomationRuleInput {
   id: string;
   version: number;
   author: { id: string; name: string };
   state: AutomationRuleState;
-  /** Switching it on needs the key of a preview of its conditions as they are. */
+  /** Switching it on needs the key of a preview of it as it is, what it does included. */
   needs_preview: boolean;
   refs: RuleRef[];
+  /** Every run counts, also one with nothing to do. */
+  runs: {
+    /** Since the site's week began. */
+    week: number;
+    /** When it last ran; null when it never has. */
+    last: string | null;
+  };
 }
 
 export interface AutomationRulesView {
@@ -170,6 +178,25 @@ export interface AutomationRulesView {
   rules: AutomationRule[];
   /** With the list, for someone who may build rules. */
   choices?: AutomationRuleChoices;
+}
+
+/** A run that did something, on a record the reader may open now. */
+export interface AutomationRuleRun {
+  id: string;
+  at: string;
+  record_table: string;
+  record_id: string;
+  code: string | null;
+  name: string;
+  /** In words, `Notice raised`. */
+  did: string;
+}
+
+export interface AutomationRuleRuns {
+  /** Newest first. */
+  runs: AutomationRuleRun[];
+  /** Sent back as `before` for the page after this one; null on the last. */
+  next: string | null;
 }
 
 /** An event the rule would have matched, with its record as it was then. */
@@ -287,6 +314,12 @@ function readAction(raw: unknown): RuleAction | null {
   };
 }
 
+/** Conditions or actions as stored or kept in history, or null when they don't read. */
+export const readRuleConditions = (value: unknown): RuleCondition[] | null =>
+  readAll(value, readCondition);
+export const readRuleActions = (value: unknown): RuleAction[] | null =>
+  readAll(value, readAction);
+
 type Trigger = Pick<AutomationRuleInput, "event" | "conditions">;
 
 /** Reads what decides a match, for a preview, or names the first field that can't be used. */
@@ -297,7 +330,7 @@ export function readRuleTrigger(
   const { event } = raw;
   if (!isRuleEvent(event)) return { field: "event" };
   const fitting: readonly string[] = ruleEventConditions[event];
-  const conditions = readAll(raw.conditions, readCondition);
+  const conditions = readRuleConditions(raw.conditions);
   return conditions?.every(({ kind }) => fitting.includes(kind))
     ? { trigger: { event, conditions } }
     : { field: "conditions" };
@@ -312,12 +345,11 @@ export function readAutomationRuleInput(
   if (!name) return { field: "name" };
   const read = readRuleTrigger(raw);
   if ("field" in read) return read;
-  const actions = readAll(raw.actions, readAction);
+  const actions = readRuleActions(raw.actions);
   if (!actions?.length) return { field: "actions" };
   return { rule: { name, ...read.trigger, actions } };
 }
 
-/** Reads a rule to add, with the id the caller chose for it. */
 export function readNewAutomationRule(
   body: unknown,
 ): { id: string; rule: AutomationRuleInput } | { field: AutomationRuleField } {
@@ -347,8 +379,9 @@ function parseState(value: unknown): AutomationRuleState {
   const state = object(value, "state");
   switch (state.kind) {
     case "new":
-    case "restored":
       return { kind: state.kind };
+    case "restored":
+      return { kind: state.kind, at: strOrNull(state.at, "state.at") };
     case "on":
     case "paused":
       return {
@@ -399,6 +432,7 @@ function parseRule(value: unknown): AutomationRule {
   if ("field" in read)
     throw new SessionViewError(`automation_rule.${read.field}`);
   const author = object(raw.author, "author");
+  const runs = object(raw.runs, "runs");
   return {
     ...read.rule,
     id: str(raw.id, "automation_rule.id"),
@@ -410,6 +444,10 @@ function parseRule(value: unknown): AutomationRule {
     state: parseState(raw.state),
     needs_preview: bool(raw.needs_preview, "automation_rule.needs_preview"),
     refs: list(raw.refs, "refs").map(parseRef),
+    runs: {
+      week: amount(runs.week, "runs.week"),
+      last: strOrNull(runs.last, "runs.last"),
+    },
   };
 }
 
@@ -431,6 +469,25 @@ export function parseAutomationRules(body: unknown): AutomationRulesView {
       raised_by: of("raised_by"),
       person: of("person"),
     },
+  };
+}
+
+export function parseAutomationRuleRuns(body: unknown): AutomationRuleRuns {
+  const page = object(body, "rule_runs");
+  return {
+    next: strOrNull(page.next, "rule_runs.next"),
+    runs: list(page.runs, "runs").map((raw) => {
+      const run = object(raw, "run");
+      return {
+        id: str(run.id, "run.id"),
+        at: str(run.at, "run.at"),
+        record_table: str(run.record_table, "run.record_table"),
+        record_id: str(run.record_id, "run.record_id"),
+        code: strOrNull(run.code, "run.code"),
+        name: str(run.name, "run.name"),
+        did: str(run.did, "run.did"),
+      };
+    }),
   };
 }
 

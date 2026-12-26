@@ -196,6 +196,7 @@ const REGISTRY = [
       // the work may raise too; `checkWorkOrderCreate` judges which.
       "follow_up_step_id",
     ],
+    updateOnly: ["estimated_cost"],
     needs: "editWorkOrders",
     creates: ["planWorkOrders", "startAndCompleteWork"],
     commands: workOrderCommandAction,

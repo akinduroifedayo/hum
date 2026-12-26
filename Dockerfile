@@ -80,6 +80,7 @@ LABEL org.opencontainers.image.title="Hum" \
   org.opencontainers.image.version="${HUM_RELEASE_VERSION}" \
   org.opencontainers.image.revision="${HUM_RELEASE_REVISION}" \
   org.opencontainers.image.created="${HUM_RELEASE_CREATED}"
+ENV HUM_VERSION="${HUM_RELEASE_VERSION}"
 
 USER node
 EXPOSE 4000

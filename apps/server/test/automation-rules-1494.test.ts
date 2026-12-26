@@ -80,7 +80,6 @@ const source = (
 });
 const HUM: [string, string, string, string] = ["system:pm", "", "", "hum"];
 
-/** The cause on the location's events, oldest first. */
 const causes = async (location: string) =>
   (
     await h.pool.query<{ cause: string | null }>(
@@ -196,7 +195,7 @@ test("writes to one record in one transaction make an event for each unbroken ru
 
   // Work raised by a person and changed by a rule: what was raised is the person's.
   const order = await as(planner, async (tx) => {
-    const id = await raise({ line, pump, site } as Plant, tx);
+    const id = await raise({ line, pump, site }, tx);
     await setAuditContext(tx, source("automation_rule", one));
     await updateRecord(tx, "work_order", id, { title: "Changed by a rule" });
     return id;
@@ -307,7 +306,7 @@ async function member(site: string, ...held: Role[]) {
   return { person, membership };
 }
 
-const raise = (at: Plant, tx: ActorTx) =>
+const raise = (at: Pick<Plant, "site" | "line" | "pump">, tx: ActorTx) =>
   insertWorkOrder(tx, tx.actor, at.site, {
     asset_id: at.pump,
     location_id: at.line,
@@ -322,10 +321,12 @@ const raise = (at: Plant, tx: ActorTx) =>
 const tell = (person: string): AutomationRuleInput["actions"] => [
   { kind: "notify", people: [person], roles: [], crews: [] },
 ];
-const breakdown = (over: Partial<AutomationRuleInput> = {}) => ({
+const breakdown = (
+  over: Partial<AutomationRuleInput> = {},
+): AutomationRuleInput => ({
   name: "Line 3 breakdowns",
-  event: "work_order_created" as const,
-  conditions: [{ kind: "work_type", value: "breakdown" }] as RuleCondition[],
+  event: "work_order_created",
+  conditions: [{ kind: "work_type", value: "breakdown" }],
   actions: tell(planner),
   ...over,
 });
@@ -526,7 +527,6 @@ test("switching on needs a preview of the conditions as they are now", async () 
 test("the six states are stored, listed and switched on by their own rules", async () => {
   const at = await plant();
   const admin = (await member(at.site, "Admin")).person;
-  const old = randomUUID();
   const hum = { state: "paused_by_hum", state_by: null, state_at: new Date() };
   const cases = [
     ["new", {}],
@@ -534,7 +534,7 @@ test("the six states are stored, listed and switched on by their own rules", asy
     ["paused", { state: "paused" }],
     ["too_many_runs", { ...hum, hum_reason: "too_many_runs" }],
     ["author_gone", { ...hum, hum_reason: "author_gone" }],
-    ["restored", { install_id: old }],
+    ["restored", { state_seq: 0 }],
   ] as const;
   const ids: string[] = [];
   for (const [name, values] of cases) {
@@ -592,18 +592,19 @@ test("a new install identity turns every rule off, and an Admin switches them on
   await switchOn(at.site, first);
   const { rows } = await h.pool.query("SELECT id FROM sync_epoch");
   await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+  const off = { kind: "restored", at: null };
   try {
     for (const id of [first, second])
-      assert.deepEqual(await stateAt(at.site, id), { kind: "restored" });
+      assert.deepEqual(await stateAt(at.site, id), off);
     assert.deepEqual(await runnableRules(h.appPool, at.site), []);
     const shown = await ruleAt(at.site, first);
     await view(
       rules.edit(planner, at.site, first, { ...shown, name: "Renamed" }),
     );
-    assert.deepEqual(await stateAt(at.site, first), { kind: "restored" });
+    assert.deepEqual(await stateAt(at.site, first), off);
     await switchOn(at.site, first, admin);
     assert.equal((await stateAt(at.site, first)).kind, "on");
-    assert.deepEqual(await stateAt(at.site, second), { kind: "restored" });
+    assert.deepEqual(await stateAt(at.site, second), off);
     assert.equal((await ruleAt(at.site, first)).author.id, planner);
   } finally {
     await h.pool.query("UPDATE sync_epoch SET id = $1", [rows[0].id]);
@@ -722,7 +723,7 @@ test("switching on refuses a rule that changed after the person saw it, and a ne
     ["paused", { state: "paused" }],
     ["too_many_runs", { ...hum, hum_reason: "too_many_runs" }],
     ["author_gone", { ...hum, hum_reason: "author_gone" }],
-    ["restored", { install_id: randomUUID() }],
+    ["restored", { state_seq: 0 }],
   ] as const)
     for (const change of changes) {
       const id = await add(at.site, { name });
@@ -781,12 +782,12 @@ test("whoever resumes a rule paused for its author's sake writes it from then on
   for (const [name, values, by, writes] of [
     ["paused", { state: "paused" }, manager, author],
     ["too_many_runs", { ...hum, hum_reason: "too_many_runs" }, manager, author],
-    ["restored", { install_id: randomUUID() }, admin, author],
+    ["restored", { state_seq: 0 }, admin, author],
     // Its author may build rules again.
     ["author_gone", { ...hum, hum_reason: "author_gone" }, manager, manager],
     [
       "author_gone, restored",
-      { ...hum, hum_reason: "author_gone", install_id: randomUUID() },
+      { ...hum, hum_reason: "author_gone", state_seq: 0 },
       admin,
       admin,
     ],

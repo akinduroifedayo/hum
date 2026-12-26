@@ -299,10 +299,12 @@ export function AiSettingsPage({
       notify={notify}
       onPurchasing={navigate(nav.onPurchasing)}
       onApprovalRules={navigate(nav.onApprovalRules)}
+      onAutomationRules={navigate(nav.onAutomationRules)}
       onSites={navigate(nav.onSites)}
       onAssetTypes={navigate(nav.onAssetTypes) ?? nav.onAssetTypes}
       onPeople={navigate(nav.onPeople)}
       onAudit={navigate(nav.onAudit)}
+      onFullExport={navigate(nav.onFullExport)}
       onPriority={navigate(nav.onPriority)}
       onHoldReasons={navigate(nav.onHoldReasons)}
       onCloseOut={navigate(nav.onCloseOut)}

@@ -22,11 +22,18 @@ import {
   isPriority,
   isWeekStart,
   mainPhotoOf,
+  notificationEventLabel,
+  type RuleAction,
+  type RuleCondition,
+  type RuleEventKind,
   readinessCheckLabels,
   readinessOf,
   readinessStateWords,
+  readRuleActions,
+  readRuleConditions,
   roleName,
   roles,
+  ruleEventConditions,
   siteClock,
   siteDayTime,
   siteLanguageLabels,
@@ -282,6 +289,87 @@ const oneOf = (
     typeof v === "string" && Object.hasOwn(words, v)
       ? (words[v] ?? UNSHOWN)
       : UNSHOWN,
+});
+
+const conditionLabels: Record<RuleCondition["kind"], string> = perLanguage(
+  () => ({
+    work_type: t("server.automationRules.condition.work_type"),
+    sub_type: t("server.automationRules.condition.sub_type"),
+    priority: t("server.automationRules.condition.priority"),
+    urgency: t("server.automationRules.condition.urgency"),
+    asset: t("server.automationRules.condition.asset"),
+    asset_type: t("server.automationRules.condition.asset_type"),
+    location: t("server.automationRules.condition.location"),
+    criticality: t("server.automationRules.condition.criticality"),
+    crew: t("server.automationRules.condition.crew"),
+    shift: t("server.automationRules.condition.shift"),
+    raised_by: t("server.automationRules.condition.raised_by"),
+    title_words: t("server.automationRules.condition.title_words"),
+  }),
+);
+
+function conditionValue(
+  { kind, value }: RuleCondition,
+  names: ShowContext["names"],
+): Words {
+  switch (kind) {
+    case "work_type":
+      return workTypeLabels[value];
+    case "urgency":
+      return urgencyLabels[value];
+    case "priority":
+    case "criticality":
+    case "title_words":
+      return String(value);
+    default:
+      return recordName(value, names);
+  }
+}
+
+/** What an automation rule asks for, each condition with what it names. */
+const ruleConditions = (name: string): Shown => ({
+  name,
+  names: true,
+  show: (v, { names }) => {
+    const conditions = readRuleConditions(v);
+    if (!conditions) return UNSHOWN;
+    if (conditions.length === 0) return t("server.automationRules.everyTime");
+    return conditions
+      .map((condition) =>
+        t("server.automationRules.condition", {
+          label: conditionLabels[condition.kind],
+          value: String(conditionValue(condition, names)),
+        }),
+      )
+      .join(" · ");
+  },
+});
+
+function actionText(action: RuleAction, names: ShowContext["names"]): string {
+  switch (action.kind) {
+    case "notify": {
+      const named = (id: string) => String(recordName(id, names));
+      return t("server.automationRules.tell", {
+        who: [
+          ...action.crews.map(named),
+          ...action.roles.map((role) =>
+            t("server.automationRules.every", { role: roleName(role) }),
+          ),
+          ...action.people.map(named),
+        ].join(", "),
+      });
+    }
+  }
+}
+
+/** What an automation rule does, in the order it does it. */
+const ruleActions = (name: string): Shown => ({
+  name,
+  names: true,
+  show: (v, { names }) =>
+    readRuleActions(v)
+      ?.map((action) => actionText(action, names))
+      .join(" · ") ?? UNSHOWN,
 });
 
 /** A value a dedicated builder in `audit.ts` words from more than one column. */
@@ -794,6 +882,32 @@ export const AUDIT_COLUMNS = perLanguage(
           guest: t("server.audit-columns.AUDIT_COLUMNS.login.kind.guest"),
         }),
       },
+      full_export: {
+        ...hidden(
+          "id",
+          "organisation_id",
+          "person_id",
+          "site_id",
+          "state",
+          "started_at",
+          "snapshot_at",
+          "contents",
+          "step",
+          "step_done",
+          "step_total",
+          "done",
+          "total",
+          "needed_bytes",
+          "finished_at",
+          "failure",
+          "part_count",
+          "expires_at",
+          "file_deleted_at",
+        ),
+        byte_size: fileSize(
+          t("server.audit-columns.AUDIT_COLUMNS.full_export.byte_size"),
+        ),
+      },
       organisation: {
         ...RECORD,
         ...hidden("organisation_id"),
@@ -1010,6 +1124,51 @@ export const AUDIT_COLUMNS = perLanguage(
         ),
         backup_person_id: person(t("server.approvalRules.backup")),
         forbid_own_request: yesNo(t("server.approvalRules.forbidOwn")),
+      },
+      // An entry's action says what happened to `state`; the rest of these are Hum's own.
+      automation_rule: {
+        ...RECORD,
+        ...hidden(
+          "site_id",
+          "state",
+          "state_at",
+          "state_by",
+          "switch_id",
+          "state_seq",
+          "previewed",
+        ),
+        name: literal(t("server.automationRules.name")),
+        position: count(t("server.automationRules.position")),
+        event: oneOf(
+          t("server.automationRules.event"),
+          Object.fromEntries(
+            (Object.keys(ruleEventConditions) as RuleEventKind[]).map((e) => [
+              e,
+              notificationEventLabel(e),
+            ]),
+          ),
+        ),
+        conditions: ruleConditions(t("server.automationRules.conditions")),
+        actions: ruleActions(t("server.automationRules.actions")),
+        author_id: person(t("server.automationRules.author")),
+        hum_reason: oneOf(t("server.automationRules.why"), {
+          too_many_runs: t("server.automationRules.why.too_many_runs"),
+          author_gone: t("server.automationRules.why.author_gone"),
+        }),
+      },
+      // Its entry says what it did in its action (`automation-did.ts`).
+      automation_rule_run: {
+        ...RECORD,
+        ...hidden(
+          "site_id",
+          "rule_id",
+          "rule_version",
+          "event_id",
+          "event",
+          "record_table",
+          "record_id",
+          "did",
+        ),
       },
       site_guest: {
         ...RECORD,

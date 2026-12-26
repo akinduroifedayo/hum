@@ -137,7 +137,7 @@ export function CorrectOtherCostSheet({
   const ios = platform === "ios";
   return (
     <Modal
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType={reduceMotion ? "fade" : "slide"}
       presentationStyle={ios ? "formSheet" : "fullScreen"}
       onRequestClose={cancel}
     >

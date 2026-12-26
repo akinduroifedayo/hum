@@ -1,5 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  conflictFieldLabel,
+  estimatedCostText,
   isLocked,
   siteDayTime,
   spokenText,
@@ -129,14 +131,22 @@ export function statusNoteOf(
 }
 
 export interface RecordFact {
-  id: "where" | "priority" | "finish" | "day" | "lead" | "type" | "since";
+  id:
+    | "where"
+    | "priority"
+    | "finish"
+    | "day"
+    | "lead"
+    | "type"
+    | "since"
+    | "estimate";
   icon: IconName;
   text: string;
   sub: string | null;
   tone: "plain" | "late" | "warn";
   spoken: string;
   /** What a tap opens: a change screen, or the Plan section below. */
-  opens: "priority" | "plan" | "planSection" | null;
+  opens: "priority" | "plan" | "planSection" | "estimate" | null;
 }
 
 /** The facts under the lead, in `DESIGN.md`'s order. */
@@ -151,6 +161,7 @@ export function recordFactsOf({
   typeLine,
   breakIn,
   actions,
+  currency,
 }: {
   order: WorkOrderNode;
   events: readonly WorkOrderEvent[];
@@ -165,6 +176,7 @@ export function recordFactsOf({
   breakIn: boolean;
   /** What this person may change, from `pageActions`. */
   actions: readonly string[];
+  currency: string;
 }): RecordFact[] {
   const when = siteDayTime(order.finish_by, timeZone);
   const late = isLate(order, now);
@@ -185,6 +197,11 @@ export function recordFactsOf({
     .join(" · ");
   const said = (label: string, value: string) =>
     spokenText(`${label}, ${value}`);
+  const cost =
+    order.estimated_cost == null
+      ? t("mobile.estimate.none")
+      : estimatedCostText(currency, order.estimated_cost);
+  const estimate = conflictFieldLabel("work_order", "estimated_cost");
   const since = `${workOrderStatusLabels[order.status]} ${statusLine(order, events, timeZone)}`;
   const facts: (RecordFact | null)[] = [
     where
@@ -248,6 +265,15 @@ export function recordFactsOf({
       tone: "plain",
       spoken: said(words.workType, type),
       opens: null,
+    },
+    {
+      id: "estimate",
+      icon: "receipt",
+      text: estimate,
+      sub: cost,
+      tone: "plain",
+      spoken: said(estimate, cost),
+      opens: actions.includes("edit") ? "estimate" : null,
     },
     order.status === "cancelled"
       ? null

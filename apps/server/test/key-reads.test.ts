@@ -9,6 +9,7 @@ import {
   labelToken,
   newReportChart,
   parseAgentWithKey,
+  parseAutomationRules,
   type ReportCombination,
   type Role,
 } from "@hum/session";
@@ -31,6 +32,7 @@ import {
 } from "../src/purchasing.ts";
 import { createReportRelationshipsService } from "../src/report-relationships.ts";
 import { createReportRuns } from "../src/report-runs.ts";
+import { createSimilarFixSummaries } from "../src/similar-fixes-summary.ts";
 import { createTimeSheetExports } from "../src/time-sheet-exports.ts";
 import { createWeekDrafts } from "../src/week-draft.ts";
 import {
@@ -85,6 +87,7 @@ const PER_CALL: Readonly<Record<string, readonly string[]>> = {
   get_report_numbers: ["combined.*.as_of"],
   get_agent: ["keys.*.last_used_at"],
   list_people: ["people.*.you"],
+  list_automation_rules: ["choices"],
   get_mail_service: ["recipient"],
   get_proposal: ["proposal.may_decide"],
   list_work_order_proposals: ["proposals.*.may_decide"],
@@ -116,6 +119,7 @@ const ALSO_ASKED: Readonly<Record<string, readonly string[]>> = {
 };
 
 const ESTIMATE = 1250.5;
+const SUMMARY = "The same remedy was recorded on 2 of 2 work orders.";
 
 /** Replaces the values at one path; answers what they were. */
 function changeAt(
@@ -174,6 +178,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
   let agentId: string;
   let author: Headers;
   let combined: ReportCombination[];
+  let summariesAsked = 0;
   let ada: Headers;
   /** A work order whose own words are the two status names. */
   let literal: { id: string };
@@ -366,6 +371,21 @@ describe("every read a key is offered is open to it (#1467)", () => {
         }),
         timeSheetExports: createTimeSheetExports({ pool }),
         weekDrafts: createWeekDrafts({ pool, gateway }),
+        similarFixSummaries: createSimilarFixSummaries({
+          pool,
+          gateway: {
+            ready: async () => true,
+            send: async () => {
+              summariesAsked += 1;
+              return {
+                sent: true,
+                status: 200,
+                body: { show: ["same_remedy"] },
+              };
+            },
+          },
+          similarFixes: svc.workOrders.similarFixes,
+        }),
       },
     });
     ada = h.bearer((await h.signIn(h.admin)).token);
@@ -454,24 +474,36 @@ describe("every read a key is offered is open to it (#1467)", () => {
         estimated_cost: ESTIMATE,
       }),
     );
-    await withActor(h.pool, h.admin, async (tx) => {
-      const finished = await createRecord(tx, "work_order", {
-        site_id: site.id,
-        asset_id: records.asset.id,
-        title: "approved",
-        work_type: "corrective",
-        urgency: "normal",
-        priority: 3,
-        target_from: "2028-02-28T12:00:00Z",
-        finish_by: "2028-03-06T12:00:00Z",
+    const finishOne = () =>
+      withActor(h.pool, h.admin, async (tx) => {
+        const finished = await createRecord(tx, "work_order", {
+          site_id: site.id,
+          asset_id: records.asset.id,
+          title: "approved",
+          work_type: "corrective",
+          urgency: "normal",
+          priority: 3,
+          target_from: "2028-02-28T12:00:00Z",
+          finish_by: "2028-03-06T12:00:00Z",
+        });
+        // Straight to closed, past the rules on moving status.
+        await tx.client.query("SET LOCAL session_replication_role = replica");
+        await tx.client.query(
+          "UPDATE work_order SET status = 'closed' WHERE id = $1",
+          [finished.id],
+        );
+        await tx.client.query(
+          "INSERT INTO work_order_closeout (id, site_id, cause, remedy) VALUES ($1, $2, $3, $4)",
+          [
+            finished.id,
+            site.id,
+            JSON.stringify({ key: "other", text: "Worn belt" }),
+            JSON.stringify({ key: "other", text: "Belt replaced" }),
+          ],
+        );
       });
-      // Straight to closed, past the rules on moving status.
-      await tx.client.query("SET LOCAL session_replication_role = replica");
-      await tx.client.query(
-        "UPDATE work_order SET status = 'closed' WHERE id = $1",
-        [finished.id],
-      );
-    });
+    await finishOne();
+    await finishOne();
     for (const body of ["approved", "to_plan"])
       await made(person, "/api/comments", {
         id: randomUUID(),
@@ -609,6 +641,34 @@ describe("every read a key is offered is open to it (#1467)", () => {
     for (const name of [rule.name, "to_plan"])
       await made(ada, `${root}/approval-rules`, { ...rule, name });
     await made(ada, `${root}/approval-rules`, { on: true }, "PATCH");
+    const ruleIds = { to_plan: randomUUID(), approved: randomUUID() };
+    for (const [name, id] of Object.entries(ruleIds))
+      await made(ada, `${root}/automation-rules`, {
+        id,
+        name,
+        event: "work_order_created",
+        conditions: [{ kind: "asset", value: records.asset.id }],
+        actions: [
+          {
+            kind: "notify",
+            people: [colleague],
+            roles: ["Manager"],
+            crews: [],
+          },
+        ],
+      });
+    await withActor(data.h.pool, data.h.admin, (tx) =>
+      createRecord(tx, "automation_rule_run", {
+        site_id: site.id,
+        rule_id: ruleIds.approved,
+        rule_version: 1,
+        event_id: randomUUID(),
+        event: "work_order_created",
+        record_table: "work_order",
+        record_id: literal.id,
+        did: JSON.stringify([{ kind: "notify" }]),
+      }),
+    );
 
     const { single, combined: many } = await heldPurchases(data);
     const makeAs =
@@ -658,6 +718,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
       until: today,
       measure: "backlog",
       report_id: report,
+      rule_id: ruleIds.approved,
       person_id: colleague,
       agent_id: agent.id,
       week_start: "2026-12-21",
@@ -680,6 +741,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
       get_work_order: { work_order_id: literal.id },
       get_serial_repair: { work_order_id: literal.id },
       get_similar_fixes: { work_order_id: literal.id },
+      get_similar_fixes_summary: { work_order_id: literal.id },
       list_serial_spares: { part_id: stock.spare_part_id },
       get_purchase_request: single,
       get_purchase_order: single,
@@ -688,6 +750,11 @@ describe("every read a key is offered is open to it (#1467)", () => {
       get_allocated_held_amendment: many,
       list_work_order_proposals: { work_order_id: literal.id },
     };
+    await made(
+      person,
+      `/api/work-orders/${literal.id}/similar-fixes/summary`,
+      {},
+    );
   });
   after(() => data?.h.close());
 
@@ -875,6 +942,100 @@ describe("every read a key is offered is open to it (#1467)", () => {
     );
   });
 
+  it("shows a key a site's automation rules in order where its agent may build them, and takes no change from it", async () => {
+    const url = `/api/sites/${data.site.id}/automation-rules`;
+    const input = { site_id: data.site.id };
+    const byHand = await call(planner.person, "GET", url);
+    const { rules, choices } = parseAutomationRules(byHand.body);
+    assert.ok(choices);
+    const [first] = rules;
+    assert.ok(first);
+    assert.deepEqual(Object.keys(byHand.body.rules[0]).sort(), [
+      "actions",
+      "author",
+      "conditions",
+      "event",
+      "id",
+      "name",
+      "needs_preview",
+      "refs",
+      "runs",
+      "state",
+      "version",
+    ]);
+    const { name, event, conditions, actions, version } = first;
+    const rule = { name, event, conditions, actions };
+    const ids = rules.map((each) => each.id);
+    assert.deepEqual(
+      rules.map((each) => [
+        each.name,
+        each.refs.find((ref) => ref.kind === "asset")?.name,
+      ]),
+      [
+        ["to_plan", "approved"],
+        ["approved", "approved"],
+      ],
+    );
+    for (const who of [key, planner.key]) {
+      const read = await tool(who, "list_automation_rules", input);
+      assert.deepEqual(
+        [read.status, read.isError, read.body],
+        [200, false, { rules: byHand.body.rules, next_cursor: null }],
+      );
+      for (const [method, path, body] of [
+        ["POST", "", { id: randomUUID(), ...rule }],
+        ["POST", "/preview", rule],
+        ["PUT", "/order", { from: ids, to: [...ids].reverse() }],
+        ["PUT", `/${first.id}`, { version, ...rule, name: "Taken over" }],
+        ["POST", `/${first.id}/pause`, { version }],
+        ["POST", `/${first.id}/switch-on`, { version }],
+        ["DELETE", `/${first.id}?version=${version}`, undefined],
+      ] as const) {
+        const { status, body: answer } = await call(
+          who,
+          method,
+          url + path,
+          body,
+        );
+        assert.deepEqual(
+          [status, answer.error],
+          [403, "not_yet_for_agents"],
+          `${method} ${path}`,
+        );
+      }
+    }
+    assert.deepEqual(
+      (await call(planner.person, "GET", url)).body,
+      byHand.body,
+    );
+    const ran = { ...input, rule_id: args.rule_id };
+    const { body: did } = await tool(
+      planner.key,
+      "list_automation_rule_runs",
+      ran,
+    );
+    assert.deepEqual(
+      did.runs.map((run: Answer) => [run.record_id, run.name, run.did]),
+      [[literal.id, "approved", "Notice raised"]],
+    );
+    for (const [who, site, error] of [
+      [technician.key, data.site.id, "role_refused"],
+      [planner.key, data.other.id, "not_found"],
+    ] as const)
+      for (const name of [
+        "list_automation_rules",
+        "list_automation_rule_runs",
+      ]) {
+        const read = await tool(who, name, {
+          site_id: site,
+          ...(name === "list_automation_rules"
+            ? {}
+            : { rule_id: args.rule_id }),
+        });
+        assert.deepEqual([read.isError, read.body.error], [true, error], name);
+      }
+  });
+
   it("shows a key the similar past fixes on a work order, over MCP too", async () => {
     const url = `/api/work-orders/${literal.id}/similar-fixes`;
     const byKey = await call(key, "GET", url);
@@ -883,9 +1044,62 @@ describe("every read a key is offered is open to it (#1467)", () => {
     });
     assert.deepEqual(
       byKey.body.fixes.map((fix: Answer) => fix.problem),
-      ["approved"],
+      ["approved", "approved"],
     );
     assert.deepEqual(byTool.body, byKey.body);
+  });
+
+  it("shows a key the AI's lines over them, which only a person has the AI write", async () => {
+    const url = `/api/work-orders/${literal.id}/similar-fixes`;
+    const readBy = async (who: Headers) => {
+      const byKey = await call(who, "GET", `${url}/summary`);
+      const byTool = await tool(who, "get_similar_fixes_summary", {
+        work_order_id: literal.id,
+      });
+      const head = await call(who, "HEAD", `${url}/summary`);
+      assert.deepEqual(
+        [byKey.status, byTool.status, byTool.isError, head.status, head.body],
+        [200, 200, false, 200, null],
+      );
+      assert.deepEqual(byTool.body, byKey.body);
+      return byKey.body;
+    };
+    const { fixes } = (await call(key, "GET", url)).body;
+    const { summary } = await readBy(key);
+    assert.deepEqual([summary.text, summary.fixes], [SUMMARY, fixes]);
+
+    // A changed list has no lines until a person asks for them.
+    await withActor(data.h.pool, data.h.admin, async (tx) => {
+      // Past the lock on a closed work order.
+      await tx.client.query("SET LOCAL session_replication_role = replica");
+      await tx.client.query(
+        "UPDATE work_order_closeout SET cause = $1 WHERE id = $2",
+        [JSON.stringify({ key: "other", text: "Belt split" }), fixes[0].id],
+      );
+    });
+    const asked = summariesAsked;
+    for (const who of [key, technician.key, planner.key]) {
+      assert.deepEqual(await readBy(who), {
+        ai_on: true,
+        ready: true,
+        summary: null,
+      });
+      const post = await call(who, "POST", `${url}/summary`, {});
+      assert.deepEqual(
+        [post.status, post.body.error],
+        [403, "not_yet_for_agents"],
+      );
+    }
+    assert.equal(summariesAsked, asked);
+
+    const written = await call(technician.person, "POST", `${url}/summary`, {});
+    assert.deepEqual(
+      [written.status, written.body.summary.text, summariesAsked],
+      [200, SUMMARY, asked + 1],
+    );
+    for (const who of [key, technician.key, planner.key])
+      assert.deepEqual(await readBy(who), written.body);
+    assert.equal(summariesAsked, asked + 1);
   });
 
   it("gives a key each combined record its reader sees on the report page", async () => {
