@@ -1254,7 +1254,7 @@ describe("Hum's MCP server on the agent key (#574)", () => {
     );
     const listed = [
       ...section
-        .slice(0, section.indexOf("\n\nA proposal changes"))
+        .slice(0, section.indexOf("\n\nThe purchase request list"))
         .matchAll(/`([a-z_]+)`/g),
     ].map((m) => m[1]);
     assert.deepEqual([...listed].sort(), [...MCP_TOOL_NAMES].sort());
