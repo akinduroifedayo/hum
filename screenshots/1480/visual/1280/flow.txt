@@ -1,0 +1,24 @@
+Recording 1280: light theme, normal text, normal motion. Orange dot: the pointer, drawn by the script. Times are minutes:seconds.
+0:07.6  Start: Settings › Import
+0:08.9  Opened yard.csv; Hum asks what it holds
+0:10.3  Chose Assets
+0:17.0  Columns matched; the date question opens by itself, neither reading chosen
+0:18.8  Picked 3 Apr
+0:20.1  Date order confirmed
+0:21.3  Opened Match values; both say Choose
+0:26.0  Coil becomes another value, Out is left out
+0:27.7  Values confirmed
+0:30.9  Confirm dialog, set named “W yard matches”
+0:32.8  Import done
+0:34.7  Back at Import, the set is in the list
+0:36.3  Same layout again: Uses “W yard matches”, nothing to answer
+0:38.5  Confirm dialog has no save controls
+0:40.2  Cancelled the import with Not yet; answers still there
+0:41.5  Leaving the file asks first
+0:42.9  Left the file
+0:44.4  Reopened the file; the set fits again
+0:46.5  None: every answer is cleared and Hum asks what the file holds
+0:49.3  Rename opens on the set
+0:51.5  Renamed
+0:53.0  Delete asks first
+0:54.9  Deleted; the imports stay
