@@ -1,0 +1,66 @@
+$ env -u DATABASE_URL HUM_PG_BIN=/tmp/claude-0/s/236880860196/scratchpad/ev4/pgbin node --test test/after-restore-1487.test.ts
+product 8a652026c3fece30335a00bbb90148f8670d3bff, uncommitted files: 0
+TAP version 13
+# (node:18900) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: after a restore (\#1487)
+    # Subtest: lists what a package from this Hum left switched off
+    ok 1 - lists what a package from this Hum left switched off
+      ---
+      duration_ms: 7701.03704
+      type: 'test'
+      ...
+    # Subtest: lists what a package from a Hum before 0200 left switched off
+    ok 2 - lists what a package from a Hum before 0200 left switched off
+      ---
+      duration_ms: 10125.182004
+      type: 'test'
+      ...
+    # Subtest: leaves mail and AI that never had a password or key switched on, and falls back to no other site
+    ok 3 - leaves mail and AI that never had a password or key switched on, and falls back to no other site
+      ---
+      duration_ms: 8944.138941
+      type: 'test'
+      ...
+    # Subtest: turns mail back on only with a password, one site at a time
+    ok 4 - turns mail back on only with a password, one site at a time
+      ---
+      duration_ms: 9415.070828
+      type: 'test'
+      ...
+    # Subtest: settles AI only when the key passes its check
+    ok 5 - settles AI only when the key passes its check
+      ---
+      duration_ms: 9786.605872
+      type: 'test'
+      ...
+    # Subtest: leaves AI on a local server that had a token on, and listed until it is saved again
+    ok 6 - leaves AI on a local server that had a token on, and listed until it is saved again
+      ---
+      duration_ms: 9194.710921
+      type: 'test'
+      ...
+    # Subtest: leaves AI on that didn't use the key the site also had
+    ok 7 - leaves AI on that didn't use the key the site also had
+      ---
+      duration_ms: 9442.159011
+      type: 'test'
+      ...
+    # Subtest: switches an agent on with a new key, as read-only as it was, and never revives an old one
+    ok 8 - switches an agent on with a new key, as read-only as it was, and never revives an old one
+      ---
+      duration_ms: 9606.566197
+      type: 'test'
+      ...
+    # Subtest: leaves an agent with no live key as it was, so its new key works as it did
+    ok 9 - leaves an agent with no live key as it was, so its new key works as it did
+      ---
+      duration_ms: 9540.736776
+      type: 'test'
+      ...
+    # Subtest: keeps an agent's read-only off through a second restore when an Admin turned it off before its new key
+    ok 10 - keeps an agent's read-only off through a second restore when an Admin turned it off before its new key
+      ---
+      duration_ms: 16547.173092
+      type: 'test'
+      ...

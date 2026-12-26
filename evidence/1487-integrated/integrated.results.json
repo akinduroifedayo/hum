@@ -1,0 +1,1418 @@
+[
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "the list at a site with nothing left",
+  "pass": true,
+  "observed": [
+   [
+    "Agents and integrations, 1",
+    "Invitations, 1",
+    "Mail, 2 sites",
+    "Passwords for everyone else, 2",
+    "AI"
+   ],
+   [
+    "Open Agents and integrations, 1",
+    "Open Invitations, 1",
+    "Open Mail, 2 sites",
+    "Open Passwords for everyone else, 2",
+    "Open AI"
+   ]
+  ],
+  "expected": [
+   [
+    "Agents and integrations, 1",
+    "Invitations, 1",
+    "Mail, 2 sites",
+    "Passwords for everyone else, 2",
+    "AI"
+   ],
+   [
+    "Open Agents and integrations, 1",
+    "Open Invitations, 1",
+    "Open Mail, 2 sites",
+    "Open Passwords for everyone else, 2",
+    "Open AI"
+   ]
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "Open Mail goes to the first listed site by code, filled in",
+  "pass": true,
+  "observed": [
+   "Nordhall Works",
+   "nord-mail.example.test|587|nord||Nordhall"
+  ],
+  "expected": [
+   "Nordhall Works",
+   "nord-mail.example.test|587|nord||Nordhall"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "focus after it, by keyboard",
+  "pass": true,
+  "observed": "H1 Mail service",
+  "expected": "H1 Mail service"
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "only that site was asked about",
+  "pass": true,
+  "observed": [
+   "Nordhall Works"
+  ],
+  "expected": [
+   "Nordhall Works"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "requests",
+  "what": "reads for one Open with a switch: that site's list, the overview",
+  "pass": true,
+  "observed": [
+   1,
+   1
+  ],
+  "expected": [
+   1,
+   1
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "every frame: no settings but Nordhall's, at Nordhall",
+  "pass": true,
+  "observed": [
+   "Nordhall Works: nord-mail.example.test"
+  ],
+  "expected": [
+   "Nordhall Works: nord-mail.example.test"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "3",
+  "what": "before: on, with no token, and on the list",
+  "pass": true,
+  "observed": [
+   [
+    "local",
+    null
+   ],
+   [
+    2,
+    3
+   ]
+  ],
+  "expected": [
+   [
+    "local",
+    null
+   ],
+   [
+    2,
+    3
+   ]
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "4",
+  "what": "closed: list and badge gone, focus on the title",
+  "pass": true,
+  "observed": [
+   [
+    "Full export"
+   ],
+   null,
+   "H1 Full export"
+  ],
+  "expected": [
+   [
+    "Full export"
+   ],
+   null,
+   "H1 Full export"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "3",
+  "what": "Open lands in setup: its server chosen, no token, Save possible",
+  "pass": true,
+  "observed": [
+   {
+    "mode": [
+     "local"
+    ],
+    "provider": [
+     "Shed server"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   true
+  ],
+  "expected": [
+   {
+    "mode": [
+     "local"
+    ],
+    "provider": [
+     "Shed server"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   true
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "3",
+  "what": "focus, and reads to open it",
+  "pass": true,
+  "observed": [
+   "BUTTON",
+   1
+  ],
+  "expected": [
+   "BUTTON",
+   1
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "a switch with unsaved changes asks; Keep editing keeps site and text",
+  "pass": true,
+  "observed": [
+   true,
+   "Nordhall Works",
+   "Typed by Ada"
+  ],
+  "expected": [
+   true,
+   "Nordhall Works",
+   "Typed by Ada"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "3",
+  "what": "after a feature is switched, it is still on the list",
+  "pass": true,
+  "observed": [
+   true,
+   [
+    2,
+    3
+   ]
+  ],
+  "expected": [
+   true,
+   [
+    2,
+    3
+   ]
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "Back with unsaved changes: the browser asks, and staying keeps them",
+  "pass": true,
+  "observed": [
+   1,
+   "Typed by Ada"
+  ],
+  "expected": [
+   1,
+   "Typed by Ada"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "3",
+  "what": "after AI is turned off, too",
+  "pass": true,
+  "observed": [
+   2,
+   3
+  ],
+  "expected": [
+   2,
+   3
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "3",
+  "what": "and setup still opens with that server, without a reload",
+  "pass": true,
+  "observed": {
+   "mode": [
+    "local"
+   ],
+   "provider": [
+    "Shed server"
+   ],
+   "secret": [
+    ""
+   ]
+  },
+  "expected": {
+   "mode": [
+    "local"
+   ],
+   "provider": [
+    "Shed server"
+   ],
+   "secret": [
+    ""
+   ]
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "4",
+  "what": "settling one lowers the count and leaves the list open",
+  "pass": true,
+  "observed": [
+   "Mail",
+   [
+    "Full export 5 to finish"
+   ]
+  ],
+  "expected": [
+   "Mail",
+   [
+    "Full export 5 to finish"
+   ]
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "4",
+  "what": "also after a reload",
+  "pass": true,
+  "observed": [
+   "Mail",
+   [
+    "Full export 5 to finish"
+   ],
+   null
+  ],
+  "expected": [
+   "Mail",
+   [
+    "Full export 5 to finish"
+   ],
+   null
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "3",
+  "what": "and after one",
+  "pass": true,
+  "observed": {
+   "mode": [
+    "local"
+   ],
+   "provider": [
+    "Shed server"
+   ],
+   "secret": [
+    ""
+   ]
+  },
+  "expected": {
+   "mode": [
+    "local"
+   ],
+   "provider": [
+    "Shed server"
+   ],
+   "secret": [
+    ""
+   ]
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "typed at a site with nothing left, then towards the list, Keep editing: same site, page and text, nothing asked for",
+  "pass": true,
+  "observed": [
+   "Mail service",
+   "typed.example.test",
+   []
+  ],
+  "expected": [
+   "Mail service",
+   "typed.example.test",
+   []
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "Open then goes to the other site",
+  "pass": true,
+  "observed": [
+   "mail.example.test|587|mill||Tinmill maintenance",
+   [
+    "Tinmill"
+   ]
+  ],
+  "expected": [
+   "mail.example.test|587|mill||Tinmill maintenance",
+   [
+    "Tinmill"
+   ]
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "Open AI stays at the open site while that is listed, though it isn't first",
+  "pass": true,
+  "observed": [
+   {
+    "mode": [
+     "own_key"
+    ],
+    "provider": [
+     "Sample AI"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   [
+    "Tinmill"
+   ]
+  ],
+  "expected": [
+   {
+    "mode": [
+     "own_key"
+    ],
+    "provider": [
+     "Sample AI"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   [
+    "Tinmill"
+   ]
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "4",
+  "what": "after closing, each screen still shows what is off",
+  "pass": true,
+  "observed": [
+   3,
+   1,
+   "mail.example.test|587|mill||Tinmill maintenance",
+   {
+    "mode": [
+     "own_key"
+    ],
+    "provider": [
+     "Sample AI"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   [
+    "Full export"
+   ]
+  ],
+  "expected": [
+   3,
+   1,
+   "mail.example.test|587|mill||Tinmill maintenance",
+   {
+    "mode": [
+     "own_key"
+    ],
+    "provider": [
+     "Sample AI"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   [
+    "Full export"
+   ]
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "left it, then Open: Nordhall's Mail service, filled in, one read of its list, no other site asked",
+  "pass": true,
+  "observed": [
+   "Nordhall Works",
+   "nord-mail.example.test|587|nord||Nordhall",
+   1,
+   [
+    "Nordhall Works"
+   ]
+  ],
+  "expected": [
+   "Nordhall Works",
+   "nord-mail.example.test|587|nord||Nordhall",
+   1,
+   [
+    "Nordhall Works"
+   ]
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "from a site with nothing left it goes to the first: own agent",
+  "pass": true,
+  "observed": {
+   "mode": [
+    "own_agent"
+   ],
+   "provider": [
+    "Mill helper"
+   ],
+   "secret": [
+    ""
+   ]
+  },
+  "expected": {
+   "mode": [
+    "own_agent"
+   ],
+   "provider": [
+    "Mill helper"
+   ],
+   "secret": [
+    ""
+   ]
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL (answer held back)",
+  "check": "3",
+  "what": "a late answer leaves the typed token, and the focus, alone",
+  "pass": true,
+  "observed": [
+   "typed-by-ada",
+   true
+  ],
+  "expected": [
+   "typed-by-ada",
+   true
+  ]
+ },
+ {
+  "level": "REAL (answer held back)",
+  "check": "3",
+  "what": "and fills no server in beside it",
+  "pass": true,
+  "observed": [
+   "Choose…"
+  ],
+  "expected": [
+   "Choose…"
+  ]
+ },
+ {
+  "level": "FORCED",
+  "check": "2",
+  "what": "the one slot Request links fills once it has unsaved changes",
+  "pass": true,
+  "observed": 1,
+  "expected": 1
+ },
+ {
+  "level": "REAL",
+  "check": "3",
+  "what": "saved without a token: on, settled, one read after it",
+  "pass": true,
+  "observed": [
+   [
+    "local",
+    null
+   ],
+   [
+    2,
+    2
+   ],
+   1
+  ],
+  "expected": [
+   [
+    "local",
+    null
+   ],
+   [
+    2,
+    2
+   ],
+   1
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "Open AI now leaves this site for the first one listed",
+  "pass": true,
+  "observed": {
+   "mode": [
+    "own_agent"
+   ],
+   "provider": [
+    "Mill helper"
+   ],
+   "secret": [
+    ""
+   ]
+  },
+  "expected": {
+   "mode": [
+    "own_agent"
+   ],
+   "provider": [
+    "Mill helper"
+   ],
+   "secret": [
+    ""
+   ]
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "3",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "SEEDED",
+  "check": "2",
+  "what": "a listed site hidden since the read: none of its settings, page usable",
+  "pass": true,
+  "observed": [
+   false,
+   true,
+   []
+  ],
+  "expected": [
+   false,
+   true,
+   []
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "4",
+  "what": "after a reload, each screen still shows what is off",
+  "pass": true,
+  "observed": [
+   3,
+   1,
+   "mail.example.test|587|mill||Tinmill maintenance",
+   {
+    "mode": [
+     "own_key"
+    ],
+    "provider": [
+     "Sample AI"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   [
+    "Full export"
+   ]
+  ],
+  "expected": [
+   3,
+   1,
+   "mail.example.test|587|mill||Tinmill maintenance",
+   {
+    "mode": [
+     "own_key"
+    ],
+    "provider": [
+     "Sample AI"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   [
+    "Full export"
+   ]
+  ]
+ },
+ {
+  "level": "FORCED",
+  "check": "2",
+  "what": "Open with unsaved changes, Stay: no switch while asked, nor later, after the list is read again",
+  "pass": true,
+  "observed": [
+   [
+    "Example Foods Ltd is back",
+    false,
+    []
+   ],
+   [
+    "Example Foods Ltd is back",
+    false,
+    []
+   ],
+   true
+  ],
+  "expected": [
+   [
+    "Example Foods Ltd is back",
+    false,
+    []
+   ],
+   [
+    "Example Foods Ltd is back",
+    false,
+    []
+   ],
+   true
+  ]
+ },
+ {
+  "level": "FORCED",
+  "check": "2",
+  "what": "Open with unsaved changes, Leave: Nordhall's Mail service, filled in, one read of its list, no other site asked",
+  "pass": true,
+  "observed": [
+   "Nordhall Works",
+   "nord-mail.example.test|587|nord||Nordhall",
+   1,
+   [
+    "Nordhall Works"
+   ]
+  ],
+  "expected": [
+   "Nordhall Works",
+   "nord-mail.example.test|587|nord||Nordhall",
+   1,
+   [
+    "Nordhall Works"
+   ]
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "MOCKED",
+  "check": "2",
+  "what": "AI is left only at a site this person can't open: the line without Open; Mail keeps its own",
+  "pass": true,
+  "observed": [
+   [
+    "Agents and integrations, 1",
+    "Invitations, 1",
+    "Mail, 2 sites",
+    "Passwords for everyone else, 2",
+    "AI"
+   ],
+   [
+    "Open Mail, 2 sites"
+   ]
+  ],
+  "expected": [
+   [
+    "Agents and integrations, 1",
+    "Invitations, 1",
+    "Mail, 2 sites",
+    "Passwords for everyone else, 2",
+    "AI"
+   ],
+   [
+    "Open Mail, 2 sites"
+   ]
+  ]
+ },
+ {
+  "level": "MOCKED",
+  "check": "2",
+  "what": "the hidden site is passed over: never asked about, never named",
+  "pass": true,
+  "observed": [
+   [
+    "Nordhall Works"
+   ],
+   false,
+   false
+  ],
+  "expected": [
+   [
+    "Nordhall Works"
+   ],
+   false,
+   false
+  ]
+ },
+ {
+  "level": "MOCKED",
+  "check": "2",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL",
+  "check": "4",
+  "what": "and can still settle it: two of three AI sites done, the local one with a token",
+  "pass": true,
+  "observed": [
+   [
+    {
+     "kind": "ai",
+     "n": 1
+    }
+   ],
+   true,
+   null
+  ],
+  "expected": [
+   [
+    {
+     "kind": "ai",
+     "n": 1
+    }
+   ],
+   true,
+   null
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "roles",
+  "what": "Ada took the role away",
+  "pass": true,
+  "observed": 200,
+  "expected": 200
+ },
+ {
+  "level": "REAL",
+  "check": "4",
+  "what": "settled stays settled after a reload: no form opened by the restore",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL",
+  "check": "4",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL (answer held back)",
+  "check": "roles",
+  "what": "role lost with the list open: it goes, and the late answer shows nothing",
+  "pass": true,
+  "observed": [
+   false,
+   []
+  ],
+  "expected": [
+   false,
+   []
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "roles",
+  "what": "Ada gave the role back",
+  "pass": true,
+  "observed": 200,
+  "expected": 200
+ },
+ {
+  "level": "MOCKED list, REAL site",
+  "check": "2",
+  "what": "a stale list: the ordinary page, one site asked, the overview read again once",
+  "pass": true,
+  "observed": [
+   "||||",
+   false,
+   [
+    "Home Plant"
+   ],
+   1
+  ],
+  "expected": [
+   "||||",
+   false,
+   [
+    "Home Plant"
+   ],
+   1
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "roles",
+  "what": "Ada took the role away again",
+  "pass": true,
+  "observed": 200,
+  "expected": 200
+ },
+ {
+  "level": "MOCKED list, REAL site",
+  "check": "2",
+  "what": "the same for AI",
+  "pass": true,
+  "observed": [
+   "AI settings",
+   []
+  ],
+  "expected": [
+   "AI settings",
+   []
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "a restored import: the reason, and no Undo; opening Import sent nothing",
+  "pass": true,
+  "observed": [
+   0,
+   []
+  ],
+  "expected": [
+   0,
+   []
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL (answer held back)",
+  "check": "roles",
+  "what": "role lost between Open and the answers: none of that site's settings, before or after",
+  "pass": true,
+  "observed": [
+   false,
+   false,
+   []
+  ],
+  "expected": [
+   false,
+   false,
+   []
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "roles",
+  "what": "Ada gave the role back",
+  "pass": true,
+  "observed": 200,
+  "expected": 200
+ },
+ {
+  "level": "REAL",
+  "check": "roles",
+  "what": "Ada took the role away once more",
+  "pass": true,
+  "observed": 200,
+  "expected": 200
+ },
+ {
+  "level": "REAL",
+  "check": "leaks",
+  "what": "answers, pages and browser storage: secrets or hashes found, restore details stored",
+  "pass": true,
+  "observed": [
+   [],
+   0,
+   false
+  ],
+  "expected": [
+   [],
+   0,
+   false
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "leaks",
+  "what": "every server's log",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL",
+  "check": "roles",
+  "what": "Open pressed just after the role went: Hum refuses, and nothing of that site shows",
+  "pass": true,
+  "observed": [
+   false,
+   []
+  ],
+  "expected": [
+   false,
+   []
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "390: sideways scroll on list, Mail, list, AI; focus lost",
+  "pass": true,
+  "observed": [
+   [
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    false,
+    false
+   ],
+   []
+  ],
+  "expected": [
+   [
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    false,
+    false
+   ],
+   []
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "1280: sideways scroll on list, Mail, list, AI; focus lost",
+  "pass": true,
+  "observed": [
+   [
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    false,
+    false
+   ],
+   []
+  ],
+  "expected": [
+   [
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    false,
+    false
+   ],
+   []
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "zoom-200: sideways scroll on list, Mail, list, AI; focus lost",
+  "pass": true,
+  "observed": [
+   [
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    false,
+    false
+   ],
+   []
+  ],
+  "expected": [
+   [
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    false,
+    false
+   ],
+   []
+  ]
+ },
+ {
+  "level": "MOCKED failure, REAL list and start",
+  "check": "1",
+  "what": "the list arrives while a start is under way: both show, the button says so",
+  "pass": true,
+  "observed": [
+   true,
+   5
+  ],
+  "expected": [
+   true,
+   5
+  ]
+ },
+ {
+  "level": "MOCKED failure, REAL list and start",
+  "check": "1",
+  "what": "one export was made, and focus is not lost",
+  "pass": true,
+  "observed": [
+   1,
+   false
+  ],
+  "expected": [
+   1,
+   false
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "1",
+  "what": "Full export from unsaved Request links asks first",
+  "pass": true,
+  "observed": [
+   1,
+   "Request links"
+  ],
+  "expected": [
+   1,
+   "Request links"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "1",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "390: the local model's setup",
+  "pass": true,
+  "observed": [
+   0,
+   {
+    "mode": [
+     "local"
+    ],
+    "provider": [
+     "Shed server"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   []
+  ],
+  "expected": [
+   0,
+   {
+    "mode": [
+     "local"
+    ],
+    "provider": [
+     "Shed server"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   []
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "2",
+  "what": "Back after Open, with a switch and without: the page loaded before the list; Forward as in e88eaa334",
+  "pass": true,
+  "observed": {
+   "switched": [
+    "Home",
+    0,
+    false,
+    "Home",
+    []
+   ],
+   "same site": [
+    "Home",
+    0,
+    false,
+    "Home",
+    []
+   ],
+   "same site, e88eaa334": [
+    "Home",
+    0,
+    false,
+    "Home",
+    []
+   ]
+  },
+  "expected": {
+   "switched": [
+    "Home",
+    0,
+    false,
+    "Home",
+    []
+   ],
+   "same site": [
+    "Home",
+    0,
+    false,
+    "Home",
+    []
+   ],
+   "same site, e88eaa334": [
+    "Home",
+    0,
+    false,
+    "Home",
+    []
+   ]
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "roles",
+  "what": "an Admin of one site: no list, no request for one",
+  "pass": true,
+  "observed": [
+   false,
+   0,
+   true
+  ],
+  "expected": [
+   false,
+   0,
+   true
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "1280: the local model's setup",
+  "pass": true,
+  "observed": [
+   0,
+   {
+    "mode": [
+     "local"
+    ],
+    "provider": [
+     "Shed server"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   []
+  ],
+  "expected": [
+   0,
+   {
+    "mode": [
+     "local"
+    ],
+    "provider": [
+     "Shed server"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   []
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "sizes",
+  "what": "zoom-200: the local model's setup",
+  "pass": true,
+  "observed": [
+   0,
+   {
+    "mode": [
+     "local"
+    ],
+    "provider": [
+     "Shed server"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   []
+  ],
+  "expected": [
+   0,
+   {
+    "mode": [
+     "local"
+    ],
+    "provider": [
+     "Shed server"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   []
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "roles",
+  "what": "a Planner: no list, no request for one, none for the site's",
+  "pass": true,
+  "observed": [
+   false,
+   0,
+   0
+  ],
+  "expected": [
+   false,
+   0,
+   0
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "roles",
+  "what": "a Technician: no list, no request for one, none for the site's",
+  "pass": true,
+  "observed": [
+   false,
+   0,
+   0
+  ],
+  "expected": [
+   false,
+   0,
+   0
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "roles",
+  "what": "a contractor guest: no list, no request for one, none for the site's",
+  "pass": true,
+  "observed": [
+   false,
+   0,
+   0
+  ],
+  "expected": [
+   false,
+   0,
+   0
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "pictures",
+  "what": "before and after, same restored data",
+  "pass": true,
+  "observed": true,
+  "expected": true
+ },
+ {
+  "level": "REAL",
+  "check": "pictures",
+  "what": "before: one of two settled",
+  "pass": true,
+  "observed": [
+   200,
+   "Mail"
+  ],
+  "expected": [
+   200,
+   "Mail"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "pictures",
+  "what": "after: one of two settled",
+  "pass": true,
+  "observed": [
+   200,
+   "Mail"
+  ],
+  "expected": [
+   200,
+   "Mail"
+  ]
+ }
+]

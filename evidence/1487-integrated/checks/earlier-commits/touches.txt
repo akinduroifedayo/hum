@@ -1,0 +1,16 @@
+$ node .agents/skills/verify-sync-model/scripts/check.mjs --touches 551b19f73a77f950780ece1cdadc027fe476fd16
+product 8a652026c3fece30335a00bbb90148f8670d3bff, uncommitted files: 0
+Covered code changed since 551b19f73a77f950780ece1cdadc027fe476fd16; compare the diff with the model (SKILL.md, "When a change needs it"):
+apps/mobile/src/SignedIn.tsx
+apps/server/src/assets.ts
+apps/server/src/documents.ts
+apps/server/src/meters.ts
+apps/server/src/people.ts
+apps/server/src/pm-routes.ts
+apps/server/src/pms.ts
+apps/server/src/sync.ts
+apps/server/src/sync/assets.ts
+apps/server/src/work-order-time.ts
+apps/server/src/work-orders.ts
+packages/db/migrations/0185_sync_era.sql
+exit code 0

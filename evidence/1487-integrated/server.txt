@@ -1,0 +1,28 @@
+$ node server.mjs
+product 08d3bb493e10636d2c5cf57e80a4ceeefd253840, uncommitted files: 0
+PASS REAL 5 before the export, on the source: each of these worked: {"agentKey":200,"phone":200,"web":200,"invite":"ok","reset":"ok"}
+PASS REAL 5 after the restore: old agent key, phone session, web session: [401,401,401]
+PASS REAL 5 old invite link, old reset link: ["used_or_unknown","used_or_unknown"]
+PASS REAL 5 and neither sets a password: [true,true]
+PASS REAL 5 an old password signs nobody in but the restoring Admin: true
+PASS REAL (site hidden by the test, SEEDED) 2 once the quarry is hidden, the real server names it no more: {"mail":["98bd1eab-bee8-48af-8a1a-4263c38b92cc","6dce8c00-bd0e-49ae-a2c3-927ea8fc12b7"],"ai":["98bd1eab-bee8-48af-8a1a-4263c38b92cc","6dce8c00-bd0e-49ae-a2c3-927ea8fc12b7","0c16bc46-7d5b-409d-95f1-cd0084a10140"]}
+PASS REAL leaks secrets and hashes looked for: [9,true]
+PASS REAL leaks in the overview and five sites' answers: []
+PASS REAL leaks words like password, key, token, hash or link as field names there: []
+PASS REAL leaks in the logs of every server of this run: []
+PASS REAL access overview, off at Tinmill, off at Nordhall, Close: {"signed out":[401,401,401,401],"agent key, Admin at that site":[403,403,403,403],"contractor guest":[404,404,404,404],"Technician":[404,403,404,404],"Planner":[404,403,404,404],"Admin of one site":[404,200,404,404],"company Admin":[200,200,200,200]}
+PASS REAL access Close: malformed id, unknown id: [400,404]
+PASS REAL 5 the overview names the sites of mail and AI by site code (the quarry isn't hidden yet in this copy): [{"mail":["4cd60e0d-b7a2-4d6c-96d1-444db5703e57","98bd1eab-bee8-48af-8a1a-4263c38b92cc","6dce8c00-bd0e-49ae-a2c3-927ea8fc12b7"],"ai":["4cd60e0d-b7a2-4d6c-96d1-444db5703e57","98bd1eab-bee8-48af-8a1a-4263c38b92cc","6dce8c00-bd0e-49ae-a2c3-927ea8fc12b7","0c16bc46-7d5b-409d-95f1-cd0084a10140"]},3,4]
+PASS REAL 5 the restored import is listed: [200,true]
+PASS REAL 5 it could be undone before the export; now it can't, and Hum refuses it: ["ready","restored",[409,"restored"],[409,"restored"]]
+PASS REAL 5 import previews work at sites with AI off: [200,200]
+PASS REAL 5 AI mode, Ask Hum's switch and key: own key, own agent: [["off",true,null],["off",true,null]]
+PASS REAL 5 Ask Hum at the own-key and own-agent sites: ["ai_off","ai_off"]
+PASS REAL 5 mail that waited in the source, and here: [true,0]
+PASS REAL 5 phones that could get a push: 0
+PASS REAL 5 in over a minute, with two rounds of every sweep and the requests above, this server looked up or connected to: []
+PASS REAL 7 the local model's settings as the server answers them: ["local",null,{"kind":"unavailable","reason":"unreachable","provider":{"id":"shed","label":"Shed server"}},null]
+PASS REAL 7 Ask Hum there, and still nothing looked up or connected to: ["ai_off",[]]
+PASS REAL 5 control: once an Admin sets AI up again, the provider is reached: [200,true]
+24 passed, 0 failed
+exit code 0

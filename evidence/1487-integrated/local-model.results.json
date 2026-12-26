@@ -1,0 +1,716 @@
+[
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "the site's settings, as the server answers them",
+  "pass": true,
+  "observed": [
+   "local",
+   null,
+   {
+    "kind": "unavailable",
+    "reason": "unreachable",
+    "provider": {
+     "id": "shed",
+     "label": "Shed server"
+    }
+   },
+   null
+  ],
+  "expected": [
+   "local",
+   null,
+   {
+    "kind": "unavailable",
+    "reason": "unreachable",
+    "provider": {
+     "id": "shed",
+     "label": "Shed server"
+    }
+   },
+   null
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "AI features by API at the local-model site",
+  "pass": true,
+  "observed": {
+   "Ask Hum": "ai_off",
+   "report draft": "ai_off",
+   "backlog question": "ai_off",
+   "week draft": [
+    false,
+    "role_refused"
+   ],
+   "PM drafts": false,
+   "nameplate reading": false,
+   "PM draft from words": "ai_off",
+   "similar fixes": [
+    false,
+    false
+   ]
+  },
+  "expected": {
+   "Ask Hum": "ai_off",
+   "report draft": "ai_off",
+   "backlog question": "ai_off",
+   "week draft": [
+    false,
+    "role_refused"
+   ],
+   "PM drafts": false,
+   "nameplate reading": false,
+   "PM draft from words": "ai_off",
+   "similar fixes": [
+    false,
+    false
+   ]
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "and at the own-key and own-agent sites",
+  "pass": true,
+  "observed": [
+   {
+    "Ask Hum": "ai_off",
+    "report draft": "ai_off",
+    "backlog question": "ai_off",
+    "week draft": [
+     false,
+     "role_refused"
+    ],
+    "PM drafts": false,
+    "nameplate reading": false
+   },
+   {
+    "Ask Hum": "ai_off",
+    "report draft": "ai_off",
+    "backlog question": "ai_off",
+    "week draft": [
+     false,
+     "role_refused"
+    ],
+    "PM drafts": false,
+    "nameplate reading": false
+   }
+  ],
+  "expected": [
+   {
+    "Ask Hum": "ai_off",
+    "report draft": "ai_off",
+    "backlog question": "ai_off",
+    "week draft": [
+     false,
+     "role_refused"
+    ],
+    "PM drafts": false,
+    "nameplate reading": false
+   },
+   {
+    "Ask Hum": "ai_off",
+    "report draft": "ai_off",
+    "backlog question": "ai_off",
+    "week draft": [
+     false,
+     "role_refused"
+    ],
+    "PM drafts": false,
+    "nameplate reading": false
+   }
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "with a token: setup before it, no request yet",
+  "pass": true,
+  "observed": [
+   {
+    "mode": [
+     "local"
+    ],
+    "provider": [
+     "Shed server"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   []
+  ],
+  "expected": [
+   {
+    "mode": [
+     "local"
+    ],
+    "provider": [
+     "Shed server"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   []
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "Save with a token: one request, the check, with authorization; marker gone, count down by one",
+  "pass": true,
+  "observed": [
+   [
+    "/check with authorization"
+   ],
+   null,
+   [
+    2,
+    2
+   ],
+   true
+  ],
+  "expected": [
+   [
+    "/check with authorization"
+   ],
+   null,
+   [
+    2,
+    2
+   ],
+   true
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "then one feature makes one real request, with it",
+  "pass": true,
+  "observed": [
+   "/ask with authorization"
+  ],
+  "expected": [
+   "/ask with authorization"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "Open then goes to the next listed site",
+  "pass": true,
+  "observed": [
+   "own_agent"
+  ],
+  "expected": [
+   "own_agent"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "a Planner's week draft there and at the own-key site",
+  "pass": true,
+  "observed": [
+   [
+    false,
+    "ai_off"
+   ],
+   [
+    false,
+    "ai_off"
+   ]
+  ],
+  "expected": [
+   [
+    false,
+    "ai_off"
+   ],
+   [
+    false,
+    "ai_off"
+   ]
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "import matching runs at all three",
+  "pass": true,
+  "observed": [
+   200,
+   200,
+   200
+  ],
+  "expected": [
+   200,
+   200,
+   200
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "1280: Open from another site switches and lands in setup, server chosen, no request",
+  "pass": true,
+  "observed": [
+   {
+    "mode": [
+     "local"
+    ],
+    "provider": [
+     "Shed server"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   true,
+   0,
+   [],
+   []
+  ],
+  "expected": [
+   {
+    "mode": [
+     "local"
+    ],
+    "provider": [
+     "Shed server"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   true,
+   0,
+   [],
+   []
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "the overview: what it says, no Try again, features send nothing",
+  "pass": true,
+  "observed": [
+   true,
+   false,
+   true,
+   false
+  ],
+  "expected": [
+   true,
+   false,
+   true,
+   false
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "a feature off and on, then AI off, then on: On opens setup and saves nothing; still on the list",
+  "pass": true,
+  "observed": [
+   "local",
+   "off",
+   {
+    "mode": [
+     "local"
+    ],
+    "provider": [
+     "Shed server"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   [
+    3,
+    3
+   ]
+  ],
+  "expected": [
+   "local",
+   "off",
+   {
+    "mode": [
+     "local"
+    ],
+    "provider": [
+     "Shed server"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   [
+    3,
+    3
+   ]
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "390: Open from another site switches and lands in setup, server chosen, no request",
+  "pass": true,
+  "observed": [
+   {
+    "mode": [
+     "local"
+    ],
+    "provider": [
+     "Shed server"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   true,
+   0,
+   [],
+   []
+  ],
+  "expected": [
+   {
+    "mode": [
+     "local"
+    ],
+    "provider": [
+     "Shed server"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   true,
+   0,
+   [],
+   []
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "Ask Hum opened in the browser: a question could be sent",
+  "pass": true,
+  "observed": false,
+  "expected": false
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "requests at the model before the restart, at every site",
+  "pass": true,
+  "observed": [
+   [],
+   []
+  ],
+  "expected": [
+   [],
+   []
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "saved there: AI has left the list",
+  "pass": true,
+  "observed": [
+   [
+    0,
+    0
+   ],
+   "/check"
+  ],
+  "expected": [
+   [
+    0,
+    0
+   ],
+   "/check"
+  ]
+ },
+ {
+  "level": "MOCKED",
+  "check": "7",
+  "what": "a server no longer offered: nothing filled in, the form works with another",
+  "pass": true,
+  "observed": [
+   true,
+   [],
+   [
+    "Choose…"
+   ],
+   [
+    "Barn server"
+   ],
+   true
+  ],
+  "expected": [
+   true,
+   [],
+   [
+    "Choose…"
+   ],
+   [
+    "Barn server"
+   ],
+   true
+  ]
+ },
+ {
+  "level": "MOCKED",
+  "check": "7",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "after a restart and two sweeps that each reached two PMs waiting for AI",
+  "pass": true,
+  "observed": [
+   [],
+   []
+  ],
+  "expected": [
+   [],
+   []
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "Open lands in setup: server chosen, no token, Save, Cancel and Off possible",
+  "pass": true,
+  "observed": [
+   {
+    "mode": [
+     "local"
+    ],
+    "provider": [
+     "Shed server"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   true,
+   true,
+   true
+  ],
+  "expected": [
+   {
+    "mode": [
+     "local"
+    ],
+    "provider": [
+     "Shed server"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   true,
+   true,
+   true
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "Cancel closes it with nothing chosen, and it opens again",
+  "pass": true,
+  "observed": [
+   [],
+   [
+    "local"
+   ],
+   []
+  ],
+  "expected": [
+   [],
+   [
+    "local"
+   ],
+   []
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "a failed check: one request, the check; the count, the marker and the lost token stay; a feature then sends nothing",
+  "pass": true,
+  "observed": [
+   [
+    "/check"
+   ],
+   [
+    3,
+    3
+   ],
+   "shed",
+   null
+  ],
+  "expected": [
+   [
+    "/check"
+   ],
+   [
+    3,
+    3
+   ],
+   "shed",
+   null
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "Save without a token: one request, the check, with no authorization; marker gone, count down by one",
+  "pass": true,
+  "observed": [
+   [
+    "/check"
+   ],
+   null,
+   [
+    2,
+    2
+   ]
+  ],
+  "expected": [
+   [
+    "/check"
+   ],
+   null,
+   [
+    2,
+    2
+   ]
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "the site now",
+  "pass": true,
+  "observed": [
+   "local",
+   "ready",
+   {
+    "mode": "local",
+    "profile": {
+     "id": "shed",
+     "label": "Shed server"
+    },
+    "secret": null
+   }
+  ],
+  "expected": [
+   "local",
+   "ready",
+   {
+    "mode": "local",
+    "profile": {
+     "id": "shed",
+     "label": "Shed server"
+    },
+    "secret": null
+   }
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "then one feature makes one real request",
+  "pass": true,
+  "observed": [
+   "/ask"
+  ],
+  "expected": [
+   "/ask"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "the recorder kept path, time and whether an authorization header came, no more",
+  "pass": true,
+  "observed": [
+   "path",
+   "at",
+   "authorization"
+  ],
+  "expected": [
+   "path",
+   "at",
+   "authorization"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "Open then goes to the next listed site",
+  "pass": true,
+  "observed": [
+   {
+    "mode": [
+     "own_agent"
+    ],
+    "provider": [
+     "Mill helper"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   true
+  ],
+  "expected": [
+   {
+    "mode": [
+     "own_agent"
+    ],
+    "provider": [
+     "Mill helper"
+    ],
+    "secret": [
+     ""
+    ]
+   },
+   true
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "the outside provider was never reached",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "page errors",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ }
+]

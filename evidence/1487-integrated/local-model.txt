@@ -1,0 +1,34 @@
+$ node local-model.mjs
+product 08d3bb493e10636d2c5cf57e80a4ceeefd253840, uncommitted files: 0
+PASS REAL 7 the site's settings, as the server answers them: ["local",null,{"kind":"unavailable","reason":"unreachable","provider":{"id":"shed","label":"Shed server"}},null]
+PASS REAL 7 AI features by API at the local-model site: {"Ask Hum":"ai_off","report draft":"ai_off","backlog question":"ai_off","week draft":[false,"role_refused"],"PM drafts":false,"nameplate reading":false,"PM draft from words":"ai_off","similar fixes":[false,false]}
+PASS REAL 7 and at the own-key and own-agent sites: [{"Ask Hum":"ai_off","report draft":"ai_off","backlog question":"ai_off","week draft":[false,"role_refused"],"PM drafts":false,"nameplate reading":false},{"Ask Hum":"ai_off","report draft":"ai_off","backlog question":"ai_off","week draft":[false,"role_refused"],"PM drafts":false,"nameplate reading":false}]
+PASS REAL 7 with a token: setup before it, no request yet: [{"mode":["local"],"provider":["Shed server"],"secret":[""]},[]]
+PASS REAL 7 Save with a token: one request, the check, with authorization; marker gone, count down by one: [["/check with authorization"],null,[2,2],true]
+PASS REAL 7 then one feature makes one real request, with it: ["/ask with authorization"]
+PASS REAL 7 Open then goes to the next listed site: ["own_agent"]
+PASS REAL 7 page errors: []
+PASS REAL 7 a Planner's week draft there and at the own-key site: [[false,"ai_off"],[false,"ai_off"]]
+PASS REAL 7 import matching runs at all three: [200,200,200]
+PASS REAL 7 1280: Open from another site switches and lands in setup, server chosen, no request: [{"mode":["local"],"provider":["Shed server"],"secret":[""]},true,0,[],[]]
+PASS REAL 7 the overview: what it says, no Try again, features send nothing: [true,false,true,false]
+PASS REAL 7 a feature off and on, then AI off, then on: On opens setup and saves nothing; still on the list: ["local","off",{"mode":["local"],"provider":["Shed server"],"secret":[""]},[3,3]]
+PASS REAL 7 390: Open from another site switches and lands in setup, server chosen, no request: [{"mode":["local"],"provider":["Shed server"],"secret":[""]},true,0,[],[]]
+PASS REAL 7 Ask Hum opened in the browser: a question could be sent: false
+PASS REAL 7 requests at the model before the restart, at every site: [[],[]]
+PASS REAL 7 saved there: AI has left the list: [[0,0],"/check"]
+PASS MOCKED 7 a server no longer offered: nothing filled in, the form works with another: [true,[],["Choose…"],["Barn server"],true]
+PASS MOCKED 7 page errors: []
+PASS REAL 7 after a restart and two sweeps that each reached two PMs waiting for AI: [[],[]]
+PASS REAL 7 Open lands in setup: server chosen, no token, Save, Cancel and Off possible: [{"mode":["local"],"provider":["Shed server"],"secret":[""]},true,true,true]
+PASS REAL 7 Cancel closes it with nothing chosen, and it opens again: [[],["local"],[]]
+PASS REAL 7 a failed check: one request, the check; the count, the marker and the lost token stay; a feature then sends nothing: [["/check"],[3,3],"shed",null]
+PASS REAL 7 Save without a token: one request, the check, with no authorization; marker gone, count down by one: [["/check"],null,[2,2]]
+PASS REAL 7 the site now: ["local","ready",{"mode":"local","profile":{"id":"shed","label":"Shed server"},"secret":null}]
+PASS REAL 7 then one feature makes one real request: ["/ask"]
+PASS REAL 7 the recorder kept path, time and whether an authorization header came, no more: ["path","at","authorization"]
+PASS REAL 7 Open then goes to the next listed site: [{"mode":["own_agent"],"provider":["Mill helper"],"secret":[""]},true]
+PASS REAL 7 the outside provider was never reached: []
+PASS REAL 7 page errors: []
+30 passed, 0 failed
+exit code 0

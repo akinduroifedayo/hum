@@ -1,0 +1,468 @@
+$ node --test (new tests, before their code)
+▶ AI provider setup after a restore
+  ✔ opens with the earlier mode and provider chosen, and no key (1.375315ms)
+  ✔ holds no unsaved change until a key is typed or another is chosen (0.36032ms)
+  ✔ still asks for the key (0.267615ms)
+  ✔ leaves nothing chosen when that provider is no longer offered (0.330944ms)
+  ✔ changes nothing where AI is on (0.165955ms)
+  ✔ takes a late answer only while nothing is chosen or typed (0.12623ms)
+  ✔ takes it away again, but never a typed key (0.135118ms)
+  ✔ closes on Cancel, with nothing left unsaved (0.211274ms)
+✔ AI provider setup after a restore (3.995194ms)
+▶ a local model a restore left on without its token
+  ✖ opens with its server chosen, and no token (0.934593ms)
+  ✔ can be saved with or without a new token (0.247412ms)
+  ✖ keeps a typed token when the answer comes late (0.256447ms)
+  ✔ leaves nothing open when that server is no longer offered (0.13459ms)
+✖ a local model a restore left on without its token (1.788477ms)
+▶ mail service after a restore
+  ✔ fills every field except the password, whichever answer comes first (1.447384ms)
+  ✔ holds no unsaved change until something is typed (0.234257ms)
+  ✔ leaves a typed field alone when the answer comes late (0.120344ms)
+  ✔ leaves a typed password alone when the answer comes late (0.17946ms)
+  ✔ leaves a chosen security, and the port it sets, alone (0.11179ms)
+  ✔ doesn't bring back a field cleared since (0.175338ms)
+  ✔ can be saved once the password is typed (0.269423ms)
+  ✔ asks for no password once the username is cleared (0.163992ms)
+  ✔ goes back to what was kept on Cancel (0.253674ms)
+  ✔ takes the kept settings away, and leaves what was typed (0.289043ms)
+  ✔ changes nothing where mail is on (0.1481ms)
+  ✔ says so in the status line (0.273891ms)
+✔ mail service after a restore (4.806692ms)
+▶ the answer about one site
+  ✔ asks about that site only (19.001612ms)
+  ✔ takes what is off, or nothing (0.90048ms)
+  ✔ keeps nothing Hum didn't promise to send (0.417129ms)
+  ✔ refuses one it can't trust (3.485ms)
+✔ the answer about one site (24.630436ms)
+▶ when the browser asks about a site
+  ✔ asks once as each of the four screens opens (5.877133ms)
+  ✔ asks nothing for someone who isn't Admin there (0.233113ms)
+  ✔ asks once about a site no restore touched (5.424891ms)
+  ✔ asks once when the tab comes back (0.740708ms)
+  ✔ asks nothing as a tab comes back to another screen (0.568077ms)
+  ✔ waits for a connection (0.269936ms)
+  ✔ takes a settled one off at once, and asks once more (0.67916ms)
+  ✔ drops an answer sent before something was settled (2.398954ms)
+  ✔ says while the answer for this screen is on its way (0.876749ms)
+✔ when the browser asks about a site (17.67885ms)
+▶ the same settings read again
+  ✔ stay the same object, so no form fills itself in twice (1.381959ms)
+✔ the same settings read again (1.494946ms)
+▶ an answer that never comes, or says no
+  ✔ leaves the screens as they are when a first read fails (1.496036ms)
+  ✔ keeps the last answer when a later read fails (0.421108ms)
+  ✔ forgets it on a 401 (0.428423ms)
+  ✔ forgets it on a 403 (0.372393ms)
+  ✔ forgets it on a 404 (3.200058ms)
+✔ an answer that never comes, or says no (6.123736ms)
+▶ another site, another role
+  ✔ drops one site's answer, and one still held, at the next (1.464599ms)
+  ✔ asks about the next site without waiting for the last (0.169727ms)
+  ✔ drops everything with the role, a held answer too (1.082623ms)
+  ✔ forgets it when Hum refuses the list of all sites (0.631033ms)
+✔ another site, another role (3.516514ms)
+▶ what the lists make of it
+  ✔ dates it by the open site's day (0.393985ms)
+  ✔ marks who still has no link or password, and nobody else (0.127046ms)
+  ✔ filters each list to them (0.31628ms)
+  ✔ counts someone without a password as that, not as invited (0.057901ms)
+  ✔ offers a filter only while something matches, or it is chosen (0.262078ms)
+  ✔ knows its own filters from the ones that were there (0.054491ms)
+  ✔ lands on the first match, or on the list as it is (0.132899ms)
+✔ what the lists make of it (1.562118ms)
+▶ an agent the restore made read-only
+  ✔ is told from one someone switched before or since (0.121689ms)
+✔ an agent the restore made read-only (0.16788ms)
+▶ the list after a restore
+  ✔ says what came back, then one line for each kind left (13.732105ms)
+  ✔ drops a kind with none, and a group with no line (0.799168ms)
+✔ the list after a restore (15.276776ms)
+▶ the site where mail or AI is settled
+  ✖ is the open one while it is listed (0.983985ms)
+  ✖ is otherwise the first listed (0.27031ms)
+  ✖ passes over a site this person can't open or isn't Admin at (0.157113ms)
+  ✔ is none when the open site is listed but this person isn't Admin there (0.098828ms)
+✖ the site where mail or AI is settled (1.85563ms)
+▶ a long company name
+  ✔ breaks inside a word too long for a phone's width (1.655958ms)
+✔ a long company name (1.850935ms)
+▶ the answers Hum gives
+  ✖ takes a list, or none (21.364669ms)
+  ✖ refuses one it can't show (1.792224ms)
+  ✔ closes the one it showed (0.624712ms)
+✖ the answers Hum gives (24.06708ms)
+▶ when the browser asks
+  ✔ asks nothing for someone who isn't an Admin of all sites, or outside settings (0.454773ms)
+  ✔ asks once for the menu when nothing was restored, and again on the page (19.23953ms)
+  ✔ counts again after a save, on another settings page and in a tab that comes back (0.786504ms)
+  ✔ follows the list only while its page shows (0.503841ms)
+  ✔ keeps the last list when a read fails, and says so when there is none (0.441058ms)
+✔ when the browser asks (21.686723ms)
+▶ closing the list
+  ✔ drops a read sent before it (1.224206ms)
+  ✔ offers it again when it failed, with the list as Hum has it (0.931633ms)
+✔ closing the list (2.278048ms)
+▶ losing the role
+  ✔ forgets the list, and drops what was under way (1.727612ms)
+  ✔ checks the session when Hum refuses a list it gave before (0.993278ms)
+  ✔ shows the page as it was on a server that has no list to give (0.866963ms)
+  ✔ stops asking once signed out (0.700492ms)
+✔ losing the role (4.487187ms)
+▶ a first read that fails (A)
+  ✔ goes on asking quietly after broken, then takes the list (1.118542ms)
+  ✔ goes on asking quietly after malformed, then takes the list (0.523404ms)
+  ✔ goes on asking quietly after no_connection, then takes the list (0.313995ms)
+✔ a first read that fails (A) (2.087832ms)
+▶ an answer that says no (B)
+  ✔ clears the list at once when a read gets signed_out (0.933143ms)
+  ✔ clears the list at once when Close gets signed_out (0.386515ms)
+  ✔ clears the list at once when a read gets not_allowed (0.300152ms)
+  ✔ clears the list at once when Close gets not_allowed (0.36503ms)
+  ✔ clears the list at once when a read gets not_found (0.274004ms)
+  ✔ clears the list at once when Close gets not_found (0.521973ms)
+  ✔ clears the list at once when a read gets no_route (0.248787ms)
+  ✔ clears the list at once when Close gets no_route (0.457605ms)
+  ✔ shows a later restore's list when Close can't find the old one (3.987927ms)
+  ✔ checks the session when a first read is refused (1.70598ms)
+  ✔ keeps the last list when Hum is broken or out of reach (0.74745ms)
+✔ an answer that says no (B) (10.30465ms)
+▶ an agent the restore switched off
+  ✔ says so, and offers to switch it on with a new key (44.583338ms)
+  ✔ doesn't read as switched read-only by someone (23.66986ms)
+  ✔ keeps a read-only choice made before the restore (27.21976ms)
+  ✔ shows the key once, and keeps it after it is settled (45.731138ms)
+  ✔ is read again once someone else switches it on (37.559379ms)
+  ✔ reads as today without an answer about the restore (16.144728ms)
+✔ an agent the restore switched off (196.046222ms)
+▶ a person whose link or password the restore dropped
+  ✔ reads Invited, then that the link is off, with a new one to make (5.227689ms)
+  ✔ keeps the new link on screen once it is settled (4.311303ms)
+  ✔ reads that there is no password, with the reset link as it was (2.929982ms)
+  ✔ isn't settled by a reset link (5.388909ms)
+  ✔ is read again once they set a password somewhere else (17.577748ms)
+  ✔ reads as today without an answer about the restore (3.030341ms)
+✔ a person whose link or password the restore dropped (38.962837ms)
+▶ opening People & roles from the list after a restore
+  ✔ lands on agents, filtered, with the first one open (13.567181ms)
+  ✔ lands on invitations, filtered, with the first one open (8.351737ms)
+  ✔ lands on passwords, filtered, with the first one open (7.564284ms)
+  ✔ waits for the answer about this site, then filters (8.149153ms)
+  ✔ shows the ordinary list where this site has none (12.557709ms)
+  ✔ leaves someone who has started to look around where they are (9.423642ms)
+  ✔ takes a settled one out of the list, and leaves it open (17.241565ms)
+  ✔ reads the list again when one was settled somewhere else (8.365235ms)
+  ✔ drops the filter with every marker once Hum says no (8.16537ms)
+  ✔ marks each row with what it lost (9.177541ms)
+✔ opening People & roles from the list after a restore (103.087511ms)
+▶ a first check of the restore that fails (A)
+  ✔ leaves the export page to use, and says what wasn't checked (1.751464ms)
+  ✔ says nothing once Hum has answered (0.740499ms)
+✔ a first check of the restore that fails (A) (2.603063ms)
+▶ opening AI from the list after a restore
+  ✔ opens provider setup with what the restore kept (2.087393ms)
+  ✔ opens the settings as they are where this site has none (1.177215ms)
+  ✖ opens provider setup for a local model that is on without its token (2.650044ms)
+  ✔ opens the settings as they are where another provider is on by now (1.07611ms)
+  ✖ settles nothing when AI goes off or a feature changes, only when it is set up (1.825149ms)
+✖ opening AI from the list after a restore (9.02692ms)
+▶ an export being started when the list arrives
+  ✖ stays on the page while it is sending (11.999458ms)
+  ✖ stays on the page while it is checking (2.777923ms)
+  ✖ stays on the page while it is failed (2.407306ms)
+✖ an export being started when the list arrives (17.358214ms)
+ℹ tests 122
+ℹ suites 25
+ℹ pass 110
+ℹ fail 12
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3163.553572
+
+✖ failing tests:
+
+test at apps/web/test/ai-after-restore-1487.test.ts:130:3
+✖ opens with its server chosen, and no token (0.934593ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  null !== 'local'
+  
+      at TestContext.<anonymous> (file:///home/user/hum/apps/web/test/ai-after-restore-1487.test.ts:133:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Test.start (node:internal/test_runner/test:944:17)
+      at node:internal/test_runner/test:1440:71
+      at node:internal/per_context/primordials:466:82
+      at new Promise (<anonymous>)
+      at new SafePromise (node:internal/per_context/primordials:435:3)
+      at node:internal/per_context/primordials:466:9
+      at Array.map (<anonymous>) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: 'local',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at apps/web/test/ai-after-restore-1487.test.ts:158:3
+✖ keeps a typed token when the answer comes late (0.256447ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  null !== 'local'
+  
+      at TestContext.<anonymous> (file:///home/user/hum/apps/web/test/ai-after-restore-1487.test.ts:171:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:744:18)
+      at Test.postRun (node:internal/test_runner/test:1173:19)
+      at Test.run (node:internal/test_runner/test:1101:12)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: 'local',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at apps/web/test/restored-1487.test.ts:133:3
+✖ is the open one while it is listed (0.983985ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  null !== 'site-C3'
+  
+      at TestContext.<anonymous> (file:///home/user/hum/apps/web/test/restored-1487.test.ts:134:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Test.start (node:internal/test_runner/test:944:17)
+      at node:internal/test_runner/test:1440:71
+      at node:internal/per_context/primordials:466:82
+      at new Promise (<anonymous>)
+      at new SafePromise (node:internal/per_context/primordials:435:3)
+      at node:internal/per_context/primordials:466:9
+      at Array.map (<anonymous>) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: 'site-C3',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at apps/web/test/restored-1487.test.ts:140:3
+✖ is otherwise the first listed (0.27031ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  null !== 'site-B2'
+  
+      at TestContext.<anonymous> (file:///home/user/hum/apps/web/test/restored-1487.test.ts:141:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:744:18)
+      at Test.postRun (node:internal/test_runner/test:1173:19)
+      at Test.run (node:internal/test_runner/test:1101:12)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1442:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: 'site-B2',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at apps/web/test/restored-1487.test.ts:147:3
+✖ passes over a site this person can't open or isn't Admin at (0.157113ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  null !== 'site-C3'
+  
+      at TestContext.<anonymous> (file:///home/user/hum/apps/web/test/restored-1487.test.ts:149:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:744:18)
+      at Test.postRun (node:internal/test_runner/test:1173:19)
+      at Test.run (node:internal/test_runner/test:1101:12)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: 'site-C3',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at apps/web/test/restored-1487.test.ts:178:3
+✖ takes a list, or none (21.364669ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  ... Skipped lines
+  
+    {
+      ok: true,
+      value: {
+        files: 8214,
+        finished_at: '2026-12-24T10:05:00Z',
+  ...
+        },
+  -     sites: {
+  -       ai: [
+  -         'ai-site-1'
+  -       ],
+  -       mail: [
+  -         'mail-site-1',
+  -         'mail-site-2'
+  -       ]
+  -     }
+      }
+    }
+  
+      at TestContext.<anonymous> (file:///home/user/hum/apps/web/test/restored-1487.test.ts:183:12)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1442:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { ok: true, value: { id: 'restore-1', organisation: 'Northfield Foods', made_at: '2026-12-24T08:40:00Z', finished_at: '2026-12-24T10:05:00Z', records: 512138, files: 8214, remaining: [Object] } },
+    expected: { ok: true, value: { id: 'restore-1', organisation: 'Northfield Foods', made_at: '2026-12-24T08:40:00Z', finished_at: '2026-12-24T10:05:00Z', records: 512138, files: 8214, remaining: [Object], sites: [Object] } },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at apps/web/test/restored-1487.test.ts:189:3
+✖ refuses one it can't show (1.792224ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  true !== false
+  
+      at TestContext.<anonymous> (file:///home/user/hum/apps/web/test/restored-1487.test.ts:206:14)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at apps/web/test/settle-after-restore-1487.test.ts:692:3
+✖ opens provider setup for a local model that is on without its token (2.650044ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + undefined
+  - {
+  -   mode: 'local',
+  -   provider: {
+  -     id: 'shed',
+  -     label: 'Shed'
+  -   }
+  - }
+  
+      at TestContext.<anonymous> (file:///home/user/hum/apps/web/test/settle-after-restore-1487.test.ts:694:12)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { mode: 'local', provider: { id: 'shed', label: 'Shed' } },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at apps/web/test/settle-after-restore-1487.test.ts:701:3
+✖ settles nothing when AI goes off or a feature changes, only when it is set up (1.825149ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   'ai'
+  - ]
+  
+      at file:///home/user/hum/apps/web/test/settle-after-restore-1487.test.ts:733:14
+      at async inWindow (file:///home/user/hum/apps/web/test/settle-after-restore-1487.test.ts:54:12)
+      at async TestContext.<anonymous> (file:///home/user/hum/apps/web/test/settle-after-restore-1487.test.ts:718:5)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'ai' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at apps/web/test/settle-after-restore-1487.test.ts:784:5
+✖ stays on the page while it is sending (11.999458ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(find(shown, "ExportPanel"))
+  
+      at TestContext.<anonymous> (file:///home/user/hum/apps/web/test/settle-after-restore-1487.test.ts:791:16)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Test.start (node:internal/test_runner/test:944:17)
+      at node:internal/test_runner/test:1440:71
+      at node:internal/per_context/primordials:466:82
+      at new Promise (<anonymous>)
+      at new SafePromise (node:internal/per_context/primordials:435:3)
+      at node:internal/per_context/primordials:466:9
+      at Array.map (<anonymous>) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at apps/web/test/settle-after-restore-1487.test.ts:784:5
+✖ stays on the page while it is checking (2.777923ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(find(shown, "ExportPanel"))
+  
+      at TestContext.<anonymous> (file:///home/user/hum/apps/web/test/settle-after-restore-1487.test.ts:791:16)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:744:18)
+      at Test.postRun (node:internal/test_runner/test:1173:19)
+      at Test.run (node:internal/test_runner/test:1101:12)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1442:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at apps/web/test/settle-after-restore-1487.test.ts:784:5
+✖ stays on the page while it is failed (2.407306ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(find(shown, "ExportPanel"))
+  
+      at TestContext.<anonymous> (file:///home/user/hum/apps/web/test/settle-after-restore-1487.test.ts:791:16)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:744:18)
+      at Test.postRun (node:internal/test_runner/test:1173:19)
+      at Test.run (node:internal/test_runner/test:1101:12)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+exit code 1

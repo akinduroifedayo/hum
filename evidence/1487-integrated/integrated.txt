@@ -1,0 +1,78 @@
+$ node integrated.mjs
+product 08d3bb493e10636d2c5cf57e80a4ceeefd253840, uncommitted files: 0
+PASS REAL 2 the list at a site with nothing left: [["Agents and integrations, 1","Invitations, 1","Mail, 2 sites","Passwords for everyone else, 2","AI"],["Open Agents and integrations, 1","Open Invitations, 1","Open Mail, 2 sites","Open Passwords for everyone else, 2","Open AI"]]
+PASS REAL 2 Open Mail goes to the first listed site by code, filled in: ["Nordhall Works","nord-mail.example.test|587|nord||Nordhall"]
+PASS REAL 2 focus after it, by keyboard: "H1 Mail service"
+PASS REAL 2 only that site was asked about: ["Nordhall Works"]
+PASS REAL requests reads for one Open with a switch: that site's list, the overview: [1,1]
+PASS REAL 2 every frame: no settings but Nordhall's, at Nordhall: ["Nordhall Works: nord-mail.example.test"]
+PASS REAL 3 before: on, with no token, and on the list: [["local",null],[2,3]]
+PASS REAL 4 closed: list and badge gone, focus on the title: [["Full export"],null,"H1 Full export"]
+PASS REAL 3 Open lands in setup: its server chosen, no token, Save possible: [{"mode":["local"],"provider":["Shed server"],"secret":[""]},true]
+PASS REAL 3 focus, and reads to open it: ["BUTTON",1]
+PASS REAL 2 a switch with unsaved changes asks; Keep editing keeps site and text: [true,"Nordhall Works","Typed by Ada"]
+PASS REAL 3 after a feature is switched, it is still on the list: [true,[2,3]]
+PASS REAL 2 Back with unsaved changes: the browser asks, and staying keeps them: [1,"Typed by Ada"]
+PASS REAL 3 after AI is turned off, too: [2,3]
+PASS REAL 3 and setup still opens with that server, without a reload: {"mode":["local"],"provider":["Shed server"],"secret":[""]}
+PASS REAL 4 settling one lowers the count and leaves the list open: ["Mail",["Full export 5 to finish"]]
+PASS REAL 4 also after a reload: ["Mail",["Full export 5 to finish"],null]
+PASS REAL 3 and after one: {"mode":["local"],"provider":["Shed server"],"secret":[""]}
+PASS REAL 2 typed at a site with nothing left, then towards the list, Keep editing: same site, page and text, nothing asked for: ["Mail service","typed.example.test",[]]
+PASS REAL 2 Open then goes to the other site: ["mail.example.test|587|mill||Tinmill maintenance",["Tinmill"]]
+PASS REAL 2 Open AI stays at the open site while that is listed, though it isn't first: [{"mode":["own_key"],"provider":["Sample AI"],"secret":[""]},["Tinmill"]]
+PASS REAL 4 after closing, each screen still shows what is off: [3,1,"mail.example.test|587|mill||Tinmill maintenance",{"mode":["own_key"],"provider":["Sample AI"],"secret":[""]},["Full export"]]
+PASS REAL 2 left it, then Open: Nordhall's Mail service, filled in, one read of its list, no other site asked: ["Nordhall Works","nord-mail.example.test|587|nord||Nordhall",1,["Nordhall Works"]]
+PASS REAL 2 from a site with nothing left it goes to the first: own agent: {"mode":["own_agent"],"provider":["Mill helper"],"secret":[""]}
+PASS REAL 2 page errors: []
+PASS REAL (answer held back) 3 a late answer leaves the typed token, and the focus, alone: ["typed-by-ada",true]
+PASS REAL (answer held back) 3 and fills no server in beside it: ["Choose…"]
+PASS FORCED 2 the one slot Request links fills once it has unsaved changes: 1
+PASS REAL 3 saved without a token: on, settled, one read after it: [["local",null],[2,2],1]
+PASS REAL 2 Open AI now leaves this site for the first one listed: {"mode":["own_agent"],"provider":["Mill helper"],"secret":[""]}
+PASS REAL 3 page errors: []
+PASS SEEDED 2 a listed site hidden since the read: none of its settings, page usable: [false,true,[]]
+PASS REAL 4 after a reload, each screen still shows what is off: [3,1,"mail.example.test|587|mill||Tinmill maintenance",{"mode":["own_key"],"provider":["Sample AI"],"secret":[""]},["Full export"]]
+PASS FORCED 2 Open with unsaved changes, Stay: no switch while asked, nor later, after the list is read again: [["Example Foods Ltd is back",false,[]],["Example Foods Ltd is back",false,[]],true]
+PASS FORCED 2 Open with unsaved changes, Leave: Nordhall's Mail service, filled in, one read of its list, no other site asked: ["Nordhall Works","nord-mail.example.test|587|nord||Nordhall",1,["Nordhall Works"]]
+PASS REAL 2 page errors: []
+PASS MOCKED 2 AI is left only at a site this person can't open: the line without Open; Mail keeps its own: [["Agents and integrations, 1","Invitations, 1","Mail, 2 sites","Passwords for everyone else, 2","AI"],["Open Mail, 2 sites"]]
+PASS MOCKED 2 the hidden site is passed over: never asked about, never named: [["Nordhall Works"],false,false]
+PASS MOCKED 2 page errors: []
+PASS REAL 4 and can still settle it: two of three AI sites done, the local one with a token: [[{"kind":"ai","n":1}],true,null]
+PASS REAL roles Ada took the role away: 200
+PASS REAL 4 settled stays settled after a reload: no form opened by the restore: []
+PASS REAL 4 page errors: []
+PASS REAL (answer held back) roles role lost with the list open: it goes, and the late answer shows nothing: [false,[]]
+PASS REAL roles Ada gave the role back: 200
+PASS MOCKED list, REAL site 2 a stale list: the ordinary page, one site asked, the overview read again once: ["||||",false,["Home Plant"],1]
+PASS REAL roles Ada took the role away again: 200
+PASS MOCKED list, REAL site 2 the same for AI: ["AI settings",[]]
+PASS REAL 5 a restored import: the reason, and no Undo; opening Import sent nothing: [0,[]]
+PASS REAL 5 page errors: []
+PASS REAL (answer held back) roles role lost between Open and the answers: none of that site's settings, before or after: [false,false,[]]
+PASS REAL roles Ada gave the role back: 200
+PASS REAL roles Ada took the role away once more: 200
+PASS REAL leaks answers, pages and browser storage: secrets or hashes found, restore details stored: [[],0,false]
+PASS REAL leaks every server's log: []
+PASS REAL roles Open pressed just after the role went: Hum refuses, and nothing of that site shows: [false,[]]
+PASS REAL sizes 390: sideways scroll on list, Mail, list, AI; focus lost: [[0,0,0,0],[false,false],[]]
+PASS REAL sizes 1280: sideways scroll on list, Mail, list, AI; focus lost: [[0,0,0,0],[false,false],[]]
+PASS REAL sizes zoom-200: sideways scroll on list, Mail, list, AI; focus lost: [[0,0,0,0],[false,false],[]]
+PASS MOCKED failure, REAL list and start 1 the list arrives while a start is under way: both show, the button says so: [true,5]
+PASS MOCKED failure, REAL list and start 1 one export was made, and focus is not lost: [1,false]
+PASS REAL 1 Full export from unsaved Request links asks first: [1,"Request links"]
+PASS REAL 1 page errors: []
+PASS REAL sizes 390: the local model's setup: [0,{"mode":["local"],"provider":["Shed server"],"secret":[""]},[]]
+PASS REAL 2 Back after Open, with a switch and without: the page loaded before the list; Forward as in e88eaa334: {"switched":["Home",0,false,"Home",[]],"same site":["Home",0,false,"Home",[]],"same site, e88eaa334":["Home",0,false,"Home",[]]}
+PASS REAL roles an Admin of one site: no list, no request for one: [false,0,true]
+PASS REAL sizes 1280: the local model's setup: [0,{"mode":["local"],"provider":["Shed server"],"secret":[""]},[]]
+PASS REAL sizes zoom-200: the local model's setup: [0,{"mode":["local"],"provider":["Shed server"],"secret":[""]},[]]
+PASS REAL roles a Planner: no list, no request for one, none for the site's: [false,0,0]
+PASS REAL roles a Technician: no list, no request for one, none for the site's: [false,0,0]
+PASS REAL roles a contractor guest: no list, no request for one, none for the site's: [false,0,0]
+PASS REAL pictures before and after, same restored data: true
+PASS REAL pictures before: one of two settled: [200,"Mail"]
+PASS REAL pictures after: one of two settled: [200,"Mail"]
+74 passed, 0 failed
+exit code 0

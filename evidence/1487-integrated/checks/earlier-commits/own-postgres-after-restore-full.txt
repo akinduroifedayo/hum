@@ -1,0 +1,235 @@
+$ node --test test/after-restore-1487.test.ts
+product 8a652026c3fece30335a00bbb90148f8670d3bff, uncommitted files: 0
+TAP version 13
+# (node:26059) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: after a restore (\#1487)
+    # Subtest: lists what a package from this Hum left switched off
+    ok 1 - lists what a package from this Hum left switched off
+      ---
+      duration_ms: 6934.914678
+      type: 'test'
+      ...
+    # Subtest: lists what a package from a Hum before 0200 left switched off
+    ok 2 - lists what a package from a Hum before 0200 left switched off
+      ---
+      duration_ms: 9066.553785
+      type: 'test'
+      ...
+    # Subtest: leaves mail and AI that never had a password or key switched on, and falls back to no other site
+    ok 3 - leaves mail and AI that never had a password or key switched on, and falls back to no other site
+      ---
+      duration_ms: 8084.380831
+      type: 'test'
+      ...
+    # Subtest: turns mail back on only with a password, one site at a time
+    ok 4 - turns mail back on only with a password, one site at a time
+      ---
+      duration_ms: 7183.875371
+      type: 'test'
+      ...
+    # Subtest: settles AI only when the key passes its check
+    ok 5 - settles AI only when the key passes its check
+      ---
+      duration_ms: 7490.608039
+      type: 'test'
+      ...
+    # Subtest: leaves AI on a local server that had a token on, and listed until it is saved again
+    ok 6 - leaves AI on a local server that had a token on, and listed until it is saved again
+      ---
+      duration_ms: 6808.963844
+      type: 'test'
+      ...
+    # Subtest: leaves AI on that didn't use the key the site also had
+    ok 7 - leaves AI on that didn't use the key the site also had
+      ---
+      duration_ms: 7687.80416
+      type: 'test'
+      ...
+    # Subtest: switches an agent on with a new key, as read-only as it was, and never revives an old one
+    ok 8 - switches an agent on with a new key, as read-only as it was, and never revives an old one
+      ---
+      duration_ms: 8362.770855
+      type: 'test'
+      ...
+    # Subtest: leaves an agent with no live key as it was, so its new key works as it did
+    ok 9 - leaves an agent with no live key as it was, so its new key works as it did
+      ---
+      duration_ms: 7387.430229
+      type: 'test'
+      ...
+    # Subtest: keeps an agent's read-only off through a second restore when an Admin turned it off before its new key
+    ok 10 - keeps an agent's read-only off through a second restore when an Admin turned it off before its new key
+      ---
+      duration_ms: 15510.074661
+      type: 'test'
+      ...
+    # Subtest: keeps read-only that an Admin chose after the restore
+    ok 11 - keeps read-only that an Admin chose after the restore
+      ---
+      duration_ms: 7310.063392
+      type: 'test'
+      ...
+    # Subtest: makes an invitation again and counts passwords as people set them
+    ok 12 - makes an invitation again and counts passwords as people set them
+      ---
+      duration_ms: 7519.472045
+      type: 'test'
+      ...
+    # Subtest: tells only a signed-in company Admin, and a site's Admin about that site
+    ok 13 - tells only a signed-in company Admin, and a site's Admin about that site
+      ---
+      duration_ms: 8166.192967
+      type: 'test'
+      ...
+    # Subtest: closes the list for good and leaves everything off
+    ok 14 - closes the list for good and leaves everything off
+      ---
+      duration_ms: 7053.513818
+      type: 'test'
+      ...
+    # Subtest: is the usual page once nothing is left, and before any restore
+    ok 15 - is the usual page once nothing is left, and before any restore
+      ---
+      duration_ms: 7455.657324
+      type: 'test'
+      ...
+    # Subtest: carries what is still off through a second restore
+    ok 16 - carries what is still off through a second restore
+      ---
+      duration_ms: 22353.897257
+      type: 'test'
+      ...
+    # Subtest: over several sites
+        # Subtest: counts only who a company Admin finds in a live site's lists
+        ok 1 - counts only who a company Admin finds in a live site's lists
+          ---
+          duration_ms: 10161.213468
+          type: 'test'
+          ...
+        # Subtest: leaves out what nobody could settle, and keeps its marker
+            # Subtest: a person with no role
+            ok 1 - a person with no role
+              ---
+              duration_ms: 19.744059
+              type: 'test'
+              ...
+            # Subtest: an invitation with no role
+            ok 2 - an invitation with no role
+              ---
+              duration_ms: 27.180104
+              type: 'test'
+              ...
+            # Subtest: a person at a removed site
+            ok 3 - a person at a removed site
+              ---
+              duration_ms: 13.420728
+              type: 'test'
+              ...
+            # Subtest: an invitation at a removed site
+            ok 4 - an invitation at a removed site
+              ---
+              duration_ms: 9.564558
+              type: 'test'
+              ...
+            # Subtest: a guest of a removed site
+            ok 5 - a guest of a removed site
+              ---
+              duration_ms: 12.840971
+              type: 'test'
+              ...
+            # Subtest: an agent at a removed site
+            ok 6 - an agent at a removed site
+              ---
+              duration_ms: 11.603108
+              type: 'test'
+              ...
+            # Subtest: a person whose access ended
+            ok 7 - a person whose access ended
+              ---
+              duration_ms: 9.250187
+              type: 'test'
+              ...
+            # Subtest: an agent whose person's access ended
+            ok 8 - an agent whose person's access ended
+              ---
+              duration_ms: 14.339137
+              type: 'test'
+              ...
+            1..8
+        ok 2 - leaves out what nobody could settle, and keeps its marker
+          ---
+          duration_ms: 10693.478909
+          type: 'test'
+          ...
+        # Subtest: names the affected sites to an Admin of another one, by code, as each is settled
+        ok 3 - names the affected sites to an Admin of another one, by code, as each is settled
+          ---
+          duration_ms: 10136.913996
+          type: 'test'
+          ...
+        # Subtest: counts someone again once they have a role, until they are settled
+        ok 4 - counts someone again once they have a role, until they are settled
+          ---
+          duration_ms: 7914.957644
+          type: 'test'
+          ...
+        # Subtest: holds nothing but counts, site ids and the organisation's name
+        ok 5 - holds nothing but counts, site ids and the organisation's name
+          ---
+          duration_ms: 8231.590965
+          type: 'test'
+          ...
+        1..5
+    ok 17 - over several sites
+      ---
+      duration_ms: 53528.875546
+      type: 'suite'
+      ...
+    # Subtest: leaves out someone with no role, but not an agent with none
+    ok 18 - leaves out someone with no role, but not an agent with none
+      ---
+      duration_ms: 8783.841749
+      type: 'test'
+      ...
+    # Subtest: leaves out everyone whose only site is removed, and is null when that is all there is
+        # Subtest: agents at another site
+        ok 1 - agents at another site
+          ---
+          duration_ms: 12.925381
+          type: 'test'
+          ...
+        # Subtest: the counts
+        ok 2 - the counts
+          ---
+          duration_ms: 4.800576
+          type: 'test'
+          ...
+        1..2
+    ok 19 - leaves out everyone whose only site is removed, and is null when that is all there is
+      ---
+      duration_ms: 7894.193827
+      type: 'test'
+      ...
+    # Subtest: writes no marker when the restore fails at the end
+    ok 20 - writes no marker when the restore fails at the end
+      ---
+      duration_ms: 6629.550185
+      type: 'test'
+      ...
+    1..20
+ok 1 - after a restore (\#1487)
+  ---
+  duration_ms: 225276.313846
+  type: 'suite'
+  ...
+1..1
+# tests 34
+# suites 2
+# pass 34
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 226501.09483
+exit code 0

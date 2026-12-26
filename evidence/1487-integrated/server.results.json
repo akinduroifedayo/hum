@@ -1,0 +1,480 @@
+[
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "before the export, on the source: each of these worked",
+  "pass": true,
+  "observed": {
+   "agentKey": 200,
+   "phone": 200,
+   "web": 200,
+   "invite": "ok",
+   "reset": "ok"
+  },
+  "expected": {
+   "agentKey": 200,
+   "phone": 200,
+   "web": 200,
+   "invite": "ok",
+   "reset": "ok"
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "after the restore: old agent key, phone session, web session",
+  "pass": true,
+  "observed": [
+   401,
+   401,
+   401
+  ],
+  "expected": [
+   401,
+   401,
+   401
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "old invite link, old reset link",
+  "pass": true,
+  "observed": [
+   "used_or_unknown",
+   "used_or_unknown"
+  ],
+  "expected": [
+   "used_or_unknown",
+   "used_or_unknown"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "and neither sets a password",
+  "pass": true,
+  "observed": [
+   true,
+   true
+  ],
+  "expected": [
+   true,
+   true
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "an old password signs nobody in but the restoring Admin",
+  "pass": true,
+  "observed": true,
+  "expected": true
+ },
+ {
+  "level": "REAL (site hidden by the test, SEEDED)",
+  "check": "2",
+  "what": "once the quarry is hidden, the real server names it no more",
+  "pass": true,
+  "observed": {
+   "mail": [
+    "98bd1eab-bee8-48af-8a1a-4263c38b92cc",
+    "6dce8c00-bd0e-49ae-a2c3-927ea8fc12b7"
+   ],
+   "ai": [
+    "98bd1eab-bee8-48af-8a1a-4263c38b92cc",
+    "6dce8c00-bd0e-49ae-a2c3-927ea8fc12b7",
+    "0c16bc46-7d5b-409d-95f1-cd0084a10140"
+   ]
+  },
+  "expected": {
+   "mail": [
+    "98bd1eab-bee8-48af-8a1a-4263c38b92cc",
+    "6dce8c00-bd0e-49ae-a2c3-927ea8fc12b7"
+   ],
+   "ai": [
+    "98bd1eab-bee8-48af-8a1a-4263c38b92cc",
+    "6dce8c00-bd0e-49ae-a2c3-927ea8fc12b7",
+    "0c16bc46-7d5b-409d-95f1-cd0084a10140"
+   ]
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "leaks",
+  "what": "secrets and hashes looked for",
+  "pass": true,
+  "observed": [
+   9,
+   true
+  ],
+  "expected": [
+   9,
+   true
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "leaks",
+  "what": "in the overview and five sites' answers",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL",
+  "check": "leaks",
+  "what": "words like password, key, token, hash or link as field names there",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL",
+  "check": "leaks",
+  "what": "in the logs of every server of this run",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL",
+  "check": "access",
+  "what": "overview, off at Tinmill, off at Nordhall, Close",
+  "pass": true,
+  "observed": {
+   "signed out": [
+    401,
+    401,
+    401,
+    401
+   ],
+   "agent key, Admin at that site": [
+    403,
+    403,
+    403,
+    403
+   ],
+   "contractor guest": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "Technician": [
+    404,
+    403,
+    404,
+    404
+   ],
+   "Planner": [
+    404,
+    403,
+    404,
+    404
+   ],
+   "Admin of one site": [
+    404,
+    200,
+    404,
+    404
+   ],
+   "company Admin": [
+    200,
+    200,
+    200,
+    200
+   ]
+  },
+  "expected": {
+   "signed out": [
+    401,
+    401,
+    401,
+    401
+   ],
+   "agent key, Admin at that site": [
+    403,
+    403,
+    403,
+    403
+   ],
+   "contractor guest": [
+    404,
+    404,
+    404,
+    404
+   ],
+   "Technician": [
+    404,
+    403,
+    404,
+    404
+   ],
+   "Planner": [
+    404,
+    403,
+    404,
+    404
+   ],
+   "Admin of one site": [
+    404,
+    200,
+    404,
+    404
+   ],
+   "company Admin": [
+    200,
+    200,
+    200,
+    200
+   ]
+  }
+ },
+ {
+  "level": "REAL",
+  "check": "access",
+  "what": "Close: malformed id, unknown id",
+  "pass": true,
+  "observed": [
+   400,
+   404
+  ],
+  "expected": [
+   400,
+   404
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "the overview names the sites of mail and AI by site code (the quarry isn't hidden yet in this copy)",
+  "pass": true,
+  "observed": [
+   {
+    "mail": [
+     "4cd60e0d-b7a2-4d6c-96d1-444db5703e57",
+     "98bd1eab-bee8-48af-8a1a-4263c38b92cc",
+     "6dce8c00-bd0e-49ae-a2c3-927ea8fc12b7"
+    ],
+    "ai": [
+     "4cd60e0d-b7a2-4d6c-96d1-444db5703e57",
+     "98bd1eab-bee8-48af-8a1a-4263c38b92cc",
+     "6dce8c00-bd0e-49ae-a2c3-927ea8fc12b7",
+     "0c16bc46-7d5b-409d-95f1-cd0084a10140"
+    ]
+   },
+   3,
+   4
+  ],
+  "expected": [
+   {
+    "mail": [
+     "4cd60e0d-b7a2-4d6c-96d1-444db5703e57",
+     "98bd1eab-bee8-48af-8a1a-4263c38b92cc",
+     "6dce8c00-bd0e-49ae-a2c3-927ea8fc12b7"
+    ],
+    "ai": [
+     "4cd60e0d-b7a2-4d6c-96d1-444db5703e57",
+     "98bd1eab-bee8-48af-8a1a-4263c38b92cc",
+     "6dce8c00-bd0e-49ae-a2c3-927ea8fc12b7",
+     "0c16bc46-7d5b-409d-95f1-cd0084a10140"
+    ]
+   },
+   3,
+   4
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "the restored import is listed",
+  "pass": true,
+  "observed": [
+   200,
+   true
+  ],
+  "expected": [
+   200,
+   true
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "it could be undone before the export; now it can't, and Hum refuses it",
+  "pass": true,
+  "observed": [
+   "ready",
+   "restored",
+   [
+    409,
+    "restored"
+   ],
+   [
+    409,
+    "restored"
+   ]
+  ],
+  "expected": [
+   "ready",
+   "restored",
+   [
+    409,
+    "restored"
+   ],
+   [
+    409,
+    "restored"
+   ]
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "import previews work at sites with AI off",
+  "pass": true,
+  "observed": [
+   200,
+   200
+  ],
+  "expected": [
+   200,
+   200
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "AI mode, Ask Hum's switch and key: own key, own agent",
+  "pass": true,
+  "observed": [
+   [
+    "off",
+    true,
+    null
+   ],
+   [
+    "off",
+    true,
+    null
+   ]
+  ],
+  "expected": [
+   [
+    "off",
+    true,
+    null
+   ],
+   [
+    "off",
+    true,
+    null
+   ]
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "Ask Hum at the own-key and own-agent sites",
+  "pass": true,
+  "observed": [
+   "ai_off",
+   "ai_off"
+  ],
+  "expected": [
+   "ai_off",
+   "ai_off"
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "mail that waited in the source, and here",
+  "pass": true,
+  "observed": [
+   true,
+   0
+  ],
+  "expected": [
+   true,
+   0
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "phones that could get a push",
+  "pass": true,
+  "observed": 0,
+  "expected": 0
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "in over a minute, with two rounds of every sweep and the requests above, this server looked up or connected to",
+  "pass": true,
+  "observed": [],
+  "expected": []
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "the local model's settings as the server answers them",
+  "pass": true,
+  "observed": [
+   "local",
+   null,
+   {
+    "kind": "unavailable",
+    "reason": "unreachable",
+    "provider": {
+     "id": "shed",
+     "label": "Shed server"
+    }
+   },
+   null
+  ],
+  "expected": [
+   "local",
+   null,
+   {
+    "kind": "unavailable",
+    "reason": "unreachable",
+    "provider": {
+     "id": "shed",
+     "label": "Shed server"
+    }
+   },
+   null
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "7",
+  "what": "Ask Hum there, and still nothing looked up or connected to",
+  "pass": true,
+  "observed": [
+   "ai_off",
+   []
+  ],
+  "expected": [
+   "ai_off",
+   []
+  ]
+ },
+ {
+  "level": "REAL",
+  "check": "5",
+  "what": "control: once an Admin sets AI up again, the provider is reached",
+  "pass": true,
+  "observed": [
+   200,
+   true
+  ],
+  "expected": [
+   200,
+   true
+  ]
+ }
+]

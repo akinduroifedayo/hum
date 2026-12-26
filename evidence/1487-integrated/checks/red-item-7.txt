@@ -1,0 +1,190 @@
+The new tests on the merge d57d62b, before their code (awaitsSetup only a stub that says false)
+▶ AI provider setup after a restore
+  ✔ opens with the earlier mode and provider chosen, and no key (1.453117ms)
+  ✔ holds no unsaved change until a key is typed or another is chosen (0.370937ms)
+  ✔ still asks for the key (0.29383ms)
+  ✔ leaves nothing chosen when that provider is no longer offered (0.331433ms)
+  ✔ changes nothing where AI is on (0.116391ms)
+  ✔ takes a late answer only while nothing is chosen or typed (0.11966ms)
+  ✔ takes it away again, but never a typed key (0.127061ms)
+  ✔ closes on Cancel, with nothing left unsaved (0.156363ms)
+✔ AI provider setup after a restore (4.06818ms)
+▶ a local model a restore left on without its token
+  ✔ opens with its server chosen, and no token (0.250804ms)
+  ✔ can be saved with or without a new token (0.32077ms)
+  ✔ can be turned off, or cancelled and opened again (0.169747ms)
+  ✔ keeps a typed token when the answer comes late (0.098967ms)
+  ✔ chooses no server when the answer names none this install offers (0.114261ms)
+  ✖ waits for setup until one is saved (0.868517ms)
+  ✔ is not switched back on without setup once AI is off (0.137734ms)
+✖ a local model a restore left on without its token (2.230326ms)
+▶ an agent the restore switched off
+  ✔ says so, and offers to switch it on with a new key (43.06096ms)
+  ✔ doesn't read as switched read-only by someone (25.826961ms)
+  ✔ keeps a read-only choice made before the restore (22.961347ms)
+  ✔ shows the key once, and keeps it after it is settled (43.700535ms)
+  ✔ is read again once someone else switches it on (35.153522ms)
+  ✔ reads as today without an answer about the restore (14.216376ms)
+✔ an agent the restore switched off (185.968414ms)
+▶ a person whose link or password the restore dropped
+  ✔ reads Invited, then that the link is off, with a new one to make (4.788249ms)
+  ✔ keeps the new link on screen once it is settled (3.691115ms)
+  ✔ reads that there is no password, with the reset link as it was (2.604443ms)
+  ✔ isn't settled by a reset link (4.747562ms)
+  ✔ is read again once they set a password somewhere else (16.550387ms)
+  ✔ reads as today without an answer about the restore (2.843276ms)
+✔ a person whose link or password the restore dropped (35.597359ms)
+▶ opening People & roles from the list after a restore
+  ✔ lands on agents, filtered, with the first one open (12.661443ms)
+  ✔ lands on invitations, filtered, with the first one open (7.809701ms)
+  ✔ lands on passwords, filtered, with the first one open (7.009051ms)
+  ✔ waits for the answer about this site, then filters (10.614544ms)
+  ✔ shows the ordinary list where this site has none (7.618235ms)
+  ✔ leaves someone who has started to look around where they are (7.943583ms)
+  ✔ takes a settled one out of the list, and leaves it open (7.587733ms)
+  ✔ reads the list again when one was settled somewhere else (7.351462ms)
+  ✔ drops the filter with every marker once Hum says no (7.472616ms)
+  ✔ marks each row with what it lost (8.499299ms)
+✔ opening People & roles from the list after a restore (84.979517ms)
+▶ a first check of the restore that fails (A)
+  ✔ leaves the export page to use, and says what wasn't checked (1.562233ms)
+  ✔ says nothing once Hum has answered (0.708338ms)
+✔ a first check of the restore that fails (A) (2.363762ms)
+▶ opening AI from the list after a restore
+  ✔ opens provider setup with what the restore kept (1.901696ms)
+  ✔ opens the settings as they are where this site has none (1.079463ms)
+  ✔ opens provider setup for a local model that is on without its token (1.429768ms)
+  ✖ opens it with nothing filled in when Hum can't say what was there (1.633797ms)
+  ✖ opens the settings as they are where another provider is on by now (3.240282ms)
+  ✔ settles nothing when AI goes off or a feature changes, only when it is set up (2.27175ms)
+✖ opening AI from the list after a restore (11.783413ms)
+▶ an export being started when the list arrives
+  ✔ stays on the page while it is sending (6.901938ms)
+  ✔ stays on the page while it is checking (2.678866ms)
+  ✔ stays on the page while it is failed (3.239154ms)
+✔ an export being started when the list arrives (12.947598ms)
+ℹ tests 48
+ℹ suites 8
+ℹ pass 45
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2454.717509
+
+✖ failing tests:
+
+test at test/ai-after-restore-1487.test.ts:217:3
+✖ waits for setup until one is saved (0.868517ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  false !== true
+  
+      at TestContext.<anonymous> (file:///home/user/hum/apps/web/test/ai-after-restore-1487.test.ts:224:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:744:18)
+      at Test.postRun (node:internal/test_runner/test:1173:19)
+      at Test.run (node:internal/test_runner/test:1101:12)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/settle-after-restore-1487.test.ts:707:3
+✖ opens it with nothing filled in when Hum can't say what was there (1.633797ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - null
+  
+      at TestContext.<anonymous> (file:///home/user/hum/apps/web/test/settle-after-restore-1487.test.ts:709:12)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: null,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/settle-after-restore-1487.test.ts:712:3
+✖ opens the settings as they are where another provider is on by now (3.240282ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + {
+  +   '$$typeof': Symbol(react.transitional.element),
+  +   _owner: null,
+  +   _store: {},
+  +   key: 'site-1',
+  +   props: {
+  +     api: {
+  +       settings: [AsyncFunction: settings]
+  +     },
+  +     clearNotice: [Function: noop],
+  +     kept: {
+  +       mode: 'local',
+  +       provider: {
+  +         id: 'shed',
+  +         label: 'Shed'
+  +       }
+  +     },
+  +     note: null,
+  +     notify: [Function: noop],
+  +     onBack: [Function: closeDetail],
+  +     onDirty: [Function (anonymous)],
+  +     onFailure: [Function (anonymous)],
+  +     onReload: [Function (anonymous)],
+  +     onSaved: [Function: acceptSetup],
+  +     online: true,
+  +     siteId: 'site-1',
+  +     siteName: 'Quarry Yard',
+  +     view: {
+  +       catalog: {
+  +         agents: [],
+  +         local_servers: [
+  +           {
+  +             id: 'shed',
+  +             label: 'Shed'
+  +           }
+  +         ],
+  +         managed: null,
+  +         providers: []
+  +       },
+  +       install: 'self_host',
+  +       mode: 'local',
+  +       resume_mode: null,
+  +       saved: {
+  +         mode: 'local',
+  +         profile: {
+  +           id: 'shed',
+  +           label: 'Shed'
+  +         },
+  +         secret: null
+  +       },
+  +       site_id: 'site-1',
+  +       version: 3
+  +     }
+  +   },
+  +   type: [Function: ProviderSetup]
+  + }
+  - undefined
+  
+      at TestContext.<anonymous> (file:///home/user/hum/apps/web/test/settle-after-restore-1487.test.ts:715:14)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Object],
+    expected: undefined,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+exit code 1
