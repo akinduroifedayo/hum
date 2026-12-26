@@ -246,10 +246,13 @@ export const AI_FEATURES: Record<
     label: t("session.ai.ruleDrafts.label"),
     sends: [
       { field: "request", label: t("session.ai.ruleDrafts.request") },
-      { field: "work_types", label: t("session.ai.ruleDrafts.workTypes") },
-      { field: "crews", label: t("session.ai.ruleDrafts.crews") },
-      { field: "places", label: t("session.ai.ruleDrafts.places") },
-      { field: "assets", label: t("session.ai.ruleDrafts.assets") },
+      {
+        field: "work_types",
+        label: t("session.ai.ruleDrafts.matchedSubTypes"),
+      },
+      { field: "crews", label: t("session.ai.ruleDrafts.matchedCrews") },
+      { field: "places", label: t("session.ai.ruleDrafts.matchedPlaces") },
+      { field: "assets", label: t("session.ai.ruleDrafts.matchedAssets") },
     ],
   },
 }));

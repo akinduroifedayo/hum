@@ -141,10 +141,10 @@ describe("the shared contract for drafting a rule", () => {
       sends.map((s) => [s.field, s.label]),
       [
         ["request", "the words typed for the rule"],
-        ["work_types", "names of the site’s work types"],
-        ["crews", "names of its crews"],
-        ["places", "names of its places"],
-        ["assets", "names of its assets"],
+        ["work_types", "the names of any work sub-types"],
+        ["crews", "crews"],
+        ["places", "places"],
+        ["assets", "assets at the site that those words match"],
       ],
     );
   });
