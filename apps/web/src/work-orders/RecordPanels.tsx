@@ -632,7 +632,7 @@ export function RecordDetails({
           }
         >
           {order.estimated_cost == null
-            ? words.none
+            ? t("web.estimatedCost.none")
             : estimatedCostText(currency, order.estimated_cost)}
         </RailValue>
         {everything

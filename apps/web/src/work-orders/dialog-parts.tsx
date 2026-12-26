@@ -1,8 +1,4 @@
-import {
-  calculatedLabourText,
-  labourCopy,
-  type WorkOrder,
-} from "@hum/session";
+import { calculatedLabourText, labourCopy, type WorkOrder } from "@hum/session";
 import { type ReactNode, useRef, useState } from "react";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import type { WorkOrdersResult } from "../work-orders-api.ts";
@@ -139,4 +135,3 @@ export function LabourFields({
     </>
   );
 }
-

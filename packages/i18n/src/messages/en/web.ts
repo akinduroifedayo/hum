@@ -4,12 +4,13 @@ import type { Catalog } from "../../index.ts";
 // change meaning: give changed words a new key so translations can't go stale.
 export const web = {
   "web.estimatedCost.label": "Estimated cost",
+  "web.estimatedCost.none": "None",
   "web.estimatedCost.edit": "Edit estimate",
   "web.estimatedCost.optionalLabel": "Estimated cost (optional)",
   "web.estimatedCost.visibility":
     "One figure for the whole job. Everyone who can open the work order sees it.",
   "web.estimatedCost.invalid":
-    "Enter a nonnegative amount with up to two decimal places, below {limit}.",
+    "Enter 0 or more, with up to two decimals, below {limit}.",
   "web.estimatedCost.reserved": "Reserved parts come to {amount}",
   "web.estimatedCost.use": "Use {amount}",
   "web.estimatedCost.noParts": "No parts reserved yet",
