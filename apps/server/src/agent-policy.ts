@@ -14,7 +14,7 @@
  *   (#575), and the MCP endpoint (#574).
  * - `person_only`: sign-in, a person's own account, devices, inbox and saved
  *   Backlog and PM compliance views, everything on their Home and Monitor,
- *   reports and their formulas, chart Insights, their own requests, links,
+ *   report editing and personal runs, chart Insights, their own requests, links,
  *   guests and requesters, managing people and agents, deciding a proposal,
  *   importing records and reading past imports,
  *   the figure Hum suggests to a person typing a work order's estimated cost,
@@ -66,6 +66,7 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/sync\/ended-guest$/,
   /^\/api\/guest\//,
   /^\/api\/requester\//,
+  /^\/api\/public\/requests\/:token\/refusals$/,
   /^\/api\/sites\/:siteId\/my-requests(?:\/|$)/,
   /^\/api\/people\/:id\/(?:link|end-access|unlock|restore)$/,
   /^\/api\/sites\/:siteId\/agent-proposals$/,
@@ -113,6 +114,11 @@ export function agentCall(method: string, route: string | null): AgentCall {
   const verb = method.toUpperCase();
   const read = verb === "GET" || verb === "HEAD";
   if (route !== null) {
+    if (
+      read &&
+      /^\/api\/sites\/:siteId\/reports(?:\/:id(?:\/numbers)?)?$/.test(route)
+    )
+      return "read";
     if (PERSON_ONLY_ROUTES.some((r) => r.test(route))) return "person_only";
     if (PERSON_ONLY_CALLS.some((r) => r.test(`${verb} ${route}`)))
       return "person_only";
