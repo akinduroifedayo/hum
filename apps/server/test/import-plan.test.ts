@@ -317,7 +317,13 @@ test("leading zeroes tell old numbers apart", () => {
   ]);
 });
 
-test("a record that came in before is matched, and Hum's own values stay", () => {
+const EDIT = {
+  by: "person",
+  name: "Ada Admin",
+  at: "2026-12-20T09:00:00.000Z",
+} as const;
+
+test("a record that came in before is refreshed when nobody changed it, and otherwise stays whole", () => {
   const site: SiteRecords = {
     locations: [place("bay", "Coil Bay")],
     assets: [
@@ -327,32 +333,44 @@ test("a record that came in before is matched, and Hum's own values stay", () =>
       }),
       machine("2", "Coil pump spare", {
         source_ids: ["A2"],
-        serial_number: "GL-002",
+        serial_number: "GL-000",
+        edited: EDIT,
       }),
     ],
   };
   const got = plan("asset", fixture("refresh-assets.csv"), site);
   assert.deepEqual(brief(got), [
-    ["A1", "skipped", "differs"],
-    ["A2", "no_change"],
+    ["A1", "refreshed", "refreshed"],
+    ["A2", "skipped", "edited"],
     ["A6", "new"],
   ]);
   assert.deepEqual(reasonOf(got, "A1"), {
-    code: "differs",
+    code: "refreshed",
+    revived: false,
     differences: [
       { field: "name", hum: "Coil pump", file: "Coil pump rebuilt" },
     ],
   });
+  assert.deepEqual(reasonOf(got, "A2"), {
+    code: "edited",
+    ...EDIT,
+    differences: [{ field: "serial_number", hum: "GL-000", file: "GL-002" }],
+  });
   assert.deepEqual(got.existing, ["1", "2", null]);
   assert.deepEqual(
-    got.records.map((r) => r.name),
-    ["Coil guide"],
+    got.records.map((r) => [r.name, r.refresh?.id, r.refresh?.fields]),
+    [
+      ["Coil pump rebuilt", "1", ["name"]],
+      ["Coil guide", undefined, undefined],
+    ],
   );
 });
 
 test("a new record goes under one that came in before, whatever Hum calls it now", () => {
   const site: SiteRecords = {
-    locations: [place("hall", "Main hall", { source_ids: ["L1"] })],
+    locations: [
+      place("hall", "Main hall", { source_ids: ["L1"], edited: EDIT }),
+    ],
     assets: [],
   };
   const got = plan(
@@ -361,13 +379,13 @@ test("a new record goes under one that came in before, whatever Hum calls it now
     site,
   );
   assert.deepEqual(brief(got), [
-    ["L1", "skipped", "differs"],
+    ["L1", "skipped", "edited"],
     ["L2", "new"],
   ]);
   assert.deepEqual(got.records[0]?.parent, { id: "hall" });
 });
 
-test("a matched record moved under a new parent in the file is skipped, not moved", () => {
+test("a matched record the file puts under a new record moves there, written after it", () => {
   const site: SiteRecords = {
     locations: [place("bay", "Bay", { source_ids: ["1"] })],
     assets: [],
@@ -378,9 +396,17 @@ test("a matched record moved under a new parent in the file is skipped, not move
     site,
   );
   assert.deepEqual(reasonOf(got, "1"), {
-    code: "differs",
+    code: "refreshed",
+    revived: false,
     differences: [{ field: "parent", hum: null, file: "Hall" }],
   });
+  assert.deepEqual(
+    got.records.map((r) => [r.name, r.parent]),
+    [
+      ["Hall", null],
+      ["Bay", { outcome: 1 }],
+    ],
+  );
 });
 
 test("an old number two Hum records carry is an error that names both", () => {

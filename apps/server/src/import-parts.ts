@@ -10,7 +10,7 @@ import {
   MAX_NAMEPLATE_LENGTH,
   partTextLimits,
 } from "@hum/session";
-import type { FileRecord, Values } from "./import-plan.ts";
+import type { FileRecord, SiteRecord, Values } from "./import-plan.ts";
 import {
   parseOpeningQuantity,
   parseOpeningUnitCost,
@@ -25,7 +25,9 @@ interface PartDetails {
   stock_unit: string;
 }
 
-export interface SitePart extends PartDetails {
+export interface SitePart
+  extends PartDetails,
+    Pick<SiteRecord, "lists" | "systems" | "matched" | "batch"> {
   id: string;
   code: string;
   /** The old numbers it came in under. */
@@ -38,7 +40,12 @@ export interface PartSite {
   /** Live bins in live storerooms. */
   bins: readonly { id: string; name: string; storeroom: string }[];
   /** Old numbers an opening balance used, which a person can type for any part. */
-  booked: readonly { source_id: string; id: string; code: string }[];
+  booked: readonly {
+    source_id: string;
+    id: string;
+    code: string;
+    imported?: boolean;
+  }[];
 }
 
 /** A part to write, with its opening stock. */
@@ -130,11 +137,16 @@ export function planParts(
   choices: BinChoices,
 ): PartsPlan {
   const booked = new Map<string, Map<string, string>>();
-  for (const { source_id, id, code } of site.booked)
+  // A balance from a guided import belongs to the system in its batch.
+  // A separately booked number has no system and still blocks the row.
+  const reserved = new Set(site.booked.map((b) => b.source_id));
+  for (const { source_id, id, code, imported } of site.booked) {
+    if (imported) continue;
     booked.set(
       source_id,
       (booked.get(source_id) ?? new Map<string, string>()).set(id, code),
     );
+  }
   const live = new Set(site.bins.map(({ id }) => id));
   const places = new Map<
     string,
@@ -221,9 +233,13 @@ export function planParts(
         storeroom: place.storeroom,
         bin: place.bin,
       };
+    // The ledger reference is unique site-wide. Keep the exact ID on
+    // every import row, even when the optional ledger reference is taken.
+    const reference = source_id && reserved.has(source_id) ? null : source_id;
+    if (stock.amount && reference) reserved.add(reference);
     parts.push({
       outcome,
-      source_id,
+      source_id: reference,
       name: values.name ?? "",
       description: values.description ?? null,
       manufacturer: values.manufacturer ?? null,

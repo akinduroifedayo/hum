@@ -2,12 +2,18 @@ import { t } from "@hum/i18n/web";
 import {
   type ImportCounts,
   type ImportKind,
+  type ImportMissing,
   type ImportOutcome,
   importTotal,
 } from "@hum/session";
 import { type ReactNode, useState } from "react";
 import { saveFile } from "../audit/useAuditExport.ts";
-import { importFieldName, importCopy as words } from "../import-copy.ts";
+import {
+  importFieldName,
+  importWhy,
+  missingWhy,
+  importCopy as words,
+} from "../import-copy.ts";
 import { errorRows, type Filter, importFileName } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { ImportFilters, OnImport } from "./ImportParts.tsx";
@@ -18,6 +24,8 @@ const PAGE = 50;
 /** Every list but `All` and `New` says why, so its column is wide. */
 export const saysWhy = (filter: Filter): boolean =>
   filter !== "all" && filter !== "new";
+
+const whyWidth = (compact: boolean) => (compact ? 380 : 492);
 
 /** The row's number and what its record does on import: the first columns of every sheet. */
 export function firstColumns(
@@ -43,7 +51,7 @@ export function firstColumns(
     },
     {
       key: "on-import",
-      width: why ? (compact ? 380 : 492) : 112,
+      width: why ? whyWidth(compact) : 112,
       pinned: "always",
       className: why ? "is-why" : undefined,
       head: t("web.import.onImport"),
@@ -53,19 +61,69 @@ export function firstColumns(
           <OnImport outcome={outcome} kind={kind} why={why} />
         ) : null;
       },
+      title: (at) => {
+        const { outcome } = line(at);
+        return why && outcome ? importWhy(outcome, kind) : undefined;
+      },
     },
+  ];
+}
+
+/** `Not in this file` has no row or cells to show, so its sheet holds Hum's own values. */
+export function missingColumns(
+  kind: ImportKind,
+  missing: readonly ImportMissing[],
+  compact: boolean,
+): GridColumn[] {
+  const column = (
+    key: string,
+    width: number,
+    head: string,
+    value: (record: ImportMissing) => string,
+    more?: Partial<GridColumn>,
+  ): GridColumn => {
+    const of = (at: number) => {
+      const record = missing[at];
+      return record ? value(record) : "";
+    };
+    return { key, width, head, cell: of, title: of, ...more };
+  };
+  return [
+    column(
+      "on-import",
+      whyWidth(compact),
+      t("web.import.onImport"),
+      missingWhy,
+      {
+        pinned: "always",
+        className: "is-why",
+      },
+    ),
+    column(
+      "source",
+      168,
+      importFieldName("source_id", kind),
+      (record) => record.source_id,
+      { pinned: "wide", className: "is-file" },
+    ),
+    column("name", 280, importFieldName("name", kind), (record) => record.name),
+    column("code", 168, t("web.import.code"), (record) => record.code, {
+      className: "is-file",
+    }),
   ];
 }
 
 /** The sheet's foot: which records show, how many, and what else can be done with them. */
 export function SheetFoot({
   counts,
+  missing,
   filter,
   onFilter,
   shown,
   children,
 }: {
   counts: ImportCounts | null;
+  missing: number;
   filter: Filter;
   onFilter: (filter: Filter) => void;
   /** What stands in for the filters until Hum has checked. */
@@ -77,20 +135,23 @@ export function SheetFoot({
       {counts ? (
         <ImportFilters
           counts={counts}
+          missing={missing}
           filter={filter}
           onFilter={onFilter}
           narrow={false}
         />
       ) : null}
       <p role="status">
-        {counts
-          ? t("web.import.shown", {
-              shown: words.number(
-                filter === "all" ? importTotal(counts) : counts[filter],
-              ),
-              total: words.number(importTotal(counts)),
-            })
-          : shown}
+        {!counts
+          ? shown
+          : filter === "missing"
+            ? words.shownMissing(missing)
+            : t("web.import.shown", {
+                shown: words.number(
+                  filter === "all" ? importTotal(counts) : counts[filter],
+                ),
+                total: words.number(importTotal(counts)),
+              })}
       </p>
       {children}
     </footer>
@@ -144,13 +205,12 @@ export function RecordList<T extends ImportOutcome>({
   /** The record's code in Hum, once it has one. */
   code?: (outcome: T) => ReactNode;
 }) {
-  const [shown, setShown] = useState(PAGE);
   const records = outcomes.filter(
     ({ result }) => filter === "all" || result === filter,
   );
+  const { shown, more } = usePages(records.length);
   if (records.length === 0)
     return <p className="import-none">{t(`web.import.none.${filter}`)}</p>;
-  const more = Math.min(PAGE, records.length - shown);
   return (
     <>
       <ul className="import-list">
@@ -170,27 +230,72 @@ export function RecordList<T extends ImportOutcome>({
                 })}
             </span>
             {outcome.source_id ? (
-              <span className="import-file">
-                <span className="sr-only">
-                  {importFieldName("source_id", kind)}{" "}
-                </span>
-                {outcome.source_id}
-              </span>
+              <OldNumber kind={kind} value={outcome.source_id} />
             ) : null}
             {code?.(outcome)}
             <OnImport outcome={outcome} kind={kind} why={saysWhy(filter)} />
           </li>
         ))}
       </ul>
-      {more > 0 ? (
+      {more}
+    </>
+  );
+}
+
+/** `Not in this file` where there is no room for the sheet. */
+export function MissingList({
+  kind,
+  missing,
+}: {
+  kind: ImportKind;
+  missing: readonly ImportMissing[];
+}) {
+  const { shown, more } = usePages(missing.length);
+  if (missing.length === 0)
+    return <p className="import-none">{t("web.import.none.missing")}</p>;
+  return (
+    <>
+      <ul className="import-list">
+        {missing.slice(0, shown).map((record) => (
+          <li key={record.id}>
+            <span className="import-list-name">{record.name}</span>
+            <OldNumber kind={kind} value={record.source_id} />
+            <span className="import-file">
+              {t("web.import.code")} {record.code}
+            </span>
+            <span>{missingWhy(record)}</span>
+          </li>
+        ))}
+      </ul>
+      {more}
+    </>
+  );
+}
+
+function OldNumber({ kind, value }: { kind: ImportKind; value: string }) {
+  return (
+    <span className="import-file">
+      <span className="sr-only">{importFieldName("source_id", kind)} </span>
+      {value}
+    </span>
+  );
+}
+
+/** How many of a long list show, and the button for the next of them. */
+function usePages(length: number) {
+  const [shown, setShown] = useState(PAGE);
+  const next = Math.min(PAGE, length - shown);
+  return {
+    shown,
+    more:
+      next > 0 ? (
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
           onClick={() => setShown(shown + PAGE)}
         >
-          {words.showMore(more)}
+          {words.showMore(next)}
         </button>
-      ) : null}
-    </>
-  );
+      ) : null,
+  };
 }

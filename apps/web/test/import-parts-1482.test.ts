@@ -89,6 +89,7 @@ const previewOf = (
   outcomes: ImportOutcome[],
   asked?: ImportPreview["parts"],
 ): ImportPreview => ({
+  missing: [],
   outcomes,
   counts: countImport(outcomes),
   digest: "d",

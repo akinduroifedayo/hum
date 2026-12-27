@@ -279,6 +279,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.import-table .is-apart {
+  border-inline-start: 1px solid var(--border-hairline);
+}
 .import-actions {
   display: flex;
   flex-wrap: wrap;
@@ -491,6 +494,11 @@
   display: flex;
   gap: 2px;
 }
+.import-filter-line {
+  width: 1px;
+  margin: 6px var(--space-sm);
+  background: var(--border-hairline);
+}
 .import-filters button {
   height: 32px;
   padding: 0 10px;
@@ -544,17 +552,24 @@
   padding: var(--space-lg) var(--space-lg) var(--space-sm);
 }
 .import-question h2 {
+  min-width: 0;
   margin: 0;
   font-size: 18px;
   font-weight: 600;
   line-height: 24px;
+  overflow-wrap: anywhere;
 }
 .import-question-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-lg);
   min-height: 0;
   padding: 0 var(--space-lg) var(--space-lg);
   overflow-y: auto;
+}
+.import-question-body,
+.import-same {
+  overflow-wrap: anywhere;
 }
 .import-question-body > p {
   color: var(--text-secondary);
@@ -563,8 +578,26 @@
   padding: var(--space-md) var(--space-lg);
   border-block-start: 1px solid var(--border-hairline);
 }
+/* The names are the point here, so they read as text, and a long one wraps. */
+.import-same dd {
+  flex-shrink: 0;
+  max-width: 50%;
+  color: var(--text-primary);
+  text-align: end;
+}
+.import-facts.import-same {
+  margin: 0;
+}
+.import-facts.import-same > div {
+  padding-block: var(--space-sm);
+}
+.import-question > footer > .import-question-note {
+  margin-block-end: var(--space-sm);
+  color: var(--text-secondary);
+}
 .import-choice {
   display: grid;
+  min-width: 0;
   gap: 2px;
 }
 .import-choice > .import-file {

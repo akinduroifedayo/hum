@@ -11,9 +11,13 @@ import {
   type ImportOutcome,
   type ImportPlacement,
   type ImportPreview,
+  type ImportReadAs,
+  type ImportRefusal,
   type ImportResult,
   type ImportSet,
   type ImportSource,
+  type ImportSourceOption,
+  type ImportSourceQuestion,
   type ImportSplit,
   type ImportTable,
   type ImportUpload,
@@ -178,7 +182,8 @@ export function mappingOf(matching: Matching): ImportMapping | null {
   };
 }
 
-export type Filter = ImportResult | "all";
+/** Which records show. `missing` are only in Hum, so `all` leaves them out. */
+export type Filter = ImportResult | "all" | "missing";
 
 /** One line of the sheet: a row of the file, and the record it belongs to once Hum has checked. */
 export interface SheetLine {
@@ -233,12 +238,12 @@ export function cellText(
         : null;
   if (file && (mapped === undefined || (field === "installed_on" && !mapped)))
     return { file, hum: null, noMatch: true };
-  const hum =
-    outcome?.result === "new" && (field === "parent" || field === "location")
+  const saved = outcome?.result === "new" || outcome?.result === "refreshed";
+  const hum = !saved
+    ? null
+    : field === "parent" || field === "location"
       ? outcome[field]
-      : outcome?.result === "new"
-        ? (mapped ?? null)
-        : null;
+      : (mapped ?? null);
   return { file, hum: hum !== file ? hum : null };
 }
 
@@ -398,6 +403,27 @@ export function sourceProblem(source: ImportSource, items: OpenFiles["items"]) {
   return null;
 }
 
+/** Where the Admin says a file is from. */
+export type SourceAnswer = {
+  /** The ID column they said is only renamed, and what that system called it. */
+  confirmed?: {
+    column: number;
+    /** Older responses asked once. Bound questions name each kind's own prior heading. */
+    was: string | Partial<Record<ImportKind, string>>;
+    contexts?: Partial<Record<ImportKind, string>>;
+  };
+} & (
+  | { continues: ImportSourceOption }
+  /** New to Hum. Files here with one key are one system. */
+  | { continues: null; system: string }
+);
+
+/**
+ * An answer Hum can't use any more. `disagree` names the import from before Hum
+ * asked whose files the answers call both one system and apart.
+ */
+export type LostAnswer = { disagree: number | null };
+
 export interface Draft {
   columnTab?: ImportKind;
   split?: ImportSplit;
@@ -408,6 +434,10 @@ export interface Draft {
   upload: ImportUpload;
   table: ImportTable | null;
   matches: Matching[];
+  /** Undefined until the Admin has to say. */
+  from?: SourceAnswer;
+  /** Why Hum took back what the Admin said, until they say it again. */
+  lost?: LostAnswer;
   /** The saved set it uses, null for none, undefined until the Admin says which of several. */
   saved?: SavedMatches | null;
   /** What the Admin had with each other set, and with none, for when they go back to it. */
@@ -431,6 +461,282 @@ export function draftOf(
   return draft.table ? startFrom(draft, sets) : draft;
 }
 
+/**
+ * A file's answers, changed. Which system it is from is about the file as it
+ * was read, so only another header row takes that back. A confirmed ID column
+ * is about the answers it had, so any change drops it, and changing back
+ * doesn't bring it back.
+ */
+export const changeDraft = (
+  drafts: readonly Draft[],
+  draft: Draft,
+  changes: Partial<Draft>,
+): Draft[] =>
+  drafts.map((d) => {
+    if (d !== draft) return { ...d, bins: undefined };
+    const next = { ...d, bins: undefined, ...changes, from: undefined };
+    if (next.table !== d.table) return { ...next, lost: undefined };
+    if (!d.from) return next;
+    const { confirmed: _, ...from } = d.from;
+    return { ...next, from };
+  });
+
+/** Systems the files here bring in for the first time. */
+export interface NewSystem {
+  key: string;
+  files: string[];
+}
+
+function newSystems(drafts: readonly Draft[]): NewSystem[] {
+  const systems = new Map<string, string[]>();
+  for (const { from, source } of drafts)
+    if (from?.continues === null)
+      systems.set(from.system, [
+        ...(systems.get(from.system) ?? []),
+        source.name,
+      ]);
+  return [...systems].map(([key, files]) => ({ key, files }));
+}
+
+/** Everything one file could be from. */
+export interface SourceChoices {
+  draft: Draft;
+  kind: ImportKind;
+  /** What Hum has, the likeliest first. */
+  options: ImportSourceOption[];
+  suggested: ImportSourceOption | null;
+  /** What the other files here bring in. */
+  systems: NewSystem[];
+  /** The key it takes when it is from none of these. */
+  fresh: string;
+  /** Files with no answer yet, which take the first system's key with this one's. */
+  lead: readonly string[];
+}
+
+export const sameOption = (
+  a: Pick<ImportSourceOption, "import" | "file">,
+  b: Pick<ImportSourceOption, "import" | "file">,
+) => a.import.id === b.import.id && a.file === b.file;
+
+export function sourceChoices(
+  drafts: readonly Draft[],
+  draft: Draft,
+  question: Pick<ImportSourceQuestion, "kinds" | "suggested" | "could_be">,
+  lead: readonly string[] = [],
+): SourceChoices | null {
+  const kind = (
+    draft.matches.find((m) => question.kinds.includes(m.kind)) ??
+    draft.matches[0]
+  )?.kind;
+  if (!kind) return null;
+  const taken = new Set<string>();
+  for (const { from } of drafts)
+    if (from?.continues === null) taken.add(from.system);
+  const free = () => {
+    let n = 1;
+    while (taken.has(String(n))) n++;
+    taken.add(String(n));
+    return String(n);
+  };
+  const { could_be, suggested } = question;
+  const likeliest = could_be.find((o) => suggested && sameOption(o, suggested));
+  const rank = (o: ImportSourceOption) =>
+    o === likeliest ? 0 : o.fits ? 1 : 2;
+  return {
+    draft,
+    kind,
+    options: could_be.toSorted((a, b) => rank(a) - rank(b)),
+    suggested: likeliest ?? null,
+    systems: [
+      ...newSystems(drafts.filter((d) => d !== draft)),
+      ...(lead.length ? [{ key: free(), files: [...lead] }] : []),
+    ],
+    fresh: free(),
+    lead,
+  };
+}
+
+const firstTime = { suggested: null, could_be: [] };
+
+/** The first file that has to say where it is from, with what it could be. */
+export function sourceAsk(
+  drafts: readonly Draft[],
+  files: readonly ImportSourceQuestion[],
+): SourceChoices | null {
+  const asked = files.flatMap((question) => {
+    const draft = drafts.find((d) => d.source.name === question.source);
+    return draft ? [{ draft, question }] : [];
+  });
+  const [first, second] = asked;
+  if (!first) return null;
+  // With nothing in Hum or here to be from, the first file has no choice to
+  // make. It takes a key once the next one says if they are together.
+  return second &&
+    !first.question.could_be.length &&
+    !newSystems(drafts.filter((d) => d !== first.draft)).length
+    ? sourceChoices(drafts, second.draft, second.question, [
+        first.draft.source.name,
+      ])
+    : sourceChoices(drafts, first.draft, first.question);
+}
+
+/**
+ * What a file could be from when the Admin wants to change it, or null when it
+ * is the only one there is. `question` is what Hum last asked of it. Never
+ * asked, the files here all came in as one new system.
+ */
+export function sourceChange(
+  drafts: readonly Draft[],
+  draft: Draft,
+  question: ImportSourceQuestion | undefined,
+): SourceChoices | null {
+  const others = drafts.filter((d) => d !== draft);
+  if (!question?.could_be.length && !others.length) return null;
+  return sourceChoices(
+    drafts,
+    draft,
+    question ?? { ...firstTime, kinds: [] },
+    question?.could_be.length || newSystems(others).length
+      ? []
+      : others.filter((d) => !d.from).map((d) => d.source.name),
+  );
+}
+
+/** The files once one says where it is from. What was placed by hand was for the old preview. */
+export const answerSource = (
+  drafts: readonly Draft[],
+  { draft, lead, systems }: SourceChoices,
+  from: SourceAnswer,
+): Draft[] =>
+  drafts.map((d) => {
+    const system = systems.at(-1)?.key;
+    return {
+      ...d,
+      placements: undefined,
+      ...(d === draft
+        ? { from, lost: undefined }
+        : system !== undefined && lead.includes(d.source.name)
+          ? { from: { continues: null, system }, lost: undefined }
+          : {}),
+    };
+  });
+
+/**
+ * The files once Hum asks some again. What they said goes, with its confirmed
+ * ID column, so that the Admin answers each one: sent again, it would only be
+ * refused again, or go through with nobody having said it anew.
+ */
+export function takeBack(
+  drafts: readonly Draft[],
+  asked: readonly ImportSourceQuestion[],
+): Draft[] {
+  const names = new Set(asked.map(({ source }) => source));
+  const isLost = (d: Draft) => !!d.from && names.has(d.source.name);
+  const said = drafts.filter(isLost).flatMap((d) => d.from?.continues ?? []);
+  return drafts.map((d) => {
+    if (!isLost(d)) return d;
+    const its = said.filter(
+      (o) => o.import.id === d.from?.continues?.import.id,
+    );
+    const disagree =
+      its.some((o) => o.file === null) && its.some((o) => o.file !== null);
+    return {
+      ...d,
+      from: undefined,
+      lost: { disagree: disagree ? (its[0]?.import.number ?? null) : null },
+    };
+  });
+}
+
+/** What Hum read a file as, or until it has, what the Admin said. */
+export function readAsOf(
+  drafts: readonly Draft[],
+  { from, source }: Draft,
+  read: readonly ImportReadAs[] | undefined,
+): Pick<ImportReadAs, "source" | "continues" | "files"> | null {
+  const known = read?.find((r) => r.source === source.name);
+  if (known || !from) return known ?? null;
+  return {
+    source: source.name,
+    continues: from.continues,
+    files:
+      from.continues?.files ??
+      newSystems(drafts).find(({ files }) => files.includes(source.name))
+        ?.files ??
+      [],
+  };
+}
+
+/** A refusal Hum still sends. */
+export type FileRefusal = Exclude<ImportRefusal, { error: "source_unclear" }>;
+
+const refusedDraft = (
+  drafts: readonly Draft[],
+  { source }: { source?: string },
+) =>
+  source === undefined && drafts.length === 1
+    ? drafts[0]
+    : drafts.find((d) => d.source.name === source);
+
+/** The file whose refusal may only mean it is from somewhere else. */
+export function wrongSource(
+  drafts: readonly Draft[],
+  refusal: FileRefusal,
+): Draft | null {
+  const draft = refusedDraft(drafts, refusal);
+  return draft?.from?.continues &&
+    [
+      "no_shared_ids",
+      "identified_by_other_column",
+      "imported_without_ids",
+    ].includes(refusal.error)
+    ? draft
+    : null;
+}
+
+export interface IdsAsk {
+  previous?: NonNullable<ImportReadAs["continues"]>;
+  context?: string;
+  draft: Draft;
+  kind: ImportKind;
+  column: number;
+  continues: ImportSourceOption;
+  heading: string;
+  value: string;
+}
+
+/** The ID column to confirm, or null when that wouldn't help. */
+export function idsAsk(
+  drafts: readonly Draft[],
+  refusal: FileRefusal,
+): IdsAsk | null {
+  const draft = refusedDraft(drafts, refusal);
+  const match = draft?.matches.find(
+    (m) => refusal.kind === undefined || m.kind === refusal.kind,
+  );
+  // One file takes one confirmed column, so another kind's would undo this one.
+  if (
+    refusal.error !== "identifier_unconfirmed" ||
+    !draft?.from?.continues ||
+    typeof match?.identify !== "number" ||
+    (draft.from.confirmed &&
+      (!refusal.context ||
+        draft.from.confirmed.column !== match.identify ||
+        draft.from.confirmed.contexts?.[match.kind]))
+  )
+    return null;
+  return {
+    draft,
+    kind: match.kind,
+    column: match.identify,
+    continues: draft.from.continues,
+    heading: refusal.heading,
+    previous: refusal.previous,
+    context: refusal.context,
+    value: refusal.value,
+  };
+}
+
 /** What the server is sent. It carries only the placements that hold. */
 export function requestOf(
   drafts: Draft[],
@@ -439,7 +745,7 @@ export function requestOf(
   const uploads = new Map<ImportUpload, ImportSet["files"][number]>();
   const { standing } = placementsOf(drafts, faults);
   for (const draft of drafts) {
-    const { table, upload, source, matches, split, bins } = draft;
+    const { table, upload, source, matches, split, bins, from } = draft;
     const placements = standing.get(draft);
     if (!table || (!matches.length && !split)) return null;
     if (split) {
@@ -461,6 +767,22 @@ export function requestOf(
       ...(split ? { split: splitFor(table, split) } : {}),
       ...(placements?.length ? { placements } : {}),
       ...(bins?.length ? { bins } : {}),
+      ...(!from
+        ? {}
+        : from.continues
+          ? {
+              continues: from.continues.import.id,
+              continues_file: from.continues.file,
+              ...(!from.confirmed
+                ? { id_context: {} }
+                : from.confirmed.contexts
+                  ? { id_context: from.confirmed.contexts }
+                  : {}),
+            }
+          : { continues: null, system: from.system }),
+      ...(from?.confirmed
+        ? { confirmed_id_column: from.confirmed.column }
+        : {}),
       mappings,
     });
     uploads.set(upload, file);
