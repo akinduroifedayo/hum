@@ -16,6 +16,7 @@ import {
   type SavedMatches,
   type SaveMatches,
 } from "@hum/session";
+import { asked, from, needed, takingSuggestions } from "./import-answers.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 type Headers = Record<string, string>;
@@ -48,6 +49,12 @@ function file(
 }
 type Upload = Omit<ReturnType<typeof file>, "sources"> & { sources: object[] };
 
+/** The same CSV, said to continue an import, or with null to be a source of its own. */
+const answer = (upload: Upload, continues: string | null): Upload => ({
+  ...upload,
+  sources: upload.sources.map((s) => ({ ...s, continues })),
+});
+
 const errorOf = ({ body }: Answered) =>
   typeof body === "object" && body !== null && "error" in body
     ? body.error
@@ -76,8 +83,9 @@ describe("confirmed values and saved matches (#1480)", () => {
   const ask = (files: Upload[]) =>
     call("POST", `${imports()}/preview`, { files });
 
+  const answers = takingSuggestions(({ files }) => ask(files as Upload[]));
   async function preview(...files: Upload[]): Promise<ImportPreview> {
-    const res = await ask(files);
+    const res = await answers.preview({ files });
     assert.equal(res.status, 200, JSON.stringify(res.body));
     return parseImportPreview(res.body);
   }
@@ -87,7 +95,7 @@ describe("confirmed values and saved matches (#1480)", () => {
     save?: SaveMatches[],
   ) =>
     call("POST", imports(), {
-      files,
+      ...answers.sent({ files }),
       id: randomUUID(),
       digest,
       ...(save && { save }),
@@ -168,6 +176,7 @@ describe("confirmed values and saved matches (#1480)", () => {
       new: 2,
       left_out: 1,
       error: 1,
+      refreshed: 0,
       no_change: 0,
       skipped: 0,
     });
@@ -295,7 +304,9 @@ describe("confirmed values and saved matches (#1480)", () => {
   });
 
   it("applies the date order to every asset and leaves impossible dates in the error cells", async () => {
-    await run([file("location", "ID,Name\n1,Coil Bay", [null, "name"])]);
+    const { id } = await run([
+      file("location", "ID,Name\n1,Coil Bay", [null, "name"]),
+    ]);
     const send = (order: "day" | "month" | null) =>
       file(
         "asset",
@@ -311,7 +322,7 @@ describe("confirmed values and saved matches (#1480)", () => {
     assert.equal((await preview(send(null))).counts.error, 3);
     const day = await preview(send("day"));
     assert.equal(
-      errorOf(await confirm([send("month")], day)),
+      errorOf(await confirm([answer(send("month"), id)], day)),
       "preview_changed",
     );
     const report = await run([send("day")]);
@@ -375,7 +386,7 @@ describe("confirmed values and saved matches (#1480)", () => {
     const again = [
       file("location", "ID,Name\n3,Yard", [null, "name"], { name: "a.csv" }),
       file("location", "No,Name\n4,Dock", [null, "name"], { name: "b.csv" }),
-    ];
+    ].map((upload) => answer(upload, null));
     const res = await confirm(again, await preview(...again), [
       { sources: ["a.csv"], name: first },
       { sources: ["b.csv"], name: used },
@@ -595,19 +606,19 @@ describe("confirmed values and saved matches (#1480)", () => {
         const files = [rooms(id, to)];
         asks.push({ at, files, digest: (await preview(...files)).digest, to });
       }
-      const answers = await Promise.all(
+      const results = await Promise.all(
         asks.map(({ at, files, digest }) =>
           call("POST", `/api/sites/${at}/imports`, {
-            files,
+            ...answers.sent({ files }),
             digest,
             id: randomUUID(),
             save: update(seen),
           }),
         ),
       );
-      assert.deepEqual(answers.map(({ status }) => status).sort(), [201, 409]);
-      const won = answers.findIndex(({ status }) => status === 201);
-      assert.equal(errorOf(answers[1 - won] as Answered), "matches_changed");
+      assert.deepEqual(results.map(({ status }) => status).sort(), [201, 409]);
+      const won = results.findIndex(({ status }) => status === 201);
+      assert.equal(errorOf(results[1 - won] as Answered), "matches_changed");
       assert.deepEqual(targets(await saved(seen.name)), [
         { column: 2, matches: [{ from: "Old", to: asks[won]?.to }] },
       ]);
@@ -800,7 +811,7 @@ describe("confirmed values and saved matches (#1480)", () => {
       const again = await preview(...files);
       assert.equal(again.counts.new, 2);
       assert.equal(again.counts.left_out, 1);
-      assert.equal(again.counts.error, 2);
+      assert.equal(again.counts.refreshed, 2);
       for (const kind of ["asset", "location"] as const) {
         const rows = await atSite(kind);
         assert.equal(rows.length, 1);
@@ -808,10 +819,11 @@ describe("confirmed values and saved matches (#1480)", () => {
         assert.equal(kept.name, kind === "asset" ? "Press" : "Dock");
         assert.ok(kept.undone_at);
         const outcome = again.outcomes.find((o) => o.name === kept.name);
-        assert.equal(outcome?.result, "error");
+        assert.equal(outcome?.result, "refreshed");
         assert.deepEqual(outcome.reason, {
-          code: "kept_undone",
-          value: kept.code,
+          code: "refreshed",
+          revived: true,
+          differences: [],
         });
       }
     }
@@ -848,26 +860,62 @@ describe("confirmed values and saved matches (#1480)", () => {
     const kept = await preview(send());
     assert.deepEqual(kept.counts, {
       new: 0,
+      refreshed: 1,
       no_change: 0,
       skipped: 0,
       left_out: 0,
-      error: 1,
+      error: 0,
     });
-    assert.equal(kept.outcomes[0]?.reason?.code, "kept_undone");
+    assert.deepEqual(kept.outcomes[0]?.reason, {
+      code: "refreshed",
+      revived: true,
+      differences: [],
+    });
 
     // The same layout with no identifying column, or another one, is refused.
     assert.equal(errorOf(await ask([send(null)])), "needs_identifying_column");
-    assert.equal(errorOf(await ask([send(3)])), "identified_by_other_column");
+    assert.equal(
+      errorOf(await ask([answer(send(3), batch.id)])),
+      "identified_by_other_column",
+    );
 
-    // Renamed columns still meet the kept asset by its old number.
+    // Under renamed columns nothing says it is the same source, so the file
+    // comes in only once the Admin says, by its old number or another one.
     const renamed = "Tag,Title,Place,Serial no\n";
-    const byNumber = await preview(send(0, renamed));
-    assert.equal(byNumber.outcomes[0]?.reason?.code, "kept_undone");
-
-    // Control: renamed columns and another identifier say nothing Hum can
-    // check, so the file is a new one. Knowing it again is #1497's.
-    const unknown = await preview(send(3, renamed));
-    assert.equal(unknown.counts.new, 1);
+    for (const identify of [0, 3])
+      assert.deepEqual(await ask([send(identify, renamed)]), {
+        status: 409,
+        body: needed(
+          asked(
+            "assets.csv",
+            ["asset"],
+            [
+              from(
+                batch,
+                "assets.csv",
+                ["locations.csv", "assets.csv"],
+                ["location", "asset"],
+                false,
+              ),
+            ],
+          ),
+        ),
+      });
+    const said = (identify: number, continues: string | null) =>
+      answer(send(identify, renamed), continues);
+    const back = await preview(said(0, batch.id));
+    assert.deepEqual(
+      back.outcomes.map((o) => o.reason),
+      [{ code: "refreshed", revived: true, differences: [] }],
+    );
+    assert.equal(errorOf(await ask([said(3, batch.id)])), "no_shared_ids");
+    // A new system's file names the dock by its code in Hum: "Dock" is another's.
+    const [dock] = await atSite("location");
+    const own = file("asset", `${renamed}P1,Press,${dock.code},S1`, columns, {
+      identify: 3,
+      rules: [{ column: 2, matches: [{ from: dock.code, to: dock.code }] }],
+    });
+    assert.equal((await preview(answer(own, null))).counts.new, 1);
   });
 
   it("knows a record by its old number in another file order, under new headings and with other matches", async () => {
@@ -895,7 +943,7 @@ describe("confirmed values and saved matches (#1480)", () => {
       byNumber(await preview(places, east, west)),
     );
     assert.equal(first.counts.new, 4);
-    await run([west, east, places]);
+    const { id } = await run([west, east, places]);
 
     const later = file(
       "asset",
@@ -907,7 +955,7 @@ describe("confirmed values and saved matches (#1480)", () => {
         name: "later.csv",
       },
     );
-    const again = await preview(later, east, places);
+    const again = await preview(answer(later, id), east, places);
     assert.deepEqual([again.counts.new, again.counts.no_change], [0, 4]);
 
     // A match can change a value, never the number a record is known by.
@@ -915,7 +963,7 @@ describe("confirmed values and saved matches (#1480)", () => {
       file("asset", "ID,Name,Area\nP1,Ram,D", columns, { rules: area("D") }),
     );
     assert.deepEqual(byNumber(swapped), [
-      ["asset", "P1", "skipped", "differs"],
+      ["asset", "P1", "refreshed", "refreshed"],
     ]);
   });
 

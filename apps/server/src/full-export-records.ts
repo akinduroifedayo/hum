@@ -51,6 +51,8 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "hum_event",
     "import_batch",
     "import_batch_kept",
+    "import_batch_missing",
+    "import_batch_refresh",
     "import_batch_row",
     "import_matches",
     "label_print",

@@ -150,7 +150,10 @@ test("0212 lets parts in and changes no batch, row, kept record or saved match",
       );
   }
   const held = async () => {
-    const all = await pool.query<{ name: string; row: unknown }>(
+    const all = await pool.query<{
+      name: string;
+      row: Record<string, unknown>;
+    }>(
       [
         "import_batch",
         "import_batch_row",
@@ -174,7 +177,13 @@ test("0212 lets parts in and changes no batch, row, kept record or saved match",
   await assert.rejects(part(), { code: "23514" });
 
   await migrate(pool);
-  assert.deepEqual(await held(), before);
+  assert.deepEqual(
+    await held(),
+    before.map(({ name, row }) => ({
+      name,
+      row: name === "import_batch" ? { ...row, continues: null } : row,
+    })),
+  );
   const { id } = await part();
   await addRow(id, "part");
   await assert.rejects(addRow(id, "person"), { code: "23514" });

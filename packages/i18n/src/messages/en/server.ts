@@ -548,6 +548,7 @@ export const server = {
   "server.audit.actionOf.create": "Added",
   "server.audit.importUndo.removed": "Removed by undoing an import",
   "server.audit.importUndo.kept": "Kept, with its import undone",
+  "server.audit.importRefresh.revived": "Brought back by an import",
   "server.audit.actionOf.remove": "Removed",
   "server.audit.actionOf.restore": "Restored",
   "server.audit.comments.messagePosted": "Message to the requester posted",

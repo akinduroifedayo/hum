@@ -29,6 +29,7 @@ import {
   chooseIdentifier,
   decisionsLeft,
   errorRows,
+  type FileRefusal,
   fieldChoices,
   identifierChoices,
   importFileName,
@@ -287,7 +288,7 @@ describe("the error rows to download", () => {
         unclear([a1, row, { by: "code", value: "AST-0002" }]),
         "asset",
       ),
-      "Parent asset “Coil pump” could be A1, row 7 or AST-0002.",
+      "Parent asset “Coil pump” could be A1, row 7 or AST-0002. If you mean one in Hum, use its Hum code.",
     );
     assert.equal(
       importReason(
@@ -359,7 +360,15 @@ describe("what is sent", () => {
   it("reads a changed preview and a file's problem out of a refusal", async () => {
     const preview = {
       outcomes: [],
-      counts: { new: 0, no_change: 0, skipped: 0, left_out: 0, error: 0 },
+      counts: {
+        new: 0,
+        refreshed: 0,
+        no_change: 0,
+        skipped: 0,
+        left_out: 0,
+        error: 0,
+      },
+      missing: [],
       digest: "d",
     };
     const answer = (body: unknown) =>
@@ -411,7 +420,15 @@ describe("below 768", () => {
   it("opens a count's list: its records come into view with focus", async () => {
     const preview: ImportPreview = {
       outcomes: [outcome([2], "error", { reason: { code: "name_missing" } })],
-      counts: { new: 0, no_change: 0, skipped: 0, left_out: 0, error: 1 },
+      counts: {
+        new: 0,
+        refreshed: 0,
+        no_change: 0,
+        skipped: 0,
+        left_out: 0,
+        error: 1,
+      },
+      missing: [],
       digest: "d",
     };
     const api = createImportApi(async () => Response.json(preview));
@@ -719,6 +736,7 @@ it("locations sharing a name keep separate targets and left-out labels reconcile
   const opts = locationOptions({
     outcomes,
     counts,
+    missing: [],
     digest: "",
     locations: [{ name: "Dock", id: "id", code: "LOC-1" }],
   });
@@ -738,6 +756,7 @@ describe("narrow whole import", () => {
       );
       const counts = {
         new: 1,
+        refreshed: 0,
         no_change: 0,
         skipped: 0,
         left_out: 0,
@@ -769,7 +788,7 @@ describe("narrow whole import", () => {
       assert.equal(facts.length, 4);
       assert.equal(
         nodes.filter((e) => e.type === "dt").length,
-        4 * (report ? 6 : 7),
+        4 * (report ? 8 : 9),
       );
       const total = facts.at(-1);
       const buttons = elements(total).filter((e) => e.type === "button");
@@ -790,7 +809,14 @@ describe("narrow whole import", () => {
     const page = mount(ImportCountsTable as Drawn["type"], {
       narrow: true,
       groups: [],
-      total: { new: 0, no_change: 0, skipped: 0, left_out: 1, error: 0 },
+      total: {
+        new: 0,
+        refreshed: 0,
+        no_change: 0,
+        skipped: 0,
+        left_out: 1,
+        error: 0,
+      },
       outcomes: [
         outcome([3], "left_out", {
           name: "Old fan",
@@ -925,6 +951,7 @@ describe("saved layout review", () => {
   } satisfies ImportMapping;
   const counts = {
     new: 5,
+    refreshed: 0,
     no_change: 0,
     skipped: 0,
     left_out: 0,
@@ -1092,7 +1119,7 @@ describe("saved layout review", () => {
         api: {
           preview: async () => ({
             ok: true,
-            value: { digest: "d", counts, outcomes: [] },
+            value: { digest: "d", counts, outcomes: [], missing: [] },
           }),
           run: async (_: string, request: (typeof runs)[number]) => {
             runs.push(request);
@@ -1238,7 +1265,7 @@ describe("saved layout review", () => {
         { error: "matches_changed", id: "1", set: newer },
         {
           error: "preview_changed",
-          preview: { digest: "e", counts, outcomes: [] },
+          preview: { digest: "e", counts, outcomes: [], missing: [] },
         },
       );
       await file.values("Hall");
@@ -1508,6 +1535,49 @@ it("names the kind when a source in a set was identified another way", () => {
     ),
     /Assets/,
   );
+});
+
+describe("a file Hum can’t tie to one source", () => {
+  const where = { source: "press.csv", kind: "asset" } as const;
+  const refusals: [FileRefusal, RegExp][] = [
+    [{ error: "no_shared_ids", batch: 2 }, /Import 2/],
+    [{ error: "imported_without_ids", batch: 1 }, /no identifying column/],
+    [
+      { error: "identified_by_other_column", batch: 1, column: 1 },
+      /used Ref to identify/,
+    ],
+    [
+      {
+        error: "identified_by_other_column",
+        batch: 1,
+        column: null,
+        heading: "ID",
+      },
+      /used ID to identify each record, and the column chosen here was another/,
+    ],
+    [
+      {
+        error: "identifier_unconfirmed",
+        batch: 1,
+        heading: "ID",
+        value: "L9",
+      },
+      /none had L9\..*check that the column holds the same IDs/,
+    ],
+  ];
+  for (const [refusal, words] of refusals)
+    it(`reads ${refusal.error} from the server and says what it needs`, async () => {
+      const answer = { ...where, ...refusal };
+      const api = createImportApi(async () =>
+        Response.json(answer, { status: 409 }),
+      );
+      const seen = await api.preview("site", { files: [] });
+      assert.deepEqual(seen, { ok: false, error: answer });
+      assert.match(
+        importCopy.refusal(answer, "asset", "Bay", ["Tag", "Ref"]),
+        words,
+      );
+    });
 });
 
 it("only calls a missing identifier a repeat when a previous import requires it", () => {

@@ -15,6 +15,8 @@ import { ImportCountsTable, ImportFilters, KeptList } from "./ImportParts.tsx";
 import {
   DownloadErrors,
   firstColumns,
+  MissingList,
+  missingColumns,
   RecordList,
   SheetFoot,
 } from "./ImportSheet.tsx";
@@ -50,11 +52,17 @@ export function ImportReportView({
     (k) =>
       report.sources?.some((s) => s.mapping?.kind === k) ?? k === report.kind,
   );
+  /** Several files of one kind, which could be from one system or more. */
+  const mixed = importKinds.some(
+    (k) =>
+      (report.sources?.filter((s) => s.mapping?.kind === k).length ?? 0) > 1,
+  );
   const [kind, setKind] = useState(report.kind);
   const outcomes = report.outcomes.filter(
     (o) => (report.sources ? o.kind : report.kind) === kind,
   );
   const counts = countImport(outcomes);
+  const missing = report.missing.filter((m) => m.kind === kind);
   const groups = kinds.map((k) => ({
     kind: k,
     file:
@@ -113,7 +121,7 @@ export function ImportReportView({
     };
     return { key, width, head, className, cell: of, title: of };
   };
-  const columns: GridColumn[] = [
+  const recordColumns = (): GridColumn[] => [
     ...firstColumns(kind, filter, compact, (at) => ({
       row: lines[at]?.rows.map(words.number).join(", ") ?? "",
       outcome: lines[at] ?? null,
@@ -163,6 +171,13 @@ export function ImportReportView({
         ]
       : []),
   ];
+  const sheet =
+    filter === "missing"
+      ? {
+          columns: missingColumns(kind, missing, compact),
+          lines: missing.length,
+        }
+      : { columns: recordColumns(), lines: lines.length };
   const next = (
     <button type="button" className="hum-btn hum-btn--primary" onClick={onNext}>
       {t("web.import.nextFiles")}
@@ -211,11 +226,29 @@ export function ImportReportView({
       <ImportCountsTable
         narrow={narrow}
         outcomes={report.outcomes}
+        missing={report.missing}
         groups={groups}
         total={report.counts}
         onOpen={open}
       />
       <p>{words.sum(report.counts, importTotal(report.counts))}</p>
+      {report.read_as?.length ? (
+        <section className="form-panel">
+          <h2>{t("web.import.from.asked")}</h2>
+          <dl className="import-facts import-same">
+            {report.read_as.map((read, _, all) => (
+              <div key={read.source}>
+                <dt className="import-file">{read.source}</dt>
+                <dd>{words.readAs(read, all.length > 1)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : !undone && mixed ? (
+        <p>
+          {t("web.import.from.notAsked", { name: words.batch(report.number) })}
+        </p>
+      ) : null}
       <div className="import-actions">
         {download}
         {undo}
@@ -234,17 +267,22 @@ export function ImportReportView({
         >
           <ImportFilters
             counts={counts}
+            missing={missing.length}
             filter={filter}
             onFilter={setFilter}
             narrow
           />
-          <RecordList
-            key={filter}
-            kind={kind}
-            filter={filter}
-            outcomes={outcomes}
-            code={kind === "part" ? (o) => partLink(o) : undefined}
-          />
+          {filter === "missing" ? (
+            <MissingList kind={kind} missing={missing} />
+          ) : (
+            <RecordList
+              key={filter}
+              kind={kind}
+              filter={filter}
+              outcomes={outcomes}
+              code={kind === "part" ? (o) => partLink(o) : undefined}
+            />
+          )}
         </section>
         <div className="import-narrow-foot">{next}</div>
       </div>
@@ -276,12 +314,13 @@ export function ImportReportView({
           <RecordGrid
             key={filter}
             label={t(`web.import.kind.${kind}`)}
-            columns={columns}
-            lines={lines.length}
+            columns={sheet.columns}
+            lines={sheet.lines}
             empty={t(`web.import.none.${filter}`)}
           />
           <SheetFoot
             counts={counts}
+            missing={missing.length}
             filter={filter}
             onFilter={setFilter}
             shown=""

@@ -11,9 +11,11 @@ import {
   type ImportUpload,
   importKinds,
   parseImportBatches,
+  parseImportFile,
   parseImportPreview,
   parseImportReport,
   parseImportSources,
+  parseImportSourcesNeeded,
   parseImportUndo,
   parseSavedMatches,
   type RunImportRequest,
@@ -30,7 +32,10 @@ export type ImportCallError =
 function parseError(body: unknown): ImportCallError | null {
   if (typeof body !== "object" || body === null || !("error" in body))
     return null;
-  const { batch, column, problem, row } = body as Record<string, unknown>;
+  const { batch, column, heading, value, problem, row } = body as Record<
+    string,
+    unknown
+  >;
   const kind = importKinds.find((k) => "kind" in body && body.kind === k);
   const from =
     "source" in body && typeof body.source === "string"
@@ -68,10 +73,42 @@ function parseError(body: unknown): ImportCallError | null {
       return typeof batch === "number"
         ? { ...from, error: body.error, batch }
         : null;
-    case "identified_by_other_column":
-      return typeof batch === "number" && typeof column === "number"
-        ? { ...from, error: body.error, batch, column }
+    case "no_shared_ids":
+      return typeof batch === "number"
+        ? { ...from, error: body.error, batch }
         : null;
+    case "identified_by_other_column":
+      if (typeof batch !== "number") return null;
+      if (typeof column === "number")
+        return { ...from, error: body.error, batch, column };
+      return column === null && typeof heading === "string"
+        ? { ...from, error: body.error, batch, column, heading }
+        : null;
+    case "sources_needed":
+      return parseImportSourcesNeeded(body);
+    case "identifier_unconfirmed": {
+      const { previous, context } = body as Record<string, unknown>;
+      if (
+        context !== undefined &&
+        (typeof context !== "string" || !/^[a-f0-9]{64}$/.test(context))
+      )
+        return null;
+      return typeof batch === "number" &&
+        typeof heading === "string" &&
+        typeof value === "string"
+        ? {
+            ...from,
+            error: body.error,
+            batch,
+            heading,
+            value,
+            ...(context && { context }),
+            ...(previous === undefined
+              ? {}
+              : { previous: parseImportFile(previous, "previous") }),
+          }
+        : null;
+    }
     case "preview_changed":
       return "preview" in body
         ? {
