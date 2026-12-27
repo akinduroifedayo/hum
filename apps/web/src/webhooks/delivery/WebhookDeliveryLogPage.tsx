@@ -106,6 +106,7 @@ function LogPage({
   const heading = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLElement>(null);
   const focusFrom = useRef<number | null>(null);
 
   useEffect(() => heading.current?.focus(), []);
@@ -162,7 +163,7 @@ function LogPage({
   const openRow = state.rows.find(({ id }) => id === opened);
 
   return (
-    <main className="dlog-page whlog-page">
+    <main ref={page} className="dlog-page whlog-page">
       <header className="dlog-head">
         {narrow ? (
           <button type="button" className="dlog-back" onClick={onBack}>
@@ -273,6 +274,10 @@ function LogPage({
           <div
             ref={list}
             className="dlog-list"
+            onFocusCapture={({ target }) => {
+              if (page.current && target.matches(":focus-visible"))
+                revealFocus(page.current, target, dock.current);
+            }}
             aria-busy={view === "loading" || undefined}
           >
             {view === "loading" ? (
@@ -681,6 +686,22 @@ function Ledger({
       ))}
     </table>
   );
+}
+
+// Native Tab scrolling can leave focus behind either sticky edge. Measure
+// the visible checkbox label, since its input is visually hidden.
+function revealFocus(
+  page: HTMLElement,
+  target: HTMLElement,
+  dock: HTMLElement | null,
+) {
+  const bounds = page.getBoundingClientRect();
+  const header = page.querySelector("thead th")?.getBoundingClientRect();
+  const top = (header?.bottom ?? bounds.top) + 5;
+  const bottom = (dock?.getBoundingClientRect().top ?? bounds.bottom) - 5;
+  const focus = (target.closest("label") ?? target).getBoundingClientRect();
+  if (focus.top < top) page.scrollTop += focus.top - top;
+  else if (focus.bottom > bottom) page.scrollTop += focus.bottom - bottom;
 }
 
 function OpenButton({

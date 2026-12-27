@@ -38,6 +38,8 @@
    box and the record link stay above. */
 .whlog-row {
   position: relative;
+  /* Keep the raised controls below the ledger's sticky header. */
+  isolation: isolate;
 }
 .whlog-open {
   padding: 0;
