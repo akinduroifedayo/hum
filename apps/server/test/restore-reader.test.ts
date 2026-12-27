@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import { Uint8ArrayReader, Uint8ArrayWriter, ZipWriter } from "@zip.js/zip.js";
 import { checkRestore } from "../src/restore-reader.ts";
 import { type About, sha256 } from "./full-export-package.ts";
 import {
@@ -18,6 +19,25 @@ import {
   replace,
   server,
 } from "./restore-fixture.ts";
+
+it("refuses an ordinary ZIP as not a full export from Hum", async () => {
+  const zip = new ZipWriter(new Uint8ArrayWriter(), { useWebWorkers: false });
+  await zip.add("notes.txt", new Uint8ArrayReader(Buffer.from("Plant notes")));
+  const bytes = await zip.close();
+  const source = {
+    size: bytes.length,
+    async read(offset: number, length: number) {
+      return bytes.subarray(offset, offset + length);
+    },
+    async identity() {
+      return "plant-backup.zip";
+    },
+  };
+  assert.deepEqual(await checkRestore(source, server, limits), {
+    ok: false,
+    failure: { kind: "invalid" },
+  });
+});
 
 describe("restore preflight", () => {
   let dir: string, path: string;
