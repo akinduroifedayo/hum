@@ -134,6 +134,7 @@ function LogPage({
   }, [resend.kind]);
 
   const view = webhookLogView(state, online);
+  const offlineAt = online ? null : state.loadedAt;
   const filtered = isFiltered(state.filters);
   const days = deliveryDays(state.rows, timeZone, new Date());
   const chosen = state.rows.filter(({ id }) => state.chosen.has(id));
@@ -159,6 +160,10 @@ function LogPage({
       : target.matches(":focus-visible");
     if (visible) revealFocus(page.current, target, dock.current);
   }, []);
+
+  // Adding or removing the notice above the filters can move the focused
+  // row without resizing the page or the dock, even when there's no dock.
+  useLayoutEffect(revealCurrentFocus, [revealCurrentFocus, offlineAt]);
 
   // Space can bring up the dock without moving focus. Its first size and
   // later changes (like a wrapped send result) change the visible list.
@@ -250,11 +255,11 @@ function LogPage({
           <p className="dlog-subtitle">{words.subtitle(siteName)}</p>
         )}
 
-        {!online && state.loadedAt ? (
+        {offlineAt ? (
           <div className="audit-offline dlog-offline" role="status">
             <Icon id="wifi-off" size={16} />
             <p className="audit-strip-body">
-              {words.offline(clockText(state.loadedAt, timeZone))}
+              {words.offline(clockText(offlineAt, timeZone))}
             </p>
           </div>
         ) : null}

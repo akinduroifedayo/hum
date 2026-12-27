@@ -44,6 +44,8 @@ Preconditions:
 Use 50 synthetic deliveries with tick boxes and record links. Check the ledger at 100% and 200% browser zoom and stacked entries at 390 and 720 CSS pixels.
 
 - Tab to a tick box in the bottom 50 pixels with nothing chosen. Press Space. The same input keeps focus and its visible label and ring clear the top of the selection bar. Press Space again. The bar goes away without moving focus or jumping back. Clicking a low tick box with the pointer should leave the scroll position alone.
+- At the top of the log, tick the second row and Tab to an enabled tick box just above the bar. Take the browser offline without moving focus. When the notice appears above the filters, the same box and its ring must stay clear of the bar even if neither the page nor the bar changes size. Space toggles that visible box. Reconnect and check focus again.
+- Repeat without a selection, starting just above the bottom of the page. Also reconnect with keyboard focus near the top and check the ring clears the sticky headings. With a pointer click instead of Tab, or focus outside the list, going offline and back must not scroll to a row.
 - Hold a synthetic resend reply. Move keyboard focus back to a low list control, then simulate a lost reply. Check the ring again when the message appears and when narrowing the window wraps it. Repeat with focus outside the list and check the list does not scroll to the old control.
 - Tab and Shift+Tab through the entries with the bar showing. The ring clears both sticky edges. A click on the sticky column headings never activates a row underneath. Open a delivery and press Escape. Focus returns to its opener above the bar.
 
