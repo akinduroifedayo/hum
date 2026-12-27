@@ -62,7 +62,7 @@ async function writeParts(
 }
 
 /**
- * Attaches the matched files to the batch's new records, and keeps what came
+ * Attaches the matched files to the batch's new and refreshed records, and keeps what came
  * of every file with it. Runs in the import's own transaction, after its rows
  * are in: each owner is read from them. A kind that a later import brings in
  * joins here once `document` can belong to it.
@@ -80,7 +80,7 @@ export async function bindAttachments(
   }>(
     `SELECT r.position,coalesce(r.kind,b.kind) kind,r.record_id
  FROM import_batch_row r JOIN import_batch b ON b.id=r.batch_id
- WHERE r.site_id=$1 AND r.batch_id=$2 AND r.result='new'`,
+ WHERE r.site_id=$1 AND r.batch_id=$2 AND r.result IN ('new','refreshed')`,
     [scope.site_id, batch],
   );
   const byPosition = new Map(owners.rows.map((o) => [o.position, o]));

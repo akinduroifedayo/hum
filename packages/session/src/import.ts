@@ -408,7 +408,7 @@ export interface ImportAttachments {
   matched: ImportFileRef[];
   /** Named by a row and not supplied, or not a name a file can have. */
   missing: (ImportFileRef & { invalid?: true })[];
-  /** Supplied, but the record isn't new, so nothing is attached to it. */
+  /** Supplied but left out because the row was held or the content was already present. */
   not_new: ImportFileRef[];
   links: ImportFileRef[];
   extra: { path: string; size: number }[];
@@ -1092,7 +1092,7 @@ function parseAttachments(value: unknown): ImportAttachments {
     max_file_bytes: amount(report.max_file_bytes, path),
     matched: refs(report.matched),
     missing: refs(report.missing),
-    not_new: refs(report.not_new),
+    not_new: refs(report.not_new ?? []),
     links: refs(report.links),
     extra: list(report.extra, path).map(file),
     ambiguous: list(report.ambiguous, path).map((entry) => {

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
+import { freshDatabase } from "@hum/db/testing";
 import {
   type ImportField,
   type ImportMapping,
@@ -14,19 +15,27 @@ import {
   parseImportUndo,
   parseSavedMatches,
 } from "@hum/session";
+import { mediaDigest, sha256 } from "@hum/sync";
 import {
   Uint8ArrayReader,
   Uint8ArrayWriter,
   ZipReader,
   ZipWriter,
 } from "@zip.js/zip.js";
+import { createDocumentsService } from "../src/documents.ts";
 import { writePackage } from "../src/full-export-build.ts";
 import { addAttachment } from "../src/import-attachment-stage.ts";
+import { createImportsService } from "../src/imports.ts";
+import { restoreInto } from "./restore-into.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 type Answered = { status: number; body: unknown };
 type Supply = { id: string; files: number };
 
+const png = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+  "base64",
+);
 const jpeg = (text: string) =>
   Buffer.concat([Buffer.from([255, 216, 255]), Buffer.from(text)]);
 const pdf = (text: string) => Buffer.from(`%PDF-1.7 ${text}`);
@@ -386,7 +395,7 @@ describe("photos and documents beside the import files (#1485)", () => {
     assert.deepEqual(await documents(), []);
   });
 
-  it("gives files only to new records, and says which others were named", async () => {
+  it("holds supplied files on unchanged records", async () => {
     const first = await run(
       request("ID,Name\nP1,Feed pump", { columns: [null, "name"] }),
     );
@@ -405,15 +414,11 @@ describe("photos and documents beside the import files (#1485)", () => {
     );
   });
 
-  it("keeps the candidate's new-only binding across a confirmed refresh", async (t) => {
+  it("attaches on a confirmed refresh alongside new records without fetching links", async (t) => {
     const first = await run(
       request("ID,Name\nP1,Feed pump\nP3,West pump", {
         columns: [null, "name"],
       }),
-    );
-    const png = Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-      "base64",
     );
     const attachments = await folder({
       "tile.png": png,
@@ -443,18 +448,296 @@ describe("photos and documents beside the import files (#1485)", () => {
     assert.equal(saved.outcomes[0]?.record_id, first.outcomes[0]?.record_id);
     assert.equal(saved.outcomes[0]?.result, "refreshed");
     assert.deepEqual(saved.attachments, seen.attachments);
-    assert.deepEqual(saved.attachments?.not_new, [
+    assert.deepEqual(saved.attachments?.not_new, []);
+    assert.deepEqual(saved.attachments?.matched, [
       { outcome: 0, name: "note.txt" },
+      { outcome: 1, name: "tile.png" },
     ]);
     assert.deepEqual(saved.attachments?.links, [
       { outcome: 1, name: "https://old.example.test/p" },
     ]);
     assert.deepEqual(
       (await documents()).map((d) => [d.owner, d.bytes]),
-      [["Drain pump", png]],
+      [
+        ["Drain pump", png],
+        ["Feed pump east", Buffer.from("Bay seven")],
+      ],
     );
     assert.equal((await undoPlan(saved.id)).state, "ready");
     assert.equal(outbound.mock.callCount(), 0);
+  });
+
+  const note = Buffer.from("Check the north bearing.");
+  const next = Buffer.from("Check the south bearing.");
+  async function initial() {
+    return run(
+      request("ID,Name,Files\nP1,Feed,old.txt\nP2,West,\nP3,East,", {
+        attachments: await folder({ "old.txt": note }),
+      }),
+    );
+  }
+
+  async function change(continues: string) {
+    return request("ID,Name,Files\nP1,Feed II,copy.txt;new.txt;again.txt", {
+      continues,
+      attachments: await folder({
+        "copy.txt": note,
+        "new.txt": next,
+        "again.txt": next,
+      }),
+    });
+  }
+
+  it("deduplicates by bytes per record and holds files on unchanged and skipped rows", async () => {
+    const first = await initial();
+    const id = first.outcomes[2]?.record_id;
+    assert.ok(id);
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "location", id, { name: "Mine" }),
+    );
+    const body = await change(first.id);
+    assert.ok(body.files[0]);
+    body.files[0].file = Buffer.from(
+      "ID,Name,Files\nP1,Feed II,copy.txt;new.txt;again.txt\nP2,West,new.txt\nP3,East II,copy.txt\nP4,South,new.txt;again.txt",
+    ).toString("base64");
+    const seen = await preview(body);
+    assert.deepEqual(
+      seen.outcomes.map((o) => o.result),
+      ["refreshed", "no_change", "skipped", "new"],
+    );
+    const saved = await run(body);
+    assert.deepEqual(saved.attachments, seen.attachments);
+    assert.deepEqual(saved.attachments?.matched, [
+      { outcome: 0, name: "new.txt" },
+      { outcome: 3, name: "new.txt" },
+    ]);
+    assert.deepEqual(
+      saved.attachments?.not_new.map((r) => [r.outcome, r.name]).sort(),
+      [
+        [0, "again.txt"],
+        [0, "copy.txt"],
+        [1, "new.txt"],
+        [2, "copy.txt"],
+        [3, "again.txt"],
+      ],
+    );
+    assert.deepEqual(
+      (await documents()).map((d) => [d.owner, d.bytes]),
+      [
+        ["Feed II", next],
+        ["Feed II", note],
+        ["South", next],
+      ],
+    );
+    const again = await run(
+      request("ID,Name,Files\nP1,Feed III,renamed.txt", {
+        continues: first.id,
+        attachments: await folder({ "renamed.txt": next }),
+      }),
+    );
+    assert.deepEqual(again.attachments?.matched, []);
+    assert.equal((await documents()).length, 3);
+  });
+
+  async function waiting() {
+    for (let i = 0; i < 400; i++) {
+      const { rowCount } = await h.pool.query(
+        "SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'",
+      );
+      if (rowCount) return;
+      await new Promise((done) => setTimeout(done, 10));
+    }
+    assert.fail("nothing waited for a lock");
+  }
+
+  it("rechecks duplicate decisions after an archive in flight, with no stale writes", async () => {
+    const first = await initial();
+    const body = await change(first.id);
+    const seen = await preview(body);
+    const [old] = await documents();
+    assert.ok(old);
+    let pending: Promise<Answered> | undefined;
+    await withActor(h.pool, h.admin, async (tx) => {
+      await updateRecord(tx, "document", old.id, {
+        archived_at: new Date(),
+        archived_by: h.admin,
+      });
+      pending = confirm(body, seen.digest);
+      await waiting();
+    });
+    const sent = await pending;
+    assert.ok(sent);
+    assert.equal(sent.status, 409);
+    assert.equal(await batches(), 1);
+    assert.deepEqual(
+      (await documents()).map((d) => d.owner),
+      ["Feed"],
+    );
+    const fresh = await preview(body);
+    assert.deepEqual((sent.body as { preview: unknown }).preview, fresh);
+    assert.equal(fresh.attachments?.matched.length, 2);
+    assert.equal((await run(body)).attachments?.matched.length, 2);
+  });
+
+  it("compares only the latest verified version and leaves ordinary uploads alone", async () => {
+    const first = await initial();
+    const owner = first.outcomes[0]?.record_id;
+    const [old] = await documents();
+    assert.ok(owner && old);
+    const service = createDocumentsService({ pool: h.appPool });
+    const file = (bytes: Buffer) => ({
+      version_id: randomUUID(),
+      file_name: "work.txt",
+      mime_type: "application/octet-stream",
+      byte_size: bytes.length,
+      part_size: 64 * 1024,
+      part_count: 1,
+      digest: mediaDigest([sha256(bytes)]),
+    });
+    const finish = async (id: string, bytes: Buffer) => {
+      const result = await service.putPart(
+        h.admin,
+        id,
+        0,
+        bytes,
+        createHash("sha256").update(bytes).digest("hex"),
+      );
+      assert.ok(
+        "verified_at" in result && result.verified_at,
+        JSON.stringify(result),
+      );
+    };
+    const version = file(next);
+    assert.ok("upload" in (await service.addVersion(h.admin, old.id, version)));
+    const body = await change(first.id);
+    const before = await preview(body);
+    assert.deepEqual(before.attachments?.matched, [
+      { outcome: 0, name: "new.txt" },
+    ]);
+    await finish(version.version_id, next);
+    assert.equal((await confirm(body, before.digest)).status, 409);
+    assert.equal(await batches(), 1);
+    const saved = await run(body);
+    assert.deepEqual(saved.attachments?.matched, [
+      { outcome: 0, name: "copy.txt" },
+    ]);
+    const plan = await undoPlan(saved.id);
+    assert.ok(plan.state === "ready");
+    const later = Buffer.from("Inspection complete.");
+    const outside = file(later);
+    const created = await service.create(h.admin, {
+      owner: { kind: "location", id: owner },
+      title: "Inspection",
+      safety: false,
+      file: outside,
+    });
+    assert.ok("upload" in created, JSON.stringify(created));
+    await finish(outside.version_id, later);
+    assert.equal(
+      (await call("POST", at(`/${saved.id}/undo`), { digest: plan.digest }))
+        .status,
+      200,
+    );
+    const docs = await documents();
+    assert.equal(docs.length, 4);
+    for (const d of docs) {
+      assert.equal(d.archived, d.file_name === "copy.txt");
+      assert.equal(d.owner, "Feed");
+    }
+  });
+
+  it("undoing a refresh frees the earlier batch to undo its own documents", async () => {
+    const first = await initial();
+    const saved = await run(await change(first.id));
+    for (const batch of [saved, first]) {
+      const plan = await undoPlan(batch.id);
+      assert.ok(plan.state === "ready", JSON.stringify(plan));
+      assert.equal(plan.attachments, 1);
+      assert.equal(
+        (await call("POST", at(`/${batch.id}/undo`), { digest: plan.digest }))
+          .status,
+        200,
+      );
+    }
+    assert.ok((await documents()).every((d) => d.archived));
+  });
+
+  it("keeps the refresh report and its links through restore without reopening Undo", async (t) => {
+    const first = await initial();
+    const saved = await run(await change(first.id));
+    const copy = await freshDatabase();
+    t.after(copy.close);
+    await restoreInto(h.pool, copy.pool);
+    await copy.pool.query("UPDATE sync_epoch SET id=gen_random_uuid()");
+    const imports = createImportsService({ pool: copy.appPool });
+    const report = await imports.report(site, saved.id);
+    assert.equal(report?.before_restore, true);
+    assert.deepEqual(report?.attachments, saved.attachments);
+    assert.deepEqual(await imports.undoPlan(site, saved.id), {
+      state: "unavailable",
+      before_restore: true,
+    });
+    const { rows } = await copy.pool.query(
+      `SELECT p.data FROM import_batch b
+       CROSS JOIN LATERAL jsonb_array_elements(b.attachments->'links') f
+       JOIN document_version v ON v.id=(f->>'version')::uuid AND v.document_id=(f->>'document')::uuid
+       JOIN document_part p ON p.version_id=v.id WHERE b.id=$1`,
+      [saved.id],
+    );
+    assert.deepEqual(rows, [{ data: next }]);
+  });
+
+  it("Undo protects an intervening record edit and archives just the new link", async () => {
+    const first = await initial();
+    const saved = await run(await change(first.id));
+    const id = saved.outcomes[0]?.record_id;
+    assert.ok(id);
+    const before = await undoPlan(saved.id);
+    assert.ok(before.state === "ready");
+    assert.equal(before.attachments, 1);
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "location", id, { name: "Mine" }),
+    );
+    const undo = (digest: string) =>
+      call("POST", at(`/${saved.id}/undo`), { digest });
+    assert.equal((await undo(before.digest)).status, 409);
+    assert.ok((await documents()).every((d) => !d.archived));
+    const now = await undoPlan(saved.id);
+    assert.ok(now.state === "ready");
+    assert.equal(now.refreshes?.edited[0]?.id, id);
+    assert.equal((await undo(now.digest)).status, 200);
+    assert.deepEqual(
+      (await documents()).map((d) => [d.owner, d.file_name, d.archived]),
+      [
+        ["Mine", "new.txt", true],
+        ["Mine", "old.txt", false],
+      ],
+    );
+  });
+
+  it("Undo waits for a touched batch document on a refresh and refuses the whole batch", async () => {
+    const first = await initial();
+    const saved = await run(await change(first.id));
+    const plan = await undoPlan(saved.id);
+    assert.ok(plan.state === "ready");
+    const doc = (await documents()).find((d) => d.file_name === "new.txt");
+    assert.ok(doc);
+    let pending: Promise<Answered> | undefined;
+    await withActor(h.pool, h.admin, async (tx) => {
+      await updateRecord(tx, "document", doc.id, { title: "My instructions" });
+      pending = call("POST", at(`/${saved.id}/undo`), { digest: plan.digest });
+      await waiting();
+    });
+    assert.equal((await pending)?.status, 409);
+    const blocked = await undoPlan(saved.id);
+    assert.ok(blocked.state === "blocked");
+    assert.deepEqual(
+      blocked.dependents.flatMap((d) => d.records.map((r) => r.id)),
+      [doc.id],
+    );
+    assert.ok(
+      (await documents()).every((d) => !d.archived && d.owner === "Feed II"),
+    );
   });
 
   it("only the Admin who sent a supply uses or cancels it, at its own site", async () => {
@@ -834,6 +1117,52 @@ describe("photos and documents beside the import files (#1485)", () => {
     assert.deepEqual(refusal(refused).slice(0, 2), [409, "undo_changed"]);
     assert.deepEqual((refused.body as { undo: unknown }).undo, blocked);
     assert.equal((await documents()).filter((d) => d.archived).length, 1);
+  });
+
+  it("protects a refreshed asset's new main photo when Undo would clear it", async () => {
+    const place = await run(
+      request("ID,Name\nL1,Boiler house", { columns: [null, "name"] }),
+    );
+    const location = place.outcomes[0]?.record_id;
+    assert.ok(location);
+    const first = await run(
+      request("ID,Name,Files\nA1,Boiler,", {
+        location,
+        kind: "asset",
+        continues: null,
+      }),
+    );
+    const report = await run(
+      request("ID,Name,Files\nA1,Boiler II,tile.png", {
+        location,
+        kind: "asset",
+        continues: first.id,
+        attachments: await folder({ "tile.png": png }),
+      }),
+    );
+    const asset = report.outcomes[0]?.record_id;
+    assert.ok(asset && report.outcomes[0]?.result === "refreshed");
+    const plan = await undoPlan(report.id);
+    assert.ok(plan.state === "ready" && plan.attachments === 1);
+    const { rows } = await h.pool.query(
+      "SELECT v.id FROM document d JOIN document_version v ON v.document_id=d.id WHERE d.asset_id=$1",
+      [asset],
+    );
+    const photo = { kind: "document_version", id: rows[0].id };
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "asset", asset, { main_photo: photo }),
+    );
+    assert.equal(
+      (await call("POST", at(`/${report.id}/undo`), { digest: plan.digest }))
+        .status,
+      409,
+    );
+    assert.equal((await undoPlan(report.id)).state, "blocked");
+    assert.deepEqual(
+      (await h.pool.query("SELECT main_photo FROM asset WHERE id=$1", [asset]))
+        .rows,
+      [{ main_photo: photo }],
+    );
   });
 
   it("Undo takes back an asset whose main photo came with the import", async () => {

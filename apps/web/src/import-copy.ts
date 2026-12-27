@@ -595,6 +595,7 @@ export function filesLines(found: ImportAttachments): FilesLine[] {
   const lines = {
     matched: { note: null, items: found.matched.map(named) },
     missing: { note: null, items: found.missing.map(named) },
+    leftOut: { note: null, items: found.not_new.map(named) },
     extra: {
       note: t("web.import.files.note.extra"),
       items: found.extra.map(({ path }) => ({

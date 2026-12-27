@@ -118,7 +118,7 @@ export interface ImportPlan {
   /** For each kind, the files that named one of its records by old number. */
   numbered: Map<ImportKind, Set<string>>;
   people: PeoplePlan;
-  /** The files the rows name, by outcome. Only a new record gets them. */
+  /** The files the rows name, by outcome. Only a new or refreshed record gets them. */
   files: NamedFiles[];
 }
 
@@ -667,12 +667,14 @@ export function planImportSet(
     plan.records.push(...part.records);
     plan.missing.push(...missingFrom(kind, site[`${kind}s`], records, group));
     records.forEach(({ files }, i) => {
-      if (files.size)
-        plan.files.push({
-          row: offset + i,
-          names: [...files],
-          held: part.outcomes[i]?.result !== "new",
-        });
+      if (!files.size) return;
+      const result = part.outcomes[i]?.result;
+      plan.files.push({
+        row: offset + i,
+        names: [...files],
+        held: result !== "new" && result !== "refreshed",
+        owner: result === "refreshed" ? part.existing[i] : null,
+      });
     });
   }
   for (const kind of importKinds) add(kind);

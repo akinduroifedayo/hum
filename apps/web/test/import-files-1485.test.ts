@@ -316,6 +316,11 @@ describe("the column of file names (#1485)", () => {
         { path: "none.pdf", size: 0, reason: "empty", outcomes: [] },
       ],
     };
+    const held = filesLines({
+      ...found,
+      not_new: [{ outcome: 2, name: "old.txt" }],
+    }).find((line) => line.title === "Files left out");
+    assert.deepEqual(held?.items, [{ outcome: 2, file: "old.txt", why: null }]);
     const lines = filesLines(found);
     assert.deepEqual(
       lines.map((l) => l.title),

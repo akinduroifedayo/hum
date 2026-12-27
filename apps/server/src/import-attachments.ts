@@ -16,11 +16,13 @@ import {
   type Source,
 } from "./import-attachment-reader.ts";
 
-/** The files one record names, by its place in the plan. `held` when it isn't new. */
+/** The files one record names, by its place in the plan. */
 export interface NamedFiles {
   row: number;
   names: readonly string[];
   held?: boolean;
+  /** An existing owner only for a real refresh. */
+  owner?: string | null;
 }
 type Reference = { row: number; name: string };
 type Describe = (name: string, prefix: Buffer) => Description | null;
@@ -106,15 +108,28 @@ async function inspect(
     : { path, size, reason: "unsupported" };
 }
 
-/** Settles every name and every file once, by file name alone. */
+export interface CurrentFile {
+  owner: string;
+  digest: string;
+  byte_size: string;
+}
+
+/** Match by name, then count each file's content once per destination. */
 export function matchAttachments(
   rows: readonly NamedFiles[],
   files: readonly SuppliedFile[],
   maxFileBytes: number,
+  current: readonly CurrentFile[] = [],
 ) {
+  const owners = new Map(rows.map(({ row, owner }) => [row, owner]));
+  const content = new Set(
+    current.map(
+      ({ owner, digest, byte_size }) => `${owner}:${digest}:${byte_size}`,
+    ),
+  );
   const matched: (Reference & { file: Candidate })[] = [],
     missing: Reference[] = [],
-    notNew: Reference[] = [],
+    leftOut: Reference[] = [],
     links: Reference[] = [],
     invalid: Reference[] = [],
     extra: Candidate[] = [],
@@ -163,15 +178,21 @@ export function matchAttachments(
     else if ("reason" in file) rejected.push({ ...file, references });
     else if (!references.length) extra.push(file);
     else
-      for (const { held, ...ref } of g.references)
-        if (held) notNew.push(ref);
-        else matched.push({ ...ref, file });
+      for (const { held, ...ref } of g.references) {
+        // A new record has no UUID yet. Its outcome identifies it in this plan.
+        const key = `${owners.get(ref.row) ?? ref.row}:${file.digest}:${file.size}`;
+        if (held || content.has(key)) leftOut.push(ref);
+        else {
+          content.add(key);
+          matched.push({ ...ref, file });
+        }
+      }
   }
   return {
     maxFileBytes,
     matched,
     missing,
-    notNew,
+    leftOut,
     links,
     invalid,
     extra,
@@ -193,7 +214,7 @@ export function attachmentReport(
       ...plan.missing.map(ref),
       ...plan.invalid.map((r) => ({ ...ref(r), invalid: true as const })),
     ],
-    not_new: plan.notNew.map(ref),
+    not_new: plan.leftOut.map(ref),
     links: plan.links.map(ref),
     extra: plan.extra.map(({ path, size }) => ({ path, size })),
     ambiguous: plan.ambiguous.map(({ name, files, references }) => ({

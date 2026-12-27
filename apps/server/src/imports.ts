@@ -1227,7 +1227,17 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
             const kinds = file.files.map((f) => f.mapping.kind);
             if (kinds.includes("part"))
               await lockStock(tx, siteId, kinds.some(needsAssets));
-            await lockImported(tx, siteId, new Set(kinds));
+            await lockImported(
+              tx,
+              siteId,
+              new Set(kinds),
+              !!file.supply &&
+                file.files.some(
+                  (f) =>
+                    f.mapping.kind === "asset" &&
+                    f.mapping.columns.includes("attachments"),
+                ),
+            );
             const plan = await planFor(tx.client, siteId, file);
             if ("error" in plan) return plan;
             return withFiles(
@@ -1302,6 +1312,7 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
               set: sets.find((set) => set.id === id) ?? null,
             };
           }
+          if (err instanceof AttachmentFailure) throw err;
           const thrown = file.files.some((f) => f.mapping.kind === "person")
             ? loggable(err)
             : err;

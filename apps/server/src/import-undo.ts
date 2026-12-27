@@ -126,8 +126,8 @@ async function createdBy(db: Db, batchId: string): Promise<Created[]> {
   return rows;
 }
 
-interface ImportedDocument {
-  id: string;
+interface ImportedDocument extends DependentRow {
+  touched: boolean;
   archived: boolean;
 }
 
@@ -141,14 +141,23 @@ async function documentsOf(
   batchId: string,
 ): Promise<ImportedDocument[]> {
   const { rows } = await db.query<ImportedDocument>(
-    `SELECT d.id, d.archived_at IS NOT NULL AS archived
+    `SELECT 'document' AS kind, d.id, d.title AS name, d.title_message_key AS key,
+            NULL AS code, NULL AS kept, coalesce(d.asset_id,d.location_id)::text AS link,
+            d.archived_at IS NOT NULL AS archived,
+            ((d.archived_at IS NULL AND d.version <> 1)
+             OR EXISTS (SELECT 1 FROM document_version v
+               WHERE v.document_id = d.id AND v.id <> original.id)
+             OR EXISTS (SELECT 1 FROM document_note n WHERE n.document_id = d.id)
+             OR EXISTS (SELECT 1 FROM asset a JOIN import_batch_refresh r
+               ON r.record_id=a.id AND r.batch_id=b.id
+               WHERE a.id=d.asset_id AND a.main_photo->>'kind'='document_version'
+                 AND a.main_photo->>'id'=original.id::text)) AS touched
      FROM import_batch b
      CROSS JOIN LATERAL jsonb_array_elements(b.attachments -> 'links') link
      JOIN document d ON d.id = (link ->> 'document')::uuid
-     WHERE b.id = $1 AND (d.archived_at IS NOT NULL OR d.version = 1)
-       AND NOT EXISTS (SELECT 1 FROM document_version v
-         WHERE v.document_id = d.id AND v.id <> (link ->> 'version')::uuid)
-       AND NOT EXISTS (SELECT 1 FROM document_note n WHERE n.document_id = d.id)
+     JOIN document_version original ON original.document_id=d.id
+       AND original.id=(link ->> 'version')::uuid
+     WHERE b.id = $1 AND d.site_id=b.site_id
      ORDER BY d.id`,
     [batchId],
   );
@@ -374,7 +383,14 @@ const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
       code: "NULL",
       name: "x.title",
       key: "x.title_message_key",
-      where: "x.id <> ALL ($7::uuid[])",
+      // A later refresh already undone left only its archived file history.
+      // Ordinary documents, even archived ones, keep their usual protection.
+      where: `x.id <> ALL ($7::uuid[]) AND (x.archived_at IS NULL OR NOT EXISTS (
+        SELECT 1 FROM import_batch b
+        CROSS JOIN LATERAL jsonb_array_elements(b.attachments -> 'links') f
+        JOIN document_version v ON v.id=(f->>'version')::uuid
+        WHERE b.site_id=$1 AND b.undone_at IS NOT NULL
+          AND (f->>'document')::uuid=x.id AND v.document_id=x.id))`,
     },
   ],
   meter: [
@@ -718,6 +734,8 @@ export async function planUndo(
       refresh,
       attached.map((d) => d.id),
     )),
+    // The batch owns its links, never the other documents of a refresh.
+    ...attached.filter((d) => d.touched),
     ...inTheWay,
   ]);
   if (dependents.length > 0)

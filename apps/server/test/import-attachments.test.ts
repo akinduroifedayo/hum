@@ -45,7 +45,7 @@ async function zip(files: readonly ReturnType<typeof file>[]) {
 
 test("one accounting for a folder and a ZIP, including every use of a shared file", async () => {
   const files = [
-    file("a/pump.jpg"),
+    file("a/pump.jpg", "front"),
     file("guide.pdf"),
     file("other.pdf"),
     file("a/motor.jpg"),
@@ -324,7 +324,7 @@ test("ZIP external attributes refuse special files regardless of creator OS", as
   );
   const supplied: string[] = [];
   const plan = await planAttachments(
-    [{ row: 1, names: [...rejected, ...valid] }],
+    [...rejected, ...valid].map((name, row) => ({ row, names: [name] })),
     new Blob([await writer.close()]),
     limits,
     (name) => {

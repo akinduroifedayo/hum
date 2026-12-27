@@ -19,6 +19,7 @@ import {
 } from "./import-attachment-reader.ts";
 import {
   attachmentReport,
+  type CurrentFile,
   inspectAttachments,
   matchAttachments,
   type NamedFiles,
@@ -439,7 +440,38 @@ const references = 50000;
 
 export type MatchedFiles = Awaited<ReturnType<typeof settle>>;
 
+/** The same current version as the document list. The owner locks taken by
+ * lockImported exclude new documents (their insert takes FOR SHARE). Both
+ * archive and verification lock the document. Read again after waiting so
+ * a version that just finished participates in the comparison. */
+async function currentFiles(
+  db: Pool | PoolClient,
+  site: string,
+  rows: readonly NamedFiles[],
+  lock: boolean,
+) {
+  const ids = rows.flatMap((r) => (r.owner ? [r.owner] : []));
+  if (!ids.length) return [];
+  const active = `d.site_id=$1 AND d.archived_at IS NULL AND d.deleted_at IS NULL
+    AND (d.asset_id=ANY($2::uuid[]) OR d.location_id=ANY($2::uuid[]))`;
+  if (lock)
+    await db.query(
+      `SELECT d.id FROM document d WHERE ${active} ORDER BY d.id FOR SHARE`,
+      [site, ids],
+    );
+  const found = await db.query<CurrentFile>(
+    `SELECT coalesce(d.asset_id,d.location_id) AS owner,v.digest,v.byte_size
+     FROM document d JOIN LATERAL (
+       SELECT digest,byte_size FROM document_version
+       WHERE document_id=d.id AND verified_at IS NOT NULL ORDER BY number DESC LIMIT 1
+     ) v ON true WHERE ${active}`,
+    [site, ids],
+  );
+  return found.rows;
+}
+
 function settle(
+  current: readonly CurrentFile[],
   rows: readonly NamedFiles[],
   members: readonly Member[],
   maxFileBytes: number,
@@ -452,6 +484,7 @@ function settle(
     rows,
     members.flatMap((m) => m.inspected?.files ?? []),
     maxFileBytes,
+    current,
   );
   // One file on many records is written once for each.
   let bytes = 0;
@@ -487,7 +520,7 @@ export async function withAttachments<T>(
 ): Promise<T> {
   const maxFileBytes = await limitAt(db, actor, site, lock);
   if (!supply)
-    return work(settle(rows, [], maxFileBytes, async function* () {}));
+    return work(settle([], rows, [], maxFileBytes, async function* () {}));
   const stage = owned(storeOf(pool), actor, site, supply.id);
   if (stage.uploads || stage.members.size !== supply.files)
     throw new AttachmentFailure("gone");
@@ -500,14 +533,20 @@ export async function withAttachments<T>(
     for (const member of members)
       await inspectMember(stage, member, maxFileBytes);
     const result = await work(
-      settle(rows, members, maxFileBytes, async function* (paths) {
-        for (const member of members)
-          if (member.zip || paths.has(member.path))
-            yield* attachmentEntries(sourceOf(stage, member), {
-              ...limits,
-              maxFileBytes,
-            });
-      }),
+      settle(
+        await currentFiles(db, site, rows, lock),
+        rows,
+        members,
+        maxFileBytes,
+        async function* (paths) {
+          for (const member of members)
+            if (member.zip || paths.has(member.path))
+              yield* attachmentEntries(sourceOf(stage, member), {
+                ...limits,
+                maxFileBytes,
+              });
+        },
+      ),
     );
     live(stage);
     return result;

@@ -101,6 +101,9 @@ K5,Packing bay,empty.pdf
 4. Add a note to one document, or a new version. Undo names it as what stops the import. On an import where nothing was touched, Undo says how many photos and documents go, and the documents are archived with their records.
 5. Block one upload in the browser. Check that Import is off, and that both Send again and Go on without them work. Cancel the supply through the API, then import. Check that Hum says it no longer has the files, saves nothing, and imports after Send again.
 
+6. On a fresh import of the same locations, change K3’s name in Hum. Import the CSV again from the same source with a new name for K1, the original names for K2 and K3, and `note.txt` on all three. Give K1 a second filename for the same bytes as `guide.pdf`. Supply both files. Verify one new document on K1. Expand `Files left out` in the preview and the saved report for the duplicate on K1 and the notes on unchanged K2 and skipped K3.
+7. Undo the refresh. Verify K1’s original name and documents, K3’s edit and only the new document archived. Repeat with a note added to that new document before Undo and check that it blocks Undo.
+
 The network log has no request to the old system's address. Hum keeps the files for an import for an hour after they were last used, on the server that took them. A restart drops them, and Send again brings them back.
 
 ## Parts and opening stock (#1482)
@@ -133,7 +136,7 @@ Use the invented files in `apps/server/test/import-fixtures/`. Their expected an
 
 ## Limits and caveats
 
-The combined file bytes must fit 5 MB. The set can contain up to 2,000 populated data rows after headers and 200 columns per source. One sheet can hold up to 2,001 populated rows, titles and column names included, because a title can look just like a record. So 2,000 records fit only with no title above them. Past that Hum refuses the sheet by name and says to take out titles or split it. Up to 2,001 the Admin can choose any of the first ten rows, and the file's line says how many rows above were left alone. Excel dates use UTC. Numeric display padding is not stored text. Formulas are never evaluated. A missing cached result and an Excel error cell both appear blank. A chart-only sheet can prevent reading the workbook. Save the data sheets as CSV in that case. Work orders, people, meters and PMs have no writers in this slice. A record already in Hum is never refreshed from a file.
+The combined file bytes must fit 5 MB. The set can contain up to 2,000 populated data rows after headers and 200 columns per source. One sheet can hold up to 2,001 populated rows, titles and column names included, because a title can look just like a record. So 2,000 records fit only with no title above them. Past that Hum refuses the sheet by name and says to take out titles or split it. Up to 2,001 the Admin can choose any of the first ten rows, and the file's line says how many rows above were left alone. Excel dates use UTC. Numeric display padding is not stored text. Formulas are never evaluated. A missing cached result and an Excel error cell both appear blank. A chart-only sheet can prevent reading the workbook. Save the data sheets as CSV in that case. Work orders, meters and PMs have no writers in this slice. Supplying files alone never refreshes a record.
 
 ## Gotchas
 
