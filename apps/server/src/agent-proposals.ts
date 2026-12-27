@@ -469,11 +469,7 @@ function changedSince(
 }
 
 function actionsOf(row: Pick<ProposalRow, "kind" | "proposed">): Action[] {
-  return proposalActions(
-    row.kind,
-    fieldsOf(row),
-    row.proposed.action as Action,
-  );
+  return proposalActions(row.kind, fieldsOf(row), row.proposed.action);
 }
 
 function mayDoAll(held: HeldRoles, actions: readonly Action[]): boolean {

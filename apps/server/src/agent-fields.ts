@@ -1,5 +1,6 @@
 import { recordText } from "@hum/i18n/session";
 import {
+  type Action,
   type AgentProposalField,
   type AgentProposalKind,
   assetProposalFields,
@@ -12,34 +13,27 @@ import {
   type RequestAgentWaiting,
   type WorkOrderAgentField,
   type WorkOrderGrantField,
+  type WorkOrderStatus,
   workOrderProposalFields,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
+import type { StatusMove } from "./agent-status.ts";
 
 type Db = Pool | PoolClient;
 
-/** What a status move stores beside its status, to run the same move later (#1474). */
-type StoredMoveValue =
-  | "from"
-  | "action"
-  | "move"
-  | "move_reason"
-  | "hold_id"
-  | "reason_key"
-  | "note";
-
 /**
- * What a proposal's row stores: the values of its fields, a create's asset and
- * urgency, a status move and, beside them, who a comment mentions. `mentions`
- * is not a field, so reading a row by field never gives one.
+ * A row stores creation details, mentions and move metadata beside its fields.
+ * Reading by AgentProposalField never returns a comment's mentions.
  */
 export type StoredValues = {
-  [key in
-    | AgentProposalField
-    | "asset_id"
-    | "urgency"
-    | StoredMoveValue]?: ProposalFieldValue;
-} & { mentions?: CommentMention[] };
+  [key in AgentProposalField | "asset_id" | "urgency"]?: ProposalFieldValue;
+} & {
+  mentions?: CommentMention[];
+  action?: Action;
+  move?: StatusMove["kind"];
+  from?: WorkOrderStatus;
+  hold_id?: string;
+};
 
 const NAMED: Partial<Record<AgentProposalField, string>> = {
   sub_type_id: "work_sub_type",

@@ -30,7 +30,6 @@ import { applyWorkOrderOrPriority, readRow } from "./work-orders.ts";
 export type StatusMove =
   | WorkOrderMove
   | Exclude<HoldCommand, { kind: "undo_hold" }>;
-type Values = Record<string, ProposalFieldValue>;
 type Db = Pool | PoolClient;
 
 export function parseStatusMove(
@@ -67,7 +66,7 @@ export function parseStatusMove(
 export function moveValues(
   move: StatusMove,
   result: WorkOrderStatus,
-): Values & { action: Action } {
+): StoredValues & { action: Action } {
   // Complete can also trigger an automatic close. Only Complete is being requested.
   const to =
     move.kind === "resume" || move.kind === "hold"
@@ -161,7 +160,7 @@ export async function editedMove(
   person: string,
   held: HeldRoles,
   program: string,
-  edits: Values,
+  edits: Record<string, ProposalFieldValue>,
 ): Promise<StatusMove | null> {
   const { targets, moves, from, open } = await moveOptions(
     db,
