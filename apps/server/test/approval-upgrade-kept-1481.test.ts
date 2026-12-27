@@ -35,6 +35,7 @@ import {
   writeAs,
 } from "./approval-harness.ts";
 import { approvalEvents, dispatch, feed } from "./approval-post.ts";
+import { restoreApprovalBackup } from "./approval-restore.ts";
 
 // What the upgrade held (#1481), through a backup, a full export, an older
 // Hum and the work raised after it. Invented data.
@@ -92,12 +93,7 @@ async function restored(t: TestContext): Promise<[pg.Pool, pg.Pool]> {
     fs.unlinkSync(file);
     fs.rmdirSync(dir);
   });
-  execFileSync(bin("pg_restore"), [
-    "--exit-on-error",
-    "-d",
-    urlOf(h.pool, name),
-    file,
-  ]);
+  restoreApprovalBackup(bin, file, urlOf(h.pool, name));
   await copy.query("UPDATE sync_epoch SET id = gen_random_uuid()");
   return [copy, app];
 }

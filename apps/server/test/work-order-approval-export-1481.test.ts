@@ -35,6 +35,7 @@ import {
   tokens,
   WAITING,
 } from "./approval-harness.ts";
+import { restoreApprovalBackup } from "./approval-restore.ts";
 import { callHeaders, services } from "./sync-harness.ts";
 
 // Work order approvals in a full export (#1466) and in a real backup and
@@ -339,11 +340,7 @@ it("comes back from a backup with its history, and still holds the start", async
     await copy.end();
     await dropDatabase(h.pool, name);
   });
-  const said = execFileSync(
-    bin("pg_restore"),
-    ["--exit-on-error", "-d", urlOf(h.pool, name), dump],
-    { stdio: ["ignore", "pipe", "pipe"] },
-  );
+  const said = restoreApprovalBackup(bin, dump, urlOf(h.pool, name));
   assert.equal(said.toString(), "");
   assert.deepEqual(await allStored(copy), rows);
   await copy.query("UPDATE sync_epoch SET id = gen_random_uuid()");
