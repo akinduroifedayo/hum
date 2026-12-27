@@ -163,6 +163,26 @@ describe("a program's words on web (#1475)", () => {
     assert.doesNotMatch(mention(), /words-by|Line Watch/);
   });
 
+  it("keeps the full program name while clipping only its text in split rows", () => {
+    const agent_name = `Shift Log ${"Synthetic ".repeat(5)}Dispatch`;
+    const html = queue(order({ title_by: { ...LINE, agent_name } }));
+    assert.ok(
+      said(html).includes(`WO-0012 LOC-1 by Integration ${agent_name}`),
+    );
+    const css = readFileSync(
+      new URL("../src/work-orders.css", import.meta.url),
+      "utf8",
+    );
+    assert.match(
+      css,
+      /\.nq-meta > \.words-by > span \{\s*overflow: hidden;\s*text-overflow: ellipsis;\s*white-space: nowrap;/,
+    );
+    assert.doesNotMatch(
+      css,
+      /\.nq-meta:has\([^)]*\.words-by\)[^{]*\{[^}]*height: auto/,
+    );
+  });
+
   it("puts the name in a queue row outside the title that is cut", () => {
     const html = queue(order({ title_by: LINE }));
     assert.match(html, /<span class="nq-title">Outfeed bearing is hot<\/span>/);
