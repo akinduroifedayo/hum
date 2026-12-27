@@ -19,6 +19,7 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { type HeldRoles, heldList, mayDo, rolesAt } from "./access.ts";
+import type { StoredValues } from "./agent-fields.ts";
 import { storedStatus } from "./key-status.ts";
 import { lockPartReservations } from "./part-reservation-store.ts";
 import { crewsOf } from "./schedule.ts";
@@ -28,7 +29,6 @@ import { applyWorkOrderOrPriority } from "./work-orders.ts";
 export type StatusMove =
   | WorkOrderMove
   | Exclude<HoldCommand, { kind: "undo_hold" }>;
-type Values = Record<string, ProposalFieldValue>;
 type Db = Pool | PoolClient;
 
 export function parseStatusMove(
@@ -65,7 +65,7 @@ export function parseStatusMove(
 export function moveValues(
   move: StatusMove,
   result: WorkOrderStatus,
-): Values & { action: Action } {
+): StoredValues & { action: Action } {
   // Complete can also trigger an automatic close. Only Complete is being requested.
   const to =
     move.kind === "resume" || move.kind === "hold"
@@ -92,7 +92,7 @@ export function moveValues(
   };
 }
 
-export function storedMove(v: Values): StatusMove {
+export function storedMove(v: StoredValues): StatusMove {
   if (v.move === "resume")
     return { kind: "resume", hold_id: String(v.hold_id) };
   if (v.move === "hold") {
@@ -159,7 +159,7 @@ export async function editedMove(
   person: string,
   held: HeldRoles,
   program: string,
-  edits: Values,
+  edits: Record<string, ProposalFieldValue>,
 ): Promise<StatusMove | null> {
   const { targets, moves, from, open } = await moveOptions(
     db,
