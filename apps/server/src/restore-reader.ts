@@ -445,7 +445,10 @@ export async function checkRestore(
           entries.set(e.filename, e);
         }
         const about = entries.get("about.json");
-        requireValid(about, damage("about.json", "missing"));
+        requireValid(
+          about,
+          previous ? damage("about.json", "missing") : undefined,
+        );
         within(about.uncompressedSize <= limits.metadataBytes);
         const decoder = new TextDecoder("utf8", { fatal: true });
         let text = "";
