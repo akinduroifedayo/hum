@@ -967,14 +967,17 @@ export async function numbersAt(
     record_id: string;
     kind: ImportKind;
     origins: { source: string }[] | null;
-    source_id: string;
+    source_id: string | null;
     made: boolean;
     batch: ImportBatchName;
   }>(
     `SELECT r.record_id, coalesce(r.kind, b.kind) AS kind, r.source_id, r.origins,
        r.result = 'new' AS made, jsonb_build_object('id', b.id, 'number', b.number) AS batch
      FROM import_batch b JOIN import_batch_row r ON r.batch_id = b.id
-     WHERE b.site_id = $1 AND r.source_id IS NOT NULL AND r.record_id IS NOT NULL
+     WHERE b.site_id = $1 AND r.record_id IS NOT NULL
+       -- Even without a number, only the creating system can link by name.
+       AND (r.source_id IS NOT NULL
+         OR r.result = 'new' AND coalesce(r.kind, b.kind) IN ('location', 'asset'))
        AND (r.result = 'new'
          -- Hum matched by number alone before it kept what a file continues.
          OR b.continues IS NULL AND r.result IN ('no_change', 'skipped'))
@@ -1008,7 +1011,7 @@ export async function numbersAt(
     if (its.length === 0)
       its.push({ source: batch.id, first_system: null, first_file: null });
     numbers.set(record_id, {
-      source_ids: [source_id],
+      source_ids: source_id === null ? [] : [source_id],
       systems: new Set(its.map(systemOf)),
       lists: new Set(its.map(listOf)),
       batch,

@@ -954,6 +954,46 @@ describe("importing again (#1497)", () => {
       }
     });
 
+    it("keeps ID-less locations and parents in their own system", async () => {
+      const first = await run(
+        sheet("location", "Name\nDock\n", { identify: null }),
+        sheet("asset", "Name,Location\nPress,Dock\n", { identify: null }),
+      );
+      assert.equal(first.counts.new, 2);
+      const dock = first.outcomes.find((o) => o.kind === "location")?.record_id;
+      assert.ok(dock);
+      const { code } = await rowOf("location", dock);
+      await make("location", { name: "Yard" });
+      const before = await database();
+      const seen = await preview(
+        sheet(
+          "asset",
+          `ID,Name,Location,Parent\nA1,Fan,Dock,\nA2,Guard,${code},Press\nA3,Pump,Yard,\nA4,Mill,${code},\n`,
+          { continues: null, system: "other" },
+        ),
+      );
+      assert.deepEqual(await database(), before);
+      assert.deepEqual(results(seen.outcomes), [
+        ["A1", "error", "ambiguous"],
+        ["A2", "error", "ambiguous"],
+        ["A3", "new", null],
+        ["A4", "new", null],
+      ]);
+    });
+
+    it("a file from the same system can name an ID-less location", async () => {
+      const first = await run(
+        sheet("location", "Name\nDock\n", { identify: null }),
+      );
+      const next = await run(
+        sheet("asset", "ID,Name,Location\nA1,Fan,Dock\n", {
+          continues: first.id,
+        }),
+      );
+      const fan = await rowOf("asset", idOf(next, "A1"));
+      assert.equal(fan.location_id, first.outcomes[0]?.record_id);
+    });
+
     it("can't continue an import that had no identifying column", async () => {
       const plain = sheet("location", "Name,Ref\nHall,1\nBay,2\n", {
         identify: null,
