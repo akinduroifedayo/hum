@@ -339,6 +339,7 @@ describe("the feed", () => {
     });
     const text = rowText(summary, new Date(NOW), UTC);
     assert.equal(text.title, "Approvals");
+    assert.equal(text.icon, "approval");
     assert.equal(
       text.what,
       "3 work orders from before the upgrade wait for your approval.",
