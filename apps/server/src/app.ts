@@ -224,6 +224,7 @@ import {
   mountHomeWidgetRoutes,
 } from "./home-widget-routes.ts";
 import type { HomeWidgetsService } from "./home-widgets.ts";
+import { mountAttachmentRoutes } from "./import-attachment-routes.ts";
 import { mountImportRoutes } from "./import-routes.ts";
 import type { ImportsService } from "./imports.ts";
 import { keyAnswers } from "./key-errors.ts";
@@ -1396,7 +1397,10 @@ export function createApp({
       !(
         c.req.method === "PUT" &&
         (MEDIA_PART_PATH.test(c.req.path) ||
-          DOCUMENT_PART_PATH.test(c.req.path)) &&
+          DOCUMENT_PART_PATH.test(c.req.path) ||
+          /^\/api\/sites\/[^/]+\/imports\/attachments\/[^/]+$/.test(
+            c.req.path,
+          )) &&
         /^application\/octet-stream\b/i.test(type)
       )
     )
@@ -4302,6 +4306,7 @@ export function createApp({
     );
   }
 
+  if (imports) mountAttachmentRoutes(gate.routes.forbidAgents(), access);
   if (imports) mountImportRoutes(gate.routes.forbidAgents(), imports);
   if (reportBuilder) mountReportBuilderRoutes(gate.routes, reportBuilder);
   if (reportDraftAsks) mountReportDraftAskRoutes(gate.routes, reportDraftAsks);

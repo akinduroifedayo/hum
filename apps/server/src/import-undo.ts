@@ -78,6 +78,7 @@ export interface UndoPlan {
   keep: Map<string, ImportKeptReason>;
   /** The people it brought in: who goes, and who was invited since and stays. */
   people: PersonUndo;
+  documents: string[];
   /** What becomes of the records the batch refreshed. */
   refresh: Refresh;
 }
@@ -120,6 +121,35 @@ async function createdBy(db: Db, batchId: string): Promise<Created[]> {
  LEFT JOIN part p ON coalesce(r.kind,b.kind)='part' AND p.id=r.record_id AND p.deleted_at IS NULL
  WHERE r.batch_id=$1 AND r.result='new' AND coalesce(a.id,l.id,p.id) IS NOT NULL
  ORDER BY r.position`,
+    [batchId],
+  );
+  return rows;
+}
+
+interface ImportedDocument {
+  id: string;
+  archived: boolean;
+}
+
+/**
+ * The photos and documents the batch attached that hold nothing of anyone
+ * else's: no later version, note or setting. They go with their records. Any
+ * other one stops the undo, like a document added since.
+ */
+async function documentsOf(
+  db: Db,
+  batchId: string,
+): Promise<ImportedDocument[]> {
+  const { rows } = await db.query<ImportedDocument>(
+    `SELECT d.id, d.archived_at IS NOT NULL AS archived
+     FROM import_batch b
+     CROSS JOIN LATERAL jsonb_array_elements(b.attachments -> 'links') link
+     JOIN document d ON d.id = (link ->> 'document')::uuid
+     WHERE b.id = $1 AND (d.archived_at IS NOT NULL OR d.version = 1)
+       AND NOT EXISTS (SELECT 1 FROM document_version v
+         WHERE v.document_id = d.id AND v.id <> (link ->> 'version')::uuid)
+       AND NOT EXISTS (SELECT 1 FROM document_note n WHERE n.document_id = d.id)
+     ORDER BY d.id`,
     [batchId],
   );
   return rows;
@@ -344,6 +374,7 @@ const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
       code: "NULL",
       name: "x.title",
       key: "x.title_message_key",
+      where: "x.id <> ALL ($7::uuid[])",
     },
   ],
   meter: [
@@ -493,6 +524,7 @@ async function dependentsOn(
   people: PersonUndo["blocked"],
   removing: readonly RemovedRecord[],
   { restore, placed }: Refresh,
+  documents: readonly string[],
 ): Promise<DependentRow[]> {
   const hidden = restore.flatMap((r) => (r.undone_at ? [r.id] : []));
   const { rows } = await db.query<DependentRow>(
@@ -504,6 +536,7 @@ async function dependentsOn(
       batchId,
       JSON.stringify([...placed].map(([id, at]) => ({ id, ...at }))),
       hidden,
+      documents,
     ],
   );
   const linked = new Set(rows.map((r) => r.link));
@@ -637,6 +670,7 @@ export async function planUndo(
     created: new Map(),
     people,
     refresh: none,
+    documents: [],
   };
   if (batch.undone) return { undo: { state: "undone" }, ...nothing };
   if (batch.restored)
@@ -671,6 +705,8 @@ export async function planUndo(
   const created = new Map(
     rows.map((r) => [r.id, { ...r, ...placed.get(r.id) }] as const),
   );
+  const attached = await documentsOf(db, batchId);
+  const documents = attached.filter((d) => !d.archived).map((d) => d.id);
   const dependents = byKind([
     ...(await dependentsOn(
       db,
@@ -680,6 +716,7 @@ export async function planUndo(
       people.blocked,
       removing,
       refresh,
+      attached.map((d) => d.id),
     )),
     ...inTheWay,
   ]);
@@ -703,6 +740,7 @@ export async function planUndo(
   });
   return {
     created,
+    documents,
     people,
     refresh,
     undo: {
@@ -729,10 +767,12 @@ export async function planUndo(
             people,
             restore.map((r) => [r, live.get(r.id)?.version]),
             leftAlone,
+            ...(documents.length ? [documents] : []),
           ]),
         )
         .digest("hex"),
       removed: remove.length + people.remove.length,
+      ...(documents.length > 0 && { attachments: documents.length }),
       kept,
       ...(before.length > 0 && {
         refreshes: {
@@ -802,6 +842,14 @@ export async function lockUndo(
        WHERE id = ANY ($1::uuid[]) AND site_id = $2 ORDER BY id FOR UPDATE`,
       [removing.filter((r) => r.table === table).map((r) => r.id), siteId],
     );
+  await tx.client.query(
+    `SELECT 1 FROM document WHERE id IN (
+       SELECT (link ->> 'document')::uuid FROM import_batch b
+       CROSS JOIN LATERAL jsonb_array_elements(b.attachments -> 'links') link
+       WHERE b.id = $1)
+     ORDER BY id FOR UPDATE`,
+    [batchId],
+  );
   // i18n-ignore: SQL
   const parents = `${OWN} UNION SELECT (before ->> 'parent')::uuid
     FROM import_batch_refresh WHERE batch_id = $1`;
@@ -885,7 +933,7 @@ export async function writeUndo(
   tx: ActorTx,
   siteId: string,
   batchId: string,
-  { remove, keep, created, people, refresh }: UndoPlan,
+  { remove, keep, created, people, refresh, documents }: UndoPlan,
   acting: { role: string; company: boolean },
   removeOthers?: () => Promise<void>,
 ): Promise<void> {
@@ -894,7 +942,16 @@ export async function writeUndo(
     const ids = [...created.keys()];
     const { blocked } = await inspectPeople(tx.client, siteId, batchId);
     const dependents = byKind(
-      await dependentsOn(tx.client, siteId, batchId, ids, blocked, [], refresh),
+      await dependentsOn(
+        tx.client,
+        siteId,
+        batchId,
+        ids,
+        blocked,
+        [],
+        refresh,
+        documents,
+      ),
     );
     if (dependents.length > 0)
       throw new UndoRefused({ code: "still_used", dependents });
@@ -909,6 +966,11 @@ export async function writeUndo(
     tx,
     remove.filter((r) => r.kind === "part").map((r) => r.id),
   );
+  for (const id of documents)
+    await updateRecord(tx, "document", id, {
+      archived_at: batch.at,
+      archived_by: tx.actor,
+    });
   // Before anything goes: some of these are still at a place the batch made.
   for (const { kind, id, values, undone_at } of refresh.restore) {
     const { parent, location } = values;

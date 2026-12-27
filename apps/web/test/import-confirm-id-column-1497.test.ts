@@ -17,6 +17,7 @@ import {
   requestOf,
   type SourceAnswer,
 } from "../src/import-model.ts";
+import { noSupply } from "../src/import-supply.ts";
 import {
   button,
   type Drawn,
@@ -149,6 +150,7 @@ async function open(
   const page = mount(OpenImport as Drawn["type"], {
     siteId: "site",
     siteName: "Plant",
+    supplied: noSupply,
     sets: [
       {
         id: "1",

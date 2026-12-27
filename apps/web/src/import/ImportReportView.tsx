@@ -12,6 +12,7 @@ import { Tab, TabList, TabPanel, Tabs } from "@/tabs.tsx";
 import { importFieldName, importCopy as words } from "../import-copy.ts";
 import type { Filter } from "../import-model.ts";
 import { newPeople } from "../import-people.ts";
+import { FilesPanel } from "./ImportFiles.tsx";
 import {
   ImportCountsTable,
   ImportFilters,
@@ -296,6 +297,9 @@ export function ImportReportView({
         onOpen={open}
       />
       <p>{words.sum(report.counts, importTotal(report.counts))}</p>
+      {report.attachments ? (
+        <FilesPanel found={report.attachments} outcomes={report.outcomes} />
+      ) : null}
       {report.read_as?.length ? (
         <section className="form-panel">
           <h2>{t("web.import.from.asked")}</h2>

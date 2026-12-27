@@ -16,12 +16,19 @@ import type {
   ImportRef,
   ImportResult,
 } from "@hum/session";
-import { importResults, noImportCounts, partTextLimits } from "@hum/session";
+import {
+  fileSizeText,
+  type ImportAttachments,
+  importResults,
+  noImportCounts,
+  partTextLimits,
+} from "@hum/session";
 import type {
   FileRefusal,
   SourceAnswer,
   SourceChoices,
 } from "./import-model.ts";
+import type { SupplyProblem } from "./import-supply.ts";
 
 const number = (count: number) => count.toLocaleString("en-US");
 const counted = (count: number) => ({ count, n: number(count) });
@@ -375,6 +382,18 @@ export const importCopy = {
   batch: (batch: number) => t("web.import.name", { number: number(batch) }),
   undoGoes: (kind: ImportKind, count: number) =>
     t(`web.import.undo.goes.${kind}`, counted(count)),
+  undoGoesFiles: (count: number) =>
+    t("web.import.undo.goes.files", counted(count)),
+  filesSending: (sent: number, count: number) =>
+    t("web.import.files.sending", { ...counted(count), sent: number(sent) }),
+  filesSent: (count: number) => t("web.import.files.sent", counted(count)),
+  filesNotSent: (count: number) =>
+    t("web.import.files.notSent", counted(count)),
+  filesProblem: (problem: SupplyProblem) =>
+    t(`web.import.files.problem.${problem}`),
+  filesComeIn: (count: number) => t("web.import.files.comeIn", counted(count)),
+  filesMissing: (count: number) =>
+    t("web.import.files.dialogMissing", counted(count)),
   undoStays: (reason: ImportKeptReason, count: number) =>
     t(`web.import.undo.${reason}`, counted(count)),
   /** Such as `23 work orders` and `On 9 imported assets`. */
@@ -546,3 +565,74 @@ export const importCopy = {
     }
   },
 };
+
+/** One line of the photos and documents panel: its count, and the list it opens. */
+export interface FilesLine {
+  key: string;
+  title: string;
+  note: string | null;
+  items: {
+    /** The record that names the file, by its place in the import. */
+    outcome: number | null;
+    file: string;
+    why: string | null;
+  }[];
+}
+
+/** What came of the photos and documents, in the panel's order. */
+export function filesLines(found: ImportAttachments): FilesLine[] {
+  const invalid = t("web.import.files.why.invalid");
+  const named = ({
+    outcome,
+    name,
+    ...rest
+  }: ImportAttachments["missing"][number]) => ({
+    outcome,
+    file: name,
+    why: rest.invalid ? invalid : null,
+  });
+  const limit = fileSizeText(found.max_file_bytes);
+  const lines = {
+    matched: { note: null, items: found.matched.map(named) },
+    missing: { note: null, items: found.missing.map(named) },
+    extra: {
+      note: t("web.import.files.note.extra"),
+      items: found.extra.map(({ path }) => ({
+        outcome: null,
+        file: path,
+        why: null,
+      })),
+    },
+    ambiguous: {
+      note: t("web.import.files.note.ambiguous"),
+      items: found.ambiguous.map(({ name, files, outcomes }) => ({
+        outcome: outcomes[0] ?? null,
+        file: name,
+        why: files.join(", "),
+      })),
+    },
+    links: {
+      note: t("web.import.files.note.links"),
+      items: found.links.map(named),
+    },
+    rejected: {
+      note: t("web.import.files.note.rejected", { size: limit }),
+      items: found.rejected.map(({ path, size, reason, outcomes }) => ({
+        outcome: outcomes[0] ?? null,
+        file: path,
+        why:
+          reason === "file_too_large"
+            ? t("web.import.files.why.file_too_large", {
+                size: fileSizeText(size),
+              })
+            : t(`web.import.files.why.${reason}`),
+      })),
+    },
+  };
+  return (Object.keys(lines) as (keyof typeof lines)[]).flatMap((key) => {
+    const { note, items } = lines[key];
+    if (items.length === 0) return [];
+    const title = t(`web.import.files.line.${key}`, counted(items.length));
+    return { key, title, note, items };
+  });
+}

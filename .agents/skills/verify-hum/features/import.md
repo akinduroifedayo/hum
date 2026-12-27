@@ -82,6 +82,27 @@ X3,Pump,Out,17/04/2026,
 11. With two files, place an asset by hand and give a column's values answers. Confirm the same answers again, change the column to another field and back, and choose another saved set, None and the first set again. Check that the placement and every answer are there, and that no set or None shows answers given under another. In a second session rename, change or delete a set, then rename or delete it in the first. Check that the first stays on Import, the list shows the latest and focus is on its heading.
 12. At 1280, 1024 and 768 px, open the values of the first, a middle and the last column. Check that the question never covers its own column. Go offline and check that its Confirm is off. Use the keyboard to choose a set and check that focus stays on the page.
 
+## Photos and documents (#1485)
+
+Make a folder with `front.png`, `guide.pdf`, two different `twice.pdf` in subfolders, `unused.pdf` and an empty `empty.pdf`. Put `lost.pdf` in a zip of its own. Use this invented CSV as Locations.
+
+```csv
+ID,Name,Files
+K1,Kiln bay,front.png; guide.pdf
+K2,Glaze bay,guide.pdf;https://old.example.test/files/2
+K3,Mould store,lost.pdf
+K4,Clay store,twice.pdf
+K5,Packing bay,empty.pdf
+```
+
+1. On Import, use the keyboard to open Add photos and documents and choose the folder. Check that it counts 6 files. Open the CSV and match Files to Photos and documents. Check that Split at has nothing chosen and Confirm is disabled. Choose Semicolon and check the three real cells under it.
+2. On Whole import, open every count: 3 matched, 1 not supplied, 1 not named, 1 name used twice, 1 link and 1 that Hum doesn't take. Choose Add them and pick the zip. Check that 4 are matched and nothing is missing. Check 390 px and 200% zoom.
+3. Import. Check that the report has the same counts, also after it is opened again from Past imports. Download each document from its location and compare its bytes with the source file. Make a full export and find each file under `files/documents/`.
+4. Add a note to one document, or a new version. Undo names it as what stops the import. On an import where nothing was touched, Undo says how many photos and documents go, and the documents are archived with their records.
+5. Block one upload in the browser. Check that Import is off, and that both Send again and Go on without them work. Cancel the supply through the API, then import. Check that Hum says it no longer has the files, saves nothing, and imports after Send again.
+
+The network log has no request to the old system's address. Hum keeps the files for an import for an hour after they were last used, on the server that took them. A restart drops them, and Send again brings them back.
+
 ## Parts and opening stock (#1482)
 
 Use a site with no storeroom, and `atlas-part.csv`: P1 is 8 at 2.50, P2 is 4 at 0, P3 has 6 and no cost.
