@@ -53,7 +53,7 @@ export function createSupply(
   let id = crypto.randomUUID() as string;
   let items = new Map<string, Item>();
   let stop = new AbortController();
-  let running = 0;
+  const running = new Set<string>();
   /** The site's limit, once Hum has said it: a larger file sends only its size. */
   let limit = Number.POSITIVE_INFINITY;
   let state = noSupply;
@@ -76,10 +76,12 @@ export function createSupply(
   }
 
   async function put(item: Item, signal: AbortSignal): Promise<Item["state"]> {
+    const stage = id;
     const send = (sized: boolean) =>
-      api.attach(siteId, id, item, sized, signal);
-    let sized = !item.zip && item.file.size > limit;
+      api.attach(siteId, stage, item, sized, signal);
+    const sized = !item.zip && item.file.size > limit;
     let result = await send(sized);
+    if (signal.aborted) return "failed";
     // The first file over the limit finds it out by being refused.
     if (
       !item.zip &&
@@ -88,8 +90,8 @@ export function createSupply(
       result.error.error === "attachments" &&
       result.error.problem === "too_large"
     ) {
-      sized = true;
-      result = await send(sized);
+      result = await send(true);
+      if (signal.aborted) return "failed";
     }
     if (result.ok) {
       limit = result.value.max_file_bytes;
@@ -106,18 +108,20 @@ export function createSupply(
 
   function work() {
     const { signal } = stop;
-    for (const item of items.values()) {
-      if (running >= atOnce) return;
+    for (const [key, item] of items) {
+      if (running.size >= atOnce) return;
       if (item.state !== "waiting") continue;
+      // A replacement must reach the stage after the previous bytes.
+      if (running.has(key)) continue;
       item.state = "sending";
-      running++;
+      running.add(key);
       void put(item, signal).then((next) => {
         if (signal.aborted) return;
-        running--;
+        running.delete(key);
         // Hum let the others go as well.
         if (next === "gone") return gone();
         // Replaced by a later pick, which waits its turn.
-        if (items.get(keyOf(item)) === item) {
+        if (items.get(key) === item) {
           item.state = next;
           changed(next === "sent");
         }
@@ -129,7 +133,7 @@ export function createSupply(
   function restart() {
     stop.abort();
     stop = new AbortController();
-    running = 0;
+    running.clear();
     id = crypto.randomUUID();
   }
 
@@ -175,7 +179,19 @@ export function createSupply(
           if (items.get(key) === item) items.delete(key);
         changed(true);
       };
-      if (!state.attachments) return drop();
+      if (!left.length) return;
+      if (!state.attachments) {
+        // A lost reply can leave bytes on Hum. Retire the stage locally
+        // even offline, and send any unfinished companions on a fresh one.
+        const old = id;
+        restart();
+        for (const item of items.values())
+          if (item.state === "sending") item.state = "waiting";
+        drop();
+        void api.detach(siteId, old);
+        work();
+        return;
+      }
       const { signal } = stop;
       // Hum may hold one whose answer was lost, or an earlier file of its path.
       void api

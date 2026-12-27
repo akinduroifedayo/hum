@@ -7,7 +7,6 @@ import {
   MEDIA_PART_BYTES,
   partCountOf,
 } from "@hum/session";
-import { commentPhotos } from "./comments.ts";
 import { readDocumentFile } from "./documents.ts";
 import {
   attachmentEntries,
@@ -98,10 +97,10 @@ async function inspect(
     part_count: partCountOf(size, MEDIA_PART_BYTES),
     digest,
   };
+  // Even a JPEG is bound as a technical document.
   const valid =
-    kind === "photo"
-      ? mime === MEDIA_MIME_TYPES.photo && commentPhotos([{ id, ...fields }])
-      : readDocumentFile({ version_id: id, file_name: name, ...fields });
+    (kind !== "photo" || mime === MEDIA_MIME_TYPES.photo) &&
+    readDocumentFile({ version_id: id, file_name: name, ...fields });
   return valid
     ? { path, size, digest, description: { kind, mime } }
     : { path, size, reason: "unsupported" };

@@ -92,7 +92,8 @@ export const isFileLink = (name: string) =>
 export function attachmentNames(cell: string, separator: Separator): string[] {
   if (separator !== "/")
     return importTokens(cell, { multiple: true, separator }) ?? [];
-  const links = cell.match(/[a-z][a-z\d+.-]*:\/\/\S+/gi) ?? [];
+  const links =
+    cell.match(/(?:[a-z][a-z\d+.-]*:\/\/|(?<![^\s/])www\.)\S+/gi) ?? [];
   const rest = links.reduce((text, link) => text.replace(link, "/"), cell);
   return [
     ...new Set([...links, ...rest.split("/").map((part) => part.trim())]),
@@ -100,9 +101,10 @@ export function attachmentNames(cell: string, separator: Separator): string[] {
 }
 
 /** Whether a cell could name several files, so the Admin says how to split it. */
-export const mayHoldSeveral = (cell: string): boolean =>
-  /[;,\n]/.test(cell) ||
-  (cell.includes("/") && !/^\s*\S+:\/\/\S+\s*$/.test(cell));
+export function mayHoldSeveral(cell: string): boolean {
+  if (/[;,\n]/.test(cell)) return true;
+  return cell.includes("/") && (!isFileLink(cell) || /\s/.test(cell.trim()));
+}
 
 /** Count each record once even when a row or a token repeats. */
 export function columnExamples(

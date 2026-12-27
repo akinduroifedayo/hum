@@ -116,6 +116,95 @@ describe("sending photos and documents beside an import (#1485)", () => {
     assert.equal(supply.state().problem, null);
   });
 
+  it("abandons a lost reply offline even when Hum stored the bytes", async () => {
+    const stages = new Map<string, Set<string>>();
+    const released: string[] = [];
+    const supply = createSupply(
+      {
+        async attach(_, id, { path }) {
+          const stage = stages.get(id) ?? new Set<string>();
+          stages.set(id, stage.add(path));
+          return path === "lost.pdf" ? offline : sent;
+        },
+        async detach(_, id, files) {
+          assert.equal(files, undefined);
+          released.push(id);
+          return offline;
+        },
+      },
+      "site",
+      assert.fail,
+    );
+    supply.add([picked("lost.pdf")]);
+    await settle();
+    const [old] = stages.keys();
+    assert.ok(old);
+    assert.deepEqual(stages.get(old), new Set(["lost.pdf"]));
+    assert.equal(supply.state().sent, 0);
+    supply.leaveOut();
+    assert.equal(supply.state().total, 0);
+    assert.equal(supply.state().attachments, undefined);
+    assert.deepEqual(released, [old]);
+    supply.add([picked("new.pdf")]);
+    await settle();
+    const { attachments } = supply.state();
+    assert.ok(attachments);
+    assert.notEqual(attachments.id, old);
+    assert.deepEqual(stages.get(attachments.id), new Set(["new.pdf"]));
+    assert.equal(attachments.files, 1);
+  });
+
+  it("resends a pending companion and ignores the abandoned reply", async () => {
+    let finish = () => {};
+    const late = refused("too_large");
+    const pending = new Promise<typeof late>((resolve) => {
+      finish = () => resolve(late);
+    });
+    let first = true;
+    const { supply, calls, dropped } = supplyWith((_, __, { path }) => {
+      if (path === "lost.pdf") return offline;
+      if (!first) return sent;
+      first = false;
+      return pending;
+    });
+    supply.add([picked("lost.pdf"), picked("keep.pdf")]);
+    await settle();
+    assert.ok(supply.state().sending);
+    supply.leaveOut();
+    await settle();
+    const current = supply.state();
+    assert.equal(current.sent, 1);
+    assert.equal(current.total, 1);
+    assert.deepEqual(dropped, [[calls[0]?.supply, undefined]]);
+    assert.notEqual(current.attachments?.id, calls[0]?.supply);
+    finish();
+    await settle();
+    assert.deepEqual(supply.state(), current);
+    assert.equal(calls.length, 3);
+  });
+
+  it("finishes the old send before replacing the same path", async () => {
+    let finish = () => {};
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    let stored = "";
+    const { supply, calls } = supplyWith(async (_, __, { file }) => {
+      const bytes = await file.text();
+      if (bytes === "old") await pending;
+      stored = bytes;
+      return sent;
+    });
+    supply.add([picked("a.pdf", "old")]);
+    supply.add([picked("a.pdf", "new")]);
+    await settle();
+    assert.equal(calls.length, 1);
+    finish();
+    await settle();
+    assert.equal(stored, "new");
+    assert.equal(supply.state().sent, 1);
+  });
+
   it("sends everything again under a new id once Hum has let it go", async () => {
     const { supply, calls } = supplyWith(() => sent);
     supply.add([picked("a.pdf"), picked("b.zip", "zip", true)]);
@@ -184,7 +273,7 @@ describe("the column of file names (#1485)", () => {
   };
 
   it("asks how to split only where a cell could hold several", () => {
-    const one = table("a.jpg", "https://old.example.test/a/b", "");
+    const one = table("a.jpg", "https://old.example.test/a/b", "www.x.test/a");
     assert.equal(valueDecisions(matching, one).size, 0);
     const several = table("a.jpg", "a.jpg;b.jpg");
     assert.deepEqual([...valueDecisions(matching, several)], [[0, 1]]);

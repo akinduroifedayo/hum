@@ -1,6 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { type ActorTx, createRecord, updateRecord } from "@hum/db";
-import { MEDIA_PART_BYTES, partCountOf, titleFromFileName } from "@hum/session";
+import {
+  MAX_DOCUMENT_TITLE,
+  MEDIA_PART_BYTES,
+  partCountOf,
+  titleFromFileName,
+} from "@hum/session";
 import { readNewDocument } from "./documents.ts";
 import { basename, type Entry } from "./import-attachment-reader.ts";
 import {
@@ -89,7 +94,8 @@ export async function bindAttachments(
       throw new Error(`import ${batch} has no record for a matched file`);
     const checked = readNewDocument({
       owner: { kind: owner.kind, id: owner.record_id },
-      title: titleFromFileName(name) || name.slice(0, 200),
+      title:
+        titleFromFileName(name) || name.slice(0, MAX_DOCUMENT_TITLE).trim(),
       file: {
         version_id: randomUUID(),
         file_name: name,

@@ -176,12 +176,13 @@ describe("photos and documents beside the import files (#1485)", () => {
       await h.pool.query<{
         id: string;
         owner: string;
+        title: string;
         file_name: string;
         archived: boolean;
         version: string;
         bytes: Buffer;
       }>(
-        `SELECT d.id, l.name AS owner, v.file_name, v.id AS version,
+        `SELECT d.id, d.title, l.name AS owner, v.file_name, v.id AS version,
                 d.archived_at IS NOT NULL AS archived,
                 (SELECT string_agg(p.data, ''::bytea ORDER BY p.part_index)
                  FROM document_part p WHERE p.version_id = v.id) AS bytes
@@ -324,6 +325,42 @@ describe("photos and documents beside the import files (#1485)", () => {
       other.release();
     }
   }
+
+  it("rejects an overlong JPEG name without losing its companion", async () => {
+    const name = `${"x".repeat(252)}.jpg`;
+    const photo = jpeg("front");
+    const guide = pdf("guide");
+    const attachments = await folder({ [name]: photo, "guide.pdf": guide });
+    const body = request(`ID,Name,Files\n1,Feed pump,${name};guide.pdf`, {
+      attachments,
+    });
+    const before = await preview(body);
+    assert.deepEqual(before.attachments?.rejected, [
+      { path: name, size: photo.length, reason: "unsupported", outcomes: [0] },
+    ]);
+    assert.deepEqual(before.attachments?.matched, [
+      { outcome: 0, name: "guide.pdf" },
+    ]);
+    const done = await confirm(body, before.digest);
+    assert.equal(done.status, 201, JSON.stringify(done.body));
+    const report = parseImportReport(done.body);
+    assert.deepEqual(report.attachments, before.attachments);
+    assert.deepEqual(
+      (await documents()).map((d) => [d.file_name, d.bytes]),
+      [["guide.pdf", guide]],
+    );
+  });
+
+  it("trims a shortened fallback title when the stem has no words", async () => {
+    const stem = "_".repeat(199);
+    const name = `${stem} _.pdf`;
+    const attachments = await folder({ [name]: pdf("guide") });
+    await run(request(`ID,Name,Files\n1,Feed pump,${name}`, { attachments }));
+    assert.deepEqual(
+      (await documents()).map((d) => [d.file_name, d.title]),
+      [[name, stem]],
+    );
+  });
 
   it("brings a file with the records of a file that names none, and lists every name when no file came", async () => {
     const attachments = await folder({ "a.pdf": pdf("a") });
