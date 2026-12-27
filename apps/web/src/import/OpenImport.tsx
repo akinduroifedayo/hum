@@ -109,6 +109,8 @@ import { SaveSets } from "./SaveSets.tsx";
 import { SameIdsQuestion, SourceQuestion } from "./SourceQuestions.tsx";
 import { ValueQuestion } from "./ValueQuestion.tsx";
 
+type SourceTrigger = "ask" | "change" | "origin";
+
 /** What Hum answered for one set of choices. */
 type Check = { key: string } & (
   | { state: "file"; text: string; source?: string }
@@ -252,8 +254,8 @@ export function OpenImport({
   const records = useRef<HTMLElement>(null);
   /** What takes focus once it is drawn: a column's own `Select`, the old number's head, or the records. */
   const focusNext = useRef<
-    | "ask"
-    | "from"
+    | "retry"
+    | SourceTrigger
     | number
     | "identify"
     | "records"
@@ -263,7 +265,13 @@ export function OpenImport({
   >(null);
   const [faults, setFaults] = useState<Record<string, PlaceFaults>>({});
   const askButton = useRef<HTMLButtonElement>(null);
-  const changeButton = useRef<HTMLButtonElement>(null);
+  // Opening a question can unmount the tab containing its trigger.
+  const sourceReturn = useRef<{
+    tab: typeof tab;
+    active: string;
+    selected: ImportKind;
+    trigger: SourceTrigger;
+  } | null>(null);
 
   // Whether a location can come in never depends on the placements, so what
   // the last check found of them holds for every set of placements on it.
@@ -384,11 +392,33 @@ export function OpenImport({
       records.current.focus({ preventScroll: true });
       return;
     }
-    if (next === "ask" || next === "from") {
-      const target = (next === "ask" ? askButton : changeButton).current;
-      if (!target) return;
+    if (next === "retry") {
+      if (!askButton.current) return;
       focusNext.current = null;
-      target.focus();
+      askButton.current.focus();
+      return;
+    }
+    if (next === "ask" || next === "change" || next === "origin") {
+      const container =
+        tab === "whole"
+          ? overview.current
+          : narrow
+            ? work.current
+            : work.current?.parentElement;
+      const target =
+        next === "ask"
+          ? askButton.current
+          : container?.querySelector<HTMLButtonElement>(
+              `button[data-source-action="${next}"]`,
+            );
+      focusNext.current = null;
+      (
+        target ??
+        container?.querySelector<HTMLButtonElement>(
+          "button[data-active-source]",
+        ) ??
+        heading.current
+      )?.focus();
       return;
     }
     const target =
@@ -670,7 +700,13 @@ export function OpenImport({
     d.from || preview?.read_as
       ? sourceChange(drafts, d, asked[d.source.name])
       : null;
-  const openSource = (d: Draft, k: ImportKind, next: "source" | "ids") => {
+  const openSource = (
+    d: Draft,
+    k: ImportKind,
+    next: "source" | "ids",
+    trigger: SourceTrigger = "ask",
+  ) => {
+    sourceReturn.current = { tab, active, selected, trigger };
     selectSource(d, k);
     setPanel(next);
   };
@@ -681,7 +717,7 @@ export function OpenImport({
           label: t("web.import.from.again"),
           onClick: () => {
             setDrafts(drafts.map((d) => ({ ...d, from: undefined })));
-            focusNext.current = "ask";
+            focusNext.current = "retry";
           },
         }
       : needed
@@ -711,16 +747,22 @@ export function OpenImport({
   };
   const closeQuestion = () => {
     setPanel(null);
+    const from = sourceReturn.current;
+    if ((panel === "source" || panel === "ids") && from) {
+      setTab(from.tab);
+      if (from.trigger !== "change") {
+        setActive(from.active);
+        setSelected(from.selected);
+      }
+      focusNext.current = from.trigger;
+      return;
+    }
     focusNext.current =
-      panel === "source" || panel === "ids"
-        ? sourceButton
-          ? "ask"
-          : "from"
-        : typeof panel === "number"
-          ? { values: panel }
-          : panel === "split" && draft.split
-            ? draft.split.column
-            : "identify";
+      typeof panel === "number"
+        ? { values: panel }
+        : panel === "split" && draft.split
+          ? draft.split.column
+          : "identify";
   };
   const closeDialog = () => {
     setAsking(false);
@@ -1367,11 +1409,13 @@ export function OpenImport({
         ) : null}
         {read && changeOf(d) ? (
           <button
-            ref={d === draft ? changeButton : undefined}
+            data-source-action={
+              d === draft && k === kind ? "change" : undefined
+            }
             type="button"
             className="ai-text-button"
             aria-label={t("web.import.from.change", { file: d.source.name })}
-            onClick={() => openSource(d, k, "source")}
+            onClick={() => openSource(d, k, "source", "change")}
           >
             {t("web.import.change")}
           </button>
@@ -1532,7 +1576,8 @@ export function OpenImport({
       <button
         type="button"
         className="ai-text-button"
-        onClick={() => openSource(unmatched, unmatchedKind, "source")}
+        data-source-action="origin"
+        onClick={() => openSource(unmatched, unmatchedKind, "source", "origin")}
       >
         {unmatched.source.name} · {t("web.import.from.fix")}
       </button>

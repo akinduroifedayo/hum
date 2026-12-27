@@ -129,6 +129,7 @@ const settle = async (page: Mounted) => {
 async function open(
   answer: (sources: Source[], path: string) => Answer,
   { files = ["a.csv", "b.csv"], narrow = false } = {},
+  nodeOf?: Parameters<typeof mount>[2],
 ) {
   const sent: Source[][] = [];
   const api = createImportApi(async (input, init) => {
@@ -141,7 +142,7 @@ async function open(
     const { status, body: reply } = answer(sources, String(input));
     return Response.json(reply, { status });
   });
-  const page = mount(OpenImport as Drawn["type"], {
+  const props = {
     siteId: "site",
     siteName: "Plant",
     sets: [
@@ -177,7 +178,8 @@ async function open(
     onDone: () => {},
     onAnother: () => {},
     onLost: () => {},
-  });
+  };
+  const page = mount(OpenImport as Drawn["type"], props, nodeOf);
   page.tree();
   await tick();
   const press = async (label: string) => {
@@ -288,6 +290,51 @@ describe("two files of one kind, with nothing in Hum yet", () => {
       last().map(({ system }) => system),
       ["1", "2", "2"],
     );
+  });
+
+  it("returns to the Whole import action that opened the source question", async () => {
+    const focused: string[] = [];
+    const { page, press, answer, sent } = await open(first, {}, (element) => {
+      if (element.props.children === SAY)
+        return { focus: () => focused.push(SAY) };
+      if (element.props.className !== "import-whole") return null;
+      const groups = one(element, "ImportCountsTable").props.groups;
+      return {
+        querySelector(selector: string) {
+          const line = groups
+            .flatMap((g: { file: Drawn }) => elements(g.file))
+            .find(
+              (e: Drawn) =>
+                e.props["data-source-action"] &&
+                selector ===
+                  `button[data-source-action="${e.props["data-source-action"]}"]`,
+            );
+          return (
+            line && { focus: () => focused.push(line.props["aria-label"]) }
+          );
+        },
+      };
+    });
+    const dismiss = () => {
+      one(page.tree(), "SourceQuestion").props.onClose();
+      assert.equal(one(page.tree(), "Tabs").props.selectedKey, "whole");
+    };
+    await press(SAY);
+    dismiss();
+    assert.deepEqual(focused, [SAY]);
+    await press(SAY);
+    await answer(isNew("1"));
+    whole(page);
+    const before = sent.length;
+    const label = "Change where a.csv is from";
+    const groups = one(page.tree(), "ImportCountsTable").props.groups;
+    const opener = groups
+      .flatMap((g: { file: Drawn }) => elements(g.file))
+      .find((e: Drawn) => e.props["aria-label"] === label);
+    opener.props.onClick();
+    dismiss();
+    assert.deepEqual(focused, [SAY, label]);
+    assert.equal(sent.length, before);
   });
 
   it("lets either answer be changed, without losing it first", async () => {
