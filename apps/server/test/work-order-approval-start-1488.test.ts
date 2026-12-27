@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { it, type TestContext } from "node:test";
-import type { Role } from "@hum/session";
+import { approvalPaths, type Role } from "@hum/session";
 import { createAuditService } from "../src/audit.ts";
 import { toldOf } from "../src/work-order-approval-reads.ts";
-import { auditIn, detailIn } from "./approval-answers.ts";
+import { auditIn, detailIn, errorIn, fieldIn } from "./approval-answers.ts";
 import {
   activity,
   approve,
@@ -451,6 +451,58 @@ it("counts the approver who lost to a rejection as told", async () => {
   assert.deepEqual(lost, [409, "approval_decided"]);
   assert.deepEqual(await startByPhone("Technician", order), KNOWN);
 });
+
+const LATE_ANSWERS: Record<
+  string,
+  (approval: string, facts_version: string) => [path: string, body: object]
+> = {
+  "a decision": (approval, facts_version) => [
+    approvalPaths.decision(approval),
+    { facts_version, decision: "approved" },
+  ],
+  "a new approver": (approval) => [
+    approvalPaths.reassign(approval),
+    { version: 1, approver_person_id: id("Supervisor") },
+  ],
+};
+for (const [n, [how, late]] of Object.entries(LATE_ANSWERS).entries())
+  it(`tells nothing of a later rejection by refusing ${how} on the one before it, and tells by refusing one on it`, async () => {
+    const backup = await someone(`Zuri Sample ${n}`, "Technician", "Admin");
+    await rule("Big jobs", { backup_person_id: backup.person });
+    for (const again of [false, true]) {
+      const order = await make();
+      await schedule(order);
+      await edit(order, { lead_id: backup.person });
+      const { approval_id: first, facts_version } = await item(order);
+      await good(reject("Manager", order));
+      await edit(order, { title: "Refit press seal" });
+      await good(submit(order, first));
+      await good(reject("Manager", order));
+      const later = (await latest(order)).id;
+      assert.notEqual(later, first);
+      const refusedOn = async (approval: string) => {
+        const sent = await ask(
+          backup.by,
+          "POST",
+          ...late(approval, facts_version),
+        );
+        assert.equal(sent.status, 409, JSON.stringify(sent.body));
+        assert.equal(errorIn(sent.what, sent.body), "approval_decided");
+        const decided = fieldIn(sent.what, sent.body, "decided");
+        assert.equal(fieldIn(sent.what, decided, "approval_id"), approval);
+      };
+      await refusedOn(first);
+      assert.ok(!(await peopleTold(later)).includes(backup.person));
+      if (again) {
+        await refusedOn(later);
+        assert.ok((await peopleTold(later)).includes(backup.person));
+      }
+      assert.deepEqual(
+        await startByPhone(backup.by, order),
+        again ? KNOWN : STANDS,
+      );
+    }
+  });
 
 it("makes a start wait for an answer that is telling the same person", async () => {
   const { order } = await rejectedWork();

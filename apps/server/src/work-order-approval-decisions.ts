@@ -148,7 +148,7 @@ async function over(
 > {
   if (asked.state === "waiting") return null;
   if (asked.state === "ended") return { error: "approval_ended" };
-  await toldOf(tx.client, tx.actor, [asked.work_order_id]);
+  await toldOf(tx.client, tx.actor, [asked.id], "id");
   return {
     error: "approval_decided",
     decided: await decisionOn(tx.client, asked.id),
