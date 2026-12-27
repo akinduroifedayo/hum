@@ -32153,19 +32153,11 @@
             "request": {
              "type": "object",
              "properties": {
-              "code": {
-               "type": "string"
-              },
               "id": {
                "type": "string"
               },
-              "status": {
-               "type": "string",
-               "enum": [
-                "approved",
-                "pending",
-                "rejected"
-               ]
+              "code": {
+               "type": "string"
               },
               "jobs": {
                "type": "array",
@@ -32178,6 +32170,14 @@
               },
               "site_id": {
                "type": "string"
+              },
+              "status": {
+               "type": "string",
+               "enum": [
+                "approved",
+                "pending",
+                "rejected"
+               ]
               },
               "version": {
                "type": "number"
@@ -32445,11 +32445,11 @@
               }
              },
              "required": [
-              "code",
               "id",
-              "status",
+              "code",
               "jobs",
               "site_id",
+              "status",
               "version",
               "part_id",
               "available_actions",
@@ -32934,19 +32934,11 @@
             "request": {
              "type": "object",
              "properties": {
-              "code": {
-               "type": "string"
-              },
               "id": {
                "type": "string"
               },
-              "status": {
-               "type": "string",
-               "enum": [
-                "approved",
-                "pending",
-                "rejected"
-               ]
+              "code": {
+               "type": "string"
               },
               "jobs": {
                "type": "array",
@@ -32959,6 +32951,14 @@
               },
               "site_id": {
                "type": "string"
+              },
+              "status": {
+               "type": "string",
+               "enum": [
+                "approved",
+                "pending",
+                "rejected"
+               ]
               },
               "version": {
                "type": "number"
@@ -33226,11 +33226,11 @@
               }
              },
              "required": [
-              "code",
               "id",
-              "status",
+              "code",
               "jobs",
               "site_id",
+              "status",
               "version",
               "part_id",
               "available_actions",
@@ -46339,10 +46339,10 @@
      "meter": {
       "type": "object",
       "properties": {
-       "name": {
+       "id": {
         "type": "string"
        },
-       "id": {
+       "name": {
         "type": "string"
        },
        "unit": {
@@ -46367,8 +46367,8 @@
        }
       },
       "required": [
-       "name",
        "id",
+       "name",
        "unit",
        "kind",
        "flag_multiple",
@@ -50199,16 +50199,7 @@
        "string"
       ]
      },
-     "priority": {
-      "type": "number",
-      "enum": [
-       1,
-       2,
-       3,
-       4
-      ]
-     },
-     "title": {
+     "id": {
       "type": "string"
      },
      "code": {
@@ -50217,8 +50208,17 @@
        "string"
       ]
      },
-     "id": {
+     "title": {
       "type": "string"
+     },
+     "priority": {
+      "type": "number",
+      "enum": [
+       1,
+       2,
+       3,
+       4
+      ]
      },
      "estimated_hours": {
       "type": [
@@ -50259,10 +50259,10 @@
      "asset",
      "locations",
      "assigned",
-     "priority",
-     "title",
-     "code",
      "id",
+     "code",
+     "title",
+     "priority",
      "estimated_hours",
      "status",
      "scheduled_day",
@@ -58653,6 +58653,9 @@
        "type": "string"
       }
      },
+     "id": {
+      "type": "string"
+     },
      "link": {
       "anyOf": [
        {
@@ -58664,9 +58667,6 @@
       ]
      },
      "name": {
-      "type": "string"
-     },
-     "id": {
       "type": "string"
      },
      "login": {
@@ -58732,9 +58732,9 @@
      "may_edit_company_role",
      "addable_sites",
      "sign_in_sites",
+     "id",
      "link",
      "name",
-     "id",
      "access",
      "email",
      "initials",
