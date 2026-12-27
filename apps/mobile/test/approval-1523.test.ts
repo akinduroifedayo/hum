@@ -22,8 +22,10 @@ import { stage } from "./draw-part.ts";
 import { emptyInbox, NOW, ZONE } from "./inbox-1352.ts";
 import {
   all,
+  around,
   button,
   fieldNamed,
+  has,
   inside,
   isTarget,
   paint,
@@ -37,6 +39,7 @@ import {
 } from "./inbox-screen.ts";
 import { device } from "./phone-screen.ts";
 import { files, stands } from "./proposals-1352.ts";
+import { frame } from "./yoga-style.ts";
 
 test("only my approvals add to the neutral Inbox total", () => {
   const input = { unread: 1, requestsWaiting: 2, approvals: 4, needsReview: 0 };
@@ -206,7 +209,12 @@ test("a stale answer reloads without replay, retaining the exact reason and the 
   assert.ok(before);
   const reason = "  Check the flange.\n🧰  ";
   store.draft("a", reason);
-  server.get = () => ({ ...item(), facts_version: "new" });
+  server.get = () => ({
+    ...before,
+    estimated_cost: 5200,
+    facts: { ...before.facts, estimated_cost: 5200 },
+    facts_version: "new",
+  });
   server.post = async () =>
     Response.json(
       {
@@ -220,6 +228,29 @@ test("a stale answer reloads without replay, retaining the exact reason and the 
   assert.equal(store.state().changes[0]?.field, "estimated_cost");
   assert.equal(store.state().item?.facts_version, "new");
   assert.equal(store.state().reason, reason);
+  for (const platform of ["android", "ios"] as const) {
+    const page = screen(store, platform)();
+    const notice = texts(page).filter((part) =>
+      said(part).includes("Sky Reed changed the estimated cost to $5,200"),
+    );
+    assert.equal(notice.length, 1);
+    const line = notice[0];
+    assert.ok(line);
+    const regions = page.parts.filter(
+      (part) => part.props.accessibilityLiveRegion === "polite",
+    );
+    assert.equal(regions.length, 1);
+    assert.ok(regions[0] && has(regions[0], line));
+    const reject = button(page, "Reject…");
+    const approve = button(page, "Approve");
+    const footer = around(page, reject, (part) => part.props.inset === 0);
+    assert.ok(has(footer, line) && has(footer, approve));
+    const box = frame(line.node);
+    assert.ok(box.height > 0);
+    assert.ok(box.y + box.height <= frame(reject.node).y);
+    assert.ok(frame(reject.node).y < frame(approve.node).y);
+    inside(page);
+  }
   await store.send(before, { kind: "approve" });
   assert.deepEqual(
     calls.filter((c) => c.body),

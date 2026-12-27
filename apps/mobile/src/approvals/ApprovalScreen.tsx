@@ -489,6 +489,18 @@ function Detail({
     item?.state === "waiting";
   const answer = available && canAnswer(item);
   const assign = available && item.reassign;
+  const changeNotice =
+    state.changed && item?.state === "waiting" ? (
+      <View accessibilityLiveRegion="polite">
+        {state.changes.length ? (
+          state.changes.map((change) => (
+            <Line key={change.field}>{approvalChange(change, item, zone)}</Line>
+          ))
+        ) : (
+          <Line>{t("mobile.approvals.changed")}</Line>
+        )}
+      </View>
+    ) : null;
   const version = JSON.stringify([
     item?.facts_version,
     item?.version,
@@ -610,19 +622,7 @@ function Detail({
               zone={zone}
               admin={!!queue?.may_see_everyone || !!item.reassign}
             />
-            {state.changed && item.state === "waiting" ? (
-              <View accessibilityLiveRegion="polite">
-                {state.changes.length ? (
-                  state.changes.map((change) => (
-                    <Line key={change.field}>
-                      {approvalChange(change, item, zone)}
-                    </Line>
-                  ))
-                ) : (
-                  <Line>{t("mobile.approvals.changed")}</Line>
-                )}
-              </View>
-            ) : null}
+            {answer || assign ? null : changeNotice}
             {answer && assign ? (
               <ItemButton
                 label={t("mobile.approvals.more")}
@@ -639,6 +639,7 @@ function Detail({
         <View style={styles.foot}>
           <ScrollView>
             <PinnedActionBar inset={0}>
+              {answer || assign ? changeNotice : null}
               {!online ? (
                 <>
                   <Line>{t("mobile.approvals.offlineBar")}</Line>
