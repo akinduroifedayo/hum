@@ -257,7 +257,7 @@ interface Props {
   requests?: PhoneRequests | undefined;
   held: readonly Role[];
   /** The list a *Waiting for you* row opened, or null for the tab's first screen (#409). */
-  list: InboxList | null;
+  list: Exclude<InboxList, "approvals"> | null;
   onList: (list: InboxList) => void;
   /** The person's notification feed; left out where they have none. */
   feed?: PhoneNotifications | undefined;

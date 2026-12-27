@@ -429,6 +429,7 @@ export interface FollowUpRow {
   /** `WO-1057 · Replace drive bearing`, or `Code given when it uploads`. */
   label: string;
   status: WorkOrder["status"];
+  approval: WorkOrder["approval"];
 }
 
 export interface StepRow {
@@ -522,7 +523,13 @@ export function checklistSections(
     timeZone: string;
     followUps: readonly Pick<
       WorkOrder,
-      "id" | "code" | "title" | "title_by" | "status" | "follow_up_step_id"
+      | "id"
+      | "code"
+      | "title"
+      | "title_by"
+      | "status"
+      | "approval"
+      | "follow_up_step_id"
     >[];
     missingShown: boolean;
   },
@@ -564,6 +571,7 @@ export function checklistSections(
               ? words.followUpUploading
               : `${w.code} · ${creditedWords(w.title, w.title_by)}`,
           status: w.status,
+          approval: w.approval,
         })),
     })),
   }));

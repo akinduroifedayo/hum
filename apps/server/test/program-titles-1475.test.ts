@@ -12,21 +12,29 @@ import {
   parseAgentProposalQueue,
   parseAgentWithKey,
   parseAgentWrittenAnswer,
+  parseApprovalItem,
+  parseApprovalQueue,
+  parseApprovalRules,
   parseGuestWork,
   parseMonitorAnswer,
   parsePersonWithLink,
   parsePhoneSignIn,
   parseSimilarFixes,
+  parseUpgradeOrdersPage,
   parseWorkOrderDetail,
   parseWorkOrdersView,
   type Role,
   shortagesPath,
   siteToday,
   titleFromRequest,
+  upgradeOrdersPath,
   weekStartOf,
 } from "@hum/session";
 import { mediaDigest, sha256 } from "@hum/sync";
 import { parseAiConfig } from "../src/ai.ts";
+import { APPROVAL_UPGRADE_SUMMARY } from "../src/approval-notices.ts";
+import { APPROVAL_UPGRADE_ACTOR } from "../src/approval-upgrade.ts";
+import { emitForSender } from "../src/events.ts";
 import { notificationView } from "../src/notification-inbox.ts";
 import { notificationMessage } from "../src/notification-mail.ts";
 import { dispatchEvents } from "../src/notifications.ts";
@@ -948,6 +956,105 @@ describe("a program's words on every surface (#1475)", () => {
     assert.deepEqual(await read(own), [undefined, undefined]);
   });
 
+  it("names it to whoever approves the work, and to a guest whose start is held", async () => {
+    const rulesPath = `/api/sites/${north}/approval-rules`;
+    await call("Ada", "PATCH", rulesPath, { on: true });
+    await call("Ada", "POST", rulesPath, {
+      name: "Costly work",
+      work_type: null,
+      cost_over: 2500,
+      location_id: null,
+      asset_id: null,
+      approver_person_id: personId("Mia"),
+      approver_role: null,
+      backup_person_id: personId("Sam"),
+      forbid_own_request: false,
+    });
+    for (const { id } of [theirs, ours])
+      await patch(id, { estimated_cost: 9000 });
+    const waits = async () =>
+      parseApprovalQueue(
+        await call(
+          "Mia",
+          "GET",
+          `/api/sites/${north}/work-order-approvals?for=me`,
+        ),
+      ).items;
+    await follows(waits);
+    await follows(async (id) => {
+      const waiting = (await waits()).find((i) => i.work_order.id === id);
+      return parseApprovalItem(
+        await call(
+          "Mia",
+          "GET",
+          `/api/work-order-approvals/${waiting?.approval_id}`,
+        ),
+      );
+    });
+    await follows(async () =>
+      parseApprovalRules(await call("Ada", "GET", rulesPath)),
+    );
+
+    const ids = (await waits()).map((i) => i.approval_id);
+    await withActor(h.pool, APPROVAL_UPGRADE_ACTOR, (tx) =>
+      emitForSender(tx, {
+        kind: APPROVAL_UPGRADE_SUMMARY,
+        table: "site",
+        siteId: north,
+        recordId: north,
+        payload: {
+          approvals: Object.fromEntries(ids.map((i) => [i, [personId("Mia")]])),
+        },
+      }),
+    );
+    await dispatchEvents(h.appPool);
+    const { rows } = await h.pool.query<{ id: string }>(
+      `SELECT n.id FROM notification n
+       JOIN notification_item i ON i.notification_id = n.id
+       JOIN hum_event e ON e.id = i.event_id
+       WHERE n.person_id = $1 AND e.kind = $2`,
+      [personId("Mia"), APPROVAL_UPGRADE_SUMMARY],
+    );
+    await follows(async () =>
+      parseUpgradeOrdersPage(
+        await call("Mia", "GET", upgradeOrdersPath(rows[0]?.id ?? "", north)),
+      ),
+    );
+
+    const itemOf = async (id: string) =>
+      parseApprovalItem(
+        await call(
+          "Mia",
+          "GET",
+          `/api/work-order-approvals/${
+            (await waits()).find((i) => i.work_order.id === id)?.approval_id
+          }`,
+        ),
+      );
+    // The words of the request, which an earlier test wrote over.
+    const { rows: asked } = await h.pool.query<{ description: string }>(
+      "SELECT description FROM request WHERE id = $1",
+      [theirs.request],
+    );
+    await patch(theirs.id, { description: asked[0]?.description });
+    const before = await itemOf(theirs.id);
+    assert.deepEqual(before.facts.description_by, LINE);
+    assert.equal((await itemOf(ours.id)).facts.description_by, undefined);
+    await patch(theirs.id, { description: "Bearing housing is worn" });
+    const after = await itemOf(theirs.id);
+    assert.equal(after.facts.description_by, undefined);
+    assert.notEqual(after.facts_version, before.facts_version);
+    await patch(theirs.id, { description: asked[0]?.description });
+
+    const list = parseWorkOrdersView(
+      await call("Vic", "GET", `/api/sites/${north}/work-orders`),
+    );
+    const row = list?.work_orders.find((o) => o.id === theirs.id);
+    assert.equal(row?.approval?.state, "waiting");
+    assert.deepEqual(row?.title_by, LINE);
+    assert.equal(row?.request_raised_by?.agent_name, "Line Watch");
+  });
+
   it("tells a guest the program and no person, and others nothing new", async () => {
     const proposed = await call(
       "Ada",
@@ -992,6 +1099,8 @@ describe("a program's words on every surface (#1475)", () => {
     const token = textAt(joined, "token");
     who.set("Emery", { authorization: `Bearer ${token}` });
     await patch(id, { assignee_ids: [textAt(invited, "guest", "id")] });
+    // The rule the test before set up asks about it too.
+    await patch(id, { estimated_cost: 9000 });
 
     const noPerson = (answer: unknown) => {
       const text = JSON.stringify(answer);
@@ -1002,10 +1111,13 @@ describe("a program's words on every surface (#1475)", () => {
     noPerson(list);
     parseGuestWork(list);
     assert.deepEqual(marksOn(list, "Fan is noisy"), [LINE]);
+    const [guestRow] = parseGuestWork(list).work_orders;
+    assert.deepEqual(guestRow?.approval, { state: "held" });
     const page = parseWorkOrderDetail(
       await call("Emery", "GET", `/api/work-orders/${id}`),
     )?.work_order;
     assert.deepEqual(page?.title_by, LINE);
+    assert.deepEqual(page?.approval, { state: "held" });
     assert.equal(page?.request_raised_by?.agent_name, "Line Watch");
     assert.equal(page?.request_raised_by?.confirmed_by_name, null);
     assert.equal(page?.request_raised_by?.edited, false);

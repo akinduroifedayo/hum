@@ -46,8 +46,12 @@ export type ExportStarted =
   | { kind: "job"; job: AuditExport };
 
 export interface AuditApi {
-  /** One page of 50, newest first. */
-  page(siteId: string, filter: AuditFilter): Promise<AuditResult<AuditPage>>;
+  /** One page of 50, newest first. `automatic` when no person asks, so it tells them nothing. */
+  page(
+    siteId: string,
+    filter: AuditFilter,
+    automatic?: boolean,
+  ): Promise<AuditResult<AuditPage>>;
   /** At or under the background threshold the file comes back at once. */
   startExport(
     siteId: string,
@@ -300,6 +304,10 @@ function namingSources(fetchImpl: api.Fetch): api.Fetch {
 export function createAuditApi(net: api.Fetch = api.humFetch): AuditApi {
   const fetchImpl = namingSources(net);
   const call = api.createCaller(fetchImpl, parseAuditError);
+  const callAgain = api.createCaller(
+    api.automaticReads(fetchImpl),
+    parseAuditError,
+  );
   const sitePath = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}/audit`;
 
@@ -341,8 +349,8 @@ export function createAuditApi(net: api.Fetch = api.humFetch): AuditApi {
   }
 
   return {
-    page: (siteId, filter) =>
-      call(
+    page: (siteId, filter, automatic = false) =>
+      (automatic ? callAgain : call)(
         `${sitePath(siteId)}${auditQuery(filter)}`,
         { method: "GET" },
         parseAuditPage,

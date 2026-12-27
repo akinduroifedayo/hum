@@ -26,6 +26,11 @@ export const notificationSettingsCopy = {
   event: t("session.notificationSettings.event"),
   channelFor: (channel: string, event: string) =>
     t("session.notificationSettings.channelFor", { channel, event }),
+  /** Stands beside the push switch of the one event that pushes for a rejection alone. */
+  pushNote: (kind: NotificationKind) =>
+    kind === "approval_rejected"
+      ? t("session.notificationSettings.rejectionsOnly")
+      : null,
   noMail: t("session.notificationSettings.noMail"),
   pushOff: t("session.notificationSettings.pushOff"),
   androidForceStop: t("session.notificationSettings.androidForceStop"),
@@ -73,6 +78,13 @@ const eventLabels: Record<NotificationKind, string> = {
   safety_procedure_waiting: t(
     "session.notifications.what.safetyProcedureWaiting",
   ),
+  approval_waiting: t("session.notificationSettings.events.approvalsWaiting"),
+  approval_upgrade_summary: t(
+    "session.notificationSettings.events.approvalsWaiting",
+  ),
+  approval_approved: t("session.notificationSettings.events.approvalOutcome"),
+  approval_rejected: t("session.notificationSettings.events.approvalOutcome"),
+  approval_reassigned: t("session.notificationSettings.events.approvalOutcome"),
   document_needs_update: t("session.notificationSettings.events.document"),
   equipment_flagged: t("session.notifications.what.equipmentFlagged"),
   flag_handled: t("session.notifications.what.flagHandled"),

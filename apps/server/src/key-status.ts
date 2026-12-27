@@ -3,6 +3,7 @@ import {
   type WorkOrderStatus,
   workOrderStatuses,
 } from "@hum/session";
+import { isApprovalKind } from "./approval-notices.ts";
 
 /**
  * Agent keys read the work order status Hum stores as `approved` as
@@ -35,6 +36,11 @@ type Answer = Record<string, unknown>;
 
 const renamed = (value: unknown): unknown =>
   value === STORED ? KEY_TO_PLAN : value;
+
+/** Approvals and their decisions are people's to read: a key reads neither (#1481, #1488). */
+const withoutApproval = (order: unknown): void => {
+  if (isObject(order)) delete order.approval;
+};
 
 const rename = (record: unknown, ...fields: string[]): void => {
   if (!isObject(record)) return;
@@ -127,12 +133,29 @@ const proposal = (view: unknown): void => {
 const proposals = (body: Answer) => each(body.proposals, proposal);
 
 const ANSWERS: Readonly<Record<string, (body: Answer) => void>> = {
-  "/api/sites/:siteId/work-orders": (body) => statuses(body.work_orders),
-  "/api/assets/:id/work-orders": (body) => statuses(body.work_orders),
+  "/api/sites/:siteId/work-orders": (body) => {
+    statuses(body.work_orders);
+    each(body.work_orders, withoutApproval);
+  },
+  "/api/assets/:id/work-orders": (body) => {
+    statuses(body.work_orders);
+    each(body.work_orders, withoutApproval);
+  },
   "/api/work-orders/:id": (body) => {
+    withoutApproval(body.work_order);
+    delete body.approval_asks_on;
     rename(body.work_order, "status");
     each(body.events, (event) => rename(event, "from_status", "to_status"));
     each(body.holds, (hold) => rename(hold, "from_status"));
+  },
+  "/api/sites/:siteId/approval-rules": (body) => {
+    delete body.waiting;
+  },
+  "/api/sites/:siteId/notification-defaults": (body) => {
+    if (Array.isArray(body.events))
+      body.events = body.events.filter(
+        (event) => !isApprovalKind(String(inField(event, "kind"))),
+      );
   },
   "/api/sites/:siteId/backlog": (body) => statuses(body.orders),
   "/api/sites/:siteId/backlog/change": (body) => {

@@ -11,6 +11,11 @@ const drawn: Record<string, RegExp[]> = {
   "agent-proposals/model.ts": [
     /creditedWords\(title, row\.record\?\.title_by\)/,
   ],
+  "approvals/ApprovalScreen.tsx": [
+    /by=\{row\.work_order\.title_by\}/,
+    /<WordsBy by=\{item\.work_order\.title_by\}/,
+    /<WordsBy by=\{facts\.description_by\}/,
+  ],
   "ask/AskHum.tsx": [/<WordsBy by=\{order\.title_by\}/],
   "asset-types/ui.tsx": [/<WordsBy by=\{by\}/, /creditedWords\(label, by\)/],
   "assets/MainPhotoScreen.tsx": [
@@ -39,7 +44,11 @@ const drawn: Record<string, RegExp[]> = {
     /by=\{item\.record\?\.by\}/,
     /<WordsBy by=\{record\.by\}/,
   ],
-  "inbox/NotificationFeed.tsx": [/<WordsBy by=\{text\.by\}/],
+  "inbox/NotificationFeed.tsx": [
+    /<WordsBy by=\{text\.by\}/,
+    /<WordsBy by=\{order\.title_by\}/,
+    /creditedWords\(name, order\.title_by\)/,
+  ],
   "parts/PhoneDeliveryResolution.tsx": [
     /creditedWords\(job\.title, job\.title_by\)/,
   ],

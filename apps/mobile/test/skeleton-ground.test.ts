@@ -164,6 +164,14 @@ const screens: {
     ground: () => ["canvas"],
   },
   {
+    file: "approvals/ApprovalScreen.tsx",
+    name: "Work order approvals",
+    groundAt: "shell/PhoneShell.tsx",
+    proof: shellGround,
+    chain: [["shell/PhoneShell.tsx", /<ApprovalScreen\b/]],
+    ground: () => ["canvas"],
+  },
+  {
     file: "agent-proposals/ProposalsList.tsx",
     name: "Agent proposals",
     groundAt: "shell/PhoneShell.tsx",

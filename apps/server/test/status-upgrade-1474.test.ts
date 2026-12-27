@@ -14,10 +14,11 @@ it("upgrades a reading installation through comments and status without losing g
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-status-"));
   const include = (file: string) =>
     fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
+  // Up to 0197, whose columns today's server reads of any work order.
   for (const file of fs.readdirSync(migrationsDir))
     if (
       file.endsWith(".sql") &&
-      file <= "0195_checks_survive_restore.sql" &&
+      file <= "0197_work_order_approval_answers.sql" &&
       file !== comments
     )
       include(file);

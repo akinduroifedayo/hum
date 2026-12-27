@@ -10,6 +10,7 @@ import {
  * window. On Android it stays empty.
  */
 export const systemWindows = new Set<symbol>();
+export const windowChanges = new Set<() => void>();
 
 /** Opens a window of the phone's own, known to be up until `open` settles. */
 export async function inSystemWindow<T>(open: () => Promise<T>): Promise<T> {
@@ -20,6 +21,7 @@ export async function inSystemWindow<T>(open: () => Promise<T>): Promise<T> {
     return await open();
   } finally {
     systemWindows.delete(up);
+    for (const check of windowChanges) check();
   }
 }
 

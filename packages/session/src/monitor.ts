@@ -64,6 +64,7 @@ import { type PmRecoveryAnswer, parsePmRecoveryAnswer } from "./pm-recovery.ts";
 import { parseReportResult, type ReportResult } from "./report-builder.ts";
 import { SavedViewProblem } from "./saved-view.ts";
 import { type TitleBy, titleByOf } from "./words-by.ts";
+import { workOrderApprovalOf } from "./work-order-approval.ts";
 import { isWorkOrderStatus } from "./work-order-lifecycle.ts";
 import { isPriority } from "./work-order-priority.ts";
 import { isReadinessCheck } from "./work-order-readiness.ts";
@@ -174,6 +175,7 @@ export type MonitorOrder = Pick<
   | "priority"
   | "finish_by"
   | "scheduled_day"
+  | "approval"
 >;
 
 export interface MonitorWork {
@@ -265,6 +267,9 @@ function parseOrder(value: unknown): MonitorOrder {
     priority,
     finish_by: str(order.finish_by, "order.finish_by"),
     scheduled_day: strOrNull(order.scheduled_day, "order.scheduled_day"),
+    ...(order.approval !== undefined && {
+      approval: workOrderApprovalOf(order.approval),
+    }),
   };
 }
 

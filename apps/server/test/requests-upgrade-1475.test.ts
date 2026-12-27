@@ -338,7 +338,9 @@ async function upgrades(t: TestContext, had: string[]) {
   for (const file of fs.readdirSync(migrationsDir))
     if (file.endsWith(".sql") && file <= LAST && file !== COMMENTS)
       include(file);
-  // Deployed main has all three import migrations. Fresh installs apply them after 0210.
+  // Deployed main has the approval answers and all three import migrations.
+  // Fresh installs apply the imports after 0210.
+  include("0197_work_order_approval_answers.sql");
   include("0212_import_parts.sql");
   include("0213_import_people.sql");
   include("0217_import_refresh.sql");

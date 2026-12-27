@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { t } from "@hum/i18n/web";
 import type { WorkOrderStatus } from "@hum/session";
+import { asksNobody } from "./approval-asker.ts";
 import {
   button,
   type Drawn,
@@ -40,6 +41,7 @@ function editEstimate(
     viewerId: "planner-a",
     mayEditEstimate,
     currency: "USD",
+    asker: asksNobody,
     readCostSuggestion: async () => {
       calls.suggestions++;
       return {

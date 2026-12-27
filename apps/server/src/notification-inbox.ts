@@ -20,6 +20,15 @@ import { heldAt, mayDo, type PersonRoles, rolesOf } from "./access.ts";
 import { wordsOfOrders } from "./agent-fields.ts";
 import { waitingProposals } from "./agent-proposals.ts";
 import {
+  APPROVAL_UPGRADE_SUMMARY,
+  approvalWords,
+  isApprovalKind,
+  summaryCount,
+  upgradeOrders,
+} from "./approval-notices.ts";
+import { approvalsFor } from "./approvals-waiting.ts";
+import { readSnapshot } from "./backlog.ts";
+import {
   canRead,
   summaryReadable,
   textList,
@@ -29,6 +38,7 @@ import type {
   PurchaseOrderRead,
   PurchasingNoticeAccess,
 } from "./purchasing.ts";
+import { toldOf } from "./work-order-approval-reads.ts";
 
 /**
  * The notification inbox (#413, Notifications rules 1, 4, 6, 7 and 11): a
@@ -54,6 +64,8 @@ export interface NotificationEntry {
 
 export interface NotificationView extends TitleBy {
   allocated_order_id?: string;
+  /** The newest approval event's approval (#1488): what a waiting one's push or email opens. */
+  approval_id?: string;
   id: string;
   site_id: string | null;
   kind: NotificationKind;
@@ -96,6 +108,12 @@ export interface WaitingCounts {
   review: WaitingRow | null;
   /** Agents' proposals with no decision that the person could confirm (#572); null hides the row. */
   agent_proposals: WaitingRow | null;
+  /**
+   * Work orders waiting for the person's approval (#1488): `count` and
+   * `oldest_asked_at` as their `ApprovalQueue` gives them. Null for whoever
+   * has no `Approvals` at any of the sites.
+   */
+  approvals: WaitingRow | null;
 }
 
 export type NotificationsError = { error: "no_inbox" | "bad_request" };
@@ -107,17 +125,39 @@ export type NotificationsError = { error: "no_inbox" | "bad_request" };
  */
 export type InboxSite = string | null;
 
+/** `opened`: the person opened what this answers, so it tells them of any rejection it shows (Approval rule 7). */
+export interface Opened {
+  opened?: boolean;
+}
+
+/** `only`: as it reads from its newest update of this kind, for a push that is about it. */
+export interface About {
+  only?: NotificationKind | null;
+}
+
 export interface NotificationsService {
+  upgradeOrders(
+    person: string,
+    notification: string,
+    site: string,
+    after: string | null,
+  ): Promise<Awaited<ReturnType<typeof upgradeOrders>> | NotificationsError>;
   list(
     personId: string,
     filter: NotificationFilter,
     before: string | null,
     site?: InboxSite,
+    how?: Opened,
   ): Promise<NotificationPage | NotificationsError>;
-  /** One of the person's notifications, as the list shows it; null when gone or no longer readable. */
+  /**
+   * One of the person's notifications; null when gone or no longer readable.
+   * Opened, it is as the list shows it. For a push it leaves out the reason
+   * of a rejection (rule 8).
+   */
   get(
     personId: string,
     id: string,
+    how?: Opened & About,
   ): Promise<NotificationView | null | NotificationsError>;
   waiting(
     personId: string,
@@ -207,11 +247,15 @@ async function inboxOwner(
 async function whatOf(
   personId: string,
   item: ItemRow,
-  names: { crews: Map<string, string>; shifts: Map<string, string> },
+  names: {
+    crews: Map<string, string>;
+    shifts: Map<string, string>;
+    approval: Awaited<ReturnType<typeof approvalWords>>;
+  },
 ): Promise<NotificationWhat | null> {
   if (!isNotificationKind(item.kind)) return null;
   const kind = item.kind;
-  const params: NotificationWhatParams = {};
+  const params: NotificationWhatParams = names.approval(kind, item);
   const p = item.payload;
   if (kind === "work_assigned") {
     const named = textList(p.person_ids).includes(personId);
@@ -267,6 +311,12 @@ export const DUE_ROW_GONE = `(
                AND later.record_table = n.record_table AND later.record_id = n.record_id
                AND (later.first_event_at, later.id) > (n.first_event_at, n.id)))`;
 
+type LoadedPage = NotificationPage & {
+  /** The approvals whose rejection the page shows. */
+  rejections: string[];
+};
+
+/** `forInbox`: for the inbox itself, and not a push or an email about one row. */
 async function load(
   db: Db,
   personId: string,
@@ -274,9 +324,11 @@ async function load(
   before: string | null,
   only: string | null,
   site: InboxSite,
+  forInbox: boolean,
   purchaseNoticeAccess?: PurchasingNoticeAccess,
   purchaseOrderRead?: PurchaseOrderRead,
-): Promise<NotificationPage | NotificationsError> {
+  about: NotificationKind | null = null,
+): Promise<LoadedPage | NotificationsError> {
   const person = await inboxOwner(db, personId);
   if (!person) return { error: "no_inbox" };
   if (site !== null && !UUID_TEXT.test(site)) return { error: "bad_request" };
@@ -372,6 +424,8 @@ async function load(
        -- Due work (issue 748 ruling): one row per order, the latest shift
        -- start's, and none once the order is done.
        AND NOT (n.kind = 'work_due' AND ${DUE_ROW_GONE})
+       -- An approval that waits is a count (rule 4). Its row is for its push and email.
+       AND (n.kind <> 'approval_waiting' OR $8::uuid IS NOT NULL)
      ORDER BY n.last_event_at DESC, n.id DESC
      LIMIT $6`,
     [
@@ -396,12 +450,18 @@ async function load(
   // longer read stays out of the list.
   const readable = new Map<string, boolean>();
   const shown: ListRow[] = [];
-  // A PM summary counts the orders the reader can read now (#524).
+  // A PM summary counts the orders the reader can read now (#524), and the
+  // upgrade's summary the approvals that still wait for them (#1481).
   const summaryCounts = new Map<string, number>();
   for (const row of page) {
-    if (row.kind === "pm_work_orders_summary") {
-      const count = (await summaryReadable(db, personId, row.id, person))
-        .length;
+    if (
+      row.kind === "pm_work_orders_summary" ||
+      row.kind === APPROVAL_UPGRADE_SUMMARY
+    ) {
+      const count =
+        row.kind === APPROVAL_UPGRADE_SUMMARY
+          ? await summaryCount(db, personId, row.id)
+          : (await summaryReadable(db, personId, row.id, person)).length;
       if (count === 0) continue;
       summaryCounts.set(row.id, count);
       shown.push(row);
@@ -437,6 +497,9 @@ async function load(
               );
       readable.set(key, ok);
     }
+    // Only staff read an approval, whatever work a guest was given since.
+    if (isApprovalKind(row.kind))
+      ok &&= mayDo(heldAt(person, row.site_id), "readSiteRecords");
     if (ok && isNotificationKind(row.kind)) shown.push(row);
   }
   const items =
@@ -444,15 +507,19 @@ async function load(
       ? []
       : (
           await db.query<ItemRow>(
-            `SELECT i.notification_id, e.kind, e.payload, p.name AS actor_name,
-                    ag.kind AS actor_program, e.actor_role, e.created_at
+            `SELECT i.notification_id, CASE WHEN e.kind = 'approval_upgrade_summary' THEN '{}'::jsonb ELSE e.payload END AS payload, p.name AS actor_name,
+                    ag.kind AS actor_program,
+                    CASE WHEN n.kind = 'approval_waiting' THEN n.kind ELSE e.kind END AS kind,
+                    e.actor_role, e.created_at
              FROM notification_item i
+             JOIN notification n ON n.id = i.notification_id
              JOIN hum_event e ON e.id = i.event_id
              LEFT JOIN person p ON p.id = e.actor_person_id
              LEFT JOIN agent ag ON ag.id = e.actor_person_id
              WHERE i.notification_id = ANY($1::uuid[])
+               AND ($2::text IS NULL OR e.kind = $2)
              ORDER BY e.created_at DESC, e.id DESC`,
-            [shown.map((r) => r.id)],
+            [shown.map((r) => r.id), about],
           )
         ).rows;
   const crewIds = new Set<string>();
@@ -480,11 +547,24 @@ async function load(
         )
       ).rows.map((r) => [r.id, r.name]),
     ),
+    approval: await approvalWords(
+      db,
+      items.filter((item) => isApprovalKind(item.kind)),
+      forInbox,
+    ),
   };
+  const approvals = new Map<string, string>();
+  const rejections: string[] = [];
   const byNotification = new Map<string, NotificationEntry[]>();
   for (const item of items) {
     const what = await whatOf(personId, item, names);
     if (!what) continue;
+    const approval = isApprovalKind(item.kind) && item.payload.approval_id;
+    if (typeof approval === "string") {
+      if (!approvals.has(item.notification_id))
+        approvals.set(item.notification_id, approval);
+      if (what.kind === "approval_rejected") rejections.push(approval);
+    }
     const list = byNotification.get(item.notification_id) ?? [];
     list.push({
       what,
@@ -511,7 +591,8 @@ async function load(
     if (count !== undefined)
       for (const entry of entries) entry.what.params.count = count;
     const latest = entries[0];
-    const kind = row.kind as NotificationKind;
+    const kind = about ?? (row.kind as NotificationKind);
+    const approval = approvals.get(row.id);
     notifications.push({
       id: row.id,
       site_id: row.site_id,
@@ -521,11 +602,14 @@ async function load(
       ...(row.allocated_order_id && {
         allocated_order_id: row.allocated_order_id,
       }),
+      ...(approval && { approval_id: approval }),
       code: row.code || null,
       // A site has no title of its own: the summary names what it sums up.
       title:
         count !== undefined
-          ? t("session.notifications.title.pmWorkOrders")
+          ? kind === APPROVAL_UPGRADE_SUMMARY
+            ? t("session.notifications.title.approvals")
+            : t("session.notifications.title.pmWorkOrders")
           : row.held_amendment_id && row.title
             ? t("session.purchase-exceptions.amendmentTo", { code: row.title })
             : recordText(row.document_title_message_key, row.title),
@@ -544,13 +628,14 @@ async function load(
       items: row.update_count > 1 ? entries : [],
     });
   }
-  return { notifications, next };
+  return { notifications, next, rejections };
 }
 
 /**
  * One of a person's notifications as the list shows it, read on `db`: the
  * dispatcher reads a row it has just made inside its own transaction to
- * write its email (#413, rule 8). Null when gone or no longer readable.
+ * write its email (#413, rule 8), so without a rejection's reason. Null when
+ * gone or no longer readable.
  */
 export async function notificationView(
   db: Db,
@@ -558,6 +643,7 @@ export async function notificationView(
   id: string,
   purchaseNoticeAccess?: PurchasingNoticeAccess,
   purchaseOrderRead?: PurchaseOrderRead,
+  about: NotificationKind | null = null,
 ): Promise<NotificationView | null | NotificationsError> {
   if (!UUID_TEXT.test(id)) return null;
   const page = await load(
@@ -567,8 +653,10 @@ export async function notificationView(
     null,
     id.toLowerCase(),
     null,
+    false,
     purchaseNoticeAccess,
     purchaseOrderRead,
+    about,
   );
   return "error" in page ? page : (page.notifications[0] ?? null);
 }
@@ -584,28 +672,63 @@ export function createNotificationsService({
   purchaseNoticeAccess?: PurchasingNoticeAccess;
   purchaseOrderRead?: PurchaseOrderRead;
 }): NotificationsService {
+  /** The inbox's own read, which tells an `opened` one's person of the rejections in it. */
+  async function read(
+    personId: string,
+    filter: NotificationFilter,
+    before: string | null,
+    only: string | null,
+    site: InboxSite,
+    opened: boolean,
+  ): Promise<NotificationPage | NotificationsError> {
+    const page = await load(
+      pool,
+      personId,
+      filter,
+      before,
+      only,
+      site,
+      true,
+      purchaseNoticeAccess,
+      purchaseOrderRead,
+    );
+    if ("error" in page) return page;
+    const { rejections, ...shown } = page;
+    if (opened && rejections.length > 0)
+      await toldOf(pool, personId, rejections, "id");
+    return shown;
+  }
+
   return {
-    list(personId, filter, before, site = null) {
-      return load(
-        pool,
-        personId,
-        filter,
-        before,
-        null,
-        site,
-        purchaseNoticeAccess,
-        purchaseOrderRead,
-      );
+    list(personId, filter, before, site = null, { opened = false } = {}) {
+      return read(personId, filter, before, null, site, opened);
     },
 
-    get(personId, id) {
-      return notificationView(
-        pool,
+    async get(personId, id, { opened = false, only = null } = {}) {
+      if (!opened)
+        return notificationView(
+          pool,
+          personId,
+          id,
+          purchaseNoticeAccess,
+          purchaseOrderRead,
+          only,
+        );
+      if (!UUID_TEXT.test(id)) return null;
+      const page = await read(
         personId,
-        id,
-        purchaseNoticeAccess,
-        purchaseOrderRead,
+        "all",
+        null,
+        id.toLowerCase(),
+        null,
+        true,
       );
+      return "error" in page ? page : (page.notifications[0] ?? null);
+    },
+
+    async upgradeOrders(person, notification, site, after) {
+      if (!(await inboxOwner(pool, person))) return { error: "no_inbox" };
+      return upgradeOrders(pool, person, notification, site, after);
     },
 
     async waiting(personId, site = null, writes = []) {
@@ -715,11 +838,26 @@ export function createNotificationsService({
           ? confirms("sendAppRequest")
           : [],
       });
+      const approvals = await readSnapshot(pool, async (db) => {
+        let shown = false;
+        const asked: string[] = [];
+        for (const at of reads) {
+          const admin = mayDo(heldAt(person, at), "setUpApprovalRules");
+          const queue = await approvalsFor(db, at, personId, admin);
+          shown ||= queue.available;
+          asked.push(...queue.mine.map(({ approval }) => approval.asked_at));
+        }
+        const [oldest] = asked.sort();
+        return shown
+          ? { count: asked.length, oldest: oldest ? new Date(oldest) : null }
+          : null;
+      });
       return {
         requests,
         conflicts,
         review,
         agent_proposals: proposals && row(proposals),
+        approvals: approvals && row(approvals),
       };
     },
 
@@ -736,13 +874,14 @@ export function createNotificationsService({
         "all" in which
           ? await pool.query(
               `UPDATE notification SET read_at = now()
-               WHERE person_id = $1 AND read_at IS NULL
+               WHERE person_id = $1 AND read_at IS NULL AND kind <> 'approval_waiting'
                  AND ($2::uuid IS NULL OR site_id = $2::uuid OR site_id IS NULL)`,
               [personId, site],
             )
           : await pool.query(
               `UPDATE notification SET read_at = now()
-               WHERE person_id = $1 AND id = ANY($2::uuid[]) AND read_at IS NULL`,
+               WHERE person_id = $1 AND id = ANY($2::uuid[]) AND read_at IS NULL
+                 AND kind <> 'approval_waiting'`,
               [personId, which.ids],
             );
       return { read: res.rowCount ?? 0 };

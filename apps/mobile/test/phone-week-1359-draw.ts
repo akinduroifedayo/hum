@@ -6,6 +6,7 @@ import { choiceLook } from "../src/primitives.ts";
 import { tabLabels } from "../src/shell/copy.ts";
 import * as states from "../src/shell/states-model.ts";
 import { noConnection } from "../src/sites/copy.ts";
+import * as approval from "../src/work-orders/approval.ts";
 import * as draftWeek from "../src/work-orders/draft-week.ts";
 import { codeOf, unbroken } from "../src/work-orders/model.ts";
 import * as weekHours from "../src/work-orders/week-hours.ts";
@@ -93,6 +94,7 @@ const base = {
   ...session,
   ...fieldLook,
   ...states,
+  ...approval,
   ...draftWeek,
   ...weekLock,
   ...weekPm,

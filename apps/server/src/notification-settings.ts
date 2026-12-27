@@ -18,6 +18,7 @@ import {
 } from "@hum/session";
 import pg, { type Pool } from "pg";
 import { actAs, mayDo, rolesAt, rolesOf, siteVisibleTo } from "./access.ts";
+import { heldApprovals } from "./approval-notices.ts";
 import { DUE_ROW_GONE, hasInbox } from "./notification-inbox.ts";
 import {
   crewsAt,
@@ -157,9 +158,11 @@ export function createNotificationSettingsService({
     const held = await pool.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM notification n
        WHERE n.person_id = $1 AND n.push_held_at IS NOT NULL AND n.read_at IS NULL
+         AND n.kind NOT IN ('approval_waiting', 'approval_upgrade_summary')
          AND NOT (n.kind = 'work_due' AND ${DUE_ROW_GONE})`,
       [personId],
     );
+    const approvals = await heldApprovals(pool, personId);
     return {
       version: setting.version,
       site_id: siteId,
@@ -182,7 +185,7 @@ export function createNotificationSettingsService({
       now: {
         quiet: quietReason(quiet, at),
         until: until?.toISOString() ?? null,
-        held: held.rows[0]?.n ?? 0,
+        held: (held.rows[0]?.n ?? 0) + approvals,
       },
     };
   }

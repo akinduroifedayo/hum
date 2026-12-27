@@ -1,4 +1,11 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useState,
+} from "react";
 import { type ModalProps, Modal as NativeModal } from "react-native";
 import {
   initialWindowMetrics,
@@ -7,6 +14,8 @@ import {
 import { useShell } from "./ui";
 import { type OpenWindow, windowsOver } from "./window-leave.ts";
 
+/** A record page watches for any native window above it, including a child's sheet. */
+const Cover = createContext<(child: OpenWindow, up: boolean) => void>(() => {});
 /** The window what is drawn here stands in, null for the app's own. */
 const InWindow = createContext<OpenWindow | null>(null);
 
@@ -29,6 +38,16 @@ export function Modal({
   const [own] = useState<OpenWindow>(() => ({}));
   const self = window ?? own;
   const below = useContext(InWindow);
+  const parent = useContext(Cover);
+
+  const visible = props.visible !== false;
+  useLayoutEffect(() => {
+    if (!visible) return;
+    parent(self, true);
+    return () => {
+      parent(self, false);
+    };
+  }, [parent, visible, self]);
   const over = ios && props.visible !== false ? below : null;
   useEffect(() => {
     if (!over) return;
@@ -52,4 +71,24 @@ export function Modal({
       </InWindow.Provider>
     </NativeModal>
   );
+}
+
+export function WindowCoverage({
+  children,
+  onCovered,
+}: {
+  children: React.ReactNode;
+  onCovered: (up: boolean) => void;
+}) {
+  const [childrenUp] = useState(() => new Set<OpenWindow>());
+  const cover = useCallback(
+    (child: OpenWindow, up: boolean) => {
+      if (up) childrenUp.add(child);
+      else childrenUp.delete(child);
+      onCovered(childrenUp.size > 0);
+    },
+    [childrenUp, onCovered],
+  );
+
+  return <Cover.Provider value={cover}>{children}</Cover.Provider>;
 }

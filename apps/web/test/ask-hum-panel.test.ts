@@ -48,6 +48,7 @@ import {
   toggleExpanded,
   wholeSiteScope,
 } from "../src/ask/ask-model.ts";
+import { asksNobody } from "./approval-asker.ts";
 import { compareWeight, cssRules, weight } from "./css-rules.ts";
 
 const src = new URL("../src/", import.meta.url);
@@ -1008,6 +1009,7 @@ describe("a draft in the create form", () => {
         setting: null,
         mayOverride: false,
         mayPlanLabour: false,
+        asker: asksNobody,
         mayBuildChecklists: false,
         timeZone: "America/Chicago",
         plan: { shifts: [], crews: [], people: [] },
@@ -1421,9 +1423,11 @@ describe("the ways into Ask Hum", () => {
   });
 
   it("closes the draft's form when the page changes", () => {
-    assert.match(
-      shell,
-      /const setPage = useCallback\(\s*\(next: ShellPage\) => \{\s*setAskReview\(null\);\s*askPrompt\.cancel\(\);/,
+    const navigation = shell.match(
+      /const setPage = useCallback\(\s*\(next: ShellPage\) => \{([^}]*)setPageState\(next\);/,
     );
+    assert.ok(navigation?.[1]);
+    assert.match(navigation[1], /setAskReview\(null\);/);
+    assert.match(navigation[1], /askPrompt\.cancel\(\);/);
   });
 });

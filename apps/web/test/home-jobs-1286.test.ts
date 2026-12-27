@@ -283,6 +283,7 @@ function timer(answer: { error: "work_order_timer_running" } | null = null) {
         },
         loadDetail: async (id) => {
           read.push(id);
+          return null;
         },
         reload: () => read.push("list"),
       },

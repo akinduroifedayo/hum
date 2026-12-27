@@ -332,6 +332,7 @@ export function useHomeMonitor(
   useEffect(() => {
     const next = createMonitor({
       reads: createMonitorApi(siteId),
+      again: createMonitorApi(siteId, automaticFetch),
       filters: openingBacklogView.filters,
       follows: visit.follows,
       dataChanged: (listener) =>

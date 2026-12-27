@@ -24,11 +24,13 @@ export function hasStarted(
 export function readinessHeading(
   readiness: WorkOrder["readiness"],
   started: boolean,
+  /** An approval stops the start, and counts with the checks. */
+  approvalStops = false,
 ): string | null {
   const unmet = unmetChecks(readiness);
-  const count = unmet.length;
+  const count = unmet.length + Number(approvalStops);
   if (count === 0) return null;
-  return !started && unmet.includes("permit_or_lockout")
+  return approvalStops || (!started && unmet.includes("permit_or_lockout"))
     ? t("mobile.work-orders.record.checksBefore", { count })
     : t("mobile.work-orders.record.checksNotMet", { count });
 }

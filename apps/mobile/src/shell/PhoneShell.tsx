@@ -32,6 +32,7 @@ import {
   type ReactNode,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -41,6 +42,7 @@ import {
   Animated,
   AppState,
   Easing,
+  type HostInstance,
   RefreshControl,
   type ScrollViewInstance,
   StyleSheet,
@@ -60,6 +62,13 @@ import {
   proposalOfItem,
 } from "../agent-proposals/phone.ts";
 import type { AgentProposals } from "../agent-proposals/useAgentProposals.ts";
+import { ApprovalScreen } from "../approvals/ApprovalScreen";
+import {
+  backFromReview,
+  type ReviewOrigin,
+  reviewFromOrder,
+} from "../approvals/review.ts";
+import type { PhoneApprovals } from "../approvals/useApprovals.ts";
 import {
   type AskHum,
   AskHumPanel,
@@ -144,10 +153,12 @@ import {
 import {
   inboxBadge,
   type RowTarget,
+  summaryFeed,
   waitingRows,
 } from "../inbox/notifications.ts";
 import type { SwipeRead } from "../inbox/swipe-read.ts";
 import { useReadUndo } from "../inbox/use-read-undo.ts";
+import { useFeedOpening } from "../inbox/useFeedOpening.ts";
 import { AssetSection } from "../locations/AssetSections";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import type { PartsApi } from "../parts/api.ts";
@@ -217,6 +228,7 @@ import {
 } from "../work-orders/model.ts";
 import { assetWorkOf } from "../work-orders/store.ts";
 import { TodayScreen } from "../work-orders/TodayScreen";
+import { RecordCovered } from "../work-orders/useRejectionSight";
 import { WorkListTitle, WorkOrderList } from "../work-orders/WorkOrderList";
 import {
   AssetWorkSection,
@@ -1223,6 +1235,7 @@ export interface PhoneShellProps {
     requests?: PhoneRequests | undefined;
     /** The notification feed (#409); left out for anyone without one. */
     feed?: PhoneNotifications | undefined;
+    approvals?: PhoneApprovals | null;
     /** Outside agents' proposals (#572); the queue is hidden where the person decides none. */
     proposals?: { queue: AgentProposals; phone: PhoneProposals } | undefined;
   };
@@ -1360,6 +1373,7 @@ function Frame({
     siteId: string;
     detailId?: string | null;
     list?: InboxList | null;
+    origin?: ReviewOrigin;
     fetching?: (RecordRef & { proposalId?: string }) | null;
   } | null>(null);
   const [myRequestsSite, setMyRequestsSite] = useState<string | null>(null);
@@ -1880,7 +1894,10 @@ function Frame({
     // Another tab, or the Inbox tab again, returns the Inbox to its first
     // screen; Requests likewise returns to its list.
     if (id === tab) setScrollTopAsked((n) => n + 1);
-    if (id !== "inbox" || tab === "inbox") setInboxNav(null);
+    if (id !== "inbox" || tab === "inbox") {
+      if (inboxList === "approvals") inbox.approvals?.store.open(null);
+      setInboxNav(null);
+    }
     if (id !== "requests" || tab === "requests") setRequestOpen(null);
     if (id !== tab) {
       homeScroll.current =
@@ -1890,6 +1907,7 @@ function Frame({
     setTab(id);
     setListScrolled(false);
     setLater(null);
+    if (id === "inbox") feedOpened();
   };
   const leaveHome = (id: TabId) => {
     const offset = { x: 0, y: homeScroll.current };
@@ -1903,7 +1921,10 @@ function Frame({
     fromHome || layout.more.includes(tab),
   );
 
+  const approvalPage =
+    tab === "inbox" && inboxList === "approvals" && !fetching;
   const inboxDetail =
+    (approvalPage && inboxId !== null) ||
     (tab === "inbox" &&
       inboxId !== null &&
       [
@@ -1918,19 +1939,27 @@ function Frame({
       inboxList === "agent_proposals" &&
       inbox.proposals?.queue.state.hidden === false &&
       proposalOfItem(inboxId) !== null);
+  const origin =
+    approvalPage &&
+    activeInboxNav?.origin?.id === inboxId &&
+    activeInboxNav.origin.store === inbox.approvals?.store
+      ? activeInboxNav?.origin
+      : undefined;
   const inboxBack = !inboxDetail
     ? notificationCopy.inbox
-    : proposalOfItem(inboxId) !== null
-      ? queueCopy.title
-      : inbox.data.review.some((item) => item.id === inboxId)
-        ? inboxCopy.reviewQueue
-        : inboxList === "agent_proposals"
-          ? queueCopy.title
-          : inboxList === "requests"
-            ? notificationCopy.requests
-            : inboxList === "conflicts"
-              ? notificationCopy.conflicts
-              : tabLabels.inbox;
+    : approvalPage
+      ? (origin?.code ?? t("mobile.approvals.title"))
+      : proposalOfItem(inboxId) !== null
+        ? queueCopy.title
+        : inbox.data.review.some((item) => item.id === inboxId)
+          ? inboxCopy.reviewQueue
+          : inboxList === "agent_proposals"
+            ? queueCopy.title
+            : inboxList === "requests"
+              ? notificationCopy.requests
+              : inboxList === "conflicts"
+                ? notificationCopy.conflicts
+                : tabLabels.inbox;
   const inboxFetching = tab === "inbox" && fetching !== null;
   const inboxPushed =
     inboxDetail || inboxFetching || (tab === "inbox" && inboxList !== null);
@@ -1945,8 +1974,17 @@ function Frame({
   const leaveInbox = useLeaveForm(inboxChanged, null);
   const inboxPop = () =>
     leaveInbox(() => {
-      if (inboxDetail) setInboxDetail(null);
-      else if (inboxFetching) setFetching(null);
+      feedOpened();
+      if (origin)
+        return backFromReview(origin, (page, tab) => {
+          setInboxNav(null);
+          setTab(tab);
+          setWorkOrderOpen(page);
+        });
+      if (inboxDetail) {
+        if (approvalPage) inbox.approvals?.store.open(null);
+        setInboxDetail(null);
+      } else if (inboxFetching) setFetching(null);
       else setInboxList(null);
     });
   const pressTab = (id: TabId) => {
@@ -2001,10 +2039,10 @@ function Frame({
       selectTab("assets");
     });
   };
-  const feed = inbox.feed;
+  const feed = summaryFeed(inbox.feed);
   const proposals = inbox.proposals;
   // A work order not yet on this phone waits for it, as a feed row's does (#409 rule 9).
-  const openProposalOrder = (id: string, code: string, proposalId?: string) => {
+  const openInboxOrder = (id: string, code: string, proposalId?: string) => {
     if (feed && !feed.recordOnPhone("work_order", id)) {
       setFetching({ table: "work_order", id, code, name: code, proposalId });
       feed.fetchRecord();
@@ -2016,7 +2054,7 @@ function Frame({
     if (target.kind === "create")
       setInboxDetail(proposalItemId(target.proposalId));
     else if (target.kind === "work_order")
-      openProposalOrder(target.workOrderId, target.code, target.proposalId);
+      openInboxOrder(target.workOrderId, target.code, target.proposalId);
     else if (target.target !== "request")
       openInboxRecord({
         table: target.target,
@@ -2042,7 +2080,7 @@ function Frame({
         },
         toast: setLater,
         onOpen: openProposal,
-        onOpenWorkOrder: (order) => openProposalOrder(order.id, order.code),
+        onOpenWorkOrder: (order) => openInboxOrder(order.id, order.code),
         onOpenRecord: (record) =>
           openInboxRecord({
             table: record.target,
@@ -2075,7 +2113,17 @@ function Frame({
   };
   const openTarget = (target: RowTarget, leave = leaveInbox) => {
     if (target.kind === "none") return;
-    const { kind: _kind, ...record } = target;
+    const { kind: _kind, siteId, ...record } = target;
+    if (siteId) {
+      const upgrades = feed?.upgrades;
+      if (
+        !upgrades?.journey.leave(upgrades.store, record.id, site.id, (id) => {
+          const next = session.sites.find((s) => s.id === id);
+          return !!next && onSiteChange(next.code);
+        })
+      )
+        return;
+    }
     if (target.kind === "open") openInboxRecord(record, leave);
     else {
       setFetching(record);
@@ -2094,6 +2142,11 @@ function Frame({
   }, [scrollTopAsked]);
   /** The tap whose site is opening; it carries on once `site.id` moves. */
   const tapSwitching = useRef<TapTarget | null>(null);
+  /** The approval a tapped push opens, until the open site's store takes it. */
+  const [tappedApproval, setTappedApproval] = useState<{
+    siteId: string;
+    id: string;
+  } | null>(null);
   /** The purchase or transfer window. */
   const notice = useRef<WindowHandle>(null);
   const pushTap = useTapInTheClear(pressedTap, notice, () =>
@@ -2123,6 +2176,7 @@ function Frame({
     setSheetOpen(false);
     setWorkOrderOpen(null);
     setFlagsOpen(null);
+    if (inboxList === "approvals") inbox.approvals?.store.open(null);
     setInboxNav(null);
     setPmTrailIn(null);
     setMyRequestsSite(null);
@@ -2135,12 +2189,27 @@ function Frame({
     assets.show(null);
     setPresses((n) => n + 1);
     setTab(plan.tab);
+    const approval = plan.open?.kind === "approval" ? plan.open.id : null;
+    setTappedApproval(approval ? { siteId: site.id, id: approval } : null);
+    if (plan.open?.kind === "approval") return;
     if (plan.open) openTarget(plan.open, (open) => open());
     else {
       if (plan.scrollToTop) setScrollTopAsked((n) => n + 1);
-      if (feed?.online) feed.refresh();
+      feedOpened();
     }
   }, [pushTap, site.id]);
+  // On a cold start the tap comes before the site's approvals do. Someone who
+  // has gone elsewhere meanwhile stays there.
+  const approvalStore = inbox.approvals?.store;
+  useEffect(() => {
+    if (tappedApproval === null || !approvalStore) return;
+    setTappedApproval(null);
+    const { siteId, id: detailId } = tappedApproval;
+    if (siteId !== site.id || tab !== "inbox" || inboxPushed || workOrderOpen)
+      return;
+    approvalStore.open(detailId);
+    setInboxNav({ siteId, list: "approvals", detailId });
+  }, [tappedApproval, approvalStore]);
   // The record a feed row waits for opens by itself when it lands (rule 9).
   const arrived =
     fetching !== null &&
@@ -2175,6 +2244,7 @@ function Frame({
   const tabBadge = inboxBadge({
     needsReview: inbox.data.needsReview,
     unread: inboxUnread,
+    approvals: feed?.approvals?.count,
     requestsWaiting: inbox.requests?.data.toDecide ?? 0,
     agentProposals: proposals
       ? (proposalsWaiting(proposals.queue.state)?.count ?? 0)
@@ -2190,7 +2260,7 @@ function Frame({
         label: notificationCopy.tryAgain,
         onPress: () => {
           setLater(null);
-          feed.refresh();
+          feedOpened({ tryAgain: true });
         },
       },
     });
@@ -2700,6 +2770,8 @@ function Frame({
   const closePurchase = () => {
     setPurchaseNotice(null);
     void phoneHome?.site?.refresh();
+    // A tapped push closes it on its way to what it opens.
+    if (!pressedTap) feedOpened();
   };
   useEffect(() => {
     if (!homeOpeners) return;
@@ -2985,6 +3057,61 @@ function Frame({
     (!!flags && flagsOpen !== null) ||
     showingPurchase ||
     showingTransfer;
+  const feedVisible =
+    tab === "inbox" &&
+    !inboxPushed &&
+    !rootCovered &&
+    !screen &&
+    !accessibilityHidden;
+  const feedOpened = useFeedOpening(feed, feedVisible);
+  const upgradeStore = feed?.upgrades?.store;
+  useLayoutEffect(() => {
+    if (!upgradeStore) return;
+    const watch = () =>
+      upgradeStore.watch(feedVisible && AppState.currentState === "active");
+    watch();
+    const subscription = AppState.addEventListener("change", watch);
+    return () => {
+      subscription.remove();
+      upgradeStore.watch(false);
+    };
+  }, [upgradeStore, feedVisible]);
+  const feedHeading = useRef<HostInstance>(null);
+  function placeInFeed(node: HostInstance, stillWanted?: () => boolean) {
+    const scroll = bodyScroll.current;
+    const content = scroll?.getInnerViewRef();
+    if (!scroll || !content) return;
+    node.measureLayout(content, (_x, y) => {
+      if (scroll !== bodyScroll.current || (stillWanted && !stillWanted()))
+        return;
+      scroll.scrollTo({
+        y: Math.max(0, y - spacing.lg),
+        animated: false,
+      });
+      node.focus();
+      AccessibilityInfo.sendAccessibilityEvent(node, "focus");
+    });
+  }
+  // Back (including native dismissal) and returning through Review all
+  // expose the same Inbox. Read only once it actually becomes visible.
+  useLayoutEffect(() => {
+    const upgrades = feed?.upgrades;
+    if (!upgrades) return;
+    const step = upgrades.journey.arrive(
+      site.id,
+      tab === "inbox" && inboxShown,
+      feedVisible && (!!feed.state.saved || feed.state.failed || !feed.online),
+    );
+    if (step?.kind === "open") openInboxOrder(step.order, inboxCopy.noCode);
+    else if (step?.kind === "back") {
+      const row = feed.state.saved?.rows.find(
+        (r) => r.id === step.id && r.site_id === step.site,
+      );
+      if (row) void upgrades.store.reopen(row, step.order);
+      else if (feedHeading.current) placeInFeed(feedHeading.current);
+    }
+    if (tab !== "inbox" && upgrades.list) upgrades.store.close();
+  });
   const inProposalList =
     tab === "inbox" &&
     inboxList === "agent_proposals" &&
@@ -3088,7 +3215,10 @@ function Frame({
     <InboxTab
       inbox={inbox.data}
       openId={inboxDetail ? inboxId : null}
-      onOpen={setInboxDetail}
+      onOpen={(id) => {
+        setInboxDetail(id);
+        if (id === null) feedOpened();
+      }}
       deviceId={inbox.deviceId}
       timeZone={site.time_zone}
       locationTree={assets.tree}
@@ -3096,9 +3226,9 @@ function Frame({
       nameOf={inbox.nameOf}
       requests={inbox.requests}
       held={held}
-      list={inboxList}
+      list={inboxList === "approvals" ? null : inboxList}
       onList={setInboxList}
-      feed={feed}
+      feed={feed && { ...feed, heading: feedHeading, place: placeInFeed }}
       swipeRead={swipeRead}
       onTarget={openTarget}
       proposals={inboxProposals}
@@ -3107,11 +3237,22 @@ function Frame({
       actions={{ ...inbox.actions, openRecord: openInboxRecord }}
     />
   );
+  const recordCovered =
+    accessibilityHidden ||
+    showingSheet ||
+    choosingAction ||
+    showingTransfer ||
+    showingPurchase ||
+    flagsOpen !== null ||
+    ask?.place === "sheet" ||
+    inboxFetching;
   const body = (
     <View
       // Kept a real view: hiding a flattened one moves what is in it to a new
       // parent, and Android closes and reopens a window that moves, on top.
       collapsable={false}
+      onFocus={upgradeStore?.focusMoved}
+      onTouchStart={upgradeStore?.focusMoved}
       accessibilityElementsHidden={accessibilityHidden}
       importantForAccessibility={
         accessibilityHidden ? "no-hide-descendants" : "auto"
@@ -3383,6 +3524,42 @@ function Frame({
               onScrolled: setListScrolled,
             }}
           />
+        ) : approvalPage ? (
+          <>
+            <View style={{ paddingTop: topInset + spacing.sm }}>
+              <InboxBar
+                back={inboxBack}
+                title={t("mobile.approvals.title")}
+                background={colors.canvas}
+                onBack={inboxPop}
+                ask={askParts}
+              />
+              {askParts?.strip}
+            </View>
+            <View
+              style={{
+                flex: 1,
+                marginBottom: rail ? safeBottom : ios ? messagesBottom : 0,
+              }}
+            >
+              <ApprovalScreen
+                phone={inbox.approvals}
+                siteName={site.name}
+                onChanged={setInboxChanged}
+                leave={leaveInbox}
+                id={inboxId}
+                zone={site.time_zone}
+                onOpen={(detailId) =>
+                  setInboxNav({ siteId: site.id, list: "approvals", detailId })
+                }
+                onOrder={openInboxOrder}
+                onDone={(text) => {
+                  showMessage(text);
+                  feed?.fetchRecord();
+                }}
+              />
+            </View>
+          </>
         ) : inboxRequest ? (
           <>
             <View style={{ paddingTop: topInset + spacing.sm }}>
@@ -3454,6 +3631,9 @@ function Frame({
               }
               contentOffset={
                 tab === "home" ? homeOffset(homeLeft, site.id) : undefined
+              }
+              onScrollBeginDrag={
+                feedVisible ? upgradeStore?.focusMoved : undefined
               }
               onScroll={(e) => {
                 const { y } = e.nativeEvent.contentOffset;
@@ -3626,7 +3806,10 @@ function Frame({
               ) : inboxFetching && fetching ? (
                 <FetchingRecord
                   code={fetching.code ?? fetching.name}
-                  onBack={() => setFetching(null)}
+                  onBack={() => {
+                    setFetching(null);
+                    feedOpened();
+                  }}
                 />
               ) : (
                 inboxTab
@@ -4017,6 +4200,27 @@ function Frame({
           open={workOrderOpen}
           ask={askParts}
           over={purchaseWindow}
+          review={
+            inboxShown && inbox.approvals && workOrderOpen.kind === "page"
+              ? reviewFromOrder(
+                  inbox.approvals.store,
+                  workOrderOpen,
+                  tab,
+                  leaveInbox,
+                  (detailId, origin) => {
+                    setWorkOrderOpen(null);
+                    if (approvalPage && detailId === inboxId) return;
+                    setInboxNav({
+                      siteId: site.id,
+                      list: "approvals",
+                      detailId,
+                      origin,
+                    });
+                    setTab("inbox");
+                  },
+                )
+              : undefined
+          }
           renderPurchase={
             parts && purchaseOrder
               ? (shortage, close) => (
@@ -4040,7 +4244,10 @@ function Frame({
             pms ? (version) => <VersionPage data={pms} {...version} /> : null
           }
           onOpen={setWorkOrderOpen}
-          onClose={() => setWorkOrderOpen(null)}
+          onClose={() => {
+            setWorkOrderOpen(null);
+            feedOpened();
+          }}
           onMessage={(text) => setLater({ text })}
           onSettle={(itemId) =>
             leaveInbox(() => {
@@ -4084,7 +4291,10 @@ function Frame({
             assets.openAsset(id);
             selectTab("assets");
           }}
-          onClose={() => setFlagsOpen(null)}
+          onClose={() => {
+            setFlagsOpen(null);
+            feedOpened();
+          }}
         />
       ) : null}
       {showingTransfer ? (
@@ -4102,7 +4312,10 @@ function Frame({
           session={session}
           online={status.connection === "online"}
           onSignedOut={onSignOut}
-          onClose={() => setTransferNotice(null)}
+          onClose={() => {
+            setTransferNotice(null);
+            if (!pressedTap) feedOpened();
+          }}
         />
       ) : null}
       {openOrderId === null ? purchaseWindow : null}
@@ -4133,7 +4346,9 @@ function Frame({
       : null;
   return (
     <PurchaseOrderLinkContext.Provider value={openPurchase}>
-      {body}
+      <RecordCovered.Provider value={recordCovered}>
+        {body}
+      </RecordCovered.Provider>
     </PurchaseOrderLinkContext.Provider>
   );
 }

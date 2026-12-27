@@ -11,6 +11,7 @@ import {
 } from "../src/conflicts-api.ts";
 import { conflictsCopy as copy } from "../src/conflicts-copy.ts";
 import { triageCopy } from "../src/triage-copy.ts";
+import { asksNobody } from "./approval-asker.ts";
 import {
   button,
   type Drawn,
@@ -890,6 +891,7 @@ describe("a request's choice Hum couldn't save", () => {
   /** The triage page with its answers. */
   const triage = (api: Props, notify: (text: string) => void = noop) =>
     mount(TriagePage as Drawn["type"], {
+      asker: asksNobody,
       api,
       siteId: SITE,
       siteName: "North plant",

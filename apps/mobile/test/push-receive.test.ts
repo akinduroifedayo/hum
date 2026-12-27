@@ -50,6 +50,24 @@ function wakeAnswer(fields: Record<string, unknown> = {}) {
 const placeholder: Shown = { kind: "placeholder" };
 
 describe("decide", () => {
+  it("shows the upgrade's approvals, whose tap opens no record (#1481)", () => {
+    const words = {
+      title: "Approvals",
+      body: "3 work orders from before the upgrade wait for your approval.",
+    };
+    const about = { record_table: "site", record_id: SITE, code: null };
+    const shown = { kind: "text", ...words, record: null, notificationId: ROW };
+    assert.deepEqual(
+      decide(sealedWake, sealedText({ ...words, ...about }), null),
+      shown,
+    );
+    const notification = { id: ROW, site_id: SITE, ...about };
+    assert.deepEqual(
+      decide(fetchWake, null, wakeAnswer({ text: words, notification })),
+      shown,
+    );
+  });
+
   it("shows the sealed text the phone opened", () => {
     assert.deepEqual(decide(sealedWake, sealedText(), null), {
       kind: "text",

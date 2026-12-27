@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type CommentProgram,
   isRole,
@@ -11,6 +12,7 @@ import {
   roleName,
   type Session,
   siteToday,
+  type UpgradeOrder,
   type WaitingCounts,
   type WordsBy,
 } from "@hum/session";
@@ -97,6 +99,14 @@ export function whoText(actor: NotificationActor | null): string | null {
     : actor.name;
 }
 
+/** Who stands beside the time: nobody where the words name them already (`Rejected by Grace Mensah.`). */
+export function metaWho({
+  what,
+  actor,
+}: Pick<NotificationEntry, "what" | "actor">): string | null {
+  return what.params.by ? null : whoText(actor);
+}
+
 /** The day `iso` falls on at the site, `YYYY-MM-DD`. */
 function siteDay(iso: string, timeZone: string): string {
   return siteToday(new Date(iso), timeZone);
@@ -173,6 +183,11 @@ export function kindIcon(
     case "priority_one_created":
       return "alert";
     case "safety_procedure_waiting":
+    case "approval_waiting":
+    case "approval_upgrade_summary":
+    case "approval_approved":
+    case "approval_rejected":
+    case "approval_reassigned":
       return "approval";
     case "document_needs_update":
       return "doc";
@@ -223,12 +238,13 @@ export function rowText(
     what: grouped ? words.updates(row.update_count) : whatText(row.what),
     mention,
     grouped,
-    // Due work and the PM summary come from Hum: `Hum · 06:00`.
+    // Due work and the summaries come from Hum: `Hum · 06:00`.
     who: mention
       ? null
-      : (whoText(row.actor) ??
+      : (metaWho(row) ??
         (row.what.kind === "work_due" ||
-        row.what.kind === "pm_work_orders_summary"
+        row.what.kind === "pm_work_orders_summary" ||
+        row.what.kind === "approval_upgrade_summary"
           ? words.hum
           : null)),
     when: whenText(row.at, now, timeZone),
@@ -236,7 +252,7 @@ export function rowText(
 }
 
 export interface WaitingView {
-  key: "requests" | "conflicts";
+  key: "approvals" | "requests" | "conflicts";
   label: string;
   sub: string;
   count: number;
@@ -263,9 +279,23 @@ export function waitingRows(
   conflictLabel: string,
   now: Date,
 ): WaitingView[] {
-  if (!counts) return [];
   const rows: WaitingView[] = [];
-  const { requests, conflicts, review } = counts;
+  if (!counts) return rows;
+  const { approvals, requests, conflicts, review } = counts;
+  if (approvals)
+    rows.push({
+      key: "approvals",
+      label: t("web.approvals.title"),
+      sub:
+        approvals.count > 0
+          ? words.waitingSub(
+              approvals.count,
+              oldestAge(approvals.oldest_age_seconds, now),
+            )
+          : t("web.approvals.none"),
+      count: approvals.count,
+      tone: "neutral",
+    });
   if (requests)
     rows.push({
       key: "requests",
@@ -299,6 +329,10 @@ export function waitingRows(
  */
 export type RecordTarget =
   | { kind: "work_order"; id: string }
+  /** The approval that waits; its work order for who is asked nothing here any more (#1488). */
+  | { kind: "approval"; id: string; orderId: string }
+  /** Everything that waits for the reader's approval: the upgrade's summary (#1481). */
+  | { kind: "approvals" }
   | { kind: "document"; id: string }
   | { kind: "asset"; id: string }
   /** The flag itself; its list when the flag can't be found. */
@@ -337,7 +371,10 @@ const RECORD_TARGETS: {
     id: row.record_id,
     siteId: row.site_id,
   }),
-  work_order: (row) => ({ kind: "work_order", id: row.record_id }),
+  work_order: (row) =>
+    row.kind === "approval_waiting" && row.approval_id
+      ? { kind: "approval", id: row.approval_id, orderId: row.record_id }
+      : { kind: "work_order", id: row.record_id },
   document: (row) => ({ kind: "document", id: row.record_id }),
   asset: (row) => ({ kind: "asset", id: row.record_id }),
   location: () => ({ kind: "notifications" }),
@@ -372,7 +409,10 @@ const RECORD_TARGETS: {
   pm: () => ({ kind: "notifications" }),
   meter_reading: () => ({ kind: "notifications" }),
   agent: () => ({ kind: "notifications" }),
-  site: () => ({ kind: "notifications" }),
+  site: (row) => ({
+    kind:
+      row.kind === "approval_upgrade_summary" ? "approvals" : "notifications",
+  }),
   home_default: () => ({ kind: "notifications" }),
   // Proposal events tell nobody (#572), so no row reaches a person.
   agent_proposal: () => ({ kind: "notifications" }),
@@ -407,6 +447,21 @@ export function itemOpen(
   item: NotificationEntry,
 ): NotificationView | null {
   return item.comment_id ? { ...row, comment_id: item.comment_id } : null;
+}
+
+/** Keep the read mark on the summary, but navigate to this one order. */
+export function upgradeOrderOpen(
+  row: NotificationView,
+  order: UpgradeOrder,
+): NotificationView {
+  return {
+    ...row,
+    record_table: "work_order",
+    record_id: order.id,
+    code: order.code,
+    title: order.title,
+    ...(order.title_by && { title_by: order.title_by }),
+  };
 }
 
 function isNotificationEventRecord(

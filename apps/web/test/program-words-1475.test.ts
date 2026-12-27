@@ -2,11 +2,17 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, it } from "node:test";
-import type { WordsBy as Program, SimilarFix, WorkOrder } from "@hum/session";
+import type {
+  ApprovalItem,
+  WordsBy as Program,
+  SimilarFix,
+  WorkOrder,
+} from "@hum/session";
 import { parseAuditEntry } from "../src/audit-api.ts";
 import { recordLabel } from "../src/audit-model.ts";
 import { recordView } from "../src/delivery-log/model.ts";
 import { triageResultOf } from "../src/triage-api.ts";
+import { item as approvalItem } from "./approval-items.ts";
 import { elements, mount, type Props, unmountAll } from "./drive-component.ts";
 
 // A program's words keep its name on every web surface (#1475; DESIGN.md,
@@ -22,6 +28,9 @@ const { QueueRows } = await import("../src/work-orders/QueueRows.tsx");
 const { WorkRow } = await import("../src/home/HomeRow.tsx");
 const { SimilarFixes } = await import("../src/work-orders/SimilarFixes.tsx");
 const { MachinePanel } = await import("../src/work-orders/RecordPanels.tsx");
+const { ApprovalItemView } = await import(
+  "../src/conflicts/ApprovalItemView.tsx"
+);
 const { AuditFields } = await import("../src/audit/AuditEntry.tsx");
 
 const LINE: Program = { agent_name: "Line Watch", kind: "integration" };
@@ -86,6 +95,77 @@ const queue = (row: WorkOrder, stopped = false) =>
       onOpen: () => {},
     }),
   );
+
+describe("a program's words on work that waits for approval (#1475, #1481)", () => {
+  const waiting: WorkOrder["approval"] = {
+    state: "waiting",
+    id: "a1",
+    version: 1,
+    emergency: false,
+    rule: { id: "r1", name: "Costly work" },
+    asked_at: "2026-12-22T08:00:00.000Z",
+    waits_for: { kind: "person", id: "p2", name: "Grace Mensah" },
+    backup: null,
+    started_before: false,
+  };
+
+  it("keeps the program and the approval in one queue row", () => {
+    const row = said(queue(order({ title_by: LINE, approval: waiting })));
+    assert.match(row, /by Integration Line Watch/);
+    assert.match(row, /Waiting for approval/);
+    assert.ok(row.indexOf("Line Watch") < row.indexOf("Waiting for approval"));
+    assert.doesNotMatch(
+      said(queue(order({ approval: waiting }))),
+      /Line Watch/,
+    );
+  });
+
+  it("moves Priority 1 up beside the date when the approval needs the line's end", () => {
+    const html = queue(
+      order({ title_by: LINE, approval: waiting, priority: 1 }),
+    );
+    assert.match(html, /nq-heading.*nq-priority.*nq-when.*nq-meta/);
+    assert.equal(html.match(/nq-priority/g)?.length, 1);
+    const own = queue(order({ approval: waiting, priority: 1 }));
+    assert.doesNotMatch(own, /nq-heading/);
+  });
+
+  it("gives the approval its own line until the list is wide, so the name isn't cut to a letter", () => {
+    const css = readFileSync(
+      new URL("../src/work-orders.css", import.meta.url),
+      "utf8",
+    );
+    assert.match(
+      css,
+      /@media \(max-width: 1439px\) \{\s*\.nq-meta:has\(> \.nq-required\):has\(\+ \.nq-approval\),\s*\.nq-meta:has\(> \.nq-required\) \+ \.nq-approval \{\s*grid-column: 2 \/ -1;/,
+    );
+  });
+
+  it("names it on the item an approver opens, beside the title and the description", () => {
+    const item = (over: Partial<ApprovalItem>) =>
+      said(
+        renderToStaticMarkup(
+          createElement(ApprovalItemView, {
+            item: approvalItem("a1", over),
+            timeZone: "America/Chicago",
+            pushed: false,
+            titleRef: null,
+            head: null,
+            aside: null,
+            onOpenOrder: () => {},
+          }),
+        ),
+      );
+    const { work_order, facts } = approvalItem("a1");
+    const theirs = item({
+      work_order: { ...work_order, title_by: LINE },
+      facts: { ...facts, description_by: LINE },
+    });
+    assert.match(theirs, /Job a1 by Integration Line Watch/);
+    assert.match(theirs, /It leaks\. by Integration Line Watch/);
+    assert.doesNotMatch(item({}), /Line Watch/);
+  });
+});
 
 describe("a program's words on web (#1475)", () => {
   it("draws a glyph and the name, and reads the kind out", () => {
@@ -457,6 +537,15 @@ describe("a program's words on web (#1475)", () => {
     "requests/TriagePage.tsx": [
       /<WordsBy by=\{suggestedMatch\.title_by\}/,
       /<WordsBy by=\{w\.title_by\}/,
+    ],
+    "approval-rules/EndApprovals.tsx": [/<WordsBy by=\{work\.title_by\}/],
+    "conflicts/ApprovalsInbox.tsx": [
+      /<WordsBy by=\{row\.work_order\.title_by\}/,
+      /creditedWords\(\s*asked\.work_order\.title,\s*asked\.work_order\.title_by,?\s*\)/,
+    ],
+    "conflicts/ApprovalItemView.tsx": [
+      /<WordsBy by=\{work_order\.title_by\}/,
+      /<WordsBy by=\{facts\.description_by\}/,
     ],
     "work-orders/AssetWork.tsx": [/<WordsBy by=\{order\.title_by\}/],
     "work-orders/OrderTable.tsx": [

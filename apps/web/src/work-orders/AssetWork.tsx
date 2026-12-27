@@ -22,12 +22,13 @@ import { WordsBy } from "../people/WordsBy.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { SectionLoadFailed } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
+import { approvalMark } from "../work-order-approval-model.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import { codeOf } from "../work-orders-model.ts";
 import { AssetDowntimePanel, StoppedSignal } from "./AssetDowntime.tsx";
+import { OrderStatePill } from "./OrderApproval.tsx";
 import { pendingSummary, UnmetChecks } from "./QueueControls.tsx";
-import { StatusPill } from "./WorkOrderStatusPill.tsx";
 
 export interface AssetWorkOrigin {
   assetId: string;
@@ -70,11 +71,15 @@ export function AssetWork({
     | { kind: "failed" }
   >({ kind: "loading" });
   const [tries, setTries] = useState(0);
+  const asked = useRef("");
   useEffect(() => {
-    void tries;
     void version;
+    const ask = `${assetId} ${tries}`;
+    // A new version is another reader's change, so no person asked.
+    const automatic = asked.current === ask;
     let live = true;
-    void api.forAsset(assetId).then((result) => {
+    void api.forAsset(assetId, automatic).then((result) => {
+      if (live && result.ok) asked.current = ask;
       if (live)
         setState(
           result.ok
@@ -321,6 +326,7 @@ function WorkRow({
           words.openWorkOrder(codeOf(order)),
           isLocked(order.status) ? null : words.priority(order.priority),
           workOrderStatusLabels[order.status],
+          approvalMark(order)?.spoken,
           creditedWords(order.title, order.title_by),
           stopped ? t("web.work-orders.AssetDowntime.StoppedSignal") : null,
           meta,
@@ -339,10 +345,7 @@ function WorkRow({
           <span className="wo-row-title">{order.title}</span>{" "}
           <WordsBy by={order.title_by} /> {stopped ? <StoppedSignal /> : null}
         </span>{" "}
-        <StatusPill
-          className="pill-start wo-asset-status"
-          status={order.status}
-        />{" "}
+        <OrderStatePill className="pill-start wo-asset-status" order={order} />{" "}
         <span className="wo-code">
           {order.status === "closed" || cancelled ? (
             <Icon id="lock" size={12} />

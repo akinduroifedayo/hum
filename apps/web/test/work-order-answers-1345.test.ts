@@ -315,6 +315,33 @@ describe("an answer that comes after the person moved on", () => {
     });
   }
 
+  it("says a start waits for approval in the plain notice, and any other refusal in red (#1481)", async () => {
+    for (const [error, className, icon] of [
+      ["work_order_waiting_approval", "wo-note", "approval"],
+      ["work_order_permit_not_met", "wo-note is-redline", "alert"],
+      ["work_order_status_changed", "wo-note is-redline", "alert"],
+      ["role_refused", "wo-note is-redline", "alert"],
+    ] as const) {
+      const { settle } = await open();
+      const alerts = (tree: unknown) =>
+        elements(tree).filter(({ props }) => props.role === "alert");
+      const menu = one(await settle(), "StatusPopover").props;
+      menu.onPick(menu.options.find(({ kind }: Props) => kind === "start"));
+      assert.deepEqual(alerts(await settle()), []);
+      answer.get("move")?.({ ok: false, error: { error } });
+      const said = alerts(await settle());
+      assert.equal(said.length, 1, error);
+      assert.equal(said[0]?.props.className, className, error);
+      const inside = elements(said[0]?.props.children);
+      assert.equal(inside.find(({ props }) => props.id)?.props.id, icon, error);
+      const words = inside.find(({ type }) => type === "p")?.props.children;
+      assert.ok(words, error);
+      if (error === "work_order_waiting_approval")
+        assert.equal(words, "This work order is waiting for approval.");
+      unmountAll();
+    }
+  });
+
   it("starts a job another screen opened at its title (#1360)", async () => {
     let focused = 0;
     const title = { isConnected: true, focus: () => (focused += 1) };

@@ -34,6 +34,7 @@ import {
 import { Select } from "@/select.tsx";
 import type { AgentProposalsApi } from "../agent-proposals-api.ts";
 import { proposalsCopy } from "../agent-proposals-copy.ts";
+import type { ApprovalsApi } from "../approvals-api.ts";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import type { InboxChange, InboxRefusal } from "../conflicts-api.ts";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
@@ -65,6 +66,7 @@ import {
   TOP_LEVEL,
   undoChange,
 } from "../conflicts-model.ts";
+import type { Notifications } from "../notifications/useNotifications.ts";
 import { WordsBy } from "../people/WordsBy.tsx";
 import {
   acceptsAsNote,
@@ -88,6 +90,7 @@ import { useSender } from "../shell/useSender.ts";
 import type { Layout } from "../shell-model.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { AgentProposalsInbox } from "./AgentProposalsInbox.tsx";
+import { ApprovalsInbox } from "./ApprovalsInbox.tsx";
 import { RefusalSheet } from "./RefusalSheet.tsx";
 import { ReviewRows, ReviewSheet, ReviewTimeline } from "./ReviewQueue.tsx";
 import {
@@ -100,6 +103,7 @@ import {
   SheetTitle,
 } from "./SheetParts.tsx";
 import { holdHandlers, UndoToast } from "./UndoToast.tsx";
+import type { Approvals } from "./useApprovals.ts";
 import type { Conflicts, SendAnswer } from "./useConflicts.ts";
 import { useDecisionUndo } from "./useDecisionUndo.ts";
 
@@ -152,6 +156,7 @@ export function ConflictInboxPage({
   nameOf,
   notify,
   onOpenRecord,
+  approvals,
   proposals,
 }: {
   conflicts: Conflicts;
@@ -168,6 +173,17 @@ export function ConflictInboxPage({
   nameOf: (id: string) => string | undefined;
   notify: (message: string, done?: boolean, action?: ToastAction) => void;
   onOpenRecord: (table: string, id: string) => void;
+  /** Work orders waiting for approval (#1488), absent for who can't be asked. */
+  approvals?: {
+    api: ApprovalsApi;
+    queue: Approvals;
+    /** What opened this queue: one item, or the queue itself (`id` null). */
+    opening: { id: string | null } | null;
+    onOpenOrder: (orderId: string, approvalId: string) => void;
+    counts: Pick<Notifications, "reloadCounts" | "answeringApproval">;
+    onOpened: () => void;
+    onSignedOut: () => void;
+  };
   /** Outside agents' proposals (#572); a null count hides the segment. */
   proposals?: {
     api: AgentProposalsApi;
@@ -196,8 +212,9 @@ export function ConflictInboxPage({
   const index = items.findIndex((i) => i.id === selected);
   const item = index >= 0 ? items[index] : items[0];
   const [mode, setMode] = useState<
-    "needs_review" | "review_queue" | "agent_proposals"
-  >("needs_review");
+    "needs_review" | "review_queue" | "approvals" | "agent_proposals"
+  >(approvals?.opening ? "approvals" : "needs_review");
+  const approving = mode === "approvals" && approvals !== undefined;
   const proposing =
     mode === "agent_proposals" &&
     proposals !== undefined &&
@@ -292,6 +309,10 @@ export function ConflictInboxPage({
     if (document.activeElement === document.body) focusRow(shownId);
   });
 
+  const approvalOpening = approvals?.opening ?? null;
+  useEffect(() => {
+    if (approvalOpening) setMode("approvals");
+  }, [approvalOpening]);
   useEffect(() => {
     if (opening === null) return;
     // A record's `Settle in Conflict Inbox` asked for this one: show it.
@@ -590,7 +611,7 @@ export function ConflictInboxPage({
 
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyRef.current = (e: KeyboardEvent) => {
-    if (proposing) return;
+    if (proposing || approving) return;
     const key = inboxKeyOn(
       screen,
       inboxKey({
@@ -628,10 +649,12 @@ export function ConflictInboxPage({
   }, []);
 
   // Agent proposals end the control; a role that had none gets one (#554).
+  const approvalCount = approvals?.queue.queue?.count ?? 0;
   const proposalCount = proposals?.count ?? null;
   const segmentKeys = [
     "needs_review" as const,
     ...(showReview ? (["review_queue"] as const) : []),
+    ...(approvals ? (["approvals"] as const) : []),
     ...(proposalCount !== null ? (["agent_proposals"] as const) : []),
   ];
   const segments =
@@ -640,7 +663,9 @@ export function ConflictInboxPage({
         className="inbox-segments"
         orientation="vertical"
         aria-label={copy.title}
-        selectedKeys={[proposing || reviewing ? mode : "needs_review"]}
+        selectedKeys={[
+          proposing || reviewing || approving ? mode : "needs_review",
+        ]}
         onSelectionChange={onChoice<typeof mode>(setMode)}
       >
         {segmentKeys.map((m) => {
@@ -649,7 +674,9 @@ export function ConflictInboxPage({
               ? (queue?.needsReview ?? 0)
               : m === "review_queue"
                 ? review.total
-                : (proposalCount ?? 0);
+                : m === "approvals"
+                  ? approvalCount
+                  : (proposalCount ?? 0);
           return (
             <SegmentedControlItem key={m} id={m} className="inbox-segment">
               <span className="inbox-destination">
@@ -659,7 +686,7 @@ export function ConflictInboxPage({
                       ? "inbox"
                       : m === "agent_proposals"
                         ? "source-agent"
-                        : mayReview
+                        : m === "approvals" || mayReview
                           ? "approval"
                           : "clock"
                   }
@@ -674,13 +701,18 @@ export function ConflictInboxPage({
                       ? mayReview
                         ? copy.reviewQueue
                         : copy.sentForReview
-                      : proposalsCopy.segment}
+                      : m === "approvals"
+                        ? t("web.approvals.title")
+                        : proposalsCopy.segment}
                 </span>{" "}
-                <span
-                  className={`inbox-count${m === "needs_review" && count > 0 ? " is-alert" : ""}`}
-                >
-                  {count.toLocaleString("en-GB")}
-                </span>
+                {/* With nothing waiting, Approvals stays without a number. */}
+                {m === "approvals" && count === 0 ? null : (
+                  <span
+                    className={`inbox-count${m === "needs_review" && count > 0 ? " is-alert" : ""}`}
+                  >
+                    {count.toLocaleString("en-GB")}
+                  </span>
+                )}
               </span>
             </SegmentedControlItem>
           );
@@ -942,6 +974,25 @@ export function ConflictInboxPage({
     </div>
   );
 
+  if (approving)
+    return (
+      <ApprovalsInbox
+        api={approvals.api}
+        approvals={approvals.queue}
+        personId={personId}
+        siteName={siteName}
+        timeZone={timeZone}
+        layout={layout}
+        online={online}
+        segments={segments}
+        opening={approvals.opening}
+        onOpened={approvals.onOpened}
+        notify={notify}
+        onOpenOrder={approvals.onOpenOrder}
+        counts={approvals.counts}
+        onSignedOut={approvals.onSignedOut}
+      />
+    );
   if (proposing)
     return (
       <AgentProposalsInbox

@@ -3,6 +3,12 @@ export * from "./agent-proposals.ts";
 export * from "./agents.ts";
 export * from "./ai.ts";
 export * from "./ai-overview.ts";
+export {
+  type ApprovalAskedAgain,
+  type ApprovalFactRead,
+  type ApprovalWorkSeen,
+  askedAgainOf,
+} from "./approval-asked-again.ts";
 export * from "./approval-rules.ts";
 export * from "./ask.ts";
 export * from "./ask-conversation.ts";
@@ -210,6 +216,9 @@ export {
   wordsByOf,
   wordsByText,
 } from "./words-by.ts";
+export * from "./work-order-approval.ts";
+export * from "./work-order-approval-decision.ts";
+export * from "./work-order-approval-views.ts";
 export * from "./work-order-documents.ts";
 export * from "./work-order-lifecycle.ts";
 export * from "./work-order-priority.ts";

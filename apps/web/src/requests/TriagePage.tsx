@@ -86,6 +86,11 @@ import {
   type TriagePlace,
   withStarter,
 } from "../triage-model.ts";
+import {
+  type ApprovalAsker,
+  ApprovalAskLine,
+  useApprovalAsk,
+} from "../work-orders/ApprovalAsk.tsx";
 import type { WorkAsset } from "../work-orders/WorkOrderDialogs.tsx";
 import { codeOf } from "../work-orders-model.ts";
 import { RaisedByRow } from "./RaisedBy.tsx";
@@ -186,6 +191,7 @@ type Panel = TriageForm | null;
 
 export interface TriagePageProps {
   initialRequestId?: string | null;
+  asker: ApprovalAsker;
   api: TriageApi;
   seesAddress?: boolean;
   siteId: string;
@@ -214,6 +220,7 @@ export interface TriagePageProps {
 
 export function TriagePage({
   initialRequestId = null,
+  asker,
   api,
   seesAddress = false,
   siteId,
@@ -804,6 +811,7 @@ export function TriagePage({
           ) : showingRequest ? (
             <RequestSheet
               key={current.id}
+              asker={asker}
               request={current}
               suggestion={suggestion}
               related={waiting.find(
@@ -995,6 +1003,7 @@ function toFirstProblem(form: HTMLFormElement) {
 }
 
 function RequestSheet({
+  asker,
   request,
   suggestion,
   related,
@@ -1019,6 +1028,7 @@ function RequestSheet({
   onDecide,
   onOpenOrder,
 }: {
+  asker: ApprovalAsker;
   request: SiteRequest;
   suggestion?: RequestSuggestion | null;
   related?: SiteRequest;
@@ -1082,6 +1092,19 @@ function RequestSheet({
       order.status !== "closed" &&
       order.status !== "cancelled",
   );
+
+  const asks = useApprovalAsk({
+    asker,
+    order: null,
+    started: false,
+    work: {
+      work_type: draft.work_type,
+      estimated_cost: null,
+      asset_id: request.asset_id,
+      location_id: request.location_id,
+    },
+    emergency: urgency === "emergency",
+  });
 
   const approveProblems = triedApprove
     ? approveErrors({ ...draft, urgency })
@@ -1367,7 +1390,9 @@ function RequestSheet({
               </button>
             </div>
           ) : null}
-          <p className="at-help">{words.startsToPlan}</p>
+          <p className="at-help" aria-live="polite">
+            {asks ? <ApprovalAskLine line={asks} /> : words.startsToPlan}
+          </p>
           {problem}
           <div className="sheet-actions">
             {cancel}

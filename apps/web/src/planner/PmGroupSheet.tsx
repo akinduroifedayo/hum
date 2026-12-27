@@ -18,7 +18,7 @@ import {
   pmIdOf,
   weekPmFormat,
 } from "../week-pm-web.ts";
-import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
+import { OrderStatePill } from "../work-orders/OrderApproval.tsx";
 import { workOrdersCopy } from "../work-orders-copy.ts";
 import { codeOf, reasonError } from "../work-orders-model.ts";
 import { WeekDialog } from "./WeekLockDialogs.tsx";
@@ -127,7 +127,7 @@ export function PmGroupSheet({
                 </div>
                 <span className="pw-group-row-title">{order.title}</span>
                 <span className="pw-card-status">
-                  <StatusPill status={order.status} />
+                  <OrderStatePill order={order} />
                 </span>
                 {sheet?.due ? (
                   <span className="pw-pm-reason">{sheet.due}</span>

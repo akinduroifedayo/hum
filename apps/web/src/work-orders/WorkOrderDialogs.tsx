@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  type ApprovalAsksOn,
   type AskDraft,
   type AssetDowntime,
   type ChecklistFollowUp,
@@ -79,6 +80,10 @@ import {
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { RecordPicker } from "../shell/RecordPicker.tsx";
+import {
+  approvalHeldReason,
+  workOfForm,
+} from "../work-order-approval-model.ts";
 import type { WorkOrdersApi, WorkOrdersResult } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
@@ -110,6 +115,11 @@ import {
   type WorkOrderForm,
   withLead,
 } from "../work-orders-model.ts";
+import {
+  type ApprovalAsker,
+  ApprovalAskLine,
+  useApprovalAsk,
+} from "./ApprovalAsk.tsx";
 import { EstimateSheet, LabourFields } from "./EstimateSheet.tsx";
 import { GuestInvite, type InviteGuest } from "./GuestInvite.tsx";
 import { type Shared, useSend } from "./useSend.ts";
@@ -120,12 +130,14 @@ export interface WorkPlace {
   name: string;
   code: string | null;
   path: string;
+  parent_id?: string | null;
 }
 
 export interface WorkAsset {
   id: string;
   name: string;
   code: string | null;
+  parent_id?: string | null;
   location_id: string;
   state: string;
   criticality: CriticalityAnswers | null;
@@ -158,6 +170,7 @@ export function WorkOrderDialogs({
   mayEditEstimate,
   currency,
   readCostSuggestion,
+  asker,
   timeZone,
   plan,
   onCreated,
@@ -179,6 +192,7 @@ export function WorkOrderDialogs({
   mayEditEstimate: boolean;
   currency: string;
   readCostSuggestion: WorkOrdersApi["estimatedCostSuggestion"];
+  asker: ApprovalAsker;
   timeZone: string;
   onCreated: (id: string) => void;
 }) {
@@ -188,6 +202,8 @@ export function WorkOrderDialogs({
     return (
       <FormDialog
         {...shared}
+        asker={asker}
+        started={false}
         order={null}
         source={dialog.source}
         stepFollowUp={dialog.stepFollowUp}
@@ -202,9 +218,16 @@ export function WorkOrderDialogs({
       />
     );
   if (!order || !detail || order.id !== dialog.id) return null;
+  // Work held or moved back after its start has started all the same.
+  const started = detail.events.some(
+    ({ to_status }) => to_status === "in_progress",
+  );
   if (dialog.kind === "estimate")
     return (
       <EstimateSheet
+        asker={asker}
+        asksOn={detail.approval_asks_on}
+        started={started}
         key={`${viewerId}:${order.id}`}
         order={order}
         mayEdit={mayEditEstimate}
@@ -217,6 +240,9 @@ export function WorkOrderDialogs({
     return (
       <FormDialog
         {...shared}
+        asker={asker}
+        asksOn={detail.approval_asks_on}
+        started={started}
         order={order}
         subTypes={subTypes}
         assets={assets}
@@ -277,6 +303,7 @@ export function WorkOrderDialogs({
 }
 
 function FormDialog({
+  asksOn,
   order,
   source,
   stepFollowUp,
@@ -287,9 +314,14 @@ function FormDialog({
   setting,
   mayOverride,
   mayPlanLabour,
+  asker,
+  started,
   onCreated,
   ...shared
 }: Shared & {
+  asker: ApprovalAsker;
+  asksOn?: ApprovalAsksOn;
+  started: boolean;
   order: WorkOrder | null;
   source?: WorkOrder;
   stepFollowUp?: ChecklistFollowUp;
@@ -351,6 +383,14 @@ function FormDialog({
     }));
   const chosenAsset = assets.find((a) => a.id === form.asset_id);
   const subs = subTypesFor(subTypes, form.work_type);
+  const asks = useApprovalAsk({
+    asker,
+    order,
+    asksOn,
+    started,
+    work: workOfForm(form, order, assets),
+    emergency: form.urgency === "emergency",
+  });
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -630,13 +670,19 @@ function FormDialog({
       }
       note={
         problem ??
-        (shared.online
-          ? editing
-            ? words.editIntro
-            : origin
-              ? words.followUpLinks
-              : words.startsToPlan
-          : words.noConnectionNote)
+        (shared.online ? (
+          asks ? (
+            <ApprovalAskLine line={asks} />
+          ) : editing ? (
+            words.editIntro
+          ) : origin ? (
+            words.followUpLinks
+          ) : (
+            words.startsToPlan
+          )
+        ) : (
+          words.noConnectionNote
+        ))
       }
       actions={
         <>
@@ -1029,7 +1075,9 @@ function StartDialog({ order, ...shared }: Shared & { order: WorkOrder }) {
       onClose={shared.onClose}
       onSubmit={onSubmit}
       body={null}
-      note={problem ?? (shared.online || held ? "" : words.noConnectionNote)}
+      note={
+        held ? "" : (problem ?? (shared.online ? "" : words.noConnectionNote))
+      }
       actions={
         held ? (
           <button type="submit" className="hum-btn hum-btn--primary">
@@ -1776,7 +1824,10 @@ export function StatusPopover({
   onPutOnHold?: () => void;
 }) {
   const head = words.moveHeader(codeOf(order), order.status);
-  const start = startMoveNotice(order.readiness);
+  const approvalHeld = approvalHeldReason(order);
+  const start = approvalHeld
+    ? ({ kind: "blocked", text: approvalHeld } as const)
+    : startMoveNotice(order.readiness);
   const sheetOpen = sheet && isOpen;
   useEffect(() => {
     if (!sheetOpen) return;

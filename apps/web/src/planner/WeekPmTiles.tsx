@@ -34,7 +34,15 @@ import {
   pmTileName,
   weekPmFormat,
 } from "../week-pm-web.ts";
-import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
+import {
+  type ApprovalMark,
+  approvalMark,
+  approvalMarkOf,
+} from "../work-order-approval-model.ts";
+import {
+  ApprovalWords,
+  OrderStatePill,
+} from "../work-orders/OrderApproval.tsx";
 import { codeOf } from "../work-orders-model.ts";
 import { BreakInMarker } from "./BreakIn.tsx";
 
@@ -163,21 +171,31 @@ function BlockName({ text }: { text: string }) {
 
 /**
  * The one mark a compact block carries. The first that applies wins:
- * break-in, not ready, late where it sits, then the PM's kind. Not ready is
+ * break-in, an approval that stops the start, not ready, late where it sits, then the PM's kind. Not ready is
  * one short word beside the warning, and is read out in full.
  */
 function BlockMark({
   isBreakIn = false,
+  approval,
   unmetLabels,
   lines,
   kind,
 }: {
   isBreakIn?: boolean;
+  approval: ApprovalMark | null;
   unmetLabels: readonly string[];
   lines: Pick<WeekPmLines, "reading" | "status"> | null;
   kind?: string | null;
 }) {
   if (isBreakIn) return <BreakInMarker />;
+  if (approval?.tone === "waiting")
+    return (
+      <span className="pw-block-mark is-amber">
+        <Icon id="approval" size={iconSize.compact} />
+        <span aria-hidden="true">{t("web.workOrderApproval.short")}</span>
+        <span className="sr-only">{approval.spoken}</span>
+      </span>
+    );
   if (unmetLabels.length)
     return (
       <span className="pw-block-mark is-amber">
@@ -231,6 +249,7 @@ export function WeekBlock({
         <span className="pw-block-line">
           <span className="pw-hours">{hoursText(tile.hours)}</span>
           <BlockMark
+            approval={approvalMarkOf(tile.orders)}
             unmetLabels={tile.unmetLabels}
             lines={weekPmGroupLines(tile.pms, tile.shared, day, { weekStart })}
           />
@@ -246,6 +265,7 @@ export function WeekBlock({
         <span className="pw-hours">{hoursText(tile.hours)}</span>
         <BlockMark
           isBreakIn={isBreakIn}
+          approval={approvalMark(tile.order)}
           unmetLabels={tile.unmetLabels}
           lines={pm ? weekPmLines(pm, day, { weekStart }) : null}
           kind={pm ? weekPmKindText(weekPmKind(pm)) : null}
@@ -287,6 +307,7 @@ export function WeekTile({
   const pm = tile.pm;
   const lines = pm ? weekPmLines(pm, day, { weekStart }) : null;
   const kind = pm ? weekPmKindText(weekPmKind(pm)) : null;
+  const approval = approvalMark(tile.order);
   const name =
     breakInName ??
     (pm && lines && kind
@@ -306,12 +327,13 @@ export function WeekTile({
       data-dragging={dragging || undefined}
       title={
         hoverTitle
-          ? `${code} · ${creditedWords(tile.order.title, tile.order.title_by)}${tile.ready ? "" : ` · ${words.notReady}: ${tile.unmetLabels.join(", ")}`}`
+          ? `${code} · ${creditedWords(tile.order.title, tile.order.title_by)}${approval ? ` · ${approval.spoken}` : ""}${tile.ready ? "" : ` · ${words.notReady}: ${tile.unmetLabels.join(", ")}`}`
           : undefined
       }
       aria-description={
-        [name, readinessText(tile.unmetLabels)].filter(Boolean).join(", ") ||
-        undefined
+        [name, approval?.spoken, readinessText(tile.unmetLabels)]
+          .filter(Boolean)
+          .join(", ") || undefined
       }
       {...(drag ?? {})}
       onClick={onOpen}
@@ -328,6 +350,9 @@ export function WeekTile({
       <WordsBy by={tile.order.title_by} />
       <span className="pw-pm-id">{code}</span>
       {breakInName ? <BreakInMarker /> : null}
+      {approval ? (
+        <ApprovalWords mark={approval} className="pw-approval" />
+      ) : null}
       {!tile.ready ? <NotReady labels={tile.unmetLabels} /> : null}
       {lines ? <PmReading {...lines} /> : null}
     </button>
@@ -357,6 +382,11 @@ export function WeekGroupTile({
   const reason = lines?.reason ?? weekPmSharedText(tile.shared, { weekStart });
   // Two show whole; from three the tile shows the first and how many more.
   const shown = agenda || count === 2 ? tile.orders : tile.orders.slice(0, 1);
+  const approval = approvalMarkOf(tile.orders);
+  const waits =
+    [approval?.spoken, readinessText(tile.unmetLabels)]
+      .filter(Boolean)
+      .join(", ") || undefined;
   const body = (
     <>
       <div className="pw-card-top">
@@ -377,6 +407,9 @@ export function WeekGroupTile({
         <span className="pw-pm-more">
           {t("web.week-pm.more", { count: count - shown.length })}
         </span>
+      ) : null}
+      {approval ? (
+        <ApprovalWords mark={approval} className="pw-approval" />
       ) : null}
       {!tile.ready ? <NotReady labels={tile.unmetLabels} /> : null}
       <PmReading
@@ -407,8 +440,8 @@ export function WeekGroupTile({
       type="button"
       className="pw-tile is-pm-group"
       aria-haspopup="dialog"
-      aria-description={readinessText(tile.unmetLabels)}
-      title={readinessText(tile.unmetLabels)}
+      aria-description={waits}
+      title={waits}
       aria-label={groupTileName({
         kind: weekPmKindText("group", count, true),
         asset: tile.assetName,
@@ -490,7 +523,7 @@ export function BacklogCardView({
         <span className="pw-pm-id">{code}</span>
       )}
       <span className="pw-card-status">
-        <StatusPill status={card.order.status} />
+        <OrderStatePill order={card.order} />
       </span>
       {!card.ready ? (
         <div className="pw-not-ready">

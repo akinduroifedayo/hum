@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import {
   type Action,
+  approvalStopsStart,
   checkList,
   type HoldReason,
   holdReasonIconFor,
@@ -240,7 +241,8 @@ export function phoneTimeStripOf(
     myTimer: {
       canLog,
       running,
-      canStart: canLog && !isHeld && !running,
+      canStart:
+        canLog && !isHeld && !running && !approvalStopsStart(order.approval),
       canStop: canLog && running,
       stoppedByHoldLine: mineRow?.stoppedByHoldLine ?? null,
     },

@@ -1,5 +1,6 @@
 import {
   applyWorkOrderCommands,
+  approvalStopsStart,
   assetWork,
   type CloseOut,
   type CloseOutChanges,
@@ -79,6 +80,7 @@ import {
   timeSheet,
   type WorkOrder,
   type WorkOrderActor,
+  type WorkOrderApproval,
   type WorkOrderChanges,
   type WorkOrderEvent,
   type WorkOrderField,
@@ -96,11 +98,12 @@ import {
   workSubTypeOf,
 } from "@hum/session";
 import type { Change, Json, RefusalReason } from "@hum/sync";
-import type { DeviceStore, SyncState } from "@hum/sync/device";
+import type { DeviceStore, RefusedChange, SyncState } from "@hum/sync/device";
 import { newDeviceId } from "../auth/device-id.ts";
 import { hasCatalogueParts } from "../parts/part-issue-queue.ts";
 import { quotedTitle, raisedOrders } from "../requests/model.ts";
 import { checklistOf } from "./checklist.ts";
+import { approvalRefusal } from "./copy.ts";
 
 const TABLE = "work_order";
 
@@ -119,7 +122,21 @@ export interface WorkOrderNode extends WorkOrder {
   refusal: WorkOrderRefusal | null;
   /** Its photos and recordings, and how many Hum has verified (#160). */
   media: { verified: number; total: number } | null;
+  /** When Hum last said its `approval` waits (#1521). */
+  approval_read_at?: string;
 }
+
+/** An approval as the phone last knew it. */
+export interface KnownApproval {
+  /** IDs still ahead of the look, or a terminal answer for this rejection. */
+  seen?: readonly string[] | "done";
+  approval: WorkOrderApproval;
+  /** When Hum said so (ISO time), or null when the saved time can't be read. */
+  read_at: string | null;
+}
+
+/** By work order. One that isn't here has no approval this phone knows of. */
+export type KnownApprovals = ReadonlyMap<string, KnownApproval>;
 
 /** The site's priority table and targets as the phone last pulled them. */
 export function prioritySettingOf(
@@ -145,6 +162,7 @@ export function workOrdersOf(
   siteId: string,
   actor: WorkOrderActor & { id: string },
   assets: readonly Pick<TreeAsset, "id" | "criticality">[],
+  approvals: KnownApprovals = new Map(),
 ): {
   orders: WorkOrderNode[];
   pending: WorkOrderEvent[];
@@ -160,8 +178,11 @@ export function workOrdersOf(
   const raised = raisedOrders(store, siteId);
   const nodes: WorkOrderNode[] = [];
   const pending: WorkOrderEvent[] = [];
-  for (const { record, sync, refusal, media } of store.recordsWithSync(TABLE)) {
+  for (const { record, sync, refusal: latest, media } of store.recordsWithSync(
+    TABLE,
+  )) {
     if (record.site_id !== siteId) continue;
+    const refusal = latest && refusalShown(store, record.id, latest);
     const create = made.get(record.id);
     const at = create?.made_at ?? new Date(0).toISOString();
     const start = create?.on_the_spot;
@@ -275,7 +296,7 @@ export function workOrdersOf(
       : [];
   });
   const startedOrders = new Set<string>();
-  for (const { site_id, data } of commands.length > 0
+  for (const { site_id, data } of commands.length > 0 || approvals.size > 0
     ? store.records("work_order_event")
     : [])
     if (
@@ -296,11 +317,64 @@ export function workOrdersOf(
     },
     startedOrders,
   );
+  for (const { to_status, work_order_id } of shown.events)
+    if (to_status === "in_progress") startedOrders.add(work_order_id);
+  for (const hold of shown.holds)
+    if (hold.from_status === "in_progress")
+      startedOrders.add(hold.work_order_id);
   return {
-    orders: shown.orders,
+    orders: shown.orders.map((order) =>
+      withApproval(order, approvals, startedOrders),
+    ),
     pending: [...pending, ...shown.events],
     setting,
     holds: shown.holds,
+  };
+}
+
+/**
+ * The refusal a work order's card shows: its latest, unless the oldest one
+ * left is a start its approval stopped. What was queued after that start was
+ * refused because of it, so its reason comes first (#1523).
+ */
+function refusalShown(
+  store: DeviceStore,
+  id: string,
+  latest: RefusedChange,
+): RefusedChange {
+  const [oldest] = store.refusedChanges(TABLE, id);
+  return oldest && approvalRefusal(oldest) ? oldest : latest;
+}
+
+/**
+ * The approval this phone last read, beside the work order it shows. A start
+ * the phone knows of, its own unsent one included, came before the decision.
+ * A guest's `held` says only that a start is stopped, so it ends with one.
+ */
+function withApproval(
+  order: WorkOrderNode,
+  approvals: KnownApprovals,
+  started: ReadonlySet<string>,
+): WorkOrderNode {
+  const known = approvals.get(order.id);
+  if (!known || order.status === "cancelled") return order;
+  const { approval, read_at } = known;
+  const hasStarted =
+    started.has(order.id) ||
+    order.status === "in_progress" ||
+    order.status === "complete" ||
+    order.status === "closed";
+  if (approval.state === "held" && hasStarted) return order;
+  return {
+    ...order,
+    approval:
+      approval.state === "held"
+        ? approval
+        : {
+            ...approval,
+            started_before: approval.started_before || hasStarted,
+          },
+    ...(read_at === null ? {} : { approval_read_at: read_at }),
   };
 }
 
@@ -415,23 +489,28 @@ export function editWorkOrder(
 /** A move's answer: queued, a problem with its reason, or a day and shift it still needs. */
 export type MoveResult =
   | WorkOrderResult
-  | { ok: false; plan: "needs_schedule" };
+  | { ok: false; plan: "needs_schedule" }
+  | { ok: false; approval: "waiting" };
 
 /**
  * Queues a move as a whole command. A move to Scheduled needs a day and a
  * shift on the work order as the phone shows it, unsent plan edits
- * included (WO rule 7); without both nothing is queued.
+ * included (WO rule 7); without both nothing is queued. Nor is a start while
+ * its approval, as `workOrdersOf` shows it, still waits (Approval rule 5).
  */
 export function moveWorkOrder(
   store: DeviceStore,
   id: string,
   move: WorkOrderMove,
+  approval: WorkOrder["approval"] = null,
 ): MoveResult {
   if ("reason" in move) {
     const problem = moveReasonProblem(move.reason);
     if (problem) return { ok: false, field: "reason", problem };
   }
   const to = nextStatus(move.from, move.kind)?.to;
+  if (to !== undefined && startWaits(move.from, to, approval))
+    return { ok: false, approval: "waiting" };
   const shown = workOrderPlanOf(store.record(TABLE, id)?.data ?? {});
   if (to !== undefined && moveNeedsDayAndShift(shown, to))
     return { ok: false, plan: "needs_schedule" };
@@ -440,6 +519,61 @@ export function moveWorkOrder(
     ...("reason" in move ? { reason: move.reason.trim() } : {}),
   });
   return { ok: true, id };
+}
+
+function startWaits(
+  from: WorkOrderMove["from"],
+  to: WorkOrder["status"],
+  approval: WorkOrder["approval"],
+): boolean {
+  const start = checkWorkOrderStart({
+    from,
+    to,
+    hasStarted:
+      approval && approval.state !== "held" ? approval.started_before : false,
+    // The permit is asked about before the move is queued.
+    readiness: [],
+    approval: approval ?? null,
+  });
+  return "error" in start;
+}
+
+/**
+ * Moves and time from a screen, which may have been drawn before the phone
+ * learned of an approval. Each reads the approval, and any start on this
+ * phone, when it is called.
+ */
+export function startCommands(
+  store: DeviceStore,
+  {
+    siteId,
+    actor,
+    assets,
+    approvals,
+  }: {
+    siteId: string;
+    actor: WorkOrderActor & { id: string };
+    assets: readonly Pick<TreeAsset, "id" | "criticality">[];
+    approvals: () => KnownApprovals | undefined;
+  },
+) {
+  const approvalNow = (id: string) =>
+    workOrdersOf(store, siteId, actor, assets, approvals()).orders.find(
+      (order) => order.id === id,
+    )?.approval;
+  return {
+    move: (id: string, move: WorkOrderMove): MoveResult =>
+      moveWorkOrder(store, id, move, approvalNow(id)),
+    resume: (id: string, holdId: string) =>
+      approvalStopsStart(approvalNow(id))
+        ? null
+        : resumeWork(store, id, holdId),
+    logTime: (
+      order: { id: string; site_id: string },
+      entry: PhoneTimeEntry,
+    ): TimeResult =>
+      logTime(store, order, actor.id, entry, approvalNow(order.id)),
+  };
 }
 
 export function discardRefusal(
@@ -810,7 +944,7 @@ export function undoHold(
 
 export type TimeResult =
   | { ok: true; id: string }
-  | { ok: false; problem: "time_invalid" };
+  | { ok: false; problem: "time_invalid" | "approval" };
 
 export type PhoneTimeEntry =
   | Extract<TimeEntryInput, { kind: "manual" }>
@@ -819,14 +953,18 @@ export type PhoneTimeEntry =
 /**
  * Queues the person's own time: a timer start or stop at the phone's time,
  * or a stretch added by hand (only ever added, never trimmed). A stop says
- * why: by the person, unless they switched to another work order (#161).
+ * why: by the person, unless they switched to another work order (#161). A
+ * timer doesn't start while the approval still stops the work (Approval rule 5).
  */
 export function logTime(
   store: DeviceStore,
   order: { id: string; site_id: string },
   personId: string,
   entry: PhoneTimeEntry,
+  approval: WorkOrder["approval"] = null,
 ): TimeResult {
+  if (entry.kind === "start" && approvalStopsStart(approval))
+    return { ok: false, problem: "approval" };
   const fields: Record<string, Json> =
     entry.kind === "manual"
       ? { started_at: entry.started_at, ended_at: entry.ended_at }

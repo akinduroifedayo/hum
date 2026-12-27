@@ -5,6 +5,7 @@ import { afterEach, describe, it } from "node:test";
 import type { AgentProposalRow, SiteRequest } from "@hum/session";
 import ts from "typescript";
 import type { ReviewItem } from "../src/review-model.ts";
+import { asksNobody } from "./approval-asker.ts";
 import { cssRules } from "./css-rules.ts";
 
 // The Inbox's and Requests' markup (#1352): a row's second line carries its
@@ -166,6 +167,7 @@ const triage = (over: Partial<SiteRequest> = {}, online = true) => {
   shared.triageRequests = [{ ...request, ...over }];
   return renderToStaticMarkup(
     createElement(TriagePage, {
+      asker: asksNobody,
       initialRequestId: request.id,
       api: {},
       siteId: "33333333-3333-4333-8333-333333333333",

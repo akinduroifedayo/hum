@@ -1034,6 +1034,7 @@ export function ShortageSections({
   const store = useController(() =>
     createShortageBoard({
       read: createShortagesRead(context.siteId),
+      again: createShortagesRead(context.siteId, automaticFetch),
       access: () => latest.current,
       dataChanged: writeSignal.subscribe,
     }),

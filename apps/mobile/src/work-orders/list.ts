@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  approvalStopsStart,
   creditedWords,
   dayLabel,
   hasUnmetChecks,
@@ -26,6 +27,11 @@ import {
 import { workOrderStatusIcon } from "@hum/tokens";
 import type { Pill } from "../locations/view.ts";
 import type { IconName } from "../shell/icons";
+import {
+  approvalSpoken,
+  approvalStateOf,
+  quietApprovalOf,
+} from "./approval.ts";
 import { workOrderCopy } from "./copy.ts";
 import { workOrderPill } from "./media.ts";
 import {
@@ -265,7 +271,7 @@ const checkWord = (check: ReadinessCheckName): string =>
         ? t("mobile.register.machine")
         : t("mobile.register.tools");
 
-type Checked = Pick<WorkOrderNode, "status" | "readiness">;
+type Checked = Pick<WorkOrderNode, "status" | "readiness" | "approval">;
 
 /** The first unmet check, permit or lockout before the rest, with `+N`. */
 export function unmetState(order: Checked): RowState | null {
@@ -289,8 +295,11 @@ const saysItsStatus = (status: WorkOrderStatus) =>
   status === "on_hold" || status === "in_progress" || status === "complete";
 
 export function rowStateOf(order: Checked): RowState {
-  const unmet = saysItsStatus(order.status) ? null : unmetState(order);
-  return unmet ?? statusState(order.status);
+  if (saysItsStatus(order.status)) return statusState(order.status);
+  const approval = approvalStopsStart(order.approval)
+    ? approvalStateOf(order)
+    : null;
+  return approval ?? unmetState(order) ?? statusState(order.status);
 }
 
 /** The status itself, icon and word in one colour. */
@@ -313,6 +322,7 @@ export interface ThirdItem {
   key:
     | "sync"
     | "status"
+    | "approval"
     | "hold"
     | "check"
     | "stopped"
@@ -354,6 +364,7 @@ export function thirdLineOf(
     order.status === "on_hold" || order.status === "in_progress"
       ? unmetState(order)
       : null;
+  const approval = quietApprovalOf(order);
   const items: (ThirdItem | null | false)[] = [
     first && sync,
     check && { key: "check", ...check },
@@ -369,6 +380,7 @@ export function thirdLineOf(
       label: NEEDS_DAY_AND_SHIFT,
       tone: "amber",
     },
+    approval && { key: "approval", ...approval },
     flags.breakIn && {
       key: "breakIn",
       label: t("mobile.work-orders.list.breakIn"),
@@ -454,6 +466,7 @@ export function workRowOf(
         ? t("mobile.work-orders.list.late", { day: day.full })
         : t("mobile.work-orders.list.finish", { day: day.full }),
       workOrderStatusLabels[order.status],
+      approvalSpoken(order),
       hold &&
         t("mobile.work-orders.list.heldFor", {
           reason: hold.reason,

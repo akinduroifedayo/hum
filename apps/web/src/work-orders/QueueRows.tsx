@@ -1,11 +1,13 @@
 import { t } from "@hum/i18n/web";
-import type { WorkOrder } from "@hum/session";
+import { type WorkOrder, workOrderStatusLabels } from "@hum/session";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { TypeIconSvg } from "../asset-types/Drawing.tsx";
 import { WordsBy } from "../people/WordsBy.tsx";
 import { Icon } from "../shell/Icon.tsx";
+import { orderState } from "../work-order-approval-model.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import { codeOf } from "../work-orders-model.ts";
+import { ApprovalWords } from "./OrderApproval.tsx";
 import { finishMark, type OrderSet } from "./queue-groups.ts";
 import { rowState } from "./row-state.ts";
 import { finishWords, rowStateWord } from "./row-words.ts";
@@ -190,9 +192,17 @@ function QueueRow({
   const finish = finishMark(order, now, timeZone);
   const late = finish.kind === "late" || (finish.kind === "day" && finish.late);
   const state = rowState(order, breakIn.has(order.id));
+  // Emergency work keeps its own state, with the approval after it.
+  const approval =
+    state?.kind === "approval"
+      ? state.mark
+      : orderState(order).showStatus
+        ? orderState(order).approval
+        : null;
   // When the state needs the right end of line two, share line one with
   // Priority 1 so the ID and the program can stay together below it.
-  const priorityAbove = order.title_by && state && order.priority === 1;
+  const priorityAbove =
+    order.title_by && (state || approval) && order.priority === 1;
   const priority = (
     <span className={order.priority === 1 ? "nq-priority" : "sr-only"}>
       {words.priority(order.priority)}
@@ -271,9 +281,17 @@ function QueueRow({
         </span>
         {state?.kind === "status" ? (
           <StatusPill status={state.status} className="pill-end" />
-        ) : state ? (
+        ) : state && state.kind !== "approval" ? (
           <span className={`nq-wait is-${state.tone}`}>
             {rowStateWord(state)}
+          </span>
+        ) : null}
+        {approval ? (
+          <span className="nq-approval">
+            <span className="sr-only">
+              {workOrderStatusLabels[order.status]}.{" "}
+            </span>
+            <ApprovalWords mark={approval} />
           </span>
         ) : null}
       </button>

@@ -49,7 +49,11 @@ export type NotificationEventRecord =
   | "report_run";
 
 /** The Waiting for you row a queue event counts under (rule 4). */
-export type NotificationQueue = "requests" | "conflicts" | "review";
+export type NotificationQueue =
+  | "requests"
+  | "conflicts"
+  | "review"
+  | "approvals";
 
 /**
  * Who is told by default. The dispatcher resolves the rule against the
@@ -78,7 +82,13 @@ export type RecipientRule =
    * The work's lead, `payload.lead_id`, while they still lead it and it is
    * not done (complete, closed or cancelled).
    */
-  | { kind: "lead" };
+  | { kind: "lead" }
+  /** Who could decide the approval, `payload.waits`, and still can while it waits. */
+  | { kind: "approvalWaits" }
+  /** Who could decide any approval of the upgrade's summary, and still can while it waits. */
+  | { kind: "approvalsWait" }
+  /** Who raised or plans the work, `payload.outcome`, and still does. */
+  | { kind: "approvalOutcome" };
 
 export interface NotificationChannels {
   inbox: boolean;
@@ -198,6 +208,54 @@ export const NOTIFICATION_EVENTS = {
     channels: inboxOnly,
     tell: { kind: "mayDo", action: "approveSafetyProcedure" },
     what: "session.notifications.what.safetyProcedureWaiting",
+  },
+  /**
+   * Approval rule 13: a work order waits for the reader's approval. It is a
+   * count, never a feed row (rule 4), and the one queue event that pushes. The
+   * payload of each approval event names the approval (`approval_id`) and who
+   * was to be told when it happened (`waits`, `outcome`).
+   */
+  approval_waiting: {
+    record: "work_order",
+    queue: "approvals",
+    channels: pushAndInbox,
+    tell: { kind: "approvalWaits" },
+    what: "session.notifications.what.approvalWaiting",
+  },
+  approval_approved: {
+    record: "work_order",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "approvalOutcome" },
+    what: "session.notifications.what.approvalApproved",
+  },
+  approval_rejected: {
+    record: "work_order",
+    queue: null,
+    channels: pushAndInbox,
+    tell: { kind: "approvalOutcome" },
+    what: "session.notifications.what.approvalRejected",
+  },
+  /** `payload.to_person_id` is the new approver, who is told that it waits. */
+  approval_reassigned: {
+    record: "work_order",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "approvalOutcome" },
+    what: "session.notifications.what.approvalReassigned",
+  },
+  /**
+   * Work from before approvals that the upgrade made wait (Ife, 2026-12-26):
+   * one row, push and email for all of it at a site, in place of one each
+   * (`./approval-summary.ts` on the server). `payload.approvals` has who could
+   * decide each one. A reader's count is of those that still wait for them.
+   */
+  approval_upgrade_summary: {
+    record: "site",
+    queue: null,
+    channels: pushAndInbox,
+    tell: { kind: "approvalsWait" },
+    what: "session.notifications.what.approvalUpgradeSummary",
   },
   /** Rule 3: a document was marked Needs update. */
   document_needs_update: {
@@ -736,6 +794,12 @@ export function makesNotification(kind: NotificationKind): boolean {
   return event.queue === null && event.channels.inbox;
 }
 
+/** Kinds that tell people: every one with a feed row, and a queue event that pushes. */
+export function tellsPeople(kind: NotificationKind): boolean {
+  const event: NotificationEvent = NOTIFICATION_EVENTS[kind];
+  return makesNotification(kind) || event.channels.push;
+}
+
 /** Kinds the Mentions filter shows: a comment that mentions the reader (Comments rule 3). */
 export const MENTION_KINDS: readonly NotificationKind[] = (
   Object.keys(NOTIFICATION_EVENTS) as NotificationKind[]
@@ -760,8 +824,22 @@ export interface NotificationWhatParams {
   due?: "today" | "overdue" | null;
   /** work_due: how many more due or overdue rows came at the same shift start, for the push and its email only. */
   more?: number | null;
-  /** pm_work_orders_summary: how many of its work orders the reader can read. */
+  /** pm_work_orders_summary: how many of its work orders the reader can read; approval_upgrade_summary: how many wait for them. */
   count?: number | null;
+  /** approval_approved, approval_rejected, approval_reassigned: who did it. */
+  by?: string | null;
+  /** approval_reassigned: the new approver. */
+  to?: string | null;
+  /** approval_waiting: who raised the work order, never who sent the request it came from. */
+  asked_by?: string | null;
+  /** approval_waiting: the PM that raised the work, when nobody did. */
+  pm?: string | null;
+  /** approval_waiting: it is emergency work that has started. */
+  started_first?: boolean;
+  /** approval_approved: the work hasn't started, and nothing else holds its approval back. */
+  can_start?: boolean;
+  /** approval_rejected: the start of the reason, in the inbox only. */
+  reason?: string | null;
 }
 
 /** What happened, in the reader's words: `Assigned to you`, `Moved back to Approved`. */
@@ -807,13 +885,54 @@ export function notificationWhat(
       return t("session.notifications.what.pmWorkOrdersCreated", {
         count: params.count ?? 0,
       });
+    case "approval_upgrade_summary":
+      return t("session.notifications.what.approvalUpgradeSummary", {
+        count: params.count ?? 0,
+      });
+    case "approval_waiting":
+      if (params.started_first)
+        return t("session.notifications.what.approvalStartedFirst");
+      if (params.asked_by)
+        return t("session.notifications.what.approvalWaitingAskedBy", {
+          who: params.asked_by,
+        });
+      return params.pm
+        ? t("session.notifications.what.approvalWaitingPm", { pm: params.pm })
+        : t("session.notifications.what.approvalWaiting");
+    case "approval_approved":
+      if (!params.by) return t("session.notifications.what.approvalApproved");
+      return params.can_start
+        ? t("session.notifications.what.approvalApprovedCanStart", {
+            who: params.by,
+          })
+        : t("session.notifications.what.approvalApprovedBy", {
+            who: params.by,
+          });
+    case "approval_rejected":
+      if (!params.by) return t("session.notifications.what.approvalRejected");
+      return params.reason
+        ? t("session.notifications.what.approvalRejectedReason", {
+            who: params.by,
+            reason: params.reason,
+          })
+        : t("session.notifications.what.approvalRejectedBy", {
+            who: params.by,
+          });
+    case "approval_reassigned":
+      return params.by && params.to
+        ? t("session.notifications.what.approvalReassignedBy", {
+            to: params.to,
+            who: params.by,
+          })
+        : t("session.notifications.what.approvalReassigned");
     default:
       return t(NOTIFICATION_EVENTS[kind].what);
   }
 }
 
 /**
- * A push's body: what happened, as the row says it, except that the one
+ * A push's body: what happened, as the row says it, without the reason of a
+ * rejection (rule 8), and except that the one
  * due-work push at a shift start also counts the other orders due or
  * overdue with it (`Overdue · 3 more due or overdue`; just `Overdue` when
  * there are none). Its staff email says the same.
@@ -826,7 +945,7 @@ export function notificationPushBody(
     return params.due === "overdue"
       ? t("session.notifications.push.overdueMore", { count: params.more })
       : t("session.notifications.push.dueTodayMore", { count: params.more });
-  return notificationWhat(kind, params);
+  return notificationWhat(kind, { ...params, reason: null });
 }
 
 /** Inbox filters (`GET /api/notifications?filter=`). */

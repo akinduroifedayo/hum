@@ -9,6 +9,7 @@ import {
 import type { Pool } from "pg";
 import { mayDo, rolesAt, siteVisibleTo } from "./access.ts";
 import { wordsOfOrders } from "./agent-fields.ts";
+import { APPROVAL_KINDS } from "./approval-notices.ts";
 import {
   type DeliveryOutcome,
   deliveryPageSql,
@@ -179,8 +180,19 @@ const pushRows = `
 `;
 
 const sends = deliverySends(pushRows);
-const pageSql = deliveryPageSql(sends);
-const recipientsSql = deliveryRecipientsSql(sends);
+// Approvals are people's to read: a key's log, its totals and its recipients
+// leave their sends out.
+const keySends = `SELECT * FROM (${sends}) every
+  WHERE event IS NULL
+    OR event NOT IN (${APPROVAL_KINDS.map((kind) => `'${kind}'`).join(", ")})`;
+const forPeople = {
+  page: deliveryPageSql(sends),
+  recipients: deliveryRecipientsSql(sends),
+};
+const forKeys = {
+  page: deliveryPageSql(keySends),
+  recipients: deliveryRecipientsSql(keySends),
+};
 
 function mailFailure(row: EmailRow): EmailDeliveryEntry["failure"] {
   if (row.outcome !== "failed" || !row.mail_failure) return null;
@@ -199,9 +211,19 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
   async function authorise(
     personId: string,
     siteId: string,
-  ): Promise<{ organisation_id: string; canOpenRequest: boolean } | LogError> {
-    const found = await pool.query<{ organisation_id: string }>(
-      `SELECT s.organisation_id FROM site s
+  ): Promise<
+    | {
+        organisation_id: string;
+        canOpenRequest: boolean;
+        sql: typeof forPeople;
+      }
+    | LogError
+  > {
+    const found = await pool.query<{
+      organisation_id: string;
+      agent: boolean;
+    }>(
+      `SELECT s.organisation_id, hum_is_agent($1::uuid::text) AS agent FROM site s
        WHERE s.id = $2 AND ${siteVisibleTo("$1")}`,
       [personId, siteId],
     );
@@ -209,7 +231,11 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
     if (!site) return { error: "not_found" };
     const held = await rolesAt(pool, personId, siteId);
     return mayDo(held, "setNotificationDefaults")
-      ? { ...site, canOpenRequest: mayDo(held, "triageRequests") }
+      ? {
+          organisation_id: site.organisation_id,
+          canOpenRequest: mayDo(held, "triageRequests"),
+          sql: site.agent ? forKeys : forPeople,
+        }
       : { error: "forbidden" };
   }
 
@@ -278,7 +304,7 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
         rows: (PushRow | EmailRow)[];
         email_available: boolean;
         schedules: (Omit<DeliverySchedule, "cadence"> & { cadence: unknown })[];
-      }>(pageSql, [
+      }>(site.sql.page, [
         siteId,
         site.organisation_id,
         query.personId,
@@ -378,7 +404,7 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
         name: string | null;
         address: string | null;
         outside: boolean;
-      }>(recipientsSql, [siteId, site.organisation_id, term, most]);
+      }>(site.sql.recipients, [siteId, site.organisation_id, term, most]);
       return {
         recipients: list.rows.flatMap(
           ({ id, name, address, outside }): RecipientChoice[] => {

@@ -37,7 +37,9 @@ import { WordsBy } from "../people/WordsBy.tsx";
 import { ProblemRaisedByLine } from "../requests/RaisedBy.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { SkeletonLines } from "../shell/States.tsx";
+import { approvalMark } from "../work-order-approval-model.ts";
 import { formatDuration } from "../work-order-hold-model.ts";
+import { OrderApproval } from "../work-orders/OrderApproval.tsx";
 import type { WorkOrders } from "../work-orders/useWorkOrders.ts";
 import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import { codeOf } from "../work-orders-model.ts";
@@ -506,6 +508,7 @@ function JobFacts({ order, timeZone }: { order: WorkOrder; timeZone: string }) {
       <p className="home-row-facts">
         <WordsBy by={order.title_by} />
         <StatusPill status={order.status} />
+        <OrderApproval order={order} />
         {order.estimated_hours === null ? null : (
           <span>{hoursText(order.estimated_hours)}</span>
         )}
@@ -894,6 +897,20 @@ export function FollowFilters({
   );
 }
 
+/** The approval on a row whose group already names its status. */
+function approvalState(order: MonitorOrder): RowState | null {
+  const mark = approvalMark(order);
+  // A decision that stops nothing leaves the row to what still needs doing.
+  if (mark?.decision && mark.tone === "quiet") return null;
+  return (
+    mark && {
+      text: mark.text,
+      icon: mark.decision ? `status-${mark.decision}` : "approval",
+      quiet: mark.tone === "quiet",
+    }
+  );
+}
+
 /** Orders by status. Groups and rows keep the order they were read in. */
 function byStatus(orders: readonly MonitorOrder[]) {
   const groups = new Map<MonitorOrder["status"], MonitorOrder[]>();
@@ -956,6 +973,7 @@ export function SiteWork({
                       facts={[
                         order.scheduled_day && dayLabel(order.scheduled_day),
                       ]}
+                      state={approvalState(order)}
                       onOpen={() => {
                         press();
                         visit.job = order.id;
@@ -978,6 +996,7 @@ export function SiteWork({
               <Tag>{codeOf(selected)}</Tag>
               <span>{backlogPriorityText(selected.priority)}</span>
               <StatusPill status={selected.status} />
+              <OrderApproval order={selected} />
               {selected.scheduled_day ? (
                 <span>{dayLabel(selected.scheduled_day)}</span>
               ) : null}

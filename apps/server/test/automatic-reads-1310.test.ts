@@ -4,6 +4,7 @@ import { after, before, it } from "node:test";
 import { withActor } from "@hum/db";
 import {
   AUTOMATIC_READ_HEADER,
+  approvalPaths,
   openingPmComplianceView,
   pmComplianceSummaryQuery,
 } from "@hum/session";
@@ -69,6 +70,8 @@ const automaticReads = (): [path: string, status: number][] => {
     [`${at}/conflicts`, 200],
     [`/api/notifications?site=${site}&filter=unread`, 200],
     [`/api/notifications/waiting?site=${site}`, 200],
+    [approvalPaths.queue(site), 200],
+    [approvalPaths.item(randomUUID()), 404],
   ];
 };
 

@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { agentCall, needsRequestId } from "../apps/server/src/agent-policy.ts";
+import { isApprovalKind } from "../apps/server/src/approval-notices.ts";
 import {
   API_VERSION,
   API_VERSION_HEADER,
@@ -86,18 +87,19 @@ const PROPOSALS = {
   "POST /api/sites/:siteId/work-orders": {
     kind: "create",
     refusals: "WorkOrderError",
-    never: /place_fixed|follow_up|_changed$|_locked$|not_assigned/,
+    never:
+      /place_fixed|follow_up|_changed$|_locked$|not_assigned|waiting_approval|approval_rejected/,
   },
   "PATCH /api/work-orders/:id": {
     kind: "change",
     refusals: "WorkOrderError",
-    never: /follow_up|id_taken|not_assigned/,
+    never: /follow_up|id_taken|not_assigned|waiting_approval|approval_rejected/,
   },
   "POST /api/work-orders/:id/priority": {
     kind: "priority",
     refusals: "WorkOrderError",
     never:
-      /asset|location|sub_type|place|follow_up|schedule|shift|crew|person|lead|not_assigned|id_taken/,
+      /asset|location|sub_type|place|follow_up|schedule|shift|crew|person|lead|not_assigned|id_taken|waiting_approval|approval_rejected/,
   },
   "POST /api/sites/:siteId/assets": {
     kind: "asset_create",
@@ -146,6 +148,9 @@ const PROPOSALS = {
 
 function moveCanRefuse(move, code) {
   switch (code) {
+    case "work_order_waiting_approval":
+    case "work_order_approval_rejected":
+      return move === "start" || move === "resume";
     case "work_order_permit_not_met":
       return move === "start";
     case "work_order_not_assigned":
@@ -457,9 +462,13 @@ const program = () => {
 export async function buildReference({
   rules = ROUTE_RULES,
   areas = authored.AREAS,
-  events = NOTIFICATION_EVENTS,
+  events: every = NOTIFICATION_EVENTS,
   eventWords = authored.EVENTS,
 } = {}) {
+  // A key hears of no approval, so the reference names none of their events.
+  const events = Object.fromEntries(
+    Object.entries(every).filter(([name]) => !isApprovalKind(name)),
+  );
   const analyzer = createAnalyzer(program(), root);
   const { shared, schemaOf } = createSchemas(analyzer.checker, root);
   const served = analyzer.routes();
