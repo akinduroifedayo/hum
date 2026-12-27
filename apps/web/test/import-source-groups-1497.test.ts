@@ -884,13 +884,38 @@ describe("Which system is it from?", () => {
     return { page, said, pick, values, submit, off, value, key };
   };
 
-  it("lets focus bring the question heading into view after scrolling", () => {
+  it("starts the replacement question at the top only when it opens", () => {
+    const { page } = drawn({ options: [NORTH, SOUTH] });
+    const { type, props } = one(page.tree(), "Question");
+    const narrow = { scrollTop: 176 };
+    const focused: number[] = [];
+    const question = mount(type as Drawn["type"], props, (element) => {
+      if (element.type !== "h2") return null;
+      return {
+        closest: (selector: string) =>
+          selector === ".import-narrow" ? narrow : null,
+        focus(options?: FocusOptions) {
+          assert.ok(options?.preventScroll);
+          focused.push(narrow.scrollTop);
+        },
+      };
+    });
+    question.tree();
+    narrow.scrollTop = 80;
+    question.update({ ...props, ready: true });
+    question.tree();
+    assert.deepEqual(focused, [0]);
+    assert.equal(narrow.scrollTop, 80);
+  });
+
+  it("leaves focus scrolling alone for a floating question", () => {
     const { page } = drawn({ options: [NORTH, SOUTH] });
     const { type, props } = one(page.tree(), "Question");
     let revealed = false;
     mount(type as Drawn["type"], props, (element) => {
       if (element.type !== "h2") return null;
       return {
+        closest: () => null,
         focus(options?: FocusOptions) {
           revealed = !options?.preventScroll;
         },

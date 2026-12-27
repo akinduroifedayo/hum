@@ -5,7 +5,13 @@ import {
   type ImportTable,
   importColumnFacts,
 } from "@hum/session";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Checkbox } from "@/checkbox.tsx";
 import { Radio, RadioGroup } from "@/radio.tsx";
 import { headingText, importCopy as words } from "../import-copy.ts";
@@ -36,7 +42,15 @@ function Question({
 }) {
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), []);
+  useLayoutEffect(() => {
+    const target = heading.current;
+    if (!target) return;
+    // On narrow screens the question replaces the list. Focus alone can
+    // leave the first lines of a long file name above the scrollport.
+    const narrow = target.closest(".import-narrow");
+    if (narrow) narrow.scrollTop = 0;
+    target.focus({ preventScroll: narrow !== null });
+  }, []);
   return (
     <form
       className="import-question"
