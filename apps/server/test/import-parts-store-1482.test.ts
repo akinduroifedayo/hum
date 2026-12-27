@@ -34,6 +34,7 @@ import {
   writeUndo,
 } from "../src/import-undo.ts";
 import { createOpeningBalancesService } from "../src/opening-balances.ts";
+import { assignedGuestCount } from "../src/part-count-posting.ts";
 import { parsePartMovement } from "../src/part-movement-input.ts";
 import {
   applyPartMovement,
@@ -41,7 +42,11 @@ import {
 } from "../src/part-movements.ts";
 import { createPmsService } from "../src/pms.ts";
 import { stockLedger } from "../src/stock-ledger.ts";
-import { cancelWorkOrder, insertWorkOrder } from "../src/work-orders.ts";
+import {
+  cancelWorkOrder,
+  createWorkOrdersService,
+  insertWorkOrder,
+} from "../src/work-orders.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 // #1482: parts in the guided import, through its routes, against real PostgreSQL.
@@ -436,7 +441,10 @@ describe("parts in the guided import (#1482)", () => {
   };
 
   /** Waits until `work` queues for a lock of this `kind`, and fails if it ends first. */
-  async function queued(work: Promise<unknown>, kind = "advisory") {
+  async function queued(
+    work: Promise<unknown>,
+    kind: string | null = "advisory",
+  ) {
     let ended = false;
     const end = () => {
       ended = true;
@@ -445,7 +453,8 @@ describe("parts in the guided import (#1482)", () => {
     for (let tries = 0; tries < 200 && !ended; tries++) {
       const waiting = await h.pool.query(
         `SELECT 1 FROM pg_stat_activity
-         WHERE wait_event_type = 'Lock' AND wait_event = $1 AND datname = current_database()`,
+         WHERE wait_event_type = 'Lock' AND datname = current_database()
+           AND ($1::text IS NULL OR wait_event = $1)`,
         [kind],
       );
       if (waiting.rowCount) return;
@@ -1576,6 +1585,113 @@ describe("parts in the guided import (#1482)", () => {
     });
     assert.deepEqual(await issuing, { error: "not_found" });
     assert.deepEqual(await stock(), []);
+  });
+
+  it("lets exactly one of a guest bin count assignment and an undo win", async () => {
+    const invited = await call("POST", `${site.id}/guests`, {
+      name: "Sample Counter",
+      email: "counter@example.test",
+      ends_on: "2099-12-31",
+    });
+    assert.equal(invited.status, 201);
+    const guest = (invited.body as { guest: { id: string } }).guest.id;
+    const order = await withActor(h.pool, h.admin, async (tx) => {
+      const asset = await newAsset(tx);
+      const { id } = await insertWorkOrder(tx, tx.actor, site.id, {
+        asset_id: asset.id,
+        location_id: asset.location_id,
+        title: "Check the shelf",
+        work_type: "corrective",
+        sub_type_id: null,
+        description: null,
+        estimated_hours: null,
+        urgency: "normal",
+      });
+      await updateRecord(tx, "work_order", id, {
+        assignee_ids: JSON.stringify([guest]),
+      });
+      return id;
+    });
+    const orders = createWorkOrdersService({ pool: h.appPool });
+    const assign = (bin_id: string, actor = importer) =>
+      orders.changeBinCountAssignment(actor, order, {
+        kind: "assign",
+        guest_id: guest,
+        bin_id,
+      });
+    const assignments = async () =>
+      (
+        await h.pool.query(
+          `SELECT id, part_bin_id FROM work_order_bin_count_assignment
+           WHERE work_order_id = $1 AND deleted_at IS NULL`,
+          [order],
+        )
+      ).rows;
+
+    const gone = await imported();
+    assert.deepEqual(await assign(gone.shelf, guest), { error: "not_found" });
+    const { waiting } = await asImport(gone.batch, async (tx) => {
+      await undoIn(tx, gone.batch);
+      const waiting = assign(gone.shelf);
+      await queued(waiting, null);
+      return { waiting };
+    });
+    const refused = await waiting;
+    assert.deepEqual(await stock(), []);
+    assert.deepEqual(await assignments(), []);
+    assert.deepEqual(refused, { error: "not_found" });
+    assert.deepEqual(await assign(gone.shelf), { error: "not_found" });
+
+    const kept = await imported(
+      "ID,Name,Quantity,Cost\nU1,Sample gasket,1,1\n",
+    );
+    const before = await stock();
+    const digest = digestOf(await look(kept.batch));
+    // Pause the assignment after it takes stock but before it locks the order.
+    const { assigning, undoing } = await withActor(
+      h.pool,
+      h.admin,
+      async (tx) => {
+        await tx.client.query(
+          "SELECT 1 FROM work_order WHERE id = $1 FOR UPDATE",
+          [order],
+        );
+        const assigning = assign(kept.shelf);
+        await queued(assigning, "transactionid");
+        const undoing = sendUndo(kept.batch, digest);
+        await queued(undoing);
+        return { assigning, undoing };
+      },
+    );
+    const saved = await assigning;
+    assert.ok("id" in saved);
+    assert.deepEqual(blockers(refusedUndo(await undoing)), [
+      ["work_order", [order]],
+    ]);
+    // A guest posting a count holds the assignment while waiting for stock.
+    await withActor(h.appPool, guest, async (tx) => {
+      assert.ok(
+        await assignedGuestCount(
+          tx,
+          site.id,
+          {
+            id: saved.id,
+            bin: kept.shelf,
+            countedAt: new Date(),
+          },
+          true,
+        ),
+      );
+      const retry = await Promise.race([
+        assign(kept.shelf),
+        new Promise<null>((done) => setTimeout(done, 5000, null).unref()),
+      ]);
+      assert.deepEqual(retry, saved);
+    });
+    assert.deepEqual(await assignments(), [
+      { id: saved.id, part_bin_id: kept.shelf },
+    ]);
+    assert.deepEqual(await stock(), before);
   });
 
   it("a stock target, asset link or bin that waits for an undo never lands on the removed part", async () => {
