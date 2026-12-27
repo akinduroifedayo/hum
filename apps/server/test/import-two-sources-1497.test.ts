@@ -758,15 +758,15 @@ describe("files of two sources in one import (#1497)", () => {
       }
     });
 
-    it("assets that came in beside another source's places are tied to them only by old number", async () => {
+    /** Y's assets, X's places and Y's, from before Hum asked, so nothing says whose places the assets mean. */
+    async function untied() {
       const x = await run(...partsOf("x", { location: ROWS.x.location }));
-      const hall = await codeOf("location", "x L1");
-      const dock = await codeOf("location", "x L3");
-      const halls = part("x", "location", ROWS.x.location, {
-        continues: x.id,
-      });
-      await run(
-        halls,
+      const [hall, dock] = [
+        await codeOf("location", "x L1"),
+        await codeOf("location", "x L3"),
+      ];
+      const assets = await run(
+        part("x", "location", ROWS.x.location, { continues: x.id }),
         part(
           "y",
           "asset",
@@ -774,18 +774,275 @@ describe("files of two sources in one import (#1497)", () => {
           ownOf("y"),
         ),
       );
-      const farm = part("y", "location", ROWS.y.location, own);
-      await run(farm);
-      // From before Hum asked, so nothing says whose places they mean.
+      const y = await run(part("y", "location", ROWS.y.location, own));
       await asBefore();
-      const named = part("y", "asset", ["A1,Mixer,L1,,", "A3,Tap,K4,,"]);
-      const farms = part("y", "location", ROWS.y.location);
-      for (const beside of [[], [farms], [farms, halls]])
-        for (const files of orders([named, ...beside]))
-          assert.deepEqual(said(await preview(...files)).slice(-2), [
-            "y A1 error ambiguous",
-            "y A3 new",
-          ]);
+      return { x, y, assets };
+    }
+    /** What the assets among these files' rows say of their place, alone and beside the location files. */
+    async function placesOf(
+      rows: readonly string[],
+      { x, y }: Partial<Record<Source, ImportReport>>,
+    ) {
+      const beside = [
+        ...(x
+          ? [part("x", "location", ROWS.x.location, { continues: x.id })]
+          : []),
+        ...(y
+          ? [part("y", "location", ROWS.y.location, { continues: y.id })]
+          : []),
+      ];
+      const ends = [];
+      for (const more of [[], ...beside.map((b) => [b]), beside])
+        for (const files of orders([part("y", "asset", rows), ...more]))
+          ends.push(
+            (await preview(...files)).outcomes
+              .filter((o) => o.kind === "asset")
+              .map((o) => o.reason ?? o.location),
+          );
+      for (const end of ends) assert.deepEqual(end, ends[0]);
+      return ends[0];
+    }
+    const nobodys = (value: string, ...codes: string[]) => ({
+      code: "ambiguous",
+      field: "location",
+      value,
+      matches: codes.map((code) => ({ by: "code", value: code })),
+    });
+    /** Says this of the assets in the import they first came in with. */
+    async function patchAssets({ id }: ImportReport, patch: Values) {
+      await h.pool.query("ALTER TABLE import_batch DISABLE TRIGGER USER");
+      await h.pool.query(
+        `UPDATE import_batch SET sources = (SELECT jsonb_agg(
+           CASE WHEN s -> 'mapping' ->> 'kind' = 'asset' THEN s || $2 ELSE s END)
+         FROM jsonb_array_elements(sources) s) WHERE id = $1`,
+        [id, JSON.stringify(patch)],
+      );
+      await h.pool.query("ALTER TABLE import_batch ENABLE TRIGGER USER");
+    }
+
+    /** Old Hum took the places in an import for a source of their own. */
+    async function placesApart({ id }: ImportReport) {
+      await h.pool.query("ALTER TABLE import_batch DISABLE TRIGGER USER");
+      await h.pool.query(
+        `UPDATE import_batch SET continues = continues || '{"location": []}',
+           sources = (SELECT jsonb_agg(CASE WHEN s -> 'mapping' ->> 'kind' = 'location'
+             THEN s || '{"first_import": null}' ELSE s END) FROM jsonb_array_elements(sources) s)
+         WHERE id = $1`,
+        [id],
+      );
+      await h.pool.query("ALTER TABLE import_batch ENABLE TRIGGER USER");
+    }
+
+    it("old assets that nothing ties to one of two sources of places link to neither, also where only one has the place", async () => {
+      const { x, y } = await untied();
+      const yard = await call("POST", `/api/sites/${site}/locations`, {
+        name: "Yard",
+      });
+      assert.equal(yard.status, 201);
+      const at = (key: string) => codeOf("location", key);
+      const rows = [
+        "A1,Mixer,L1,,",
+        "A3,Tap,K4,,",
+        "A4,Tap,Weighbridge,,",
+        "A5,Tap,L3,,",
+        "A6,Tap,Dock,,",
+        `A7,Tap,${await at("y K4")},,`,
+        `A8,Tap,${await at("x L3")},,`,
+        "A9,Tap,Yard,,",
+      ];
+      assert.deepEqual(await placesOf(rows, { x, y }), [
+        nobodys("L1", ...[await at("x L1"), await at("y L1")].sort()),
+        nobodys("K4", await at("y K4")),
+        nobodys("Weighbridge", await at("y K4")),
+        nobodys("L3", await at("x L3")),
+        nobodys("Dock", await at("x L3")),
+        "Weighbridge",
+        "Dock",
+        "Yard",
+      ]);
+      // Confirming writes the others and nothing of a refused one.
+      const was = await rowsOf("y");
+      const report = await run(part("y", "asset", rows));
+      assert.deepEqual(said(report), [
+        "y A1 error ambiguous",
+        "y A3 error ambiguous",
+        "y A4 error ambiguous",
+        "y A5 error ambiguous",
+        "y A6 error ambiguous",
+        "y A7 new",
+        "y A8 new",
+        "y A9 new",
+      ]);
+      const now = await rowsOf("y");
+      assert.deepEqual(
+        now.filter((r) => !/ A[789]$/.test(r.key)),
+        was,
+      );
+      assert.equal(now.length, was.length + 3);
+    });
+
+    for (const [what, only] of [
+      ["the only source of places", {}],
+      ["the only one without assets", { asset: ROWS.x.asset }],
+    ] as const)
+      it(`old assets still mean ${what}`, async () => {
+        if ("asset" in only)
+          await run(
+            ...partsOf("x", { location: ["L1,Mast,", "L2,Pit,"], ...only }),
+          );
+        const y = await run(part("y", "location", ROWS.y.location, own));
+        await run(
+          part(
+            "y",
+            "asset",
+            [`A1,Mixer,${await codeOf("location", "y L1")},,`],
+            own,
+          ),
+        );
+        await asBefore();
+        assert.deepEqual(
+          await placesOf(
+            ["A1,Mixer,L1,,", "A2,Tap,K4,,", "A3,Tap,Weighbridge,,"],
+            { y },
+          ),
+          ["Tank Farm", "Weighbridge", "Weighbridge"],
+        );
+        const report = await run(
+          part("y", "asset", ["A1,Mixer,L2,,", "A2,Tap,K4,,"]),
+        );
+        assert.deepEqual(said(report), ["y A1 refreshed", "y A2 new"]);
+      });
+
+    it("old links by number to the only places there were then are kept, and nothing less ties them", async () => {
+      const { x, y, assets } = await untied();
+      const rows = ["A3,Tap,L3,,", "A4,Tap,Coil Bay,,", "A5,Tap,K4,,"];
+      const [bay, dock, bridge] = [
+        await codeOf("location", "x L2"),
+        await codeOf("location", "x L3"),
+        await codeOf("location", "y K4"),
+      ];
+      const neither = [
+        nobodys("L3", dock),
+        nobodys("Coil Bay", bay),
+        nobodys("K4", bridge),
+      ];
+      assert.deepEqual(await placesOf(rows, { x, y }), neither);
+      await patchAssets(assets, { links_by_number: ["location"] });
+      assert.deepEqual(await placesOf(rows, { x, y }), [
+        "Dock",
+        "Coil Bay",
+        nobodys("K4", bridge),
+      ]);
+      // An import that didn't keep how it named them says nothing.
+      await asBefore("links_by_number");
+      assert.deepEqual(await placesOf(rows, { x, y }), neither);
+    });
+
+    it("old links by number prove nothing when there were two sources of places", async () => {
+      const x = await run(...partsOf("x", { location: ROWS.x.location }));
+      const y = await run(part("y", "location", ROWS.y.location, own));
+      const bridge = await codeOf("location", "y K4");
+      const assets = await run(
+        part("y", "location", ["L1,Tank Farm II,"], { continues: y.id }),
+        part("y", "asset", [`A1,Mixer,${bridge},,`], ownOf("kit" as Source)),
+      );
+      await asBefore();
+      await patchAssets(assets, { links_by_number: ["location"] });
+      assert.deepEqual(await placesOf(["A1,Mixer,K4,,"], { x, y }), [
+        nobodys("K4", bridge),
+      ]);
+    });
+
+    it("old assets mean the places of a sheet they were in, whatever else there is", async () => {
+      const x = await run(...partsOf("x", { location: ROWS.x.location }));
+      const dock = await codeOf("location", "x L3");
+      const y = await runSent(
+        asSplit(partsOf("y", { asset: [`A1,Mixer,${dock},,`] }, own)),
+      );
+      const split = await runSent(
+        asSplit(
+          partsOf(
+            "y",
+            { location: ROWS.y.location, asset: ["A2,Motor,L1,,"] },
+            { continues: y.id },
+          ),
+        ),
+      );
+      await asBefore();
+      await placesApart(split);
+      const rows = ["A3,Tap,K4,,", "A4,Tap,L1,,", "A5,Tap,L3,,"];
+      const mine = (asset: string[]) =>
+        asSplit(partsOf("y", { asset }, { continues: y.id }));
+      const halls = asFiles([
+        part("x", "location", ROWS.x.location, { continues: x.id }),
+      ]);
+      for (const files of [mine(rows), ...orders([...mine(rows), ...halls])])
+        assert.deepEqual(
+          (await previewSent(files)).outcomes
+            .filter((o) => o.kind === "asset")
+            .map((o) => o.reason ?? o.location),
+          ["Weighbridge", "Tank Farm", nobodys("L3", dock)],
+        );
+    });
+
+    it("old assets mean only the places of their own sheet once that import's files are said to be apart", async () => {
+      await run(part("x", "location", ["L9,Pier,"]));
+      const pier = await codeOf("location", "x L9");
+      const y = await runSent(
+        asSplit(partsOf("y", { asset: [`A1,Mixer,${pier},,`] }, own)),
+      );
+      const joint = await runSent([
+        ...asSplit(
+          partsOf(
+            "y",
+            { location: ROWS.y.location, asset: ["A2,Motor,L1,,"] },
+            { continues: y.id },
+          ),
+        ),
+        ...asFiles([part("x", "location", ["L3,Dock,"], ownOf("x"))]),
+      ]);
+      await asBefore();
+      await placesApart(joint);
+      const dock = await codeOf("location", "x L3");
+      const mine = (asset: string[]) =>
+        asSplit(partsOf("y", { asset }, { continues: y.id }));
+      const theirs = asFiles([
+        part("x", "location", ["L3,Dock,", "L5,Loft,"], {
+          continues: joint.id,
+          continues_file: "x-locations.csv",
+        }),
+      ]);
+      const refused = ["A4,Tap,L3,,", "A5,Tap,Dock,,"];
+      const rows = ["A3,Tap,K4,,", ...refused, `A6,Tap,${dock},,`];
+      const places = async (files: readonly Sent[]) =>
+        (await previewSent(files)).outcomes
+          .filter((o) => o.kind === "asset")
+          .map((o) => o.reason ?? o.location);
+      const expected = [
+        "Weighbridge",
+        nobodys("L3", dock),
+        nobodys("Dock", dock),
+        "Dock",
+      ];
+      for (const files of orders([...mine(rows), ...theirs]))
+        assert.deepEqual(await places(files), expected);
+      const was = await state();
+      await runSent([...mine(rows), ...theirs]);
+      assert.deepEqual(
+        (await state()).filter((r) => !was.includes(r)),
+        [
+          "asset | y A3 | Tap | under - | at y K4 |  |  | in_service | ",
+          "asset | y A6 | Tap | under - | at x L3 |  |  | in_service | ",
+          "location | x L5 | Loft | under - | ",
+        ],
+      );
+      // From then on it is so for the assets alone, and writes nothing.
+      assert.deepEqual(await places(mine(rows)), expected);
+      const all = await database();
+      const { digest } = await previewSent(mine(refused));
+      const sent = await confirm(mine(refused), digest);
+      assert.equal(sent.body.error, "nothing_new");
+      assert.deepEqual(await database(), all);
     });
 
     it("a sheet that holds both kinds means its own places, even for a new source of assets", async () => {
@@ -1378,6 +1635,29 @@ describe("files of two sources in one import (#1497)", () => {
           state: "retired",
         }),
       );
+    /**
+     * The same files, with their system's places by Hum code: the files of an
+     * old import that are said to be apart know no other name for them.
+     */
+    async function placedByCode(parts: readonly Part[]): Promise<Part[]> {
+      const codes = new Map(
+        (await records()).flatMap(({ kind, key, row }) =>
+          kind === "location" ? [[key, String(row.code)] as const] : [],
+        ),
+      );
+      return parts.map((p) => ({
+        ...p,
+        csv: p.csv
+          .split("\n")
+          .map((line) => {
+            const cells = line.split(",");
+            const code = codes.get(`${sourceOf(p.name)} ${cells[2]}`);
+            if (p.kind === "asset" && code) cells[2] = code;
+            return cells.join(",");
+          })
+          .join("\n"),
+      }));
+    }
 
     for (const way of ["files", "sheets", "split sheets"] as const)
       for (const as of ["two", "unsaid"] as const)
@@ -1386,18 +1666,27 @@ describe("files of two sources in one import (#1497)", () => {
           const was = { x: await rowsOf("x"), all: await state() };
           assert.equal(was.all.length, 8);
           // Nothing says whether such an import was one system, so its files say.
-          const say = (parts: Part[]) =>
-            as === "two" ? parts : again(first, parts, way);
-          const beside = say(partsOf("x", FIRST.x));
-          for (const mine of [
-            partsOf("y", TAKEN),
-            ...(way === "split sheets"
-              ? []
-              : [
-                  [part("y", "location", TAKEN.location)],
-                  [part("y", "asset", TAKEN.asset)],
-                ]),
-          ].map(say))
+          const say = async (parts: Part[]) =>
+            as === "two"
+              ? parts
+              : again(
+                  first,
+                  // One sheet of both kinds holds the places it names.
+                  way === "split sheets" ? parts : await placedByCode(parts),
+                  way,
+                );
+          const beside = await say(partsOf("x", FIRST.x));
+          for (const mine of await Promise.all(
+            [
+              partsOf("y", TAKEN),
+              ...(way === "split sheets"
+                ? []
+                : [
+                    [part("y", "location", TAKEN.location)],
+                    [part("y", "asset", TAKEN.asset)],
+                  ]),
+            ].map(say),
+          ))
             for (const parts of [mine, ...orders([...mine, ...beside])]) {
               const seen = await previewSent(await sentBy[way](parts));
               for (const o of outcomesOf(seen, "y"))
@@ -1420,7 +1709,7 @@ describe("files of two sources in one import (#1497)", () => {
             location: ["1,Tank Farm II,", "2,Gate,1", "L1,Slip,"],
             asset: ["11,Mixer II,1,,Halden", "A1,Winch,1,,Halden"],
           };
-          await runSent(await sentBy[way](say(partsOf("y", moved))));
+          await runSent(await sentBy[way](await say(partsOf("y", moved))));
           assert.deepEqual(await rowsOf("x"), was.x);
           assert.deepEqual(
             (await state("y")).filter((r) => !/\| y [AL]/.test(r)),
@@ -1455,10 +1744,23 @@ describe("files of two sources in one import (#1497)", () => {
       assert.deepEqual(said(seen), [
         "y 1 no_change",
         "y L1 error source_unconfirmed",
+        // Which file's places it means nobody said, so it says no more now.
+        "y 11 error ambiguous",
+        "y A1 error ambiguous",
+      ]);
+      assert.deepEqual(await missing(seen), ["y 12", "y 2"]);
+      const coded = await preview(
+        ...again(
+          first,
+          await placedByCode([
+            part("y", "asset", ["11,Mixer,1,,Halden", "A1,Press,1,,"]),
+          ]),
+        ),
+      );
+      assert.deepEqual(said(coded), [
         "y 11 no_change",
         "y A1 error source_unconfirmed",
       ]);
-      assert.deepEqual(await missing(seen), ["y 12", "y 2"]);
       assert.deepEqual(await state(), was);
     });
 
@@ -1913,27 +2215,46 @@ describe("files of two sources in one import (#1497)", () => {
           as === "two" ? parts : again(first, parts);
         const y = say(partsOf("y", flat(TAKEN)));
         const beside = say(partsOf("x", FLAT.x));
+        /** Once its places are back, an old import's assets name them by Hum code. */
+        const placed = async (parts: Part[]) =>
+          said(
+            await run(
+              ...(await placedByCode(parts.filter((p) => p.kind === "asset"))),
+            ),
+          );
         for (const parts of [y, ...orders([...y, ...beside])]) {
           const its = outcomesOf(await preview(...parts), "y");
           assert.deepEqual(said({ outcomes: its }), [
             "y 1 refreshed",
             "y 2 new",
             as === "two" ? "y L1 new" : "y L1 error kept_undone",
-            "y 11 refreshed",
-            "y 12 new",
+            as === "two" ? "y 11 refreshed" : "y 11 error ambiguous",
+            as === "two" ? "y 12 new" : "y 12 error ambiguous",
             as === "two" ? "y A1 new" : "y A1 error kept_undone",
           ]);
         }
         await run(...y);
+        if (as === "unsaid")
+          assert.deepEqual(await placed(y), [
+            "y 11 refreshed",
+            "y 12 new",
+            "y A1 error kept_undone",
+          ]);
         assert.deepEqual(await rowsOf("x"), was);
         const others = await rowsOf("y");
         const seen = await run(...beside);
         assert.deepEqual(said(seen), [
           "x L1 refreshed",
           "x L2 refreshed",
-          "x A1 refreshed",
-          "x A2 new",
+          ...(as === "two"
+            ? ["x A1 refreshed", "x A2 new"]
+            : ["x A1 error ambiguous", "x A2 error ambiguous"]),
         ]);
+        if (as === "unsaid")
+          assert.deepEqual(await placed(beside), [
+            "x A1 refreshed",
+            "x A2 new",
+          ]);
         assert.deepEqual(await rowsOf("y"), others);
       });
 
@@ -2179,7 +2500,8 @@ describe("files of two sources in one import (#1497)", () => {
         const press = apart && !whole ? "error location_missing" : alike;
         return [
           "y 1 no_change",
-          "y 11 no_change",
+          // The place in its row is only in another file of that import.
+          `y 11 ${unsaid ? "error ambiguous" : "no_change"}`,
           `y 12 ${link}`,
           `y 13 ${under(!whole)}`,
           `y 3 ${under(false)}`,
@@ -2229,10 +2551,13 @@ describe("files of two sources in one import (#1497)", () => {
             );
             assert.deepEqual(
               rows,
-              Array.from({ length: apart ? (whole ? 0 : 2) : 5 }, () => ({
-                result: "error",
-                record_id: null,
-              })),
+              Array.from(
+                { length: apart ? (whole ? 0 : 2) : unsaid ? 6 : 5 },
+                () => ({
+                  result: "error",
+                  record_id: null,
+                }),
+              ),
             );
             // Again, it has nothing new, and says the same of those rows.
             const all = await state();
