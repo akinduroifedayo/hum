@@ -12,7 +12,11 @@ import { parseAuditEntry } from "../src/audit-api.ts";
 import { recordLabel } from "../src/audit-model.ts";
 import { recordView } from "../src/delivery-log/model.ts";
 import { triageResultOf } from "../src/triage-api.ts";
-import { item as approvalItem } from "./approval-items.ts";
+import {
+  item as approvalItem,
+  queue as approvalQueue,
+  GRACE,
+} from "./approval-items.ts";
 import { elements, mount, type Props, unmountAll } from "./drive-component.ts";
 
 // A program's words keep its name on every web surface (#1475; DESIGN.md,
@@ -28,6 +32,7 @@ const { QueueRows } = await import("../src/work-orders/QueueRows.tsx");
 const { WorkRow } = await import("../src/home/HomeRow.tsx");
 const { SimilarFixes } = await import("../src/work-orders/SimilarFixes.tsx");
 const { MachinePanel } = await import("../src/work-orders/RecordPanels.tsx");
+const { ApprovalsInbox } = await import("../src/conflicts/ApprovalsInbox.tsx");
 const { ApprovalItemView } = await import(
   "../src/conflicts/ApprovalItemView.tsx"
 );
@@ -130,15 +135,93 @@ describe("a program's words on work that waits for approval (#1475, #1481)", () 
     assert.doesNotMatch(own, /nq-heading/);
   });
 
-  it("gives the approval its own line until the list is wide, so the name isn't cut to a letter", () => {
+  it("shares one line between the program and the approval, which breaks only when the name has no room", () => {
+    const states: [Partial<WorkOrder>, RegExp][] = [
+      [{ approval: waiting }, /Waiting for approval/],
+      [
+        {
+          status: "in_progress",
+          approval: { ...waiting, started_before: true },
+        },
+        /Started before approval/,
+      ],
+    ];
+    for (const [over, words] of states) {
+      const line = queue(order({ ...over, title_by: LINE })).split(
+        '<span class="nq-line">',
+      )[1];
+      assert.ok(line);
+      assert.match(
+        said(line),
+        /WO-0012 by Integration Line Watch Priority 3 LOC-1/,
+      );
+      assert.match(said(line), words);
+      assert.doesNotMatch(queue(order(over)), /nq-line/);
+    }
+    assert.doesNotMatch(queue(order({ title_by: LINE })), /nq-line/);
     const css = readFileSync(
       new URL("../src/work-orders.css", import.meta.url),
       "utf8",
     );
+    assert.match(css, /\.nq-line \{[^}]*flex-wrap: wrap;/);
+    assert.match(css, /\.nq-line \.words-by > span \{[^}]*min-width: 3em;/);
+  });
+
+  it("keeps the approval under a readiness word, as a row without a program does", () => {
+    const over: Partial<WorkOrder> = {
+      status: "scheduled",
+      approval: { ...waiting, emergency: true },
+    };
+    for (const title_by of [undefined, LINE]) {
+      const html = queue(order({ ...over, ...(title_by && { title_by }) }));
+      assert.match(
+        html,
+        /class="nq-wait[^"]*">[^<]+<\/span><span class="nq-approval">/,
+      );
+      assert.doesNotMatch(html, /nq-line/);
+    }
+  });
+
+  it("names it after the title in the Approvals queue, and in the row's tooltip", () => {
+    const inbox = (title_by?: Program) => {
+      const { work_order, ...rest } = approvalItem("a1");
+      const items = [
+        {
+          ...rest,
+          work_order: { ...work_order, ...(title_by && { title_by }) },
+        },
+      ];
+      return renderToStaticMarkup(
+        createElement(ApprovalsInbox, {
+          api: {},
+          approvals: {
+            queue: approvalQueue(items),
+            shown: true,
+            known: true,
+            failed: false,
+            scope: "me",
+            reasons: {},
+            hold() {},
+          },
+          personId: GRACE.id,
+          siteName: "Dallas Plant 02",
+          timeZone: "America/Chicago",
+          layout: "wide",
+          online: true,
+          segments: null,
+          opening: null,
+          counts: {},
+        }),
+      );
+    };
+    const html = inbox(LINE);
     assert.match(
-      css,
-      /@media \(max-width: 1439px\) \{\s*\.nq-meta:has\(> \.nq-required\):has\(\+ \.nq-approval\),\s*\.nq-meta:has\(> \.nq-required\) \+ \.nq-approval \{\s*grid-column: 2 \/ -1;/,
+      said(html),
+      /Job a1 by Integration Line Watch \d+ \S+ Asked by Priya Nair/,
     );
+    assert.match(html, /title="Job a1 · by Integration Line Watch"/);
+    assert.match(inbox(), /title="Job a1"/);
+    assert.doesNotMatch(inbox(), /words-by|Line Watch/);
   });
 
   it("names it on the item an approver opens, beside the title and the description", () => {

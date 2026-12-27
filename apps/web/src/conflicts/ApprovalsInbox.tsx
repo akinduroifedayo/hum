@@ -996,10 +996,13 @@ function Row({
       <span className="apv-tile" aria-hidden="true">
         <Icon id="asset" size={16} />
       </span>
-      <span className="inbox-name" title={row.work_order.title}>
-        {row.work_order.title}
+      <span
+        className="apv-row-title"
+        title={creditedWords(row.work_order.title, row.work_order.title_by)}
+      >
+        <span className="inbox-name">{row.work_order.title}</span>
+        <WordsBy by={row.work_order.title_by} />
       </span>
-      <WordsBy by={row.work_order.title_by} />
       <span className="apv-row-end">
         {decision ? (
           <span className="wo-approval">

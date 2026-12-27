@@ -235,6 +235,28 @@ function QueueRow({
       {priorityAbove ? null : priority}
     </>
   );
+  const meta = (
+    <span className="nq-meta">
+      {order.title_by ? (
+        <>
+          <span className="nq-required">{facts}</span>
+          {place}
+        </>
+      ) : (
+        facts
+      )}
+    </span>
+  );
+  const approved = approval ? (
+    <span className="nq-approval">
+      <span className="sr-only">{workOrderStatusLabels[order.status]}. </span>
+      <ApprovalWords mark={approval} />
+    </span>
+  ) : null;
+  // With no other state between them, a program and an approval share a line
+  // that breaks only where the name would be cut to a letter or two.
+  const shared =
+    order.title_by && approval && (!state || state.kind === "approval");
   return (
     <li>
       <button
@@ -269,16 +291,14 @@ function QueueRow({
         ) : (
           heading
         )}
-        <span className="nq-meta">
-          {order.title_by ? (
-            <>
-              <span className="nq-required">{facts}</span>
-              {place}
-            </>
-          ) : (
-            facts
-          )}
-        </span>
+        {shared ? (
+          <span className="nq-line">
+            {meta}
+            {approved}
+          </span>
+        ) : (
+          meta
+        )}
         {state?.kind === "status" ? (
           <StatusPill status={state.status} className="pill-end" />
         ) : state && state.kind !== "approval" ? (
@@ -286,14 +306,7 @@ function QueueRow({
             {rowStateWord(state)}
           </span>
         ) : null}
-        {approval ? (
-          <span className="nq-approval">
-            <span className="sr-only">
-              {workOrderStatusLabels[order.status]}.{" "}
-            </span>
-            <ApprovalWords mark={approval} />
-          </span>
-        ) : null}
+        {shared ? null : approved}
       </button>
     </li>
   );

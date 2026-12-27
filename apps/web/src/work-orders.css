@@ -3280,7 +3280,7 @@ td.wo-muted {
 .nq-meta:has(> .nq-required) {
   flex-wrap: wrap;
   overflow: hidden;
-  height: 18px;
+  height: 1lh;
 }
 .nq-required {
   display: flex;
@@ -3307,13 +3307,36 @@ td.wo-muted {
 .nq-required + .nq-place {
   flex: 0 1 auto;
 }
-/* Until the list is wide, an approval beside a program would cut its name to a
-   letter, so it takes a line of its own, as it does after a readiness word. */
-@media (max-width: 1439px) {
-  .nq-meta:has(> .nq-required):has(+ .nq-approval),
-  .nq-meta:has(> .nq-required) + .nq-approval {
-    grid-column: 2 / -1;
-  }
+/* The approval stays beside the program while a few letters of the name fit,
+   and takes a line of its own when they don't. */
+.nq-line {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  min-width: 0;
+}
+.nq-line > .nq-meta {
+  flex: 1 1 min-content;
+}
+.nq-line > .nq-approval {
+  min-width: 0;
+  margin-inline-start: auto;
+}
+/* Beside the title and the ID, wherever the approval lands. */
+.nq-tile:has(~ .nq-line) {
+  align-self: start;
+  margin-block-start: 3px;
+}
+/* Breaking anywhere is what lets the name ask for less than its whole width. */
+.nq-line .words-by > span {
+  display: -webkit-box;
+  min-width: 3em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  white-space: normal;
+  word-break: break-all;
 }
 :is(.nq-heading, .nq-required) > .nq-priority {
   margin-inline-end: 0;
