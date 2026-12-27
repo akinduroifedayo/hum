@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { WebhookInstall, WebhookLogRow } from "@hum/session";
+import { webhookEventGroups } from "../src/webhook-events.ts";
 import {
   createWebhookLogApi,
   type WebhookLogFilters,
@@ -8,6 +9,7 @@ import {
 } from "../src/webhooks/delivery/api.ts";
 import {
   allSkipped,
+  eventText,
   happenedText,
   initialWebhookLog,
   NO_WEBHOOK_FILTERS,
@@ -52,6 +54,15 @@ const answers = (body: unknown, status = 200) => {
   });
   return { api, asked };
 };
+
+it("names delivery events the same way as the webhook event picker", () => {
+  assert.equal(eventText("work_assigned"), "Work order assigned");
+  for (const { events } of webhookEventGroups()) {
+    for (const { kind, label } of events) assert.equal(eventText(kind), label);
+  }
+  assert.equal(eventText("test"), "Test");
+  assert.equal(eventText("unrecognised"), "Event");
+});
 
 describe("webhook delivery log API", () => {
   it("asks for the results, one webhook and the next page", async () => {
