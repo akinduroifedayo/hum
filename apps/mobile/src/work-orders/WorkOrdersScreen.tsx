@@ -378,6 +378,7 @@ import {
 import { useSimilarFixes } from "./SimilarFixes";
 import { ReadinessPreview, StatusChip } from "./StatusChip";
 import type { similarReader } from "./similar-fixes.ts";
+import type { Summaries } from "./similar-summary.ts";
 import { FieldLabel, StepButton, StepInput } from "./step-blocks";
 import type {
   CrewTime,
@@ -420,6 +421,7 @@ export interface PhoneWorkOrders {
   seenRejection?: ((order: string, approval: string) => void) | undefined;
   similar?: {
     reader: ReturnType<typeof similarReader>;
+    summaries?: Summaries;
     sync?: (signal: AbortSignal) => Promise<boolean>;
     completions: () => Map<string, string>;
   };

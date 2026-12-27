@@ -42,6 +42,7 @@ import { ShellProvider } from "./src/shell/ui";
 import { openPhoneStore } from "./src/sync";
 import { REQUEST_MS } from "./src/sync/lane.ts";
 import { TokensSample } from "./src/TokensSample";
+import { phoneSummaries } from "./src/work-orders/similar-summary-storage.ts";
 import {
   phoneApprovals,
   phoneWeekPms,
@@ -127,6 +128,7 @@ export function App() {
       phoneCompliance.clear(lost.server, lost.view.person.id);
       phoneWeekPms.clear(lost.server, lost.view.person.id);
       phoneApprovals.clear(lost.server, lost.view.person.id);
+      phoneSummaries.clear(lost.server, lost.view.person.id);
       // Hum ended the push device with the session; the extension lets it go.
       void clearPushAccess();
     },
@@ -288,6 +290,10 @@ export function App() {
                   state.profile.server,
                   state.profile.view.person.id,
                 );
+                phoneSummaries.clear(
+                  state.profile.server,
+                  state.profile.view.person.id,
+                );
                 dispatch({ type: "signed-out" });
                 sendPendingSignOut(authApi);
               };
@@ -325,6 +331,10 @@ export function App() {
                 state.profile.view.person.id,
               );
               phoneApprovals.clear(
+                state.profile.server,
+                state.profile.view.person.id,
+              );
+              phoneSummaries.clear(
                 state.profile.server,
                 state.profile.view.person.id,
               );

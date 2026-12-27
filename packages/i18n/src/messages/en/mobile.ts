@@ -30,6 +30,13 @@ export const mobile = {
     "Showing earlier work on this {type} that this phone holds. Hum looks further once this work order has synced.",
   "mobile.similar.waitingEmpty":
     "No earlier work on this {type} is on this phone. Hum looks again once this work order has synced.",
+  "mobile.similar.from": "From",
+  "mobile.similar.writtenToday": "Written today, {time}",
+  "mobile.similar.writtenOn": "Written {day}, {time}",
+  "mobile.similar.fetchedToday": "Fetched today, {time}",
+  "mobile.similar.fetchedOn": "Fetched {day}, {time}",
+  "mobile.similar.bothToday": "Written and fetched today, {time}",
+  "mobile.similar.bothOn": "Written and fetched {day}, {time}",
   "mobile.similar.offline": "No signal",
   "mobile.similar.held":
     "Showing earlier work on this {type} that this phone holds. Work on others like it needs a connection.",
