@@ -643,14 +643,22 @@ describe("the open upgrade list", () => {
         ?.props;
     if (!returnOrder) toggle()?.onClick();
     const detail = () => one(part.tree(), "UpgradeOrders");
-    const list = mount(detail().type, detail().props);
+    let list = mount(detail().type, detail().props);
     list.tree();
+    const reopen = () => {
+      toggle()?.onClick();
+      list = mount(detail().type, detail().props);
+      list.tree();
+    };
     const update = (count: number, connected = true) => {
+      const wasOpen = toggle()?.["aria-expanded"];
       props.check = String(Number(props.check) + 1);
       props.online = connected;
       props.row = { ...shown, what: { ...shown.what, params: { count } } };
       part.update(props);
-      list.update(detail().props);
+      if (!toggle()?.["aria-expanded"]) return;
+      if (wasOpen) list.update(detail().props);
+      else list = mount(detail().type, detail().props);
       list.tree();
     };
     const send = async (index: number, response: Response) => {
@@ -689,18 +697,57 @@ describe("the open upgrade list", () => {
       pending,
       part,
       toggle,
-      list,
+      get list() {
+        return list;
+      },
       update,
       send,
       page,
       links,
       more,
+      reopen,
       refresh: props.refresh,
     };
   }
   const uuid = (n: number) =>
     `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
   const ids = Array.from({ length: 28 }, (_, i) => i + 1);
+
+  for (const [status, error] of [
+    [404, "not_found"],
+    [403, "no_inbox"],
+    [401, "session_ended"],
+  ] as const) {
+    it(`stops after ${status} even when refresh retains the summary and allows retry`, async () => {
+      const at = disclosure();
+      await at.page(0, ids, "a");
+      at.update(28);
+      for (const index of [1, 2]) {
+        await at.send(index, Response.json({ error }, { status }));
+        assert.deepEqual(at.links(), []);
+        assert.equal(at.part.tree(), null);
+        assert.equal(at.refresh.mock.callCount(), index);
+        at.update(28);
+        at.update(28);
+        assert.equal(at.pending.length, index + 1);
+        assert.equal(at.toggle()?.["aria-expanded"], false);
+        at.reopen();
+        assert.equal(at.pending[index + 1]?.after, null);
+      }
+      await at.page(3, [29], "b");
+      assert.deepEqual(at.links(), [uuid(29)]);
+    });
+  }
+
+  it("rechecks a refused disclosure when a poll changes the summary count", async () => {
+    const at = disclosure();
+    await at.send(0, Response.json({ error: "not_found" }, { status: 404 }));
+    at.update(28);
+    assert.equal(at.pending.length, 1);
+    at.update(1);
+    await at.page(1, [29], "b");
+    assert.deepEqual(at.links(), [uuid(29)]);
+  });
 
   it("reopens to a later page by identity, regardless of UUID order", async () => {
     const at = disclosure(true, uuid(1));

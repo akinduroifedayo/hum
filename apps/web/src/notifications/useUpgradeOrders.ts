@@ -8,7 +8,11 @@ type View = {
 };
 const initial: View = { page: null, status: "loading" };
 
-export type DetailCount = { feed: NotificationView["what"]; count: number };
+export type DetailCount = {
+  feed: NotificationView["what"];
+  count: number;
+  refusedCount?: number;
+};
 
 export interface OrdersProps {
   returnOrder?: string;
@@ -157,7 +161,7 @@ export function useUpgradeOrders(
           ) {
             focusOutsideSummary(list.current);
             invalidate();
-            report({ feed: what, count: 0 });
+            report({ feed: what, count: 0, refusedCount: count });
             refresh();
             return;
           }

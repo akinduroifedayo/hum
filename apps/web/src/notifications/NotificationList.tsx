@@ -254,11 +254,14 @@ export function Row({
   timeZone: string;
   onOpen: (row: NotificationView) => void;
 }) {
-  const [expanded, setExpanded] = useState(Boolean(returnOrder));
+  const [requested, setRequested] = useState(Boolean(returnOrder));
   const [detail, report] = useState<DetailCount | null>(null);
   const updatesId = useId();
   const feedCount =
     row.kind === "approval_upgrade_summary" ? row.what.params.count : null;
+  // Refresh can return the same summary as a new object. Leave it closed
+  // until the feed count changes or the person explicitly retries.
+  const expanded = requested && detail?.refusedCount !== feedCount;
   const count = detail && detail.feed === row.what ? detail.count : feedCount;
   const toggle = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
@@ -312,7 +315,10 @@ export function Row({
             onKeyDown={moveInFeed}
             aria-expanded={expanded}
             aria-controls={expanded ? updatesId : undefined}
-            onClick={() => setExpanded((open) => !open)}
+            onClick={() => {
+              if (detail?.refusedCount !== undefined) report(null);
+              setRequested(!expanded);
+            }}
           >
             {count ? words.upgradeOrders(count) : text.what}
             <Icon id="chevron-down" size={iconSize.compact} />
