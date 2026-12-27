@@ -3107,6 +3107,19 @@ td.wo-muted {
   background: var(--bg-sheet);
   color: var(--link-fg);
 }
+.nq-heading {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.nq-heading > .nq-priority {
+  margin-inline-start: auto;
+  font-size: 12.5px;
+  line-height: 18px;
+  white-space: nowrap;
+}
 .nq-title {
   overflow: hidden;
   font-size: 14px;
@@ -3144,19 +3157,34 @@ td.wo-muted {
   line-height: 18px;
 }
 /* With no status below the date, attribution can use the whole second line. */
-.nq-meta:has(> .words-by):last-child {
+.nq-meta:has(> .nq-required):last-child {
   grid-column: 2 / -1;
 }
-.nq-meta > .words-by {
+/* Only the optional place can wrap out of view. Size this group at its
+   natural width first, then shorten just the name if the group is too wide. */
+.nq-meta:has(> .nq-required) {
+  flex-wrap: wrap;
+  overflow: hidden;
+  height: 18px;
+}
+.nq-required {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+}
+.nq-required > .words-by {
   display: inline-flex;
   align-items: center;
   flex: 0 1 auto;
   min-width: 0;
 }
-.nq-meta > .words-by > svg {
+.nq-required > .words-by > svg {
   flex: none;
 }
-.nq-meta > .words-by > span {
+.nq-required > .words-by > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4072,11 +4100,6 @@ li[data-met="true"] .nq-check-state {
     flex-wrap: wrap;
     overflow: hidden;
     height: 18px;
-  }
-  /* Reserve the glyph before fitting the optional place on this line. */
-  .nq-meta > .words-by {
-    flex: 1 1 16px;
-    max-width: max-content;
   }
   .nq-place {
     order: 1;

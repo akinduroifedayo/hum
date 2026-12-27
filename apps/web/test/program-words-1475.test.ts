@@ -66,7 +66,7 @@ const order = (over: Partial<WorkOrder> = {}): WorkOrder => ({
   ...over,
 });
 
-const queue = (row: WorkOrder) =>
+const queue = (row: WorkOrder, stopped = false) =>
   renderToStaticMarkup(
     createElement(QueueRows, {
       label: "Work orders",
@@ -79,8 +79,8 @@ const queue = (row: WorkOrder) =>
       timeZone: "America/Chicago",
       breakIn: new Set<string>(),
       drawingOf: () => null,
-      placeCode: () => "LOC-1",
-      isStopped: () => false,
+      placeCode: () => (row.asset_id ? "AST-0004" : "LOC-1"),
+      isStopped: () => stopped,
       onArrow: () => {},
       onEnter: () => {},
       onOpen: () => {},
@@ -166,21 +166,60 @@ describe("a program's words on web (#1475)", () => {
   it("keeps the full program name while clipping only its text in split rows", () => {
     const agent_name = `Shift Log ${"Synthetic ".repeat(5)}Dispatch`;
     const html = queue(order({ title_by: { ...LINE, agent_name } }));
-    assert.ok(
-      said(html).includes(`WO-0012 LOC-1 by Integration ${agent_name}`),
-    );
+    assert.ok(said(html).includes(`WO-0012 by Integration ${agent_name}`));
+    assert.doesNotMatch(html, /nq-heading/);
     const css = readFileSync(
       new URL("../src/work-orders.css", import.meta.url),
       "utf8",
     );
     assert.match(
       css,
-      /\.nq-meta > \.words-by > span \{\s*overflow: hidden;\s*text-overflow: ellipsis;\s*white-space: nowrap;/,
+      /\.nq-required > \.words-by > span \{\s*overflow: hidden;\s*text-overflow: ellipsis;\s*white-space: nowrap;/,
     );
-    assert.doesNotMatch(
-      css,
-      /\.nq-meta:has\([^)]*\.words-by\)[^{]*\{[^}]*height: auto/,
-    );
+    assert.match(css, /\.nq-required \{[^}]*max-width: 100%;/);
+    assert.doesNotMatch(css, /\.nq-required \{[^}]*flex-wrap: wrap/);
+  });
+
+  it("keeps priority and attribution ahead of the optional asset beside a state", () => {
+    for (const agent_name of [
+      "Shift Log",
+      "Shift Log North Conveyor Dispatch",
+    ]) {
+      for (const [status, priority, stopped] of [
+        ["in_progress", 1, false],
+        ["on_hold", 1, true],
+        ["on_hold", 3, false],
+      ] as const) {
+        const row = order({ status, priority, asset_id: "a1" });
+        const html = queue(
+          { ...row, title_by: { ...LINE, agent_name } },
+          stopped,
+        );
+        const [heading, meta] = html.split('<span class="nq-meta">');
+        assert.ok(heading && meta);
+        if (priority === 1) {
+          assert.match(heading, /nq-heading.*nq-priority">Priority 1.*nq-when/);
+          assert.doesNotMatch(meta, /Priority 1/);
+        } else {
+          assert.doesNotMatch(html, /nq-priority|nq-heading/);
+          assert.match(meta, /sr-only">Priority 3/);
+        }
+        assert.match(
+          meta,
+          /nq-required.*nq-code.*words-by.*nq-place.*pill-end/,
+        );
+        assert.ok(said(meta).includes(`by Integration ${agent_name}`));
+        assert.equal(said(meta).includes("Machine stopped"), stopped);
+        assert.match(
+          said(meta),
+          status === "on_hold" ? /AST-0004 On hold/ : /AST-0004 In progress/,
+        );
+        assert.doesNotMatch(
+          queue(row, stopped),
+          /nq-heading|nq-required|words-by/,
+        );
+      }
+    }
   });
 
   it("puts the name in a queue row outside the title that is cut", () => {

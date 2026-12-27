@@ -190,6 +190,41 @@ function QueueRow({
   const finish = finishMark(order, now, timeZone);
   const late = finish.kind === "late" || (finish.kind === "day" && finish.late);
   const state = rowState(order, breakIn.has(order.id));
+  // When the state needs the right end of line two, share line one with
+  // Priority 1 so the ID and the program can stay together below it.
+  const priorityAbove = order.title_by && state && order.priority === 1;
+  const priority = (
+    <span className={order.priority === 1 ? "nq-priority" : "sr-only"}>
+      {words.priority(order.priority)}
+    </span>
+  );
+  const heading = (
+    <>
+      <span className="nq-title">{order.title}</span>
+      {priorityAbove ? priority : null}
+      <span className={`nq-when${late ? " is-late" : ""}`}>
+        {late && finish.kind === "day" ? (
+          <span className="sr-only">{t("web.orderPage.late")} </span>
+        ) : null}
+        {finishWords(finish)}
+      </span>
+    </>
+  );
+  const place = <span className="nq-place">{placeCode(order)}</span>;
+  const facts = (
+    <>
+      <span className="nq-code">{codeOf(order)}</span>
+      {order.title_by ? null : place}
+      {isStopped(order) ? (
+        <span className="nq-stopped">
+          <Icon id="downtime" size={13} />
+          <span className="sr-only">{t("web.orderPage.machineStopped")}</span>
+        </span>
+      ) : null}
+      <WordsBy by={order.title_by} />
+      {priorityAbove ? null : priority}
+    </>
+  );
   return (
     <li>
       <button
@@ -219,28 +254,20 @@ function QueueRow({
             <Icon id="pin" size={18} />
           )}
         </span>
-        <span className="nq-title">{order.title}</span>
-        <span className={`nq-when${late ? " is-late" : ""}`}>
-          {late && finish.kind === "day" ? (
-            <span className="sr-only">{t("web.orderPage.late")} </span>
-          ) : null}
-          {finishWords(finish)}
-        </span>
+        {priorityAbove ? (
+          <span className="nq-heading">{heading}</span>
+        ) : (
+          heading
+        )}
         <span className="nq-meta">
-          <span className="nq-code">{codeOf(order)}</span>
-          <span className="nq-place">{placeCode(order)}</span>
-          {isStopped(order) ? (
-            <span className="nq-stopped">
-              <Icon id="downtime" size={13} />
-              <span className="sr-only">
-                {t("web.orderPage.machineStopped")}
-              </span>
-            </span>
-          ) : null}
-          <WordsBy by={order.title_by} />
-          <span className={order.priority === 1 ? "nq-priority" : "sr-only"}>
-            {words.priority(order.priority)}
-          </span>
+          {order.title_by ? (
+            <>
+              <span className="nq-required">{facts}</span>
+              {place}
+            </>
+          ) : (
+            facts
+          )}
         </span>
         {state?.kind === "status" ? (
           <StatusPill status={state.status} className="pill-end" />
