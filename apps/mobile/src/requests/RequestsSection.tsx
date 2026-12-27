@@ -26,6 +26,7 @@ import {
   View,
 } from "react-native";
 import { triageCopy } from "../agent-proposals/copy.ts";
+import { programIcon } from "../agents/model.ts";
 import { InfoRow, Section } from "../asset-types/ui";
 import { AssetPicture } from "../assets/picture";
 import { timeText } from "../audit/model.ts";
@@ -64,6 +65,8 @@ import {
   queuedState,
   type RequestRow,
   type RequestsInbox,
+  raisedByLine,
+  raisedByName,
   type TriageContext,
   type TriageOrder,
 } from "./model.ts";
@@ -184,6 +187,7 @@ function RequestRowView({
       label={[
         place,
         request.description,
+        request.raised_by ? raisedByName(request.raised_by) : null,
         meta,
         proposal ? triageCopy.waiting : null,
         urgency,
@@ -194,6 +198,26 @@ function RequestRowView({
         .join(", ")}
       onPress={onOpen}
     >
+      {request.raised_by ? (
+        <View style={styles.waiting}>
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+            {words.raisedBy}
+          </HumText>
+          <Icon
+            name={programIcon(request.raised_by.kind)}
+            size={iconSize.compact}
+            color={colors.textSecondary}
+          />
+          <HumText
+            type="body"
+            text={type.rowMeta}
+            color={colors.textSecondary}
+            style={styles.shrink}
+          >
+            {request.raised_by.agent_name}
+          </HumText>
+        </View>
+      ) : null}
       <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
         {meta}
       </HumText>
@@ -478,6 +502,11 @@ export function RequestSheet({
     >
       <View style={styles.heading}>
         <RequestTitle text={request.description} />
+        {request.raised_by ? (
+          <HumText type="body" text={type.status} color={colors.textSecondary}>
+            {raisedByLine(request.raised_by)}
+          </HumText>
+        ) : null}
         <HumText type="body" text={type.status} color={colors.textSecondary}>
           {[
             words.sent(
@@ -646,6 +675,7 @@ export function RequestSheet({
                     <InfoRow
                       key={w.id}
                       label={`${codeOf(w)} · ${w.title}`}
+                      by={w.title_by}
                       detail={[
                         workOrderStatusLabels[w.status],
                         t(

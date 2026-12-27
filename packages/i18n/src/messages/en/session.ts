@@ -2574,6 +2574,7 @@ export const session = {
   "session.agentProposals.field.decision": "Decision",
   "session.agentProposals.field.mergeInto": "Merge into",
   "session.agentProposals.field.requesterReason": "Reason the requester sees",
+  "session.agentProposals.field.whatsWrong": "What’s wrong",
   "session.agentProposals.field.meter": "Meter",
   "session.agentProposals.field.newReading": "New reading",
   "session.agentProposals.field.readAt": "Read at",
@@ -2608,6 +2609,7 @@ export const session = {
   "session.agentProposals.inList.decision": "decision",
   "session.agentProposals.inList.mergeInto": "merge target",
   "session.agentProposals.inList.requesterReason": "reason the requester sees",
+  "session.agentProposals.inList.whatsWrong": "what’s wrong",
   "session.agentProposals.inList.meter": "meter",
   "session.agentProposals.inList.newReading": "new reading",
   "session.agentProposals.inList.readAt": "time read",
@@ -2767,6 +2769,7 @@ export const session = {
     "{first} and {second} stop working too, until access is restored.",
   "session.agents.endAccess.manyPrograms":
     "{count} agents and integrations that act for {name} stop working too, until access is restored.",
+  "session.agentGrants.raiseRequests": "Raise requests",
   "session.agentGrants.readings": "Record meter readings",
   "session.agentGrants.comments": "Comment on work orders",
   "session.agentGrants.approveDocument": "Approve a document",
@@ -2820,12 +2823,16 @@ export const session = {
     "Writes directly. The main photo is always set by a person.",
   "session.agentGrants.on.triage":
     "Merges and rejects directly. Approving a request is still a proposal.",
+  "session.agentGrants.on.raiseRequests":
+    "Sends them straight to triage. A person still approves each one.",
   "session.agentGrants.on.readings":
     "Records them directly. A reading that looks wrong is still flagged for a person.",
   "session.agentGrants.on.comments":
     "Posts directly, marked as written by {agent}. People it mentions are told.",
   "session.agentGrants.toast.comments":
     "{agent} now comments on work orders directly at {site}.",
+  "session.agentGrants.toast.raiseRequests":
+    "{agent} now sends requests straight to triage at {site}.",
   "session.agentGrants.toast.readings":
     "{agent} now records meter readings directly at {site}.",
   "session.agentGrants.toast.plan":
@@ -2852,12 +2859,16 @@ export const session = {
   "session.agentGrants.last.proposed": "Proposed a change to {code} · {time}",
   "session.agentGrants.last.proposedNew": "Proposed a new work order · {time}",
   "session.agentGrants.last.proposedNewAsset": "Proposed a new asset · {time}",
+  "session.agentGrants.last.proposedNewRequest":
+    "Proposed a new request · {time}",
+  "session.agentGrants.last.wroteNewRequest": "Raised a new request · {time}",
   "session.agentGrants.last.proposedNewLocation":
     "Proposed a new location · {time}",
   "session.agentGrants.recent": "Recent",
   "session.agentGrants.openInAuditTrail": "Open in audit trail",
   "session.agentGrants.newWorkOrder": "New work order",
   "session.agentGrants.newAsset": "New asset",
+  "session.agentGrants.newRequest": "New request",
   "session.agentGrants.newLocation": "New location",
   "session.agentGrants.fields": {
     one: "{count} field",
@@ -3869,4 +3880,6 @@ export const session = {
   "session.pm-recovery-plan.closes": "window closes {day}",
   "session.pm-recovery-plan.closed": "window closed {day}",
   "session.pm-recovery-plan.slot": "Suggested {place}",
+  "session.wordsBy.kind": "by {kind}",
+  "session.wordsBy.line": "by {kind} {name}",
 } as const satisfies Catalog;

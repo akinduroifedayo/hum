@@ -1,14 +1,10 @@
-import type {
-  AskDraft,
-  ReservationClient,
-  ReservationSource,
-  ShortagePurchase,
-} from "@hum/session";
 import {
   type Action,
+  type AskDraft,
   closeOutMay,
   closeOutRole,
   confirmForCandidates,
+  creditedWords,
   currentSite,
   defaultHoldReasons,
   type HoldableStatus,
@@ -38,10 +34,13 @@ import {
   pmPartLine,
   priorities,
   type ReadinessCheckName,
+  type ReservationClient,
+  type ReservationSource,
   readinessCheckLabels,
   reservationAccess,
   routeProgress,
   type Session,
+  type ShortagePurchase,
   shownAt,
   siteClock,
   siteDayTime,
@@ -149,6 +148,7 @@ import {
   recordSectionsOf,
 } from "../record-page-model.ts";
 import { seesRequesterAddress } from "../request-view-model.ts";
+import { ProblemRaisedByLine } from "../requests/RaisedBy.tsx";
 import {
   type Board,
   BoardSwitch,
@@ -259,6 +259,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { pmOrderPausedBy } from "../pm-state-model.ts";
 import { PmOrderFlag } from "../pms/PmSwitch.tsx";
 import { onChoice } from "../segments.ts";
@@ -731,7 +732,9 @@ export function WorkOrdersPage({
   const record = useRecordActivity(
     "work_order",
     order?.id ?? "",
-    order ? `${codeOf(order)} ${order.title}` : "",
+    order
+      ? `${codeOf(order)} ${creditedWords(order.title, order.title_by)}`
+      : "",
     order !== null,
     restored?.kind ?? null,
   );
@@ -3055,7 +3058,13 @@ function WorkOrderList({
                       {w.description && (
                         <div>
                           <dt>{words.problem}</dt>
-                          <dd>{w.description}</dd>
+                          <dd>
+                            {w.description}
+                            <ProblemRaisedByLine
+                              order={w}
+                              timeZone={timeZone}
+                            />
+                          </dd>
                         </div>
                       )}
                     </dl>
@@ -3082,6 +3091,7 @@ function WorkOrderList({
                           {w.title}
                         </span>
                         <span className="wo-row-flags">
+                          <WordsBy by={w.title_by} />
                           <span className="wo-row-meta" title={placeText(w)}>
                             {!display.hidden.includes("type") && (
                               <span className="wo-under-title">
@@ -3171,6 +3181,7 @@ function WorkOrderList({
                         <UnmetChecks order={w} compact />
                         <span className="wo-narrow-line">
                           <span className="wo-code">{rowCodes(w)}</span>
+                          <WordsBy by={w.title_by} />
                           {w.unplanned ? (
                             <span className="wo-unplanned">
                               {t("web.workOrders.unplanned")}
@@ -3444,7 +3455,10 @@ function WorkOrderSheet({
         className="wo-link"
         onClick={() => onOpenOrder(source.id)}
       >
-        {words.followUpOf(codeOf(source), source.title)}
+        {words.followUpOf(
+          codeOf(source),
+          creditedWords(source.title, source.title_by),
+        )}
       </button>
       <StatusPill status={source.status} />
     </div>
@@ -3661,7 +3675,7 @@ function WorkOrderSheet({
       <AssignBinCount
         key={order.id}
         order={order.id}
-        label={`${codeOf(order)} · ${order.title}`}
+        label={`${codeOf(order)} · ${creditedWords(order.title, order.title_by)}`}
         online={online}
       />
     ) : null;
@@ -3725,6 +3739,7 @@ function WorkOrderSheet({
             {mark("description")}
             {problemProposal}
           </div>
+          <ProblemRaisedByLine order={order} timeZone={timeZone} />
           {startedBy}
           {said.map((line, index) => (
             <Fragment key={index}>{line}</Fragment>

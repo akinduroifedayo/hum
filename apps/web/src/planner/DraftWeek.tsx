@@ -1,4 +1,5 @@
 import {
+  creditedWords,
   draftImpact,
   isoWeekNumber,
   recoveryDraftContext,
@@ -14,6 +15,7 @@ import { Fragment, useEffect, useReducer, useRef, useState } from "react";
 import { Badge } from "@/badge.tsx";
 import { Select } from "@/select.tsx";
 import { TimeField } from "@/time-field.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { plannerWeekCopy } from "../planner-week-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { WeekApi } from "../week-api.ts";
@@ -467,6 +469,7 @@ function PlacementRow({
         </span>
         <span className="wk-figures">{view.hours}</span>
       </div>
+      <WordsBy by={row.order.title_by} />
       <span className="wk-meta">{view.place}</span>
       {view.reading ? <PmReading {...view.reading} /> : null}
       {view.notReady ? (
@@ -497,7 +500,7 @@ function PlacementRow({
             type="button"
             className="hum-btn hum-btn--secondary"
             disabled={state.editor !== null || state.confirming}
-            aria-label={`${words.editPlacement}, ${row.order.code ?? ""} ${row.order.title}`}
+            aria-label={`${words.editPlacement}, ${row.order.code ?? ""} ${creditedWords(row.order.title, row.order.title_by)}`}
             onClick={() =>
               dispatch({
                 type: "edit",
@@ -519,7 +522,7 @@ function PlacementRow({
             <button
               type="button"
               className="wk-link"
-              aria-label={`${words.leaveInBacklog}, ${row.order.code ?? row.order.title}`}
+              aria-label={`${words.leaveInBacklog}, ${row.order.code ?? creditedWords(row.order.title, row.order.title_by)}`}
               disabled={state.editor !== null || state.confirming}
               onClick={() => {
                 dispatch({ type: "leave", workOrderId: row.order.id, ctx });
@@ -804,6 +807,7 @@ export function DraftWeekSheet({
                     {left.order.title}
                   </span>
                 </div>
+                <WordsBy by={left.order.title_by} />
                 <span className="wk-meta wk-left-reason">
                   <Icon id={left.icon} size={16} />
                   {left.reason}

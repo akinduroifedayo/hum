@@ -106,6 +106,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         "Move a work order’s status",
         // #575's two rows.
         "Add and edit assets and locations",
+        "Raise requests",
         "Triage requests and pick their urgency",
         "Record meter readings",
         "Comment on work orders",
@@ -150,7 +151,7 @@ describe("direct-write grants on the agent page (#573)", () => {
             "commentOnWorkOrders",
           ],
         ],
-        ["Requests", ["triageRequests"]],
+        ["Requests", ["sendAppRequest", "triageRequests"]],
         ["Assets and meters", ["editAssetsAndLocations", "recordMeterReading"]],
       ],
     );
@@ -173,6 +174,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         ],
         [false, "Proposals only"],
         [true, "Writes directly. Recorded with your name, 2 Dec."],
+        [false, "Proposals only"],
         [false, "Proposals only"],
         [false, "Proposals only"],
         [false, "Proposals only"],
@@ -237,6 +239,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         [false, false],
         [false, false],
         [false, false],
+        [false, false],
       ],
     );
     assert.equal(
@@ -265,6 +268,7 @@ describe("direct-write grants on the agent page (#573)", () => {
         [true, "Paused"],
         [false, "Paused"],
         [true, "Paused"],
+        [false, "Paused"],
         [false, "Paused"],
         [false, "Paused"],
         [false, "Paused"],

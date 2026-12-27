@@ -144,14 +144,14 @@ describe("swipe to mark read on the feed (#824 G2)", () => {
     assert.match(row, /onLongPress=\{readable \? openMenu : undefined\}/);
     assert.match(
       row,
-      /label=\{copy\.rowMenu\(text\.title\)\}\s+onPress=\{openMenu\}/,
+      /label=\{copy\.rowMenu\(creditedWords\(text\.title, text\.by\)\)\}\s+onPress=\{openMenu\}/,
     );
     assert.match(row, /name="more-horizontal"/);
     assert.match(row, /\{ id: "read", label: copy\.markRead \}/);
     // iOS's action sheet, else the Android bottom sheet.
     assert.match(
       row,
-      /if \(!showMenu\(text\.title, readActions, inboxCopy\.cancel, markRead\)\)\s+setMenu\(true\)/,
+      /!showMenu\(\s*creditedWords\(text\.title, text\.by\),\s*readActions,\s*inboxCopy\.cancel,\s*markRead,?\s*\)\s*\)\s+setMenu\(true\)/,
     );
     assert.match(row, /<OptionSheet/);
   });

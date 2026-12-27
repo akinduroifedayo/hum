@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { updateRecord, withActor } from "@hum/db";
 import {
+  creditedWords,
   isPushMode,
   type NotificationKind,
   notificationPushBody,
@@ -152,7 +153,8 @@ function clip(text: string, max: number): string {
 export function wakeText(view: NotificationView): WakeText {
   const title = [view.code, view.title].filter(Boolean).join(" ");
   return {
-    title: clip(title, TITLE_MAX),
+    // The words are cut, never the name of the program that wrote them.
+    title: creditedWords(title, view.title_by, TITLE_MAX),
     // A push has no who line, so a mention or comment names its writer here.
     body: clip(
       notificationPushBody(view.what.kind, {

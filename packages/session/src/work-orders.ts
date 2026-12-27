@@ -17,6 +17,7 @@ import { containsRecordText } from "./labels.ts";
 import { type Media, mediaOf } from "./media.ts";
 import { isObject } from "./parse.ts";
 import { type PlannedPart, readPlannedParts } from "./pm-carries.ts";
+import { type RequestRaisedBy, requestRaisedByOf } from "./requests.ts";
 import { isRole, type Role } from "./roles.ts";
 import {
   addDays,
@@ -33,6 +34,7 @@ import {
   type WorkOrderPlan,
   workOrderPlanOf,
 } from "./schedule.ts";
+import { type TitleBy, titleByOf } from "./words-by.ts";
 import {
   isLocked,
   isWorkOrderStatus,
@@ -115,7 +117,7 @@ export interface OnTheSpotWork {
   machine_stopped: boolean;
 }
 
-export interface WorkOrder extends WorkOrderPlan {
+export interface WorkOrder extends WorkOrderPlan, TitleBy {
   purchase_services_booked?: boolean;
   /** True only when the technician created and started the work in one move. */
   unplanned?: boolean;
@@ -191,6 +193,19 @@ export interface WorkOrder extends WorkOrderPlan {
   created_by: string;
   created_at: string;
   version: number;
+  /**
+   * For the site's people: the agent or integration whose request its
+   * description still quotes word for word (#1475). It goes once anyone
+   * changes the description. A phone reads it from its own request rows. A
+   * contractor guest gets it with no person.
+   */
+  request_raised_by?: ProblemRaisedBy;
+}
+
+/** Whose words a description is, when a program's request became the work order. */
+export interface ProblemRaisedBy extends RequestRaisedBy {
+  /** When the request was sent. */
+  raised_at: string;
 }
 
 export interface NewWorkOrder {
@@ -675,6 +690,10 @@ export function workOrderOf(row: unknown): WorkOrder | null {
   const kitReadyBy = text(
     nestedKit ? nestedKit.ready_by : row.parts_kit_ready_by,
   );
+  const raised = requestRaisedByOf(row.request_raised_by);
+  const raisedAt = isObject(row.request_raised_by)
+    ? time(row.request_raised_by.raised_at)
+    : null;
   const partsKit =
     kitSpot !== null || kitReady
       ? {
@@ -702,6 +721,7 @@ export function workOrderOf(row: unknown): WorkOrder | null {
       unplaced.length > 0 && { pm_unplaced_parts: unplaced }),
     location_id: location,
     title,
+    ...titleByOf(row),
     work_type: row.work_type,
     sub_type_id: id(row.sub_type_id),
     description: text(row.description),
@@ -732,6 +752,8 @@ export function workOrderOf(row: unknown): WorkOrder | null {
       purchase_services_booked: row.purchase_services_booked,
     }),
     ...(partsKit && { parts_kit: partsKit }),
+    ...(raised &&
+      raisedAt && { request_raised_by: { ...raised, raised_at: raisedAt } }),
     unplanned: row.unplanned === true,
     follow_up_of: id(row.follow_up_of),
     follow_up_step_id: id(row.follow_up_step_id),

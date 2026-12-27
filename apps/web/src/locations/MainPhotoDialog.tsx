@@ -20,6 +20,7 @@ import {
   type UploadPorts,
   uploadFile,
 } from "../documents-model.ts";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { Choice } from "../shell/Choice.tsx";
 import { Icon } from "../shell/Icon.tsx";
 
@@ -322,6 +323,7 @@ function PhotoChoice({
       name={
         <>
           {choice.title}
+          <WordsBy by={choice.title_by} />
           {current ? <span className="at-tag">{words.current}</span> : null}
         </>
       }

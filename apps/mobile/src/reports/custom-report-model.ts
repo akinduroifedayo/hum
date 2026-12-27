@@ -18,6 +18,7 @@ import {
   formulaOutcomeText,
   labourEstimateText,
   maintenanceCostPostingId,
+  type WordsBy as Program,
   parseReportChart,
   pivotPathId,
   pmComplianceCycleId,
@@ -768,6 +769,7 @@ export function effectText(chart: ConnectedReportChart): string | null {
 export interface RecordRow {
   key: string;
   title: string;
+  by?: Program | undefined;
   facts: string[];
   /** The work orders it opens; a stop may have several. */
   orders: { id: string; code: string }[];
@@ -790,6 +792,7 @@ export function recordRows(
       return page.rows.map((order) => ({
         key: order.id,
         title: order.title,
+        by: order.title_by,
         facts: [
           codeOf(order),
           workOrderStatusLabels[order.status],

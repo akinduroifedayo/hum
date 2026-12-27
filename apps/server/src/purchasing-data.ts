@@ -7,8 +7,10 @@ import {
   type PurchaseOrderStatus,
   type PurchaseRequestStatus,
   type PurchaseTerms,
+  type TitleBy,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
+import { withTitleBy } from "./agent-fields.ts";
 
 export type PurchaseDb = Pool | PoolClient;
 
@@ -238,7 +240,7 @@ export async function jobsFor(
   return res.rows.map((row) => ({ ...row, units: Number(row.units) }));
 }
 
-interface WorkName {
+interface WorkName extends TitleBy {
   id: string;
   code: string;
   title: string;
@@ -259,7 +261,7 @@ export async function workNames(
      ORDER BY w.code, w.id`,
     [site, ids],
   );
-  return rows;
+  return withTitleBy(db, rows, (w) => w.id);
 }
 
 /** Adds the code and title to jobs a person reads. Writes keep the plain jobs. */
@@ -279,7 +281,14 @@ export async function namedJobs(
   );
   return jobs.map((job) => {
     const work = names.get(job.work_order_id);
-    return work ? { ...job, code: work.code, title: work.title } : job;
+    return work
+      ? {
+          ...job,
+          code: work.code,
+          title: work.title,
+          ...(work.title_by && { title_by: work.title_by }),
+        }
+      : job;
   });
 }
 
@@ -520,7 +529,13 @@ export async function approvalCeiling(
   };
 }
 
-export async function purchaseDestination(db: PurchaseDb, request: RequestRow) {
+export async function purchaseDestination(
+  db: PurchaseDb,
+  request: Pick<
+    RequestRow,
+    "line_kind" | "part_id" | "destination_work_order_id" | "site_id"
+  >,
+) {
   const {
     line_kind,
     part_id,
@@ -533,12 +548,19 @@ export async function purchaseDestination(db: PurchaseDb, request: RequestRow) {
     "SELECT code, title FROM work_order WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL",
     [work_order_id, request.site_id],
   );
+  const [titled] = work
+    ? await withTitleBy(db, [work], () => work_order_id)
+    : [];
   return {
     line_kind,
     part_id,
     work_order_id,
     ...(work?.code
-      ? { work_order_code: work.code, work_order_title: work.title }
+      ? {
+          work_order_code: work.code,
+          work_order_title: work.title,
+          ...(titled?.title_by && { work_order_title_by: titled.title_by }),
+        }
       : {}),
   };
 }

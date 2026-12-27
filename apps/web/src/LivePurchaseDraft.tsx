@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import {
   containsRecordText,
+  creditedWords,
   dayIn,
   directPurchaseCopy as direct,
   MAX_PURCHASE_UNITS,
@@ -58,6 +59,7 @@ import { AddBinDialog } from "./parts/PartDialogs.tsx";
 import { webPartVendorApi } from "./parts/vendor-api.ts";
 import type { PartsApi } from "./parts-api.ts";
 import { partsCopy } from "./parts-copy.ts";
+import { WordsBy } from "./people/WordsBy.tsx";
 import { onChoice } from "./segments.ts";
 import { FieldValue } from "./shell/FieldValue.tsx";
 import { changed } from "./shell/field-check.ts";
@@ -160,7 +162,7 @@ export function LivePurchaseDraft({
 }) {
   const [catalogue, setCatalogue] = useState<readonly PartSummary[]>([]);
   const [availableJobs, setAvailableJobs] = useState<
-    Pick<WorkOrder, "id" | "code" | "title">[]
+    Pick<WorkOrder, "id" | "code" | "title" | "title_by">[]
   >([]);
   const [kind, setKind] = useState<PurchaseLineKind>(
     record?.destination?.line_kind ?? "stock",
@@ -625,7 +627,7 @@ export function LivePurchaseDraft({
                           .map((job) => ({
                             id: job.id,
                             code: job.code,
-                            name: job.title,
+                            name: creditedWords(job.title, job.title_by),
                           }))}
                         onChange={(id) => setDestinationWork(id ?? "")}
                       />
@@ -823,7 +825,7 @@ export function LivePurchaseDraft({
                                   <span className="hum-tag-id">
                                     {job.code ?? w.job}
                                   </span>{" "}
-                                  {job.title}
+                                  {job.title} <WordsBy by={job.title_by} />
                                 </span>
                                 <span className="sr-only">{w.jobUnits}</span>
                                 <input

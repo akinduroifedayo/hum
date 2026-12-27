@@ -10,7 +10,9 @@ import {
   auditKinds,
   auditSources,
   isRole,
+  nameByOf,
   parseAuditFilter,
+  wordsByOf,
 } from "@hum/session";
 import * as api from "./api-call.ts";
 
@@ -111,6 +113,8 @@ const nameplateMarks = [
 function parseField(value: unknown): AuditField {
   const field = record(value, "field");
   const mark = field.nameplate;
+  const beforeBy = wordsByOf(field.before_by);
+  const afterBy = wordsByOf(field.after_by);
   return {
     name: text(field.name, t("web.audit-api.parseField.name")),
     before: textOrNull(field.before, t("web.audit-api.parseField.before")),
@@ -120,6 +124,8 @@ function parseField(value: unknown): AuditField {
       ? { nameplate: mark as AuditNameplateMark }
       : {}),
     ...(field.program === "integration" ? { program: field.program } : {}),
+    ...(beforeBy ? { before_by: beforeBy } : {}),
+    ...(afterBy ? { after_by: afterBy } : {}),
   };
 }
 
@@ -133,6 +139,7 @@ export function parseAuditEntry(value: unknown): AuditEntryView {
     recordId: text(e.recordId, "recordId"),
     code: textOrNull(e.code, "code"),
     name: text(e.name, "name"),
+    ...nameByOf(e),
     kind: member(auditKinds, e.kind, "kind"),
     activityKind: text(e.activityKind, "activityKind"),
     action: text(e.action, "action"),

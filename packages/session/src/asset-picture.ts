@@ -3,6 +3,7 @@ import { assetPicture as assetPictureSizes } from "@hum/tokens";
 import { assetTypeDrawings } from "./asset-type-drawings.ts";
 import { type AssetTypeIconShape, assetTypeIcons } from "./asset-type-icons.ts";
 import { bool, isObject, SessionViewError, str } from "./parse.ts";
+import { type TitleBy, titleByOf } from "./words-by.ts";
 
 /**
  * An asset's picture (#298, Asset types rule 4): its main photo, else its
@@ -110,7 +111,7 @@ export function assetTypeIconShapes(
 }
 
 /** A photo the asset's editors may pick, as `GET /api/assets/:id/photos` lists it. */
-export interface AssetPhotoChoice {
+export interface AssetPhotoChoice extends TitleBy {
   photo: MainPhoto;
   /** The document's title, or the work order's title. */
   title: string;
@@ -148,6 +149,7 @@ export function parseAssetPhotos(body: unknown): AssetPhotos {
       return {
         photo,
         title: str(row.title, `${path}.title`),
+        ...titleByOf(row),
         code: row.code === null ? null : str(row.code, `${path}.code`),
         number: number as number | null,
         added_at: str(row.added_at, `${path}.added_at`),

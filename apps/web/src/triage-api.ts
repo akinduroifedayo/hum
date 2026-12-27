@@ -8,9 +8,11 @@ import {
   SessionViewError,
   type SiteRequest,
   siteRequestOf,
+  type TitleBy,
   type TriageDecision,
   type TriageError,
   type TriageRefusal,
+  titleByOf,
   type WorkOrderStatus,
   workOrderStatuses,
 } from "@hum/session";
@@ -25,13 +27,15 @@ import * as api from "./api-call.ts";
 /** What a decision answers: the request now, and the work order it went to. */
 export interface TriageResult {
   request: SiteRequest;
-  work_order: {
-    id: string;
-    code: string | null;
-    title: string;
-    status: WorkOrderStatus;
-    priority: Priority;
-  } | null;
+  work_order:
+    | ({
+        id: string;
+        code: string | null;
+        title: string;
+        status: WorkOrderStatus;
+        priority: Priority;
+      } & TitleBy)
+    | null;
 }
 
 /** A refusal; `request_decided` carries who decided first (`147-11`). */
@@ -86,6 +90,7 @@ export function triageResultOf(body: unknown): TriageResult | null {
       id: order.id,
       code: typeof order.code === "string" ? order.code : null,
       title: order.title,
+      ...titleByOf(order),
       status: order.status as WorkOrderStatus,
       priority: order.priority as Priority,
     },
