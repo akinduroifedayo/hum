@@ -42,6 +42,16 @@ export interface AuditApi {
   download(id: string): Promise<AuditAnswer<string>>;
 }
 
+/** The order preloads Activity for its count, even under a cover. Only the
+ * visible card reports a look. Opening the separate audit trail keeps its own rules. */
+export function recordActivityApi(api: AuditApi): AuditApi {
+  return {
+    ...api,
+    page: (filter, automatic) =>
+      api.page(filter, filter.table === "work_order" || automatic),
+  };
+}
+
 /** A big file takes longer than a page to arrive. */
 const FILE_TIMEOUT_MS = 60_000;
 

@@ -1,13 +1,21 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { it } from "node:test";
-import { AUTOMATIC_READ_HEADER, openingBacklogView } from "@hum/session";
+import {
+  AUTOMATIC_READ_HEADER,
+  createMonitor,
+  openingBacklogView,
+} from "@hum/session";
 import { agentProposalsApi } from "../src/agent-proposals/api.ts";
-import { auditApi } from "../src/audit/api.ts";
+import { auditApi, recordActivityApi } from "../src/audit/api.ts";
 import { type Pages, useAuditPages } from "../src/audit/pages.ts";
 import type { AuditFilter } from "../src/audit/types.ts";
 import { automaticReads } from "../src/auth/server.ts";
-import { monitorApi, shortagesRead } from "../src/home/monitor-api.ts";
+import {
+  homeMonitorReads,
+  monitorApi,
+  shortagesRead,
+} from "../src/home/monitor-api.ts";
 import { partsApi } from "../src/parts/api.ts";
 import { phonePurchases } from "../src/parts/purchase-order-api.ts";
 
@@ -116,7 +124,7 @@ function running<Given>(hook: (given: Given) => void) {
   };
 }
 
-it("reads a record's Activity again as the timer after a sync and once a connection is back", async () => {
+it("refreshes the audit trail filtered to a record automatically after sync and reconnect", async () => {
   const { fetch, asked } = server({
     entries: [],
     total: 0,
@@ -168,7 +176,7 @@ it("reads a record's Activity again as the timer after a sync and once a connect
   );
 });
 
-it("reads it as the person's when it was opened with no connection", async () => {
+it("counts a deliberate audit trail opening made with no connection when it loads", async () => {
   const { fetch, asked } = server();
   const api = auditApi(SERVER, "token", "s1", { fetch });
   const scope = {
@@ -183,4 +191,79 @@ it("reads it as the person's when it was opened with no connection", async () =>
   await turn(false);
   await turn(true);
   assert.deepEqual(asked(), ["person /api/sites/s1/audit"]);
+});
+
+it("keeps Home previews automatic on first load, refresh, retry and reconnect", async () => {
+  const { fetch, asked } = server();
+  const reads = homeMonitorReads(SERVER, "token", "s1", { fetch });
+  const monitor = createMonitor({
+    reads: reads.monitor,
+    filters: openingBacklogView.filters,
+  });
+  try {
+    await settle();
+    const initial = asked();
+    for (const name of ["recent_activity", "assigned_work", "crew"])
+      assert.ok(initial.includes(`timer /api/sites/s1/monitor/${name}`), name);
+    await monitor.refresh();
+    await monitor.retry("crew");
+    await monitor.refresh(true);
+    await reads.shortages(new AbortController().signal);
+    const rest = asked();
+    assert.equal(rest.filter((path) => path.endsWith("/crew")).length, 3);
+    assert.ok([...initial, ...rest].every((path) => path.startsWith("timer ")));
+  } finally {
+    monitor.close();
+  }
+});
+
+it("keeps work order Activity previews automatic through retries, older pages and filters", async () => {
+  const { fetch, asked } = server({
+    entries: [],
+    total: 1,
+    nextCursor: "older",
+    timeZone: "UTC",
+    people: [],
+  });
+  let fail = true;
+  const trail = auditApi(SERVER, "token", "s1", {
+    fetch: async (url, init) => {
+      const answer = await fetch(url, init);
+      if (url.includes("cursor=") && fail) {
+        fail = false;
+        throw Error("offline");
+      }
+      return answer;
+    },
+  });
+  const api = recordActivityApi(trail);
+  const scope = {
+    server: SERVER,
+    personId: "p-3",
+    siteId: "s1",
+    access: "-|Manager",
+  };
+  let pages!: Pages;
+  const filter = { table: "work_order", record: "w3" } as const;
+  const turn = running((online: boolean) => {
+    pages = useAuditPages({ api, scope, online, onLost() {} }, filter);
+  });
+  await turn(false);
+  await turn(true);
+  pages.retry();
+  await turn(true);
+  pages.loadOlder();
+  await turn(true);
+  assert.equal(pages.older, "failed");
+  pages.retry();
+  await turn(true);
+  assert.equal(pages.older, "idle");
+  await api.page({ ...filter, activity: "Status" });
+  assert.deepEqual(asked(), Array(5).fill("timer /api/sites/s1/audit"));
+  await trail.page(filter);
+  assert.deepEqual(
+    asked(),
+    ["person /api/sites/s1/audit"],
+    "opening the audit trail",
+  );
 });

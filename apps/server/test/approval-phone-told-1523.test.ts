@@ -8,7 +8,7 @@ import type {
   WorkOrderApproval,
   WorkOrderMove,
 } from "@hum/session";
-import { moveFrom } from "@hum/session";
+import { moveFrom, openingBacklogView } from "@hum/session";
 import type { DeviceStore } from "@hum/sync/device";
 import { createPhoneInbox } from "../../mobile/src/inbox/phone-inbox.ts";
 import { detailIn } from "./approval-answers.ts";
@@ -224,6 +224,49 @@ async function rejectedFor() {
 }
 const no = (order: string) =>
   good(reject("Manager", order, "The spare is on order."));
+
+const { auditApi, recordActivityApi } = await import(
+  "../../mobile/src/audit/api.ts" as string
+);
+const { homeMonitorReads } = await import(
+  "../../mobile/src/home/monitor-api.ts" as string
+);
+
+for (const preview of ["Home", "Activity"])
+  it(`${preview} leaves a stale Waiting card untold and its offline start stands`, async () => {
+    const { person, by, order } = await rejectedFor();
+    const at = ["https://hum.test", tokenOf(by), site, net] as const;
+    const waiting = await approvalsApi(...at)();
+    assert.equal(waiting.value.get(order)?.state, "waiting");
+    await no(order);
+    const approval = (await latest(order)).id;
+    const told = async () => (await peopleTold(approval)).includes(person);
+    assert.equal(await told(), false);
+    if (preview === "Home") {
+      const { monitor } = homeMonitorReads(...at);
+      for (const widget of ["recent_activity", "assigned_work"]) {
+        const reply = await monitor.widget(
+          widget,
+          openingBacklogView.filters,
+          new AbortController().signal,
+        );
+        assert.equal(reply.kind, "ok");
+        assert.ok(JSON.stringify(reply.value).includes(order), widget);
+        assert.equal(await told(), false, widget);
+      }
+    } else {
+      const activity = recordActivityApi(auditApi(...at));
+      const reply = await activity.page({ table: "work_order", record: order });
+      assert.equal(reply.kind, "ok");
+      assert.ok(
+        JSON.stringify(reply.value.entries).includes("The spare is on order."),
+      );
+      assert.equal(await told(), false);
+    }
+    assert.deepEqual(await startByPhone(by, order), STANDS);
+    assert.equal(await statusOf(order), "in_progress");
+    await setRoles(person);
+  });
 
 it("lets a late start stand after every read the phone makes by itself, and refuses it after an opening", async () => {
   const elsewhere = (await h.createSite("Example Quarry", [])).id;

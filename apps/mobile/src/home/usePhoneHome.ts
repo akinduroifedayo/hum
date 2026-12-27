@@ -7,14 +7,13 @@ import type {
 import type { SiteHomeState } from "@hum/session/site-home";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
-import { automaticReads, humFetch } from "../auth/server.ts";
 import { backlogApi } from "../backlog/api.ts";
 import type { InsightChoice } from "../backlog/insight-choice.ts";
 import { complianceApi } from "../pm-compliance/api.ts";
 import type { ArrangeLoss, HomeEditing } from "./arrange.ts";
 import { homeDefaultsApi } from "./defaults-api.ts";
 import { homeLayoutApi } from "./layout-api.ts";
-import { monitorApi, shortagesRead } from "./monitor-api.ts";
+import { homeMonitorReads } from "./monitor-api.ts";
 import { siteHomeReads } from "./performance-api.ts";
 import {
   backlogBefore,
@@ -114,20 +113,14 @@ export function usePhoneHome(options: PhoneHomeOptions): PhoneHome | null {
   useEffect(() => {
     const person = signedInAs.current;
     if (key === null || siteId === null || person === null) return;
-    const timer = { fetch: automaticReads(humFetch) };
     const made = openPhoneHome({
       reads: {
-        monitor: monitorApi(server, token, siteId),
+        ...homeMonitorReads(server, token, siteId),
         insight: backlogApi(server, token, siteId),
         layout: homeLayoutApi(server, token, siteId),
         defaults: homeDefaultsApi(server, token, siteId),
         summary: complianceApi(server, token, siteId).summary,
         site: siteHomeReads(server, token, siteId),
-        shortages: shortagesRead(server, token, siteId),
-        again: {
-          monitor: monitorApi(server, token, siteId, timer),
-          shortages: shortagesRead(server, token, siteId, timer),
-        },
       },
       access: () => ({
         person_id: latest.current.personId,
@@ -149,7 +142,7 @@ export function usePhoneHome(options: PhoneHomeOptions): PhoneHome | null {
     const back = online && !wasOnline.current;
     wasOnline.current = online;
     if (!home) return;
-    if (back) void home.refresh(true);
+    if (back) void home.refresh();
     const foreground = AppState.addEventListener("change", (now) => {
       if (now === "active") void home.refresh();
     });
