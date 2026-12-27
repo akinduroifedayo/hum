@@ -5,6 +5,7 @@ import {
   type ImportOutcome,
   type ImportSource,
   type ImportSourceInfo,
+  type ImportSourcesNeeded,
   importKinds,
   importTable,
   MAX_IMPORT_BYTES,
@@ -13,10 +14,12 @@ import {
   MAX_IMPORT_FILLED_ROWS,
   MAX_IMPORT_ROWS,
   readBinChoices,
+  readConfirmedIdColumn,
   readImportMapping,
   readImportRows,
   readImportSplit,
   readPlacements,
+  readSystemChoice,
   splitRows,
 } from "@hum/session";
 import type { PlanSource } from "./import-plan.ts";
@@ -37,7 +40,8 @@ async function readFile(
   remaining: number,
   legacy = false,
 ): Promise<
-  { sources: ImportSource[]; bytes: Buffer; name: string } | ImportError
+  | { sources: ImportSource[]; bytes: Buffer; name: string }
+  | Exclude<ImportError, ImportSourcesNeeded>
 > {
   if (
     !object(body) ||
@@ -124,6 +128,11 @@ const SELECTION_KEYS = [
   "split",
   "placements",
   "bins",
+  "continues",
+  "continues_file",
+  "system",
+  "confirmed_id_column",
+  "id_context",
 ];
 
 export interface ReadSet {
@@ -137,7 +146,7 @@ export interface ReadSet {
 export async function readRequest(
   body: unknown,
   run = false,
-): Promise<ReadSet | ImportError> {
+): Promise<ReadSet | Exclude<ImportError, ImportSourcesNeeded>> {
   if (!object(body)) return bad;
   const legacy = !("files" in body);
   const keys = legacy ? ["file", "file_name", "mapping"] : ["files"];
@@ -213,6 +222,37 @@ export async function readRequest(
       const bins =
         choice.bins === undefined ? undefined : readBinChoices(choice.bins);
       if (split === null || placements === null || bins === null) return bad;
+      const from = readSystemChoice(choice);
+      if (!from) return bad;
+      const confirmed_id_column =
+        choice.confirmed_id_column === undefined
+          ? undefined
+          : readConfirmedIdColumn(choice, table.headers.length);
+      if (confirmed_id_column === null) return bad;
+      const contexts = choice.id_context;
+      if (
+        contexts !== undefined &&
+        (!object(contexts) ||
+          from.continues_file === undefined ||
+          Object.keys(contexts).length > 0 !==
+            (confirmed_id_column !== undefined))
+      )
+        return bad;
+      // The bytes include all workbook cells. Answers on sibling sheets
+      // and confirmation ticks are deliberately outside this fingerprint.
+      const fingerprint = createHash("sha256")
+        .update(
+          JSON.stringify([
+            hashes.at(-1),
+            read.name,
+            source.sheet,
+            table.header_row,
+            from,
+            split,
+            choice.mappings,
+          ]),
+        )
+        .digest("hex");
       const groups = split ? splitRows(table, split) : undefined;
       if (groups === null) return bad;
       const info = {
@@ -220,6 +260,8 @@ export async function readRequest(
         header_row: table.header_row,
         headers: table.headers,
         ...(split ? { split } : {}),
+        ...from,
+        ...(confirmed_id_column === undefined ? {} : { confirmed_id_column }),
       };
       const kinds = new Set();
       for (const raw of choice.mappings) {
@@ -229,6 +271,12 @@ export async function readRequest(
           !mapping ||
           (legacy && (mapping.rules || mapping.kind === "part")) ||
           kinds.has(mapping.kind)
+        )
+          return bad;
+        const context = contexts?.[mapping.kind];
+        if (
+          context !== undefined &&
+          (typeof context !== "string" || !/^[a-f0-9]{64}$/.test(context))
         )
           return bad;
         kinds.add(mapping.kind);
@@ -245,6 +293,16 @@ export async function readRequest(
           table: { ...table, rows: selected },
           mapping,
           byValue: !!split,
+          leftOut: groups
+            ?.get("left_out")
+            ?.map(({ cells }) => (cells[mapping.identify ?? -1] ?? "").trim()),
+          ...from,
+          confirmed_id_column,
+          idCheck: {
+            upload: fingerprint,
+            requested: contexts !== undefined,
+            context,
+          },
         });
         sources.push({
           ...info,
@@ -253,6 +311,8 @@ export async function readRequest(
           ...(bins && mapping.kind === "part" ? { bins } : {}),
         });
       }
+      if (contexts && Object.keys(contexts).some((k) => !kinds.has(k)))
+        return bad;
       if (placements && !kinds.has("asset")) return bad;
       if (bins && !kinds.has("part")) return bad;
       if (groups && split) {

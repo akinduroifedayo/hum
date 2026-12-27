@@ -3,6 +3,7 @@ import type { SavedMatches } from "./import-matches.ts";
 import type { ColumnRule } from "./import-values.ts";
 import {
   amount,
+  bool,
   isObject,
   isUuid,
   list,
@@ -51,8 +52,41 @@ interface SourceChoices {
   placements?: ImportPlacement[];
   /** The Admin's own choices of bin. They belong to one site, so they are never saved for reuse. */
   bins?: ImportBinChoice[];
+  /**
+   * The system a file is from: the id of an import that has files of it, or
+   * null for one new to Hum. A system spans kinds. Once anything has come in
+   * from an import, a file that doesn't say is refused as `sources_needed`:
+   * Hum only ever suggests one.
+   */
+  continues?: string | null;
+  /**
+   * With an import's id: the file or sheet of that import it is another export
+   * of. Left out, that import has to have one possible answer. For an import
+   * from before Hum kept systems, null says that all its files are one.
+   */
+  continues_file?: string | null;
+  /**
+   * With `continues: null`: a key for the new system. Files with one key are
+   * one system, and those with different keys never are, whatever they hold. It
+   * means nothing outside its request. Once one new file has a key, or stands
+   * beside another of its kind or beside a file that continues one, every new
+   * file needs a key.
+   */
+  system?: string;
+  /**
+   * The column the Admin says holds the same IDs as the file `continues` and
+   * `continues_file` name, under a new heading: the answer to
+   * `identifier_unconfirmed`, and to nothing else. It only goes with an
+   * import's id, never with null. It counts for a mapping while it equals its
+   * `identify`; send none once that, the file it continues, the header row or
+   * the file changes.
+   */
+  confirmed_id_column?: number;
 }
 export interface ImportSelection extends SourceChoices {
+  /** Empty to request bound ID questions. Echo each kind's context only
+   * after confirming that sheet's column. Never stored in the report. */
+  id_context?: Partial<Record<ImportKind, string>>;
   sheet: string | null;
   header_row: number;
   mappings: ImportMapping[];
@@ -65,6 +99,27 @@ export interface ImportSourceInfo extends SourceChoices {
   header_row: number;
   headers: string[];
   mapping: ImportMapping | null;
+  /**
+   * The first import of the system Hum took this file to be from, null when it
+   * was this one. Not there in an import from before Hum kept it. Files of one
+   * import can be from several systems.
+   */
+  first_import?: string | null;
+  /**
+   * The file that heads its system in that first import, which can bring in
+   * several: the first by name, whatever its kind. Null where nobody said, and
+   * all that import's files are then one system. Not there in an import from
+   * before Hum asked.
+   */
+  first_system?: string | null;
+  /**
+   * The file its own old numbers go with, in the import that first brought its
+   * kind in from that system. A number is only sure among files whose columns
+   * tie. Null where that import kept none.
+   */
+  first_file?: string | null;
+  /** The kinds its links named by old number. */
+  links_by_number?: ImportKind[];
 }
 
 /** A workbook contributes one source name per sheet, repeated for each mapped kind. */
@@ -162,7 +217,26 @@ export interface ImportDifference {
   file: string | null;
 }
 
-/** Why a record can't come in, or why Hum's own values stay. */
+/** What made the last edit to a record since it came in (Import rule 15). */
+export const importEditors = [
+  "person",
+  "proposal",
+  "agent",
+  "integration",
+  "automation_rule",
+  "sensor_feed",
+  "hum",
+] as const;
+export type ImportEditor = (typeof importEditors)[number];
+
+export interface ImportEdit {
+  by: ImportEditor;
+  /** The name they had then. Null for a system actor. */
+  name: string | null;
+  at: string;
+}
+
+/** Why a record can't come in, why Hum's own values stay, or what a refresh changes. */
 export type ImportReason =
   /** A value names the choice in its column that left the record out. */
   | { code: "left_out"; value?: string }
@@ -206,11 +280,23 @@ export type ImportReason =
   | { code: "parent_elsewhere"; value: string }
   /** An undone import left it in Hum under this code, out of everyday lists. */
   | { code: "kept_undone"; value: string }
-  /** Already in Hum with other values, which stay. */
-  | { code: "differs"; differences: ImportDifference[] };
+  /** Already in Hum with other values, which stay. Only in reports from before refreshes. */
+  | { code: "differs"; differences: ImportDifference[] }
+  /** Nobody changed it in Hum since it came in. `revived` is one an undone import had kept. */
+  | { code: "refreshed"; revived: boolean; differences: ImportDifference[] }
+  /** Edited in Hum since it came in, so all of it stays. No differences when Hum and the file agree. */
+  | ({ code: "edited"; differences: ImportDifference[] } & ImportEdit)
+  /**
+   * The old number is one from `batch`, and `value` is that record's code, but
+   * another list of the same system gave it, or a file nobody has said is one.
+   */
+  | { code: "source_unconfirmed"; value: string; batch: ImportBatchName }
+  /** The asset under this code sits under it and stays where it is. */
+  | { code: "child_elsewhere"; value: string };
 
 export const importResults = [
   "new",
+  "refreshed",
   "no_change",
   "skipped",
   "left_out",
@@ -251,6 +337,17 @@ export interface ImportPartChoices {
   no_unit: number;
 }
 
+/** A record of the files' source that they don't hold. It stays as it is, and is in no count. */
+export interface ImportMissing {
+  kind: ImportKind;
+  id: string;
+  code: string;
+  name: string;
+  source_id: string;
+  /** An undone import kept it, out of everyday lists. */
+  hidden: boolean;
+}
+
 /** `POST /api/sites/:siteId/imports/preview`: what an import would do. Nothing is saved. */
 export interface ImportPreview {
   /** What parts wait for, or were given: absent when every bin and unit is in the file. */
@@ -258,8 +355,56 @@ export interface ImportPreview {
   locations?: { id: string; name: string; code: string }[];
   outcomes: ImportOutcome[];
   counts: ImportCounts;
+  missing: ImportMissing[];
+  /** What each file was read as. Not there for the one-file request, which can't say. */
+  read_as?: ImportReadAs[];
   /** Names exactly this plan. The import runs only if it still holds. */
   digest: string;
+}
+
+/** The system one file or sheet was read as, for the Admin to see before it comes in. */
+export interface ImportReadAs {
+  source: string;
+  kinds: ImportKind[];
+  /** The import and file it continues, as the Admin said. Null for a system new to Hum. */
+  continues: { import: ImportBatchName; file: string | null } | null;
+  /**
+   * That system's files: those Hum already has, oldest import first, or for a
+   * new one those that came with it, this one too.
+   */
+  files: string[];
+}
+
+/** A system, and where it has several the list of one, that a file could be from. */
+export interface ImportSourceOption {
+  import: ImportBatchName;
+  /** To send as `continues_file`. Null stands for all of an earlier import's files as one system. */
+  file: string | null;
+  /** Every file Hum has from that system, oldest import first. */
+  files: string[];
+  /** What Hum has from it. A system can still get its first records of another kind. */
+  kinds: ImportKind[];
+  /** Whether the file's columns are those of one it already has. */
+  fits: boolean;
+}
+
+export interface ImportSourceQuestion {
+  source: string;
+  kinds: ImportKind[];
+  /** If it is new to Hum, it needs a `system`: it isn't the only file that could start one. */
+  group: boolean;
+  /** The only one its columns fit. Hum never uses it unasked. */
+  suggested: { import: ImportBatchName; file: string | null } | null;
+  could_be: ImportSourceOption[];
+}
+
+/**
+ * The files that have to say which system they are from, or whose answer
+ * doesn't work any more, by name. Nothing was planned or saved.
+ */
+export interface ImportSourcesNeeded {
+  error: "sources_needed";
+  files: ImportSourceQuestion[];
 }
 
 /** Why a mapped file as a whole is refused. */
@@ -268,10 +413,42 @@ export type ImportRefusal = {
   kind?: ImportKind;
 } & (
   | { error: "needs_identifying_column" }
-  /** A file with these columns came in with no identifying column. */
+  /** A file with these columns, or the source it is said to continue, came in with no identifying column. */
   | { error: "imported_without_ids"; batch: number }
-  /** A file with these columns came in by another identifying column. */
+  /**
+   * An import of its source used another identifying column: the one at
+   * `column` in this file, or one it called `heading` that isn't here.
+   */
   | { error: "identified_by_other_column"; batch: number; column: number }
+  | {
+      error: "identified_by_other_column";
+      batch: number;
+      column: null;
+      heading: string;
+    }
+  /** No longer sent: `sources_needed` took its place. It goes once the web drops it. */
+  | { error: "source_unclear"; batches: ImportBatchName[] }
+  /**
+   * The file it is said to continue has none of its old numbers, and other
+   * columns. Under a new ID heading, only files of that source with the same
+   * ID column count.
+   */
+  | { error: "no_shared_ids"; batch: number }
+  /**
+   * No file of the source it continues had its identifying column, which was
+   * `heading` then, and that source never gave the number `value`: a new
+   * record, or a number of another sort. `confirmed_id_column` says the
+   * column still holds the source's IDs.
+   */
+  | {
+      error: "identifier_unconfirmed";
+      /** The selected import stays in batch. This is where heading was read. */
+      previous?: NonNullable<ImportReadAs["continues"]>;
+      context?: string;
+      batch: number;
+      heading: string;
+      value: string;
+    }
 );
 
 export type ImportError =
@@ -280,6 +457,7 @@ export type ImportError =
   | { error: "role_refused" }
   | ({ error: "file"; source?: string } & ImportFileProblem)
   | ImportRefusal
+  | ImportSourcesNeeded
   /** The site changed since the preview, so this is the new one. Nothing was saved. */
   | { error: "preview_changed"; preview: ImportPreview }
   | { error: "nothing_new" }
@@ -333,6 +511,9 @@ export interface RunImportRequest extends ImportRequest {
 export interface ImportReport extends ImportBatch {
   headers: string[];
   outcomes: ImportBatchOutcome[];
+  missing: ImportMissing[];
+  /** As its preview said. Not there for an import from before Hum asked. */
+  read_as?: ImportReadAs[];
   /** What its undo left at the site, out of everyday lists. */
   kept: ImportKept[];
   /** The newest import still in Hum, when it isn't this one: that one is undone first. */
@@ -413,12 +594,17 @@ export type ImportUndo =
     }
   | { state: "blocked"; dependents: ImportDependents[] }
   | { state: "later"; first: ImportBatchName }
+  /** It refreshed records, which Hum can't put back yet (#1506). */
+  | { state: "unavailable" }
   | { state: "undone" };
 
 export const MAX_IMPORT_FILE_NAME = 200;
+/** Room for the name of a file and its sheet. */
+export const MAX_IMPORT_SYSTEM_KEY = 300;
 
 export const noImportCounts = (): ImportCounts => ({
   new: 0,
+  refreshed: 0,
   no_change: 0,
   skipped: 0,
   left_out: 0,
@@ -538,6 +724,7 @@ function parseCounts(value: unknown, path: string): ImportCounts {
   const counts = object(value, path);
   return {
     new: amount(counts.new, `${path}.new`),
+    refreshed: amount(counts.refreshed ?? 0, `${path}.refreshed`),
     no_change: amount(counts.no_change, `${path}.no_change`),
     left_out: amount(counts.left_out ?? 0, path),
     skipped: amount(counts.skipped, `${path}.skipped`),
@@ -614,6 +801,15 @@ function parseReason(value: unknown, path: string): ImportReason | null {
     list(reason.matches, `${path}.matches`).map((m) =>
       parseRef(m, `${path}.matches`),
     );
+  const differences = () =>
+    list(reason.differences, `${path}.differences`).map((entry) => {
+      const difference = object(entry, `${path}.differences`);
+      return {
+        field: oneOf(allFields, difference.field, `${path}.field`),
+        hum: strOrNull(difference.hum, `${path}.hum`),
+        file: strOrNull(difference.file, `${path}.file`),
+      };
+    });
   switch (reason.code) {
     case "left_out":
       return {
@@ -680,20 +876,29 @@ function parseReason(value: unknown, path: string): ImportReason | null {
     case "parent_retired":
     case "parent_elsewhere":
     case "kept_undone":
+    case "child_elsewhere":
       return { code: reason.code, value: text() };
-    case "differs":
+    case "source_unconfirmed":
       return {
         code: reason.code,
-        differences: list(reason.differences, `${path}.differences`).map(
-          (entry) => {
-            const difference = object(entry, `${path}.differences`);
-            return {
-              field: oneOf(allFields, difference.field, `${path}.field`),
-              hum: strOrNull(difference.hum, `${path}.hum`),
-              file: strOrNull(difference.file, `${path}.file`),
-            };
-          },
-        ),
+        value: text(),
+        batch: parseBatchName(reason.batch, `${path}.batch`),
+      };
+    case "differs":
+      return { code: reason.code, differences: differences() };
+    case "refreshed":
+      return {
+        code: reason.code,
+        revived: bool(reason.revived, `${path}.revived`),
+        differences: differences(),
+      };
+    case "edited":
+      return {
+        code: reason.code,
+        by: oneOf(importEditors, reason.by, `${path}.by`),
+        name: strOrNull(reason.name, `${path}.name`),
+        at: str(reason.at, `${path}.at`),
+        differences: differences(),
       };
     default:
       return unreadable(path);
@@ -717,6 +922,19 @@ function parseOutcome(value: unknown, path: string): ImportOutcome {
   };
 }
 
+const parseMissing = (value: unknown): ImportMissing[] =>
+  list(value, "missing").map((entry) => {
+    const missing = object(entry, "missing");
+    return {
+      kind: oneOf(importKinds, missing.kind, "missing.kind"),
+      id: recordId(missing.id, "missing.id"),
+      code: str(missing.code, "missing.code"),
+      name: str(missing.name, "missing.name"),
+      source_id: str(missing.source_id, "missing.source_id"),
+      hidden: bool(missing.hidden, "missing.hidden"),
+    };
+  });
+
 export function parseImportPreview(body: unknown): ImportPreview {
   const preview = object(body, "preview");
   return {
@@ -737,7 +955,68 @@ export function parseImportPreview(body: unknown): ImportPreview {
       parseOutcome(o, "outcomes"),
     ),
     counts: parseCounts(preview.counts, "counts"),
+    missing: parseMissing(preview.missing ?? []),
+    ...readAs(preview.read_as),
     digest: str(preview.digest, "digest"),
+  };
+}
+
+const parseKinds = (value: unknown, path: string): ImportKind[] =>
+  list(value, path).map((kind) => oneOf(importKinds, kind, path));
+
+/** An import, and which of its files. */
+export function parseImportFile(value: unknown, path: string) {
+  const at = object(value, path);
+  return {
+    import: parseBatchName(at.import, `${path}.import`),
+    file: strOrNull(at.file, `${path}.file`),
+  };
+}
+
+const readAs = (value: unknown): { read_as?: ImportReadAs[] } =>
+  value === undefined
+    ? {}
+    : {
+        read_as: list(value, "read_as").map((entry) => {
+          const file = object(entry, "read_as");
+          return {
+            source: str(file.source, "read_as.source"),
+            kinds: parseKinds(file.kinds, "read_as.kinds"),
+            continues:
+              file.continues === null
+                ? null
+                : parseImportFile(file.continues, "read_as.continues"),
+            files: texts(file.files, "read_as.files"),
+          };
+        }),
+      };
+
+/** Reads a `sources_needed` refusal. */
+export function parseImportSourcesNeeded(body: unknown): ImportSourcesNeeded {
+  const refusal = object(body, "refusal");
+  return {
+    error: oneOf(["sources_needed"], refusal.error, "error"),
+    files: list(refusal.files, "files").map((entry) => {
+      const file = object(entry, "files");
+      return {
+        source: str(file.source, "files.source"),
+        kinds: parseKinds(file.kinds, "files.kinds"),
+        group: bool(file.group, "files.group"),
+        suggested:
+          file.suggested === null
+            ? null
+            : parseImportFile(file.suggested, "files.suggested"),
+        could_be: list(file.could_be, "could_be").map((option) => {
+          const its = object(option, "could_be");
+          return {
+            ...parseImportFile(its, "could_be"),
+            files: texts(its.files, "could_be.files"),
+            kinds: parseKinds(its.kinds, "could_be.kinds"),
+            fits: bool(its.fits, "could_be.fits"),
+          };
+        }),
+      };
+    }),
   };
 }
 
@@ -787,6 +1066,37 @@ function parseBatch(value: unknown, path: string): ImportBatch {
               ...(source.bins
                 ? { bins: readBinChoices(source.bins) ?? unreadable(path) }
                 : {}),
+              ...(readSystemChoice(source) ?? unreadable(path)),
+              ...(source.first_import === undefined
+                ? {}
+                : {
+                    first_import:
+                      source.first_import === null
+                        ? null
+                        : recordId(source.first_import, path),
+                  }),
+              ...(source.first_system === undefined
+                ? {}
+                : {
+                    first_system: strOrNull(source.first_system, path),
+                  }),
+              ...(source.first_file === undefined
+                ? {}
+                : {
+                    first_file: strOrNull(source.first_file, path),
+                  }),
+              ...(source.links_by_number === undefined
+                ? {}
+                : {
+                    links_by_number: parseKinds(source.links_by_number, path),
+                  }),
+              ...(source.confirmed_id_column === undefined
+                ? {}
+                : {
+                    confirmed_id_column:
+                      readConfirmedIdColumn(source, headers.length) ??
+                      unreadable(path),
+                  }),
               mapping:
                 source.mapping === null && source.split
                   ? null
@@ -831,6 +1141,8 @@ export function parseImportReport(body: unknown): ImportReport {
             : list(outcome.cells, "cells").map((row) => texts(row, "cells")),
       };
     }),
+    missing: parseMissing(report.missing ?? []),
+    ...readAs(report.read_as),
     kept: list(report.kept, "kept").map((entry) => {
       const kept = object(entry, "kept");
       return {
@@ -904,6 +1216,7 @@ export function parseImportUndo(body: unknown): ImportUndo {
       };
     case "later":
       return { state: undo.state, first: parseBatchName(undo.first, "first") };
+    case "unavailable":
     case "undone":
       return { state: undo.state };
     default:
@@ -971,6 +1284,56 @@ export function readImportSplit(
     choices.push({ value: c.value, kind: c.kind });
   }
   return { column: raw.column, choices };
+}
+
+/**
+ * What a source's choices say of its system, or null when they contradict each
+ * other: a file goes with an import's id, and a key with `continues: null`.
+ */
+export function readSystemChoice(
+  choice: Record<string, unknown>,
+): Pick<SourceChoices, "continues" | "continues_file" | "system"> | null {
+  const { continues, continues_file, system } = choice;
+  if (continues !== undefined && continues !== null && !isUuid(continues))
+    return null;
+  if (
+    continues_file !== undefined &&
+    !(
+      typeof continues === "string" &&
+      (continues_file === null ||
+        (typeof continues_file === "string" && continues_file !== ""))
+    )
+  )
+    return null;
+  if (
+    system !== undefined &&
+    !(
+      continues === null &&
+      typeof system === "string" &&
+      system.trim() !== "" &&
+      [...system].length <= MAX_IMPORT_SYSTEM_KEY &&
+      !system.includes("\0")
+    )
+  )
+    return null;
+  return {
+    ...(continues === undefined ? {} : { continues }),
+    ...(continues_file === undefined ? {} : { continues_file }),
+    ...(system === undefined ? {} : { system }),
+  };
+}
+
+/** The column a source's choices confirm, or null when they can't: it needs the import it continues. */
+export function readConfirmedIdColumn(
+  choice: Record<string, unknown>,
+  width: number,
+): number | null {
+  const column = choice.confirmed_id_column;
+  return isPosition(column) &&
+    column < width &&
+    typeof choice.continues === "string"
+    ? column
+    : null;
 }
 
 export function readPlacements(raw: unknown): ImportPlacement[] | null {

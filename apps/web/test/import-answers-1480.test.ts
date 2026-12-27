@@ -103,7 +103,7 @@ function check(sent: ImportSet): ImportPreview {
       });
     }),
   );
-  return { outcomes, counts: countImport(outcomes), digest: "d" };
+  return { missing: [], outcomes, counts: countImport(outcomes), digest: "d" };
 }
 
 describe("answers an Admin gave by hand", () => {

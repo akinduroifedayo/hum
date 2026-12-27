@@ -466,8 +466,9 @@ async function checkRemoved(
 /**
  * What undoing a batch would do now, and changes nothing. A record made
  * since that names anything the batch created stops it, a kept record too:
- * its page and every phone would lose what it points at. Only links from the
- * records in `removing` don't count, and the batch must have created those.
+ * its page and every phone would lose what it points at. One that refreshed
+ * anything can't be undone until #1506 puts those records back with it:
+ * `import_batch_refresh` keeps what they were.
  */
 export async function planUndo(
   db: Db,
@@ -487,6 +488,13 @@ export async function planUndo(
   const first = await newestBatch(db, siteId);
   if (first && first.id !== batchId)
     return { undo: { state: "later", first }, ...nothing };
+
+  const refreshed = await db.query(
+    "SELECT 1 FROM import_batch_refresh WHERE batch_id = $1 LIMIT 1",
+    [batchId],
+  );
+  if (refreshed.rows.length > 0)
+    return { undo: { state: "unavailable" }, ...nothing };
 
   if (removing.length > 0) await checkRemoved(db, siteId, batchId, removing);
   const created = new Map(

@@ -143,11 +143,13 @@ describe("parts in the guided import (#1482)", () => {
       unit,
       bins,
       identify = "ID",
+      continues,
     }: {
       name?: string;
       unit?: string | null;
       bins?: Bins;
       identify?: string | null;
+      continues?: string | null;
     } = {},
   ) {
     const heads = csv.split(/\r?\n/)[0]?.split(",") ?? [];
@@ -176,6 +178,11 @@ describe("parts in the guided import (#1482)", () => {
             },
           ],
           ...(bins && { bins }),
+          ...(continues === null
+            ? { continues, system: "plant" }
+            : continues
+              ? { continues, continues_file: name }
+              : {}),
         },
       ],
     };
@@ -464,8 +471,8 @@ describe("parts in the guided import (#1482)", () => {
   }
 
   /** The atlas file imported, and what its first part is. */
-  async function imported(csv = ATLAS) {
-    const report = await load(answered(csv));
+  async function imported(csv = ATLAS, continues?: string | null) {
+    const report = await load(answered(csv, { continues }));
     const ids = report.outcomes.flatMap((o) => o.record_id ?? []);
     const [first = "", second = ""] = ids;
     const found = await h.pool.query<{ id: string }>(
@@ -486,8 +493,8 @@ describe("parts in the guided import (#1482)", () => {
    * One batch with two parts, a PM listing the first and an order planning it.
    * PMs and orders can't be imported yet, so the test makes them as the batch.
    */
-  async function mixed() {
-    const batch = await imported();
+  async function mixed(continues?: string | null) {
+    const batch = await imported(ATLAS, continues);
     const made = await asImport(batch.batch, async (tx) => {
       const asset = await newAsset(tx);
       const pm = await newPm(tx, asset.id, [batch.first]);
@@ -614,6 +621,7 @@ describe("parts in the guided import (#1482)", () => {
     assert.deepEqual(why(report), ["new", "new", "missing_cost"]);
     assert.deepEqual(report.counts, {
       new: 2,
+      refreshed: 0,
       no_change: 0,
       skipped: 0,
       left_out: 0,
@@ -720,7 +728,10 @@ describe("parts in the guided import (#1482)", () => {
     assert.deepEqual(both.map(({ status }) => status).sort(), [201, 409]);
     const lost = both.find(({ status }) => status === 409);
     assert.ok(lost);
-    assert.deepEqual(why(changed(lost)), [
+    assert.equal(errorOf(lost), "sources_needed");
+    const won = both.find((r) => r.status === 201);
+    const continues = parseImportReport(won?.body).id;
+    assert.deepEqual(why(await preview(answered(ATLAS, { continues }))), [
       "no_change",
       "no_change",
       "missing_cost",
@@ -876,11 +887,62 @@ describe("parts in the guided import (#1482)", () => {
     ]);
   });
 
+  it("books both systems' opening stock when their old numbers coincide", async () => {
+    const files = ["Seal", "Ring"].map((name) => {
+      const upload = file(
+        "part",
+        `ID,Name,Unit,Quantity,Cost\nP1,${name},each,1,2\n`,
+        {
+          name: `${name}.csv`,
+          continues: null,
+          ...(name === "Seal" ? { bins: inBin() } : {}),
+        },
+      );
+      return {
+        ...upload,
+        sources: upload.sources.map((source) => ({ ...source, system: name })),
+      };
+    });
+    const report = await load({ files });
+    assert.deepEqual(
+      report.outcomes.map((o) => o.source_id),
+      ["P1", "P1"],
+    );
+    assert.equal(new Set(report.outcomes.map((o) => o.record_id)).size, 2);
+    assert.equal((await stock()).length, 2);
+  });
+
+  it("matches a part number only in the system the Admin chose", async () => {
+    const parts = (name: string, continues: string | null) => ({
+      files: [
+        file("part", `ID,Name,Unit,Quantity,Cost\nP1,${name},each,1,2\n`, {
+          bins: inBin(),
+          name: FILE,
+          continues,
+        }),
+      ],
+    });
+    const first = await load(parts("Shim ring", null));
+    const second = await load(parts("Coil seal", null));
+    assert.notEqual(
+      first.outcomes[0]?.record_id,
+      second.outcomes[0]?.record_id,
+    );
+    assert.equal((await stock()).length, 2);
+    assert.equal(second.outcomes[0]?.source_id, "P1");
+    for (const batch of [first, second]) {
+      const seen = await preview(parts("Shim ring", batch.id));
+      assert.deepEqual(why(seen), [batch === first ? "no_change" : "differs"]);
+    }
+  });
+
   it("knows its parts by old number, keeps Hum's values, and never touches their stock or cost", async () => {
-    const { first } = await imported();
+    const { first, batch } = await imported();
     const held = await stock();
     const csv = ATLAS.replace("Coil seal,2.50,,,,,8", "Coil ring,9,,,,,80");
-    const later = await load(answered(`${csv}P4,Sample gasket,1,,,,,2\n`));
+    const later = await load(
+      answered(`${csv}P4,Sample gasket,1,,,,,2\n`, { continues: batch }),
+    );
     assert.deepEqual(why(later), [
       "differs",
       "no_change",
@@ -1166,13 +1228,14 @@ describe("parts in the guided import (#1482)", () => {
     asset: "ID,Name,Location\nA1,Coil pump,Kiln Hall\n",
   };
   /** Three files, parts first, each its own source. */
-  const plant = () => ({
+  const plant = (continues: string | null = null) => ({
     files: [
-      ...answered().files,
-      file("asset", PLANT.asset),
-      file("location", PLANT.location),
+      ...answered(ATLAS, { continues }).files,
+      file("asset", PLANT.asset, { continues }),
+      file("location", PLANT.location, { continues }),
       file("part", "ID,Name,Unit\nP8,Sample gasket,box\n", {
         name: "more.csv",
+        continues,
       }),
     ],
   });
@@ -1260,12 +1323,12 @@ describe("parts in the guided import (#1482)", () => {
       "Kiln Hall",
     ]);
     assert.deepEqual(await stock(), []);
-    const again = await preview(plant());
+    const again = await preview(plant(report.id));
     assert.deepEqual(
       again.outcomes.map((o) => [o.kind, o.reason?.code ?? o.result]).sort(),
       [
-        ["asset", "kept_undone"],
-        ["location", "kept_undone"],
+        ["asset", "refreshed"],
+        ["location", "refreshed"],
         ["part", "missing_cost"],
         ["part", "new"],
         ["part", "new"],
@@ -1446,7 +1509,7 @@ describe("parts in the guided import (#1482)", () => {
     });
     const before = await reports();
     const kept = await stock();
-    const { batch, ids } = await imported();
+    const { batch, ids } = await imported(ATLAS, null);
     assert.equal((await ledger()).site_summary.total_opening_value, 35);
     const done = await undone(batch);
     assert.ok(done.undone);
@@ -1487,7 +1550,7 @@ describe("parts in the guided import (#1482)", () => {
     );
     assert.deepEqual(await everything(), settled);
 
-    const again = await imported();
+    const again = await imported(ATLAS, null);
     assert.deepEqual(
       (await stock()).map((s) => [s.source_ref, s.on_hand, s.batch_id]),
       [
@@ -1520,19 +1583,25 @@ describe("parts in the guided import (#1482)", () => {
   it("an undo and an import at once end as if one came first", async () => {
     const { batch } = await imported();
     const undoing = digestOf(await look(batch));
-    const next = answered(`${ATLAS}P4,Sample gasket,1,,,,,2\n`);
+    const next = answered(`${ATLAS}P4,Sample gasket,1,,,,,2\n`, {
+      continues: batch,
+    });
     const { digest } = await preview(next);
     const [gone, came] = await Promise.all([
       sendUndo(batch, undoing),
       confirm(next, digest),
     ]);
     if (gone.status === 200) {
-      assert.deepEqual(why(changed(came)), [
-        "new",
-        "new",
-        "missing_cost",
-        "new",
-      ]);
+      assert.equal(came.status, 409);
+      assert.equal(errorOf(came), "sources_needed");
+      assert.deepEqual(
+        why(
+          await preview(
+            answered(`${ATLAS}P4,Sample gasket,1,,,,,2\n`, { continues: null }),
+          ),
+        ),
+        ["new", "new", "missing_cost", "new"],
+      );
       assert.deepEqual(await stock(), []);
     } else {
       assert.equal(refusedUndo(gone).state, "later");
@@ -1769,8 +1838,10 @@ describe("parts in the guided import (#1482)", () => {
     const digest = digestOf(await look(report.id));
     const next = {
       files: [
-        ...answered("ID,Name,Quantity,Cost\nN1,Sample gasket,1,1\n").files,
-        file("location", "ID,Name\nL2,Sample yard\n"),
+        ...answered("ID,Name,Quantity,Cost\nN1,Sample gasket,1,1\n", {
+          continues: null,
+        }).files,
+        file("location", "ID,Name\nL2,Sample yard\n", { continues: null }),
       ],
     };
     const seen = (await preview(next)).digest;
@@ -2100,7 +2171,7 @@ describe("parts in the guided import (#1482)", () => {
         issueFrom(other.shelf),
       );
       assert.ok(!("error" in moved));
-      const { batch, ids, removing } = await mixed();
+      const { batch, ids, removing } = await mixed(null);
       assert.deepEqual(
         blockers(await look(batch)).map(([kind]) => kind),
         ["work_order", "pm"],
