@@ -117,6 +117,51 @@ describe("undoing an import from its report (#1478)", () => {
     counts: { ...REPORT.counts, new: 0, refreshed: 2 },
   };
 
+  it("distinguishes added files from existing ones on refresh and mixed imports", async () => {
+    const page = draw(
+      [[200, { ...ready("a", 0), attachments: 1, refreshes }]],
+      refreshed,
+    );
+    await page.ask();
+    assert.match(
+      renderToStaticMarkup(page.dialog().body),
+      /<p>1 photo or document this import added will be removed\. Files already on the records stay\.<\/p>/,
+    );
+
+    const mixed = draw(
+      [[200, { ...ready("b", 1), attachments: 4, refreshes }]],
+      { ...REPORT, counts: { ...REPORT.counts, new: 1, refreshed: 2 } },
+    );
+    await mixed.ask();
+    assert.match(
+      renderToStaticMarkup(mixed.dialog().body),
+      /<p>4 photos and documents this import added will be removed\. Files already on the records stay\.<\/p>/,
+    );
+  });
+
+  it("formats the added file count without a refresh note for new records", async () => {
+    const page = draw([[200, { ...ready("a", 3), attachments: 1204 }]]);
+    await page.ask();
+    const body = renderToStaticMarkup(page.dialog().body);
+    assert.match(
+      body,
+      /1,204 photos and documents this import added will be removed\./,
+    );
+    assert.doesNotMatch(body, /Files already on the records stay/);
+  });
+
+  it("omits both file sentences when a refresh added no files", async () => {
+    const page = draw(
+      [[200, { ...ready("a", 0), attachments: 0, refreshes }]],
+      refreshed,
+    );
+    await page.ask();
+    assert.doesNotMatch(
+      renderToStaticMarkup(page.dialog().body),
+      /photo|document|Files already on the records stay/,
+    );
+  });
+
   it("explains refreshes alone and alongside removals after a change", async () => {
     const page = draw([
       [200, { ...ready("a", 0), refreshes }],

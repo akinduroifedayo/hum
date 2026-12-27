@@ -10850,10 +10850,11 @@ export const web = {
   "web.import.files.why.unsupported": "Not a kind Hum takes",
   "web.import.files.why.unreadable": "Can’t be read",
   "web.import.files.why.invalid": "Not a file name Hum takes",
-  "web.import.undo.goes.files": {
-    one: "{n} photo or document goes with its record.",
-    other: "{n} photos and documents go with their records.",
+  "web.import.undo.removeAddedFiles": {
+    one: "{n} photo or document this import added will be removed.",
+    other: "{n} photos and documents this import added will be removed.",
   },
+  "web.import.undo.existingFilesStay": "Files already on the records stay.",
   "web.import.leave":
     "This file isn’t imported yet. Leaving drops it and the choices you made for {site}.",
   "web.approvalRules.title": "Approval rules",

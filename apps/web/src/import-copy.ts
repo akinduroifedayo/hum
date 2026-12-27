@@ -382,8 +382,8 @@ export const importCopy = {
   batch: (batch: number) => t("web.import.name", { number: number(batch) }),
   undoGoes: (kind: ImportKind, count: number) =>
     t(`web.import.undo.goes.${kind}`, counted(count)),
-  undoGoesFiles: (count: number) =>
-    t("web.import.undo.goes.files", counted(count)),
+  undoAddedFiles: (count: number) =>
+    t("web.import.undo.removeAddedFiles", counted(count)),
   filesSending: (sent: number, count: number) =>
     t("web.import.files.sending", { ...counted(count), sent: number(sent) }),
   filesSent: (count: number) => t("web.import.files.sent", counted(count)),

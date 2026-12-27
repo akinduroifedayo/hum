@@ -151,7 +151,12 @@ export function UndoImport({
                 <RefreshUndo refreshes={asking.refreshes} />
               ) : null}
               {asking.attachments ? (
-                <p>{words.undoGoesFiles(asking.attachments)}</p>
+                <p>
+                  {words.undoAddedFiles(asking.attachments)}
+                  {asking.refreshes
+                    ? ` ${t("web.import.undo.existingFilesStay")}`
+                    : null}
+                </p>
               ) : null}
               {asking.kept.retired > 0 ? (
                 <p>{words.undoStays("retired", asking.kept.retired)}</p>
