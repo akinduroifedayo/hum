@@ -10,6 +10,7 @@ import { recordText } from "@hum/i18n/session";
 import {
   binKey,
   countImport,
+  holdsEmail,
   type ImportBatch,
   type ImportBatchOutcome,
   type ImportBinChoice,
@@ -27,7 +28,7 @@ import {
   importFileNames,
   importKinds,
 } from "@hum/session";
-import type { Pool, PoolClient } from "pg";
+import pg, { type Pool, type PoolClient } from "pg";
 import {
   actingRole,
   type HeldRoles,
@@ -54,6 +55,15 @@ import {
   saveMatches,
 } from "./import-matches.ts";
 import type { PartSite, PlannedPart, SitePart } from "./import-parts.ts";
+import { BadMerge, readPeople, refOf } from "./import-people-plan.ts";
+import {
+  lockImportedPeople,
+  lockPeople,
+  PeopleRefusedError,
+  peopleAt,
+  personIds,
+  storeReviewedPeople,
+} from "./import-person-store.ts";
 import {
   binWordsIn,
   type ImportPlan,
@@ -71,6 +81,7 @@ import { type ReadSet, readRequest, readSources } from "./import-sources.ts";
 import {
   lockCreated,
   lockStock,
+  needsAssets,
   newestBatch,
   planUndo,
   writeUndo,
@@ -340,9 +351,12 @@ function unprovenAnswer(
   const checked = said.map(({ name, mapping, from, answer, ...f }) => {
     const { kind } = mapping;
     const given = new Set(
-      (kind === "part" ? (site.stock?.parts ?? []) : site[`${kind}s`]).flatMap(
-        (r) => (r.lists?.has(listOf(from)) ? r.source_ids : []),
-      ),
+      (kind === "person"
+        ? []
+        : kind === "part"
+          ? (site.stock?.parts ?? [])
+          : site[`${kind}s`]
+      ).flatMap((r) => (r.lists?.has(listOf(from)) ? r.source_ids : [])),
     );
     const known = (names: ReadonlySet<string>) =>
       numbersIn(kind, names).some((n) => given.has(n.number));
@@ -421,6 +435,8 @@ function unprovenAnswer(
   }
   return null;
 }
+const peopleChoice = (file: ReadSet) =>
+  file.sources?.find((s) => s.people)?.people;
 
 async function planFor(
   db: Db,
@@ -436,12 +452,21 @@ async function planFor(
   const { files, history } = sourced;
   const numbers = await numbersAt(db, siteId, history);
   const site = await siteRecords(db, siteId, files, numbers);
-  const initial = planImportSet(files, site, undefined, bins);
-  const placements = resolvePlacements(file, site, initial);
+  const read = readPeople(files);
+  if (read.mentions.length > 0)
+    site.people = await peopleAt(db, siteId, read.mentions);
+  const people = { read, merges: peopleChoice(file)?.merges };
+  let plan: ImportPlan;
+  try {
+    plan = planImportSet(files, site, undefined, bins, people);
+  } catch (err) {
+    if (err instanceof BadMerge) return { error: "bad_request" };
+    throw err;
+  }
+  const placements = resolvePlacements(file, site, plan);
   if (!placements) return { error: "bad_request" };
-  const plan = placements.size
-    ? planImportSet(files, site, placements, bins)
-    : initial;
+  if (placements.size)
+    plan = planImportSet(files, site, placements, bins, people);
   const unproven = unprovenAnswer(siteId, files, site, plan);
   if (unproven) return unproven;
   for (const o of file.omitted.sort((a, b) =>
@@ -568,13 +593,14 @@ async function readReport(
     [id],
   );
   const kept = await db.query<ImportKept>(
-    `SELECT k.record_id AS id, coalesce(a.code,l.code) AS code, coalesce(a.name,l.name) AS name,
+    `SELECT k.record_id AS id, coalesce(a.code,l.code) AS code, coalesce(a.name,l.name,person.name) AS name,
             k.reason, place.name AS location FROM import_batch_kept k
      LEFT JOIN asset a ON a.id=k.record_id LEFT JOIN location l ON l.id=k.record_id
+     LEFT JOIN person ON person.id=k.record_id AND k.reason='invited'
      LEFT JOIN location place ON place.id=a.location_id AND place.site_id=k.site_id
        AND EXISTS (SELECT 1 FROM import_batch_kept p WHERE p.batch_id=k.batch_id AND p.record_id=place.id)
      WHERE k.batch_id = $1
-     ORDER BY k.reason DESC, length(coalesce(a.code,l.code)), code`,
+     ORDER BY k.reason DESC, length(coalesce(a.code,l.code)), code, name`,
     [id],
   );
   const missing = await db.query<ImportMissing>(
@@ -638,6 +664,19 @@ class PlanRefusedError extends Error {
         : `import refused at record ${outcome + 1}: ${why}`,
     );
   }
+}
+
+/**
+ * An error for the server's log, from an import that holds people. PostgreSQL
+ * quotes the row it refused, which can hold an email or wages, so only what
+ * names the rule it broke is kept.
+ */
+function loggable(err: unknown): unknown {
+  if (!(err instanceof pg.DatabaseError)) return err;
+  const { code, constraint, table } = err;
+  return new PlanRefusedError(
+    ["database", code, constraint, table].filter(Boolean).join(", "),
+  );
 }
 
 async function writeRecord(
@@ -885,6 +924,29 @@ async function writeImport(
   });
   await writeRefreshed(tx, site.id, id, plan, kind);
   const ids = [...plan.existing];
+  // First, so a record that names someone finds them.
+  if (plan.people.people.length > 0) {
+    const personId = personIds(
+      await storeReviewedPeople(
+        tx,
+        site.id,
+        id,
+        plan.people.people.map(({ match, rate, importable, outcome }) => ({
+          match,
+          rate,
+          error: !importable,
+          outcome,
+        })),
+        plan.people.merges,
+      ),
+    );
+    for (const { match, outcome, importable } of plan.people.people) {
+      const [first] = match.mentions;
+      if (importable && first) ids[outcome] = personId(refOf(first));
+    }
+    // Storing people names their own file as the source.
+    sourceName = "";
+  }
   const sourceOf = (outcome: number) =>
     plan.outcomes[outcome]?.origins?.[0]?.source ?? file.file_name;
   const writeAs = async (source: string) => {
@@ -900,8 +962,11 @@ async function writeImport(
     if (parent && parentId === null)
       throw new PlanRefusedError("parent not written", record.outcome);
     const recordKind = plan.outcomes[record.outcome]?.kind ?? kind;
-    if (recordKind === "part")
-      throw new PlanRefusedError("a part among the assets", record.outcome);
+    if (recordKind === "part" || recordKind === "person")
+      throw new PlanRefusedError(
+        `a ${recordKind} among the assets`,
+        record.outcome,
+      );
     const location =
       record.locationOutcome === undefined
         ? record.location_id
@@ -955,6 +1020,10 @@ async function writeImport(
       JSON.stringify(
         plan.outcomes.map((outcome, position) => ({
           ...outcome,
+          ...(outcome.kind === "person" && {
+            source_id: null,
+            name: holdsEmail(outcome.name) ? "" : outcome.name,
+          }),
           position,
           record_id:
             outcome.result === "error" || outcome.result === "left_out"
@@ -1052,24 +1121,25 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
             return report ?? { error: "id_taken" };
           }
 
+          const { mentions } = readPeople(file.files);
+          if (mentions.length > 0)
+            await lockPeople(tx, site.organisation_id, siteId, mentions);
           const kinds = file.files.map((f) => f.mapping.kind);
           if (kinds.includes("part"))
-            await lockStock(
-              tx,
-              siteId,
-              kinds.some((kind) => kind !== "part"),
-            );
-          await lockImported(
-            tx,
-            siteId,
-            new Set(file.files.map((f) => f.mapping.kind)),
-          );
+            await lockStock(tx, siteId, kinds.some(needsAssets));
+          await lockImported(tx, siteId, new Set(kinds));
           const planned = await planFor(tx.client, siteId, file);
           if ("error" in planned) return planned;
           if (planned.preview.digest !== digest)
             return { error: "preview_changed", preview: planned.preview };
-          if (planned.plan.records.length + planned.plan.parts.length === 0)
+          const { records, parts, people } = planned.plan;
+          const arriving = people.people.some(
+            (p) => p.importable && p.match.action === "new",
+          );
+          if (records.length + parts.length === 0 && !arriving)
             return { error: "nothing_new" };
+          if (arriving && !peopleChoice(file)?.confirmed)
+            return { error: "bad_request" };
           if (saves.length > 0) {
             const role = actingRole(held, "importRecords");
             if (!role) return { error: "role_refused" };
@@ -1093,17 +1163,21 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
             set: sets.find((set) => set.id === id) ?? null,
           };
         }
+        const thrown = file.files.some((f) => f.mapping.kind === "person")
+          ? loggable(err)
+          : err;
         if (
           !(
             err instanceof PlanRefusedError ||
+            err instanceof PeopleRefusedError ||
             assetRefusal(err) ||
             treeRefusal(err)
           )
         )
-          throw err;
+          throw thrown;
         const planned = await planFor(pool, siteId, file);
         if ("error" in planned) return planned;
-        if (planned.preview.digest === digest) throw err;
+        if (planned.preview.digest === digest) throw thrown;
         return { error: "preview_changed", preview: planned.preview };
       }
     },
@@ -1159,25 +1233,44 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
       )
         return { error: "bad_request" };
       const { digest } = body;
-      return withActor(pool, personId, async (tx) => {
-        const at = await importingAt(tx, siteId);
-        if ("error" in at) return at;
-        await lockCreated(tx, siteId, batchId);
-        const plan = await planUndo(tx.client, siteId, batchId);
-        const before = await readReport(tx.client, siteId, batchId);
-        if (!plan || !before) return { error: "not_found" };
-        // Sent twice, or undone by someone else meanwhile: it is as asked.
-        if (plan.undo.state === "undone") return before;
-        if (plan.undo.state !== "ready" || plan.undo.digest !== digest)
-          return { error: "undo_changed", undo: plan.undo };
-        const role = actingRole(at.held, "importRecords");
-        if (!role) return { error: "role_refused" };
-        await nameSource(tx, role, batchId, importFileNames(before).join(", "));
-        await writeUndo(tx, siteId, batchId, plan);
-        const report = await readReport(tx.client, siteId, batchId);
-        if (!report) throw new Error(`import ${batchId} is gone`);
-        return report;
-      });
+      let people = false;
+      try {
+        return await withActor(pool, personId, async (tx) => {
+          const at = await importingAt(tx, siteId);
+          if ("error" in at) return at;
+          await lockImportedPeople(tx, siteId, batchId);
+          await lockCreated(tx, siteId, batchId);
+          const plan = await planUndo(tx.client, siteId, batchId);
+          people = !!plan?.people.remove.length || !!plan?.people.keep.length;
+          const before = await readReport(tx.client, siteId, batchId);
+          if (!plan || !before) return { error: "not_found" };
+          // Sent twice, or undone by someone else meanwhile: it is as asked.
+          if (plan.undo.state === "undone") return before;
+          if (plan.undo.state !== "ready" || plan.undo.digest !== digest)
+            return { error: "undo_changed", undo: plan.undo };
+          const role = actingRole(at.held, "importRecords");
+          if (!role) return { error: "role_refused" };
+          await nameSource(
+            tx,
+            role,
+            batchId,
+            importFileNames(before).join(", "),
+          );
+          await writeUndo(tx, siteId, batchId, plan);
+          const report = await readReport(tx.client, siteId, batchId);
+          if (!report) throw new Error(`import ${batchId} is gone`);
+          return report;
+        });
+      } catch (err) {
+        if (!(err instanceof PeopleRefusedError))
+          throw people ? loggable(err) : err;
+        const now = await planUndo(pool, siteId, batchId);
+        if (now?.undo.state === "ready" && now.undo.digest === digest)
+          throw err;
+        return now
+          ? { error: "undo_changed", undo: now.undo }
+          : { error: "not_found" };
+      }
     },
   };
 }

@@ -2030,7 +2030,12 @@ describe("importing again (#1497)", () => {
           for (const [i, o] of loaded.outcomes.entries()) {
             const row = report.outcomes[of(source)[i]?.at ?? -1];
             if (o.kind !== "new") continue;
-            assert.ok(row?.record_id && row.kind && row.kind !== "part");
+            assert.ok(
+              row?.record_id &&
+                row.kind &&
+                row.kind !== "part" &&
+                row.kind !== "person",
+            );
             this.ids.set(o.id, { kind: row.kind, id: row.record_id });
           }
         for (const { source, loaded } of said) {
@@ -2096,7 +2101,12 @@ describe("importing again (#1497)", () => {
         for (const [i, o] of loaded.outcomes.entries()) {
           const row = report.outcomes[i];
           if (o.kind !== "new") continue;
-          assert.ok(row?.record_id && row.kind && row.kind !== "part");
+          assert.ok(
+            row?.record_id &&
+              row.kind &&
+              row.kind !== "part" &&
+              row.kind !== "person",
+          );
           this.ids.set(o.id, { kind: row.kind, id: row.record_id });
         }
         for (const kind of kinds) {

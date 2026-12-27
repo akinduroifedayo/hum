@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/web";
 import {
   countImport,
   IMPORT_HEADER_ROWS,
+  type ImportBatchOutcome,
   type ImportBinChoice,
   type ImportCounts,
   type ImportKept,
@@ -40,6 +41,8 @@ import {
   importReason,
   importReasonParts,
   importWhy,
+  type NumberedKind,
+  personSays,
   importCopy as words,
 } from "../import-copy.ts";
 import {
@@ -54,11 +57,7 @@ import {
 import { Icon } from "../shell/Icon.tsx";
 
 /** Records an undone import kept, each with why. */
-export function KeptList({
-  kept,
-}: {
-  kept: readonly (Omit<ImportKept, "code"> & { code: string | null })[];
-}) {
+export function KeptList({ kept }: { kept: readonly ImportKept[] }) {
   const [selected, open] = useState<(typeof kept)[number] | null>(null);
   const close = () => open(null);
   return (
@@ -150,7 +149,7 @@ export function OnImport({
   kind,
   why,
 }: {
-  outcome: Pick<ImportOutcome, "result" | "reason">;
+  outcome: ImportOutcome | ImportBatchOutcome;
   kind: ImportKind;
   why: boolean;
 }) {
@@ -167,6 +166,8 @@ export function OnImport({
             {reason.value ? <b>{reason.value}</b> : null}
             {reason.after}
           </>
+        ) : why && kind === "person" ? (
+          personSays(outcome)
         ) : why ? (
           importWhy(outcome, kind)
         ) : (
@@ -563,7 +564,7 @@ export function IdentifyQuestion({
   onConfirm,
   onClose,
 }: {
-  kind: ImportKind;
+  kind: NumberedKind;
   table: ImportTable;
   chosen: number | null | undefined;
   excluded?: number;

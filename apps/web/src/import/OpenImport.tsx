@@ -3,6 +3,8 @@ import {
   countImport,
   type ImportBatch,
   type ImportKind,
+  type ImportOutcome,
+  type ImportPeopleChoice,
   type ImportPreview,
   type ImportReport,
   type ImportSet,
@@ -20,6 +22,7 @@ import {
   type RefObject,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -31,6 +34,7 @@ import {
   comingIn,
   importFieldName,
   importFileProblem,
+  type NumberedKind,
   importCopy as words,
 } from "../import-copy.ts";
 import {
@@ -81,6 +85,18 @@ import {
   valueDecisions,
   wrongSource,
 } from "../import-model.ts";
+import {
+  choosePeople,
+  keyOf,
+  lastMerged,
+  mergeInto,
+  nearPairs,
+  newPeople,
+  pairedPeople,
+  peopleChoice,
+  peopleQuestions,
+  undoLast,
+} from "../import-people.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, OfflineNote } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
@@ -96,6 +112,14 @@ import {
   PlaceQuestion,
   UnitQuestion,
 } from "./ImportParts.tsx";
+import {
+  MergeAction,
+  MergeDialog,
+  PairsNotice,
+  PeopleDone,
+  PeopleGrid,
+  Tick,
+} from "./ImportPeople.tsx";
 import {
   DownloadErrors,
   firstColumns,
@@ -120,7 +144,7 @@ type Check = { key: string } & (
   /** These files have to say which system they are from. */
   | { state: "needed"; files: ImportSourceQuestion[] }
   | { state: "refused"; refusal: FileRefusal }
-  | { state: "done"; preview: ImportPreview }
+  | { state: "done"; files: string; preview: ImportPreview }
 );
 
 /** An import that was sent. Sent again it keeps its id, so it runs once. */
@@ -153,6 +177,8 @@ const failedCheck = (
       ? "lost"
       : "failed",
 });
+const withoutPeople = (set: ImportSet) =>
+  JSON.stringify(set, (key, value) => (key === "people" ? undefined : value));
 
 export function OpenImport({
   sets,
@@ -213,13 +239,30 @@ export function OpenImport({
   const sourceName = draft?.source.name;
   const shownKind = matching?.kind;
   const names = drafts.map((d) => d.source.name).join(", ");
-  const replace = (d: Draft, changes: Partial<Draft>) =>
-    setDrafts(changeDraft(drafts, d, changes));
+  const replace = (d: Draft, changes: Partial<Draft>) => {
+    setTicked(new Set());
+    setDrafts(
+      changeDraft(drafts, d, changes).map((v) => ({ ...v, people: undefined })),
+    );
+  };
+  const omit = (d: Draft) => {
+    setTicked(new Set());
+    setDrafts(
+      drafts
+        .filter((item) => item !== d)
+        .map((item) => ({ ...item, people: undefined })),
+    );
+  };
   const choices = drafts.flatMap((d) => d.matches.map((m) => ({ d, m })));
   const kinds = importKinds.filter((k) => choices.some((c) => c.m.kind === k));
   const singleKind = kinds.length === 1 ? kinds[0] : undefined;
   const [filter, setFilter] = useState<Filter>("all");
   const [onlyToDecide, setOnlyToDecide] = useState(false);
+  /** Whether the People tab shows one file's own columns, in place of everyone. */
+  const [peopleFile, setPeopleFile] = useState(false);
+  const [showPairs, setShowPairs] = useState(false);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [merging, setMerging] = useState(false);
   const [panel, setPanel] = useState<
     | "identify"
     | "decide"
@@ -314,10 +357,19 @@ export function OpenImport({
   const refused = saves.some((s) => !s.update && s.name === taken);
   const key = mapping && JSON.stringify(mapping);
   const current = check?.key === key ? check : null;
+  const files = mapping && withoutPeople(mapping);
+  // While a merge or a confirm is checked, the people it is about stay in sight.
+  const checked =
+    check?.state === "done" && check.files === files
+      ? check.preview.outcomes
+      : null;
+  const pairs = useMemo(() => nearPairs(checked ?? []), [checked]);
+  const pairsOnly = showPairs && pairs.length > 0;
   const preview = current?.state === "done" ? current.preview : null;
   const questions = [
     ...drafts.flatMap((d) => sourceQuestions(d).map((q) => ({ d, ...q }))),
     ...stockQuestions(drafts, preview),
+    ...peopleQuestions(drafts, preview),
   ];
   const left = questionCount(questions);
   // Until its answer is known, what the import may have saved isn't asked about.
@@ -334,19 +386,24 @@ export function OpenImport({
   };
   const lost = useRef(onLost);
   lost.current = onLost;
-  const checked = useRef((_key: string, _preview: ImportPreview) => {});
-  checked.current = (key, preview) => {
-    setCheck({ key, state: "done", preview });
+  const received = useRef((_key: string, _preview: ImportPreview) => {});
+  received.current = (key, preview) => {
+    setCheck({
+      key,
+      state: "done",
+      files: withoutPeople(JSON.parse(key)),
+      preview,
+    });
     if (unplacedKey)
       setFaults({ ...faults, [unplacedKey]: placeFaults(preview) });
   };
   useEffect(() => {
-    if (!key || !online || held) return;
+    if (!key || !files || !online || held) return;
     const stop = new AbortController();
     const request: ImportSet = JSON.parse(key);
     void api.preview(siteId, request, stop.signal).then((result) => {
       if (stop.signal.aborted) return;
-      if (result.ok) checked.current(key, result.value);
+      if (result.ok) received.current(key, result.value);
       else if (result.error.error === "file") {
         const e = result.error;
         setCheck({
@@ -370,7 +427,7 @@ export function OpenImport({
       }
     });
     return () => stop.abort();
-  }, [api, siteId, open, key, online, held, again]);
+  }, [api, siteId, open, key, files, online, held, again]);
 
   useEffect(() => {
     const next = focusNext.current;
@@ -557,7 +614,8 @@ export function OpenImport({
                 setActive(source.name);
                 setSelected(kind);
                 setTab(drafts.length > 1 ? "whole" : "sheet");
-                focusNext.current = "identify";
+                setPeopleFile(kind === "person");
+                focusNext.current = kind === "person" ? 0 : "identify";
               }}
             />
           )}
@@ -584,7 +642,7 @@ export function OpenImport({
                     text: t("web.import.excluded"),
                   },
                 ]);
-                setDrafts(drafts.filter((d) => d !== draft));
+                omit(draft);
               }}
             >
               {t("web.import.omit")}
@@ -613,6 +671,8 @@ export function OpenImport({
     setFilter(next);
     setPanel(null);
     setOnlyToDecide(false);
+    setPeopleFile(false);
+    setShowPairs(false);
   };
   const showKind = (k: ImportKind, next: Filter = "all") => {
     const options = choices.filter((c) => c.m.kind === k);
@@ -682,6 +742,7 @@ export function OpenImport({
   };
   const decide = ({ d, kind, target, values }: (typeof questions)[number]) => {
     selectSource(d, kind);
+    if (target === "people") return;
     if (d.split?.column === target) setPanel("split");
     else if (typeof target !== "number" || values) setPanel(target);
     else focusNext.current = target;
@@ -697,7 +758,7 @@ export function OpenImport({
     current?.state === "refused" ? wrongSource(drafts, current.refusal) : null;
   /** What a file could be changed to, once Hum has said or been told where it is from. */
   const changeOf = (d: Draft) =>
-    d.from || preview?.read_as
+    d.matches.some((m) => m.kind !== "person") && (d.from || preview?.read_as)
       ? sourceChange(drafts, d, asked[d.source.name])
       : null;
   const openSource = (
@@ -782,7 +843,7 @@ export function OpenImport({
   };
   const run = async (event: FormEvent) => {
     event.preventDefault();
-    if (!mapping || !key || !preview || left > 0 || sending) return;
+    if (!mapping || !key || !files || !preview || left > 0 || sending) return;
     const attempt =
       unheard?.key === key
         ? unheard
@@ -819,7 +880,7 @@ export function OpenImport({
     }
     closeDialog();
     if (error.error === "preview_changed") {
-      checked.current(key, error.preview);
+      received.current(key, error.preview);
       setChanged(true);
       setTab("whole");
     } else if (error.error === "sources_needed") needSources(key, error.files);
@@ -831,9 +892,38 @@ export function OpenImport({
     }
   };
 
+  const everyone =
+    (kind === "person" && checked?.filter((o) => o.kind === "person")) || null;
+  const listed = tab === "sheet" && !peopleFile ? everyone : null;
+  const checking = check?.key !== key;
+  const people = peopleChoice(drafts);
+  const showing = pairsOnly
+    ? pairedPeople(pairs)
+    : (listed ?? []).filter((o) => filter === "all" || o.result === filter);
+  const chosen = (listed ?? []).filter((o) => ticked.has(keyOf(o)));
+  const [first, second] = chosen;
+  const sayPeople = (choice: ImportPeopleChoice) => {
+    setDrafts(choosePeople(drafts, choice));
+    setTicked(new Set());
+    setMerging(false);
+    setChanged(false);
+    heading.current?.focus();
+  };
+  const tick = (person: ImportOutcome) => {
+    const next = new Set(ticked);
+    if (!next.delete(keyOf(person))) next.add(keyOf(person));
+    setTicked(next);
+  };
+  const merged = lastMerged(people, everyone ?? []);
+  const arriving = newPeople(everyone ?? []);
+  const said = people.confirmed
+    ? words.confirmed(arriving)
+    : merged && t("web.import.people.merged", { name: merged });
+  const confirmPeople = listed !== null && arriving > 0 && !people.confirmed;
+
   const blocked =
     left > 0
-      ? questions.some((q) => q.values)
+      ? questions.some((q) => q.values || q.target === "people")
         ? words.decisions(left)
         : t("web.import.needsChoices")
       : !mapping
@@ -887,13 +977,24 @@ export function OpenImport({
               {t("web.import.toDecide", { n: words.number(left) })}
             </button>
           )}
-          <button
-            type="button"
-            className="hum-btn hum-btn--primary"
-            onClick={decideFirst}
-          >
-            {t("web.import.decideFirst")}
-          </button>
+          {confirmPeople ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--primary"
+              disabled={checking}
+              onClick={() => sayPeople({ ...people, confirmed: true })}
+            >
+              {words.confirmValues("person", arriving)}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="hum-btn hum-btn--primary"
+              onClick={decideFirst}
+            >
+              {t("web.import.decideFirst")}
+            </button>
+          )}
         </>
       ) : null}
       {left === 0 && sourceButton ? (
@@ -1042,12 +1143,16 @@ export function OpenImport({
         ) : null}
         {candidates.map((m) => (
           <optgroup key={m.kind} label={t(`web.import.kind.${m.kind}`)}>
-            <option
-              value={`${m.kind}.source_id`}
-              disabled={typeof m.identify === "number" && m.identify !== index}
-            >
-              {fieldLabel(m, "source_id")}
-            </option>
+            {m.kind === "person" ? null : (
+              <option
+                value={`${m.kind}.source_id`}
+                disabled={
+                  typeof m.identify === "number" && m.identify !== index
+                }
+              >
+                {fieldLabel(m, "source_id")}
+              </option>
+            )}
             {fieldChoices(m, index).map(({ field, taken }) => (
               <option key={field} value={`${m.kind}.${field}`} disabled={taken}>
                 {taken
@@ -1069,25 +1174,26 @@ export function OpenImport({
       : matching.identify === null
         ? t("web.import.notInFile")
         : columnName(matching.identify);
-  const identifyHead = (
-    <div data-column="identify">
-      <button
-        type="button"
-        className="import-head-button"
-        aria-expanded={panel === "identify"}
-        onClick={() => setPanel(panel === "identify" ? null : "identify")}
-      >
-        <span>{importFieldName("source_id", kind)}</span>
-        <span
-          className={
-            matching.identify === undefined ? "import-left" : "import-file"
-          }
+  const identifyHead =
+    kind === "person" ? null : (
+      <div data-column="identify">
+        <button
+          type="button"
+          className="import-head-button"
+          aria-expanded={panel === "identify"}
+          onClick={() => setPanel(panel === "identify" ? null : "identify")}
         >
-          {identified}
-        </span>
-      </button>
-    </div>
-  );
+          <span>{importFieldName("source_id", kind)}</span>
+          <span
+            className={
+              matching.identify === undefined ? "import-left" : "import-file"
+            }
+          >
+            {identified}
+          </span>
+        </button>
+      </div>
+    );
   const source = needed?.draft === draft ? needed : changeOf(draft);
   const question =
     typeof panel === "number" ? (
@@ -1153,7 +1259,7 @@ export function OpenImport({
           } else setTab("whole");
         }}
       />
-    ) : panel === "identify" ? (
+    ) : panel === "identify" && kind !== "person" ? (
       <IdentifyQuestion
         kind={kind}
         table={table}
@@ -1250,7 +1356,8 @@ export function OpenImport({
     />
   );
   const together = (preview?.outcomes ?? []).reduce(
-    (sum, { rows, result }) => sum + (result === "error" ? 0 : rows.length - 1),
+    (sum, { kind, rows, result }) =>
+      sum + (result === "error" || kind === "person" ? 0 : rows.length - 1),
     0,
   );
 
@@ -1361,7 +1468,10 @@ export function OpenImport({
           className="ai-text-button"
           type="button"
           data-active-source={d === draft && k === kind ? true : undefined}
-          onClick={() => selectSource(d, k)}
+          onClick={() => {
+            selectSource(d, k);
+            setPeopleFile(k === "person");
+          }}
         >
           {d.source.name}
         </button>
@@ -1436,7 +1546,7 @@ export function OpenImport({
                   text: t("web.import.excluded"),
                 },
               ]);
-              setDrafts(drafts.filter((item) => item !== d));
+              omit(d);
               setTab("whole");
             }}
           >
@@ -1467,6 +1577,7 @@ export function OpenImport({
                 if (!added) return;
                 replace(d, { matches: addKind(d, added) });
                 selectSource(d, added);
+                setPeopleFile(added === "person");
               }}
             >
               <option value="" disabled>
@@ -1486,17 +1597,21 @@ export function OpenImport({
   const sameKind = choices.filter((c) => c.m.kind === kind);
   const sourceBar = (
     <div className="import-sources">
-      {sameKind.length > 1 ? (
+      {sameKind.length > 1 || everyone ? (
         <Select
           aria-label={t("web.import.source")}
-          value={name}
+          value={listed ? "" : name}
           onChange={(event) => {
             const target = sameKind.find(
               (c) => c.d.source.name === event.target.value,
             );
-            if (target) selectSource(target.d, kind);
+            selectSource(target?.d ?? draft, kind);
+            setPeopleFile(kind === "person" && target !== undefined);
           }}
         >
+          {everyone ? (
+            <option value="">{t("web.import.people.allFiles")}</option>
+          ) : null}
           {sameKind.map((c) => (
             <option key={c.d.source.name} value={c.d.source.name}>
               {c.d.source.name}
@@ -1504,7 +1619,7 @@ export function OpenImport({
           ))}
         </Select>
       ) : null}
-      {sourceLine(draft, kind)}
+      {listed ? null : sourceLine(draft, kind)}
     </div>
   );
   const groups = kinds.map((k) => {
@@ -1626,6 +1741,20 @@ export function OpenImport({
         ))}
       {counts ? <p>{words.sum(counts, importTotal(counts))}</p> : null}
       {together > 0 ? <p>{words.sameRows(together)}</p> : null}
+      {newPeople(preview?.outcomes ?? []) > 0 ? (
+        <section className="form-panel">
+          <h2>{t("web.import.kind.person")}</h2>
+          <p>{words.arrive(newPeople(preview?.outcomes ?? []))}</p>
+          <PairsNotice
+            count={pairs.length}
+            shown={false}
+            onShow={() => {
+              showKind("person");
+              setShowPairs(true);
+            }}
+          />
+        </section>
+      ) : null}
       {leftOut.length > 0 ? (
         <section className="form-panel">
           <h2>{t("web.import.leftOut")}</h2>
@@ -1645,6 +1774,42 @@ export function OpenImport({
       </div>
     </div>
   );
+
+  const pairsNotice = (
+    <PairsNotice
+      count={pairs.length}
+      shown={pairsOnly}
+      onShow={(only) => {
+        setShowPairs(only);
+        setFilter("all");
+      }}
+    />
+  );
+  const mergeAction = (
+    <MergeAction
+      chosen={checking ? [] : chosen}
+      onMerge={() => setMerging(true)}
+    />
+  );
+  const peopleDone = (
+    <PeopleDone said={said} onUndo={() => sayPeople(undoLast(people))} />
+  );
+  const filterPeople = (next: Filter) => {
+    setFilter(next);
+    setShowPairs(false);
+  };
+  const mergeDialog =
+    merging && first && second ? (
+      <MergeDialog
+        two={[first, second]}
+        onClose={() => setMerging(false)}
+        onApart={() => {
+          setMerging(false);
+          setTicked(new Set());
+        }}
+        onMerge={(keep, other) => sayPeople(mergeInto(people, keep, other))}
+      />
+    ) : null;
 
   const dialog = asking && preview && mapping && (
     <Modal
@@ -1666,6 +1831,9 @@ export function OpenImport({
               })}
             </p>
           ) : null}
+          {newPeople(preview.outcomes) > 0 ? (
+            <p>{words.arrive(newPeople(preview.outcomes))}</p>
+          ) : null}
           {preview.counts.error > 0 ? (
             <p>{words.dialogErrors(preview.counts.error)}</p>
           ) : null}
@@ -1679,7 +1847,9 @@ export function OpenImport({
             <p>{words.dialogMissing(preview.missing.length)}</p>
           ) : null}
           {drafts
-            .filter((d) => d.matches.some((m) => m.identify === null))
+            .filter((d) =>
+              d.matches.some((m) => m.identify === null && m.kind !== "person"),
+            )
             .map((d) => (
               <ImportNote
                 key={d.source.name}
@@ -1800,60 +1970,95 @@ export function OpenImport({
                 {kind === "part" ? stockActions : null}
                 {originAction}
                 {clearAction}
-                <section className="form-panel">
-                  <h2>{t("web.import.columns")}</h2>
-                  <ul className="import-columns">
-                    <li>{identifyHead}</li>
-                    {table.headers.map((_, index) => (
-                      <li key={index} data-column={index}>
-                        {review(index)}
-                        {columnSelect(index)}
-                      </li>
-                    ))}
-                  </ul>
-                  {undecided.length > 0 ? (
-                    <button
-                      type="button"
-                      className="hum-btn hum-btn--secondary"
-                      onClick={leaveRemaining}
-                    >
-                      {words.leaveRest(undecided.length)}
-                    </button>
-                  ) : null}
-                </section>
-                {preview ? (
+                {listed ? (
                   <section
                     ref={records}
                     tabIndex={-1}
                     className="import-records"
                     aria-label={t("web.import.records")}
                   >
+                    {pairsNotice}
                     <ImportFilters
-                      counts={countImport(visible ?? [])}
-                      missing={missing.length}
+                      counts={countImport(listed)}
+                      missing={0}
                       filter={filter}
-                      onFilter={filterBy}
+                      onFilter={filterPeople}
                       narrow
                     />
-                    {filter === "missing" ? (
-                      <MissingList kind={kind} missing={missing} />
-                    ) : (
-                      <RecordList
-                        key={filter}
-                        kind={kind}
-                        filter={filter}
-                        outcomes={visible ?? []}
-                      />
-                    )}
+                    <RecordList
+                      key={`${filter} ${pairsOnly}`}
+                      kind={kind}
+                      filter={filter}
+                      outcomes={showing}
+                      lead={(person) => (
+                        <Tick person={person} ticked={ticked} onTick={tick} />
+                      )}
+                    />
                     {filter === "error" ? download : null}
                   </section>
-                ) : null}
+                ) : (
+                  <>
+                    <section className="form-panel">
+                      <h2>{t("web.import.columns")}</h2>
+                      <ul className="import-columns">
+                        {identifyHead ? <li>{identifyHead}</li> : null}
+                        {table.headers.map((_, index) => (
+                          <li key={index} data-column={index}>
+                            {review(index)}
+                            {columnSelect(index)}
+                          </li>
+                        ))}
+                      </ul>
+                      {undecided.length > 0 ? (
+                        <button
+                          type="button"
+                          className="hum-btn hum-btn--secondary"
+                          onClick={leaveRemaining}
+                        >
+                          {words.leaveRest(undecided.length)}
+                        </button>
+                      ) : null}
+                    </section>
+                    {preview ? (
+                      <section
+                        ref={records}
+                        tabIndex={-1}
+                        className="import-records"
+                        aria-label={t("web.import.records")}
+                      >
+                        <ImportFilters
+                          counts={countImport(visible ?? [])}
+                          missing={missing.length}
+                          filter={filter}
+                          onFilter={filterBy}
+                          narrow
+                        />
+                        {filter === "missing" ? (
+                          <MissingList kind={kind} missing={missing} />
+                        ) : (
+                          <RecordList
+                            key={filter}
+                            kind={kind}
+                            filter={filter}
+                            outcomes={visible ?? []}
+                          />
+                        )}
+                        {filter === "error" ? download : null}
+                      </section>
+                    ) : null}
+                  </>
+                )}
               </>
             )}
-            <div className="import-narrow-foot">{actions}</div>
+            <div className="import-narrow-foot">
+              {listed ? mergeAction : null}
+              {listed ? peopleDone : null}
+              {actions}
+            </div>
           </>
         )}
         {dialog}
+        {mergeDialog}
       </div>
     );
 
@@ -1872,15 +2077,19 @@ export function OpenImport({
       row: words.number(lines[at]?.row ?? 0),
       outcome: lines[at]?.first ? lines[at].outcome : null,
     })),
-    {
-      key: "source",
-      width: 184,
-      pinned: "wide",
-      className: `is-file${panel === "identify" ? " is-open" : ""}`,
-      head: identifyHead,
-      cell: sourceOf,
-      title: sourceOf,
-    },
+    ...(kind === "person"
+      ? []
+      : [
+          {
+            key: "source",
+            width: 184,
+            pinned: "wide" as const,
+            className: `is-file${panel === "identify" ? " is-open" : ""}`,
+            head: identifyHead,
+            cell: sourceOf,
+            title: sourceOf,
+          },
+        ]),
     ...shownColumns.map((index): GridColumn => {
       const text = (at: number) => {
         const line = lines[at];
@@ -1987,12 +2196,17 @@ export function OpenImport({
                   d.source.name,
                   t(`web.import.kind.${kind}`),
                   target === "identify"
-                    ? t(`web.import.identify.${kind}`)
+                    ? t(`web.import.identify.${kind as NumberedKind}`)
                     : target === "bin"
                       ? t("web.import.binQuestion")
                       : target === "unit"
                         ? t("web.import.unitQuestion")
-                        : words.columnName(d.table?.headers ?? [], target),
+                        : target === "people"
+                          ? words.confirmValues(
+                              "person",
+                              newPeople(preview?.outcomes ?? []),
+                            )
+                          : words.columnName(d.table?.headers ?? [], target),
                   ...(values ? [words.valueCount(values)] : []),
                 ].join(" · "),
               }))}
@@ -2015,7 +2229,37 @@ export function OpenImport({
         </TabPanel>
         {kinds.map((k) => (
           <TabPanel key={k} id={k} className="import-panel is-grid">
-            {k === kind ? (
+            {k !== kind ? null : listed ? (
+              <>
+                {sourceBar}
+                <div className="import-notes">
+                  {notes}
+                  {pairsNotice}
+                </div>
+                <div ref={work} className="import-sheet">
+                  <PeopleGrid
+                    key={`${filter} ${pairsOnly}`}
+                    people={showing}
+                    filter={filter}
+                    compact={compact}
+                    ticked={ticked}
+                    onTick={tick}
+                  />
+                </div>
+                <SheetFoot
+                  counts={countImport(listed)}
+                  missing={0}
+                  filter={filter}
+                  onFilter={filterPeople}
+                  shown=""
+                  only={pairsOnly ? showing.length : undefined}
+                >
+                  {mergeAction}
+                  {peopleDone}
+                  {filter === "error" ? download : null}
+                </SheetFoot>
+              </>
+            ) : (
               <>
                 {sourceBar}
                 <div className="import-notes">
@@ -2059,11 +2303,12 @@ export function OpenImport({
                   {filter === "error" ? download : null}
                 </SheetFoot>
               </>
-            ) : null}
+            )}
           </TabPanel>
         ))}
       </Tabs>
       {dialog}
+      {mergeDialog}
     </>
   );
 }

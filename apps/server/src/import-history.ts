@@ -195,7 +195,8 @@ async function loadedAt(
       ...row,
       ...first,
       holds: its.some(({ holds }) => holds),
-      found: its.length > 0,
+      // People match by identity and never establish a numbered source.
+      found: row.kind !== "person" && its.length > 0,
     };
   });
 }
@@ -798,6 +799,7 @@ export async function sourcesFor(
     name ? { source: name, kind } : {};
   for (const file of ordered) {
     const { kind, identify } = file.mapping;
+    if (kind === "person") continue;
     if (
       identify === null &&
       (history.found.some((l) => l.kind === kind) ||
@@ -806,7 +808,11 @@ export async function sourcesFor(
       return { error: "needs_identifying_column", ...whereOf(file) };
   }
 
-  const named = answersFor(history, files, file_name);
+  const named = answersFor(
+    history,
+    files.filter((f) => f.mapping.kind !== "person"),
+    file_name,
+  );
   if ("error" in named) return named;
   history.hear(named.values());
   const heads = new Map<string, string>();
@@ -843,7 +849,7 @@ export async function sourcesFor(
 
   const answers = new Map<PlanSource, ImportAnswer>();
   for (const file of ordered) {
-    if (!file.continues) continue;
+    if (!file.continues || file.mapping.kind === "person") continue;
     const layout = layoutOf(file);
     const its = history.inList(fromOf(file), file.mapping.kind);
     const last = its.at(-1);
