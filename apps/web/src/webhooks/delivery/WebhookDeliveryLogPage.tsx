@@ -1,6 +1,13 @@
 import type { WebhookInstall } from "@hum/session";
 import { iconSize } from "@hum/tokens";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Checkbox } from "@/checkbox.tsx";
 import { MenuSeparator } from "@/menu.tsx";
 import { Modal, Secondary } from "../../asset-types/TypeDialogs.tsx";
@@ -130,6 +137,41 @@ function LogPage({
   const filtered = isFiltered(state.filters);
   const days = deliveryDays(state.rows, timeZone, new Date());
   const chosen = state.rows.filter(({ id }) => state.chosen.has(id));
+  const showDock =
+    view !== "refused" &&
+    opened === null &&
+    (chosen.length > 0 || resend.kind !== "idle");
+
+  const revealCurrentFocus = useCallback(() => {
+    const target = document.activeElement;
+    if (
+      !page.current ||
+      !document.hasFocus() ||
+      !(target instanceof HTMLElement) ||
+      !list.current?.contains(target)
+    )
+      return;
+    // A pointer press can leave the hidden input matching :focus-visible.
+    // React Aria paints the checkbox ring according to its label instead.
+    const label = target.closest("label");
+    const visible = label
+      ? label.hasAttribute("data-focus-visible")
+      : target.matches(":focus-visible");
+    if (visible) revealFocus(page.current, target, dock.current);
+  }, []);
+
+  // Space can bring up the dock without moving focus. Its first size and
+  // later changes (like a wrapped send result) change the visible list.
+  useLayoutEffect(() => {
+    const bar = dock.current;
+    const scroll = page.current;
+    if (!showDock || !bar || !scroll) return;
+    const resize = new ResizeObserver(revealCurrentFocus);
+    resize.observe(bar, { box: "border-box" });
+    resize.observe(scroll, { box: "border-box" });
+    return () => resize.disconnect();
+  }, [showDock, revealCurrentFocus]);
+
   const reasonFor = (rows: readonly Row[]) =>
     waitReason({
       rows,
@@ -275,8 +317,10 @@ function LogPage({
             ref={list}
             className="dlog-list"
             onFocusCapture={({ target }) => {
-              if (page.current && target.matches(":focus-visible"))
-                revealFocus(page.current, target, dock.current);
+              // Wait for React Aria to mark the label before measuring its ring.
+              if (target.closest("label"))
+                requestAnimationFrame(revealCurrentFocus);
+              else revealCurrentFocus();
             }}
             aria-busy={view === "loading" || undefined}
           >
@@ -302,9 +346,7 @@ function LogPage({
         ) : null}
       </div>
 
-      {view !== "refused" &&
-      opened === null &&
-      (chosen.length > 0 || resend.kind !== "idle") ? (
+      {showDock ? (
         <div ref={dock} className="whlog-dock" tabIndex={-1}>
           <ResendStatus
             state={resend}

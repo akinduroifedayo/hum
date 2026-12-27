@@ -39,6 +39,14 @@ Preconditions:
 18. Add an agent at one of two sites that each have an Admin's webhook for `Agent added`. Only that site's receiver hears of it, and the other site's log stays empty.
 19. With the log open, take away the Admin role, then switch site. Nothing from before stays on the page.
 
+## Keyboard focus in a long delivery log
+
+Use 50 synthetic deliveries with tick boxes and record links. Check the ledger at 100% and 200% browser zoom and stacked entries at 390 and 720 CSS pixels.
+
+- Tab to a tick box in the bottom 50 pixels with nothing chosen. Press Space. The same input keeps focus and its visible label and ring clear the top of the selection bar. Press Space again. The bar goes away without moving focus or jumping back. Clicking a low tick box with the pointer should leave the scroll position alone.
+- Hold a synthetic resend reply. Move keyboard focus back to a low list control, then simulate a lost reply. Check the ring again when the message appears and when narrowing the window wraps it. Repeat with focus outside the list and check the list does not scroll to the old control.
+- Tab and Shift+Tab through the entries with the bar showing. The ring clears both sticky edges. A click on the sticky column headings never activates a row underneath. Open a delivery and press Escape. Focus returns to its opener above the bar.
+
 ## Gotchas
 
 Replace the secret's text in the page before you take a screenshot. To see a restored webhook, set `address` and `address_host` to NULL, `off_reason = 'restore'` and `off_since` on a throwaway database, with `SET hum.actor` first in the same session. Its row offers `Edit` first: it can be switched on once it has an address. The old secret lasts 24 hours after a new one is issued, so use another webhook to prove a second change of secret. The `Private addresses` panel isn't there on Hum Cloud or an unstated install. A private address there says `This address is inside a private network.`, and only Hum Cloud adds which it can reach.
