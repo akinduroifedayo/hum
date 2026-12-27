@@ -335,7 +335,7 @@ export function Row({
   id?: string;
   label: string;
   help?: string | null;
-  error?: string | null;
+  error?: ReactNode;
   hideLabel?: boolean;
   children: (control: {
     id: string;

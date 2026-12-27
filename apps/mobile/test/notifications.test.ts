@@ -306,6 +306,51 @@ describe("the feed", () => {
     assert.equal(grouped.who, "Integration Line Watch");
   });
 
+  it("tells a program's mention and comment, a person's comment and a switched-off webhook apart in one inbox", () => {
+    const program = { name: "Line Watch", kind: "integration" as const };
+    const line = {
+      name: "Integration Line Watch",
+      role: "Technician",
+      program,
+    };
+    const tess = { name: "Tess Sample", role: "Technician" };
+    const inbox = (
+      [
+        ["mentioned", line, "09:41"],
+        ["work_commented", line, "09:42"],
+        ["work_commented", tess, "09:43"],
+        ["webhook_switched_off", null, "09:44"],
+      ] as const
+    ).map(([kind, actor, clock]) =>
+      row({
+        kind,
+        what: { kind, key: kind, params: {} },
+        actor,
+        at: `2026-12-08T${clock}:00Z`,
+        ...(kind === "webhook_switched_off" && {
+          record_table: "webhook",
+          code: null,
+          title: "Line board",
+        }),
+      }),
+    );
+    const shown = inbox.map((one) => {
+      const text = rowText(one, new Date(NOW), UTC);
+      return [text.icon, text.what, text.who, text.when];
+    });
+    assert.deepEqual(shown, [
+      ["at", "Mentioned you", "Integration Line Watch, Technician", "09:41"],
+      ["comment", "Commented", "Integration Line Watch, Technician", "09:42"],
+      ["comment", "Commented", "Tess Sample, Technician", "09:43"],
+      [
+        "alert",
+        "Webhook switched off after 3 days of failed deliveries",
+        "Hum",
+        "09:44",
+      ],
+    ]);
+  });
+
   it("names each kind's icon", () => {
     assert.equal(kindIcon("work_on_hold"), "hold");
     assert.equal(
@@ -344,6 +389,32 @@ describe("the feed", () => {
     assert.equal(text.who, "Hum");
     assert.deepEqual(
       rowTarget(summary, () => true),
+      { kind: "none" },
+    );
+  });
+
+  it("shows that a webhook was switched off, and opens nothing: phones have no webhooks page", () => {
+    const kind = "webhook_switched_off" as const;
+    const off = row({
+      kind,
+      what: { kind, key: "webhookSwitchedOff", params: {} },
+      record_table: "webhook",
+      code: null,
+      title: "Line board",
+      actor: null,
+    });
+    const text = rowText(off, new Date(NOW), UTC);
+    assert.deepEqual(
+      [text.icon, text.title, text.what, text.who],
+      [
+        "alert",
+        "Line board",
+        "Webhook switched off after 3 days of failed deliveries",
+        "Hum",
+      ],
+    );
+    assert.deepEqual(
+      rowTarget(off, () => true),
       { kind: "none" },
     );
   });

@@ -2014,6 +2014,7 @@ export const session = {
     "Connect outside agents: add agents, issue and revoke keys, grant direct writes, make an agent read-only",
   "session.roles.permissions.importRecords.specLabel":
     "Import records and undo an import batch",
+  "session.roles.permissions.setUpWebhooks.specLabel": "Set up webhooks",
   "session.roles.permissions.setUpApprovalRules.specLabel":
     "Set up approval rules and reassign a waiting approval",
   "session.roles.permissions.planWorkOrders.specLabel":
@@ -2325,6 +2326,8 @@ export const session = {
   "session.comments.underGrant": "Written under grant",
   "session.push.placeholder.title": "Hum",
   "session.push.placeholder.body": "New activity in Hum",
+  "session.notifications.what.webhookSwitchedOff":
+    "Webhook switched off after 3 days of failed deliveries",
   "session.notifications.what.assignedToYou": "Assigned to you",
   "session.notifications.what.assignedToCrew": "Assigned to {crew}",
   "session.notifications.what.onHold": "Put on hold",

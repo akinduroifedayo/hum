@@ -1,6 +1,7 @@
 import {
   type Action,
   type AgentProposalKind,
+  type InboxKind,
   isNotificationKind,
   makesNotification,
   NOTIFICATION_EVENTS,
@@ -66,7 +67,7 @@ export interface NotificationMail {
   personId: string;
   address: string;
   siteId: string;
-  kind: NotificationKind;
+  kind: InboxKind;
   record: { table: string; id: string };
 }
 

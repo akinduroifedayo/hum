@@ -22,6 +22,7 @@ import {
   type ProposalTarget,
   type Session,
   type Site,
+  type WebhookInstall,
 } from "@hum/session";
 import type { SiteApproval } from "@hum/session/site-home";
 import {
@@ -295,6 +296,15 @@ import {
   typedInWindow,
   unsavedDraft,
 } from "../unsaved-draft.ts";
+import type { WebhookLogFilters } from "../webhooks/delivery/api.ts";
+import { allSkipped, NO_WEBHOOK_FILTERS } from "../webhooks/delivery/model.ts";
+import { WebhookDeliveryLogPage } from "../webhooks/delivery/WebhookDeliveryLogPage.tsx";
+import {
+  type WebhooksArrival,
+  WebhooksPage,
+} from "../webhooks/WebhooksPage.tsx";
+import { WebhooksTrayContext } from "../webhooks/WebhooksTray.tsx";
+import { maySetUpWebhooks } from "../webhooks-model.ts";
 import { AssetWork, type AssetWorkOrigin } from "../work-orders/AssetWork.tsx";
 import {
   type WorkOrderChoices,
@@ -967,6 +977,57 @@ export function Shell({
     }
     importSiteWas.current = site.id;
   }, [lostImport, notify, session, site.id, site.name, setPage]);
+  // Settings › Webhooks (#1490) is an Admin's too.
+  const mayWebhooks = maySetUpWebhooks(session);
+  const lostWebhooks =
+    (page === "webhooks" || page === "webhook-log") && !mayWebhooks;
+  const webhooksSiteWas = useRef(site.id);
+  useEffect(() => {
+    if (lostWebhooks) {
+      if (webhooksSiteWas.current === site.id)
+        notify(
+          page === "webhook-log"
+            ? t("web.webhookLog.refusedTitle", { site: site.name })
+            : t("web.webhooks.onlyAdmin", { site: site.name }),
+        );
+      setPage(managesSites(session) ? "sites" : "assets");
+    }
+    webhooksSiteWas.current = site.id;
+  }, [lostWebhooks, notify, page, session, site.id, site.name, setPage]);
+  const [webhookLog, setWebhookLog] = useState<{
+    siteId: string;
+    filters: WebhookLogFilters;
+    install: WebhookInstall;
+  } | null>(null);
+  const openedWebhookLog = useCallback(
+    () =>
+      setWebhookLog(
+        (log) => log && { ...log, filters: allSkipped(log.filters) },
+      ),
+    [],
+  );
+  const [webhooksArrive, setWebhooksArrive] = useState<WebhooksArrival | null>(
+    null,
+  );
+  const arrivedAtWebhooks = useCallback(() => setWebhooksArrive(null), []);
+  const openWebhookLog = (
+    filters: Partial<WebhookLogFilters>,
+    install: WebhookInstall,
+  ) =>
+    guard(() => {
+      setWebhookLog({
+        siteId: site.id,
+        filters: { ...NO_WEBHOOK_FILTERS, ...filters },
+        install,
+      });
+      setPage("webhook-log");
+    });
+  const backToWebhooks = () => {
+    const row =
+      webhookLog?.siteId === site.id ? webhookLog.filters.webhookId : null;
+    setWebhooksArrive(row ? { row } : "log");
+    setPage("webhooks");
+  };
   // Settings › Full export (#1466) covers every site, so only an Admin of all
   // sites has it, and switching site changes nothing.
   const fullExportApi = useMemo(() => createFullExportApi(), []);
@@ -1083,6 +1144,8 @@ export function Shell({
                       (page === "ai" && !mayAi) ||
                       (page === "mail-service" && !mayMail) ||
                       (page === "import" && !mayImport) ||
+                      ((page === "webhooks" || page === "webhook-log") &&
+                        !mayWebhooks) ||
                       (page === "full-export" && !mayFullExport) ||
                       (page === "priority" && !mayPriority) ||
                       (page === "hold-reasons" && !mayPriority) ||
@@ -1119,6 +1182,7 @@ export function Shell({
       settings === "approval-rules" ||
       settings === "request-links" ||
       settings === "import" ||
+      settings === "webhooks" ||
       settings === "crews");
   useEffect(() => {
     if (!readsMailTray) return;
@@ -1657,6 +1721,14 @@ export function Shell({
         setPage("reports");
         setReportPlace({ kind: "run", siteId: site.id });
         void runViewer.open(target.run);
+        return;
+      case "webhook":
+        if (!mayWebhooks) {
+          showNotifications();
+          return;
+        }
+        setWebhooksArrive({ row: target.id });
+        setPage("webhooks");
         return;
       case "conflicts":
         openInbox(null);
@@ -3015,6 +3087,11 @@ export function Shell({
     () => (mayImport ? { onOpen: () => guard(() => setPage("import")) } : null),
     [mayImport, guard, setPage],
   );
+  const webhooksTrayRow = useMemo(
+    () =>
+      mayWebhooks ? { onOpen: () => guard(() => setPage("webhooks")) } : null,
+    [mayWebhooks, guard, setPage],
+  );
   const agentsTrayRow = useMemo(
     () =>
       mayPeople
@@ -3035,11 +3112,12 @@ export function Shell({
         account={{ session, email, organisation: sites.organisation }}
         review={reviewContext}
         mailTray={mailTrayRow}
+        webhooksTray={webhooksTrayRow}
         agentsTray={agentsTrayRow}
         importTray={importTrayRow}
       >
         <div
-          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "import" || settings === "full-export" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" || settings === "approval-rules" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "import" || settings === "full-export" || settings === "webhooks" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" || settings === "approval-rules" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
           <Dock
             session={session}
@@ -3929,6 +4007,42 @@ export function Shell({
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
             />
+          ) : settings === "webhooks" ? (
+            <WebhooksPage
+              key={site.id}
+              site={site}
+              online={sites.online}
+              compact={layout === "compact"}
+              notify={notify}
+              tray={{
+                ...settingsLinks,
+                organisation: sites.organisation,
+                siteName: site.name,
+                count: null,
+              }}
+              arrive={webhooksArrive}
+              onArrived={arrivedAtWebhooks}
+              onDeliveries={openWebhookLog}
+              onDirty={dirtyFor.webhooks}
+              onRefused={sites.onSitesChanged}
+            />
+          ) : settings === "webhook-log" ? (
+            <WebhookDeliveryLogPage
+              siteId={site.id}
+              siteName={site.name}
+              personId={assetTypes.identity.personId}
+              timeZone={site.time_zone}
+              online={sites.online}
+              install={webhookLog?.install ?? "unstated"}
+              initial={
+                webhookLog?.siteId === site.id ? webhookLog.filters : undefined
+              }
+              onOpened={openedWebhookLog}
+              onBack={backToWebhooks}
+              onOpenRecord={openDeliveryLogRecord}
+              onSignedOut={sites.onSitesChanged}
+              onRefused={sites.onSitesChanged}
+            />
           ) : settings === "import" ? (
             <ImportPage
               key={site.id}
@@ -4672,6 +4786,7 @@ function ShellContexts({
   account,
   review,
   mailTray,
+  webhooksTray,
   agentsTray,
   importTray,
   children,
@@ -4683,6 +4798,7 @@ function ShellContexts({
   };
   review: ReviewContextValue;
   mailTray: ContextType<typeof MailServiceTrayContext>;
+  webhooksTray: ContextType<typeof WebhooksTrayContext>;
   agentsTray: ContextType<typeof AgentsTrayContext>;
   importTray: ContextType<typeof ImportTrayContext>;
   children: ReactNode;
@@ -4692,7 +4808,9 @@ function ShellContexts({
       <MailServiceTrayContext.Provider value={mailTray}>
         <AgentsTrayContext.Provider value={agentsTray}>
           <ImportTrayContext.Provider value={importTray}>
-            <ProfileProvider {...account}>{children}</ProfileProvider>
+            <WebhooksTrayContext.Provider value={webhooksTray}>
+              <ProfileProvider {...account}>{children}</ProfileProvider>
+            </WebhooksTrayContext.Provider>
           </ImportTrayContext.Provider>
         </AgentsTrayContext.Provider>
       </MailServiceTrayContext.Provider>

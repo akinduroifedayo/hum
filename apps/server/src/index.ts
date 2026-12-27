@@ -8,6 +8,7 @@ import {
   AiConfigError,
   createAiGateway,
   createAiService,
+  installNotice,
   loadAiConfig,
 } from "./ai.ts";
 import { createAiAcceptance } from "./ai-acceptance.ts";
@@ -111,6 +112,11 @@ import { createSyncService } from "./sync.ts";
 import { createTimeSheetExports } from "./time-sheet-exports.ts";
 import { createVendorsService } from "./vendors.ts";
 import { loadWebApp, WebAppConfigError } from "./web-app.ts";
+import { webhookPayload } from "./webhook-payload.ts";
+import { workspaceMaySend } from "./webhook-seams.ts";
+import { createWebhookPoster, createWebhookSaveCheck } from "./webhook-send.ts";
+import { createWebhookSetup } from "./webhook-setup.ts";
+import { startWebhookWorker } from "./webhook-worker.ts";
 import { createWeekDrafts } from "./week-draft.ts";
 import { createWeekPmsService } from "./week-pms.ts";
 import { createWorkOrdersService } from "./work-orders.ts";
@@ -153,6 +159,9 @@ try {
   process.exit(1);
 }
 
+const notice = installNotice(aiConfig.statement);
+if (notice) console.warn(notice);
+
 // `HUM_DEV_FAKE_AI=1 pnpm dev` reads nameplates, drafts close-outs and weeks with
 // an in-process fake. It loads only from source: a build (dist/) never has it.
 const devAi =
@@ -174,6 +183,16 @@ if (devAi)
   console.log(
     "AI: nameplates, close-out drafts and draft weeks answered by the development fake",
   );
+
+async function secretKeyIn(name: string): Promise<Buffer | null> {
+  const value = process.env[name];
+  if (!value) return null;
+  const key = Buffer.from(value, "base64");
+  if (key.length === 32) return key;
+  console.error(`${name} must be 32 bytes in base64`);
+  await pool.end();
+  process.exit(1);
+}
 
 const checkDatabase = databaseUrl
   ? createDatabaseCheck(pool)
@@ -243,15 +262,10 @@ const notifications = createNotificationsService({
 // queued or sent. Without `HUM_PUBLIC_URL` no notification email is queued
 // either: its one job is the Open in Hum button, and Hum has no address to
 // give it.
-let mailSecretKey: Buffer | null = null;
-if (process.env.HUM_MAIL_SECRET_KEY) {
-  mailSecretKey = Buffer.from(process.env.HUM_MAIL_SECRET_KEY, "base64");
-  if (mailSecretKey.length !== 32) {
-    console.error("HUM_MAIL_SECRET_KEY must be 32 bytes in base64");
-    await pool.end();
-    process.exit(1);
-  }
-}
+const mailSecretKey = await secretKeyIn("HUM_MAIL_SECRET_KEY");
+// Seals each webhook's signing secret (#1490). Without it webhooks can still
+// be read and removed, but no secret is made or opened.
+const webhookSecretKey = await secretKeyIn("HUM_WEBHOOK_SECRET_KEY");
 const mailLinkBase = webAddress(publicUrl);
 // How many calls one outside agent's key may make in a minute (#571).
 const agentCallsSetting = process.env.HUM_AGENT_CALLS_PER_MINUTE;
@@ -510,6 +524,18 @@ const services = databaseUrl
         pool,
         secretKey: mailSecretKey,
         sendTest: createSmtpTestSender(mailTarget),
+      }),
+      webhookSetup: createWebhookSetup({
+        mailer: notificationMailer,
+        pool,
+        statement: aiConfig.statement,
+        secretKey: webhookSecretKey,
+        check: createWebhookSaveCheck(),
+        delivery: {
+          maySend: workspaceMaySend,
+          send: createWebhookPoster(),
+          webhookPayload,
+        },
       }),
       push,
       agents: createAgentsService({
@@ -813,6 +839,8 @@ const sendMail = async () => {
 };
 const mailDispatch = mail ? setInterval(sendMail, 5000).unref() : undefined;
 
+const webhookWorker = services && startWebhookWorker(services.webhookSetup);
+
 let webApp: ReturnType<typeof loadWebApp>["webApp"];
 try {
   webApp = loadWebApp().webApp;
@@ -869,7 +897,9 @@ function shutdown() {
   clearInterval(pushDispatch);
   clearInterval(notificationPrune);
   clearInterval(mailDispatch);
-  server.close(() => {
+  const webhooksStopped = webhookWorker?.stop();
+  server.close(async () => {
+    await webhooksStopped;
     pool.end().finally(() => process.exit(0));
   });
 }
