@@ -3128,7 +3128,8 @@ td.wo-muted {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.is-selected > .nq-title {
+.is-selected > .nq-title,
+.is-selected > .nq-heading > .nq-title {
   font-weight: 600;
 }
 :is(.nq-when, .nq-wait) {
