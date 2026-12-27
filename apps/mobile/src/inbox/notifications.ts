@@ -286,6 +286,7 @@ export function kindIcon(
       return "downtime";
     case "priority_one_created":
       return "alert";
+    case "approval_upgrade_summary":
     case "safety_procedure_waiting":
       return "approval";
     case "document_needs_update":
