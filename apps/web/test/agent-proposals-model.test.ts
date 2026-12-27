@@ -1373,7 +1373,10 @@ it("says a move waits for approval, and reads it again when a confirm is refused
     returned: reason,
   };
   const proposal = view({ kind: "status_move", move, rows: [] });
-  assert.equal(returnedLine(proposal), reason);
+  assert.equal(
+    returnedLine(proposal),
+    `WO-1042: Hum couldn’t save Plant Copilot’s proposal, so it’s waiting again. ${reason}`,
+  );
   assert.deepEqual(moveBlock(proposal.move), {
     reason,
     wait: "Waits for approval",

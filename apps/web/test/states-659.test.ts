@@ -443,6 +443,38 @@ describe("offline with nothing loaded: no Try again, reload on reconnect (#662)"
     assert.equal(reloads, 1);
   });
 
+  it("notifications: the feed hands its load error the offline flag and retry", () => {
+    const source = read("notifications/NotificationList.tsx");
+    assert.match(
+      source,
+      /<LoadError online=\{n\.online\} onRetry=\{n\.retry\}/,
+    );
+    assert.match(
+      source,
+      /<LoadFailed\b[^>]*offline=\{!online\}[^>]*onRetry=\{onRetry\}/,
+    );
+  });
+
+  it("upgrade orders reload on reconnect and offer retry only on online failure", () => {
+    const source = read("notifications/NotificationList.tsx");
+    const details = source.match(
+      /!options\.online && !page \? \((.*?)\) : options\.online && status === "failed" \? \((.*?)\) :/s,
+    );
+    assert.ok(details?.[1] && details[2]);
+    assert.match(
+      details[1],
+      /<LoadFailed\s+offline\s+[^>]*body=\{statesCopy\.connectWorkOrders\}/,
+    );
+    assert.doesNotMatch(details[1], /onRetry|<TryAgain/);
+    assert.match(details[2], /<TryAgain onClick=\{more\}/);
+
+    const hook = read("notifications/useUpgradeOrders.ts");
+    assert.match(
+      hook,
+      /if \(online\) void read\(\);[\s\S]*?\}, \[[^\]]*\bonline\b/,
+    );
+  });
+
   for (const page of [
     "ai/AiSettingsPage.tsx",
     "priority/PrioritySettingsPage.tsx",
@@ -451,7 +483,6 @@ describe("offline with nothing loaded: no Try again, reload on reconnect (#662)"
     "shell/WorkSheet.tsx",
     "work-orders/WorkOrdersPage.tsx",
     "guest/GuestShell.tsx",
-    "notifications/NotificationList.tsx",
   ]) {
     it(`${page} hands its load error the offline flag and its reload`, () => {
       const source = read(page);

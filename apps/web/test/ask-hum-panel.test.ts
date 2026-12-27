@@ -1423,9 +1423,11 @@ describe("the ways into Ask Hum", () => {
   });
 
   it("closes the draft's form when the page changes", () => {
-    assert.match(
-      shell,
-      /const setPage = useCallback\(\s*\(next: ShellPage\) => \{\s*setAskReview\(null\);\s*askPrompt\.cancel\(\);/,
+    const navigation = shell.match(
+      /const setPage = useCallback\(\s*\(next: ShellPage\) => \{([^}]*)setPageState\(next\);/,
     );
+    assert.ok(navigation?.[1]);
+    assert.match(navigation[1], /setAskReview\(null\);/);
+    assert.match(navigation[1], /askPrompt\.cancel\(\);/);
   });
 });
