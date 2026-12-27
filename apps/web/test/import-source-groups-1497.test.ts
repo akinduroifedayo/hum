@@ -884,6 +884,21 @@ describe("Which system is it from?", () => {
     return { page, said, pick, values, submit, off, value, key };
   };
 
+  it("lets focus bring the question heading into view after scrolling", () => {
+    const { page } = drawn({ options: [NORTH, SOUTH] });
+    const { type, props } = one(page.tree(), "Question");
+    let revealed = false;
+    mount(type as Drawn["type"], props, (element) => {
+      if (element.type !== "h2") return null;
+      return {
+        focus(options?: FocusOptions) {
+          revealed = !options?.preventScroll;
+        },
+      };
+    }).tree();
+    assert.ok(revealed);
+  });
+
   it("chooses nothing for the Admin where Hum can't tell", () => {
     const q = drawn({ options: [NORTH, SOUTH, ALL] });
     assert.equal(q.value(), null);
