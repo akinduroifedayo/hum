@@ -654,6 +654,7 @@ export const web = {
   "web.ai-copy.aiCopy.onTitle": "AI is on",
   "web.ai-copy.aiCopy.offTitle": "AI is off for this site",
   "web.ai-copy.aiCopy.unavailableTitle": "AI provider couldn’t be reached",
+  "web.ai-copy.aiCopy.setUpAgainTitle": "AI provider must be set up again",
   "web.ai-copy.aiCopy.atSite": "AI at this site",
   "web.ai-copy.aiCopy.provider": "Provider in use",
   "web.ai-copy.aiCopy.providerGroup": "Provider",
@@ -1855,8 +1856,8 @@ export const web = {
   "web.auth-copy.authCopy.setupTitles": "Set up Hum",
   "web.auth-copy.authCopy.setupTitles.2": "Create your admin login",
   "web.auth-copy.authCopy.setupTitles.3": "Add your first site",
-  "web.auth-copy.authCopy.setupIntro":
-    "This server is new. Create your organisation, your admin login and your first site.",
+  "web.auth-copy.authCopy.setupIntroChosen":
+    "Create your organisation, your admin login and your first site.",
   "web.auth-copy.authCopy.adminIntro":
     "You’ll be the first Admin of {organisation}. You can invite everyone else later.",
   "web.auth-copy.authCopy.siteIntro":
@@ -6129,6 +6130,8 @@ export const web = {
   "web.deliveryLog.mail.interrupted": "Hum stopped before the server answered.",
   "web.deliveryLog.mail.interruptedHint":
     "Hum didn’t hear whether it left, and tries again while mail service is on.",
+  "web.deliveryLog.mail.interruptedRestored":
+    "Hum couldn’t confirm delivery. It won’t resend this email after restore.",
   "web.deliveryLog.mail.unknown": "Hum couldn’t send the email.",
   "web.deliveryLog.mail.settingsHint": "Check the settings, then send a test.",
   "web.deliveryLog.tried": "Tried {count} times",
@@ -6271,6 +6274,197 @@ export const web = {
   "web.fullExport.toast.ready": "The full export is ready",
   "web.fullExport.toast.failed": "Couldn’t finish the full export",
   "web.fullExport.toast.open": "Open",
+  "web.restore.choice.title": "Set up Hum",
+  "web.restore.choice.intro":
+    "This server is new. Start with an empty Hum, or bring one back from a full export.",
+  "web.restore.choice.fresh": "Start fresh",
+  "web.restore.choice.freshHelp":
+    "Create your organisation, your admin login and your first site.",
+  "web.restore.choice.restore": "Restore from an export",
+  "web.restore.choice.restoreHelp":
+    "Bring back a whole Hum as it was: records, photos, people and history.",
+  "web.restore.offline":
+    "Restoring needs a connection. Check Wi-Fi or the network, then try again.",
+  "web.restore.tryAgain": "Try again",
+  "web.restore.file.title": "Choose the export",
+  "web.restore.file.intro":
+    "The ZIP file that Hum made under Settings › Full export. Give this server the old server’s address before you start, so phones find it. Nothing is restored until you say so.",
+  "web.restore.file.drop": "Drop the ZIP file here",
+  "web.restore.file.choose": "Choose file",
+  "web.restore.file.roomLeast":
+    "This file needs at least {needed} free, and the server has {free}. Make room, then choose it again.",
+  "web.restore.file.roomUnknown":
+    "The server doesn’t have enough room for this file. Make room, then choose it again.",
+  "web.restore.room.gb": "{value} GB",
+  "web.restore.room.mb": "{value} MB",
+  "web.restore.file.gone":
+    "The server no longer has this file. Choose it again.",
+  "web.restore.file.unreadable":
+    "This browser can’t read the file any more. Choose it again.",
+  "web.restore.upload.keepOpen":
+    "Keep this page open. If the connection drops, Hum carries on where it stopped.",
+  "web.restore.upload.sending": "Uploading, {done} of {total}",
+  "web.restore.upload.waiting": "Waiting for the connection, {done} of {total}",
+  "web.restore.upload.progress": "How much of the file is uploaded",
+  "web.restore.upload.stop": "Stop",
+  "web.restore.upload.saidSending": "Uploading",
+  "web.restore.upload.saidWaiting": "Waiting for the connection",
+  "web.restore.check.busy": "Checking the files",
+  "web.restore.check.done":
+    "Every file is here and none has changed since the export was made.",
+  "web.restore.check.change": "Change",
+  "web.restore.check.from": "From",
+  "web.restore.check.made": "Made",
+  "web.restore.check.madeBy": "{day} at {time} by {name}",
+  "web.restore.check.holds": "Holds",
+  "web.restore.check.records": {
+    one: "{total} record",
+    other: "{total} records",
+  },
+  "web.restore.check.files": { one: "{total} file", other: "{total} files" },
+  "web.restore.check.all": "{records}, {files}, {size}",
+  "web.restore.check.hum": "Hum",
+  "web.restore.check.version": "Version {version}. This server runs {current}",
+  "web.restore.check.older":
+    "Version {version}. This server runs {current} and brings it up to date",
+  "web.restore.admin.title": "Create your admin login",
+  "web.restore.admin.intro":
+    "Passwords are never in an export. Choose which Admin you are and set a new one.",
+  "web.restore.admin.youAre": "You are",
+  "web.restore.admin.choose": "Choose an Admin",
+  "web.restore.admin.option": "{name}, {email}",
+  "web.restore.admin.blank": "Choose which Admin you are.",
+  "web.restore.admin.notEligible":
+    "This person can’t sign in as an Admin. Choose another.",
+  "web.restore.means.title": "Hum goes back to {day}, {time}",
+  "web.restore.means.intro": "That is when this export was made.",
+  "web.restore.means.work": "Work done after that isn’t in it",
+  "web.restore.means.workBody":
+    "Anything saved in the old Hum since {day}, {time} won’t come back. Stop work there before you go on.",
+  "web.restore.means.phones": "Phones sign in again and download everything",
+  "web.restore.means.phonesBody":
+    "Phones look for Hum at the old server’s address, so this server must have it and the old one must be off. Once a phone has everything, changes still waiting on it are sent and saved once. Where one differs from what came back, a person chooses. Changes the old Hum had already saved after {time} are not on phones to send again.",
+  "web.restore.means.passwords": "Everyone sets a new password",
+  "web.restore.means.passwordsBody":
+    "Work, history and roles are as they were. Passwords and keys were never in the export.",
+  "web.restore.means.off": "Some things come back switched off",
+  "web.restore.means.offBody":
+    "Webhooks, automation rules, agents and integrations, and invitations. You switch them on afterwards. A restore tells nobody and sends nothing.",
+  "web.restore.means.restore": "Restore {organisation}",
+  "web.restore.means.starting": "Starting the restore…",
+  "web.restore.refused.title": "This export can’t be restored",
+  "web.restore.refused.changed": {
+    one: "One file isn’t the same as when the export was made. It was damaged or changed since.",
+    other:
+      "{many} files aren’t the same as when the export was made. They were damaged or changed since.",
+  },
+  "web.restore.refused.missing": {
+    one: "One file that belongs in it is missing.",
+    other: "{many} files that belong in it are missing.",
+  },
+  "web.restore.refused.damaged": "It was damaged or changed since it was made.",
+  "web.restore.refused.after":
+    "Nothing was restored. Download the export again, or make a new one in the old Hum.",
+  "web.restore.refused.fileChanged": "Changed",
+  "web.restore.refused.fileMissing": "Missing",
+  "web.restore.refused.files": "Files that are changed or missing",
+  "web.restore.refused.more": {
+    one: "Show {count} more",
+    other: "Show {count} more",
+  },
+  "web.restore.refused.limit":
+    "It holds more than this server can restore. Nothing was restored.",
+  "web.restore.refused.newerTitle": "This export is from a newer Hum",
+  "web.restore.refused.newer":
+    "It was made with Hum {found}, and this server runs Hum {supported}. Update this server to {found} or later, then choose the file again.",
+  "web.restore.refused.newerUnknown":
+    "This server runs an older Hum than the one that made it. Update this server, then choose the file again.",
+  "web.restore.refused.notHumTitle": "This isn’t a full export from Hum",
+  "web.restore.refused.notHum":
+    "{file} isn’t a file that Hum made. Choose the ZIP as it was downloaded, not one packed again.",
+  "web.restore.refused.notHumUnnamed":
+    "This isn’t a file that Hum made. Choose the ZIP as it was downloaded, not one packed again.",
+  "web.restore.refused.another": "Choose another file",
+  "web.restore.refused.setUpTitle": "This server is already set up",
+  "web.restore.refused.setUp":
+    "Someone set it up while this page was open. An export only goes into a new server, so nothing here can be overwritten.",
+  "web.restore.many.2": "Two",
+  "web.restore.many.3": "Three",
+  "web.restore.many.4": "Four",
+  "web.restore.many.5": "Five",
+  "web.restore.many.6": "Six",
+  "web.restore.many.7": "Seven",
+  "web.restore.many.8": "Eight",
+  "web.restore.many.9": "Nine",
+  "web.restore.busy.title": "Restoring {organisation}",
+  "web.restore.busy.titleOther": "Restoring an export",
+  "web.restore.busy.intro":
+    "You can close this page and open this address again to see how far it is.",
+  "web.restore.busy.progress": "How much is restored",
+  "web.restore.busy.left": {
+    one: "About {count} minute left",
+    other: "About {count} minutes left",
+  },
+  "web.restore.busy.finishing": "Everything is copied. Finishing the restore",
+  "web.restore.busy.of": "{done} of {total}",
+  "web.restore.busy.next": "Next",
+  "web.restore.busy.done": "Restored",
+  "web.restore.busy.now": "Restoring now",
+  "web.restore.busy.offline": "The restore runs on the server and goes on.",
+  "web.restore.stopped.title": "The restore stopped",
+  "web.restore.stopped.noRoom":
+    "The server ran out of room. Hum took everything out again, so this server is new, as before.",
+  "web.restore.stopped.noRoomNeeds":
+    "The server ran out of room. Hum took everything out again, so this server is new, as before. It needs about {size} free.",
+  "web.restore.stopped.interrupted":
+    "The server restarted. Hum took everything out again, so this server is new, as before.",
+  "web.restore.stopped.failed":
+    "Something went wrong on the server. Hum took everything out again, so this server is new, as before.",
+  "web.restored.title": "{organisation} is back",
+  "web.restored.lede": "Hum is as it was {moment}. Nobody else has been told.",
+  "web.restored.back": "{records} and {files} came back, all checked",
+  "web.restored.records": { one: "{n} record", other: "{n} records" },
+  "web.restored.files": { one: "{n} file", other: "{n} files" },
+  "web.restored.finished": "Finished {moment}.",
+  "web.restored.off.title": "Came back switched off",
+  "web.restored.again.title": "Set up again",
+  "web.restored.webhooks": "Webhooks, {n}",
+  "web.restored.webhooks.line":
+    "Each gets a new signing secret. Put it in the system that listens.",
+  "web.restored.automations": "Automation rules, {n}",
+  "web.restored.automations.line": "Look through each one, then switch it on.",
+  "web.restored.agents": "Agents and integrations, {n}",
+  "web.restored.agents.line": "Each needs a new key. The old ones don’t work.",
+  "web.restored.invitations": "Invitations, {n}",
+  "web.restored.invitations.line":
+    "Make a new link for each one. The old links don’t work.",
+  "web.restored.mail": { one: "Mail", other: "Mail, {n} sites" },
+  "web.restored.mail.line":
+    "Type the mail server’s password again. Hum can’t email anyone until then.",
+  "web.restored.passwords": "Passwords for everyone else, {n}",
+  "web.restored.passwords.line":
+    "With mail set up, each person uses Forgot password. Without it, copy a reset link for each.",
+  "web.restored.ai": "AI",
+  "web.restored.ai.line":
+    "Enter the provider’s key again. Everything else in Hum works without it.",
+  "web.restored.open": "Open",
+  "web.restored.openRow": "Open {name}",
+  "web.restored.toFinish": "{n} to finish",
+  "web.restored.settles":
+    "Each line goes when it’s settled. What you leave off stays off.",
+  "web.restored.close": "Close this list",
+  "web.restored.closing": "Closing…",
+  "web.restored.closeFailed": "Hum couldn’t close the list. Try again.",
+  "web.restored.offline": "No connection. This is the list as Hum last had it.",
+  "web.restored.notChecked":
+    "Hum couldn’t check what a restore left to finish. You can still make and download an export.",
+  "web.offSinceRestore.agent": "Off since the restore on {day}",
+  "web.offSinceRestore.link": "Link off since the restore on {day}",
+  "web.offSinceRestore.password": "No password since the restore",
+  "web.offSinceRestore.filter.agent": "Off since the restore",
+  "web.offSinceRestore.filter.link": "Link off since the restore",
+  "web.offSinceRestore.issueKey": "Switch on and issue new key",
+  "web.offSinceRestore.makeLink": "Make new link",
   "web.mailService.title": "Mail service",
   "web.mailService.lede":
     "Hum emails invites, password resets, requester updates and the notifications people choose, through your own mail server. Applies to {site} only.",
@@ -6280,6 +6474,8 @@ export const web = {
   "web.mailService.meta.failed": "Failed",
   "web.mailService.statusOff":
     "Off · Nothing is emailed at {site}. Invites and password resets use copied links.",
+  "web.mailService.statusOffSinceRestore":
+    "Off since the restore on {day} · Type the password, then save. Invites and password resets use copied links until then.",
   "web.mailService.statusSent": "On · last email sent {time}",
   "web.mailService.statusNoneSent": "On · no email sent yet",
   "web.mailService.failedToday": "Last send failed · {time} today",
@@ -10393,6 +10589,8 @@ export const web = {
     "{value} sits under it and stays where it is, so it can’t move without it.",
   "web.import.reason.difference":
     "{field} is {hum} in Hum and {file} in the file",
+  "web.import.undo.restored":
+    "Hum was restored from an export since {name}, so this import can't be undone.",
   "web.import.undo.action": "Undo {name}",
   "web.import.undo.first": "Undo {name} first",
   "web.import.undo.title": "Undo {name}?",

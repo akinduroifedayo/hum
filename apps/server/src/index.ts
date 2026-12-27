@@ -101,6 +101,13 @@ import { createReportTrash } from "./report-trash.ts";
 import { createReportVersionsService } from "./report-versions.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
+import {
+  databaseDisk,
+  NO_DISK,
+  RestoreConfigError,
+  restoreDiskSettings,
+} from "./restore-config.ts";
+import { startRestoreSetup } from "./restore-startup.ts";
 import { createSerialSpareInspectionService } from "./serial-spare-inspection-store.ts";
 import { createSimilarFixSummaries } from "./similar-fixes-summary.ts";
 import { createSitePerformanceService } from "./site-performance.ts";
@@ -174,6 +181,20 @@ if (devAi)
   console.log(
     "AI: nameplates, close-out drafts and draft weeks answered by the development fake",
   );
+
+// First run's restore (#1487) needs to know the room on the database's disk.
+let restore: ReturnType<typeof startRestoreSetup> | undefined;
+try {
+  const settings = await restoreDiskSettings(process.env);
+  const disk = databaseUrl && (await databaseDisk(pool, settings));
+  if (disk) restore = startRestoreSetup(databaseUrl, disk);
+  else if (databaseUrl) console.log(NO_DISK);
+} catch (err) {
+  if (!(err instanceof RestoreConfigError)) throw err;
+  console.error(err.message);
+  await pool.end();
+  process.exit(1);
+}
 
 const checkDatabase = databaseUrl
   ? createDatabaseCheck(pool)
@@ -517,6 +538,7 @@ const services = databaseUrl
         callsPerMinute: agentCallsPerMinute,
       }),
       agentProposals: createAgentProposalsService({ pool }),
+      ...(restore && { restoreSetup: restore.setup }),
     }
   : undefined;
 
@@ -575,6 +597,24 @@ const fullExportSweep = services
   ? setInterval(sweepFullExports, 60 * 1000).unref()
   : undefined;
 void sweepFullExports();
+
+// Exports uploaded at first run and then left lose their file (#1487).
+let sweepingRestoreUploads = false;
+const sweepRestoreUploads = async () => {
+  if (!restore || sweepingRestoreUploads) return;
+  sweepingRestoreUploads = true;
+  try {
+    await restore.sweep();
+  } catch (err) {
+    console.error("could not clear uploaded exports:", err);
+  } finally {
+    sweepingRestoreUploads = false;
+  }
+};
+const restoreUploadSweep = restore
+  ? setInterval(sweepRestoreUploads, 60 * 1000).unref()
+  : undefined;
+void sweepRestoreUploads();
 
 let sweepingReportSchedules = false;
 const sweepReportSchedules = async () => {
@@ -855,6 +895,7 @@ function shutdown() {
   clearInterval(reportExportSweep);
   clearInterval(fullExportSweep);
   services?.fullExports.stop();
+  clearInterval(restoreUploadSweep);
   clearInterval(reportScheduleSweep);
   clearInterval(reviewFinalizer);
   clearInterval(proposalFinalizer);
@@ -870,7 +911,7 @@ function shutdown() {
   clearInterval(notificationPrune);
   clearInterval(mailDispatch);
   server.close(() => {
-    pool.end().finally(() => process.exit(0));
+    Promise.all([pool.end(), restore?.close()]).finally(() => process.exit(0));
   });
 }
 process.on("SIGINT", shutdown);

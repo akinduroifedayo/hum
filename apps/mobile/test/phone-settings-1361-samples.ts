@@ -301,9 +301,9 @@ export const agentShows: Record<string, Show> = {
 
 // ---------------------------------------------------------------- AI
 
-const AI = `/api/sites/${SITE.id}/ai`;
+export const AI = `/api/sites/${SITE.id}/ai`;
 const SAMPLE = { id: "sample-ai", label: "Sample AI" };
-const ai = (over: Partial<AiSettingsView> = {}): AiSettingsView => ({
+export const ai = (over: Partial<AiSettingsView> = {}): AiSettingsView => ({
   site_id: SITE.id,
   install: "self_host",
   version: 3,
@@ -363,7 +363,7 @@ export const aiRoutes = (routes: Routes = {}): Routes => ({
   "GET /api/sites": ok({ sites: [site()], may_create: true }),
   ...routes,
 });
-const showAi = async (
+export const showAi = async (
   look: Look,
   routes: Routes = {},
   props: Record<string, unknown> = {},

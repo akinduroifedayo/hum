@@ -140,6 +140,7 @@ export function parseAuditEntry(value: unknown): AuditEntryView {
     ...(e.created === true ? { created: true } : {}),
     ...(e.clash === true ? { clash: true } : {}),
     ...(e.intervalDismissed === true ? { intervalDismissed: true } : {}),
+    ...(e.restored === true ? { restored: true } : {}),
     actorId: text(e.actorId, "actorId"),
     actorName: text(e.actorName, "actorName"),
     actorRole: typeof role === "string" && isRole(role) ? role : null,

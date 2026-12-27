@@ -485,6 +485,9 @@ export const server = {
   "server.audit.loginAction.emailChanged": "Email changed",
   "server.audit.fullExport.made": "Full export made",
   "server.audit-columns.AUDIT_COLUMNS.full_export.byte_size": "Size",
+  "server.audit.restoreCompletion.made": "Restored from an export",
+  "server.audit-columns.AUDIT_COLUMNS.restore_completion.package_at":
+    "Went back to",
   "server.audit.actionOf.53": "Sign-in locked after 10 wrong tries",
   "server.audit.actionOf.54": "AI settings changed",
   "server.audit.actionOf.55": "Work priority changed",

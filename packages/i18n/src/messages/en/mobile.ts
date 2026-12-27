@@ -1421,6 +1421,10 @@ export const mobile = {
     "Ask the person who invited you if you need access again.",
   "mobile.auth.copy.guestEnded.reason.ended_by_person":
     "Your access was ended. Ask the person who invited you if you need it again.",
+  "mobile.auth.copy.sessionEnded.restored":
+    "Hum was restored from an export. Sign in to {organisation} again to carry on.",
+  "mobile.auth.copy.firstRun.restore":
+    "Bringing back an export? Open this server’s address in a browser on a computer.",
   "mobile.auth.copy.sessionEnded.body":
     "This phone hasn’t connected to Hum for 30 days. Sign in to {organisation} again to carry on.",
   "mobile.auth.copy.sessionEnded.queuedChip": "Queued · {n}",
@@ -2764,6 +2768,7 @@ export const mobile = {
   "mobile.ai.onTitle": "AI is on",
   "mobile.ai.offTitle": "AI is off for this site",
   "mobile.ai.unavailableTitle": "AI provider couldn’t be reached",
+  "mobile.ai.setUpAgainTitle": "AI provider must be set up again",
   "mobile.ai.tryAgain": "Try again",
   "mobile.ai.providerGroup": "Provider",
   "mobile.ai.atSite": "AI at this site",

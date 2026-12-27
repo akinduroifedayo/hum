@@ -1,0 +1,307 @@
+import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
+import {
+  Uint8ArrayReader,
+  Uint8ArrayWriter,
+  ZipReader,
+  ZipWriter,
+} from "@zip.js/zip.js";
+import { writePackage } from "../src/full-export-build.ts";
+import { checkRestore } from "../src/restore-reader.ts";
+import { type About, sha256 } from "./full-export-package.ts";
+import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
+export const server = { version: "v1.10.0", migrations: [] as string[] };
+export const limits = {
+  metadataBytes: 8 * 1024 ** 2,
+  entries: 10000,
+  expandedBytes: 128 * 1024 ** 2,
+  indexedRows: 10000,
+  lineBytes: 2 * 1024 ** 2,
+};
+export const part = 65536;
+export const manual = randomBytes(part * 3 + 13);
+export const flagPhoto = Buffer.concat([
+  Buffer.from([255, 216, 255]),
+  randomBytes(61),
+]);
+export const photo = randomBytes(part * 10 + 13);
+export const partial = randomBytes(part);
+
+export async function fixture(
+  path: string,
+  seed?: (
+    pool: import("pg").Pool,
+    admin: string,
+    site: string,
+    local: string,
+    h: SyncHarness,
+  ) => Promise<void>,
+) {
+  let admin: string;
+  const h = await startSyncHarness();
+  try {
+    admin = h.admin;
+    const ended = await h.person("Ena Past", "Admin");
+    const local = await h.person("Ivo West");
+    const site_id = (await h.createSite("Tinmill", [local], ["Admin"])).id;
+    const { organisation_id } =
+      (
+        await h.pool.query<{ organisation_id: string }>(
+          "SELECT organisation_id FROM site WHERE id=$1",
+          [site_id],
+        )
+      ).rows[0] ?? {};
+    assert.ok(organisation_id);
+    await withActor(h.pool, h.admin, async (tx) => {
+      await updateRecord(tx, "person", ended, {
+        access_ended_at: new Date(),
+        access_ended_by: admin,
+      });
+      const location = await createRecord(tx, "location", {
+        site_id,
+        name: 'Room "B"\nwest',
+        code: "B",
+      });
+      const doc = await createRecord(tx, "document", {
+        id: randomUUID(),
+        organisation_id,
+        site_id,
+        location_id: location.id,
+        title: "Room manual",
+      });
+      const chunks = Array.from(
+        { length: Math.ceil(manual.length / part) },
+        (_, i) => manual.subarray(i * part, (i + 1) * part),
+      );
+      const version = await createRecord(tx, "document_version", {
+        id: randomUUID(),
+        organisation_id,
+        site_id,
+        document_id: doc.id,
+        file_name: "Room.PDF",
+        mime_type: "application/pdf",
+        byte_size: manual.length,
+        part_size: part,
+        part_count: chunks.length,
+        digest: sha256(
+          Buffer.concat(chunks.map((b) => Buffer.from(sha256(b), "hex"))),
+        ),
+      });
+      for (const [part_index, data] of chunks.entries())
+        await createRecord(tx, "document_part", {
+          organisation_id,
+          site_id,
+          version_id: version.id,
+          part_index,
+          byte_size: data.length,
+          sha256: sha256(data),
+          data,
+        });
+      await updateRecord(tx, "document_version", version.id, {
+        verified_at: new Date(),
+        number: 1,
+      });
+      await createRecord(tx, "equipment_flag_photo", {
+        site_id,
+        data: flagPhoto.toString("base64"),
+      });
+      const order = await createRecord(tx, "work_order", {
+        site_id,
+        location_id: location.id,
+        title: "Check pin",
+        work_type: "inspection",
+        urgency: "normal",
+        priority: 3,
+        target_from: new Date(),
+        finish_by: new Date(),
+      });
+      for (const kind of ["photo", "partial", "deleted"]) {
+        const data =
+          kind === "photo"
+            ? photo
+            : kind === "partial"
+              ? Buffer.concat([randomBytes(part), partial])
+              : randomBytes(700);
+        const pieces = Array.from(
+          { length: Math.ceil(data.length / part) },
+          (_, i) => data.subarray(i * part, (i + 1) * part),
+        );
+        const recording = kind === "deleted";
+        const media = await createRecord(tx, "media", {
+          id: randomUUID(),
+          site_id,
+          work_order_id: order.id,
+          kind: recording ? "recording" : "photo",
+          mime_type: recording ? "audio/mp4" : "image/jpeg",
+          byte_size: data.length,
+          part_size: part,
+          part_count: pieces.length,
+          digest: sha256(
+            Buffer.concat(pieces.map((b) => Buffer.from(sha256(b), "hex"))),
+          ),
+          ...(recording && { duration_ms: 1200 }),
+        });
+        for (const [part_index, data] of pieces.entries()) {
+          if (kind === "partial" && part_index === 0) continue;
+          await createRecord(tx, "media_part", {
+            site_id,
+            media_id: media.id,
+            part_index,
+            byte_size: data.length,
+            sha256: sha256(data),
+            data,
+          });
+        }
+        if (kind !== "partial")
+          await updateRecord(tx, "media", media.id, {
+            verified_at: new Date(),
+          });
+        if (recording) {
+          await updateRecord(tx, "media", media.id, {
+            purged_at: new Date(),
+            purge_reason: "deleted",
+          });
+          await tx.client.query(
+            "UPDATE media_part SET data = NULL WHERE media_id = $1",
+            [media.id],
+          );
+          await removeRecord(tx, "media", media.id);
+        }
+      }
+    });
+    await seed?.(h.pool, admin, site_id, local, h);
+    server.migrations = (
+      await h.pool.query<{ name: string }>("SELECT name FROM schema_migration")
+    ).rows.map((r) => r.name);
+    await writeArchive(h.pool, admin, path);
+  } finally {
+    await h.close();
+  }
+  return admin;
+}
+
+export async function readArchive(path: string) {
+  const original = new Map<string, Uint8Array>();
+  const zip = new ZipReader(new Uint8ArrayReader(await readFile(path)), {
+    useWebWorkers: false,
+  });
+  for (const e of await zip.getEntries()) {
+    assert.ok(!e.directory);
+    original.set(e.filename, await e.getData(new Uint8ArrayWriter()));
+  }
+  await zip.close();
+  return original;
+}
+export async function editArchive(
+  original: Map<string, Uint8Array>,
+  dir: string,
+  edit: (m: About, files: Map<string, Uint8Array>) => void,
+) {
+  const files = new Map(original);
+  const about = JSON.parse(
+    new TextDecoder().decode(files.get("about.json")),
+  ) as About;
+  edit(about, files);
+  files.set("about.json", Buffer.from(JSON.stringify(about)));
+  const zip = new ZipWriter(new Uint8ArrayWriter(), {
+    useWebWorkers: false,
+    zip64: true,
+    level: 0,
+  });
+  for (const [name, data] of files)
+    await zip.add(name, new Uint8ArrayReader(data));
+  const other = join(dir, "variant.zip");
+  await writeFile(other, await zip.close());
+  return other;
+}
+/** Leaves an empty table out, as a package from before the table does. */
+export function omitEmpty(
+  m: About,
+  files: Map<string, Uint8Array>,
+  table: string,
+) {
+  const record = m.records[table];
+  assert.ok(record && record.count === 0);
+  files.delete(record.path);
+  m.files = m.files.filter((f) => f.path !== record.path);
+  delete m.records[table];
+}
+export function replace(
+  m: About,
+  files: Map<string, Uint8Array>,
+  path: string,
+  text: string,
+) {
+  const data = Buffer.from(text);
+  files.set(path, data);
+  const f = m.files.find((f) => f.path === path);
+  assert.ok(f);
+  f.bytes = data.length;
+  f.sha256 = sha256(data);
+}
+
+/** An archive from before 0217 cannot contain refresh history. */
+export function before0217(m: About, files: Map<string, Uint8Array>) {
+  omitEmpty(m, files, "import_batch_missing");
+  omitEmpty(m, files, "import_batch_refresh");
+}
+
+/** Takes out the table migration 0200 added, as a Hum before it packed one. */
+export function before0200(m: About, files: Map<string, Uint8Array>) {
+  const file = m.records.restore_off;
+  assert.ok(file);
+  delete m.records.restore_off;
+  m.files = m.files.filter((f) => f.path !== file.path);
+  files.delete(file.path);
+}
+
+/** Today's code needs the table to run or export a database from before 0200. */
+export const standInRestoreOff = (owner: import("pg").Pool) =>
+  owner.query(
+    `CREATE TABLE restore_off (kind text, record_id uuid, kept jsonb,
+       settled_at timestamptz, PRIMARY KEY (kind, record_id));
+     GRANT SELECT, UPDATE ON restore_off TO PUBLIC`,
+  );
+
+async function writeArchive(
+  pool: import("pg").Pool,
+  admin: string,
+  path: string,
+) {
+  const db = await pool.connect();
+  try {
+    await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    const chunks: Uint8Array[] = [];
+    await writePackage(
+      {
+        db,
+        snapshotAt: new Date(),
+        madeBy: admin,
+        humVersion: "1.9",
+        async progress() {},
+      },
+      new WritableStream({
+        write(b) {
+          chunks.push(b);
+        },
+      }),
+    );
+    await writeFile(path, Buffer.concat(chunks));
+  } finally {
+    db.release(true);
+  }
+}
+
+export async function exported(
+  pool: import("pg").Pool,
+  admin: string,
+  path: string,
+) {
+  await writeArchive(pool, admin, path);
+  const check = await checkRestore(path, server, limits);
+  assert.ok(check.ok);
+  return check;
+}

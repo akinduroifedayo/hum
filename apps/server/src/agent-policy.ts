@@ -20,7 +20,7 @@ import { workOrderMoveKinds } from "@hum/session";
  *   guests and requesters, managing people and agents, deciding a proposal,
  *   importing records and reading past imports, and the company's saved matches,
  *   which hold values from its files and decide what a later import writes,
- *   making, seeing and downloading a full export,
+ *   making, seeing and downloading a full export, and what a restore left off,
  *   the figure Hum suggests to a person typing a work order's estimated cost,
  *   and what a person always does (AI rule 5): choosing or marking readiness checks,
  *   approving a document or safety procedure, and comments. Refused whatever
@@ -72,13 +72,14 @@ const WRITES_ALLOWED: ReadonlySet<string> = new Set([
 /** Matched against the route pattern, whatever the method. */
 const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/auth\//,
-  /^\/api\/setup$/,
+  /^\/api\/setup(?:\/|$)/,
   /^\/api\/session(?:\/|$)/,
   /^\/api\/links\//,
   /^\/api\/notifications(?:\/|$)/,
   /^\/api\/notification-settings$/,
   /^\/api\/push\/device$/,
   /^\/api\/full-exports(?:\/|$)/,
+  /^\/api\/sites\/:siteId\/off-since-restore$/,
   /^\/api\/push\/wakes\//,
   /^\/api\/sync\/ended-guest$/,
   /^\/api\/guest\//,

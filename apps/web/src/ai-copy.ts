@@ -10,6 +10,7 @@ export const aiCopy = {
   onTitle: t("web.ai-copy.aiCopy.onTitle"),
   offTitle: t("web.ai-copy.aiCopy.offTitle"),
   unavailableTitle: t("web.ai-copy.aiCopy.unavailableTitle"),
+  setUpAgainTitle: t("web.ai-copy.aiCopy.setUpAgainTitle"),
   atSite: t("web.ai-copy.aiCopy.atSite"),
   provider: t("web.ai-copy.aiCopy.provider"),
   providerGroup: t("web.ai-copy.aiCopy.providerGroup"),

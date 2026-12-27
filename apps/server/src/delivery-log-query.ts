@@ -63,6 +63,14 @@ export function parseDeliveryLogQuery(query: Record<string, string>) {
   };
 }
 
+// No email a restore brought back is newer than this; null where none was.
+// Each Hum's clock may lead the next one's, so an earlier restore's export,
+// which only its audit entry still tells, counts as well.
+const RESTORED_UNTIL = `(SELECT max(greatest(r.restored_at, r.package_at, (
+    SELECT max((a.after_value ->> 'package_at')::timestamptz) FROM audit_entry a
+    WHERE a.table_name = 'restore_completion' AND a.id <= r.restored_audit_id
+  ))) FROM restore_completion r)`;
+
 // Both sources are bounded to the selected site and retention window before
 // the recipient picker, counts, or cursor can see them.
 export function deliverySends(pushRows: string): string {
@@ -72,7 +80,7 @@ export function deliverySends(pushRows: string): string {
            push.failure, push.sealed, push.sealed_key_missing, 'push'::text AS channel, NULL::text AS address,
            NULL::text AS mail_failure, NULL::integer AS failure_code,
            NULL::text AS failure_host, NULL::integer AS failure_port,
-           false AS stopped
+           false AS stopped, false AS restored
     FROM (${pushRows}) push
     UNION ALL
     SELECT m.id, m.recipient_person_id, p.name, m.record_table, m.record_id,
@@ -82,7 +90,9 @@ export function deliverySends(pushRows: string): string {
            CASE WHEN m.recipient_person_id IS NOT NULL THEN m.recipient_address END,
            m.failure_reason, m.failure_code,
            m.failure_host, m.failure_port,
-           m.outcome IS NULL
+           m.outcome IS NULL,
+           -- Hum keeps the queue row of every email it queued itself.
+           q.delivery_id IS NULL AND coalesce(m.created_at <= ${RESTORED_UNTIL}, false)
     FROM mail_delivery m
     LEFT JOIN mail_queue q ON q.delivery_id = m.id
     LEFT JOIN person p ON p.id = m.recipient_person_id AND p.organisation_id = $2

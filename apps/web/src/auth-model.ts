@@ -77,6 +77,19 @@ export interface FirstRunScreen {
   busy: boolean;
 }
 
+/** The web's first run opens here (#1487). */
+export interface SetupChoiceScreen {
+  kind: "setup_choice";
+  choice: "fresh" | "restore";
+  fresh: FirstRunScreen;
+}
+
+/** Restoring from an export; `restore-flow.ts` holds where it has got to. */
+export interface RestoreScreen {
+  kind: "restore";
+  back: SetupChoiceScreen;
+}
+
 /** Your name shows only on an invite; a reset sets just the password. */
 export type LinkField = "name" | "password";
 
@@ -118,7 +131,9 @@ export type Screen =
   | { kind: "loading" }
   | SignInScreen
   | ForgotScreen
+  | SetupChoiceScreen
   | FirstRunScreen
+  | RestoreScreen
   | LinkScreen
   | SignedInScreen;
 
@@ -137,6 +152,8 @@ export type AuthEvent =
       type: "booted";
       setup: Result<SetupState>;
       session: Result<SessionView> | null;
+      /** This browser has a restore to go back to, or to watch. */
+      restore?: boolean;
       defaults: { timeZone: string; currency: string };
     }
   | { type: "sign_in_edited"; field: "email" | "password"; value: string }
@@ -147,6 +164,11 @@ export type AuthEvent =
   | { type: "forgot_opened" }
   | { type: "forgot_closed" }
   | { type: "different_email" }
+  | { type: "setup_choice_picked"; choice: SetupChoiceScreen["choice"] }
+  | { type: "setup_choice_made" }
+  | { type: "restore_back" }
+  /** The restore ended, or somebody else set Hum up: open Hum afresh. */
+  | { type: "restore_over" }
   | { type: "setup_edited"; field: SetupTextField; value: string }
   | { type: "units_picked"; units: Units }
   | { type: "setup_next" }
@@ -297,11 +319,11 @@ function boot(
 
   const { setup, session } = event;
   if (!setup.ok) return { ...state, screen: signIn(sheetNote(setup.error)) };
-  if (setup.value === "new") {
-    return {
-      ...state,
-      booted: true,
-      screen: {
+  if (setup.value === "new" || event.restore) {
+    const choice: SetupChoiceScreen = {
+      kind: "setup_choice",
+      choice: event.restore ? "restore" : "fresh",
+      fresh: {
         kind: "first_run",
         step: 1,
         form: {
@@ -318,6 +340,11 @@ function boot(
         note: null,
         busy: false,
       },
+    };
+    return {
+      ...state,
+      booted: true,
+      screen: event.restore ? { kind: "restore", back: choice } : choice,
     };
   }
   if (session?.ok) return signedIn(state, session.value, null, null, false);
@@ -450,6 +477,26 @@ export function authReducer(state: AuthState, event: AuthEvent): AuthState {
     return event.type === "forgot_closed"
       ? { ...state, screen: screen.back }
       : state;
+
+  if (screen.kind === "setup_choice") {
+    if (event.type === "setup_choice_picked")
+      return { ...state, screen: { ...screen, choice: event.choice } };
+    if (event.type !== "setup_choice_made") return state;
+    return {
+      ...state,
+      screen:
+        screen.choice === "fresh"
+          ? screen.fresh
+          : { kind: "restore", back: screen },
+    };
+  }
+
+  if (screen.kind === "restore") {
+    if (event.type === "restore_back") return { ...state, screen: screen.back };
+    return event.type === "restore_over"
+      ? { ...state, booted: false, screen: { kind: "loading" } }
+      : state;
+  }
 
   if (screen.kind === "first_run") {
     switch (event.type) {

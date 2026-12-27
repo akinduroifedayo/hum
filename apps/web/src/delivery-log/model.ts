@@ -270,6 +270,8 @@ export function outcomeView(entry: DeliveryEntry): OutcomeView {
     return { ...base, detail: null, mono: [] };
   }
   if (entry.outcome === "failed") {
+    if (entry.restored && entry.failure?.reason === "interrupted")
+      return { ...base, detail: words.mail.interruptedRestored(), mono: [] };
     const reason = emailReason(
       entry.failure ?? { reason: "unknown", code: null, server: null },
     );

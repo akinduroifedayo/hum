@@ -23,6 +23,7 @@ import { assetTypesCopy } from "../asset-types-copy.ts";
 import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { auditCopy } from "../audit-copy.ts";
 import { closeOutSettingsCopy } from "../close-out-settings-copy.ts";
+import { FullExportTrayRow } from "../full-export/FullExportTray.tsx";
 import { holdReasonsCopy } from "../hold-reasons-copy.ts";
 import { ImportTrayRow } from "../import/ImportTray.tsx";
 import { MailServiceTrayRow } from "../mail-service/MailServiceTray.tsx";
@@ -85,8 +86,6 @@ export interface SitesPageProps {
   onCrews?: () => void;
   onLabour?: () => void;
   onNotificationDefaults?: () => void;
-  /** Opens Settings › Full export; absent when the person may not. */
-  onFullExport?: () => void;
 }
 
 /** Optional links are absent when the current site or role does not allow them. */
@@ -115,7 +114,6 @@ export function SettingsTray({
   onCrews,
   onLabour,
   onNotificationDefaults,
-  onFullExport,
   onClose,
 }: {
   current:
@@ -154,8 +152,6 @@ export function SettingsTray({
   onCrews?: () => void;
   onLabour?: () => void;
   onNotificationDefaults?: () => void;
-  /** Opens Settings › Full export (#1466); absent when the person may not. */
-  onFullExport?: () => void;
   onClose?: () => void;
 }) {
   const openProfile = useContext(ProfileContext);
@@ -185,8 +181,7 @@ export function SettingsTray({
       | "hold-reasons"
       | "close-out"
       | "request-links"
-      | "crews"
-      | "full-export",
+      | "crews",
     onOpen: (() => void) | undefined,
     content: ReactNode,
     /** More words Find settings answers to; the row itself stays one line. */
@@ -332,16 +327,7 @@ export function SettingsTray({
               </>,
             )
           : null}
-        {onFullExport || current === "full-export"
-          ? item(
-              "full-export",
-              onFullExport,
-              <>
-                <Icon id="download" size={iconSize.small} />
-                {t("web.fullExport.title")}
-              </>,
-            )
-          : null}
+        <FullExportTrayRow current={current === "full-export"} />
         {onAi ||
         onPurchasing ||
         onApprovalRules ||
@@ -639,7 +625,6 @@ export function SitesPage({
   onCrews,
   onLabour,
   onNotificationDefaults,
-  onFullExport,
 }: SitesPageProps) {
   const compact = layout === "compact";
   const [list, setList] = useState<SitesList>({ kind: "loading" });
@@ -740,7 +725,6 @@ export function SitesPage({
       onCrews={onCrews}
       onLabour={onLabour}
       onNotificationDefaults={onNotificationDefaults}
-      onFullExport={onFullExport}
       onClose={
         compact
           ? () => {

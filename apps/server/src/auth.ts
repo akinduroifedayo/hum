@@ -11,6 +11,7 @@ import {
 import {
   type Client,
   type GuestEndReason,
+  isSyncIdentity,
   normaliseEmail,
   normaliseSite,
   type SessionView,
@@ -55,7 +56,7 @@ export type SignInResult =
 
 export type Authenticated =
   | { ok: true; identity: Identity }
-  | { ok: false; error: "signed_out" | "session_ended" }
+  | { ok: false; error: "signed_out" | "session_ended"; restored?: true }
   | { ok: false; error: "guest_access_ended"; reason: GuestEndReason };
 
 export interface AuthService {
@@ -68,8 +69,9 @@ export interface AuthService {
   authenticate(
     token: string,
     activity?: "active" | "passive",
+    syncIdentity?: string,
   ): Promise<Authenticated>;
-  view(personId: string): Promise<SessionView>;
+  view(personId: string, client?: Client): Promise<SessionView>;
   /** Ends the token's session, if it is still open. */
   signOut(token: string): Promise<void>;
   /**
@@ -92,7 +94,7 @@ const IDLE_LIMIT = "30 days";
 // last_seen_at can lag the last contact by up to this, so idle allows for it.
 const TOUCH_EVERY = "1 minute";
 // Any fixed number; serialises concurrent first runs.
-const SETUP_LOCK = 6_400_064;
+export const SETUP_LOCK = 6_400_064;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
 export function hashToken(token: string): string {
@@ -235,7 +237,23 @@ export function createAuthService({
     verifyPassword: typeof verifyPassword;
   };
 }): AuthService {
-  async function view(personId: string): Promise<SessionView> {
+  // Full exports omit sessions. Even without the old token row we can
+  // compare the phone's version without looking up any supplied person.
+  // One statement, so a restore can't commit between the two reads.
+  async function install(scope: string) {
+    const { rows } = await pool.query<{ id: string; set_up: boolean }>(
+      `SELECT id, EXISTS (SELECT FROM organisation WHERE deleted_at IS NULL) AS set_up
+       FROM sync_epoch`,
+    );
+    const epoch = rows[0];
+    if (!epoch) throw new Error("sync_epoch is empty");
+    return {
+      phoneVersion: `${scope}.${hashToken(`${epoch.id}:${scope}`)}`,
+      setUp: epoch.set_up,
+    };
+  }
+
+  async function view(personId: string, client?: Client): Promise<SessionView> {
     const res = await pool.query<{
       id: string;
       name: string;
@@ -259,6 +277,10 @@ export function createAuthService({
     );
     const person = res.rows[0];
     if (!person) throw new Error(`person ${personId} has no login`);
+    const phone =
+      client === "phone"
+        ? { sync_identity: (await install(hashToken(person.id))).phoneVersion }
+        : {};
     if (person.guest_site_id && person.guest_ends_on) {
       // A guest's one site, with no roles (#176).
       const site = await pool.query<{
@@ -272,6 +294,7 @@ export function createAuthService({
         [person.guest_site_id],
       );
       return {
+        ...phone,
         person: { id: person.id, name: person.name, email: person.email },
         organisation: {
           id: person.organisation_id,
@@ -297,6 +320,7 @@ export function createAuthService({
     );
     const held = await personRoles(pool, personId);
     return {
+      ...phone,
       person: { id: person.id, name: person.name, email: person.email },
       organisation: {
         id: person.organisation_id,
@@ -461,7 +485,7 @@ export function createAuthService({
         device_id,
       );
     });
-    return { ok: true, token, view: await view(login.person_id) };
+    return { ok: true, token, view: await view(login.person_id, client) };
   }
 
   return {
@@ -526,7 +550,7 @@ export function createAuthService({
         );
       });
       if (!token) return { ok: false, error: "already_set_up" };
-      return { ok: true, token, view: await view(personId) };
+      return { ok: true, token, view: await view(personId, request.client) };
     },
 
     async signIn({ email: typed, password, client, device_id }) {
@@ -545,8 +569,22 @@ export function createAuthService({
       return tryPassword(organisation.id, email, password, client, device_id);
     },
 
-    async authenticate(token, activity = "active") {
+    async authenticate(token, activity = "active", syncIdentity) {
+      if (syncIdentity !== undefined && !isSyncIdentity(syncIdentity))
+        return { ok: false, error: "signed_out" };
+      const scope = syncIdentity?.slice(0, 64);
       const session = await findSession(token);
+      // Another person's identity learns nothing about this copy of Hum.
+      if (scope && session && scope !== hashToken(session.person_id))
+        return { ok: false, error: "signed_out" };
+      if (scope) {
+        const { phoneVersion, setUp } = await install(scope);
+        // An empty Hum may be waiting for its restore, so nothing is back yet.
+        if (syncIdentity !== phoneVersion)
+          return setUp
+            ? { ok: false, error: "session_ended", restored: true }
+            : { ok: false, error: "signed_out" };
+      }
       if (!session) return { ok: false, error: "signed_out" };
       // A guest past their end date is ended here, before the sweep gets
       // to them, so every route sees the gate at once (#176).

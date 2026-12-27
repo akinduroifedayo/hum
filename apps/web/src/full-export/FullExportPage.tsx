@@ -18,16 +18,21 @@ import {
   panelView,
 } from "../full-export-model.ts";
 import { isStarting } from "../full-export-watch.ts";
+import { restoredView } from "../restored-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { LoadFailed } from "../shell/States.tsx";
+import { LoadFailed, TryAgain } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { type SettingsLinks, SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
+import { type RestoredLinks, RestoredPanels } from "./RestoredPanels.tsx";
 import type { FullExports } from "./useFullExport.ts";
+import type { RestoredList } from "./useRestored.ts";
 
-/** Settings › Full export, for the whole company (#1466). */
+/** Settings › Full export, for the whole company (#1466), and what a restore left to do (#1487). */
 export function FullExportPage({
   exports,
+  restored,
+  openRestored,
   organisation,
   siteName,
   timeZone,
@@ -36,6 +41,9 @@ export function FullExportPage({
   nav,
 }: {
   exports: FullExports;
+  restored: RestoredList;
+  /** Opens where a line is settled; absent when this person can't open it. */
+  openRestored: RestoredLinks;
   organisation: string;
   siteName: string;
   /** The open site's, for every time on the page. */
@@ -46,7 +54,34 @@ export function FullExportPage({
 }) {
   const compact = layout === "compact";
   const { page, reload, enter } = exports;
-  useLayoutEffect(() => enter(), [enter]);
+  const { list } = restored;
+  const listShown = list !== null;
+  const exportPart = useRef<HTMLDivElement>(null);
+  // A list that arrives while a control of the export has the focus, or while
+  // a start has yet to end, joins the page above it. The export goes once the
+  // person is done there.
+  const [inUse, setInUse] = useState(!listShown);
+  const exportShown = !listShown || inUse;
+  const starts = exports.start !== "idle";
+  useLayoutEffect(() => {
+    const used = exportPart.current?.contains(document.activeElement);
+    setInUse((was) => !listShown || used === true || (was && starts));
+  });
+  useEffect(() => {
+    const part = exportPart.current;
+    if (!listShown || !inUse || !part) return;
+    const onLeave = ({ relatedTarget }: FocusEvent) => {
+      // Not when the whole window loses the focus, which it gives back.
+      if (document.hasFocus())
+        setInUse(starts || part.contains(relatedTarget as Node));
+    };
+    part.addEventListener("focusout", onLeave);
+    return () => part.removeEventListener("focusout", onLeave);
+  }, [listShown, inUse, starts]);
+  useLayoutEffect(
+    () => (exportShown ? enter() : undefined),
+    [enter, exportShown],
+  );
   // What an earlier visit left is out of date until this one has read.
   const current = exports.settled || !online ? page : null;
   const { contents } = contentsShown(page, exports.counted);
@@ -89,10 +124,38 @@ export function FullExportPage({
     />
   );
 
+  const back = list && restoredView(list, { timeZone, now: new Date() });
+  const lines = back?.groups.flatMap(({ rows }) => rows).length ?? 0;
+  const title = useRef<HTMLHeadingElement>(null);
+  const focusWithin = useRef(false);
+  // The title takes focus when the list opens, and when the line or the button
+  // that held it goes. It never takes it from anything else.
+  const links = Object.values(openRestored).filter(Boolean).length;
+  const focusFor = listShown ? `${list.id} ${lines} ${links}` : "";
+  const focusedFor = useRef("");
+  useLayoutEffect(() => {
+    const opened = listShown && focusedFor.current === "";
+    focusedFor.current = focusFor;
+    if (!opened && !focusWithin.current) return;
+    if (document.activeElement && document.activeElement !== document.body)
+      return;
+    title.current?.focus();
+  }, [focusFor, listShown]);
+
   const earlier = current ? earlierRows(current, timeZone) : [];
-  const body = current ? (
-    <div className="settings-page">
-      {online ? null : (
+  // Making and downloading an export never waits for a restore to be checked.
+  const checked = restored.known || restored.failed || !online;
+  const exportBody = !exportShown ? null : current && checked ? (
+    <div ref={exportPart} className="settings-page">
+      {online && !restored.known ? (
+        <SheetNote
+          tone="neutral"
+          icon="alert"
+          body={t("web.restored.notChecked")}
+          action={<TryAgain onClick={restored.reload} />}
+        />
+      ) : null}
+      {online || listShown ? null : (
         <SheetNote
           tone="neutral"
           icon="wifi-off"
@@ -162,7 +225,7 @@ export function FullExportPage({
       ) : null}
       <p className="ai-row-detail">{t("web.fullExport.restore")}</p>
     </div>
-  ) : exports.failed || !online ? (
+  ) : listShown ? null : (checked && exports.failed) || !online ? (
     <div className="settings-page">
       <div className="form-panel">
         <LoadFailed
@@ -179,6 +242,19 @@ export function FullExportPage({
     </div>
   ) : (
     <Loading />
+  );
+  const body = (
+    <>
+      {back ? (
+        <RestoredPanels
+          view={back}
+          restored={restored}
+          open={openRestored}
+          online={online}
+        />
+      ) : null}
+      {exportBody}
+    </>
   );
 
   return (
@@ -211,7 +287,15 @@ export function FullExportPage({
           {tray}
         </aside>
       )}
-      <main className="shell-sheet sites-sheet">
+      <main
+        className="shell-sheet sites-sheet"
+        onFocus={() => {
+          focusWithin.current = true;
+        }}
+        onBlur={() => {
+          focusWithin.current = false;
+        }}
+      >
         <header className="sheet-head">
           {compact ? (
             <button
@@ -235,9 +319,11 @@ export function FullExportPage({
         </header>
         <div className="sites-body fx-body">
           <div className="sites-title">
-            <h1 className="hum-type-title-page">{t("web.fullExport.title")}</h1>
+            <h1 ref={title} className="hum-type-title-page" tabIndex={-1}>
+              {back ? back.title : t("web.fullExport.title")}
+            </h1>
             <p className="hum-type-body">
-              {t("web.fullExport.lede", { organisation })}
+              {back ? back.lede : t("web.fullExport.lede", { organisation })}
             </p>
           </div>
           {body}

@@ -1,4 +1,5 @@
 import type { AuthApi } from "./api.ts";
+import { newDeviceId } from "./device-id.ts";
 import { type Profile, parseProfile } from "./profile.ts";
 
 /** The phone's secure store (Keychain, Android Keystore), by key. */
@@ -29,6 +30,7 @@ export interface Saved {
   token: SavedToken | null;
 }
 
+const DEVICE_ID = "hum.device-id";
 const TOKEN = "hum.token";
 const PENDING_SIGN_OUT = "hum.pending-sign-out";
 
@@ -69,6 +71,14 @@ export function phoneStorage(secure: SecureSlots, profiles: ProfileFile) {
   const forgetToken = (): Promise<void> => secure.delete(TOKEN);
 
   return {
+    /** Sign-ins replace the token but keep the device that owns its receipts. */
+    async deviceId(): Promise<string> {
+      const saved = await secure.get(DEVICE_ID);
+      if (saved) return saved;
+      const id = newDeviceId();
+      await secure.set(DEVICE_ID, id);
+      return id;
+    },
     /**
      * Reads what the phone holds. A token with no profile (an iOS Keychain
      * entry left by an earlier install) is forgotten, so the phone starts fresh.

@@ -73,6 +73,7 @@ import {
   lockStock,
   newestBatch,
   planUndo,
+  RESTORED_BATCH,
   writeUndo,
 } from "./import-undo.ts";
 import { treeRefusal, writeNewLocation } from "./locations.ts";
@@ -551,8 +552,8 @@ async function readReport(
   siteId: string,
   id: string,
 ): Promise<ImportReport | null> {
-  const found = await db.query<DbBatch>(
-    `SELECT ${BATCH_COLUMNS} FROM ${BATCHES} WHERE b.id = $1 AND b.site_id = $2`,
+  const found = await db.query<DbBatch & { restored: boolean }>(
+    `SELECT ${BATCH_COLUMNS}, ${RESTORED_BATCH} AS restored FROM ${BATCHES} WHERE b.id = $1 AND b.site_id = $2`,
     [id, siteId],
   );
   const batch = found.rows[0];
@@ -586,7 +587,8 @@ async function readReport(
      WHERE m.batch_id = $1 ORDER BY m.kind DESC, length(coalesce(a.code, l.code)), code`,
     [id],
   );
-  const newest = batch.undone_at ? null : await newestBatch(db, siteId);
+  const newest =
+    batch.undone_at || batch.restored ? null : await newestBatch(db, siteId);
   const read = batch.sources?.flatMap(({ mapping, ...source }) =>
     mapping && source.first_system !== undefined
       ? [
@@ -610,6 +612,7 @@ async function readReport(
     kept: kept.rows.map(({ location, ...row }) =>
       location ? { ...row, location } : row,
     ),
+    restored: batch.restored,
     undo_first: newest?.id === id ? null : newest,
   };
 }
