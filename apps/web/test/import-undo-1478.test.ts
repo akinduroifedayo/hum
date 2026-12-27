@@ -35,7 +35,7 @@ const ready = (digest: string, removed: number, retired = 0) => ({
   state: "ready",
   digest,
   removed,
-  kept: { retired, linked: 0 },
+  kept: { retired, linked: 0, invited: 0 },
 });
 const BLOCKED = {
   state: "blocked",
@@ -142,8 +142,14 @@ describe("undoing an import from its report (#1478)", () => {
         200,
         {
           ...ready("both", 4, 1),
-          kept: { retired: 1, linked: 1 },
-          by_kind: { asset: 2, location: 2, part: 0, kept_locations: 1 },
+          kept: { retired: 1, linked: 1, invited: 0 },
+          by_kind: {
+            asset: 2,
+            location: 2,
+            part: 0,
+            person: 0,
+            kept_locations: 1,
+          },
         },
       ],
     ]);

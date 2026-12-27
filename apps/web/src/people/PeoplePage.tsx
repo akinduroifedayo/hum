@@ -3,7 +3,7 @@ import {
   type AgentRow,
   type AgentWithKey,
   currentSite,
-  type PersonAccess,
+  type NotInvitedPerson,
   type PersonDetail,
   type PersonRow,
   type PersonWithLink,
@@ -27,6 +27,7 @@ import {
   useState,
 } from "react";
 import { Badge } from "@/badge.tsx";
+import { Checkbox } from "@/checkbox.tsx";
 import { Empty, EmptyDescription, EmptyTitle } from "@/empty.tsx";
 import {
   SegmentedControl,
@@ -59,19 +60,23 @@ import {
 import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { SheetNote } from "../auth/Field.tsx";
 import { authCopy } from "../auth-copy.ts";
+import type { Ticked } from "../not-invited-model.ts";
 import type { PeopleApi, PeopleFailure } from "../people-api.ts";
-import { peopleCopy } from "../people-copy.ts";
+import { notInvitedCopy, peopleCopy, refusedAction } from "../people-copy.ts";
 import {
   clockTime,
   type FailureEffect,
   failureEffect,
+  filterNotInvited,
   filterPeople,
   filterRoles,
   filtersSet,
+  type ListAccess,
   NO_FILTER,
   onlyYou,
   type PeopleFilter,
   type PeopleList,
+  peopleByName,
   rowMeta,
 } from "../people-model.ts";
 import { onChoice } from "../segments.ts";
@@ -85,6 +90,7 @@ import { AddAgent, type AgentAddOutcome } from "./AddAgent.tsx";
 import { type AddOutcome, AddPerson, PersonAdded } from "./AddPerson.tsx";
 import { AgentActivity } from "./AgentLastActivity.tsx";
 import { AgentPage } from "./AgentPage.tsx";
+import { InviteDialog, NotInvitedPage } from "./NotInvited.tsx";
 import {
   AccessPill,
   Avatar,
@@ -106,6 +112,11 @@ export interface PeoplePageProps {
   notify: (message: string) => void;
   /** Their roles or session may have changed: read the session again. */
   onPeopleChanged: () => void;
+  /**
+   * The server refused `action`: read their roles again, then resolve. If
+   * those close this page, whoever closes it says what was refused instead.
+   */
+  onRefused: (action?: string) => Promise<unknown>;
   /** A person to show first, when the audit trail opened them. */
   openPerson?: string | null;
   /** The `Kind` filter to start with: Manage › Agents opens `Agents` (#552). */
@@ -126,7 +137,13 @@ type SheetView =
 
 type PeopleTab = "people" | "roles";
 
-const accessStates: readonly PersonAccess[] = ["active", "invited", "ended"];
+const accessStates: readonly ListAccess[] = [
+  "active",
+  "invited",
+  "not_invited",
+  "ended",
+];
+const NOBODY: readonly NotInvitedPerson[] = [];
 
 function PersonListRow({
   row,
@@ -174,6 +191,60 @@ function PersonListRow({
             ) : null}
           </span>
         ) : null}
+      </button>
+    </li>
+  );
+}
+
+/** Someone an import brought in: the Invited row with other words (#1483). */
+function NotInvitedListRow({
+  person,
+  selected,
+  ticked,
+  onTick,
+  onPick,
+}: {
+  person: NotInvitedPerson;
+  selected: boolean;
+  ticked: Ticked;
+  /** Unset without a connection: nobody can be invited then. */
+  onTick?: () => void;
+  onPick: () => void;
+}) {
+  const meta = notInvitedCopy.meta(person.import_number, person.email !== null);
+  const reason = ticked.get(person.id);
+  return (
+    <li>
+      {onTick ? (
+        <Checkbox
+          className="person-tick"
+          aria-label={notInvitedCopy.choose(person.name)}
+          isSelected={ticked.has(person.id)}
+          onChange={onTick}
+        />
+      ) : null}
+      <button
+        type="button"
+        className="person-row"
+        aria-current={selected ? "true" : undefined}
+        title={`${person.name} · ${meta}`}
+        onClick={onPick}
+      >
+        <Avatar initials={person.initials} access={person.access} />
+        <span className="person-row-text">
+          <span className="person-row-name">
+            <span className="person-row-full">{person.name}</span>
+          </span>
+          <span className="person-row-meta">{meta}</span>
+          {reason ? (
+            <span className="person-row-reason">
+              {notInvitedCopy.reasons[reason]}
+            </span>
+          ) : null}
+        </span>
+        <span className="person-row-badges">
+          <AccessPill access={person.access} />
+        </span>
       </button>
     </li>
   );
@@ -278,10 +349,13 @@ function PeopleTray({
   selectedId,
   tab,
   kind,
+  ticked,
   onTab,
   onKind,
   onFilter,
   onPick,
+  onTick,
+  onInvite,
   onPickAgent,
   onClose,
 }: {
@@ -292,21 +366,28 @@ function PeopleTray({
   selectedId: string | null;
   tab: PeopleTab;
   kind: PeopleKind;
+  ticked: Ticked;
   onTab: (tab: PeopleTab) => void;
   onKind: (kind: PeopleKind) => void;
   onFilter: (filter: PeopleFilter) => void;
   onPick: (id: string) => void;
+  /** Both unset without a connection. */
+  onTick?: (id: string) => void;
+  onInvite?: () => void;
   onPickAgent: (id: string) => void;
   onClose?: () => void;
 }) {
   const view = list.kind === "loaded" ? list.view : null;
   const agentsShown = kind === "agents";
   const alone = view && !agentsShown ? onlyYou(view) : false;
-  const rows = view && !agentsShown ? filterPeople(view.people, filter) : [];
+  const people = view && !agentsShown ? filterPeople(view.people, filter) : [];
+  const notInvited =
+    view && !agentsShown ? filterNotInvited(view.not_invited, filter) : [];
+  const rows = peopleByName(people, notInvited);
   const agentRows =
     view && agentsShown ? filterAgents(view.agents, filter) : [];
   const noAgents = agentsShown && view?.agents.length === 0;
-  const shownCount = agentsShown ? agentRows.length : rows.length;
+  const shownCount = agentsShown ? agentRows.length : people.length;
   const [filterRow, folded] = useFolded();
   const now = new Date();
   const locked = (view?.people ?? []).flatMap((p) => {
@@ -424,7 +505,7 @@ function PeopleTray({
                           ]}
                           onChange={(role) => onFilter({ ...filter, role })}
                         />
-                        <ListFilter<PersonAccess>
+                        <ListFilter<ListAccess>
                           label={peopleCopy.access}
                           value={filter.access}
                           options={accessStates.map((a) => ({
@@ -461,7 +542,8 @@ function PeopleTray({
                   </li>
                 ))}
               </ul>
-            ) : noAgents ? null : view && shownCount === 0 ? (
+            ) : noAgents ? null : view &&
+              shownCount + notInvited.length === 0 ? (
               <div className="people-empty" role="status">
                 {filter.query.trim() ? (
                   <>
@@ -505,19 +587,48 @@ function PeopleTray({
                 ))}
               </ul>
             ) : (
-              <ul aria-label={peopleCopy.peopleAt(siteName)}>
-                {rows.map((row) => (
-                  <PersonListRow
-                    key={row.id}
-                    row={row}
-                    lockedTime={lockedTime.get(row.id) ?? null}
-                    selected={row.id === selectedId}
-                    onPick={() => onPick(row.id)}
-                  />
-                ))}
+              <ul
+                className={
+                  onTick && view && view.not_invited.length > 0
+                    ? "has-ticks"
+                    : undefined
+                }
+                aria-label={peopleCopy.peopleAt(siteName)}
+              >
+                {rows.map((row) =>
+                  row.access === "not_invited" ? (
+                    <NotInvitedListRow
+                      key={row.id}
+                      person={row}
+                      selected={row.id === selectedId}
+                      ticked={ticked}
+                      onTick={onTick ? () => onTick(row.id) : undefined}
+                      onPick={() => onPick(row.id)}
+                    />
+                  ) : (
+                    <PersonListRow
+                      key={row.id}
+                      row={row}
+                      lockedTime={lockedTime.get(row.id) ?? null}
+                      selected={row.id === selectedId}
+                      onPick={() => onPick(row.id)}
+                    />
+                  ),
+                )}
               </ul>
             )}
           </div>
+          {!agentsShown && onInvite && ticked.size > 0 ? (
+            <div className="people-invite">
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={onInvite}
+              >
+                {notInvitedCopy.inviteCount(ticked.size)}
+              </button>
+            </div>
+          ) : null}
           {view ? (
             <div className="tray-foot">
               <span>
@@ -532,6 +643,13 @@ function PeopleTray({
                     ? `${shownCount} / `
                     : ""}
                   {agentsShown ? view.agents.length : view.people.length}
+                  {agentsShown || view.not_invited.length === 0
+                    ? null
+                    : ` · ${
+                        notInvited.length === view.not_invited.length
+                          ? ""
+                          : `${notInvited.length} / `
+                      }${notInvitedCopy.count(view.not_invited.length)}`}
                 </span>
               )}
             </div>
@@ -599,6 +717,7 @@ export function PeoplePage({
   layout,
   notify,
   onPeopleChanged,
+  onRefused,
   openPerson = null,
   kind: startKind = "people",
   agentsApi: givenAgentsApi,
@@ -619,6 +738,11 @@ export function PeoplePage({
   const [sheet, setSheet] = useState<SheetView>(
     openPerson ? { kind: "person", id: openPerson, issued: null } : null,
   );
+  const [ticks, setTicks] = useState<Ticked>(new Map());
+  // Who the open invite dialog is for, as they were when it opened.
+  const [inviting, setInviting] = useState<readonly NotInvitedPerson[] | null>(
+    null,
+  );
   const [refused, setRefused] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerId = useId();
@@ -627,11 +751,12 @@ export function PeoplePage({
   const listRequest = useRef(0);
 
   const react = useCallback(
-    (effect: FailureEffect, action?: string) => {
+    (effect: FailureEffect, action?: string, at = site.name) => {
       switch (effect) {
         case "refused":
-          setRefused(peopleCopy.refusedBody(site.name, action));
-          onPeopleChanged();
+          void onRefused(action).then(() =>
+            setRefused(peopleCopy.refusedBody(at, action)),
+          );
           break;
         case "last_admin":
           notify(peopleCopy.lastAdmin);
@@ -649,11 +774,11 @@ export function PeoplePage({
           break;
       }
     },
-    [notify, onPeopleChanged, site.name],
+    [notify, onPeopleChanged, onRefused, site.name],
   );
   const onFailure = useCallback(
-    (failure: PeopleFailure, action?: string) =>
-      react(failureEffect(failure), action),
+    (failure: PeopleFailure, action?: string, at?: string) =>
+      react(failureEffect(failure), action, at),
     [react],
   );
   const onAgentFailure = useCallback(
@@ -662,24 +787,31 @@ export function PeoplePage({
     [react],
   );
 
-  const load = useCallback(() => {
-    const request = ++listRequest.current;
-    api.list(site.id).then((result) => {
-      if (request !== listRequest.current) return;
+  /** True once this read is the list shown. `action`: what they were doing, if a refusal should name it. */
+  const load = useCallback(
+    async (action?: string) => {
+      const request = ++listRequest.current;
+      const result = await api.list(site.id);
+      if (request !== listRequest.current) return false;
       if (result.ok) {
         setList({ kind: "loaded", view: result.value, at: new Date() });
-        return;
+        return true;
       }
       const effect = failureEffect(result.error);
-      if (effect === "refused" || effect === "signed_out")
-        onFailure(result.error);
+      // A site they can't open any more is `not_found`.
+      if (effect === "refused" || effect === "stale") react("refused", action);
+      else if (effect === "signed_out") react(effect);
       setList((was) =>
         was.kind === "loaded" ? was : { kind: "failed", failure: result.error },
       );
-    });
-  }, [api, site.id, onFailure]);
+      return false;
+    },
+    [api, site.id, react],
+  );
 
-  useEffect(load, [load]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   // Loads again on reconnecting; offline it keeps what it saved.
   const wasOnline = useRef(online);
@@ -690,6 +822,12 @@ export function PeoplePage({
 
   const view = list.kind === "loaded" ? list.view : null;
   const alone = view ? onlyYou(view) : false;
+  const notInvited = view?.not_invited ?? NOBODY;
+  // Someone invited meanwhile, here or by another Admin, is no longer ticked.
+  const waiting = notInvited.filter((p) => ticks.has(p.id));
+  const ticked: Ticked = new Map(
+    waiting.map((p) => [p.id, ticks.get(p.id) ?? null]),
+  );
   const firstId = view?.people[0]?.id ?? null;
   const firstAgentId = view?.agents[0]?.id ?? null;
   // The audit trail can open an agent by its id, as it opens a person.
@@ -712,7 +850,12 @@ export function PeoplePage({
         : firstId && !alone
           ? { kind: "person", id: firstId, issued: null }
           : null));
-  // Activity · N sits beside the person page (Foundation rule 13).
+  const notInvitedShown =
+    shown?.kind === "person"
+      ? (notInvited.find((p) => p.id === shown.id) ?? null)
+      : null;
+  // Activity · N sits beside the person page (Foundation rule 13). The server
+  // has none to give for someone Not invited, who has no role at any site.
   const personShown =
     tab !== "roles" && shown?.kind === "person"
       ? (view?.people.find((p) => p.id === shown.id) ?? null)
@@ -795,6 +938,7 @@ export function PeoplePage({
       selectedId={selectedId}
       tab={tab}
       kind={kind}
+      ticked={ticked}
       onTab={(next) => {
         setTab(next);
         setDrawerOpen(false);
@@ -811,6 +955,17 @@ export function PeoplePage({
         show({ kind: "person", id, issued: null });
         load();
       }}
+      onTick={
+        online
+          ? (id) =>
+              setTicks((was) => {
+                const next = new Map(was);
+                if (!next.delete(id)) next.set(id, null);
+                return next;
+              })
+          : undefined
+      }
+      onInvite={online ? () => setInviting(waiting) : undefined}
       onPickAgent={(id) => {
         show({ kind: "agent", id, issued: null });
         load();
@@ -839,7 +994,7 @@ export function PeoplePage({
               ? (selectedAgent?.name ?? railAgent?.name ?? agentsCopy.programs)
               : kind === "agents"
                 ? agentsCopy.programs
-                : (selectedRow?.name ?? null);
+                : (selectedRow?.name ?? notInvitedShown?.name ?? null);
   const showAdd =
     tab === "people" &&
     online &&
@@ -850,8 +1005,9 @@ export function PeoplePage({
     shown?.kind !== "added";
   const addIsSecondary =
     kind === "people" &&
-    selectedRow?.access === "invited" &&
-    selectedRow.link?.expired === true;
+    (notInvitedShown !== null ||
+      (selectedRow?.access === "invited" &&
+        selectedRow.link?.expired === true));
 
   let body: ReactNode;
   if (tab === "roles") body = <RolesMatrix />;
@@ -931,6 +1087,43 @@ export function PeoplePage({
         }
       />
     );
+  else if (notInvitedShown)
+    body = (
+      <NotInvitedPage
+        key={`not-invited:${notInvitedShown.id}`}
+        person={notInvitedShown}
+        site={site}
+        organisation={organisation}
+        online={online}
+        api={api}
+        onInvite={() => setInviting([notInvitedShown])}
+        onEmail={(email) => {
+          setList((was) =>
+            was.kind === "loaded"
+              ? {
+                  ...was,
+                  view: {
+                    ...was.view,
+                    not_invited: was.view.not_invited.map((p) =>
+                      p.id === notInvitedShown.id ? { ...p, email } : p,
+                    ),
+                  },
+                }
+              : was,
+          );
+          load();
+        }}
+        onStale={(gone) => {
+          // Hum also says so to an Admin who just lost the site: the list tells.
+          void load(refusedAction.addEmail).then((loaded) => {
+            if (!gone || !loaded) return;
+            notify(notInvitedCopy.noLongerWaiting(notInvitedShown.name));
+            setSheet(null);
+          });
+        }}
+        onFailure={(failure) => onFailure(failure, refusedAction.addEmail)}
+      />
+    );
   else if (shown?.kind === "person")
     body = (
       <PersonPage
@@ -951,6 +1144,7 @@ export function PeoplePage({
                   view: {
                     ...withPerson(was.view, person),
                     agents: was.view.agents,
+                    not_invited: was.view.not_invited,
                   },
                 }
               : was,
@@ -1098,6 +1292,34 @@ export function PeoplePage({
           onOpenTrail={
             openAgentTrail ? () => openAgentTrail(railAgent.id) : undefined
           }
+        />
+      ) : null}
+      {inviting ? (
+        <InviteDialog
+          people={inviting}
+          site={site}
+          sites={sites}
+          signInSites={view?.sign_in_sites ?? []}
+          online={online}
+          api={api}
+          onAnswered={(left) => {
+            // One person's invite from their page leaves the other ticks alone.
+            setTicks((was) => {
+              const next = new Map(was);
+              for (const { id } of inviting) next.delete(id);
+              for (const [id, reason] of left) next.set(id, reason);
+              return next;
+            });
+            load();
+          }}
+          onStale={() => void load()}
+          onFailure={(failure, at) =>
+            onFailure(failure, refusedAction.invite, at)
+          }
+          onClose={() => {
+            setInviting(null);
+            load();
+          }}
         />
       ) : null}
     </>

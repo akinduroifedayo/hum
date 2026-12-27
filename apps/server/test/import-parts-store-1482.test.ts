@@ -1274,6 +1274,7 @@ describe("parts in the guided import (#1482)", () => {
       asset: 1,
       location: 1,
       part: 3,
+      person: 0,
       kept_locations: 0,
     });
     // Something on the asset holds the parts and their stock too.
