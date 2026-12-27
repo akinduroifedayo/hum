@@ -655,7 +655,7 @@ const styles = StyleSheet.create({
   },
   runningStack: {
     flexDirection: "column",
-    alignItems: "flex-start",
+    alignItems: "stretch",
     gap: spacing.unit,
   },
   clock: {

@@ -7,6 +7,7 @@ import {
   type NativePlatform,
   phoneType,
   type Scheme,
+  spacing,
 } from "@hum/tokens";
 import { programIcon } from "../src/agents/model.ts";
 import { laterTimeOf, plateFilledOf } from "../src/home/home.ts";
@@ -23,6 +24,7 @@ import { formatPhoneDuration } from "../src/work-orders/hold-model.ts";
 import * as list from "../src/work-orders/list.ts";
 import * as model from "../src/work-orders/model.ts";
 import { device } from "./phone-screen.ts";
+import { markFile, markStands } from "./program-mark.ts";
 import { asShipped, type Drawn, h, mount } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -84,7 +86,13 @@ function mounted(
       toolIcon: 22,
       ...extra,
     },
-    ["work-orders/blocks.tsx", "asset-types/ui.tsx", "auth/ui.tsx", ...files],
+    [
+      "work-orders/blocks.tsx",
+      "asset-types/ui.tsx",
+      "auth/ui.tsx",
+      markFile,
+      ...files,
+    ],
   );
 }
 
@@ -514,6 +522,7 @@ function page(
   focused: string[] = [],
 ) {
   const m = mounted("work-orders/WorkOrderList.tsx", "WorkOrderList", look, {
+    ...markStands,
     LargeTitle: ({ text, maxScale }: { text: string; maxScale: number }) =>
       h("HumText", {
         type: "body-large",
@@ -747,6 +756,42 @@ describe("the work list", () => {
       const clock = frame(textOf(drawn, "0:01:30").node);
       const card = frame(named(drawn, "RailCard")[0]?.node as Part["node"]);
       assert.ok(clock.x + clock.width <= card.x + card.width - 16);
+    }
+  });
+
+  it("keeps a program's long running title clear of the chevron at large text", () => {
+    // Drawn wider than it was measured, the title leaves blank lines under it.
+    const title =
+      "Layer clamp closes late and pushes the top layer out of line";
+    const by = {
+      agent_name: "Northfield Palletizer Vibration and Temperature Gateway",
+      kind: "agent",
+    };
+    for (const platform of platforms) {
+      const drawn = page(
+        {
+          data: site(
+            [order("1", { status: "in_progress", title, title_by: by })],
+            {
+              timeSheetOf: () => ({
+                people: [
+                  {
+                    person_id: "p1",
+                    running: new Date(Date.now() - 90_000).toISOString(),
+                  },
+                ],
+              }),
+            },
+          ),
+        },
+        { platform, fontScale: 2 },
+      ).show();
+      const chevron = drawn.parts.find((p) => p.props.name === "chevron-right");
+      assert.ok(chevron);
+      for (const words of [title, by.agent_name]) {
+        const box = frame(textOf(drawn, words).node);
+        assert.ok(box.x + box.width <= frame(chevron.node).x - spacing.md);
+      }
     }
   });
 
