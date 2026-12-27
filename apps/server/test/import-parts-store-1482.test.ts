@@ -27,7 +27,7 @@ import {
 } from "@hum/session";
 import type { Pool } from "pg";
 import {
-  lockCreated,
+  lockUndo,
   planUndo,
   type RemovedRecord,
   UndoRefused,
@@ -509,10 +509,10 @@ describe("parts in the guided import (#1482)", () => {
 
   /** The undo's own steps, inside a transaction the test holds open. */
   async function undoIn(tx: ActorTx, batch: string) {
-    await lockCreated(tx, site.id, batch);
+    await lockUndo(tx, site.id, batch);
     const plan = await planUndo(tx.client, site.id, batch);
     assert.ok(plan?.undo.state === "ready");
-    await writeUndo(tx, site.id, batch, plan);
+    await writeUndo(tx, site.id, batch, plan, { role: "Admin", company: true });
   }
 
   /** The undo as the owner of PMs or work orders calls it. */
@@ -524,11 +524,18 @@ describe("parts in the guided import (#1482)", () => {
     asImport(
       batch,
       async (tx) => {
-        await lockCreated(tx, site.id, batch, removing);
+        await lockUndo(tx, site.id, batch, removing);
         const plan = await planUndo(tx.client, site.id, batch, removing);
         assert.ok(plan);
         if (plan.undo.state === "ready")
-          await writeUndo(tx, site.id, batch, plan, () => removeOthers(tx));
+          await writeUndo(
+            tx,
+            site.id,
+            batch,
+            plan,
+            { role: "Admin", company: true },
+            () => removeOthers(tx),
+          );
         return plan.undo;
       },
       h.pool,

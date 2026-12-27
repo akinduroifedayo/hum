@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { updateRecord, withActor } from "@hum/db";
+import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   type ImportPreview,
   type ImportReport,
@@ -9,6 +9,7 @@ import {
   parseImportReport,
   parseImportUndo,
 } from "@hum/session";
+import { editsSince } from "../src/import-history.ts";
 import { asked, from, needed, takingSuggestions } from "./import-answers.ts";
 import {
   again,
@@ -1460,7 +1461,9 @@ describe("files of two sources in one import (#1497)", () => {
 
     it("keeps what each source's refresh changed and what each file lacked", async () => {
       const { files } = await ready();
+      const was = await state();
       const ids = new Map((await records()).map((r) => [r.id, r]));
+      const { outcomes } = await previewSent(files);
       const { id } = await runSent(files);
       const { rows: refreshed } = await h.pool.query(
         "SELECT record_id, before FROM import_batch_refresh WHERE batch_id = $1",
@@ -1493,8 +1496,10 @@ describe("files of two sources in one import (#1497)", () => {
           (key) => [true, key],
         ),
       );
-      const plan = await call("GET", `${imports()}/${id}/undo`);
-      assert.deepEqual(parseImportUndo(plan.body), { state: "unavailable" });
+      // Undone (#1506), each source's go back, and a file still finds its own.
+      await undo(id);
+      assert.deepEqual(await state(), was);
+      assert.deepEqual((await previewSent(files)).outcomes, outcomes);
     });
 
     it("undone, a joint import of new records takes both sources' back, and each file revives its own", async () => {
@@ -1584,6 +1589,193 @@ describe("files of two sources in one import (#1497)", () => {
       }
       await run(part("x", "location", ["N1,Yard,"], { continues: x.id }));
       assert.deepEqual(await rowsOf("y"), others);
+    });
+  });
+
+  describe("an undone joint refresh (#1506)", () => {
+    /** Links from what is in Hum to what isn't, and imports that name one that isn't there. */
+    async function orphans() {
+      const { rows } = await h.pool.query(
+        `WITH r AS (
+           SELECT id, parent_id, NULL::uuid AS location_id, deleted_at, undone_at
+           FROM location WHERE site_id = $1
+           UNION ALL SELECT id, parent_id, location_id, deleted_at, undone_at
+           FROM asset WHERE site_id = $1),
+         b AS (SELECT * FROM import_batch WHERE site_id = $1),
+         named AS (
+           SELECT s ->> 'first_import' AS id FROM b, jsonb_array_elements(b.sources) s
+           UNION ALL SELECT c #>> '{}' FROM b, jsonb_each(b.continues) e, jsonb_array_elements(e.value) c),
+         held AS (
+           SELECT x.record_id FROM import_batch_row x JOIN b ON b.id = x.batch_id WHERE x.record_id IS NOT NULL
+           UNION ALL SELECT x.record_id FROM import_batch_refresh x JOIN b ON b.id = x.batch_id
+           UNION ALL SELECT x.record_id FROM import_batch_missing x JOIN b ON b.id = x.batch_id
+           UNION ALL SELECT x.record_id FROM import_batch_kept x JOIN b ON b.id = x.batch_id
+           UNION ALL SELECT (x.before ->> k)::uuid FROM import_batch_refresh x JOIN b ON b.id = x.batch_id,
+             unnest(ARRAY['parent', 'location']) k WHERE x.before ->> k IS NOT NULL)
+         SELECT 'link' AS what, r.id::text FROM r JOIN r AS t ON t.id IN (r.parent_id, r.location_id)
+         WHERE r.deleted_at IS NULL
+           AND (t.deleted_at IS NOT NULL OR (t.undone_at IS NOT NULL AND r.undone_at IS NULL))
+         UNION ALL SELECT 'import', id FROM named
+         WHERE id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM b WHERE b.id::text = named.id)
+         UNION ALL SELECT 'record', record_id::text FROM held
+         WHERE NOT EXISTS (SELECT 1 FROM r WHERE r.id = held.record_id)`,
+        [site],
+      );
+      return rows;
+    }
+    /** What each file of an import says it came from. */
+    const firstsOf = async (id: string) =>
+      (
+        await h.pool.query<{ sources: Values[] }>(
+          "SELECT sources FROM import_batch WHERE id = $1",
+          [id],
+        )
+      ).rows[0]?.sources
+        .map((s) => [s.name, s.first_import, s.first_system, s.first_file])
+        .sort();
+    /** Everything the imports themselves keep, but whether each is undone. */
+    const kept = async () =>
+      (
+        await h.pool.query(
+          `SELECT t.what, t.row FROM import_batch b, LATERAL (
+             SELECT 'batch' AS what, to_jsonb(b) - ARRAY['undone_at', 'undone_by',
+               'version', 'field_versions', 'sync_seq', 'sync_txid', 'updated_at', 'updated_by'] AS row
+             UNION ALL SELECT 'row', to_jsonb(x) FROM import_batch_row x WHERE x.batch_id = b.id
+             UNION ALL SELECT 'refresh', to_jsonb(x) FROM import_batch_refresh x WHERE x.batch_id = b.id
+             UNION ALL SELECT 'missing', to_jsonb(x) FROM import_batch_missing x WHERE x.batch_id = b.id
+             UNION ALL SELECT 'kept', to_jsonb(x) FROM import_batch_kept x WHERE x.batch_id = b.id) t
+           WHERE b.site_id = $1 ORDER BY 1, 2`,
+          [site],
+        )
+      ).rows;
+    const edits = async () => {
+      const all = await records();
+      const of = async (kind: Kind) => [
+        ...(await editsSince(
+          h.pool,
+          kind,
+          all.filter((r) => r.kind === kind).map((r) => r.id),
+        )),
+      ];
+      return [await of("location"), await of("asset")];
+    };
+    const NEXT = {
+      x: {
+        location: ["N1,Annex II,", ROWS.x.location[0]],
+        asset: ["N1,Lamp II,N1,,", "N2,Hose,N1,N1,", "A1,Press II,N1,,S1"],
+      },
+      y: {
+        location: ["N1,Yard II,", ROWS.y.location[0]],
+        asset: ["N1,Light II,N1,,", "N2,Rake,N1,N1,", "A1,Mixer II,N1,,Oslo"],
+      },
+    } satisfies Record<Source, Rows>;
+
+    /** Both plants' first imports, and what an undone third left hidden: N1 and N2 of each. */
+    async function hidden() {
+      const { x, y } = await both();
+      const parts = (rows: Record<Source, Rows>) => [
+        ...partsOf("x", rows.x, { continues: x.id }),
+        ...partsOf("y", rows.y, { continues: y.id }),
+      ];
+      const third = await run(
+        ...parts({
+          x: {
+            location: ["N1,Annex,", ROWS.x.location[0]],
+            asset: [ROWS.x.asset[2], "N1,Lamp,N1,,", "N2,Hose,N1,N1,"],
+          },
+          y: {
+            location: ["N1,Yard,", ROWS.y.location[0]],
+            asset: [ROWS.y.asset[0], "N1,Light,N1,,", "N2,Rake,N1,N1,"],
+          },
+        }),
+      );
+      await rename("asset", "x N1", "Lamp by hand");
+      for (const key of ["x N2", "y N2"])
+        await withActor(h.pool, h.admin, async (tx) =>
+          updateRecord(tx, "asset", await idOf("asset", key), {
+            state: "retired",
+          }),
+        );
+      await undo(third.id);
+      assert.equal(
+        (await state()).filter((r) => r.endsWith("hidden")).length,
+        6,
+      );
+      return { x, y, third, parts };
+    }
+
+    it("gives back what each source had: its hidden records, last edits and first imports, and points at nothing that is gone", async () => {
+      const { x, y, parts } = await hidden();
+      const was = { state: await state(), edits: await edits() };
+      // The one edited before an undo hid it still says who did it.
+      const lamp = await idOf("asset", "x N1");
+      const [, [edited]] = was.edits as [unknown, [string, Values][]];
+      assert.deepEqual([edited?.[0], edited?.[1].by], [lamp, "person"]);
+      const files = asFiles(parts(NEXT));
+      const seen = await previewSent(files);
+      const refreshed = await runSent(files);
+      const sources = await firstsOf(refreshed.id);
+      assert.deepEqual(
+        sources?.map(([, first]) => first),
+        [x.id, x.id, y.id, y.id],
+      );
+      assert.ok(!(await state()).some((r) => r.endsWith("hidden")));
+      assert.deepEqual(await orphans(), []);
+      const history = await kept();
+      assert.ok(!JSON.stringify(await edits()).includes(lamp));
+
+      await undo(refreshed.id);
+      assert.deepEqual(await state(), was.state);
+      assert.deepEqual(await edits(), was.edits);
+      assert.deepEqual(await orphans(), []);
+      // Nothing an import keeps about itself is rewritten.
+      assert.deepEqual(await kept(), history);
+
+      // The next import finds each source where it was, by its first import.
+      const { outcomes, missing } = await previewSent(files);
+      assert.deepEqual(
+        { outcomes, missing },
+        { outcomes: seen.outcomes, missing: seen.missing },
+      );
+      const again = await runSent(files);
+      assert.deepEqual(await firstsOf(again.id), sources);
+      await undo(again.id);
+      for (const { id } of [y, x]) await undo(id);
+      assert.deepEqual(await orphans(), []);
+      // With both first imports undone too, what stayed hidden still has its own source.
+      const alone = await run(...partsOf("y", { location: ["N1,Yard III,"] }));
+      assert.equal((await firstsOf(alone.id))?.[0]?.[1], y.id);
+      assert.deepEqual(await orphans(), []);
+    });
+
+    it("a record it brought back that work was raised on stops it for both sources", async () => {
+      const { parts } = await hidden();
+      const refreshed = await runSent(asFiles(parts(NEXT)));
+      const lamp = await idOf("asset", "x N1");
+      await withActor(h.pool, h.admin, (tx) =>
+        createRecord(tx, "work_order", {
+          site_id: site,
+          asset_id: lamp,
+          title: "Check the lamp",
+          work_type: "corrective",
+          urgency: "normal",
+          priority: 3,
+          target_from: "2026-12-01T00:00:00Z",
+          finish_by: "2026-12-31T00:00:00Z",
+        }),
+      );
+      const was = await database();
+      const path = `${imports()}/${refreshed.id}/undo`;
+      const plan = parseImportUndo((await call("GET", path)).body);
+      assert.ok(plan.state === "blocked");
+      assert.deepEqual(
+        plan.dependents.map((d) => [d.kind, d.records.map((r) => r.name)]),
+        [["work_order", ["Check the lamp"]]],
+      );
+      const sent = await call("POST", path, { digest: "0" });
+      assert.deepEqual([sent.status, sent.body.undo], [409, plan]);
+      assert.deepEqual(await database(), was);
+      assert.deepEqual(await orphans(), []);
     });
   });
 
@@ -1731,6 +1923,69 @@ describe("files of two sources in one import (#1497)", () => {
               : [],
           );
         });
+
+    for (const turned of [false, true])
+      it(`a joint refresh goes back whole or not at all, and each system keeps its own numbers${turned ? ", files turned round" : ""} (#1506)`, async () => {
+        const first = await joined();
+        const was = await state();
+        const parts = again(first, [
+          ...partsOf("x", {
+            location: ["L1,Kiln Hall II,", "L2,Coil Bay,"],
+            asset: ["A1,Press II,L1,,S1", "A2,Guard,L2,,S2"],
+          }),
+          ...partsOf("y", {
+            location: ["1,Tank Farm,", "2,Gate II,", "3,Slip,"],
+            // A number only X gave, now Y's as well.
+            asset: ["11,Mixer,3,,Oslo", "12,Motor II,1,,", "A1,Winch,1,,"],
+          }),
+        ]);
+        if (turned) parts.reverse();
+        const seen = said(await preview(...parts));
+        const refreshed = await run(...parts);
+        const before = await state();
+        const mine = await rowsOf("x");
+
+        // Y's edited mixer sits in the slip, so none of X's goes back either.
+        await rename("asset", "y 11", "Mixer by hand");
+        const path = `${imports()}/${refreshed.id}/undo`;
+        const plan = parseImportUndo((await call("GET", path)).body);
+        assert.ok(plan.state === "blocked");
+        assert.deepEqual(
+          plan.dependents.map((d) => [d.kind, d.records.map((r) => r.name)]),
+          [["asset", ["Mixer by hand"]]],
+        );
+        assert.equal((await call("POST", path, { digest: "0" })).status, 409);
+        assert.deepEqual(await rowsOf("x"), mine);
+        assert.deepEqual(
+          await state(),
+          before.map((r) => r.replace("| Mixer |", "| Mixer by hand |")),
+        );
+
+        // Out of the slip and named as before, it is still left alone.
+        const at = async (key: string) => ({
+          location_id: await idOf("location", key),
+          parent_id: null,
+        });
+        const moved = await call(
+          "POST",
+          `/api/assets/${await idOf("asset", "y 11")}/move`,
+          { from: await at("y 3"), to: await at("y 1") },
+        );
+        assert.equal(moved.status, 200, JSON.stringify(moved.body));
+        await rename("asset", "y 11", "Mixer");
+        await undo(refreshed.id);
+        assert.deepEqual(
+          await state(),
+          was.map((r) =>
+            r.includes("| y 11 |") ? r.replace("Halden", "Oslo") : r,
+          ),
+        );
+        // Each number means what it did, bar the one edited in Hum.
+        assert.deepEqual(
+          said(await preview(...parts)),
+          seen.map((o) => (o === "y 11 refreshed" ? "y 11 skipped edited" : o)),
+        );
+      });
 
     it("from before Hum asked, the same values under a number only X gave change nothing, and make nothing", async () => {
       const first = await joined(FIRST, "unsaid");

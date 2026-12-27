@@ -1053,6 +1053,11 @@ export async function editsSince(
          -- Hiding a record on undo writes none of its details.
          AND (i.before_value IS NULL OR i.before_value -> 'undone_at' <> 'null'
            OR i.after_value -> 'undone_at' = 'null')
+         -- A refresh and its undo leave the record, and its last edit, as before.
+         AND NOT EXISTS (
+           SELECT 1 FROM import_batch_refresh f JOIN import_batch b ON b.id = f.batch_id
+           WHERE f.batch_id = i.source_id AND f.record_id = i.record_id
+             AND b.undone_at IS NOT NULL)
      ) written
      CROSS JOIN LATERAL (
        SELECT * FROM audit_entry e

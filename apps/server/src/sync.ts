@@ -77,6 +77,7 @@ import {
   assetCreateValues,
   insertAsset,
   readNewAsset,
+  type SeenOnDevice,
 } from "./assets.ts";
 import type { Identity } from "./auth.ts";
 import {
@@ -1421,6 +1422,68 @@ export function createSyncService({
     };
   }
 
+  function seenOnDevice(
+    change: Change,
+    deviceId: string,
+    personId: string,
+  ): SeenOnDevice {
+    const seen: SeenOnDevice = { deviceId, versions: change.base };
+    const origin = change.move_origin;
+    const location = change.base.location_id ?? 0;
+    const parent = change.base.parent_id ?? 0;
+    if (!origin && !location && !parent) return seen;
+    seen.sameInstall = async (tx, held) => {
+      const { rows } = await tx.client.query<{ id: string }>(
+        "SELECT id FROM sync_epoch",
+      );
+      const install = rows[0]?.id;
+      if (!install) return false;
+      if (origin === install) return true;
+      // An old app may have replaced its cursor *after* queuing this move.
+      // A version written since a restore could also belong to lost history.
+      // Only the install recorded at enqueue time can disambiguate it.
+      if (location || parent) {
+        const reused = await tx.client.query(
+          `SELECT 1 FROM audit_entry
+           WHERE table_name = 'asset' AND record_id = $1 AND action = 'update'
+             AND hum_sync_era(sync_seq) > 0
+             AND ((after_value ->> 'version')::int = $2::bigint
+                  AND before_value -> 'location_id' IS DISTINCT FROM after_value -> 'location_id'
+               OR (after_value ->> 'version')::int = $3::bigint
+                  AND before_value -> 'parent_id' IS DISTINCT FROM after_value -> 'parent_id')
+           LIMIT 1`,
+          [change.record_id, location, parent],
+        );
+        if (reused.rowCount) return false;
+      }
+      if (!origin) return true;
+      // Only an upgrading phone may have just a site cursor. Its epoch
+      // includes the permission view. If that view also changed, we can't
+      // establish continuity and leave the decision to the person.
+      const cursor = decodeCursor(origin);
+      if (!cursor) return false;
+      const orders =
+        params.purchaseOrders && readablePurchaseCommentOrders
+          ? await readablePurchaseCommentOrders(
+              tx.client,
+              personId,
+              change.site_id,
+            )
+          : [];
+      return (
+        cursor.epoch ===
+        siteReaderCursorEpoch(
+          install,
+          conflictVisibility(held),
+          mayDo(held, "handleEquipmentFlag"),
+          seesCommentHistory({ roles: heldList(held) }),
+          orders,
+        )
+      );
+    };
+    return seen;
+  }
+
   /**
    * A command change: one asset or flag command, applied whole or refused
    * whole. Its receipt carries the record's version after it, so the phone
@@ -1437,6 +1500,7 @@ export function createSyncService({
     const parsed = adapterFor(entry.table).push.command(change.fields, {
       drafting,
       changeId: change.change_id,
+      seen: seenOnDevice(change, who.device_id, who.person_id),
     });
     const needs =
       parsed && "commands" in entry ? entry.commands?.[parsed.kind] : undefined;
@@ -2901,6 +2965,7 @@ export function createSyncService({
         ? adapterFor(entry.table).push.command(sent.fields, {
             drafting,
             changeId: sent.change_id,
+            seen: seenOnDevice(sent, conflict.client_device_id, author),
           })
         : null;
     const needs =
@@ -3638,6 +3703,7 @@ export function createSyncService({
       const parsed = adapterFor(entry.table).push.command(change.fields, {
         drafting,
         changeId: change.change_id,
+        seen: seenOnDevice(change, who.device_id, who.person_id),
       });
       const needs = parsed && entry.commands?.[parsed.kind];
       if (!needs || !mayDo(guest, needs)) return null;
@@ -4373,6 +4439,7 @@ export function createSyncService({
           sites.map((site) => readsSite(site) && drafting(site)),
         );
         return {
+          install_id: epoch,
           sites,
           pages,
           access: access.rows[0]?.access_generation ?? 0,

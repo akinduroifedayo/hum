@@ -546,6 +546,10 @@ export interface ImportReport extends ImportBatch {
   read_as?: ImportReadAs[];
   /** What its undo left at the site, out of everyday lists. */
   kept: ImportKept[];
+  /** Once undone, what became of the records it refreshed. Absent when it refreshed none. */
+  refreshes?: ImportRefreshesUndone;
+  /** Known to predate the last restore. Older servers omit this. */
+  before_restore?: boolean;
   /** The newest import still in Hum, when it isn't this one: that one is undone first. */
   undo_first: ImportBatchName | null;
 }
@@ -564,6 +568,21 @@ export interface ImportKept {
   code: string | null;
   name: string;
   reason: ImportKeptReason;
+}
+
+/** What undoing a refresh does with the records it refreshed (Import rule 16). */
+export interface ImportRefreshesUndone {
+  /** How many go back to what they were. */
+  restored: number;
+  /** Changed in Hum after the refresh, so left alone. */
+  edited: ImportLeftAlone[];
+}
+
+export interface ImportLeftAlone {
+  kind: ImportKind;
+  id: string;
+  code: string;
+  name: string;
 }
 
 /** What can be made on an imported record later, and so stop its undo. */
@@ -624,11 +643,13 @@ export type ImportUndo =
       removed: number;
       by_kind?: Record<ImportKind, number> & { kept_locations: number };
       kept: Record<ImportKeptReason, number>;
+      /** Absent when it refreshed none. */
+      refreshes?: ImportRefreshesUndone;
     }
   | { state: "blocked"; dependents: ImportDependents[] }
   | { state: "later"; first: ImportBatchName }
-  /** It refreshed records, which Hum can't put back yet (#1506). */
-  | { state: "unavailable" }
+  /** Missing or ineligible records also prevent undo. Only the marker establishes a restore. */
+  | { state: "unavailable"; before_restore?: boolean }
   | { state: "undone" };
 
 export const MAX_IMPORT_FILE_NAME = 200;
@@ -1203,10 +1224,32 @@ export function parseImportReport(body: unknown): ImportReport {
         reason: oneOf(importKeptReasons, kept.reason, "kept.reason"),
       };
     }),
+    ...(report.refreshes !== undefined && {
+      refreshes: parseRefreshes(report.refreshes),
+    }),
+    ...(report.before_restore !== undefined && {
+      before_restore: bool(report.before_restore, "before_restore"),
+    }),
     undo_first:
       report.undo_first === null
         ? null
         : parseBatchName(report.undo_first, "undo_first"),
+  };
+}
+
+function parseRefreshes(value: unknown): ImportRefreshesUndone {
+  const { restored, edited } = object(value, "refreshes");
+  return {
+    restored: amount(restored, "refreshes.restored"),
+    edited: list(edited, "refreshes.edited").map((entry) => {
+      const record = object(entry, "refreshes.edited");
+      return {
+        kind: oneOf(importKinds, record.kind, "refreshes.kind"),
+        id: recordId(record.id, "refreshes.id"),
+        code: str(record.code, "refreshes.code"),
+        name: str(record.name, "refreshes.name"),
+      };
+    }),
   };
 }
 
@@ -1235,6 +1278,9 @@ export function parseImportUndo(body: unknown): ImportUndo {
           linked: amount(kept.linked, "kept.linked"),
           invited: amount(kept.invited, "kept.invited"),
         },
+        ...(undo.refreshes !== undefined && {
+          refreshes: parseRefreshes(undo.refreshes),
+        }),
       };
     }
     case "blocked":
@@ -1267,6 +1313,12 @@ export function parseImportUndo(body: unknown): ImportUndo {
     case "later":
       return { state: undo.state, first: parseBatchName(undo.first, "first") };
     case "unavailable":
+      return {
+        state: undo.state,
+        ...(undo.before_restore !== undefined && {
+          before_restore: bool(undo.before_restore, "before_restore"),
+        }),
+      };
     case "undone":
       return { state: undo.state };
     default:

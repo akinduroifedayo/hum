@@ -1316,6 +1316,37 @@ describe("device store: whole commands (#71)", () => {
     assert.deepEqual(store.outbox(), []);
   });
 
+  it("a command carries the versions of the fields it was decided on, as the pulled copy had them", () => {
+    const store = seededStore();
+    const { table, row } = assetRow(ROOT, 4);
+    store.applyPull(
+      pullOf([
+        SITE,
+        [{ table, row: { ...row, field_versions: { location_id: 3 } } }],
+      ]),
+    );
+    const seen = ["location_id", "parent_id"];
+    store.command("asset", ROOT, moved, SITE, seen);
+    store.command("asset", ROOT, moved);
+    // A newer copy doesn't change what the first was decided on.
+    store.applyPull(
+      pullOf([
+        SITE,
+        [
+          {
+            table,
+            row: { ...row, version: 6, field_versions: { location_id: 6 } },
+          },
+        ],
+      ]),
+    );
+    store.command("asset", ROOT, moved, SITE, seen);
+    assert.deepEqual(
+      store.outbox().map((e) => e.change.base),
+      [{ location_id: 3, parent_id: 0 }, {}, { location_id: 6, parent_id: 0 }],
+    );
+  });
+
   it("a refused command shows Needs review and is not listed as shown", () => {
     const store = seededStore();
     store.applyPull(pullOf([SITE, [assetRow(ROOT, 1)]]));

@@ -40,7 +40,7 @@ export const ASSET_ADAPTERS = {
       },
     },
     push: {
-      command: (fields) => {
+      command: (fields, { seen }) => {
         const command = parseAssetCommand(fields);
         return (
           command && {
@@ -54,6 +54,7 @@ export const ASSET_ADAPTERS = {
                 site,
                 at,
                 new Date(now()),
+                seen,
               ),
           }
         );
