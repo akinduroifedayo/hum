@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { it } from "node:test";
+import { it, type TestContext } from "node:test";
 import type { Role } from "@hum/session";
 import { createAuditService } from "../src/audit.ts";
 import { toldOf } from "../src/work-order-approval-reads.ts";
@@ -179,7 +179,7 @@ it("keeps a start made with no signal by someone Hum hadn't told, and records it
 const activityPath = (query: Record<string, string> = {}) =>
   `/api/sites/${site}/audit?${new URLSearchParams(query)}`;
 
-const LEARNS: Record<string, (order: string) => Promise<unknown>> = {
+const READS: Record<string, (order: string) => Promise<unknown>> = {
   "the work order": (order) => orderAs("Technician", order),
   "the list": () =>
     good(ask("Technician", "GET", `/api/sites/${site}/work-orders`)),
@@ -193,6 +193,9 @@ const LEARNS: Record<string, (order: string) => Promise<unknown>> = {
     ),
   Home: () =>
     good(ask("Technician", "GET", `/api/sites/${site}/monitor/assigned_work`)),
+};
+const LEARNS: typeof READS = {
+  ...READS,
   "its Activity": (order) =>
     good(
       ask(
@@ -215,6 +218,53 @@ for (const [how, learn] of Object.entries(LEARNS))
     ])
       assert.deepEqual(await startByPhone("Technician", order, over), KNOWN);
     assert.equal(await statusOf(order), "scheduled");
+  });
+
+/** Runs `meanwhile` once the Technician's answer is read, just before Hum keeps that it told them. */
+function beforeTelling(t: TestContext, meanwhile: () => Promise<void>) {
+  const query = h.appPool.query.bind(h.appPool) as (
+    ...args: unknown[]
+  ) => Promise<unknown>;
+  let met = false;
+  t.mock.method(h.appPool, "query", async (...args: unknown[]) => {
+    const [sql, values] = args;
+    if (
+      !met &&
+      /INSERT INTO work_order_approval_told/.test(String(sql)) &&
+      Array.isArray(values) &&
+      values.includes(id("Technician"))
+    ) {
+      met = true;
+      await meanwhile();
+    }
+    return query(...args);
+  });
+  return () => met;
+}
+for (const [how, read] of Object.entries(READS))
+  it(`tells nothing of a later rejection by ${how} read before it, and tells by one read after`, async (t) => {
+    for (const again of [false, true]) {
+      const { order, approval } = await rejectedWork();
+      const met = beforeTelling(t, async () => {
+        await edit(order, { title: "Refit press seal" });
+        await good(submit(order, approval));
+        await good(reject("Manager", order));
+      });
+      const answer = JSON.stringify(await read(order));
+      t.mock.restoreAll();
+      const later = (await latest(order)).id;
+      assert.ok(met() && later !== approval, "it was rejected again meanwhile");
+      assert.ok(answer.includes(approval) && !answer.includes(later), answer);
+      assert.ok(!(await peopleTold(later)).includes(id("Technician")));
+      if (again) {
+        assert.ok(JSON.stringify(await read(order)).includes(later));
+        assert.ok((await peopleTold(later)).includes(id("Technician")));
+      }
+      assert.deepEqual(
+        await startByPhone("Technician", order),
+        again ? KNOWN : STANDS,
+      );
+    }
   });
 
 const LEARNS_AT_SITE: Record<

@@ -153,16 +153,16 @@ export async function tellRejections(
     approval?: WorkOrderApproval | null | undefined;
   }[],
 ): Promise<void> {
-  const stopped = orders.filter(
-    ({ approval }) =>
-      approval?.state !== "waiting" && approvalStopsStart(approval),
-  );
-  if (stopped.length > 0)
-    await toldOf(
-      db,
-      person,
-      stopped.map((order) => order.id),
-    );
+  const rejected: string[] = [];
+  const held: string[] = [];
+  for (const { id, approval } of orders) {
+    if (!approvalStopsStart(approval) || approval.state === "waiting") continue;
+    if (approval.state === "held") held.push(id);
+    else rejected.push(approval.id);
+  }
+  if (rejected.length > 0) await toldOf(db, person, rejected, "id");
+  // A guest's answer names no approval, only that the work order is held.
+  if (held.length > 0) await toldOf(db, person, held);
 }
 
 /** Whether a refused start may have told the person of a rejection. A guest reads only that it waits. */
