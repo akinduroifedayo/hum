@@ -338,8 +338,9 @@ async function upgrades(t: TestContext, had: string[]) {
   for (const file of fs.readdirSync(migrationsDir))
     if (file.endsWith(".sql") && file <= LAST && file !== COMMENTS)
       include(file);
-  // Deployed main has both import migrations. Fresh installs apply them after 0210.
+  // Deployed main has all three import migrations. Fresh installs apply them after 0210.
   include("0212_import_parts.sql");
+  include("0213_import_people.sql");
   include("0217_import_refresh.sql");
   had.forEach(include);
   const time = { now: Date.now() };

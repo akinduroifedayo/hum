@@ -3013,6 +3013,83 @@ test("an export after an import is undone holds what it removed, what it kept an
   await checkCsvMarks(h, made, "asset");
 });
 
+test("an export holds the people an import brought in, before and after its undo", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const token = (await h.signIn(h.admin)).token;
+  const site = (await h.createSite("Dallas Plant 02", [])).id;
+  const csv =
+    "Name,Email,Rate\nBirch Hale,birch@example.test,31.50\nFern Lowe,,0\nMoss Reed,moss.example,28\n";
+  const { report } = await importFiles(h, token, site, {
+    files: [
+      {
+        file_name: "crew.csv",
+        file: Buffer.from(csv).toString("base64"),
+        sources: [
+          {
+            sheet: null,
+            header_row: 1,
+            mappings: [
+              {
+                kind: "person",
+                columns: ["name", "email", "rate"],
+                identify: null,
+              },
+            ],
+            people: { confirmed: true, merges: [] },
+          },
+        ],
+      },
+    ],
+  });
+  const [birch, fern, moss] = report.outcomes.map((o) => o.record_id);
+  assert.ok(birch && fern && moss === null);
+  const exported = async () => {
+    const page = await make(h, token);
+    const { bytes } = await downloaded(h, token, page.latest?.id as string);
+    const made = unpack(bytes);
+    t.after(made.remove);
+    for (const table of ["person", "import_batch", "import_batch_row"])
+      await sameAsStored(h, made, table);
+    for (const { path: name } of made.about.copies)
+      assert.doesNotMatch(
+        made.read(name).toString("utf8"),
+        /birch@example|moss\.example|31\.50/,
+        name,
+      );
+    assert.doesNotMatch(
+      JSON.stringify(made.records("audit_entry")),
+      /birch@example|moss\.example|31\.50/,
+    );
+    return (await sameAsStored(h, made, "import_person")).map((p) => [
+      p.id,
+      p.email,
+      p.rate,
+      p.batch_id,
+      !!p.deleted_at,
+    ]);
+  };
+  const byId = (rows: unknown[][]) =>
+    rows.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+  const held = (gone: boolean) =>
+    byId([
+      [birch, "birch@example.test", "31.50", report.id, gone],
+      [fern, null, "0.00", report.id, gone],
+    ]);
+  assert.deepEqual(byId(await exported()), held(false));
+
+  const undo = `/api/sites/${site}/imports/${report.id}/undo`;
+  const ready = parseImportUndo(
+    await (await call(h, h.app, token, "GET", undo)).json(),
+  );
+  assert.ok(ready.state === "ready");
+  const undone = await call(h, h.app, token, "POST", undo, {
+    digest: ready.digest,
+  });
+  assert.equal(undone.status, 200);
+  assert.deepEqual(byId(await exported()), held(true));
+});
+
 test("a full export keeps saved value and kind choices and the retired asset kept by Undo", async (t) => {
   const h = await startSyncHarness();
   t.after(() => h.close());

@@ -11,6 +11,7 @@ import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { Tab, TabList, TabPanel, Tabs } from "@/tabs.tsx";
 import { importFieldName, importCopy as words } from "../import-copy.ts";
 import type { Filter } from "../import-model.ts";
+import { newPeople } from "../import-people.ts";
 import { ImportCountsTable, ImportFilters, KeptList } from "./ImportParts.tsx";
 import {
   DownloadErrors,
@@ -33,6 +34,7 @@ export function ImportReportView({
   heading,
   onNext,
   onOpenPart,
+  onOpenPeople,
 }: {
   report: ImportReport;
   siteName: string;
@@ -44,7 +46,9 @@ export function ImportReportView({
   heading: RefObject<HTMLHeadingElement | null>;
   onNext: () => void;
   onOpenPart?: (id: string) => void;
+  onOpenPeople?: () => void;
 }) {
+  const toInvite = newPeople(report.outcomes);
   const { undone, kept } = report;
   const stayed = new Set(kept.map(({ id }) => id));
   const { headers } = report;
@@ -126,16 +130,20 @@ export function ImportReportView({
       row: lines[at]?.rows.map(words.number).join(", ") ?? "",
       outcome: lines[at] ?? null,
     })),
-    {
-      ...text(
-        "source",
-        168,
-        importFieldName("source_id", kind),
-        (o) => o.source_id,
-        "is-file",
-      ),
-      pinned: "wide",
-    },
+    ...(kind === "person"
+      ? []
+      : [
+          {
+            ...text(
+              "source",
+              168,
+              importFieldName("source_id", kind),
+              (o) => o.source_id,
+              "is-file",
+            ),
+            pinned: "wide" as const,
+          },
+        ]),
     text(
       "file",
       240,
@@ -146,16 +154,20 @@ export function ImportReportView({
       "is-file",
     ),
     text("name", 280, importFieldName("name", kind), (o) => o.name),
-    {
-      ...text("code", 168, t("web.import.code"), codeOf, "is-file"),
-      ...(kind === "part" && {
-        cell: (at: number) => {
-          const outcome = lines[at];
-          return outcome ? partLink(outcome, -1) : null;
-        },
-      }),
-    },
-    ...(kind === "part"
+    ...(kind === "person"
+      ? []
+      : [
+          {
+            ...text("code", 168, t("web.import.code"), codeOf, "is-file"),
+            ...(kind === "part" && {
+              cell: (at: number) => {
+                const outcome = lines[at];
+                return outcome ? partLink(outcome, -1) : null;
+              },
+            }),
+          },
+        ]),
+    ...(kind === "part" || kind === "person"
       ? []
       : [
           text("parent", 240, importFieldName("parent", kind), (o) => o.parent),
@@ -211,10 +223,45 @@ export function ImportReportView({
       {undone && kept.length === 0 ? (
         <p>{t("web.import.undo.gone", { site: siteName })}</p>
       ) : null}
-      {kept.length > 0 ? (
+      {[
+        {
+          title: t("web.import.undo.kept", { site: siteName }),
+          records: kept.filter((k) => k.reason !== "invited"),
+        },
+        {
+          title: t("web.import.undo.stayed", { site: siteName }),
+          records: kept.filter((k) => k.reason === "invited"),
+        },
+      ].map(({ title, records }) =>
+        records.length > 0 ? (
+          <section className="form-panel" key={title}>
+            <h2>{title}</h2>
+            <KeptList kept={records} />
+          </section>
+        ) : null,
+      )}
+      {!undone && toInvite > 0 ? (
         <section className="form-panel">
-          <h2>{t("web.import.undo.kept", { site: siteName })}</h2>
-          <KeptList kept={kept} />
+          <h2>{t("web.import.next.title")}</h2>
+          <p>{words.toInvite(toInvite)}</p>
+          <div className="import-actions">
+            <button
+              type="button"
+              className="ai-text-button"
+              onClick={() => open("new", "person")}
+            >
+              {t("web.import.next.show")}
+            </button>
+            {onOpenPeople ? (
+              <button
+                type="button"
+                className="ai-text-button"
+                onClick={onOpenPeople}
+              >
+                {t("web.import.next.people")}
+              </button>
+            ) : null}
+          </div>
         </section>
       ) : null}
       <p className="import-by">

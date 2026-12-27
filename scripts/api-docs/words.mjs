@@ -295,7 +295,13 @@ export const AREAS = {
     "GET /api/sites": { is: "The sites the key can see." },
     "GET /api/people": {
       is: "The people and agents at a site, with their roles.",
-      query: { site: must(id, "The site's id.") },
+      query: {
+        site: must(id, "The site's id."),
+        include: may(
+          oneOf(["not_invited"]),
+          "`not_invited` also gives `not_invited`: the people an import brought to the site who have no invite yet.",
+        ),
+      },
     },
     "GET /api/people/:id": {
       is: "One person, their roles at each site and how they sign in.",

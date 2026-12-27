@@ -80,7 +80,7 @@ export function ImportStart({
                 ? t("web.import.reading", { file: reading })
                 : t("web.import.dropFiles")}
             </h2>
-            <p>{t("web.import.filesLimits")}</p>
+            <p>{t("web.import.filesHold")}</p>
             <input
               ref={picker}
               type="file"

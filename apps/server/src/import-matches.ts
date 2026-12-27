@@ -14,6 +14,7 @@ import {
   type MatchChoices,
   type SavedMatches,
   type SaveMatches,
+  savesNobody,
   updateChoices,
 } from "@hum/session";
 import type { Pool } from "pg";
@@ -96,7 +97,7 @@ export function readSaves(
       choices = choices ? joinChoices(choices, next) : next;
       if (!choices) return null;
     }
-    if (!choices) return null;
+    if (!choices || !savesNobody(choices)) return null;
     saves.push({ name: name.trim(), update, choices });
   }
   return saves;

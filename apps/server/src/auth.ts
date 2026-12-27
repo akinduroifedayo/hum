@@ -134,6 +134,22 @@ export async function lockEmail(
   );
 }
 
+/** One organisation-wide address, including ended accounts and uninvited people. */
+export async function lockEmailOwner(
+  client: PoolClient,
+  organisationId: string,
+  email: string,
+) {
+  await lockEmail(client, organisationId, email);
+  const owner = await client.query<{ person_id: string }>(
+    `SELECT person_id FROM login WHERE organisation_id = $1 AND email = $2
+     UNION ALL
+     SELECT id FROM import_person WHERE organisation_id = $1 AND email = $2 AND deleted_at IS NULL`,
+    [organisationId, email],
+  );
+  return owner.rows[0]?.person_id;
+}
+
 export async function lockEmailAndGetClearFields(
   client: PoolClient,
   loginId: string,
