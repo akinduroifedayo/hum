@@ -9,6 +9,7 @@ import type { StockTargets } from "@hum/session";
 import type { Pool } from "pg";
 import { workOrderVisibleTo } from "./access.ts";
 import { emitEvent } from "./events.ts";
+import { lockPartReservations } from "./part-reservation-store.ts";
 import type { PurchaseDb } from "./purchasing-data.ts";
 import { roundQty } from "./stock-quantity.ts";
 
@@ -88,6 +89,8 @@ export async function saveStockTargets(
       problem: "invalid",
     } as const;
   const scope = [site, part, storeroom];
+  // An undone import can take the part away until this is held.
+  await lockPartReservations(tx, site);
   const room = await tx.client.query(
     `SELECT r.id
      FROM storeroom r

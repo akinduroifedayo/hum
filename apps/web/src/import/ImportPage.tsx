@@ -58,6 +58,7 @@ export function ImportPage({
   nav,
   onDirty,
   onImported,
+  onOpenPart,
   onSignedOut,
   onRefused,
 }: {
@@ -72,6 +73,7 @@ export function ImportPage({
   onDirty: (dirty: boolean) => void;
   /** Records came in or went, so what the app has read of them is out of date. */
   onImported: () => void;
+  onOpenPart?: (id: string) => void;
   onSignedOut: () => void;
   onRefused: () => void;
 }) {
@@ -476,6 +478,7 @@ export function ImportPage({
             report={view.report}
             siteName={site.name}
             when={when}
+            onOpenPart={onOpenPart}
             undo={
               <UndoImport
                 key={view.report.id}

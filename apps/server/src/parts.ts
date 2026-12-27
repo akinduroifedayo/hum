@@ -965,7 +965,8 @@ export function createPartsService({ pool }: { pool: Pool }): PartsService {
           `SELECT id::text, site_id::text FROM part
            WHERE id = $1::uuid AND organisation_id = $2::uuid
              AND (site_id IS NULL OR site_id = $3::uuid)
-             AND deleted_at IS NULL`,
+             AND deleted_at IS NULL
+           FOR NO KEY UPDATE`,
           [partId, orgId, siteId],
         );
         const existing = existingRes.rows[0];
@@ -1140,6 +1141,8 @@ export function createPartsService({ pool }: { pool: Pool }): PartsService {
         } catch (err) {
           if (pgCode(err) === "23505")
             return { error: "already_placed" } as const;
+          if (pgMessage(err) === "part_missing")
+            return { error: "not_found" } as const;
           throw err;
         }
 
@@ -1230,6 +1233,8 @@ export function createPartsService({ pool }: { pool: Pool }): PartsService {
             return { error: "already_linked" } as const;
           if (pgMessage(err) === "asset_retired")
             return { error: "asset_retired" } as const;
+          if (pgMessage(err) === "part_missing")
+            return { error: "not_found" } as const;
           throw err;
         }
 

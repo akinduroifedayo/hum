@@ -3944,6 +3944,7 @@ export function Shell({
               onImported={() => {
                 assets.reload();
               }}
+              onOpenPart={partsApi ? openPartFromLabel : undefined}
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
             />

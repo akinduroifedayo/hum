@@ -1,7 +1,9 @@
 import { t } from "@hum/i18n/web";
 import {
   type ColumnRule,
+  companyMapping,
   IMPORT_HEADER_ROWS,
+  type ImportBinChoice,
   type ImportField,
   type ImportKind,
   type ImportMapping,
@@ -43,6 +45,8 @@ export interface Matching {
   columns: readonly (ImportField | "left_out" | "")[];
   /** The column that identifies each record, null for "None of these", undefined until answered. */
   identify: number | null | undefined;
+  /** The unit of parts whose row gives none, null to leave them out. */
+  stock_unit?: string | null;
 }
 
 export const startMatching = (
@@ -165,6 +169,9 @@ export function mappingOf(matching: Matching): ImportMapping | null {
     kind,
     identify,
     ...(matching.rules?.length && { rules: matching.rules }),
+    ...(matching.stock_unit !== undefined && {
+      stock_unit: matching.stock_unit,
+    }),
     columns: matching.columns.map((choice) =>
       choice === "" || choice === "left_out" ? null : choice,
     ),
@@ -396,6 +403,7 @@ export interface Draft {
   split?: ImportSplit;
   /** Every place the Admin chose. `placementsOf` says which of them hold now. */
   placements?: ImportPlacement[];
+  bins?: ImportBinChoice[];
   source: ImportSource;
   upload: ImportUpload;
   table: ImportTable | null;
@@ -431,7 +439,7 @@ export function requestOf(
   const uploads = new Map<ImportUpload, ImportSet["files"][number]>();
   const { standing } = placementsOf(drafts, faults);
   for (const draft of drafts) {
-    const { table, upload, source, matches, split } = draft;
+    const { table, upload, source, matches, split, bins } = draft;
     const placements = standing.get(draft);
     if (!table || (!matches.length && !split)) return null;
     if (split) {
@@ -452,6 +460,7 @@ export function requestOf(
       header_row: table.header_row,
       ...(split ? { split: splitFor(table, split) } : {}),
       ...(placements?.length ? { placements } : {}),
+      ...(bins?.length ? { bins } : {}),
       mappings,
     });
     uploads.set(upload, file);
@@ -504,7 +513,7 @@ function identifyingColumnDecision(match: Matching) {
 /** Something still to decide in a file. `values` counts a column's own answers left. */
 export interface SourceQuestion {
   kind: ImportKind;
-  target: number | "identify";
+  target: number | "identify" | "bin" | "unit";
   values?: number;
 }
 
@@ -538,6 +547,60 @@ export function sourceQuestions(draft: Draft): SourceQuestion[] {
     ];
   });
 }
+
+/** What only a check can ask: bins and stock units that parts in the files don't name. */
+export function stockQuestions(
+  drafts: readonly Draft[],
+  preview: ImportPreview | null,
+): (SourceQuestion & { d: Draft })[] {
+  const ask = (
+    target: "bin" | "unit",
+    source: string | undefined,
+    values: number,
+  ) => {
+    const d = drafts.find((d) => d.source.name === source);
+    return d ? [{ d, kind: "part" as const, target, values }] : [];
+  };
+  const waiting = preview?.parts?.places.filter((p) => !p.target) ?? [];
+  const unitless = preview?.outcomes.find(
+    (o) => o.reason?.code === "unit_missing",
+  );
+  return [
+    ...ask("unit", unitless?.origins?.[0]?.source, 1),
+    ...ask("bin", waiting[0]?.source, waiting.length),
+  ];
+}
+
+/** The one unit goes to every file's parts. */
+export const chooseUnit = (drafts: Draft[], stock_unit: string | null) =>
+  drafts.map((d) => ({
+    ...d,
+    matches: d.matches.map((m) =>
+      m.kind === "part" ? { ...m, stock_unit } : m,
+    ),
+  }));
+
+/** The unit chosen for parts that give none, when every file has the same. */
+export function chosenUnit(drafts: readonly Draft[]) {
+  const units = new Set(
+    drafts.flatMap((d) =>
+      d.matches.flatMap((m) => (m.kind === "part" ? [m.stock_unit] : [])),
+    ),
+  );
+  return units.size === 1 ? [...units][0] : undefined;
+}
+
+/** Each choice goes with the file that first has its words. */
+export const chooseBins = (
+  drafts: Draft[],
+  answers: readonly (ImportBinChoice & { source: string })[],
+) =>
+  drafts.map((d) => ({
+    ...d,
+    bins: answers.flatMap(({ source, ...choice }) =>
+      source === d.source.name ? [choice] : [],
+    ),
+  }));
 
 export function addKind(draft: Draft, kind: ImportKind): Matching[] {
   if (!draft.matches.length || !draft.table) return draft.matches;
@@ -762,12 +825,13 @@ export function applySet(draft: Draft, saved: SavedMatches | null): Draft {
       }),
   };
   const own = kept[keptAs(saved)];
-  if (own) return { ...draft, ...own, saved, kept };
+  if (own) return { ...draft, ...own, saved, kept, bins: undefined };
   const next: Draft = {
     ...draft,
     saved,
     kept,
     columnTab: undefined,
+    bins: undefined,
     split: saved?.split,
     matches: [],
   };
@@ -806,7 +870,7 @@ function choicesOf({
     return null;
   return {
     headers: table.headers,
-    mappings,
+    mappings: mappings.map(companyMapping),
     ...(split ? { split: splitFor(table, split) } : {}),
   };
 }
@@ -881,6 +945,7 @@ export function sameMapping(a: ImportMapping, b: ImportMapping) {
   if (
     a.kind !== b.kind ||
     a.identify !== b.identify ||
+    a.stock_unit !== b.stock_unit ||
     a.columns.length !== b.columns.length ||
     a.columns.some((field, i) => field !== b.columns[i])
   )

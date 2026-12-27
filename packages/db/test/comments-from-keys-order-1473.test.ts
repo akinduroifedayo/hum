@@ -9,10 +9,15 @@ import { freshDatabase } from "../src/testing.ts";
 
 // 0173 runs before 0176, 0178 and 0185 on a new install, and after them on one
 // that took those first (#1473). 0169 (#1478) and 0171 (#1479) run before 0173, or
-// after it. 0171 replaces a function 0169 makes, so it never runs without it.
+// after it. 0171 replaces a function 0169 makes, and 0212 widens the check
+// on import_batch_row.kind that 0171 adds. Each must follow its prerequisite.
 // Each order must end the same, and keep every row the install had. Invented
 // sample data only.
 
+const LATE_IMPORT_SOURCES = [
+  "0171_import_sources.sql",
+  "0212_import_parts.sql",
+];
 const ORDERS = [
   {
     late: ["0173_work_order_comments_from_keys.sql"],
@@ -22,11 +27,11 @@ const ORDERS = [
     widens: true,
   },
   {
-    late: ["0169_import_undo.sql", "0171_import_sources.sql"],
+    late: ["0169_import_undo.sql", ...LATE_IMPORT_SOURCES],
     adds: [],
     widens: false,
   },
-  { late: ["0171_import_sources.sql"], adds: [], widens: false },
+  { late: LATE_IMPORT_SOURCES, adds: [], widens: false },
 ];
 const ID = "00000000-0000-4000-8000-0000000000a1";
 
