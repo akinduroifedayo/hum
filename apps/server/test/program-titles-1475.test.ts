@@ -349,6 +349,13 @@ describe("a program's words on every surface (#1475)", () => {
       "Outfeed bearing is hot. Smell of burning grease near the guard.",
     );
     ours = await quoted("Marco", "Guard rattles at speed. It is loose.");
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_crew", {
+        site_id: north,
+        name: "Crew A",
+        member_ids: JSON.stringify([personId("Sam"), personId("Tess")]),
+      }),
+    );
     for (const { id } of [theirs, ours]) {
       await patch(id, { lead_id: personId("Tess"), estimated_hours: 2 });
       await patch(id, { scheduled_day: today, scheduled_shift_id: shift });
@@ -373,6 +380,7 @@ describe("a program's words on every surface (#1475)", () => {
     ["an asset's work", "Vic", () => `/api/assets/${filler}/work-orders`],
     ["the backlog", "Priya", () => `/api/sites/${north}/backlog`],
     ["assigned work", "Tess", () => monitorPath(north, "assigned_work", NONE)],
+    ["a crew's work", "Sam", () => monitorPath(north, "crew", NONE)],
     [
       "recent activity on a monitor",
       "Priya",
@@ -1141,6 +1149,26 @@ describe("a program's words on every surface (#1475)", () => {
       );
       assert.ok(!listed.text.includes("Line Watch"), reader);
     }
+  });
+
+  it("gives a crew's Home the program's name and the approval, and nobody who confirmed it", async () => {
+    const answer = await call("Sam", "GET", monitorPath(north, "crew", NONE));
+    const sent = at(answer, "data", "orders");
+    assert.ok(Array.isArray(sent));
+    for (const row of sent) {
+      assert.ok(isObject(row));
+      assert.ok("approval" in row);
+      for (const key of ["request_raised_by", "created_by", "grant_id"])
+        assert.ok(!(key in row), key);
+    }
+    const { orders } = parseMonitorAnswer("crew", answer, {
+      site: north,
+      filters: NONE,
+    }).data;
+    const shown = (id: string) => orders.find((order) => order.id === id);
+    assert.deepEqual(shown(theirs.id)?.title_by, LINE);
+    const own = shown(ours.id);
+    assert.ok(own && !("title_by" in own));
   });
 
   it("answers what an older reader takes, with nothing extra on a person's rows", async () => {

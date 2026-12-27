@@ -10,6 +10,7 @@ import {
 } from "@hum/session";
 import type { PoolClient } from "pg";
 import { type HeldRoles, heldList, mayDo } from "./access.ts";
+import { withTitleBy } from "./agent-fields.ts";
 import { crewsOf, peopleOf, shiftsOf } from "./schedule.ts";
 import { readApprovals } from "./work-order-approvals.ts";
 import { holdsOf, timeOf } from "./work-order-time.ts";
@@ -38,7 +39,7 @@ async function openOrders(
     const { asset_name, location_name } = row;
     return { ...order, asset_name, location_name };
   });
-  return readApprovals(db, orders, held);
+  return readApprovals(db, await withTitleBy(db, orders, ({ id }) => id), held);
 }
 
 /** Finished work counts too: a timer left on it means its person isn't Free. */
