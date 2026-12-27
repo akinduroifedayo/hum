@@ -105,9 +105,14 @@ export function RecordGrid({
 
   const onKeyDown = (event: KeyboardEvent<HTMLTableSectionElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
-    // A cell's own button stays out of the Tab order, so Enter on the cell presses it.
-    if (event.key === "Enter" && event.target instanceof HTMLTableCellElement)
-      event.target.querySelector("button")?.click();
+    // A cell's own control stays out of the Tab order, so the cell passes on what presses it.
+    if (event.target instanceof HTMLTableCellElement) {
+      const own = event.target.querySelector<HTMLElement>("button, input");
+      if (own && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        own.click();
+      }
+    }
     const next = moveCell(at, event.key, lines, columns.length);
     const el = scroller.current;
     if (!next || !el) return;

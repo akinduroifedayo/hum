@@ -456,6 +456,13 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+.import-page .import-grid .is-tick {
+  padding-inline: 13px;
+}
+.import-pairs {
+  font-size: 13px;
+  line-height: 18px;
+}
 .import-none {
   padding: var(--space-lg) 16px;
   color: var(--text-secondary);
@@ -482,6 +489,9 @@
 }
 .import-foot > [role="status"] {
   margin-inline-start: auto;
+}
+.import-foot > [role="status"] ~ [role="status"] {
+  margin-inline-start: 0;
 }
 .import-foot .hum-btn {
   height: 32px;
@@ -768,6 +778,15 @@
   border-block-end: 1px solid var(--border-hairline);
   font-size: 13px;
   line-height: 18px;
+}
+.import-list > li.has-lead {
+  position: relative;
+  padding-inline-start: 32px;
+}
+.import-lead {
+  position: absolute;
+  inset-block-start: var(--space-md);
+  inset-inline-start: 0;
 }
 .import-list-name {
   font-weight: 600;

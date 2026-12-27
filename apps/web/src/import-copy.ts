@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import type {
   BinWords,
+  ImportBatchOutcome,
   ImportCounts,
   ImportDependents,
   ImportDifference,
@@ -226,6 +227,21 @@ export const missingWhy = ({ hidden }: Pick<ImportMissing, "hidden">) =>
 /** How many records an import writes. */
 export const comingIn = (counts: ImportCounts): number =>
   counts.new + counts.refreshed;
+/** What happens to someone who comes in or is already in Hum. A report no longer has their email. */
+export function personSays(
+  person:
+    | Pick<ImportOutcome, "result" | "source_id">
+    | Pick<ImportBatchOutcome, "result" | "record_id">,
+): string {
+  if (person.result === "no_change") return t("web.import.person.inHum");
+  if ("record_id" in person) return t("web.import.person.cameIn");
+  return person.source_id
+    ? t("web.import.person.new")
+    : t("web.import.person.nameOnly");
+}
+
+/** The kinds whose records an old number identifies. */
+export type NumberedKind = Exclude<ImportKind, "person">;
 
 const VALUE_SLOT = "\uFFFC";
 
@@ -300,7 +316,7 @@ export const importCopy = {
           ? t(`web.import.stateReady.${kind}`, fresh)
           : t("web.import.setReady", fresh)),
       refreshed.count > 0 &&
-        (kind && kind !== "part"
+        (kind && kind !== "part" && kind !== "person"
           ? t(`web.import.refreshed.${kind}`, refreshed)
           : t("web.import.refreshed.records", refreshed)),
     ]
@@ -315,7 +331,7 @@ export const importCopy = {
   valueCount: (count: number) => t("web.import.valueCount", counted(count)),
   dateHint: (order: "day" | "month", count: number, value: string) =>
     t(`web.import.dateHint.${order}`, { ...counted(count), value }),
-  confirmIdentify: (kind: ImportKind, count: number) =>
+  confirmIdentify: (kind: NumberedKind, count: number) =>
     t(`web.import.confirmIdentify.${kind}`, counted(count)),
   dialogTitle: (
     kind: ImportKind | undefined,
@@ -370,6 +386,11 @@ export const importCopy = {
     on: t(`web.import.undo.on.${kind}`, counted(on)),
   }),
   moreDependents: (count: number) => t("web.import.undo.more", counted(count)),
+  arrive: (count: number) => t("web.import.people.arrive", counted(count)),
+  pairs: (count: number) => t("web.import.people.pairs", counted(count)),
+  confirmed: (count: number) =>
+    t("web.import.people.confirmed", counted(count)),
+  toInvite: (count: number) => t("web.import.next.invite", counted(count)),
   result: (result: ImportResult) => t(`web.import.result.${result}`),
   filter: (filter: ImportResult | "all" | "missing") =>
     t(`web.import.filter.${filter}`),
@@ -482,7 +503,7 @@ export const importCopy = {
       : "";
     switch (refusal.error) {
       case "needs_identifying_column":
-        return refusal.source
+        return refusal.source || kind === "person"
           ? label + t("web.import.needsSourceId")
           : t(`web.import.needsId.${kind}`, { site });
       case "imported_without_ids":
