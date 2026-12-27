@@ -16,6 +16,7 @@ import {
   durationText,
   fieldKindLabels,
   fileSizeText,
+  type HoldReason,
   hoursText,
   isDay,
   isFieldKind,
@@ -67,6 +68,8 @@ export interface ShowContext {
   entry: Readonly<Record<string, unknown>>;
   /** Who made the change, as the entry names them. */
   actor: { id: string; name: string };
+  /** The site's hold reasons as they were at the entry. */
+  holdReasons?: readonly HoldReason[];
 }
 
 /** A value its column can't put into words. */
@@ -2041,6 +2044,29 @@ export const AUDIT_COLUMNS = perLanguage(
         retired_at: siteTime(
           t("server.audit-columns.AUDIT_COLUMNS.checklist_template.retired_at"),
         ),
+      },
+      /** A hold's own entries aren't shown: a proposed hold takes its words here (#1474). */
+      work_order_hold: {
+        ...RECORD,
+        ...hidden(
+          "site_id",
+          "work_order_id",
+          "reason",
+          "reason_message_key",
+          "from_status",
+          "started_at",
+          "held_by_name",
+          "ended_at",
+          "end_kind",
+          "ended_by",
+          "ended_by_name",
+        ),
+        reason_key: {
+          name: sessionText("session.statusMove.reason_key"),
+          show: (key, { holdReasons }) =>
+            holdReasons?.find((r) => r.key === key)?.name ?? UNSHOWN,
+        },
+        note: literal(sessionText("session.statusMove.note")),
       },
       work_order_time: {
         ...RECORD,

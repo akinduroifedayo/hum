@@ -24,9 +24,8 @@ import {
 /**
  * Direct-write grants and read-only for outside agents (#573; AI rules 4, 6
  * and 7, Foundation rule 10), shared by the server, the web app and the
- * phone. A grant is one Role table row at one site, or part of one
- * (`grantNeeds`), given by an Admin of that site, and works only while the
- * agent's role there holds the row. Parsers
+ * phone. Each grant covers one kind of change at one site. A status grant
+ * still needs the specific Role table row for each move. Parsers
  * here run at the client boundary, except `parseAgentGrantRequest` and
  * `parseAgentReadOnlyRequest`, which the server runs.
  */
@@ -36,6 +35,7 @@ export const GRANT_ACTIONS = [
   "planWorkOrders",
   "editWorkOrders",
   "overridePriority",
+  "moveWorkOrderStatus",
   "editAssetsAndLocations",
   "triageRequests",
   "recordMeterReading",
@@ -48,7 +48,11 @@ export type GrantAction = (typeof GRANT_ACTIONS)[number];
  * one part of `commentOnRecords` that can be granted (#1473); the row itself
  * never is.
  */
-export function grantNeeds(grant: GrantAction): Action {
+export function grantNeeds(
+  grant: Exclude<GrantAction, "moveWorkOrderStatus">,
+): Action;
+export function grantNeeds(grant: GrantAction): Action | "moveWorkOrderStatus";
+export function grantNeeds(grant: GrantAction): Action | "moveWorkOrderStatus" {
   return grant === "commentOnWorkOrders" ? "commentOnRecords" : grant;
 }
 
@@ -101,6 +105,7 @@ const KINDS: Partial<
 };
 
 export function agentRowKind(action: AgentListAction): AgentRowKind {
+  if (action === "moveWorkOrderStatus") return "grant";
   if (action === APPROVE_DOCUMENT) return "never";
   return KINDS[action] ?? "not_yet";
 }
@@ -120,6 +125,7 @@ const GRANT_GROUPS: Record<GrantAction, GrantGroup> = {
   planWorkOrders: "work_orders",
   editWorkOrders: "work_orders",
   overridePriority: "work_orders",
+  moveWorkOrderStatus: "work_orders",
   commentOnWorkOrders: "work_orders",
   triageRequests: "requests",
   editAssetsAndLocations: "assets",
@@ -146,7 +152,12 @@ export interface AgentHeldRoles {
 }
 
 /** Whether a held role allows the row; a company-level row only for the company role. */
-export function agentHolds(held: AgentHeldRoles, action: Action): boolean {
+export function agentHolds(
+  held: AgentHeldRoles,
+  action: Action | "moveWorkOrderStatus",
+): boolean {
+  if (action === "moveWorkOrderStatus")
+    return statusActions.some((a) => agentHolds(held, a));
   if (level(action) === "company")
     return held.company !== null && can(held.company, action);
   const all = held.company ? [...held.site, held.company] : held.site;
@@ -169,9 +180,18 @@ export interface AgentGrantList {
   never: AgentGrantListRow<AgentListAction>[];
   /** Its most senior role there, for `<N> more a Planner can do`. */
   role: Role | null;
+  moveRole?: Role | null;
 }
 
+export const statusActions = [
+  "planWorkOrders",
+  "startAndCompleteWork",
+  "closeWorkOrders",
+  "moveBackOrCancelWorkOrders",
+] as const;
+
 export function agentRowLabel(action: AgentListAction): string {
+  if (action === "moveWorkOrderStatus") return t("session.statusMove.grant");
   if (action === APPROVE_DOCUMENT)
     return t("session.agentGrants.approveDocument");
   if (action === "recordMeterReading") return t("session.agentGrants.readings");
@@ -191,9 +211,15 @@ export function agentGrantList(held: AgentHeldRoles): AgentGrantList {
       row,
     ),
     not_yet: (Object.keys(permissions) as Action[])
-      .filter((a) => agentRowKind(a) === "not_yet" && agentHolds(held, a))
+      .filter(
+        (a) =>
+          !statusActions.some((move) => move === a) &&
+          agentRowKind(a) === "not_yet" &&
+          agentHolds(held, a),
+      )
       .map(row),
     never: [...NEVER_ROWS, APPROVE_DOCUMENT].map(row),
+    moveRole: all.length === 1 ? (all[0] ?? null) : null,
     role: roles.findLast((r) => all.includes(r)) ?? null,
   };
 }
@@ -608,8 +634,13 @@ export function agentGrantOnLine(
   grant: Pick<AgentGrant, "given_by_name" | "given_by_you">,
   date: string,
   agent: string,
+  role?: Role | null,
 ): string {
   switch (action) {
+    case "moveWorkOrderStatus":
+      return role
+        ? t("session.statusMove.promise", { role: roleWithArticle(role) })
+        : t("session.statusMove.roles");
     case "planWorkOrders":
       return t("session.agentGrants.on.plan");
     case "editWorkOrders":
@@ -658,6 +689,8 @@ export function agentGrantToast(
   const row = agentRowLabel(action);
   if (!on) return t("session.agentGrants.toast.off", { agent, row, site });
   switch (action) {
+    case "moveWorkOrderStatus":
+      return t("session.statusMove.toast", { agent, site });
     case "planWorkOrders":
       return t("session.agentGrants.toast.plan", { agent, site });
     case "editWorkOrders":

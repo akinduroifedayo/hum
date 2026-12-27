@@ -4,6 +4,17 @@ import { partIssue } from "./part-issue.ts";
 // English words for the session surface, keyed "session.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const session = {
+  "session.statusMove.grant": "Move a work order’s status",
+  "session.statusMove.promise":
+    "Moves it as far as {role} may. Every check a person’s move passes still applies.",
+  "session.statusMove.roles":
+    "Moves it as far as its roles allow. Every check a person’s move passes still applies.",
+  "session.statusMove.toast":
+    "{agent} now moves work order status directly at {site}. Every check still applies.",
+  "session.statusMove.status": "Status",
+  "session.statusMove.move_reason": "Reason",
+  "session.statusMove.reason_key": "Hold reason",
+  "session.statusMove.note": "Note",
   "session.report-cost.kind.labour": "Labour",
   "session.report-cost.kind.parts": "Parts",
   "session.report-cost.kind.services": "Services",
@@ -2629,6 +2640,7 @@ export const session = {
   "session.agentProposals.stale.mergeInto": "changed the merge target",
   "session.agentProposals.stale.meter": "changed the meter",
   "session.agentProposals.stale.newReading": "recorded a newer reading",
+  "session.agentProposals.stale.status": "changed the status",
   "session.agentProposals.stale.readAt": "changed the time it was read",
   "session.agentProposals.stale.comment": "changed the comment",
   "session.agentProposals.stale.requesterReason":

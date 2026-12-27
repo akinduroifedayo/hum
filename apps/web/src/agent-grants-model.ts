@@ -130,6 +130,7 @@ export function grantRows(
               timeZone,
             ),
             agent.name,
+            site.list.moveRole,
           )
         : agentGrantCopy.proposalsOnly;
     return { action, label, on, line, saving: mine };

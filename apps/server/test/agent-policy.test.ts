@@ -133,6 +133,18 @@ const ALLOWED = [
   "POST /api/sites/:siteId/work-orders",
   "PATCH /api/work-orders/:id",
   "POST /api/work-orders/:id/priority",
+  ...[
+    "plan",
+    "schedule",
+    "start",
+    "complete",
+    "close",
+    "back",
+    "reopen",
+    "cancel",
+    "hold",
+    "resume",
+  ].map((kind) => `POST /api/work-orders/:id/${kind}`),
   "POST /api/sites/:siteId/assets",
   "PATCH /api/assets/:id",
   "POST /api/sites/:siteId/locations",
@@ -146,7 +158,7 @@ const ALLOWED = [
 ];
 
 describe("what a call made with an agent's key may do (#571, AI rule 7)", () => {
-  it("refuses every registered write but the sixteen, through the app, before any service runs", async () => {
+  it("refuses every registered write outside the allowlist through the app, before any service runs", async () => {
     const app = fullApp();
     const writes = servedRoutes(app).filter((r) => r.method !== "GET");
     assert.ok(writes.length > 100, "the walk saw the whole app");

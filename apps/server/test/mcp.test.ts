@@ -61,6 +61,7 @@ const TOOLS = [
   "propose_asset_changes",
   "propose_location",
   "propose_location_changes",
+  "propose_work_order_status",
   "propose_meter_reading",
   "propose_priority",
   "propose_triage",
@@ -715,6 +716,21 @@ describe("Hum's MCP server on the agent key (#574)", () => {
       was = now;
     }
     assert.deepEqual(await auditMark(), mark);
+  });
+
+  it("keeps the status tool on the move routes (#1474)", async () => {
+    const bot = as("Plant Copilot");
+    for (const move of ["priority", "undo-hold", "readiness", null]) {
+      const reply = await tool(bot, "propose_work_order_status", {
+        work_order_id: orders.get(north),
+        move,
+        ...why,
+      });
+      assert.deepEqual(
+        [reply.isError, reply.body.error],
+        [true, "bad_request"],
+      );
+    }
   });
 
   it("refuses a tool call outside the agent's role, as the API does", async () => {

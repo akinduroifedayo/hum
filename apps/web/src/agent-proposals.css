@@ -399,6 +399,7 @@ button.ap-source:focus-visible {
   }
   .ap-cell-label {
     position: static;
+    display: block;
     width: auto;
     height: auto;
     clip-path: none;

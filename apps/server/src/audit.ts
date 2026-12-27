@@ -85,6 +85,7 @@ import {
   roles,
   seesCommentHistory,
   sortProposalFields,
+  statusProposalFields,
   targetText,
   urgencies,
   urgencyLabels,
@@ -506,6 +507,8 @@ interface Row {
   to_requester: boolean | null;
   /** What the outside program an entry is about is (#1464); null for other entries. */
   program_kind: AgentKind | null;
+  /** The site's list of hold reasons at a proposed move (#1474); null for other entries, or while the site used Hum's own. */
+  hold_reasons: Record<string, unknown> | null;
   /** The automation rule or import that made it, as kept then (#1464). */
   source_name: string | null;
   source_by_name: string | null;
@@ -992,6 +995,13 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
   CASE WHEN e.table_name IN ('agent', 'agent_key', 'agent_proposal') THEN (
     SELECT ag.kind FROM agent ag
     WHERE ag.id::text = coalesce(e.after_value ->> 'agent_id', e.record_id::text)) END AS program_kind,
+  CASE WHEN e.table_name = 'agent_proposal' AND e.after_value ->> 'kind' = 'status_move' THEN (
+    SELECT jsonb_build_object('reasons', r.after_value -> 'reasons', 'name_keys',
+      coalesce(r.after_value -> 'name_keys', hum_historical_name_keys(true, r.site_id, r.created_at, r.id)))
+    FROM site_hold_reasons s
+    JOIN audit_entry r ON r.table_name = 'site_hold_reasons' AND r.record_id = s.id AND r.id < e.id
+    WHERE s.site_id = e.site_id
+    ORDER BY r.id DESC LIMIT 1) END AS hold_reasons,
   CASE WHEN e.table_name = 'pm' AND e.action = 'update' AND e.after_value ->> 'meter_id' IS NOT NULL
     THEN (SELECT d.kind FROM meter_decision d
           WHERE d.site_id = e.site_id AND d.meter_id = (e.after_value ->> 'meter_id')::uuid
@@ -1259,7 +1269,20 @@ function contextOf(
     timeZone: viewer.timeZone,
     entry: row.after_value,
     actor: { id: row.created_by, name: actorName(row) },
+    ...(row.table_name === "agent_proposal"
+      ? { holdReasons: holdReasonsIn(row.hold_reasons) }
+      : {}),
   };
+}
+
+/** The reasons in a stored list, or Hum's own when the site had none yet. */
+function holdReasonsIn(value: Record<string, unknown> | null): HoldReason[] {
+  return (
+    parseHoldReasons({
+      ...value,
+      reasons: value?.reasons ?? DEFAULT_HOLD_REASONS,
+    })?.reasons ?? [...DEFAULT_HOLD_REASONS]
+  );
 }
 
 function auditFieldFormat(column: string): Pick<AuditField, "format"> {
@@ -1457,9 +1480,19 @@ function kindOf(after: Record<string, unknown>): AgentProposalKind {
 }
 
 /** A proposal's fields in order; a create's blank ones were never proposed. */
-function proposedFields(after: Record<string, unknown>): AgentProposalField[] {
+function proposalFieldNames(
+  after: Record<string, unknown>,
+): AgentProposalField[] {
   const proposed = objectOf(after.proposed);
   const kind = kindOf(after);
+  // Editing the move can add fields (Plan to Hold) or clear them (Hold to Plan).
+  // Only proposed fields have outcomes, but the trail shows both sides.
+  if (kind === "status_move" && after.status === "confirmed") {
+    const saved = objectOf(objectOf(after.decision).values);
+    return statusProposalFields.filter(
+      (field) => Object.hasOwn(proposed, field) || saved[field] != null,
+    );
+  }
   return sortProposalFields(
     Object.keys(proposed)
       .filter((f): f is AgentProposalField => isProposalFieldOf(kind, f))
@@ -1472,6 +1505,17 @@ const DECIDED_AS: Record<string, string> = {
   approve: "approved",
   merge: "merged",
   reject: "rejected",
+};
+
+/** A move's status is the work order's, and a hold's reason and note are the hold's (#1474). */
+const STATUS_MOVE_COLUMNS: Record<
+  (typeof statusProposalFields)[number],
+  { table: string; column: string }
+> = {
+  status: { table: "work_order", column: "status" },
+  move_reason: { table: "agent_proposal", column: "reason" },
+  reason_key: { table: "work_order_hold", column: "reason_key" },
+  note: { table: "work_order_hold", column: "note" },
 };
 
 /**
@@ -1487,6 +1531,11 @@ function proposalColumn(
   if (kind === "meter_reading") return { table: kind, column: field, value };
   if (isCommentProposal(kind))
     return { table: "comment_version", column: "body", value };
+  if (kind === "status_move")
+    return {
+      ...STATUS_MOVE_COLUMNS[field as keyof typeof STATUS_MOVE_COLUMNS],
+      value,
+    };
   const target = proposalTarget(kind);
   if (target !== "request") return { table: target, column: field, value };
   switch (field) {
@@ -1515,7 +1564,7 @@ function proposalColumn(
 function proposalFields(row: Row, context: ShowContext): AuditField[] {
   const after = row.after_value;
   const proposed = objectOf(after.proposed);
-  const fields = proposedFields(after);
+  const fields = proposalFieldNames(after);
   const kind = kindOf(after);
   const value = (field: AgentProposalField, from: Record<string, unknown>) => {
     const shown = proposalColumn(kind, field, from[field]);
@@ -2178,18 +2227,13 @@ function closeOutSettingFields(row: Row): AuditField[] {
 
 /** Each hold reason added, renamed, retired or restored, in words (#158). */
 function holdReasonFields(row: Row): AuditField[] {
-  const read = (value: Record<string, unknown> | null) =>
-    parseHoldReasons({
-      ...value,
-      reasons: value?.reasons ?? DEFAULT_HOLD_REASONS,
-    })?.reasons ?? [...DEFAULT_HOLD_REASONS];
-  const was = new Map(read(row.before_value).map((r) => [r.key, r]));
+  const was = new Map(holdReasonsIn(row.before_value).map((r) => [r.key, r]));
   const fields: AuditField[] = [];
   const state = (r: HoldReason) =>
     r.retired_at === null
       ? r.name
       : t("server.audit.holdReasonFields.state", { name: r.name });
-  for (const r of read(row.after_value)) {
+  for (const r of holdReasonsIn(row.after_value)) {
     const old = was.get(r.key);
     if (!old || state(old) !== state(r))
       fields.push({
@@ -2636,7 +2680,7 @@ const PROPOSAL_WORDS = {
 /** `Agent proposal made · 3 fields`, `Agent proposal edited · Scheduled` (#572). */
 function proposalAction(row: Row): string {
   const after = row.after_value;
-  const fields = proposedFields(after);
+  const fields = proposalFieldNames(after);
   const words = PROPOSAL_WORDS[row.program_kind ?? "agent"];
   if (row.action === "create") return t(words.made, { count: fields.length });
   if (row.before_value?.status === after.status) return t(words.backToWaiting);

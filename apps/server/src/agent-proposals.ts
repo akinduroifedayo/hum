@@ -80,6 +80,7 @@ import {
   sameProposalValue,
   seesCommentHistory,
   sortProposalFields,
+  statusActions,
   type TriageDecision,
   type TriageError,
   type Urgency,
@@ -126,6 +127,14 @@ import {
   recordReading,
   type SavedReading,
 } from "./agent-readings.ts";
+import {
+  editedMove,
+  moveOptions,
+  moveValues,
+  runMove,
+  type StatusMove,
+  storedMove,
+} from "./agent-status.ts";
 import type { AgentCaller } from "./agents.ts";
 import {
   applyAssetUpdate,
@@ -139,6 +148,7 @@ import { workOrderCreateAction } from "./checklists.ts";
 import { holdUndo, releaseUndo, undoLeft, undoWindow } from "./conflicts.ts";
 import { canOpenDocument } from "./documents.ts";
 import { emitEvent } from "./events.ts";
+import { shapeKeyError } from "./key-errors.ts";
 import { answerOnce, type SavedAnswer, savedJson } from "./key-requests.ts";
 import {
   applyLocationUpdate,
@@ -158,6 +168,7 @@ import {
   readWorkOrderChanges,
   refusal,
   type WorkOrderInput,
+  type WorkOrderRow,
 } from "./work-orders.ts";
 
 /**
@@ -308,7 +319,7 @@ interface OrderRow {
 
 const ORDER_SQL = `SELECT w.id, w.site_id, w.code, w.status, w.field_versions,
     jsonb_build_object(
-      'title', w.title, 'work_type', w.work_type, 'sub_type_id', w.sub_type_id,
+      'status',w.status, 'title', w.title, 'work_type', w.work_type, 'sub_type_id', w.sub_type_id,
       'description', w.description, 'estimated_hours', w.estimated_hours::float8,
       'scheduled_day', w.scheduled_day::text, 'scheduled_shift_id', w.scheduled_shift_id,
       'scheduled_start_time', w.scheduled_start_time, 'lead_id', w.lead_id,
@@ -392,6 +403,7 @@ async function currentOf(
   row: Pick<ProposalRow, "kind" | "work_order_id" | "asset_id" | "location_id">,
 ): Promise<Pick<RecordNow, "id" | "values" | "field_versions"> | null> {
   switch (row.kind) {
+    case "status_move":
     case "change":
     case "priority":
       return row.work_order_id ? readOrder(db, row.work_order_id) : null;
@@ -457,7 +469,7 @@ function changedSince(
 }
 
 function actionsOf(row: Pick<ProposalRow, "kind" | "proposed">): Action[] {
-  return proposalActions(row.kind, fieldsOf(row));
+  return proposalActions(row.kind, fieldsOf(row), row.proposed.action);
 }
 
 function mayDoAll(held: HeldRoles, actions: readonly Action[]): boolean {
@@ -495,6 +507,7 @@ export interface ConfirmSites {
   triage: string[];
   /** Where they may record meter readings (#1472). */
   readings: string[];
+  moves: Record<string, string[]>;
   /** Where they may comment (#1473): new ones, and edits, as the client reads each. */
   comments: string[];
   commentEdits: string[];
@@ -516,6 +529,7 @@ export function confirmableSql(
   readings: string,
   comments: string,
   commentEdits: string,
+  moves: string,
 ): string {
   return `(
     (p.kind = 'create' AND p.site_id = ANY(${plan}))
@@ -529,6 +543,7 @@ export function confirmableSql(
         AND p.site_id = ANY(${assets}))
     OR (p.kind = 'triage' AND p.site_id = ANY(${triage})
         AND EXISTS (SELECT 1 FROM request q WHERE q.id = p.request_id AND q.state = 'sent'))
+    OR (p.kind='status_move' AND (${moves}::jsonb -> (p.proposed->>'action')) ? p.site_id::text)
     OR (p.kind = 'meter_reading' AND p.site_id = ANY(${readings}))
     OR (p.kind = 'comment' AND p.site_id = ANY(${comments}))
     OR (p.kind = 'comment_edit' AND p.site_id = ANY(${commentEdits})))`;
@@ -553,13 +568,14 @@ export async function waitingProposals(
     sites.comments,
     sites.commentEdits,
   ];
-  if (lists.every((l) => l.length === 0)) return null;
+  if ([...lists, ...Object.values(sites.moves)].every((l) => l.length === 0))
+    return null;
   const res = await db.query<{ count: number; oldest: Date | null }>(
     `SELECT count(*)::int AS count, min(p.created_at) AS oldest
      FROM agent_proposal p
      WHERE p.status = 'waiting' AND p.pending IS NULL
-       AND ${confirmableSql("$1::uuid[]", "$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]", "$6::uuid[]", "$7::uuid[]", "$8::uuid[]")}`,
-    lists,
+       AND ${confirmableSql("$1::uuid[]", "$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]", "$6::uuid[]", "$7::uuid[]", "$8::uuid[]", "$9")}`,
+    [...lists, sites.moves],
   );
   return res.rows[0] ?? { count: 0, oldest: null };
 }
@@ -1144,7 +1160,12 @@ async function viewOf(
         ? row.decision_reason
         : null,
     closed_as: row.closed_as,
-    seen: current ? versionsOf(fields, current.field_versions) : {},
+    seen: current
+      ? versionsOf(
+          row.kind === "status_move" ? ["status"] : fields,
+          current.field_versions,
+        )
+      : {},
     urgency: await urgencyOf(db, row),
     ...(row.kind === "triage"
       ? { request_decision: requestDecisionOf(row) }
@@ -1153,7 +1174,59 @@ async function viewOf(
     ...(isCommentProposal(row.kind)
       ? await commentView(db, row, access, mine)
       : {}),
-    ...(row.returned_as ? { returned_as: row.returned_as } : {}),
+    ...(row.kind === "status_move"
+      ? { move: await moveView(db, row, personId, access) }
+      : row.returned_as
+        ? { returned_as: row.returned_as }
+        : {}),
+  };
+}
+
+async function moveView(
+  db: Db,
+  row: ProposalRow,
+  person: string,
+  access: Access,
+) {
+  const id = row.work_order_id as string;
+  const { targets, reasons } = await moveOptions(
+    db,
+    id,
+    person,
+    access.held,
+    row.agent_id,
+  );
+  const message = (error: string) =>
+    String(shapeKeyError(409, { error }).message);
+  let blockedCode: string | null = null;
+  if (row.status === "waiting" && !row.pending && access.mayDecide) {
+    const check = (tx: ActorTx) =>
+      dryRun(tx, () =>
+        runMove(
+          tx,
+          id,
+          storedMove(row.proposed),
+          Date.now,
+          undefined,
+          row.agent_id,
+        ),
+      );
+    const tried =
+      "release" in db
+        ? await check({ client: db, actor: person })
+        : await withActor(db, person, check);
+    if ("error" in tried) blockedCode = tried.error;
+  }
+  return {
+    targets,
+    reasons: reasons.map((r) => ({
+      key: r.key,
+      name: r.name,
+      active: !r.retired_at,
+    })),
+    blocked: blockedCode ? message(blockedCode) : null,
+    ...(blockedCode ? { blocked_code: blockedCode } : {}),
+    returned: row.returned_as ? message(row.returned_as) : null,
   };
 }
 
@@ -1314,6 +1387,8 @@ function ownOf(stored: ProposalRow): AgentOwnProposal {
   const row = asShown(stored);
   const confirmed = row.status === "confirmed" ? row.decision : null;
   const record = ownRecordOf(row);
+  const external = (field: string, value: ProposalFieldValue | undefined) =>
+    field === "status" && value === "approved" ? "to_plan" : (value ?? null);
   return {
     id: row.id,
     kind: row.kind,
@@ -1331,8 +1406,8 @@ function ownOf(stored: ProposalRow): AgentOwnProposal {
     sources: row.sources,
     fields: fieldsOf(row).map((field) => ({
       field,
-      proposed: row.proposed[field] ?? null,
-      saved: confirmed ? (confirmed.values[field] ?? null) : null,
+      proposed: external(field, row.proposed[field]),
+      saved: confirmed ? external(field, confirmed.values[field]) : null,
       outcome: confirmed ? (confirmed.outcomes[field] ?? null) : null,
     })),
     urgency: proposalNeedsUrgency(row.kind, row.proposed.decision)
@@ -1385,6 +1460,7 @@ export type ProposeCall = {
   | { kind: "location_create"; siteId: string; input: NewLocation }
   | { kind: "location_change"; locationId: string; changes: LocationChanges }
   | { kind: "triage"; requestId: string; triage: AgentTriageProposal }
+  | { kind: "status_move"; workOrderId: string; move: StatusMove }
   | { kind: "meter_reading"; siteId: string; reading: ProposedReading }
   | { kind: "comment"; workOrderId: string; words: ProgramWords }
   | {
@@ -1406,6 +1482,7 @@ export type TargetError =
   | AssetError
   | LocationError
   | TriageError
+  | { error: "checklist_not_signed" }
   | CommentRefusal
   | Extract<ReadingError, { error: "meter_input_invalid" }>;
 
@@ -1472,15 +1549,18 @@ export interface AgentProposalsService {
     personId: string,
     id: string,
     body: AgentProposalConfirm,
+    reads?: readonly LaterWrite[],
   ): Promise<AgentProposalDecision | AgentProposalError>;
   reject(
     personId: string,
     id: string,
     reason: string,
+    reads?: readonly LaterWrite[],
   ): Promise<AgentProposalDecision | AgentProposalError>;
   undo(
     personId: string,
     id: string,
+    reads?: readonly LaterWrite[],
   ): Promise<AgentProposalDecision | AgentProposalError>;
   holdUndo(
     personId: string,
@@ -1706,10 +1786,14 @@ function savedAnswer(
       200,
       { written },
       {
-        // A withdrawal needs no grant, only the role that comments.
-        actions: written.comment
-          ? ["commentOnRecords"]
-          : written.under_grants.map(grantNeeds),
+        actions:
+          "moveAction" in result
+            ? [result.moveAction as Action]
+            : written.comment
+              ? ["commentOnRecords"]
+              : written.under_grants
+                  .filter((g) => g !== "moveWorkOrderStatus")
+                  .map((g) => grantNeeds(g)),
         grants: written.under_grants,
       },
     );
@@ -2472,8 +2556,11 @@ export function createAgentProposalsService({
     tx: ActorTx,
     personId: string,
     id: string,
+    reads?: readonly LaterWrite[],
   ): Promise<{ row: ProposalRow; access: Access }> {
     const row = await lockProposal(tx.client, id);
+    if (row?.kind === "status_move" && reads && !reads.includes(row.kind))
+      throw new Refused({ error: "not_found" });
     const access = row ? await accessTo(tx.client, personId, row) : null;
     if (!row || !access) throw new Refused({ error: "not_found" });
     if (access.agent)
@@ -3208,6 +3295,120 @@ export function createAgentProposalsService({
     return decisionAnswer(tx.client, personId, row.id);
   }
 
+  async function proposeMove(
+    caller: AgentCaller,
+    call: Extract<ProposeCall, { kind: "status_move" }>,
+  ): Promise<ProposeResult> {
+    const { workOrderId: id, move } = call;
+    const result = await writeOnce(caller, async (tx) => {
+      const readOnly = await lockAgent(tx, caller.agentId);
+      const run = () => runMove(tx, id, move, now);
+      const tried = await dryRun(tx, run);
+      if ("error" in tried) return tried;
+      if (readOnly) return readOnlyRefusal();
+      const source = await checkSources(
+        tx.client,
+        caller.agentId,
+        call.sources,
+      );
+      if (source) return source;
+      const order = await readOrder(tx.client, id);
+      if (!order) return { error: "not_found" } as const;
+      const proposed = moveValues(move, tried.row.status);
+      const action = proposed.action;
+      if (order.status !== proposed.from)
+        return { error: "work_order_status_changed" } as const;
+      const granted = await liveGrants(
+        tx.client,
+        caller.agentId,
+        order.site_id,
+        ["moveWorkOrderStatus"],
+      );
+      if (granted.length) {
+        const saved = await underGrant(tx, granted, run);
+        if ("error" in saved) return saved;
+        return {
+          moveAction: action,
+          written: {
+            target: "work_order" as const,
+            record_id: id,
+            work_order_id: id,
+            code: order.code,
+            fields: fieldsOf({ kind: call.kind, proposed }),
+            under_grants: granted,
+          },
+        };
+      }
+      const held = await rolesAt(tx.client, caller.agentId, order.site_id);
+      if (!mayDo(held, action)) return { error: "role_refused" } as const;
+      return insertProposal(tx, caller, held, {
+        site_id: order.site_id,
+        kind: call.kind,
+        links: { work_order_id: id },
+        proposed,
+        base: { status: order.status },
+        base_versions: versionsOf(["status"], order.field_versions),
+        reason: call.reason,
+        sources: call.sources,
+        action,
+      });
+    });
+    if ("error" in result) return result as ProposeResult;
+    if ("written" in result) return { written: result.written };
+    return { proposal: ownOf(result), created: true };
+  }
+
+  async function confirmMove(
+    tx: ActorTx,
+    row: ProposalRow,
+    access: Access,
+    body: AgentProposalConfirm,
+  ) {
+    if (body.choices || body.urgency || body.priority)
+      throw new Refused({ error: "bad_request" });
+    const id = row.work_order_id as string;
+    const move = body.edits
+      ? await editedMove(
+          tx.client,
+          id,
+          tx.actor,
+          access.held,
+          row.agent_id,
+          body.edits,
+        )
+      : storedMove(row.proposed);
+    if (!move) throw new Refused({ error: "bad_request" });
+    const current = await readOrder(tx.client, id);
+    if (!current) throw new Refused({ error: "not_found" });
+    const versions = versionsOf(["status"], current.field_versions);
+    if (!isDeepStrictEqual(body.seen, versions))
+      throw new Refused({
+        error: "proposal_changed",
+        proposal: await viewOf(tx.client, tx.actor, row, access),
+      });
+    const tried = await dryRun(tx, () =>
+      runMove(tx, id, move, now, versions.status, row.agent_id),
+    );
+    if ("error" in tried) throw new Refused(tried);
+    const values = moveValues(move, tried.row.status);
+    await actAs(tx, access.held, values.action);
+    const decision: Decision = {
+      values,
+      versions,
+      outcomes: Object.fromEntries(
+        fieldsOf(row).map((f) => [
+          f,
+          proposalOutcome(
+            row.proposed[f] ?? null,
+            values[f] ?? null,
+            undefined,
+          ),
+        ]),
+      ),
+    };
+    return waitForUndo(tx, row.id, decision);
+  }
+
   /**
    * A meter reading (#1472): tried as the program exactly as a person's,
    * then recorded under a live grant or kept for a person.
@@ -3334,7 +3535,12 @@ export function createAgentProposalsService({
       versions: at.seen,
       flag: tried.flag,
     };
-    await updateRecord(tx, "agent_proposal", row.id, {
+    return waitForUndo(tx, row.id, decision);
+  }
+
+  async function waitForUndo(tx: ActorTx, id: string, decision: Decision) {
+    const personId = tx.actor;
+    await updateRecord(tx, "agent_proposal", id, {
       pending: "confirm",
       decided_by: personId,
       decided_at: new Date(now()),
@@ -3342,7 +3548,7 @@ export function createAgentProposalsService({
       undo_until: new Date(now() + REVIEW_UNDO_GRACE_MS),
       returned_as: null,
     });
-    return decisionAnswer(tx.client, personId, row.id);
+    return decisionAnswer(tx.client, personId, id);
   }
 
   /** Saves a confirmed reading as the program's, with the proposal's id; `tx.actor` is the person confirming. */
@@ -3781,7 +3987,7 @@ export function createAgentProposalsService({
   async function backToWaiting(
     tx: ActorTx,
     id: string,
-    returnedAs: AgentProposalReturnedAs | null = null,
+    returnedAs: string | null = null,
   ): Promise<void> {
     await actAsHum(tx);
     await updateRecord(tx, "agent_proposal", id, {
@@ -3991,6 +4197,39 @@ export function createAgentProposalsService({
         return true;
       }
       if (row.kind === "triage") return finalizeTriage(tx, row, decider, holds);
+      if (row.kind === "status_move") {
+        const decision = row.decision as Decision;
+        let reason = "role_refused";
+        const done = holds
+          ? await attempt<{ row: WorkOrderRow }>(tx, async () => {
+              const saved = await runMove(
+                tx,
+                row.work_order_id as string,
+                storedMove(decision.values),
+                now,
+                decision.versions.status,
+                row.agent_id,
+              );
+              if ("error" in saved) reason = saved.error;
+              return saved;
+            })
+          : null;
+        if (!done) {
+          await backToWaiting(tx, id, reason);
+          return true;
+        }
+        await updateRecord(tx, "agent_proposal", id, {
+          status: "confirmed",
+          pending: null,
+          undo_until: null,
+          undo_held_until: null,
+          saved_versions: JSON.stringify(
+            versionsOf(["status"], done.row.field_versions),
+          ),
+        });
+        await decided();
+        return true;
+      }
       if (row.kind === "meter_reading")
         return finalizeReading(tx, row, held, holds);
       if (isCommentProposal(row.kind))
@@ -4092,6 +4331,8 @@ export function createAgentProposalsService({
           return proposeRecordChange(caller, call);
         case "triage":
           return proposeTriage(caller, call);
+        case "status_move":
+          return proposeMove(caller, call);
         case "meter_reading":
           return proposeReading(caller, call);
         case "comment":
@@ -4128,6 +4369,9 @@ export function createAgentProposalsService({
       if (!site.rowCount || !mayDo(held, "readSiteRecords"))
         return { error: "not_found" };
       const may = (a: Action) => (mayDo(held, a) ? [siteId] : []);
+      const moves = readsProposalKind(reads, "status_move")
+        ? Object.fromEntries(statusActions.map((a) => [a, may(a)]))
+        : {};
       const later = (kind: LaterWrite, a: Action) =>
         readsProposalKind(reads, kind) ? may(a) : [];
       const readings = later("meter_reading", "recordMeterReading");
@@ -4138,6 +4382,7 @@ export function createAgentProposalsService({
         (readings.length === 0 &&
           comments.length === 0 &&
           commentEdits.length === 0 &&
+          !Object.values(moves).some((s) => s.length) &&
           !mayDo(held, [
             "planWorkOrders",
             "editWorkOrders",
@@ -4152,7 +4397,7 @@ export function createAgentProposalsService({
         `${PROPOSAL_SQL}
          WHERE p.site_id = $1 AND p.status = 'waiting'
            AND p.pending IS NULL
-           AND ${confirmableSql("$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]", "$6::uuid[]", "$7::uuid[]", "$8::uuid[]", "$9::uuid[]")}
+           AND ${confirmableSql("$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]", "$6::uuid[]", "$7::uuid[]", "$8::uuid[]", "$9::uuid[]", "$10")}
          ORDER BY p.created_at, p.id`,
         [
           siteId,
@@ -4164,6 +4409,7 @@ export function createAgentProposalsService({
           readings,
           comments,
           commentEdits,
+          moves,
         ],
       );
       const proposals = [];
@@ -4183,6 +4429,9 @@ export function createAgentProposalsService({
           fields: isCreateProposal(row.kind)
             ? fieldsOf(row).filter((f) => !leftEmpty(row.proposed[f]))
             : fieldsOf(row),
+          ...(row.kind === "status_move"
+            ? { move: String(row.proposed.move) }
+            : {}),
           ...(row.me_name === null ? {} : { meter_name: row.me_name }),
           agent: {
             id: row.agent_id,
@@ -4258,9 +4507,9 @@ export function createAgentProposalsService({
       return { proposals };
     },
 
-    confirm(personId, id, body) {
+    confirm(personId, id, body, reads) {
       return write(personId, async (tx) => {
-        const { row, access } = await lockFor(tx, personId, id);
+        const { row, access } = await lockFor(tx, personId, id, reads);
         if (row.status !== "waiting" || row.pending) throw alreadyDecided(row);
         if (!access.mayDecide) throw new Refused({ error: "role_refused" });
         switch (row.kind) {
@@ -4279,6 +4528,8 @@ export function createAgentProposalsService({
             return row.proposed.decision === "approve"
               ? confirmTriageApprove(tx, personId, row, access, body)
               : confirmTriageDecision(tx, personId, row, access, body);
+          case "status_move":
+            return confirmMove(tx, row, access, body);
           case "meter_reading":
             return confirmReading(tx, personId, row, access, body);
           case "comment":
@@ -4288,9 +4539,9 @@ export function createAgentProposalsService({
       });
     },
 
-    reject(personId, id, reason) {
+    reject(personId, id, reason, reads) {
       return write(personId, async (tx) => {
-        const { row, access } = await lockFor(tx, personId, id);
+        const { row, access } = await lockFor(tx, personId, id, reads);
         if (row.status !== "waiting" || row.pending) throw alreadyDecided(row);
         if (!access.mayDecide) throw new Refused({ error: "role_refused" });
         if (row.kind === "triage" && (await lockRequest(tx, row)) !== "sent")
@@ -4308,9 +4559,9 @@ export function createAgentProposalsService({
       });
     },
 
-    undo(personId, id) {
+    undo(personId, id, reads) {
       return write(personId, async (tx) => {
-        const { row } = await lockFor(tx, personId, id);
+        const { row } = await lockFor(tx, personId, id, reads);
         if (
           row.status !== "waiting" ||
           !row.pending ||

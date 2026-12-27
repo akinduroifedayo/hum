@@ -6,6 +6,7 @@ import {
   type AgentProposalSource,
   type AgentProposalView,
   type CommentMention,
+  isWorkOrderStatus,
   keyRevokedLine,
   MAX_PROPOSAL_REASON_LENGTH,
   type Mentionable,
@@ -23,6 +24,7 @@ import {
   urgencyLabels,
   type WorkOrder,
   type WorkOrdersView,
+  workOrderStatusLabels,
   workTypeLabels,
   workTypes,
 } from "@hum/session";
@@ -56,6 +58,8 @@ import {
   keyOffNote,
   mayEdit,
   mergeNote,
+  moveBlock,
+  moveNeedsReason,
   type ProposalPick,
   priorityChange,
   priorityFor,
@@ -81,6 +85,7 @@ import { useFieldCheck } from "../shell/useFieldCheck.ts";
 import { useLeftCheck } from "../shell/useLeftCheck.ts";
 import { useSender } from "../shell/useSender.ts";
 import type { IconId } from "../shell-model.ts";
+import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
   planContractors,
@@ -161,6 +166,7 @@ export function ProposalBlock({
   };
   const kind = tableKind(view);
   const deciding = mode.kind === "decide";
+  const block = moveBlock(view.move);
   const mayConfirm = deciding && !busy && confirmEnabled(view, online, pick);
   const decision = triageDecisionOf(view);
   const needsUrgency = proposalNeedsUrgency(view.kind, decision);
@@ -180,11 +186,25 @@ export function ProposalBlock({
   const label = (field: AgentProposalField) =>
     proposalFieldLabel(field, view.kind);
   const shown = (row: AgentProposalRow, value: AgentProposalRow["now"]) =>
-    row.field === "decision"
-      ? (decisionText(view) ?? "")
-      : valueText(row.field, value);
-  const spoken = (text: string, named: readonly CommentMention[] | null) =>
-    view.comment ? <CommentText body={text} mentions={named ?? []} /> : text;
+    row.field === "status" && isWorkOrderStatus(value?.value) ? (
+      <StatusPill status={value.value} />
+    ) : row.field === "reason_key" && value?.value ? (
+      (view.move?.reasons.find((r) => r.key === value.value)?.name ??
+      String(value.value))
+    ) : row.field === "decision" ? (
+      (decisionText(view) ?? "")
+    ) : (
+      valueText(row.field, value)
+    );
+  const spoken = (
+    text: ReturnType<typeof shown>,
+    named: readonly CommentMention[] | null,
+  ) =>
+    view.comment && typeof text === "string" ? (
+      <CommentText body={text} mentions={named ?? []} />
+    ) : (
+      text
+    );
   const tells = tellsText(view, pick);
   const until = mode.kind === "closed" ? null : view.comment?.confirm_until;
 
@@ -196,8 +216,15 @@ export function ProposalBlock({
   };
   const edit = () => {
     if (!deciding || busy || drafts || !mayEdit(view)) return;
-    onNeedOptions?.();
-    setDrafts(draftsOf(view));
+    if (!view.move) onNeedOptions?.();
+    const initial = draftsOf(view);
+    if (
+      view.move &&
+      (!isWorkOrderStatus(initial.status) ||
+        !view.move.targets.includes(initial.status))
+    )
+      initial.status = "";
+    setDrafts(initial);
     setMentions(view.comment?.mentions ?? []);
   };
   useImperativeHandle(keys, () => ({ confirm, edit }));
@@ -228,7 +255,7 @@ export function ProposalBlock({
   const setDraft = (field: AgentProposalField, typed: Typed) =>
     setDrafts((was) => (was ? { ...was, [field]: typed } : was));
   const proposedCell = (row: AgentProposalRow) => {
-    const typed = draftOf(row.field);
+    const typed = view.move ? undefined : draftOf(row.field);
     const edited = (
       <span className="ap-small">
         {view.comment
@@ -348,6 +375,12 @@ export function ProposalBlock({
           </span>
         </p>
       ) : null}
+      {block ? (
+        <p className="inbox-note is-amber">
+          <Icon id="alert" size={16} />
+          <span>{block.reason}</span>
+        </p>
+      ) : null}
       {deciding && stale ? (
         <p className="inbox-note is-amber">
           <Icon id="alert" size={16} />
@@ -427,9 +460,15 @@ export function ProposalBlock({
             <div key={row.field} className="ap-tr-group">
               <div className={`ap-tr${row.changed_since ? " is-changed" : ""}`}>
                 <span className="ap-field">{label(row.field)}</span>
-                {kind === "stale" ? <span>{shown(row, row.base)}</span> : null}
+                {kind === "stale" ? (
+                  <span>
+                    {row.field === "status" ? cellLabel(copy.basedOn) : null}
+                    {shown(row, row.base)}
+                  </span>
+                ) : null}
                 {kind === "create" ? null : (
                   <span className="ap-now-cell">
+                    {row.field === "status" ? cellLabel(copy.now) : null}
                     {kind === "stale" ? (
                       <>
                         <span
@@ -464,9 +503,13 @@ export function ProposalBlock({
                     <Icon id="arrow-up" size={14} />
                   </span>
                 ) : null}
-                <span>{proposedCell(row)}</span>
+                <span>
+                  {row.field === "status" ? cellLabel(copy.proposed) : null}
+                  {proposedCell(row)}
+                </span>
               </div>
               {deciding &&
+              !view.move &&
               row.changed_since &&
               draftOf(row.field) === undefined ? (
                 <div className="ap-keep">
@@ -570,6 +613,67 @@ export function ProposalBlock({
         )}
       </div>
 
+      {view.move && drafts ? (
+        <div className="ap-edit">
+          <label>
+            {label("status")}
+            <Select
+              className="hum-input at-input"
+              value={String(drafts.status ?? "")}
+              disabled={busy}
+              onChange={(e) => setDrafts({ status: e.target.value })}
+            >
+              <option value="">{t("web.statusMove.choose")}</option>
+              {view.move.targets.map((to) => (
+                <option key={to} value={to}>
+                  {workOrderStatusLabels[to]}
+                </option>
+              ))}
+            </Select>
+          </label>
+          {drafts.status === "on_hold" ? (
+            <>
+              <label>
+                {label("reason_key")}
+                <Select
+                  className="hum-input at-input"
+                  value={String(drafts.reason_key ?? "")}
+                  disabled={busy}
+                  onChange={(e) => setDraft("reason_key", e.target.value)}
+                >
+                  <option value="">{t("web.statusMove.pick")}</option>
+                  {view.move.reasons
+                    .filter((r) => r.active)
+                    .map((r) => (
+                      <option key={r.key} value={r.key}>
+                        {r.name}
+                      </option>
+                    ))}
+                </Select>
+              </label>
+              <label>
+                {label("note")}
+                <input
+                  className="hum-input at-input"
+                  disabled={busy}
+                  value={drafts.note ?? ""}
+                  onChange={(e) => setDraft("note", e.target.value)}
+                />
+              </label>
+            </>
+          ) : moveNeedsReason(view, drafts.status) ? (
+            <label>
+              {label("move_reason")}
+              <input
+                className="hum-input at-input"
+                disabled={busy}
+                value={drafts.move_reason ?? ""}
+                onChange={(e) => setDraft("move_reason", e.target.value)}
+              />
+            </label>
+          ) : null}
+        </div>
+      ) : null}
       <SaveProblem
         text={(rejecting && !over) || mode.kind === "offline" ? null : problem}
       />
@@ -616,7 +720,7 @@ export function ProposalBlock({
                 <button
                   type="button"
                   className="hum-btn hum-btn--secondary"
-                  disabled={busy}
+                  disabled={busy || view.move?.targets.length === 0}
                   onClick={edit}
                 >
                   {copy.edit}
@@ -634,7 +738,7 @@ export function ProposalBlock({
           )}
           <span className="ap-small ap-marker">
             <Icon id="information" size={14} />
-            {copy.nothingSaved}
+            {!drafts && block ? block.wait : copy.nothingSaved}
           </span>
         </footer>
       ) : mode.kind === "offline" ? (
@@ -680,6 +784,10 @@ const MONO_INPUTS: readonly AgentProposalField[] = [
   "serial_number",
 ];
 
+function cellLabel(label: string) {
+  return <span className="ap-cell-label">{label}</span>;
+}
+
 /** A meter reading (#1472): the meter, its newest reading, and the one proposed. */
 function ReadingTable({
   view,
@@ -708,9 +816,6 @@ function ReadingTable({
     typed === undefined
       ? read.saved !== read.value
       : editsOf(view, { value: typed }).value !== undefined;
-  const cell = (label: string) => (
-    <span className="ap-cell-label">{label}</span>
-  );
   return (
     <div className="ap-reading-rows">
       <div className="ap-table is-reading">
@@ -722,11 +827,11 @@ function ReadingTable({
         </div>
         <div className="ap-tr">
           <span className="ap-reading">
-            {cell(copy.meter)}
+            {cellLabel(copy.meter)}
             <span>{meter.name}</span>
           </span>
           <span className="ap-reading">
-            {cell(copy.lastReading)}
+            {cellLabel(copy.lastReading)}
             <span className={changed ? "ap-changed" : undefined}>
               {last ? readingText(last.value, meter.unit) : noneConfirmed(true)}
               {changed ? (
@@ -744,7 +849,7 @@ function ReadingTable({
             <Icon id="arrow-up" size={14} />
           </span>
           <span className="ap-reading">
-            {cell(copy.newReading)}
+            {cellLabel(copy.newReading)}
             {typed === undefined ? (
               <span className="ap-proposed">
                 {readingText(read.saved, meter.unit)}
