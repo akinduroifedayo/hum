@@ -20,7 +20,7 @@ export interface ApprovalState {
   item: ApprovalItem | null;
   online: boolean;
   checking: boolean;
-  busy: boolean;
+  pending: Action["kind"] | null;
   denied: boolean;
   failed: boolean;
   uncertain: boolean;
@@ -35,7 +35,7 @@ const initial: ApprovalState = {
   item: null,
   online: false,
   checking: false,
-  busy: false,
+  pending: null,
   denied: false,
   failed: false,
   uncertain: false,
@@ -120,8 +120,8 @@ export function approvalStore(
       ...(!online &&
         state.item && { item: { ...state.item, history: [], reassign: null } }),
       checking: online && !!state.item,
-      busy: false,
-      uncertain: state.uncertain || state.busy,
+      pending: null,
+      uncertain: state.uncertain || state.pending !== null,
       failed: state.denied,
     });
   }
@@ -130,7 +130,7 @@ export function approvalStore(
       !active ||
       !enabled ||
       !state.online ||
-      state.busy ||
+      state.pending ||
       (scope === "everyone" && !admin)
     )
       return;
@@ -204,7 +204,7 @@ export function approvalStore(
       !enabled ||
       !state.online ||
       !id ||
-      state.busy ||
+      state.pending ||
       (state.uncertain && !check)
     )
       return;
@@ -262,7 +262,7 @@ export function approvalStore(
       checking: false,
       item: id && !state.online ? (cache.get(id) ?? null) : null,
       reason: "",
-      busy: false,
+      pending: null,
       failed: false,
       uncertain: false,
       changed: false,
@@ -303,7 +303,7 @@ export function approvalStore(
         waits_for: null,
         backup: null,
       },
-      busy: false,
+      pending: null,
     });
   }
   async function send(item: ApprovalItem, action: Action) {
@@ -311,7 +311,7 @@ export function approvalStore(
       !active ||
       !enabled ||
       !state.online ||
-      state.busy ||
+      state.pending ||
       state.checking ||
       state.failed ||
       state.uncertain ||
@@ -329,7 +329,7 @@ export function approvalStore(
       return false;
     const read = ++itemRead;
     ++queueRead;
-    set({ busy: true });
+    set({ pending: action.kind });
     const id = item.approval_id;
     const result =
       action.kind === "reassign"
@@ -358,7 +358,7 @@ export function approvalStore(
         (result.value.approval_id !== id ||
           result.value.work_order_id !== item.work_order.id))
     ) {
-      set({ busy: false, uncertain: true });
+      set({ pending: null, uncertain: true });
       return false;
     }
     if (result.kind === "refused") {
@@ -376,7 +376,7 @@ export function approvalStore(
       else {
         cache.delete(id);
         set({
-          busy: false,
+          pending: null,
           item: null,
           changed: true,
           changes: error.kind === "changed" ? error.changes : [],
@@ -391,7 +391,7 @@ export function approvalStore(
       set({ reason: "" });
     } else {
       cache.delete(id);
-      set({ busy: false, item: null });
+      set({ pending: null, item: null });
     }
     void queue();
     return true;
@@ -436,7 +436,7 @@ export function approvalStore(
     queue,
     send,
     draft(id: string, reason: string) {
-      if (state.id === id && !state.busy) set({ reason });
+      if (state.id === id && !state.pending) set({ reason });
     },
   };
 }

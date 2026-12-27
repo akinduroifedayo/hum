@@ -458,7 +458,13 @@ function Detail({
   onOrder: Props["onOrder"];
 }) {
   const { store, state } = phone;
-  const { item, id, queue, reason, busy, online, failed, uncertain } = state;
+  const { item, id, queue, reason, pending, online, failed, uncertain } = state;
+  const busy = pending !== null;
+  // A lost reply hides the sheet until Check again reads the same approval.
+  const [selection, setSelection] = useState<{
+    version: string;
+    person: string;
+  } | null>(null);
   type Sheet = "reject" | "reassign" | "more";
   const [dialog, setDialog] = useState<{ kind: Sheet; version: string } | null>(
     null,
@@ -507,6 +513,8 @@ function Detail({
   };
   async function send(action: Action) {
     if (!item || guarded || (action.kind === "approve" && sheet)) return;
+    if (action.kind === "reassign")
+      setSelection({ version, person: action.person });
     const done = await store.send(item, action);
     if (done && store.state().id === id) {
       onDone(
@@ -662,8 +670,8 @@ function Detail({
                       <ItemButton
                         label={t("mobile.approvals.approve")}
                         tone="primary"
-                        busy={busy}
-                        disabled={guarded || sheet !== null}
+                        busy={pending === "approve"}
+                        disabled={busy || guarded || sheet !== null}
                         onPress={() => void send({ kind: "approve" })}
                       />
                     </View>
@@ -711,7 +719,11 @@ function Detail({
           item={item}
           reject={sheet === "reject"}
           siteName={siteName}
-          close={() => setSheet(null)}
+          initialPerson={selection?.version === version ? selection.person : ""}
+          close={() => {
+            if (sheet === "reassign") setSelection(null);
+            setSheet(null);
+          }}
           send={send}
         />
       ) : null}
@@ -761,6 +773,7 @@ function Confirm({
   phone,
   item,
   reject,
+  initialPerson,
   siteName,
   close,
   send,
@@ -768,22 +781,30 @@ function Confirm({
   phone: LivePhone;
   item: ApprovalItem;
   reject: boolean;
+  initialPerson: string;
   siteName: string;
   close: () => void;
   send: (action: Action) => void;
 }) {
   const {
-    state: { reason, busy },
+    state: { reason, pending },
     store,
   } = phone;
-  const [person, setPerson] = useState("");
+  const busy = pending !== null;
+  const { platform } = useShell();
+  const title = reject
+    ? t("mobile.approvals.rejectTitle")
+    : t("mobile.approvals.reassignTitle");
+  const [person, setPerson] = useState(initialPerson);
   const [attempt, setAttempt] = useState(false);
   const problem = moveReasonProblem(reason);
   const people = item.reassign?.people ?? [];
   const chosen = people.some((p) => p.id === person);
   const reassign = reassignmentText(item, siteName);
   const motion = useSheetMotion();
-  const leave = () => motion.leave(close);
+  const leave = () => {
+    if (!busy) motion.leave(close);
+  };
   function submit() {
     if (busy) return;
     if (reject && problem) {
@@ -791,19 +812,11 @@ function Confirm({
       return;
     }
     if (!reject && !chosen) return;
-    close();
     send(reject ? { kind: "reject", reason } : { kind: "reassign", person });
   }
   return (
-    <FormSheet
-      title={
-        reject
-          ? t("mobile.approvals.rejectTitle")
-          : t("mobile.approvals.reassignTitle")
-      }
-      bottom={motion}
-      onClose={leave}
-    >
+    <FormSheet title={title} bottom={motion} onClose={leave}>
+      {platform === "android" ? <Line heading>{title}</Line> : null}
       {reject ? (
         <>
           <Line>{decisionText(item, store.personId).reject}</Line>
@@ -834,7 +847,7 @@ function Confirm({
               key={p.id}
               label={p.name}
               chosen={person === p.id}
-              onPress={() => setPerson(p.id)}
+              onPress={busy ? undefined : () => setPerson(p.id)}
             />
           ))}
           {!people.length ? (
@@ -856,6 +869,7 @@ function Confirm({
                 ? t("mobile.approvals.back")
                 : t("mobile.approvals.keep", { name: reassign.keep })
             }
+            disabled={busy}
             onPress={leave}
           />
         </View>
@@ -868,7 +882,7 @@ function Confirm({
             }
             tone="primary"
             disabled={!reject && !chosen}
-            busy={busy}
+            busy={pending === (reject ? "reject" : "reassign")}
             onPress={submit}
           />
         </View>

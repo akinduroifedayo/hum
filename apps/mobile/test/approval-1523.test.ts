@@ -17,6 +17,7 @@ import {
 } from "../src/approvals/review.ts";
 import { approvalStore, canAnswer } from "../src/approvals/store.ts";
 import { inboxBadge, waitingRows } from "../src/inbox/notifications.ts";
+import { filterOptions } from "../src/shell/filter-options.ts";
 import { stage } from "./draw-part.ts";
 import { emptyInbox, NOW, ZONE } from "./inbox-1352.ts";
 import {
@@ -355,6 +356,7 @@ function screen(
       useTapGuard: () => false,
       useSyncExternalStore: (_: unknown, get: () => unknown) => get(),
       canAnswer,
+      filterOptions,
       Clipboard: { setString: (text: string) => copied.push(text) },
       PinnedActionBar: slot(),
     },
@@ -1260,3 +1262,68 @@ test("the first decision stands, and my own repeated answer is no clash", async 
     assert.equal(calls.filter((c) => c.body).length, 1);
   }
 });
+
+for (const platform of ["android", "ios"] as const)
+  for (const action of ["Approve", "Reject", "Reassign"] as const)
+    test(`${platform} shows only ${action} as busy until its reply`, async () => {
+      const { store, server, calls } = setup(true);
+      server.get = () =>
+        item("a", {
+          reassign: { people: [{ id: "new", name: "Mel Brook" }], rule: null },
+        });
+      server.post = async () => {
+        throw new Error("lost reply");
+      };
+      store.open("a");
+      await tick();
+      const show = screen(store, platform);
+      if (action === "Reject") {
+        tap(button(show(), "Reject…"));
+        write(fieldNamed(show(), "Reason"), "Check the flange.");
+      } else if (action === "Reassign") {
+        tap(button(show(), "More"));
+        tap(button(show(), "Reassign…"));
+        tap(button(show(), "Mel Brook"));
+      }
+      const submit = button(show(), action);
+      tap(submit);
+      tap(submit);
+      const pending = show();
+      if (action !== "Approve") {
+        const title =
+          action === "Reject"
+            ? "Reject this work order?"
+            : "Reassign this approval?";
+        const headings = texts(pending).filter((p) => said(p) === title);
+        assert.equal(headings.length, 1);
+        assert.equal(headings[0]?.props.accessibilityRole, "header");
+      }
+      assert.deepEqual(
+        pressable(pending)
+          .filter(
+            (p) => (p.props.state as { busy?: boolean } | undefined)?.busy,
+          )
+          .map((p) => p.props.label),
+        [action],
+      );
+      for (const label of ["Approve", "Reject…", "More", action])
+        assert.equal(button(pending, label).props.onPress, undefined);
+      await tick();
+      assert.equal(calls.filter((c) => c.body).length, 1);
+      assert.ok(store.state().uncertain);
+      assert.equal(store.state().pending, null);
+      tap(button(show(), "Check again"));
+      await tick();
+      if (action === "Reassign") {
+        tap(button(show(), "More"));
+        tap(button(show(), "Reassign…"));
+        assert.ok(button(show(), "Reassign").props.onPress);
+      } else if (action === "Reject") {
+        tap(button(show(), "Reject…"));
+        assert.equal(
+          fieldNamed(show(), "Reason").props.value,
+          "Check the flange.",
+        );
+      }
+      assert.equal(calls.filter((c) => c.body).length, 1);
+    });
