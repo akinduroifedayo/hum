@@ -60,6 +60,13 @@ for (const mode of [
   "open",
   "sync",
   "sheet",
+  "Ask Hum closes first",
+  "Ask Hum closes last",
+  "Ask Hum with keyboard",
+  "Ask Hum over a preview",
+  "Ask Hum closes in background",
+  "Ask Hum offscreen",
+  "Ask Hum stale measurement",
   "ios",
   "late Modal",
   "late layer",
@@ -82,6 +89,8 @@ for (const mode of [
       };
     };
     const app = { currentState: "active", addEventListener: listen };
+    const shell = { current: false };
+    let keyboard = false;
     const record = mount(
       {
         platform: mode === "ios" ? "ios" : "android",
@@ -94,8 +103,9 @@ for (const mode of [
       {
         rejectionVisible,
         AppState: app,
+        RecordCovered: shell,
         windowChanges: new Set(),
-        Keyboard: { isVisible: () => false, addListener: listen },
+        Keyboard: { isVisible: () => keyboard, addListener: listen },
         requestAnimationFrame: (next: () => void) => frames.push(next),
       },
       ["work-orders/useRejectionSight.ts"],
@@ -126,9 +136,12 @@ for (const mode of [
       cover: (up: boolean) => void;
     };
     const scroll = { current: at(90, 600) };
-    const seen = () => {
+    const seen = (order: string, approval: string) => {
+      assert.equal(order, "order");
+      assert.equal(approval, "rejection");
       calls++;
     };
+    let preview = false;
     function show(top: boolean, approval: string | undefined) {
       const drawn = record.show(() => ({
         scroll,
@@ -136,14 +149,16 @@ for (const mode of [
         approval,
         ios: mode === "ios",
         layered: mode === "late layer",
-        seen,
+        seen: preview ? undefined : seen,
         capture: (value: typeof sight) => {
           sight = value;
         },
       }));
       for (const frame of drawn) frame.root.freeRecursive();
     }
-    const arriving = mode === "sync" || mode === "sheet" || mode === "ios";
+    const ask = mode.startsWith("Ask Hum");
+    const arriving =
+      mode === "sync" || mode === "sheet" || mode === "ios" || ask;
     show(true, arriving ? undefined : "rejection");
     if (mode !== "open" && !arriving) {
       if (mode !== "late layer") sight.show();
@@ -207,6 +222,101 @@ for (const mode of [
     events.get("blur")?.();
     sight.show();
     draw();
+    if (ask) {
+      // The rejection syncs while the sheet is up. The native Modal and
+      // the shell can stop covering the record in either order.
+      preview = mode === "Ask Hum over a preview";
+      keyboard = mode === "Ask Hum with keyboard";
+      shell.current = true;
+      sight.cover(true);
+      show(true, "rejection");
+      sight.action();
+      draw();
+      assert.equal(calls, 0);
+      if (mode === "Ask Hum closes last") {
+        shell.current = false;
+        show(true, "rejection");
+        draw();
+        assert.equal(calls, 0);
+        sight.cover(false);
+      } else {
+        sight.cover(false);
+        show(true, "rejection");
+        draw();
+        assert.equal(calls, 0);
+        if (mode === "Ask Hum closes in background")
+          app.currentState = "background";
+        shell.current = false;
+        show(true, "rejection");
+      }
+      if (mode === "Ask Hum stale measurement") {
+        const answers: (() => void)[] = [];
+        sight.reason.current = {
+          measureInWindow: (done) => answers.push(() => done(0, 550, 300, 30)),
+        };
+        draw();
+        assert.equal(answers.length, 1);
+        shell.current = true;
+        show(true, "rejection");
+        answers[0]?.();
+        assert.equal(calls, 0);
+        shell.current = false;
+        show(true, "rejection");
+        draw();
+        assert.equal(answers.length, 2);
+        show(true, "other");
+        answers[1]?.();
+        sight.check();
+        draw();
+        assert.equal(calls, 0);
+        assert.equal(answers.length, 2);
+        record.unmount();
+        return;
+      }
+      if (keyboard) {
+        draw();
+        assert.equal(calls, 0);
+        keyboard = false;
+        events.get("keyboardDidHide")?.();
+      }
+      if (mode === "Ask Hum offscreen") sight.reason.current = at(750);
+      draw();
+      const blocked =
+        preview ||
+        app.currentState !== "active" ||
+        mode === "Ask Hum offscreen";
+      assert.equal(
+        calls,
+        blocked ? 0 : 1,
+        "closing Ask Hum needs no further touch",
+      );
+      preview = false;
+      app.currentState = "active";
+      events.get("change")?.();
+      sight.reason.current = at(550);
+      show(true, "rejection");
+      sight.cover(false);
+      sight.check();
+      draw();
+      assert.equal(
+        calls,
+        blocked ? 0 : 1,
+        "no replay after layout, preview or resume",
+      );
+      sight.drag();
+      sight.release();
+      draw();
+      assert.equal(calls, 1);
+      shell.current = true;
+      show(true, "rejection");
+      shell.current = false;
+      show(true, "rejection");
+      sight.action();
+      draw();
+      assert.equal(calls, 1, "no second report after another close or touch");
+      record.unmount();
+      return;
+    }
     if (mode !== "open") {
       if (mode === "sheet") sight.cover(true);
       if (mode === "ios") app.currentState = "inactive";

@@ -228,6 +228,7 @@ import {
 } from "../work-orders/model.ts";
 import { assetWorkOf } from "../work-orders/store.ts";
 import { TodayScreen } from "../work-orders/TodayScreen";
+import { RecordCovered } from "../work-orders/useRejectionSight";
 import { WorkListTitle, WorkOrderList } from "../work-orders/WorkOrderList";
 import {
   AssetWorkSection,
@@ -3245,10 +3246,6 @@ function Frame({
     flagsOpen !== null ||
     ask?.place === "sheet" ||
     inboxFetching;
-  const recordData =
-    recordCovered && workData
-      ? { ...workData, seenRejection: undefined }
-      : workData;
   const body = (
     <View
       // Kept a real view: hiding a flattened one moves what is in it to a new
@@ -4196,10 +4193,10 @@ function Frame({
             </Layer>
           ))
         : null}
-      {recordData && workOrderOpen ? (
+      {workData && workOrderOpen ? (
         <WorkOrderScreens
           key={`work:${site.id}:${presses}`}
-          data={recordData}
+          data={workData}
           open={workOrderOpen}
           ask={askParts}
           over={purchaseWindow}
@@ -4349,7 +4346,9 @@ function Frame({
       : null;
   return (
     <PurchaseOrderLinkContext.Provider value={openPurchase}>
-      {body}
+      <RecordCovered.Provider value={recordCovered}>
+        {body}
+      </RecordCovered.Provider>
     </PurchaseOrderLinkContext.Provider>
   );
 }

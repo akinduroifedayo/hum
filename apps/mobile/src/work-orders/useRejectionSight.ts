@@ -1,7 +1,9 @@
 import {
   type ComponentRef,
+  createContext,
   type RefObject,
   useCallback,
+  useContext,
   useLayoutEffect,
   useRef,
 } from "react";
@@ -10,9 +12,13 @@ import { systemWindows, windowChanges } from "../shell/system-window.ts";
 import type { HumText } from "../shell/ui";
 import { rejectionVisible } from "./rejection-visible.ts";
 
+// A shell cover can outlast its native window. Keep it separate from
+// permission to report a look, which is also absent in a role preview.
+export const RecordCovered = createContext(false);
+
 export function useRejectionSight(
   scroll: RefObject<ScrollViewInstance | null>,
-  topPage: boolean,
+  onPage: boolean,
   order: string,
   approval: string | undefined,
   started: boolean,
@@ -20,6 +26,8 @@ export function useRejectionSight(
   layered: boolean,
   ios: boolean,
 ) {
+  const shellCovered = useContext(RecordCovered);
+  const topPage = onPage && !shellCovered;
   const heading = useRef<ComponentRef<typeof HumText>>(null);
   const reason = useRef<ComponentRef<typeof HumText>>(null);
   const view = useRef({
@@ -32,6 +40,7 @@ export function useRejectionSight(
   // Android blurs the activity for the record's own Dialog. An opening
   // or uncovering allows exactly one complete measurement of this rejection.
   const pending = useRef(approval);
+  const reported = useRef<string | undefined>(undefined);
   const gesture = useRef<"drag" | "released" | "fling" | null>(null);
   const revision = useRef<symbol | null>(null);
   const cancel = useCallback(() => {
@@ -46,25 +55,32 @@ export function useRejectionSight(
   }, [ios, action]);
   const uncover = useRef(() => {});
   useLayoutEffect(() => {
-    if (!approval || !seen || !topPage || started) {
+    if (
+      !approval ||
+      !seen ||
+      !topPage ||
+      started ||
+      reported.current === approval
+    ) {
       cancel();
       return;
     }
     if (pending.current !== approval) cancel();
     if (AppState.currentState !== "active") cancel();
     uncover.current = () => {
-      if (AppState.currentState !== "active") return;
+      if (view.current.covered || AppState.currentState !== "active") return;
       pending.current = approval;
       action();
     };
-    let finished = false;
+    const obscured = () =>
+      view.current.covered || systemWindows.size > 0 || Keyboard.isVisible();
     const measure = () => {
       const ticket = Symbol();
       revision.current = ticket;
       if (
-        finished ||
+        reported.current === approval ||
         !view.current.shown ||
-        view.current.covered ||
+        obscured() ||
         AppState.currentState !== "active"
       )
         return;
@@ -77,6 +93,7 @@ export function useRejectionSight(
             reason.current?.measureInWindow((_, reasonTop, rw, rh) => {
               if (ticket !== revision.current || !rw || !rh) return;
               if (
+                obscured() ||
                 view.current.clearance === null ||
                 view.current.firstLine <= 0
               )
@@ -93,13 +110,9 @@ export function useRejectionSight(
                   focused: true,
                   topPage,
                   started,
-                  covered:
-                    view.current.covered ||
-                    systemWindows.size > 0 ||
-                    Keyboard.isVisible(),
                 })
               ) {
-                finished = true;
+                reported.current = approval;
                 seen(order, approval);
               }
             });
