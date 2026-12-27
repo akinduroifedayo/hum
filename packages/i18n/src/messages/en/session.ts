@@ -2640,6 +2640,7 @@ export const session = {
   "session.agentProposals.stale.mergeInto": "changed the merge target",
   "session.agentProposals.stale.meter": "changed the meter",
   "session.agentProposals.stale.newReading": "recorded a newer reading",
+  "session.agentProposals.stale.status": "changed the status",
   "session.agentProposals.stale.readAt": "changed the time it was read",
   "session.agentProposals.stale.comment": "changed the comment",
   "session.agentProposals.stale.requesterReason":

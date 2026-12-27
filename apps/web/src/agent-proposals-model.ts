@@ -692,13 +692,14 @@ export function undoLine(
  * or a comment's closed meanwhile (#1473). Null when it was saved.
  */
 export function returnedLine(view: AgentProposalView): string | null {
-  if (view.state === "waiting" && !view.decided && view.move)
-    return view.move.returned;
   if (isCommentProposal(view.kind) && view.state === "closed" && view.closed_as)
     return closedLine(view.record?.code ?? "", view.closed_as);
-  return view.state === "waiting" && !view.decided && view.returned_as
-    ? copy.returnedToast(view.returned_as, recordName(view), view.agent.name)
-    : null;
+  if (view.state !== "waiting" || view.decided) return null;
+  const reason = view.move?.returned;
+  const returned = reason ? "not_saved" : view.returned_as;
+  if (!returned) return null;
+  const toast = copy.returnedToast(returned, recordName(view), view.agent.name);
+  return reason ? `${toast} ${reason}` : toast;
 }
 
 /**

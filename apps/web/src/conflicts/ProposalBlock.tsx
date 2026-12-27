@@ -460,9 +460,15 @@ export function ProposalBlock({
             <div key={row.field} className="ap-tr-group">
               <div className={`ap-tr${row.changed_since ? " is-changed" : ""}`}>
                 <span className="ap-field">{label(row.field)}</span>
-                {kind === "stale" ? <span>{shown(row, row.base)}</span> : null}
+                {kind === "stale" ? (
+                  <span>
+                    {row.field === "status" ? cellLabel(copy.basedOn) : null}
+                    {shown(row, row.base)}
+                  </span>
+                ) : null}
                 {kind === "create" ? null : (
                   <span className="ap-now-cell">
+                    {row.field === "status" ? cellLabel(copy.now) : null}
                     {kind === "stale" ? (
                       <>
                         <span
@@ -481,8 +487,6 @@ export function ProposalBlock({
                           <span className="ap-small">{settledNote(row)}</span>
                         )}
                       </>
-                    ) : row.field === "status" ? (
-                      shown(row, row.now)
                     ) : (
                       <NowValue
                         text={spoken(
@@ -499,7 +503,10 @@ export function ProposalBlock({
                     <Icon id="arrow-up" size={14} />
                   </span>
                 ) : null}
-                <span>{proposedCell(row)}</span>
+                <span>
+                  {row.field === "status" ? cellLabel(copy.proposed) : null}
+                  {proposedCell(row)}
+                </span>
               </div>
               {deciding &&
               !view.move &&
@@ -777,6 +784,10 @@ const MONO_INPUTS: readonly AgentProposalField[] = [
   "serial_number",
 ];
 
+function cellLabel(label: string) {
+  return <span className="ap-cell-label">{label}</span>;
+}
+
 /** A meter reading (#1472): the meter, its newest reading, and the one proposed. */
 function ReadingTable({
   view,
@@ -805,9 +816,6 @@ function ReadingTable({
     typed === undefined
       ? read.saved !== read.value
       : editsOf(view, { value: typed }).value !== undefined;
-  const cell = (label: string) => (
-    <span className="ap-cell-label">{label}</span>
-  );
   return (
     <div className="ap-reading-rows">
       <div className="ap-table is-reading">
@@ -819,11 +827,11 @@ function ReadingTable({
         </div>
         <div className="ap-tr">
           <span className="ap-reading">
-            {cell(copy.meter)}
+            {cellLabel(copy.meter)}
             <span>{meter.name}</span>
           </span>
           <span className="ap-reading">
-            {cell(copy.lastReading)}
+            {cellLabel(copy.lastReading)}
             <span className={changed ? "ap-changed" : undefined}>
               {last ? readingText(last.value, meter.unit) : noneConfirmed(true)}
               {changed ? (
@@ -841,7 +849,7 @@ function ReadingTable({
             <Icon id="arrow-up" size={14} />
           </span>
           <span className="ap-reading">
-            {cell(copy.newReading)}
+            {cellLabel(copy.newReading)}
             {typed === undefined ? (
               <span className="ap-proposed">
                 {readingText(read.saved, meter.unit)}

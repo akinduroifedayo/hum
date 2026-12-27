@@ -912,7 +912,7 @@ const STALE_CHANGE: Record<AgentProposalField, string> = perLanguage(() => ({
   requester_reason: t("session.agentProposals.stale.requesterReason"),
   meter_id: t("session.agentProposals.stale.meter"),
   value: t("session.agentProposals.stale.newReading"),
-  status: t("session.statusMove.status"),
+  status: t("session.agentProposals.stale.status"),
   move_reason: t("session.statusMove.move_reason"),
   reason_key: t("session.statusMove.reason_key"),
   note: t("session.statusMove.note"),
