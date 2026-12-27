@@ -3635,6 +3635,9 @@ function Frame({
               contentOffset={
                 tab === "home" ? homeOffset(homeLeft, site.id) : undefined
               }
+              onScrollBeginDrag={
+                feedVisible ? upgradeStore?.focusMoved : undefined
+              }
               onScroll={(e) => {
                 const { y } = e.nativeEvent.contentOffset;
                 if (tab === "home") homeScroll.current = y;

@@ -78,7 +78,7 @@ interface List {
   next: string | null;
   state: "loading" | "ready" | "failed" | "folded" | "gone";
   /** A null order means the disclosure unless retry is set. */
-  focus?: { order: string | null; retry?: boolean };
+  focus?: { order: string | null; retry?: boolean; back?: boolean };
 }
 
 type Ask = { after: string | null; reloaded?: boolean; seek?: string };
@@ -95,7 +95,7 @@ export function upgradeList(
   let online = false;
   let visible = true;
   let checking = false;
-  let followButton = false;
+  let follow: "back" | "button" | null = null;
   let destination: List["focus"];
   let retry: Ask | null = null;
   let focused: string | null = null;
@@ -113,7 +113,7 @@ export function upgradeList(
     checking = false;
   }
   function focusMoved() {
-    followButton = false;
+    follow = null;
     destination = undefined;
   }
   function close() {
@@ -129,12 +129,13 @@ export function upgradeList(
     // After a known change the old links cannot be trusted, including
     // when the connection drops halfway through restoring a focused link.
     const discard = retry.reloaded;
-    const focus = followButton
-      ? { order: null, retry: true }
-      : discard && focused
-        ? { order: null }
-        : undefined;
-    followButton = false;
+    const focus =
+      follow === "button"
+        ? { order: null, retry: true }
+        : discard && focused
+          ? { order: null }
+          : undefined;
+    follow = null;
     if (discard) {
       focused = null;
       retry = { ...retry, after: null };
@@ -229,15 +230,18 @@ export function upgradeList(
       return load({ ...ask, after: page.next });
     }
     retry = null;
-    const oldIds = followButton ? new Set(list.orders.map((o) => o.id)) : null;
+    const oldIds =
+      follow === "button" && !ask.seek
+        ? new Set(list.orders.map((o) => o.id))
+        : null;
     const focus = oldIds
       ? { order: next.orders.find((o) => !oldIds.has(o.id))?.id ?? null }
-      : ask.seek
-        ? { order: orders.has(ask.seek) ? ask.seek : null }
+      : ask.seek && follow
+        ? { order: orders.has(ask.seek) ? ask.seek : null, back: true }
         : focused && !orders.has(focused)
           ? { order: null }
           : undefined;
-    followButton = false;
+    follow = null;
     if (focus) focused = null;
     show({ ...next, state: "ready", focus });
   }
@@ -257,6 +261,7 @@ export function upgradeList(
       next: null,
       state: "loading",
     };
+    if (seek) follow = "back";
     return load({ after: null, seek });
   }
 
@@ -349,7 +354,7 @@ export function upgradeList(
             : null;
       if (!ask) return;
       focused = null;
-      followButton = true;
+      follow = "button";
       return load(ask);
     },
     target(

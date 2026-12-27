@@ -100,6 +100,7 @@ function open(over: object = {}, props: object = {}, look: Look = {}) {
       ...gestures,
       ...states,
       ...still,
+      ...look.extra,
       copy: phone.notificationCopy,
     },
     more: [
@@ -737,4 +738,98 @@ it("keeps button identity on count changes and places focus after a removal or f
   const restored = show();
   assert.equal(placed.at(-1), button(restored, "WO-1, Pump").path);
   assert.deepEqual(calls, []);
+});
+
+it("Android Back waits for fresh order layout and discards superseded or dragged returns", async () => {
+  const orders = Array.from({ length: 50 }, (_, i) => ({
+    id: String(i + 1),
+    code: `WO-${i + 1}`,
+    title: "Pump",
+  }));
+  const summary = row({
+    kind: "approval_upgrade_summary",
+    record_table: "site",
+    record_id: "s1",
+    code: null,
+    actor: null,
+    title: "Approvals",
+    what: {
+      kind: "approval_upgrade_summary",
+      key: "approvalUpgradeSummary",
+      params: { count: 50 },
+    },
+  }) as NotificationView;
+  const slow = Promise.withResolvers<void>();
+  const store = upgradeList(
+    async (_, __, after) => {
+      if (after) await slow.promise;
+      return {
+        count: 50,
+        orders: after ? orders.slice(25) : orders.slice(0, 25),
+        next: after ? null : "second",
+      };
+    },
+    assert.fail,
+    assert.fail,
+  );
+  store.connect(true);
+  const frames: (() => void)[] = [];
+  const measurements: (() => boolean)[] = [];
+  const placed: string[] = [];
+  const { show } = open(
+    {
+      upgrades: {
+        store,
+        get list() {
+          return store.snapshot();
+        },
+      },
+      place: (node: { host: string }, stillWanted: () => boolean) => {
+        placed.push(node.host);
+        measurements.push(stillWanted);
+      },
+      state: {
+        saved: { rows: [summary], savedAt: NOW },
+        loading: false,
+        failed: false,
+      },
+    },
+    {},
+    {
+      platform: "android",
+      extra: { requestAnimationFrame: (run: () => void) => frames.push(run) },
+    },
+  );
+  await store.reopen(summary, "20");
+  const first = show();
+  assert.deepEqual(placed, []);
+  frames.shift()?.();
+  assert.deepEqual(placed, [button(first, "WO-20, Pump").path]);
+  placed.length = 0;
+  const back = store.reopen(summary, "48");
+  await Promise.resolve();
+  show();
+  assert.equal(frames.length, 0);
+  slow.resolve();
+  await back;
+  const second = show();
+  assert.equal(measurements[0]?.(), false);
+  assert.deepEqual(placed, []);
+  frames.shift()?.();
+  assert.deepEqual(placed, [button(second, "WO-48, Pump").path]);
+  assert.equal(measurements[1]?.(), true);
+  store.focusMoved();
+  assert.equal(measurements[1]?.(), false);
+  placed.length = 0;
+  await store.reopen(summary, "49");
+  show();
+  await store.reopen(summary, "gone");
+  const gone = show();
+  assert.equal(frames.length, 2);
+  for (const run of frames.reverse()) run();
+  assert.deepEqual(placed, [button(gone, "50 work orders").path]);
+  const interrupted = store.reopen(summary, "48");
+  store.focusMoved();
+  await interrupted;
+  assert.equal(store.snapshot()?.focus, undefined);
 });

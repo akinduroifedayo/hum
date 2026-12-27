@@ -422,10 +422,39 @@ function FeedRow({
     upgrades?.list && upgrades.list.id === row.id ? upgrades.list : null;
   const destination = useRef<HostInstance>(null);
   const focus = list?.focus;
+  const waitForLayout = platform === "android" && focus?.back;
+  function placeTarget() {
+    const node = destination.current;
+    if (focus && node && upgrades?.store.wantsFocus(focus))
+      place?.(
+        node,
+        () => destination.current === node && upgrades.store.wantsFocus(focus),
+      );
+  }
   useEffect(() => {
-    if (focus && destination.current && upgrades?.store.wantsFocus(focus))
-      place?.(destination.current, () => upgrades.store.wantsFocus(focus));
+    if (!waitForLayout) placeTarget();
   }, [focus]);
+  // Android clamps a scroll sent before the expanded content has mounted.
+  // Only the destination's spacer remounts, even for an unchanged count button.
+  const afterLayout = useMemo(() => {
+    if (!waitForLayout) return;
+    let scheduled = false;
+    return () => {
+      if (scheduled) return;
+      scheduled = true;
+      requestAnimationFrame(placeTarget);
+    };
+  }, [focus]);
+  function lane(order: string | null) {
+    const onLayout = focus?.order === order ? afterLayout : undefined;
+    return (
+      <View
+        key={onLayout ? "back" : "lane"}
+        style={styles.lane}
+        onLayout={onLayout}
+      />
+    );
+  }
   const expanded = upgrades ? !!list && list.state !== "folded" : updatesOpen;
   const label = upgrades
     ? copy.orderCount(row.what.params.count ?? 0)
@@ -561,7 +590,7 @@ function FeedRow({
             }
             style={[styles.toggle, target]}
           >
-            <View style={styles.lane} />
+            {lane(null)}
             <HumText
               type="body"
               text={type.rowMeta}
@@ -594,7 +623,7 @@ function FeedRow({
                     style={[styles.toggle, target, styles.order]}
                     pressedStyle={{ backgroundColor: colors.surfaceElevated }}
                   >
-                    <View style={styles.lane} />
+                    {lane(order.id)}
                     <HumText
                       type="body"
                       color={colors.textPrimary}
