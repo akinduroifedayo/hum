@@ -10,6 +10,7 @@ import {
   importTotal,
   type SavedMatches,
   type SaveMatches,
+  takesMatches,
 } from "@hum/session";
 import {
   createRef,
@@ -36,7 +37,10 @@ import {
   type ColumnChoice,
   cellText,
   choiceOf,
+  chooseBins,
   chooseIdentifier,
+  chooseUnit,
+  chosenUnit,
   type Draft,
   draftOf,
   type Filter,
@@ -61,6 +65,7 @@ import {
   splitGroups,
   splitMatches,
   startMatching,
+  stockQuestions,
   undecidedColumns,
   valueDecisions,
 } from "../import-model.ts";
@@ -68,6 +73,7 @@ import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, OfflineNote } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
 import {
+  BinQuestion,
   HeaderQuestion,
   IdentifyQuestion,
   ImportCountsTable,
@@ -76,6 +82,7 @@ import {
   KindQuestion,
   KindValuesQuestion,
   PlaceQuestion,
+  UnitQuestion,
 } from "./ImportParts.tsx";
 import {
   DownloadErrors,
@@ -165,18 +172,20 @@ export function OpenImport({
   const shownKind = matching?.kind;
   const names = drafts.map((d) => d.source.name).join(", ");
   const replace = (d: Draft, changes: Partial<Draft>) =>
-    setDrafts(drafts.map((v) => (v === d ? { ...v, ...changes } : v)));
+    setDrafts(
+      drafts.map((v) => ({
+        ...v,
+        bins: undefined,
+        ...(v === d ? changes : {}),
+      })),
+    );
   const choices = drafts.flatMap((d) => d.matches.map((m) => ({ d, m })));
   const kinds = importKinds.filter((k) => choices.some((c) => c.m.kind === k));
   const singleKind = kinds.length === 1 ? kinds[0] : undefined;
-  const questions = drafts.flatMap((d) =>
-    sourceQuestions(d).map((q) => ({ d, ...q })),
-  );
-  const left = questionCount(questions);
   const [filter, setFilter] = useState<Filter>("all");
   const [onlyToDecide, setOnlyToDecide] = useState(false);
   const [panel, setPanel] = useState<
-    "identify" | "decide" | "split" | "place" | number | null
+    "identify" | "decide" | "split" | "place" | "bin" | "unit" | number | null
   >(null);
   const [check, setCheck] = useState<Check | null>(null);
   const [again, setAgain] = useState(0);
@@ -249,6 +258,11 @@ export function OpenImport({
   const key = mapping && JSON.stringify(mapping);
   const current = check?.key === key ? check : null;
   const preview = current?.state === "done" ? current.preview : null;
+  const questions = [
+    ...drafts.flatMap((d) => sourceQuestions(d).map((q) => ({ d, ...q }))),
+    ...stockQuestions(drafts, preview),
+  ];
+  const left = questionCount(questions);
   // Until its answer is known, what the import may have saved isn't asked about.
   const held = asking || unheard?.key === key;
 
@@ -561,7 +575,7 @@ export function OpenImport({
   const decide = ({ d, kind, target, values }: (typeof questions)[number]) => {
     selectSource(d, kind);
     if (d.split?.column === target) setPanel("split");
-    else if (target === "identify" || values) setPanel(target);
+    else if (typeof target !== "number" || values) setPanel(target);
     else focusNext.current = target;
   };
   const decideFirst = () => {
@@ -583,6 +597,14 @@ export function OpenImport({
       Object.fromEntries(Object.keys(updates).map((key) => [key, null])),
     );
     setSetChanges({});
+  };
+  /** After a question about the records, the whole import shows what its answers do. */
+  const showResult = (next: Draft[]) => {
+    setDrafts(next);
+    setPanel(null);
+    setTab("whole");
+    setFilter("all");
+    heading.current?.focus();
   };
   const run = async (event: FormEvent) => {
     event.preventDefault();
@@ -663,6 +685,8 @@ export function OpenImport({
         !online ||
         panel === "split" ||
         panel === "place" ||
+        panel === "bin" ||
+        panel === "unit" ||
         typeof panel === "number"
       }
       onClick={() => setAsking(true)}
@@ -738,7 +762,13 @@ export function OpenImport({
       </span>
     );
     const field = matching.columns[index];
-    if (!field || field === "left_out" || !hasValues(index)) return name;
+    if (
+      !field ||
+      field === "left_out" ||
+      !takesMatches(kind, field) ||
+      !hasValues(index)
+    )
+      return name;
     return (
       <button
         type="button"
@@ -899,12 +929,21 @@ export function OpenImport({
       <PlaceQuestion
         preview={preview}
         onClose={closeQuestion}
-        onConfirm={(answers) => {
-          setDrafts(placeAssets(drafts, answers));
-          setPanel(null);
-          setTab("whole");
-          setFilter("all");
-        }}
+        onConfirm={(answers) => showResult(placeAssets(drafts, answers))}
+      />
+    ) : panel === "bin" && preview?.parts ? (
+      <BinQuestion
+        parts={preview.parts}
+        siteName={siteName}
+        onClose={closeQuestion}
+        onConfirm={(answers) => showResult(chooseBins(drafts, answers))}
+      />
+    ) : panel === "unit" && preview?.parts ? (
+      <UnitQuestion
+        count={preview.parts.no_unit}
+        chosen={chosenUnit(drafts)}
+        onClose={closeQuestion}
+        onConfirm={(unit) => showResult(chooseUnit(drafts, unit))}
       />
     ) : panel === "split" && draft.table && draft.split ? (
       <KindValuesQuestion
@@ -1051,9 +1090,9 @@ export function OpenImport({
             : t("web.import.checking");
   const sourceLine = (d: Draft, k: ImportKind) => {
     const header = d.table?.header_row ?? 1;
-    const extra =
-      !d.split &&
-      importKinds.find((other) => !d.matches.some((m) => m.kind === other));
+    const extra = d.split
+      ? []
+      : importKinds.filter((other) => !d.matches.some((m) => m.kind === other));
     return (
       <div key={d.source.name} className="import-source">
         <button
@@ -1130,20 +1169,30 @@ export function OpenImport({
             {t("web.import.editKinds")}
           </button>
         ) : null}
-        {extra ? (
-          <button
-            type="button"
-            className="ai-text-button"
-            onClick={() => {
-              if (!d.table) return;
-              replace(d, {
-                matches: addKind(d, extra),
-              });
-              selectSource(d, extra);
-            }}
-          >
-            {t("web.import.addKind")}
-          </button>
+        {extra.length > 0 ? (
+          <div className="import-add-kind">
+            <Select
+              aria-label={t("web.import.addKind")}
+              value=""
+              onChange={(event) => {
+                const added = extra.find(
+                  (other) => other === event.target.value,
+                );
+                if (!added) return;
+                replace(d, { matches: addKind(d, added) });
+                selectSource(d, added);
+              }}
+            >
+              <option value="" disabled>
+                {t("web.import.addKind")}
+              </option>
+              {extra.map((other) => (
+                <option key={other} value={other}>
+                  {t(`web.import.kind.${other}`)}
+                </option>
+              ))}
+            </Select>
+          </div>
         ) : null}
       </div>
     );
@@ -1201,6 +1250,32 @@ export function OpenImport({
       {t("web.import.place")}
     </button>
   ) : null;
+  const stockAction = (target: "bin" | "unit", label: string) => (
+    <button
+      type="button"
+      className="ai-text-button"
+      onClick={() => {
+        const d =
+          drafts.find(
+            (d) => d.source.name === preview?.parts?.places[0]?.source,
+          ) ?? drafts.find((d) => d.matches.some((m) => m.kind === "part"));
+        if (d) selectSource(d, "part");
+        setPanel(target);
+      }}
+    >
+      {label}
+    </button>
+  );
+  const stockActions = preview?.parts ? (
+    <>
+      {preview.parts.no_unit > 0
+        ? stockAction("unit", t("web.import.chooseUnit"))
+        : null}
+      {preview.parts.places.length > 0
+        ? stockAction("bin", t("web.import.chooseBins"))
+        : null}
+    </>
+  ) : null;
   const clearAction = drafts.some((d) => d.placements?.length) ? (
     <button
       className="ai-text-button"
@@ -1256,6 +1331,7 @@ export function OpenImport({
       ) : null}
       <div className="import-actions">
         {placeAction}
+        {stockActions}
         {clearAction}
         {download}
       </div>
@@ -1416,6 +1492,7 @@ export function OpenImport({
                 {notes}
                 {sourceBar}
                 {placeAction}
+                {kind === "part" ? stockActions : null}
                 {clearAction}
                 <section className="form-panel">
                   <h2>{t("web.import.columns")}</h2>
@@ -1592,7 +1669,11 @@ export function OpenImport({
                   t(`web.import.kind.${kind}`),
                   target === "identify"
                     ? t(`web.import.identify.${kind}`)
-                    : words.columnName(d.table?.headers ?? [], target),
+                    : target === "bin"
+                      ? t("web.import.binQuestion")
+                      : target === "unit"
+                        ? t("web.import.unitQuestion")
+                        : words.columnName(d.table?.headers ?? [], target),
                   ...(values ? [words.valueCount(values)] : []),
                 ].join(" · "),
               }))}
@@ -1621,6 +1702,7 @@ export function OpenImport({
                 <div className="import-notes">
                   {notes}
                   {kind === "asset" ? placeAction : null}
+                  {kind === "part" ? stockActions : null}
                   {clearAction}
                 </div>
                 <div ref={work} className="import-sheet">

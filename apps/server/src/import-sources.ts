@@ -12,6 +12,7 @@ import {
   MAX_IMPORT_FILE_NAME,
   MAX_IMPORT_FILLED_ROWS,
   MAX_IMPORT_ROWS,
+  readBinChoices,
   readImportMapping,
   readImportRows,
   readImportSplit,
@@ -116,6 +117,15 @@ export async function readSources(body: unknown) {
   return "error" in read ? read : { sources: read.sources };
 }
 
+const SELECTION_KEYS = [
+  "sheet",
+  "header_row",
+  "mappings",
+  "split",
+  "placements",
+  "bins",
+];
+
 export interface ReadSet {
   files: PlanSource[];
   omitted: ImportOutcome[];
@@ -175,6 +185,8 @@ export async function readRequest(
         (!legacy && choice.header_row > IMPORT_HEADER_ROWS)
       )
         return bad;
+      if (Object.keys(choice).some((k) => !SELECTION_KEYS.includes(k)))
+        return bad;
       const source = read.sources.find((s) => s.sheet === choice.sheet);
       if (!source) return bad;
       const { name } = source;
@@ -198,7 +210,9 @@ export async function readRequest(
         choice.placements === undefined
           ? undefined
           : readPlacements(choice.placements);
-      if (split === null || placements === null) return bad;
+      const bins =
+        choice.bins === undefined ? undefined : readBinChoices(choice.bins);
+      if (split === null || placements === null || bins === null) return bad;
       const groups = split ? splitRows(table, split) : undefined;
       if (groups === null) return bad;
       const info = {
@@ -211,7 +225,11 @@ export async function readRequest(
       for (const raw of choice.mappings) {
         const mapping = readImportMapping(raw, table.headers.length);
         // The one-file request came before confirmed values.
-        if (!mapping || (legacy && mapping.rules) || kinds.has(mapping.kind))
+        if (
+          !mapping ||
+          (legacy && (mapping.rules || mapping.kind === "part")) ||
+          kinds.has(mapping.kind)
+        )
           return bad;
         kinds.add(mapping.kind);
         const selected = groups ? groups.get(mapping.kind) : table.rows;
@@ -232,9 +250,11 @@ export async function readRequest(
           ...info,
           mapping,
           ...(placements && mapping.kind === "asset" ? { placements } : {}),
+          ...(bins && mapping.kind === "part" ? { bins } : {}),
         });
       }
       if (placements && !kinds.has("asset")) return bad;
+      if (bins && !kinds.has("part")) return bad;
       if (groups && split) {
         for (const kind of groups.keys())
           if (kind !== "left_out" && !kinds.has(kind)) return bad;

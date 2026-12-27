@@ -142,7 +142,7 @@ describe("undoing an import from its report (#1478)", () => {
         {
           ...ready("both", 4, 1),
           kept: { retired: 1, linked: 1 },
-          by_kind: { asset: 2, location: 2, kept_locations: 1 },
+          by_kind: { asset: 2, location: 2, part: 0, kept_locations: 1 },
         },
       ],
     ]);

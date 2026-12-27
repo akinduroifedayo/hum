@@ -246,6 +246,8 @@ function pgCode(err: unknown): string | undefined {
     : undefined;
 }
 
+const pgMessage = (err: unknown) => (err instanceof Error ? err.message : "");
+
 function pgConstraint(err: unknown): string | undefined {
   return typeof err === "object" && err !== null && "constraint" in err
     ? String((err as { constraint?: unknown }).constraint)
@@ -781,6 +783,8 @@ export function createVendorsService({
           ) {
             return { error: "already_linked" } as const;
           }
+          if (pgMessage(err) === "part_missing")
+            return { error: "not_found" } as const;
           throw err;
         }
       });

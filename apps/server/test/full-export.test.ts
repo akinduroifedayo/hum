@@ -2453,6 +2453,87 @@ test("a full export preserves a split workbook, left-out rows, kept locations an
   await checkCsvMarks(h, made, "location");
 });
 
+test("a full export holds a parts import's unit and bin answers, and its stock after undo (#1482)", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const token = (await h.signIn(h.admin)).token;
+  const site = (await h.createSite("Quay Yard", [])).id;
+  const bin = await withActor(h.pool, h.admin, async (tx) => {
+    const store = await createRecord(tx, "storeroom", {
+      site_id: site,
+      name: "Main store",
+    });
+    return (
+      await createRecord(tx, "storeroom_bin", {
+        site_id: site,
+        storeroom_id: store.id,
+        name: "A-01",
+      })
+    ).id;
+  });
+  const { report } = await importFiles(h, token, site, {
+    files: [
+      {
+        file_name: "atlas-part.csv",
+        file: Buffer.from("ID,Name,Cost,Held\nP1,Coil seal,2.50,8\n").toString(
+          "base64",
+        ),
+        sources: [
+          {
+            sheet: null,
+            header_row: 1,
+            mappings: [
+              {
+                kind: "part",
+                identify: 0,
+                columns: [null, "name", "unit_cost", "quantity"],
+                stock_unit: "each",
+              },
+            ],
+            bins: [{ storeroom: "", bin: "", target: { id: bin } }],
+          },
+        ],
+      },
+    ],
+  });
+  const part = report.outcomes[0]?.record_id;
+  assert.ok(part);
+  const undo = `/api/sites/${site}/imports/${report.id}/undo`;
+  const plan = await call(h, h.app, token, "GET", undo);
+  const ready = parseImportUndo(await plan.json());
+  assert.ok(ready.state === "ready");
+  const done = await call(h, h.app, token, "POST", undo, {
+    digest: ready.digest,
+  });
+  assert.equal(done.status, 200);
+
+  const page = await make(h, token);
+  const { bytes } = await downloaded(h, token, page.latest?.id as string);
+  const made = unpack(bytes);
+  t.after(made.remove);
+  const [batch] = await sameAsStored(h, made, "import_batch");
+  assert.deepEqual(batch?.sources, report.sources);
+  assert.match(JSON.stringify(batch?.sources), new RegExp(bin));
+  assert.match(JSON.stringify(batch?.sources), /"stock_unit":"each"/);
+  const [row] = await sameAsStored(h, made, "import_batch_row");
+  assert.deepEqual([row?.kind, row?.record_id], ["part", part]);
+  for (const table of [
+    "part",
+    "part_opening_balance",
+    "part_bin",
+    "part_site_cost",
+  ]) {
+    const kept = await sameAsStored(h, made, table);
+    assert.equal(kept.length, 1, table);
+    assert.ok(kept[0]?.deleted_at, table);
+  }
+  const [opening] = made.records("part_opening_balance");
+  assert.deepEqual(
+    [opening?.quantity, opening?.total_value].map(Number),
+    [8, 20],
+  );
+});
+
 test("an export after an import is undone holds what it removed, what it kept and why", async (t) => {
   const h = await startSyncHarness();
   t.after(() => h.close());

@@ -1600,6 +1600,17 @@ export function createWorkOrdersService({
 
     changeBinCountAssignment(personId, id, command) {
       return withActor(pool, personId, async (tx) => {
+        if (command.kind === "assign") {
+          // Import undo locks stock before work orders and checks for assignments.
+          // Wait in that order before checking whether the bin is still live.
+          const { rows } = await tx.client.query<{ site_id: string }>(
+            `SELECT w.site_id FROM work_order w JOIN site s ON s.id = w.site_id
+             WHERE w.id = $2 AND w.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
+            [personId, id],
+          );
+          if (!rows[0]) return { error: "not_found" };
+          await lockPartReservations(tx, rows[0].site_id);
+        }
         const order = (
           await tx.client.query<{ site_id: string; status: string }>(
             "SELECT site_id, status FROM work_order WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE",
@@ -1611,6 +1622,10 @@ export function createWorkOrdersService({
         if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
         if (!mayDo(held, "assignGuestBinCount"))
           return { error: "role_refused" };
+        // The work order serializes edits. Only revoke must wait for a guest
+        // posting a count, which locks the assignment before taking stock.
+        // i18n-ignore: SQL row lock
+        const lock = command.kind === "revoke" ? "FOR NO KEY UPDATE" : "";
         const assignment = (
           await tx.client.query<{
             id: string;
@@ -1619,7 +1634,7 @@ export function createWorkOrdersService({
           }>(
             `SELECT id, guest_id, part_bin_id FROM work_order_bin_count_assignment
              WHERE work_order_id = $1 AND site_id = $2 AND deleted_at IS NULL
-             ORDER BY created_at DESC, id DESC LIMIT 1 FOR NO KEY UPDATE`,
+             ORDER BY created_at DESC, id DESC LIMIT 1 ${lock}`,
             [id, order.site_id],
           )
         ).rows[0];

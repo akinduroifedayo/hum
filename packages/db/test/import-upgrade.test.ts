@@ -4,14 +4,14 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { migrate, migrationsDir } from "../src/migrate.ts";
-import { createRecord, withActor } from "../src/records.ts";
+import { createRecord, removeRecord, withActor } from "../src/records.ts";
 import { freshDatabase } from "../src/testing.ts";
 
 test("0171 preserves live, undone and kept batches and allows an unlinked left-out row", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-import-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const name of fs.readdirSync(migrationsDir))
-    if (!name.startsWith("0171_"))
+    if (name < "0171_")
       fs.copyFileSync(path.join(migrationsDir, name), path.join(dir, name));
   const { pool, close } = await freshDatabase(dir);
   t.after(close);
@@ -76,4 +76,106 @@ test("0171 preserves live, undone and kept batches and allows an unlinked left-o
   );
   await insert("left_out", 1);
   await assert.rejects(insert("other", 2), { code: "23514" });
+});
+
+test("0212 lets parts in and changes no batch, row, kept record or saved match", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-import-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const name of fs.readdirSync(migrationsDir))
+    if (name < "0212_")
+      fs.copyFileSync(path.join(migrationsDir, name), path.join(dir, name));
+  const { pool, close } = await freshDatabase(dir);
+  t.after(close);
+  const batchOf = (site: string, number: number, kind: string) => ({
+    site_id: site,
+    number,
+    kind,
+    file_name: "dock.csv",
+    headers: '["Name"]',
+    columns: '["name"]',
+    digest: "0".repeat(64),
+  });
+  const addRow = (batch: string, kind: string | null, result = "new") =>
+    withActor(pool, "system:test-setup", (tx) =>
+      tx.client.query(
+        `INSERT INTO import_batch_row (site_id, batch_id, position, kind, rows, name, result, reason, record_id)
+         SELECT site_id, id, (SELECT count(*) FROM import_batch_row WHERE batch_id = $1), $2, '[2]', 'Dock', $3,
+                CASE WHEN $3 = 'left_out' THEN '{"code":"left_out"}'::jsonb END,
+                CASE WHEN $3 = 'new' THEN gen_random_uuid() END
+         FROM import_batch WHERE id = $1`,
+        [batch, kind, result],
+      ),
+    );
+  const site = await withActor(pool, "system:test-setup", async (tx) => {
+    const org = await createRecord(tx, "organisation", { name: "Quay" });
+    for (const name of ["Dock files", "Old files"]) {
+      const saved = await createRecord(tx, "import_matches", {
+        organisation_id: org.id,
+        name,
+        headers: '["Name"]',
+        mappings: '[{"kind":"asset","columns":["name"],"identify":null}]',
+      });
+      if (name === "Old files")
+        await removeRecord(tx, "import_matches", saved.id);
+    }
+    return createRecord(tx, "site", {
+      organisation_id: org.id,
+      name: "Yard",
+      code: "Q1",
+      time_zone: "UTC",
+      currency: "EUR",
+    });
+  });
+  // Live, undone, and undone with a kept record, in both row shapes.
+  for (const [index, kind] of [null, "asset", "location"].entries()) {
+    const id = await withActor(pool, "system:test-setup", async (tx) => {
+      const batch = await createRecord(tx, "import_batch", {
+        ...batchOf(site.id, index + 1, kind ?? "asset"),
+        ...(index > 0 && {
+          undone_at: new Date(),
+          undone_by: "system:test-setup",
+        }),
+        ...(kind && { sources: '[{"name":"dock.csv"}]' }),
+      });
+      return batch.id;
+    });
+    await addRow(id, kind);
+    await addRow(id, kind, "left_out");
+    if (index === 2)
+      await withActor(pool, "system:test-setup", (tx) =>
+        tx.client.query(
+          "INSERT INTO import_batch_kept (site_id, batch_id, record_id, reason) SELECT site_id, batch_id, record_id, 'linked' FROM import_batch_row WHERE batch_id = $1 AND result = 'new'",
+          [id],
+        ),
+      );
+  }
+  const held = async () => {
+    const all = await pool.query<{ name: string; row: unknown }>(
+      [
+        "import_batch",
+        "import_batch_row",
+        "import_batch_kept",
+        "import_matches",
+      ]
+        .map(
+          (name) =>
+            `SELECT '${name}' AS name, to_jsonb(x) AS row FROM ${name} x`,
+        )
+        .join(" UNION ALL ") + " ORDER BY 1, 2",
+    );
+    return all.rows;
+  };
+  const before = await held();
+  assert.equal(before.length, 3 + 6 + 1 + 2);
+  const part = () =>
+    withActor(pool, "system:test-setup", (tx) =>
+      createRecord(tx, "import_batch", batchOf(site.id, 4, "part")),
+    );
+  await assert.rejects(part(), { code: "23514" });
+
+  await migrate(pool);
+  assert.deepEqual(await held(), before);
+  const { id } = await part();
+  await addRow(id, "part");
+  await assert.rejects(addRow(id, "person"), { code: "23514" });
 });

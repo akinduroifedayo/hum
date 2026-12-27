@@ -30,6 +30,7 @@ export function ImportReportView({
   narrow,
   heading,
   onNext,
+  onOpenPart,
 }: {
   report: ImportReport;
   siteName: string;
@@ -40,6 +41,7 @@ export function ImportReportView({
   narrow: boolean;
   heading: RefObject<HTMLHeadingElement | null>;
   onNext: () => void;
+  onOpenPart?: (id: string) => void;
 }) {
   const { undone, kept } = report;
   const stayed = new Set(kept.map(({ id }) => id));
@@ -71,6 +73,26 @@ export function ImportReportView({
   const lines = outcomes.filter(
     ({ result }) => filter === "all" || result === filter,
   );
+  // What the undo removed has no code in Hum any more.
+  const codeOf = (o: ImportBatchOutcome) =>
+    undone && o.result === "new" && !stayed.has(o.record_id ?? "")
+      ? null
+      : o.code;
+  const partLink = (o: ImportBatchOutcome, tabIndex?: -1) => {
+    const code = codeOf(o);
+    const { record_id } = o;
+    if (!code || !record_id || !onOpenPart) return code;
+    return (
+      <button
+        type="button"
+        className="ai-text-button"
+        tabIndex={tabIndex}
+        onClick={() => onOpenPart(record_id)}
+      >
+        {code}
+      </button>
+    );
+  };
   const records = useRef<HTMLElement>(null);
   const open = (next: Filter, k = kind) => {
     setKind(k);
@@ -116,18 +138,20 @@ export function ImportReportView({
       "is-file",
     ),
     text("name", 280, importFieldName("name", kind), (o) => o.name),
-    text(
-      "code",
-      168,
-      t("web.import.code"),
-      // What the undo removed has no code in Hum any more.
-      (o) =>
-        undone && o.result === "new" && !stayed.has(o.record_id ?? "")
-          ? null
-          : o.code,
-      "is-file",
-    ),
-    text("parent", 240, importFieldName("parent", kind), (o) => o.parent),
+    {
+      ...text("code", 168, t("web.import.code"), codeOf, "is-file"),
+      ...(kind === "part" && {
+        cell: (at: number) => {
+          const outcome = lines[at];
+          return outcome ? partLink(outcome, -1) : null;
+        },
+      }),
+    },
+    ...(kind === "part"
+      ? []
+      : [
+          text("parent", 240, importFieldName("parent", kind), (o) => o.parent),
+        ]),
     ...(kind === "asset"
       ? [
           text(
@@ -219,6 +243,7 @@ export function ImportReportView({
             kind={kind}
             filter={filter}
             outcomes={outcomes}
+            code={kind === "part" ? (o) => partLink(o) : undefined}
           />
         </section>
         <div className="import-narrow-foot">{next}</div>
