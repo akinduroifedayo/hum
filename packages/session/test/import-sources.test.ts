@@ -87,7 +87,7 @@ test("an import's source keeps the file it goes with and what it named by number
   for (const wrong of [
     { first_file: 7 },
     { links_by_number: null },
-    { links_by_number: ["person"] },
+    { links_by_number: ["unknown"] },
   ])
     assert.throws(() => read({ ...source, ...wrong }));
 });
@@ -149,6 +149,7 @@ const at = { import: { id: FIRST, number: 1 }, file: "pumps.csv" };
 test("a preview and a report say what each file was read as", () => {
   const read_as = [
     { source: "a.csv", kinds: ["asset"], continues: null, files: ["a.csv"] },
+    { source: "crew.csv", kinds: ["person"], continues: null, files: [] },
     {
       source: "b.csv",
       kinds: ["location", "asset"],
@@ -179,7 +180,7 @@ test("a preview and a report say what each file was read as", () => {
   assert.equal("read_as" in parseImportReport(report), false);
   for (const wrong of [
     null,
-    [{ ...read_as[0], kinds: ["person"] }],
+    [{ ...read_as[0], kinds: ["unknown"] }],
     [{ ...read_as[0], continues: undefined }],
     [{ ...read_as[1], continues: { file: "pumps.csv" } }],
   ])
