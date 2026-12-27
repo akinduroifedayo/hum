@@ -1041,6 +1041,28 @@ describe("a program's request (#1475)", () => {
     }
   });
 
+  it("gives a long program name the row's width at large text", () => {
+    const agent_name =
+      "Northfield Palletizer Vibration and Temperature Monitoring Gateway";
+    for (const look of looks) {
+      const { rows } = inbox([
+        {
+          request: request(1, { raised_by: { ...raised_by, agent_name } }),
+          queued: null,
+        },
+      ]).data;
+      const drawn = list(at, look, rows);
+      const label = frame(words(drawn, "Raised by").node);
+      const name = frame(words(drawn, agent_name).node);
+      if (look.fontScale < 1.5) assert.ok(name.x > label.x + label.width);
+      else {
+        // Each edge rounds to a pixel, so the lines may touch.
+        assert.ok(name.y >= label.y + label.height - 1);
+        assert.ok(Math.abs(name.x - label.x) <= 0.51);
+      }
+    }
+  });
+
   it("names it under the words on the request's page", () => {
     for (const look of looks) {
       const drawn = record(at, look, { requests: requests() });

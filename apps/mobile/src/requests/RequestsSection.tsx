@@ -146,7 +146,7 @@ function RequestRowView({
   proposal: boolean;
   onOpen: () => void;
 }) {
-  const { colors, type } = useShell();
+  const { colors, type, fontScale } = useShell();
   const { request, queued } = row;
   const open = mergeChoices(requests.orders, request).find(
     (w) => request.asset_id !== null && w.asset_id === request.asset_id,
@@ -199,7 +199,12 @@ function RequestRowView({
       onPress={onOpen}
     >
       {request.raised_by ? (
-        <View style={styles.waiting}>
+        <View
+          style={[
+            styles.waiting,
+            fontScale >= largeTextScale && styles.raisedLarge,
+          ]}
+        >
           <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
             {words.raisedBy}
           </HumText>
@@ -877,6 +882,7 @@ function About({
 const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   waiting: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
+  raisedLarge: { flexWrap: "wrap", rowGap: 0 },
   page: {
     flexGrow: 1,
     gap: spacing.lg,

@@ -55,7 +55,10 @@ export function AgentName({ kind, name }: { kind: Kind; name: string }) {
     <View
       style={[styles.name, fontScale >= largeTextScale && styles.nameStack]}
     >
-      <Tag label={agentRow.badge(kind)} />
+      {/* A tag's words shrink in a row; this holds the badge whole. */}
+      <View style={styles.badge}>
+        <Tag label={agentRow.badge(kind)} />
+      </View>
       <HumText
         type="body-large"
         color={colors.textPrimary}
@@ -156,6 +159,7 @@ const styles = StyleSheet.create({
   },
   strong: { flexShrink: 1, fontWeight: "600" },
   name: { flexDirection: "row", alignItems: "baseline", gap: spacing.sm },
+  badge: { flexShrink: 0 },
   nameStack: { flexDirection: "column", alignItems: "flex-start", gap: 0 },
   key: {
     flexDirection: "row",
