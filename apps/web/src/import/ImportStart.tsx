@@ -25,6 +25,7 @@ export function ImportStart({
   onFiles,
   onOpen,
   onRetry,
+  files,
 }: {
   saved: ReactNode;
   siteName: string;
@@ -37,6 +38,8 @@ export function ImportStart({
   onFiles: (files: readonly File[]) => void;
   onOpen: (batch: ImportBatch) => void;
   onRetry: () => void;
+  /** `Add photos and documents`, and how far they have come. */
+  files: ReactNode;
 }) {
   const picker = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
@@ -105,6 +108,7 @@ export function ImportStart({
               {t("web.import.chooseFiles")}
             </button>
           </section>
+          {files}
         </div>
         <div className="import-start-side">
           <section className="form-panel">

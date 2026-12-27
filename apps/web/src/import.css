@@ -696,6 +696,44 @@
 .import-dependents .import-file {
   margin-inline-end: var(--space-sm);
 }
+.import-dependents details > p {
+  padding-block-end: var(--space-sm);
+  color: var(--text-secondary);
+}
+.import-files {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-sm);
+}
+.import-files > p:empty {
+  display: none;
+}
+.import-files > .import-note {
+  justify-self: stretch;
+}
+.import-dependents > li > .ai-text-button {
+  margin-block-end: var(--space-md);
+}
+/* Room for the first radio's focus ring, which the scrolling body would cut. */
+.import-question-body:has(> .import-split) {
+  padding-block-start: 4px;
+}
+.import-split,
+.import-split ul {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.import-split ul {
+  gap: 2px;
+  padding-inline-start: var(--space-lg);
+}
+.import-split li {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
 .at-dialog-body:has(> .import-dialog:empty) {
   display: none;
 }
@@ -808,6 +846,10 @@
   border: 0;
   background: none;
   box-shadow: none;
+}
+/* Nothing scrolls inside it here, so nothing cuts the focus ring. */
+.import-narrow .import-question-body:has(> .import-split) {
+  overflow: visible;
 }
 .import-narrow .import-question > :is(header, div, footer) {
   padding-inline: 0;

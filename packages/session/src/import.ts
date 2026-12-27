@@ -1,6 +1,6 @@
 import type { ImportFileProblem, ImportTable } from "./import-csv.ts";
 import type { SavedMatches } from "./import-matches.ts";
-import type { ColumnRule } from "./import-values.ts";
+import { type ColumnRule, separators } from "./import-values.ts";
 import {
   amount,
   bool,
@@ -93,6 +93,7 @@ export interface ImportSelection extends SourceChoices {
 }
 export interface ImportSet {
   files: (ImportUpload & { sources: ImportSelection[] })[];
+  attachments?: ImportSupply;
 }
 export interface ImportSourceInfo extends SourceChoices {
   name: string;
@@ -138,7 +139,7 @@ export function importFileNames(batch: {
 }
 
 export const importFields = {
-  location: ["name", "parent"],
+  location: ["name", "parent", "attachments"],
   asset: [
     "name",
     "parent",
@@ -147,6 +148,7 @@ export const importFields = {
     "make",
     "model",
     "installed_on",
+    "attachments",
   ],
   part: [
     "name",
@@ -348,6 +350,66 @@ export interface ImportMissing {
   hidden: boolean;
 }
 
+/** The files an Admin supplied beside the import, held on the server until it runs. */
+export interface ImportSupply {
+  id: string;
+  /** How many were sent, so files Hum has lost since are never passed over. */
+  files: number;
+}
+
+/** A file name a record's row gives, by the record's place in `outcomes`. */
+export interface ImportFileRef {
+  outcome: number;
+  name: string;
+}
+
+export const importFileRefusals = [
+  "invalid",
+  "empty",
+  "file_too_large",
+  "unsupported",
+  "unreadable",
+] as const;
+export type ImportFileRefusal = (typeof importFileRefusals)[number];
+
+/** What came of the photos and documents (Import rule 22). None of it stops the import. */
+export interface ImportAttachments {
+  max_file_bytes: number;
+  matched: ImportFileRef[];
+  /** Named by a row and not supplied, or not a name a file can have. */
+  missing: (ImportFileRef & { invalid?: true })[];
+  /** Supplied, but the record isn't new, so nothing is attached to it. */
+  not_new: ImportFileRef[];
+  links: ImportFileRef[];
+  extra: { path: string; size: number }[];
+  ambiguous: { name: string; files: string[]; outcomes: number[] }[];
+  rejected: {
+    path: string;
+    size: number;
+    reason: ImportFileRefusal;
+    outcomes: number[];
+  }[];
+}
+
+/** Why the supplied files can't be used as they are. */
+export const importSupplyProblems = [
+  /** Hum no longer holds what was sent: they are sent again. */
+  "gone",
+  "too_large",
+  /** Other imports hold all the room there is. */
+  "full",
+  /** Not a ZIP Hum can open. */
+  "unreadable",
+] as const;
+export type ImportSupplyProblem = (typeof importSupplyProblems)[number];
+
+/** `PUT /api/sites/:siteId/imports/attachments/:id`: one file of the supply. */
+export interface ImportFileSent {
+  max_file_bytes: number;
+  /** Only its size was sent, and it fits, so Hum wants its bytes. */
+  send: boolean;
+}
+
 /** `POST /api/sites/:siteId/imports/preview`: what an import would do. Nothing is saved. */
 export interface ImportPreview {
   /** What parts wait for, or were given: absent when every bin and unit is in the file. */
@@ -358,6 +420,8 @@ export interface ImportPreview {
   missing: ImportMissing[];
   /** What each file was read as. Not there for the one-file request, which can't say. */
   read_as?: ImportReadAs[];
+  /** Only with files supplied, or a column that names them. */
+  attachments?: ImportAttachments;
   /** Names exactly this plan. The import runs only if it still holds. */
   digest: string;
 }
@@ -458,6 +522,7 @@ export type ImportError =
   | ({ error: "file"; source?: string } & ImportFileProblem)
   | ImportRefusal
   | ImportSourcesNeeded
+  | { error: "attachments"; problem: ImportSupplyProblem }
   /** The site changed since the preview, so this is the new one. Nothing was saved. */
   | { error: "preview_changed"; preview: ImportPreview }
   | { error: "nothing_new" }
@@ -510,6 +575,7 @@ export interface RunImportRequest extends ImportRequest {
 /** `GET /api/sites/:siteId/imports/:id`, and the answer to an import: the report. */
 export interface ImportReport extends ImportBatch {
   headers: string[];
+  attachments?: ImportAttachments;
   outcomes: ImportBatchOutcome[];
   missing: ImportMissing[];
   /** As its preview said. Not there for an import from before Hum asked. */
@@ -590,6 +656,8 @@ export type ImportUndo =
       digest: string;
       removed: number;
       by_kind?: Record<ImportKind, number> & { kept_locations: number };
+      /** Photos and documents it attached that nobody has changed since. */
+      attachments?: number;
       kept: Record<ImportKeptReason, number>;
     }
   | { state: "blocked"; dependents: ImportDependents[] }
@@ -663,7 +731,7 @@ export function readImportMapping(
   const seen = new Set<number>();
   for (const rule of value.rules) {
     if (!isObject(rule)) return null;
-    const { column, order, matches } = rule;
+    const { column, order, matches, separator } = rule;
     if (
       !isPosition(column) ||
       !columns[column] ||
@@ -676,6 +744,10 @@ export function readImportMapping(
     if (columns[column] === "installed_on") {
       if (order !== null && order !== "day" && order !== "month") return null;
       rules.push({ column, order });
+    } else if (columns[column] === "attachments") {
+      const chosen = separators.find((s) => s === separator);
+      if (!chosen) return null;
+      rules.push({ column, separator: chosen });
     } else {
       if (!Array.isArray(matches)) return null;
       const targets = new Map<string, string | null>();
@@ -934,6 +1006,72 @@ const parseMissing = (value: unknown): ImportMissing[] =>
       hidden: bool(missing.hidden, "missing.hidden"),
     };
   });
+function parseAttachments(value: unknown): ImportAttachments {
+  const path = "attachments";
+  const report = object(value, path);
+  const refs = (value: unknown) =>
+    list(value, path).map((entry) => {
+      const ref = object(entry, path);
+      return {
+        outcome: position(ref.outcome, path),
+        name: str(ref.name, path),
+        ...(ref.invalid === true && { invalid: true as const }),
+      };
+    });
+  const outcomes = (value: unknown) =>
+    list(value, path).map((at) => position(at, path));
+  const file = (entry: unknown) => {
+    const { path: name, size } = object(entry, path);
+    return { path: str(name, path), size: amount(size, path) };
+  };
+  return {
+    max_file_bytes: amount(report.max_file_bytes, path),
+    matched: refs(report.matched),
+    missing: refs(report.missing),
+    not_new: refs(report.not_new),
+    links: refs(report.links),
+    extra: list(report.extra, path).map(file),
+    ambiguous: list(report.ambiguous, path).map((entry) => {
+      const group = object(entry, path);
+      return {
+        name: str(group.name, path),
+        files: texts(group.files, path),
+        outcomes: outcomes(group.outcomes),
+      };
+    }),
+    rejected: list(report.rejected, path).map((entry) => {
+      const refused = object(entry, path);
+      return {
+        ...file(entry),
+        reason: oneOf(importFileRefusals, refused.reason, path),
+        outcomes: outcomes(refused.outcomes),
+      };
+    }),
+  };
+}
+
+const attachmentsOf = ({ attachments }: Record<string, unknown>) =>
+  attachments == null ? {} : { attachments: parseAttachments(attachments) };
+
+export function parseImportFileSent(body: unknown): ImportFileSent {
+  const sent = object(body, "sent");
+  return {
+    max_file_bytes: amount(sent.max_file_bytes, "max_file_bytes"),
+    send: sent.send === true,
+  };
+}
+
+/** Reads the supply an import names: undefined for none, null when it isn't one. */
+export function readImportSupply(
+  value: unknown,
+): ImportSupply | null | undefined {
+  if (value === undefined) return undefined;
+  if (!isObject(value) || Object.keys(value).length !== 2) return null;
+  const { id, files } = value;
+  return isUuid(id) && isPosition(files) && files > 0
+    ? { id: id.toLowerCase(), files }
+    : null;
+}
 
 export function parseImportPreview(body: unknown): ImportPreview {
   const preview = object(body, "preview");
@@ -957,6 +1095,7 @@ export function parseImportPreview(body: unknown): ImportPreview {
     counts: parseCounts(preview.counts, "counts"),
     missing: parseMissing(preview.missing ?? []),
     ...readAs(preview.read_as),
+    ...attachmentsOf(preview),
     digest: str(preview.digest, "digest"),
   };
 }
@@ -1129,6 +1268,7 @@ export function parseImportReport(body: unknown): ImportReport {
   return {
     ...parseBatch(report, "report"),
     headers: texts(report.headers, "headers"),
+    ...attachmentsOf(report),
     outcomes: list(report.outcomes, "outcomes").map((entry) => {
       const outcome = object(entry, "outcomes");
       return {
@@ -1173,6 +1313,9 @@ export function parseImportUndo(body: unknown): ImportUndo {
         state: undo.state,
         digest: str(undo.digest, "digest"),
         removed: amount(undo.removed, "removed"),
+        ...(undo.attachments !== undefined && {
+          attachments: amount(undo.attachments, "attachments"),
+        }),
         ...(by && {
           by_kind: {
             asset: amount(by.asset, "asset"),

@@ -6,6 +6,7 @@ import {
   type ImportSource,
   type ImportSourceInfo,
   type ImportSourcesNeeded,
+  type ImportSupply,
   importKinds,
   importTable,
   MAX_IMPORT_BYTES,
@@ -18,6 +19,7 @@ import {
   readImportMapping,
   readImportRows,
   readImportSplit,
+  readImportSupply,
   readPlacements,
   readSystemChoice,
   splitRows,
@@ -141,6 +143,8 @@ export interface ReadSet {
   sources: ImportSourceInfo[] | null;
   hashes: string[];
   file_name: string;
+  /** The photos and documents supplied beside the files. */
+  supply?: ImportSupply;
 }
 
 export async function readRequest(
@@ -149,11 +153,15 @@ export async function readRequest(
 ): Promise<ReadSet | Exclude<ImportError, ImportSourcesNeeded>> {
   if (!object(body)) return bad;
   const legacy = !("files" in body);
-  const keys = legacy ? ["file", "file_name", "mapping"] : ["files"];
+  const keys = legacy
+    ? ["file", "file_name", "mapping"]
+    : ["files", "attachments"];
   if (run) keys.push("id", "digest", ...(legacy ? [] : ["save"]));
   if (Object.keys(body).some((k) => !keys.includes(k))) return bad;
   const uploads = legacy ? [body] : body.files;
   if (!Array.isArray(uploads) || !uploads.length) return bad;
+  const supply = readImportSupply(body.attachments);
+  if (supply === null) return bad;
   const files: PlanSource[] = [];
   const omitted: ImportOutcome[] = [];
   const sources: ImportSourceInfo[] = [];
@@ -339,6 +347,7 @@ export async function readRequest(
     omitted,
     hashes,
     file_name,
+    ...(supply && { supply }),
     sources: legacy ? null : sources,
   };
 }

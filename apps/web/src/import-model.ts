@@ -28,6 +28,7 @@ import {
   importTable,
   joinChoices,
   type MatchChoices,
+  mayHoldSeveral,
   type PlacementTarget,
   type SavedMatches,
   sameHeaders,
@@ -1278,11 +1279,28 @@ export function sameMapping(a: ImportMapping, b: ImportMapping) {
     const other = rules.get(rule.column);
     if (!other) return false;
     if ("order" in rule) return "order" in other && rule.order === other.order;
+    if ("separator" in rule)
+      return "separator" in other && rule.separator === other.separator;
     if (!("matches" in other) || rule.matches.length !== other.matches.length)
       return false;
     const targets = new Map(other.matches.map(({ from, to }) => [from, to]));
     return rule.matches.every(({ from, to }) => targets.get(from) === to);
   });
+}
+
+/** Whether the Admin says how a column of file names is split. */
+export const namesSeveral = (table: ImportTable, column: number) =>
+  table.rows.some(({ cells }) => mayHoldSeveral(cells[column] ?? ""));
+
+/** Up to three cells of a column of file names, those with several first. */
+export function splitExamples(table: ImportTable, column: number): string[] {
+  const values = new Set(
+    table.rows.map(({ cells }) => (cells[column] ?? "").trim()),
+  );
+  values.delete("");
+  return [...values]
+    .sort((a, b) => Number(mayHoldSeveral(b)) - Number(mayHoldSeveral(a)))
+    .slice(0, 3);
 }
 
 export function valueDecisions(matching: Matching, table: ImportTable) {
@@ -1297,6 +1315,8 @@ export function valueDecisions(matching: Matching, table: ImportTable) {
         )
       )
         pending.set(column, 1);
+    } else if (field === "attachments") {
+      if (!rule && namesSeveral(table, column)) pending.set(column, 1);
     } else if (rule && "matches" in rule) {
       const known = new Set(rule.matches.map((match) => match.from));
       const fresh = new Set<string>();
