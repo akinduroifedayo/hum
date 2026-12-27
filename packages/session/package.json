@@ -12,7 +12,8 @@
     "./report-parts": "./src/report-parts.ts",
     "./site-home": "./src/site-home.ts",
     "./site-performance": "./src/site-performance.ts",
-    "./site-targets": "./src/site-targets.ts"
+    "./site-targets": "./src/site-targets.ts",
+    "./work-order-approval-decision": "./src/work-order-approval-decision.ts"
   },
   "scripts": {
     "typecheck": "node ../../node_modules/@typescript/typescript/bin/tsc --noEmit",

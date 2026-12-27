@@ -49,7 +49,7 @@ import { Banner, ScreenBar } from "../sites/ui";
 import { Panel, PanelRow, StatusLine } from "../work-orders/blocks";
 import { StepBones, StepButton } from "../work-orders/step-blocks";
 import { SyncState, TimelineRow } from "../work-orders/Timeline";
-import type { AuditApi } from "./api.ts";
+import { type AuditApi, recordActivityApi } from "./api.ts";
 import { activity as activityCopy, entry as entryCopy, trail } from "./copy.ts";
 import type { LocalEdit } from "./local.ts";
 import { type AuditScope, auditMemory } from "./memory.ts";
@@ -889,7 +889,7 @@ export function useRecordActivity(
   const scope = access?.maySee && recordId !== "" ? access.scope : null;
   const pages = useAuditPages(
     {
-      api: access?.api ?? noApi,
+      api: recordActivityApi(access?.api ?? noApi),
       scope,
       online: access?.online ?? false,
       onLost: access?.onLost ?? (() => {}),

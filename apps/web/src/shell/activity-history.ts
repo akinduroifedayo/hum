@@ -55,6 +55,8 @@ export const tabNavigation = () =>
   (window as { navigation?: TabNavigation }).navigation ?? null;
 
 export interface ActivityHistory {
+  /** The screen behind a temporary panel, using the same name as its stamp. */
+  shows: string;
   /** The Activity a traversal is putting back, until it lands or the reader moves on. */
   returning: ActivityReturn | null;
   returned: (id: number) => void;
@@ -369,5 +371,5 @@ export function useActivityHistory(shell: {
     return true;
   }, [nav]);
 
-  return { returning, returned, opened, openedScreens, back };
+  return { shows, returning, returned, opened, openedScreens, back };
 }

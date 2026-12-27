@@ -1665,7 +1665,7 @@ describe("wiring", () => {
     );
     assert.match(
       activity,
-      /if \(online && !wasOnline\.current\) setReloads\(\(n\) => n \+ 1\);/,
+      /if \(online && !wasOnline\.current\) readAgain\(\);/,
     );
   });
 

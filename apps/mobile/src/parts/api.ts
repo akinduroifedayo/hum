@@ -88,6 +88,7 @@ import {
 import type { DeviceStore } from "@hum/sync/device";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 import { newDeviceId } from "../auth/device-id.ts";
+import { automaticReads, humFetch } from "../auth/server.ts";
 import { type PhonePartIssuesApi, phonePartIssues } from "./part-issue-api.ts";
 import type { PhoneMovementDevice } from "./part-issue-queue.ts";
 import { serialSparesDevice } from "./serial-spares-device.ts";
@@ -319,6 +320,11 @@ export function partsApi(
     return pending;
   };
   const call = apiCaller(baseUrl, parsePartsError, options);
+  // Reads one field, showing nothing of the approval, so Hum takes it for no look at it.
+  const callQuietly = apiCaller(baseUrl, parsePartsError, {
+    ...options,
+    fetch: automaticReads(options.fetch ?? humFetch),
+  });
   const count = apiCaller<PartsError>(
     baseUrl,
     (body) =>
@@ -473,7 +479,7 @@ export function partsApi(
       ),
     assignedBinCount: async (order, signal) => {
       const before = guestOrderScope(order);
-      const answer = await call(
+      const answer = await callQuietly(
         `/api/work-orders/${encodeURIComponent(order)}`,
         { method: "GET", token, secret: true, signal },
         (value) => {

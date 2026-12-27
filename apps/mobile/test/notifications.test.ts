@@ -323,6 +323,33 @@ describe("the feed", () => {
     assert.equal(kindIcon("work_due"), "today");
   });
 
+  it("reads the upgrade's approvals as Hum's, and opens no wrong record (#1481)", () => {
+    const summary = row({
+      kind: "approval_upgrade_summary",
+      record_table: "site",
+      record_id: "00000000-0000-4000-8000-000000000d02",
+      code: null,
+      title: "Approvals",
+      what: {
+        kind: "approval_upgrade_summary",
+        key: "session.notifications.what.approvalUpgradeSummary",
+        params: { count: 3 },
+      },
+      actor: null,
+    });
+    const text = rowText(summary, new Date(NOW), UTC);
+    assert.equal(text.title, "Approvals");
+    assert.equal(
+      text.what,
+      "3 work orders from before the upgrade wait for your approval.",
+    );
+    assert.equal(text.who, "Hum");
+    assert.deepEqual(
+      rowTarget(summary, () => true),
+      { kind: "none" },
+    );
+  });
+
   it("shows the daily PM summary from Hum, opening nothing (#524)", () => {
     const summary = row({
       kind: "pm_work_orders_summary",

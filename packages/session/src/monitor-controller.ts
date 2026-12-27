@@ -204,11 +204,14 @@ type Slot<T> = ReturnType<typeof createMonitorSlot<T>>;
 /** Reads each widget and pin apart, so one failing leaves the others working. */
 export function createMonitor({
   reads,
+  again = reads,
   filters,
   follows = [],
   dataChanged,
 }: {
   reads: MonitorReads;
+  /** The reads no person asked for: the timer's, and after a change on this device. */
+  again?: MonitorReads;
   filters: BacklogFilters;
   /** Widgets the person chose to follow Home filters. */
   follows?: readonly MonitorWidget[];
@@ -233,6 +236,8 @@ export function createMonitor({
     createMonitorSlot<MonitorData[W]>({
       read: (signal) =>
         reads.widget(widget, followingOf(widget).filters, signal),
+      again: (signal) =>
+        again.widget(widget, followingOf(widget).filters, signal),
       live,
       changed,
       lost: end,
@@ -276,6 +281,7 @@ export function createMonitor({
         id,
         createMonitorSlot<MonitorPin>({
           read: (signal) => reads.pin(id, signal),
+          again: (signal) => again.pin(id, signal),
           live,
           changed,
           lost: (loss) =>
@@ -318,12 +324,12 @@ export function createMonitor({
     for (const listener of listeners) listener();
   }
 
-  async function refresh(): Promise<void> {
-    await Promise.all(everySlot().map((slot) => slot.refresh()));
+  async function refresh(automatic = false): Promise<void> {
+    await Promise.all(everySlot().map((slot) => slot.refresh(automatic)));
   }
 
-  const timer = setInterval(() => void refresh(), MONITOR_REFRESH_MS);
-  const unsubscribe = dataChanged?.(() => void refresh());
+  const timer = setInterval(() => void refresh(true), MONITOR_REFRESH_MS);
+  const unsubscribe = dataChanged?.(() => void refresh(true));
 
   function stop() {
     clearInterval(timer);
@@ -377,7 +383,7 @@ export function createMonitor({
         listeners.delete(listener);
       };
     },
-    /** Reads everything again, as when a person asks or the screen wakes. */
+    /** Reads everything again, as when a person asks or the screen wakes. `refresh(true)` is for when no person did. */
     refresh,
     async retry(widget: MonitorWidget): Promise<void> {
       await slots[widget].refresh();

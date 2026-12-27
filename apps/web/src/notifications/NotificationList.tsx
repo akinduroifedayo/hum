@@ -5,7 +5,13 @@ import {
   notificationSettingsCopy,
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
-import { type KeyboardEvent, useId, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -17,21 +23,30 @@ import {
   groupByDay,
   itemOpen,
   kindIcon,
+  metaWho,
   type ProgramSentence,
   programMention,
   rowText,
+  upgradeOrderOpen,
   type WaitingView,
   waitingRows,
   whatText,
   whenText,
-  whoText,
 } from "../notifications-model.ts";
 import { ProgramName } from "../people/ProgramBadge.tsx";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed, TryAgain } from "../shell/States.tsx";
-import { copy } from "../shell-model.ts";
+import { copy, type IconId } from "../shell-model.ts";
+import { statesCopy } from "../states-copy.ts";
+import { workOrdersCopy } from "../work-orders-copy.ts";
 import type { Notifications } from "./useNotifications.ts";
+import {
+  type DetailCount,
+  focusOutsideSummary,
+  type OrdersProps,
+  useUpgradeOrders,
+} from "./useUpgradeOrders.ts";
 
 /** A program by its badge and name (#1473); anyone else by `text`. */
 function Who({
@@ -128,7 +143,7 @@ function moveInFeed(event: KeyboardEvent<HTMLButtonElement>) {
   if (!list) return;
   const items = [
     ...list.querySelectorAll<HTMLButtonElement>(
-      ".notif-waiting-row,.notif-row-main,.notif-item-open",
+      ".notif-waiting-row,.notif-row-main,.notif-updates,.notif-item-open",
     ),
   ].filter((item) => !item.closest("details:not([open])"));
   const index = items.indexOf(currentTarget);
@@ -143,22 +158,124 @@ function moveInFeed(event: KeyboardEvent<HTMLButtonElement>) {
   items[next]?.focus();
 }
 
+/** Mounted only while disclosed. */
+function UpgradeOrders({
+  id,
+  row,
+  onOpen,
+  ...options
+}: OrdersProps & {
+  id: string;
+  row: NotificationView;
+  onOpen: (row: NotificationView) => void;
+}) {
+  const { page, status, list, height, more } = useUpgradeOrders(row, options);
+  const loading = options.online && status === "loading";
+  return (
+    <>
+      <ul
+        id={id}
+        ref={list}
+        tabIndex={-1}
+        className="notif-items notif-orders"
+        aria-busy={loading}
+        style={height ? { minHeight: height } : undefined}
+      >
+        {page?.orders.map((order) => (
+          <li key={order.id} className="notif-item">
+            <button
+              type="button"
+              className="notif-item-open"
+              data-order={order.id}
+              onKeyDown={moveInFeed}
+              onClick={() => onOpen(upgradeOrderOpen(row, order))}
+            >
+              {order.code ? (
+                <span className="hum-tag-id notif-tag">{order.code}</span>
+              ) : null}
+              <span className="notif-order-title">{order.title}</span>
+            </button>
+          </li>
+        ))}
+        {!options.online && !page ? (
+          <li className="notif-item">
+            <LoadFailed
+              offline
+              title={workOrdersCopy.loadFailedTitle}
+              body={statesCopy.connectWorkOrders}
+            />
+          </li>
+        ) : options.online && status === "failed" ? (
+          <li className="notif-item notif-order-error">
+            <span role="alert">{words.ordersFailed}</span>
+            <TryAgain onClick={more} />
+          </li>
+        ) : loading ? (
+          <li className="notif-item">
+            <span tabIndex={-1} role="status">
+              {words.loadingOlder}
+            </span>
+          </li>
+        ) : page?.next && options.online ? (
+          <li className="notif-item">
+            <button type="button" className="notif-text-btn" onClick={more}>
+              {words.moreOrders}
+            </button>
+          </li>
+        ) : null}
+      </ul>
+      <span className="sr-only" role="status" aria-atomic="true">
+        {status === "ready" && page
+          ? words.upgradeOrders(page.orders.length)
+          : ""}
+      </span>
+    </>
+  );
+}
+
 export function Row({
   row,
+  upgradeOrders,
+  returnOrder,
+  online = true,
+  check,
+  refresh,
   now,
   timeZone,
   onOpen,
 }: {
   row: NotificationView;
+  returnOrder?: string;
+  upgradeOrders: Notifications["upgradeOrders"];
+  online: boolean;
+  check: string;
+  refresh: () => void;
   now: Date;
   timeZone: string;
   onOpen: (row: NotificationView) => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const text = rowText(row, now, timeZone);
+  const [requested, setRequested] = useState(Boolean(returnOrder));
+  const [detail, report] = useState<DetailCount | null>(null);
   const updatesId = useId();
+  const feedCount =
+    row.kind === "approval_upgrade_summary" ? row.what.params.count : null;
+  // Refresh can return the same summary as a new object. Leave it closed
+  // until the feed count changes or the person explicitly retries.
+  const expanded = requested && detail?.refusedCount !== feedCount;
+  const count = detail && detail.feed === row.what ? detail.count : feedCount;
+  const toggle = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (!count) return;
+    const control = toggle.current;
+    return () => focusOutsideSummary(control);
+  }, [!!count]);
+  if (count === 0) return null;
+  const text = rowText(row, now, timeZone);
+  if (count) text.what = whatText({ ...row.what, params: { count } });
   return (
-    <li className={`notif-row${row.unread ? " is-unread" : ""}`}>
+    <li
+      className={`notif-row${row.unread ? " is-unread" : ""}${count ? " notif-upgrade" : ""}`}
+    >
       <button
         type="button"
         className="notif-row-main"
@@ -189,24 +306,43 @@ export function Row({
           ) : null}
         </span>
       </button>
-      {text.grouped ? (
+      {text.grouped || (count && row.site_id && upgradeOrders) ? (
         <>
           <button
             type="button"
             className="notif-updates"
+            ref={toggle}
+            onKeyDown={moveInFeed}
             aria-expanded={expanded}
             aria-controls={expanded ? updatesId : undefined}
-            onClick={() => setExpanded((open) => !open)}
+            onClick={() => {
+              if (detail?.refusedCount !== undefined) report(null);
+              setRequested(!expanded);
+            }}
           >
-            {text.what}
+            {count ? words.upgradeOrders(count) : text.what}
             <Icon id="chevron-down" size={iconSize.compact} />
           </button>
-          {expanded ? (
+          {expanded && feedCount && row.site_id && upgradeOrders ? (
+            <UpgradeOrders
+              id={updatesId}
+              site={row.site_id}
+              row={row}
+              count={feedCount}
+              check={check}
+              online={online}
+              report={report}
+              returnOrder={returnOrder}
+              load={upgradeOrders}
+              refresh={refresh}
+              onOpen={onOpen}
+            />
+          ) : expanded ? (
             <ul id={updatesId} className="notif-items">
               {row.items.map((item, i) => {
                 const when = whenText(item.at, now, timeZone);
                 const mention = programMention(row, item);
-                const who = mention ? null : whoText(item.actor);
+                const who = mention ? null : metaWho(item);
                 const parts = (
                   <>
                     <span className="notif-kind">
@@ -257,6 +393,12 @@ export function Row({
   );
 }
 
+const WAITING_ICONS: Record<WaitingView["key"], IconId> = {
+  approvals: "approval",
+  requests: "status-requested",
+  conflicts: "alert",
+};
+
 function Waiting({
   rows,
   onOpen,
@@ -282,10 +424,7 @@ function Waiting({
               <span className="notif-waiting-icon">
                 {/* The kit's `requested` flag (board 409-01) and the sidebar's
                     `alert`, 20px in neutral ink; only the count is coloured. */}
-                <Icon
-                  id={row.key === "requests" ? "status-requested" : "alert"}
-                  size={iconSize.prominent}
-                />
+                <Icon id={WAITING_ICONS[row.key]} size={iconSize.prominent} />
               </span>
               <span className="notif-body">
                 <span className="notif-waiting-label">{row.label}</span>
@@ -469,7 +608,21 @@ export function NotificationList({
                     <ul className="notif-rows">
                       {group.rows.map((row) => (
                         <Row
-                          key={row.id}
+                          key={
+                            row.kind === "approval_upgrade_summary"
+                              ? `${row.site_id}:${row.id}:${n.roles}`
+                              : row.id
+                          }
+                          returnOrder={
+                            row.kind === "approval_upgrade_summary" &&
+                            n.upgradeReturn?.notificationId === row.id
+                              ? n.upgradeReturn.orderId
+                              : undefined
+                          }
+                          upgradeOrders={n.upgradeOrders}
+                          online={n.online}
+                          check={n.ordersCheck}
+                          refresh={n.refreshAutomatically}
                           row={row}
                           now={now}
                           timeZone={timeZone}

@@ -312,7 +312,8 @@ export function usePms({
     let live = true;
     void Promise.all([
       assetsApi.list(siteId),
-      workOrdersApi ? workOrdersApi.list(siteId) : null,
+      // Only for its crews and sub-types: nobody sees a work order here.
+      workOrdersApi ? workOrdersApi.list(siteId, true) : null,
       locationsApi.list(siteId),
     ]).then(([assets, work, places]) => {
       if (!live) return;

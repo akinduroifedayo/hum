@@ -13,7 +13,7 @@ import { complianceApi } from "../pm-compliance/api.ts";
 import type { ArrangeLoss, HomeEditing } from "./arrange.ts";
 import { homeDefaultsApi } from "./defaults-api.ts";
 import { homeLayoutApi } from "./layout-api.ts";
-import { monitorApi, shortagesRead } from "./monitor-api.ts";
+import { homeMonitorReads } from "./monitor-api.ts";
 import { siteHomeReads } from "./performance-api.ts";
 import {
   backlogBefore,
@@ -115,13 +115,12 @@ export function usePhoneHome(options: PhoneHomeOptions): PhoneHome | null {
     if (key === null || siteId === null || person === null) return;
     const made = openPhoneHome({
       reads: {
-        monitor: monitorApi(server, token, siteId),
+        ...homeMonitorReads(server, token, siteId),
         insight: backlogApi(server, token, siteId),
         layout: homeLayoutApi(server, token, siteId),
         defaults: homeDefaultsApi(server, token, siteId),
         summary: complianceApi(server, token, siteId).summary,
         site: siteHomeReads(server, token, siteId),
-        shortages: shortagesRead(server, token, siteId),
       },
       access: () => ({
         person_id: latest.current.personId,

@@ -82,6 +82,7 @@ function lead(over: Partial<LeadInput>): LeadInput {
   return {
     status: "scheduled",
     readiness: [],
+    approval: null,
     moveKinds: [],
     mayClose: false,
     myTimer: { canStart: false, running: false },
@@ -100,6 +101,7 @@ function bar(state: LeadState, over: Partial<BarInput> = {}): RecordBar {
     hasStatusMoves: true,
     reopenable: false,
     mayResume: false,
+    approvalStops: false,
     showActivity: true,
     ...over,
   });
@@ -401,8 +403,10 @@ describe("a route in progress (#522)", () => {
   it("keeps the start and resume actions before and after", () => {
     const route = "continueRoute" as const;
     assert.equal(
-      bar({ kind: "notStarted", readiness: { kind: "ready" } }, { route })
-        .primary,
+      bar(
+        { kind: "notStarted", readiness: { kind: "ready" }, approval: null },
+        { route },
+      ).primary,
       "start",
     );
     assert.equal(

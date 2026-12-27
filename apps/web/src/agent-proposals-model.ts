@@ -466,6 +466,9 @@ function moveWait(code?: string): string {
   switch (code) {
     case "work_order_permit_not_met":
       return t("web.statusMove.permit");
+    case "work_order_waiting_approval":
+    case "work_order_approval_rejected":
+      return t("web.statusMove.approval");
     case "checklist_not_signed":
       return t("web.statusMove.signoff");
     case "work_order_closeout_no_checklist":
@@ -754,6 +757,13 @@ export function refusalOf(
   switch (failure.error) {
     case "checklist_not_signed":
       return { kind: "toast", text: t("web.statusMove.signed") };
+    case "work_order_waiting_approval":
+      return { kind: "reload", toast: t("web.workOrderApproval.refused") };
+    case "work_order_approval_rejected":
+      return {
+        kind: "reload",
+        toast: t("web.workOrderApproval.refusedRejected"),
+      };
     case "proposal_changed":
     case "priority_changed":
       return { kind: "replace", view: failure.proposal, toast: null };
@@ -1056,13 +1066,13 @@ export function proposalKey(e: {
   }
 }
 
-/** The sidebar's one badge: crimson Needs review wins, else the neutral proposals count. */
+/** The sidebar's one badge: crimson Needs review wins, else the neutral count of approvals and proposals. */
 export function inboxBadge(
   needsReview: number,
-  proposals: number | null | undefined,
+  waiting: number | null | undefined,
 ): { count: number; alert: boolean } | null {
   if (needsReview > 0) return { count: needsReview, alert: true };
-  if (proposals && proposals > 0) return { count: proposals, alert: false };
+  if (waiting && waiting > 0) return { count: waiting, alert: false };
   return null;
 }
 

@@ -18,13 +18,27 @@ import type { Pool, PoolClient } from "pg";
 
 type Db = Pool | PoolClient;
 
+/** What a status move stores beside its status, to run the same move later (#1474). */
+type StoredMoveValue =
+  | "from"
+  | "action"
+  | "move"
+  | "move_reason"
+  | "hold_id"
+  | "reason_key"
+  | "note";
+
 /**
  * What a proposal's row stores: the values of its fields, a create's asset and
- * urgency and, beside them, who a comment mentions. `mentions` is not a field,
- * so reading a row by field never gives one.
+ * urgency, a status move and, beside them, who a comment mentions. `mentions`
+ * is not a field, so reading a row by field never gives one.
  */
 export type StoredValues = {
-  [key in AgentProposalField | "asset_id" | "urgency"]?: ProposalFieldValue;
+  [key in
+    | AgentProposalField
+    | "asset_id"
+    | "urgency"
+    | StoredMoveValue]?: ProposalFieldValue;
 } & { mentions?: CommentMention[] };
 
 const NAMED: Partial<Record<AgentProposalField, string>> = {

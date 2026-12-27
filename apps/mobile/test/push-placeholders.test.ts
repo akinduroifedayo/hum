@@ -48,6 +48,8 @@ describe("iOS push attribution and publication (#414)", { skip }, () => {
 
   const scenarios = {
     fetch: "publishes fetched text and tap data for the same session",
+    approval:
+      "passes a waiting approval's ID to the tap, and changes no other push",
     "fetch-session-change": "falls back when access changes during fetch",
     sealed: "rechecks access before publishing opened text",
     "delayed-origin": "uses the wake's origin and leaves unknown wakes generic",

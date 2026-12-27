@@ -411,7 +411,10 @@ function compiler(
     useDisclosure: (open: boolean) => (open ? 1 : 0),
     useShellStatus: () => ({ sync: world.sync }),
     ...stillSheet,
-    AppState: { currentState: "active" },
+    AppState: {
+      currentState: "active",
+      addEventListener: () => ({ remove() {} }),
+    },
     useSafeWidth: () => world.width,
     useWindowDimensions: () => ({ width: world.width, height: 800 }),
     useTopInset: () => 0,
@@ -727,7 +730,10 @@ export function mount(
   const hooks = new Tree();
   const get = compiler(world, hooks, extra, more);
   const named = (n: string) =>
-    get(files.find((f) => functionsOf(f).has(n)) ?? file, n);
+    get(
+      [...files, file, ...more].find((f) => functionsOf(f).has(n)) ?? file,
+      n,
+    );
   const sent = new Map<string, string>();
   return {
     unmount: () => hooks.sweep(),

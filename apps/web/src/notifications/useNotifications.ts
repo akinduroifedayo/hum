@@ -30,6 +30,12 @@ export interface Notifications {
   unread: { count: number; more: boolean };
   waiting: WaitingCounts | null;
   feed: FeedState;
+  ordersCheck: string;
+  upgradeReturn?: { notificationId: string; orderId: string };
+  reopenUpgrade: (notificationId: string, orderId: string) => void;
+  roles: string;
+  refreshAutomatically: () => void;
+  upgradeOrders: NotificationsApi["upgradeOrders"] | undefined;
   /** The first load has taken longer than 300ms: show the skeleton. */
   skeleton: boolean;
   /** This device is connected: offline, a load error has no Try again. */
@@ -39,8 +45,14 @@ export interface Notifications {
   loadMore: () => void;
   markRead: (row: NotificationView) => void;
   markAllRead: () => void;
-  /** Asks for the badge and Waiting for you counts again now. */
-  reloadCounts: () => void;
+  /** Asks for the badge and Waiting for you counts again now; `automatic` when a timer led to it. */
+  reloadCounts: (automatic?: boolean) => void;
+  /**
+   * Call it as the person's answer to an approval goes, and what it gives once
+   * Hum took it: the count is one less at once, and nothing asked for before
+   * raises it again.
+   */
+  answeringApproval: () => () => void;
 }
 
 const noUnread = { count: 0, more: false };
@@ -55,6 +67,8 @@ const noSnapshot = () => null;
  */
 export function useNotifications({
   api,
+  personId,
+  roles = "",
   siteId,
   enabled,
   open,
@@ -62,12 +76,14 @@ export function useNotifications({
   onSignedOut,
 }: {
   api: NotificationsApi | undefined;
+  personId: string;
+  roles?: string;
   /** The open site; a switch starts the counts and the feed again. */
   siteId: string;
   /** Whether this person has an inbox, as far as the session tells. */
   enabled: boolean;
-  /** The panel or the page is showing the feed. */
-  open: boolean;
+  /** Where the feed shows: going from one to the other opens it again. */
+  open: "panel" | "page" | null;
   online: boolean;
   onSignedOut: () => void;
 }): Notifications {
@@ -85,7 +101,7 @@ export function useNotifications({
     });
     setInbox(made);
     return () => made.dispose();
-  }, [api, enabled]);
+  }, [api, enabled, personId]);
 
   // Another site's rows and counts never show here: clear them on a switch,
   // before the asks below go out for the new site.
@@ -149,7 +165,7 @@ export function useNotifications({
     return () => clearTimeout(timer);
   }, [waitingForFirst, online]);
 
-  const rows = view?.shown;
+  const rows = live ? view?.shown : undefined;
   const next = view?.next ?? null;
   const more = view?.more ?? "idle";
   const feed = useMemo<FeedState>(
@@ -161,11 +177,59 @@ export function useNotifications({
     (filter: NotificationFilter) => inbox?.setFilter(filter),
     [inbox],
   );
+  // One arrival, consumed as soon as the feed can mount the row. The order
+  // was just read, so it may have left the Unread filter.
+  const [arrival, setArrival] = useState<{
+    inbox: NotificationInbox;
+    siteId: string;
+    roles: string;
+    personId: string;
+    notificationId: string;
+    orderId: string;
+  } | null>(null);
+  const reopenUpgrade = (notificationId: string, orderId: string) => {
+    if (!live) return;
+    inbox.setFilter("all");
+    setArrival({ inbox, personId, siteId, roles, notificationId, orderId });
+  };
+  const upgradeReturn =
+    open &&
+    live &&
+    arrival?.inbox === inbox &&
+    arrival.personId === personId &&
+    arrival.siteId === siteId &&
+    arrival.roles === roles &&
+    filter === "all"
+      ? arrival
+      : undefined;
+  useEffect(() => {
+    if (!arrival) return;
+    if (upgradeReturn) {
+      if (load === "loading") return;
+      // A notice opened from Unread can be on a later page of All.
+      if (
+        load === "loaded" &&
+        next &&
+        more !== "failed" &&
+        !rows?.some((row) => row.id === arrival.notificationId)
+      ) {
+        if (more === "idle") void arrival.inbox.loadMore();
+        return;
+      }
+    }
+    setArrival(null);
+  }, [arrival, upgradeReturn, load, next, more, rows]);
+
   const retry = useCallback(() => {
     if (!inbox || !live) return;
     setRetrying(true);
-    void inbox.refresh();
+    void inbox.refresh("feed");
+    void inbox.refresh("counts");
   }, [inbox, live]);
+  // A detail read found the notice gone. No opened=1 or rejection receipt.
+  const refreshAutomatically = useCallback(() => {
+    if (live) void inbox.refresh(undefined, api?.automatic);
+  }, [live, inbox, api]);
   const loadMore = useCallback(() => {
     void inbox?.loadMore();
   }, [inbox]);
@@ -178,15 +242,46 @@ export function useNotifications({
   const markAllRead = useCallback(() => {
     void inbox?.markRead("all");
   }, [inbox]);
-  const reloadCounts = useCallback(() => {
-    if (live) void inbox.refresh("counts");
-  }, [inbox, live]);
+  const reloadCounts = useCallback(
+    (automatic = false) => {
+      if (live)
+        void inbox.refresh("counts", automatic ? api?.automatic : undefined);
+    },
+    [api, inbox, live],
+  );
+  const answeringApproval = useCallback(() => {
+    const from = inbox?.snapshot();
+    return () => {
+      const now = inbox?.snapshot();
+      const was = from?.waiting?.approvals;
+      const waiting = now?.waiting;
+      if (!was || !waiting?.approvals || now?.siteId !== from.siteId) return;
+      // From the count before the answer: one read since may already leave it out.
+      const count = Math.min(
+        waiting.approvals.count,
+        Math.max(0, was.count - 1),
+      );
+      inbox?.reconcileWaiting({
+        ...waiting,
+        approvals:
+          count === 0
+            ? { count, oldest_at: null, oldest_age_seconds: null }
+            : { ...waiting.approvals, count },
+      });
+    };
+  }, [inbox]);
 
   return {
     inbox: api !== undefined && enabled && access !== "no_inbox",
     unread: view?.unread ?? noUnread,
     waiting: view?.waiting ?? null,
     feed,
+    roles,
+    upgradeReturn,
+    reopenUpgrade,
+    ordersCheck: `${view?.savedAt}:${view?.failures}`,
+    refreshAutomatically,
+    upgradeOrders: api?.upgradeOrders,
     skeleton,
     online,
     setFilter,
@@ -195,5 +290,6 @@ export function useNotifications({
     markRead,
     markAllRead,
     reloadCounts,
+    answeringApproval,
   };
 }

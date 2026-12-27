@@ -382,6 +382,17 @@ const hosts: Record<string, Host[]> = {
       grounds: ["bg-sheet"],
     },
   ],
+  "conflicts/ApprovalsInbox.tsx": [
+    {
+      name: "Approval sheet",
+      fills: [fill("conflicts.css", ".inbox-skel")],
+      proofs: [
+        SHEET_PAINT,
+        ["conflicts/ApprovalsInbox.tsx", /shell-sheet inbox-sheet/],
+      ],
+      grounds: ["bg-sheet"],
+    },
+  ],
   "cost/CostLedger.tsx": [
     sheet("Cost ledger", ["cost/CostLedger.tsx", /CostLedgerSkeleton/]),
     recordPanel("Cost ledger on the record page"),

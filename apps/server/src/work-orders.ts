@@ -102,6 +102,7 @@ import {
   workOrderVisibleTo,
 } from "./access.ts";
 import { agentFieldsOf, agentGrantFieldsOf } from "./agent-fields.ts";
+import { emitStartedFirst } from "./approval-notices.ts";
 import { createDowntimeService } from "./asset-downtime.ts";
 import {
   type ChecklistsService,
@@ -143,6 +144,7 @@ import {
   setReserveAsKitted,
 } from "./part-reservation-store.ts";
 import { checkPmCompletion, endPmWorkOrder } from "./pms.ts";
+import { reservedParts } from "./reserved-parts.ts";
 import {
   createScheduleService,
   crewsOf,
@@ -156,6 +158,21 @@ import {
   createWeekLockService,
   type WeekLockService,
 } from "./week-lock.ts";
+import {
+  approvalRefusedStart,
+  tellRejections,
+  toldOf,
+} from "./work-order-approval-reads.ts";
+import {
+  approvalAsksOn,
+  approvalAtStart,
+  askForApproval,
+  endCancelledApproval,
+  readApprovals,
+  recordStartedBefore,
+  ruledWorkOf,
+  withApprovals,
+} from "./work-order-approvals.ts";
 import { effectiveWorkOrderReadiness } from "./work-order-readiness.ts";
 import {
   applyHoldCommand,
@@ -176,14 +193,17 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
   downtime: ReturnType<typeof createDowntimeService>;
   /** Checklists: building, templates, results and the sign-off (#171). */
   checklists: ChecklistsService;
+  /** `automatic` when a timer asks, which tells the person of no rejection. */
   list(
     personId: string,
     siteId: string,
     includeBreakIn?: boolean,
+    automatic?: boolean,
   ): Promise<SiteWorkOrdersView | WorkOrderError>;
   detail(
     personId: string,
     id: string,
+    automatic?: boolean,
   ): Promise<WorkOrderDetail | WorkOrderError>;
   similarFixes(
     personId: string,
@@ -332,6 +352,7 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
   forAsset(
     personId: string,
     assetId: string,
+    automatic?: boolean,
   ): Promise<AssetWorkView | WorkOrderError>;
 }
 
@@ -394,7 +415,7 @@ function toEvent(row: unknown): WorkOrderEvent {
   return event;
 }
 
-async function readRow(db: Db, id: string): Promise<WorkOrderRow> {
+export async function readRow(db: Db, id: string): Promise<WorkOrderRow> {
   const res = await db.query(
     `SELECT ${COLUMNS} FROM work_order w WHERE w.id = $1`,
     [id],
@@ -402,7 +423,23 @@ async function readRow(db: Db, id: string): Promise<WorkOrderRow> {
   return toRow(res.rows[0]);
 }
 
-async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
+async function readDetail(
+  db: Db,
+  id: string,
+  personId: string,
+  automatic = false,
+): Promise<WorkOrderDetail> {
+  const detail = await readUntold(db, id, personId);
+  if (!automatic) await tellRejections(db, personId, [detail.work_order]);
+  return detail;
+}
+
+/** `readDetail` for an answer with more still to read, which tells once it is whole. */
+async function readUntold(
+  db: Db,
+  id: string,
+  personId: string,
+): Promise<WorkOrderDetail> {
   const events = await db.query(
     `SELECT ${EVENT_COLUMNS} FROM work_order_event e
      WHERE e.work_order_id = $1 ORDER BY e.created_at, e.id`,
@@ -418,8 +455,15 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
      ORDER BY m.created_at, m.id`,
     [id],
   );
+  const order = toOrder(await readRow(db, id));
+  const [approved] = await readApprovals(
+    db,
+    [order],
+    await rolesOnWorkOrder(db, personId, order),
+  );
   return {
-    work_order: toOrder(await readRow(db, id)),
+    work_order: approved as WorkOrder,
+    approval_asks_on: await approvalAsksOn(db, id),
     events: events.rows.map(toEvent),
     media: media.rows.map(mediaOf).filter((m): m is Media => m !== null),
     holds: await holdsOf(db, id),
@@ -443,8 +487,9 @@ async function readGuestDetail(
   db: Db,
   id: string,
   guestId: string,
+  automatic = false,
 ): Promise<WorkOrderDetail> {
-  const full = await readDetail(db, id);
+  const { approval_asks_on: _, ...full } = await readUntold(db, id, guestId);
   const assignedBinCount = (
     await db.query<NonNullable<WorkOrderDetail["assigned_bin_count"]>>(
       `SELECT a.id, b.id AS bin_id, p.name AS part_name,
@@ -492,6 +537,7 @@ async function readGuestDetail(
      ORDER BY c.resolved_at DESC, c.id`,
     [id, guestId],
   );
+  if (!automatic) await tellRejections(db, guestId, [full.work_order]);
   return {
     ...full,
     guest_rejections: rejected.rows,
@@ -505,6 +551,21 @@ async function readGuestDetail(
     agent_fields: [],
     agent_grant_fields: [],
   };
+}
+
+/** What a person's own write answers: a guest gets no more than a read gives them. */
+async function readDetailFor(
+  tx: ActorTx,
+  id: string,
+  personId: string,
+): Promise<WorkOrderDetail> {
+  const { rows } = await tx.client.query<{ guest: boolean }>(
+    `SELECT ${guestAssigned("w", "$2")} AS guest FROM work_order w WHERE w.id = $1`,
+    [id, personId],
+  );
+  return rows[0]?.guest
+    ? readGuestDetail(tx.client, id, personId)
+    : readDetail(tx.client, id, personId);
 }
 
 /** Its late close-out edits and confirms, open or decided, oldest first (WO rule 18, #162). */
@@ -708,6 +769,7 @@ export async function cancelWorkOrder(
       });
   }
   await updateRecord(tx, "work_order", id, { status: "cancelled" });
+  await endCancelledApproval(tx, site, id);
   await setReason(tx, "");
   await emitEvent(tx, { kind: "work_cancelled", siteId: site, recordId: id });
 }
@@ -840,12 +902,18 @@ export async function applyWorkOrderCommand(
     )
   )
     return { error: "work_order_not_assigned" };
+  const asked =
+    step.to === "in_progress"
+      ? await approvalAtStart(tx, current.site_id, id, held)
+      : null;
   const start = checkWorkOrderStart({
     from: current.status,
     to: step.to,
     hasStarted:
       step.to === "in_progress" && (await hasWorkOrderStarted(tx.client, id)),
     readiness: readinessOf(current.readiness),
+    approval: asked?.approval ?? null,
+    offline: asked?.offline ?? false,
   });
   if ("error" in start) return { error: start.error };
 
@@ -895,6 +963,14 @@ export async function applyWorkOrderCommand(
     status: step.to,
     ...(move.from === "scheduled" && step.to === "planned" ? unscheduled : {}),
   });
+  if (asked && start.start === "first") {
+    await recordStartedBefore(tx, asked.id, id);
+    await emitStartedFirst(tx, {
+      id: asked.id,
+      site: current.site_id,
+      order: id,
+    });
+  }
   if (draftPending) await setDraftPending(tx, "");
   await setReason(tx, "");
   // Notifications rule 3: the people on the work hear of these moves.
@@ -1155,6 +1231,7 @@ export async function insertWorkOrder(
     if ("error" in changed) throw new Error(changed.error);
   }
   await emitWorkOrderCreated(tx, made.id);
+  await askForApproval(tx, made.id, null);
   return { id: made.id };
 }
 
@@ -1243,6 +1320,7 @@ export async function applyWorkOrderUpdate(
   const before = plans ? await readWorkPlan(tx.client, id) : null;
   await updateRecord(tx, "work_order", id, next);
   if (before) await emitPlanChanges(tx, id, before);
+  await askForApproval(tx, id, ruledWorkOf({ ...current }));
   return { row: await readRow(tx.client, id) };
 }
 
@@ -1336,7 +1414,7 @@ export function createWorkOrdersService({
     )
       return { error: "id_taken" };
     return {
-      detail: await readDetail(pool, input.id as string),
+      detail: await readDetail(pool, input.id as string, personId),
       created: false,
     };
   }
@@ -1367,9 +1445,9 @@ export function createWorkOrdersService({
     downtime: createDowntimeService(pool),
     checklists: createChecklistsService({ pool }),
 
-    async list(personId, siteId, includeBreakIn) {
-      if (!(await readableSite(pool, personId, siteId)))
-        return { error: "not_found" };
+    async list(personId, siteId, includeBreakIn, automatic) {
+      const held = await readableSite(pool, personId, siteId);
+      if (!held) return { error: "not_found" };
       const subTypes = await pool.query(
         `SELECT t.id, t.organisation_id, t.work_type, t.name, t.deleted_at
          FROM work_sub_type t JOIN site s ON s.organisation_id = t.organisation_id
@@ -1377,8 +1455,9 @@ export function createWorkOrdersService({
         [siteId],
       );
       const orders = await workOrdersAt(pool, siteId);
-      return {
-        work_orders: orders,
+      const shown = await readApprovals(pool, orders, held);
+      const view = {
+        work_orders: shown,
         ...(includeBreakIn
           ? {
               break_in_work_order_ids: await breakInWorkOrderIds(
@@ -1396,6 +1475,8 @@ export function createWorkOrdersService({
         crews: await crewsOf(pool, siteId),
         people: await peopleOf(pool, siteId),
       };
+      if (!automatic) await tellRejections(pool, personId, shown);
+      return view;
     },
 
     async prioritySetting(personId, siteId) {
@@ -1460,33 +1541,16 @@ export function createWorkOrdersService({
       if (!visible) return { error: "not_found" };
       if (!mayDo(visible.held, "editWorkOrders"))
         return { error: "role_refused" };
-      const {
-        rows: [suggestion],
-      } = await pool.query<EstimatedCostSuggestion>(
-        `WITH reserved AS (
-           SELECT bin.part_id, sum(r.reserved) AS quantity
-           FROM work_order_part_reservation r
-           JOIN part_bin bin ON bin.id = r.part_bin_id AND bin.site_id = r.site_id
-           WHERE r.site_id = $1 AND r.work_order_id = $2
-             AND r.deleted_at IS NULL AND r.reserved > 0
-           GROUP BY bin.part_id
-         ), priced AS (
-           SELECT r.quantity, coalesce(book.average_cost,
-             round(preferred.last_price / preferred.pack_size, 4)) AS price
-           FROM reserved r
-           LEFT JOIN part_site_cost book ON book.site_id = $1 AND book.part_id = r.part_id
-             AND book.has_cost_basis AND book.deleted_at IS NULL
-           LEFT JOIN part_vendor preferred ON preferred.site_id = $1 AND preferred.part_id = r.part_id
-             AND preferred.is_preferred AND preferred.deleted_at IS NULL
-             AND EXISTS (SELECT 1 FROM vendor v WHERE v.id = preferred.vendor_id AND v.deleted_at IS NULL)
-         )
-         SELECT round(sum(round(quantity * price, 4)), 2)::float8 AS amount,
-           count(*)::int AS reserved_parts,
-           count(*) FILTER (WHERE price IS NULL)::int AS unpriced_parts
-         FROM priced`,
-        [visible.site_id, id],
+      const { lines, amount, unpriced } = await reservedParts(
+        pool,
+        visible.site_id,
+        id,
       );
-      return suggestion ?? { error: "not_found" };
+      return {
+        amount,
+        reserved_parts: lines.length,
+        unpriced_parts: unpriced,
+      };
     },
 
     async binCountAssignmentOptions(personId, id) {
@@ -1641,14 +1705,20 @@ export function createWorkOrdersService({
          ORDER BY w.priority, w.code, w.id`,
         [personId],
       );
-      return { work_orders: res.rows };
+      return {
+        work_orders: await withApprovals(pool, res.rows, {
+          id: personId,
+          held: { company: null, site: [], guest: true },
+        }),
+      };
     },
 
-    async detail(personId, id) {
+    async detail(personId, id, automatic) {
       const visible = await visibleOrder(personId, id);
       if (!visible) return { error: "not_found" };
-      if (visible.held.guest) return readGuestDetail(pool, id, personId);
-      const detail = await readDetail(pool, id);
+      if (visible.held.guest)
+        return readGuestDetail(pool, id, personId, automatic);
+      const detail = await readUntold(pool, id, personId);
       const photos = await pool.query<{ id: string }>(
         `SELECT m.id FROM request r
          JOIN media m ON m.request_id = r.id AND m.site_id = r.site_id
@@ -1660,14 +1730,15 @@ export function createWorkOrdersService({
       );
       if (photos.rows.length)
         detail.request_photo_ids = photos.rows.map((photo) => photo.id);
-      if (detail.work_order.purchase_services_booked == null) return detail;
-      const service_bookings = await serviceBookingsOf(
-        pool,
-        visible.site_id,
-        id,
-        mayDo(visible.held, "readPurchases"),
-      );
-      return { ...detail, service_bookings };
+      if (detail.work_order.purchase_services_booked != null)
+        detail.service_bookings = await serviceBookingsOf(
+          pool,
+          visible.site_id,
+          id,
+          mayDo(visible.held, "readPurchases"),
+        );
+      if (!automatic) await tellRejections(pool, personId, [detail.work_order]);
+      return detail;
     },
 
     async create(personId, siteId, input) {
@@ -1717,7 +1788,7 @@ export function createWorkOrdersService({
             location_id: locationId,
           });
           return {
-            detail: await readDetail(tx.client, made.id),
+            detail: await readDetail(tx.client, made.id, personId),
             created: true,
           };
         });
@@ -1738,7 +1809,9 @@ export function createWorkOrdersService({
           changes,
           reason,
         );
-        return "error" in updated ? updated : readDetail(tx.client, id);
+        return "error" in updated
+          ? updated
+          : readDetail(tx.client, id, personId);
       });
     },
 
@@ -1794,7 +1867,10 @@ export function createWorkOrdersService({
           now,
           drafting,
         );
-        return "error" in applied ? applied : readDetail(tx.client, id);
+        if (!("error" in applied)) return readDetailFor(tx, id, personId);
+        if (approvalRefusedStart(applied.error))
+          await toldOf(tx.client, personId, [id]);
+        return applied;
       });
       return "error" in result && result.error === "wrong_site"
         ? { error: "not_found" }
@@ -1806,7 +1882,10 @@ export function createWorkOrdersService({
         const logged = await applyTimeEntry(tx, personId, id, entry, { now });
         return "error" in logged
           ? logged
-          : { time: logged.time, detail: await readDetail(tx.client, id) };
+          : {
+              time: logged.time,
+              detail: await readDetailFor(tx, id, personId),
+            };
       });
       return "error" in result && result.error === "wrong_site"
         ? { error: "not_found" }
@@ -1820,7 +1899,7 @@ export function createWorkOrdersService({
         const edited = await applyCloseOutEdit(tx, personId, id, changes);
         return "error" in edited
           ? edited
-          : { ...edited, detail: await readDetail(tx.client, id) };
+          : { ...edited, detail: await readDetailFor(tx, id, personId) };
       });
       return closeOutAnswer(result);
     },
@@ -1830,7 +1909,7 @@ export function createWorkOrdersService({
         const confirmed = await applyCloseOutCommand(tx, personId, id, command);
         return "error" in confirmed
           ? confirmed
-          : { ...confirmed, detail: await readDetail(tx.client, id) };
+          : { ...confirmed, detail: await readDetailFor(tx, id, personId) };
       });
       return closeOutAnswer(result);
     },
@@ -1906,7 +1985,7 @@ export function createWorkOrdersService({
       }
     },
 
-    async forAsset(personId, assetId) {
+    async forAsset(personId, assetId, automatic) {
       const res = await pool.query<{ site_id: string }>(
         `SELECT a.site_id FROM asset a JOIN site s ON s.id = a.site_id
          WHERE a.id = $2::uuid AND a.deleted_at IS NULL AND a.undone_at IS NULL
@@ -1941,10 +2020,15 @@ export function createWorkOrdersService({
          ORDER BY e.work_order_id, e.created_at DESC`,
         [site, ids],
       );
-      const workOrders = orders.rows.map((r) => toOrder(toRow(r)));
+      const workOrders = await readApprovals(
+        pool,
+        orders.rows.map((r) => toOrder(toRow(r))),
+        held,
+      );
       const crews = mayDo(held, "recordAssetDowntime")
         ? await crewsOf(pool, site)
         : [];
+      if (!automatic) await tellRejections(pool, personId, workOrders);
       return {
         work_orders: workOrders,
         child_assets: below.rows.length,

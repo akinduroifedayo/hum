@@ -15,7 +15,6 @@ import {
   type AssetTypeDetail,
   type AssetTypeError,
   AUDIT_SOURCES_HEADER,
-  AUTOMATIC_READ_HEADER,
   type AuditError,
   type AuthError,
   agentCallReason,
@@ -345,7 +344,12 @@ import {
   type RequestsError,
   type RequestsService,
 } from "./requests.ts";
-import { createRouteGate, type GatedRoute, type Permit } from "./route-gate.ts";
+import {
+  createRouteGate,
+  type GatedRoute,
+  isAutomatic,
+  type Permit,
+} from "./route-gate.ts";
 import {
   readCrewChange,
   readNewCrew,
@@ -380,6 +384,8 @@ import { isAssetPath, type WebApp, type WebAppFile } from "./web-app.ts";
 import { readDraftConfirm, type WeekDraftsService } from "./week-draft.ts";
 import type { WeekLockError } from "./week-lock.ts";
 import type { WeekPmsService } from "./week-pms.ts";
+import { createWorkOrderApprovalDecisionsService } from "./work-order-approval-decisions.ts";
+import { mountWorkOrderApprovalRoutes } from "./work-order-approval-routes.ts";
 import {
   readNewWorkOrder,
   readWorkOrderChanges,
@@ -1478,11 +1484,13 @@ export function createApp({
     "GET /api/notifications",
     // i18n-ignore: a route
     "GET /api/notifications/waiting",
+    // i18n-ignore: a route
+    "GET /api/sites/:siteId/work-order-approvals",
+    // i18n-ignore: a route
+    "GET /api/work-order-approvals/:id",
   ]);
   const isPassive = (c: Context, route: GatedRoute) =>
-    passive.has(route) ||
-    (passiveWhenAutomatic.has(route) &&
-      c.req.header(AUTOMATIC_READ_HEADER) === "1");
+    passive.has(route) || (passiveWhenAutomatic.has(route) && isAutomatic(c));
   const gate = createRouteGate(app, {
     pool: access,
     identify: async (c, route) => {
@@ -2877,6 +2885,7 @@ export function createApp({
         req.personId,
         req.id,
         c.req.query("break_in") === "1",
+        isAutomatic(c),
       );
       if ("error" in result) return workOrderError(c, result);
       return c.json(
@@ -2972,7 +2981,11 @@ export function createApp({
     app.get("/api/work-orders/:id", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
-      const result = await workOrders.detail(req.personId, req.id);
+      const result = await workOrders.detail(
+        req.personId,
+        req.id,
+        isAutomatic(c),
+      );
       return "error" in result ? workOrderError(c, result) : c.json(result);
     });
 
@@ -3785,7 +3798,11 @@ export function createApp({
     app.get("/api/assets/:id/work-orders", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
-      const result = await workOrders.forAsset(req.personId, req.id);
+      const result = await workOrders.forAsset(
+        req.personId,
+        req.id,
+        isAutomatic(c),
+      );
       return "error" in result ? workOrderError(c, result) : c.json(result);
     });
   }
@@ -4272,6 +4289,12 @@ export function createApp({
     gate.routes,
     createApprovalRulesService({ pool: access }),
   );
+  if (workOrders)
+    mountWorkOrderApprovalRoutes(gate.routes, {
+      pool: access,
+      decisions: createWorkOrderApprovalDecisionsService({ pool: access }),
+      workOrders,
+    });
   if (sitePerformance) {
     mountSitePerformanceRoutes(gate.routes, sitePerformance);
     mountSiteTargetRoutes(
@@ -4974,7 +4997,13 @@ export function createApp({
       const { query, limit } = ownPage(c, "cursor");
       const filter = auditFilter(c, query);
       if (!filter) return auditError(c, { error: "bad_request" });
-      const result = await audit.page(req.personId, req.siteId, filter, limit);
+      const result = await audit.page(
+        req.personId,
+        req.siteId,
+        filter,
+        limit,
+        isAutomatic(c),
+      );
       return "error" in result
         ? auditError(c, result)
         : c.json(auditPageAs(result, readable(c)));
@@ -5072,6 +5101,10 @@ export function createApp({
           ? value.toLowerCase()
           : false;
 
+    // Only an opened list or notification tells its reader of a rejection
+    // (Approval rule 7), never a badge or a timer. It is the client's word.
+    const opened = (c: Context, says: boolean) => says && !isAutomatic(c);
+
     app.get("/api/notifications", async (c) => {
       const who = await identify(c);
       if (!who.ok) return deny(c, who.error, 401);
@@ -5089,6 +5122,7 @@ export function createApp({
         filter as NotificationFilter,
         before,
         site,
+        { opened: opened(c, c.req.query("opened") === "1") },
       );
       return "error" in result ? answer(c, result) : c.json(result);
     });
@@ -5115,9 +5149,32 @@ export function createApp({
       c.header("Cache-Control", "no-store");
       const id = c.req.param("id");
       if (!UUID.test(id)) return c.json({ error: "not_found" }, 404);
-      const result = await notifications.get(who.identity.person_id, id);
+      const result = await notifications.get(who.identity.person_id, id, {
+        opened: opened(c, true),
+      });
       if (result === null) return c.json({ error: "not_found" }, 404);
       return "error" in result ? answer(c, result) : c.json(result);
+    });
+
+    app.get("/api/notifications/:id/work-orders", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      c.header("Cache-Control", "no-store");
+      const id = c.req.param("id");
+      const site = siteOf(c.req.query("site"));
+      const after = c.req.query("after") ?? null;
+      if (!site || !UUID.test(id) || (after !== null && !UUID.test(after)))
+        return c.json({ error: "bad_request" }, 400);
+      const result = await notifications.upgradeOrders(
+        who.identity.person_id,
+        id,
+        site,
+        after,
+      );
+      if (!result) return c.json({ error: "not_found" }, 404);
+      if ("error" in result) return answer(c, result);
+      c.header("X-Hum-Orders-Version", result.version);
+      return c.json(result.page);
     });
 
     app.post("/api/notifications/read", async (c) => {

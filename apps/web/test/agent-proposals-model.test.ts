@@ -1281,6 +1281,35 @@ it("clears the waiting note and enables Confirm after the permit is met during r
   assert.equal(confirmEnabled(resolved, true, pick), true);
 });
 
+it("says a move waits for approval, and reads it again when a confirm is refused for it (#1481)", () => {
+  const reason =
+    "The work order is waiting for a person to approve it, so work can’t start.";
+  const move: NonNullable<AgentProposalView["move"]> = {
+    targets: ["in_progress"],
+    reasons: [],
+    blocked_code: "work_order_waiting_approval",
+    blocked: reason,
+    returned: reason,
+  };
+  const proposal = view({ kind: "status_move", move, rows: [] });
+  assert.equal(returnedLine(proposal), reason);
+  assert.deepEqual(moveBlock(proposal.move), {
+    reason,
+    wait: "Waits for approval",
+  });
+  assert.deepEqual(refusalOf({ error: "work_order_waiting_approval" }), {
+    kind: "reload",
+    toast: "This work order is waiting for approval.",
+  });
+  // One a person rejected can't start either, until it is approved (#1488).
+  const rejected = { ...move, blocked_code: "work_order_approval_rejected" };
+  assert.equal(moveBlock(rejected)?.wait, "Waits for approval");
+  assert.deepEqual(refusalOf({ error: "work_order_approval_rejected" }), {
+    kind: "reload",
+    toast: "This work order was rejected. It can’t start until it is approved.",
+  });
+});
+
 describe("a program's comment on a work order (#1473)", () => {
   const TEXT = "Same fault as last week. @Dana Reyes";
   const dana = {
