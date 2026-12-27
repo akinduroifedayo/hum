@@ -671,7 +671,11 @@ function Detail({
                         label={t("mobile.approvals.approve")}
                         tone="primary"
                         busy={pending === "approve"}
-                        disabled={busy || guarded || sheet !== null}
+                        disabled={
+                          (busy && pending !== "approve") ||
+                          guarded ||
+                          sheet !== null
+                        }
                         onPress={() => void send({ kind: "approve" })}
                       />
                     </View>

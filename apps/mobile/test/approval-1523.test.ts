@@ -26,6 +26,7 @@ import {
   fieldNamed,
   inside,
   isTarget,
+  paint,
   pressable,
   said,
   slot,
@@ -1306,6 +1307,9 @@ for (const platform of ["android", "ios"] as const)
           .map((p) => p.props.label),
         [action],
       );
+      assert.equal(paint(pending, action, "light"), "filled");
+      if (action !== "Approve")
+        assert.notEqual(paint(pending, "Approve", "light"), "filled");
       for (const label of ["Approve", "Reject…", "More", action])
         assert.equal(button(pending, label).props.onPress, undefined);
       await tick();
