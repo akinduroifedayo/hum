@@ -464,6 +464,7 @@ test("self_host: a local server that had a token settles only once it passes its
   await t.test("not when a feature is switched off and on", async () => {
     for (const on of [false, true]) {
       await r.feature("token", on);
+      assert.deepEqual(r.calls, []);
       await r.silent("token");
       await r.pending(PENDING);
     }
@@ -496,6 +497,9 @@ test("self_host: a local server that had a token settles only once it passes its
       assert.deepEqual(r.calls, []);
       await r.pending(PENDING);
       assert.ok("mode" in (await r.setup("token")));
+      assert.deepEqual(r.calls, [
+        { url: "http://127.0.0.1:9/check", authorization: null },
+      ]);
       await r.pending(without("token"));
       assert.equal((await r.row("token")).secret_replaced_at, null);
     },
@@ -511,7 +515,11 @@ test("self_host: a local server that had a token settles only once it passes its
     await r.sends("otherToken", null);
   });
   await t.test("and with a new token", async () => {
+    r.calls.length = 0;
     assert.ok("mode" in (await r.setup("thirdToken", NEW)));
+    assert.deepEqual(r.calls, [
+      { url: "http://127.0.0.1:9/check", authorization: `Bearer ${NEW}` },
+    ]);
     await r.pending(["key", "otherKey", "agent"]);
     assert.ok((await r.row("thirdToken")).secret_replaced_at > REPLACED);
     await r.sends("thirdToken", NEW);

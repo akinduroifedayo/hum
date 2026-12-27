@@ -404,6 +404,20 @@ test("no setting a self-hosted Hum saved switches on Hum's AI in a cloud one", a
     );
   });
   const pool = await restoreInto(t, path, person);
+  const anonymous = sites[chosen.findIndex((steps) => steps.at(-1) === local)];
+  assert.ok(anonymous);
+  const headers: boolean[] = [];
+  const selfHosted = createAiGateway({
+    pool,
+    config: home,
+    fetch: async (_, init) => {
+      headers.push(new Headers(init?.headers).has("authorization"));
+      return Response.json({});
+    },
+  });
+  assert.ok((await selfHosted.send(anonymous, "report_drafts", {})).sent);
+  assert.deepEqual(headers, [false]);
+
   const calls: string[] = [];
   const cloud = {
     pool,
