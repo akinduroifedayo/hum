@@ -32138,17 +32138,6 @@
               "code": {
                "type": "string"
               },
-              "id": {
-               "type": "string"
-              },
-              "status": {
-               "type": "string",
-               "enum": [
-                "approved",
-                "pending",
-                "rejected"
-               ]
-              },
               "jobs": {
                "type": "array",
                "items": {
@@ -32159,6 +32148,17 @@
                "$ref": "#/components/schemas/SavedTerms"
               },
               "site_id": {
+               "type": "string"
+              },
+              "status": {
+               "type": "string",
+               "enum": [
+                "approved",
+                "pending",
+                "rejected"
+               ]
+              },
+              "id": {
                "type": "string"
               },
               "version": {
@@ -32428,10 +32428,10 @@
              },
              "required": [
               "code",
-              "id",
-              "status",
               "jobs",
               "site_id",
+              "status",
+              "id",
               "version",
               "part_id",
               "available_actions",
@@ -32919,17 +32919,6 @@
               "code": {
                "type": "string"
               },
-              "id": {
-               "type": "string"
-              },
-              "status": {
-               "type": "string",
-               "enum": [
-                "approved",
-                "pending",
-                "rejected"
-               ]
-              },
               "jobs": {
                "type": "array",
                "items": {
@@ -32940,6 +32929,17 @@
                "$ref": "#/components/schemas/SavedTerms"
               },
               "site_id": {
+               "type": "string"
+              },
+              "status": {
+               "type": "string",
+               "enum": [
+                "approved",
+                "pending",
+                "rejected"
+               ]
+              },
+              "id": {
                "type": "string"
               },
               "version": {
@@ -33209,10 +33209,10 @@
              },
              "required": [
               "code",
-              "id",
-              "status",
               "jobs",
               "site_id",
+              "status",
+              "id",
               "version",
               "part_id",
               "available_actions",
@@ -50197,9 +50197,6 @@
        "string"
       ]
      },
-     "id": {
-      "type": "string"
-     },
      "status": {
       "type": "string",
       "enum": [
@@ -50213,6 +50210,9 @@
        "scheduled",
        "to_plan"
       ]
+     },
+     "id": {
+      "type": "string"
      },
      "estimated_hours": {
       "type": [
@@ -50242,8 +50242,8 @@
      "priority",
      "title",
      "code",
-     "id",
      "status",
+     "id",
      "estimated_hours",
      "scheduled_day",
      "scheduled_shift_id"
