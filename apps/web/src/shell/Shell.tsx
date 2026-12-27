@@ -51,6 +51,7 @@ import { AiSettingsPage } from "../ai/AiSettingsPage.tsx";
 import type { AiApi } from "../ai-api.ts";
 import { aiCopy } from "../ai-copy.ts";
 import { ApprovalRulesPage } from "../approval-rules/ApprovalRulesPage.tsx";
+import type { ApprovalsApi } from "../approvals-api.ts";
 import { AskHumPanel, AskHumTrigger } from "../ask/AskHum.tsx";
 import { type AskLeaving, askLeave } from "../ask/ask-leave.ts";
 import {
@@ -95,6 +96,8 @@ import {
   ReviewContext,
   type ReviewContextValue,
 } from "../conflicts/ReviewBanner.tsx";
+import { useApprovals } from "../conflicts/useApprovals.ts";
+import { useApprovalVisit } from "../conflicts/useApprovalVisit.ts";
 import { useConflicts } from "../conflicts/useConflicts.ts";
 import type { ConflictsApi } from "../conflicts-api.ts";
 import { fieldReviews, queueOf, reviewOf } from "../conflicts-model.ts";
@@ -185,6 +188,7 @@ import type {
   NotificationsApi,
   NotificationView,
 } from "../notifications-api.ts";
+import { notificationsCopy } from "../notifications-copy.ts";
 import {
   badgeText,
   hasInbox,
@@ -451,6 +455,8 @@ export function Shell({
     schedule?: ScheduleApi;
     /** Outside agents' proposals, decided by a person (#572). */
     proposals?: AgentProposalsApi;
+    /** Work orders waiting for a person's approval (#1488). */
+    approvals?: ApprovalsApi;
   };
   /** Technical documents (#172): asset, location and asset-type manuals and drawings. */
   documents?: { api: DocumentsApi };
@@ -605,8 +611,22 @@ export function Shell({
     go: () => void;
     stay?: () => void;
   } | null>(null);
+  // Only the direct trip from a disclosed upgrade notice owns this Back.
+  // Keep the notification ID in this visit only, outside browser history.
+  const [upgradeOrigin, setUpgradeOrigin] = useState<{
+    visit: string;
+    page: ShellPage;
+    source: string;
+    panel: boolean;
+    notificationId: string;
+    orderId: string;
+    stamped: boolean;
+  } | null>(null);
+  const approvalVisit = useApprovalVisit(site.id);
+  const { clear: clearApprovalVisit } = approvalVisit;
   const setPage = useCallback(
     (next: ShellPage) => {
+      setUpgradeOrigin(null);
       setAskReview(null);
       askPrompt.cancel();
       setDraftLeaving(null);
@@ -625,9 +645,10 @@ export function Shell({
       setPurchaseOrder(null);
       setTransferOpening(null);
       setPurchaseInitial(null);
+      if (next === "conflicts") clearApprovalVisit();
       setPageState(next);
     },
-    [askPrompt],
+    [askPrompt, clearApprovalVisit],
   );
   function openCostPurchaseOrder(id: string, allocated: boolean) {
     if (!mayPurchase) return;
@@ -759,10 +780,13 @@ export function Shell({
     onSignedOut: sites.onSitesChanged,
   });
   const [panelOpen, setPanelOpen] = useState(false);
-  const notificationsShown = panelOpen || page === "notifications";
+  const notificationsShown =
+    page === "notifications" ? "page" : panelOpen ? "panel" : null;
   // A Requester has no notification inbox (Notifications rule 1).
   const notifications = useNotifications({
+    personId: assetTypes.identity.personId,
     api: notificationsProp?.api,
+    roles: `${session.rolesAt[site.code]?.join(",")}:${session.companyRole}`,
     siteId: site.id,
     enabled: hasInbox(session),
     open: notificationsShown,
@@ -773,9 +797,16 @@ export function Shell({
   const proposalCount = workOrders?.proposals
     ? (notifications.waiting?.agent_proposals?.count ?? null)
     : null;
+  const approvals = useApprovals({
+    api: workOrders?.approvals,
+    siteId: site.id,
+    online: sites.online,
+    onSignedOut: sites.onSitesChanged,
+  });
   const mayInbox =
     maySettle ||
     (conflicts.view?.refused.length ?? 0) > 0 ||
+    approvals.shown ||
     proposalCount !== null;
   const mayNotificationSettings =
     notificationsProp !== undefined && notifications.inbox;
@@ -810,6 +841,28 @@ export function Shell({
     [setPage],
   );
   const clearInboxOpening = useCallback(() => setInboxOpening(null), []);
+  const openApprovals = (id: string | null) => {
+    setPage("conflicts");
+    approvalVisit.open(id);
+  };
+  // One a link asked for opens once Hum has said whether this person has
+  // approvals here. Its work order says who decides to someone who has none.
+  const [pendingApproval, setPendingApproval] = useState<{
+    siteId: string;
+    id: string;
+    orderId: string;
+  } | null>(null);
+  const openPendingRef = useRef<(id: string, orderId: string) => void>(
+    () => {},
+  );
+  openPendingRef.current = (id, orderId) =>
+    approvals.shown ? openApprovals(id) : openWorkOrder(orderId);
+  useEffect(() => {
+    if (!pendingApproval || !approvals.known) return;
+    setPendingApproval(null);
+    if (pendingApproval.siteId === site.id)
+      openPendingRef.current(pendingApproval.id, pendingApproval.orderId);
+  }, [pendingApproval, approvals.known, site.id]);
   const [reviewTarget, setReviewTarget] = useState<string | null>(null);
   const landed = useCallback(() => setReviewTarget(null), []);
   const reviewContext = useMemo<ReviewContextValue>(
@@ -1562,6 +1615,12 @@ export function Shell({
       case "work_order":
         openWorkOrder(target.id);
         return;
+      case "approval":
+        setPendingApproval({ siteId: site.id, ...target });
+        return;
+      case "approvals":
+        openApprovals(null);
+        return;
       case "document":
         setOpenDocument(target.id);
         return;
@@ -1683,6 +1742,26 @@ export function Shell({
     openTarget({ kind: "asset", id });
   };
   const [pendingAsset, setPendingAsset] = useState<PendingAsset | null>(null);
+  const fromUpgrade =
+    upgradeOrigin?.visit === visitKey &&
+    notifications.inbox &&
+    page === "work-orders" &&
+    !requestView &&
+    !purchaseOrder &&
+    (workOrderOpening !== null || boardShown === "work_orders") &&
+    (workOrderOpening ?? orderShown) === upgradeOrigin.orderId
+      ? upgradeOrigin
+      : null;
+  useEffect(() => {
+    if (upgradeOrigin && !fromUpgrade) setUpgradeOrigin(null);
+  }, [upgradeOrigin, fromUpgrade]);
+
+  const restoreUpgrade = (origin: NonNullable<typeof upgradeOrigin>) => {
+    if (origin.panel && nav === "sidebar") setPanelOpen(true);
+    else setPage("notifications");
+    notifications.reopenUpgrade(origin.notificationId, origin.orderId);
+  };
+
   // Going back (#768): browser Back and Forward, the crumb and S5 `Back`
   // between work order or asset Activity and a request opened from it.
   const activityHistory = useActivityHistory({
@@ -1720,6 +1799,8 @@ export function Shell({
       if (shows === "part-activity") {
         if (activePartActivitySource) partActivityReturn();
         else setPage("parts");
+      } else if (shows === "conflicts" && approvalVisit.seen()) {
+        openApprovals(approvalVisit.seen());
       } else if (screen?.kind === "work_order") {
         replayWorkOrder(screen.id);
         if (activePartActivitySource?.orderId === screen.id)
@@ -1743,6 +1824,7 @@ export function Shell({
         setAssetWorkSource(fromAsset);
       if (fromHome && (shows === "home" || shows === fromHome.opened))
         setHomeSource(fromHome);
+      if (fromUpgrade?.source === shows) restoreUpgrade(fromUpgrade);
     },
     showRequest: (requestId, source, arrival) =>
       setRequestView({
@@ -1917,6 +1999,19 @@ export function Shell({
     setPendingRecord(null);
     openTargetRef.current(pendingRecord.target);
   }, [pendingRecord, site.id]);
+  const backToUpgrade = () => {
+    if (!fromUpgrade) return;
+    if (fromUpgrade.stamped) history.back();
+    else
+      guard(() =>
+        leavePage(() => {
+          const screen = screenOf(fromUpgrade.source);
+          if (screen?.kind === "work_order") replayWorkOrder(screen.id);
+          else setPage(fromUpgrade.page);
+          restoreUpgrade(fromUpgrade);
+        }),
+      );
+  };
   const openNotification = (
     row: NotificationView,
     from?: ShellPage | "email",
@@ -1940,7 +2035,34 @@ export function Shell({
         : null;
     guard(() =>
       leavePage(() => {
-        if (elsewhere === null) openTarget(target);
+        if (
+          row.kind === "approval_upgrade_summary" &&
+          target.kind === "work_order" &&
+          row.site_id === site.id &&
+          notificationsShown
+        ) {
+          const source = activityHistory.shows;
+          const stamped = activityHistory.openedScreens(
+            source,
+            `work_order:${target.id}`,
+            page === "work-orders" && orderShown && !requestView
+              ? {
+                  source: workOrderAddress(site.id, orderShown),
+                  destination: workOrderAddress(site.id, target.id),
+                }
+              : undefined,
+          );
+          replayWorkOrder(target.id);
+          setUpgradeOrigin({
+            visit: visitKey,
+            page,
+            source,
+            stamped,
+            panel: notificationsShown === "panel",
+            notificationId: row.id,
+            orderId: target.id,
+          });
+        } else if (elsewhere === null) openTarget(target);
         else {
           setPendingRecord({ siteId: elsewhere, target });
           sites.onSwitchSite(elsewhere);
@@ -1953,6 +2075,7 @@ export function Shell({
     guard(() =>
       leavePage(() => {
         if (key === "conflicts") openInbox(null);
+        else if (key === "approvals") openApprovals(null);
         else {
           setRequestsOpening(true);
           setPage("work-orders");
@@ -2177,6 +2300,7 @@ export function Shell({
     if (link) openLinkedOrderRef.current(link);
   }, []);
   const pressBell = () => {
+    if (fromUpgrade && !panelOpen) return backToUpgrade();
     if (nav === "bar" || page === "notifications") openNotificationsPage();
     else setPanelOpen((open) => !open);
   };
@@ -2192,6 +2316,7 @@ export function Shell({
             id: row.id,
             name: row.name,
             code: row.code,
+            parent_id: row.parent_id,
             path: load.tree
               .path(row.id)
               .map((a) => a.name)
@@ -3083,7 +3208,11 @@ export function Shell({
             }
             onSignOut={() => guard(() => leavePage(onSignOut))}
             inbox={mayInbox}
-            inboxBadge={inboxBadge(reviewCount, proposalCount)}
+            inboxBadge={inboxBadge(
+              reviewCount,
+              (proposalCount ?? 0) +
+                (notifications.waiting?.approvals?.count ?? 0),
+            )}
             onNotificationSettings={
               mayNotificationSettings ? openNotificationSettings : undefined
             }
@@ -3327,6 +3456,18 @@ export function Shell({
               onHome={returnHome}
               reservationClient={partsApi?.reservations}
               purchaseParts={partsApi}
+              onOpenApproval={
+                workOrders.approvals
+                  ? (id) => {
+                      if (orderShown)
+                        activityHistory.openedScreens(
+                          `work_order:${orderShown}`,
+                          "conflicts",
+                        );
+                      openApprovals(id);
+                    }
+                  : undefined
+              }
               onOpenPurchaseOrder={
                 mayPurchase
                   ? (id, allocated) =>
@@ -3461,15 +3602,21 @@ export function Shell({
                             label: t("web.home.back"),
                             onBack: returnHome,
                           }
-                        : pms.may.read &&
-                            pms.intervalEvidenceReturn?.siteId === site.id
+                        : fromUpgrade
                           ? {
-                              orderId: pms.intervalEvidenceReturn.orderId,
-                              label: t("web.pms.backToProposal"),
-                              onBack: () =>
-                                guard(() => leavePage(() => setPage("pms"))),
+                              orderId: fromUpgrade.orderId,
+                              label: notificationsCopy.back,
+                              onBack: backToUpgrade,
                             }
-                          : undefined
+                          : pms.may.read &&
+                              pms.intervalEvidenceReturn?.siteId === site.id
+                            ? {
+                                orderId: pms.intervalEvidenceReturn.orderId,
+                                label: t("web.pms.backToProposal"),
+                                onBack: () =>
+                                  guard(() => leavePage(() => setPage("pms"))),
+                              }
+                            : undefined
               }
               kept={{ ref: workOrderChoices, replays: workOrderReplays }}
               requestsOpening={requestsOpening}
@@ -3810,6 +3957,26 @@ export function Shell({
               }
               notify={notify}
               onOpenRecord={openConflictRecord}
+              {...(workOrders?.approvals && approvals.shown
+                ? {
+                    approvals: {
+                      api: workOrders.approvals,
+                      queue: approvals,
+                      opening: approvalVisit.opening,
+                      onOpenOrder: (orderId, approvalId) => {
+                        approvalVisit.leftFrom(approvalId);
+                        activityHistory.openedScreens(
+                          "conflicts",
+                          `work_order:${orderId}`,
+                        );
+                        openWorkOrder(orderId);
+                      },
+                      counts: notifications,
+                      onOpened: approvalVisit.onOpened,
+                      onSignedOut: sites.onSitesChanged,
+                    },
+                  }
+                : {})}
               {...(workOrders?.proposals
                 ? {
                     proposals: {

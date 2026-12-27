@@ -6,7 +6,7 @@ import {
 } from "@hum/session";
 import type { Context } from "hono";
 import type { MonitorService } from "./monitor.ts";
-import type { RouteGate } from "./route-gate.ts";
+import { isAutomatic, type RouteGate } from "./route-gate.ts";
 import { pathId } from "./saved-view-routes.ts";
 
 function answer(c: Context, result: object) {
@@ -45,7 +45,13 @@ export function mountMonitorRoutes(gate: RouteGate, monitor: MonitorService) {
     }
     return answer(
       c,
-      await monitor.read(widget, auth.actor, auth.siteId, filters),
+      await monitor.read(
+        widget,
+        auth.actor,
+        auth.siteId,
+        filters,
+        isAutomatic(c),
+      ),
     );
   });
 }

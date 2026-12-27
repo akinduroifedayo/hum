@@ -52,6 +52,52 @@ case "fetch":
   URLSession.complete?(data, response, nil)
   precondition(shown.count == 1 && shown[0].title == words["title"])
   precondition((shown[0].userInfo["body"] as? [String: String])?["hum_record_code"] == "WO-1234")
+case "approval":
+  // Only a waiting approval's push opens the approval. A fetched wake names it
+  // for every approval kind; sealed text names it only for one that waits.
+  HumPushKeychain.access = access
+  HumPushKeychain.key = "test key"
+  let plain = [
+    "hum_record_table": "work_order", "hum_record_id": "row", "hum_site_id": "site", "hum_record_code": "WO-1234",
+  ]
+  let opens = plain.merging(["hum_approval_id": "approval"]) { first, _ in first }
+  func check(_ expected: [String: String], _ what: String) {
+    precondition(shown.count == 1 && shown[0].title == words["title"] && shown[0].body == words["body"], what)
+    let tap = shown[0].userInfo["body"] as? [String: String]
+    precondition(tap == expected, "\(what): \(String(describing: tap))")
+  }
+  let cases: [(kind: String?, approval: Any?, fetched: [String: String], sealed: [String: String])] = [
+    ("approval_waiting", "approval", opens, opens),
+    ("approval_waiting", nil, plain, plain),
+    ("approval_waiting", " ", plain, plain),
+    ("approval_waiting", 7, plain, plain),
+    ("approval_waiting", NSNull(), plain, plain),
+    ("approval_approved", "approval", plain, opens),
+    ("approval_rejected", "approval", plain, opens),
+    ("approval_reassigned", "approval", plain, opens),
+    ("work_assigned", nil, plain, plain),
+    (nil, nil, plain, plain),
+  ]
+  for (kind, approval, fetched, opened) in cases {
+    let what = "\(kind ?? "no kind"), \(String(describing: approval))"
+    var named: [String: Any] = record
+    named["approval_id"] = approval
+    var notification = named
+    notification["kind"] = kind
+    _ = start(a)
+    URLSession.complete?(
+      try JSONSerialization.data(withJSONObject: ["wake_id": wake, "text": words, "notification": notification]),
+      response, nil)
+    check(fetched, "fetched \(what)")
+    // Sealed text carries no kind, so whatever approval it names is the one to open.
+    let plaintext = named.merging(words) { first, _ in first }.merging(["scope": a]) { first, _ in first }
+    SealedBox.decode = {
+      String(decoding: try JSONSerialization.data(withJSONObject: plaintext), as: UTF8.self)
+    }
+    _ = start(a, isSealed: true)
+    precondition(URLSession.complete == nil)
+    check(opened, "sealed \(what)")
+  }
 case "fetch-session-change":
   for ending in [nil, newAccess, otherAccess] {
     HumPushKeychain.access = access

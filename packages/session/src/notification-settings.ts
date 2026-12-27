@@ -1,8 +1,8 @@
 import {
-  makesNotification,
   NOTIFICATION_EVENTS,
   type NotificationEvent,
   type NotificationKind,
+  tellsPeople,
 } from "./notifications.ts";
 import { bool, isObject, SessionViewError, str } from "./parse.ts";
 import {
@@ -27,13 +27,31 @@ import {
  * on-the-spot Safety at any hour. A held push stays in the inbox.
  */
 
-/** The events a person chooses for: every live event that makes an inbox row (rule 4). */
+/**
+ * What came of an approval is one row, `Approved, rejected or reassigned`,
+ * kept under the rejection because that alone pushes. Its push switch is for
+ * that push; an approval or a reassignment never pushes. The upgrade's summary
+ * of approvals goes by `Approvals waiting for me`, push and all.
+ */
+const settingOf = (kind: NotificationKind): NotificationKind =>
+  kind === "approval_approved" || kind === "approval_reassigned"
+    ? "approval_rejected"
+    : kind === "approval_upgrade_summary"
+      ? "approval_waiting"
+      : kind;
+
+/** Whether its setting's push switch is for this kind too. */
+const pushes = (kind: NotificationKind): boolean =>
+  settingOf(kind) !== "approval_rejected" || kind === "approval_rejected";
+
+/** The events a person chooses for: every live event that tells people (rule 4). */
 export const NOTIFICATION_SETTING_KINDS: readonly NotificationKind[] = (
   Object.keys(NOTIFICATION_EVENTS) as NotificationKind[]
 ).filter(
   // Fixture-only purchasing must not expose preferences on live sites (#1110).
   (kind) =>
-    makesNotification(kind) &&
+    tellsPeople(kind) &&
+    settingOf(kind) === kind &&
     kind !== "purchase_request_needs_approval" &&
     kind !== "purchase_plan_changed",
 );
@@ -93,7 +111,8 @@ export function siteChannels(
   kind: NotificationKind,
   defaults: SiteNotificationDefaults,
 ): Channels {
-  return defaults[kind] ?? ruleThreeChannels(kind);
+  const base = defaults[settingOf(kind)] ?? ruleThreeChannels(kind);
+  return pushes(kind) ? base : { ...base, push: false };
 }
 
 /** Events that email only when the person turned Email on themselves, never from a site default (#748 ruling). */
@@ -111,9 +130,9 @@ export function effectiveChannels(
   mail: boolean,
 ): Channels {
   const base = siteChannels(kind, defaults);
-  const chosen = choices[kind] ?? {};
+  const chosen = choices[settingOf(kind)] ?? {};
   return {
-    push: chosen.push ?? base.push,
+    push: pushes(kind) && (chosen.push ?? base.push),
     email:
       mail &&
       (OWN_EMAIL_ONLY.has(kind)

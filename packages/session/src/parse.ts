@@ -41,8 +41,41 @@ export function role(value: unknown, path: string): Role {
   return value;
 }
 
+export function named(
+  value: unknown,
+  path: string,
+): { id: string; name: string } {
+  const sent = object(value, path);
+  return {
+    id: str(sent.id, `${path}.id`),
+    name: str(sent.name, `${path}.name`),
+  };
+}
+
+/** `const`, because the build's compiler reads a list written in the call as any text where null is also expected. */
+export function oneOf<const T extends string>(
+  value: unknown,
+  values: readonly T[],
+  path: string,
+): T {
+  const found = values.find((known) => known === value);
+  return found ?? unreadable(path);
+}
+
 export function bool(value: unknown, path: string): boolean {
   if (typeof value !== "boolean")
     throw new SessionViewError(`${path} is not true or false`);
   return value;
+}
+
+export const amountOrNull = (value: unknown, path: string) =>
+  value === null ? null : amount(value, path);
+
+export const namedOrNull = (value: unknown, path: string) =>
+  value === null ? null : named(value, path);
+
+export function codedOrNull(value: unknown, path: string) {
+  if (value === null) return null;
+  const sent = object(value, path);
+  return { ...named(sent, path), code: strOrNull(sent.code, `${path}.code`) };
 }

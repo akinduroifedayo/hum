@@ -23,8 +23,9 @@ import type { StoredValues } from "./agent-fields.ts";
 import { storedStatus } from "./key-status.ts";
 import { lockPartReservations } from "./part-reservation-store.ts";
 import { crewsOf } from "./schedule.ts";
+import { approvalRefusedStart } from "./work-order-approval-reads.ts";
 import { holdsOf, readHoldReasons } from "./work-order-time.ts";
-import { applyWorkOrderOrPriority } from "./work-orders.ts";
+import { applyWorkOrderOrPriority, readRow } from "./work-orders.ts";
 
 export type StatusMove =
   | WorkOrderMove
@@ -227,16 +228,19 @@ export async function runMove(
     null,
     now,
   );
-  if ("error" in result)
-    return result.error === "wrong_site"
-      ? ({ error: "not_found" } as const)
-      : result;
+  if ("error" in result && result.error === "wrong_site")
+    return { error: "not_found" } as const;
+  // A program that lost its access hears that, not that the order waits or was rejected.
+  const waits = "error" in result && approvalRefusedStart(result.error);
+  if ("error" in result && !(waits && program)) return result;
   // The command holds the order lock. All callers roll back on a refusal.
   if (program) {
     // A decider's assignment or Supervisor role must not cover lost program access.
-    const order = result.row;
+    const order = "row" in result ? result.row : await readRow(tx.client, id);
     const roles = await rolesAt(tx.client, program, order.site_id);
-    const { action } = moveValues(move, order.status);
+    // A refused resume left it on hold: the move is judged by where it was going.
+    const held = waits && openHold(await holdsOf(tx.client, id));
+    const { action } = moveValues(move, held ? held.from_status : order.status);
     if (!mayDo(roles, action)) return { error: "role_refused" } as const;
     if (
       action === "startAndCompleteWork" &&
@@ -249,6 +253,7 @@ export async function runMove(
     )
       return { error: "work_order_not_assigned" } as const;
   }
+  if ("error" in result) return result;
   if (move.kind === "complete" || move.kind === "close") {
     const unsigned = await tx.client.query(
       `SELECT 1 WHERE EXISTS(SELECT 1 FROM checklist_step WHERE work_order_id=$1 AND deleted_at IS NULL)

@@ -447,12 +447,16 @@ function RequestView({
         : null;
   const shown = kept?.request ?? null;
   const [orders, setOrders] = useState<OrdersState>({ kind: "loading" });
+  const ordersShown = useRef(false);
   const decision = shown ? `${shown.state}:${shown.work_order_id ?? ""}` : null;
   useEffect(() => {
     if (decision === null) return;
     let live = true;
-    void workOrders.list(siteId).then((result) => {
+    // Once shown, only Hum itself reads them again.
+    const automatic = ordersShown.current;
+    void workOrders.list(siteId, automatic).then((result) => {
       if (!live) return;
+      if (result.ok) ordersShown.current = true;
       setOrders((was) =>
         result.ok
           ? { kind: "loaded", view: result.value }

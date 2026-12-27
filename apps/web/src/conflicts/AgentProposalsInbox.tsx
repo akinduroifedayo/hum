@@ -305,7 +305,8 @@ export function AgentProposalsInbox({
   const needOptions = () => {
     if (options || !workOrders || optionsAsked.current) return;
     optionsAsked.current = true;
-    void workOrders.list(siteId).then((result) => {
+    // Only for its pickers: nobody sees a work order here.
+    void workOrders.list(siteId, true).then((result) => {
       optionsAsked.current = false;
       if (result.ok) setOptions(result.value);
     });

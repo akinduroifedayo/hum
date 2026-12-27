@@ -18,6 +18,7 @@ import {
   type WorkOrderGrantField,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
+import { automaticReads, humFetch } from "../auth/server.ts";
 
 export type ProposalsAnswer<T> = Answer<T, AgentProposalError>;
 
@@ -93,6 +94,11 @@ export function agentProposalsApi(
   options: ApiOptions = {},
 ): AgentProposalsApi {
   const call = apiCaller(baseUrl, parseAgentProposalError, options);
+  // Reads one field, showing nothing of the approval, so Hum takes it for no look at it.
+  const callQuietly = apiCaller(baseUrl, parseAgentProposalError, {
+    ...options,
+    fetch: automaticReads(options.fetch ?? humFetch),
+  });
   const proposal = (id: string, action = "") =>
     `/api/agent-proposals/${encodeURIComponent(id)}${action}`;
   const post = (body: unknown) =>
@@ -139,7 +145,7 @@ export function agentProposalsApi(
             },
           ),
     agentFields: (workOrderId) =>
-      call(
+      callQuietly(
         `/api/work-orders/${encodeURIComponent(workOrderId)}`,
         get,
         (body) => {

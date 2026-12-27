@@ -232,7 +232,11 @@ live run --rm --pull never migrate
 live up -d --wait --no-build --pull never
 ```
 
-Confirm the expected image before migrating. Start only after migrations succeed. Check `/health`, sign in, and read a known record and attachment through Caddy. The in-place upgrade preserves the database sync identity. On failure, keep the backup and stop before serving traffic. Check schema compatibility before trying an older image.
+Confirm the expected image before migrating. Start only after migrations succeed. Check `/health`, sign in, and read a known record and attachment through Caddy. The in-place upgrade preserves the database sync identity.
+
+If the site used approval rules before Hum could ask for approvals, the first start holds the open work those rules applied to, before it serves anyone. Work already started carries on. The log says how many work orders wait, and names any whose history didn't show enough to tell. Each approver and backup then gets one summary. Allow about 15 seconds for 1,000 work orders to hold. `--wait` gives up after about a minute, so with more than 4,000 run `live logs -f hum` until it says `listening`. If Hum can't hold one, it stops with `Hum hasn't started, because it couldn't hold all the work that needs approval` and the reason. What it held stays held. Fix the reason, start Hum again, and it goes on from there. Keep the older Hum stopped: one still running beside the new one lets held work start.
+
+On failure, keep the backup and stop before serving traffic. Check schema compatibility before trying an older image.
 
 #### Restore into a new instance
 

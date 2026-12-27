@@ -60,6 +60,9 @@ const inboxTop = {
   open: null,
 };
 
+const codeOf = (open: ReturnType<typeof tapPlan>["open"]) =>
+  open && "code" in open ? open.code : null;
+
 describe("tapPlan", () => {
   it("switches to the record's site first when another site is open", () => {
     assert.deepEqual(tapPlan(record(), place({ siteId: TULSA.id })), {
@@ -111,7 +114,7 @@ describe("tapPlan", () => {
 
   it("falls back to the record's noun with no code at all", () => {
     assert.equal(
-      tapPlan(record({ code: null }), place()).open?.code,
+      codeOf(tapPlan(record({ code: null }), place()).open),
       "Work order",
     );
   });

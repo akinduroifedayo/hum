@@ -363,12 +363,37 @@
   text-align: left;
   cursor: pointer;
 }
+.notif-orders .notif-item-open {
+  padding: var(--space-unit);
+  flex-wrap: wrap;
+}
 .shell.is-narrow .notif-item-open {
   min-height: 44px;
 }
 .notif-item .notif-kind {
   width: 16px;
   height: 16px;
+}
+.notif-upgrade .notif-what {
+  display: block;
+}
+.notif-orders .notif-text-btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.notif-orders button {
+  scroll-margin-block: var(--space-sm);
+}
+.notif-order-error {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.notif-order-title {
+  flex: 1 1 10em;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .notif-item-text {
   display: flex;
@@ -462,6 +487,7 @@
 }
 .notif-waiting-row:focus-visible,
 .notif-row-main:focus-visible,
+.notif-updates:focus-visible,
 .notif-item-open:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
@@ -684,6 +710,42 @@
   width: 76px;
   padding-block: 0;
   color: var(--text-secondary);
+}
+.notif-settings-matrix .notif-note {
+  padding-block: 2px;
+  color: var(--text-muted);
+  font-size: var(--type-meta-size);
+}
+/* The push switch's words sit beside it while the event names keep the 200px
+   that shows them on two lines, and under it where they would lose that. Every
+   row's push switch starts at one edge, so none moves for the words. */
+.notif-settings-channels {
+  container: notif-channels / inline-size;
+}
+@container notif-channels (width >= 388px) {
+  .notif-settings-matrix:not(:has(.is-email)) .is-push {
+    text-align: start;
+    text-indent: var(--space-sm);
+  }
+  .notif-settings-matrix:not(:has(.is-email)) .is-push > .notif-switch {
+    min-width: 139px;
+  }
+}
+@container notif-channels (width >= 452px) {
+  .notif-settings-matrix .is-push {
+    text-align: start;
+    text-indent: var(--space-sm);
+  }
+  .notif-settings-matrix .is-push > .notif-switch {
+    min-width: 139px;
+  }
+}
+.notif-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-sm);
+  text-indent: 0;
 }
 .notif-settings-matrix td > .shell-icon {
   display: block;

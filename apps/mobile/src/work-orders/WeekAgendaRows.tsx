@@ -16,6 +16,7 @@ import { StyleSheet, View } from "react-native";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
+import { approvalStateOf } from "./approval.ts";
 import { Panel, PanelRow, StatusLine } from "./blocks";
 import { codeOf, unbroken } from "./model.ts";
 import { BreakInMarker } from "./WeekParts";
@@ -115,6 +116,7 @@ export function AgendaRow({
     ? weekPmKindText(weekPmKind(pm))
     : workTypeLabels[order.work_type];
   const lines = pm ? weekPmLines(pm, day, { weekStart }) : null;
+  const approval = approvalStateOf(order);
   return (
     <WeekRow
       label={rowName({
@@ -125,6 +127,7 @@ export function AgendaRow({
         status: lines?.status ?? null,
         reason: lines?.reason ?? null,
         more: [
+          ...(approval ? [approval.label] : []),
           ...notReadySpoken(tile),
           ...(breakIn ? [t("mobile.week-pm.breakInSpoken")] : []),
         ],
@@ -145,6 +148,16 @@ export function AgendaRow({
       </HumText>
       {breakIn ? <BreakInMarker /> : null}
       {lines ? <PmReading {...lines} /> : null}
+      {approval ? (
+        <StatusLine
+          icon={approval.icon}
+          label={approval.label}
+          color={
+            approval.tone === "amber" ? colors.amberText : colors.textSecondary
+          }
+          size="row"
+        />
+      ) : null}
       {!tile.ready ? <NotReadyLine labels={tile.unmetLabels} /> : null}
     </WeekRow>
   );

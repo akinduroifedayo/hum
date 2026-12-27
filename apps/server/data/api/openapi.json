@@ -2946,7 +2946,7 @@
       ]
      },
      "409": {
-      "description": "`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_permit_not_met`: A person must meet the permit or lockout check before work starts.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_not_assigned`: This agent isn’t assigned to the work order.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "description": "`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_permit_not_met`: A person must meet the permit or lockout check before work starts.\n\n`work_order_waiting_approval`: The work order is waiting for a person to approve it, so work can’t start.\n\n`work_order_approval_rejected`: A person rejected the work order, so work can’t start until it is submitted again and approved.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_not_assigned`: This agent isn’t assigned to the work order.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
       "content": {
        "application/json": {
         "schema": {
@@ -2968,6 +2968,12 @@
        },
        {
         "code": "work_order_permit_not_met"
+       },
+       {
+        "code": "work_order_waiting_approval"
+       },
+       {
+        "code": "work_order_approval_rejected"
        },
        {
         "code": "work_order_move_invalid"
@@ -5419,7 +5425,7 @@
       ]
      },
      "409": {
-      "description": "`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_not_assigned`: This agent isn’t assigned to the work order.\n\n`work_order_hold_changed`: The hold changed. Check the current hold.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
+      "description": "`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_waiting_approval`: The work order is waiting for a person to approve it, so work can’t start.\n\n`work_order_approval_rejected`: A person rejected the work order, so work can’t start until it is submitted again and approved.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_not_assigned`: This agent isn’t assigned to the work order.\n\n`work_order_hold_changed`: The hold changed. Check the current hold.\n\n`request_id_reused`: This request ID was already used for a different request. Send a new ID.",
       "content": {
        "application/json": {
         "schema": {
@@ -5438,6 +5444,12 @@
        },
        {
         "code": "work_order_locked"
+       },
+       {
+        "code": "work_order_waiting_approval"
+       },
+       {
+        "code": "work_order_approval_rejected"
        },
        {
         "code": "work_order_move_invalid"
@@ -18085,7 +18097,7 @@
       ]
      },
      "409": {
-      "description": "`asset_retired`: This asset is retired, so it takes no changes.\n\n`id_taken`: That id already belongs to another record.\n\n`priority_setting_changed`: The site’s priority table changed. Read it again, then send the work order.\n\n`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_priority_changed`: The work order’s priority changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_media_uploading`: Wait for the files to finish uploading before closing this work order.\n\n`work_order_permit_not_met`: A person must meet the permit or lockout check before work starts.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_reason_required`: Give a reason for the move.\n\n`work_order_asset_missing`: The work order’s asset doesn’t exist at this site.\n\n`work_order_asset_retired`: The work order’s asset is retired.\n\n`work_order_location_missing`: The work order’s location doesn’t exist at this site.\n\n`work_order_sub_type_invalid`: That sub-type doesn’t belong to the work type.\n\n`work_order_place_fixed`: A work order’s asset and location can’t change.\n\n`work_order_follow_up_missing`: The work order this follows up doesn’t exist.\n\n`work_order_follow_up_fixed`: A work order’s follow-up link can’t change.\n\n`work_order_schedule_incomplete`: A schedule needs both a day and a shift, and a start time needs them too.\n\n`work_order_needs_schedule`: A scheduled work order needs a day and a shift.\n\n`work_order_shift_off`: That shift doesn’t run on that day.\n\n`work_order_shift_invalid`: That shift doesn’t exist at this site.\n\n`work_order_crew_invalid`: That crew doesn’t exist at this site.\n\n`work_order_person_invalid`: One of these people can’t be assigned at this site.\n\n`work_order_lead_twice`: The lead can’t also be listed as an assignee.\n\n`work_order_not_assigned`: This agent isn’t assigned to the work order.\n\n`work_order_hold_reason_invalid`: Choose a current hold reason.\n\n`work_order_hold_changed`: The hold changed. Check the current hold.\n\n`work_order_closeout_no_checklist`: Attach a checklist before completing this work order.\n\n`work_order_closeout_incomplete`: Fill in the required close-out fields and checklist steps first.\n\n`work_order_closeout_unconfirmed`: Confirm the close-out before moving this work order.\n\n`work_order_checkpoints_undecided`: Finish the route checkpoints first.\n\n`asset_location_missing`: The asset’s location doesn’t exist.\n\n`asset_location_other_site`: The asset’s location is at another site.\n\n`asset_parent_missing`: The parent asset doesn’t exist.\n\n`asset_parent_other_site`: The parent asset is at another site.\n\n`asset_parent_other_location`: The parent asset is at another location.\n\n`asset_parent_retired`: The parent asset is retired.\n\n`asset_created_retired`: A new asset can’t start as retired.\n\n`asset_type_archived`: That asset type is archived.\n\n`asset_type_other_organisation`: That asset type doesn’t exist.\n\n`asset_value_unknown_field`: The asset type has no such field.\n\n`asset_value_field_removed`: That field was removed from the asset type.\n\n`asset_value_invalid`: A field value doesn’t fit its field.\n\n`code_taken`: Another record already has that code.\n\n`location_cycle`: A location can’t be inside itself.\n\n`location_parent_missing`: The parent location doesn’t exist.\n\n`location_parent_other_site`: The parent location is at another site.\n\n`request_decided`: This request was already decided.\n\n`request_reason_required`: A reject needs a reason for the requester.\n\n`request_work_order_missing`: The work order to merge into doesn’t exist at this site.\n\n`request_work_order_not_new`: That work order can’t take this request.\n\n`request_work_order_locked`: The work order to merge into is closed or cancelled.\n\n`related_request_unavailable`: A related request is no longer available.\n\n`checklist_not_signed`: The checklist isn’t signed off yet.\n\n`mention_refused`: Someone this mentions can’t be mentioned on this work order. Mention only people and crews from its comments’ mentionable list.\n\n`comment_edit_window`: A comment can be edited for 15 minutes after it was posted. You can still withdraw it.\n\n`comment_withdrawn`: This comment was withdrawn, so it can’t change.\n\n`conflict`: This doesn’t fit what Hum holds now. Read the record again, then decide.",
+      "description": "`asset_retired`: This asset is retired, so it takes no changes.\n\n`id_taken`: That id already belongs to another record.\n\n`priority_setting_changed`: The site’s priority table changed. Read it again, then send the work order.\n\n`work_order_status_changed`: The work order’s status changed. Read it again, then decide.\n\n`work_order_priority_changed`: The work order’s priority changed. Read it again, then decide.\n\n`work_order_locked`: This work order is closed or cancelled, so it takes no changes.\n\n`work_order_media_uploading`: Wait for the files to finish uploading before closing this work order.\n\n`work_order_permit_not_met`: A person must meet the permit or lockout check before work starts.\n\n`work_order_waiting_approval`: The work order is waiting for a person to approve it, so work can’t start.\n\n`work_order_approval_rejected`: A person rejected the work order, so work can’t start until it is submitted again and approved.\n\n`work_order_move_invalid`: This work order can’t move to that status from here.\n\n`work_order_reason_required`: Give a reason for the move.\n\n`work_order_asset_missing`: The work order’s asset doesn’t exist at this site.\n\n`work_order_asset_retired`: The work order’s asset is retired.\n\n`work_order_location_missing`: The work order’s location doesn’t exist at this site.\n\n`work_order_sub_type_invalid`: That sub-type doesn’t belong to the work type.\n\n`work_order_place_fixed`: A work order’s asset and location can’t change.\n\n`work_order_follow_up_missing`: The work order this follows up doesn’t exist.\n\n`work_order_follow_up_fixed`: A work order’s follow-up link can’t change.\n\n`work_order_schedule_incomplete`: A schedule needs both a day and a shift, and a start time needs them too.\n\n`work_order_needs_schedule`: A scheduled work order needs a day and a shift.\n\n`work_order_shift_off`: That shift doesn’t run on that day.\n\n`work_order_shift_invalid`: That shift doesn’t exist at this site.\n\n`work_order_crew_invalid`: That crew doesn’t exist at this site.\n\n`work_order_person_invalid`: One of these people can’t be assigned at this site.\n\n`work_order_lead_twice`: The lead can’t also be listed as an assignee.\n\n`work_order_not_assigned`: This agent isn’t assigned to the work order.\n\n`work_order_hold_reason_invalid`: Choose a current hold reason.\n\n`work_order_hold_changed`: The hold changed. Check the current hold.\n\n`work_order_closeout_no_checklist`: Attach a checklist before completing this work order.\n\n`work_order_closeout_incomplete`: Fill in the required close-out fields and checklist steps first.\n\n`work_order_closeout_unconfirmed`: Confirm the close-out before moving this work order.\n\n`work_order_checkpoints_undecided`: Finish the route checkpoints first.\n\n`asset_location_missing`: The asset’s location doesn’t exist.\n\n`asset_location_other_site`: The asset’s location is at another site.\n\n`asset_parent_missing`: The parent asset doesn’t exist.\n\n`asset_parent_other_site`: The parent asset is at another site.\n\n`asset_parent_other_location`: The parent asset is at another location.\n\n`asset_parent_retired`: The parent asset is retired.\n\n`asset_created_retired`: A new asset can’t start as retired.\n\n`asset_type_archived`: That asset type is archived.\n\n`asset_type_other_organisation`: That asset type doesn’t exist.\n\n`asset_value_unknown_field`: The asset type has no such field.\n\n`asset_value_field_removed`: That field was removed from the asset type.\n\n`asset_value_invalid`: A field value doesn’t fit its field.\n\n`code_taken`: Another record already has that code.\n\n`location_cycle`: A location can’t be inside itself.\n\n`location_parent_missing`: The parent location doesn’t exist.\n\n`location_parent_other_site`: The parent location is at another site.\n\n`request_decided`: This request was already decided.\n\n`request_reason_required`: A reject needs a reason for the requester.\n\n`request_work_order_missing`: The work order to merge into doesn’t exist at this site.\n\n`request_work_order_not_new`: That work order can’t take this request.\n\n`request_work_order_locked`: The work order to merge into is closed or cancelled.\n\n`related_request_unavailable`: A related request is no longer available.\n\n`checklist_not_signed`: The checklist isn’t signed off yet.\n\n`mention_refused`: Someone this mentions can’t be mentioned on this work order. Mention only people and crews from its comments’ mentionable list.\n\n`comment_edit_window`: A comment can be edited for 15 minutes after it was posted. You can still withdraw it.\n\n`comment_withdrawn`: This comment was withdrawn, so it can’t change.\n\n`conflict`: This doesn’t fit what Hum holds now. Read the record again, then decide.",
       "content": {
        "application/json": {
         "schema": {
@@ -18128,6 +18140,12 @@
        },
        {
         "code": "work_order_permit_not_met"
+       },
+       {
+        "code": "work_order_waiting_approval"
+       },
+       {
+        "code": "work_order_approval_rejected"
        },
        {
         "code": "work_order_move_invalid"
@@ -19879,6 +19897,21 @@
                "title": {
                 "type": "string"
                },
+               "urgency": {
+                "type": "string",
+                "enum": [
+                 "emergency",
+                 "high",
+                 "low",
+                 "normal"
+                ]
+               },
+               "estimated_hours": {
+                "type": [
+                 "null",
+                 "number"
+                ]
+               },
                "lead_days": {
                 "type": [
                  "null",
@@ -19891,25 +19924,10 @@
                  "string"
                 ]
                },
-               "estimated_hours": {
-                "type": [
-                 "null",
-                 "number"
-                ]
-               },
                "meter_id": {
                 "type": [
                  "null",
                  "string"
-                ]
-               },
-               "urgency": {
-                "type": "string",
-                "enum": [
-                 "emergency",
-                 "high",
-                 "low",
-                 "normal"
                 ]
                },
                "mode": {
@@ -19996,11 +20014,11 @@
                "asset_code",
                "location_id",
                "title",
+               "urgency",
+               "estimated_hours",
                "lead_days",
                "sub_type_id",
-               "estimated_hours",
                "meter_id",
-               "urgency",
                "mode",
                "interval_days",
                "start_on",
@@ -20628,6 +20646,21 @@
               "title": {
                "type": "string"
               },
+              "urgency": {
+               "type": "string",
+               "enum": [
+                "emergency",
+                "high",
+                "low",
+                "normal"
+               ]
+              },
+              "estimated_hours": {
+               "type": [
+                "null",
+                "number"
+               ]
+              },
               "lead_days": {
                "type": [
                 "null",
@@ -20640,25 +20673,10 @@
                 "string"
                ]
               },
-              "estimated_hours": {
-               "type": [
-                "null",
-                "number"
-               ]
-              },
               "meter_id": {
                "type": [
                 "null",
                 "string"
-               ]
-              },
-              "urgency": {
-               "type": "string",
-               "enum": [
-                "emergency",
-                "high",
-                "low",
-                "normal"
                ]
               },
               "mode": {
@@ -20743,11 +20761,11 @@
               "asset_code",
               "location_id",
               "title",
+              "urgency",
+              "estimated_hours",
               "lead_days",
               "sub_type_id",
-              "estimated_hours",
               "meter_id",
-              "urgency",
               "mode",
               "interval_days",
               "start_on",
@@ -23355,6 +23373,21 @@
                "title": {
                 "type": "string"
                },
+               "urgency": {
+                "type": "string",
+                "enum": [
+                 "emergency",
+                 "high",
+                 "low",
+                 "normal"
+                ]
+               },
+               "estimated_hours": {
+                "type": [
+                 "null",
+                 "number"
+                ]
+               },
                "lead_days": {
                 "type": [
                  "null",
@@ -23367,25 +23400,10 @@
                  "string"
                 ]
                },
-               "estimated_hours": {
-                "type": [
-                 "null",
-                 "number"
-                ]
-               },
                "meter_id": {
                 "type": [
                  "null",
                  "string"
-                ]
-               },
-               "urgency": {
-                "type": "string",
-                "enum": [
-                 "emergency",
-                 "high",
-                 "low",
-                 "normal"
                 ]
                },
                "mode": {
@@ -23474,11 +23492,11 @@
                "asset_code",
                "location_id",
                "title",
+               "urgency",
+               "estimated_hours",
                "lead_days",
                "sub_type_id",
-               "estimated_hours",
                "meter_id",
-               "urgency",
                "mode",
                "interval_days",
                "start_on",
@@ -24106,6 +24124,21 @@
               "title": {
                "type": "string"
               },
+              "urgency": {
+               "type": "string",
+               "enum": [
+                "emergency",
+                "high",
+                "low",
+                "normal"
+               ]
+              },
+              "estimated_hours": {
+               "type": [
+                "null",
+                "number"
+               ]
+              },
               "lead_days": {
                "type": [
                 "null",
@@ -24118,25 +24151,10 @@
                 "string"
                ]
               },
-              "estimated_hours": {
-               "type": [
-                "null",
-                "number"
-               ]
-              },
               "meter_id": {
                "type": [
                 "null",
                 "string"
-               ]
-              },
-              "urgency": {
-               "type": "string",
-               "enum": [
-                "emergency",
-                "high",
-                "low",
-                "normal"
                ]
               },
               "mode": {
@@ -24221,11 +24239,11 @@
               "asset_code",
               "location_id",
               "title",
+              "urgency",
+              "estimated_hours",
               "lead_days",
               "sub_type_id",
-              "estimated_hours",
               "meter_id",
-              "urgency",
               "mode",
               "interval_days",
               "start_on",
@@ -32183,6 +32201,9 @@
             "request": {
              "type": "object",
              "properties": {
+              "id": {
+               "type": "string"
+              },
               "code": {
                "type": "string"
               },
@@ -32205,9 +32226,6 @@
                 "pending",
                 "rejected"
                ]
-              },
-              "id": {
-               "type": "string"
               },
               "version": {
                "type": "number"
@@ -32475,11 +32493,11 @@
               }
              },
              "required": [
+              "id",
               "code",
               "jobs",
               "site_id",
               "status",
-              "id",
               "version",
               "part_id",
               "available_actions",
@@ -32964,6 +32982,9 @@
             "request": {
              "type": "object",
              "properties": {
+              "id": {
+               "type": "string"
+              },
               "code": {
                "type": "string"
               },
@@ -32986,9 +33007,6 @@
                 "pending",
                 "rejected"
                ]
-              },
-              "id": {
-               "type": "string"
               },
               "version": {
                "type": "number"
@@ -33256,11 +33274,11 @@
               }
              },
              "required": [
+              "id",
               "code",
               "jobs",
               "site_id",
               "status",
-              "id",
               "version",
               "part_id",
               "available_actions",
@@ -45217,6 +45235,8 @@
        "work_order_follow_up_fixed",
        "work_order_schedule_incomplete",
        "work_order_needs_schedule",
+       "work_order_waiting_approval",
+       "work_order_approval_rejected",
        "work_order_shift_off",
        "work_order_shift_invalid",
        "work_order_crew_invalid",
@@ -46367,10 +46387,10 @@
      "meter": {
       "type": "object",
       "properties": {
-       "name": {
+       "id": {
         "type": "string"
        },
-       "id": {
+       "name": {
         "type": "string"
        },
        "unit": {
@@ -46395,8 +46415,8 @@
        }
       },
       "required": [
-       "name",
        "id",
+       "name",
        "unit",
        "kind",
        "flag_multiple",
@@ -50227,6 +50247,18 @@
        "string"
       ]
      },
+     "id": {
+      "type": "string"
+     },
+     "code": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "title": {
+      "type": "string"
+     },
      "priority": {
       "type": "number",
       "enum": [
@@ -50236,13 +50268,10 @@
        4
       ]
      },
-     "title": {
-      "type": "string"
-     },
-     "code": {
+     "estimated_hours": {
       "type": [
        "null",
-       "string"
+       "number"
       ]
      },
      "status": {
@@ -50257,15 +50286,6 @@
        "requested",
        "scheduled",
        "to_plan"
-      ]
-     },
-     "id": {
-      "type": "string"
-     },
-     "estimated_hours": {
-      "type": [
-       "null",
-       "number"
       ]
      },
      "scheduled_day": {
@@ -50287,12 +50307,12 @@
      "asset",
      "locations",
      "assigned",
-     "priority",
-     "title",
-     "code",
-     "status",
      "id",
+     "code",
+     "title",
+     "priority",
      "estimated_hours",
+     "status",
      "scheduled_day",
      "scheduled_shift_id"
     ]
@@ -58695,6 +58715,9 @@
        "type": "string"
       }
      },
+     "id": {
+      "type": "string"
+     },
      "link": {
       "anyOf": [
        {
@@ -58706,9 +58729,6 @@
       ]
      },
      "name": {
-      "type": "string"
-     },
-     "id": {
       "type": "string"
      },
      "email": {
@@ -58774,9 +58794,9 @@
      "may_edit_company_role",
      "addable_sites",
      "sign_in_sites",
+     "id",
      "link",
      "name",
-     "id",
      "email",
      "access",
      "initials",
@@ -67897,8 +67917,8 @@
     "required": [
      "2",
      "1",
-     "3",
-     "4"
+     "4",
+     "3"
     ]
    },
    "TimeCategory": {
@@ -70939,6 +70959,14 @@
   {
    "code": "work_order_needs_schedule",
    "message": "A scheduled work order needs a day and a shift."
+  },
+  {
+   "code": "work_order_waiting_approval",
+   "message": "The work order is waiting for a person to approve it, so work can’t start."
+  },
+  {
+   "code": "work_order_approval_rejected",
+   "message": "A person rejected the work order, so work can’t start until it is submitted again and approved."
   },
   {
    "code": "work_order_shift_off",
@@ -76382,7 +76410,7 @@
   {
    "name": "propose_work_order_status",
    "title": "Move a work order’s status",
-   "description": "Propose a move, or make it immediately with the status grant. Supply the current status as from (to_plan before planning). For hold supply reason_key and optionally note. For resume supply only the open hold_id instead of from. A person must satisfy permit and checklist gates.",
+   "description": "Propose a move, or make it immediately with the status grant. Supply the current status as from (to_plan before planning). For hold supply reason_key and optionally note. For resume supply only the open hold_id instead of from. A person must satisfy permit and checklist gates. Work waiting for a person's approval, or rejected, can't start.",
    "calls": [
     "POST /api/work-orders/:id/plan",
     "POST /api/work-orders/:id/schedule",

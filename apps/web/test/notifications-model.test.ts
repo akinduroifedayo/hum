@@ -20,6 +20,7 @@ import {
   pendingAssetStep,
   recordTarget,
   rowText,
+  upgradeOrderOpen,
   waitingRows,
   whatText,
   whenText,
@@ -134,6 +135,40 @@ describe("rows", () => {
     assert.equal(text.title, "PM work orders");
     assert.equal(text.what, "3 created today");
     assert.equal(text.who, "Hum");
+  });
+
+  it("shows the upgrade's approvals as one row from Hum that opens Approvals (#1481)", () => {
+    const summary = row({
+      kind: "approval_upgrade_summary",
+      record_table: "site",
+      record_id: "00000000-0000-4000-8000-000000000d02",
+      code: null,
+      title: "Approvals",
+      what: {
+        kind: "approval_upgrade_summary",
+        key: "session.notifications.what.approvalUpgradeSummary",
+        params: { count: 3 },
+      },
+      actor: null,
+    });
+    const text = rowText(summary, NOW, TZ);
+    assert.equal(text.icon, "approval");
+    assert.equal(text.title, "Approvals");
+    assert.equal(
+      text.what,
+      "3 work orders from before the upgrade wait for your approval.",
+    );
+    assert.equal(text.who, "Hum");
+    assert.equal(text.grouped, false);
+    assert.deepEqual(recordTarget(summary), { kind: "approvals" });
+    const link = upgradeOrderOpen(summary, {
+      id: "wo2",
+      code: "WO-2",
+      title: "Seal",
+    });
+    assert.equal(link.id, summary.id);
+    assert.equal(link.site_id, summary.site_id);
+    assert.deepEqual(recordTarget(link), { kind: "work_order", id: "wo2" });
   });
 
   it("groups updates to one record as N updates", () => {

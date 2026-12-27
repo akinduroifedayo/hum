@@ -64,8 +64,8 @@ import type {
   WorkOrdersResult,
 } from "../work-orders-api.ts";
 import { codeOf, refusalText } from "../work-orders-model.ts";
+import { OrderStatePill } from "./OrderApproval.tsx";
 import type { ChecklistHandle } from "./useChecklist.ts";
-import { StatusPill } from "./WorkOrderStatusPill.tsx";
 
 type Editing = { kind: "step"; id: string } | { kind: "new" } | null;
 type TemplatePanel = "save" | "use" | null;
@@ -725,7 +725,7 @@ function StepRowView({
               >
                 {f.label}
               </button>
-              <StatusPill status={f.status} />
+              <OrderStatePill order={f} />
             </p>
           ))}
         </div>

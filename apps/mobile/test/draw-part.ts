@@ -12,6 +12,8 @@ export const schemes = ["light", "dark"] as const;
 export const platforms = ["ios", "android"] as const;
 
 export type Look = {
+  width?: number;
+  height?: number;
   platform?: NativePlatform;
   scheme?: Scheme;
   fontScale?: number;
@@ -29,6 +31,8 @@ export function stage(
     platform = "ios",
     scheme = "light",
     fontScale = 1,
+    width = 390,
+    height = 800,
     extra = {},
     more = [],
   }: Look = {},
@@ -37,7 +41,7 @@ export function stage(
     {
       platform,
       fontScale,
-      width: 390,
+      width,
       sync: { kind: "synced", ago: "just-now" },
     },
     file,
@@ -51,6 +55,7 @@ export function stage(
         colors: humTheme[scheme],
         type: phoneType[platform],
       }),
+      useWindowDimensions: () => ({ width, height }),
       ...extra,
     },
     more,

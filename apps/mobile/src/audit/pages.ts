@@ -57,6 +57,8 @@ export function useAuditPages(
   const [older, setOlder] = useState<Older>("idle");
   const [attempt, setAttempt] = useState(0);
   const request = useRef(0);
+  /** What the person last asked for that Hum answered. */
+  const answered = useRef("");
   const latest = useRef({ source, filter });
   latest.current = { source, filter };
   const lost = (error: string): error is "signed_out" | "session_ended" =>
@@ -80,9 +82,12 @@ export function useAuditPages(
       return;
     }
     setLoad("asking");
-    void s.api.page(f).then((answer) => {
+    // The same ask once more is a sync's or a connection's, not the person's.
+    const ask = `${scopeId} ${key} ${attempt}`;
+    void s.api.page(f, answered.current === ask).then((answer) => {
       if (mine !== request.current) return;
       if (answer.kind === "ok") {
+        answered.current = ask;
         const next = trailFrom(key, answer.value, Date.now());
         auditMemory.write(at, next);
         setLoaded({ scopeId, trail: next });

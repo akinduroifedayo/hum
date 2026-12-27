@@ -2016,6 +2016,8 @@ export const session = {
     "Import records and undo an import batch",
   "session.roles.permissions.setUpApprovalRules.specLabel":
     "Set up approval rules and reassign a waiting approval",
+  "session.roles.permissions.decideWorkOrderApproval.specLabel":
+    "Decide a work order approval a rule names you for",
   "session.roles.permissions.planWorkOrders.specLabel":
     "Create, assign and schedule work orders",
   "session.roles.permissions.lockWeek.specLabel":
@@ -2156,6 +2158,8 @@ export const session = {
   "session.work-order-priority.urgencyLines.low": "Can wait",
   "session.work-order-priority.priorityRuleText":
     "Crit {level} with {urgencyLabels} urgency gives Priority {priority}.",
+  "session.work-order-approval.waiting": "Waiting for approval",
+  "session.work-order-approval.rejected": "Rejected",
   "session.work-order-readiness.readinessCheckLabels.parts_kitted":
     "Parts kitted",
   "session.work-order-readiness.readinessCheckLabels.machine_available":
@@ -2342,6 +2346,29 @@ export const session = {
   "session.notifications.what.priorityOne": "Priority 1 created",
   "session.notifications.what.safetyProcedureWaiting":
     "Safety procedure waiting for your approval",
+  "session.notifications.what.approvalWaiting": "Waiting for your approval.",
+  "session.notifications.what.approvalWaitingAskedBy":
+    "Waiting for your approval. Asked by {who}.",
+  "session.notifications.what.approvalWaitingPm":
+    "Waiting for your approval. Raised by the PM {pm}.",
+  "session.notifications.what.approvalStartedFirst":
+    "Started before approval. It’s emergency work, so it didn’t wait for you.",
+  "session.notifications.what.approvalUpgradeSummary": {
+    one: "{count} work order from before the upgrade waits for your approval.",
+    other:
+      "{count} work orders from before the upgrade wait for your approval.",
+  },
+  "session.notifications.what.approvalApproved": "Approved",
+  "session.notifications.what.approvalApprovedBy": "Approved by {who}.",
+  "session.notifications.what.approvalApprovedCanStart":
+    "Approved by {who}. It can start once its other checks are met.",
+  "session.notifications.what.approvalRejected": "Rejected",
+  "session.notifications.what.approvalRejectedBy": "Rejected by {who}.",
+  "session.notifications.what.approvalRejectedReason":
+    "Rejected by {who}. {reason}",
+  "session.notifications.what.approvalReassigned": "Approval reassigned",
+  "session.notifications.what.approvalReassignedBy":
+    "The approval moved to {to}. Reassigned by {who}.",
   "session.notifications.what.documentNeedsUpdate": "Marked Needs update",
   "session.notifications.what.equipmentFlagged": "Equipment flagged",
   "session.notifications.what.flagHandled": "Your flag was handled",
@@ -2369,6 +2396,7 @@ export const session = {
   },
   "session.notifications.what.homeDefaultChanged": "Home default changed",
   "session.notifications.title.pmWorkOrders": "PM work orders",
+  "session.notifications.title.approvals": "Approvals",
   "session.notifications.push.overdueMore": {
     one: "Overdue · {count} more due or overdue",
     other: "Overdue · {count} more due or overdue",
@@ -2460,6 +2488,11 @@ export const session = {
   "session.notificationSettings.events.safety": "On-the-spot Safety raised",
   "session.notificationSettings.events.priorityOne":
     "Priority 1 work order created",
+  "session.notificationSettings.events.approvalsWaiting":
+    "Approvals waiting for me",
+  "session.notificationSettings.events.approvalOutcome":
+    "Approved, rejected or reassigned",
+  "session.notificationSettings.rejectionsOnly": "Rejections only",
   "session.notificationSettings.events.document":
     "Document marked Needs update",
   "session.notificationSettings.events.mentioned": "I’m mentioned",
@@ -3869,4 +3902,15 @@ export const session = {
   "session.pm-recovery-plan.closes": "window closes {day}",
   "session.pm-recovery-plan.closed": "window closed {day}",
   "session.pm-recovery-plan.slot": "Suggested {place}",
+  "session.approvalAskedAgain.because": "Asked again because {cause}.",
+  "session.approvalAskedAgain.estimatedCost":
+    "the estimated cost went from {from} to {to}",
+  "session.approvalAskedAgain.noEstimate": "no estimate",
+  "session.approvalAskedAgain.workType":
+    "the work type changed from {from} to {to}",
+  "session.approvalAskedAgain.asset": "the asset changed from {from} to {to}",
+  "session.approvalAskedAgain.location":
+    "the location changed from {from} to {to}",
+  "session.approvalAskedAgain.noPlace": "none",
+  "session.approvalAskedAgain.and": "{first} and {last}",
 } as const satisfies Catalog;

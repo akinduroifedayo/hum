@@ -375,12 +375,14 @@ describe("outside agents' grants and read-only (#573)", () => {
         "commentOnRecords",
         "chooseReadinessChecks",
         "markPartsKittedCheck",
+        "decideWorkOrderApproval",
       ])
         assert.ok(can("Planner", action as never), `a Planner holds ${action}`);
       for (const action of [
         "commentOnRecords",
         "chooseReadinessChecks",
         "markPartsKittedCheck",
+        "decideWorkOrderApproval",
         "markPermitOrLockoutCheck",
         "approveSafetyProcedure",
         "messageRequester",

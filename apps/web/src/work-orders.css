@@ -195,6 +195,90 @@
   flex: none;
   margin-top: 1px;
 }
+/* An approval: the stamp and words, never a pill. Amber only while it stops the start. */
+.wo-approval {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-unit);
+  color: var(--text-secondary);
+}
+.wo-approval.is-waiting {
+  color: var(--signal-amber-text);
+}
+.wo-approval > .shell-icon {
+  flex: none;
+}
+.wo-state {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-sm);
+}
+.wo-state.pill-end {
+  flex-direction: column;
+  align-items: flex-end;
+}
+.nq-approval {
+  justify-self: end;
+  /* Its stamp makes the line 2px taller than the row's own. */
+  margin-block: -1px;
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.nq-row > .pill-end {
+  min-width: max-content;
+}
+/* After a readiness word it takes a line of its own, and the row grows. */
+.nq-wait + .nq-approval {
+  grid-column: 2 / -1;
+}
+.wo-approval-note {
+  margin: 0;
+  padding: 0 var(--nq-pad);
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+/* It belongs to the panel above it, so it sits closer to that one. */
+.wo-lead + .wo-approval-note {
+  margin-top: calc(-1 * var(--space-sm));
+}
+.nq-checks > .wo-approval-note {
+  padding: 0 0 14px;
+}
+/* Whom a save will ask, above its button. */
+.wo-asks {
+  display: flex;
+  gap: var(--space-sm);
+  color: var(--text-primary);
+}
+.wo-asks > .shell-icon {
+  flex: none;
+  margin-block-start: 1px;
+}
+.wk-sheet-foot .wo-asks {
+  margin-block-end: var(--space-md);
+  font-size: 13px;
+  line-height: 18px;
+}
+/* Why the start is locked, beside its button: the words wrap, the row doesn't. */
+.nq-head-end:has(> .wo-held) {
+  flex: 1 1 0;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  min-width: 240px;
+}
+.nq-head-end:has(> .wo-held) > :not(.wo-held) {
+  flex: none;
+}
+.wo-held {
+  flex: 0 1 auto;
+  max-width: 44ch;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
 .wo-table-wrap {
   flex: none;
   scroll-margin-top: var(--space-sm);
@@ -541,7 +625,7 @@
 }
 .wo-narrow-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 104px;
+  grid-template-columns: minmax(0, 1fr) fit-content(52%);
   align-items: start;
   gap: var(--space-unit) var(--space-md);
   width: 100%;
@@ -954,6 +1038,13 @@
   color: var(--text-primary);
   cursor: pointer;
   overflow-wrap: anywhere;
+}
+/* An approval's reason is a sentence, so it sits above the button. */
+.wo-bar-lead:has(.wo-permit-link.is-reason) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.wo-permit-link.is-reason {
+  font-weight: 500;
 }
 .wo-permit-link svg {
   flex-shrink: 0;
@@ -2119,6 +2210,20 @@ td.wo-muted {
   line-height: 16px;
   color: var(--text-secondary);
 }
+/* Why it can't resume is a sentence, so it wraps and the header grows with it. */
+.wo-actions .wo-resume-consequence.is-held {
+  position: static;
+  display: block;
+  width: 0;
+  min-width: 100%;
+  text-align: end;
+  white-space: normal;
+}
+@media (min-width: 1280px) {
+  .wo-head:has(.wo-resume-consequence.is-held):not(:has(> .nq-back)) {
+    align-items: flex-start;
+  }
+}
 
 .wo-bar .wo-resume-group {
   display: grid;
@@ -3063,15 +3168,18 @@ td.wo-muted {
 }
 .wo-tray.is-beside .wo-card.nq-row {
   display: grid;
-  grid-template-columns: var(--nq-tile) minmax(0, 1fr) auto;
-  grid-template-rows: 20px 18px;
+  /* The state keeps to one line while the code still fits beside it. */
+  grid-template-columns:
+    var(--nq-tile) minmax(0, 1fr)
+    fit-content(calc(100% - var(--nq-tile) - 24px - 4em));
+  grid-template-rows: minmax(20px, auto) minmax(18px, auto);
   align-content: center;
   align-items: center;
   gap: 0 12px;
   box-sizing: border-box;
   width: 100%;
-  height: var(--nq-row);
-  padding: 0 16px;
+  min-height: var(--nq-row);
+  padding: 8px 16px;
   border: 0;
   border-bottom: 1px solid var(--border-hairline);
   border-radius: 0;
@@ -3133,9 +3241,15 @@ td.wo-muted {
 .nq-wait.is-waiting {
   color: var(--signal-amber-text);
 }
+.nq-wait {
+  text-align: end;
+  white-space: normal;
+}
+/* The place shortens first; the other marks take a new line when it can't. */
 .nq-meta {
   grid-column: 2;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -3150,6 +3264,8 @@ td.wo-muted {
   letter-spacing: 0;
 }
 .nq-place {
+  flex: 1 1 0;
+  max-width: max-content;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3161,6 +3277,8 @@ td.wo-muted {
 }
 .nq-priority {
   flex: none;
+  /* It may use a little of the space before the state, so it wraps last. */
+  margin-inline-end: -4px;
   color: var(--text-primary);
 }
 .nq-full {
@@ -4048,11 +4166,11 @@ li[data-met="true"] .nq-check-state {
 /* In a narrow list a code that will not fit is left out, never cut short. */
 @media (max-width: 1439px) {
   .nq-meta {
-    flex-wrap: wrap;
     overflow: hidden;
-    height: 18px;
+    height: 1lh;
   }
   .nq-place {
+    flex: 0 1 auto;
     order: 1;
   }
 }

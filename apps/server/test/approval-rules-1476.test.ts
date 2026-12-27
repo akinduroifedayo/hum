@@ -352,7 +352,7 @@ it("applies the first rule in the list that matches, once the site is on", async
         asset_id: null,
         ...work,
       })
-    )?.name ?? null;
+    )?.rule.name ?? null;
 
   const dear = { asset_id: pump, estimated_cost: 1000.01 };
   assert.equal(await first(dear), null, "the site is off");

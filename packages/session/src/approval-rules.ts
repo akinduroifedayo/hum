@@ -1,3 +1,4 @@
+import type { ApprovalFactRead } from "./approval-asked-again.ts";
 import {
   amount,
   bool,
@@ -10,6 +11,11 @@ import {
   str,
 } from "./parse.ts";
 import { type Role, roles } from "./roles.ts";
+import {
+  type ApprovalAsksOn,
+  type ApprovalWaitsFor,
+  waitsForOf,
+} from "./work-order-approval.ts";
 import {
   isWorkType,
   validEstimatedCost,
@@ -82,6 +88,19 @@ export interface ApprovalRulesView {
   rules: ApprovalRule[];
   /** Only for someone who may set the rules up. */
   choices?: ApprovalChoices;
+  /** What waits under each rule now, oldest first. Only with `choices`. */
+  waiting?: ApprovalWaiting[];
+}
+
+/** A work order that waits under a rule, as its setup lists it. */
+export interface ApprovalWaiting {
+  rule_id: string;
+  /** The work order's. */
+  id: string;
+  code: string | null;
+  title: string;
+  estimated_cost: number | null;
+  waits_for: ApprovalWaitsFor;
 }
 
 export interface ApprovalRuleInput {
@@ -177,17 +196,85 @@ export interface ApprovalWork {
   within: ReadonlySet<string>;
 }
 
+/** The facts that keep the rule from matching, one for each condition not met. */
+function unmetFacts(
+  { work_type, cost_over, place }: Conditions,
+  work: ApprovalWork,
+): ApprovalFactRead[] {
+  const { estimated_cost } = work;
+  const unmet: ApprovalFactRead[] = [];
+  if (
+    cost_over !== null &&
+    (estimated_cost === null || estimated_cost <= cost_over)
+  )
+    unmet.push("estimated_cost");
+  if (work_type !== null && work_type !== work.work_type)
+    unmet.push("work_type");
+  if (place !== null && !work.within.has(place.id)) unmet.push(place.kind);
+  return unmet;
+}
+
 /** Whether every condition of the rule matches (rule 3). */
-export function approvalRuleMatches(
+export const approvalRuleMatches = (
   rule: Conditions,
   work: ApprovalWork,
-): boolean {
-  return (
-    (rule.work_type === null || rule.work_type === work.work_type) &&
-    (rule.cost_over === null ||
-      (work.estimated_cost !== null && work.estimated_cost > rule.cost_over)) &&
-    (rule.place === null || work.within.has(rule.place.id))
+): boolean => unmetFacts(rule, work).length === 0;
+
+/**
+ * The facts by which an edit crossed a rule, whichever rule then asks: each
+ * is a condition, of a rule that is on and matches now, that wasn't met
+ * before. None when no rule matches that didn't already (rule 9).
+ */
+export function approvalFactsCrossed(
+  rules: readonly (Conditions & Pick<ApprovalRule, "enabled">)[],
+  work: ApprovalWork,
+  before: ApprovalWork,
+): ApprovalFactRead[] {
+  return [
+    ...new Set(
+      rules
+        .filter((rule) => rule.enabled && approvalRuleMatches(rule, work))
+        .flatMap((rule) => unmetFacts(rule, before)),
+    ),
+  ];
+}
+
+/** Work before an edit, and which edits ask about it. */
+export interface ApprovalEdit {
+  before: ApprovalWork;
+  asks_on: ApprovalAsksOn;
+}
+
+const sameWork = (a: ApprovalWork, b: ApprovalWork) =>
+  a.work_type === b.work_type &&
+  a.estimated_cost === b.estimated_cost &&
+  a.within.size === b.within.size &&
+  [...a.within].every((id) => b.within.has(id));
+
+/**
+ * The rule that asks about this work: the first that is on and matches (rule
+ * 3), or null. An edit that changes nothing the rules read asks nobody. Where
+ * only a crossing asks (rules 4 and 9), a rule has to match now that didn't
+ * before. Hum and the line above a save both read this. `rules` are in the
+ * site's order.
+ */
+export function approvalRuleAsked<
+  R extends Conditions & Pick<ApprovalRule, "enabled">,
+>(
+  rules: readonly R[],
+  work: ApprovalWork,
+  edit: ApprovalEdit | null = null,
+): R | null {
+  if (edit && sameWork(edit.before, work)) return null;
+  const matching = rules.filter(
+    (rule) => rule.enabled && approvalRuleMatches(rule, work),
   );
+  if (
+    edit?.asks_on === "crossing" &&
+    approvalFactsCrossed(rules, work, edit.before).length === 0
+  )
+    return null;
+  return matching[0] ?? null;
 }
 
 /** The place itself and all that sits under it, at any depth. */
@@ -243,6 +330,17 @@ function parsePerson(value: unknown, path: string): ApprovalPerson {
   };
 }
 
+export function approvalApproverOf(value: unknown): ApprovalApprover {
+  const approver = object(value, "approver");
+  return approver.kind === "role"
+    ? {
+        kind: "role",
+        role: role(approver.role, "approver.role"),
+        holders: amount(approver.holders, "approver.holders"),
+      }
+    : { kind: "person", ...parsePerson(approver, "approver") };
+}
+
 function placeKind(value: unknown, path: string): "asset" | "location" {
   if (value !== "asset" && value !== "location")
     throw new SessionViewError(path);
@@ -251,7 +349,6 @@ function placeKind(value: unknown, path: string): "asset" | "location" {
 
 function parseRule(value: unknown): ApprovalRule {
   const rule = object(value, "approval_rule");
-  const approver = object(rule.approver, "approver");
   const place = rule.place === null ? null : object(rule.place, "place");
   if (rule.work_type !== null && !isWorkType(rule.work_type))
     throw new SessionViewError("approval_rule.work_type");
@@ -271,14 +368,7 @@ function parseRule(value: unknown): ApprovalRule {
       code: str(place.code, "place.code"),
       name: str(place.name, "place.name"),
     },
-    approver:
-      approver.kind === "role"
-        ? {
-            kind: "role",
-            role: role(approver.role, "approver.role"),
-            holders: amount(approver.holders, "approver.holders"),
-          }
-        : { kind: "person", ...parsePerson(approver, "approver") },
+    approver: approvalApproverOf(rule.approver),
     backup: parsePerson(rule.backup, "backup"),
     forbid_own_request: bool(
       rule.forbid_own_request,
@@ -314,6 +404,21 @@ function parseChoices(value: unknown): ApprovalChoices {
   };
 }
 
+function parseWaiting(value: unknown): ApprovalWaiting {
+  const row = object(value, "waiting");
+  return {
+    rule_id: str(row.rule_id, "waiting.rule_id"),
+    id: str(row.id, "waiting.id"),
+    code: row.code === null ? null : str(row.code, "waiting.code"),
+    title: str(row.title, "waiting.title"),
+    estimated_cost:
+      row.estimated_cost === null
+        ? null
+        : amount(row.estimated_cost, "waiting.estimated_cost"),
+    waits_for: waitsForOf(object(row.waits_for, "waits_for")),
+  };
+}
+
 export function parseApprovalRules(body: unknown): ApprovalRulesView {
   const view = object(body, "approval_rules");
   return {
@@ -323,5 +428,8 @@ export function parseApprovalRules(body: unknown): ApprovalRulesView {
     ...(view.choices === undefined
       ? {}
       : { choices: parseChoices(view.choices) }),
+    ...(view.waiting === undefined
+      ? {}
+      : { waiting: list(view.waiting, "waiting").map(parseWaiting) }),
   };
 }
