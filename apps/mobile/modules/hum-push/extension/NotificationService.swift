@@ -79,6 +79,7 @@ final class NotificationService: UNNotificationServiceExtension {
     var tap = ["hum_record_table": text.recordTable, "hum_record_id": text.recordId]
     if let siteId = text.siteId { tap["hum_site_id"] = siteId }
     if let code = text.code { tap["hum_record_code"] = code }
+    if let approvalId = text.approvalId { tap["hum_approval_id"] = approvalId }
     content.userInfo["body"] = tap
     // The Keychain read is the last check before handing text to iOS.
     guard HumPushKeychain.wakeAccess() == access else {
@@ -154,7 +155,8 @@ private struct Wake {
 }
 
 /// What the push shows: the server's text and the record it opens, with the
-/// record's site (a tap switches there first) and code when Hum sent them.
+/// record's site (a tap switches there first) and code when Hum sent them,
+/// and the approval a waiting one's push opens (#1488).
 private struct WakeText {
   let title: String
   let body: String
@@ -162,29 +164,34 @@ private struct WakeText {
   let recordId: String
   let siteId: String?
   let code: String?
+  let approvalId: String?
 
-  /// The authenticated plaintext repeats the packet's scope.
+  /// The authenticated plaintext repeats the packet's scope. It names an
+  /// `approval_id` only for an approval that waits.
   init?(sealed data: Data, scope: String) {
     guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
       json["scope"] as? String == scope
     else { return nil }
-    self.init(text: json, record: json)
+    self.init(text: json, record: json, approvalId: json["approval_id"])
   }
 
-  /// `GET /api/push/wakes/:wakeId`: `{ wake_id, text: { title, body }, notification: { record_table, record_id, site_id, code, … } }`,
-  /// only when it is for this wake.
+  /// `GET /api/push/wakes/:wakeId`: `{ wake_id, text: { title, body }, notification: { record_table, record_id, site_id, code, kind, approval_id, … } }`,
+  /// only when it is for this wake. Every approval kind names its approval
+  /// here; only one that waits opens it, and the others open the work order.
   init?(fetched data: Data, wakeId: String) {
     guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
       json["wake_id"] as? String == wakeId,
       let text = json["text"] as? [String: Any],
       let record = json["notification"] as? [String: Any]
     else { return nil }
-    self.init(text: text, record: record)
+    self.init(
+      text: text, record: record,
+      approvalId: record["kind"] as? String == "approval_waiting" ? record["approval_id"] : nil)
   }
 
   /// A blank body or record is no text, as `decide` in src/push/receive.ts
-  /// reads it; a missing or blank site or code is none.
-  private init?(text: [String: Any], record: [String: Any]) {
+  /// reads it; a missing or blank site, code or approval is none.
+  private init?(text: [String: Any], record: [String: Any], approvalId: Any?) {
     guard let title = text["title"] as? String, let body = text["body"] as? String,
       let recordTable = record["record_table"] as? String, let recordId = record["record_id"] as? String,
       ![body, recordTable, recordId].contains(where: { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
@@ -195,6 +202,7 @@ private struct WakeText {
     self.recordId = recordId
     siteId = filled(record["site_id"])
     code = filled(record["code"])
+    self.approvalId = filled(approvalId)
   }
 }
 

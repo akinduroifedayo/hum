@@ -111,6 +111,8 @@ export interface RecordActivityState {
   setKind: (kind: string | null) => void;
   loadMore: () => void;
   retry: () => void;
+  /** `retry` when no person asked. */
+  readAgain: () => void;
   onOpenTrail?: () => void;
   /** Opens a request from this record's Activity, naming it by `source` (#764). */
   onOpenRequest?: (
@@ -127,7 +129,7 @@ export interface RecordActivityState {
  * One record's Activity from the audit trail, newest first, 50 at a time.
  * Null when the shell gives no audit trail or the role may not see it.
  * Every write Hum answers (`writeSignal`) loads it again, keeping what shows
- * until the new page answers.
+ * until the new page answers. Only a read the person asked for says it's theirs.
  */
 export function useRecordActivity(
   table: ActivityTable,
@@ -158,7 +160,7 @@ export function useRecordActivity(
     key: string;
     total: number;
   } | null>(null);
-  const [reloads, setReloads] = useState(0);
+  const [reloads, setReloads] = useState({ asked: 0, again: 0 });
   const writes = useSyncExternalStore(
     writeSignal.subscribe,
     writeSignal.current,
@@ -195,17 +197,26 @@ export function useRecordActivity(
   );
   const currentAsk = useRef(ask);
   currentAsk.current = ask;
+  /** What the person last asked for, and the last of it Hum answered. */
+  const opened = useRef("");
+  const answered = useRef("");
+  const readAgain = useCallback(
+    () => setReloads((n) => ({ ...n, again: n.again + 1 })),
+    [],
+  );
   const cursor = useRef<string | null>(null);
   cursor.current = state.key === key ? state.nextCursor : null;
 
   const fetchPage = useCallback(
-    (append: boolean) => {
+    (append: boolean, automatic = false) => {
       if (!api || !allowed) return;
+      const asking = opened.current;
       const wanted = activityFilter(table, recordId, kind);
       if (append && cursor.current) wanted.cursor = cursor.current;
-      api.page(siteId, wanted).then((result) => {
+      api.page(siteId, wanted, automatic).then((result) => {
         if (currentAsk.current !== ask) return;
         if (result.ok) {
+          answered.current = asking;
           dispatch({ type: "loaded", key, page: result.value, append });
           if (kind === null && !append)
             setAllCount({ key: recordAsk, total: result.value.total });
@@ -230,18 +241,19 @@ export function useRecordActivity(
   );
 
   useEffect(() => {
-    void reloads;
     if (!allowed) return;
     dispatch({ type: "open", key });
-    fetchPage(false);
+    const own = `${key} ${reloads.asked}`;
+    opened.current = own;
+    fetchPage(false, answered.current === own);
   }, [allowed, key, fetchPage, reloads]);
 
   // Comes back with the link: what loaded stays until the new page answers.
   const wasOnline = useRef(online);
   useEffect(() => {
-    if (online && !wasOnline.current) setReloads((n) => n + 1);
+    if (online && !wasOnline.current) readAgain();
     wasOnline.current = online;
-  }, [online]);
+  }, [online, readAgain]);
 
   if (!context || !allowed) return null;
   const kinds = activityKinds(table);
@@ -273,9 +285,10 @@ export function useRecordActivity(
       fetchPage(true);
     },
     retry: () => {
-      setReloads((n) => n + 1);
+      setReloads((n) => ({ ...n, asked: n.asked + 1 }));
       if (thread?.failed) thread.reload();
     },
+    readAgain,
     onOpenTrail:
       onOpenTrail && table !== "pm"
         ? () => onOpenTrail({ id: recordId, table, label })

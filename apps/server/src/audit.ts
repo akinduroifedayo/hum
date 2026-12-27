@@ -14,6 +14,8 @@ import {
   type AgentProposalField,
   type AgentProposalKind,
   AI_FEATURES,
+  type ApprovalAskedAgain,
+  type ApprovalMatch,
   type AuditEntryView,
   type AuditError,
   type AuditExport,
@@ -25,6 +27,8 @@ import {
   agentProposalClosedAs,
   agentProposalKinds,
   agentRowLabel,
+  askedAgainOf,
+  askedAgainText,
   auditActivityKinds,
   auditDisplayWords,
   auditKinds,
@@ -42,6 +46,7 @@ import {
   defaultCloseOutSetting,
   defaultLabourSetting,
   defaultPrioritySetting,
+  estimatedCostText,
   firstNameOf,
   GRANT_ACTIONS,
   type HoldReason,
@@ -124,6 +129,7 @@ import { csvCell } from "./csv.ts";
 import { answerOnce, type KeyRequest, savedJson } from "./key-requests.ts";
 import { readLabourSetting } from "./labour.ts";
 import { workPhotoNumber } from "./main-photo.ts";
+import { toldOf } from "./work-order-approval-reads.ts";
 
 export { csvCell };
 
@@ -148,11 +154,13 @@ export { csvCell };
 type Db = Pool | PoolClient;
 
 export interface AuditService {
+  /** `automatic` when no person asked for it, so it tells them of no rejection. */
   page(
     personId: string,
     siteId: string,
     filter: AuditFilter,
     size?: number,
+    automatic?: boolean,
   ): Promise<AuditPage | AuditError>;
   /**
    * A CSV at once, or a background export over the threshold. `worded` puts
@@ -245,6 +253,8 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "work_order_time_cost",
   "site_other_cost_setting",
   "approval_rule",
+  "work_order_approval",
+  "work_order_approval_decision",
   "work_order_other_cost",
   "work_order_part_reservation",
   "work_order_part_pick",
@@ -322,7 +332,8 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'site_shift' THEN 'Settings' WHEN 'site_crew' THEN 'Settings'
   WHEN 'site_labour_setting' THEN 'Settings' WHEN 'labour_rate' THEN 'Settings'
   WHEN 'work_order_time_cost' THEN 'Work orders'
-  WHEN 'approval_rule' THEN 'Settings'
+  WHEN 'approval_rule' THEN 'Settings' WHEN 'work_order_approval' THEN 'Work orders'
+  WHEN 'work_order_approval_decision' THEN 'Work orders'
   WHEN 'site_other_cost_setting' THEN 'Settings' WHEN 'work_order_other_cost' THEN 'Work orders'
   WHEN 'work_order_part_reservation' THEN 'Work orders'
   WHEN 'work_order_part_pick' THEN 'Work orders'
@@ -383,7 +394,7 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'pm_ai_draft', 'pm_ai_field', 'pm_procedure', 'pm_interval_proposal', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
                         'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result',
                         'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
-                        'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick') THEN 'Work'
+                        'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick') THEN 'Work'
   -- An asset's or location's proposal is a field edit there (issue 575).
   WHEN e.table_name = 'agent_proposal'
        AND e.after_value ->> 'kind' NOT IN ('asset_create', 'asset_change',
@@ -577,7 +588,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ('media', 'work_order_time', 'work_order_closeout',
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checkpoint_result',
                                  'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
-                                 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick') THEN 'work_order'
+                                 'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick') THEN 'work_order'
            WHEN e.table_name IN ('asset_downtime','meter','meter_reading','meter_decision') THEN 'asset'
            WHEN e.table_name IN ('pm_cycle_outcome', 'pm_procedure', 'pm_interval_proposal') THEN 'pm'
            WHEN e.table_name IN ${PM_DRAFT_TABLES_SQL} THEN (${PM_DRAFT_SUBJECT_SQL}).kind
@@ -625,7 +636,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
              THEN e.after_value ->> 'site_id'
            WHEN e.table_name IN ('media', 'work_order_time', 'checklist_step', 'checklist_result',
                                  'checklist_signoff', 'checkpoint_result', 'closeout_ai_field', 'work_order_time_cost',
-                                 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick')
+                                 'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick')
              THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name = 'serial_spare_repair_cycle' THEN e.after_value ->> 'repair_work_order_id'
            WHEN e.table_name = 'serial_spare_action' THEN
@@ -696,6 +707,13 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                         ELSE (e.after_value ->> 'comment_id')::uuid END
     ) on_record ON true
     WHERE e.organisation_id = ${org}::uuid
+      -- Keys don't read approvals: not who one waits for, nor who decided and why.
+      AND (e.table_name NOT IN ('work_order_approval', 'work_order_approval_decision')
+        OR NOT EXISTS (SELECT 1 FROM agent a WHERE a.id::text = ${me}))
+      -- The decision is its own entry, so the approval it moves on isn't one.
+      AND NOT (e.table_name = 'work_order_approval' AND e.action = 'update'
+               AND e.before_value ->> 'state' = 'waiting'
+               AND e.after_value ->> 'state' IN ('approved', 'rejected'))
       AND (e.table_name <> 'document_note'
         OR CASE WHEN e.site_id IS NULL THEN ${editsCompanyDocuments}::boolean
                 ELSE ${editsSiteDocuments}::boolean END)
@@ -705,7 +723,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'checkpoint_result', 'asset_downtime', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field', 'pm_ai_field', 'pm_procedure',
                                  'site_labour_setting', 'labour_rate', 'work_order_time_cost', 'site_other_cost_setting', 'approval_rule',
-                                 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance', 'part_movement', 'part_transfer_site', 'part_bin_count', 'part_bin_count_reversal', 'part_stock_target', 'serial_spare_action', 'serial_spare_repair_cycle')
+                                 'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance', 'part_movement', 'part_transfer_site', 'part_bin_count', 'part_bin_count_reversal', 'part_stock_target', 'serial_spare_action', 'serial_spare_repair_cycle')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
             -- A proposal shows when made, decided for good or sent back,
@@ -1029,6 +1047,7 @@ async function readRows(
   viewer: Viewer,
   filter: AuditFilter,
   limit: number | null,
+  rejectedBy?: Date,
 ): Promise<Row[]> {
   const sql = new Sql();
   const base = visibleEntries(sql, viewer);
@@ -1040,6 +1059,9 @@ async function readRows(
     // i18n-ignore: SQL cursor predicate
     after = `(e.sort_at, e.id) < (${sql.add(cursor.at)}::timestamptz, ${sql.add(cursor.id)}::bigint)`;
   }
+  if (rejectedBy)
+    after += ` AND e.table_name = 'work_order_approval_decision'
+      AND e.after_value ->> 'decision' = 'rejected' AND e.created_at <= ${sql.add(rejectedBy)}`;
   const people = sql.add(viewer.people);
   const site = sql.add(viewer.siteId);
   // i18n-ignore: SQL and its LIMIT clause
@@ -1813,6 +1835,18 @@ function fieldsOf(
     ];
 
   const fields: AuditField[] = [];
+  // What becomes of an approval names the rule that asked. Why it ended says
+  // that in its own words.
+  if (
+    row.table_name === "work_order_approval" &&
+    row.action === "update" &&
+    row.after_value.state !== "ended"
+  )
+    fields.push({
+      name: columnName(row.table_name, "rule_name"),
+      before: null,
+      after: show("rule_name", row.after_value.rule_name),
+    });
   if (row.action === "remove" || row.action === "restore") {
     const removed = row.action === "remove";
     fields.push({
@@ -3128,6 +3162,25 @@ function actionOf(row: Row, viewer: Viewer): string {
           : t("server.audit.approvalRule.off", { rule });
       return t("server.audit.approvalRule.changed", { rule });
     }
+    case "work_order_approval":
+      if (row.action === "create")
+        return after.resubmitted_from
+          ? t("server.workOrderApproval.submittedAgain")
+          : askedAgainIn(row)
+            ? t("server.workOrderApproval.askedAgain")
+            : t("server.workOrderApproval.asked");
+      if (changed.has("state")) return t("server.workOrderApproval.ended");
+      return changed.has("started_event_id")
+        ? t("server.workOrderApproval.startedBefore")
+        : t("server.workOrderApproval.reassigned");
+    case "work_order_approval_decision": {
+      const name = actorName(row);
+      if (after.decision === "rejected")
+        return t("server.workOrderApproval.rejectedThis", { name });
+      return after.own_request
+        ? t("server.workOrderApproval.approvedOwn", { name })
+        : t("server.workOrderApproval.approvedThis", { name });
+    }
     case "sync_conflict":
       if (after.route === "review_queue") {
         const held = heldForApproval(after);
@@ -3276,6 +3329,50 @@ function requestDecision(
   };
 }
 
+/** Why the approval this entry made was asked again; null when it wasn't, or Hum doesn't know. */
+function askedAgainIn({
+  table_name,
+  action,
+  after_value: { matched },
+}: Row): ApprovalAskedAgain | null {
+  return table_name === "work_order_approval" && action === "create"
+    ? askedAgainOf((matched as ApprovalMatch | null | undefined)?.asked_again)
+    : null;
+}
+
+function askedAgainFields(row: Row, currency: string): AuditField[] {
+  const again = askedAgainIn(row);
+  return again
+    ? [
+        {
+          name: t("server.workOrderApproval.askedAgainWhy"),
+          before: null,
+          after: askedAgainText(again, currency),
+        },
+      ]
+    : [];
+}
+
+function approvalDecisionFields(row: Row, currency: string): AuditField[] {
+  const { rule_name, estimated_cost } = row.after_value;
+  const field = (column: string, after: string): AuditField => ({
+    name: columnName(row.table_name, column),
+    before: null,
+    after,
+  });
+  return [
+    field("rule_name", String(rule_name)),
+    ...(estimated_cost === null
+      ? []
+      : [
+          field(
+            "estimated_cost",
+            estimatedCostText(currency, Number(estimated_cost)),
+          ),
+        ]),
+  ];
+}
+
 function toView(
   row: Row,
   viewer: Viewer,
@@ -3362,7 +3459,12 @@ function toView(
       ? [clashField(row, context)]
       : LABOUR_TABLES.includes(row.table_name)
         ? labourFields(row, context, viewer)
-        : fieldsOf(row, context, viewer.people, viewer.labour.cost),
+        : row.table_name === "work_order_approval_decision"
+          ? approvalDecisionFields(row, viewer.currency)
+          : [
+              ...askedAgainFields(row, viewer.currency),
+              ...fieldsOf(row, context, viewer.people, viewer.labour.cost),
+            ],
     actorId: row.created_by,
     actorName: row.source_name ?? actorName(row),
     actorRole: named ? null : actorRole,
@@ -3388,7 +3490,11 @@ function toView(
           },
         }
       : {}),
-    reason: recordText(row.event_reason_key, row.event_reason),
+    reason:
+      row.table_name === "work_order_approval_decision" &&
+      typeof row.after_value.reason === "string"
+        ? row.after_value.reason
+        : recordText(row.event_reason_key, row.event_reason),
     ...(row.proposed_by ? { proposedBy: row.proposed_by.name } : {}),
     ...(row.proposed_by?.kind === "integration"
       ? { proposedByKind: row.proposed_by.kind }
@@ -3693,14 +3799,25 @@ export function createAuditService({
     return mayDo(viewer.held, "exportAuditTrail") ? viewer : NOT_ALLOWED;
   }
 
+  /** Keeps that these entries told the person of the rejections among them (`toldOf`). */
+  async function tellOf(personId: string, rows: readonly Row[]) {
+    const rejected = rows.flatMap(({ table_name, after_value }) =>
+      table_name === "work_order_approval_decision" &&
+      after_value.decision === "rejected"
+        ? [String(after_value.approval_id)]
+        : [],
+    );
+    if (rejected.length > 0) await toldOf(pool, personId, rejected, "id");
+  }
+
   async function collect(
     db: Db,
     viewer: Viewer,
     filter: AuditFilter,
-  ): Promise<AuditEntryView[]> {
+  ): Promise<{ rows: Row[]; entries: AuditEntryView[] }> {
     const rows = await readRows(db, viewer, filter, null);
     const names = await readNames(db, viewer, rows);
-    return rows.map((r) => toView(r, viewer, names));
+    return { rows, entries: rows.map((r) => toView(r, viewer, names)) };
   }
 
   async function prepare(jobId: string): Promise<void> {
@@ -3735,7 +3852,7 @@ export function createAuditService({
         await finish({ state: "failed" });
         return;
       }
-      const entries = await collect(pool, viewer, job.filter);
+      const { entries } = await collect(pool, viewer, job.filter);
       await finish({
         state: "ready",
         entry_count: entries.length,
@@ -3808,7 +3925,7 @@ export function createAuditService({
   }
 
   return {
-    async page(personId, siteId, filter, size = PAGE_SIZE) {
+    async page(personId, siteId, filter, size = PAGE_SIZE, automatic = false) {
       const viewer = await readViewer(pool, personId, siteId);
       if ("error" in viewer) return viewer;
       const { table } = filter;
@@ -3843,7 +3960,7 @@ export function createAuditService({
           : table
             ? auditActivityKinds[table]
             : [...auditKinds, ...auditSources];
-      return {
+      const page = {
         entries: shown.map((r) => toView(r, viewer, names, true, table)),
         total: counts.total,
         nextCursor: more && last ? encodeCursor(last.sort_at, last.id) : null,
@@ -3860,6 +3977,8 @@ export function createAuditService({
           ]),
         ),
       };
+      if (!automatic) await tellOf(personId, shown);
+      return page;
     },
 
     async startExport(personId, siteId, input, request, worded = (job) => job) {
@@ -3880,14 +3999,11 @@ export function createAuditService({
         };
 
       const { total } = await readCounts(pool, viewer, filter);
-      if (total <= backgroundAbove)
-        return {
-          csv: auditCsv(
-            await collect(pool, viewer, filter),
-            viewer.timeZone,
-            viewer.people,
-          ),
-        };
+      if (total <= backgroundAbove) {
+        const { rows, entries } = await collect(pool, viewer, filter);
+        await tellOf(personId, rows);
+        return { csv: auditCsv(entries, viewer.timeZone, viewer.people) };
+      }
 
       try {
         const start = async (tx: ActorTx) => {
@@ -3964,6 +4080,12 @@ export function createAuditService({
       const state = toExport(row).state;
       if (state === "expired") return { error: "expired" };
       if (state !== "ready" || found.content === null) return NOT_FOUND;
+      // The file names no approvals. What was rejected by the time it was
+      // asked for is in it for certain.
+      await tellOf(
+        personId,
+        await readRows(pool, viewer, row.filter, null, row.created_at),
+      );
       return { csv: found.content };
     },
 

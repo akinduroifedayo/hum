@@ -18,6 +18,7 @@ import type {
   PriorityChangeInput,
   PutOnHoldInput,
   SiteWorkOrdersView,
+  SubmitApprovalResult,
   WorkOrdersApi,
   WorkOrdersFailure,
   WorkOrdersResult,
@@ -25,6 +26,7 @@ import type {
 import {
   type DetailState,
   detailAfter,
+  listAfter,
   withOrder,
 } from "../work-orders-model.ts";
 
@@ -42,8 +44,17 @@ export interface WorkOrders {
   list: ListState;
   details: Readonly<Record<string, DetailState>>;
   reload: () => void;
-  /** Answers once the read is over, whether or not it worked. */
-  loadDetail: (id: string) => Promise<void>;
+  /** `reload` when no person asked, so it tells them of no rejection. */
+  reloadAutomatically: () => void;
+  /** Answers once the read is over, with what it read or null. `automatic` when no person asked. */
+  loadDetail: (
+    id: string,
+    automatic?: boolean,
+  ) => Promise<WorkOrderDetail | null>;
+  submitApproval: (
+    id: string,
+    approvalId: string,
+  ) => Promise<SubmitApprovalResult>;
   create: (
     input: CreateWorkOrder,
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
@@ -130,13 +141,13 @@ export function useWorkOrders({
   site.current = siteId;
 
   const loadList = useCallback(
-    (background: boolean) => {
+    (background: boolean, automatic = false) => {
       const asked = siteId;
       const revision = writeVersion.current;
       const request = ++listRequest.current;
       pendingList.current = request;
       void api
-        .list(asked)
+        .list(asked, automatic)
         .then((result) => {
           if (
             site.current !== asked ||
@@ -147,7 +158,14 @@ export function useWorkOrders({
           const now = new Date().toISOString();
           setList((was) =>
             result.ok
-              ? { kind: "loaded", view: result.value, at: now }
+              ? {
+                  kind: "loaded",
+                  view: listAfter(
+                    was.kind === "loading" ? null : was.view,
+                    result.value,
+                  ),
+                  at: now,
+                }
               : {
                   kind: "failed",
                   failure: result.error,
@@ -164,27 +182,44 @@ export function useWorkOrders({
   );
 
   const reload = useCallback(() => loadList(false), [loadList]);
+  const reloadAutomatically = useCallback(
+    () => loadList(false, true),
+    [loadList],
+  );
 
+  // A connection that came back reads again what the person already has.
+  const read = useRef<{ online: boolean; load: typeof loadList } | null>(null);
+  const loaded = list.kind !== "loading" && list.view !== null;
+  const hasList = useRef(loaded);
+  hasList.current = loaded;
   useEffect(() => {
-    void online;
-    if (active) reload();
-  }, [active, online, reload]);
+    if (!active) {
+      read.current = null;
+      return;
+    }
+    const was = read.current;
+    read.current = { online, load: loadList };
+    const changed = was?.load === loadList && was.online !== online;
+    loadList(false, changed && hasList.current);
+  }, [active, online, loadList]);
 
   useEffect(() => {
     if (!active || !online || !watchQueue) return;
-    const refresh = () => {
+    const refresh = (automatic: boolean) => {
       if (
         !document.hidden &&
         !pendingList.current &&
         !pendingWrites.current.get(siteId)
       )
-        loadList(true);
+        loadList(true, automatic);
     };
-    const timer = window.setInterval(refresh, 2000);
-    document.addEventListener("visibilitychange", refresh);
+    // Coming back to the tab is the person's own read.
+    const back = () => refresh(false);
+    const timer = window.setInterval(() => refresh(true), 2000);
+    document.addEventListener("visibilitychange", back);
     return () => {
       window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("visibilitychange", back);
     };
   }, [active, online, watchQueue, loadList, siteId]);
 
@@ -212,21 +247,20 @@ export function useWorkOrders({
   );
 
   const loadDetail = useCallback(
-    (id: string) => {
+    (id: string, automatic = false) => {
       const asked = siteId;
       setDetails((was) =>
         was[id] ? was : { ...was, [id]: { kind: "loading" } },
       );
-      return api.detail(id).then((result) =>
-        settle(
-          id,
-          // An address can pair a work order with another of its reader's sites.
-          result.ok && result.value.work_order.site_id !== asked
+      return api.detail(id, automatic).then((answered) => {
+        // An address can pair a work order with another of its reader's sites.
+        const result: typeof answered =
+          answered.ok && answered.value.work_order.site_id !== asked
             ? { ok: false, error: { error: "not_found" } }
-            : result,
-          asked,
-        ),
-      );
+            : answered;
+        settle(id, result, asked);
+        return result.ok ? result.value : null;
+      });
     },
     [api, siteId, settle],
   );
@@ -264,7 +298,22 @@ export function useWorkOrders({
     list,
     details,
     reload,
+    reloadAutomatically,
     loadDetail,
+    submitApproval: async (id, approvalId) => {
+      const asked = api.submitApproval(id, approvalId);
+      const read = asked.then(
+        (result): WorkOrdersResult<WorkOrderDetail> =>
+          result.ok
+            ? { ok: true, value: result.value.detail }
+            : result.error.error === "not_found"
+              ? { ok: false, error: { error: "not_found" } }
+              : { ok: false, error: { error: "server_error", status: 0 } },
+      );
+      // One that isn't theirs to read any more goes at once.
+      await answer(id, read, true);
+      return asked;
+    },
     create: (input) => answer(null, api.create(siteId, input)),
     update: (id, changes) =>
       answer(id, api.update(id, changes), "scheduled_day" in changes),

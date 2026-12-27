@@ -57,8 +57,13 @@ export function useAuditTrail({
   const [day, setDay] = useState(() => new Date());
   const filter = serverFilter(applied, day, timeZone);
   const key = requestKey(scope, filter);
+  /** `key` without the day, which moves by itself. */
+  const chosen = `${scope} ${JSON.stringify(applied)}`;
   const [state, dispatch] = useReducer(trailReducer, EMPTY_TRAIL);
-  const [reloads, setReloads] = useState(0);
+  const [reloads, setReloads] = useState({ asked: 0, again: 0 });
+  /** What the person last asked for, and the last of it Hum answered. */
+  const opened = useRef("");
+  const answered = useRef("");
   const filterRef = useRef(filter);
   filterRef.current = filter;
   const cursor = useRef<string | null>(null);
@@ -78,11 +83,13 @@ export function useAuditTrail({
   );
 
   const fetchPage = useCallback(
-    (append: boolean) => {
+    (append: boolean, automatic = false) => {
+      const asking = opened.current;
       const wanted = { ...filterRef.current };
       if (append && cursor.current) wanted.cursor = cursor.current;
-      api.page(siteId, wanted).then((result) => {
+      api.page(siteId, wanted, automatic).then((result) => {
         if (result.ok) {
+          answered.current = asking;
           dispatch({
             type: "loaded",
             key,
@@ -100,14 +107,16 @@ export function useAuditTrail({
   );
 
   useEffect(() => {
-    void reloads;
     dispatch({
       type: "open",
       key,
       saved: unfiltered ? readSavedTrail(store, scope) : null,
     });
-    fetchPage(false);
-  }, [key, unfiltered, store, scope, fetchPage, reloads]);
+    const own = `${chosen} ${reloads.asked}`;
+    opened.current = own;
+    // A connection that came back reads again what the person already has.
+    fetchPage(false, answered.current === own);
+  }, [key, chosen, unfiltered, store, scope, fetchPage, reloads]);
 
   // The unfiltered trail is kept for reading offline.
   useEffect(() => {
@@ -120,14 +129,14 @@ export function useAuditTrail({
   useEffect(() => {
     if (online && !wasOnline.current) {
       setDay(new Date());
-      setReloads((n) => n + 1);
+      setReloads((n) => ({ ...n, again: n.again + 1 }));
     }
     wasOnline.current = online;
   }, [online]);
 
   const loadMore = useCallback(() => {
     if (state.savedAt !== null) {
-      setReloads((n) => n + 1);
+      setReloads((n) => ({ ...n, asked: n.asked + 1 }));
       return;
     }
     dispatch({ type: "more", key });
@@ -140,7 +149,7 @@ export function useAuditTrail({
     /** The filters the shown answer is for (search applied after its pause). */
     applied,
     state: state.key === key ? state : { ...EMPTY_TRAIL, key },
-    reload: () => setReloads((n) => n + 1),
+    reload: () => setReloads((n) => ({ ...n, asked: n.asked + 1 })),
     loadMore,
     /** The server filter for what is shown, which an export takes. */
     filter,

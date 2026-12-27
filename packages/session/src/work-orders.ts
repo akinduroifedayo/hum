@@ -34,6 +34,12 @@ import {
   workOrderPlanOf,
 } from "./schedule.ts";
 import {
+  type ApprovalAsksOn,
+  approvalAsksOnOf,
+  type SaysApproval,
+  workOrderApprovalOf,
+} from "./work-order-approval.ts";
+import {
   isLocked,
   isWorkOrderStatus,
   moveReasonProblem,
@@ -75,16 +81,9 @@ import {
   workOrderHoldOf,
   workOrderTimeOf,
 } from "./work-order-time.ts";
+import { isWorkType, type WorkType } from "./work-types.ts";
 
-export const workTypes = [
-  "breakdown",
-  "corrective",
-  "preventive",
-  "inspection",
-  "safety",
-  "improvement",
-] as const;
-export type WorkType = (typeof workTypes)[number];
+export { isWorkType, type WorkType, workTypes } from "./work-types.ts";
 
 export const workTypeLabels: Record<WorkType, string> = perLanguage(() => ({
   breakdown: t("session.work-orders.workTypeLabels.breakdown"),
@@ -94,10 +93,6 @@ export const workTypeLabels: Record<WorkType, string> = perLanguage(() => ({
   safety: t("session.work-orders.workTypeLabels.safety"),
   improvement: t("session.work-orders.workTypeLabels.improvement"),
 }));
-
-export function isWorkType(value: unknown): value is WorkType {
-  return (workTypes as readonly unknown[]).includes(value);
-}
 
 export interface WorkSubType {
   id: string;
@@ -115,7 +110,7 @@ export interface OnTheSpotWork {
   machine_stopped: boolean;
 }
 
-export interface WorkOrder extends WorkOrderPlan {
+export interface WorkOrder extends WorkOrderPlan, SaysApproval {
   purchase_services_booked?: boolean;
   /** True only when the technician created and started the work in one move. */
   unplanned?: boolean;
@@ -271,6 +266,8 @@ export const WORK_ORDER_REFUSALS = [
   "part_kit_staging_spot_required",
   "work_order_media_uploading",
   "work_order_permit_not_met",
+  "work_order_waiting_approval",
+  "work_order_approval_rejected",
   "work_order_readiness_not_applicable",
   "work_order_readiness_choice_status",
   "work_order_readiness_needs_person",
@@ -728,6 +725,9 @@ export function workOrderOf(row: unknown): WorkOrder | null {
           ),
           row.purchase_services_booked,
         ),
+    ...(row.approval !== undefined && {
+      approval: workOrderApprovalOf(row.approval),
+    }),
     ...(typeof row.purchase_services_booked === "boolean" && {
       purchase_services_booked: row.purchase_services_booked,
     }),
@@ -987,6 +987,8 @@ function serviceBookingOf(value: unknown): WorkOrderServiceBooking | null {
 }
 
 export interface WorkOrderDetail {
+  /** For staff. A reader that isn't told goes by a crossing. */
+  approval_asks_on?: ApprovalAsksOn;
   service_bookings?: WorkOrderServiceBooking[];
   assigned_bin_count?: AssignedBinCount;
   work_order: WorkOrder;
@@ -1103,6 +1105,7 @@ export function agentMarksOf(body: Record<string, unknown>): {
 export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
   if (!isObject(body)) return null;
   const order = workOrderOf(body.work_order);
+  const asksOn = approvalAsksOnOf(body.approval_asks_on);
   const serviceBookings = listOf(body.service_bookings ?? [], serviceBookingOf);
   if (!serviceBookings) return null;
   const events = listOf(body.events, workOrderEventOf);
@@ -1154,6 +1157,7 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
     guestRejections !== null
     ? {
         work_order: order,
+        ...(asksOn && { approval_asks_on: asksOn }),
         ...(serviceBookings.length > 0 && {
           service_bookings: serviceBookings,
         }),

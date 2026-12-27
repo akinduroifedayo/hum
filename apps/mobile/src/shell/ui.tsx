@@ -470,6 +470,7 @@ export function Press({
   onLongPress,
   onPressIn,
   onPressOut,
+  onFocusChange,
   hitSlop,
   largeContentTitle,
   actions,
@@ -486,6 +487,7 @@ export function Press({
   onLongPress?: () => void;
   onPressIn?: () => void;
   onPressOut?: () => void;
+  onFocusChange?: (focused: boolean) => void;
   hitSlop?: number;
   largeContentTitle?: string;
   actions?: {
@@ -526,8 +528,14 @@ export function Press({
       ref={ref}
       accessibilityRole={role}
       accessibilityLabel={spokenText(label)}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
+      onFocus={() => {
+        setFocused(true);
+        onFocusChange?.(true);
+      }}
+      onBlur={() => {
+        setFocused(false);
+        onFocusChange?.(false);
+      }}
       accessibilityHint={hint}
       accessibilityState={inactive ? { ...state, disabled: true } : state}
       onPress={onPress}

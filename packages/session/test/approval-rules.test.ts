@@ -5,6 +5,7 @@ import {
   type ApprovalPlace,
   approvalOverlap,
   approvalRoles,
+  approvalRuleAsked,
   approvalRuleMatches,
   readApprovalRuleInput,
 } from "../src/approval-rules.ts";
@@ -47,6 +48,30 @@ test("every condition must match", () => {
     approvalRuleMatches(rule, work({ within: new Set(["elsewhere"]) })),
     false,
   );
+});
+
+test("a move asks by what it changes, or by what it crosses into", () => {
+  const rule = { ...ANY, id: "plant", enabled: true, place: at("plant") };
+  const asked = (
+    from: string[],
+    to: string[],
+    asks_on: "change" | "crossing",
+  ) =>
+    approvalRuleAsked([rule], work({ within: new Set(to) }), {
+      before: work({ within: new Set(from) }),
+      asks_on,
+    })?.id ?? null;
+  const [line, bay] = [
+    ["line", "plant"],
+    ["bay", "plant"],
+  ];
+  assert.equal(asked(line, bay, "change"), "plant");
+  assert.equal(asked(line, bay, "crossing"), null, "it was in the plant");
+  assert.equal(asked(line, ["plant", "line"], "change"), null, "no move");
+  for (const asks_on of ["change", "crossing"] as const) {
+    assert.equal(asked(["yard"], bay, asks_on), "plant");
+    assert.equal(asked(line, ["yard"], asks_on), null);
+  }
 });
 
 test("rules overlap when one work order could match both", () => {

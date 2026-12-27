@@ -26,6 +26,7 @@ import {
   receivablePurchaseOrdersPath,
 } from "@hum/session";
 import { type ApiOptions, apiCaller } from "../auth/api.ts";
+import { automaticReads, humFetch } from "../auth/server.ts";
 
 export type PhonePurchaseRecord = PurchaseRequestRecord & {
   receivingOrder?: PurchaseOrderRecord;
@@ -55,6 +56,11 @@ export function phonePurchases(
   options?: ApiOptions,
 ) {
   const call = apiCaller(baseUrl, refusal(), options);
+  // Reads one field, showing nothing of the approval, so Hum takes it for no look at it.
+  const callQuietly = apiCaller(baseUrl, refusal(), {
+    ...options,
+    fetch: automaticReads(options?.fetch ?? humFetch),
+  });
   const receiptCall = apiCaller(baseUrl, refusal("version_changed"), options);
   const exceptionCall = apiCaller(
     baseUrl,
@@ -84,7 +90,7 @@ export function phonePurchases(
       return exceptionCall(path, write(signal, "POST", body), () => null);
     },
     serviceBookings(id: string, signal: AbortSignal) {
-      return call(
+      return callQuietly(
         `/api/work-orders/${encodeURIComponent(id)}`,
         get(signal),
         (body) => parseWorkOrderDetail(body)?.service_bookings ?? [],

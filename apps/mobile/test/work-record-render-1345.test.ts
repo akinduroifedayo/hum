@@ -31,6 +31,7 @@ import {
   recordBarFit,
 } from "../src/work-orders/record-view.ts";
 import { statusLook } from "../src/work-orders/status-color.ts";
+import { styleOf } from "./draw-part.ts";
 import { type Drawn, h, mount } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -244,6 +245,74 @@ describe("the readiness panel", () => {
     }
   });
 
+  it("keeps Review above the outlined permit at double text size", () => {
+    for (const platform of platforms) {
+      let tapped = false;
+      const drawn = readiness({ platform, fontScale: 2, width: 328 })
+        .show(() =>
+          panel({
+            checks: [{ ...permit, button: { ...permit.button, filled: true } }],
+            approval: {
+              label: "Approval",
+              reason: "Waiting for Sky Reed.",
+              spoken: "Approval. Waiting for Sky Reed.",
+            },
+            approvalAction: {
+              label: "Review",
+              filled: true,
+              onPress: () => {
+                tapped = true;
+              },
+            },
+          }),
+        )
+        .at(-1);
+      assert.ok(drawn);
+      const review = pressing(drawn, "Review");
+      const mark = pressing(drawn, "Mark met, Permit or lockout");
+      assert.ok(at(review).bottom <= at(mark).y);
+      assert.ok(at(review).right <= at(drawn.parts.at(-1) as Part).right);
+      assert.equal(
+        styleOf(review).backgroundColor,
+        humTheme.light.ctaPrimaryBg,
+      );
+      assert.equal(styleOf(mark).backgroundColor, humTheme.light.surface);
+      const tap = review.props.onPress;
+      assert.ok(typeof tap === "function");
+      tap();
+      assert.ok(tapped);
+    }
+  });
+  it("puts the approval first, with nothing to mark (#1521)", () => {
+    const reason = "Waiting for Grace Mensah since Tue 22 Dec.";
+    const drawn = readiness()
+      .show(() =>
+        panel({
+          approval: {
+            label: "Approval",
+            reason,
+            spoken: `Approval. ${reason}`,
+          },
+        }),
+      )
+      .at(-1) as Drawn;
+    assert.ok(
+      at(saying(drawn, reason)).bottom <= at(saying(drawn, permit.label)).y,
+    );
+    assert.equal(
+      at(saying(drawn, "Approval")).x,
+      at(saying(drawn, permit.label)).x,
+    );
+    assert.equal(
+      drawn.parts.filter((p) => p.type === "Press").length,
+      (
+        readiness()
+          .show(() => panel())
+          .at(-1) as Drawn
+      ).parts.filter((p) => p.type === "Press").length,
+    );
+  });
+
   it("closes to one Ready row, which opens the list and keeps it open", () => {
     const met = [permit, parts].map((c) => ({ ...c, met: true, button: null }));
     const view = readiness();
@@ -370,6 +439,35 @@ describe("the record's top", () => {
       .at(-1) as Drawn;
   const pictured = (drawn: Drawn) =>
     drawn.parts.find((p) => p.props.testID === "picture");
+
+  it("puts the approval on its own line under the status (#1521)", () => {
+    const drawn = mounted("work-orders/RecordTop.tsx", "RecordTitle")
+      .show(() => ({
+        code: null,
+        title: "Replace the infeed gearbox",
+        titleRef: null,
+        status: "scheduled",
+        note: "Wed 23 Dec",
+        approval: {
+          icon: "approval",
+          label: "Waiting for approval",
+          tone: "amber",
+          note: "as of 07:50",
+          spoken: "Waiting for approval from Grace Mensah, as of 07:50",
+        },
+      }))
+      .at(-1) as Drawn;
+    const said = drawn.parts.find((p) =>
+      String(p.props.accessibilityLabel).includes("from Grace Mensah, as of"),
+    );
+    assert.ok(said);
+    const [status, approval] = drawn.parts.filter(
+      (p) => (p.type as { name?: string }).name === "StatusLine",
+    );
+    assert.equal(status?.props.label, workOrderStatusLabels.scheduled);
+    assert.equal(approval?.props.note, "as of 07:50");
+    assert.ok(at(said).y >= at(status as Part).bottom);
+  });
 
   it("pictures the machine, or closes to a plain row with nothing to show", () => {
     const drawn = machine({}, { drawing: null });

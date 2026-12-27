@@ -12,6 +12,7 @@ import {
   shortagesPath,
 } from "@hum/session";
 import { type ApiOptions, apiCaller } from "../auth/api.ts";
+import { automaticReads, humFetch } from "../auth/server.ts";
 import { parseError } from "../pm-compliance/api.ts";
 
 function reader(baseUrl: string, token: string, options: ApiOptions) {
@@ -42,6 +43,24 @@ function reader(baseUrl: string, token: string, options: ApiOptions) {
     return monitorRefusal(
       res.kind === "refused" ? res.error.error : "no_connection",
     );
+  };
+}
+
+/** The shell loads every widget, including ones the person never sees.
+ * Refreshing or retrying these previews doesn't open any of their orders. */
+export function homeMonitorReads(
+  server: string,
+  token: string,
+  site: string,
+  options: ApiOptions = {},
+) {
+  const preview = {
+    ...options,
+    fetch: automaticReads(options.fetch ?? humFetch),
+  };
+  return {
+    monitor: monitorApi(server, token, site, preview),
+    shortages: shortagesRead(server, token, site, preview),
   };
 }
 
