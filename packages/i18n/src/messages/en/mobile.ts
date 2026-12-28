@@ -16,6 +16,7 @@ export const mobile = {
   "mobile.similar.location": "location",
   "mobile.similar.context": "For {code}, {place}",
   "mobile.similar.typed": "{type} {code}",
+  "mobile.similar.dateUnknown": "Date unknown",
   "mobile.similar.notes": "Closed without notes",
   "mobile.similar.empty": "None yet",
   "mobile.similar.none": "No similar work finished yet",

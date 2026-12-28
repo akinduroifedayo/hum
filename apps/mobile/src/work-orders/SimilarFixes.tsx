@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { useWindowDimensions, View } from "react-native";
+import { WordsBy } from "../agents/WordsBy";
 import { SourceLink } from "../pms/drafts/ui";
 import { Layer } from "../pms/PmPages";
 import { AiMark } from "../requests/AiMark";
@@ -555,6 +556,7 @@ function FixRow({
       >
         {fix.problem}
       </HumText>
+      <WordsBy by={fix.problem_by} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
         <HumText
           type="meta"
@@ -567,11 +569,9 @@ function FixRow({
         <HumText type="meta" color={colors.textSecondary}>
           {where}
         </HumText>
-        {date && (
-          <HumText type="meta" color={colors.textSecondary}>
-            {date}
-          </HumText>
-        )}
+        <HumText type="meta" color={colors.textSecondary}>
+          {date}
+        </HumText>
       </View>
       {note && (
         <HumText type="body" color={colors.textSecondary}>

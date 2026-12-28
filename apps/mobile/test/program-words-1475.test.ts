@@ -71,6 +71,7 @@ const drawn: Record<string, RegExp[]> = {
   ],
   "work-orders/RecordTop.tsx": [/<AgentName/],
   "work-orders/ScheduleChangesScreen.tsx": [/<WordsBy by=\{row\.title_by\}/],
+  "work-orders/SimilarFixes.tsx": [/<WordsBy by=\{fix\.problem_by\}/],
   "work-orders/TodayScreen.tsx": [/<WordsBy by=\{order\.title_by\}/],
   "work-orders/WeekAgendaRows.tsx": [/<WordsBy by=\{order\.title_by\}/],
   "work-orders/WeekBacklogSheet.tsx": [/<WordsBy by=\{order\.title_by\}/],

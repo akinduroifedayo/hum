@@ -163,6 +163,8 @@ function appOnPhone() {
     storage,
     at,
     waits,
+    /** Whose kept approvals App forgot, in order (#1523). */
+    approvalsCleared: [] as string[][],
     /** Changes still to upload. */
     queued: 0,
     open: ({ server, view, siteCode }: Profile) => {
@@ -189,6 +191,9 @@ function appOnPhone() {
         phoneSummaries: kept,
         phoneCompliance: { clear: () => {} },
         phoneWeekPms: { clear: () => {} },
+        phoneApprovals: {
+          clear: (...who: string[]) => phone.approvalsCleared.push(who),
+        },
         endPush: async () => waits.endPush,
         holdSignOut: async (who: Profile, token: string) => {
           await waits.holdSignOut;
@@ -977,6 +982,7 @@ describe("inside the shipped app", () => {
     const { p, app, who } = it;
     p.props.online = false;
     assert.match(p.text(), /^Sign in$/);
+    assert.deepEqual(app.approvalsCleared.at(-1), [SERVER, who.person.id]);
     const onDisk = () =>
       JSON.stringify([...app.disk.values()].map((file) => [...file]));
     assert.doesNotMatch(onDisk(), /same cause/);

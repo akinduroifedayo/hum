@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  creditedWords,
   parseSimilarFixes,
   partsCountForCloseOut,
   type SimilarFix,
@@ -167,6 +168,11 @@ export function heldFixes(
     w.status === "complete" || w.status === "closed";
   const dates = data.similar?.completions();
   const completedAt = (w: WorkOrder) => dates?.get(w.id) ?? w.status_since;
+  // A guest's phone gets no history, so it holds closed work without its
+  // completion. The closing date never dates that work, nor puts it among
+  // dated work; it only orders the undated.
+  const undated = (w: WorkOrder) =>
+    data.guest && w.status === "closed" && !dates?.has(w.id);
   const own = finished(order) ? Date.parse(completedAt(order)) : Infinity;
   return [...visible.values()]
     .filter(
@@ -178,26 +184,28 @@ export function heldFixes(
         w.asset_id === order.asset_id &&
         (order.asset_id !== null || w.location_id === order.location_id),
     )
-    .map((w) => ({ w, at: completedAt(w) }))
+    .map((w) => ({ w, at: completedAt(w), dated: !undated(w) }))
     .filter(
       ({ w, at }) =>
         Date.parse(at) < own || (Date.parse(at) === own && w.id < order.id),
     )
     .sort(
       (a, b) =>
+        Number(b.dated) - Number(a.dated) ||
         Number(b.w.work_type === order.work_type) -
           Number(a.w.work_type === order.work_type) ||
         Date.parse(b.at) - Date.parse(a.at) ||
         b.w.id.localeCompare(a.w.id),
     )
     .slice(0, 3)
-    .map(({ w, at }) => {
+    .map(({ w, at, dated }) => {
       const notes = data.closeOut?.shown(w.id);
       const sheet = data.timeSheetOf(w.id, now);
       return {
         id: w.id,
         code: w.code ?? "",
         problem: notes?.problem?.text ?? w.title,
+        ...(!notes?.problem && w.title_by ? { problem_by: w.title_by } : {}),
         cause: notes?.cause?.text ?? null,
         remedy: notes?.remedy?.text ?? null,
         parts: notes?.parts_used?.length
@@ -207,8 +215,7 @@ export function heldFixes(
           ? (sheet.people.find((p) => p.person_id === data.personId)
               ?.total_ms ?? 0)
           : sheet.worked_ms,
-        completed_at:
-          data.guest && w.status === "closed" && !dates?.has(w.id) ? null : at,
+        completed_at: dated ? at : null,
         other_asset: null,
       };
     });
@@ -221,7 +228,7 @@ export function fixText(fix: PhoneFix, here: string, zone: string) {
     : here;
   const date =
     fix.completed_at === null
-      ? null
+      ? t("mobile.similar.dateUnknown")
       : new Intl.DateTimeFormat("en-GB", {
           day: "numeric",
           month: "short",
@@ -249,7 +256,7 @@ export function fixText(fix: PhoneFix, here: string, zone: string) {
       ? t("mobile.similar.notes")
       : null;
   const label = [
-    fix.problem,
+    creditedWords(fix.problem, fix.problem_by),
     fix.code,
     where,
     date,

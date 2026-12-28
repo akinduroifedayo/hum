@@ -7,6 +7,13 @@ import { codeOf } from "../src/work-orders/model.ts";
 import * as model from "../src/work-orders/similar-fixes.ts";
 import type { WorkOrderNode } from "../src/work-orders/store.ts";
 import { order } from "./phone-week-1359-samples.ts";
+import {
+  credited,
+  LINE,
+  markFile,
+  markStands,
+  uncredited,
+} from "./program-mark.ts";
 import { type Drawn, h, mount, standInHooks } from "./render-bar.ts";
 
 const at = "2026-08-12T23:00:00Z";
@@ -879,10 +886,10 @@ for (const [state, online, version, heading] of [
     assert.match(text, /2 × Part name unavailable(?! offline)/);
   });
 
-it("omits unknown guest completion dates from the row and speech", () => {
+it("says Date unknown in the row and speech for a guest's undated work", () => {
   const closed = job(1);
   for (const [guest, status, event, expected] of [
-    [true, "closed", false, null],
+    [true, "closed", false, "Date unknown"],
     [true, "complete", false, "12 Aug 2026"],
     [false, "closed", false, "12 Aug 2026"],
     [true, "closed", true, "10 Aug 2026"],
@@ -900,13 +907,125 @@ it("omits unknown guest completion dates from the row and speech", () => {
     };
     const [f] = model.heldFixes(data, current, at);
     assert.ok(f);
-    const text = model.fixText(f, "This conveyor", "UTC");
-    assert.equal(text.date, expected);
     const row = mount(world, file, "FixRow", { fixText: model.fixText }).show(
       () => ({ fix: f, here: "This conveyor", zone: "UTC" }),
     )[0];
     assert.ok(row);
-    assert.equal(words(row).includes("Aug"), !!expected);
-    assert.equal(text.label.includes("Aug"), !!expected);
+    const spoken = row.parts.find((p) => p.type === "Press")?.props.label;
+    for (const said of [words(row), String(spoken)]) {
+      assert.ok(said.includes(expected), said);
+      assert.equal(said.includes("Aug"), expected !== "Date unknown", said);
+    }
   }
+});
+
+it("lists a guest's undated work after all their dated work, whatever its closing date", () => {
+  const closedOn = (n: number, day: number, extra: Partial<WorkOrder> = {}) =>
+    job(n, { status_since: `2026-08-${day}T12:00:00Z`, ...extra });
+  const dated = new Map([
+    [job(1).id, "2026-08-10T12:00:00Z"],
+    [job(2).id, "2026-08-11T12:00:00Z"],
+  ]);
+  const listed = (orders: WorkOrderNode[], order = current) =>
+    model
+      .heldFixes(
+        {
+          ...source([order, ...orders]),
+          guest: true,
+          similar: {
+            reader: model.similarReader("https://hum.example.test", "test"),
+            completions: () => dated,
+          },
+        },
+        order,
+        at,
+      )
+      .map((f) => [f.code, f.completed_at !== null]);
+  assert.deepEqual(
+    listed([closedOn(1, 13), closedOn(2, 14), closedOn(3, 20)]),
+    [
+      ["WO-2", true],
+      ["WO-1", true],
+      ["WO-3", false],
+    ],
+  );
+  assert.deepEqual(
+    listed([closedOn(1, 13, { work_type: "safety" }), closedOn(3, 20)]),
+    [
+      ["WO-1", true],
+      ["WO-3", false],
+    ],
+    "a date comes before the work type",
+  );
+  assert.deepEqual(
+    listed([
+      closedOn(3, 20),
+      closedOn(4, 15),
+      closedOn(5, 25, { work_type: "safety" }),
+    ]),
+    [
+      ["WO-3", false],
+      ["WO-4", false],
+      ["WO-5", false],
+    ],
+    "undated work keeps its own order",
+  );
+  // What closed after a finished work order still isn't earlier work.
+  assert.deepEqual(
+    listed(
+      [closedOn(3, 20), closedOn(4, 15)],
+      job(7, { status: "complete", status_since: "2026-08-18T12:00:00Z" }),
+    ),
+    [["WO-4", false]],
+  );
+});
+
+it("names the program whose title a fix quotes, live and held, and not over a person's problem", () => {
+  const title = "Outfeed bearing is hot";
+  const quoted = { ...job(1), title, title_by: LINE };
+  const held = (problem: string | null) =>
+    model.heldFixes(
+      {
+        ...source([current, quoted]),
+        closeOut: {
+          shown: () => ({
+            problem: problem === null ? null : { text: problem },
+            cause: null,
+            remedy: null,
+            parts_used: [],
+          }),
+        },
+      } as unknown as Parameters<typeof model.heldFixes>[0],
+      current,
+      at,
+    )[0];
+  const draw = (f: model.PhoneFix | undefined) => {
+    assert.ok(f);
+    const row = mount(
+      { ...world, width: 390 },
+      file,
+      "FixRow",
+      { ...markStands, fixText: model.fixText },
+      [file, markFile],
+    ).show(() => ({ fix: f, here: "This conveyor", zone: "UTC" }))[0];
+    assert.ok(row);
+    return {
+      row,
+      spoken: String(row.parts.find((p) => p.type === "Press")?.props.label),
+    };
+  };
+  for (const f of [
+    held(null),
+    { ...fix(job(1)), problem: title, problem_by: LINE },
+  ]) {
+    const { row, spoken } = draw(f);
+    credited(row, title);
+    assert.ok(
+      spoken.startsWith(`${title} · by Integration Line Watch. WO-1. `),
+      spoken,
+    );
+  }
+  const own = draw(held("Loose guard"));
+  uncredited(own.row);
+  assert.ok(own.spoken.startsWith("Loose guard. WO-1. "), own.spoken);
 });

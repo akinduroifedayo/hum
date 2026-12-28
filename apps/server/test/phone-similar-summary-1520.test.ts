@@ -572,6 +572,42 @@ it("keeps a guest's lines over only their work and time, until it is no longer t
   assert.equal(phone(kai, id).order, undefined, "it has left their phone");
 });
 
+it("lists a guest's undated work last with no signal, under the lines written from it", async () => {
+  const kai = await guest("noor.haddad@northside.example");
+  const { id, done } = await history({ assignees: [kai.id] });
+  for (const order of done) await addTime(order.id, kai.id, 40);
+  const [newest, middle, oldest] = done as [Job, Job, Job];
+  // A guest's phone gets no history, so only work not yet closed has its date.
+  await act(async (tx) => {
+    await tx.client.query(
+      "UPDATE work_order SET status = 'complete' WHERE id = $1",
+      [middle.id],
+    );
+    await stamp(tx, "work_order", middle.id);
+  });
+  await pull(kai);
+  const shown = await online(id, kai);
+  assert.equal(shown.text, `${SAME_CAUSE_3} ${TOOK_40_MIN}`);
+  const held: { code: string; completed_at: string | null }[] = phone(
+    kai,
+    id,
+  ).held;
+  assert.deepEqual(
+    held.map(({ completed_at }) => completed_at !== null),
+    [true, false, false],
+  );
+  assert.deepEqual(
+    held.map(({ code }) => code),
+    [middle.code, newest.code, oldest.code],
+  );
+  for (const fix of held.slice(1))
+    assert.match(
+      fixesModel.fixText(fix, "This asset", "UTC").label,
+      /\. This asset\. Date unknown\. /,
+    );
+  assert.equal(offline(id, kai), shown.text, "the same work, in its own order");
+});
+
 /** Closes the app for good and opens it for whoever signs in: their own files, by name. */
 const opensOn = (folder: string) => {
   let last: Reader | undefined;

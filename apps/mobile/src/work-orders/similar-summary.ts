@@ -182,17 +182,19 @@ function sameParts(held: SimilarFix["parts"], parts: SimilarFix["parts"]) {
         );
 }
 
-/** Whether the phone's own list is the work Hum listed, saying the same. */
+/**
+ * Whether the phone's own list is the work Hum listed, saying the same. The
+ * order may differ: Hum can date a guest's work that their phone can't.
+ */
 export const holdsSame = (
   held: readonly PhoneFix[],
   fixes: readonly PhoneFix[],
 ) =>
   held.length === fixes.length &&
-  fixes.every((fix, i) => {
-    const own = held[i];
+  fixes.every((fix) => {
+    const own = held.find(({ id }) => id === fix.id);
     return (
-      own?.id === fix.id &&
-      own.problem === fix.problem &&
+      own?.problem === fix.problem &&
       own.cause === fix.cause &&
       own.remedy === fix.remedy &&
       own.worked_ms === fix.worked_ms &&
