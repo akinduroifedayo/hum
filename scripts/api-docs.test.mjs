@@ -199,14 +199,13 @@ describe("the API reference (#1468)", () => {
     const files = await buildFiles();
     const reference = JSON.parse(files["openapi.json"]);
     const events = reference["x-hum-events"];
-    // A key hears of no approval (#1481, #1488).
+    // No webhook is offered the upgrade's summary (#1490).
     const registeredNames = Object.keys(NOTIFICATION_EVENTS).filter(
-      (name) => !name.startsWith("approval_"),
+      (name) => name !== "approval_upgrade_summary",
     );
-    assert.ok(registeredNames.length < Object.keys(NOTIFICATION_EVENTS).length);
     assert.doesNotMatch(
       files["openapi.json"] + files["reference.html"],
-      /(?<!work_order_)approval_(?:waiting|approved|rejected|reassigned|started)/,
+      /approval_(?:upgrade_summary|started)/,
     );
     assert.deepEqual(
       events.map(({ name }) => name),
@@ -230,6 +229,36 @@ describe("the API reference (#1468)", () => {
     await assert.rejects(
       buildReference({ eventWords: incomplete }),
       /no words for events: work_order_status_moved\./,
+    );
+  });
+
+  it("names the four approval events for webhooks only (#1490)", async () => {
+    const files = await buildFiles();
+    const { info, ...reference } = JSON.parse(files["openapi.json"]);
+    const names = [
+      "approval_waiting",
+      "approval_approved",
+      "approval_rejected",
+      "approval_reassigned",
+    ];
+    const { "x-hum-events": events, ...forKeys } = reference;
+    const only = events.filter((event) => event.webhook_only);
+    assert.deepEqual(
+      only.map(({ name }) => name),
+      names,
+    );
+    for (const { name, record } of only) {
+      assert.deepEqual(record, ["work_order"]);
+      assert.ok(info.description.includes(`\`${name}\``), name);
+      assert.match(
+        files["reference.html"],
+        new RegExp(`id="event-${name}".*?For webhooks only`),
+      );
+    }
+    // No call, answer or tool a key uses names one (#1481, #1488).
+    assert.doesNotMatch(
+      JSON.stringify(forKeys),
+      new RegExp(`(?<!work_order_)(?:${names.join("|")})`),
     );
   });
 

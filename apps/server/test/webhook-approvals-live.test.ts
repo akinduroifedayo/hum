@@ -4,6 +4,7 @@ import { it } from "node:test";
 import type { Role } from "@hum/session";
 import { rolesAt } from "../src/access.ts";
 import type { ReadEvent } from "../src/event-readers.ts";
+import { inside } from "../src/webhook-changes.ts";
 import { webhookPayload } from "../src/webhook-payload.ts";
 import {
   approve,
@@ -50,6 +51,9 @@ async function sent(event: ReadEvent, accountId: string) {
     assert.ok(!body.includes(kept), `${kept} in ${body}`);
   assert.ok(!JSON.stringify(envelope).includes(REASON));
   assert.equal(envelope.data.record.id, event.record_id);
+  const { work_order } = envelope.data.record.detail;
+  assert.equal(inside(work_order, "estimated_cost"), COST);
+  assert.equal(inside(work_order, "approval"), undefined);
   return envelope.data.event;
 }
 type Sent = NonNullable<Awaited<ReturnType<typeof sent>>>;
