@@ -127,6 +127,7 @@ function browser() {
       land({ ok: true, value }, which),
     fails: (status: number) =>
       land({ ok: false, error: { error: "server_error", status } }),
+    loses: () => land({ ok: false, error: { error: "no_connection" } }),
     open: (screen: string | null, siteId: string | null = "one") =>
       watch.set({ siteId, screen, online: true }),
     shows: () => watch.snapshot().off,
@@ -267,6 +268,176 @@ describe("an answer that never comes, or says no", () => {
       assert.equal(shows(), null);
       assert.deepEqual(told, says);
     });
+});
+
+describe("a connection that comes back", () => {
+  it("fills in the mail settings after a first read that never reached Hum", async () => {
+    let connected = false;
+    let asked = 0;
+    const watch = createOffSinceWatch({
+      api: createOffSinceApi(async () => {
+        asked++;
+        if (!connected) throw new TypeError("Failed to fetch");
+        return Response.json({ off: off({ mail: MAIL }) });
+      }),
+      tell: { signedOut: assert.fail, refused: assert.fail },
+    });
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+    watch.set({ siteId: "one", screen: "mail-service", online: true });
+    watch.set({ online: false });
+    await settle();
+    assert.deepEqual(watch.snapshot(), {
+      siteId: null,
+      off: null,
+      checking: false,
+    });
+    connected = true;
+    watch.set({ online: true });
+    await settle();
+    assert.equal(asked, 2);
+    assert.deepEqual(watch.snapshot(), {
+      siteId: "one",
+      off: off({ mail: MAIL }),
+      checking: false,
+    });
+  });
+
+  it("asks again when the read lost with it fails only afterwards", async () => {
+    const { open, asked, loses, gives, shows, watch } = browser();
+    open("mail-service");
+    watch.set({ online: false });
+    watch.set({ online: true });
+    assert.equal(asked.length, 1, "never two at once");
+    await loses();
+    assert.equal(asked.length, 2);
+    await gives(off({ mail: MAIL }));
+    assert.deepEqual(shows()?.mail, MAIL);
+  });
+
+  // 200 is an answer cut off halfway; 502 is a proxy that can't reach Hum.
+  for (const status of [200, 502])
+    it(`asks again after a ${status} it couldn't use`, async () => {
+      const { open, asked, fails, watch } = browser();
+      open("people");
+      watch.set({ online: false });
+      await fails(status);
+      watch.set({ online: true });
+      assert.equal(asked.length, 2);
+    });
+
+  it("asks once each time, however often that fails", async () => {
+    const { open, asked, loses, watch } = browser();
+    open("ai");
+    await loses();
+    open("ai");
+    assert.equal(asked.length, 1, "not while still connected");
+    for (const count of [2, 3]) {
+      watch.set({ online: false });
+      watch.set({ online: true });
+      assert.equal(asked.length, count);
+      await loses();
+      assert.equal(asked.length, count);
+      assert.equal(watch.snapshot().checking, false);
+    }
+  });
+
+  it("keeps the last answer until the new one, and the same settings", async () => {
+    const { open, asked, gives, loses, shows, watch } = browser();
+    open("mail-service");
+    await gives(off({ mail: MAIL }));
+    const first = shows();
+    open("ai");
+    watch.set({ online: false });
+    await loses();
+    assert.equal(shows(), first);
+    watch.set({ online: true });
+    assert.equal(shows(), first);
+    await gives(off({ mail: { ...MAIL } }));
+    assert.equal(shows()?.mail, first?.mail);
+    assert.equal(asked.length, 3);
+  });
+
+  it("asks nothing more once a read was answered", async () => {
+    const { open, asked, gives, watch } = browser();
+    open("people");
+    watch.set({ online: false });
+    watch.set({ online: true });
+    await gives(off());
+    watch.set({ online: false });
+    watch.set({ online: true });
+    assert.equal(asked.length, 1);
+  });
+
+  for (const status of [401, 403, 404])
+    it(`takes a ${status} for an answer`, async () => {
+      const { open, asked, fails, told, watch } = browser();
+      open("people");
+      watch.set({ online: false });
+      watch.set({ online: true });
+      await fails(status);
+      const says = [...told];
+      watch.set({ online: false });
+      watch.set({ online: true });
+      assert.equal(asked.length, 1);
+      assert.deepEqual(told, says);
+    });
+
+  it("asks nothing on a screen that settles none of it", async () => {
+    const { open, asked, loses, watch } = browser();
+    open("people");
+    watch.set({ online: false });
+    await loses();
+    watch.set({ screen: null });
+    watch.set({ online: true });
+    assert.equal(asked.length, 1);
+    open("people");
+    assert.equal(asked.length, 2);
+  });
+
+  it("waits for a hidden tab to show, then asks once", async () => {
+    const { open, asked, loses, gives, watch } = browser();
+    open("people");
+    watch.set({ online: false });
+    await loses();
+    watch.set({ visible: false });
+    watch.set({ online: true });
+    assert.equal(asked.length, 1);
+    watch.set({ visible: true });
+    assert.equal(asked.length, 2);
+    await gives(off());
+    assert.equal(asked.length, 2);
+  });
+
+  it("owes nothing to the site or role it left", async () => {
+    const { open, asked, loses, gives, watch } = browser();
+    open("people");
+    watch.set({ online: false });
+    watch.set({ siteId: "two" });
+    await loses();
+    watch.set({ online: true });
+    assert.deepEqual(asked, ["one", "two"]);
+    await gives(off());
+    open("ai", "two");
+    watch.set({ online: false });
+    await loses();
+    watch.set({ siteId: null });
+    watch.set({ online: true });
+    assert.deepEqual(asked, ["one", "two", "two"]);
+  });
+
+  it("asks once about something settled meanwhile", async () => {
+    const { open, asked, loses, gives, shows, watch } = browser();
+    open("mail-service");
+    watch.set({ online: false });
+    watch.settled("mail");
+    watch.set({ online: true });
+    assert.equal(asked.length, 2);
+    await loses();
+    assert.equal(asked.length, 2, "the dropped read asks for nothing");
+    await gives(off());
+    assert.equal(shows()?.mail, null);
+    assert.equal(asked.length, 2);
+  });
 });
 
 describe("another site, another role", () => {
