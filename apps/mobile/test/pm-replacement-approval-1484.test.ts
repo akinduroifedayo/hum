@@ -7,6 +7,7 @@ import type { DocumentFile, PmRow, PmStatusReceipt } from "@hum/session";
 import type { ServerRow } from "@hum/sync";
 import { DeviceStore, SyncEngine } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import type { DocumentsApi } from "../src/documents/api.ts";
 import type { PmDetail } from "../src/pms/api.ts";
 import { pmReadCache } from "../src/pms/contents.ts";
 import { pmNodesOf, pmStatusReader } from "../src/pms/store.ts";
@@ -98,7 +99,24 @@ function hum({
       } as PmRow;
     },
     detail: async () => ok(detail()),
-    history: async (): Promise<unknown> => ok({ id: "d-1", versions }),
+    history: async (): ReturnType<DocumentsApi["detail"]> =>
+      ok({
+        id: "d-1",
+        owner: { kind: "pm", id: PM, name: "Compressor service" },
+        archived_at: null,
+        versions,
+        title: "Lockout steps",
+        notes: [],
+        powers: {
+          open: true,
+          edit: true,
+          note: true,
+          approve: true,
+          use_version: false,
+          keep_on_phones: false,
+        },
+        max_file_bytes: 1_000,
+      }),
     documents: async (): Promise<unknown> => ok(list()),
     saves: [] as Record<string, unknown>[],
     synced: 0,
@@ -235,6 +253,7 @@ const held = (
     store.siteOrigin(SITE),
     server.pmsApi.detail,
     refreshNodes,
+    server.documentsApi.detail,
   );
   const data = {
     origin: store.siteOrigin(SITE),
@@ -456,6 +475,154 @@ describe("replacement approval before PM receipts", () => {
     });
   }
 
+  for (const current of [false, true]) {
+    it(`restores On and its controls after an issued successor (receipts: ${current})`, async () => {
+      const versions = [file(2), text];
+      const server = hum({ versions });
+      const device = phone(server);
+      const data = device.data();
+      if (!current)
+        server.detail = async () =>
+          ok({ ...server.detailNow(), install_id: undefined });
+      const { screen } = await open(server, {}, data);
+      await toInstruction(screen);
+      server.approve = async () => lost;
+      await screen.tap("Approve v2");
+      assert.ok(says(screen).includes(NO_ANSWER));
+      versions.unshift(file(3));
+      await data.api.detail(PM);
+      assert.equal(device.store.pendingPmStatuses().length, 1);
+      // Another actor approves v2 then v3 before this phone reads either.
+      const draft = versions.shift();
+      assert.ok(draft);
+      server.commit();
+      versions.unshift(draft);
+      server.commit();
+      await server.pmsApi.switchOn();
+      device.restart();
+      const cold = await open(server, {}, { ...device.data(), online: false });
+      unconfirmed(cold.screen);
+      await cold.screen.with({ data: device.data() });
+      await settled(cold.screen);
+      assert.match(says(cold.screen), /^On$/m);
+      assert.match(says(cold.screen), /\[Switch off\]/);
+      assert.equal(device.store.pendingPmStatuses().length, 0);
+      device.store.close();
+    });
+  }
+
+  it("requires a live same-document successor and a subsequent PM read in the active account", async () => {
+    const versions = [file(2), text];
+    const server = hum({ versions });
+    const device = phone(server);
+    const target = { document: "d-1", id: "v-2" };
+    assert.ok(device.data().beginApproval(PM, 3, target)?.("ambiguous"));
+    const old = server.detailNow();
+    versions.unshift(file(3));
+    server.commit();
+    await server.pmsApi.switchOn();
+    const issued = server.detailNow();
+    const historyAnswer = await server.history();
+    assert.equal(historyAnswer.kind, "ok");
+    const history = historyAnswer.value;
+    const rejects = [
+      {
+        detail: {
+          ...issued,
+          instructions: issued.instructions.map((row) => ({
+            ...row,
+            document_id: "other",
+          })),
+        },
+        history,
+      },
+      {
+        detail: { ...issued, pm: { ...issued.pm, site_id: "other" } },
+        history,
+      },
+      { detail: { ...issued, install_id: "other" }, history },
+      { detail: issued, history: { ...history, archived_at: approval.at } },
+      {
+        detail: issued,
+        history: { ...history, owner: { ...history.owner, id: "other" } },
+      },
+      { detail: issued, history: { ...history, versions: [file(3), text] } },
+    ];
+    for (const proof of rejects) {
+      let reads = 0;
+      const reader = pmStatusReader(
+        () => device.store,
+        SITE,
+        "epoch",
+        async () => {
+          reads++;
+          return ok(proof.detail);
+        },
+        () => {},
+        async () => ok(proof.history),
+      );
+      await reader.detail(PM);
+      assert.equal(reads, 1);
+      assert.equal(device.store.pendingPmStatuses()[0]?.file, target.id);
+    }
+
+    let active: DeviceStore | null = device.store;
+    let reads = 0;
+    const closed = pmStatusReader(
+      () => active,
+      SITE,
+      "epoch",
+      async () => {
+        reads++;
+        return ok(issued);
+      },
+      () => {},
+      async () => {
+        active = null;
+        return ok(history);
+      },
+    );
+    await closed.detail(PM);
+    assert.equal(reads, 1);
+    assert.equal(device.store.pendingPmStatuses()[0]?.file, target.id);
+
+    const priorRead = gate();
+    const followUp = gate();
+    const dispatched = gate();
+    let loaded = 0;
+    const reader = pmStatusReader(
+      () => device.store,
+      SITE,
+      "epoch",
+      async () => {
+        loaded++;
+        if (loaded === 1) {
+          await priorRead.shut;
+          return ok(old);
+        }
+        if (loaded === 3) {
+          dispatched.open();
+          await followUp.shut;
+        }
+        return ok(issued);
+      },
+      () => {},
+      async () => ok(history),
+    );
+    const stale = reader.detail(PM);
+    const fresh = reader.detail(PM);
+    await Promise.race([dispatched.shut, fresh]);
+    assert.equal(loaded, 3);
+    priorRead.open();
+    await stale;
+    assert.equal(device.store.pendingPmStatuses().length, 1);
+    followUp.open();
+    await fresh;
+    assert.equal(device.store.pendingPmStatuses().length, 0);
+    assert.equal(device.store.pmStatuses(SITE).get(PM)?.switched_off, false);
+    device.store.close();
+  });
+
   it("lets the person retry the exact file after a request never reached Hum", async () => {
     const server = hum();
     const device = phone(server);
@@ -640,6 +807,7 @@ describe("replacement approval before PM receipts", () => {
       "epoch",
       server.pmsApi.detail,
       () => {},
+      server.documentsApi.detail,
     );
     const finish = reader.beginApproval(PM);
     assert.ok(finish);

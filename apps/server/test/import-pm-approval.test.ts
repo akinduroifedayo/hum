@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
+  type DocumentDetail,
   type ImportKind,
   type OwnerDocuments,
   type PmIssuedInstruction,
@@ -1236,6 +1237,98 @@ it("a waiting reread can precede a timed-out approval committing Off", async () 
   await approve(next);
   assert.equal((await pmRow(pm.id)).version, enabled.version);
   assert.equal(enabled.switched_off, false);
+});
+
+it("only an approved same-document successor closes an older approval", async () => {
+  clock = day(0);
+  const pm = await ready("Successive approvals", { steps: "Isolate" });
+  const [original] = pm.originals;
+  assert.ok(original);
+  const uploadPdf = async (number: number) => {
+    const bytes = Buffer.from(`%PDF-1.7 sample ${number}`);
+    const hash = createHash("sha256").update(bytes).digest();
+    const id = randomUUID();
+    const digest = createHash("sha256").update(hash).digest("hex");
+    const made = await as(
+      "Planner",
+      "POST",
+      `/api/documents/${original.document}/versions`,
+      {
+        version_id: id,
+        file_name: `lockout-${number}.pdf`,
+        mime_type: "application/pdf",
+        byte_size: bytes.length,
+        part_size: 4_194_304,
+        part_count: 1,
+        digest,
+      },
+    );
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    const put = await h.app.request(`/api/document-versions/${id}/parts/0`, {
+      method: "PUT",
+      headers: {
+        ...h.bearer(people.get("Planner")?.token ?? ""),
+        "content-type": "application/octet-stream",
+        "x-hum-part-sha256": hash.toString("hex"),
+      },
+      body: new Uint8Array(bytes),
+    });
+    assert.equal(put.status, 200, await put.text());
+    return { id, digest };
+  };
+  const issuedNow = async () => {
+    const { status, body } = await as("Supervisor", "GET", pmPath(pm.id));
+    assert.equal(status, 200);
+    const { instructions } = body as { instructions: PmIssuedInstruction[] };
+    return instructions.find((row) => row.document_id === original.document);
+  };
+
+  const second = await uploadPdf(2);
+  const third = await uploadPdf(3);
+  assert.equal((await issuedNow())?.version_id, original.id);
+  // A newer draft permits the older approval. Only approval closes that window.
+  await approve(second);
+  assert.equal((await issuedNow())?.version_id, second.id);
+  await approve(third, "Manager");
+  const successor = await issuedNow();
+  assert.equal(successor?.version_id, third.id);
+  assert.equal(successor.number, 3);
+  assert.ok(successor.safety && successor.approved_at);
+  const history = await as(
+    "Supervisor",
+    "GET",
+    `/api/documents/${original.document}`,
+  );
+  assert.equal(history.status, 200);
+  const document = history.body as DocumentDetail;
+  assert.equal(document.owner.id, pm.id);
+  assert.equal(document.archived_at, null);
+  assert.equal(
+    document.versions.find((row) => row.id === second.id)?.number,
+    2,
+  );
+  assert.equal(await switchOn(pm.id), "on");
+  const enabled = await pmRow(pm.id);
+  assert.equal(enabled.switched_off, false);
+  await approve(second);
+  assert.equal((await pmRow(pm.id)).version, enabled.version);
+  const fourth = await uploadPdf(4);
+  const fifth = await uploadPdf(5);
+  await approve(fifth, "Manager");
+  assert.equal((await issuedNow())?.version_id, fifth.id);
+  assert.equal(await switchOn(pm.id), "on");
+  const afterFifth = await pmRow(pm.id);
+  const late = await as(
+    "Supervisor",
+    "POST",
+    `/api/document-versions/${fourth.id}/approve`,
+    {
+      digest: fourth.digest,
+    },
+  );
+  assert.equal(late.status, 409);
+  assert.equal(refusalOf(late.body), "document_version_not_waiting");
+  assert.equal((await pmRow(pm.id)).version, afterFifth.version);
 });
 
 it("an approved replacement switches its PM off with it, a person switches it on again, and only later work orders carry it", async () => {

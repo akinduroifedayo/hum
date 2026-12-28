@@ -11,6 +11,7 @@ import {
 } from "@hum/session";
 import type { Json, RefusalReason } from "@hum/sync";
 import type { DeviceStore, SyncState } from "@hum/sync/device";
+import type { DocumentsApi } from "../documents/api.ts";
 import type { PmsApi } from "./api.ts";
 
 /**
@@ -119,6 +120,7 @@ export function pmStatusReader(
   origin: string | undefined,
   load: PmsApi["detail"],
   changed: () => void,
+  loadDocument: DocumentsApi["detail"],
 ) {
   const active = () => {
     const store = current();
@@ -157,17 +159,39 @@ export function pmStatusReader(
           pm.id !== id ||
           pm.site_id !== site ||
           (install_id !== undefined && install_id !== origin) ||
-          !instructions.some(
-            (row) =>
-              row.document_id === pending.document &&
-              row.version_id === pending.file &&
-              row.safety &&
-              row.approved_at,
-          ) ||
           active() !== store ||
           generation !== store.access().access
         )
           return answer;
+        const issued = instructions.find(
+          (row) =>
+            row.document_id === pending.document &&
+            row.safety &&
+            row.approved_at,
+        );
+        if (!issued) return answer;
+        if (issued.version_id !== pending.file) {
+          // Verification fixes the number within this document. Under the
+          // document lock Hum refuses older approvals once a newer one is
+          // approved, and already-approved retries make no changes.
+          const history = await loadDocument(issued.document_id);
+          if (history.kind !== "ok") return answer;
+          const document = history.value;
+          const target = document.versions.find(
+            (row) => row.id === pending.file,
+          );
+          if (
+            document.id !== issued.document_id ||
+            document.owner.kind !== "pm" ||
+            document.owner.id !== id ||
+            document.archived_at !== null ||
+            !target ||
+            target.number >= issued.number ||
+            active() !== store ||
+            generation !== store.access().access
+          )
+            return answer;
+        }
         // Hum can read the PM before its issued instructions. Only a
         // subsequent request is guaranteed to see the committed switch.
         token = store.confirmPmApproval(pending.token);

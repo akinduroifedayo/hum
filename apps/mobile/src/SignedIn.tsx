@@ -123,6 +123,7 @@ import { AssetCostRollup } from "./cost/AssetCostRollup";
 import { costApi } from "./cost/api.ts";
 import { CostPanel } from "./cost/CostPanel";
 import { timeApi } from "./cost/time-api.ts";
+import { documentsApi } from "./documents/api.ts";
 import { DocumentsAccess } from "./documents/DocumentsEntry";
 import { documentKeeper } from "./documents/document-shelf.ts";
 import {
@@ -1171,6 +1172,10 @@ export function SignedIn({
     () => (siteId ? pmsApi(server, token, siteId) : null),
     [server, token, siteId],
   );
+  const pmDocumentDetail = useMemo(
+    () => documentsApi(server, token).detail,
+    [server, token],
+  );
   const pmOrigin = pmRecords?.origin;
   const pmReads = useMemo(
     () => (pmApi ? pmReadCache(pmOrigin) : null),
@@ -2176,6 +2181,7 @@ export function SignedIn({
       pmOrigin,
       pmApi.detail,
       () => setRevision((r) => r + 1),
+      pmDocumentDetail,
     );
   const pms: PhonePms | undefined =
     opened &&
