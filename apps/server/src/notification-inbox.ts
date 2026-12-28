@@ -1,6 +1,7 @@
 import { recordText, t } from "@hum/i18n/session";
 import {
   type AgentKind,
+  type InboxKind,
   isNotificationKind,
   type LaterWrite,
   MENTION_KINDS,
@@ -48,7 +49,7 @@ import { toldOf } from "./work-order-approval-reads.ts";
  */
 
 export interface NotificationWhat {
-  kind: NotificationKind;
+  kind: InboxKind;
   /** The catalog key for the plain case; `notificationWhat` picks the variant. */
   key: string;
   params: NotificationWhatParams;
@@ -68,7 +69,7 @@ export interface NotificationView extends TitleBy {
   approval_id?: string;
   id: string;
   site_id: string | null;
-  kind: NotificationKind;
+  kind: InboxKind;
   record_table: string;
   record_id: string;
   /** The tag chip: a work order's or asset's code; null for records with none. */
@@ -356,6 +357,7 @@ async function load(
               END
             END AS code,
             CASE n.record_table
+              WHEN 'webhook' THEN hook.name
               WHEN 'work_order' THEN w.title
               WHEN 'equipment_flag' THEN f.name
               WHEN 'request' THEN coalesce(ra.name, rl.name)
@@ -373,6 +375,7 @@ async function load(
             END AS title,
             d.title_message_key AS document_title_message_key
      FROM notification n
+     LEFT JOIN webhook hook ON n.record_table='webhook' AND hook.id=n.record_id AND hook.site_id=n.site_id
      LEFT JOIN LATERAL (
        SELECT e.payload FROM notification_item i JOIN hum_event e ON e.id = i.event_id
        WHERE i.notification_id = n.id
@@ -454,6 +457,15 @@ async function load(
   // upgrade's summary the approvals that still wait for them (#1481).
   const summaryCounts = new Map<string, number>();
   for (const row of page) {
+    if (row.kind === "webhook_switched_off") {
+      if (
+        row.site_id &&
+        row.title &&
+        mayDo(heldAt(person, row.site_id), "setUpWebhooks")
+      )
+        shown.push(row);
+      continue;
+    }
     if (
       row.kind === "pm_work_orders_summary" ||
       row.kind === APPROVAL_UPGRADE_SUMMARY
@@ -591,7 +603,7 @@ async function load(
     if (count !== undefined)
       for (const entry of entries) entry.what.params.count = count;
     const latest = entries[0];
-    const kind = about ?? (row.kind as NotificationKind);
+    const kind = about ?? (row.kind as InboxKind);
     const approval = approvals.get(row.id);
     notifications.push({
       id: row.id,
@@ -616,7 +628,10 @@ async function load(
       ...(title_by && { title_by }),
       what: latest?.what ?? {
         kind,
-        key: NOTIFICATION_EVENTS[kind].what,
+        key:
+          kind === "webhook_switched_off"
+            ? "session.notifications.what.webhookSwitchedOff"
+            : NOTIFICATION_EVENTS[kind].what,
         params: count !== undefined ? { count } : {},
       },
       actor: latest?.actor ?? null,

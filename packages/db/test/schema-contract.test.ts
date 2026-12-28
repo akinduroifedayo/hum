@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import type pg from "pg";
-import { migrate } from "../src/migrate.ts";
+import { migrate, migrationsDir } from "../src/migrate.ts";
 import {
   checkSchemaContract,
   formatViolations,
@@ -30,7 +32,7 @@ describe("schema contract", () => {
     assert.deepEqual(await migrate(pool), []);
   });
 
-  it("covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, documents, requests, crews and shifts, holds, hold reasons and time, close-outs and their settings, AI close-out drafts and their ledger, AI PM drafts, their ledger and linked procedures, AI interval proposals and their look bookkeeping, route checkpoints and their results, locked weeks, checklists, contractor guests, labour rates, time categories, time costs and time sheet exports, other costs and their categories, comments and their versions, the notifications class (events, notifications and their items, push devices and wakes) notification settings, outside agents, their grants, keys and proposals, a key's request IDs and pages, and imports with what they did", async () => {
+  it("covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, documents, requests, crews and shifts, holds, hold reasons and time, close-outs and their settings, AI close-out drafts and their ledger, AI PM drafts, their ledger and linked procedures, AI interval proposals and their look bookkeeping, route checkpoints and their results, locked weeks, checklists, contractor guests, labour rates, time categories, time costs and time sheet exports, other costs and their categories, comments and their versions, the notifications class (events, notifications and their items, push devices and wakes) notification settings, outside agents, their grants, keys and proposals, a key's request IDs and pages, and imports with what they did; and webhooks with their secrets and private address setting", async () => {
     const res = await pool.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' ORDER BY table_name`,
@@ -195,6 +197,7 @@ describe("schema contract", () => {
         "site_other_cost_setting",
         "site_priority_setting",
         "site_shift",
+        "site_webhook_setting",
         "storeroom",
         "storeroom_bin",
         "sync_change",
@@ -204,6 +207,12 @@ describe("schema contract", () => {
         "time_category_multiplier",
         "time_sheet_export",
         "vendor",
+        "webhook",
+        "webhook_command",
+        "webhook_delivery",
+        "webhook_event",
+        "webhook_secret",
+        "webhook_try",
         "work_order",
         "work_order_approval",
         "work_order_approval_decision",
@@ -259,6 +268,23 @@ describe("schema contract", () => {
     assert.deepEqual(await redacted("chart_insight_dismissal"), [
       "observation",
     ]);
+    assert.deepEqual(await redacted("webhook"), ["address", "address_host"]);
+    // Its table comes with 0182 (#1483).
+    assert.deepEqual(await redacted("import_person"), ["email", "rate"]);
+    // Each replacement starts over, so one written beside another drops its lines.
+    for (const file of await readdir(migrationsDir)) {
+      const text = await readFile(path.join(migrationsDir, file), "utf8");
+      const [body = ""] =
+        text.match(/FUNCTION hum_redacted_columns[\s\S]*?\n\$\$;/) ?? [];
+      for (const [, table, list] of body.matchAll(
+        /WHEN '(\w+)' THEN ARRAY\[(.*?)\]/g,
+      )) {
+        const kept = await redacted(table as string);
+        for (const [, column] of (list as string).matchAll(/'(\w+)'/g))
+          assert.ok(kept?.includes(column as string), `${file}: ${table}`);
+      }
+    }
+    assert.deepEqual(await redacted("webhook_secret"), ["secret_ciphertext"]);
   });
 
   describe("a new table", () => {

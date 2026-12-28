@@ -2,9 +2,9 @@ import { t } from "@hum/i18n/mobile";
 import {
   can,
   creditedWords,
+  type InboxKind,
   isRole,
   type NotificationEntry,
-  type NotificationKind,
   type NotificationView,
   notificationWhat,
   type WordsBy as Program,
@@ -267,7 +267,7 @@ const statusIcons: Partial<Record<WorkOrderStatus, NotificationIcon>> = {
 
 /** The kind icon in the row's 20pt lane (DESIGN.md "Notification row"). */
 export function kindIcon(
-  kind: NotificationKind,
+  kind: InboxKind,
   status?: WorkOrderStatus | null,
 ): NotificationIcon {
   switch (kind) {
@@ -287,6 +287,7 @@ export function kindIcon(
     case "safety_on_the_spot":
       return "downtime";
     case "priority_one_created":
+    case "webhook_switched_off":
       return "alert";
     case "approval_upgrade_summary":
     case "safety_procedure_waiting":

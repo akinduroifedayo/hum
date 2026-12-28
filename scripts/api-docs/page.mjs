@@ -334,7 +334,7 @@ ${reference["x-hum-mcp-tools"]
   )
   .join("\n")}
 <h2 id="events">Event names</h2>
-<p>Every event on Hum's list. This version sends no webhooks.</p>
+<p>Every event on Hum's list. A webhook is sent the ones its Admin picks, as far as its account’s role may see them.</p>
 <div class="scroll" tabindex="0"><table><thead><tr><th scope="col">Name</th><th scope="col">What happened</th><th scope="col">Record</th></tr></thead><tbody>${reference[
     "x-hum-events"
   ]

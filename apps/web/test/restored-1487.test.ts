@@ -42,6 +42,8 @@ const restored = (
   sites: {
     mail: siteIds("mail", remaining.mail),
     ai: siteIds("ai", remaining.ai),
+    // One site can have several.
+    webhooks: siteIds("webhooks", Math.min(remaining.webhooks ?? 0, 1)),
   },
   ...over,
 });
@@ -198,7 +200,12 @@ describe("the answers Hum gives", () => {
         { mail: ["a", ""], ai: ["c"] },
         { mail: ["a", "a"], ai: ["c"] },
         { mail: ["a"], ai: ["c"] },
-      ].map((sites) => ({ restored: { ...restored(ALL), sites } })),
+        { mail: ["a", "b"], ai: ["c"], webhooks: [] },
+        { mail: ["a", "b"], ai: ["c"], webhooks: ["d", "d"] },
+        { mail: ["a", "b"], ai: ["c"], webhooks: ["d", "e", "f"] },
+      ].map((sites) => ({
+        restored: { ...restored(ALL), sites: { webhooks: ["d"], ...sites } },
+      })),
     ])
       assert.equal((await api(bad).read("person")).ok, false);
   });
