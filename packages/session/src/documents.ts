@@ -123,6 +123,15 @@ export interface AssetDocuments {
   max_file_bytes: number;
 }
 
+/** PM state observed after reading its instructions or approving a replacement. */
+export interface PmStatusReceipt {
+  id: string;
+  site_id: string;
+  install_id: string;
+  version: number;
+  switched_off: boolean;
+}
+
 /** `GET /api/locations/:id/documents`, `/api/asset-types/:id/documents`, `/api/pms/:id/documents`, `/api/parts/:id/documents`. */
 export interface OwnerDocuments<
   K extends "location" | "asset_type" | "pm" | "part" =
@@ -133,6 +142,7 @@ export interface OwnerDocuments<
   documents: DocumentSummary[];
   /** A PM's work instructions, as its next work order issues them. */
   instructions?: InstructionRow[];
+  pm_status?: PmStatusReceipt;
   powers: DocumentPowers;
   max_file_bytes: number;
 }
@@ -148,6 +158,7 @@ export interface DocumentNote {
 
 /** `GET /api/documents/:id`. */
 export interface DocumentDetail {
+  pm_status?: PmStatusReceipt;
   id: string;
   title: string;
   title_message_key?: string;

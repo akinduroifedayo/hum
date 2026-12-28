@@ -3,6 +3,7 @@ import type {
   NameplateInput,
   NewRequest,
   OnTheSpotWork,
+  PmStatusReceipt,
 } from "@hum/session";
 import { type MediaMissing, mediaMissingOf } from "@hum/session";
 import {
@@ -154,6 +155,14 @@ CREATE TABLE IF NOT EXISTS server_record (
   PRIMARY KEY (table_name, id)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS server_record_site ON server_record (site_id);
+CREATE TABLE IF NOT EXISTS pm_status (
+  site_id TEXT NOT NULL,
+  id TEXT NOT NULL,
+  install_id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  switched_off INTEGER NOT NULL,
+  PRIMARY KEY (site_id, id)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS outbox (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
   change_id TEXT NOT NULL UNIQUE,
@@ -920,6 +929,47 @@ export class DeviceStore {
       `INSERT OR REPLACE INTO assigned_bin_count_copy
        (work_order_id, site_id, person_id, projection) VALUES (?, ?, ?, ?)`,
       [order, site, person, JSON.stringify(projection)],
+    );
+  }
+
+  /** Install of the visible site copy, also used to scope offline moves. */
+  siteOrigin(siteId: string): string | undefined {
+    return this.db.get<{ value: string }>(
+      "SELECT value FROM sync_meta WHERE key = ?",
+      [`move:${siteId}`],
+    )?.value;
+  }
+
+  /** A REST receipt is only a status, never a pulled row or cursor.
+   * A replacement or manual switch starts tracking. A read can advance it. */
+  rememberPmStatus(status: PmStatusReceipt, command: boolean): void {
+    const { site_id, id, install_id, version, switched_off } = status;
+    if (this.siteOrigin(site_id) !== install_id) return;
+    this.db.run(
+      `INSERT INTO pm_status (site_id,id,install_id,version,switched_off)
+       SELECT site_id,id,?,?,? FROM server_record AS r
+       WHERE table_name = 'pm' AND site_id = ? AND id = ? AND version < ?
+         AND (? OR EXISTS (SELECT 1 FROM pm_status s WHERE s.site_id = r.site_id AND s.id = r.id))
+       ON CONFLICT(site_id,id) DO UPDATE SET version=excluded.version, switched_off=excluded.switched_off
+       WHERE excluded.version > pm_status.version`,
+      [
+        install_id,
+        version,
+        Number(switched_off),
+        site_id,
+        id,
+        version,
+        Number(command),
+      ],
+    );
+  }
+
+  pmStatuses(site: string): Map<string, PmStatusReceipt> {
+    const rows = this.db.all<
+      Omit<PmStatusReceipt, "switched_off"> & { switched_off: number }
+    >("SELECT * FROM pm_status WHERE site_id = ?", [site]);
+    return new Map(
+      rows.map((row) => [row.id, { ...row, switched_off: !!row.switched_off }]),
     );
   }
 
@@ -1869,6 +1919,16 @@ export class DeviceStore {
          AND refusal IS NULL AND site_id NOT IN (SELECT value FROM json_each(?))`,
         [JSON.stringify(response.sites)],
       );
+      // A completed restore changes the visible site's origin. Partial
+      // redownloads still show the original copy and its status.
+      this.db.run(
+        `DELETE FROM pm_status AS s WHERE NOT EXISTS (
+          SELECT 1 FROM sync_meta WHERE key = 'move:' || s.site_id AND value = s.install_id
+        ) OR NOT EXISTS (
+          SELECT 1 FROM server_record r WHERE r.table_name = 'pm' AND r.site_id = s.site_id
+            AND r.id = s.id AND r.version < s.version
+        )`,
+      );
       this.dropChangesThePulledCopyShows(
         new Set(
           response.pages
@@ -2110,10 +2170,7 @@ export class DeviceStore {
   ): string {
     const origin =
       table === "asset" && op === "command" && fields.kind === "move"
-        ? this.db.get<{ value: string }>(
-            "SELECT value FROM sync_meta WHERE key = ?",
-            [`move:${siteId}`],
-          )?.value
+        ? this.siteOrigin(siteId)
         : undefined;
     const change: Change = {
       ...(origin && { move_origin: origin }),

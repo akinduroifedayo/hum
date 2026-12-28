@@ -9,6 +9,7 @@ import {
   type PmRowOpenOrder,
   type PmRowSkipTarget,
   type PmStateFilter,
+  type PmStatusReceipt,
   type PmSwitchMove,
   pmAfterSave,
   pmApplyBody,
@@ -182,6 +183,7 @@ export interface PhonePms {
   /** The reader's name, for `by you` on a draft's decisions. */
   me: string;
   reads: PmReadCache;
+  rememberStatus: (status: PmStatusReceipt, command: boolean) => void;
   audit: AuditAccess | null;
   skip: (
     pmId: string,
@@ -240,9 +242,10 @@ export function PmsScreen({
     asset?.create ? { kind: "new" } : null,
   );
   const [stale, setStale] = useState(false);
-  const [answers, setAnswers] = useState<ReadonlyMap<string, PmRecord>>(
-    new Map(),
-  );
+  const [copies, setCopies] = useState<{
+    reads: PmReadCache;
+    rows: ReadonlyMap<string, PmRecord>;
+  }>({ reads: data.reads, rows: new Map() });
   const [message, setWords] = useState<{
     text: string;
     order: PmOrderLink | null;
@@ -259,20 +262,17 @@ export function PmsScreen({
   const [synced, setSynced] = useState<ReadonlySet<string>>(new Set());
   const seen = useRef(new Map<string, string>());
   const withdrawn = useRef(new Set<string>());
-  const replacementKey = `replacements:${data.siteId}`;
-  const replacements =
-    data.reads.get<ReadonlyMap<string, number>>(replacementKey)?.value;
   const entries = useMemo(
     () =>
-      pmEntries(
-        {
-          ...data.facts,
-          nodes: withAnswers(data.facts.nodes, answers),
-          today: data.today,
-        },
-        replacements,
-      ),
-    [data.facts, data.today, answers, replacements],
+      pmEntries({
+        ...data.facts,
+        nodes:
+          copies.reads === data.reads
+            ? withAnswers(data.facts.nodes, copies.rows)
+            : data.facts.nodes,
+        today: data.today,
+      }),
+    [data.facts, data.today, copies, data.reads],
   );
   const routes = useMemo(
     () => routeEntries(data.routes, data.facts.siteShare),
@@ -353,7 +353,19 @@ export function PmsScreen({
       [{ text: pmCopy.done }],
     );
   };
-  const keepDetail = (detail: PmDetail) => {
+  const keepDetail = (detail: PmDetail, command = false) => {
+    const { pm, install_id } = detail;
+    if (install_id && pm.site_id === data.siteId)
+      data.rememberStatus(
+        {
+          id: pm.id,
+          site_id: pm.site_id,
+          version: pm.version,
+          switched_off: pm.switched_off,
+          install_id,
+        },
+        command,
+      );
     const key = `detail:${detail.pm.id}`;
     data.reads.put(key, detail, new Date());
   };
@@ -395,7 +407,10 @@ export function PmsScreen({
     afterSave(detail);
   };
   const keepServerCopy = (pm: PmRecord, open?: PmRowOpenOrder | null) => {
-    setAnswers((was) => keepNewest(was, pm));
+    setCopies((was) => ({
+      reads: data.reads,
+      rows: keepNewest(was.reads === data.reads ? was.rows : new Map(), pm),
+    }));
     const list = data.reads.get<PmRecord[]>(staleKey(data.siteId));
     if (list)
       data.reads.put(
@@ -406,26 +421,12 @@ export function PmsScreen({
     data.refresh();
   };
   /** Asked for here, so the answer lands even after its form has closed. */
-  const rereadPm = async (id: string, switchesOff: boolean) => {
-    if (
-      switchesOff &&
-      entry?.node.pm.id === id &&
-      !entry.node.pm.switched_off
-    ) {
-      // Detail can already be ahead of sync when the approver opens the file.
-      const before = Math.max(
-        entry.node.pm.version,
-        data.reads.get<PmDetail>(`detail:${id}`)?.value.pm.version ?? 0,
-      );
-      data.reads.put(
-        replacementKey,
-        new Map(replacements).set(id, before),
-        new Date(),
-      );
-    }
+  const rereadPm = async (id: string, status?: PmStatusReceipt) => {
+    if (status?.id === id && status.site_id === data.siteId)
+      data.rememberStatus(status, true);
     data.refresh();
     const now = await data.api.detail(id);
-    if (now.kind !== "ok") return;
+    if (now.kind !== "ok" || !data.reads.accepts(now.value)) return;
     keepDetail(now.value);
     keepServerCopy(now.value.pm);
   };
@@ -484,8 +485,9 @@ export function PmsScreen({
       coveredByOrder={coveredByOrder}
       onEdit={() => setForm({ kind: "edit", pmId })}
       onUndo={undoSkip}
-      onServerCopy={(detail) => {
-        keepDetail(detail);
+      onServerCopy={(detail, command) => {
+        if (!data.reads.accepts(detail)) return;
+        keepDetail(detail, command);
         keepServerCopy(detail.pm);
       }}
       onIntervalApproved={(detail) => {
@@ -568,7 +570,7 @@ export function PmsScreen({
             closeForm(text);
           }}
           onClose={(changed) => {
-            if (changed) {
+            if (changed && data.reads.accepts(changed)) {
               keepServerCopy(changed.pm);
               afterSave(changed);
             }
@@ -1069,7 +1071,7 @@ function PmPage({
   coveredByOrder: boolean;
   onEdit: () => void;
   onUndo: (changeId: string) => void;
-  onServerCopy: (detail: PmDetail) => void;
+  onServerCopy: (detail: PmDetail, command?: boolean) => void;
   onIntervalApproved: (detail: PmDetail) => void;
   onMessage: (text: string) => void;
 }) {
@@ -1090,7 +1092,7 @@ function PmPage({
   const pm = entry?.node.pm;
   const title = pm?.title ?? pmCopy.title;
   const offer =
-    entry && !entry.awaitingSwitchOff && !denied
+    entry && !entry.awaitingStatus && !denied
       ? pmSwitchOffer(entry.view, data.may, data.online)
       : null;
   const settle = (
@@ -1102,7 +1104,7 @@ function PmPage({
       case "happened": {
         const now = outcome.kind === "done" ? outcome.value : outcome.fresh;
         setSwitching(null);
-        onServerCopy(now);
+        onServerCopy(now, true);
         return onMessage(switchedText(move, now.pm));
       }
       case "refused":
@@ -1309,7 +1311,8 @@ function PageBody({
   const { node, view } = entry;
   const pm = node.pm;
   const skipTarget = skipOffer(entry, data.may);
-  const editable = mayEdit(entry, data.may, data.online);
+  const editable =
+    !entry.awaitingStatus && mayEdit(entry, data.may, data.online);
   const subType = data.subTypes.find((s) => s.id === pm.sub_type_id);
   const crew = data.crews.find((c) => c.id === pm.default_crew_id);
   const pad = ios ? null : styles.margin;
@@ -1323,12 +1326,20 @@ function PageBody({
   const detail = shown(remote);
   useEffect(() => {
     if (
-      entry.awaitingSwitchOff &&
-      detail?.pm.id === pm.id &&
-      detail.pm.version > pm.version
+      detail?.pm?.id === pm.id &&
+      detail.pm.version > pm.version &&
+      (entry.awaitingStatus || detail.pm.switched_off !== pm.switched_off) &&
+      detail.pm.version >= (node.status?.version ?? pm.version)
     )
       onServerCopy(detail);
-  }, [entry.awaitingSwitchOff, detail, pm.id, pm.version]);
+  }, [
+    entry.awaitingStatus,
+    detail,
+    pm.id,
+    pm.version,
+    pm.switched_off,
+    node.status?.version,
+  ]);
   const meter = view.pm.meter ?? null;
   const unit = meter?.unit ?? null;
   const cycleUnit = orderUnit(node, data.meters.of(pm.asset_id));

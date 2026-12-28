@@ -16,6 +16,7 @@ import {
   type OwnerDocuments,
   type PmCarriesRefusal,
   type PmIssuedInstruction,
+  type PmStatusReceipt,
   pmChecklistSections,
   pmInstructionState,
   removePmStep,
@@ -462,7 +463,7 @@ export function InstructionsSetup({
   pmId: string | null;
   back: Back;
   /** An upload or approval made the PM a newer version. */
-  onChanged: (switchesOff: boolean) => void;
+  onChanged: (status?: PmStatusReceipt) => void;
 }) {
   const pad = usePad();
   if (!pmId)
@@ -497,7 +498,7 @@ function SavedInstructions({
   data: PhonePms;
   pmId: string;
   back: Back;
-  onChanged: (switchesOff: boolean) => void;
+  onChanged: (status?: PmStatusReceipt) => void;
 }) {
   const pad = usePad();
   const access = useDocumentsAccess();
@@ -635,7 +636,7 @@ function SavedInstructions({
               onBusy={setBusy}
               onSaved={() => {
                 settled(pmCopy.instructionAdded);
-                onChanged(false);
+                onChanged();
               }}
             />
           </View>
@@ -708,7 +709,7 @@ function InstructionPage({
   /** Hum's instruction rows as they are now, or null without an answer. */
   reread: () => Promise<OwnerDocuments<"pm"> | null>;
   /** The approval changed the PM, or may have. */
-  onChanged: (switchesOff: boolean) => void;
+  onChanged: (status?: PmStatusReceipt) => void;
   /** Back to the list, with what happened, or null when nobody knows. */
   onSettled: (text: string | null) => void;
 }) {
@@ -736,7 +737,7 @@ function InstructionPage({
       api,
       { id: row.newest.id, digest: rendered.digest },
       reread,
-      (approved) => onChanged(approved && !!warning?.switchesOff),
+      (status) => onChanged(warning?.switchesOff ? status : undefined),
     );
     onBusy(false);
     if (outcome.kind === "refused") return setProblem(outcome.text);

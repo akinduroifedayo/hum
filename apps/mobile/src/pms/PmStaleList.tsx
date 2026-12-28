@@ -36,6 +36,7 @@ import {
   staleKey,
   staleLine,
   syncMark,
+  withCurrentStatus,
 } from "./state-controls.ts";
 
 export function PmStaleList({
@@ -78,10 +79,13 @@ export function PmStaleList({
   const pms = shown(view);
   const rows =
     pms &&
-    pmStaleRows(pms, {
-      may: { apply: data.may.apply && !denied },
-      online: data.online,
-    });
+    withCurrentStatus(
+      pmStaleRows(pms, {
+        may: { apply: data.may.apply && !denied },
+        online: data.online,
+      }),
+      data.facts.nodes,
+    );
 
   return (
     <>

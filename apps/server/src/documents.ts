@@ -49,6 +49,7 @@ import {
   type OwnerDocuments,
   type PhoneDocuments,
   type PhoneWorkOrder,
+  type PmStatusReceipt,
   partCountOf,
   partLengthOf,
   phoneDocumentsToKeep,
@@ -794,6 +795,17 @@ async function approvalRefusal(
   return null;
 }
 
+// Read after the approval (or after observing the issued file on a lost
+// reply). An idempotent retry may already see a manual switch-on.
+async function pmStatus(db: Db, id: string) {
+  const { rows } = await db.query<PmStatusReceipt>(
+    `SELECT p.id, p.site_id, e.id AS install_id, p.version, p.switched_off
+     FROM pm p CROSS JOIN sync_epoch e WHERE p.id = $1 AND p.deleted_at IS NULL`,
+    [id],
+  );
+  return rows[0] ? { pm_status: rows[0] } : {};
+}
+
 /** Whether a version is a later one of a safety text the PM's import wrote. */
 async function replacesImported(
   db: Db,
@@ -1407,6 +1419,7 @@ export function createDocumentsService({
             await instructionsOf(pool, id, "pm_id"),
             access.powers,
           ),
+          ...(await pmStatus(pool, id)),
         }),
         powers: access.powers,
         max_file_bytes: await maxBytes(pool, scope),
@@ -1810,9 +1823,12 @@ export function createDocumentsService({
               approved_at: new Date(),
             });
           }
-          return order
-            ? workOrderAnswer(tx.client, personId, order, found.access)
-            : readDetail(tx.client, found.row, found.access);
+          if (order)
+            return workOrderAnswer(tx.client, personId, order, found.access);
+          const detail = await readDetail(tx.client, found.row, found.access);
+          return switchOff
+            ? { ...detail, ...(await pmStatus(tx.client, found.row.owner_id)) }
+            : detail;
         }),
       );
     },

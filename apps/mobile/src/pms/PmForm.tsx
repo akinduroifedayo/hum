@@ -7,6 +7,7 @@ import {
   type PmField,
   type PmMeterField,
   type PmRow,
+  type PmStatusReceipt,
   pmChecklistLine,
   pmDraftOf,
   pmHasTime,
@@ -109,7 +110,10 @@ export function PmForm({
   assetId?: string;
   onSaved: (detail: PmDetail, created: boolean) => void;
   /** An upload or approval changed this PM: reads it again, then settles. */
-  onInstructionsChanged: (pmId: string, switchesOff: boolean) => Promise<void>;
+  onInstructionsChanged: (
+    pmId: string,
+    status?: PmStatusReceipt,
+  ) => Promise<void>;
   /** The PM, its asset or the permission went away: close with this. */
   onGone: (message: string) => void;
   /**
@@ -140,6 +144,7 @@ export function PmForm({
   const [instructionsChanged, setInstructionsChanged] = useState(false);
   /** Reads of the PM an instruction change still waits for: Save would conflict. */
   const [rereading, setRereading] = useState(0);
+  const waitingForPm = rereading > 0 || entry?.awaitingStatus === true;
   const [opened] = useState(entry?.node.pm);
   const hum = useDraftWithHum({
     data,
@@ -240,7 +245,7 @@ export function PmForm({
       AccessibilityInfo.announceForAccessibility(gate.title);
       problem.focus(gate.fields[0]);
     }
-    if (gate.kind !== "save" || !save.enabled || rereading > 0) return;
+    if (gate.kind !== "save" || !save.enabled || waitingForPm) return;
     Keyboard.dismiss();
     setBusy(true);
     setFailure(null);
@@ -323,7 +328,7 @@ export function PmForm({
               <PinnedActionBar>
                 <PrimaryButton
                   label={pmCopy.savePm}
-                  disabled={!data.online || rereading > 0}
+                  disabled={!data.online || waitingForPm}
                   loading={busy}
                   onPress={submit}
                 />
@@ -658,11 +663,11 @@ export function PmForm({
           data={data}
           pmId={pmId}
           back={toForm}
-          onChanged={(switchesOff) => {
+          onChanged={(status) => {
             if (!pmId) return;
             setInstructionsChanged(true);
             setRereading((n) => n + 1);
-            void onInstructionsChanged(pmId, switchesOff).finally(() =>
+            void onInstructionsChanged(pmId, status).finally(() =>
               setRereading((n) => n - 1),
             );
           }}

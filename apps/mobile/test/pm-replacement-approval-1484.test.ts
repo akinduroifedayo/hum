@@ -1,18 +1,24 @@
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it, mock } from "node:test";
-import type { DocumentFile, PmRow } from "@hum/session";
+import type { DocumentFile, PmRow, PmStatusReceipt } from "@hum/session";
+import type { ServerRow } from "@hum/sync";
+import { DeviceStore } from "@hum/sync/device";
+import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import type { PmDetail } from "../src/pms/api.ts";
 import { pmReadCache } from "../src/pms/contents.ts";
-import type { PmNode } from "../src/pms/store.ts";
+import { pmNodesOf } from "../src/pms/store.ts";
 import { type Look, platforms } from "./draw-part.ts";
 import { openForm, type Screen } from "./form-exits-1363.ts";
 import { dated } from "./phone-pms-1355-samples.ts";
-import { ASSET, PM } from "./pm-meter-519-samples.ts";
+import { ASSET, PM, SITE } from "./pm-meter-519-samples.ts";
 import { standInHooks } from "./render-bar.ts";
 
 // #1484 on the phone: approving a PDF over a PM's imported safety text switches
 // the PM off. The approval says so first, and the PM page says so after.
-// Hum here is a stand-in that keeps its own copy, and no sync ever arrives.
+// Hum keeps its own copy. Tests choose exactly which rows reach SQLite.
 
 mock.timers.enable({ apis: ["setInterval"] });
 
@@ -75,7 +81,7 @@ function hum({
     /** What the approval does, and what the phone hears of it. */
     approve: async (): Promise<unknown> => {
       state.commit();
-      return ok({});
+      return ok({ pm_status: status() });
     },
     commit() {
       state.approved = versions[0];
@@ -97,10 +103,18 @@ function hum({
     saves: [] as Record<string, unknown>[],
     synced: 0,
     approvals: [] as string[][],
-    reads: pmReadCache(),
+    reads: pmReadCache("epoch"),
   };
+  const status = () => ({
+    id: PM,
+    site_id: SITE,
+    install_id: "epoch",
+    version: state.pm.version,
+    switched_off: state.pm.switched_off,
+  });
   const detail = () =>
     ({
+      install_id: "epoch",
       pm: state.pm,
       version: null,
       instructions: [],
@@ -112,6 +126,7 @@ function hum({
     }) as PmDetail;
   const newest = versions[0] as DocumentFile;
   const list = () => ({
+    pm_status: status(),
     owner: { kind: "pm", id: PM, name: "Compressor service" },
     documents: [{ id: "d-1", title: "Lockout steps", newest }],
     instructions: [
@@ -194,62 +209,65 @@ function DocumentViewer({
   return null;
 }
 
-const held = (server: Hum) => ({
-  siteId: "s-1",
-  siteName: "Example Works",
-  timeZone: "UTC",
-  today: "2026-12-08",
-  held: true,
-  online: true,
-  failed: false,
-  facts: {
-    nodes: [
-      {
-        pm: server.pm,
-        firstMeter: true,
-        sync: "synced",
-        skip: null,
-        refusal: null,
-      } as unknown as PmNode,
-    ],
-    outcomes: [],
-    orders: [],
-    assets: [
-      {
-        id: ASSET,
-        name: "Air Compressor AC-2",
-        code: "AC-2",
-        location: null,
-        state: "in_service",
-      },
-    ],
-    siteShare: 0.1,
-    meters: new Map(),
-  },
-  routes: [],
-  may: {
-    build: true,
-    skip: true,
-    apply: true,
-    editTolerance: false,
-  },
-  crews: [],
-  subTypes: [],
-  api: server.pmsApi,
-  drafts: { list: () => new Promise(() => {}) },
-  partsApi: {},
-  me: "Sam Kim",
-  reads: server.reads,
-  audit: null,
-  skip: () => {},
-  withdraw: () => true,
-  discard: () => {},
-  refresh: () => {
-    server.synced += 1;
-  },
-  onLost: () => {},
-  meters: { of: () => [], failed: false, retry: () => {}, add: () => null },
-});
+const held = (
+  server: Hum,
+  store = DeviceStore.open(nodeSqliteDriver(":memory:")),
+) => {
+  if (!store.cursors()[SITE]) pullPm(store, server.pm);
+  const data = {
+    rememberStatus: (status: PmStatusReceipt, command: boolean) => {
+      store.rememberPmStatus(status, command);
+      data.facts = { ...data.facts, nodes: pmNodesOf(store, SITE) };
+    },
+    siteId: SITE,
+    siteName: "Example Works",
+    timeZone: "UTC",
+    today: "2026-12-08",
+    held: true,
+    online: true,
+    failed: false,
+    facts: {
+      nodes: pmNodesOf(store, SITE),
+      outcomes: [],
+      orders: [],
+      assets: [
+        {
+          id: ASSET,
+          name: "Air Compressor AC-2",
+          code: "AC-2",
+          location: null,
+          state: "in_service",
+        },
+      ],
+      siteShare: 0.1,
+      meters: new Map(),
+    },
+    routes: [],
+    may: {
+      build: true,
+      skip: true,
+      apply: true,
+      editTolerance: false,
+    },
+    crews: [],
+    subTypes: [],
+    api: server.pmsApi,
+    drafts: { list: () => new Promise(() => {}) },
+    partsApi: {},
+    me: "Sam Kim",
+    reads: server.reads,
+    audit: null,
+    skip: () => {},
+    withdraw: () => true,
+    discard: () => {},
+    refresh: () => {
+      server.synced += 1;
+    },
+    onLost: () => {},
+    meters: { of: () => [], failed: false, retry: () => {}, add: () => null },
+  };
+  return data;
+};
 
 const open = (server: Hum, look: Look = {}, data = held(server)) =>
   openForm(
@@ -300,10 +318,274 @@ const isOff = (screen: Screen) => says(screen).includes(REASON);
 
 const awaitingStatus = (screen: Screen) => {
   assert.ok(screen.says().includes("Switched off"), says(screen));
+  assert.ok(!screen.says().includes("[Edit PM]"), says(screen));
   assert.doesNotMatch(says(screen), /^On$|\[Switch (off|on)\]|\[Skip cycle\]/m);
 };
 
 const APPROVE = "[Approve v2]";
+
+const pullPm = (store: DeviceStore, pm: PmRow, install = "epoch") =>
+  store.applyPull({
+    sites: [SITE],
+    install_id: install,
+    pages: [
+      {
+        site_id: SITE,
+        cursor: String(pm.version),
+        more: false,
+        rows: [
+          {
+            table: "pm",
+            row: { ...pm, field_versions: {} } as unknown as ServerRow,
+          },
+        ],
+      },
+    ],
+  });
+
+function phone(server: Hum) {
+  const path = join(
+    mkdtempSync(join(tmpdir(), "hum-approval-")),
+    "phone.sqlite",
+  );
+  const connect = () => DeviceStore.open(nodeSqliteDriver(path));
+  let store = connect();
+  const pull = (pm: PmRow, install?: string) => pullPm(store, pm, install);
+  pull(server.pm);
+  return {
+    pull,
+    restart() {
+      store.close();
+      store = connect();
+      server.reads = pmReadCache("epoch");
+    },
+    data() {
+      return held(server, store);
+    },
+  };
+}
+
+describe("approval receipts on SQLite", () => {
+  it("rejects an unseen intermediate On pull and detail while reads are held", async () => {
+    const server = hum();
+    const device = phone(server);
+    const { screen } = await open(server, {}, device.data());
+    await toInstruction(screen);
+    server.pm = {
+      ...server.pm,
+      version: 4,
+      title: "Monthly compressor service",
+    };
+    const stale = await server.detail();
+    const late = gate();
+    let reads = 0;
+    server.detail = async () => {
+      if (++reads === 3) return lost as never;
+      await late.shut;
+      return stale;
+    };
+    await screen.tap("Approve v2");
+    await back(screen);
+    device.pull(stale.value.pm);
+    await screen.with({ data: device.data() });
+    awaitingStatus(screen);
+    late.open();
+    await settled(screen);
+    awaitingStatus(screen);
+    device.pull({ ...server.pm, version: 6, switched_off: false });
+    await screen.with({ data: device.data() });
+    assert.ok(screen.says().includes("[Switch off]"), says(screen));
+  });
+
+  it("keeps a newer enable that arrives before the approval reply", async () => {
+    const server = hum();
+    const device = phone(server);
+    const { screen } = await open(server, {}, device.data());
+    await toInstruction(screen);
+    const late = gate();
+    const approve = server.approve;
+    server.approve = async () => {
+      const reply = await approve();
+      await late.shut;
+      return reply;
+    };
+    await screen.tap("Approve v2");
+    assert.equal(server.pm.switched_off, true);
+    const off = await server.detail();
+    await server.pmsApi.switchOn();
+    device.pull(server.pm);
+    await screen.with({ data: device.data() });
+    server.detail = async () => off;
+    late.open();
+    await settled(screen);
+    await back(screen);
+    assert.ok(screen.says().includes("[Switch off]"), says(screen));
+    device.restart();
+    const cold = await open(server, {}, { ...device.data(), online: false });
+    assert.ok(cold.screen.says().includes("[Skip cycle]"), says(cold.screen));
+  });
+
+  it("keeps the second replacement ahead of the first Off after a manual enable and reopen", async () => {
+    const server = hum();
+    const device = phone(server);
+    const first = await open(server, {}, device.data());
+    await toInstruction(first.screen);
+    await first.screen.tap("Approve v2");
+    await back(first.screen);
+    device.pull(server.pm);
+    await first.screen.with({ data: device.data() });
+    await first.screen.tap("Switch on");
+    await first.screen.last("Switch on");
+    assert.ok(first.screen.says().includes("[Switch off]"));
+    const second = hum({ versions: [file(3), file(2), text] });
+    second.pm = server.pm;
+    second.reads = server.reads;
+    const { screen } = await open(
+      second,
+      {},
+      { ...device.data(), api: second.pmsApi },
+    );
+    assert.ok(screen.says().includes("[Switch off]"), says(screen));
+    await toInstruction(screen);
+    const late = gate();
+    const answer = second.detail;
+    let reads = 0;
+    second.detail = async () => {
+      if (++reads === 3) return lost as never;
+      await late.shut;
+      return answer();
+    };
+    await screen.tap("Approve v3");
+    await back(screen);
+    await screen.with({ data: { ...device.data(), api: second.pmsApi } });
+    awaitingStatus(screen);
+    late.open();
+    await settled(screen);
+    assert.ok(screen.says().includes("[Switch on]"), says(screen));
+  });
+
+  it("recovers the exact issued approval after a lost reply and survives a restart", async () => {
+    const server = hum();
+    const device = phone(server);
+    const { screen } = await open(server, {}, device.data());
+    await toInstruction(screen);
+    server.approve = async () => {
+      server.commit();
+      return lost;
+    };
+    server.detail = async () => lost as never;
+    await screen.tap("Approve v2");
+    assert.ok(says(screen).includes("Version 2 approved."));
+    await back(screen);
+    awaitingStatus(screen);
+    device.restart();
+    const cold = await open(server, {}, { ...device.data(), online: false });
+    awaitingStatus(cold.screen);
+  });
+
+  it("keeps a manual enable through restart and a late Off, and respects lost permissions", async () => {
+    const server = hum();
+    const device = phone(server);
+    const { screen } = await open(server, {}, device.data());
+    await toInstruction(screen);
+    await screen.tap("Approve v2");
+    await back(screen);
+    const off = server.pm;
+    await screen.tap("Switch on");
+    await screen.last("Switch on");
+    device.pull(off);
+    device.restart();
+    const cold = await open(server, {}, { ...device.data(), online: false });
+    assert.ok(cold.screen.says().includes("On"), says(cold.screen));
+    assert.doesNotMatch(
+      says(cold.screen),
+      /\[Switch (off|on)\]|\[Skip cycle\]/,
+    );
+    const data = device.data();
+    await cold.screen.with({
+      data: { ...data, may: { ...data.may, build: false, skip: false } },
+    });
+    assert.doesNotMatch(
+      says(cold.screen),
+      /\[Switch (off|on)\]|\[Skip cycle\]|\[Edit PM\]/,
+    );
+    device.pull(server.pm);
+    await cold.screen.with({ data: { ...device.data(), online: false } });
+    assert.ok(cold.screen.says().includes("[Skip cycle]"), says(cold.screen));
+  });
+
+  it("does not carry receipts across accounts, sites, loss of access or an install restore", () => {
+    const server = hum();
+    const store = DeviceStore.open(nodeSqliteDriver(":memory:"));
+    pullPm(store, server.pm);
+    const status = {
+      site_id: SITE,
+      id: PM,
+      version: 6,
+      switched_off: true,
+      install_id: "epoch",
+    };
+    store.rememberPmStatus(status, true);
+    store.rememberPmStatus(
+      { ...status, version: 5, switched_off: false },
+      true,
+    );
+    assert.deepEqual(pmNodesOf(store, SITE)[0]?.status, status);
+    assert.equal(store.pmStatuses("other").size, 0);
+    assert.equal(held(server).facts.nodes[0]?.status, undefined);
+    store.startRedownload(SITE);
+    pullPm(store, server.pm, "restored");
+    store.rememberPmStatus(status, true);
+    assert.equal(pmNodesOf(store, SITE)[0]?.status, undefined);
+    store.rememberPmStatus({ ...status, install_id: "restored" }, true);
+    assert.equal(store.pmStatuses(SITE).size, 1);
+    store.applyPull({ pages: [], sites: [] });
+    assert.equal(store.pmStatuses(SITE).size, 0);
+    store.close();
+  });
+
+  it("uses the current On receipt when a retry follows a manual enable", async () => {
+    const server = hum();
+    const device = phone(server);
+    const { screen } = await open(server, {}, device.data());
+    await toInstruction(screen);
+    server.approve = async () => {
+      server.commit();
+      await server.pmsApi.switchOn();
+      return ok({
+        pm_status: {
+          id: PM,
+          site_id: SITE,
+          install_id: "epoch",
+          version: server.pm.version,
+          switched_off: false,
+        },
+      });
+    };
+    server.detail = async () => lost as never;
+    await screen.tap("Approve v2");
+    await back(screen);
+    assert.ok(screen.says().includes("On"), says(screen));
+    assert.doesNotMatch(says(screen), /\[Switch (off|on)\]|\[Skip cycle\]/);
+    device.pull(server.pm);
+    await screen.with({ data: device.data() });
+    assert.ok(screen.says().includes("[Switch off]"), says(screen));
+  });
+
+  it("survives a cold offline restart after approval with no PM reply", async () => {
+    const server = hum();
+    const device = phone(server);
+    const { screen } = await open(server, {}, device.data());
+    await toInstruction(screen);
+    server.detail = async () => lost as never;
+    await screen.tap("Approve v2");
+    await back(screen);
+    awaitingStatus(screen);
+    device.restart();
+    const cold = await open(server, {}, { ...device.data(), online: false });
+    awaitingStatus(cold.screen);
+  });
+});
 
 describe("a PDF waiting over a PM's imported safety text", () => {
   for (const platform of platforms) {
@@ -431,8 +713,8 @@ describe("the PM after the approval", () => {
     server.detail = async () => old;
     await offline.screen.with({ data });
     awaitingStatus(offline.screen);
-    for (const scope of [{ siteId: "s-2" }, { reads: pmReadCache() }]) {
-      const separate = await open(server, {}, { ...data, ...scope });
+    for (const scope of [{ siteId: "s-2" }, { reads: pmReadCache("epoch") }]) {
+      const separate = await open(server, {}, { ...held(hum()), ...scope });
       assert.ok(separate.screen.says().includes("[Switch off]"));
     }
     const other = dated({
@@ -448,7 +730,10 @@ describe("the PM after the approval", () => {
         ...data,
         facts: {
           ...data.facts,
-          nodes: data.facts.nodes.map((node) => ({ ...node, pm: other })),
+          nodes: held(hum()).facts.nodes.map((node) => ({
+            ...node,
+            pm: other,
+          })),
         },
       },
     );

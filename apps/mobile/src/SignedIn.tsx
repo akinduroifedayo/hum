@@ -1129,6 +1129,7 @@ export function SignedIn({
     return ready && mayReadRecords && siteId && store.current
       ? {
           held: siteId in store.current.cursors(),
+          origin: store.current.siteOrigin(siteId),
           nodes: pmNodesOf(store.current, siteId),
           outcomes: pmOutcomesOf(store.current, siteId),
           siteShare: sitePmShare(store.current, siteId),
@@ -1169,7 +1170,11 @@ export function SignedIn({
     () => (siteId ? pmsApi(server, token, siteId) : null),
     [server, token, siteId],
   );
-  const pmReads = useMemo(() => (pmApi ? pmReadCache() : null), [pmApi]);
+  const pmOrigin = pmRecords?.origin;
+  const pmReads = useMemo(
+    () => (pmApi ? pmReadCache(pmOrigin) : null),
+    [pmApi, pmOrigin],
+  );
   const draftsApi = useMemo(
     () => (siteId ? pmDraftsApi(server, token, siteId) : null),
     [server, token, siteId],
@@ -2187,6 +2192,10 @@ export function SignedIn({
           partsApi,
           me: shown.person.name,
           reads: pmReads,
+          rememberStatus: (status, command) => {
+            if (store.current === opened && status.site_id === siteId)
+              opened.rememberPmStatus(status, command);
+          },
           audit: recordAudit,
           skip: (pmId, target, reason, becausePaused) =>
             written(skipPmCycle(opened, pmId, target, reason, becausePaused)),

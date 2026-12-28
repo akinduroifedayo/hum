@@ -1055,6 +1055,8 @@ async function detail(db: Db, pm: PmRow, now: Date) {
     };
   }
   return {
+    install_id: (await db.query<{ id: string }>("SELECT id FROM sync_epoch"))
+      .rows[0]?.id,
     pm: view(pm, today, facts?.info ?? null),
     version,
     instructions: snapshot.instructions,

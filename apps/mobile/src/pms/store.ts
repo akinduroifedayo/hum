@@ -3,6 +3,7 @@ import {
   type PmOutcome,
   type PmRow,
   type PmSkipTarget,
+  type PmStatusReceipt,
   pmSkipBody,
   type ReasonProblem,
   readPmOutcome,
@@ -43,6 +44,7 @@ export interface PmSkipState {
 
 export interface PmNode extends PmSkipState {
   pm: PmRow;
+  status?: PmStatusReceipt;
   /** It still has the meter it was made with, so every order's reading is on it. */
   firstMeter?: boolean;
 }
@@ -105,12 +107,15 @@ export function pmRecordsOf<P extends { id: string }>(
 }
 
 export function pmNodesOf(store: DeviceStore, siteId: string): PmNode[] {
-  return pmRecordsOf(store, siteId, readPmRow).map(
-    ({ ownFields, ...node }) => ({
+  const statuses = store.pmStatuses(siteId);
+  return pmRecordsOf(store, siteId, readPmRow).map(({ ownFields, ...node }) => {
+    const status = statuses.get(node.pm.id);
+    return {
       ...node,
+      ...(status && { status }),
       firstMeter: node.pm.meter_id !== null && ownFields.meter_id === undefined,
-    }),
-  );
+    };
+  });
 }
 
 /** Ended cycles at a site, each naming its work order when the phone holds it. */

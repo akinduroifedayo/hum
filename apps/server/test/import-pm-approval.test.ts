@@ -230,6 +230,7 @@ async function approve(version: { id: string }, role: Role = "Supervisor") {
     { digest: rows[0].digest },
   );
   if (status !== 200) throw new Error(`${status} ${refusalOf(body)}`);
+  return body;
 }
 const archive = (document: string) =>
   withActor(h.appPool, h.admin, (tx) =>
@@ -1202,9 +1203,23 @@ it("an approved replacement switches its PM off with it, a person switches it on
   assert.equal(refusalOf(wrong.body), "document_digest_mismatch");
   await untouched();
 
+  const checkReceipt = async (answer: unknown) => {
+    const row = await pmRow(pm.id);
+    const epoch = await h.pool.query("SELECT id FROM sync_epoch");
+    assert.deepEqual((answer as { pm_status: unknown }).pm_status, {
+      id: pm.id,
+      site_id: row.site_id,
+      install_id: epoch.rows[0].id,
+      version: row.version,
+      switched_off: row.switched_off,
+    });
+  };
   const before = await kept(pm.id);
-  await approve(next);
+  await checkReceipt(await approve(next));
   await gone(pm.id, REPLACED);
+  await checkReceipt(
+    (await as("Supervisor", "GET", `/api/pms/${pm.id}/documents`)).body,
+  );
   assert.deepEqual(await kept(pm.id, before), before);
   const together = await h.pool.query(
     `SELECT v.created_by AS approver, p.created_by AS off
@@ -1223,12 +1238,12 @@ it("an approved replacement switches its PM off with it, a person switches it on
     409,
   );
   // Sending the same approval again changes nothing.
-  await approve(next);
+  await checkReceipt(await approve(next));
   assert.deepEqual(await ordersOf(pm.id), [first]);
   assert.deepEqual(await issued(first), exactly(pm.originals));
 
   assert.equal(await switchOn(pm.id), "on");
-  await approve(next);
+  await checkReceipt(await approve(next));
   assert.equal((await pmRow(pm.id)).switched_off, false);
   await complete(first);
   await sweep(21);

@@ -29,6 +29,29 @@ import { pointFormat } from "./meter-page.ts";
 import type { PmApiError, PmFacts } from "./model.ts";
 import type { PmNode } from "./store.ts";
 
+/** Keep attention rows and links to existing orders, but never offer
+ * Raise from an older copy after an approval or switch. */
+export function withCurrentStatus(
+  rows: readonly PmStaleRow[],
+  nodes: readonly PmNode[],
+): PmStaleRow[] {
+  const current = new Map(nodes.map(({ pm, status }) => [pm.id, status ?? pm]));
+  return rows.map((row) => {
+    const latest = current.get(row.pm.id);
+    if (!latest || latest.version <= row.pm.version) return row;
+    return {
+      ...row,
+      state:
+        row.state === "on" || row.state === "switched_off"
+          ? latest.switched_off
+            ? "switched_off"
+            : "on"
+          : row.state,
+      action: row.action.kind === "raise" ? { kind: "none" } : row.action,
+    };
+  });
+}
+
 export const staleKey = (siteId: string) => `pms:${siteId}`;
 
 type SignedOut = "signed_out" | "session_ended";

@@ -15997,6 +15997,9 @@
               "$ref": "#/components/schemas/InstructionRow"
              }
             },
+            "pm_status": {
+             "$ref": "#/components/schemas/PmStatusReceipt"
+            },
             "powers": {
              "$ref": "#/components/schemas/DocumentPowers"
             },
@@ -17870,6 +17873,9 @@
              "items": {
               "$ref": "#/components/schemas/InstructionRow"
              }
+            },
+            "pm_status": {
+             "$ref": "#/components/schemas/PmStatusReceipt"
             },
             "powers": {
              "$ref": "#/components/schemas/DocumentPowers"
@@ -20797,6 +20803,9 @@
               ]
              }
             },
+            "install_id": {
+             "type": "string"
+            },
             "pm": {
              "type": "object",
              "properties": {
@@ -22221,6 +22230,9 @@
              "items": {
               "$ref": "#/components/schemas/InstructionRow"
              }
+            },
+            "pm_status": {
+             "$ref": "#/components/schemas/PmStatusReceipt"
             },
             "powers": {
              "$ref": "#/components/schemas/DocumentPowers"
@@ -24277,6 +24289,9 @@
                "readings"
               ]
              }
+            },
+            "install_id": {
+             "type": "string"
             },
             "pm": {
              "type": "object",
@@ -37517,6 +37532,9 @@
              "items": {
               "$ref": "#/components/schemas/InstructionRow"
              }
+            },
+            "pm_status": {
+             "$ref": "#/components/schemas/PmStatusReceipt"
             },
             "powers": {
              "$ref": "#/components/schemas/DocumentPowers"
@@ -53339,6 +53357,9 @@
     "description": "`GET /api/documents/:id`.",
     "type": "object",
     "properties": {
+     "pm_status": {
+      "$ref": "#/components/schemas/PmStatusReceipt"
+     },
      "id": {
       "type": "string"
      },
@@ -61069,6 +61090,34 @@
      "checklist",
      "parts",
      "instructions"
+    ]
+   },
+   "PmStatusReceipt": {
+    "description": "PM state observed after reading its instructions or approving a replacement.",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "site_id": {
+      "type": "string"
+     },
+     "install_id": {
+      "type": "string"
+     },
+     "version": {
+      "type": "number"
+     },
+     "switched_off": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "site_id",
+     "install_id",
+     "version",
+     "switched_off"
     ]
    },
    "PmTimeFacts": {

@@ -16,6 +16,7 @@ import {
   type PmApplyRefusal,
   type PmCarriesRefusal,
   type PmPartDraft,
+  type PmStatusReceipt,
   type PmVersionEntry,
   pmContentsOf,
   pmInstructionState,
@@ -268,17 +269,21 @@ export function replacementWarning(
 export async function approvePmInstruction(
   api: Pick<DocumentsApi, "approvePm">,
   version: { id: string; digest: string },
-  reread: () => Promise<Pick<OwnerDocuments<"pm">, "instructions"> | null>,
-  onChanged: (approved: boolean) => void,
+  reread: () => Promise<Pick<
+    OwnerDocuments<"pm">,
+    "instructions" | "pm_status"
+  > | null>,
+  onChanged: (status?: PmStatusReceipt) => void,
 ): Promise<
   { kind: "approved" } | { kind: "unknown" } | { kind: "refused"; text: string }
 > {
   const answer = await api.approvePm(version.id, version.digest);
   if (answer.kind === "ok") {
-    onChanged(true);
+    onChanged(answer.value.pm_status);
     return { kind: "approved" };
   }
-  const rows: readonly InstructionRow[] = (await reread())?.instructions ?? [];
+  const documents = await reread();
+  const rows: readonly InstructionRow[] = documents?.instructions ?? [];
   const refused = {
     kind: "refused",
     text: approveProblem(answer).text,
@@ -292,7 +297,7 @@ export async function approvePmInstruction(
       state.issued.digest === version.digest &&
       state.issued.approval !== null,
   );
-  onChanged(issued);
+  onChanged(issued ? documents?.pm_status : undefined);
   if (issued) return { kind: "approved" };
   return answer.kind === "unreachable" ? { kind: "unknown" } : refused;
 }
@@ -304,17 +309,22 @@ export interface Loaded<T> {
 }
 
 export interface PmReadCache {
+  accepts(detail: PmDetail): boolean;
   get<T>(key: string): Loaded<T> | null;
   put<T>(key: string, value: T, at: Date): void;
 }
 
-export function pmReadCache(): PmReadCache {
+export function pmReadCache(origin?: string): PmReadCache {
+  const accepts = (detail: PmDetail) =>
+    !origin || !detail.install_id || detail.install_id === origin;
   const kept = new Map<string, Loaded<unknown>>();
   return {
+    accepts,
     get: <T>(key: string) => (kept.get(key) as Loaded<T> | undefined) ?? null,
     put: (key, value, at) => {
       // The form, instructions and PM page can finish their reads out of order.
       if (key.startsWith("detail:")) {
+        if (!accepts(value as PmDetail)) return;
         const previous = kept.get(key)?.value as PmDetail | undefined;
         if (previous && previous.pm.version > (value as PmDetail).pm.version)
           return;
