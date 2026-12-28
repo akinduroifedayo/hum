@@ -159,12 +159,13 @@ export function PeopleScreen({
       api,
       saved,
       siteId,
+      onLost,
       active: false,
       latest: 0,
       refused: false,
       refusalAlreadyShown: false,
     }),
-    [api, saved, siteId],
+    [api, saved, siteId, onLost],
   );
   // Navigation retires UI callbacks. The session still owns the request.
   useLayoutEffect(() => {
@@ -174,8 +175,8 @@ export function PeopleScreen({
       requests.latest++;
     };
   }, [requests]);
-  const callbacks = useRef({ onChanged, onClose, onLost });
-  callbacks.current = { onChanged, onClose, onLost };
+  const callbacks = useRef({ onChanged, onClose });
+  callbacks.current = { onChanged, onClose };
 
   const showPerson = useCallback(
     (person: PersonDetail) => {
@@ -250,6 +251,9 @@ export function PeopleScreen({
           answer.kind === "refused" && answer.error.error === "not_found"
             ? { kind: "refused" as const }
             : outcome(answer);
+        // Report session loss to the owner that made the request, even after
+        // navigation or a newer list request. Leave the saved row suspended.
+        if (result.kind === "lost") return requests.onLost(result.error);
         // Only a definitive list answer changes this site's authority.
         const loaded =
           result.kind === "ok" ? { view: result.value, at: Date.now() } : null;
@@ -277,8 +281,6 @@ export function PeopleScreen({
         switch (result.kind) {
           case "unreachable":
             return setReach("unreachable");
-          case "lost":
-            return callbacks.current.onLost(result.error);
           default:
             return setReach("failed");
         }

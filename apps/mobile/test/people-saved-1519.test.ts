@@ -4,10 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
+import type { SessionLoss } from "@hum/session";
+import type { PhoneSignIn } from "../src/auth/api.ts";
+import * as machine from "../src/auth/machine.ts";
+import { newProfile, type Profile } from "../src/auth/profile.ts";
 import { type PeopleApi, peopleApi } from "../src/people/api.ts";
 import { newPeopleMemory } from "../src/people/model.ts";
 import { peopleShelf } from "../src/people/saved.ts";
 import { refused } from "../src/sites/copy.ts";
+import { mountPart } from "./draw-part.ts";
 import { said } from "./phone-people-sites-1361-draw.ts";
 import {
   after,
@@ -22,6 +27,8 @@ import {
   session,
   tulsa,
 } from "./phone-people-sites-1361-samples.ts";
+
+import { h } from "./render-bar.ts";
 
 const scope = {
   server: "https://plant.example",
@@ -726,7 +733,12 @@ it("retired grants, installs and sign-ins cannot reopen rows when pruning fails"
   assert.equal(restart().cache(scope).read(tulsa), null);
 });
 
-for (const outcome of ["interrupted", "offline", "503"] as const) {
+for (const outcome of [
+  "interrupted",
+  "offline",
+  "503",
+  "unrelated 401",
+] as const) {
   it(`cold offline People after a refresh that was ${outcome}`, async (t) => {
     const file = join(mkdtempSync(join(tmpdir(), "hum-check-")), "phone.db");
     const secure = secureSlots();
@@ -748,6 +760,11 @@ for (const outcome of ["interrupted", "offline", "503"] as const) {
     screen.unmount();
     if (outcome === "offline") pending.reject(new Error("offline"));
     if (outcome === "503") pending.resolve(Response.json({}, { status: 503 }));
+    if (outcome === "unrelated 401") {
+      pending.resolve(
+        Response.json({ error: "unauthorized" }, { status: 401 }),
+      );
+    }
     await new Promise((resolve) => setImmediate(resolve));
     db.close();
     db = new DatabaseSync(file);
@@ -843,3 +860,195 @@ it("older grants and detail edits wait for a later list check to settle", (t) =>
   second(undefined);
   assert.equal(open(db, secure).cache(scope).read(dallas)?.at, 3);
 });
+
+for (const error of ["signed_out", "session_ended"] as const) {
+  it(`a People 401 after leaving ends the session and never restores the saved row (${error})`, async (t) => {
+    const file = join(mkdtempSync(join(tmpdir(), "hum-check-")), "phone.db");
+    const secure = secureSlots();
+    let db = new DatabaseSync(file);
+    t.after(() => db.close());
+    const shelf = open(db, secure);
+    const cache = shelf.cache(scope);
+    cache.save(dallas, { view: before, at: 123 });
+    const view = session("Admin");
+    view.person.id = scope.personId;
+    const app = appOwner(newProfile(scope.server, view), "token", shelf);
+    t.after(app.unmount);
+    await Promise.resolve();
+    app.draw();
+    const memory = newPeopleMemory(cache);
+    const onLost = app.onLost;
+    const pending = Array.from({ length: 2 }, () => {
+      const response = Promise.withResolvers<Response>();
+      const fetch = t.mock.fn(() => response.promise);
+      const screen = list(
+        { platform: "android" },
+        {
+          props: { memory, onLost },
+          api: peopleApi(scope.server, "token", { fetch }),
+        },
+      );
+      screen.now();
+      assert.equal(fetch.mock.callCount(), 1);
+      screen.unmount();
+      return response;
+    });
+    secure.set = () => {};
+    db.exec(`
+      CREATE TRIGGER ignore_delete BEFORE DELETE ON kv BEGIN SELECT RAISE(IGNORE); END;
+      CREATE TRIGGER ignore_empty BEFORE INSERT ON kv WHEN NEW.value = ''
+        BEGIN SELECT RAISE(IGNORE); END;
+    `);
+    for (const response of pending) {
+      response.resolve(Response.json({ error }, { status: 401 }));
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    app.draw();
+    db.close();
+    db = new DatabaseSync(file);
+    assert.deepEqual(
+      [app.forgotten, open(db, secure).cache(scope).read(dallas)?.at],
+      [1, undefined],
+    );
+  });
+}
+
+function appOwner(
+  profile: Profile,
+  token: string,
+  shelf: ReturnType<typeof open>,
+) {
+  let onLost!: (error: SessionLoss) => void;
+  let onSignOut!: () => Promise<void>;
+  let signIn!: (server: string, answer: PhoneSignIn) => Promise<void>;
+  const forgetToken = () => {
+    forgotten++;
+    return Promise.resolve();
+  };
+  let forgotten = 0;
+  const unusedShelf = { clear() {} };
+  const children = ({ children }: { children: unknown }) => children;
+  const app = mountPart("../App.tsx", "App", {
+    extra: {
+      ...machine,
+      newProfile,
+      Platform: { OS: "ios" },
+      nativeFontFamilies: { sans: "Geist" },
+      Geist_400Regular: "",
+      Geist_500Medium: "",
+      Geist_600SemiBold: "",
+      Geist_700Bold: "",
+      useFonts: () => [true, null],
+      useHumAppearance: () => ({ scheme: "light", colors: {} }),
+      StatusBar: () => null,
+      GestureHandlerRootView: children,
+      SafeAreaProvider: children,
+      ShellProvider: children,
+      SignedIn: (props: {
+        onLost: typeof onLost;
+        onSignOut: typeof onSignOut;
+      }) => {
+        ({ onLost, onSignOut } = props);
+        return h("View", {});
+      },
+      SignInScreen: (props: { onSignedIn: typeof signIn }) => {
+        signIn = props.onSignedIn;
+        return h("View", {});
+      },
+      loadSaved: async () => ({
+        profile,
+        token: {
+          token,
+          personId: profile.view.person.id,
+          server: profile.server,
+        },
+      }),
+      saveProfile: () => {},
+      saveSignIn: async () => {},
+      holdSignOut: async () => {},
+      forgetToken,
+      endPush: async () => {},
+      clearPushAccess: async () => {},
+      phonePeople: shelf,
+      phoneCompliance: unusedShelf,
+      phoneWeekPms: unusedShelf,
+      phoneApprovals: unusedShelf,
+      openPhoneStore: () => ({ pendingCount: () => 0, close() {} }),
+      authApi: () => {},
+      sendPendingSignOut: () => {},
+      credentialFetch: () => {},
+      devBuild: false,
+      deviceId: async () => scope.deviceId,
+      observeSession: () => ({ stop() {} }),
+      humCloudUrl: "https://hum.example",
+    },
+  });
+  const draw = () => app.draw({});
+  draw();
+  return {
+    draw,
+    get onLost() {
+      return onLost;
+    },
+    get forgotten() {
+      return forgotten;
+    },
+    leave: () => onSignOut(),
+    signIn: (server: string, answer: PhoneSignIn) => signIn(server, answer),
+    unmount: app.unmount,
+  };
+}
+
+for (const change of ["account", "token", "server"] as const) {
+  it(`the shipped app ignores a People 401 from before the ${change} changed`, async (t) => {
+    const db = new DatabaseSync(":memory:");
+    t.after(() => db.close());
+    const shelf = open(db, secureSlots());
+    const view = session("Admin");
+    view.person.id = scope.personId;
+    view.sites = view.sites.slice(0, 1);
+    const app = appOwner(newProfile(scope.server, view), "old-token", shelf);
+    t.after(app.unmount);
+    await Promise.resolve();
+    app.draw();
+    const pending = Promise.withResolvers<Response>();
+    const screen = list(
+      { platform: "ios" },
+      {
+        props: {
+          memory: newPeopleMemory(shelf.cache(scope)),
+          onLost: app.onLost,
+        },
+        api: peopleApi(scope.server, "old-token", {
+          fetch: () => pending.promise,
+        }),
+      },
+    );
+    screen.now();
+    screen.unmount();
+    await app.leave();
+    app.draw();
+    const newer = {
+      ...scope,
+      personId: change === "account" ? "p-8" : scope.personId,
+      server: change === "server" ? "https://new.example" : scope.server,
+    };
+    await app.signIn(newer.server, {
+      session: { ...view, person: { ...view.person, id: newer.personId } },
+      token: change === "server" ? "old-token" : "new-token",
+    });
+    app.draw();
+    const cache = shelf.cache(newer);
+    cache.save(dallas, { view: fresh, at: 456 });
+    pending.resolve(Response.json({ error: "signed_out" }, { status: 401 }));
+    await new Promise((resolve) => setImmediate(resolve));
+    app.draw();
+    assert.equal(app.forgotten, 0);
+    assert.equal(cache.read(dallas)?.at, 456);
+    app.onLost("session_ended");
+    app.onLost("signed_out");
+    app.draw();
+    assert.equal(app.forgotten, 1);
+    assert.equal(cache.read(dallas), null);
+  });
+}
