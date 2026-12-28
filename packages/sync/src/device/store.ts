@@ -1391,6 +1391,30 @@ export class DeviceStore {
     if (answer.verified) this.pruneReceivedRequestCopies();
   }
 
+  /**
+   * Saves where each local file is now. `locate` gives a file's new path once
+   * it has found the file there, or null to leave it. A file an upload couldn't
+   * find at its old path waits to upload again.
+   */
+  relocateMedia(locate: (path: string) => string | null): void {
+    this.db.transaction(() => {
+      for (const { media_id, path } of this.db.all<{
+        media_id: string;
+        path: string;
+      }>("SELECT media_id, path FROM media_file WHERE path <> ''")) {
+        const found = locate(path);
+        if (found === null) continue;
+        this.db.run(
+          `UPDATE media_file SET path = ?,
+             state = CASE WHEN failure = 'file_missing' THEN 'sending' ELSE state END,
+             failure = NULLIF(failure, 'file_missing')
+           WHERE media_id = ?`,
+          [found, media_id],
+        );
+      }
+    });
+  }
+
   /** Files Hum verified whose copy is still on this device (#282). */
   verifiedCopies(): { media_id: string; path: string }[] {
     return this.db.all<{ media_id: string; path: string }>(
