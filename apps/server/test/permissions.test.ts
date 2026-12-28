@@ -98,6 +98,7 @@ const everyService: Record<keyof Services, never> = {
   agents: unused,
   imports: unused,
   agentProposals: unused,
+  restoreSetup: unused,
 };
 
 /** Writes that need no role, each by name with the rule that allows it. */
@@ -113,6 +114,15 @@ const WRITES_WITHOUT_A_ROLE = new Set([
   "PUT /api/notification-settings",
   "POST /api/push/device",
   "DELETE /api/push/device",
+  // First run, before anyone has a role: refused once Hum is set up, and held
+  // to the one upload the browser's restore cookie names (#1487).
+  "POST /api/setup/restore/prepare",
+  "POST /api/setup/restore/start",
+  "PUT /api/setup/restore/part",
+  "POST /api/setup/restore/stop",
+  "POST /api/setup/restore/check",
+  "POST /api/setup/restore/confirm",
+  "POST /api/setup/restore/finish",
 ]);
 
 const FILE = "a file, which a key downloads over the API";
@@ -158,6 +168,10 @@ const NOT_FOR_KEYS: readonly (readonly [RegExp, string])[] = [
   [
     /^\/api\/full-exports(?:\/|$)/,
     "every site and every person's history in one file, which only a company-level Admin makes and downloads; a key reads the records themselves",
+  ],
+  [
+    /^\/api\/sites\/:siteId\/off-since-restore$/,
+    "what an Admin has to switch on again after a restore",
   ],
   [
     /^\/api\/work-orders\/:id\/estimated-cost-suggestion$/,

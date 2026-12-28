@@ -8,6 +8,7 @@ import {
   type AuditSource,
   auditDisplayFields,
   auditExportAs,
+  auditNamedValue,
   auditPageAs,
   auditProposedBy,
   auditSourceBy,
@@ -171,6 +172,25 @@ describe("audit display fields", () => {
 
   it("shows only the original priority and finish by when a work order is created", () => {
     assert.deepEqual(auditDisplayFields(created), [finishBy, priorityGiven]);
+  });
+
+  it("names a restore's date, and no other entry's value, by its field (#1487)", () => {
+    const fields = [
+      { name: "Went back to", before: null, after: "5 Dec 2026, 23:45" },
+    ];
+    const entry: AuditEntryView = {
+      ...created,
+      table: "organisation",
+      created: false,
+      fields,
+    };
+    assert.equal(auditNamedValue({ ...entry, restored: true }), true);
+    for (const other of [
+      entry,
+      { ...entry, intervalDismissed: true as const },
+      created,
+    ])
+      assert.equal(auditNamedValue(other), false);
   });
 
   it("keeps fields hidden when another kind of record is created", () => {

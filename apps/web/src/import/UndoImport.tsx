@@ -48,11 +48,15 @@ export function UndoImport({
   const files = importFileNames(report);
   const name = words.batch(report.number);
   if (report.undone) return null;
+  if (report.restored) return <p>{t("web.import.undo.restored", { name })}</p>;
 
   const show = (undo: ImportUndo) => {
     if (undo.state === "ready" || undo.state === "blocked") setAsking(undo);
     else if (undo.state === "unavailable") setNote("unavailable");
-    else onOpen(report);
+    else {
+      setAsking(null);
+      onOpen(report);
+    }
   };
   const failed = (error: string, note: "lost" | "checkFailed") => {
     setNote(note);

@@ -127,6 +127,7 @@ export function parseAuditEntry(
     fields: fields.map((f, i) => parseField(f, `${path}.fields[${i}]`)),
     ...(o.created === true ? { created: true } : {}),
     ...(o.clash === true ? { clash: true } : {}),
+    ...(o.restored === true ? { restored: true } : {}),
     actorId: str(o, "actorId", path),
     actorName: str(o, "actorName", path),
     actorRole:

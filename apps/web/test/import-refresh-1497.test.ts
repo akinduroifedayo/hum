@@ -179,6 +179,7 @@ const REPORT = {
   undone: null,
   headers: HEADERS,
   kept: [],
+  restored: false,
   undo_first: null,
 };
 const openReport = (

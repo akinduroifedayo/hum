@@ -546,6 +546,7 @@ export interface ImportReport extends ImportBatch {
   read_as?: ImportReadAs[];
   /** What its undo left at the site, out of everyday lists. */
   kept: ImportKept[];
+  restored: boolean;
   /** The newest import still in Hum, when it isn't this one: that one is undone first. */
   undo_first: ImportBatchName | null;
 }
@@ -629,6 +630,7 @@ export type ImportUndo =
   | { state: "later"; first: ImportBatchName }
   /** It refreshed records, which Hum can't put back yet (#1506). */
   | { state: "unavailable" }
+  | { state: "restored" }
   | { state: "undone" };
 
 export const MAX_IMPORT_FILE_NAME = 200;
@@ -1203,6 +1205,7 @@ export function parseImportReport(body: unknown): ImportReport {
         reason: oneOf(importKeptReasons, kept.reason, "kept.reason"),
       };
     }),
+    restored: bool(report.restored, "restored"),
     undo_first:
       report.undo_first === null
         ? null
@@ -1267,6 +1270,7 @@ export function parseImportUndo(body: unknown): ImportUndo {
     case "later":
       return { state: undo.state, first: parseBatchName(undo.first, "first") };
     case "unavailable":
+    case "restored":
     case "undone":
       return { state: undo.state };
     default:

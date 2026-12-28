@@ -9,6 +9,7 @@ export const aiCopy = {
   onTitle: t("mobile.ai.onTitle"),
   offTitle: t("mobile.ai.offTitle"),
   unavailableTitle: t("mobile.ai.unavailableTitle"),
+  setUpAgainTitle: t("mobile.ai.setUpAgainTitle"),
   tryAgain: t("mobile.ai.tryAgain"),
   providerGroup: t("mobile.ai.providerGroup"),
   atSite: t("mobile.ai.atSite"),

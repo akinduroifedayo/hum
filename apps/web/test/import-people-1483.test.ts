@@ -416,6 +416,7 @@ describe("the people of an import (#1483)", () => {
           sources: null,
           outcomes,
           kept,
+          restored: false,
           undo_first: null,
         }),
         siteName: "Plant",

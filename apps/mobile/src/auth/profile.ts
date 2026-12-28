@@ -1,7 +1,7 @@
 import { parseSessionView, type SessionView } from "@hum/session";
 
 /** Why the phone is no longer signed in, as the server or the person said. */
-export type EndReason = "signed_out" | "session_ended";
+export type EndReason = "restored" | "signed_out" | "session_ended";
 
 /**
  * What the phone keeps about the last person who signed in on it. None of it
@@ -58,7 +58,9 @@ export function parseProfile(text: string | null): Profile | null {
       view: parseSessionView(withCurrency(body.view)),
       siteCode: textOrNull(body.siteCode),
       ended:
-        body.ended === "signed_out" || body.ended === "session_ended"
+        body.ended === "restored" ||
+        body.ended === "signed_out" ||
+        body.ended === "session_ended"
           ? body.ended
           : null,
       syncedAt: typeof body.syncedAt === "number" ? body.syncedAt : null,

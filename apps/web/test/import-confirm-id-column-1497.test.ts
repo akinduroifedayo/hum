@@ -747,6 +747,7 @@ const REPORT = {
   undone: null,
   headers: HEADERS,
   kept: [],
+  restored: false,
   undo_first: null,
   counts: CHANGES.counts,
   outcomes: CHANGES.outcomes.map((o) => ({

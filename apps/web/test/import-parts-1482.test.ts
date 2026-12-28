@@ -399,6 +399,7 @@ describe("parts in the guided import (#1482)", () => {
           sources: null,
           outcomes: [{ ...part, cells: null }],
           kept: [],
+          restored: false,
           undo_first: null,
         }),
         siteName: "Plant",

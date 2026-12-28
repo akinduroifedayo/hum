@@ -44,6 +44,7 @@ const read = (sent: object) => {
     outcomes: [],
     missing: [],
     kept: [],
+    restored: false,
     undo_first: null,
   });
   assert.deepEqual(listed, sources);
@@ -169,6 +170,7 @@ test("a preview and a report say what each file was read as", () => {
     headers: [],
     outcomes: [],
     kept: [],
+    restored: false,
     undo_first: null,
   };
   assert.deepEqual(

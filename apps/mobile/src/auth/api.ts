@@ -6,6 +6,7 @@ import {
   type SessionView,
   type SetupRequest,
   type SignInRequest,
+  SYNC_IDENTITY_HEADER,
 } from "@hum/session";
 import { credentialFetch, devBuild, humFetch, serverFetch } from "./server.ts";
 
@@ -40,7 +41,7 @@ export interface AuthApi {
   signIn(request: SignInRequest): Promise<Answer<PhoneSignIn>>;
   /** Ends the session on the server. The server answers 204 even for a token it no longer knows. */
   signOut(token: string): Promise<Answer<undefined>>;
-  session(token: string): Promise<Answer<SessionView>>;
+  session(token: string, syncIdentity?: string): Promise<Answer<SessionView>>;
 }
 
 const TIMEOUT_MS = 15_000;
@@ -70,6 +71,7 @@ export function apiCaller<E>(
       method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
       secret: boolean;
       token?: string;
+      syncIdentity?: string;
       body?: unknown;
       fallbackHttpError?: F;
       /** Stops the call early, as the person's `Stop` does; it answers unreachable. */
@@ -91,6 +93,9 @@ export function apiCaller<E>(
         signal: abort.signal,
         headers: {
           ...(sent === undefined ? {} : { "content-type": "application/json" }),
+          ...(init.syncIdentity
+            ? { [SYNC_IDENTITY_HEADER]: init.syncIdentity }
+            : {}),
           ...(init.token
             ? {
                 // i18n-ignore: HTTP authorization scheme
@@ -142,10 +147,10 @@ export function authApi(baseUrl: string, options: ApiOptions = {}): AuthApi {
         { method: "POST", secret: true, token, body: {} },
         () => undefined,
       ),
-    session: (token) =>
+    session: (token, syncIdentity) =>
       call(
         "/api/session",
-        { method: "GET", secret: true, token },
+        { method: "GET", secret: true, token, syncIdentity },
         parseSessionView,
       ),
   };
