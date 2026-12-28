@@ -218,12 +218,12 @@ import { AssignBinCount } from "./AssignBinCount";
 import { Attachments, type PhoneMedia } from "./Attachments";
 import {
   type ApprovalMoment,
-  approvalCheckOf,
   approvalLeadNoteOf,
   approvalNote,
   approvalSpoken,
   approvalStateOf,
   approvalStopOf,
+  recordApprovalCheckOf,
 } from "./approval.ts";
 import { Panel, StatusLine } from "./blocks";
 import { ChecklistSection, type PhoneChecklist } from "./ChecklistSection";
@@ -2410,7 +2410,11 @@ function WorkOrderPage({
         started,
         approvalStop !== null,
       )}
-      approval={approvalCheckOf(order, approvalMoment)}
+      approval={recordApprovalCheckOf(
+        order,
+        approvalMoment,
+        data.otherCost.currency,
+      )}
       approvalAction={
         action && waitingId && review
           ? {
