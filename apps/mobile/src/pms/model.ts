@@ -31,6 +31,7 @@ import {
   type PmStateFilter,
   type PmTolerance,
   type PmView,
+  pmDraftOf,
   pmDueView,
   pmFlagText,
   pmHasTime,
@@ -744,6 +745,19 @@ export function draftChanged(draft: PmDraft, start: PmDraft): boolean {
       ? JSON.stringify(draft[key]) !== JSON.stringify(start[key])
       : draft[key] !== start[key],
   );
+}
+
+/**
+ * The version a draft is saved over. An approval or a cycle makes a newer one
+ * with the same fields, so the draft goes over that; where someone changed the
+ * fields too, it stays the one the draft was made from, and Hum refuses it.
+ */
+export function saveBaseOf(
+  made: PmRow | undefined,
+  now: PmRow | undefined,
+): PmRow | undefined {
+  if (!made || !now || now.version <= made.version) return made;
+  return draftChanged(pmDraftOf(now), pmDraftOf(made)) ? made : now;
 }
 
 export interface PmProvenance {

@@ -183,6 +183,15 @@ export function withAnswers(
   });
 }
 
+/** A late read never takes the place of a newer answer, such as a switch-on since. */
+export const keepNewest = (
+  answers: ReadonlyMap<string, PmRow>,
+  pm: PmRow,
+): ReadonlyMap<string, PmRow> =>
+  (answers.get(pm.id)?.version ?? 0) > pm.version
+    ? answers
+    : new Map(answers).set(pm.id, pm);
+
 export const syncMark = ({
   nodes,
   orders,
@@ -201,7 +210,7 @@ export function mergePm(
   open?: PmRowOpenOrder | null,
 ): PmRow[] {
   return rows.map((row) =>
-    row.id === pm.id
+    row.id === pm.id && row.version <= pm.version
       ? { ...row, ...pm, ...(open !== undefined && { open_work_order: open }) }
       : row,
   );

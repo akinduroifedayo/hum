@@ -147,6 +147,7 @@ import {
 } from "./route-model.ts";
 import type { RouteNode } from "./route-store.ts";
 import {
+  keepNewest,
   mergePm,
   type PmControlOutcome,
   type PmOrderLink,
@@ -346,9 +347,14 @@ export function PmsScreen({
       [{ text: pmCopy.done }],
     );
   };
+  const keepDetail = (detail: PmDetail) => {
+    const key = `detail:${detail.pm.id}`;
+    const kept = data.reads.get<PmDetail>(key)?.value.pm.version ?? 0;
+    if (kept <= detail.pm.version) data.reads.put(key, detail, new Date());
+  };
   const afterSave = (detail: PmDetail) => {
     const id = detail.pm.id;
-    data.reads.put(`detail:${id}`, detail, new Date());
+    keepDetail(detail);
     const outcome = pmAfterSave(detail, data.may);
     const kept = savedOrderWords(detail);
     if (outcome.kind === "none" && kept?.note)
@@ -374,13 +380,17 @@ export function PmsScreen({
     }
     setForm(null);
     setMessage(isNew ? pmCopy.created : pmCopy.saved);
-    if (isNew) setOpenWhenHeld(detail.pm.id);
-    else setPmId(detail.pm.id);
-    data.refresh();
+    if (isNew) {
+      setOpenWhenHeld(detail.pm.id);
+      data.refresh();
+    } else {
+      setPmId(detail.pm.id);
+      keepServerCopy(detail.pm);
+    }
     afterSave(detail);
   };
   const keepServerCopy = (pm: PmRecord, open?: PmRowOpenOrder | null) => {
-    setAnswers((was) => new Map(was).set(pm.id, pm));
+    setAnswers((was) => keepNewest(was, pm));
     const list = data.reads.get<PmRecord[]>(staleKey(data.siteId));
     if (list)
       data.reads.put(
@@ -389,6 +399,14 @@ export function PmsScreen({
         new Date(list.at),
       );
     data.refresh();
+  };
+  /** Asked for here, so the answer lands even after its form has closed. */
+  const rereadPm = async (id: string) => {
+    data.refresh();
+    const now = await data.api.detail(id);
+    if (now.kind !== "ok") return;
+    keepDetail(now.value);
+    keepServerCopy(now.value.pm);
   };
   const openOrder = (id: string, label: string, code: string | null) => {
     if (data.facts.orders.some((order) => order.id === id))
@@ -446,7 +464,7 @@ export function PmsScreen({
       onEdit={() => setForm({ kind: "edit", pmId })}
       onUndo={undoSkip}
       onServerCopy={(detail) => {
-        data.reads.put(`detail:${detail.pm.id}`, detail, new Date());
+        keepDetail(detail);
         keepServerCopy(detail.pm);
       }}
       onIntervalApproved={(detail) => {
@@ -523,13 +541,14 @@ export function PmsScreen({
           entry={formEntry ?? null}
           assetId={asset?.id}
           onSaved={saved}
+          onInstructionsChanged={rereadPm}
           onGone={(text) => {
             data.refresh();
             closeForm(text);
           }}
           onClose={(changed) => {
             if (changed) {
-              data.refresh();
+              keepServerCopy(changed.pm);
               afterSave(changed);
             }
             closeForm();
