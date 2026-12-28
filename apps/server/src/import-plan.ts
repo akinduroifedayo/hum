@@ -354,7 +354,11 @@ function recordsOf(
           ? own.length === 1 && own[0]
             ? keyIn(own[0].id, "")
             : keyIn(systemOf(from), source_id)
-          : links && mapping.identify === null && values.name
+          : // A location or an asset repeats down a sheet; a part's row is its own stock.
+            links &&
+              mapping.kind !== "part" &&
+              mapping.identify === null &&
+              values.name
             ? `name:${values.name}`
             : null;
       const earlier = identity === null ? undefined : identified.get(identity);
