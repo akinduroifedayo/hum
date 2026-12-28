@@ -122,6 +122,7 @@ import {
   weekBandText,
   workTypeText,
 } from "./model.ts";
+import { InstructionsSetup } from "./PmContents";
 import { PmDueLine } from "./PmDueLine";
 import { LateOpen, PmFact, PmHead, RowNote, usePillInk } from "./PmFacts";
 import { PmForm } from "./PmForm";
@@ -156,7 +157,7 @@ import {
   switchedText,
   withAnswers,
 } from "./state-controls.ts";
-import type { PmSkipResult } from "./store.ts";
+import type { PmSkipResult, pmStatusReader } from "./store.ts";
 
 export interface PhonePms {
   siteId: string;
@@ -184,12 +185,7 @@ export interface PhonePms {
   me: string;
   reads: PmReadCache;
   origin?: string;
-  beginApproval: (
-    id: string,
-    seen?: number,
-  ) =>
-    | ((result: "pending" | "unchanged" | PmStatusReceipt) => boolean)
-    | undefined;
+  beginApproval: ReturnType<typeof pmStatusReader>["beginApproval"];
   rememberStatus: (
     status: PmStatusReceipt,
     command: boolean,
@@ -1188,7 +1184,15 @@ function PmPage({
               onSkip={setSkipping}
               onEdit={onEdit}
               onUndo={onUndo}
-              onPush={push}
+              onPush={(page) =>
+                push(
+                  page.kind === "instructions" &&
+                    entry.node.retryApproval &&
+                    mayEdit(entry, data.may, data.online)
+                    ? { kind: "retryApproval" }
+                    : page,
+                )
+              }
               proposal={
                 <IntervalProposal
                   data={data}
@@ -1229,7 +1233,14 @@ function PmPage({
       {pm
         ? pages.map((page, at) => (
             <Layer key={`${page.kind}:${at}`} covered={at < pages.length - 1}>
-              {page.kind === "history" ? (
+              {page.kind === "retryApproval" ? (
+                <InstructionsSetup
+                  data={data}
+                  pmId={pm.id}
+                  back={backTo(at)}
+                  onChanged={data.refresh}
+                />
+              ) : page.kind === "history" ? (
                 <VersionHistoryPage
                   ask={ask}
                   data={data}
@@ -1291,6 +1302,7 @@ function PmPage({
 
 type PmPagePush =
   | { kind: ContentsKind }
+  | { kind: "retryApproval" }
   | { kind: "history" }
   | { kind: "version"; number: number };
 

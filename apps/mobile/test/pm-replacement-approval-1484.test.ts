@@ -117,7 +117,19 @@ function hum({
       install_id: "epoch",
       pm: state.pm,
       version: null,
-      instructions: [],
+      instructions: state.approved
+        ? [
+            {
+              document_id: "d-1",
+              ...state.approved,
+              title: "Lockout steps",
+              approved_by_name: approval.by_name,
+              version_id: state.approved.id,
+              safety: true,
+              approved_at: approval.at,
+            },
+          ]
+        : [],
       outcomes: [],
       open: null,
       meter_note: null,
@@ -344,24 +356,32 @@ const awaitingStatus = (screen: Screen) => {
 
 const APPROVE = "[Approve v2]";
 
-const pullPm = (store: DeviceStore, pm: PmRow, install = "epoch") =>
-  store.applyPull({
-    sites: [SITE],
-    install_id: install,
-    pages: [
-      {
-        site_id: SITE,
-        cursor: String(pm.version),
-        more: false,
-        rows: [
-          {
-            table: "pm",
-            row: { ...pm, field_versions: {} } as unknown as ServerRow,
-          },
-        ],
-      },
-    ],
-  });
+const pullPm = (
+  store: DeviceStore,
+  pm: PmRow,
+  install = "epoch",
+  pending: ReturnType<DeviceStore["readablePmStatuses"]> = [],
+) =>
+  store.applyPull(
+    {
+      sites: [SITE],
+      install_id: install,
+      pages: [
+        {
+          site_id: SITE,
+          cursor: String(pm.version),
+          more: false,
+          rows: [
+            {
+              table: "pm",
+              row: { ...pm, field_versions: {} } as unknown as ServerRow,
+            },
+          ],
+        },
+      ],
+    },
+    pending,
+  );
 
 function phone(server: Hum) {
   const path = join(
@@ -374,6 +394,7 @@ function phone(server: Hum) {
   pull(server.pm);
   return {
     pull,
+    path,
     get store() {
       return store;
     },
@@ -400,6 +421,153 @@ const unconfirmed = (screen: Screen) =>
   );
 
 describe("replacement approval before PM receipts", () => {
+  for (const current of [false, true]) {
+    it(`holds Waiting through timeout, old detail and late commit (receipts: ${current})`, async () => {
+      const server = hum();
+      const device = phone(server);
+      if (!current) {
+        const documents = server.documents;
+        server.documents = async () => {
+          const { value } = (await documents()) as {
+            value: Record<string, unknown>;
+          };
+          return ok({ ...value, pm_status: undefined });
+        };
+        server.detail = async () =>
+          ok({ ...server.detailNow(), install_id: undefined });
+      }
+      const { screen } = await open(server, {}, device.data());
+      await toInstruction(screen);
+      server.approve = async () => lost;
+      await screen.tap("Approve v2");
+      assert.ok(says(screen).includes(NO_ANSWER));
+      await screen.tap("Back to Work instructions");
+      await back(screen);
+      await device.data().api.detail(PM);
+      server.commit();
+      device.restart();
+      const cold = await open(server, {}, { ...device.data(), online: false });
+      unconfirmed(cold.screen);
+      await cold.screen.with({ data: device.data() });
+      await settled(cold.screen);
+      assert.ok(isOff(cold.screen), says(cold.screen));
+      assert.equal(server.approvals.length, 1);
+      device.store.close();
+    });
+  }
+
+  it("lets the person retry the exact file after a request never reached Hum", async () => {
+    const server = hum();
+    const device = phone(server);
+    const { screen } = await open(server, {}, device.data());
+    await toInstruction(screen);
+    const approve = server.approve;
+    server.approve = async () => lost;
+    await screen.tap("Approve v2");
+    device.restart();
+    server.pm = { ...server.pm, version: 4 };
+    const data = device.data();
+    await data.api.detail(PM);
+    pullPm(device.store, server.pm, "epoch", device.store.readablePmStatuses());
+    device.restart();
+    const reopened = await open(server, {}, device.data());
+    unconfirmed(reopened.screen);
+    assert.equal(server.approvals.length, 1);
+    server.approve = approve;
+    await toPanel(reopened.screen);
+    await reopened.screen.tap("Approve v2");
+    assert.deepEqual(server.approvals, [
+      ["v-2", "digest-2"],
+      ["v-2", "digest-2"],
+    ]);
+    assert.equal(device.store.pendingPmStatuses().length, 0);
+    assert.equal(device.store.pmStatuses(SITE).get(PM)?.switched_off, true);
+    device.store.close();
+  });
+
+  it("keeps a manual enable when the direct retry reaches legacy Hum after the first POST", async () => {
+    const server = hum();
+    const device = phone(server);
+    const { screen } = await open(server, {}, device.data());
+    await toInstruction(screen);
+    server.approve = async () => lost;
+    await screen.tap("Approve v2");
+    server.commit();
+    await server.pmsApi.switchOn();
+    server.approve = async () => ok(legacy);
+    server.detail = async () =>
+      ok({ ...server.detailNow(), install_id: undefined });
+    await screen.tap("Approve v2");
+    await back(screen);
+    device.restart();
+    assert.equal(device.store.pendingPmStatuses().length, 0);
+    assert.equal(device.store.pmStatuses(SITE).get(PM)?.switched_off, false);
+    assert.equal(server.approvals.length, 2);
+    device.store.close();
+  });
+
+  it("ignores late replies and a mixed snapshot until a post-issuance read", async () => {
+    const server = hum();
+    const device = phone(server);
+    const data = device.data();
+    const target = { document: "d-1", id: "v-2" };
+    const first = data.beginApproval(PM, 3, target);
+    const retry = data.beginApproval(PM, 3, target);
+    assert.ok(retry?.("unchanged"));
+    assert.equal(
+      first?.({
+        id: PM,
+        site_id: SITE,
+        install_id: "epoch",
+        version: 4,
+        switched_off: true,
+      }),
+      false,
+    );
+    assert.equal(
+      data.beginApproval(PM, 3, { ...target, id: "v-3" }),
+      undefined,
+    );
+    const old = server.pm;
+    server.commit();
+    const mixed = { ...server.detailNow(), pm: old };
+    let reads = 0;
+    server.detail = async () => (++reads === 1 ? ok(mixed) : (lost as never));
+    await data.api.detail(PM);
+    assert.equal(reads, 2);
+    device.restart();
+    assert.ok(device.data().facts.nodes[0]?.statusPending);
+    await server.pmsApi.switchOn();
+    server.detail = async () => ok(server.detailNow());
+    await device.data().api.detail(PM);
+    assert.equal(device.store.pmStatuses(SITE).get(PM)?.switched_off, false);
+    assert.equal(device.store.pendingPmStatuses().length, 0);
+    device.store.close();
+  });
+
+  it("recovers from SQLite refusing the intent before POST and keeps the draft", async () => {
+    const server = hum();
+    const device = phone(server);
+    const db = nodeSqliteDriver(device.path);
+    db.exec(
+      "CREATE TRIGGER full BEFORE INSERT ON pm_status_pending BEGIN SELECT RAISE(ABORT,'full'); END",
+    );
+    const { screen } = await open(server, {}, device.data());
+    await screen.tap("Edit PM");
+    await screen.type("Title", "Annual service");
+    await toPanel(screen);
+    await screen.tap("Approve v2");
+    assert.equal(server.approvals.length, 0);
+    assert.ok(says(screen).includes(NO_ANSWER), says(screen));
+    assert.ok(screen.says().includes(APPROVE));
+    await screen.tap("Back to Work instructions");
+    await screen.tap("Done");
+    await screen.tap("Save PM");
+    assert.equal(server.saves[0]?.title, "Annual service");
+    db.close();
+    device.store.close();
+  });
+
   it("guards before dispatch and across a lost reply, both failed reads and a cold reopen", async () => {
     const server = hum();
     const device = phone(server);

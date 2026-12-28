@@ -952,33 +952,66 @@ export class DeviceStore {
 
   /** A legacy approval proves no PM revision. Each new uncertainty invalidates
    * reads already in flight, even a second approval of the same document. */
-  awaitPmStatus(site: string, id: string, origin: string, seen?: number) {
+  awaitPmStatus(
+    site: string,
+    id: string,
+    origin: string,
+    seen?: number,
+    target?: { document: string; id: string },
+  ) {
     if (this.siteOrigin(site) !== origin) return;
     // Keep the actual pre-dispatch revision with the nonce. A replay of
     // that row is not new evidence, even when SQLite was behind detail.
     return this.db.get<{ token: string }>(
       `INSERT OR REPLACE INTO pm_status_pending
-       SELECT site_id,id,?,json_object('op',hex(randomblob(16)),'seen',max(version,?)) FROM server_record
+       SELECT site_id,id,?,json_object('op',hex(randomblob(16)),'seen',max(version,?),
+         'document',?, 'file',?) FROM server_record
        WHERE table_name='pm' AND site_id=? AND id=?
        AND NOT EXISTS (SELECT 1 FROM pm_status WHERE site_id=? AND id=? AND version>?) RETURNING token`,
-      [origin, seen ?? 0, site, id, site, id, seen ?? 0],
+      [
+        origin,
+        seen ?? 0,
+        target?.document ?? null,
+        target?.id ?? null,
+        site,
+        id,
+        site,
+        id,
+        seen ?? 0,
+      ],
     )?.token;
   }
 
-  beginPmApproval(site: string, id: string, origin: string, seen = 0) {
+  beginPmApproval(
+    site: string,
+    id: string,
+    origin: string,
+    seen = 0,
+    target?: { document: string; id: string },
+  ) {
     if (this.siteOrigin(site) !== origin) return;
     const previous = this.pendingPmStatuses().find(
       (p) => p.site_id === site && p.id === id,
     );
+    // A retry for this exact version is idempotent. Another version could
+    // commit independently, so it cannot take over the unresolved intent.
+    if (
+      previous?.file &&
+      (previous.file !== target?.id || previous.document !== target.document)
+    )
+      return;
     const token = this.awaitPmStatus(
       site,
       id,
       origin,
       Math.max(seen, this.pmStatuses(site).get(id)?.version ?? 0),
+      target,
     );
     if (!token) return;
     this.approving.add(token);
-    return (result: "pending" | "unchanged" | PmStatusReceipt) => {
+    return (
+      result: "ambiguous" | "pending" | "unchanged" | PmStatusReceipt,
+    ) => {
       if (
         !this.approving.delete(token) ||
         this.closed ||
@@ -992,13 +1025,26 @@ export class DeviceStore {
         status.install_id === origin;
       // A refusal cancels only this attempt. Never uncover an earlier
       // uncertain approval on a refused retry. A newer switch beats a receipt.
-      if (receipt || (result !== "pending" && !previous))
+      if (result === "ambiguous") return true;
+      if (result === "pending") this.confirmPmApproval(token);
+      else if (receipt || !previous)
         this.db.transaction(() => {
           if (receipt) this.writePmStatus(status, true);
           this.db.run("DELETE FROM pm_status_pending WHERE token=?", [token]);
         });
+      else if (!previous.file) this.confirmPmApproval(token);
       return true;
     };
+  }
+
+  /** Issuance is known but a legacy answer lacks the switch position.
+   * Retire the target and invalidate every read started before this proof. */
+  confirmPmApproval(token: string) {
+    return this.db.get<{ token: string }>(
+      `UPDATE pm_status_pending SET token=json_remove(token,'$.document','$.file')
+       WHERE token=? AND substr(token,1,1)='{' RETURNING token`,
+      [token],
+    )?.token;
   }
 
   readablePmStatuses() {
@@ -1006,8 +1052,17 @@ export class DeviceStore {
   }
 
   pendingPmStatuses() {
-    return this.db.all<{ site_id: string; id: string; token: string }>(
-      "SELECT site_id,id,token FROM pm_status_pending",
+    return this.db.all<{
+      site_id: string;
+      id: string;
+      token: string;
+      file: string | null;
+      document: string | null;
+    }>(
+      `SELECT site_id,id,token,
+        CASE WHEN substr(token,1,1)='{' THEN json_extract(token,'$.file') END AS file,
+        CASE WHEN substr(token,1,1)='{' THEN json_extract(token,'$.document') END AS document
+       FROM pm_status_pending`,
     );
   }
 
@@ -1018,6 +1073,7 @@ export class DeviceStore {
     version: number,
     source: "detail" | "pull",
   ) {
+    // Even an unrelated newer revision can precede a blocked POST.
     if (this.approving.has(token)) return false;
     // Older phones stored just a hex nonce. Use the held copy as their
     // baseline. Never regress either a pulled row or a confirmed switch.
@@ -1027,6 +1083,7 @@ export class DeviceStore {
        FROM pm_status_pending p JOIN server_record r
        ON r.table_name='pm' AND r.site_id=p.site_id AND r.id=p.id
        WHERE p.token=? AND p.site_id=? AND p.id=? AND r.version<=?
+       AND CASE WHEN substr(p.token,1,1)='{' THEN json_extract(p.token,'$.file') END IS NULL
        AND NOT EXISTS (SELECT 1 FROM pm_status s WHERE s.site_id=p.site_id AND s.id=p.id AND s.version>?)`,
       [token, site, id, version, version],
     );

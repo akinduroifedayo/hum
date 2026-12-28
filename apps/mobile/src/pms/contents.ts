@@ -263,8 +263,8 @@ export function replacementWarning(
 /**
  * Approves a version on a PM. A lost answer can follow a saved approval, so
  * Hum's rows settle it: only that exact file issued counts as approved, and
- * while it still waits nothing has changed. The PM can need a fresh read
- * even when the approval itself is known.
+ * Waiting can race a POST that has yet to acquire the PM lock. A legacy
+ * approval still needs a fresh PM read to establish the switch position.
  */
 export async function approvePmInstruction(
   api: Pick<DocumentsApi, "approvePm">,
@@ -275,8 +275,13 @@ export async function approvePmInstruction(
   > | null>,
 ): Promise<
   | { kind: "approved"; status: PmStatusReceipt | "pending" | "unchanged" }
-  | { kind: "unknown"; status: "pending" }
-  | { kind: "refused"; text: string; status: "unchanged"; waiting: boolean }
+  | { kind: "unknown"; status: "ambiguous" }
+  | {
+      kind: "refused";
+      text: string;
+      status: "unchanged" | "ambiguous";
+      waiting: boolean;
+    }
 > {
   const answer = await api.approvePm(version.id, version.digest);
   if (answer.kind === "ok") {
@@ -302,7 +307,7 @@ export async function approvePmInstruction(
   const refused = {
     kind: "refused",
     text: approveProblem(answer).text,
-    status: "unchanged",
+    status: answer.kind === "unreachable" ? "ambiguous" : "unchanged",
     waiting: false,
   } as const;
   if (
@@ -329,7 +334,7 @@ export async function approvePmInstruction(
   if (issued)
     return { kind: "approved", status: documents?.pm_status ?? "pending" };
   return answer.kind === "unreachable"
-    ? { kind: "unknown", status: "pending" }
+    ? { kind: "unknown", status: "ambiguous" }
     : refused;
 }
 

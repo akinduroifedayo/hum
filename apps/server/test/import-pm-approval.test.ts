@@ -4,6 +4,8 @@ import { after, before, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   type ImportKind,
+  type OwnerDocuments,
+  type PmIssuedInstruction,
   type PmState,
   pmDay,
   type Role,
@@ -1176,6 +1178,65 @@ const kept = async (pm: string, before?: { audit: string[] }) => {
       : entries,
   };
 };
+
+it("a waiting reread can precede a timed-out approval committing Off", async () => {
+  clock = day(0);
+  const pm = await ready("Blocked approval", { steps: "Isolate" });
+  const original = pm.originals[0];
+  assert.ok(original);
+  const next = await pdf(pm.id, original.document);
+  const gate = await h.pool.connect();
+  const before = await pmRow(pm.id);
+  const documents = async () =>
+    (await as("Supervisor", "GET", `/api/pms/${pm.id}/documents`)).body;
+  let request: Promise<unknown>;
+  try {
+    await gate.query("BEGIN");
+    await gate.query("SELECT 1 FROM pm WHERE id=$1 FOR UPDATE", [pm.id]);
+    request = approve(next);
+    await queued(request, 1);
+    // A phone timeout does not cancel the Hono transaction.
+    assert.equal(
+      await Promise.race([
+        request,
+        new Promise((resolve) => setTimeout(() => resolve("timeout"), 20)),
+      ]),
+      "timeout",
+    );
+    const waiting = (await documents()) as OwnerDocuments<"pm">;
+    assert.equal(
+      waiting.instructions?.find((row) => row.id === original.document)?.state
+        .waiting?.version_id,
+      next.id,
+    );
+    assert.equal((await pmRow(pm.id)).version, before.version);
+    assert.equal(before.switched_off, false);
+  } finally {
+    await gate.query("ROLLBACK");
+    gate.release();
+  }
+  await request;
+  await gone(pm.id, REPLACED);
+  const detail = await as("Supervisor", "GET", pmPath(pm.id));
+  assert.equal(detail.status, 200);
+  const { instructions } = detail.body as {
+    instructions: PmIssuedInstruction[];
+  };
+  assert.ok(
+    instructions.some(
+      (row) =>
+        row.document_id === original.document &&
+        row.version_id === next.id &&
+        row.safety &&
+        row.approved_at,
+    ),
+  );
+  assert.equal(await switchOn(pm.id), "on");
+  const enabled = await pmRow(pm.id);
+  await approve(next);
+  assert.equal((await pmRow(pm.id)).version, enabled.version);
+  assert.equal(enabled.switched_off, false);
+});
 
 it("an approved replacement switches its PM off with it, a person switches it on again, and only later work orders carry it", async () => {
   clock = day(0);

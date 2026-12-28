@@ -48,6 +48,7 @@ export interface PmNode extends PmSkipState {
   status?: PmStatusReceipt;
   /** Identity of the receiptless approval a new read can settle. */
   statusPending?: string;
+  retryApproval?: string;
   /** It still has the meter it was made with, so every order's reading is on it. */
   firstMeter?: boolean;
 }
@@ -124,13 +125,19 @@ export function pmStatusReader(
     return origin && store?.siteOrigin(site) === origin ? store : null;
   };
   return {
-    beginApproval(id: string, seen?: number) {
+    beginApproval(
+      id: string,
+      seen?: number,
+      target?: { document: string; id: string },
+    ) {
       const store = active();
       if (!store || !origin) return;
-      const finish = store.beginPmApproval(site, id, origin, seen);
+      const finish = store.beginPmApproval(site, id, origin, seen, target);
       if (!finish) return;
       changed();
-      return (result: "pending" | "unchanged" | PmStatusReceipt) => {
+      return (
+        result: "ambiguous" | "pending" | "unchanged" | PmStatusReceipt,
+      ) => {
         if (active() !== store || !finish(result)) return false;
         changed();
         return true;
@@ -139,10 +146,35 @@ export function pmStatusReader(
     async detail(id: string) {
       const store = active();
       const generation = store?.access().access;
-      const token = store
+      const pending = store
         ?.readablePmStatuses()
-        .find((p) => p.site_id === site && p.id === id)?.token;
-      const answer = await load(id);
+        .find((p) => p.site_id === site && p.id === id);
+      let token = pending?.token;
+      let answer = await load(id);
+      if (pending?.file && store && answer.kind === "ok") {
+        const { pm, instructions, install_id } = answer.value;
+        if (
+          pm.id !== id ||
+          pm.site_id !== site ||
+          (install_id !== undefined && install_id !== origin) ||
+          !instructions.some(
+            (row) =>
+              row.document_id === pending.document &&
+              row.version_id === pending.file &&
+              row.safety &&
+              row.approved_at,
+          ) ||
+          active() !== store ||
+          generation !== store.access().access
+        )
+          return answer;
+        // Hum can read the PM before its issued instructions. Only a
+        // subsequent request is guaranteed to see the committed switch.
+        token = store.confirmPmApproval(pending.token);
+        if (!token) return answer;
+        changed();
+        answer = await load(id);
+      }
       if (origin && token && answer.kind === "ok") {
         const { pm, install_id } = answer.value;
         if (
@@ -176,7 +208,7 @@ export function pmNodesOf(store: DeviceStore, siteId: string): PmNode[] {
     store
       .pendingPmStatuses()
       .filter((p) => p.site_id === siteId)
-      .map((p) => [p.id, p.token]),
+      .map((p) => [p.id, p]),
   );
   return pmRecordsOf(store, siteId, readPmRow).map(({ ownFields, ...node }) => {
     const status = statuses.get(node.pm.id);
@@ -184,7 +216,8 @@ export function pmNodesOf(store: DeviceStore, siteId: string): PmNode[] {
       ...node,
       ...(status && { status }),
       ...(pending.has(node.pm.id) && {
-        statusPending: pending.get(node.pm.id),
+        statusPending: pending.get(node.pm.id)?.token,
+        retryApproval: pending.get(node.pm.id)?.file ?? undefined,
       }),
       firstMeter: node.pm.meter_id !== null && ownFields.meter_id === undefined,
     };

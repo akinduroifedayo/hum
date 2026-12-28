@@ -518,6 +518,9 @@ function SavedInstructions({
   const list = shown(documents.view);
   const rows = list ? pmInstructionItems(list) : [];
   const pm = shown(detail.view);
+  const retry = data.facts.nodes.find(
+    (node) => node.pm.id === pmId,
+  )?.retryApproval;
   const linked = pm ? linkedPmInstructions(pm) : [];
   const count = rows.length + linked.length;
   const open =
@@ -603,7 +606,7 @@ function SavedInstructions({
               />
             </View>
           ) : null}
-          {data.online && list?.powers.edit ? (
+          {!retry && data.online && list?.powers.edit ? (
             <View style={pad}>
               <SecondaryAction
                 label={pmCopy.addInstruction}
@@ -647,7 +650,9 @@ function SavedInstructions({
           data={data}
           api={api}
           row={open}
-          mayApprove={list.powers.approve}
+          mayApprove={
+            list.powers.approve && (!retry || retry === open.newest.id)
+          }
           busy={busy}
           onBusy={setBusy}
           back={{ label: pmCopy.instructions, onPress: () => setRoute(null) }}
@@ -732,38 +737,43 @@ function InstructionPage({
   const versions = shown(history.view)?.versions;
   const warning = versions ? replacementWarning(versions, row.newest.id) : null;
   const approve = async () => {
-    if (!rendered || busy) return;
+    if (!rendered || rendered.versionId !== row.newest.id || busy) return;
     onBusy(true);
     setProblem(null);
-    const finish = warning?.switchesOff
-      ? data.beginApproval(
-          pmId,
-          data.reads.get<PmDetail>(`detail:${pmId}`)?.value.pm.version,
-        )
-      : undefined;
-    if (warning?.switchesOff && !finish) {
+    try {
+      const finish = warning?.switchesOff
+        ? data.beginApproval(
+            pmId,
+            data.reads.get<PmDetail>(`detail:${pmId}`)?.value.pm.version,
+            { document: row.id, id: row.newest.id },
+          )
+        : undefined;
+      if (warning?.switchesOff && !finish) {
+        return setProblem(workOrderDocumentsCopy.approveFailed);
+      }
+      const outcome = await approvePmInstruction(
+        api,
+        {
+          id: row.newest.id,
+          digest: rendered.digest,
+          pm: pmId,
+          document: row.id,
+        },
+        reread,
+      );
+      if (finish && !finish(outcome.status)) return;
+      if (outcome.kind !== "refused" || !outcome.waiting) onChanged();
+      if (outcome.kind === "refused") return setProblem(outcome.text);
+      onSettled(
+        outcome.kind === "approved"
+          ? pmCopy.instructionApproved(row.newest.number)
+          : null,
+      );
+    } catch {
+      setProblem(workOrderDocumentsCopy.approveFailed);
+    } finally {
       onBusy(false);
-      return;
     }
-    const outcome = await approvePmInstruction(
-      api,
-      {
-        id: row.newest.id,
-        digest: rendered.digest,
-        pm: pmId,
-        document: row.id,
-      },
-      reread,
-    );
-    onBusy(false);
-    if (finish && !finish(outcome.status)) return;
-    if (outcome.kind !== "refused" || !outcome.waiting) onChanged();
-    if (outcome.kind === "refused") return setProblem(outcome.text);
-    onSettled(
-      outcome.kind === "approved"
-        ? pmCopy.instructionApproved(row.newest.number)
-        : null,
-    );
   };
   return (
     <PushedPage
