@@ -256,7 +256,11 @@ function appOnPhone() {
 }
 
 /** The phone's own screen, alone or inside the app, over a Hum that answers when a test says so. */
-function phone(kept = shelf(), app?: ReturnType<typeof appOnPhone>) {
+function phone(
+  kept = shelf(),
+  app?: ReturnType<typeof appOnPhone>,
+  platform: "ios" | "android" = "ios",
+) {
   const asked: {
     call: string;
     signal: AbortSignal;
@@ -335,8 +339,12 @@ function phone(kept = shelf(), app?: ReturnType<typeof appOnPhone>) {
       return h("View", { testID: "record" });
     },
   };
+  const announced: string[] = [];
+  const AccessibilityInfo = {
+    announceForAccessibility: (message: string) => announced.push(message),
+  };
   const world = {
-    platform: "ios",
+    platform,
     fontScale: 1,
     width: 320,
     sync: { kind: "synced", ago: "just-now" },
@@ -352,6 +360,7 @@ function phone(kept = shelf(), app?: ReturnType<typeof appOnPhone>) {
         "App",
         {
           ...similarStandIns,
+          AccessibilityInfo,
           ...app.launch(),
           // Stands in for the shell: the shipped list, for whom App says is in.
           SignedIn: (given: SignedInProps) => {
@@ -381,7 +390,7 @@ function phone(kept = shelf(), app?: ReturnType<typeof appOnPhone>) {
       world,
       "../test/similar-fixes-probe.tsx",
       "SimilarFixes",
-      similarStandIns,
+      { ...similarStandIns, AccessibilityInfo },
       similarSources,
     );
     return {
@@ -398,6 +407,7 @@ function phone(kept = shelf(), app?: ReturnType<typeof appOnPhone>) {
     (part.props.onPress as () => void)();
   };
   return {
+    announced,
     asked,
     data,
     props,
@@ -429,8 +439,13 @@ function phone(kept = shelf(), app?: ReturnType<typeof appOnPhone>) {
     draw: () => screen.draw(),
     text: () => words(screen.draw()),
     bars: () =>
-      screen.draw().parts.filter((p) => p.props.accessibilityElementsHidden)
-        .length,
+      screen
+        .draw()
+        .parts.filter(
+          (p) =>
+            p.path.includes("/SummaryBars") &&
+            p.props.accessibilityElementsHidden,
+        ).length,
     unmount: () => {
       screen.unmount();
       screen.unmount();
@@ -589,7 +604,11 @@ describe("online", () => {
     assert.equal(p.bars(), 1);
     const bars = p
       .draw()
-      .parts.find((part) => part.props.accessibilityElementsHidden);
+      .parts.find(
+        (part) =>
+          part.path.includes("/SummaryBars") &&
+          part.props.accessibilityElementsHidden,
+      );
     assert.equal(bars?.kids.length, 2);
     assert.deepEqual(
       p.asked.map(({ call }) => call),
@@ -861,8 +880,8 @@ describe("when the work it lists changes on the phone", () => {
 
   describe("a correction that doesn't reach Hum", () => {
     /** A phone whose syncs end when a test says so, its list and lines shown. */
-    const correcting = async () => {
-      const p = phone();
+    const correcting = async (platform: "ios" | "android" = "ios") => {
+      const p = phone(shelf(), undefined, platform);
       const syncs: {
         trigger: string | undefined;
         signal: AbortSignal;
@@ -875,7 +894,6 @@ describe("when the work it lists changes on the phone", () => {
               done(sent);
               return land();
             };
-            signal.addEventListener("abort", () => done(false));
             syncs.push({ trigger, signal, end });
           }),
       });
@@ -905,8 +923,38 @@ describe("when the work it lists changes on the phone", () => {
     it("offers Try again once, tries only when tapped, and brings no old lines back", async () => {
       const { p, syncs, correct, still } = await correcting();
       correct("Pulley loose");
+      const failureText = "Couldn’t look for similar work";
+      const before = p.draw().parts;
+      const survivor = (part: Drawn["parts"][number]) =>
+        part.type === "Press" && String(part.props.label).includes("WO-1.");
+      const rowBefore = before.find(survivor);
+      assert.ok(rowBefore);
+      assert.deepEqual(p.announced, []);
       await syncs[0]?.end(false);
       const failed = await still();
+      const after = p.draw().parts;
+      const notice = after.find((part) => part.props.children === failureText);
+      assert.ok(notice);
+      const slot = before.find((part) => part.path === notice.path);
+      assert.ok(slot, "the refusal updates a mounted paragraph");
+      const hidden = before.find(
+        (part) =>
+          part.kids.includes(slot.node) && part.props.collapsable === false,
+      );
+      assert.ok(hidden?.props.accessibilityElementsHidden);
+      assert.equal(hidden.node.getComputedHeight(), 0);
+      const visible = after.find((part) => part.path === hidden.path);
+      assert.ok(visible && !visible.props.accessibilityElementsHidden);
+      assert.ok(visible.node.getComputedHeight() > 0);
+      const retry = after.find((part) => part.props.label === "Try again");
+      const rowAfter = after.find(survivor);
+      assert.ok(retry && rowAfter);
+      assert.ok(visible.kids.includes(notice.node));
+      assert.ok(visible.kids.includes(retry.node));
+      assert.equal(rowAfter.path, rowBefore.path);
+      assert.ok(after.indexOf(notice) < after.indexOf(retry));
+      assert.ok(after.indexOf(retry) < after.indexOf(rowAfter));
+      assert.deepEqual(p.announced, [failureText]);
       assert.match(failed, /Couldn’t look/);
       assert.doesNotMatch(failed, /same cause/);
       assert.deepEqual([syncs.length, p.reads(), p.asked.length], [1, 1, 1]);
@@ -920,6 +968,32 @@ describe("when the work it lists changes on the phone", () => {
       await syncs[1]?.end(false);
       assert.match(await still(), /Couldn’t look/);
       assert.deepEqual([syncs.length, p.reads(), p.asked.length], [2, 1, 1]);
+      assert.deepEqual(p.announced, [failureText, failureText]);
+    });
+
+    it("keeps Retry before the surviving button on Android without posting a speech event", async () => {
+      const { p, syncs, correct } = await correcting("android");
+      correct("Pulley loose");
+      await syncs[0]?.end(false);
+      const labels = p
+        .draw()
+        .parts.filter(({ type }) => type === "Press")
+        .map(({ props }) => String(props.label))
+        .filter((label) => label === "Try again" || label.includes("WO-1."));
+      assert.deepEqual(
+        labels.map((label) => label.split(" WO-1.")[0]),
+        ["Try again", "Belt slipping."],
+      );
+      assert.deepEqual(p.announced, []);
+    });
+
+    it("ignores a refusal that arrives after the record unmounts", async () => {
+      const { p, syncs, correct } = await correcting();
+      correct("Pulley loose");
+      p.unmount();
+      assert.ok(syncs[0]?.signal.aborted);
+      await syncs[0]?.end(false);
+      assert.deepEqual(p.announced, []);
     });
 
     it("asks once more by itself when the correction gets there later", async () => {
@@ -962,11 +1036,14 @@ describe("when the work it lists changes on the phone", () => {
       p.props.online = false;
       assert.doesNotMatch(await still(), /same cause/);
       assert.ok(syncs[0]?.signal.aborted);
+      await syncs[0]?.end(false);
+      assert.deepEqual(p.announced, []);
       p.props.online = true;
       assert.doesNotMatch(await still(), /same cause|Couldn’t look/);
       assert.deepEqual([syncs.length, p.reads()], [2, 1]);
       await syncs[1]?.end(false);
       assert.match(await still(), /Couldn’t look/);
+      assert.equal(p.announced.length, 1);
       p.props.online = false;
       assert.doesNotMatch(await still(), /same cause/);
       p.props.online = true;

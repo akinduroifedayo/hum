@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, useWindowDimensions, View } from "react-native";
 import { WordsBy } from "../agents/WordsBy";
 import { SourceLink } from "../pms/drafts/ui";
 import { Layer } from "../pms/PmPages";
@@ -202,6 +202,7 @@ function useFixes(
     fixes,
     partial,
     failed,
+    refusal: failed ? last?.refusedAt : undefined,
     /** The list is all Hum gave, and the phone still holds that work as it did then. */
     whole:
       !!last?.fixes &&
@@ -235,7 +236,7 @@ export function useSimilarFixes({
     closeAll: () => void,
   ) => ReactNode;
 }) {
-  const { colors, type } = useShell();
+  const { colors, type, platform } = useShell();
   const reader = data.similar?.reader;
   const [open, setOpen] = useState(false);
   const [selected, select] = useState<string | null>(null);
@@ -246,6 +247,7 @@ export function useSimilarFixes({
     fixes: live,
     partial,
     failed,
+    refusal,
     whole,
     retry,
   } = useFixes(reader, data, order, online && allowed, viewer);
@@ -270,6 +272,13 @@ export function useSimilarFixes({
   const listTitle = useArrivalFocus(shown ? order.id : undefined, false, null);
   const title = t("mobile.similar.title");
   const liveFailure = mode === "live" && failed;
+  const seenRefusal = useRef<typeof refusal>(undefined);
+  useEffect(() => {
+    if (!refusal || seenRefusal.current === refusal) return;
+    seenRefusal.current = refusal;
+    if (platform === "ios" && shown && !nested && liveFailure)
+      AccessibilityInfo.announceForAccessibility(t("mobile.similar.failed"));
+  }, [refusal, platform, shown, nested, liveFailure]);
   const count = liveFailure
     ? t("mobile.similar.failed")
     : fixes === undefined || (mode === "live" && partial)
@@ -407,9 +416,30 @@ function FixList({
         paddingBottom: bottom + spacing["3xl"],
       }}
     >
-      <HumText type="body" color={colors.textSecondary}>
-        {context}
-      </HumText>
+      <View>
+        <HumText type="body" color={colors.textSecondary}>
+          {context}
+        </HumText>
+        {/* Fabric's iOS paragraph posts a layout change when its text updates.
+            Keep it mounted and out of layout and traversal until needed. */}
+        <View
+          collapsable={false}
+          accessibilityElementsHidden={!failed}
+          importantForAccessibility={failed ? "auto" : "no-hide-descendants"}
+          style={
+            failed
+              ? { marginTop: spacing.lg, gap: spacing.lg }
+              : { height: 0, overflow: "hidden" }
+          }
+        >
+          <HumText type="row-title" color={colors.textPrimary}>
+            {failed ? t("mobile.similar.failed") : " "}
+          </HumText>
+          {failed && (
+            <StepButton label={t("mobile.similar.retry")} onPress={retry} />
+          )}
+        </View>
+      </View>
       {mode !== "live" && (
         <View style={{ gap: spacing.sm }}>
           <HumText type="row-title" color={colors.textPrimary}>
@@ -440,14 +470,7 @@ function FixList({
         </View>
       )}
       {summary}
-      {failed ? (
-        <>
-          <HumText type="row-title" color={colors.textPrimary}>
-            {t("mobile.similar.failed")}
-          </HumText>
-          <StepButton label={t("mobile.similar.retry")} onPress={retry} />
-        </>
-      ) : fixes === undefined ? (
+      {failed ? null : fixes === undefined ? (
         <StepBones label={t("mobile.similar.loading")} rows={3} />
       ) : mode === "live" && !fixes.length ? (
         <>
