@@ -2,7 +2,7 @@ import type { ActorTx, RecordFields } from "@hum/db";
 import type { Action } from "@hum/session";
 import type { Change, Json, SyncedTableName } from "@hum/sync";
 import type { DowntimeError } from "../asset-downtime.ts";
-import type { AssetCommandError } from "../assets.ts";
+import type { AssetCommandError, SeenOnDevice } from "../assets.ts";
 import type { CloseOutDrafting } from "../close-out.ts";
 import type { TransferError } from "../part-transfers.ts";
 import type { PmError } from "../pms.ts";
@@ -97,7 +97,11 @@ export interface PushRules {
   /** The command a change carries, parsed, or null when the table takes none like it. */
   command?(
     fields: Record<string, Json>,
-    context: { drafting: CloseOutDrafting; changeId: string },
+    context: {
+      drafting: CloseOutDrafting;
+      changeId: string;
+      seen: SeenOnDevice;
+    },
   ): RecordCommand | null;
   /** What a change needs instead of its registry row. */
   needs?(change: Change): Action | undefined;

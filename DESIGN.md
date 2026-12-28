@@ -1484,9 +1484,20 @@ It opens to the right of its column, or to the left if there is no room, or else
 
 **Result and undo.** The same table is the report, without `Left for you`, with `Import 1 is done.` above it and a short summary marked as written by Hum. `What to do next` lists the PMs to switch on, the people to invite and the records to fix. `Undo Import 1` is outlined on the page. Its dialog says what goes, what goes back to its old values and what stays, with a count and the reason for each: refreshed records changed in Hum since, people since invited or signed in or that something else depends on, and Retired assets and Cancelled work orders with the records they link to, which are kept but hidden from everyday lists. `Keep it` comes first, then a red `Undo Import 1`.
 
+**Refresh and undo wording (approved by Ife, #1506).** Use the singular or plural for each count. Leave out zero counts. List the codes and names of records changed in Hum separately from hidden records.
+
+| In the dialog | On the undone report |
+|---|---|
+| `1 refreshed record goes back to its old values.` | `1 refreshed record went back to its old values.` |
+| `2 refreshed records go back to their old values.` | `2 refreshed records went back to their old values.` |
+| `1 refreshed record stays as it is because it changed in Hum since the import.` | `1 refreshed record stayed as it was because it changed in Hum after the import.` |
+| `2 refreshed records stay as they are because they changed in Hum since the import.` | `2 refreshed records stayed as they were because they changed in Hum after the import.` |
+
+For a mixed result, say `Hum removed 1 record the import added.` or `Hum removed 2 records the import added.` In the dialog say `Retired assets and the records kept with them are hidden from everyday lists.` when these are kept. A blocked refresh opens with `These records depend on the import.` For assets and locations together the note is `Nothing has changed. Move or remove what depends on these assets and locations, then try again.`
+
 **When undo is blocked.** If something made since depends on the import, `Undo Import 1` opens a dialog titled `Import 1 can't be undone`. It has one line for each kind, with its count and what it depends on, such as `23 work orders` and `On 9 imported assets`. Each line opens that list. An asset kept from an undone import is marked in it as hidden, with why it was kept. Under them it says that nothing has changed and how to fix a mistake instead. The only button is `Close`, outlined. If a later import has to be undone first, `Undo Import 1` is disabled and `Undo Import 2 first` stands beside it as a link to that import.
 
-**After a restore.** An import made before the export has no `Undo` at all, not a disabled one. In its place a line says `Hum was restored from an export since Import 1, so this import can't be undone.` Its report still opens.
+**After a restore.** An import made before the export has no `Undo` at all, not a disabled one. In its place a line says `Hum was restored from an export since Import 1, so this import can't be undone.` Its report still opens. This applies to additions and refreshes, even when another import came later. An already undone report keeps its result. Only a known restore gets this explanation. If a record needed for undo is missing, use the existing `Import 1 can’t be undone` without attributing a cause.
 
 **Saved matches.** A saved set holds the columns, the values and the identifying column of one layout. It stays in the company and is sent nowhere. Hum recognises the layout itself, so this works with AI off.
 

@@ -11,6 +11,7 @@ import {
   applyAssetCommands,
   assetEventOf,
   assetFromRecord,
+  assetPlaceFields,
   assetReasonProblem,
   type CriticalityChanger,
   commandReason,
@@ -336,6 +337,12 @@ export function commandAsset(
       }
     }
   }
-  store.command(TABLE, id, command as unknown as Record<string, Json>);
+  store.command(
+    TABLE,
+    id,
+    command as unknown as Record<string, Json>,
+    siteId,
+    command.kind === "move" ? assetPlaceFields : [],
+  );
   return { ok: true };
 }
