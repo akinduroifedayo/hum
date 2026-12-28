@@ -745,27 +745,9 @@ export function OpenImport({
   const pendingLabel = (index: number, count = unplaced.get(index)) =>
     matching.columns[index] === "attachments"
       ? t("web.import.splitAt")
-      : count && matching.columns[index] !== "installed_on"
+      : count && !isDateField(matching.columns[index])
         ? words.valueCount(count)
         : t("web.import.values");
-  const leftOut = drafts.flatMap((d) =>
-    d.table
-      ? d.table.headers.flatMap((_, index) =>
-          d.matches.length > 0 &&
-          d.split?.column !== index &&
-          d.matches.every((m) => choiceOf(m, index) === "left_out")
-            ? [
-                drafts.length === 1
-                  ? words.columnName(d.table?.headers ?? [], index)
-                  : `${d.source.name} · ${words.columnName(d.table?.headers ?? [], index)}`,
-              ]
-            : [],
-        )
-      : [],
-  );
-    count && !isDateField(matching.columns[index])
-      ? words.valueCount(count)
-      : t("web.import.values");
   const leftOut = columnsLeftOut(drafts).map(({ draft: d, column }) => {
     const name = words.columnName(d.table?.headers ?? [], column);
     return drafts.length === 1 ? name : `${d.source.name} · ${name}`;
@@ -977,7 +959,7 @@ export function OpenImport({
         ? words.decisions(left)
         : t("web.import.needsChoices")
       : !mapping
-        ? t("web.import.needsName")
+        ? missingField(drafts)
         : supplying
           ? t("web.import.files.waiting")
           : failed > 0
@@ -986,11 +968,6 @@ export function OpenImport({
               ? t("web.import.nothingComesIn")
               : null;
   const ready = left === 0 && suppliedAll && !!incoming;
-        ? missingField(drafts)
-        : incoming === 0
-          ? t("web.import.nothingComesIn")
-          : null;
-  const ready = left === 0 && !!incoming;
   const another = (primary: boolean) => (
     <button
       type="button"
@@ -1100,12 +1077,9 @@ export function OpenImport({
     table.rows.some(({ cells }) => cells[index]?.trim());
   /** Whether a field has a question of its own about the column's values. */
   const asks = (field: ColumnChoice, index: number) =>
-    field === "installed_on"
-      ? hasValues(index)
-      : field === "attachments" && namesSeveral(table, index);
-  /** A date's order and a value from Hum's own list are asked as soon as the field is chosen. */
-  const asksValues = (field: ColumnChoice, index: number) =>
-    (isDateField(field) || isChoiceField(field)) && hasValues(index);
+    field === "attachments"
+      ? namesSeveral(table, index)
+      : (isDateField(field) || isChoiceField(field)) && hasValues(index);
   /** The file's own name for a column, which opens its values once it has a field. */
   const review = (index: number) => {
     const name = (
@@ -1181,7 +1155,6 @@ export function OpenImport({
                 assignColumn([matching], index, kind, picked)[0] ?? matching,
               );
               setPanel(asks(picked, index) ? index : null);
-              setPanel(asksValues(picked, index) ? index : null);
             }
             return;
           }
@@ -1196,7 +1169,6 @@ export function OpenImport({
           setChanged(false);
           setFilter("all");
           setPanel(group === kind && asks(picked, index) ? index : null);
-          setPanel(group === kind && asksValues(picked, index) ? index : null);
         }}
       >
         <option value="" disabled>

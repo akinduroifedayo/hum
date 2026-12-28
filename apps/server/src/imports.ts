@@ -707,7 +707,7 @@ async function answering<T>(work: () => Promise<T>): Promise<T | ImportError> {
     return await work();
   } catch (err) {
     if (err instanceof AttachmentFailure) return attachmentError(err);
-    throw err;
+    throw loggable(err);
   }
 }
 
@@ -1376,18 +1376,18 @@ export function createImportsService({
     async preview(personId, siteId, body) {
       const file = await readRequest(body);
       if ("error" in file) return file;
-      const planned = await planFor(pool, siteId, file, new Date(now()));
-      if ("error" in planned) return planned;
-      return answering(() =>
-        withFiles(
+      return answering(async () => {
+        const planned = await planFor(pool, siteId, file, new Date(now()));
+        if ("error" in planned) return planned;
+        return withFiles(
           pool,
           { db: pool, lock: false },
           { actor: personId, site: siteId },
           file,
           planned,
           async ({ preview }) => preview,
-        ),
-      );
+        );
+      });
     },
 
     async run(personId, siteId, body) {
@@ -1438,7 +1438,7 @@ export function createImportsService({
             await lockImported(
               tx,
               siteId,
-              new Set(kinds),
+              new Set(file.files.map((f) => f.mapping.kind)),
               !!file.supply &&
                 file.files.some(
                   (f) =>
@@ -1649,7 +1649,8 @@ export function createImportsService({
           throw loggable(err);
         const undo = await this.undoPlan(siteId, id);
         // The same undo is still on offer, so it failed: nothing has changed.
-        if (undo?.state === "ready" && undo.digest === digest) throw err;
+        if (undo?.state === "ready" && undo.digest === digest)
+          throw loggable(err);
         return undo ? { error: "undo_changed", undo } : { error: "not_found" };
       }
     },

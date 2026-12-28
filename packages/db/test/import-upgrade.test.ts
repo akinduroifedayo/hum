@@ -361,8 +361,9 @@ test("0214 lets meters and PMs in on an upgrade, and keeps any kind another impo
   const rows = async () =>
     (
       await older.pool.query<{ row: unknown }>(
-        // 0217 runs with it here, and adds `continues`.
-        `SELECT to_jsonb(b) - 'continues' || jsonb_build_object('line', to_jsonb(r)) AS row
+        // 0215 and 0217 must leave both new columns null on old batches.
+        `SELECT jsonb_build_object('attachments', null, 'continues', null) ||
+                to_jsonb(b) || jsonb_build_object('line', to_jsonb(r)) AS row
          FROM import_batch b JOIN import_batch_row r ON r.batch_id = b.id ORDER BY b.number`,
       )
     ).rows;
@@ -441,6 +442,10 @@ test("0191, 0214 and 0225 land on an install that can already undo a refresh, an
         site_id: site.id,
         number,
         kind,
+        attachments: JSON.stringify({
+          links: [],
+          missing: [{ outcome: 0, name: "dock.pdf" }],
+        }),
         file_name: "dock.csv",
         headers: '["Name"]',
         columns: '["name"]',

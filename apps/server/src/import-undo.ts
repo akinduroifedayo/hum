@@ -79,6 +79,8 @@ export interface UndoPlan {
   keep: Map<string, ImportKeptReason>;
   /** The people it brought in: who goes, and who was invited since and stays. */
   people: PersonUndo;
+  /** All batch links stay exempt on recheck, even files already archived. */
+  linkedDocuments: string[];
   documents: string[];
   /** What becomes of the records the batch refreshed. */
   refresh: Refresh;
@@ -755,6 +757,7 @@ export async function planUndo(
     people,
     refresh: noRefresh(),
     documents: [],
+    linkedDocuments: [],
   };
   if (batch.undone) return { undo: { state: "undone" }, ...nothing };
   if (batch.restored)
@@ -790,6 +793,7 @@ export async function planUndo(
     rows.map((r) => [r.id, { ...r, ...placed.get(r.id) }] as const),
   );
   const attached = await documentsOf(db, batchId);
+  const linkedDocuments = attached.map((d) => d.id);
   const documents = attached.filter((d) => !d.archived).map((d) => d.id);
   const dependents = byKind([
     ...(await dependentsOn(
@@ -800,7 +804,7 @@ export async function planUndo(
       people.blocked,
       removing,
       refresh,
-      attached.map((d) => d.id),
+      linkedDocuments,
     )),
     // The batch owns its links, never the other documents of a refresh.
     ...attached.filter((d) => d.touched),
@@ -826,6 +830,7 @@ export async function planUndo(
   });
   return {
     created,
+    linkedDocuments,
     documents,
     people,
     refresh,
@@ -1047,7 +1052,15 @@ export async function writeUndo(
   tx: ActorTx,
   siteId: string,
   batchId: string,
-  { remove, keep, created, people, refresh, documents }: UndoPlan,
+  {
+    remove,
+    keep,
+    created,
+    people,
+    refresh,
+    documents,
+    linkedDocuments,
+  }: UndoPlan,
   acting: { role: string; company: boolean },
   removeOthers?: () => Promise<void>,
 ): Promise<void> {
@@ -1064,7 +1077,7 @@ export async function writeUndo(
         blocked,
         [],
         refresh,
-        (await documentsOf(tx.client, batchId)).map((d) => d.id),
+        linkedDocuments,
       ),
     );
     if (dependents.length > 0)
