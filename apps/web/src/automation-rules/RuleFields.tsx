@@ -361,23 +361,30 @@ export function TellPeople({
       {goneCrews.map(({ id, name }) => (
         <Warning key={id} text={goneText("crew", name)} />
       ))}
-      <RecordPicker
-        label={t("web.automationRules.people")}
-        placeholder={t("web.automationRules.addPerson")}
-        options={choices.person.filter(
-          (p) => !people.some((told) => told.id === p.id),
-        )}
-        value={null}
-        disabled={disabled}
-        onChange={(id) => {
-          const person = choices.person.find((p) => p.id === id);
-          if (person)
-            onChange({
-              ...notify,
-              people: [...people, { id: person.id, name: person.name }],
-            });
+      {/* The list stays open for the next person. Tab would choose the lit row, so only the browser hears it. */}
+      <div
+        onKeyDownCapture={(event) => {
+          if (event.key === "Tab") event.stopPropagation();
         }}
-      />
+      >
+        <RecordPicker
+          label={t("web.automationRules.people")}
+          placeholder={t("web.automationRules.addPerson")}
+          options={choices.person.filter(
+            (p) => !people.some((told) => told.id === p.id),
+          )}
+          value={null}
+          disabled={disabled}
+          onChange={(id) => {
+            const person = choices.person.find((p) => p.id === id);
+            if (person)
+              onChange({
+                ...notify,
+                people: [...people, { id: person.id, name: person.name }],
+              });
+          }}
+        />
+      </div>
       {people.length ? (
         <ul className="automation-people">
           {people.map((person) => (
