@@ -37,6 +37,7 @@ import { AddDocument } from "../documents/AddDocument.tsx";
 import { DocumentDialog } from "../documents/DocumentDialog.tsx";
 import { ListError, SkeletonRows } from "../documents/DocumentsSection.tsx";
 import { Instruction } from "../documents/WorkOrderDocuments.tsx";
+import type { DocumentsApi } from "../documents-api.ts";
 import { words as documentWords } from "../documents-copy.ts";
 import {
   type ListEvent,
@@ -74,7 +75,17 @@ function usePmDocuments(pms: Pms, id: string | null) {
   useEffect(() => read.current.online(pms.online), [pms.online]);
   const refresh = useCallback(async () => {
     if (!api || !id) return;
-    await read.current.refresh(() => api.forPm(id), dispatch);
+    // Only a read accepted by latestRead can confirm an approval. Never
+    // use the retained list after a failed or superseded refresh.
+    let loaded: Docs | undefined;
+    await read.current.refresh<Docs>(
+      () => api.forPm(id),
+      (event) => {
+        if (event.kind === "loaded") loaded = event.value;
+        dispatch(event);
+      },
+    );
+    return loaded;
   }, [api, id]);
   useEffect(() => {
     void refresh();
@@ -796,6 +807,46 @@ function SaveTemplate({
 
 type Opened = { id: string; version?: string; issued?: string | null };
 
+export async function approvePmInstruction(
+  api: Pick<DocumentsApi, "approveOnPm">,
+  versionId: string,
+  digest: string,
+  refresh: () => Promise<Docs | undefined>,
+  onChanged: () => void,
+) {
+  const result = await api.approveOnPm(versionId, digest);
+  const readback = refresh();
+  if (result.ok) {
+    onChanged();
+    return "approved";
+  }
+
+  // A lost reply can follow a commit. Only the exact issued file proves
+  // approval, even when another version is already waiting.
+  const rows = (await readback)?.instructions ?? [];
+  const approved = rows.some(
+    ({ state }) =>
+      state.kind === "issued" &&
+      state.issued.id === versionId &&
+      state.issued.digest === digest &&
+      state.issued.approval !== null,
+  );
+  if (approved) {
+    onChanged();
+    return "approved";
+  }
+  if (rows.some(({ state }) => state.waiting?.version_id === versionId))
+    return result.error;
+
+  // The version is unaccounted for. Refresh the schedule without claiming
+  // success or suggesting another POST when the outcome is unknown.
+  onChanged();
+  return result.error.error === "no_connection" ||
+    result.error.error === "server_error"
+    ? "unknown"
+    : result.error;
+}
+
 function InstructionsPanel({
   pms,
   id,
@@ -821,12 +872,16 @@ function InstructionsPanel({
   const approval = open ? approvalOf(state, open.id) : null;
 
   const approve = async (versionId: string, number: number, digest: string) => {
-    const result = await api.approveOnPm(versionId, digest);
-    void refresh();
-    if (!result.ok) return result.error;
-    notify(documentWords.approvedToast(number));
+    const outcome = await approvePmInstruction(
+      api,
+      versionId,
+      digest,
+      refresh,
+      onChanged,
+    );
+    if (typeof outcome !== "string") return outcome;
+    if (outcome === "approved") notify(documentWords.approvedToast(number));
     setOpen(null);
-    onChanged();
     return null;
   };
 
