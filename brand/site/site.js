@@ -1,4 +1,4 @@
-// Where every "Start free trial" button goes. Set a full https:// address once
+// Cloud trial destination. Set a full https:// address once
 // sign-up is open. Empty (or not https) shows the invitation page at #trial.
 const SIGNUP_URL = "";
 const signupUrl = /^https:\/\//.test(SIGNUP_URL) ? SIGNUP_URL : null;
@@ -330,7 +330,7 @@ function renderTour(i, focus = -1) {
   shot(".tourshot", id, id === "interval" ? "ai" : null);
   $(".previous").disabled = i === 0;
   $(".next").innerHTML =
-    (i === 8 ? "Start 30-day Cloud trial" : chapters[i + 1][1]) + icon(0);
+    (i === 8 ? (signupUrl ? "Start 30-day Cloud trial" : "Free trial info") : chapters[i + 1][1]) + icon(0);
   $(".next").onclick = () => (i === 8 ? trial() : tour(i + 1));
   $(".previous").onclick = () => tour(i - 1);
   if (focus === 1 || focus === 2)
@@ -409,6 +409,9 @@ all("[data-art]").forEach((o) => {
   o.src = art[o.dataset.art];
 });
 tabs(".pinset", null, asset);
+new ResizeObserver(([entry]) => {
+  $(".plant").style.setProperty("--card-height", entry.target.offsetHeight + "px");
+}).observe($(".peek"));
 tabs(
   ".choices",
   chapters.slice(0, 5).map((c) => c[1]),
@@ -782,6 +785,7 @@ function current() {
 const originTitle = document.title;
 history.scrollRestoration = "manual";
 const cache = new Map();
+let renderedKey;
 let seq = 0;
 const newId = () => Date.now() + "-" + ++seq;
 function save() {
@@ -922,6 +926,7 @@ function draw(hash, restore = false) {
   shut();
   const state = history.state || {},
     saved = restore && (cache.get(state.key) || state.view);
+  renderedKey = state.key;
   let anchor;
   if (hash.startsWith("tour/")) {
     setView("tour");
@@ -1029,13 +1034,16 @@ function trial() {
   else if (current() !== "trial") go("trial");
 }
 all(".tour").forEach((b) => (b.onclick = () => tour(0)));
-all(".trial").forEach((b) => (b.onclick = trial));
+all(".trial").forEach((button) => {
+  if (signupUrl) button.firstChild.textContent = "Start free trial ";
+  button.onclick = trial;
+});
 document.addEventListener("click", (e) => {
   if (e.target.closest(".return")) leave();
 });
 function openImage(id) {
   save();
-  history.pushState({ key: newId(), image: id, y: scrollY }, "");
+  history.pushState({ ...history.state, image: id }, "");
   displayImage(id);
 }
 function closeImage() {
@@ -1047,15 +1055,10 @@ viewer.oncancel = (e) => {
 };
 window.onpopstate = () => {
   const state = history.state;
-  if (state?.image) {
-    displayImage(state.image);
-    return;
-  }
-  if (viewer.open) {
-    viewer.close();
-    return;
-  }
-  draw(current(), true);
+  if (viewer.open) viewer.close();
+  if (!state?.key || state.key !== renderedKey) draw(current(), true);
+  if (state?.image) displayImage(state.image);
+  else syncFilms();
 };
 document.addEventListener("keydown", (e) => {
   if (viewer.open) return;

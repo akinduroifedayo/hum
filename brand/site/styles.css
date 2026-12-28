@@ -68,7 +68,7 @@ button:disabled {
 button:focus-visible,
 a:focus-visible,
 summary:focus-visible {
-  outline: 3px solid #ffaf30;
+  outline: 3px solid var(--blue);
   outline-offset: 3px;
 }
 svg {
@@ -484,6 +484,9 @@ nav a:hover,
     currentColor 0 3px,
     transparent 3px 7px
   );
+}
+.dark :focus-visible, .hosting article:first-child :focus-visible {
+  outline-color: #ffaf30;
 }
 .dark {
   background: #091426;
@@ -1297,6 +1300,7 @@ dialog[open] {
     padding: 40px 0 72px;
   }
   .copy {
+    overflow-wrap: anywhere;
     max-width: 490px;
   }
   h1 {
@@ -1331,7 +1335,7 @@ dialog[open] {
   }
   .plant {
     width: 111%;
-    margin: 25px 0 34px -5.5%;
+    margin: 25px 0 max(34px, calc(var(--card-height, 0px) - 24vw)) -5.5%;
   }
   .peek {
     width: 44%;
@@ -1354,6 +1358,7 @@ dialog[open] {
     left: 28%;
   }
   .foot {
+    flex-wrap: wrap;
     bottom: 17px;
   }
   .foot a {
@@ -1545,6 +1550,8 @@ dialog[open] {
     padding: 16px 12px;
   }
   .aitabs {
+    max-width: 100%;
+    flex-wrap: wrap;
     margin-bottom: 22px;
   }
   .aitabs button {
@@ -1930,7 +1937,7 @@ p {
     margin-bottom: 0;
   }
   .plant {
-    margin-bottom: 56px;
+    margin-bottom: max(56px, calc(var(--card-height, 0px) - 19vw));
   }
   .peek,
   .plant[data-active="1"] .peek,
@@ -2036,7 +2043,7 @@ p {
     font-size: 11px;
   }
   .plant {
-    margin-bottom: 62px;
+    margin-bottom: max(62px, calc(var(--card-height, 0px) - 24vw));
   }
   .bar .btn {
     font-size: 12px;
@@ -2366,7 +2373,7 @@ p {
   font-size: clamp(14px, 1.2vw, 19px);
 }
 .odometer {
-  font-size: clamp(65px, 7.5vw, 116px);
+  font-size: clamp(min(65px, 13vw), 7.5vw, 116px);
   line-height: 1;
   letter-spacing: -0.074em;
   font-weight: 520;
@@ -3057,7 +3064,7 @@ header {
   cursor: pointer;
   font-weight: 550;
 }
-.rounds[open] svg,
+.rounds[open] summary svg,
 .directory[aria-expanded="true"] svg {
   transform: rotate(180deg);
 }
@@ -3706,7 +3713,7 @@ nav:has(#mega:not([hidden])) > a {
   outline: none;
 }
 .peek:focus-visible {
-  outline: 3px solid #ffaf30;
+  outline: 3px solid var(--blue);
   outline-offset: 4px;
 }
 .peek .pinshot {

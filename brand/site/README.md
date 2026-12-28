@@ -14,7 +14,7 @@ Then visit <http://localhost:4180>. Python's server doesn't answer byte-range re
 
 ## Turn on sign-up
 
-Set `SIGNUP_URL` at the top of `site.js` to the full `https://` sign-up address. Every "Start free trial" button, and the `#trial` link, then goes there.
+Set `SIGNUP_URL` at the top of `site.js` to the full `https://` sign-up address. The trial buttons switch from "Free trial info" to "Start free trial" and open that address. The `#trial` link goes there too.
 
 While it is empty, or isn't `https://`, they open the invitation page at `#trial`. That page collects nothing. Its words are in the `#signup` section of `index.html`.
 
