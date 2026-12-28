@@ -13,6 +13,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createImportApi } from "../src/import-api.ts";
 import { importCopy, importReason } from "../src/import-copy.ts";
 import { cellText, startMatching } from "../src/import-model.ts";
+import { noSupply } from "../src/import-supply.ts";
 import {
   button,
   type Drawn,
@@ -131,6 +132,7 @@ async function review(
   const page = mount(OpenImport as Drawn["type"], {
     siteId: "site",
     siteName: "Plant",
+    supplied: noSupply,
     sets: [
       {
         id: "1",

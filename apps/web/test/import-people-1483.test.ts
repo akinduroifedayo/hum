@@ -24,6 +24,7 @@ import {
   nearPairs,
   pairedPeople,
 } from "../src/import-people.ts";
+import { noSupply } from "../src/import-supply.ts";
 import {
   type Drawn,
   elements,
@@ -275,6 +276,7 @@ describe("the people of an import (#1483)", () => {
         });
       });
       const page = mount(OpenImport as Drawn["type"], {
+        supplied: noSupply,
         siteId: "site",
         siteName: "Plant",
         sets: [
