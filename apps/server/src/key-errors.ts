@@ -158,6 +158,10 @@ const MESSAGES = {
     t("server.key-errors.workOrderScheduleIncomplete"),
   work_order_needs_schedule: () =>
     t("server.key-errors.workOrderNeedsSchedule"),
+  work_order_waiting_approval: () =>
+    t("server.key-errors.workOrderWaitingApproval"),
+  work_order_approval_rejected: () =>
+    t("server.key-errors.workOrderApprovalRejected"),
   work_order_shift_off: () => t("server.key-errors.workOrderShiftOff"),
   work_order_shift_invalid: () => t("server.key-errors.workOrderShiftInvalid"),
   work_order_crew_invalid: () => t("server.key-errors.workOrderCrewInvalid"),
@@ -171,6 +175,9 @@ const MESSAGES = {
   comment_not_author: () => t("server.key-errors.commentNotAuthor"),
   comment_edit_window: () => t("server.key-errors.commentEditWindow"),
   comment_withdrawn: () => t("server.key-errors.commentWithdrawn"),
+  request_paused: () => t("server.key-errors.requestPaused"),
+  request_place_missing: () => t("server.key-errors.requestPlaceMissing"),
+  request_limit_reached: () => t("server.key-errors.requestLimitReached"),
   request_decided: () => t("server.key-errors.requestDecided"),
   request_reason_required: () => t("server.key-errors.requestReasonRequired"),
   request_work_order_missing: () =>

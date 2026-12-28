@@ -6,6 +6,7 @@ import {
   type NotificationKind,
   type NotificationWhatParams,
 } from "./notifications.ts";
+import { type TitleBy, titleByOf } from "./words-by.ts";
 import { isWorkOrderStatus } from "./work-order-lifecycle.ts";
 
 /**
@@ -46,13 +47,15 @@ export interface NotificationEntry {
   comment_id: string | null;
 }
 
-export interface NotificationView {
+export interface NotificationView extends TitleBy {
   id: string;
   site_id: string | null;
   kind: NotificationKind;
   record_table: string;
   record_id: string;
   allocated_order_id?: string;
+  /** An approval event's approval: what a waiting one's push or email opens. */
+  approval_id?: string;
   /** The tag chip: a work order's code; null for records with none. */
   code: string | null;
   title: string | null;
@@ -74,6 +77,59 @@ export interface NotificationPage {
   next: string | null;
 }
 
+export interface UpgradeOrder extends TitleBy {
+  id: string;
+  code: string | null;
+  title: string;
+}
+
+export interface UpgradeOrdersPage {
+  count: number;
+  orders: UpgradeOrder[];
+  /** Last work order id, or null at the end. */
+  next: string | null;
+}
+
+export const UPGRADE_PAGE_SIZE = 25;
+
+export function upgradeOrdersPath(
+  notification: string,
+  site: string,
+  after: string | null = null,
+): string {
+  const query = new URLSearchParams({ site });
+  if (after !== null) query.set("after", after);
+  return `/api/notifications/${encodeURIComponent(notification)}/work-orders?${query}`;
+}
+
+export function parseUpgradeOrdersPage(value: unknown): UpgradeOrdersPage {
+  const { count, orders, next } = object(value);
+  if (
+    typeof count !== "number" ||
+    !Number.isSafeInteger(count) ||
+    count < 1 ||
+    !Array.isArray(orders) ||
+    orders.length > Math.min(count, UPGRADE_PAGE_SIZE) ||
+    (next !== null && (!uuidOf(next) || next !== orders.at(-1)?.id))
+  )
+    throw new BadAnswer();
+  return {
+    count,
+    orders: orders.map((value) => {
+      const order = object(value);
+      const id = uuidOf(order.id);
+      if (!id) throw new BadAnswer();
+      return {
+        id,
+        code: textOrNull(order.code),
+        title: text(order.title),
+        ...titleByOf(order),
+      };
+    }),
+    next: textOrNull(next),
+  };
+}
+
 export interface WaitingRow {
   count: number;
   oldest_at: string | null;
@@ -89,6 +145,11 @@ export interface WaitingCounts {
   review: WaitingRow | null;
   /** Outside agents' proposals the person could confirm (#572); null hides the segment. */
   agent_proposals?: WaitingRow | null;
+  /**
+   * Work orders waiting for the person's approval (#1488), as `ApprovalQueue`
+   * counts them; null for whoever has no `Approvals`, or from an older Hum.
+   */
+  approvals?: WaitingRow | null;
 }
 
 class BadAnswer extends Error {}
@@ -118,8 +179,8 @@ function instant(v: unknown): string {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** A mention's comment id, or null: an older Hum sends none and a bad one lands nowhere. */
-function commentId(v: unknown): string | null {
+/** A record id, or null so a bad link lands nowhere. */
+function uuidOf(v: unknown): string | null {
   return typeof v === "string" && UUID.test(v) ? v.toLowerCase() : null;
 }
 
@@ -133,6 +194,13 @@ function params(v: unknown): NotificationWhatParams {
   if (v.due === "today" || v.due === "overdue") out.due = v.due;
   if (typeof v.more === "number") out.more = v.more;
   if (typeof v.count === "number") out.count = v.count;
+  if (typeof v.by === "string") out.by = v.by;
+  if (typeof v.to === "string") out.to = v.to;
+  if (typeof v.asked_by === "string") out.asked_by = v.asked_by;
+  if (typeof v.pm === "string") out.pm = v.pm;
+  if (typeof v.started_first === "boolean") out.started_first = v.started_first;
+  if (typeof v.can_start === "boolean") out.can_start = v.can_start;
+  if (typeof v.reason === "string") out.reason = v.reason;
   return out;
 }
 
@@ -162,7 +230,7 @@ function entryOf(v: unknown): NotificationEntry | null {
     what,
     actor: actorOf(e.actor),
     at: instant(e.at),
-    comment_id: commentId(e.comment_id),
+    comment_id: uuidOf(e.comment_id),
   };
 }
 
@@ -186,8 +254,10 @@ function rowOf(v: unknown): NotificationView | null {
     ...(typeof r.allocated_order_id === "string" && {
       allocated_order_id: r.allocated_order_id,
     }),
+    ...(typeof r.approval_id === "string" && { approval_id: r.approval_id }),
     code: textOrNull(r.code),
     title: textOrNull(r.title),
+    ...titleByOf(r),
     what,
     actor: actorOf(r.actor),
     at: instant(r.at),
@@ -198,7 +268,7 @@ function rowOf(v: unknown): NotificationView | null {
       const entry = entryOf(item);
       return entry ? [entry] : [];
     }),
-    comment_id: commentId(r.comment_id),
+    comment_id: uuidOf(r.comment_id),
   };
 }
 
@@ -241,6 +311,7 @@ export function parseWaitingCounts(v: unknown): WaitingCounts {
     conflicts: waitingRowOf(c.conflicts),
     review: waitingRowOf(c.review),
     agent_proposals: waitingRowOf(c.agent_proposals),
+    approvals: waitingRowOf(c.approvals),
   };
 }
 
@@ -353,11 +424,15 @@ export type InboxAnswer =
 
 /** Every call names the open site; read marks by id need none. */
 export interface InboxTransport {
-  /** `GET /api/notifications?site=&filter=&before=` */
+  /**
+   * `GET /api/notifications?site=&filter=&before=`. `opened` adds `&opened=1`:
+   * the person opened the list, so Hum may take it that they saw what is in it.
+   */
   list(
     siteId: string,
     filter: NotificationFilter,
     before: string | null,
+    opened?: boolean,
   ): Promise<InboxAnswer>;
   /** `GET /api/notifications/waiting?site=`; a phone counts Waiting for you itself. */
   waiting?(siteId: string): Promise<InboxAnswer>;
@@ -707,6 +782,7 @@ export interface NotificationInbox {
   /**
    * Tells Hum the read marks it hasn't heard, then asks again for the list
    * and the counts, or only one of them. A timer passes its own `reads`.
+   * "feed" is for a person who opened the list: without `reads` it tells Hum so.
    */
   refresh(only?: "feed" | "counts", reads?: InboxReads): Promise<void>;
   /** The next older page. */
@@ -802,12 +878,17 @@ export function createNotificationInbox(options: {
     return done;
   }
 
-  async function list(reads: InboxReads): Promise<void> {
+  async function list(reads: InboxReads, opened: boolean): Promise<void> {
     const turn = feedTurn;
     const ask = ++listAsk;
     const asked = state.marks;
     const { siteId, filter } = state.view;
-    const answer = await reads.list(siteId, state.local ? "all" : filter, null);
+    const answer = await reads.list(
+      siteId,
+      state.local ? "all" : filter,
+      null,
+      opened,
+    );
     if (turn !== feedTurn || ask !== listAsk) return;
     if (answer.kind === "ok") {
       try {
@@ -910,7 +991,7 @@ export function createNotificationInbox(options: {
       if (allMarking) await allMarking;
       if (turn !== siteTurn) return;
       await Promise.all([
-        feed ? list(reads) : undefined,
+        feed ? list(reads, only === "feed" && reads === transport) : undefined,
         only !== "feed" ? counts(reads) : undefined,
       ]);
     },
@@ -925,6 +1006,7 @@ export function createNotificationInbox(options: {
         siteId,
         state.local ? "all" : filter,
         next,
+        true,
       );
       if (turn !== feedTurn || gen !== listGen) return;
       if (answer.kind === "ok") {

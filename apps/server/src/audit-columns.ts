@@ -287,6 +287,15 @@ const oneOf = (
       : UNSHOWN,
 });
 
+/** A fixed set whose words name something else its row holds. */
+const oneOfNaming = (
+  name: string,
+  wordsFor: (entry: ShowContext["entry"]) => Record<string, string>,
+): Shown => ({
+  ...oneOf(name, wordsFor({})),
+  show: (v, context) => oneOf(name, wordsFor(context.entry)).show(v, context),
+});
+
 /** A value a dedicated builder in `audit.ts` words from more than one column. */
 const composed = (name: string): Shown => ({ name, show: () => UNSHOWN });
 
@@ -1049,6 +1058,71 @@ export const AUDIT_COLUMNS = perLanguage(
         ),
         backup_person_id: person(t("server.approvalRules.backup")),
         forbid_own_request: yesNo(t("server.approvalRules.forbidOwn")),
+      },
+      work_order_approval: {
+        ...RECORD,
+        ...hidden(
+          "site_id",
+          "work_order_id",
+          "rule_id",
+          "forbid_own_request",
+          "state",
+          "started_event_id",
+          "asked_order",
+          "resubmitted_from",
+          "matched",
+        ),
+        rule_name: literal(t("server.workOrderApproval.rule")),
+        approver_person_id: person(t("server.workOrderApproval.approver")),
+        approver_role: oneOf(
+          t("server.workOrderApproval.approverRole"),
+          Object.fromEntries(approvalRoles.map((r) => [r, roleName(r)])),
+        ),
+        backup_person_id: person(t("server.workOrderApproval.backup")),
+        end_cause: oneOfNaming(
+          t("server.workOrderApproval.endCause"),
+          ({ rule_name }) => {
+            const rule = String(rule_name);
+            return {
+              cancelled: t("server.workOrderApproval.endCause.cancelled"),
+              rule_off: t("server.workOrderApproval.endCause.rule_off", {
+                rule,
+              }),
+              rule_removed: t(
+                "server.workOrderApproval.endCause.rule_removed",
+                { rule },
+              ),
+              site_off: t("server.workOrderApproval.endCause.site_off"),
+              replaced: t("server.workOrderApproval.endCause.replaced", {
+                rule,
+              }),
+              no_longer_needed: t(
+                "server.workOrderApproval.endCause.no_longer_needed",
+              ),
+            };
+          },
+        ),
+      },
+      // Its words say the decision and whose request it was; its reason is the entry's.
+      work_order_approval_decision: {
+        ...hidden(
+          "id",
+          "sync_seq",
+          "sync_txid",
+          "created_at",
+          "created_by",
+          "site_id",
+          "work_order_id",
+          "approval_id",
+          "rule_id",
+          "decision",
+          "reason",
+          "decided_as",
+          "own_request",
+          "decided_on",
+        ),
+        rule_name: literal(t("server.workOrderApproval.rule")),
+        estimated_cost: jobCost(t("server.workOrderApproval.estimatedCost")),
       },
       site_guest: {
         ...RECORD,
@@ -2248,7 +2322,7 @@ export const AUDIT_COLUMNS = perLanguage(
           t("server.audit-columns.AUDIT_COLUMNS.work_order_other_cost.reason"),
         ),
       },
-      // Triage decisions (#168); a request's create isn't in the trail.
+      // Triage decisions (#168), and the create of one a program raised (#1475).
       request: {
         ...RECORD,
         ...hidden(

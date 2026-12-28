@@ -1,5 +1,9 @@
 import { t } from "@hum/i18n/mobile";
-import { spokenText, workOrderStatusLabels } from "@hum/session";
+import {
+  type WordsBy as Program,
+  spokenText,
+  workOrderStatusLabels,
+} from "@hum/session";
 import {
   iconSize,
   phoneSizes,
@@ -21,6 +25,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { AgentName } from "../agents/ui";
 import { AssetPicture } from "../assets/picture";
 import type { Pill } from "../locations/view.ts";
 import { dottedText } from "../primitives.ts";
@@ -38,6 +43,7 @@ import {
   recordPageCopy as recordCopy,
   workOrderCopy as words,
 } from "./copy.ts";
+import type { RowState } from "./list.ts";
 import { unbroken } from "./model.ts";
 import { RecordCode } from "./RecordBar";
 import type { RecordFact } from "./record-view.ts";
@@ -50,17 +56,23 @@ import type { WorkAssetRef } from "./WorkOrdersScreen";
 export function RecordTitle({
   code,
   title,
+  by,
   titleRef,
   status,
   note,
+  approval,
   children,
 }: {
   /** The ID when the bar can't hold it, or the words before Hum gives one. */
   code: { text: string; given: boolean } | null;
   title: string;
+  /** The program whose words the title is. */
+  by: Program | undefined;
   titleRef: Ref<HostInstance>;
   status: keyof typeof workOrderStatusIcon;
   note: string;
+  /** On a line of its own under the status; `note` is what the phone last knew. */
+  approval: (RowState & { note?: string; spoken: string }) | null;
   children?: ReactNode;
 }) {
   const { colors } = useShell();
@@ -68,12 +80,27 @@ export function RecordTitle({
     <View style={styles.title}>
       {code ? <RecordCode code={code.text} given={code.given} /> : null}
       <LargeTitle ref={titleRef} text={unbroken(title)} kind="record" />
+      {by ? <AgentName kind={by.kind} name={by.agent_name} /> : null}
       <StatusLine
         icon={workOrderStatusIcon[status]}
         label={workOrderStatusLabels[status]}
         {...statusLook(colors, status)}
         note={note}
       />
+      {approval ? (
+        <View accessible accessibilityLabel={spokenText(approval.spoken)}>
+          <StatusLine
+            icon={approval.icon}
+            label={approval.label}
+            color={
+              approval.tone === "amber"
+                ? colors.amberText
+                : colors.textSecondary
+            }
+            note={approval.note}
+          />
+        </View>
+      ) : null}
       {children}
     </View>
   );

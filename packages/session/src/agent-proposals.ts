@@ -23,6 +23,7 @@ import {
   type TriageError,
   type TriageKind,
 } from "./triage.ts";
+import { type TitleBy, titleByOf } from "./words-by.ts";
 import {
   isWorkOrderStatus,
   MAX_WORK_ORDER_REASON_LENGTH,
@@ -71,7 +72,9 @@ export type AgentProposalKind =
   /** A new comment on the work order it links, and an edit of the program's own (#1473). */
   | "comment"
   | "comment_edit"
-  | "status_move";
+  | "status_move"
+  /** A new request for triage (#1475). */
+  | "request_create";
 
 export const agentProposalKinds: readonly AgentProposalKind[] = [
   "create",
@@ -86,6 +89,7 @@ export const agentProposalKinds: readonly AgentProposalKind[] = [
   "comment",
   "comment_edit",
   "status_move",
+  "request_create",
 ];
 
 /**
@@ -99,6 +103,7 @@ export const laterWrites = {
   comment: "commentOnWorkOrders",
   comment_edit: "commentOnWorkOrders",
   status_move: "moveWorkOrderStatus",
+  request_create: "sendAppRequest",
 } as const satisfies Partial<Record<AgentProposalKind, GrantAction>>;
 export type LaterWrite = keyof typeof laterWrites;
 export const agentWrites = Object.keys(laterWrites) as readonly LaterWrite[];
@@ -150,6 +155,7 @@ export function proposalTarget(kind: AgentProposalKind): ProposalTarget {
     case "location_change":
       return "location";
     case "triage":
+    case "request_create":
       return "request";
     default:
       return "work_order";
@@ -159,7 +165,10 @@ export function proposalTarget(kind: AgentProposalKind): ProposalTarget {
 /** A create has no record until it is confirmed, so it waits only in the tab. */
 export function isCreateProposal(kind: AgentProposalKind): boolean {
   return (
-    kind === "create" || kind === "asset_create" || kind === "location_create"
+    kind === "create" ||
+    kind === "asset_create" ||
+    kind === "location_create" ||
+    kind === "request_create"
   );
 }
 
@@ -224,6 +233,9 @@ export const statusProposalFields = [
 /** A comment's words (#1473). Who it mentions comes beside them, on `AgentProposalView.comment`. */
 export const commentProposalFields = ["comment"] as const;
 
+/** A new request (#1475): what's wrong, in the words a person may edit. */
+export const requestProposalFields = ["description"] as const;
+
 export type AgentProposalField =
   | (typeof statusProposalFields)[number]
   | (typeof workOrderProposalFields)[number]
@@ -284,6 +296,8 @@ export function proposalFieldsOf(
     case "comment":
     case "comment_edit":
       return commentProposalFields;
+    case "request_create":
+      return requestProposalFields;
     default:
       return workOrderProposalFields;
   }
@@ -377,7 +391,7 @@ export interface AgentProposalSourceRef {
 }
 
 /** A source as a reader sees it; sources they can't read are left out. */
-export interface AgentProposalSource extends AgentProposalSourceRef {
+export interface AgentProposalSource extends AgentProposalSourceRef, TitleBy {
   code: string | null;
   title: string;
 }
@@ -417,7 +431,7 @@ export interface AgentKeyOff {
  * code and name; a location's code (else its name) and name; a request's
  * place code and the start of its text. Status is null for a location.
  */
-export interface AgentProposalRecord {
+export interface AgentProposalRecord extends TitleBy {
   id: string;
   code: string;
   title: string;
@@ -595,8 +609,8 @@ export interface AgentProposalQueueRow {
   id: string;
   kind: AgentProposalKind;
   /** Null for a create: the row shows `New` and `New work order · <place>`. */
-  record: { id: string; code: string; title: string } | null;
-  /** A create's asset or location name. */
+  record: ({ id: string; code: string; title: string } & TitleBy) | null;
+  /** A create's asset or location name; for a new request, the asset's code. */
   place_name: string | null;
   fields: AgentProposalField[];
   /** Only on a meter reading, for `New reading, Run hours` (#1472). */
@@ -614,6 +628,8 @@ export interface AgentProposalQueue {
 /** One of `Earlier from this agent`: its decided proposals on records the reader can read. */
 export interface AgentProposalEarlier {
   id: string;
+  /** Left out by a server older than #1475. */
+  kind?: AgentProposalKind;
   record: { id: string; code: string } | null;
   fields: AgentProposalField[];
   state: Exclude<AgentProposalState, "waiting">;
@@ -741,6 +757,20 @@ export type CommentRefusal = {
     | "comment_withdrawn";
 };
 
+/** Why a new request can't be sent now (#1475). */
+export type RequestCreateError =
+  | {
+      error: "invalid";
+      field: "description";
+      problem: "blank" | "too_long";
+    }
+  /** Requests are paused for the asset or location. */
+  | { error: "request_paused" }
+  /** The asset or location was removed or retired. */
+  | { error: "request_place_missing" }
+  /** A Requester's hourly limit for the place or the sender. */
+  | { error: "request_limit_reached" };
+
 export type AgentProposalError =
   | WorkOrderError
   /** The asset's, location's or request's own rules refused the change (#575). */
@@ -756,6 +786,7 @@ export type AgentProposalError =
       error: "comment_withdrawn" | "comment_edit_window";
       proposal: AgentProposalView;
     }
+  | RequestCreateError
   | {
       error: "already_decided";
       state: AgentProposalState;
@@ -791,6 +822,7 @@ export function proposalActions(
   }
   if (kind === "meter_reading") return ["recordMeterReading"];
   if (isCommentProposal(kind)) return ["commentOnRecords"];
+  if (kind === "request_create") return ["sendAppRequest"];
   const target = proposalTarget(kind);
   if (target === "asset" || target === "location")
     return ["editAssetsAndLocations"];
@@ -804,9 +836,11 @@ export function proposalActions(
   return actions;
 }
 
-/** The built-in roles that could make every one of the actions by hand. */
+/** The built-in roles that could make every one of the actions by hand, and read the proposal. */
 export function rolesThatConfirm(actions: readonly Action[]): Role[] {
-  return roles.filter((r) => actions.every((a) => can(r, a)));
+  return roles.filter(
+    (r) => can(r, "readSiteRecords") && actions.every((a) => can(r, a)),
+  );
 }
 
 const FIELD_LABELS: Record<AgentProposalField, string> = perLanguage(() => ({
@@ -927,6 +961,12 @@ const PARENT_LOCATION = perLanguage(() => ({
   stale: t("session.agentProposals.stale.parentLocation"),
 }));
 
+// A request's description is what the sender says is wrong.
+const WHATS_WRONG = perLanguage(() => ({
+  label: t("session.agentProposals.field.whatsWrong"),
+  inList: t("session.agentProposals.inList.whatsWrong"),
+}));
+
 function isLocationKind(kind: AgentProposalKind | undefined): boolean {
   return kind !== undefined && proposalTarget(kind) === "location";
 }
@@ -955,12 +995,16 @@ export function proposalFieldLabel(
 ): string {
   if (field === "parent_id" && isLocationKind(kind))
     return PARENT_LOCATION.label;
+  if (kind === "request_create" && field === "description")
+    return WHATS_WRONG.label;
   return FIELD_LABELS[field];
 }
 
 function inList(field: AgentProposalField, kind?: AgentProposalKind): string {
   if (field === "parent_id" && isLocationKind(kind))
     return PARENT_LOCATION.inList;
+  if (kind === "request_create" && field === "description")
+    return WHATS_WRONG.inList;
   return FIELD_IN_LIST[field];
 }
 
@@ -1640,6 +1684,7 @@ function source(value: unknown, path: string): AgentProposalSource {
     ...sourceRef(value, path),
     code: nullable(body.code, (c) => str(c, `${path}.code`)),
     title: str(body.title, `${path}.title`),
+    ...titleByOf(body),
   };
 }
 
@@ -1939,6 +1984,7 @@ function proposalRecord(
     id: str(r.id, `${path}.id`),
     code: str(r.code, `${path}.code`),
     title: str(r.title, `${path}.title`),
+    ...titleByOf(r),
     status: statuses
       ? (oneOf(
           r.status,
@@ -1966,6 +2012,7 @@ export function parseAgentProposalQueue(value: unknown): AgentProposalQueue {
             id: str(record.id, `${path}.record.id`),
             code: str(record.code, `${path}.record.code`),
             title: str(record.title, `${path}.record.title`),
+            ...titleByOf(record),
           };
         }),
         place_name: nullable(r.place_name, (n) => str(n, `${path}.place_name`)),
@@ -1994,6 +2041,9 @@ export function parseAgentProposalDetail(value: unknown): AgentProposalDetail {
       const e = object(v, path);
       return {
         id: str(e.id, `${path}.id`),
+        ...(e.kind === undefined
+          ? {}
+          : { kind: oneOf(e.kind, KINDS, `${path}.kind`) }),
         record: nullable(e.record, (rec) => {
           const record = object(rec, `${path}.record`);
           return {
@@ -2209,6 +2259,8 @@ export function parseAgentProposalError(
       case "bad_request":
       case "checklist_not_signed":
       case "meter_input_invalid":
+      case "request_paused":
+      case "request_place_missing":
         return { error: body.error };
       case "person_only":
         return { error: "person_only", reason: str(body.reason, "reason") };

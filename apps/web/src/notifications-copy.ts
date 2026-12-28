@@ -23,6 +23,10 @@ export const notificationsCopy = {
   today: t("web.notifications.today"),
   earlier: t("web.notifications.earlier"),
   yesterday: t("web.notifications.yesterday"),
+  upgradeOrders: (count: number) =>
+    t("web.notifications.upgradeOrders", { count }),
+  moreOrders: t("web.notifications.moreOrders"),
+  ordersFailed: t("web.notifications.ordersFailed"),
   updates: (count: number) => t("web.notifications.updates", { count }),
   /** `program` is the badge and name, which the row draws in its place. */
   programMentioned: (program: string, code: string) =>

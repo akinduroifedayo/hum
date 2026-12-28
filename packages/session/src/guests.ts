@@ -4,6 +4,11 @@ import type { Emailing, IssuedLink, PersonAccess } from "./people.ts";
 import { type Action, can, type Role } from "./roles.ts";
 import { isDay } from "./schedule.ts";
 import { nameProblem } from "./sites.ts";
+import { type TitleBy, titleByOf } from "./words-by.ts";
+import {
+  type SaysApproval,
+  workOrderApprovalOf,
+} from "./work-order-approval.ts";
 import {
   isWorkOrderStatus,
   type WorkOrderStatus,
@@ -49,7 +54,7 @@ export interface SiteGuest {
 }
 
 /** One work order on a guest's Today, as `GET /api/guest/work-orders` answers it. */
-export interface GuestWorkRow {
+export interface GuestWorkRow extends SaysApproval, TitleBy {
   id: string;
   code: string | null;
   title: string;
@@ -79,6 +84,7 @@ export function parseGuestWork(body: unknown): GuestWork {
         code:
           row.code === null ? null : str(row.code, `work_orders[${i}].code`),
         title: str(row.title, `work_orders[${i}].title`),
+        ...titleByOf(row),
         status: row.status,
         priority: row.priority,
         scheduled_day:
@@ -86,6 +92,9 @@ export function parseGuestWork(body: unknown): GuestWork {
             ? null
             : str(row.scheduled_day, `work_orders[${i}].scheduled_day`),
         place: str(row.place, `work_orders[${i}].place`),
+        ...(row.approval !== undefined && {
+          approval: workOrderApprovalOf(row.approval),
+        }),
       };
     }),
   };

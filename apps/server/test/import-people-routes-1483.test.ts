@@ -597,8 +597,8 @@ describe("people in the guided import (#1483)", () => {
       await setAuditContext(tx, { role: { role: "Admin", company: true } });
       await tx.client.query(
         `INSERT INTO labour_rate (site_id, kind, person_id, rate, effective_from)
-         VALUES ($1, 'person', $2, 20, now()::date)`,
-        [site.id, lena],
+         VALUES ($1, 'person', $2, 20, (clock_timestamp() AT TIME ZONE $3)::date)`,
+        [site.id, lena, site.time_zone],
       );
     });
     const early = await load(

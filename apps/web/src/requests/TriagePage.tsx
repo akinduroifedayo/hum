@@ -44,6 +44,7 @@ import { Select } from "@/select.tsx";
 import { proposalsCopy } from "../agent-proposals-copy.ts";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import { useRecordActivity } from "../audit/RecordActivity.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { requestViewCopy as viewWords } from "../request-view-copy.ts";
 import {
   carryOver,
@@ -85,8 +86,14 @@ import {
   type TriagePlace,
   withStarter,
 } from "../triage-model.ts";
+import {
+  type ApprovalAsker,
+  ApprovalAskLine,
+  useApprovalAsk,
+} from "../work-orders/ApprovalAsk.tsx";
 import type { WorkAsset } from "../work-orders/WorkOrderDialogs.tsx";
 import { codeOf } from "../work-orders-model.ts";
+import { RaisedByRow } from "./RaisedBy.tsx";
 import {
   RequestDetails,
   RequestOutcome,
@@ -184,6 +191,7 @@ type Panel = TriageForm | null;
 
 export interface TriagePageProps {
   initialRequestId?: string | null;
+  asker: ApprovalAsker;
   api: TriageApi;
   seesAddress?: boolean;
   siteId: string;
@@ -212,6 +220,7 @@ export interface TriagePageProps {
 
 export function TriagePage({
   initialRequestId = null,
+  asker,
   api,
   seesAddress = false,
   siteId,
@@ -802,6 +811,7 @@ export function TriagePage({
           ) : showingRequest ? (
             <RequestSheet
               key={current.id}
+              asker={asker}
               request={current}
               suggestion={suggestion}
               related={waiting.find(
@@ -946,6 +956,7 @@ function RequestCard({
           ) : null}
         </span>
       ) : null}
+      {request.raised_by ? <RaisedByRow by={request.raised_by} /> : null}
       <span className="wo-card-meta">
         {request.agent_waiting ? (
           <span className="triage-agent-waiting">
@@ -992,6 +1003,7 @@ function toFirstProblem(form: HTMLFormElement) {
 }
 
 function RequestSheet({
+  asker,
   request,
   suggestion,
   related,
@@ -1016,6 +1028,7 @@ function RequestSheet({
   onDecide,
   onOpenOrder,
 }: {
+  asker: ApprovalAsker;
   request: SiteRequest;
   suggestion?: RequestSuggestion | null;
   related?: SiteRequest;
@@ -1079,6 +1092,19 @@ function RequestSheet({
       order.status !== "closed" &&
       order.status !== "cancelled",
   );
+
+  const asks = useApprovalAsk({
+    asker,
+    order: null,
+    started: false,
+    work: {
+      work_type: draft.work_type,
+      estimated_cost: null,
+      asset_id: request.asset_id,
+      location_id: request.location_id,
+    },
+    emergency: urgency === "emergency",
+  });
 
   const approveProblems = triedApprove
     ? approveErrors({ ...draft, urgency })
@@ -1173,7 +1199,9 @@ function RequestSheet({
         {email ? (
           <p>{address ? viewWords.emailWithAddress(email, address) : email}</p>
         ) : null}
-        {saysNothingSent(emailUpdates) ? <p>{words.requesterSees}</p> : null}
+        {saysNothingSent(emailUpdates, request.raised_by) ? (
+          <p>{words.requesterSees}</p>
+        ) : null}
       </RequestRecord>
       {decided ? (
         <RequestOutcome
@@ -1213,7 +1241,7 @@ function RequestSheet({
                 onClick={() => onOpenOrder(suggestedMatch.id)}
               >
                 {words.likelyDuplicate(codeOf(suggestedMatch))} ·{" "}
-                {suggestedMatch.title}
+                {suggestedMatch.title} <WordsBy by={suggestedMatch.title_by} />
               </button>
               <p>{words.why(suggestion.duplicate.reason)}</p>
               <button
@@ -1362,7 +1390,9 @@ function RequestSheet({
               </button>
             </div>
           ) : null}
-          <p className="at-help">{words.startsToPlan}</p>
+          <p className="at-help" aria-live="polite">
+            {asks ? <ApprovalAskLine line={asks} /> : words.startsToPlan}
+          </p>
           {problem}
           <div className="sheet-actions">
             {cancel}
@@ -1447,7 +1477,8 @@ function RequestSheet({
                       <Radio key={w.id} className="wo-urgency-row" value={w.id}>
                         <span className="wo-urgency-text">
                           <span className="wo-urgency-name">
-                            {`${codeOf(w)} · ${w.title}`}
+                            {`${codeOf(w)} · ${w.title}`}{" "}
+                            <WordsBy by={w.title_by} />
                           </span>
                           <span className="at-help">
                             {t("web.requests.TriagePage.RequestSheet.2", {

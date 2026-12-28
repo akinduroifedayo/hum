@@ -14,6 +14,7 @@ import {
 } from "../audit/RecordActivity.tsx";
 import { RequestMark } from "../conflicts/AgentMark.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { requestViewCopy as words } from "../request-view-copy.ts";
 import {
   decidedBy,
@@ -24,10 +25,11 @@ import { Icon } from "../shell/Icon.tsx";
 import { triageCopy } from "../triage-copy.ts";
 import { ago, historyOn, openWorkOn, waitingOn } from "../triage-model.ts";
 import { StoppedSignal } from "../work-orders/AssetDowntime.tsx";
+import { OrderStatePill } from "../work-orders/OrderApproval.tsx";
 import type { WorkAsset } from "../work-orders/WorkOrderDialogs.tsx";
-import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import { mediaContentPath } from "../work-orders-api.ts";
 import { codeOf } from "../work-orders-model.ts";
+import { RaisedByLine, RaisedByRow } from "./RaisedBy.tsx";
 import { RequestStatePill } from "./StatePill.tsx";
 
 /**
@@ -122,7 +124,17 @@ export function RequestRecord({
         </div>
       </div>
       <div className="rq-from">
-        <p>{source}</p>
+        {request.raised_by ? (
+          <p>
+            <RaisedByLine
+              by={request.raised_by}
+              at={request.created_at}
+              timeZone={timeZone}
+            />
+          </p>
+        ) : (
+          <p>{source}</p>
+        )}
         {since ? (
           <p className="rq-state">
             <RequestStatePill
@@ -213,10 +225,11 @@ function OrderRow({
         className="wo-link"
         onClick={() => onOpenOrder(order.id)}
       >
-        <span className="nq-code">{codeOf(order)}</span> {order.title}
+        <span className="nq-code">{codeOf(order)}</span> {order.title}{" "}
+        <WordsBy by={order.title_by} />
       </button>
       <span className="rq-order-state">
-        <StatusPill status={order.status} />
+        <OrderStatePill order={order} />
         {timeZone ? (
           <span>{siteDayTime(order.created_at, timeZone)}</span>
         ) : null}
@@ -453,6 +466,7 @@ export function RequestDetails({
                         >
                           {r.description}
                         </button>
+                        {r.raised_by ? <RaisedByRow by={r.raised_by} /> : null}
                         <span className="rq-order-state">
                           {ago(r.created_at, now)}
                         </span>

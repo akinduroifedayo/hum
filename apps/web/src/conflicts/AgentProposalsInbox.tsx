@@ -29,6 +29,7 @@ import { proposalsCopy as copy } from "../agent-proposals-copy.ts";
 import {
   barredView,
   confirmBody,
+  createTitle,
   decisionToast,
   earlierWord,
   keepOpen,
@@ -38,6 +39,7 @@ import {
   mayEdit,
   newRecordWord,
   nextAfter,
+  openMadeWord,
   openWord,
   type ProposalAct,
   type ProposalPick,
@@ -60,6 +62,7 @@ import { SourceGlyph } from "../audit/AuditEntry.tsx";
 import { conflictsCopy } from "../conflicts-copy.ts";
 import { inboxScreen } from "../conflicts-model.ts";
 import { ProgramBadge } from "../people/ProgramBadge.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
@@ -305,7 +308,8 @@ export function AgentProposalsInbox({
   const needOptions = () => {
     if (options || !workOrders || optionsAsked.current) return;
     optionsAsked.current = true;
-    void workOrders.list(siteId).then((result) => {
+    // Only for its pickers: nobody sees a work order here.
+    void workOrders.list(siteId, true).then((result) => {
       optionsAsked.current = false;
       if (result.ok) setOptions(result.value);
     });
@@ -417,7 +421,7 @@ export function AgentProposalsInbox({
     leave(shown.id);
     if (decision.kind === "confirm" && makesRecord(shown) && made) {
       notify(text, true, {
-        label: copy.openCode(made.code),
+        label: openMadeWord(made),
         run: () => onOpenRecord(made.target, made.id),
       });
       reloadQueue();
@@ -549,7 +553,7 @@ export function AgentProposalsInbox({
                       <span className="hum-tag-id is-tray">
                         {r.record.code}
                       </span>
-                    ) : (
+                    ) : r.kind === "request_create" ? null : (
                       <span className="ap-new">{copy.newChip}</span>
                     )}
                     <span className="ap-age">
@@ -558,6 +562,7 @@ export function AgentProposalsInbox({
                   </span>
                   <span className="inbox-row-text">
                     <span className="inbox-name">{rowTitle(r)}</span>
+                    <WordsBy by={r.record?.title_by} />
                     <RowSecond title={`${queueChange(r)} · ${r.agent.name}`}>
                       <span className="inbox-what">{queueChange(r)}</span>
                       <span className="inbox-who ap-who" title={r.agent.name}>
@@ -771,14 +776,7 @@ function RecordHeader({
     ...(place?.asset ? [place.asset.name] : []),
   ].join(" › ");
   const create = isCreateProposal(view.kind);
-  const named = view.rows.find(
-    (r) => r.field === (view.kind === "create" ? "title" : "name"),
-  )?.proposed.value;
-  const title = create
-    ? typeof named === "string"
-      ? named
-      : newRecordWord(view.kind)
-    : (view.record?.title ?? "");
+  const title = create ? createTitle(view) : (view.record?.title ?? "");
   return (
     <div className="inbox-record ap-record-head">
       <span className="inbox-record-tile" aria-hidden="true">
@@ -786,7 +784,7 @@ function RecordHeader({
       </span>
       <span className="inbox-record-text">
         <span className="inbox-record-name">
-          {create ? (
+          {view.kind === "request_create" ? null : create ? (
             <span className="ap-new">{copy.newChip}</span>
           ) : view.record ? (
             <span className="hum-tag-id">{view.record.code}</span>
@@ -795,6 +793,7 @@ function RecordHeader({
             <span className="inbox-name">{title}</span>
           </SheetTitle>
         </span>
+        <WordsBy by={view.record?.title_by} />
         <span className="inbox-meta">{path}</span>
         {view.record ? (
           <button
@@ -861,7 +860,7 @@ function AgentRail({
                   {e.record ? (
                     <span className="hum-tag-id is-tray">{e.record.code}</span>
                   ) : null}
-                  <span>{whatChanges(e.fields)}</span>
+                  <span>{whatChanges(e.fields, e.kind)}</span>
                 </span>
                 <span className="inbox-meta">
                   {earlierWord(e.state)} ·{" "}

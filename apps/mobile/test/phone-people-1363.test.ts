@@ -559,6 +559,23 @@ describe("an agent", () => {
       inside(drawn);
     }
   });
+
+  it("keeps its badge whole beside a name that wraps (#1475)", () => {
+    for (const kind of ["agent", "integration"] as const)
+      for (const look of looks) {
+        const named = at(agents, "AgentName", look);
+        const badge = (name: string) =>
+          frame(
+            words(named({ kind, name }), agentCopy.agentRow.badge(kind)).node,
+          );
+        const short = badge("Line Watch");
+        const long = badge(
+          "Northfield Palletizer Vibration and Temperature Monitoring Gateway",
+        );
+        near(long.width, short.width, "the badge's width");
+        near(long.height, short.height, "the badge's height");
+      }
+  });
 });
 
 describe("a site", () => {

@@ -29,6 +29,7 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { type HeldRoles, mayDo } from "./access.ts";
+import { withTitleBy } from "./agent-fields.ts";
 import { type BacklogService, readSnapshot } from "./backlog.ts";
 import { crewHome } from "./crew-home.ts";
 import { homeFiltersOf } from "./home-filters.ts";
@@ -41,6 +42,8 @@ import type { ReportRunsService } from "./report-runs.ts";
 import { crewsOf } from "./schedule.ts";
 import { recordsHere } from "./site-records.ts";
 import { stockBelowMinimum } from "./stock-below-minimum.ts";
+import { tellRejections } from "./work-order-approval-reads.ts";
+import { readApprovals } from "./work-order-approvals.ts";
 
 const { readablePmSite } = pmShared;
 const NOT_FOUND = { error: "not_found" } as const;
@@ -111,26 +114,25 @@ async function assignedWork(
     [site, await matchingOrders(db, site, filters)],
   );
   const { assignee } = filters;
-  return {
-    scope,
-    orders: rows
-      .filter(
-        (row) =>
-          (scope === "mine"
-            ? isAssignedTo(row, person, crews)
-            : hasAssignment(row)) &&
-          (assignee === null || isAssignedTo(row, assignee, crews)),
-      )
-      .map((row) => ({
-        id: row.id,
-        code: row.code,
-        title: row.title,
-        status: row.status,
-        priority: row.priority,
-        finish_by: row.finish_by.toISOString(),
-        scheduled_day: row.scheduled_day,
-      })),
-  };
+  const shown = (await withTitleBy(db, rows, (row) => row.id))
+    .filter(
+      (row) =>
+        (scope === "mine"
+          ? isAssignedTo(row, person, crews)
+          : hasAssignment(row)) &&
+        (assignee === null || isAssignedTo(row, assignee, crews)),
+    )
+    .map((row) => ({
+      id: row.id,
+      code: row.code,
+      title: row.title,
+      ...(row.title_by && { title_by: row.title_by }),
+      status: row.status,
+      priority: row.priority,
+      finish_by: row.finish_by.toISOString(),
+      scheduled_day: row.scheduled_day,
+    }));
+  return { scope, orders: await readApprovals(db, shown, held) };
 }
 
 async function lowStock(
@@ -159,7 +161,9 @@ async function recentActivity(
   site: string,
   filters: BacklogFilters,
 ): Promise<MonitorData["recent_activity"]> {
-  const { rows } = await db.query<MonitorActivity["order"]>(
+  const { rows } = await db.query<
+    MonitorActivity["order"] & { work_order_id: string }
+  >(
     `SELECT e.*, w.code, w.title
      FROM work_order_event e JOIN work_order w ON w.id = e.work_order_id
      WHERE e.site_id = $1
@@ -168,12 +172,15 @@ async function recentActivity(
     [site, await matchingOrders(db, site, filters), RECENT_EVENTS],
   );
   return {
-    events: rows.map((row) => {
-      const event = workOrderEventOf(row);
-      if (!event)
-        throw new Error("work_order_event row does not read as an event");
-      return { event, order: { code: row.code, title: row.title } };
-    }),
+    events: (await withTitleBy(db, rows, (row) => row.work_order_id)).map(
+      (row) => {
+        const event = workOrderEventOf(row);
+        if (!event)
+          throw new Error("work_order_event row does not read as an event");
+        const { code, title, title_by } = row;
+        return { event, order: { code, title, ...(title_by && { title_by }) } };
+      },
+    ),
   };
 }
 
@@ -258,6 +265,20 @@ export function createMonitorService({
       return held ? run(db, held) : NOT_FOUND;
     });
 
+  /** An answer with orders in it, keeping whom it tells of a rejection once its snapshot is read. A timer's tells nobody. */
+  const telling = async <
+    T extends { orders: Parameters<typeof tellRejections>[2] },
+  >(
+    person: string,
+    automatic: boolean,
+    answer: Promise<T | typeof NOT_FOUND>,
+  ) => {
+    const read = await answer;
+    if (!automatic && !("error" in read))
+      await tellRejections(pool, person, read.orders);
+    return read;
+  };
+
   async function maintenance(
     person: string,
     site: string,
@@ -312,11 +333,16 @@ export function createMonitorService({
     person: string,
     site: string,
     filters: BacklogFilters,
+    automatic: boolean,
   ) {
     switch (widget) {
       case "assigned_work":
-        return reading(person, site, (db, held) =>
-          assignedWork(db, site, person, held, filters),
+        return telling(
+          person,
+          automatic,
+          reading(person, site, (db, held) =>
+            assignedWork(db, site, person, held, filters),
+          ),
         );
       case "maintenance":
         return maintenance(person, site, filters);
@@ -329,8 +355,10 @@ export function createMonitorService({
       case "pins":
         return pinList(person, site);
       case "crew":
-        return reading(person, site, (db, held) =>
-          crewHome(db, site, person, held),
+        return telling(
+          person,
+          automatic,
+          reading(person, site, (db, held) => crewHome(db, site, person, held)),
         );
     }
   }
@@ -397,9 +425,10 @@ export function createMonitorService({
       person: string,
       site: string,
       filters: BacklogFilters,
+      automatic = false,
     ) {
       const as_of = new Date().toISOString();
-      const data = await dataOf(widget, person, site, filters);
+      const data = await dataOf(widget, person, site, filters, automatic);
       return "error" in data ? data : { site_id: site, as_of, filters, data };
     },
 

@@ -20,6 +20,7 @@ import {
 } from "@hum/session/site-performance";
 import { costTargetText } from "@hum/session/site-targets";
 import type { Pool } from "pg";
+import { withTitleBy } from "./agent-fields.ts";
 import type { BacklogService } from "./backlog.ts";
 import type { PmComplianceService } from "./pm-compliance.ts";
 import { pmShared } from "./pms.ts";
@@ -175,7 +176,12 @@ export function createSitePerformanceService({
        WHERE site_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL`,
       [site, ids],
     );
-    const known = new Map(rows.map((row) => [row.id, row]));
+    const known = new Map(
+      (await withTitleBy(pool, rows, (row) => row.id)).map((row) => [
+        row.id,
+        row,
+      ]),
+    );
     return ids.flatMap((id) => known.get(id) ?? []);
   }
 

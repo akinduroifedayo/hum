@@ -1066,6 +1066,14 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The program that wrote the title (#1475) has its own line under it. */
+.inbox-row .words-by {
+  grid-column: 2 / -1;
+  grid-row: 2;
+}
+.inbox-row:has(.words-by) .inbox-row-second {
+  grid-row: 3;
+}
 .inbox-row-second > :not([data-badge]) {
   color: inherit;
   display: inline;

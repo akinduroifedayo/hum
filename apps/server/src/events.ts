@@ -51,6 +51,8 @@ export interface ChangedRecord {
    * time (a comment's versions, an order's terms): the values before are its.
    */
   replaces?: string;
+  /** Fields no reader gets: Hum's own copies of values, or what would name a request's sender. */
+  omit?: readonly string[];
 }
 
 /**
@@ -75,8 +77,10 @@ export type NewEvent = EventRecord & {
    * only: never notes, costs, photos or a requester's details (rule 8).
    */
   payload?: Record<string, Json>;
-  /** The other records the change wrote. The event's own record is always read. */
+  /** The other records the change wrote. The event's own record is always read, unless `only`. */
   changed?: readonly ChangedRecord[];
+  /** The change is in `changed` alone, so another event of the transaction tells the record's own. */
+  only?: true;
   /** When it happened, for a sweep that runs on its own clock; else now. */
   at?: Date;
 } & (
@@ -105,9 +109,10 @@ const CHANGES = `
       FROM jsonb_object_keys(latest.after_value) k
       WHERE k <> 'id'
         AND k <> ALL (hum_system_columns() || hum_redacted_columns(r.tbl))
+        AND NOT coalesce(r.omit ? k, false)
         AND coalesce(was.value -> k, 'null') <> latest.after_value -> k) AS fields
     FROM (SELECT at, e ->> 'table' AS tbl, (e ->> 'id')::uuid AS id,
-                 (e ->> 'replaces')::uuid AS replaces
+                 (e ->> 'replaces')::uuid AS replaces, e -> 'omit' AS omit
           FROM jsonb_array_elements($8::jsonb) WITH ORDINALITY AS x(e, at)) r
     CROSS JOIN LATERAL (
       SELECT coalesce(max(id), 0) AS id FROM (
@@ -142,20 +147,16 @@ const CHANGES = `
           ORDER BY a.id DESC LIMIT 1) END AS value) was
   ) c WHERE c.fields IS NOT NULL`;
 
-/**
- * Records an event in the transaction that made the change, after the change
- * is written. Reads the writer, role, source, offline mark and time on the
- * device from the audit context; a no-op when the change is quiet (rule 12,
- * Event rules 5).
- */
-export async function emitEvent(
+/** Writes one event with what `changed` lists; a no-op when the change is quiet (rule 12, Event rules 5). */
+async function writeEvent(
   tx: Pick<ActorTx, "client">,
-  event: NewEvent,
-): Promise<void> {
-  const entry: NotificationEvent = NOTIFICATION_EVENTS[event.kind];
-  const table =
-    typeof entry.record === "string" ? entry.record : event.recordTable;
-  await tx.client.query(
+  event: Pick<
+    NewEvent,
+    "siteId" | "organisationId" | "recordId" | "payload" | "at"
+  > & { kind: string; table: string | undefined },
+  changed: readonly ChangedRecord[],
+): Promise<string | undefined> {
+  const { rows } = await tx.client.query<{ id: string }>(
     `INSERT INTO hum_event (organisation_id, site_id, kind, record_table, record_id,
                             actor, actor_person_id, actor_role, source, made_offline, payload,
                             created_at, made_at, changes)
@@ -171,17 +172,60 @@ export async function emitEvent(
           (SELECT coalesce(current_setting('hum.actor', true), '') AS actor,
                   coalesce(NULLIF(current_setting('hum.source', true), ''),
                            hum_actor_source(current_setting('hum.actor', true))) AS source) a
-     WHERE NOT hum_is_quiet()`,
+     WHERE NOT hum_is_quiet()
+     RETURNING id`,
     [
       event.siteId,
       event.kind,
-      table,
+      event.table,
       event.recordId,
       JSON.stringify(event.payload ?? {}),
       event.organisationId ?? null,
       event.at ?? null,
-      JSON.stringify([{ table, id: event.recordId }, ...(event.changed ?? [])]),
+      JSON.stringify(changed),
     ],
+  );
+  return rows[0]?.id;
+}
+
+/**
+ * Records an event in the transaction that made the change, after the change
+ * is written. Reads the writer, role, source, offline mark and time on the
+ * device from the audit context; a no-op when the change is quiet (rule 12,
+ * Event rules 5).
+ */
+export async function emitEvent(
+  tx: Pick<ActorTx, "client">,
+  event: NewEvent,
+): Promise<void> {
+  const entry: NotificationEvent = NOTIFICATION_EVENTS[event.kind];
+  const table =
+    typeof entry.record === "string" ? entry.record : event.recordTable;
+  await writeEvent(tx, { ...event, table }, [
+    ...(event.only || !table ? [] : [{ table, id: event.recordId }]),
+    ...(event.changed ?? []),
+  ]);
+}
+
+/**
+ * Records something only the notifications sender hears of, because it isn't
+ * on the event list. It names no change, so it takes none from an event that
+ * is, and every other reader's copy is read before it can commit.
+ */
+export async function emitForSender(
+  tx: Pick<ActorTx, "client">,
+  event: {
+    kind: string;
+    table: string;
+    siteId: string;
+    recordId: string;
+    payload: Record<string, Json>;
+  },
+): Promise<void> {
+  const id = await writeEvent(tx, event, []);
+  await tx.client.query(
+    "UPDATE hum_event_read SET read_at = clock_timestamp() WHERE event_id = $1",
+    [id ?? null],
   );
 }
 

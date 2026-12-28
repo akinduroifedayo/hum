@@ -554,7 +554,15 @@ describe("parts in the guided import (#1482)", () => {
   before(async () => {
     h = await startSyncHarness();
     importer = await h.person("Example Importer", "Admin");
-    ada = h.bearer((await h.signIn(importer)).token);
+    const session = await h.signIn(importer);
+    ada = h.bearer(session.token);
+    // Keep active requests from refreshing this shared session during whole-table comparisons.
+    await withActor(h.pool, importer, (tx) =>
+      tx.client.query(
+        "UPDATE auth_session SET last_seen_at = now() + interval '1 day' WHERE device_id = $1",
+        [session.device_id],
+      ),
+    );
   });
   after(() => h.close());
   beforeEach(async () => {

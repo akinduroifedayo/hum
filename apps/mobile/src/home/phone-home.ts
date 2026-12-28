@@ -111,7 +111,11 @@ export function openPhoneHome({
   const scope = siteHomeScope(session, person_id, reads.site);
   const site = scope && createSiteHome();
   const shortages = mayReadShortages(session)
-    ? createShortageBoard({ read: reads.shortages, access, ...changes })
+    ? createShortageBoard({
+        read: reads.shortages,
+        access,
+        ...changes,
+      })
     : null;
   const watch = (current: () => { lost: string | null }) => () => {
     if (current().lost === "session") lose("session_ended");
@@ -153,7 +157,7 @@ export function openPhoneHome({
     async layoutChanged(): Promise<void> {
       await Promise.all([arrange.load(), start.load()]);
     },
-    /** As when a person pulls down or the app comes back. */
+    /** As when a person pulls down, the app comes back or the phone reconnects. */
     async refresh(): Promise<void> {
       for (const again of refreshing) again();
       await Promise.all([

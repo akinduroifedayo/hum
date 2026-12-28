@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import { useSyncExternalStore } from "react";
+import { WordsBy } from "../../people/WordsBy.tsx";
 import { WeekSheet } from "../../planner/WeekSheet.tsx";
 import { SkeletonLines, TryAgain } from "../../shell/States.tsx";
 import { recordRows } from "./record-rows.ts";
@@ -39,6 +40,7 @@ export function RecordsSheet({
             <li key={row.key}>
               <div>
                 <p className="hum-type-row-title">{row.title}</p>
+                <WordsBy by={row.by} />
                 <p className="pmc-note">{row.facts.join(" · ")}</p>
               </div>
               {onOpenOrder

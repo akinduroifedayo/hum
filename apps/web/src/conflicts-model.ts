@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type ConflictDetail,
   conflictFieldLabel,
@@ -15,6 +16,7 @@ import type {
   InboxChange,
   InboxRefusal,
   OpenConflict,
+  SettledFirst,
 } from "./conflicts-api.ts";
 import { conflictsCopy as copy } from "./conflicts-copy.ts";
 
@@ -42,7 +44,7 @@ export type InboxItem =
       kind: "settled_first";
       id: string;
       conflict: ConflictDetail;
-      record: { code: string | null; name: string | null } | null;
+      record: SettledFirst["record"];
       change_id: string;
       keep: Keep;
       value: unknown;
@@ -436,6 +438,10 @@ export function refusalWhy(refusal: InboxRefusal): string {
 /** What a refused choice says, in one plain sentence. */
 export function refusalText(reason: string, detail?: string): string {
   if (detail === "conflict_changed") return copy.changed;
+  if (detail === "work_order_waiting_approval")
+    return t("web.workOrderApproval.refused");
+  if (detail === "work_order_approval_rejected")
+    return t("web.workOrderApproval.refusedRejected");
   if (detail === "undo_unavailable") return copy.tooLateToUndo;
   return reason === "settled_first" ? copy.settledFirstPill : copy.failed;
 }

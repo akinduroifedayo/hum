@@ -66,6 +66,7 @@ import {
   type WorkOrderStatus,
   type WorkOrdersView,
   type WorkType,
+  withKnownApproval,
   workingRunsAround,
   workOrderLists,
   workOrderStatuses,
@@ -606,9 +607,12 @@ export function detailAfter(
       fromWrite && previous?.work_order.id === result.value.work_order.id
         ? previous.request_photo_ids
         : undefined;
-    const detail = photos
-      ? { request_photo_ids: photos, ...result.value }
-      : result.value;
+    const { value } = result;
+    const detail = {
+      ...(photos && { request_photo_ids: photos }),
+      ...value,
+      work_order: withKnownApproval(previous?.work_order, value.work_order),
+    };
     return { kind: "loaded", detail, at: now };
   }
   if (result.error.error === "not_found")
@@ -657,7 +661,22 @@ export function withOrder(
   order: WorkOrder,
 ): WorkOrdersView {
   const others = view.work_orders.filter((w) => w.id !== order.id);
-  return { ...view, work_orders: [order, ...others] };
+  const known = view.work_orders.find((w) => w.id === order.id);
+  return { ...view, work_orders: [withKnownApproval(known, order), ...others] };
+}
+
+/** A list read again, with what the one before it knew of each approval. */
+export function listAfter(
+  was: WorkOrdersView | null,
+  view: WorkOrdersView,
+): WorkOrdersView {
+  const known = new Map(was?.work_orders.map((order) => [order.id, order]));
+  return {
+    ...view,
+    work_orders: view.work_orders.map((order) =>
+      withKnownApproval(known.get(order.id), order),
+    ),
+  };
 }
 
 export function refusalText(
@@ -689,6 +708,10 @@ export function refusalText(
             checklistFor.mayAuthor,
           )
         : words.refused.other;
+    case "work_order_waiting_approval":
+      return t("web.workOrderApproval.refused");
+    case "work_order_approval_rejected":
+      return t("web.workOrderApproval.refusedRejected");
     case "work_order_permit_not_met":
     case "work_order_readiness_not_applicable":
     case "work_order_readiness_choice_status":
@@ -752,6 +775,8 @@ export function refusalReloads(failure: WorkOrdersFailure): boolean {
     failure.error === "work_order_locked" ||
     failure.error === "work_order_media_uploading" ||
     failure.error === "work_order_permit_not_met" ||
+    failure.error === "work_order_waiting_approval" ||
+    failure.error === "work_order_approval_rejected" ||
     failure.error === "work_order_readiness_not_applicable" ||
     failure.error === "work_order_readiness_choice_status" ||
     failure.error === "work_order_readiness_not_assigned" ||

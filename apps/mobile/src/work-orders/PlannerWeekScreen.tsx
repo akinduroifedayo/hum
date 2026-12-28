@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import {
   buildPlannerWeek,
+  creditedWords,
   dayAgendaOf,
   dayLabel,
   defaultAgendaDay,
@@ -1217,7 +1218,9 @@ export function PlannerWeekScreen({
                     text={type.rowTitle}
                     color={colors.textPrimary}
                   >
-                    {placementOrders.map((o) => o.title).join(" · ")}
+                    {placementOrders
+                      .map((o) => creditedWords(o.title, o.title_by))
+                      .join(" · ")}
                   </HumText>
 
                   <WeekChoices

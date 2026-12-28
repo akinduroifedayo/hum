@@ -7,7 +7,9 @@ import {
   type NativePlatform,
   phoneType,
   type Scheme,
+  spacing,
 } from "@hum/tokens";
+import { programIcon } from "../src/agents/model.ts";
 import { laterTimeOf, plateFilledOf } from "../src/home/home.ts";
 import { buttonLook } from "../src/primitives.ts";
 import {
@@ -16,12 +18,14 @@ import {
   screenMargin,
   wholeWordScale,
 } from "../src/shell/layout.ts";
+import * as approval from "../src/work-orders/approval.ts";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
 import { formatPhoneDuration } from "../src/work-orders/hold-model.ts";
 import * as list from "../src/work-orders/list.ts";
 import * as model from "../src/work-orders/model.ts";
 import { device } from "./phone-screen.ts";
-import { type Drawn, h, mount } from "./render-bar.ts";
+import { markFile, markStands } from "./program-mark.ts";
+import { asShipped, type Drawn, h, mount } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
 // Draws the work list, its row and its filter sheet from their
@@ -48,6 +52,7 @@ function mounted(
   name: string,
   { platform = "ios", scheme = "light", fontScale = 1 }: Look,
   extra: Record<string, unknown> = {},
+  files: string[] = [],
 ) {
   const shell = {
     platform,
@@ -81,7 +86,13 @@ function mounted(
       toolIcon: 22,
       ...extra,
     },
-    ["work-orders/blocks.tsx", "asset-types/ui.tsx", "auth/ui.tsx"],
+    [
+      "work-orders/blocks.tsx",
+      "asset-types/ui.tsx",
+      "auth/ui.tsx",
+      markFile,
+      ...files,
+    ],
   );
 }
 
@@ -138,6 +149,35 @@ const row = (over: Partial<list.WorkRow> = {}, look: Look = {}) =>
     .show(() => ({ row: { ...plain, ...over }, onPress: () => {} }))
     .at(-1) as Drawn;
 
+describe("a row whose title is a program's words (#1475)", () => {
+  it("draws the program beside the title, where a clamp can't cut it", () => {
+    const by = { agent_name: "Line Watch", kind: "integration" } as const;
+    const shown = (title_by?: typeof by) =>
+      mounted(
+        "work-orders/WorkOrderRow.tsx",
+        "WorkOrderRow",
+        {},
+        {
+          ...session,
+          WordsBy: asShipped,
+          programIcon,
+        },
+        ["agents/WordsBy.tsx"],
+      )
+        .show(() => ({ row: { ...plain, title_by }, onPress: () => {} }))
+        .at(-1) as Drawn;
+    const drawn = shown(by);
+    assert.equal(textOf(drawn, "Line Watch").props.lines, undefined);
+    assert.ok(
+      drawn.parts.some(
+        (p) => p.props.accessibilityLabel === "by Integration Line Watch",
+      ),
+    );
+    const plainRow = shown();
+    assert.ok(!plainRow.parts.some((p) => p.props.accessibilityLabel));
+  });
+});
+
 describe("a Later today row on Home (#1351)", () => {
   const spoken = (
     over: Record<string, unknown>,
@@ -150,6 +190,7 @@ describe("a Later today row on Home (#1351)", () => {
       {
         ...session,
         ...model,
+        ...approval,
         laterTimeOf,
       },
     )
@@ -225,6 +266,20 @@ describe("a Later today row on Home (#1351)", () => {
     );
   });
 
+  it("says who its approval waits for, and shows that in place of its status (#1521)", () => {
+    const { drawn, label } = spoken({
+      approval: {
+        state: "waiting",
+        started_before: false,
+        emergency: false,
+        asked_at: "2026-12-22T15:00:00.000Z",
+        waits_for: { kind: "person", id: "p2", name: "Grace Mensah" },
+      },
+    });
+    textOf(drawn, "Waiting for approval");
+    assert.ok(label.includes(", Waiting for approval from Grace Mensah"));
+  });
+
   it("says none of them where it shows none", () => {
     const { label } = spoken({}, { week: { breakIn: new Set(["w2"]) } });
     assert.match(label, /^WO.1, 09:30, Replace the drive belt, /);
@@ -247,6 +302,7 @@ describe("the filled button on a technician's Home (#1351)", () => {
       "TodayScreen",
       {},
       {
+        approvalStopsStart: session.approvalStopsStart,
         plateFilledOf,
         siteClock: () => ({ day: "2026-12-24", minutes: 600 }),
         useShellStatus: () => ({ connection: "online", syncError: null }),
@@ -288,12 +344,17 @@ describe("the filled button on a technician's Home (#1351)", () => {
     return calls.at(-1);
   };
 
-  it("is the next job's Start work, unless a check still blocks it", () => {
+  it("is the next job's Start work, unless a check or its approval blocks it", () => {
     assert.deepEqual(told({}), [false, true]);
     assert.deepEqual(told({ readiness: { kind: "blocked", unmet: ["x"] } }), [
       false,
       false,
     ]);
+    const order = {
+      id: "w1",
+      approval: { state: "waiting", started_before: false, emergency: false },
+    };
+    assert.deepEqual(told({ order }), [false, false]);
     assert.deepEqual(told(null), [false, false]);
   });
 });
@@ -461,6 +522,7 @@ function page(
   focused: string[] = [],
 ) {
   const m = mounted("work-orders/WorkOrderList.tsx", "WorkOrderList", look, {
+    ...markStands,
     LargeTitle: ({ text, maxScale }: { text: string; maxScale: number }) =>
       h("HumText", {
         type: "body-large",
@@ -694,6 +756,42 @@ describe("the work list", () => {
       const clock = frame(textOf(drawn, "0:01:30").node);
       const card = frame(named(drawn, "RailCard")[0]?.node as Part["node"]);
       assert.ok(clock.x + clock.width <= card.x + card.width - 16);
+    }
+  });
+
+  it("keeps a program's long running title clear of the chevron at large text", () => {
+    // Drawn wider than it was measured, the title leaves blank lines under it.
+    const title =
+      "Layer clamp closes late and pushes the top layer out of line";
+    const by = {
+      agent_name: "Northfield Palletizer Vibration and Temperature Gateway",
+      kind: "agent",
+    };
+    for (const platform of platforms) {
+      const drawn = page(
+        {
+          data: site(
+            [order("1", { status: "in_progress", title, title_by: by })],
+            {
+              timeSheetOf: () => ({
+                people: [
+                  {
+                    person_id: "p1",
+                    running: new Date(Date.now() - 90_000).toISOString(),
+                  },
+                ],
+              }),
+            },
+          ),
+        },
+        { platform, fontScale: 2 },
+      ).show();
+      const chevron = drawn.parts.find((p) => p.props.name === "chevron-right");
+      assert.ok(chevron);
+      for (const words of [title, by.agent_name]) {
+        const box = frame(textOf(drawn, words).node);
+        assert.ok(box.x + box.width <= frame(chevron.node).x - spacing.md);
+      }
     }
   });
 

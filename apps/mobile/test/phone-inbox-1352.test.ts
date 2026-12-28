@@ -37,6 +37,13 @@ import {
   words,
   write,
 } from "./inbox-screen.ts";
+import {
+  credited,
+  LINE,
+  markFile,
+  markStands,
+  uncredited,
+} from "./program-mark.ts";
 import { frame } from "./yoga-style.ts";
 
 // The Inbox and its requests to decide of #1352, drawn from their shipped
@@ -612,6 +619,40 @@ describe("the changes on a phone that wait for someone", () => {
             Math.abs(card.y - (above.y + above.height) - 16) < 0.51,
             `${card.y - (above.y + above.height)} apart`,
           );
+      }
+    }
+  });
+});
+
+describe("a program's words in the Inbox (#1475)", () => {
+  const record = {
+    table: "work_order" as const,
+    id: "w1",
+    code: "WO-0088",
+    name: "Outfeed bearing is hot",
+  };
+  const marked = { ...record, by: LINE };
+
+  it("draws the name on a clash's row, a late entry's row and the page each opens", () => {
+    for (const look of looks) {
+      const drawn = (name: string, props: Record<string, unknown>) =>
+        open(name, props, {
+          ...look,
+          extra: { ...phone, ...markStands },
+          more: [...files, markFile],
+        }).show();
+      for (const [name, item] of [
+        ["InboxRow", clash()],
+        ["ClashSheet", clash()],
+        ["LateRow", late()],
+        ["LateSheet", late()],
+      ] as const) {
+        const props = { reviewer: true };
+        credited(
+          drawn(name, { ...props, item: { ...item, record: marked } }),
+          record.name,
+        );
+        uncredited(drawn(name, { ...props, item: { ...item, record } }));
       }
     }
   });

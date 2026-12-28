@@ -1,10 +1,4 @@
 import { t } from "@hum/i18n/mobile";
-import type {
-  PartKitCommand,
-  ReservationClient,
-  ReservationSource,
-  ShortagePurchase,
-} from "@hum/session";
 import {
   type Action,
   type AssetDowntime,
@@ -12,6 +6,7 @@ import {
   type ChecklistFollowUp,
   type CriticalityAnswers,
   calculatedLabourText,
+  creditedWords,
   type DraftEdits,
   type DraftProblems,
   dayAndShift,
@@ -40,6 +35,7 @@ import {
   NEEDS_DAY_AND_SHIFT,
   type NewWorkOrder,
   type OnTheSpotWork,
+  type PartKitCommand,
   type PlanChanges,
   type PmRow,
   type Priority,
@@ -48,12 +44,16 @@ import {
   priorities,
   type ReadinessCheckName,
   type ReadinessCommand,
+  type ReservationClient,
+  type ReservationSource,
   type Role,
   readinessCheckLabels,
   readinessStateWords,
+  type ShortagePurchase,
   type SiteGuest,
   type SitePerson,
   siteClock,
+  siteDayTime,
   sitePhotoTime,
   siteToday,
   spokenText,
@@ -124,6 +124,7 @@ import {
   useWorkOrderProposals,
   WorkOrderProposals,
 } from "../agent-proposals/WorkOrderProposals";
+import { WordsBy } from "../agents/WordsBy";
 import type { AskParts } from "../ask/AskHum";
 import { type AskReview, askOrderDraft } from "../ask/session.ts";
 import { showMenu } from "../asset-types/menu";
@@ -139,6 +140,7 @@ import {
   AssetDowntimePanel,
   type DowntimeActions,
 } from "../assets/DowntimePanel";
+import { timeText } from "../audit/model.ts";
 import {
   ActivityPanel,
   type AuditAccess,
@@ -168,6 +170,7 @@ import { useProblemFocus } from "../pms/problem-focus.ts";
 import { routeCopy } from "../pms/route-copy.ts";
 import { orderFlag } from "../pms/state-controls.ts";
 import { choiceLook, dottedText } from "../primitives.ts";
+import { raisedByLine } from "../requests/model.ts";
 import { RequestPhotos } from "../requests/RequestPhotos";
 import { ActionButton } from "../shell/action-button";
 import { goBack, useBack } from "../shell/back-handler.ts";
@@ -185,6 +188,7 @@ import {
   wholeWordScale,
 } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
+import { pinnedBar } from "../shell/pinned-bar-surface.ts";
 import { ChosenMark } from "../shell/SiteSheet";
 import { SheetCard, SheetScrim, useSheetMotion } from "../shell/sheet-motion";
 import {
@@ -195,7 +199,7 @@ import {
   useShell,
   useShellStatus,
 } from "../shell/ui";
-import { Modal } from "../shell/window";
+import { Modal, WindowCoverage } from "../shell/window";
 import { useWindowLeave } from "../shell/window-leave.ts";
 import {
   useFormChanged,
@@ -212,6 +216,16 @@ import {
 import { AddOtherCostSheet, type PhoneOtherCost } from "./AddOtherCostSheet";
 import { AssignBinCount } from "./AssignBinCount";
 import { Attachments, type PhoneMedia } from "./Attachments";
+import {
+  type ApprovalMoment,
+  approvalCheckOf,
+  approvalLeadNoteOf,
+  approvalNote,
+  approvalSpoken,
+  approvalStateOf,
+  approvalStopOf,
+} from "./approval.ts";
+import { Panel, StatusLine } from "./blocks";
 import { ChecklistSection, type PhoneChecklist } from "./ChecklistSection";
 import {
   CloseOutAiProposal,
@@ -378,6 +392,7 @@ import type {
 } from "./store.ts";
 import { promptTodayStart, todayStartChanged } from "./TodayStart";
 import type { StartResult, StopResult, TimerStop, TodayList } from "./today.ts";
+import { useRejectionSight } from "./useRejectionSight";
 import {
   useWorkIndex,
   WorkIndexSheet,
@@ -402,6 +417,7 @@ export interface WorkAssetRef {
 }
 
 export interface PhoneWorkOrders {
+  seenRejection?: ((order: string, approval: string) => void) | undefined;
   similar?: {
     reader: ReturnType<typeof similarReader>;
     sync?: (signal: AbortSignal) => Promise<boolean>;
@@ -467,7 +483,7 @@ export interface PhoneWorkOrders {
     reasonKey: string,
     note: string | null,
   ) => HoldResult;
-  resumeWork: (workOrderId: string, holdId: string) => string;
+  resumeWork: (workOrderId: string, holdId: string) => string | null;
   undoHold: (hold: {
     change_id: string;
     work_order_id: string;
@@ -563,6 +579,7 @@ export type WorkOrderOpen =
       fromPm?: string;
       returnLabel?: string;
       action?: "hold" | { checklistStep: string };
+      offset?: number;
       /** From the Agent proposals list: scrolled to the tapped proposal (#572). */
       proposalId?: string;
       /** From a kit or shortage on Home: scrolled to the Pick list once it loads. */
@@ -653,6 +670,7 @@ function WorkRowHeading({ order: w }: { order: WorkOrderNode }) {
       >
         {unbroken(w.title)}
       </HumText>
+      <WordsBy by={w.title_by} />
     </>
   );
 }
@@ -692,7 +710,12 @@ export function NoWorkOrders({
   );
 }
 
+export type OrderReview = {
+  action: (order: string, approval: string) => "review" | "reassign" | null;
+  open: (order: string, approval: string, code: string, offset: number) => void;
+};
 export function WorkOrderScreens({
+  review,
   data,
   open,
   ask,
@@ -709,6 +732,7 @@ export function WorkOrderScreens({
   open: WorkOrderOpen;
   /** An earlier record: a layer in the open window, not one of its own. */
   layered?: boolean;
+  review?: OrderReview;
   /** Ask Hum for the order page, which is a Modal over the shell's own. */
   ask: AskParts | null;
   /** The shell's window over the order page, which draws it for the same reason. */
@@ -783,6 +807,8 @@ export function WorkOrderScreens({
       order={order}
       ask={ask}
       over={over}
+      review={review}
+      offset={open.offset}
       fromToday={open.fromToday}
       fromInbox={open.fromInbox}
       fromPm={open.fromPm}
@@ -855,16 +881,26 @@ export function useRecordArrival(orderId: string, step: { kind: string }) {
 /** The page's own window, or a layer in the one that is open. */
 function RecordWindow({
   layered,
+  onCovered,
+  children,
   ...window
-}: ComponentProps<typeof Modal> & { layered: boolean }) {
+}: ComponentProps<typeof Modal> & {
+  layered: boolean;
+  onCovered: (up: boolean) => void;
+}) {
+  const content = (
+    <WindowCoverage onCovered={onCovered}>{children}</WindowCoverage>
+  );
   return layered ? (
-    <Layer covered={false}>{window.children}</Layer>
+    <Layer covered={false}>{content}</Layer>
   ) : (
-    <Modal {...window} />
+    <Modal {...window}>{content}</Modal>
   );
 }
 
 function WorkOrderPage({
+  review,
+  offset = 0,
   data,
   order,
   ask,
@@ -887,6 +923,8 @@ function WorkOrderPage({
 }: {
   data: PhoneWorkOrders;
   order: WorkOrderNode;
+  review?: OrderReview;
+  offset?: number;
   ask: AskParts | null;
   over: ReactNode;
   fromToday?: true;
@@ -986,7 +1024,7 @@ function WorkOrderPage({
   const stepY = useRef(new Map<string, number>());
   const view = useRef({ height: 0, offset: 0, clear: 0, codeBottom: Infinity });
   /** Where the record was read to, so Back from Activity returns there. */
-  const [pageOffset, setPageOffset] = useState(0);
+  const [pageOffset, setPageOffset] = useState(offset);
   /** Scrolls a message in the attachments section fully clear of the pinned bar. */
   const reveal = (y: number, height: number) => {
     const bottom =
@@ -1328,6 +1366,15 @@ function WorkOrderPage({
     nowIso,
   );
 
+  const approvalMoment: ApprovalMoment = {
+    timeZone: data.timeZone,
+    now: new Date(nowIso),
+    offline: status.connection === "offline",
+  };
+  const approvalStop = approvalStopOf(order, approvalMoment);
+  const approvalState = approvalStateOf(order);
+  const approvalLeadNote = approvalLeadNoteOf(order, approvalMoment.offline);
+
   const submitHold = (reasonKey: string, note: string | null) => {
     const stoppedBefore = timersWarning;
     const result = data.putOnHold(order, reasonKey, note);
@@ -1370,8 +1417,11 @@ function WorkOrderPage({
   };
 
   const handleResume = () => {
-    if (!holdPanel) return;
-    data.resumeWork(order.id, holdPanel.holdId);
+    if (!holdPanel || approvalStop) return;
+    if (data.resumeWork(order.id, holdPanel.holdId) === null) {
+      setStartError(todayStartChanged);
+      return;
+    }
     setNowIso(new Date().toISOString());
     setUndoBanner(null);
     armGuard(PHONE_RESUME_GUARD_MS);
@@ -1441,7 +1491,7 @@ function WorkOrderPage({
       AccessibilityInfo.announceForAccessibility(
         t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleTimer"),
       );
-    }
+    } else if (res.problem === "approval") setStartError(todayStartChanged);
   };
 
   const handleStopTimer = (category: string) => {
@@ -1498,6 +1548,9 @@ function WorkOrderPage({
     if (result.ok) {
       setStep({ kind: "page" });
       onMessage(done);
+    } else if ("approval" in result && move.kind === "start") {
+      setStep({ kind: "page" });
+      setStartError(todayStartChanged);
     }
     return result;
   };
@@ -1514,6 +1567,10 @@ function WorkOrderPage({
       setStep({ kind: "more" });
   };
   const pick = (row: MoveRow) => {
+    if (row.to === "in_progress" && approvalStop) {
+      setStep({ kind: "page" });
+      return;
+    }
     const alert = row.kind === "start" ? startAlertOf(order, code) : null;
     if (alert?.kind === "held") {
       setStep({ kind: "permit" });
@@ -1583,6 +1640,7 @@ function WorkOrderPage({
   const lead = leadStateOf({
     status: order.status,
     readiness: order.readiness,
+    approval: approvalStop,
     moveKinds: availableRows.map((row) => row.kind),
     mayClose:
       availableRows.some((row) => row.kind === "close") || closeNote !== null,
@@ -1612,6 +1670,7 @@ function WorkOrderPage({
     hasStatusMoves,
     reopenable,
     mayResume: holdPanel?.canResume === true,
+    approvalStops: approvalStop !== null,
     showActivity,
     route:
       routeAction === "continue"
@@ -1628,7 +1687,11 @@ function WorkOrderPage({
       ? words.startWorkNote(code)
       : null;
   const underBar =
-    recordBar.primary === "startBlocked" ? recordCopy.startBlocked : startNote;
+    recordBar.primary === "startBlocked"
+      ? (approvalStop ?? recordCopy.startBlocked)
+      : recordBar.primary === "resumeBlocked"
+        ? approvalStop
+        : startNote;
   const openActivity = (from?: RouteStep) => {
     setPageOffset(view.current.offset);
     setStep({ kind: "activity", from });
@@ -1656,36 +1719,43 @@ function WorkOrderPage({
           spoken: `${words.resumeWork}. ${holdPanel?.resumeConsequence ?? ""}`,
           onPress: handleResume,
         }
-      : kind === "startTimer"
+      : kind === "resumeBlocked"
         ? {
-            label: recordCopy.startTimer,
-            spoken: recordCopy.startTimer,
-            onPress: startGuarded ? undefined : handleStartTimer,
+            label: words.resumeWork,
+            spoken: `${words.resumeWork}. ${approvalStop ?? ""}`,
+            dimmed: true,
+            onPress: showReadiness,
           }
-        : kind === "continueRoute"
+        : kind === "startTimer"
           ? {
-              label: routeRunCopy.continueRoute,
-              spoken: routeRunCopy.continueRoute,
-              onPress: () => continueRoute(null),
+              label: recordCopy.startTimer,
+              spoken: recordCopy.startTimer,
+              onPress: startGuarded ? undefined : handleStartTimer,
             }
-          : kind === "completeRoute"
+          : kind === "continueRoute"
             ? {
-                label: closeOutCopy.confirmAct,
-                spoken: routeRunCopy.completeOrder,
-                onPress: () => setStep({ kind: "closeOut" }),
+                label: routeRunCopy.continueRoute,
+                spoken: routeRunCopy.continueRoute,
+                onPress: () => continueRoute(null),
               }
-            : kind === "startBlocked"
+            : kind === "completeRoute"
               ? {
-                  label: words.startWork,
-                  spoken: `${words.startWork}. ${recordCopy.startBlocked}`,
-                  dimmed: true,
-                  onPress: showStartHeld,
+                  label: closeOutCopy.confirmAct,
+                  spoken: routeRunCopy.completeOrder,
+                  onPress: () => setStep({ kind: "closeOut" }),
                 }
-              : {
-                  label: words.startWork,
-                  spoken: words.startWork,
-                  onPress: startWork,
-                };
+              : kind === "startBlocked"
+                ? {
+                    label: words.startWork,
+                    spoken: `${words.startWork}. ${approvalStop ?? recordCopy.startBlocked}`,
+                    dimmed: true,
+                    onPress: approvalStop ? showReadiness : showStartHeld,
+                  }
+                : {
+                    label: words.startWork,
+                    spoken: words.startWork,
+                    onPress: startWork,
+                  };
   const secondaryOf = (kind: BarSecondary) =>
     kind === "reopen"
       ? {
@@ -1729,7 +1799,9 @@ function WorkOrderPage({
     step.kind === "activity" ||
     pinnedLayout.kind === "none" ? null : pinnedOne ? (
       <PinnedActionBar style={styles.footerStacked}>
-        {pinnedOne === "startBlocked" ? barNote : null}
+        {pinnedOne === "startBlocked" || pinnedOne === "resumeBlocked"
+          ? barNote
+          : null}
         {pinnedOne === "changeStatus" || pinnedOne === "reopen" ? (
           <PinnedAction tone="secondary" {...secondaryOf(pinnedOne)} />
         ) : (
@@ -1786,6 +1858,18 @@ function WorkOrderPage({
           <HumText type="body" color={colors.textPrimary}>
             {order.description}
           </HumText>
+          {order.request_raised_by ? (
+            <HumText type="meta" color={colors.textSecondary}>
+              {raisedByLine(
+                order.request_raised_by,
+                timeText(
+                  order.request_raised_by.raised_at,
+                  new Date(),
+                  data.timeZone,
+                ),
+              )}
+            </HumText>
+          ) : null}
           <ProvenanceLines lines={agentSet.problem} />
         </View>
       ) : null}
@@ -1801,7 +1885,10 @@ function WorkOrderPage({
         <View>
           <TextButton
             align="start"
-            label={words.followUpOf(codeOf(source), source.title)}
+            label={words.followUpOf(
+              codeOf(source),
+              creditedWords(source.title, source.title_by),
+            )}
             onPress={() => onOpen({ kind: "page", id: source.id })}
           />
           <StatusChip status={source.status} />
@@ -2275,7 +2362,7 @@ function WorkOrderPage({
         <AssignBinCount
           key={order.id}
           order={order.id}
-          label={`${code} · ${order.title}`}
+          label={`${code} · ${creditedWords(order.title, order.title_by)}`}
           api={data.partIssueAccess.api}
           online={status.connection === "online"}
         />
@@ -2312,10 +2399,31 @@ function WorkOrderPage({
     startLocked: recordBar.primary === "startBlocked",
     parts: Boolean(reservations),
   });
+  const waitingId =
+    order.approval?.state === "waiting" ? order.approval.id : null;
+  const action = waitingId && review?.action(order.id, waitingId);
   const readinessPart = (kind: "panel" | "row" | "section") => (
     <ReadinessPanel
       kind={kind}
-      heading={readinessHeading(order.readiness, started)}
+      heading={readinessHeading(
+        order.readiness,
+        started,
+        approvalStop !== null,
+      )}
+      approval={approvalCheckOf(order, approvalMoment)}
+      approvalAction={
+        action && waitingId && review
+          ? {
+              label:
+                action === "review"
+                  ? t("mobile.approvals.review")
+                  : t("mobile.approvals.reassignOrder"),
+              filled: action === "review",
+              onPress: () =>
+                review.open(order.id, waitingId, code, view.current.offset),
+            }
+          : null
+      }
       checks={checks}
       added={addedLinesOf(order, checkRows)}
       target={stops.readiness}
@@ -2356,12 +2464,64 @@ function WorkOrderPage({
     />
   ) : null;
   // A held start says why in the bar, at every text size.
-  const restNote = recordBar.primary === "startBlocked" ? null : underBar;
+  const restNote =
+    recordBar.primary === "startBlocked" ||
+    recordBar.primary === "resumeBlocked"
+      ? null
+      : underBar;
   const due = order.pm?.due_on
     ? siteDayText(order.pm.due_on, data.timeZone, Date.parse(nowIso))
     : null;
   const routeLine = (day: string | undefined) =>
     routeRunCopy.line(place?.path ?? routeCopy.locationUnknown, day ?? null);
+  const rejected = order.approval?.state === "rejected" ? order.approval : null;
+  const sight = useRejectionSight(
+    scroll,
+    step.kind === "page" && !similar.open && !over,
+    order.id,
+    rejected?.id,
+    rejected?.started_before ?? false,
+    data.seenRejection,
+    layered,
+    ios,
+  );
+  const rejection = rejected ? (
+    <Panel key={rejected.id} style={{ padding: spacing.lg, gap: spacing.sm }}>
+      <HumText
+        ref={sight.heading}
+        onLayout={sight.check}
+        type="title-section"
+        accessibilityRole="header"
+        color={rejected.started_before ? colors.textPrimary : colors.amberText}
+      >
+        {t("mobile.work-orders.approval.rejectedBy", {
+          name: rejected.decided.by.name,
+        })}
+      </HumText>
+      <HumText type="body" color={colors.textSecondary}>
+        {siteDayTime(rejected.decided.at, data.timeZone)}
+      </HumText>
+      <HumText
+        ref={sight.reason}
+        onTextLayout={(e) => {
+          const line = e.nativeEvent.lines[0];
+          sight.view.current.firstLine = line ? line.y + line.height : 0;
+          sight.check();
+        }}
+        type="body"
+        color={colors.textPrimary}
+      >
+        {t("mobile.work-orders.approval.quoted", {
+          reason: rejected.decided.reason ?? "",
+        })}
+      </HumText>
+      <HumText type="body" color={colors.textSecondary}>
+        {rejected.started_before
+          ? t("mobile.approvals.lateReason")
+          : t("mobile.approvals.planner")}
+      </HumText>
+    </Panel>
+  ) : null;
   const page: Record<PagePart, ReactNode> = {
     title: (
       <View {...stops.top}>
@@ -2372,12 +2532,26 @@ function WorkOrderPage({
               : null
           }
           title={order.title}
+          by={order.title_by}
           titleRef={arrival.title}
           status={order.status}
           note={statusNoteOf(order, place?.name ?? null)}
+          approval={
+            approvalState && {
+              ...approvalState,
+              note: approvalNote(order, approvalMoment),
+              spoken: [
+                approvalSpoken(order),
+                approvalNote(order, approvalMoment),
+              ]
+                .filter(Boolean)
+                .join(", "),
+            }
+          }
         >
           <ProvenanceLines lines={agentSet.nameplate} />
         </RecordTitle>
+        {!rejected?.started_before ? rejection : null}
       </View>
     ),
     cancelled: (
@@ -2424,6 +2598,13 @@ function WorkOrderPage({
       nextStepPart
     ),
     nextStep: nextStepPart,
+    approval: rejected?.started_before ? (
+      rejection
+    ) : approvalLeadNote ? (
+      <HumText type="body" color={colors.textSecondary}>
+        {approvalLeadNote}
+      </HumText>
+    ) : null,
     route,
     readiness: readinessPart("panel"),
     ready: readinessPart("row"),
@@ -2492,8 +2673,10 @@ function WorkOrderPage({
     rest: restPart,
   };
   const pageParts = pageOrder({
+    lateRejection: rejected?.started_before,
     status: order.status,
-    unmet: unmetChecks(order.readiness).length,
+    unmet:
+      unmetChecks(order.readiness).length + (approvalStop === null ? 0 : 1),
   }).map((part) => (
     // The checks keep their place in the tree, so an open list stays open.
     <Fragment key={part === "ready" ? "readiness" : part}>
@@ -2565,6 +2748,8 @@ function WorkOrderPage({
 
   return (
     <RecordWindow
+      onShow={sight.show}
+      onCovered={sight.cover}
       layered={layered}
       animationType={reduceMotion ? "fade" : "slide"}
       // Keep the presenting view attached so iOS delivers appearance changes while the order is open.
@@ -2573,6 +2758,7 @@ function WorkOrderPage({
       onRequestClose={similar.open ? goBack : back}
     >
       <View
+        onTouchStart={sight.action}
         accessibilityElementsHidden={covered}
         importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
         pointerEvents={covered ? "none" : "auto"}
@@ -2608,9 +2794,14 @@ function WorkOrderPage({
           />
         )}
         {ask?.strip}
-        <PinnedBarScope bar={bar}>
+        <PinnedBarScope bar={bar} onBarHeight={sight.check}>
           {(clearance) => {
             view.current.clear = clearance ?? 0;
+            sight.view.current.clearance = !bar
+              ? 0
+              : clearance === null
+                ? null
+                : clearance - pinnedBar.gap;
             return (
               <SheetScrollView
                 // Activity starts at its top, not where the record was.
@@ -2640,11 +2831,20 @@ function WorkOrderPage({
                   !showingActivity ? { minIndexForVisible: 0 } : undefined
                 }
                 onTouchStart={pickList.stop}
-                onContentSizeChange={pickList.follow}
+                onScrollBeginDrag={sight.drag}
+                onScrollEndDrag={sight.release}
+                onMomentumScrollBegin={sight.momentum}
+                onMomentumScrollEnd={sight.rested}
+                onContentSizeChange={() => {
+                  pickList.follow();
+                  sight.check();
+                }}
                 onLayout={(e) => {
+                  sight.check();
                   view.current.height = e.nativeEvent.layout.height;
                 }}
                 onScroll={(e) => {
+                  if (ios) sight.check();
                   view.current.offset = e.nativeEvent.contentOffset.y;
                   return;
                 }}
@@ -2660,7 +2860,7 @@ function WorkOrderPage({
                       flush
                       activity={activity}
                       access={data.audit}
-                      name={order.title}
+                      name={creditedWords(order.title, order.title_by)}
                       code={order.code}
                       noteOf={(entry) =>
                         activityNote(entry.action, humGave(order, events))
@@ -2768,6 +2968,7 @@ function WorkOrderPage({
       {step.kind === "sheet" || step.kind === "permit" ? (
         <MoveSheet
           order={order}
+          approvalStop={approvalStop}
           onReviewPermit={
             step.kind === "permit"
               ? () => {
@@ -3356,6 +3557,7 @@ function PermitReview({
       <HumText type="row-title" color={colors.textPrimary}>
         {order.title}
       </HumText>
+      <WordsBy by={order.title_by} />
       <Group>
         {[permit, ...unmet.filter((check) => check !== permit)].map((check) => (
           <View key={check.check} style={styles.row}>
@@ -3398,6 +3600,7 @@ function PermitReview({
 function MoveSheet({
   order,
   rows,
+  approvalStop,
   note,
   timeZone,
   onPick,
@@ -3407,6 +3610,8 @@ function MoveSheet({
 }: {
   order: WorkOrderNode;
   rows: readonly MoveRow[];
+  /** Why an approval stops the start (`approvalStopOf`), or null. */
+  approvalStop: string | null;
   /** Why Close isn't offered yet (WO rule 20). */
   note: string | null;
   timeZone: string;
@@ -3427,7 +3632,9 @@ function MoveSheet({
   const fit = sheetLayout(platform, fontScale);
   const tallest = height - topInset - spacing.sm;
   const code = codeOf(order);
-  const startNotice = startMoveNotice(order.readiness);
+  const startNotice = approvalStop
+    ? { kind: "waiting" as const, text: approvalStop }
+    : startMoveNotice(order.readiness);
   const titleScale = (title: string) =>
     wholeWordScale(
       title,
@@ -3505,11 +3712,15 @@ function MoveSheet({
                         key={row.kind}
                         label={`${row.label}. ${effect}`}
                         // A held start is reviewed in this same sheet.
-                        onPress={() =>
-                          notice?.kind === "blocked"
-                            ? onPick(row)
-                            : leave(() => onPick(row))
+                        onPress={
+                          notice?.kind === "waiting"
+                            ? undefined
+                            : () =>
+                                notice?.kind === "blocked"
+                                  ? onPick(row)
+                                  : leave(() => onPick(row))
                         }
+                        state={{ disabled: notice?.kind === "waiting" }}
                         pressedStyle={{
                           backgroundColor: colors.surfaceElevated,
                         }}
@@ -3518,9 +3729,11 @@ function MoveSheet({
                         <Icon
                           name={
                             notice
-                              ? notice.kind === "blocked"
-                                ? "lock"
-                                : "warning"
+                              ? notice.kind === "waiting"
+                                ? "approval"
+                                : notice.kind === "blocked"
+                                  ? "lock"
+                                  : "warning"
                               : workOrderStatusIcon[row.to]
                           }
                           size={20}
@@ -3731,11 +3944,13 @@ function ReasonScreen({
       setProblem(
         "plan" in result
           ? words.planProblems[result.plan]
-          : result.problem === "too_long"
-            ? words.reasonLong
-            : move === "cancel"
-              ? words.cancelReasonBlank(code)
-              : words.reasonBlank,
+          : "approval" in result
+            ? words.why.approval
+            : result.problem === "too_long"
+              ? words.reasonLong
+              : move === "cancel"
+                ? words.cancelReasonBlank(code)
+                : words.reasonBlank,
       );
   };
   return (
@@ -4440,7 +4655,10 @@ function WorkOrderForm({
           {source ? (
             <>
               <HumText type="body" color={colors.textPrimary}>
-                {words.followUpOf(codeOf(source), source.title)}
+                {words.followUpOf(
+                  codeOf(source),
+                  creditedWords(source.title, source.title_by),
+                )}
               </HumText>
               {source.asset_id && source.asset_id === draft.asset_id ? (
                 <HumText type="body" color={colors.textSecondary}>
@@ -4717,7 +4935,7 @@ export function PhoneAssetDowntime({
           {linked.map((order) => (
             <View key={order.id} style={styles.linkRow}>
               <TextButton
-                label={`${codeOf(order)} · ${order.title}`}
+                label={`${codeOf(order)} · ${creditedWords(order.title, order.title_by)}`}
                 onPress={() => onOpenOrder(order.id)}
                 align="start"
               />
@@ -4766,14 +4984,16 @@ export function AssetWorkSection({
       const locked = isLocked(w.status);
       const plan = locked ? null : planMeta(w, data.schedule, large);
       const date = locked ? sitePhotoTime(w.status_since, data.timeZone) : null;
+      const approval = approvalStateOf(w);
       const waitingFor = hasUnmetChecks(w) ? startReadiness(w.readiness) : null;
       return (
         <Press
           key={w.id}
           label={[
             codeOf(w),
-            w.title,
+            creditedWords(w.title, w.title_by),
             workOrderStatusLabels[w.status],
+            approvalSpoken(w),
             meta,
             locked ? null : words.priority(w.priority),
             date,
@@ -4800,6 +5020,18 @@ export function AssetWorkSection({
           ) : (
             <PlanMetaLine meta={plan} large={large} />
           )}
+          {approval ? (
+            <StatusLine
+              size="row"
+              icon={approval.icon}
+              label={approval.label}
+              color={
+                approval.tone === "amber"
+                  ? colors.amberText
+                  : colors.textSecondary
+              }
+            />
+          ) : null}
           {waitingFor ? <ReadinessPreview start={waitingFor} /> : null}
           {reason ? (
             <HumText type="body" color={colors.textMuted}>

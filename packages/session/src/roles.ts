@@ -483,6 +483,22 @@ export const permissions = perLanguage(
         level: "company",
         specRule: "Import, export and restore rule 30",
       },
+      // The approval must also ask them (Approval rule 2).
+      decideWorkOrderApproval: {
+        specLabel: t(
+          "session.roles.permissions.decideWorkOrderApproval.specLabel",
+        ),
+        specNote: "Approval rule 2",
+        allowed: [
+          "Technician",
+          "Team lead",
+          "Planner",
+          "Storekeeper",
+          "Supervisor",
+          "Manager",
+          "Admin",
+        ],
+      },
     }) as const satisfies Record<string, Row>,
 );
 

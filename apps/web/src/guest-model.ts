@@ -1,4 +1,5 @@
 import {
+  approvalStopsStart,
   type GuestInvited,
   type GuestWorkRow,
   timeSheet,
@@ -79,6 +80,13 @@ export function guestActions(
     default:
       return [];
   }
+}
+
+/** Whether an approval locks the guest's Start, which stays in its place. */
+export function guestStartHeld({ work_order }: WorkOrderDetail): boolean {
+  return (
+    work_order.status === "scheduled" && approvalStopsStart(work_order.approval)
+  );
 }
 
 /** Their own time on the work order, in whole minutes. */

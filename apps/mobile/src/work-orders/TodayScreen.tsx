@@ -1,6 +1,8 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  approvalStopsStart,
   checkList,
+  creditedWords,
   dayLabel,
   openHold,
   siteClock,
@@ -30,6 +32,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
+import { WordsBy } from "../agents/WordsBy";
 import { TextButton } from "../auth/ui";
 import { HomeSection } from "../home/HomeParts";
 import {
@@ -64,6 +67,11 @@ import {
   useShell,
   useShellStatus,
 } from "../shell/ui";
+import {
+  approvalCheckOf,
+  approvalSpoken,
+  approvalStateOf,
+} from "./approval.ts";
 import { Panel, PanelRow, StatusLine } from "./blocks";
 import { checklistCopy, workOrderCopy } from "./copy.ts";
 import {
@@ -214,7 +222,11 @@ export function TodayScreen({
           offline={offline}
           running={sections.active
             .filter((row) => row.timer.state === "running")
-            .map((row) => row.order.code ?? row.order.title)}
+            .map(
+              (row) =>
+                row.order.code ??
+                creditedWords(row.order.title, row.order.title_by),
+            )}
           onClose={onCloseOnSpot}
         />
       ) : null}
@@ -296,7 +308,9 @@ export function TodayScreen({
         featured
           ? plateFilledOf({
               start: featured.start,
-              blocked: featured.readiness.kind === "blocked",
+              blocked:
+                featured.readiness.kind === "blocked" ||
+                approvalStopsStart(featured.order.approval),
             })
           : false,
       )}
@@ -486,7 +500,7 @@ function Fade({
 }
 
 /** The words shared by the plate and the rows for one work order. */
-function rowFacts(row: TodayRow, data: PhoneWorkOrders) {
+function rowFacts(row: TodayRow, data: PhoneWorkOrders, offline = false) {
   const { order } = row;
   const hold =
     order.status === "on_hold"
@@ -508,6 +522,14 @@ function rowFacts(row: TodayRow, data: PhoneWorkOrders) {
         ].join(" · ")
       : null,
     blocked,
+    approval: approvalStateOf(order),
+    /** Who the start waits for, while the approval stops it. */
+    approvalWaits:
+      approvalCheckOf(order, {
+        timeZone: data.timeZone,
+        now: new Date(),
+        offline,
+      })?.reason ?? null,
     unmet:
       checks.length && row.section !== "done"
         ? t("mobile.work-orders.TodayScreen.TodayCard.unmet", {
@@ -601,7 +623,8 @@ function NowPlate({
   const { order } = row;
   const running = row.timer.state === "running";
   const ink = usePlateInk(running);
-  const facts = rowFacts(row, data);
+  const offline = useShellStatus().connection === "offline";
+  const facts = rowFacts(row, data, offline);
   const checklist = data.checklist?.read(order);
   const next =
     inProgress && checklist?.known && !data.route?.read(order, checklist)
@@ -647,8 +670,10 @@ function NowPlate({
   const label = [
     facts.code,
     order.scheduled_start_time,
-    facts.title,
+    creditedWords(facts.title, order.title_by),
     workOrderStatusLabels[order.status],
+    facts.approvalWaits ? null : approvalSpoken(order),
+    facts.approvalWaits && `${facts.approval?.label}. ${facts.approvalWaits}`,
     place,
     ...(compact ? [] : words),
     facts.carried,
@@ -690,7 +715,14 @@ function NowPlate({
               </HumText>
             ) : null}
           </View>
-          {state === "notReady" ? (
+          {facts.approval && facts.approvalWaits ? (
+            <StatusLine
+              size="row"
+              icon={facts.approval.icon}
+              label={facts.approval.label}
+              color={ink.warning}
+            />
+          ) : state === "notReady" ? (
             <NotReadyChip />
           ) : running ? (
             <StatusLine
@@ -710,6 +742,7 @@ function NowPlate({
         >
           {facts.title}
         </HumText>
+        <WordsBy by={order.title_by} color={ink.quiet} />
         <HumText type="body" text={type.rowMeta} color={ink.quiet}>
           {place}
         </HumText>
@@ -731,6 +764,11 @@ function NowPlate({
         {line.length > 0 ? (
           <HumText type="body" text={type.rowMeta} tabular color={ink.quiet}>
             {metaLine(line, large)}
+          </HumText>
+        ) : null}
+        {facts.approval ? (
+          <HumText type="body" text={type.rowMeta} color={ink.quiet}>
+            {facts.approvalWaits ?? facts.approval.label}
           </HumText>
         ) : null}
         {facts.unmet ? (
@@ -770,7 +808,10 @@ function NowPlate({
         {actions.primary ? (
           <ActionButton
             size="list"
-            locked={actions.primary === "start_work" && facts.blocked}
+            locked={
+              actions.primary === "start_work" &&
+              (facts.blocked || facts.approvalWaits !== null)
+            }
             label={
               actions.primary === "start_work"
                 ? t("mobile.work-orders.TodayScreen.TodayCard.label")
@@ -861,8 +902,9 @@ function LaterRow({
   const spoken = [
     facts.code,
     time,
-    facts.title,
+    creditedWords(facts.title, order.title_by),
     workOrderStatusLabels[order.status],
+    approvalSpoken(order),
     metaLine(
       [
         ...facts.place,
@@ -925,7 +967,12 @@ function DoneRow({
         siteDayTime: siteDayTime(row.completed_at, data.timeZone),
       })
     : null;
-  const label = [facts.code, facts.title, complete, facts.sync?.label]
+  const label = [
+    facts.code,
+    creditedWords(facts.title, order.title_by),
+    complete,
+    facts.sync?.label,
+  ]
     .filter(Boolean)
     .join(", ");
   return (
@@ -943,6 +990,7 @@ function DoneRow({
         >
           {facts.title}
         </HumText>
+        <WordsBy by={order.title_by} />
         {complete ? (
           <HumText
             type="body"

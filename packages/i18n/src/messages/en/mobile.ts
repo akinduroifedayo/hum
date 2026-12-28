@@ -37,6 +37,160 @@ export const mobile = {
     "Showing earlier work on this {type} that this phone holds.",
   "mobile.similar.missing":
     "No earlier work on this {type} is on this phone. Hum looks again when you’re back.",
+  "mobile.approvals.raised": "Raised by {name}",
+  "mobile.work-orders.approval.held": "Can’t start yet. Approval is required.",
+  "mobile.work-orders.approval.rejectedStop":
+    "Can’t start. {name} rejected this.",
+  "mobile.work-orders.approval.rejectedCheck":
+    "Rejected. A planner has to submit it again.",
+  "mobile.work-orders.approval.rejectedBy": "Rejected by {name}",
+  "mobile.work-orders.approval.quoted": "“{reason}”",
+  "mobile.approvals.any": "any {role}",
+  "mobile.approvals.decidePair": "You or {other} decide this one.",
+  "mobile.approvals.decideAlone": "You decide this one.",
+  "mobile.approvals.another": "another {role}",
+  "mobile.approvals.heldPair":
+    "Nobody can start this until you or {other} approve it.",
+  "mobile.approvals.heldAlone": "Nobody can start this until you approve it.",
+  "mobile.approvals.emergencyWaits": "Emergency work doesn’t wait.",
+  "mobile.approvals.rejectPair":
+    "It goes back to the planners with your reason. It can’t start until someone changes it and you or {other} approve it.",
+  "mobile.approvals.rejectAlone":
+    "It goes back to the planners with your reason. It can’t start until someone changes it and you approve it.",
+  "mobile.approvals.whyAsked": "Why you’re asked",
+  "mobile.approvals.about": "About this approval",
+  "mobile.approvals.before": "Before it can start",
+  "mobile.approvals.allWork": "All work orders",
+  "mobile.approvals.over": "Estimated cost over {limit}",
+  "mobile.approvals.matchedCost": "{amount} was over {limit}.",
+  "mobile.approvals.decider": "Approver",
+  "mobile.approvals.alternate": "Backup",
+  "mobile.approvals.review": "Review",
+  "mobile.approvals.reassignOrder": "Reassign",
+  "mobile.approvals.unsent":
+    "What you typed wasn’t sent. You can copy it before you go on.",
+  "mobile.approvals.costBy":
+    "{name} changed the estimated cost to {amount} at {time}.",
+  "mobile.approvals.costAt":
+    "The estimated cost changed to {amount} at {time}.",
+  "mobile.approvals.fieldBy": "{name} changed the {field} at {time}.",
+  "mobile.approvals.fieldAt": "The {field} changed at {time}.",
+  "mobile.approvals.todayAt": "today, {time}",
+  "mobile.approvals.dayAt": "on {day}, {time}",
+  "mobile.approvals.cancelBy": "{name} cancelled the work order {when}.",
+  "mobile.approvals.cancelAt": "The work order was cancelled {when}.",
+  "mobile.approvals.offBy": "{name} switched off the rule “{rule}” {when}.",
+  "mobile.approvals.offAt": "The rule “{rule}” was switched off {when}.",
+  "mobile.approvals.removeBy": "{name} removed the rule “{rule}” {when}.",
+  "mobile.approvals.removeAt": "The rule “{rule}” was removed {when}.",
+  "mobile.approvals.siteBy":
+    "{name} switched off approval rules for this site {when}.",
+  "mobile.approvals.siteAt":
+    "Approval rules for this site were switched off {when}.",
+  "mobile.approvals.replaceBy":
+    "{name} changed the work order {when}. Another rule now applies.",
+  "mobile.approvals.replaceAt":
+    "Another rule took the place of “{rule}” {when}.",
+  "mobile.approvals.unneededBy":
+    "{name} submitted the work order again {when}. It no longer needs approval.",
+  "mobile.approvals.unneededAt":
+    "The work order no longer needed approval {when}.",
+  "mobile.approvals.replacePerson":
+    "{name} is no longer asked. The new approver is told now, and so are the planners. It goes on the work order’s record.",
+  "mobile.approvals.replaceRole":
+    "{group} at {site} are no longer asked. The new approver is told now, and so are the planners. It goes on the work order’s record.",
+  "mobile.approvals.excluded": "{name} can already decide, as the backup.",
+  "mobile.approvals.nextRule":
+    "The rule “{rule}” doesn’t change, so the next one still goes to {who}.",
+  "mobile.approvals.staysBackup": "{backup} stays the backup.",
+  "mobile.approvals.roleGroup": "{role}s",
+  "mobile.approvals.approvedResult": "Approved",
+  "mobile.approvals.rejectedResult": "Rejected",
+  "mobile.approvals.reassigned": "Approval reassigned",
+  "mobile.approvals.hum": "Raised by Hum",
+  "mobile.approvals.asked": "Asked by {name}",
+  "mobile.approvals.pm": "Raised by the PM {name}",
+  "mobile.approvals.nobody":
+    "Nobody can decide this one. An Admin has to reassign it.",
+  "mobile.approvals.role": "Any {role}",
+  "mobile.approvals.or": "{name} or {backup}",
+  "mobile.approvals.emergency": "Emergency, already started",
+  "mobile.approvals.started": "Already started",
+  "mobile.approvals.typed": "What you typed",
+  "mobile.approvals.copy": "Copy what I typed",
+  "mobile.approvals.title": "Approvals",
+  "mobile.approvals.denied": "This approval is no longer available.",
+  "mobile.approvals.noSignal": "No signal",
+  "mobile.approvals.retry": "Try again",
+  "mobile.approvals.waitingFor": "Waiting for",
+  "mobile.approvals.everyone": "Everyone",
+  "mobile.approvals.me": "Me",
+  "mobile.approvals.empty": "Nothing is waiting for your approval",
+  "mobile.approvals.allEmpty": "Nothing is waiting for approval",
+  "mobile.approvals.noEstimate": "No estimate",
+  "mobile.approvals.wait": "Waiting for {name}",
+  "mobile.approvals.cost": "Estimated cost",
+  "mobile.approvals.none": "None",
+  "mobile.approvals.machine": "Machine",
+  "mobile.approvals.rule": "Rule",
+  "mobile.approvals.labour": "Labour hours",
+  "mobile.approvals.finish": "Finish by",
+  "mobile.approvals.why": "Why it’s needed",
+  "mobile.approvals.priority": "Priority {number}",
+  "mobile.approvals.first": "{name} decided first",
+  "mobile.approvals.approved": "{name} approved this at {time}",
+  "mobile.approvals.rejected": "{name} rejected this at {time}",
+  "mobile.approvals.backup": "{name} is the backup approver.",
+  "mobile.approvals.approver": "{name} is the approver.",
+  "mobile.approvals.lateReason": "Work had already started, so it carries on.",
+  "mobile.approvals.planner":
+    "A planner changes it and submits it again on the web.",
+  "mobile.approvals.ended": "This approval has ended",
+  "mobile.approvals.fieldTitle": "Title",
+  "mobile.approvals.description": "Description",
+  "mobile.approvals.workType": "Work type",
+  "mobile.approvals.location": "Location",
+  "mobile.approvals.priorityLabel": "Priority",
+  "mobile.approvals.urgency": "Urgency",
+  "mobile.approvals.parts": "Reserved parts",
+  "mobile.approvals.offline":
+    "You can read this. Approving and rejecting need a connection, so nobody decides on old facts.",
+  "mobile.approvals.unknown":
+    "Not sent. Hum doesn’t know if this was recorded.",
+  "mobile.approvals.failed": "Hum couldn’t load this approval.",
+  "mobile.approvals.check": "Check again",
+  "mobile.approvals.open": "Open work order",
+  "mobile.approvals.position": "{position} of {count}",
+  "mobile.approvals.previous": "Previous approval",
+  "mobile.approvals.next": "Next approval",
+  "mobile.approvals.changed":
+    "This approval changed. Check the facts before answering again.",
+  "mobile.approvals.self":
+    "You asked for this yourself. The record will show it.",
+  "mobile.approvals.more": "More",
+  "mobile.approvals.offlineBar":
+    "Approve and Reject come back when you reconnect.",
+  "mobile.approvals.late":
+    "Work has started and carries on. Your answer goes on the record.",
+  "mobile.approvals.reject": "Reject…",
+  "mobile.approvals.approve": "Approve",
+  "mobile.approvals.barred": "You asked for this, so {name} decides.",
+  "mobile.approvals.decides": "{name} decides this one.",
+  "mobile.approvals.reassign": "Reassign…",
+  "mobile.approvals.rejectTitle": "Reject this work order?",
+  "mobile.approvals.reassignTitle": "Reassign this approval?",
+  "mobile.approvals.rejectLate":
+    "The work carries on. Your reason goes on its record, and the planners are told.",
+  "mobile.approvals.reason": "Reason",
+  "mobile.approvals.help": "Everyone who can open the work order reads this",
+  "mobile.approvals.long": "Use {limit} characters or fewer.",
+  "mobile.approvals.blank": "Write a reason to reject.",
+  "mobile.approvals.new": "New approver",
+  "mobile.approvals.noPeople": "Nobody else can be named approver.",
+  "mobile.approvals.back": "Go back",
+  "mobile.approvals.keep": "Keep {name}",
+  "mobile.approvals.confirmReject": "Reject",
+  "mobile.approvals.confirmReassign": "Reassign",
   "mobile.ask.hint": "Asks about the page you are on.",
   "mobile.ask.restore": "Return to {scope}",
   "mobile.ask.restoreHidden": "Return to your conversation",
@@ -198,6 +352,38 @@ export const mobile = {
     other: "{count} checks not met",
   },
   "mobile.work-orders.record.noChecks": "No checks apply",
+  "mobile.work-orders.approval.startedBefore": "Started before approval",
+  "mobile.work-orders.approval.spoken.person":
+    "Waiting for approval from {name}",
+  "mobile.work-orders.approval.spoken.role":
+    "Waiting for approval from any {role}",
+  "mobile.work-orders.approval.asOf": "as of {time}",
+  "mobile.work-orders.approval.stop.person":
+    "Can’t start yet. This is waiting for approval from {name}.",
+  "mobile.work-orders.approval.stop.role":
+    "Can’t start yet. This is waiting for approval from any {role}.",
+  "mobile.work-orders.approval.stopAsOf.person":
+    "Can’t start yet. Waiting for approval from {name}, as of {time}.",
+  "mobile.work-orders.approval.stopAsOf.role":
+    "Can’t start yet. Waiting for approval from any {role}, as of {time}.",
+  "mobile.work-orders.approval.alsoCheck": "1 more check stops it too.",
+  "mobile.work-orders.approval.check.label": "Approval",
+  "mobile.work-orders.approval.check.person":
+    "Waiting for {name} since {since}.",
+  "mobile.work-orders.approval.check.role":
+    "Waiting for any {role} since {since}.",
+  "mobile.work-orders.approval.check.since": "{day}, as of {time}",
+  "mobile.work-orders.approval.check.backup": "{name} is the backup.",
+  "mobile.work-orders.approval.stillWorks":
+    "You can still read this, comment and add photos. They go when you’re back.",
+  "mobile.work-orders.approval.emergency.person":
+    "Emergency work doesn’t wait. {name} is asked, and decides when they can.",
+  "mobile.work-orders.approval.emergency.role":
+    "Emergency work doesn’t wait. Any {role} is asked, and decides when they can.",
+  "mobile.work-orders.approval.emergencyStarted.person":
+    "Emergency work doesn’t wait. {name} still decides, and either answer goes on the record. Work carries on.",
+  "mobile.work-orders.approval.emergencyStarted.role":
+    "Emergency work doesn’t wait. Any {role} still decides, and either answer goes on the record. Work carries on.",
   "mobile.work-orders.record.why.permit": "Must be met before work can start",
   "mobile.work-orders.record.why.permitStarted": "Nobody has marked it met yet",
   "mobile.work-orders.record.why.parts":
@@ -2548,6 +2734,11 @@ export const mobile = {
   "mobile.requests.copy.requestsCopy.openWork": "Open work {code}",
   "mobile.requests.copy.requestsCopy.sent": "Sent {at}",
   "mobile.requests.copy.requestsCopy.fromLabel": "From the QR label",
+  "mobile.requests.copy.requestsCopy.raisedBy": "Raised by",
+  "mobile.requests.copy.requestsCopy.raisedByName": "Raised by {badge} {name}",
+  "mobile.requests.copy.requestsCopy.raisedConfirmed": "confirmed by {name}",
+  "mobile.requests.copy.requestsCopy.raisedEdited":
+    "edited and confirmed by {name}",
   "mobile.requests.evidence.title": "Request photo",
   "mobile.requests.evidence.waiting": "Waiting for upload",
   "mobile.requests.evidence.open": "View full screen",
@@ -3235,6 +3426,10 @@ export const mobile = {
     "Someone had already changed its priority.",
   "mobile.work-orders.copy.workOrderCopy.why.permit":
     "Permit or lockout wasn’t met when it reached Hum. A person must meet it before work starts.",
+  "mobile.work-orders.copy.workOrderCopy.why.approval":
+    "It was waiting for approval when it reached Hum. Someone must approve it before work starts.",
+  "mobile.work-orders.copy.workOrderCopy.why.approvalRejected":
+    "This work order was rejected. A planner has to submit it again before work can start.",
   "mobile.work-orders.copy.workOrderCopy.why.readiness":
     "The readiness checks had already changed, so the change no longer fits.",
   "mobile.work-orders.copy.workOrderCopy.why.readinessNotAssigned":

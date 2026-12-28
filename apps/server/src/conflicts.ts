@@ -3,6 +3,7 @@ import { recordText } from "@hum/i18n/session";
 import {
   checkpointReviewName,
   inRoleOrder,
+  type NameBy,
   parseReviewRow,
   type Role,
   UNDO_GRACE_MS,
@@ -18,6 +19,7 @@ import {
   rolesWhenMade,
   siteVisibleTo,
 } from "./access.ts";
+import { requestWordsOf, wordsOfOrders } from "./agent-fields.ts";
 import type { Identity } from "./auth.ts";
 import type { ReadablePurchaseCommentOrders } from "./purchasing.ts";
 import { INBOX_ADAPTERS, type InboxRules } from "./sync/index.ts";
@@ -152,19 +154,21 @@ function entryFields(row: Record<string, unknown>): string[] {
 /** A conflict row as `hum_conflict_view` projects it, with the record as it is now. */
 export interface InboxConflict {
   row: Record<string, unknown>;
-  record: {
-    code: string | null;
-    name: string | null;
-    value: unknown;
-    /** The field's version now: what a choice sends as `seen`. */
-    field_version: number;
-  } | null;
+  record:
+    | ({
+        code: string | null;
+        name: string | null;
+        value: unknown;
+        /** The field's version now: what a choice sends as `seen`. */
+        field_version: number;
+      } & NameBy)
+    | null;
 }
 
 /** This browser's choice that reached Hum after someone settled first. */
 export interface SettledFirst {
   row: Record<string, unknown>;
-  record: { code: string | null; name: string | null } | null;
+  record: ({ code: string | null; name: string | null } & NameBy) | null;
   change_id: string;
   fields: Record<string, unknown>;
   made_at: string;
@@ -194,18 +198,20 @@ export interface ReviewEntry {
   retirement: { actor: string; reason: string | null } | null;
   /** The author's roles at the site when they made the entry, or their guest login. Null when Hum doesn't know or the viewer may not see details. */
   author: { roles: Role[]; guest: boolean } | null;
-  record: {
-    code: string | null;
-    name: string | null;
-    state: string | null;
-    location_id: string | null;
-    current_fields: Record<string, unknown>;
-    /** The record's version now: what an accept sends as `seen`. */
-    version: number;
-    /** The work order an entry belongs to (#177): it shows on that work order. */
-    work_order_id: string | null;
-    asset_retired: boolean;
-  } | null;
+  record:
+    | ({
+        code: string | null;
+        name: string | null;
+        state: string | null;
+        location_id: string | null;
+        current_fields: Record<string, unknown>;
+        /** The record's version now: what an accept sends as `seen`. */
+        version: number;
+        /** The work order an entry belongs to (#177): it shows on that work order. */
+        work_order_id: string | null;
+        asset_retired: boolean;
+      } & NameBy)
+    | null;
 }
 
 export interface ConflictsView {
@@ -299,6 +305,24 @@ function reviewName(record: Record<string, unknown>): string | null {
     record.name_message_key,
     typeof record.name === "string" ? record.name : null,
   );
+}
+
+/** The programs whose words the records are named by: work orders' titles and requests' text (#1475). */
+async function nameWords(
+  db: Pool,
+  rows: readonly { record: Record<string, unknown> | null }[],
+): Promise<(record: Record<string, unknown>) => NameBy> {
+  const ids = rows.flatMap(({ record }) =>
+    typeof record?.id === "string" ? [record.id] : [],
+  );
+  const orders = await wordsOfOrders(db, ids);
+  const requests = await requestWordsOf(db, ids);
+  return ({ id, name, checkpoint }) => {
+    if (typeof id !== "string" || typeof name !== "string" || checkpoint)
+      return {};
+    const by = requests.get(id) ?? orders.title(id, name);
+    return by ? { name_by: by } : {};
+  };
 }
 
 /**
@@ -459,6 +483,11 @@ export function createConflictsService({
         // A Viewer still discards their own (WO rule 21).
         [siteId, who.person_id],
       );
+      const nameBy = await nameWords(pool, [
+        ...open.rows,
+        ...review.rows,
+        ...late.rows,
+      ]);
       return {
         open: open.rows.map(({ row, record, field }) => ({
           row,
@@ -468,6 +497,7 @@ export function createConflictsService({
               record.name_message_key,
               typeof record.name === "string" ? record.name : null,
             ),
+            ...nameBy(record),
             value: record[field] ?? null,
             field_version: Number(
               (record.field_versions as Record<string, number> | undefined)?.[
@@ -488,6 +518,7 @@ export function createConflictsService({
                 ? {
                     code: typeof record.code === "string" ? record.code : null,
                     name: reviewName(record),
+                    ...nameBy(record),
                     state:
                       typeof record.state === "string" ? record.state : null,
                     location_id:
@@ -523,6 +554,7 @@ export function createConflictsService({
               r.record.name_message_key,
               typeof r.record.name === "string" ? r.record.name : null,
             ),
+            ...nameBy(r.record),
           },
           change_id: r.change_id,
           fields: r.fields,

@@ -1,4 +1,4 @@
-import type { Action } from "@hum/session";
+import { type Action, AUTOMATIC_READ_HEADER } from "@hum/session";
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { matchedRoutes } from "hono/route";
 import type { Pool } from "pg";
@@ -12,6 +12,10 @@ import {
 } from "./access.ts";
 import type { Identity } from "./auth.ts";
 import { ROUTE_RULES, type RouteRule } from "./permissions.ts";
+
+/** A timer asks, and not the person. It is the client's word. */
+export const isAutomatic = (c: Context): boolean =>
+  c.req.header(AUTOMATIC_READ_HEADER) === "1";
 
 type Rules = typeof ROUTE_RULES;
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";

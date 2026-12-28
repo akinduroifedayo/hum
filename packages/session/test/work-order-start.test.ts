@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import ts from "typescript";
+import { readinessOf } from "../src/work-order-readiness.ts";
 import { checkWorkOrderStart } from "../src/work-order-start.ts";
 
 test("the check tells a first start from work that has started before", () => {
@@ -27,6 +28,50 @@ test("the check tells a first start from work that has started before", () => {
     }),
     { start: null },
     "a hold from before any start ends without a start",
+  );
+});
+
+test("a waiting approval stops only a first start, and is given before a permit", () => {
+  const permit = readinessOf([{ check: "permit_or_lockout", met: false }]);
+  const first = {
+    from: "scheduled",
+    to: "in_progress",
+    hasStarted: false,
+    readiness: permit,
+  } as const;
+  const waits = {
+    state: "waiting",
+    emergency: false,
+    started_before: false,
+  } as const;
+  const held = { state: "held" } as const;
+  const error = (input: Parameters<typeof checkWorkOrderStart>[0]) => {
+    const check = checkWorkOrderStart(input);
+    return "error" in check ? check.error : check.start;
+  };
+  for (const approval of [waits, held])
+    assert.equal(error({ ...first, approval }), "work_order_waiting_approval");
+  assert.equal(
+    error({ ...first, approval: null }),
+    "work_order_permit_not_met",
+  );
+  const ready = { ...first, readiness: [] };
+  assert.equal(error(ready), "first", "a phone's replay doesn't know it");
+  assert.equal(
+    error({ ...ready, approval: { ...waits, emergency: true } }),
+    "first",
+  );
+  for (const approval of [waits, held])
+    assert.equal(error({ ...ready, approval, offline: true }), "first");
+  for (const from of ["on_hold", "complete"] as const)
+    for (const approval of [waits, held])
+      assert.equal(
+        error({ ...ready, from, hasStarted: true, approval }),
+        "again",
+      );
+  assert.equal(
+    error({ ...ready, from: "on_hold", to: "scheduled", approval: waits }),
+    null,
   );
 });
 

@@ -16,6 +16,8 @@ export interface PushRecord {
   siteId: string | null;
   /** Its code, named while it loads; null when it has none or Hum sent none. */
   code: string | null;
+  /** The approval a waiting one's push opens (#1488); absent on any other. */
+  approvalId?: string;
 }
 
 export type Shown =
@@ -38,6 +40,7 @@ interface WakeText {
   id: string;
   siteId: string | null;
   code: string | null;
+  approvalId: string | null;
 }
 
 class BadText extends Error {}
@@ -66,8 +69,8 @@ function optional(value: unknown): string | null {
 
 /**
  * The sealed plaintext the server wrote for this wake (`push.ts`):
- * `{ title, body, notification_id, record_table, record_id, site_id, code }`
- * as JSON, the last two null or missing. The seal binds the wake ID, so
+ * `{ title, body, notification_id, record_table, record_id, site_id, code,
+ * approval_id }` as JSON, the last three null or missing. The seal binds the wake ID, so
  * nothing here repeats it.
  */
 function parseOpened(plaintext: unknown): WakeText {
@@ -80,6 +83,7 @@ function parseOpened(plaintext: unknown): WakeText {
     id: filled(v.record_id),
     siteId: optional(v.site_id),
     code: optional(v.code),
+    approvalId: optional(v.approval_id),
   };
 }
 
@@ -97,6 +101,10 @@ function parseFetched(answer: unknown, wake: PushWake): WakeText {
     id: filled(row.record_id),
     siteId: optional(row.site_id),
     code: optional(row.code),
+    // Every approval kind names its approval here; the sealed text does so only
+    // for one that waits. The others open the work order.
+    approvalId:
+      row.kind === "approval_waiting" ? optional(row.approval_id) : null,
   };
 }
 
@@ -121,6 +129,7 @@ function shownOf(words: WakeText): Shown {
           id: words.id,
           siteId: words.siteId,
           code: words.code,
+          ...(words.approvalId !== null && { approvalId: words.approvalId }),
         }
       : null,
     notificationId: words.notificationId,
@@ -159,9 +168,9 @@ export const PLACEHOLDER_ID = "hum-placeholder";
 
 /**
  * The data a text push carries: its wake and notification row, and the
- * record its tap opens (`tapTarget`) with its site and code when Hum sent
- * them. A placeholder carries only the wake. iOS's extension writes the
- * record keys under `body` (`NotificationService.swift`).
+ * record its tap opens (`tapTarget`) with its site, code and waiting approval
+ * when Hum sent them. A placeholder carries only the wake. iOS's extension
+ * writes the record keys under `body` (`NotificationService.swift`).
  */
 export const TAP_DATA_KEYS = {
   notification: "hum_notification",
@@ -169,6 +178,7 @@ export const TAP_DATA_KEYS = {
   id: "hum_record_id",
   site: "hum_site_id",
   code: "hum_record_code",
+  approval: "hum_approval_id",
 } as const;
 
 export interface PushContent {
@@ -198,6 +208,9 @@ function textData(shown: Text, wakeId: string): Record<string, string> {
       }),
       ...(shown.record.code !== null && {
         [TAP_DATA_KEYS.code]: shown.record.code,
+      }),
+      ...(shown.record.approvalId !== undefined && {
+        [TAP_DATA_KEYS.approval]: shown.record.approvalId,
       }),
     }),
   };
@@ -270,6 +283,7 @@ function recordIn(value: unknown): PushRecord | null {
   const v = value as Record<string, unknown>;
   const table = v[TAP_DATA_KEYS.table];
   const id = v[TAP_DATA_KEYS.id];
+  const approvalId = optional(v[TAP_DATA_KEYS.approval]);
   return typeof table === "string" &&
     table !== "" &&
     typeof id === "string" &&
@@ -279,6 +293,7 @@ function recordIn(value: unknown): PushRecord | null {
         id,
         siteId: optional(v[TAP_DATA_KEYS.site]),
         code: optional(v[TAP_DATA_KEYS.code]),
+        ...(approvalId !== null && { approvalId }),
       }
     : null;
 }

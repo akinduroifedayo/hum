@@ -1,4 +1,4 @@
-import { createNotificationInbox, type NotificationInbox } from "@hum/session";
+import type { WaitingRow } from "@hum/session";
 import {
   useCallback,
   useEffect,
@@ -12,12 +12,20 @@ import { type FeedState, feedState } from "./notification-feed.ts";
 import { phoneNotificationShelf } from "./notification-shelf.ts";
 import { SKELETON_DELAY_MS, visibleNotifications } from "./notifications.ts";
 import { notificationsTransport } from "./notifications-api.ts";
+import { createPhoneInbox, type PhoneInbox } from "./phone-inbox.ts";
 
 export interface Notifications {
   state: FeedState;
+  accessLost?: boolean;
   /** The load on its way has run past the skeleton delay. */
   waitedPastDelay: boolean;
+  /** What waits for this person's approval here, as Hum counts it (#1523). */
+  approvals: WaitingRow | null;
+  /** The person opened the feed: only then does Hum count them as told. */
+  open: () => void;
   refresh: () => void;
+  /** Reads the counts again, and not the feed. */
+  recount: () => void;
   markRead: (ids: readonly string[]) => void;
 }
 
@@ -34,8 +42,9 @@ const noSnapshot = () => null;
 /**
  * The person's notification feed for the open site, kept by SignedIn so the
  * tab badge counts on every tab. It loads on sign in, on a site switch, after
- * each sync, when the phone reconnects and on Try again; `enabled` is false
- * for anyone without an Inbox (a Requester, a guest).
+ * each sync and when the phone reconnects, none of which tells Hum the person
+ * looked; `open` does. `enabled` is false for anyone without an Inbox (a
+ * Requester, a guest).
  */
 export function useNotifications(options: {
   server: string;
@@ -62,14 +71,14 @@ export function useNotifications(options: {
   const siteRef = useRef(siteId);
   siteRef.current = siteId;
   const hasSite = siteId !== null;
-  const [inbox, setInbox] = useState<NotificationInbox | null>(null);
+  const [inbox, setInbox] = useState<PhoneInbox | null>(null);
   useLayoutEffect(() => {
     const site = siteRef.current;
     if (!enabled || !hasSite || site === null) {
       setInbox(null);
       return;
     }
-    const made = createNotificationInbox({
+    const made = createPhoneInbox({
       siteId: site,
       transport: notificationsTransport(server, token),
       shelf: phoneNotificationShelf(server, personId),
@@ -81,6 +90,7 @@ export function useNotifications(options: {
   useLayoutEffect(() => {
     if (siteId !== null) inbox?.setSite(siteId);
   }, [inbox, siteId]);
+  useLayoutEffect(() => inbox?.setOnline(online), [inbox, online]);
 
   const view = useSyncExternalStore(
     inbox?.subscribe ?? noSubscribe,
@@ -90,7 +100,7 @@ export function useNotifications(options: {
 
   // `syncedAt` is the trigger: each sync, and each reconnect, asks again.
   useEffect(() => {
-    if (inbox && online) void inbox.refresh();
+    if (online) inbox?.refresh();
   }, [inbox, siteId, online, mayReadPurchases, syncedAt]);
 
   const [waitedPastDelay, setWaited] = useState(false);
@@ -101,20 +111,23 @@ export function useNotifications(options: {
     return () => clearTimeout(timer);
   }, [state.loading]);
 
-  const refresh = useCallback(() => {
-    if (inbox) void inbox.refresh();
-  }, [inbox]);
+  const open = useCallback(() => inbox?.open(), [inbox]);
+  const refresh = useCallback(() => inbox?.refresh(), [inbox]);
+  const recount = useCallback(() => inbox?.recount(), [inbox]);
   const markRead = useCallback(
-    (ids: readonly string[]) => {
-      void inbox?.markRead(ids);
-    },
+    (ids: readonly string[]) => inbox?.markRead(ids),
     [inbox],
   );
   const saved = visibleNotifications(state.saved, mayReadPurchases);
   return {
+    accessLost: view?.siteId === siteId && view.access !== "open",
     state: saved === state.saved ? state : { ...state, saved },
     waitedPastDelay,
+    // One draw can still hold the site just left.
+    approvals: view?.siteId === siteId ? (inbox?.approvals() ?? null) : null,
+    open,
     refresh,
+    recount,
     markRead,
   };
 }

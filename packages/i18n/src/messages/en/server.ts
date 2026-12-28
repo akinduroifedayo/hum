@@ -346,6 +346,7 @@ export const server = {
   "server.audit.actionOf.12": "Request approved into this work order",
   "server.audit.actionOf.13": "Request merged into this work order",
   "server.audit.actionOf.14": "Request rejected",
+  "server.audit.actionOf.requestRaised": "Request raised",
   "server.audit.actionOf.requestApprovedInto": "Request approved into {code}",
   "server.audit.actionOf.requestMergedInto": "Request merged into {code}",
   "server.audit.actionOf.requestApprovedIt": "{name} approved it into {code}",
@@ -1087,6 +1088,34 @@ export const server = {
   "server.audit.labour.corrected": "Time category corrected",
   "server.audit-columns.AUDIT_COLUMNS.site_other_cost_setting.categories":
     "Other cost categories",
+  "server.workOrderApproval.asked": "Asked for approval",
+  "server.workOrderApproval.askedAgain": "Asked again",
+  "server.workOrderApproval.askedAgainWhy": "Why",
+  "server.workOrderApproval.startedBefore": "Started before approval",
+  "server.workOrderApproval.submittedAgain": "Submitted again",
+  "server.workOrderApproval.reassigned": "Approval reassigned",
+  "server.workOrderApproval.approvedThis": "{name} approved this",
+  "server.workOrderApproval.approvedOwn":
+    "{name} approved this, their own request",
+  "server.workOrderApproval.rejectedThis": "{name} rejected this",
+  "server.workOrderApproval.estimatedCost": "Estimated cost",
+  "server.workOrderApproval.endCause.no_longer_needed":
+    "It was submitted again, and no rule asks about it any more",
+  "server.workOrderApproval.ended": "Approval ended",
+  "server.workOrderApproval.rule": "Rule",
+  "server.workOrderApproval.approver": "Waits for",
+  "server.workOrderApproval.approverRole": "Waits for anyone who is",
+  "server.workOrderApproval.backup": "Backup",
+  "server.workOrderApproval.endCause": "Why",
+  "server.workOrderApproval.endCause.cancelled": "The work order was cancelled",
+  "server.workOrderApproval.endCause.rule_off":
+    "The rule “{rule}” was switched off",
+  "server.workOrderApproval.endCause.rule_removed":
+    "The rule “{rule}” was removed",
+  "server.workOrderApproval.endCause.site_off":
+    "Approvals were switched off at the site",
+  "server.workOrderApproval.endCause.replaced":
+    "The work order changed, and another rule asks now in place of “{rule}”",
   "server.audit-columns.AUDIT_COLUMNS.work_order_other_cost.description":
     "Description",
   "server.audit-columns.AUDIT_COLUMNS.work_order_other_cost.amount": "Amount",
@@ -1621,6 +1650,10 @@ export const server = {
     "A schedule needs both a day and a shift, and a start time needs them too.",
   "server.key-errors.workOrderNeedsSchedule":
     "A scheduled work order needs a day and a shift.",
+  "server.key-errors.workOrderWaitingApproval":
+    "The work order is waiting for a person to approve it, so work can’t start.",
+  "server.key-errors.workOrderApprovalRejected":
+    "A person rejected the work order, so work can’t start until it is submitted again and approved.",
   "server.key-errors.workOrderShiftOff": "That shift doesn’t run on that day.",
   "server.key-errors.workOrderShiftInvalid":
     "That shift doesn’t exist at this site.",
@@ -1644,6 +1677,12 @@ export const server = {
     "A comment can be edited for 15 minutes after it was posted. You can still withdraw it.",
   "server.key-errors.commentWithdrawn":
     "This comment was withdrawn, so it can’t change.",
+  "server.key-errors.requestPaused":
+    "Requests are paused for this asset or location.",
+  "server.key-errors.requestPlaceMissing":
+    "The asset or location isn’t at this site, or it was removed or retired.",
+  "server.key-errors.requestLimitReached":
+    "This place or this sender has reached the site’s limit of requests in an hour. Try again later.",
   "server.key-errors.requestDecided": "This request was already decided.",
   "server.key-errors.requestReasonRequired":
     "A reject needs a reason for the requester.",

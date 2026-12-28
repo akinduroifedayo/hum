@@ -29,6 +29,7 @@ import {
   isCreateProposal,
   isWorkOrderStatus,
   keyOffLine,
+  MAX_REQUEST_TEXT,
   mayConfirm,
   moveReasonProblem,
   numberInput,
@@ -40,6 +41,7 @@ import {
   priorityChangedLine,
   proposalNeedsUrgency,
   requestDecidedLine,
+  requestDescriptionProblem,
   type Session,
   sameProposalValue,
   siteClock,
@@ -358,8 +360,13 @@ export function typedValue(
 export function typedProblem(
   field: AgentProposalField,
   typed: Typed,
+  kind?: AgentProposalKind,
 ): string | null {
   if (Array.isArray(typed)) return null;
+  if (kind === "request_create" && field === "description")
+    return requestDescriptionProblem(typed)
+      ? copy.requestWordsProblem(MAX_REQUEST_TEXT)
+      : null;
   if (
     field === "title" ||
     field === "name" ||
@@ -466,6 +473,9 @@ function moveWait(code?: string): string {
   switch (code) {
     case "work_order_permit_not_met":
       return t("web.statusMove.permit");
+    case "work_order_waiting_approval":
+    case "work_order_approval_rejected":
+      return t("web.statusMove.approval");
     case "checklist_not_signed":
       return t("web.statusMove.signoff");
     case "work_order_closeout_no_checklist":
@@ -544,7 +554,8 @@ export function confirmEnabled(
   if (pick.drafts) {
     for (const r of view.rows) {
       const typed = pick.drafts[r.field];
-      if (typed !== undefined && typedProblem(r.field, typed)) return false;
+      if (typed !== undefined && typedProblem(r.field, typed, view.kind))
+        return false;
     }
   }
   const edits = pick.drafts ? editsOf(view, pick.drafts) : {};
@@ -755,6 +766,13 @@ export function refusalOf(
   switch (failure.error) {
     case "checklist_not_signed":
       return { kind: "toast", text: t("web.statusMove.signed") };
+    case "work_order_waiting_approval":
+      return { kind: "reload", toast: t("web.workOrderApproval.refused") };
+    case "work_order_approval_rejected":
+      return {
+        kind: "reload",
+        toast: t("web.workOrderApproval.refusedRejected"),
+      };
     case "proposal_changed":
     case "priority_changed":
       return { kind: "replace", view: failure.proposal, toast: null };
@@ -805,6 +823,10 @@ export function refusalOf(
       return { kind: "gone", text: copy.gone };
     case "person_only":
       return { kind: "toast", text: failure.reason };
+    case "request_paused":
+      return { kind: "toast", text: copy.requestPaused };
+    case "request_place_missing":
+      return { kind: "toast", text: copy.requestPlaceGone };
     case "work_order_shift_off":
     case "work_order_schedule_incomplete":
     case "work_order_person_invalid":
@@ -854,6 +876,16 @@ export function openWord(target: ProposalTarget): string {
   }
 }
 
+/** The toast's link to the record a confirm made: `Open AST-0312`. A request has no code. */
+export function openMadeWord(made: {
+  target: ProposalTarget;
+  code: string;
+}): string {
+  return made.target === "request"
+    ? copy.openRequest
+    : copy.openCode(made.code);
+}
+
 /** The toast for a decision just taken. */
 export function decisionToast(
   view: AgentProposalView,
@@ -876,6 +908,7 @@ export function decisionToast(
     case "reject":
       return triageCopy.rejected(place);
   }
+  if (view.kind === "request_create") return copy.requestSent;
   if (view.reading)
     return copy.confirmedReading(view.reading.meter.name, place);
   if (isCreateProposal(view.kind) && made)
@@ -989,7 +1022,7 @@ export function stillHidden(
   );
 }
 
-/** A tray row's title: the record's, or `New asset · <location>` for a create. */
+/** A tray row's title: the record's, or `New asset · <location>` for a create. A request is `New request on M-304`. */
 export function rowTitle(row: AgentProposalQueueRow): string {
   if (row.record) return row.record.title;
   const place = row.place_name;
@@ -998,9 +1031,34 @@ export function rowTitle(row: AgentProposalQueueRow): string {
       return place ? copy.newAssetAt(place) : copy.newAsset;
     case "location_create":
       return place ? copy.newLocationAt(place) : copy.newLocation;
+    case "request_create":
+      return place ? copy.newRequestOn(place) : copy.newRequest;
     default:
       return place ? copy.newWorkOrderAt(place) : copy.newWorkOrder;
   }
+}
+
+/** A create's page title: the name proposed for it, or `New request on M-304`. */
+export function createTitle(
+  view: Pick<AgentProposalView, "kind" | "place" | "rows">,
+): string {
+  if (view.kind === "request_create") {
+    const place = view.place?.asset?.code ?? view.place?.location.name;
+    return place ? copy.newRequestOn(place) : copy.newRequest;
+  }
+  const named = view.rows.find(
+    (r) => r.field === (view.kind === "create" ? "title" : "name"),
+  )?.proposed.value;
+  return typeof named === "string" ? named : newRecordWord(view.kind);
+}
+
+/** What a proposed request is about, for the block's `On` row: `M-304 · Drive Motor`. */
+export function requestOn(
+  view: Pick<AgentProposalView, "kind" | "place">,
+): string | null {
+  if (view.kind !== "request_create" || !view.place) return null;
+  const { asset, location } = view.place;
+  return asset ? `${asset.code} · ${asset.name}` : location.name;
 }
 
 /** A create's breadcrumb tag: `New asset`. */
@@ -1010,6 +1068,8 @@ export function newRecordWord(kind: AgentProposalKind): string {
       return copy.newAsset;
     case "location_create":
       return copy.newLocation;
+    case "request_create":
+      return copy.newRequest;
     default:
       return copy.newWorkOrder;
   }
@@ -1057,13 +1117,13 @@ export function proposalKey(e: {
   }
 }
 
-/** The sidebar's one badge: crimson Needs review wins, else the neutral proposals count. */
+/** The sidebar's one badge: crimson Needs review wins, else the neutral count of approvals and proposals. */
 export function inboxBadge(
   needsReview: number,
-  proposals: number | null | undefined,
+  waiting: number | null | undefined,
 ): { count: number; alert: boolean } | null {
   if (needsReview > 0) return { count: needsReview, alert: true };
-  if (proposals && proposals > 0) return { count: proposals, alert: false };
+  if (waiting && waiting > 0) return { count: waiting, alert: false };
   return null;
 }
 

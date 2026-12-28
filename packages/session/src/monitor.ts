@@ -63,6 +63,8 @@ import {
 import { type PmRecoveryAnswer, parsePmRecoveryAnswer } from "./pm-recovery.ts";
 import { parseReportResult, type ReportResult } from "./report-builder.ts";
 import { SavedViewProblem } from "./saved-view.ts";
+import { type TitleBy, titleByOf } from "./words-by.ts";
+import { workOrderApprovalOf } from "./work-order-approval.ts";
 import { isWorkOrderStatus } from "./work-order-lifecycle.ts";
 import { isPriority } from "./work-order-priority.ts";
 import { isReadinessCheck } from "./work-order-readiness.ts";
@@ -168,10 +170,12 @@ export type MonitorOrder = Pick<
   | "id"
   | "code"
   | "title"
+  | "title_by"
   | "status"
   | "priority"
   | "finish_by"
   | "scheduled_day"
+  | "approval"
 >;
 
 export interface MonitorWork {
@@ -192,7 +196,7 @@ export interface MonitorStockItem {
 
 export interface MonitorActivity {
   event: WorkOrderEvent;
-  order: { code: string | null; title: string };
+  order: { code: string | null; title: string } & TitleBy;
 }
 
 /**
@@ -258,10 +262,14 @@ function parseOrder(value: unknown): MonitorOrder {
     id: str(order.id, "order.id"),
     code: strOrNull(order.code, "order.code"),
     title: str(order.title, "order.title"),
+    ...titleByOf(order),
     status,
     priority,
     finish_by: str(order.finish_by, "order.finish_by"),
     scheduled_day: strOrNull(order.scheduled_day, "order.scheduled_day"),
+    ...(order.approval !== undefined && {
+      approval: workOrderApprovalOf(order.approval),
+    }),
   };
 }
 
@@ -313,6 +321,7 @@ function parseActivity(value: unknown): MonitorActivity {
     order: {
       code: strOrNull(order.code, "activity.order.code"),
       title: str(order.title, "activity.order.title"),
+      ...titleByOf(order),
     },
   };
 }

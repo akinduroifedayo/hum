@@ -8,6 +8,7 @@ import {
   type CrewHomeView,
   type CrewMemberRow,
   type CrewOrder,
+  creditedWords,
   dayLabel,
   filterRequests,
   hasPersonalList,
@@ -19,6 +20,7 @@ import {
   type Session,
   type SiteRequest,
   siteToday,
+  type TitleBy,
   unmetChecks,
   type WorkOrder,
   type WorkOrderStatus,
@@ -33,7 +35,7 @@ import { complianceCopy, rangeText } from "../pm-compliance/copy.ts";
 import { look, PM_COMPLIANCE_START } from "../pm-compliance/model.ts";
 import type { Slot } from "../pm-compliance/store.ts";
 import type { IconName } from "../shell/icons";
-import { type RowState, statusState } from "../work-orders/list.ts";
+import { type RowState, rowStateOf } from "../work-orders/list.ts";
 import {
   codeOf,
   type PhoneSchedule,
@@ -123,7 +125,7 @@ export interface WeekDayBar {
   spoken: string;
 }
 
-export interface WorkRow {
+export interface WorkRow extends TitleBy {
   id: string;
   code: string;
   title: string;
@@ -176,7 +178,7 @@ export interface RequestGroup {
   rows: RequestRow[];
 }
 
-export interface ReviewRow {
+export interface ReviewRow extends TitleBy {
   id: string;
   code: string;
   title: string;
@@ -954,7 +956,7 @@ export function weekOf(orders: readonly WorkOrder[], today: string): WeekView {
       rows: on.sort(byTime).map((o) =>
         workRow(o, {
           time: o.scheduled_start_time,
-          status: statusState(o.status),
+          status: rowStateOf({ ...o, readiness: [] }),
           waits: [reason(o)],
         }),
       ),
@@ -1014,7 +1016,7 @@ export function weekOf(orders: readonly WorkOrder[], today: string): WeekView {
 }
 
 function workRow(
-  order: Pick<WorkOrder, "id" | "code" | "title">,
+  order: Pick<WorkOrder, "id" | "code" | "title" | "title_by">,
   {
     day = null,
     time = null,
@@ -1034,6 +1036,7 @@ function workRow(
     id: order.id,
     code: codeOf(order),
     title: order.title,
+    ...(order.title_by && { title_by: order.title_by }),
     day,
     time,
     facts: facts.filter(said),
@@ -1044,7 +1047,7 @@ function workRow(
     ...row,
     label: [
       row.code,
-      row.title,
+      creditedWords(row.title, row.title_by),
       day,
       time,
       ...row.facts,
@@ -1212,9 +1215,14 @@ function reviewOf(
             id: order.id,
             code,
             title: order.title,
+            ...(order.title_by && { title_by: order.title_by }),
             reason,
             reasonIcon,
-            label: [code, order.title, reason].join(", "),
+            label: [
+              code,
+              creditedWords(order.title, order.title_by),
+              reason,
+            ].join(", "),
             place: work.placeName?.(order) ?? null,
             owner:
               work.schedule.people.find(({ id }) => id === order.lead_id)

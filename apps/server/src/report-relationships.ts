@@ -31,6 +31,7 @@ import {
   workOrderReportValues,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
+import { withTitleBy } from "./agent-fields.ts";
 import { createAssetTypesService } from "./asset-types.ts";
 import { type CostPeriod, parseCostPeriod } from "./labour.ts";
 import { workOrderStockPartRows } from "./part-cost.ts";
@@ -142,10 +143,12 @@ async function ordersOf(
   const crews = new Map(
     (await crewsOf(db, site)).map((crew) => [crew.id, crew.member_ids]),
   );
-  return rows.map((order) => ({
+  const titled = await withTitleBy(db, rows, (order) => order.id);
+  return titled.map((order) => ({
     id: order.id,
     code: order.code,
     name: order.title,
+    ...(order.title_by && { name_by: order.title_by }),
     values: workOrderReportValues(order),
     asset_id: order.asset_id,
     asset_ids: [

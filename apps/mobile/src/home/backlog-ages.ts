@@ -3,10 +3,11 @@ import {
   daysBetween,
   type Priority,
   siteToday,
+  type TitleBy,
 } from "@hum/session";
 import { codeOf } from "../work-orders/model.ts";
 
-export interface BacklogJob {
+export interface BacklogJob extends TitleBy {
   id: string;
   code: string;
   title: string;
@@ -45,6 +46,7 @@ export function backlogAges(
       id: order.id,
       code: codeOf(order),
       title: order.title,
+      ...(order.title_by && { title_by: order.title_by }),
       asset: order.asset?.name ?? null,
       priority: order.priority,
     };

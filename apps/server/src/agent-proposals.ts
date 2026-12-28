@@ -76,6 +76,8 @@ import {
   type RequestState,
   type Role,
   readsProposalKind,
+  requestDescriptionProblem,
+  requestProposalFields,
   rolesThatConfirm,
   sameProposalValue,
   seesCommentHistory,
@@ -85,6 +87,7 @@ import {
   type TriageError,
   type Urgency,
   urgencies,
+  type WordsBy,
   type WorkOrderChanges,
   type WorkOrderError,
   type WorkOrderProblem,
@@ -117,7 +120,12 @@ import {
   trimWords,
   writeProgramComment,
 } from "./agent-comments.ts";
-import { proposalNames, type StoredValues } from "./agent-fields.ts";
+import {
+  proposalNames,
+  requestWordsOf,
+  type StoredValues,
+  wordsOfOrders,
+} from "./agent-fields.ts";
 import {
   lockedReadingContext,
   type ProposedReading,
@@ -127,6 +135,12 @@ import {
   recordReading,
   type SavedReading,
 } from "./agent-readings.ts";
+import {
+  type ProposedRequest,
+  type RequestRaiseError,
+  raiseProposed,
+  raiseRequest,
+} from "./agent-requests.ts";
 import {
   editedMove,
   moveOptions,
@@ -158,6 +172,7 @@ import {
 } from "./locations.ts";
 import { processNameplateProofs } from "./nameplate.ts";
 import { canRead } from "./notifications.ts";
+import { requestRefusal } from "./requests.ts";
 import { applyTriageDecision, triageRefusal } from "./triage.ts";
 import { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS } from "./undo-time.ts";
 import {
@@ -273,6 +288,8 @@ interface ProposalRow {
   rq_decided_by_name: string | null;
   rq_decided_at: Date | null;
   rq_text: string | null;
+  /** The program whose words the work order's title or the request are (#1475). */
+  title_by?: WordsBy;
   rq_place: string | null;
   rq_asset_id: string | null;
   me_name: string | null;
@@ -418,10 +435,35 @@ async function currentOf(
   }
 }
 
+/** Proposals, each naming the program whose words its record is shown by. */
+async function queryProposals(
+  db: Db,
+  sql: string,
+  params: unknown[],
+): Promise<{ rows: ProposalRow[] }> {
+  const { rows } = await db.query<ProposalRow>(sql, params);
+  const orders = await wordsOfOrders(
+    db,
+    rows.flatMap((row) => row.work_order_id ?? []),
+  );
+  const requests = await requestWordsOf(
+    db,
+    rows.flatMap((row) => row.request_id ?? []),
+  );
+  return {
+    rows: rows.map((row) => {
+      const by =
+        proposalTarget(row.kind) === "request"
+          ? row.request_id && requests.get(row.request_id)
+          : row.work_order_id &&
+            orders.title(row.work_order_id, row.wo_title ?? "");
+      return by ? { ...row, title_by: by } : row;
+    }),
+  };
+}
+
 async function readProposal(db: Db, id: string): Promise<ProposalRow | null> {
-  const res = await db.query<ProposalRow>(`${PROPOSAL_SQL} WHERE p.id = $1`, [
-    id,
-  ]);
+  const res = await queryProposals(db, `${PROPOSAL_SQL} WHERE p.id = $1`, [id]);
   return res.rows[0] ?? null;
 }
 
@@ -511,12 +553,14 @@ export interface ConfirmSites {
   /** Where they may comment (#1473): new ones, and edits, as the client reads each. */
   comments: string[];
   commentEdits: string[];
+  /** Where they may send requests (#1475). */
+  requests: string[];
 }
 
 /**
  * SQL: proposal `p` is one a person could confirm at sites `$plan`,
- * `$edit`, `$override`, `$assets`, `$triage`, `$readings`, `$comments` and
- * `$commentEdits` (uuid arrays where they hold each row), as
+ * `$edit`, `$override`, `$assets`, `$triage`, `$readings`, `$comments`,
+ * `$commentEdits` and `$requests` (uuid arrays where they hold each row), as
  * `proposalActions` decides. A triage proposal whose request is no longer Sent
  * counts as closed from that moment (#575).
  */
@@ -529,6 +573,7 @@ export function confirmableSql(
   readings: string,
   comments: string,
   commentEdits: string,
+  requests: string,
   moves: string,
 ): string {
   return `(
@@ -546,7 +591,8 @@ export function confirmableSql(
     OR (p.kind='status_move' AND (${moves}::jsonb -> (p.proposed->>'action')) ? p.site_id::text)
     OR (p.kind = 'meter_reading' AND p.site_id = ANY(${readings}))
     OR (p.kind = 'comment' AND p.site_id = ANY(${comments}))
-    OR (p.kind = 'comment_edit' AND p.site_id = ANY(${commentEdits})))`;
+    OR (p.kind = 'comment_edit' AND p.site_id = ANY(${commentEdits}))
+    OR (p.kind = 'request_create' AND p.site_id = ANY(${requests})))`;
 }
 
 /**
@@ -567,6 +613,7 @@ export async function waitingProposals(
     sites.readings,
     sites.comments,
     sites.commentEdits,
+    sites.requests,
   ];
   if ([...lists, ...Object.values(sites.moves)].every((l) => l.length === 0))
     return null;
@@ -574,7 +621,7 @@ export async function waitingProposals(
     `SELECT count(*)::int AS count, min(p.created_at) AS oldest
      FROM agent_proposal p
      WHERE p.status = 'waiting' AND p.pending IS NULL
-       AND ${confirmableSql("$1::uuid[]", "$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]", "$6::uuid[]", "$7::uuid[]", "$8::uuid[]", "$9")}`,
+       AND ${confirmableSql("$1::uuid[]", "$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]", "$6::uuid[]", "$7::uuid[]", "$8::uuid[]", "$9::uuid[]", "$10")}`,
     [...lists, sites.moves],
   );
   return res.rows[0] ?? { count: 0, oldest: null };
@@ -591,7 +638,19 @@ async function sourceFor(
       ref.id,
     ]);
     const row = res.rows[0];
-    return row ? { ...ref, code: row.code, title: row.title } : null;
+    if (!row) return null;
+    const title_by =
+      ref.kind === "work_order"
+        ? (await wordsOfOrders(db, [ref.id])).title(ref.id, row.title)
+        : ref.kind === "request"
+          ? (await requestWordsOf(db, [ref.id])).get(ref.id)
+          : undefined;
+    return {
+      ...ref,
+      code: row.code,
+      title: row.title,
+      ...(title_by && { title_by }),
+    };
   };
   switch (ref.kind) {
     case "work_order":
@@ -641,7 +700,7 @@ async function sourceFor(
   }
 }
 
-/** The people who could confirm, never an agent, by name. */
+/** The people who could read and confirm it, never an agent, by name. */
 async function confirmersAt(
   db: Db,
   siteId: string,
@@ -661,7 +720,9 @@ async function confirmersAt(
   return res.rows
     .filter((r) => {
       const person = roles.get(r.id);
-      return !!person && mayDoAll(heldAt(person, siteId), actions);
+      if (!person) return false;
+      const held = heldAt(person, siteId);
+      return mayDo(held, "readSiteRecords") && mayDoAll(held, actions);
     })
     .map((r) => r.name);
 }
@@ -803,7 +864,7 @@ async function placeOf(
     const { here, path } = await locationPath(db, at);
     return here ? { asset: null, location: here, path } : null;
   }
-  if (row.kind !== "create") return null;
+  if (row.kind !== "create" && row.kind !== "request_create") return null;
   const assetId = row.proposed.asset_id as string | null;
   const asset = assetId
     ? ((
@@ -884,6 +945,7 @@ function recordOf(row: ProposalRow): AgentProposalRecord | null {
             id: row.work_order_id,
             code: row.wo_code,
             title: row.wo_title ?? "",
+            ...(row.title_by && { title_by: row.title_by }),
             status: row.wo_status as WorkOrderStatus,
             target: "work_order",
           }
@@ -915,6 +977,7 @@ function recordOf(row: ProposalRow): AgentProposalRecord | null {
             id: row.request_id,
             code: row.rq_place ?? "",
             title: row.rq_text ?? "",
+            ...(row.title_by && { title_by: row.title_by }),
             status: row.rq_state,
             target: "request",
           }
@@ -1469,6 +1532,7 @@ export type ProposeCall = {
       commentId: string;
       words: ProgramWords;
     }
+  | { kind: "request_create"; siteId: string; request: ProposedRequest }
 );
 
 /** What a reading's own rules refuse. */
@@ -1484,6 +1548,7 @@ export type TargetError =
   | TriageError
   | { error: "checklist_not_signed" }
   | CommentRefusal
+  | RequestRaiseError
   | Extract<ReadingError, { error: "meter_input_invalid" }>;
 
 /** An agent's requester reason that breaks the rule: named apart from its own `reason`. */
@@ -1594,6 +1659,8 @@ function refusalOf(err: unknown): TargetError | null {
   if (asset) return { error: asset };
   const tree = treeRefusal(err);
   if (tree) return { error: tree };
+  const request = requestRefusal(err);
+  if (request) return { error: request };
   return triageRefusal(err);
 }
 
@@ -3621,6 +3688,123 @@ export function createAgentProposalsService({
     return true;
   }
 
+  /**
+   * A new request (#1475): tried as the program exactly as a person's, then
+   * sent to triage under a live grant or kept for a person.
+   */
+  async function proposeRequest(
+    caller: AgentCaller,
+    call: Extract<ProposeCall, { kind: "request_create" }>,
+  ): Promise<ProposeResult> {
+    const { siteId, request } = call;
+    const id = randomUUID();
+    const result = await writeOnce(caller, async (tx) => {
+      const readOnly = await lockAgent(tx, caller.agentId);
+      const held = await rolesAt(tx.client, caller.agentId, siteId);
+      const tried = await dryRun(tx, () =>
+        raiseRequest(tx, siteId, id, request, false),
+      );
+      if ("error" in tried)
+        return tried.error === "role_refused" && !heldList(held).length
+          ? ({ error: "not_found" } as const)
+          : tried;
+      if (readOnly) return readOnlyRefusal();
+      const source = await checkSources(
+        tx.client,
+        caller.agentId,
+        call.sources,
+      );
+      if (source) return source;
+      const granted = await liveGrants(tx.client, caller.agentId, siteId, [
+        "sendAppRequest",
+      ]);
+      if (granted.length > 0) {
+        const done = await underGrant(tx, granted, () =>
+          raiseRequest(tx, siteId, id, request, true),
+        );
+        if ("error" in done) return done;
+        return {
+          written: {
+            target: "request" as const,
+            record_id: id,
+            work_order_id: null,
+            code: null,
+            fields: [...requestProposalFields],
+            under_grants: granted,
+          },
+        };
+      }
+      return insertProposal(tx, caller, held, {
+        id,
+        site_id: siteId,
+        kind: call.kind,
+        links: {},
+        proposed: { ...request },
+        base: {},
+        base_versions: {},
+        reason: call.reason,
+        sources: call.sources,
+        action: "sendAppRequest",
+      });
+    });
+    if ("error" in result) return result as ProposeResult;
+    if ("written" in result) return result;
+    return { proposal: ownOf(result), created: true };
+  }
+
+  /**
+   * Sends a proposed request to triage at once, as the program's and with
+   * the proposal's id (#1475); the person may edit its words first.
+   */
+  async function confirmRequest(
+    tx: ActorTx,
+    personId: string,
+    row: ProposalRow,
+    access: Access,
+    body: AgentProposalConfirm,
+  ): Promise<AgentProposalDecision> {
+    if (body.choices || body.urgency)
+      throw new Refused({ error: "bad_request" });
+    const edited = body.edits?.description;
+    const edits =
+      typeof edited === "string" ? { description: edited.trim() } : body.edits;
+    const { values, outcomes } = editedValues(
+      row,
+      { ...body, edits },
+      requestProposalFields,
+    );
+    const { description } = values;
+    if (typeof description !== "string")
+      throw new Refused({
+        error: "invalid",
+        field: "description",
+        problem: "blank",
+      });
+    const problem = requestDescriptionProblem(description);
+    if (problem)
+      throw new Refused({ error: "invalid", field: "description", problem });
+    await actAs(tx, access.held, actionsOf(row));
+    const sent = await raiseProposed(tx, row, description);
+    if ("error" in sent) throw new Refused(sent);
+    const link: Links = { request_id: sent.id };
+    const decision: Decision = { values, outcomes, versions: {} };
+    await updateRecord(tx, "agent_proposal", row.id, {
+      status: "confirmed",
+      ...link,
+      decided_by: personId,
+      decided_at: new Date(now()),
+      decision: JSON.stringify(decision),
+      saved_versions: JSON.stringify({ description: 0 }),
+    });
+    await emitEvent(tx, {
+      kind: "agent_proposal_decided",
+      siteId: row.site_id,
+      recordId: row.id,
+      payload: link,
+    });
+    return decisionAnswer(tx.client, personId, row.id);
+  }
+
   const programOf = (row: ProposalRow) => ({
     id: row.agent_id,
     role: row.acting_role,
@@ -4338,13 +4522,16 @@ export function createAgentProposalsService({
         case "comment":
         case "comment_edit":
           return proposeComment(caller, call);
+        case "request_create":
+          return proposeRequest(caller, call);
       }
     },
 
     async mine(agentId, before, size = PAGE) {
       if (!(await isAgent(pool, agentId))) return { error: "role_refused" };
       await finalizeDue();
-      const res = await pool.query<ProposalRow>(
+      const res = await queryProposals(
+        pool,
         `${PROPOSAL_SQL}
          WHERE p.agent_id = $1
            AND ($2::uuid IS NULL OR (p.created_at, p.id) <
@@ -4353,8 +4540,15 @@ export function createAgentProposalsService({
         [agentId, before, size + 1],
       );
       const rows = res.rows.slice(0, size);
+      const roles = await personRoles(pool, agentId);
+      // A Requester's program learns what became of its request, never who decided it.
+      const hidesDecider = (row: ProposalRow) =>
+        row.kind === "request_create" &&
+        !mayDo(heldAt(roles, row.site_id), "readSiteRecords");
       return {
-        proposals: rows.map(ownOf),
+        proposals: rows.map((row) =>
+          ownOf(hidesDecider(row) ? { ...row, decided_name: null } : row),
+        ),
         next: res.rows.length > size ? (rows.at(-1)?.id ?? null) : null,
       };
     },
@@ -4377,12 +4571,14 @@ export function createAgentProposalsService({
       const readings = later("meter_reading", "recordMeterReading");
       const comments = later("comment", "commentOnRecords");
       const commentEdits = later("comment_edit", "commentOnRecords");
+      const requests = later("request_create", "sendAppRequest");
       if (
         (await isAgent(pool, personId)) ||
         (readings.length === 0 &&
           comments.length === 0 &&
           commentEdits.length === 0 &&
           !Object.values(moves).some((s) => s.length) &&
+          requests.length === 0 &&
           !mayDo(held, [
             "planWorkOrders",
             "editWorkOrders",
@@ -4393,11 +4589,12 @@ export function createAgentProposalsService({
       )
         return { error: "role_refused" };
       await finalizeDue();
-      const res = await pool.query<ProposalRow>(
+      const res = await queryProposals(
+        pool,
         `${PROPOSAL_SQL}
          WHERE p.site_id = $1 AND p.status = 'waiting'
            AND p.pending IS NULL
-           AND ${confirmableSql("$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]", "$6::uuid[]", "$7::uuid[]", "$8::uuid[]", "$9::uuid[]", "$10")}
+           AND ${confirmableSql("$2::uuid[]", "$3::uuid[]", "$4::uuid[]", "$5::uuid[]", "$6::uuid[]", "$7::uuid[]", "$8::uuid[]", "$9::uuid[]", "$10::uuid[]", "$11")}
          ORDER BY p.created_at, p.id`,
         [
           siteId,
@@ -4409,6 +4606,7 @@ export function createAgentProposalsService({
           readings,
           comments,
           commentEdits,
+          requests,
           moves,
         ],
       );
@@ -4423,9 +4621,18 @@ export function createAgentProposalsService({
           id: row.id,
           kind: row.kind,
           record: record
-            ? { id: record.id, code: record.code, title: record.title }
+            ? {
+                id: record.id,
+                code: record.code,
+                title: record.title,
+                ...(record.title_by && { title_by: record.title_by }),
+              }
             : null,
-          place_name: place ? (place.asset?.name ?? place.location.name) : null,
+          place_name: place
+            ? ((row.kind === "request_create"
+                ? place.asset?.code
+                : place.asset?.name) ?? place.location.name)
+            : null,
           fields: isCreateProposal(row.kind)
             ? fieldsOf(row).filter((f) => !leftEmpty(row.proposed[f]))
             : fieldsOf(row),
@@ -4451,7 +4658,8 @@ export function createAgentProposalsService({
       if (!row || !access || !readsProposalKind(reads, row.kind))
         return { error: "not_found" };
       if (!mayReadProposal(row, access)) return { error: "role_refused" };
-      const decided = await pool.query<ProposalRow>(
+      const decided = await queryProposals(
+        pool,
         `${PROPOSAL_SQL}
          WHERE p.agent_id = $1 AND p.id <> $2 AND p.status <> 'waiting'
          ORDER BY p.decided_at DESC, p.id DESC LIMIT 50`,
@@ -4470,6 +4678,7 @@ export function createAgentProposalsService({
         const record = recordOf(e);
         earlier.push({
           id: e.id,
+          kind: e.kind,
           record: record ? { id: record.id, code: record.code } : null,
           fields: fieldsOf(e),
           state: stateOf(e) as AgentProposalEarlier["state"],
@@ -4483,7 +4692,8 @@ export function createAgentProposalsService({
       if (!(await mayReadRecord(pool, personId, target, id)))
         return { error: "not_found" };
       await finalizeDue();
-      const res = await pool.query<ProposalRow>(
+      const res = await queryProposals(
+        pool,
         `${PROPOSAL_SQL} WHERE p.${RECORD_LINK[target]} = $1
            AND (p.status = 'waiting' OR p.closed_as = 'request_decided')
          ORDER BY p.created_at, p.id`,
@@ -4535,6 +4745,8 @@ export function createAgentProposalsService({
           case "comment":
           case "comment_edit":
             return confirmComment(tx, personId, row, access, body);
+          case "request_create":
+            return confirmRequest(tx, personId, row, access, body);
         }
       });
     },

@@ -3,6 +3,7 @@ import {
   backlogAssetText,
   backlogLocationText,
   backlogPriorityText,
+  creditedWords,
   dayLabel,
   dayWithYear,
   labourEstimateText,
@@ -521,7 +522,9 @@ function recordTable(result: ReportResult, timeZone: string): ChartPicture {
         own.map((row, index) => {
           const order = orders[index];
           return [
-            [order?.code, order?.title].filter(Boolean).join(" "),
+            [order?.code, order && creditedWords(order.title, order.title_by)]
+              .filter(Boolean)
+              .join(" "),
             ...row,
           ];
         }),

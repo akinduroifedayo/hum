@@ -1,14 +1,18 @@
+import { t } from "@hum/i18n/mobile";
 import {
   can,
+  creditedWords,
   isRole,
   type NotificationEntry,
   type NotificationKind,
   type NotificationView,
   notificationWhat,
+  type WordsBy as Program,
   type Role,
   roleName,
   type SavedNotifications,
   siteDay,
+  type WaitingRow,
   type WorkOrderStatus,
   whenParts,
 } from "@hum/session";
@@ -51,7 +55,7 @@ export type NotificationIcon =
 // Waiting for you
 
 export interface WaitingRowView {
-  id: "requests" | "conflicts" | "agent_proposals";
+  id: "approvals" | "requests" | "conflicts" | "agent_proposals";
   icon: NotificationIcon;
   label: string;
   sub: string;
@@ -110,12 +114,29 @@ export function waitingRows(input: {
   held: readonly Role[];
   inbox: Inbox;
   requests: RequestsInbox | null | undefined;
+  /** What waits for their approval, as Hum counts it (#1488); null hides the row. */
+  approvals?: WaitingRow | null;
   /** Outside agents' proposals this person could confirm (#572); null or absent hides the row. */
   agentProposals?: { count: number; oldestAt: string | null } | null;
   now: number;
 }): WaitingRowView[] {
-  const { held, inbox, requests, agentProposals, now } = input;
+  const { held, inbox, requests, approvals, agentProposals, now } = input;
   const rows: WaitingRowView[] = [];
+  if (approvals)
+    rows.push({
+      id: "approvals",
+      icon: "approval",
+      label: t("mobile.approvals.title"),
+      sub: approvals.count
+        ? line(
+            approvals.count,
+            approvals.oldest_at ? [approvals.oldest_at] : [],
+            now,
+          )
+        : t("mobile.approvals.empty"),
+      count: approvals.count,
+      tone: "neutral",
+    });
   if (requests) {
     const open = requests.rows.filter((r) => !r.queued);
     rows.push({
@@ -189,13 +210,17 @@ export function inboxBadge(input: {
   unread: number;
   /** Requests waiting for triage; 0 for a role that doesn't triage. */
   requestsWaiting: number;
+  approvals?: number;
   /** Agent proposals waiting for this person (#572): neutral, like requests. */
   agentProposals?: number;
 }): InboxBadge | null {
   if (input.needsReview > 0)
     return { count: input.needsReview, tone: "crimson" };
   const count =
-    input.unread + input.requestsWaiting + (input.agentProposals ?? 0);
+    input.unread +
+    (input.approvals ?? 0) +
+    input.requestsWaiting +
+    (input.agentProposals ?? 0);
   return count > 0 ? { count, tone: "neutral" } : null;
 }
 
@@ -263,6 +288,7 @@ export function kindIcon(
       return "downtime";
     case "priority_one_created":
       return "alert";
+    case "approval_upgrade_summary":
     case "safety_procedure_waiting":
       return "approval";
     case "document_needs_update":
@@ -301,10 +327,15 @@ export interface RowText {
   /** The tag chip; null for a record with none (an equipment flag). */
   code: string | null;
   title: string;
+  /** The program whose words the title is. */
+  by?: Program | undefined;
   /** What happened, up to 2 lines. */
   what: string;
-  /** `Priya Nair, Planner`, or every name on a grouped row. */
-  who: string;
+  /**
+   * `Priya Nair, Planner`, or every name on a grouped row. Null when the words
+   * already name them, as an approval's do (#1488).
+   */
+  who: string | null;
   /** Mono: `09:41`, or `2 Dec · 09:41`. */
   when: string;
 }
@@ -312,6 +343,14 @@ export interface RowText {
 export function whatText(what: NotificationEntry["what"]): string {
   return notificationWhat(what.kind, what.params);
 }
+
+/** Who an approval's own words name: `Rejected by Grace Hall.` */
+const namedIn = ({ what }: Pick<NotificationEntry, "what">): string | null =>
+  what.kind === "approval_approved" ||
+  what.kind === "approval_rejected" ||
+  what.kind === "approval_reassigned"
+    ? (what.params.by ?? null)
+    : null;
 
 /** A row's words. A grouped row says `3 updates · latest: …`. */
 export function rowText(
@@ -321,23 +360,26 @@ export function rowText(
 ): RowText {
   const latest = whatText(row.what);
   const grouped = row.update_count > 1;
-  const names = grouped
-    ? [
-        ...new Set(
-          (row.items.length > 0 ? row.items : [row]).map((e) =>
-            e.actor ? e.actor.name : copy.hum,
-          ),
-        ),
-      ].join(", ")
-    : whoOf(row.actor);
+  const entries = grouped && row.items.length > 0 ? row.items : [row];
+  // The words name them already, here or in the opened updates.
+  const named = [row, ...entries].map(namedIn);
+  const others = entries.filter(
+    (e) => namedIn(e) === null && !(e.actor && named.includes(e.actor.name)),
+  );
   return {
     icon: kindIcon(row.kind, row.what.params.status),
     code: row.code,
     title:
       row.title ||
       (copy.nouns[row.record_table] ?? copy.nouns.work_order ?? ""),
+    ...(row.title_by && { by: row.title_by }),
     what: grouped ? copy.updatesLatest(row.update_count, latest) : latest,
-    who: names,
+    who: grouped
+      ? [...new Set(others.map((e) => e.actor?.name ?? copy.hum))].join(", ") ||
+        null
+      : others.length > 0
+        ? whoOf(row.actor)
+        : null,
     when: whenText(row.at, now, timeZone),
   };
 }
@@ -452,6 +494,41 @@ export function visibleNotifications(
 // ---------------------------------------------------------------------------
 // Opening a row
 
+/** Apply the same eligibility and visibility to the badge and the feed. */
+export function summaryFeed<
+  T extends {
+    state: { saved: SavedNotifications | null };
+    upgrades?: Parameters<typeof summaryRows>[1];
+  },
+>(feed: T | undefined): T | undefined {
+  const saved = feed?.state.saved;
+  if (!feed || !saved) return feed;
+  const rows = summaryRows(saved.rows, feed.upgrades);
+  return rows.length === saved.rows.length
+    ? feed
+    : { ...feed, state: { ...feed.state, saved: { ...saved, rows } } };
+}
+
+/** Refreshing a summary changes only the two counts in this rendering.
+ * The shelf, read marks and Inbox badge still belong to the original row. */
+export function summaryRows(
+  rows: readonly NotificationView[],
+  upgrades?: {
+    list: { id: string; state: string; count: number } | null;
+  },
+): NotificationView[] {
+  return rows.flatMap((row) => {
+    if (row.kind !== "approval_upgrade_summary") return [row];
+    if (!upgrades || !row.site_id || !row.what.params.count) return [];
+    const list = upgrades.list?.id === row.id ? upgrades.list : null;
+    if (list?.state === "gone") return [];
+    const count = list?.count ?? row.what.params.count;
+    return [
+      { ...row, update_count: 1, what: { ...row.what, params: { count } } },
+    ];
+  });
+}
+
 export type RowTarget =
   /** The record is on this phone: open it. */
   | {
@@ -461,9 +538,17 @@ export type RowTarget =
       code: string | null;
       name: string;
       commentId?: string;
+      siteId?: string;
     }
   /** Not on this phone yet: the rule 9 fetching state. */
-  | { kind: "fetch"; table: string; id: string; code: string; name: string }
+  | {
+      kind: "fetch";
+      table: string;
+      id: string;
+      code: string;
+      name: string;
+      siteId?: string;
+    }
   /** The phone has no page for it by itself (a document). */
   | { kind: "none" };
 
@@ -481,6 +566,7 @@ export function rowTarget(
     | "record_id"
     | "code"
     | "title"
+    | "title_by"
     | "comment_id"
     | "allocated_order_id"
   >,
@@ -499,12 +585,14 @@ export function rowTarget(
         : row.record_table,
       id: row.allocated_order_id ?? row.record_id,
       code: row.code,
-      name: row.title ?? "",
+      name: creditedWords(row.title ?? "", row.title_by),
       ...(row.record_table === "purchase_order" &&
         row.comment_id && { commentId: row.comment_id }),
     };
   if (!OPENS_BY_ID.includes(row.record_table)) return { kind: "none" };
-  const name = row.title || (copy.nouns[row.record_table] ?? "");
+  const name =
+    creditedWords(row.title ?? "", row.title_by) ||
+    (copy.nouns[row.record_table] ?? "");
   const ref = { table: row.record_table, id: row.record_id, name };
   return onPhone(row.record_table, row.record_id)
     ? { kind: "open", ...ref, code: row.code }
@@ -529,6 +617,7 @@ export function recordTarget(
       record_table: record.table,
       record_id: record.id,
       title: row?.title ?? null,
+      ...(row?.title_by && { title_by: row.title_by }),
       comment_id: row?.comment_id ?? null,
       ...(row?.allocated_order_id && {
         allocated_order_id: row.allocated_order_id,

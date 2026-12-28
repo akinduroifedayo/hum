@@ -17,6 +17,7 @@ import { containsRecordText } from "./labels.ts";
 import { type Media, mediaOf } from "./media.ts";
 import { isObject } from "./parse.ts";
 import { type PlannedPart, readPlannedParts } from "./pm-carries.ts";
+import { type RequestRaisedBy, requestRaisedByOf } from "./requests.ts";
 import { isRole, type Role } from "./roles.ts";
 import {
   addDays,
@@ -33,6 +34,13 @@ import {
   type WorkOrderPlan,
   workOrderPlanOf,
 } from "./schedule.ts";
+import { type TitleBy, titleByOf } from "./words-by.ts";
+import {
+  type ApprovalAsksOn,
+  approvalAsksOnOf,
+  type SaysApproval,
+  workOrderApprovalOf,
+} from "./work-order-approval.ts";
 import {
   isLocked,
   isWorkOrderStatus,
@@ -75,16 +83,9 @@ import {
   workOrderHoldOf,
   workOrderTimeOf,
 } from "./work-order-time.ts";
+import { isWorkType, type WorkType } from "./work-types.ts";
 
-export const workTypes = [
-  "breakdown",
-  "corrective",
-  "preventive",
-  "inspection",
-  "safety",
-  "improvement",
-] as const;
-export type WorkType = (typeof workTypes)[number];
+export { isWorkType, type WorkType, workTypes } from "./work-types.ts";
 
 export const workTypeLabels: Record<WorkType, string> = perLanguage(() => ({
   breakdown: t("session.work-orders.workTypeLabels.breakdown"),
@@ -94,10 +95,6 @@ export const workTypeLabels: Record<WorkType, string> = perLanguage(() => ({
   safety: t("session.work-orders.workTypeLabels.safety"),
   improvement: t("session.work-orders.workTypeLabels.improvement"),
 }));
-
-export function isWorkType(value: unknown): value is WorkType {
-  return (workTypes as readonly unknown[]).includes(value);
-}
 
 export interface WorkSubType {
   id: string;
@@ -115,7 +112,7 @@ export interface OnTheSpotWork {
   machine_stopped: boolean;
 }
 
-export interface WorkOrder extends WorkOrderPlan {
+export interface WorkOrder extends WorkOrderPlan, SaysApproval, TitleBy {
   purchase_services_booked?: boolean;
   /** True only when the technician created and started the work in one move. */
   unplanned?: boolean;
@@ -191,6 +188,19 @@ export interface WorkOrder extends WorkOrderPlan {
   created_by: string;
   created_at: string;
   version: number;
+  /**
+   * For the site's people: the agent or integration whose request its
+   * description still quotes word for word (#1475). It goes once anyone
+   * changes the description. A phone reads it from its own request rows. A
+   * contractor guest gets it with no person.
+   */
+  request_raised_by?: ProblemRaisedBy;
+}
+
+/** Whose words a description is, when a program's request became the work order. */
+export interface ProblemRaisedBy extends RequestRaisedBy {
+  /** When the request was sent. */
+  raised_at: string;
 }
 
 export interface NewWorkOrder {
@@ -271,6 +281,8 @@ export const WORK_ORDER_REFUSALS = [
   "part_kit_staging_spot_required",
   "work_order_media_uploading",
   "work_order_permit_not_met",
+  "work_order_waiting_approval",
+  "work_order_approval_rejected",
   "work_order_readiness_not_applicable",
   "work_order_readiness_choice_status",
   "work_order_readiness_needs_person",
@@ -675,6 +687,10 @@ export function workOrderOf(row: unknown): WorkOrder | null {
   const kitReadyBy = text(
     nestedKit ? nestedKit.ready_by : row.parts_kit_ready_by,
   );
+  const raised = requestRaisedByOf(row.request_raised_by);
+  const raisedAt = isObject(row.request_raised_by)
+    ? time(row.request_raised_by.raised_at)
+    : null;
   const partsKit =
     kitSpot !== null || kitReady
       ? {
@@ -702,6 +718,7 @@ export function workOrderOf(row: unknown): WorkOrder | null {
       unplaced.length > 0 && { pm_unplaced_parts: unplaced }),
     location_id: location,
     title,
+    ...titleByOf(row),
     work_type: row.work_type,
     sub_type_id: id(row.sub_type_id),
     description: text(row.description),
@@ -728,10 +745,15 @@ export function workOrderOf(row: unknown): WorkOrder | null {
           ),
           row.purchase_services_booked,
         ),
+    ...(row.approval !== undefined && {
+      approval: workOrderApprovalOf(row.approval),
+    }),
     ...(typeof row.purchase_services_booked === "boolean" && {
       purchase_services_booked: row.purchase_services_booked,
     }),
     ...(partsKit && { parts_kit: partsKit }),
+    ...(raised &&
+      raisedAt && { request_raised_by: { ...raised, raised_at: raisedAt } }),
     unplanned: row.unplanned === true,
     follow_up_of: id(row.follow_up_of),
     follow_up_step_id: id(row.follow_up_step_id),
@@ -987,6 +1009,8 @@ function serviceBookingOf(value: unknown): WorkOrderServiceBooking | null {
 }
 
 export interface WorkOrderDetail {
+  /** For staff. A reader that isn't told goes by a crossing. */
+  approval_asks_on?: ApprovalAsksOn;
   service_bookings?: WorkOrderServiceBooking[];
   assigned_bin_count?: AssignedBinCount;
   work_order: WorkOrder;
@@ -1103,6 +1127,7 @@ export function agentMarksOf(body: Record<string, unknown>): {
 export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
   if (!isObject(body)) return null;
   const order = workOrderOf(body.work_order);
+  const asksOn = approvalAsksOnOf(body.approval_asks_on);
   const serviceBookings = listOf(body.service_bookings ?? [], serviceBookingOf);
   if (!serviceBookings) return null;
   const events = listOf(body.events, workOrderEventOf);
@@ -1154,6 +1179,7 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
     guestRejections !== null
     ? {
         work_order: order,
+        ...(asksOn && { approval_asks_on: asksOn }),
         ...(serviceBookings.length > 0 && {
           service_bookings: serviceBookings,
         }),

@@ -146,6 +146,11 @@ const reservationCommand = {
 } as const;
 const kitParts = { kind: "action", action: "kitPartReservations" } as const;
 const approvalRules = { kind: "action", action: "setUpApprovalRules" } as const;
+/** The approval must also ask them, which its own answer checks (Approval rule 2). */
+const decideApproval = {
+  kind: "action",
+  action: "decideWorkOrderApproval",
+} as const;
 const siteSettings = { kind: "action", action: "editSites" } as const;
 /** A key's comment on a work order, within its role (#1473). */
 const comment = { kind: "action", action: "commentOnRecords" } as const;
@@ -252,6 +257,15 @@ export const ROUTE_RULES = {
   "PUT /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
   "PATCH /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
   "DELETE /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
+  "GET /api/sites/:siteId/work-order-approvals": read,
+  "GET /api/work-order-approvals/:id": decideApproval,
+  "POST /api/work-order-approvals/:id/seen": read,
+  "POST /api/work-order-approvals/:id/decision": decideApproval,
+  "POST /api/work-order-approvals/:id/reassign": approvalRules,
+  "POST /api/work-orders/:id/submit-approval": {
+    kind: "action",
+    action: "planWorkOrders",
+  },
   "GET /api/sites/:siteId/backlog/change": read,
   "PUT /api/sites/:siteId/backlog/dismissal": read,
   "PUT /api/sites/:siteId/backlog/insights": read,
@@ -560,6 +574,12 @@ export const ROUTE_RULES = {
   "GET /api/flag-photos/:id": read,
   "GET /api/assets/:id/flags": read,
   "GET /api/sites/:siteId/work-orders": read,
+  // Only an agent's or integration's key (#1475); a person sends theirs to
+  // `/api/requester/requests`.
+  "POST /api/sites/:siteId/requests": {
+    kind: "action",
+    action: "sendAppRequest",
+  },
   "POST /api/sites/:siteId/requests/:id/suggestion": {
     kind: "action",
     action: "triageRequests",
@@ -843,6 +863,7 @@ export const ROUTE_RULES = {
   "GET /api/notifications": ownInbox,
   "GET /api/notifications/waiting": ownWaiting,
   "GET /api/notifications/:id": ownInbox,
+  "GET /api/notifications/:id/work-orders": ownInbox,
   "POST /api/notifications/read": ownInbox,
   "GET /api/notification-settings": ownNotificationSettings,
   "PUT /api/notification-settings": ownNotificationSettings,

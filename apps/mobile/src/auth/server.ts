@@ -1,3 +1,5 @@
+import { AUTOMATIC_READ_HEADER } from "@hum/session";
+
 /**
  * A typed server address as the base URL calls go to: `https://` added when
  * no scheme is given, trailing slashes dropped. Null when it can't be one.
@@ -103,6 +105,15 @@ export function observeWrites(send: Fetch): Fetch {
  * tells `humReplies` nothing: a call to a server goes through `serverFetch`.
  */
 export const humFetch: Fetch = observeWrites((url, init) => fetch(url, init));
+
+/** `send` for reads no person asked for, so Hum doesn't take it that they saw the answer. */
+export function automaticReads(send: Fetch): Fetch {
+  return (url, init) =>
+    send(url, {
+      ...init,
+      headers: { ...init.headers, [AUTOMATIC_READ_HEADER]: "1" },
+    });
+}
 
 /** `send` for calls meant for `server`: every reply tells `server`'s `humReplies` subscribers. */
 export function serverFetch(server: string, send: Fetch = humFetch): Fetch {

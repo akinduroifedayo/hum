@@ -1009,3 +1009,67 @@ describe("reporting a problem", () => {
     }
   });
 });
+
+describe("a program's request (#1475)", () => {
+  const raised_by = {
+    agent_id: "d0000000-0000-4000-8000-000000000001",
+    agent_name: "Line Watch",
+    kind: "integration" as const,
+    confirmed_by_name: "Lena Okafor",
+    edited: false,
+  };
+  const requests = () =>
+    inbox([
+      { request: request(1, { raised_by }), queued: null },
+      { request: request(2), queued: null },
+    ]);
+
+  it("names the program on its row with its glyph, and to a screen reader", () => {
+    for (const look of looks) {
+      const drawn = list(at, look, requests().data.rows);
+      assert.equal(
+        texts(drawn).filter((p) => saidBy(p) === "Line Watch").length,
+        1,
+      );
+      assert.ok(
+        icons(drawn).some((p) => p.props.name === "source-integration"),
+      );
+      assert.match(
+        heard(drawn).join(" | "),
+        /Raised by Integration Line Watch/,
+      );
+    }
+  });
+
+  it("gives a long program name the row's width at large text", () => {
+    const agent_name =
+      "Northfield Palletizer Vibration and Temperature Monitoring Gateway";
+    for (const look of looks) {
+      const { rows } = inbox([
+        {
+          request: request(1, { raised_by: { ...raised_by, agent_name } }),
+          queued: null,
+        },
+      ]).data;
+      const drawn = list(at, look, rows);
+      const label = frame(words(drawn, "Raised by").node);
+      const name = frame(words(drawn, agent_name).node);
+      if (look.fontScale < 1.5) assert.ok(name.x > label.x + label.width);
+      else {
+        // Each edge rounds to a pixel, so the lines may touch.
+        assert.ok(name.y >= label.y + label.height - 1);
+        assert.ok(Math.abs(name.x - label.x) <= 0.51);
+      }
+    }
+  });
+
+  it("names it under the words on the request's page", () => {
+    for (const look of looks) {
+      const drawn = record(at, look, { requests: requests() });
+      words(
+        drawn,
+        "Raised by Integration Line Watch · confirmed by Lena Okafor",
+      );
+    }
+  });
+});
