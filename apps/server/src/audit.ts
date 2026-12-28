@@ -292,6 +292,8 @@ const INTERNAL = [
   "reason_message_key",
   "sync_seq",
   "sync_txid",
+  "source_install",
+  "source_audit_id",
   "created_at",
   "created_by",
   "updated_at",

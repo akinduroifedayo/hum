@@ -20,15 +20,19 @@ import {
   sha256,
 } from "@hum/sync";
 import pg from "pg";
+import { commandAsset } from "../../mobile/src/assets/store.ts";
 import { authApi } from "../../mobile/src/auth/api.ts";
 import { newProfile } from "../../mobile/src/auth/profile.ts";
 import { settledLoss } from "../../mobile/src/auth/session-loss.ts";
+import { moveWorkOrder } from "../../mobile/src/work-orders/store.ts";
+import { askForApproval } from "../src/work-order-approvals.ts";
 import { exported, server } from "./restore-fixture.ts";
 import { appOn, type Hum, Phone, signInAgain } from "./restore-phone.ts";
 import { field, type Restored, restored } from "./restore-stack.ts";
 import {
   noCloseOutRequired,
   PASSWORD,
+  readyToSchedule,
   type SyncHarness,
   startSyncHarness,
 } from "./sync-harness.ts";
@@ -227,7 +231,287 @@ describe("phones and a full export restored at first run (#1487)", {
     };
   }
 
+  function move(p: Phone, id: string, to: string, from = bay) {
+    assert.ok(
+      commandAsset(p.store, mill, id, {
+        kind: "move",
+        from: { location_id: from, parent_id: null },
+        to: { location_id: to, parent_id: null },
+      }).ok,
+    );
+  }
+
+  async function schedule(p: Phone, id: string) {
+    await readyToSchedule(h.pool, h.admin, id);
+    await p.signIn();
+    await p.engine.pull();
+    for (const [kind, from] of [
+      ["plan", "approved"],
+      ["schedule", "planned"],
+    ] as const) {
+      assert.ok(moveWorkOrder(p.store, id, { kind, from }).ok);
+      await p.engine.syncUntilDrained();
+    }
+    assert.equal(p.store.record("work_order", id)?.data.status, "scheduled");
+  }
+
   const stories: Record<string, () => Story> = {
+    async *"starts scheduled work and moves an asset once after a full download and a lost reply"() {
+      const p = await phoneOf("May Brook", [mill, yard]);
+      const pump = await asset("Transfer pump");
+      const fan = await asset("Intake fan");
+      const spare = await asset("Spare motor");
+      const dock = await withActor(
+        h.pool,
+        h.admin,
+        async (tx) =>
+          (await createRecord(tx, "location", { site_id: mill, name: "Dock" }))
+            .id,
+      );
+      await schedule(p, order);
+      move(p, pump, dock);
+      await p.engine.syncUntilDrained();
+      move(p, fan, dock);
+      const prior = queued(p)[0];
+      assert.ok(prior);
+      assert.equal(prior.move_origin, await identity(h.pool));
+      pushes(p, { loseFirst: true });
+      assert.equal(await p.engine.push(), false);
+      yield;
+      assert.equal(
+        moveWorkOrder(p.store, order, { kind: "start", from: "scheduled" }).ok,
+        true,
+      );
+      move(p, pump, bay, dock);
+      move(p, spare, dock);
+      const ids = queued(p)
+        .map((c) => c.change_id)
+        .slice(1);
+      assert.equal(ids.length, 3);
+      const { c } = yield;
+      // The export keeps the receipt without copying the signing identity.
+      assert.deepEqual(
+        (
+          await c.admin.query(
+            "SELECT outcome, payload ? 'move_origin' AS origin FROM sync_change WHERE change_id=$1",
+            [prior.change_id],
+          )
+        ).rows,
+        [{ outcome: "applied", origin: false }],
+      );
+      await signInAgain(p, back);
+      assert.ok(!p.store.record("asset", pump));
+      p.wire = lost;
+      assert.equal(await p.engine.push(), false);
+      assert.equal(p.store.restorePending(), true);
+      assert.ok(!p.calls.includes("/api/sync/push"));
+      p.reopen();
+      p.wire = online;
+      await p.engine.pull();
+      const start = queued(p).find((change) => change.table === "work_order");
+      assert.ok(start?.seen_status);
+      for (const patch of [
+        { seen_status: undefined },
+        { seen_status: start.seen_status - 1 },
+        { move_origin: undefined },
+        { fields: { kind: "cancel", from: "scheduled", reason: "Duplicate" } },
+      ]) {
+        const { body } = await p.ask("POST", "/api/sync/push", {
+          changes: [{ ...start, ...patch, change_id: randomUUID() }],
+        });
+        assert.equal(body.receipts[0].outcome, "refused");
+      }
+      const answers = pushes(p, { loseFirst: true });
+      assert.equal(await p.engine.push(), false);
+      p.reopen();
+      await p.engine.syncUntilDrained();
+      assert.deepEqual(outcomes(answers, prior.change_id), [
+        "applied, replayed",
+        "applied, replayed",
+      ]);
+      assert.deepEqual(
+        ids.map((id) => outcomes(answers, id)),
+        ids.map(() => ["applied", "applied, replayed"]),
+      );
+      assert.equal(
+        p.store.record("work_order", order)?.data.status,
+        "in_progress",
+      );
+      assert.equal(p.store.record("asset", pump)?.data.location_id, bay);
+      assert.equal(p.store.record("asset", spare)?.data.location_id, dock);
+      assert.equal(
+        (
+          await c.admin.query(
+            "SELECT FROM asset_event WHERE asset_id=ANY($1) AND kind='move'",
+            [[pump, fan, spare]],
+          )
+        ).rowCount,
+        4,
+      );
+      assert.equal(
+        (
+          await c.admin.query(
+            "SELECT FROM work_order_event WHERE work_order_id=$1 AND to_status='in_progress'",
+            [order],
+          )
+        ).rowCount,
+        1,
+      );
+    },
+
+    async *"checks placement and its history under lock, even when two phones race"() {
+      const p = await phoneOf("Eli West");
+      const other = await phoneOf("Uma Dell");
+      const changed = await asset("Return fan");
+      const reused = await asset("Outlet fan");
+      const race = await asset("Supply fan");
+      const { ids, undo } = await importAssets("Hidden fan");
+      const hidden = ids[0] ?? "";
+      const dock = await withActor(
+        h.pool,
+        h.admin,
+        async (tx) =>
+          (
+            await createRecord(tx, "location", {
+              site_id: mill,
+              name: "Platform",
+            })
+          ).id,
+      );
+      for (const phone of [p, other]) {
+        await phone.signIn();
+        await phone.engine.pull();
+        move(phone, race, dock);
+      }
+      move(p, hidden, dock);
+      await undo();
+      move(p, changed, dock);
+      const roundTrip = async (pool: pg.Pool, id: string) => {
+        for (const location_id of [dock, bay])
+          await withActor(pool, h.admin, (tx) =>
+            updateRecord(tx, "asset", id, { location_id }),
+          );
+      };
+      await roundTrip(h.pool, changed);
+      yield;
+      await roundTrip(h.pool, reused);
+      await p.engine.pull();
+      move(p, reused, dock);
+      const { c } = yield;
+      // Different decisions in two histories, both back at Bay at version 3.
+      await roundTrip(c.admin, reused);
+      for (const phone of [p, other]) {
+        await signInAgain(phone, back);
+        await phone.engine.pull();
+      }
+      const original = queued(p).find((change) => change.record_id === race);
+      assert.ok(original);
+      for (const patch of [
+        {
+          fields: {
+            ...original.fields,
+            from: { location_id: bay, parent_id: changed },
+          },
+        },
+        {
+          fields: {
+            ...original.fields,
+            from: { location_id: dock, parent_id: null },
+          },
+        },
+        { move_origin: undefined },
+        { move_origin: await identity(c.admin) },
+        { base: { location_id: 0 } },
+        { base: { parent_id: 0 } },
+      ]) {
+        const { body } = await p.ask("POST", "/api/sync/push", {
+          changes: [{ ...original, ...patch, change_id: randomUUID() }],
+        });
+        assert.equal(body.receipts[0].outcome, "refused");
+      }
+      await Promise.all([
+        p.engine.syncUntilDrained(),
+        other.engine.syncUntilDrained(),
+      ]);
+      const refused = [p, other].flatMap((phone) =>
+        phone.store.notApplied().map((r) => r.change.record_id),
+      );
+      assert.deepEqual(refused.sort(), [changed, reused, hidden, race].sort());
+      assert.deepEqual(
+        (
+          await c.admin.query(
+            "SELECT asset_id FROM asset_event WHERE asset_id=ANY($1) AND kind='move'",
+            [[race, changed, reused, hidden]],
+          )
+        ).rows,
+        [{ asset_id: race }],
+      );
+    },
+
+    async *"judges a queued start by the restored approval and roles"() {
+      const p = await phoneOf("Finn Hill");
+      const viewer = await phoneOf("Nia Wood");
+      const id = await withActor(h.pool, h.admin, async (tx) => {
+        const made = await createRecord(tx, "work_order", {
+          site_id: mill,
+          location_id: bay,
+          title: "Align the shaft",
+          work_type: "inspection",
+          urgency: "normal",
+          priority: 3,
+          estimated_cost: 4000,
+          target_from: new Date(),
+          finish_by: new Date(),
+        });
+        return made.id;
+      });
+      await schedule(p, id);
+      await viewer.signIn();
+      await viewer.engine.pull();
+      for (const phone of [p, viewer])
+        assert.ok(
+          moveWorkOrder(phone.store, id, { kind: "start", from: "scheduled" })
+            .ok,
+        );
+      await withActor(h.pool, h.admin, async (tx) => {
+        const { rows } = await tx.client.query(
+          "SELECT id FROM site_member WHERE site_id=$1 AND person_id=$2",
+          [mill, viewer.person.id],
+        );
+        await updateRecord(tx, "site_member", rows[0].id, {
+          roles: ["Viewer"],
+        });
+        await updateRecord(tx, "site", mill, { approval_rules_on: true });
+        await createRecord(tx, "approval_rule", {
+          site_id: mill,
+          position: 1,
+          name: "Large repair",
+          enabled: true,
+          cost_over: 2500,
+          approver_person_id: h.admin,
+          backup_person_id: ivo,
+          forbid_own_request: false,
+        });
+        await askForApproval(tx, id, null);
+      });
+      yield;
+      const { c } = yield;
+      for (const phone of [p, viewer]) {
+        await signInAgain(phone, back);
+        await phone.engine.syncUntilDrained();
+      }
+      assert.equal(
+        p.store.notApplied()[0]?.detail,
+        "work_order_waiting_approval",
+      );
+      assert.equal(viewer.store.notApplied()[0]?.reason, "not_allowed");
+      assert.equal(
+        (await c.admin.query("SELECT status FROM work_order WHERE id=$1", [id]))
+          .rows[0].status,
+        "scheduled",
+      );
+    },
+
     async *"ends the old session, tells its own phone alone why, and keeps the queue"() {
       const p = await phoneOf("Tess Reed");
       const other = await phoneOf("Omar Field");
@@ -461,14 +745,40 @@ describe("phones and a full export restored at first run (#1487)", {
 
     async *"keeps a queue through a second restore and applies nothing twice"() {
       const p = await phoneOf("Gail Stone");
+      const waiting = await phoneOf("Reed Vale");
+      const belt = await asset("Drive belt");
+      const pulley = await asset("Pulley");
+      const dock = await withActor(
+        h.pool,
+        h.admin,
+        async (tx) =>
+          (
+            await createRecord(tx, "location", {
+              site_id: mill,
+              name: "Landing",
+            })
+          ).id,
+      );
       const mixer = await asset("Mixer");
+      await waiting.signIn();
+      await waiting.engine.pull();
       await p.signIn();
       await p.engine.pull();
       yield;
+      move(waiting, pulley, dock);
+      await waiting.engine.syncUntilDrained();
+      assert.equal(
+        waiting.store.record("asset", pulley)?.data.location_id,
+        dock,
+      );
+      move(waiting, belt, dock);
       p.store.update("asset", mixer, { name: "Dough mixer" });
       const made = p.store.create("location", mill, { name: "Annex" });
 
       const { c } = yield;
+      await signInAgain(waiting, back);
+      await waiting.engine.pull();
+      assert.equal(queued(waiting).length, 1);
       await signInAgain(p, back);
       const first = pushes(p, { loseFirst: true });
       assert.equal(await p.engine.push(), false);
@@ -480,6 +790,13 @@ describe("phones and a full export restored at first run (#1487)", {
       const { manifest } = await exported(pool, h.admin, path);
       await pool.end();
       const next = await restored(t, await readFile(path), ivo);
+      await signInAgain(waiting, next);
+      await waiting.engine.syncUntilDrained();
+      assert.equal(waiting.store.record("asset", belt)?.data.location_id, dock);
+      assert.equal(
+        waiting.store.record("asset", pulley)?.data.location_id,
+        bay,
+      );
       await signInAgain(p, next);
       assert.deepEqual(marks(p), [true, true, true]);
       const second = pushes(p);

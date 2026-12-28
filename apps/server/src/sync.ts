@@ -12,6 +12,7 @@ import {
 import {
   type AcceptEffect,
   acceptEffect,
+  assetPlaceFields,
   CHECKLIST_TABLES,
   type ConflictCommand,
   checkWorkOrderStart,
@@ -23,6 +24,7 @@ import {
   LATE_ENTRY_REOPEN_REASON,
   type LateReason,
   newAssetDowntimeOf,
+  parseAssetCommand,
   parseChecklistResultInput,
   parseChecklistSignoffInput,
   parseCheckpointResultInput,
@@ -1454,6 +1456,9 @@ export function createSyncService({
     personId: string,
   ): SeenOnDevice {
     const seen: SeenOnDevice = { deviceId, versions: change.base };
+    // Restored commands must pass restoredMoveMatches under the row lock.
+    // A current cursor can never establish that an older move was safe.
+    if (change.before_restore) return seen;
     const origin = change.move_origin;
     const location = change.base.location_id ?? 0;
     const parent = change.base.parent_id ?? 0;
@@ -1511,6 +1516,66 @@ export function createSyncService({
   }
 
   /**
+   * Only compare field versions within the history the phone actually saw.
+   * The export's last audit id excludes migrations and later edits, even if
+   * their version numbers repeat ones from the lost branch. Earlier markers
+   * survive a second export while restore_completion itself is local.
+   */
+  async function restoredMoveMatches(
+    tx: ActorTx,
+    change: Change,
+  ): Promise<boolean> {
+    const origin = change.move_origin;
+    if (!origin || !UUID_TEXT.test(origin)) return false;
+    const asset = change.table === "asset";
+    const move = asset ? parseAssetCommand(change.fields) : null;
+    const { rows } = await tx.client.query<JsonRow>(
+      asset
+        ? `SELECT field_versions, location_id, parent_id FROM asset
+           WHERE id=$1 AND site_id=$2 AND deleted_at IS NULL AND undone_at IS NULL
+           FOR NO KEY UPDATE`
+        : `SELECT field_versions, status FROM work_order
+           WHERE id=$1 AND site_id=$2 AND deleted_at IS NULL FOR NO KEY UPDATE`,
+      [change.record_id, change.site_id],
+    );
+    const row = rows[0];
+    if (!row) return false;
+    const source = await tx.client.query<{ snapshot: JsonRow }>(
+      `SELECT a.after_value AS snapshot FROM audit_entry a
+       WHERE a.table_name=$1 AND a.record_id=$2
+         AND a.id <= (
+           SELECT CASE WHEN marker.record_id=r.restore_id THEN r.restored_audit_id
+                  WHEN marker.after_value->>'source_audit_id' ~ '^[0-9]{1,19}$'
+                  THEN least((marker.after_value->>'source_audit_id')::numeric, marker.id-1) END
+           FROM audit_entry marker CROSS JOIN restore_completion r
+           WHERE marker.table_name='restore_completion' AND marker.action='restore'
+             AND (marker.record_id=r.restore_id OR marker.id<=r.restored_audit_id)
+             AND marker.after_value->>'source_install'=$3
+           ORDER BY marker.id LIMIT 1
+         ) ORDER BY a.id DESC LIMIT 1`,
+      [
+        change.table,
+        change.record_id,
+        createHash("sha256").update(origin).digest("hex"),
+      ],
+    );
+    const snapshot = source.rows[0]?.snapshot;
+    if (!snapshot?.field_versions) return false;
+    // Zero denotes original placement. A missing phone base is never zero.
+    return [snapshot, row].every((copy) =>
+      asset
+        ? move?.kind === "move" &&
+          assetPlaceFields.every(
+            (field) =>
+              copy[field] === move.from[field] &&
+              change.base[field] === (copy.field_versions[field] ?? 0),
+          )
+        : copy.status === change.fields.from &&
+          change.seen_status === (copy.field_versions.status ?? 1),
+    );
+  }
+
+  /**
    * A command change: one asset or flag command, applied whole or refused
    * whole. Its receipt carries the record's version after it, so the phone
    * drops it once a pull shows that version.
@@ -1547,6 +1612,12 @@ export function createSyncService({
       });
       return routeToReview(tx, who, entry, change, late);
     }
+    if (change.before_restore && !(await restoredMoveMatches(tx, change)))
+      return refuse(
+        change,
+        "invalid",
+        entry.table === "asset" ? "asset_moved" : "work_order_status_changed",
+      );
     await tx.client.query("SAVEPOINT apply_change");
     try {
       const result = await parsed.apply(
@@ -3266,9 +3337,14 @@ export function createSyncService({
     if (!entry) return refuse(change, "unknown_table");
     if (!("needs" in entry) || !entry.ops.includes(change.op))
       return refuse(change, "op_not_allowed");
-    // Whole commands have no field merge. A matching precondition on a
-    // different history cannot authorise overwriting the restored record.
-    if (change.before_restore && change.op === "command")
+    // Only these commands carry both the starting values and their versions
+    // and are checked against the export before their normal authority runs.
+    if (
+      change.before_restore &&
+      change.op === "command" &&
+      !(entry.table === "asset" && change.fields.kind === "move") &&
+      !(entry.table === "work_order" && change.fields.kind === "start")
+    )
       return refuse(change, "op_not_allowed");
     if (change.op === "command")
       return entry.table === "sync_conflict"

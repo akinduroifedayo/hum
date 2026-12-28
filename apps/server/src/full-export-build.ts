@@ -389,9 +389,11 @@ export async function writePackage(
   }
 
   const { rows: about } = await db.query<{
+    source_install: string;
     migrations: string[];
     organisation: { id: string; name: string };
   }>(`SELECT (SELECT json_agg(name ORDER BY name COLLATE "C") FROM schema_migration) AS migrations,
+        (SELECT encode(sha256(convert_to(id::text,'UTF8')), 'hex') FROM sync_epoch) AS source_install,
         (SELECT json_build_object('id', id, 'name', name) FROM organisation
          WHERE deleted_at IS NULL) AS organisation`);
   const { rows: maker } = await db.query(
@@ -402,6 +404,7 @@ export async function writePackage(
     {
       format: "hum-full-export",
       format_version: PACKAGE_FORMAT,
+      source_install: about[0]?.source_install,
       hum: { version: humVersion, migrations: about[0]?.migrations },
       made_at: snapshotAt.toISOString(),
       made_by: maker[0],

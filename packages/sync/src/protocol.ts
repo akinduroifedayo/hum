@@ -49,7 +49,8 @@ export interface Change {
    * asset's move names its place's two fields the same way (WO rule 19).
    */
   base: Record<string, number>;
-  /** Install that supplied a move's base. On upgrade, the prior cursor or `unknown` if it was refused. */
+  /** Install that supplied an asset move's base or a start's seen_status.
+   * Older moves may carry a cursor or `unknown` instead. */
   move_origin?: string;
   made_at: string;
   made_offline?: boolean;

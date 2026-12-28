@@ -1778,6 +1778,7 @@ export class DeviceStore {
 
   private resetForRestore(): void {
     this.db.exec(`DELETE FROM sync_cursor;
+        DELETE FROM sync_meta WHERE key LIKE 'move:%';
         DELETE FROM redownload_record;
         DELETE FROM sync_redownload;
         DELETE FROM server_record;
@@ -2203,7 +2204,9 @@ export class DeviceStore {
     } = {},
   ): string {
     const origin =
-      table === "asset" && op === "command" && fields.kind === "move"
+      op === "command" &&
+      ((table === "asset" && fields.kind === "move") ||
+        (table === "work_order" && fields.kind === "start"))
         ? this.db.get<{ value: string }>(
             "SELECT value FROM sync_meta WHERE key = ?",
             [`move:${siteId}`],

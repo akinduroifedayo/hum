@@ -13,6 +13,8 @@ interface Named {
 
 export interface RestoreManifest {
   format: "hum-full-export";
+  /** Fingerprint only. A restored Hum always makes a fresh install identity. */
+  source_install?: string;
   format_version: typeof PACKAGE_FORMAT;
   hum: { version: string; migrations: string[] };
   made_at: string;
@@ -203,6 +205,11 @@ export function readManifest(text: string, server: HumBuild) {
     supported: String(PACKAGE_FORMAT),
   });
   requireValid(m.format_version === PACKAGE_FORMAT && object(m.hum));
+  requireValid(
+    m.source_install === undefined ||
+      (typeof m.source_install === "string" &&
+        /^[a-f0-9]{64}$/.test(m.source_install)),
+  );
   const { version, migrations } = m.hum;
   requireValid(typeof version === "string");
   const packaged = migrationSet(migrations);

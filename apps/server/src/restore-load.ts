@@ -159,8 +159,19 @@ export async function loadRestore({
     );
     await c.query(
       `INSERT INTO audit_entry(organisation_id,table_name,record_id,action,after_value,sync_seq,sync_txid,created_at,created_by)
-      VALUES($1,'restore_completion',$2,'restore',jsonb_build_object('package_at',$3::text,'version',$4::text),nextval('hum_sync_seq'),'0'::xid8,clock_timestamp(),$5)`,
-      [organisation.id, restoreId, made_at, hum.version, person],
+      VALUES($1,'restore_completion',$2,'restore',jsonb_strip_nulls(jsonb_build_object(
+        'package_at',$3::text,'version',$4::text,'source_install',$6::text,
+        'source_audit_id',CASE WHEN $6 IS NOT NULL THEN $7::text END)),
+        nextval('hum_sync_seq'),'0'::xid8,clock_timestamp(),$5)`,
+      [
+        organisation.id,
+        restoreId,
+        made_at,
+        hum.version,
+        person,
+        check.manifest.source_install,
+        audit,
+      ],
     );
     await c.query(
       `INSERT INTO restore_completion(restore_id,restored_at,package_at,package_version,restored_sync_seq,restored_audit_id,undo_cutoff,records,files)
