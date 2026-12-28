@@ -483,24 +483,35 @@ test("the delivery log keeps the name of a kept asset, as of a removed one, and 
   assert.deepEqual(await links(), [null, null, at.pump]);
 });
 
-test("brought in again, a kept asset stays out and a removed one comes back as a new asset", async () => {
+test("brought in again, a kept asset is back, a removed one is a new asset, and neither runs a rule until someone changes it", async () => {
   const at = await plant();
   await at.undo();
   const again = await at.imports.bringIn(FILE);
-  assert.equal(
-    again.outcomes.find((o) => o.source_id === "A1")?.reason?.code,
-    "kept_undone",
-  );
+  assert.equal(importedAs(again, "A1"), at.press);
+  assert.deepEqual(await stateOf("asset", at.press), {
+    state: "in_service",
+    undone: false,
+    removed: false,
+  });
   const fan = importedAs(again, "A3");
   assert.notEqual(fan, at.fan);
   assert.deepEqual(
     ((await at.list()).choices?.asset ?? []).map((c) => c.id).sort(),
-    [at.pump, fan].sort(),
+    [at.press, at.pump, fan].sort(),
   );
+  const { rows: raised } = await h.pool.query(
+    "SELECT kind FROM hum_event WHERE record_id = ANY($1::uuid[]) AND kind = 'asset_changed'",
+    [[at.press, fan]],
+  );
+  assert.deepEqual(raised, [], "the import is quiet");
   await at.change(fan, "Quench fan 2");
   await at.runChanges(fan);
   assert.deepEqual(await at.did(at.any), [fan]);
-  assert.deepEqual((await at.previewed(ANY_CHANGE)).ids, new Set([fan]));
+  // `A2` was retired before the undo, by a person, and is back too.
+  assert.deepEqual(
+    (await at.previewed(ANY_CHANGE)).ids,
+    new Set([fan, importedAs(again, "A2")]),
+  );
 });
 
 test("a kept asset that is brought back is offered, previewed, listed and run again", async () => {
@@ -516,8 +527,9 @@ test("a kept asset that is brought back is offered, previewed, listed and run ag
   await at.undo();
   assert.deepEqual(await at.did(named), []);
 
-  // No import does this yet: bringing a kept record back waits for refresh.
-  await at.edit("asset", at.press, { undone_at: null });
+  const again = await at.imports.bringIn(FILE);
+  assert.equal(importedAs(again, "A1"), at.press);
+  assert.equal((await stateOf("asset", at.press)).undone, false);
   const { rules, choices } = await at.list();
   assert.ok(choices?.asset?.some((choice) => choice.id === at.press));
   assert.deepEqual(

@@ -6,6 +6,7 @@ import {
   parseImportReport,
   parseImportUndo,
 } from "@hum/session";
+import { takingSuggestions } from "./import-answers.ts";
 import { callHeaders, type SyncHarness } from "./sync-harness.ts";
 
 const FILES = {
@@ -21,17 +22,24 @@ type Kind = keyof typeof FILES;
 /** Assets or locations brought in from a CSV file, and undone, by the calls the Import page makes (#1478). */
 export async function importSteps(h: SyncHarness, site: string) {
   const { token } = await h.signIn(h.admin);
-  const call = async (method: string, path: string, body?: unknown) => {
+  const ask = async (method: string, path: string, body?: unknown) => {
     const res = await h.app.request(`http://hum.test/api${path}`, {
       method,
       headers: callHeaders(h.bearer(token)),
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const answer: unknown = await res.json();
-    assert.ok(res.ok, `${path} ${JSON.stringify(answer)}`);
+    return { status: res.status, body: answer };
+  };
+  const call = async (method: string, path: string, body?: unknown) => {
+    const { status, body: answer } = await ask(method, path, body);
+    assert.ok(status < 300, `${path} ${JSON.stringify(answer)}`);
     return answer;
   };
   const imports = `/sites/${site}/imports`;
+  const { preview, sent } = takingSuggestions((body) =>
+    ask("POST", `${imports}/preview`, body),
+  );
   /** Looks at what an undo would do, and hands back the call that does it. */
   const readyToUndo = async ({ id }: ImportReport) => {
     const undo = parseImportUndo(await call("GET", `${imports}/${id}/undo`));
@@ -50,12 +58,12 @@ export async function importSteps(h: SyncHarness, site: string) {
       mapping: { kind, columns, identify: 0 },
     };
   };
-  const send = async (body: object): Promise<ImportReport> => {
-    const { digest } = parseImportPreview(
-      await call("POST", `${imports}/preview`, body),
-    );
+  const send = async (body: Record<string, unknown>): Promise<ImportReport> => {
+    const seen = await preview(body);
+    assert.equal(seen.status, 200, JSON.stringify(seen.body));
+    const { digest } = parseImportPreview(seen.body);
     return parseImportReport(
-      await call("POST", imports, { ...body, id: randomUUID(), digest }),
+      await call("POST", imports, { ...sent(body), id: randomUUID(), digest }),
     );
   };
   return {

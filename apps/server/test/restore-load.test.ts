@@ -695,7 +695,7 @@ describe("owner restore", () => {
         const expected =
           tablename === "schema_migration"
             ? migrationFiles().length
-            : tablename === "sync_epoch"
+            : ["sync_epoch", "hum_event_reader"].includes(tablename)
               ? 1
               : 0;
         assert.equal(

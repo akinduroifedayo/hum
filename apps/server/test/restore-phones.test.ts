@@ -34,6 +34,7 @@ import { sendExport } from "./restore-claimed.ts";
 import { grantAccess, restoreDatabase, restoreUtility } from "./restore-db.ts";
 import {
   before0182,
+  before0189,
   before0200,
   before0217,
   editArchive,
@@ -351,6 +352,7 @@ before(async () => {
       omitEmpty(m, files, "sync_era");
       omitEmpty(m, files, "restore_off");
       before0182(m, files);
+      before0189(m, files);
       before0217(m, files);
       m.hum.migrations = m.hum.migrations.filter((name) => name < "0179");
       delete m.left_out.restore_completion;
@@ -360,6 +362,7 @@ before(async () => {
   earlier = await editArchive(archive, dir, (m, files) => {
     m.hum.migrations = m.hum.migrations.filter((n) => existsSync(join(old, n)));
     delete m.left_out.restore_completion;
+    before0189(m, files);
     for (const table of [
       "import_batch",
       "import_matches",
