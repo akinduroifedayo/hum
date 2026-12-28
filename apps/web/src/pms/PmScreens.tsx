@@ -1578,11 +1578,14 @@ function PmSetupForm({
   const [refusedContents, setRefusedContents] =
     useState<PmCarriesRefusal | null>(null);
   const [stopped, setStopped] = useState<PmCarriesRefusal | null>(null);
-  // The keyed detail read owns the site and PM, including superseded reads.
-  const [invalidated, setInvalidated] = useState<PmDetail | null>(null);
-  const waiting = invalidated !== null && invalidated === opened;
+  // The keyed detail read counts instruction changes and says which one its
+  // answer was asked for after, so no answer from before the latest one counts.
+  const { change, confirmed } = pms.detail;
+  const [openedAt] = useState(confirmed);
+  const instructionsChanged = change !== openedAt;
+  const waiting = confirmed !== change;
   const { snapshot: base, saveBase } =
-    invalidated && original && opened
+    instructionsChanged && original && opened
       ? pmAfterInstructionChange(original, opened)
       : { snapshot: original, saveBase: original };
   const dirty = JSON.stringify(draft) !== JSON.stringify(start);
@@ -1769,7 +1772,7 @@ function PmSetupForm({
   }
 
   async function close() {
-    if (!id || !invalidated) return pms.closeSetup();
+    if (!id || !instructionsChanged) return pms.closeSetup();
     const result = await pms.api.detail(pms.siteId, id);
     if (!result.ok) return pms.closeSetup();
     pms.detail.put(result.value);
@@ -2061,8 +2064,7 @@ function PmSetupForm({
               if (refusedContents?.field === "parts") setRefusedContents(null);
             }}
             onInstructionChanged={() => {
-              setInvalidated(opened);
-              pms.detail.reload();
+              pms.detail.invalidate();
               pms.list.reload();
             }}
             emptySteps={entry?.emptySteps}

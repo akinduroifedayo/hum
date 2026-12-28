@@ -36,6 +36,8 @@ interface ReadAccess {
 
 interface SavedRead<T> extends Saved<T> {
   access?: ReadAccess;
+  /** The key's `change` when this answer was asked for. */
+  change?: number;
 }
 
 /** Online evidence must come from this opening; offline copies stay in their access scope. */
@@ -71,8 +73,16 @@ export function usePmRead<T>(
     key: string;
     error: string;
     access: ReadAccess | undefined;
+    change: number;
   } | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // How often each key was changed by a write whose answer didn't hold it. Only
+  // a read asked for after the latest change confirms the key.
+  const [changes, setChanges] = useState<ReadonlyMap<string, number>>(
+    new Map(),
+  );
+  const latest = useRef(changes);
+  const change = changes.get(key) ?? 0;
   const access = useMemo(() => {
     void attempt;
     return opening && { cache: opening.cache };
@@ -82,6 +92,14 @@ export function usePmRead<T>(
     setFailed(null);
     setAttempt((n) => n + 1);
   }, []);
+
+  const invalidate = useCallback(() => {
+    latest.current = new Map(latest.current).set(
+      key,
+      (latest.current.get(key) ?? 0) + 1,
+    );
+    setChanges(latest.current);
+  }, [key]);
 
   useEffect(() => {
     void attempt;
@@ -97,6 +115,7 @@ export function usePmRead<T>(
           new Map(was).set(key, {
             value: result.value,
             at: new Date().toISOString(),
+            change,
             ...(access && { access }),
           }),
         );
@@ -112,28 +131,39 @@ export function usePmRead<T>(
           next.delete(key);
           return next;
         });
-      setFailed({ key, error, access });
+      setFailed({ key, error, access, change });
     });
     return () => {
       live = false;
     };
-  }, [access, attempt, enabled, key, load, online, onSignedOut]);
+  }, [access, attempt, change, enabled, key, load, online, onSignedOut]);
 
+  /** Shows an answer asked for while this `put` was current; reads again if the key changed since. */
   const put = useCallback(
-    (value: T) =>
+    (value: T) => {
       setSaved((was) =>
-        new Map(was).set(key, { value, at: new Date().toISOString() }),
-      ),
-    [key],
+        new Map(was).set(key, { value, at: new Date().toISOString(), change }),
+      );
+      if ((latest.current.get(key) ?? 0) !== change) reload();
+    },
+    [key, change, reload],
   );
 
   return {
     saved: enabled ? savedPmRead(saved.get(key), access, online) : undefined,
     failed:
-      failed?.key === key && failed.access === access ? failed.error : null,
+      failed?.key === key &&
+      failed.access === access &&
+      failed.change === change
+        ? failed.error
+        : null,
     busy: enabled && online && busy,
     reload,
     put,
+    change,
+    /** The `change` the saved answer was asked for after. */
+    confirmed: saved.get(key)?.change ?? 0,
+    invalidate,
   };
 }
 
