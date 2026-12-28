@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { nativeTextStyle } from "@hum/tokens";
 import { createElement } from "react";
 import { spokenLabel } from "../src/shell/spoken.ts";
 import { h, mount } from "./render-bar.ts";
@@ -81,11 +82,10 @@ describe("screen-reader text for ·-joined lines (#547)", () => {
     assert.deepEqual(show("None due"), plain);
   });
 
-  it("reads a file's own words exactly as written", () => {
-    const words = "1. Stop → lock · tag\n2. Try – 06:00–14:00";
-    const drawn = mount(
+  function fileText(platform: "ios" | "android", words: string, zoom: number) {
+    return mount(
       {
-        platform: "ios",
+        platform,
         fontScale: 1,
         width: 375,
         sync: { kind: "synced", ago: "just-now" },
@@ -98,12 +98,38 @@ describe("screen-reader text for ·-joined lines (#547)", () => {
         Text: (props: Record<string, unknown>) => h("View", { text: props }),
       },
     )
-      .show(() => ({ color: "ink", zoom: 1, onLayout() {}, children: words }))
+      .show(() => ({ color: "ink", zoom, onLayout() {}, children: words }))
       .at(-1)
       ?.parts.find((part) => part.props.text)?.props.text as Record<
       string,
       unknown
     >;
+  }
+
+  it("keeps tabbed values apart at Fit and enlarged without rewording", () => {
+    const words = "\t12\t34\t\t56\n  锁定\tقفل → 7\t";
+    for (const platform of ["ios", "android"] as const) {
+      for (const zoom of [1, 1.5, 4]) {
+        const drawn = fileText(platform, words, zoom);
+        assert.equal(
+          drawn.children,
+          "    12    34        56\n  锁定    قفل → 7    ",
+        );
+        assert.equal(drawn.accessibilityLabel, undefined);
+        assert.equal(drawn.selectable, true);
+        assert.equal(drawn.allowFontScaling, true);
+        const style = Object.assign({}, ...(drawn.style as object[]));
+        assert.equal(
+          style.fontSize,
+          nativeTextStyle(platform, "body").fontSize * zoom,
+        );
+      }
+    }
+  });
+
+  it("reads a file's own words exactly as written", () => {
+    const words = "1. Stop → lock · tag\n2. Try – 06:00–14:00";
+    const drawn = fileText("ios", words, 1);
     assert.equal(drawn.children, words);
     assert.equal(drawn.accessibilityLabel, undefined);
   });
