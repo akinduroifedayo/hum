@@ -1089,6 +1089,7 @@ export async function lockImported(
   tx: ActorTx,
   siteId: string,
   kinds: ReadonlySet<ImportKind>,
+  withPhotos = false,
 ): Promise<void> {
   const tree = (kind: ImportKind) =>
     tx.client.query(
@@ -1105,6 +1106,18 @@ export async function lockImported(
     );
   if (kinds.has("asset")) {
     await tree("asset");
+    // Archive clears a main photo in document-before-asset order. Take
+    // these locks first when the import may compare document contents.
+    if (withPhotos)
+      await tx.client.query(
+        `SELECT d.id FROM asset a
+       JOIN document_version v ON v.id=(a.main_photo->>'id')::uuid
+       JOIN document d ON d.id=v.document_id
+       WHERE a.site_id=$1 AND a.main_photo->>'kind'='document_version'
+         AND a.id IN (SELECT record_id FROM import_batch_row WHERE site_id=$1 AND result='new')
+       ORDER BY d.id FOR SHARE OF d`,
+        [siteId],
+      );
     await rows("asset");
   }
   if (kinds.has("location")) {

@@ -1,5 +1,6 @@
 import {
   type ImportError,
+  type ImportSupplyProblem,
   MAX_IMPORT_BYTES,
   MAX_IMPORT_COLUMNS,
   MAX_IMPORT_FILE_NAME,
@@ -28,10 +29,25 @@ const STATUS = {
   matches_changed: 409,
   id_taken: 409,
   undo_changed: 409,
-} as const satisfies Record<ImportError["error"], number>;
+} as const satisfies Record<
+  Exclude<ImportError["error"], "attachments">,
+  number
+>;
 
-const refusal = (c: Context, error: ImportError) =>
-  c.json(error, STATUS[error.error]);
+const SUPPLY_STATUS = {
+  gone: 409,
+  too_large: 413,
+  full: 503,
+  unreadable: 422,
+} as const satisfies Record<ImportSupplyProblem, number>;
+
+export const importRefusal = (c: Context, error: ImportError) =>
+  c.json(
+    error,
+    error.error === "attachments"
+      ? SUPPLY_STATUS[error.problem]
+      : STATUS[error.error],
+  );
 
 const limit = bodyLimit({
   // Allow a file per data row, including JSON escaping and both mappings. A
@@ -41,7 +57,7 @@ const limit = bodyLimit({
     2 * MAX_IMPORT_BYTES +
     MAX_IMPORT_ROWS *
       (6 * MAX_IMPORT_FILE_NAME + 2 * MAX_IMPORT_COLUMNS * 18 + 512),
-  onError: (c) => refusal(c, { error: "file", problem: "too_large" }),
+  onError: (c) => importRefusal(c, { error: "file", problem: "too_large" }),
 });
 
 /** The request's JSON, or the answer to one too large to be a file Hum takes. */
@@ -67,7 +83,7 @@ export function mountImportRoutes(gate: RouteGate, imports: ImportsService) {
       auth.siteId,
       read.body,
     );
-    return "error" in result ? refusal(c, result) : c.json(result);
+    return "error" in result ? importRefusal(c, result) : c.json(result);
   });
   gate.get("/api/sites/:siteId/imports", async (c, auth) => {
     c.header("Cache-Control", "no-store");
@@ -77,13 +93,13 @@ export function mountImportRoutes(gate: RouteGate, imports: ImportsService) {
   gate.get("/api/sites/:siteId/imports/:id", async (c, auth) => {
     c.header("Cache-Control", "no-store");
     const report = await imports.report(auth.siteId, c.req.param("id") ?? "");
-    return report ? c.json(report) : refusal(c, { error: "not_found" });
+    return report ? c.json(report) : importRefusal(c, { error: "not_found" });
   });
 
   gate.get("/api/sites/:siteId/imports/:id/undo", async (c, auth) => {
     c.header("Cache-Control", "no-store");
     const undo = await imports.undoPlan(auth.siteId, c.req.param("id") ?? "");
-    return undo ? c.json(undo) : refusal(c, { error: "not_found" });
+    return undo ? c.json(undo) : importRefusal(c, { error: "not_found" });
   });
 
   gate.post("/api/sites/:siteId/imports/:id/undo", async (c, auth) => {
@@ -96,7 +112,7 @@ export function mountImportRoutes(gate: RouteGate, imports: ImportsService) {
       c.req.param("id") ?? "",
       read.body,
     );
-    return "error" in result ? refusal(c, result) : c.json(result);
+    return "error" in result ? importRefusal(c, result) : c.json(result);
   });
 
   gate.post("/api/sites/:siteId/imports/read", async (c) => {
@@ -104,15 +120,15 @@ export function mountImportRoutes(gate: RouteGate, imports: ImportsService) {
     const read = await readBody(c);
     if (read instanceof Response) return read;
     const result = await imports.read(read.body);
-    return "error" in result ? refusal(c, result) : c.json(result);
+    return "error" in result ? importRefusal(c, result) : c.json(result);
   });
 
   gate.post("/api/sites/:siteId/imports/preview", async (c, auth) => {
     c.header("Cache-Control", "no-store");
     const read = await readBody(c);
     if (read instanceof Response) return read;
-    const result = await imports.preview(auth.siteId, read.body);
-    return "error" in result ? refusal(c, result) : c.json(result);
+    const result = await imports.preview(auth.actor, auth.siteId, read.body);
+    return "error" in result ? importRefusal(c, result) : c.json(result);
   });
 
   gate.post("/api/sites/:siteId/imports", async (c, auth) => {
@@ -120,6 +136,6 @@ export function mountImportRoutes(gate: RouteGate, imports: ImportsService) {
     const read = await readBody(c);
     if (read instanceof Response) return read;
     const result = await imports.run(auth.actor, auth.siteId, read.body);
-    return "error" in result ? refusal(c, result) : c.json(result, 201);
+    return "error" in result ? importRefusal(c, result) : c.json(result, 201);
   });
 }

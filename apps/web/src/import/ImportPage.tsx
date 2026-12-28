@@ -16,12 +16,14 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { shortWhen } from "../audit-model.ts";
 import type { ImportApi } from "../import-api.ts";
 import { importFileProblem, importCopy as words } from "../import-copy.ts";
 import type { MatchLoad, OpenFiles } from "../import-model.ts";
 import { importFileName, sourceProblem, toBase64 } from "../import-model.ts";
+import { createSupply } from "../import-supply.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, SkeletonLines } from "../shell/States.tsx";
 import { useLeaveAsk } from "../shell/useLeaveAsk.tsx";
@@ -29,6 +31,7 @@ import { copy, type Layout } from "../shell-model.ts";
 import { type SettingsLinks, SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
 import { statesCopy } from "../states-copy.ts";
+import { AddFiles, SupplyStatus } from "./ImportFiles.tsx";
 import { ImportNote } from "./ImportParts.tsx";
 import { ImportReportView } from "./ImportReportView.tsx";
 import { ImportStart, type Past } from "./ImportStart.tsx";
@@ -103,6 +106,20 @@ export function ImportPage({
     },
     [onSignedOut, onRefused],
   );
+
+  const lost = useEffectEvent(refuse);
+  const [supply] = useState(() =>
+    createSupply(api, site.id, (error) => lost(error)),
+  );
+  const supplied = useSyncExternalStore(supply.subscribe, supply.state);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.addEventListener("pagehide", supply.cancel);
+    return () => {
+      window.removeEventListener("pagehide", supply.cancel);
+      supply.cancel();
+    };
+  }, [supply]);
 
   const readPast = useCallback(() => {
     void api.list(site.id).then((result) => {
@@ -398,6 +415,20 @@ export function ImportPage({
                 />
               )
             }
+            files={
+              <div className="import-files">
+                <AddFiles
+                  supply={supply}
+                  online={online}
+                  label={t("web.import.files.add")}
+                />
+                <SupplyStatus
+                  supply={supply}
+                  state={supplied}
+                  online={online}
+                />
+              </div>
+            }
             siteName={site.name}
             problem={problem}
             reading={reading}
@@ -427,6 +458,8 @@ export function ImportPage({
           ) : (
             <OpenImport
               sets={sets}
+              supply={supply}
+              supplied={supplied}
               siteId={site.id}
               siteName={site.name}
               open={view.open}
@@ -447,6 +480,7 @@ export function ImportPage({
                 )
               }
               onDone={(report, singleKind) => {
+                supply.clear();
                 setView({ kind: "report", batch: report, report });
                 notify(
                   words.doneToast(

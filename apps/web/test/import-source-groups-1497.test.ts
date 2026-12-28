@@ -27,6 +27,7 @@ import {
   type SourceChoices,
   takeBack,
 } from "../src/import-model.ts";
+import { noSupply } from "../src/import-supply.ts";
 import {
   button,
   type Drawn,
@@ -145,6 +146,7 @@ async function open(
   const props = {
     siteId: "site",
     siteName: "Plant",
+    supplied: noSupply,
     sets: [
       {
         id: "1",
