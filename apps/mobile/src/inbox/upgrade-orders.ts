@@ -368,6 +368,7 @@ export function upgradeList(
           record_id: order.id,
           code: order.code,
           title: order.title,
+          ...(order.title_by && { title_by: order.title_by }),
           comment_id: null,
         },
         onPhone,

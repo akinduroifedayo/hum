@@ -9,6 +9,7 @@ import {
   type WaitingApproval,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
+import { withTitleBy } from "./agent-fields.ts";
 
 type Db = Pool | PoolClient;
 
@@ -268,7 +269,8 @@ export async function waitingAt(
      FROM work_order WHERE id = ANY ($1::uuid[])`,
     [waiting.map(({ work_order_id }) => work_order_id)],
   );
-  const orders = new Map(rows.map((row) => [row.id, row]));
+  const named = await withTitleBy(db, rows, ({ id }) => id);
+  const orders = new Map(named.map((row) => [row.id, row]));
   return waiting.flatMap(({ work_order_id, approval }) => {
     const order = orders.get(work_order_id);
     return order

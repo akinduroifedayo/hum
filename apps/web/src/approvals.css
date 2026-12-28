@@ -15,6 +15,46 @@
   grid-template-columns: 32px minmax(0, 1fr) auto;
   min-height: 60px;
 }
+/* A program's name follows the title it wrote (#1475), and each takes what the
+   other leaves. What they ask for grows faster than the text, so large text
+   puts the name under the title. */
+.apv-row-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  grid-column: 2;
+  gap: 0 var(--space-sm);
+  min-width: 0;
+}
+/* There the title line runs up to the age, past the wider cost below it. */
+.inbox-row.apv-row:has(.words-by) {
+  grid-template-columns: 32px minmax(0, 1fr) auto auto;
+}
+.apv-row:has(.words-by) > .apv-row-title {
+  grid-column: 2 / 4;
+}
+.apv-row:has(.words-by) > .apv-row-second + .apv-row-end {
+  grid-column: 3 / 5;
+}
+.apv-row-title > .inbox-name {
+  flex: 1 1 calc(8em - 56px);
+  max-width: max-content;
+}
+.apv-row-title > .words-by {
+  display: flex;
+  align-items: center;
+  flex: 1 1 calc(9em - 54px);
+  max-width: max-content;
+  min-width: 0;
+}
+.apv-row-title > .words-by > svg {
+  flex: none;
+}
+.apv-row-title > .words-by > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .apv-tile {
   display: grid;
   grid-row: 1 / 3;
@@ -24,9 +64,6 @@
   border-radius: var(--radius-md);
   background: var(--bg-ground);
   color: var(--text-secondary);
-}
-.inbox-row.apv-row .inbox-name {
-  grid-column: 2;
 }
 .apv-row-second,
 .apv-row-end {

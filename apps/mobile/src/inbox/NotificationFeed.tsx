@@ -1,5 +1,6 @@
 import {
   countUnread,
+  creditedWords,
   filterNotifications,
   type NotificationFilter,
   notificationSettingsCopy,
@@ -38,6 +39,7 @@ import Reanimated, {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { WordsBy } from "../agents/WordsBy";
 import { showMenu } from "../asset-types/menu";
 import {
   OptionSheet,
@@ -471,7 +473,14 @@ function FeedRow({
   const markRead = () => onRead?.();
   const readActions = [{ id: "read", label: copy.markRead }];
   const openMenu = () => {
-    if (!showMenu(text.title, readActions, inboxCopy.cancel, markRead))
+    if (
+      !showMenu(
+        creditedWords(text.title, text.by),
+        readActions,
+        inboxCopy.cancel,
+        markRead,
+      )
+    )
       setMenu(true);
   };
   return (
@@ -480,7 +489,7 @@ function FeedRow({
         <Press
           label={[
             text.code,
-            text.title,
+            creditedWords(text.title, text.by),
             text.what,
             byline,
             row.unread ? copy.unread : null,
@@ -517,6 +526,7 @@ function FeedRow({
             >
               {text.title}
             </HumText>
+            <WordsBy by={text.by} />
             <HumText
               type="body"
               text={type.rowMeta}
@@ -548,7 +558,7 @@ function FeedRow({
         </Press>
         {readable ? (
           <Press
-            label={copy.rowMenu(text.title)}
+            label={copy.rowMenu(creditedWords(text.title, text.by))}
             onPress={openMenu}
             style={[
               styles.rowMenu,
@@ -566,7 +576,7 @@ function FeedRow({
       </SwipeToRead>
       {menu ? (
         <OptionSheet
-          title={text.title}
+          title={creditedWords(text.title, text.by)}
           options={readActions}
           onPick={() => {
             setMenu(false);
@@ -618,19 +628,18 @@ function FeedRow({
                     key={order.id}
                     ref={focus?.order === order.id ? destination : undefined}
                     onFocusChange={(on) => upgrades.store.focus(order.id, on)}
-                    label={name}
+                    label={creditedWords(name, order.title_by)}
                     onPress={() => onOrder(order)}
                     style={[styles.toggle, target, styles.order]}
                     pressedStyle={{ backgroundColor: colors.surfaceElevated }}
                   >
                     {lane(order.id)}
-                    <HumText
-                      type="body"
-                      color={colors.textPrimary}
-                      style={styles.fill}
-                    >
-                      {name}
-                    </HumText>
+                    <View style={styles.fill}>
+                      <HumText type="body" color={colors.textPrimary}>
+                        {name}
+                      </HumText>
+                      <WordsBy by={order.title_by} />
+                    </View>
                   </Press>
                 );
               })}

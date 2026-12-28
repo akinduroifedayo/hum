@@ -1,10 +1,4 @@
 import { t } from "@hum/i18n/mobile";
-import type {
-  PartKitCommand,
-  ReservationClient,
-  ReservationSource,
-  ShortagePurchase,
-} from "@hum/session";
 import {
   type Action,
   type AssetDowntime,
@@ -12,6 +6,7 @@ import {
   type ChecklistFollowUp,
   type CriticalityAnswers,
   calculatedLabourText,
+  creditedWords,
   type DraftEdits,
   type DraftProblems,
   dayAndShift,
@@ -40,6 +35,7 @@ import {
   NEEDS_DAY_AND_SHIFT,
   type NewWorkOrder,
   type OnTheSpotWork,
+  type PartKitCommand,
   type PlanChanges,
   type PmRow,
   type Priority,
@@ -48,9 +44,12 @@ import {
   priorities,
   type ReadinessCheckName,
   type ReadinessCommand,
+  type ReservationClient,
+  type ReservationSource,
   type Role,
   readinessCheckLabels,
   readinessStateWords,
+  type ShortagePurchase,
   type SiteGuest,
   type SitePerson,
   siteClock,
@@ -125,6 +124,7 @@ import {
   useWorkOrderProposals,
   WorkOrderProposals,
 } from "../agent-proposals/WorkOrderProposals";
+import { WordsBy } from "../agents/WordsBy";
 import type { AskParts } from "../ask/AskHum";
 import { type AskReview, askOrderDraft } from "../ask/session.ts";
 import { showMenu } from "../asset-types/menu";
@@ -140,6 +140,7 @@ import {
   AssetDowntimePanel,
   type DowntimeActions,
 } from "../assets/DowntimePanel";
+import { timeText } from "../audit/model.ts";
 import {
   ActivityPanel,
   type AuditAccess,
@@ -169,6 +170,7 @@ import { useProblemFocus } from "../pms/problem-focus.ts";
 import { routeCopy } from "../pms/route-copy.ts";
 import { orderFlag } from "../pms/state-controls.ts";
 import { choiceLook, dottedText } from "../primitives.ts";
+import { raisedByLine } from "../requests/model.ts";
 import { RequestPhotos } from "../requests/RequestPhotos";
 import { ActionButton } from "../shell/action-button";
 import { goBack, useBack } from "../shell/back-handler.ts";
@@ -668,6 +670,7 @@ function WorkRowHeading({ order: w }: { order: WorkOrderNode }) {
       >
         {unbroken(w.title)}
       </HumText>
+      <WordsBy by={w.title_by} />
     </>
   );
 }
@@ -1855,6 +1858,18 @@ function WorkOrderPage({
           <HumText type="body" color={colors.textPrimary}>
             {order.description}
           </HumText>
+          {order.request_raised_by ? (
+            <HumText type="meta" color={colors.textSecondary}>
+              {raisedByLine(
+                order.request_raised_by,
+                timeText(
+                  order.request_raised_by.raised_at,
+                  new Date(),
+                  data.timeZone,
+                ),
+              )}
+            </HumText>
+          ) : null}
           <ProvenanceLines lines={agentSet.problem} />
         </View>
       ) : null}
@@ -1870,7 +1885,10 @@ function WorkOrderPage({
         <View>
           <TextButton
             align="start"
-            label={words.followUpOf(codeOf(source), source.title)}
+            label={words.followUpOf(
+              codeOf(source),
+              creditedWords(source.title, source.title_by),
+            )}
             onPress={() => onOpen({ kind: "page", id: source.id })}
           />
           <StatusChip status={source.status} />
@@ -2344,7 +2362,7 @@ function WorkOrderPage({
         <AssignBinCount
           key={order.id}
           order={order.id}
-          label={`${code} · ${order.title}`}
+          label={`${code} · ${creditedWords(order.title, order.title_by)}`}
           api={data.partIssueAccess.api}
           online={status.connection === "online"}
         />
@@ -2514,6 +2532,7 @@ function WorkOrderPage({
               : null
           }
           title={order.title}
+          by={order.title_by}
           titleRef={arrival.title}
           status={order.status}
           note={statusNoteOf(order, place?.name ?? null)}
@@ -2841,7 +2860,7 @@ function WorkOrderPage({
                       flush
                       activity={activity}
                       access={data.audit}
-                      name={order.title}
+                      name={creditedWords(order.title, order.title_by)}
                       code={order.code}
                       noteOf={(entry) =>
                         activityNote(entry.action, humGave(order, events))
@@ -3538,6 +3557,7 @@ function PermitReview({
       <HumText type="row-title" color={colors.textPrimary}>
         {order.title}
       </HumText>
+      <WordsBy by={order.title_by} />
       <Group>
         {[permit, ...unmet.filter((check) => check !== permit)].map((check) => (
           <View key={check.check} style={styles.row}>
@@ -4635,7 +4655,10 @@ function WorkOrderForm({
           {source ? (
             <>
               <HumText type="body" color={colors.textPrimary}>
-                {words.followUpOf(codeOf(source), source.title)}
+                {words.followUpOf(
+                  codeOf(source),
+                  creditedWords(source.title, source.title_by),
+                )}
               </HumText>
               {source.asset_id && source.asset_id === draft.asset_id ? (
                 <HumText type="body" color={colors.textSecondary}>
@@ -4912,7 +4935,7 @@ export function PhoneAssetDowntime({
           {linked.map((order) => (
             <View key={order.id} style={styles.linkRow}>
               <TextButton
-                label={`${codeOf(order)} · ${order.title}`}
+                label={`${codeOf(order)} · ${creditedWords(order.title, order.title_by)}`}
                 onPress={() => onOpenOrder(order.id)}
                 align="start"
               />
@@ -4968,7 +4991,7 @@ export function AssetWorkSection({
           key={w.id}
           label={[
             codeOf(w),
-            w.title,
+            creditedWords(w.title, w.title_by),
             workOrderStatusLabels[w.status],
             approvalSpoken(w),
             meta,

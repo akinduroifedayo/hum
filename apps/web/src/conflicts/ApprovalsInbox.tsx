@@ -1,9 +1,10 @@
 import { t } from "@hum/i18n/web";
-import type {
-  ApprovalDecision,
-  ApprovalDecisionInput,
-  ApprovalFactChange,
-  ApprovalItem,
+import {
+  type ApprovalDecision,
+  type ApprovalDecisionInput,
+  type ApprovalFactChange,
+  type ApprovalItem,
+  creditedWords,
 } from "@hum/session";
 import {
   type ReactNode,
@@ -44,6 +45,7 @@ import {
 import { conflictsCopy } from "../conflicts-copy.ts";
 import { inboxScreen } from "../conflicts-model.ts";
 import type { Notifications } from "../notifications/useNotifications.ts";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, OfflineNote, QuietLine } from "../shell/States.tsx";
@@ -589,7 +591,7 @@ export function ApprovalsInbox({
     learn({ ...asked, state: decision.decision, decided: decision });
     forget(asked.approval_id);
     setSaid(
-      `${asked.work_order.title}. ${
+      `${creditedWords(asked.work_order.title, asked.work_order.title_by)}. ${
         decision.decision === "approved"
           ? t("web.approvals.approved")
           : t("web.approvals.rejected")
@@ -994,8 +996,12 @@ function Row({
       <span className="apv-tile" aria-hidden="true">
         <Icon id="asset" size={16} />
       </span>
-      <span className="inbox-name" title={row.work_order.title}>
-        {row.work_order.title}
+      <span
+        className="apv-row-title"
+        title={creditedWords(row.work_order.title, row.work_order.title_by)}
+      >
+        <span className="inbox-name">{row.work_order.title}</span>
+        <WordsBy by={row.work_order.title_by} />
       </span>
       <span className="apv-row-end">
         {decision ? (

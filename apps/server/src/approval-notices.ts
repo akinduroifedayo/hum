@@ -9,6 +9,7 @@ import {
   type UpgradeOrdersPage,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
+import { withTitleBy } from "./agent-fields.ts";
 import {
   ASKERS,
   askedByOf,
@@ -289,7 +290,7 @@ export async function upgradeOrders(
     version: row.version,
     page: {
       count: row.count,
-      orders,
+      orders: await withTitleBy(db, orders, ({ id }) => id),
       next: more ? (orders.at(-1)?.id ?? null) : null,
     },
   };

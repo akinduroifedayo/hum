@@ -23,6 +23,12 @@ import {
   strOrNull,
 } from "./parse.ts";
 import type { Role } from "./roles.ts";
+import {
+  type TitleBy,
+  titleByOf,
+  type WordsBy,
+  wordsByOf,
+} from "./words-by.ts";
 import { type ApprovalWaitsFor, waitsForOf } from "./work-order-approval.ts";
 import {
   type ApprovalDecision,
@@ -64,7 +70,7 @@ export type AskedBy =
 
 interface ApprovalSummary {
   approval_id: string;
-  work_order: { id: string; code: string | null; title: string };
+  work_order: { id: string; code: string | null; title: string } & TitleBy;
   asset: { id: string; code: string | null; name: string } | null;
   location: { id: string; name: string } | null;
   asked_at: string;
@@ -166,6 +172,8 @@ export interface ApprovalItem extends ApprovalSummary {
   asked: ApprovalAsked;
   facts: {
     description: string | null;
+    /** The program whose words the description still is (#1475). */
+    description_by?: WordsBy;
     work_type: WorkType;
     priority: Priority;
     urgency: Urgency;
@@ -227,6 +235,7 @@ function summaryOf(sent: Record<string, unknown>): ApprovalSummary {
       id: str(order.id, "work_order.id"),
       code: strOrNull(order.code, "work_order.code"),
       title: str(order.title, "work_order.title"),
+      ...titleByOf(order),
     },
     asset: codedOrNull(sent.asset, "asset"),
     location: namedOrNull(sent.location, "location"),
@@ -268,8 +277,10 @@ function factsOf(value: unknown): ApprovalItem["facts"] {
     throw new SessionViewError("facts are not readable");
   const labour = object(facts.labour_hours, "labour_hours");
   const parts = object(facts.reserved_parts, "reserved_parts");
+  const description_by = wordsByOf(facts.description_by);
   return {
     description: strOrNull(facts.description, "description"),
+    ...(description_by && { description_by }),
     work_type,
     priority,
     urgency,

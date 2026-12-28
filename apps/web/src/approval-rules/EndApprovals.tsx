@@ -3,6 +3,7 @@ import { type ApprovalWaiting, estimatedCostText } from "@hum/session";
 import { useState } from "react";
 import { type Ending, endingWords } from "../approval-rules-model.ts";
 import { Modal, Primary, Secondary } from "../asset-types/TypeDialogs.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { codeOf } from "../work-orders-model.ts";
 
 const SHOWN = 3;
@@ -50,7 +51,9 @@ export function EndApprovals({
                 tabIndex={-1}
               >
                 <span className="hum-tag-id">{codeOf(work)}</span>
-                <span className="approval-ends-title">{work.title}</span>
+                <span className="approval-ends-title">
+                  {work.title} <WordsBy by={work.title_by} />
+                </span>
                 <span>
                   {work.estimated_cost === null
                     ? t("web.approvalRules.noEstimate")

@@ -3,6 +3,7 @@ import {
   type AssetRow,
   type AssetWorkView,
   assetWorkScope,
+  creditedWords,
   dayLabel,
   estimateText,
   hasUnmetChecks,
@@ -17,6 +18,7 @@ import {
 import { Toggle } from "@ui-sdk/react/toggle";
 import { useEffect, useRef, useState } from "react";
 import { placeLink, placeOfLink, STOPS } from "../activity-return-dom.ts";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { SectionLoadFailed } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
@@ -216,7 +218,8 @@ export function AssetWork({
                   className="wo-link"
                   onClick={() => onOpen(order.id)}
                 >
-                  {codeOf(order)} · {order.title}
+                  {codeOf(order)} · {order.title}{" "}
+                  <WordsBy by={order.title_by} />
                 </button>
               ))}
             </div>
@@ -324,7 +327,7 @@ function WorkRow({
           isLocked(order.status) ? null : words.priority(order.priority),
           workOrderStatusLabels[order.status],
           approvalMark(order)?.spoken,
-          order.title,
+          creditedWords(order.title, order.title_by),
           stopped ? t("web.work-orders.AssetDowntime.StoppedSignal") : null,
           meta,
           hasUnmetChecks(order) ? pendingSummary(order) : null,
@@ -340,7 +343,7 @@ function WorkRow({
       >
         <span className="wo-row-head">
           <span className="wo-row-title">{order.title}</span>{" "}
-          {stopped ? <StoppedSignal /> : null}
+          <WordsBy by={order.title_by} /> {stopped ? <StoppedSignal /> : null}
         </span>{" "}
         <OrderStatePill className="pill-start wo-asset-status" order={order} />{" "}
         <span className="wo-code">

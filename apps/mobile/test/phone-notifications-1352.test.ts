@@ -30,6 +30,13 @@ import {
   texts,
   words,
 } from "./inbox-screen.ts";
+import {
+  credited,
+  LINE,
+  markFile,
+  markStands,
+  uncredited,
+} from "./program-mark.ts";
 import { h, mount } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -104,6 +111,7 @@ function open(over: object = {}, props: object = {}, look: Look = {}) {
       copy: phone.notificationCopy,
     },
     more: [
+      ...(look.more ?? []),
       "auth/ui.tsx",
       "asset-types/ui.tsx",
       "shell/states.tsx",
@@ -832,4 +840,85 @@ it("Android Back waits for fresh order layout and discards superseded or dragged
   store.focusMoved();
   await interrupted;
   assert.equal(store.snapshot()?.focus, undefined);
+});
+
+describe("a program's words in a notification (#1475)", () => {
+  it("draws the name after the title, and none after a person's", () => {
+    const feed = (over: object, look: Look) =>
+      open(
+        {
+          state: {
+            saved: {
+              rows: [row({ title: "Outfeed bearing is hot", ...over })],
+              savedAt: NOW,
+            },
+            loading: false,
+            failed: false,
+          },
+        },
+        {},
+        { ...look, extra: markStands, more: [markFile] },
+      ).show();
+    for (const look of looks) {
+      credited(feed({ title_by: LINE }, look), "Outfeed bearing is hot");
+      uncredited(feed({}, look));
+    }
+  });
+
+  it("names it on an order listed from before the upgrade, drawn and spoken", async () => {
+    const summary = row({
+      kind: "approval_upgrade_summary",
+      record_table: "site",
+      record_id: "s1",
+      title: "Approvals",
+      code: null,
+      actor: null,
+      what: {
+        kind: "approval_upgrade_summary",
+        key: "approvalUpgradeSummary",
+        params: { count: 2 },
+      },
+    });
+    const order = (title_by?: typeof LINE) => ({
+      id: crypto.randomUUID(),
+      code: "WO-54",
+      title: "Check seal",
+      ...(title_by && { title_by }),
+    });
+    for (const look of looks)
+      for (const by of [LINE, undefined]) {
+        const store = upgradeList(
+          async () => ({ count: 1, orders: [order(by)], next: null }),
+          () => {},
+          () => {},
+        );
+        store.connect(true);
+        const { show } = open(
+          {
+            upgrades: {
+              store,
+              get list() {
+                return store.snapshot();
+              },
+            },
+            state: {
+              saved: { rows: [summary], savedAt: NOW },
+              loading: false,
+              failed: false,
+            },
+          },
+          {},
+          { ...look, extra: markStands, more: [markFile] },
+        );
+        await tap(button(show(), "2 work orders"));
+        const drawn = show();
+        if (by) {
+          credited(drawn, "WO-54, Check seal");
+          button(drawn, "WO-54, Check seal · by Integration Line Watch");
+        } else {
+          uncredited(drawn);
+          button(drawn, "WO-54, Check seal");
+        }
+      }
+  });
 });

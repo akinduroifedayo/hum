@@ -4,6 +4,7 @@ import * as session from "@hum/session";
 import { assetPicture, humTheme } from "@hum/tokens";
 import ts from "typescript";
 import { triageCopy } from "../src/agent-proposals/copy.ts";
+import { programIcon } from "../src/agents/model.ts";
 import { timeText } from "../src/audit/model.ts";
 import { noSite } from "../src/auth/copy.ts";
 import * as fieldLook from "../src/auth/look.ts";
@@ -156,6 +157,7 @@ const BusyForm = ({ value, children }: { value: boolean; children: unknown }) =>
 
 const base = {
   ...session,
+  programIcon,
   ...model,
   ...place,
   ...fieldLook,

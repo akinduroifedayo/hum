@@ -10,6 +10,7 @@ import {
   purchaseJobLabel,
   purchaseOrderPath,
 } from "./purchasing.ts";
+import type { TitleBy } from "./words-by.ts";
 
 export interface PurchaseDelivery {
   packs: number;
@@ -245,12 +246,12 @@ export interface PurchaseReceiving {
   history: PurchaseReceiptEntry[];
   can_close?: boolean;
   receiving_bin?: string;
-  close_jobs?: {
+  close_jobs?: ({
     id: string;
     code: string;
     title: string;
     lead: string | null;
-  }[];
+  } & TitleBy)[];
   can_resolve?: boolean;
   can_decide_amendment?: boolean;
   can_return?: boolean;

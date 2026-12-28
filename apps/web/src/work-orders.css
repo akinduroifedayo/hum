@@ -3215,6 +3215,19 @@ td.wo-muted {
   background: var(--bg-sheet);
   color: var(--link-fg);
 }
+.nq-heading {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.nq-heading > .nq-priority {
+  margin-inline-start: auto;
+  font-size: 12.5px;
+  line-height: 18px;
+  white-space: nowrap;
+}
 .nq-title {
   overflow: hidden;
   font-size: 14px;
@@ -3223,7 +3236,8 @@ td.wo-muted {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.is-selected > .nq-title {
+.is-selected > .nq-title,
+.is-selected > .nq-heading > .nq-title {
   font-weight: 600;
 }
 :is(.nq-when, .nq-wait) {
@@ -3256,6 +3270,76 @@ td.wo-muted {
   color: var(--text-secondary);
   font-size: 12.5px;
   line-height: 18px;
+}
+/* With no status below the date, attribution can use the whole second line. */
+.nq-meta:has(> .nq-required):last-child {
+  grid-column: 2 / -1;
+}
+/* Only the optional place can wrap out of view. Size this group at its
+   natural width first, then shorten just the name if the group is too wide. */
+.nq-meta:has(> .nq-required) {
+  flex-wrap: wrap;
+  overflow: hidden;
+  height: 1lh;
+}
+.nq-required {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+}
+.nq-required > .words-by {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.nq-required > .words-by > svg {
+  flex: none;
+}
+.nq-required > .words-by > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nq-required + .nq-place {
+  flex: 0 1 auto;
+}
+/* The approval stays beside the program while a few letters of the name fit,
+   and takes a line of its own when they don't. */
+.nq-line {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  min-width: 0;
+}
+.nq-line > .nq-meta {
+  flex: 1 1 min-content;
+}
+.nq-line > .nq-approval {
+  min-width: 0;
+  margin-inline-start: auto;
+}
+/* Beside the title and the ID, wherever the approval lands. */
+.nq-tile:has(~ .nq-line) {
+  align-self: start;
+  margin-block-start: 3px;
+}
+/* Breaking anywhere is what lets the name ask for less than its whole width. */
+.nq-line .words-by > span {
+  display: -webkit-box;
+  min-width: 3em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  white-space: normal;
+  word-break: break-all;
+}
+:is(.nq-heading, .nq-required) > .nq-priority {
+  margin-inline-end: 0;
 }
 .nq-code {
   flex: none;
@@ -3781,6 +3865,9 @@ li[data-met="true"] .nq-check-state {
   align-items: baseline;
   gap: 0 12px;
 }
+.nq-similar-head:has(.words-by) {
+  flex-wrap: wrap;
+}
 .nq-similar-head > .nq-link {
   display: inline-flex;
   flex: none;
@@ -4217,6 +4304,10 @@ li[data-met="true"] .nq-check-state {
     order: 3;
     flex-basis: 100%;
     text-align: start;
+  }
+  .nq-last-order > .words-by {
+    order: 4;
+    padding-block-end: 12px;
   }
   /* A part is a name, its bin and its counts, each count named in place. */
   .nq-parts,

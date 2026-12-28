@@ -34,6 +34,7 @@ import {
   whenText,
 } from "../notifications-model.ts";
 import { ProgramName } from "../people/ProgramBadge.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed, TryAgain } from "../shell/States.tsx";
@@ -193,7 +194,9 @@ function UpgradeOrders({
               {order.code ? (
                 <span className="hum-tag-id notif-tag">{order.code}</span>
               ) : null}
-              <span className="notif-order-title">{order.title}</span>
+              <span className="notif-order-title">
+                {order.title} <WordsBy by={order.title_by} />
+              </span>
             </button>
           </li>
         ))}
@@ -293,6 +296,7 @@ export function Row({
             ) : null}
             <span className="notif-title">{text.title}</span>
           </span>
+          <WordsBy by={text.by} />
           {text.grouped ? null : (
             <What mention={text.mention} text={text.what} />
           )}

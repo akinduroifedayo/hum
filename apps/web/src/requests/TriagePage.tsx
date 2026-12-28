@@ -44,6 +44,7 @@ import { Select } from "@/select.tsx";
 import { proposalsCopy } from "../agent-proposals-copy.ts";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import { useRecordActivity } from "../audit/RecordActivity.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { requestViewCopy as viewWords } from "../request-view-copy.ts";
 import {
   carryOver,
@@ -92,6 +93,7 @@ import {
 } from "../work-orders/ApprovalAsk.tsx";
 import type { WorkAsset } from "../work-orders/WorkOrderDialogs.tsx";
 import { codeOf } from "../work-orders-model.ts";
+import { RaisedByRow } from "./RaisedBy.tsx";
 import {
   RequestDetails,
   RequestOutcome,
@@ -954,6 +956,7 @@ function RequestCard({
           ) : null}
         </span>
       ) : null}
+      {request.raised_by ? <RaisedByRow by={request.raised_by} /> : null}
       <span className="wo-card-meta">
         {request.agent_waiting ? (
           <span className="triage-agent-waiting">
@@ -1196,7 +1199,9 @@ function RequestSheet({
         {email ? (
           <p>{address ? viewWords.emailWithAddress(email, address) : email}</p>
         ) : null}
-        {saysNothingSent(emailUpdates) ? <p>{words.requesterSees}</p> : null}
+        {saysNothingSent(emailUpdates, request.raised_by) ? (
+          <p>{words.requesterSees}</p>
+        ) : null}
       </RequestRecord>
       {decided ? (
         <RequestOutcome
@@ -1236,7 +1241,7 @@ function RequestSheet({
                 onClick={() => onOpenOrder(suggestedMatch.id)}
               >
                 {words.likelyDuplicate(codeOf(suggestedMatch))} ·{" "}
-                {suggestedMatch.title}
+                {suggestedMatch.title} <WordsBy by={suggestedMatch.title_by} />
               </button>
               <p>{words.why(suggestion.duplicate.reason)}</p>
               <button
@@ -1472,7 +1477,8 @@ function RequestSheet({
                       <Radio key={w.id} className="wo-urgency-row" value={w.id}>
                         <span className="wo-urgency-text">
                           <span className="wo-urgency-name">
-                            {`${codeOf(w)} · ${w.title}`}
+                            {`${codeOf(w)} · ${w.title}`}{" "}
+                            <WordsBy by={w.title_by} />
                           </span>
                           <span className="at-help">
                             {t("web.requests.TriagePage.RequestSheet.2", {

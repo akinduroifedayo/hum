@@ -37,6 +37,7 @@ export const GRANT_ACTIONS = [
   "overridePriority",
   "moveWorkOrderStatus",
   "editAssetsAndLocations",
+  "sendAppRequest",
   "triageRequests",
   "recordMeterReading",
   "commentOnWorkOrders",
@@ -89,6 +90,7 @@ const KINDS: Partial<
   editWorkOrders: "grant",
   overridePriority: "grant",
   editAssetsAndLocations: "grant",
+  sendAppRequest: "grant",
   triageRequests: "grant",
   recordMeterReading: "grant",
   commentOnWorkOrders: "grant",
@@ -129,6 +131,7 @@ const GRANT_GROUPS: Record<GrantAction, GrantGroup> = {
   overridePriority: "work_orders",
   moveWorkOrderStatus: "work_orders",
   commentOnWorkOrders: "work_orders",
+  sendAppRequest: "requests",
   triageRequests: "requests",
   editAssetsAndLocations: "assets",
   recordMeterReading: "assets",
@@ -199,6 +202,8 @@ export function agentRowLabel(action: AgentListAction): string {
   if (action === "recordMeterReading") return t("session.agentGrants.readings");
   if (action === "commentOnWorkOrders")
     return t("session.agentGrants.comments");
+  if (action === "sendAppRequest")
+    return t("session.agentGrants.raiseRequests");
   return permissions[action].specLabel;
 }
 
@@ -656,6 +661,8 @@ export function agentGrantOnLine(
           });
     case "editAssetsAndLocations":
       return t("session.agentGrants.on.assets");
+    case "sendAppRequest":
+      return t("session.agentGrants.on.raiseRequests");
     case "triageRequests":
       return t("session.agentGrants.on.triage");
     case "recordMeterReading":
@@ -697,6 +704,8 @@ export function agentGrantToast(
       return t("session.agentGrants.toast.plan", { agent, site });
     case "editWorkOrders":
       return t("session.agentGrants.toast.edit", { agent, site });
+    case "sendAppRequest":
+      return t("session.agentGrants.toast.raiseRequests", { agent, site });
     case "triageRequests":
       return t("session.agentGrants.toast.triage", { agent, site });
     case "recordMeterReading":
@@ -736,7 +745,14 @@ export function pausedLine(
     : t("session.agentGrants.pausedNoteReader", { agent, name, time });
 }
 
+/** A new request; a triage decision carries no description. */
+function isNewRequest(item: AgentActivityItem): boolean {
+  return item.target === "request" && item.fields.includes("description");
+}
+
 function activityWhat(item: AgentActivityItem): string {
+  if (isNewRequest(item))
+    return proposalFieldLabel("description", "request_create");
   // A reading's meter, value and time are one thing it did.
   if (item.fields.includes("value")) return proposalFieldLabel("value");
   const [only] = item.fields;
@@ -748,8 +764,9 @@ function activityWhat(item: AgentActivityItem): string {
     : t("session.agentGrants.fields", { count: item.fields.length });
 }
 
-function newRecord(target: ProposalTarget | undefined): string {
-  switch (target) {
+function newRecord(item: AgentActivityItem): string {
+  if (isNewRequest(item)) return t("session.agentGrants.newRequest");
+  switch (item.target) {
     case "asset":
       return t("session.agentGrants.newAsset");
     case "location":
@@ -764,7 +781,7 @@ export function agentActivityLine(
   item: AgentActivityItem,
   time: string,
 ): string {
-  const code = item.code ?? newRecord(item.target);
+  const code = item.code ?? newRecord(item);
   const what = activityWhat(item);
   return item.kind === "wrote"
     ? t("session.agentGrants.wrote", { what, code, time })
@@ -811,6 +828,10 @@ export function agentLastChangeLine(
   time: string,
 ): string {
   if (!item) return t("session.agentGrants.lastChangeNone");
+  if (isNewRequest(item))
+    return item.kind === "wrote"
+      ? t("session.agentGrants.last.wroteNewRequest", { time })
+      : t("session.agentGrants.last.proposedNewRequest", { time });
   if (item.code === null) {
     if (item.target === "asset")
       return t("session.agentGrants.last.proposedNewAsset", { time });

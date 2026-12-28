@@ -37,8 +37,10 @@ import {
   planFields,
   requestDescriptionProblem,
   seesCommentHistory,
+  type TitleBy,
   titleProblem,
   validEstimatedCost,
+  type WorkOrder,
 } from "@hum/session";
 import {
   type Change,
@@ -71,6 +73,7 @@ import {
   rolesOnWorkOrder,
   siteVisibleTo,
 } from "./access.ts";
+import { raisedForGuest, withRaisedBy } from "./agent-fields.ts";
 import { type DowntimeError, insertAssetDowntime } from "./asset-downtime.ts";
 import {
   type AssetCommandError,
@@ -4025,6 +4028,30 @@ export function createSyncService({
     REQUESTER_VIEWS,
   );
 
+  /** A guest's phone pulls no requests, so its work orders name the programs whose words they hold (#1475). */
+  async function nameProgramsForGuest(
+    db: PoolClient,
+    rows: { table_name: string; row: ServerRow }[],
+  ): Promise<void> {
+    const orders = rows.filter((r) => r.table_name === "work_order");
+    const named = await withRaisedBy(
+      db,
+      orders.map(
+        ({
+          row,
+        }): Pick<WorkOrder, "id" | "title" | "request_raised_by"> &
+          TitleBy => ({ id: row.id, title: String(row.title) }),
+      ),
+    );
+    for (const [at, order] of named.entries()) {
+      const { request_raised_by, title_by } = raisedForGuest(order);
+      Object.assign(orders[at]?.row ?? {}, {
+        ...(request_raised_by && { request_raised_by }),
+        ...(title_by && { title_by }),
+      });
+    }
+  }
+
   /** The next page of a guest's or Requester's restricted site view. */
   async function readRestrictedPage(
     sql: string,
@@ -4049,6 +4076,7 @@ export function createSyncService({
     ]);
     const more = res.rows.length > pageSize;
     const rows = res.rows.slice(0, pageSize);
+    if (sql === guestPageSql) await nameProgramsForGuest(db, rows);
     const nextTxidFloor =
       cursor.nextTxidFloor === null || xmin < cursor.nextTxidFloor
         ? xmin

@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/session";
 import { roleName } from "./code-words.ts";
 import type { Role } from "./roles.ts";
+import type { NameBy, WordsBy } from "./words-by.ts";
 
 /**
  * The audit trail's API shapes (#74, Foundation rule 13). The server builds
@@ -149,9 +150,12 @@ export interface AuditField {
   nameplate?: AuditNameplateMark;
   /** Sent only when `after` names an integration (#1464). */
   program?: "integration";
+  /** The program whose words `before` or `after` still is (#1475). */
+  before_by?: WordsBy;
+  after_by?: WordsBy;
 }
 
-export interface AuditEntryView {
+export interface AuditEntryView extends NameBy {
   id: string;
   table: string;
   recordId: string;
@@ -333,6 +337,8 @@ export function auditDisplayFields(
     ...(field.format ? { format: field.format } : {}),
     ...(field.nameplate ? { nameplate: field.nameplate } : {}),
     ...(field.program ? { program: field.program } : {}),
+    ...(field.before_by ? { before_by: field.before_by } : {}),
+    ...(field.after_by ? { after_by: field.after_by } : {}),
   }));
 }
 

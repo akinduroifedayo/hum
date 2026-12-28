@@ -26,6 +26,7 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import { wordsOfOrders } from "./agent-fields.ts";
 
 /**
  * Locked weeks (#175; WO rules 17 and 18). Everyone who reads the site's
@@ -234,6 +235,15 @@ async function readWeek(
   ).rows
     .map(weekBaselineOf)
     .filter((b): b is WeekBaseline => b !== null);
+  const words = await wordsOfOrders(
+    db,
+    baselines.flatMap((b) => b.entries.map((e) => e.work_order_id)),
+  );
+  for (const baseline of baselines)
+    baseline.entries = baseline.entries.map((entry) => {
+      const title_by = words.title(entry.work_order_id, entry.title);
+      return title_by ? { ...entry, title_by } : entry;
+    });
   const changes = (
     await db.query(
       `SELECT c.*, c.week_start::text AS week_start, c.from_day::text AS from_day,

@@ -9,6 +9,7 @@ import {
   type ApprovalReassigned,
   type ApprovalReservedParts,
   approvalFacts,
+  creditedWords,
   estimatedCostText,
   labourEstimateText,
   moveReasonProblem,
@@ -474,7 +475,9 @@ export function changeLine(
         ? siteDayTime(item.facts.finish_by, timeZone)
         : field === "reserved_parts"
           ? reservedText(item.facts.reserved_parts, item.currency)
-          : factText[field](item);
+          : field === "title"
+            ? creditedWords(item.work_order.title, item.work_order.title_by)
+            : factText[field](item);
   const when = at && atText(at, timeZone, now);
   if (by && when)
     return value === null

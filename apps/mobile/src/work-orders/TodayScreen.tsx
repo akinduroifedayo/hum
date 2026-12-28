@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/mobile";
 import {
   approvalStopsStart,
   checkList,
+  creditedWords,
   dayLabel,
   openHold,
   siteClock,
@@ -31,6 +32,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
+import { WordsBy } from "../agents/WordsBy";
 import { TextButton } from "../auth/ui";
 import { HomeSection } from "../home/HomeParts";
 import {
@@ -220,7 +222,11 @@ export function TodayScreen({
           offline={offline}
           running={sections.active
             .filter((row) => row.timer.state === "running")
-            .map((row) => row.order.code ?? row.order.title)}
+            .map(
+              (row) =>
+                row.order.code ??
+                creditedWords(row.order.title, row.order.title_by),
+            )}
           onClose={onCloseOnSpot}
         />
       ) : null}
@@ -664,7 +670,7 @@ function NowPlate({
   const label = [
     facts.code,
     order.scheduled_start_time,
-    facts.title,
+    creditedWords(facts.title, order.title_by),
     workOrderStatusLabels[order.status],
     facts.approvalWaits ? null : approvalSpoken(order),
     facts.approvalWaits && `${facts.approval?.label}. ${facts.approvalWaits}`,
@@ -736,6 +742,7 @@ function NowPlate({
         >
           {facts.title}
         </HumText>
+        <WordsBy by={order.title_by} color={ink.quiet} />
         <HumText type="body" text={type.rowMeta} color={ink.quiet}>
           {place}
         </HumText>
@@ -895,7 +902,7 @@ function LaterRow({
   const spoken = [
     facts.code,
     time,
-    facts.title,
+    creditedWords(facts.title, order.title_by),
     workOrderStatusLabels[order.status],
     approvalSpoken(order),
     metaLine(
@@ -960,7 +967,12 @@ function DoneRow({
         siteDayTime: siteDayTime(row.completed_at, data.timeZone),
       })
     : null;
-  const label = [facts.code, facts.title, complete, facts.sync?.label]
+  const label = [
+    facts.code,
+    creditedWords(facts.title, order.title_by),
+    complete,
+    facts.sync?.label,
+  ]
     .filter(Boolean)
     .join(", ");
   return (
@@ -978,6 +990,7 @@ function DoneRow({
         >
           {facts.title}
         </HumText>
+        <WordsBy by={order.title_by} />
         {complete ? (
           <HumText
             type="body"

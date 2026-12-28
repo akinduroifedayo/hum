@@ -418,6 +418,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* A program's name goes under words it would leave no room for (#1475). */
+.audit-record:has(> .words-by) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.audit-record:has(> .words-by) > .audit-record-name {
+  flex: 1 1 6em;
+  max-width: max-content;
+}
+.audit-phone-entry .audit-record:has(> .words-by) > .audit-record-name {
+  flex-basis: 60%;
+}
 /* An integration's name is always there (#1462). Where its badge would push the
    name out, the plug stands in and only a screen reader gets the badge's word. */
 .audit-row .audit-who.is-program {
@@ -1756,6 +1768,18 @@ button.audit-activity-more {
 .audit-row .audit-inline-line {
   flex: 0 1 auto;
   min-width: 0;
+}
+.audit-inline-credited {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.audit-inline-credited > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* Both values are always there. Where they don't fit, each takes half and the
    long one is cut; the entry has them whole. */

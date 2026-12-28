@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import type { FullExportGroup } from "@hum/session";
-import { FULL_EXPORT_GROUPS } from "@hum/session";
+import { creditedWords, FULL_EXPORT_GROUPS, type WordsBy } from "@hum/session";
 import { ZipWriter } from "@zip.js/zip.js";
 import type { PoolClient } from "pg";
+import { wordsOfOrders } from "./agent-fields.ts";
 import { csvCell } from "./csv.ts";
 import {
   CSV_COPIES,
@@ -70,6 +71,16 @@ interface StoredFile {
 }
 
 const encoder = new TextEncoder();
+
+/** What a CSV cell says: cut to fit Excel, with a program named after its own words. */
+export function cellText(
+  value: string | null,
+  by: WordsBy | undefined,
+): string | null {
+  return value !== null && by
+    ? creditedWords(value, by, CELL_MAX)
+    : (value?.slice(0, CELL_MAX) ?? null);
+}
 
 /** Every stored table with its columns and key; refuses one nobody classified. */
 async function storedTables(db: PoolClient): Promise<Table[]> {
@@ -236,6 +247,28 @@ export async function writePackage(
     });
   }
 
+  /** The program whose words a cell still is: a work order's title or description (#1475). */
+  async function programsIn(
+    table: string,
+    headings: readonly string[],
+    batch: readonly { cells: (string | null)[] }[],
+  ): Promise<(cells: (string | null)[], at: number) => WordsBy | undefined> {
+    if (table !== "work_order") return () => undefined;
+    const id = headings.indexOf("id");
+    const words = await wordsOfOrders(
+      db,
+      batch.flatMap(({ cells }) => cells[id] ?? []),
+    );
+    return (cells, at) => {
+      const heading = headings[at];
+      const order = cells[id];
+      const text = cells[at];
+      return order && text && (heading === "title" || heading === "description")
+        ? words[heading](order, text)
+        : undefined;
+    };
+  }
+
   async function* lines(table: Table): AsyncGenerator<Uint8Array> {
     const sql = exportQuery(table.name, table.columns, table.key);
     let written = 0;
@@ -324,24 +357,26 @@ export async function writePackage(
   const copies = [];
   for (const copy of CSV_COPIES) {
     const path = `csv/${copy.name}.csv`;
+    const headings = Object.keys(copy.columns);
     let rows = 0;
     async function* table(): AsyncGenerator<Uint8Array> {
       // Excel reads a CSV as UTF-8 only when it starts with this mark.
-      yield encoder.encode(
-        `\uFEFF${Object.keys(copy.columns).map(csvCell).join(",")}\r\n`,
-      );
+      yield encoder.encode(`\uFEFF${headings.map(csvCell).join(",")}\r\n`);
       for await (const batch of fetched<{ cells: (string | null)[] }>(
         db,
         csvQuery(copy),
         (row) => row.cells.reduce((sum, cell) => sum + (cell?.length ?? 0), 0),
       )) {
         rows += batch.length;
+        const program = await programsIn(copy.table, headings, batch);
         yield encoder.encode(
           batch
             .map(
               ({ cells }) =>
                 `${cells
-                  .map((cell) => csvCell(cell?.slice(0, CELL_MAX) ?? null))
+                  .map((cell, at) =>
+                    csvCell(cellText(cell, program(cells, at))),
+                  )
                   .join(",")}\r\n`,
             )
             .join(""),

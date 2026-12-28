@@ -101,7 +101,13 @@ import {
   siteVisibleTo,
   workOrderVisibleTo,
 } from "./access.ts";
-import { agentFieldsOf, agentGrantFieldsOf } from "./agent-fields.ts";
+import {
+  agentFieldsOf,
+  agentGrantFieldsOf,
+  raisedForGuest,
+  withRaisedBy,
+  withTitleBy,
+} from "./agent-fields.ts";
 import { emitStartedFirst } from "./approval-notices.ts";
 import { createDowntimeService } from "./asset-downtime.ts";
 import {
@@ -458,7 +464,7 @@ async function readUntold(
   const order = toOrder(await readRow(db, id));
   const [approved] = await readApprovals(
     db,
-    [order],
+    await withRaisedBy(db, [order]),
     await rolesOnWorkOrder(db, personId, order),
   );
   return {
@@ -490,6 +496,7 @@ async function readGuestDetail(
   automatic = false,
 ): Promise<WorkOrderDetail> {
   const { approval_asks_on: _, ...full } = await readUntold(db, id, guestId);
+  const order = raisedForGuest(full.work_order);
   const assignedBinCount = (
     await db.query<NonNullable<WorkOrderDetail["assigned_bin_count"]>>(
       `SELECT a.id, b.id AS bin_id, p.name AS part_name,
@@ -542,7 +549,7 @@ async function readGuestDetail(
     ...full,
     guest_rejections: rejected.rows,
     ...(assignedBinCount ? { assigned_bin_count: assignedBinCount } : {}),
-    work_order: guestView(full.work_order, guestId),
+    work_order: guestView(order, guestId),
     events: [],
     holds: [],
     time: full.time.filter((t) => t.person_id === guestId),
@@ -1455,7 +1462,11 @@ export function createWorkOrdersService({
         [siteId],
       );
       const orders = await workOrdersAt(pool, siteId);
-      const shown = await readApprovals(pool, orders, held);
+      const shown = await readApprovals(
+        pool,
+        await withRaisedBy(pool, orders),
+        held,
+      );
       const view = {
         work_orders: shown,
         ...(includeBreakIn
@@ -1705,8 +1716,9 @@ export function createWorkOrdersService({
          ORDER BY w.priority, w.code, w.id`,
         [personId],
       );
+      const rows = await withTitleBy(pool, res.rows, (w) => w.id);
       return {
-        work_orders: await withApprovals(pool, res.rows, {
+        work_orders: await withApprovals(pool, rows, {
           id: personId,
           held: { company: null, site: [], guest: true },
         }),
@@ -2022,7 +2034,10 @@ export function createWorkOrdersService({
       );
       const workOrders = await readApprovals(
         pool,
-        orders.rows.map((r) => toOrder(toRow(r))),
+        await withRaisedBy(
+          pool,
+          orders.rows.map((r) => toOrder(toRow(r))),
+        ),
         held,
       );
       const crews = mayDo(held, "recordAssetDowntime")

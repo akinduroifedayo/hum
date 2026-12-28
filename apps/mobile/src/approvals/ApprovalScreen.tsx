@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/mobile";
 import {
   type ApprovalItem,
   type ApprovalQueueItem,
+  creditedWords,
   estimatedCostText,
   labourEstimateText,
   MAX_WORK_ORDER_REASON_LENGTH,
@@ -29,6 +30,7 @@ import {
   View,
   type ViewInstance,
 } from "react-native";
+import { WordsBy } from "../agents/WordsBy";
 import { FormSheet, InfoRow, OptionSheet } from "../asset-types/ui";
 import { timeText } from "../audit/model.ts";
 import { Field, SegmentedField } from "../auth/ui";
@@ -263,7 +265,12 @@ function ConnectedScreen({
           <Panel>
             <ListRow
               title={row.work_order.title}
-              label={[row.work_order.title, meta, cost].join(", ")}
+              by={row.work_order.title_by}
+              label={[
+                creditedWords(row.work_order.title, row.work_order.title_by),
+                meta,
+                cost,
+              ].join(", ")}
               onPress={() => open(row.approval_id)}
             >
               <Line>{meta}</Line>
@@ -330,6 +337,7 @@ function Facts({
       <Panel style={styles.card}>
         <Line heading>{t("mobile.approvals.why")}</Line>
         <Line>{facts.description || t("mobile.approvals.none")}</Line>
+        <WordsBy by={facts.description_by} />
         <Line>
           {[
             asked(item),
@@ -760,6 +768,7 @@ function ApprovalTitle({
           {item.work_order.title}
         </HumText>
       </View>
+      <WordsBy by={item.work_order.title_by} />
       <Line>
         {[
           item.work_order.code,

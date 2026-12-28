@@ -7,6 +7,7 @@ import {
   reservationLines,
   reservationReadiness,
 } from "./reservation-client.ts";
+import { titleByOf } from "./words-by.ts";
 import { isWorkOrderStatus } from "./work-order-lifecycle.ts";
 
 type PickCommand = Extract<PartKitCommand, { kind: "pick_part_reservation" }>;
@@ -353,6 +354,7 @@ export function partKitClient(request: KitRequest, journal?: KitJournal) {
             ),
             code: nullable(item.code, "kit.code"),
             title: str(item.title, "kit.title"),
+            ...titleByOf(item),
             status: item.status,
           };
         }),

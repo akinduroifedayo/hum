@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { freshDatabase } from "@hum/db/testing";
 import type pg from "pg";
+import { csvCell } from "../src/csv.ts";
+import { cellText } from "../src/full-export-build.ts";
 import {
   CSV_COPIES,
   csvQuery,
@@ -17,6 +19,26 @@ import {
 const FILE = "apps/server/src/full-export-records.ts";
 const CREDENTIAL =
   /hash|secret|token|password|cipher|key|credential|digest|sha256|seal|session|fingerprint|last_?4|last_four|private|certificate|signature/i;
+
+describe("a full export's CSV cell", () => {
+  const by = { agent_name: "Line gateway", kind: "integration" } as const;
+  const tail = " · by Integration Line gateway";
+
+  it("is cut at 32,000 characters: a program's words, never its name", () => {
+    const long = "=".padEnd(40_000, "x");
+    assert.equal(cellText(long, undefined), long.slice(0, 32_000));
+    const cut = cellText(long, by) ?? "";
+    assert.equal(cut.length, 32_000);
+    assert.equal(cut, `${long.slice(0, 31_999 - tail.length)}…${tail}`);
+    assert.equal(csvCell(cut), `"'${cut}"`);
+  });
+
+  it("is a person's words, or nothing, as they are", () => {
+    assert.equal(cellText("Oil leak", undefined), "Oil leak");
+    assert.equal(cellText("Oil leak", by), `Oil leak${tail}`);
+    assert.equal(cellText(null, undefined), null);
+  });
+});
 
 describe("full export records", () => {
   let pool: pg.Pool;

@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/web";
 import {
   createPlannerHome,
   createShortageBoard,
+  creditedWords,
   dayLabel,
   dayWithYear,
   type HomeSummary,
@@ -973,7 +974,9 @@ function StockList({
                   key={job.id}
                   onClick={() => onOpen(target, row.key)}
                 >
-                  {t("web.home.stock.pickFor", { title: job.title })}
+                  {t("web.home.stock.pickFor", {
+                    title: creditedWords(job.title, job.title_by),
+                  })}
                 </LinkButton>
               ) : null;
             })}

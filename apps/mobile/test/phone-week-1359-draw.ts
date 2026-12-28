@@ -152,7 +152,7 @@ export const at = (
 ): Draw =>
   stage(file, name, {
     ...look,
-    more,
+    more: [...more, ...(look.more ?? [])],
     extra: {
       ...base,
       Platform: { OS: look.platform ?? "ios" },

@@ -3,6 +3,7 @@ import { isObject } from "./parse.ts";
 import { can, type Role } from "./roles.ts";
 import { addDays, isDay, siteToday } from "./schedule.ts";
 import { siteDayBoundary } from "./sites.ts";
+import { type TitleBy, titleByOf } from "./words-by.ts";
 import {
   timeSheet,
   type WorkOrderHold,
@@ -38,7 +39,7 @@ export interface PlannerWeekLock {
 }
 
 /** One work order as the week's plan held it at the lock. */
-export interface WeekBaselineEntry {
+export interface WeekBaselineEntry extends TitleBy {
   work_order_id: string;
   code: string;
   title: string;
@@ -198,6 +199,7 @@ function baselineEntryOf(entry: unknown): WeekBaselineEntry | null {
     return null;
   return {
     ...(fixed as { [K in keyof typeof fixed]: string }),
+    ...titleByOf(entry),
     shift_id: placed.shift_id ?? null,
     crew_id: placed.crew_id ?? null,
     lead_id: placed.lead_id ?? null,

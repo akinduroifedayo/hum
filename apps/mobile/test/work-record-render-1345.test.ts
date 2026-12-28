@@ -8,6 +8,7 @@ import {
   phoneSizes,
   phoneType,
 } from "@hum/tokens";
+import { agentRow } from "../src/agents/copy.ts";
 import {
   buttonLook,
   dotsAtLineEnd,
@@ -31,7 +32,8 @@ import {
   recordBarFit,
 } from "../src/work-orders/record-view.ts";
 import { statusLook } from "../src/work-orders/status-color.ts";
-import { styleOf } from "./draw-part.ts";
+import { stage, styleOf } from "./draw-part.ts";
+import { looks } from "./phone-screen.ts";
 import { type Drawn, h, mount } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -419,6 +421,35 @@ describe("the record's top", () => {
         at(saying(above, "Replace the drive belt")).y,
     );
     assert.ok(!says(title(null), "WO-2041"));
+  });
+
+  it("draws the program whose words the title is under it (#1475)", () => {
+    for (const look of looks) {
+      const drawn = stage("work-orders/RecordTop.tsx", "RecordTitle", {
+        ...look,
+        extra: {
+          agentRow,
+          workOrderStatusLabels,
+          unbroken: (text: string) => text,
+        },
+        more: ["agents/ui.tsx", "asset-types/ui.tsx"],
+      });
+      const top = (by?: object) =>
+        drawn({
+          code: null,
+          title: "Outfeed bearing is hot",
+          by,
+          titleRef: { current: null },
+          status: "approved",
+          note: "· P3",
+        });
+      const named = top({ agent_name: "Line Watch", kind: "integration" });
+      saying(named, "Integration");
+      const name = saying(named, "Line Watch");
+      assert.equal(name.props.lines, undefined);
+      assert.ok(at(name).right <= 390.5 && at(name).height > 0);
+      assert.ok(!says(top(), "Integration") && !says(top(), "Line Watch"));
+    }
   });
 
   const machine = (

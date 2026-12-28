@@ -101,6 +101,7 @@ import type { Change, Json, RefusalReason } from "@hum/sync";
 import type { DeviceStore, RefusedChange, SyncState } from "@hum/sync/device";
 import { newDeviceId } from "../auth/device-id.ts";
 import { hasCatalogueParts } from "../parts/part-issue-queue.ts";
+import { quotedTitle, raisedOrders } from "../requests/model.ts";
 import { checklistOf } from "./checklist.ts";
 import { approvalRefusal } from "./copy.ts";
 
@@ -174,6 +175,7 @@ export function workOrdersOf(
   for (const { change } of store.outbox())
     if (change.table === TABLE && change.op === "create")
       made.set(change.record_id, change);
+  const raised = raisedOrders(store, siteId);
   const nodes: WorkOrderNode[] = [];
   const pending: WorkOrderEvent[] = [];
   for (const { record, sync, refusal: latest, media } of store.recordsWithSync(
@@ -242,8 +244,14 @@ export function workOrdersOf(
         made_offline: create?.made_offline ?? true,
         created_at: at,
       });
+    const source = raised.get(order.id);
     nodes.push({
       ...order,
+      ...quotedTitle(source, order.title),
+      // Until anyone changes the description, its words are the program's.
+      ...(source?.description === order.description && {
+        request_raised_by: source.by,
+      }),
       sync,
       media,
       refusal: refusal

@@ -19,6 +19,7 @@ import {
   type SeenChange,
 } from "../approvals-model.ts";
 import { CopyButton, copyText } from "../people/CopyLink.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { checkIcon, checkRows } from "../readiness-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { codeOf } from "../work-orders-model.ts";
@@ -64,6 +65,7 @@ export function ApprovalItemView({
           >
             {work_order.title}
           </Title>
+          <WordsBy by={work_order.title_by} />
           <span className="inbox-meta apv-where">
             <span className="hum-tag-id">{codeOf(work_order)}</span>
             {place ? <span>{place}</span> : null}
@@ -103,7 +105,8 @@ export function ApprovalItemView({
           {t("web.approvals.why")}
         </Section>
         <p className={facts.description ? "apv-words" : "apv-quiet"}>
-          {facts.description ?? t("web.approvals.noDescription")}
+          {facts.description ?? t("web.approvals.noDescription")}{" "}
+          <WordsBy by={facts.description_by} />
         </p>
         <p className="apv-quiet">
           {[

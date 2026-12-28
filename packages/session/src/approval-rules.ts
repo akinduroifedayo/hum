@@ -11,6 +11,7 @@ import {
   str,
 } from "./parse.ts";
 import { type Role, roles } from "./roles.ts";
+import { type TitleBy, titleByOf } from "./words-by.ts";
 import {
   type ApprovalAsksOn,
   type ApprovalWaitsFor,
@@ -93,7 +94,7 @@ export interface ApprovalRulesView {
 }
 
 /** A work order that waits under a rule, as its setup lists it. */
-export interface ApprovalWaiting {
+export interface ApprovalWaiting extends TitleBy {
   rule_id: string;
   /** The work order's. */
   id: string;
@@ -411,6 +412,7 @@ function parseWaiting(value: unknown): ApprovalWaiting {
     id: str(row.id, "waiting.id"),
     code: row.code === null ? null : str(row.code, "waiting.code"),
     title: str(row.title, "waiting.title"),
+    ...titleByOf(row),
     estimated_cost:
       row.estimated_cost === null
         ? null

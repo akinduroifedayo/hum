@@ -1362,3 +1362,33 @@ for (const platform of ["android", "ios"] as const)
       }
       assert.equal(calls.filter((c) => c.body).length, 1);
     });
+
+test("the queue and the item name the program whose words the work order keeps (#1475)", async () => {
+  const LINE = { agent_name: "Line Watch", kind: "integration" };
+  const { store, server } = setup();
+  const theirs = item("a");
+  const named = {
+    ...theirs,
+    work_order: { ...theirs.work_order, title_by: LINE },
+    facts: { ...theirs.facts, description_by: LINE },
+  };
+  server.list = () => ({ ...queue, items: [named, item("b")] });
+  server.get = (id) => (id === "a" ? named : item(id));
+  await store.queue();
+  const show = screen(store);
+  const labels = pressable(show()).map((p) => String(p.props.label));
+  assert.ok(
+    labels.some((l) =>
+      l.startsWith("Repair pump a · by Integration Line Watch, "),
+    ),
+    labels.join(" | "),
+  );
+  assert.ok(labels.some((l) => l.startsWith("Repair pump b, ")));
+  assert.equal(texts(show()).filter((p) => said(p) === "Line Watch").length, 1);
+  store.open("a");
+  await tick();
+  assert.equal(texts(show()).filter((p) => said(p) === "Line Watch").length, 2);
+  store.open("b");
+  await tick();
+  assert.ok(!texts(show()).some((p) => said(p) === "Line Watch"));
+});

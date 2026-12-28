@@ -3,6 +3,7 @@ import {
   type EmailUpdates,
   isLocked,
   mayHere,
+  type RequestRaisedBy,
   type Session,
   type SitePerson,
   type SiteRequest,
@@ -90,6 +91,22 @@ export function sourceLine(
 }
 
 /**
+ * After the name of the agent or integration that raised a request (#1475):
+ * `Tue 23 Dec, 07:52 · confirmed by Lena Okafor`, or the time alone when it
+ * was sent under a grant.
+ */
+export function raisedLine(
+  raisedBy: RequestRaisedBy,
+  createdAt: string,
+  timeZone: string,
+): string {
+  const { confirmed_by_name: name, edited } = raisedBy;
+  const at = siteDayTime(createdAt, timeZone);
+  if (!name) return at;
+  return `${at} · ${edited ? words.raisedEdited(name) : words.raisedConfirmed(name)}`;
+}
+
+/**
  * What follows the state: `Last updated 07:44` when the request shown may be
  * old, else how long it has waited. A decided request needs neither.
  */
@@ -143,8 +160,12 @@ export function emailLine(updates: EmailUpdates | undefined): string | null {
   return updates === "stopped" ? words.emailStopped : words.emailNone;
 }
 
-export function saysNothingSent(updates: EmailUpdates | undefined): boolean {
-  return updates === undefined || updates === "none";
+export function saysNothingSent(
+  updates: EmailUpdates | undefined,
+  raisedBy?: RequestRaisedBy,
+): boolean {
+  // A program has no link to follow its request on (#1475).
+  return !raisedBy && (updates === undefined || updates === "none");
 }
 
 export function seesRequesterAddress(session: Session): boolean {

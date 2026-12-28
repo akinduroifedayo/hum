@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
-import { rejectStarters, triageFields } from "@hum/session";
+import { rejectStarters, titleFromRequest, triageFields } from "@hum/session";
 import type { ServerRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
@@ -20,11 +20,14 @@ import {
   mayTakeBack,
   mergeChoices,
   queuedState,
+  raisedByLine,
   reportPhotoIds,
   requestsOf,
   type TriageOrder,
 } from "../src/requests/model.ts";
 import { reaches, tabLayout } from "../src/shell/tabs.ts";
+import { workRowOf } from "../src/work-orders/list.ts";
+import { workOrdersOf } from "../src/work-orders/store.ts";
 import { assertNoBannedTerms } from "./glossary.ts";
 
 const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
@@ -388,5 +391,209 @@ describe("the phone's Requests section (#168)", () => {
           ? Object.values(v).flatMap(strings)
           : [];
     assertNoBannedTerms([...strings(requestsCopy), ...rejectStarters]);
+  });
+});
+
+describe("a program's request with no signal (#1475)", () => {
+  const raised_by = {
+    agent_id: "d0000000-0000-4000-8000-000000000001",
+    agent_name: "Line Watch",
+    kind: "integration",
+    confirmed_by_name: "Lena Okafor",
+    edited: false,
+  };
+  const WORDS = "Grinding noise from the drive end.";
+  const order = (description: string): ServerRow => ({
+    id: WO,
+    site_id: SITE,
+    code: "WO-1050",
+    asset_id: MOTOR,
+    location_id: HALL,
+    title: "Check the drive end",
+    description,
+    work_type: "corrective",
+    status: "approved",
+    status_since: "2026-12-04T08:00:00.000Z",
+    urgency: "normal",
+    priority: 3,
+    target_from: "2026-12-04T08:00:00.000Z",
+    finish_by: "2026-12-05T08:00:00.000Z",
+    readiness: [],
+    created_by: "e0000000-0000-4000-8000-000000000001",
+    created_at: "2026-12-04T08:00:00.000Z",
+    version: 1,
+    field_versions: {},
+  });
+  const me = {
+    id: "e0000000-0000-4000-8000-000000000001",
+    name: "Priya Nair",
+    role: "Planner" as const,
+  };
+  const onOrder = (store: DeviceStore) =>
+    workOrdersOf(store, SITE, me, []).orders[0]?.request_raised_by;
+
+  it("keeps the program and who confirmed it in the phone's own rows", () => {
+    const store = storeWith([
+      ["request", request(NEW, { raised_by })],
+      ["request", request(OLD)],
+    ]);
+    const rows = requestsOf(store, SITE, ["Planner"], NOW, TZ)?.rows ?? [];
+    const by = (id: string) =>
+      rows.find(({ request }) => request.id === id)?.request.raised_by;
+    assert.deepEqual(by(NEW), raised_by);
+    assert.equal(by(OLD), undefined, "a person's request says nothing new");
+  });
+
+  it("names it on the work order its words went into, until they change", () => {
+    const approved = {
+      state: "approved",
+      work_order_id: WO,
+      decided_at: "2026-12-04T08:00:00.000Z",
+      raised_by,
+    };
+    const store = storeWith([
+      ["request", request(DONE, approved)],
+      ["work_order", order(WORDS)],
+    ]);
+    const by = onOrder(store);
+    assert.equal(by?.raised_at, "2026-12-04T07:38:00.000Z");
+    assert.equal(
+      by && raisedByLine(by, "07:38"),
+      "Raised by Integration Line Watch · 07:38 · confirmed by Lena Okafor",
+    );
+    pull(store, [["work_order", { ...order("Bearing is worn"), version: 2 }]]);
+    assert.equal(onOrder(store), undefined);
+
+    const merged = storeWith([
+      ["request", request(DONE, { ...approved, state: "merged" })],
+      ["work_order", order(WORDS)],
+    ]);
+    assert.equal(onOrder(merged), undefined, "a merge copies no words");
+  });
+
+  it("names it on the title while that quotes the request, with no signal", () => {
+    const LINE = { agent_name: "Line Watch", kind: "integration" };
+    const long = `${"Vibration on the outfeed drive ".repeat(5)}again`;
+    const titled = (title: string, version = 1): [string, ServerRow] => [
+      "work_order",
+      { ...order("Bearing is worn"), title, version },
+    ];
+    const source = (over: Partial<ServerRow> = {}): [string, ServerRow] => [
+      "request",
+      request(DONE, {
+        state: "approved",
+        work_order_id: WO,
+        decided_at: "2026-12-04T08:00:00.000Z",
+        raised_by,
+        ...over,
+      }),
+    ];
+    const shown = (store: DeviceStore) => {
+      const [found] = workOrdersOf(store, SITE, me, []).orders;
+      assert.ok(found);
+      return found;
+    };
+    const store = storeWith([source(), titled(WORDS)]);
+    assert.deepEqual(shown(store).title_by, LINE);
+    assert.equal(shown(store).request_raised_by, undefined, "judged apart");
+    const row = workRowOf(
+      shown(store),
+      {
+        orders: [],
+        assets: [],
+        places: [],
+        holds: [],
+        schedule: { people: [], crews: [], shifts: [] },
+        timeZone: TZ,
+        personId: me.id,
+      },
+      { now: NOW.getTime(), plan: false, large: false },
+    );
+    assert.deepEqual(row.title_by, LINE);
+    assert.match(row.spoken, /drive end\. · by Integration Line Watch/);
+    pull(store, [titled("Swap the bearing", 2)]);
+    assert.ok(!("title_by" in shown(store)));
+    pull(store, [titled(WORDS, 3)]);
+    assert.deepEqual(shown(store).title_by, LINE, "typed back");
+
+    const cut = titleFromRequest(long);
+    assert.ok(cut.endsWith("…"));
+    const lengthy = storeWith([source({ description: long }), titled(cut)]);
+    assert.deepEqual(shown(lengthy).title_by, LINE);
+    for (const none of [{ state: "merged" }, { raised_by: undefined }])
+      assert.ok(
+        !("title_by" in shown(storeWith([source(none), titled(WORDS)]))),
+      );
+    // A guest's phone holds no requests: its order comes with the mark.
+    const guests = storeWith([
+      ["work_order", { ...order(WORDS), title: WORDS, title_by: LINE }],
+    ]);
+    assert.deepEqual(shown(guests).title_by, LINE);
+  });
+
+  it("names it in the Inbox, on a clash and on the request itself", () => {
+    const LINE = { agent_name: "Line Watch", kind: "integration" };
+    const clash = (table_name: string, record_id: string): ServerRow => ({
+      id: "f0000000-0000-4000-8000-000000000001",
+      site_id: SITE,
+      table_name,
+      record_id,
+      field: "description",
+      status: "open",
+      version: 1,
+      field_versions: {},
+      detail: true,
+      base_value: "a",
+      server_value: "b",
+      client_value: "c",
+      base_field_version: 0,
+      server_field_version: 1,
+      client_person_id: me.id,
+      client_device_id: "phone-1",
+      client_name: "Priya Sample",
+      client_device: "phone",
+      client_made_at: "2026-12-04T09:52:00.000Z",
+      client_made_offline: true,
+      client_received_at: "2026-12-04T10:20:00.000Z",
+      created_at: "2026-12-04T10:20:00.000Z",
+      server_steps: [],
+      resolution: null,
+      resolved_value: null,
+      resolved_name: null,
+    });
+    const by = (table: string, id: string, title: string, raised = true) => {
+      const store = storeWith([
+        [
+          "request",
+          request(DONE, {
+            state: "approved",
+            work_order_id: WO,
+            decided_at: "2026-12-04T08:00:00.000Z",
+            ...(raised && { raised_by }),
+          }),
+        ],
+        ["work_order", { ...order(WORDS), title }],
+        ["sync_conflict", clash(table, id)],
+      ]);
+      const [item] = inboxOf(store, SITE, ["Planner"]).items;
+      assert.ok(item?.kind === "clash" && item.record);
+      return item.record.by;
+    };
+    assert.deepEqual(by("work_order", WO, WORDS), LINE);
+    assert.equal(by("work_order", WO, "Swap the bearing"), undefined);
+    assert.deepEqual(by("request", DONE, WORDS), LINE);
+    assert.equal(by("request", DONE, WORDS, false), undefined);
+  });
+
+  it("says a grant's request without a person, and an edited one as edited", () => {
+    const by = { ...raised_by, kind: "agent" as const };
+    assert.equal(
+      raisedByLine({ ...by, confirmed_by_name: null }),
+      "Raised by Agent Line Watch",
+    );
+    assert.equal(
+      raisedByLine({ ...by, edited: true }),
+      "Raised by Agent Line Watch · edited and confirmed by Lena Okafor",
+    );
   });
 });

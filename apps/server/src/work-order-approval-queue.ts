@@ -3,9 +3,11 @@ import type {
   ApprovalItem,
   ApprovalQueue,
   ApprovalQueueItem,
+  TitleBy,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { mayDo, siteVisibleTo } from "./access.ts";
+import { withTitleBy, wordsOfOrders } from "./agent-fields.ts";
 import { askingRule } from "./approval-rules.ts";
 import {
   ASKERS,
@@ -34,7 +36,7 @@ import { readRow } from "./work-orders.ts";
 
 type Db = Pool | PoolClient;
 
-interface SummaryRow extends AskedOf, RaisedBy {
+interface SummaryRow extends AskedOf, RaisedBy, TitleBy {
   id: string;
   approver_name: string | null;
   backup_name: string;
@@ -88,12 +90,17 @@ async function summaries(
      ORDER BY a.created_at, a.id`,
     [approvals, sessionText("session.records.unplacedAssets")],
   );
-  return rows;
+  return withTitleBy(db, rows, (row) => row.order_id);
 }
 
 const summaryOf = (row: SummaryRow) => ({
   approval_id: row.id,
-  work_order: { id: row.order_id, code: row.code, title: row.title },
+  work_order: {
+    id: row.order_id,
+    code: row.code,
+    title: row.title,
+    ...(row.title_by && { title_by: row.title_by }),
+  },
   asset:
     row.asset_id && row.asset_name !== null
       ? { id: row.asset_id, code: row.asset_code, name: row.asset_name }
@@ -206,6 +213,14 @@ export function approvalItem(
       ? (await waitingNow(db, { orders: [row.order_id] }))[0]
       : undefined;
     const read = await factsNow(db, row.site_id, row.order_id);
+    const { description } = read.facts;
+    const description_by =
+      description === null
+        ? undefined
+        : (await wordsOfOrders(db, [row.order_id])).description(
+            row.order_id,
+            description,
+          );
     const { rows: ended } = await db.query<{ id: string; name: string }>(
       `SELECT p.id, p.name FROM work_order_approval a JOIN person p ON p.id::text = a.updated_by
        WHERE a.id = $1 AND a.state = 'ended'`,
@@ -230,7 +245,7 @@ export function approvalItem(
       waits_for: now?.approval.waits_for ?? null,
       backup: now?.approval.backup ?? null,
       waits_for_me: mayDecide,
-      facts: read.facts,
+      facts: { ...read.facts, ...(description_by && { description_by }) },
       rule: { id: row.rule_id, name: row.rule_name },
       matched: row.matched,
       readiness: (await readRow(db, row.order_id)).readiness,

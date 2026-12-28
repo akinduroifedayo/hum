@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/web";
 import { type WorkOrder, workOrderStatusLabels } from "@hum/session";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { TypeIconSvg } from "../asset-types/Drawing.tsx";
+import { WordsBy } from "../people/WordsBy.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { orderState } from "../work-order-approval-model.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
@@ -198,6 +199,64 @@ function QueueRow({
       : orderState(order).showStatus
         ? orderState(order).approval
         : null;
+  // When the state needs the right end of line two, share line one with
+  // Priority 1 so the ID and the program can stay together below it.
+  const priorityAbove =
+    order.title_by && (state || approval) && order.priority === 1;
+  const priority = (
+    <span className={order.priority === 1 ? "nq-priority" : "sr-only"}>
+      {words.priority(order.priority)}
+    </span>
+  );
+  const heading = (
+    <>
+      <span className="nq-title">{order.title}</span>
+      {priorityAbove ? priority : null}
+      <span className={`nq-when${late ? " is-late" : ""}`}>
+        {late && finish.kind === "day" ? (
+          <span className="sr-only">{t("web.orderPage.late")} </span>
+        ) : null}
+        {finishWords(finish)}
+      </span>
+    </>
+  );
+  const place = <span className="nq-place">{placeCode(order)}</span>;
+  const facts = (
+    <>
+      <span className="nq-code">{codeOf(order)}</span>
+      {order.title_by ? null : place}
+      {isStopped(order) ? (
+        <span className="nq-stopped">
+          <Icon id="downtime" size={13} />
+          <span className="sr-only">{t("web.orderPage.machineStopped")}</span>
+        </span>
+      ) : null}
+      <WordsBy by={order.title_by} />
+      {priorityAbove ? null : priority}
+    </>
+  );
+  const meta = (
+    <span className="nq-meta">
+      {order.title_by ? (
+        <>
+          <span className="nq-required">{facts}</span>
+          {place}
+        </>
+      ) : (
+        facts
+      )}
+    </span>
+  );
+  const approved = approval ? (
+    <span className="nq-approval">
+      <span className="sr-only">{workOrderStatusLabels[order.status]}. </span>
+      <ApprovalWords mark={approval} />
+    </span>
+  ) : null;
+  // With no other state between them, a program and an approval share a line
+  // that breaks only where the name would be cut to a letter or two.
+  const shared =
+    order.title_by && approval && (!state || state.kind === "approval");
   return (
     <li>
       <button
@@ -227,28 +286,19 @@ function QueueRow({
             <Icon id="pin" size={18} />
           )}
         </span>
-        <span className="nq-title">{order.title}</span>
-        <span className={`nq-when${late ? " is-late" : ""}`}>
-          {late && finish.kind === "day" ? (
-            <span className="sr-only">{t("web.orderPage.late")} </span>
-          ) : null}
-          {finishWords(finish)}
-        </span>
-        <span className="nq-meta">
-          <span className="nq-code">{codeOf(order)}</span>
-          <span className="nq-place">{placeCode(order)}</span>
-          {isStopped(order) ? (
-            <span className="nq-stopped">
-              <Icon id="downtime" size={13} />
-              <span className="sr-only">
-                {t("web.orderPage.machineStopped")}
-              </span>
-            </span>
-          ) : null}
-          <span className={order.priority === 1 ? "nq-priority" : "sr-only"}>
-            {words.priority(order.priority)}
+        {priorityAbove ? (
+          <span className="nq-heading">{heading}</span>
+        ) : (
+          heading
+        )}
+        {shared ? (
+          <span className="nq-line">
+            {meta}
+            {approved}
           </span>
-        </span>
+        ) : (
+          meta
+        )}
         {state?.kind === "status" ? (
           <StatusPill status={state.status} className="pill-end" />
         ) : state && state.kind !== "approval" ? (
@@ -256,14 +306,7 @@ function QueueRow({
             {rowStateWord(state)}
           </span>
         ) : null}
-        {approval ? (
-          <span className="nq-approval">
-            <span className="sr-only">
-              {workOrderStatusLabels[order.status]}.{" "}
-            </span>
-            <ApprovalWords mark={approval} />
-          </span>
-        ) : null}
+        {shared ? null : approved}
       </button>
     </li>
   );

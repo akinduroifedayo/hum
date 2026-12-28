@@ -12,8 +12,8 @@ import { workOrderMoveKinds } from "@hum/session";
  *   priority override, each of which becomes a proposal for a person to
  *   confirm (#572) or is saved under an Admin's grant (#573), the asset and
  *   location create and edit and a request's triage decision, the same way
- *   (#575), a meter reading, the same way (#1472), and the MCP endpoint
- *   (#574).
+ *   (#575), a meter reading, the same way (#1472), a new request, the same
+ *   way (#1475), and the MCP endpoint (#574).
  * - `person_only`: sign-in, a person's own account, devices, inbox and saved
  *   Backlog and PM compliance views, everything on their Home and Monitor,
  *   report editing and personal runs, chart Insights, their own requests, links,
@@ -65,6 +65,8 @@ const WRITES_ALLOWED: ReadonlySet<string> = new Set([
   "PATCH /api/work-orders/:id/comments/:commentId",
   // i18n-ignore: a route; with an agent's key it withdraws its own comment (#1473)
   "POST /api/work-orders/:id/comments/:commentId/withdraw",
+  // i18n-ignore: a route; with an agent's key it makes a proposal or, under a grant, sends the request to triage (#1475)
+  "POST /api/sites/:siteId/requests",
   // i18n-ignore: a route; the MCP endpoint writes nothing itself, and each tool call inside it is judged here as its own /api call (#574)
   "POST /api/mcp",
 ]);

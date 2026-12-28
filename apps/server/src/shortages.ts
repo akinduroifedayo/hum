@@ -7,6 +7,7 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { mayDo, workOrderVisibleTo } from "./access.ts";
+import { wordsOfOrders } from "./agent-fields.ts";
 import { readSnapshot } from "./backlog.ts";
 import { readSitePickList } from "./part-reservation-store.ts";
 import { pmShared } from "./pms.ts";
@@ -100,7 +101,17 @@ async function readShortages(
      ORDER BY p.name, r.name, p.id, r.id`,
     [site, person],
   );
-  return rows;
+  const words = await wordsOfOrders(
+    db,
+    rows.flatMap((row) => row.jobs.map((job) => job.id)),
+  );
+  return rows.map((row) => ({
+    ...row,
+    jobs: row.jobs.map((job) => {
+      const title_by = words.title(job.id, job.title);
+      return title_by ? { ...job, title_by } : job;
+    }),
+  }));
 }
 
 async function readKits(
@@ -112,7 +123,8 @@ async function readKits(
   const list = await readSitePickList(db, person, site);
   if ("error" in list) return null;
   return list.items.flatMap((item) => {
-    const { work_order_id, code, title, status, scheduled_day } = item;
+    const { work_order_id, code, title, title_by, status, scheduled_day } =
+      item;
     const lines = item.reservations.filter((line) => line.reserved > 0).length;
     if (
       lines === 0 ||
@@ -123,7 +135,16 @@ async function readKits(
       return [];
     const short = item.reservations.filter((line) => line.shortage > 0).length;
     return [
-      { work_order_id, code, title, status, scheduled_day, lines, short },
+      {
+        work_order_id,
+        code,
+        title,
+        ...(title_by && { title_by }),
+        status,
+        scheduled_day,
+        lines,
+        short,
+      },
     ];
   });
 }

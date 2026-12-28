@@ -6,6 +6,7 @@ import {
   type NotificationKind,
   type NotificationWhatParams,
 } from "./notifications.ts";
+import { type TitleBy, titleByOf } from "./words-by.ts";
 import { isWorkOrderStatus } from "./work-order-lifecycle.ts";
 
 /**
@@ -46,7 +47,7 @@ export interface NotificationEntry {
   comment_id: string | null;
 }
 
-export interface NotificationView {
+export interface NotificationView extends TitleBy {
   id: string;
   site_id: string | null;
   kind: NotificationKind;
@@ -76,7 +77,7 @@ export interface NotificationPage {
   next: string | null;
 }
 
-export interface UpgradeOrder {
+export interface UpgradeOrder extends TitleBy {
   id: string;
   code: string | null;
   title: string;
@@ -118,7 +119,12 @@ export function parseUpgradeOrdersPage(value: unknown): UpgradeOrdersPage {
       const order = object(value);
       const id = uuidOf(order.id);
       if (!id) throw new BadAnswer();
-      return { id, code: textOrNull(order.code), title: text(order.title) };
+      return {
+        id,
+        code: textOrNull(order.code),
+        title: text(order.title),
+        ...titleByOf(order),
+      };
     }),
     next: textOrNull(next),
   };
@@ -251,6 +257,7 @@ function rowOf(v: unknown): NotificationView | null {
     ...(typeof r.approval_id === "string" && { approval_id: r.approval_id }),
     code: textOrNull(r.code),
     title: textOrNull(r.title),
+    ...titleByOf(r),
     what,
     actor: actorOf(r.actor),
     at: instant(r.at),
