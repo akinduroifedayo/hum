@@ -6,7 +6,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import "./drive-component.ts";
 
 // Settings › Full export (#1466) stays in the tray of the settings pages that
-// pass their links on one by one.
+// pass their links on one by one. The Shell provides its row to every tray.
+
+const { FullExportTrayContext } = await import(
+  "../src/full-export/FullExportTray.tsx"
+);
 
 const pages: [string, () => Promise<unknown>][] = [
   [
@@ -45,19 +49,23 @@ const pages: [string, () => Promise<unknown>][] = [
 for (const [name, load] of pages)
   it(`${name} links to Full export for a person who may make one`, async () => {
     const Page = (await load()) as ComponentType<Record<string, unknown>>;
-    const drawn = (nav: object) =>
+    const drawn = (row: { toFinish: number; onOpen: () => void } | null) =>
       renderToStaticMarkup(
-        createElement(Page, {
-          api: {},
-          session: sampleSession,
-          site: sampleSession.sites[0],
-          organisation: "Northfield Foods",
-          online: true,
-          layout: "wide",
-          notify() {},
-          nav,
-        }),
+        createElement(
+          FullExportTrayContext.Provider,
+          { value: row },
+          createElement(Page, {
+            api: {},
+            session: sampleSession,
+            site: sampleSession.sites[0],
+            organisation: "Northfield Foods",
+            online: true,
+            layout: "wide",
+            notify() {},
+            nav: {},
+          }),
+        ),
       );
-    assert.match(drawn({ onFullExport() {} }), />Full export</);
-    assert.doesNotMatch(drawn({}), />Full export</);
+    assert.match(drawn({ toFinish: 0, onOpen() {} }), />Full export</);
+    assert.doesNotMatch(drawn(null), />Full export</);
   });

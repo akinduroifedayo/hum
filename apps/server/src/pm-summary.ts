@@ -3,6 +3,7 @@ import { localClock } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { wallInstant } from "./due-work.ts";
 import { emitEvent } from "./events.ts";
+import { type Restored, restoredFrom } from "./since-restore.ts";
 
 /**
  * The daily PM summary (#524): a site's Planners get one notification a day
@@ -14,7 +15,7 @@ import { emitEvent } from "./events.ts";
  * Covered orders are found by id, not by time window, so one committed after
  * a summary, though dated before it, is in the next day's. One summary per
  * site day, written under a lock per site, holds across restarts and server
- * processes.
+ * processes. Orders made before a restore are in none after it (#1487).
  */
 
 const SYSTEM_PM_SUMMARY = "system:pm-summary";
@@ -39,6 +40,7 @@ async function uncovered(
   db: Db,
   siteId: string,
   before: Date,
+  restored: Restored | null,
 ): Promise<string[]> {
   const res = await db.query<{ id: string }>(
     `SELECT e.record_id::text AS id FROM hum_event e
@@ -47,9 +49,12 @@ async function uncovered(
          SELECT 1 FROM hum_event s
          WHERE s.kind = 'pm_work_orders_summary' AND s.site_id = $1 AND s.record_id = $1
            AND s.payload->'work_order_ids' ? e.record_id::text)
+       AND ($3::bigint IS NULL OR NOT EXISTS (
+         SELECT 1 FROM audit_entry a
+         WHERE a.table_name = 'work_order' AND a.record_id = e.record_id AND a.id < $3))
      GROUP BY e.record_id
      ORDER BY min(e.created_at), e.record_id`,
-    [siteId, before],
+    [siteId, before, restored?.entry ?? null],
   );
   return res.rows.map((r) => r.id);
 }
@@ -60,11 +65,12 @@ async function summarise(
   day: string,
   cutoff: Date,
   now: Date,
+  restored: Restored | null,
 ): Promise<boolean> {
   // Most minutes there is nothing to do: look before taking the lock.
   if (
     (await summarised(pool, siteId, day)) ||
-    (await uncovered(pool, siteId, cutoff)).length === 0
+    (await uncovered(pool, siteId, cutoff, restored)).length === 0
   )
     return false;
   return withActor(pool, SYSTEM_PM_SUMMARY, async (tx) => {
@@ -76,7 +82,7 @@ async function summarise(
       [siteId],
     );
     if (await summarised(tx.client, siteId, day)) return false;
-    const ids = await uncovered(tx.client, siteId, cutoff);
+    const ids = await uncovered(tx.client, siteId, cutoff, restored);
     if (ids.length === 0) return false;
     await emitEvent(tx, {
       kind: "pm_work_orders_summary",
@@ -94,12 +100,14 @@ export async function sweepPmSummaries(pool: Pool, now: Date): Promise<number> {
   const sites = await pool.query<{ id: string; time_zone: string }>(
     "SELECT id, time_zone FROM site WHERE deleted_at IS NULL ORDER BY id",
   );
+  const restored = await restoredFrom(pool);
   let written = 0;
   for (const site of sites.rows) {
     const { day } = localClock(now, site.time_zone);
     const cutoff = wallInstant(`${day} ${SUMMARY_CLOCK}`, site.time_zone);
     if (now.getTime() < cutoff.getTime()) continue;
-    if (await summarise(pool, site.id, day, cutoff, now)) written += 1;
+    if (await summarise(pool, site.id, day, cutoff, now, restored))
+      written += 1;
   }
   return written;
 }

@@ -3,12 +3,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
-import { movementMoney, UNDO_MS, wasNowOf } from "@hum/session";
+import {
+  conflictFieldLabel,
+  movementMoney,
+  UNDO_MS,
+  wasNowOf,
+} from "@hum/session";
 import type { Receipt, RefusalReason, ServerRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import { formLook } from "../src/auth/look.ts";
 import {
   deviceLabel,
+  inboxCopy,
   notAppliedReason,
   notAppliedTitle,
   reviewTitle,
@@ -31,6 +38,8 @@ import {
   settleFields,
   shownAt,
 } from "../src/inbox/model.ts";
+
+import { mount } from "./render-bar.ts";
 
 const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
 const PUMP = "0d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6";
@@ -405,6 +414,84 @@ describe("the phone's Conflict Inbox (#76)", () => {
       notAppliedReason(refusal),
       "This asset is no longer available at this site.",
     );
+  });
+
+  it("renders the unavailable queued move with Discard and no resend", () => {
+    const store = storeWith([["asset", { ...location, state: "in_service" }]]);
+    const id = store.command("asset", PUMP, {
+      kind: "move",
+      from: { location_id: SITE, parent_id: null },
+      to: { location_id: CONFLICT, parent_id: null },
+    });
+    store.queueSaved();
+    store.beginSession("old-install");
+    store.beginSession("restored-install");
+    store.applyPull({
+      sites: [SITE],
+      pages: [{ site_id: SITE, cursor: "restored", rows: [], more: false }],
+    });
+    store.markUploading([id]);
+    store.applyReceipts([
+      { change_id: id, outcome: "refused", reason: "unknown_record" },
+    ]);
+    const item = inboxOf(store, SITE, ["Planner"]).items[0];
+    assert.equal(item?.kind, "not_applied");
+    const sheet = mount(
+      {
+        platform: "ios",
+        fontScale: 1,
+        width: 375,
+        sync: { kind: "synced", ago: "just-now" },
+      },
+      "inbox/InboxTab.tsx",
+      "NotAppliedSheet",
+      {
+        copy: inboxCopy,
+        conflictFieldLabel,
+        formLook,
+        notAppliedChoices,
+        notAppliedReason,
+        notAppliedTitle,
+        useSentDraft: () => ({ changed: false }),
+        useFormChanged: () => {},
+      },
+      [
+        "asset-types/ui.tsx",
+        "auth/ui.tsx",
+        "work-orders/blocks.tsx",
+        "inbox/ItemButton.tsx",
+        "locations/LocationRow.tsx",
+      ],
+    );
+    const discarded: string[] = [];
+    const drawn = sheet
+      .show(() => ({
+        item,
+        discardOnly: false,
+        show: JSON.stringify,
+        actions: { discard: (change: string) => discarded.push(change) },
+        onDone: () => {},
+      }))
+      .at(-1);
+    assert.ok(drawn);
+    assert.ok(
+      drawn.parts.some(
+        ({ props }) =>
+          props.children === "This asset is no longer available at this site.",
+      ),
+    );
+    const buttons = drawn.parts.filter(
+      ({ type }) => typeof type === "function" && type.name === "ItemButton",
+    );
+    assert.deepEqual(
+      buttons.map(({ props }) => props.label),
+      [inboxCopy.discard],
+    );
+    const discard = buttons[0]?.props.onPress;
+    assert.equal(typeof discard, "function");
+    (discard as () => void)();
+    assert.deepEqual(discarded, [id]);
+    sheet.unmount();
   });
 
   it("offers Correct and resend only for a value that wasn't valid", () => {

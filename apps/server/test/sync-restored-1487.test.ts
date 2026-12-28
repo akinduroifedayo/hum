@@ -10,6 +10,7 @@ import type {
   PushResponse,
   Receipt,
 } from "@hum/sync";
+import { SyncEngine } from "@hum/sync/device";
 import { PHOTO_PAGE_LIMIT } from "../src/sync.ts";
 import {
   PASSWORD,
@@ -322,5 +323,443 @@ describe("phones after a restore into a new cluster (#1487)", () => {
     await h.pool.query("UPDATE sync_epoch SET id = id");
     const { rows } = await download("Planner", cursors);
     assert.ok(names(rows).includes("Packer waiting"));
+  });
+});
+
+describe("a phone returning to an export (#1487)", () => {
+  async function version(token: string) {
+    const answer = await h.app.request("/api/session", {
+      headers: h.bearer(token),
+    });
+    assert.equal(answer.status, 200);
+    const { sync_identity } = (await answer.json()) as {
+      sync_identity: string;
+    };
+    assert.ok(sync_identity);
+    return sync_identity;
+  }
+
+  it("rejects stale sync before a write, even without a session row, and distinguishes successive restores", async () => {
+    const phone = await h.signIn(h.admin);
+    const first = await version(phone.token);
+    assert.equal(await version((await h.signIn(h.admin)).token), first);
+    const guestVersion = await version(tokens.Guest);
+    assert.notEqual(guestVersion, first);
+    const mismatch = await h.app.request("/api/session", {
+      headers: {
+        ...h.bearer(phone.token),
+        "x-hum-sync-identity": guestVersion,
+      },
+    });
+    assert.equal(mismatch.status, 401);
+    assert.deepEqual(await mismatch.json(), { error: "signed_out" });
+    for (const identity of [
+      first,
+      guestVersion,
+      `${"0".repeat(64)}.${"1".repeat(64)}`,
+    ]) {
+      const anonymous = await h.app.request("/api/session", {
+        headers: { "x-hum-sync-identity": identity },
+      });
+      assert.equal(anonymous.status, 401);
+      assert.deepEqual(await anonymous.json(), { error: "signed_out" });
+    }
+    const { rows } = await h.pool.query<{ id: string }>(
+      "SELECT id FROM sync_epoch",
+    );
+    assert.equal(first.includes(rows[0]?.id ?? ""), false);
+    await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+    const second = await version(phone.token);
+    assert.notEqual(second, first);
+    for (const identity of [
+      guestVersion,
+      `${"0".repeat(64)}.${"1".repeat(64)}`,
+    ]) {
+      const other = await h.app.request("/api/session", {
+        headers: {
+          ...h.bearer(phone.token),
+          "x-hum-sync-identity": identity,
+        },
+      });
+      assert.equal(other.status, 401);
+      assert.deepEqual(await other.json(), { error: "signed_out" });
+    }
+    await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+    const third = await version(phone.token);
+    assert.notEqual(third, first);
+    assert.notEqual(third, second);
+    for (const token of [phone.token, "x".repeat(43)]) {
+      for (const identity of [first, second]) {
+        const answer = await h.app.request("/api/sync/push", {
+          method: "POST",
+          headers: {
+            ...h.bearer(token),
+            "content-type": "application/json",
+            "x-hum-sync-identity": identity,
+          },
+          body: JSON.stringify({ changes: [] }),
+        });
+        assert.equal(answer.status, 401);
+        assert.deepEqual(await answer.json(), {
+          error: "session_ended",
+          restored: true,
+        });
+      }
+    }
+  });
+
+  it("says nothing is restored while Hum has no organisation", async () => {
+    const phone = await h.signIn(h.admin);
+    const copied = await version(phone.token);
+    await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+    const told = async () => {
+      const answer = await h.app.request("/api/session", {
+        headers: { ...h.bearer(phone.token), "x-hum-sync-identity": copied },
+      });
+      return [answer.status, await answer.json()];
+    };
+    const removed = (at: string) =>
+      withActor(h.pool, h.admin, (tx) =>
+        tx.client.query(`UPDATE organisation SET deleted_at = ${at}`),
+      );
+    const restored = [401, { error: "session_ended", restored: true }];
+    assert.deepEqual(await told(), restored);
+    await removed("now()");
+    assert.deepEqual(await told(), [401, { error: "signed_out" }]);
+    await removed("NULL");
+    assert.deepEqual(await told(), restored);
+  });
+
+  it("does not grant a guest or technician a planner's edit with future stamps", async () => {
+    for (const who of ["Guest", "Technician"] as const) {
+      const receipt = await push(who, {
+        table: "location",
+        record_id: bay,
+        op: "update",
+        before_restore: true,
+        access: 99,
+        base: { name: 99 },
+        fields: { name: "Restricted edit" },
+      });
+      assert.equal(receipt?.outcome, "refused");
+    }
+    const { rows } = await h.pool.query(
+      "SELECT name FROM location WHERE id=$1",
+      [bay],
+    );
+    assert.deepEqual(rows, [{ name: "Bay 1" }]);
+  });
+
+  it("keeps a queued move and remove from overwriting restored records", async () => {
+    const remove = await push("Planner", {
+      table: "location",
+      record_id: bay,
+      op: "remove",
+      fields: {},
+      before_restore: true,
+    });
+    assert.equal(remove?.outcome, "refused");
+    const move = await push("Planner", {
+      table: "asset",
+      record_id: packer,
+      op: "command",
+      before_restore: true,
+      fields: {
+        kind: "move",
+        from: { location_id: bay, parent_id: null },
+        to: { location_id: dock, parent_id: null },
+      },
+    });
+    assert.equal(move?.outcome, "refused");
+    assert.equal(
+      (
+        await h.pool.query("SELECT location_id FROM asset WHERE id=$1", [
+          packer,
+        ])
+      ).rows[0]?.location_id,
+      bay,
+    );
+  });
+
+  for (const timing of ["before", "after"]) {
+    it(`settles only explicit discard and resend decisions made ${timing} a restore`, async () => {
+      const d = await h.device(h.admin, `refused-${timing}`);
+      d.store.beginSession(await version(d.token));
+      await d.engine.syncUntilDrained();
+      const create = (name: string) =>
+        d.store.create("location", site, { name });
+      const drop = create("Discarded");
+      const fix = create("Uncorrected");
+      const keep = create("Waiting for a person");
+      // The restored database predates all three refusals.
+      d.store.applyReceipts(
+        [drop, fix, keep].map(({ change_id }) => ({
+          change_id,
+          outcome: "refused",
+          reason: "not_allowed",
+        })),
+      );
+      const choose = () => {
+        d.store.discard(drop.change_id);
+        d.store.resend(fix.change_id, { name: `Corrected ${timing}` });
+      };
+      if (timing === "before") choose();
+      await h.pool.query("UPDATE sync_epoch SET id=gen_random_uuid()");
+      d.store.beginSession(await version(d.token));
+      d.restart();
+      if (timing === "after") {
+        await d.engine.syncUntilDrained();
+        assert.equal(d.store.notApplied().length, 3);
+        choose();
+      }
+      await d.engine.syncUntilDrained();
+      assert.deepEqual(
+        d.store.notApplied().map((x) => x.change.change_id),
+        [keep.change_id],
+      );
+      const ids = [drop, fix, keep];
+      assert.deepEqual(
+        (
+          await h.pool.query("SELECT name FROM location WHERE id=ANY($1)", [
+            ids.map((x) => x.record_id),
+          ])
+        ).rows,
+        [{ name: `Corrected ${timing}` }],
+      );
+      assert.equal(
+        (
+          await h.pool.query(
+            "SELECT 1 FROM sync_change WHERE change_id=ANY($1)",
+            [ids.map((x) => x.change_id)],
+          )
+        ).rowCount,
+        0,
+      );
+    });
+  }
+
+  it("does not let a restored decision claim another person or device's refusal", async () => {
+    const d = await h.device(h.admin, "other-device");
+    const source = d.store.create("location", site, {
+      name: "Bad",
+      unwritable: true,
+    });
+    const refused = await d.transport.push({
+      changes: d.store.unansweredChanges(1),
+    });
+    assert.equal(refused.receipts[0]?.outcome, "refused");
+    const other = await h.signIn(h.admin);
+    for (const token of [tokens.Planner, other.token]) {
+      const decision: Change = {
+        table: "location",
+        site_id: site,
+        record_id: source.record_id,
+        change_id: randomUUID(),
+        op: "discard",
+        base: {},
+        fields: { change_id: source.change_id },
+        made_at: new Date().toISOString(),
+        before_restore: true,
+      };
+      const result = await h.httpTransport(token).push({
+        changes: [
+          decision,
+          {
+            ...decision,
+            op: "create",
+            change_id: randomUUID(),
+            resends: source.change_id,
+            fields: { name: "Hijacked" },
+          },
+        ],
+      });
+      assert.deepEqual(
+        result.receipts.map((r) => r.outcome),
+        ["refused", "refused"],
+      );
+    }
+    d.store.applyReceipts(refused.receipts);
+    d.store.discard(source.change_id);
+    await d.engine.syncUntilDrained();
+    assert.deepEqual(d.store.notApplied(), []);
+  });
+
+  it("pulls all sites before retrying unanswered edits, including an existing receipt and matching or newer bases", async () => {
+    const other = await h.createSite("Orchard", []);
+    const d = await h.device(h.admin, "returning");
+    const originalIdentity = await version(d.token);
+    d.store.beginSession(originalIdentity);
+    await d.engine.syncUntilDrained();
+    const first = d.store.create("location", site, { name: "North Dock" });
+    const second = d.store.create("location", other.id, { name: "East Dock" });
+    await d.engine.syncUntilDrained();
+    const confirmed = d.store.create("location", site, { name: "Later" });
+    // Its confirmation came after the export. Only the phone has it.
+    d.store.applyReceipts([
+      {
+        change_id: confirmed.change_id,
+        outcome: "applied",
+        record_version: 1,
+        field_versions: { name: 1 },
+        conflicts: [],
+      },
+    ]);
+    const unanswered = d.store.create("location", site, { name: "Waiting" });
+    const lost = await d.transport.push({
+      changes: d.store.unansweredChanges(1),
+    });
+    assert.equal(lost.receipts[0]?.outcome, "applied");
+    const offline = d.store.create("location", site, { name: "Offline bay" });
+    const equal = d.store.update("location", first.record_id, {
+      name: "Changed north",
+    });
+    // Only this phone saw a later version on the old server.
+    d.store.applyPull({
+      sites: Object.keys(d.store.cursors()),
+      pages: [
+        {
+          site_id: other.id,
+          cursor: "old",
+          more: false,
+          rows: [
+            {
+              table: "location",
+              row: {
+                id: second.record_id,
+                site_id: other.id,
+                version: 9,
+                field_versions: { name: 9 },
+                name: "Later east",
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const newer = d.store.update("location", second.record_id, {
+      name: "Changed east",
+    });
+    await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+    // The old session is still open on the phone until its next answer.
+    const matching = d.store.update("location", second.record_id, {
+      name: "East Dock",
+    });
+    const afterRebase = d.store.update("location", second.record_id, {
+      name: "Last east",
+    });
+    const pending = d.store.unansweredChanges(50);
+    assert.equal(
+      pending.find((c) => c.change_id === afterRebase)?.base.name,
+      9,
+    );
+    const old = await h.app.request("/api/sync/push", {
+      method: "POST",
+      headers: {
+        ...h.bearer(d.token),
+        "x-hum-sync-identity": originalIdentity,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ changes: pending }),
+    });
+    assert.equal(old.status, 401);
+    assert.deepEqual(await old.json(), {
+      error: "session_ended",
+      restored: true,
+    });
+    assert.equal(
+      (
+        await h.pool.query(
+          "SELECT change_id FROM sync_change WHERE change_id = ANY($1)",
+          [[equal, newer, matching, afterRebase]],
+        )
+      ).rowCount,
+      0,
+    );
+    const next = await h.auth.signIn({
+      email: "ada@example.test",
+      password: PASSWORD,
+      client: "phone",
+      device_id: d.id,
+    });
+    assert.ok(next.ok);
+    assert.equal(next.view.sync_identity, await version(next.token));
+    assert.ok(next.view.sync_identity);
+    d.store.beginSession(next.view.sync_identity);
+    assert.deepEqual(d.store.cursors(), {});
+    assert.equal(d.store.record("location", confirmed.record_id), undefined);
+    d.restart();
+    const http = h.httpTransport(next.token);
+    let complete = false;
+    const engine = new SyncEngine(d.store, {
+      async pull(request) {
+        const answer = await http.pull(request);
+        complete = answer.pages.every((p) => !p.more);
+        return answer;
+      },
+      async push(request) {
+        assert.ok(complete);
+        assert.ok(request.changes.every((c) => c.before_restore));
+        assert.ok(d.store.cursors()[other.id]);
+        assert.ok(d.store.cursors()[site]);
+        assert.ok(
+          !request.changes.some((c) => c.change_id === confirmed.change_id),
+        );
+        const [answer, retry] = await Promise.all([
+          http.push(request),
+          http.push(request),
+        ]);
+        for (const { change_id: id } of request.changes) {
+          if (id === unanswered.change_id) continue;
+          const replies = [answer, retry].map((r) =>
+            r.receipts.find((c) => c.change_id === id),
+          );
+          assert.equal(replies.filter((r) => r?.replayed).length, 1);
+        }
+        return answer;
+      },
+    });
+    assert.equal(await engine.push(), true);
+    const receipt = (id: string) =>
+      d.store.outbox().find((e) => e.change.change_id === id)?.receipt;
+    assert.equal(receipt(unanswered.change_id)?.replayed, true);
+    assert.equal(receipt(offline.change_id)?.outcome, "applied");
+    assert.equal(receipt(matching)?.outcome, "applied");
+    const rebased = d.store
+      .outbox()
+      .find((e) => e.change.change_id === afterRebase)?.change;
+    assert.ok(rebased?.before_restore);
+    assert.notEqual(rebased.base.name, 9);
+    for (const id of [equal, newer, afterRebase])
+      assert.equal(receipt(id)?.outcome, "conflict");
+    const result = await h.pool.query(
+      `SELECT (SELECT count(*)::int FROM sync_change WHERE change_id = ANY($1)) AS receipts,
+      (SELECT count(*)::int FROM sync_conflict WHERE change_id = ANY($1)) AS conflicts`,
+      [
+        [
+          equal,
+          newer,
+          matching,
+          afterRebase,
+          unanswered.change_id,
+          offline.change_id,
+        ],
+      ],
+    );
+    assert.deepEqual(result.rows, [{ receipts: 6, conflicts: 3 }]);
+    assert.ok(await engine.pull());
+    assert.equal(d.store.restorePending(), false);
+    assert.equal(d.store.record("location", confirmed.record_id), undefined);
+    assert.equal(
+      d.store.record("location", offline.record_id)?.data.name,
+      "Offline bay",
+    );
+    assert.equal(
+      d.store.record("location", first.record_id)?.data.name,
+      "North Dock",
+    );
+    assert.equal(
+      d.store.record("location", second.record_id)?.data.name,
+      "East Dock",
+    );
   });
 });

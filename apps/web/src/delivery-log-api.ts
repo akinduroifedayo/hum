@@ -110,6 +110,8 @@ export interface EmailDeliveryEntry extends DeliverySend {
   failure: EmailFailure | null;
   /** Hum's check before the first attempt stopped it, not the mail service being off. */
   stopped: boolean;
+  /** A restore brought it back, so Hum never sends it again. */
+  restored: boolean;
   /** One of the page's `schedules`; null when the Admin can't open its report. */
   schedule_id: string | null;
 }
@@ -315,6 +317,7 @@ function parseEmail(
     outcome: v.outcome,
     failure: v.outcome === "failed" ? parseEmailFailure(v) : null,
     stopped: v.stopped === true,
+    restored: v.restored === true,
     schedule_id: textOrNull(v.schedule_id),
   };
 }

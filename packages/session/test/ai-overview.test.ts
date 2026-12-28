@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type AiSettingsView, aiFeatures } from "../src/ai.ts";
 import {
+  afterFeatureSave,
+  afterOvertakenRead,
   aiFeatureRows,
   aiOverviewCopy,
   aiSummary,
+  awaitsSetup,
   languageLabel,
   languageOptions,
   recordingChanges,
@@ -13,6 +16,7 @@ import {
   siteToggleRequest,
 } from "../src/ai-overview.ts";
 import { DEFAULT_SITE_MEDIA, type SiteMediaSettings } from "../src/media.ts";
+import { aiRaces } from "./ai-race-fixture.ts";
 
 const SITE = "00000000-0000-4000-8000-000000000164";
 
@@ -66,6 +70,63 @@ describe("AI settings overview (#164)", () => {
       { version: 3, mode: "own_key", profile_id: "sample-ai" },
     );
     assert.equal(siteToggleRequest(view({ mode: "off" }), true), null);
+  });
+
+  it("waits for setup only while a local model's token is gone (#1487)", () => {
+    const provider = { id: "plant-model", label: "Plant model server" };
+    const saved = { mode: "local", profile: provider, secret: null } as const;
+    const unreachable = {
+      kind: "unavailable",
+      reason: "unreachable",
+      provider,
+    } as const;
+    const lost = view({ mode: "local", status: unreachable, saved: null });
+    assert.equal(awaitsSetup(lost), true);
+    const others: Record<string, Partial<AiSettingsView>> = {
+      "local, saved, not reached": {
+        mode: "local",
+        status: unreachable,
+        saved,
+      },
+      "local, saved, ready": {
+        mode: "local",
+        status: { kind: "ready", provider },
+        saved,
+      },
+      "local, saved, no longer offered": {
+        mode: "local",
+        status: { kind: "unavailable", reason: "profile_removed", provider },
+        saved,
+      },
+      "own key, not reached": { status: unreachable },
+      "own key, no longer offered": {
+        status: { kind: "unavailable", reason: "profile_removed", provider },
+      },
+      "Hum's own, not configured": {
+        install: "cloud",
+        mode: "on",
+        status: {
+          kind: "unavailable",
+          reason: "not_configured",
+          provider: null,
+        },
+        saved: null,
+      },
+      "Hum's own, ready": {
+        install: "cloud",
+        mode: "on",
+        status: { kind: "ready", provider },
+        saved: null,
+      },
+      off: {
+        mode: "off",
+        resume_mode: "local",
+        status: { kind: "off" },
+        saved: null,
+      },
+    };
+    for (const [name, other] of Object.entries(others))
+      assert.equal(awaitsSetup(view(other)), false, name);
   });
 
   it("never asks a phone to send a setup mode (#407)", () => {
@@ -199,6 +260,184 @@ describe("AI settings overview (#164)", () => {
       true,
     );
   });
+});
+
+describe("a feature saved while Hum couldn't reach the provider (#1487)", () => {
+  const sample = { id: "sample-ai", label: "Sample AI" };
+  const other = { id: "other-ai", label: "Other AI" };
+  const plant = { id: "plant-model", label: "Plant model server" };
+  const unreachable = (provider: typeof sample) =>
+    ({ kind: "unavailable", reason: "unreachable", provider }) as const;
+  const ready = (provider: typeof sample) =>
+    ({ kind: "ready", provider }) as const;
+  const own = (provider: typeof sample, last4: string | null) =>
+    ({ mode: "own_key", profile: provider, secret: { last4 } }) as const;
+  const local = (secret: { last4: string | null } | null) =>
+    ({ mode: "local", profile: plant, secret }) as const;
+  /** What the server answers a save with: the feature, and no probe. */
+  const answer = (
+    version: number,
+    over: Partial<AiSettingsView> = {},
+    off: readonly (typeof aiFeatures)[number][] = ["ask_hum"],
+  ) =>
+    view({
+      version,
+      features: {
+        ...view().features,
+        ...Object.fromEntries(off.map((feature) => [feature, false])),
+      },
+      ...over,
+    });
+
+  const outage = view({ status: unreachable(sample) });
+  const localOutage = view({
+    mode: "local",
+    status: unreachable(plant),
+    saved: local({ last4: "7Q2m" }),
+  });
+  const lost = view({
+    mode: "local",
+    status: unreachable(plant),
+    saved: null,
+  });
+  const managed = view({
+    install: "cloud",
+    mode: "on",
+    status: unreachable(sample),
+    saved: null,
+  });
+  const localOn = { mode: "local", status: ready(plant) } as const;
+
+  const changed: Record<string, [AiSettingsView, AiSettingsView]> = {
+    "a lost token, set up with a new one": [
+      lost,
+      answer(5, { ...localOn, saved: local({ last4: "9kLp" }) }),
+    ],
+    "a lost token, set up without one": [
+      lost,
+      answer(5, { ...localOn, saved: local(null) }),
+    ],
+    "another provider": [
+      outage,
+      answer(5, { status: ready(other), saved: own(other, "3F9a") }),
+    ],
+    "another mode": [
+      outage,
+      answer(5, { ...localOn, saved: local({ last4: "3F9a" }) }),
+    ],
+    "a replaced key": [outage, answer(5, { saved: own(sample, "9kLp") })],
+    "a token taken away": [
+      localOutage,
+      answer(5, { ...localOn, saved: local(null) }),
+    ],
+    "AI turned off": [
+      outage,
+      answer(5, {
+        mode: "off",
+        resume_mode: "own_key",
+        status: { kind: "off" },
+      }),
+    ],
+    "a provider no longer offered": [
+      outage,
+      answer(4, {
+        status: {
+          kind: "unavailable",
+          reason: "profile_removed",
+          provider: sample,
+        },
+      }),
+    ],
+    "another of Hum's own": [
+      managed,
+      answer(4, { ...managed, status: ready(other) }),
+    ],
+  };
+  for (const [name, [before, next]] of Object.entries(changed))
+    it(`shows the answer's own status after ${name}`, () => {
+      const after = afterFeatureSave(before, next);
+      assert.deepEqual(after, next);
+      assert.deepEqual(aiSummary(after), aiSummary(next));
+      assert.deepEqual(aiFeatureRows(after), aiFeatureRows(next));
+    });
+
+  const same: Record<string, [AiSettingsView, AiSettingsView]> = {
+    "I saved a feature": [outage, answer(4)],
+    "it was already saved": [outage, answer(3)],
+    "another Admin saved one too": [
+      outage,
+      answer(5, {}, ["ask_hum", "week_drafts"]),
+    ],
+    "it is a local model": [
+      localOutage,
+      answer(4, { ...localOn, saved: localOutage.saved }),
+    ],
+    "it is a local model that needs no token": [
+      { ...localOutage, saved: local(null) },
+      answer(4, { ...localOn, saved: local(null) }),
+    ],
+    "it is Hum's own": [
+      managed,
+      answer(4, { ...managed, status: ready(sample) }),
+    ],
+    // Nothing in the answer tells these from another Admin's feature save.
+    "a new key has the same last four": [outage, answer(5)],
+    "a new key is too short to show": [
+      { ...outage, saved: own(sample, null) },
+      answer(5, { saved: own(sample, null) }),
+    ],
+  };
+  for (const [name, [before, next]] of Object.entries(same))
+    it(`still says unreachable when the setup looks the same: ${name}`, () => {
+      const after = afterFeatureSave(before, next);
+      assert.deepEqual(after, { ...next, status: before.status });
+      assert.equal(aiSummary(after).note, aiOverviewCopy.unreachable);
+    });
+
+  it("keeps a lost token waiting while nobody has set it up", () => {
+    const next = answer(4, { ...lost, features: view().features });
+    assert.deepEqual(afterFeatureSave(lost, next), next);
+  });
+});
+
+describe("a read and a feature save under way together (#1487)", () => {
+  for (const [name, { open, save, read, end }] of Object.entries(aiRaces)) {
+    if (save === "fails" || read === "fails") continue;
+    it(`ends the same whichever answers first: ${name}`, () => {
+      const readFirst = afterFeatureSave(read, save, true);
+      assert.deepEqual(
+        afterOvertakenRead(afterFeatureSave(open, save), read),
+        readFirst,
+      );
+      assert.equal(readFirst.version, end.version);
+      assert.deepEqual(
+        readFirst.features,
+        (save.version > read.version ? save : read).features,
+      );
+    });
+  }
+
+  it("takes a save that nothing else answered beside, whatever its version", () => {
+    const shown = view({ version: 13 });
+    const next = view({ version: 2 });
+    assert.deepEqual(afterFeatureSave(shown, next), next);
+    assert.deepEqual(afterFeatureSave(shown, next, true), shown);
+  });
+
+  const reached = view({ version: 3 });
+  const gone = (reason: "profile_removed" | "not_configured") =>
+    view({
+      version: 4,
+      status: {
+        kind: "unavailable",
+        reason,
+        provider: { id: "sample-ai", label: "Sample AI" },
+      },
+    });
+  for (const reason of ["profile_removed", "not_configured"] as const)
+    it(`an older read doesn't bring back a provider that is ${reason}`, () => {
+      assert.deepEqual(afterOvertakenRead(gone(reason), reached), gone(reason));
+    });
 });
 
 describe("recording retention and site language (#165)", () => {

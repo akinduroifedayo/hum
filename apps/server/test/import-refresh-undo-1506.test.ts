@@ -1070,31 +1070,12 @@ describe("undoing a refresh (#1506)", () => {
       assert.deepEqual(await placeOf(pump), [yard, null]);
     });
 
-    it("keeps to the same rule once Hum was restored, on what the restored Hum holds", async () => {
-      const { phone, yard, dock, pump, fan } = await ready();
-      const valve = await add("asset", { name: "Valve", location_id: yard });
-      await phone.engine.syncUntilDrained();
-      for (const id of [pump, fan, valve]) moveOn(phone, id, dock);
-      await undo(
-        await load({ ...TO_BAY, asset: UNITS.replace("Pump,L1", "Pump,L2") }),
-      );
-      await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
-      // The phone downloads the site again first, which leaves its queue alone.
-      await phone.engine.pull();
-      await phone.engine.syncUntilDrained();
-      assert.deepEqual(inbox(phone, pump), MOVED);
-      assert.deepEqual(await placeOf(pump), [yard, null]);
-      for (const id of [fan, valve])
-        assert.deepEqual(await placeOf(id), [dock, null]);
-      assert.equal(phone.store.notApplied().length, 1);
-    });
-
     /** Reopen the SQLite state the version-only app left, including its cursor. */
     function upgrade(phone: Phone) {
       phone.store.close();
       const db = new DatabaseSync(phone.dbPath);
       db.exec(`DELETE FROM sync_meta WHERE key LIKE 'move:%';
-        UPDATE outbox SET change = json_remove(change, '$.move_origin')`);
+        UPDATE outbox SET change = json_remove(change, '$.move_origin', '$.queued_install')`);
       db.close();
       phone.restart();
     }
@@ -1117,6 +1098,26 @@ describe("undoing a refresh (#1506)", () => {
         (await movesOf(pump)).map((m) => m.to_location_id),
         [dock, yard],
       );
+    });
+
+    // Rotate the shared install only after the ordinary upgrade control.
+    it("keeps to the same rule once Hum was restored, on what the restored Hum holds", async () => {
+      const { phone, yard, dock, pump, fan } = await ready();
+      const valve = await add("asset", { name: "Valve", location_id: yard });
+      await phone.engine.syncUntilDrained();
+      for (const id of [pump, fan, valve]) moveOn(phone, id, dock);
+      await undo(
+        await load({ ...TO_BAY, asset: UNITS.replace("Pump,L1", "Pump,L2") }),
+      );
+      await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+      // The phone downloads the site again first, which leaves its queue alone.
+      await phone.engine.pull();
+      await phone.engine.syncUntilDrained();
+      assert.deepEqual(inbox(phone, pump), MOVED);
+      assert.deepEqual(await placeOf(pump), [yard, null]);
+      for (const id of [fan, valve])
+        assert.deepEqual(await placeOf(id), [dock, null]);
+      assert.equal(phone.store.notApplied().length, 1);
     });
 
     it("a new permission view on the same install still lets a Planner move", async () => {
@@ -1225,13 +1226,29 @@ describe("undoing a refresh (#1506)", () => {
         assert.deepEqual(inbox(phone, pump), MOVED);
         assert.deepEqual(await placeOf(pump), [yard, null]);
         assert.deepEqual(await movesOf(pump), history);
-        assert.equal((await rowOf("asset", fan)).model, "QF-9");
+        // The unrelated queued field also came from the lost history.
+        assert.equal((await rowOf("asset", fan)).model, null);
+        assert.deepEqual(
+          (
+            await h.pool.query(
+              "SELECT client_value FROM sync_conflict WHERE record_id=$1 AND field='model' AND status='open'",
+              [fan],
+            )
+          ).rows,
+          [{ client_value: "QF-9" }],
+        );
 
         if (client === "upgrade after redownload") {
           const { move_origin, ...legacy } = queued.change;
           assert.ok(move_origin);
+          const inherited = { ...legacy, change_id: randomUUID() };
+          delete inherited.queued_install;
+          await assert.rejects(transport.push({ changes: [inherited] }), {
+            status: 409,
+            error: "phone_update_required",
+          });
           const reply = await transport.push({
-            changes: [{ ...legacy, change_id: randomUUID() }],
+            changes: [{ ...inherited, queued_install: null }],
           });
           const [receipt] = reply.receipts;
           assert.ok(receipt?.outcome === "refused");
@@ -1247,7 +1264,7 @@ describe("undoing a refresh (#1506)", () => {
         const { receipts } = await transport.push({
           changes: [
             queued.change,
-            { ...queued.change, change_id: randomUUID() },
+            { queued_install: null, ...queued.change, change_id: randomUUID() },
           ],
         });
         assert.equal(receipts[0]?.replayed, true);

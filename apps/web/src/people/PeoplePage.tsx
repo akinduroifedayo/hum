@@ -60,7 +60,23 @@ import {
 import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { SheetNote } from "../auth/Field.tsx";
 import { authCopy } from "../auth-copy.ts";
+import { pageHeading } from "../focus-return.ts";
+import type { OffSinceRestore } from "../full-export/useOffSinceRestore.ts";
 import type { Ticked } from "../not-invited-model.ts";
+import {
+  agentOff,
+  agentOffText,
+  isRestoreFilter,
+  landingOn,
+  marksOf,
+  type PersonOff,
+  personOff,
+  personOffText,
+  type RestoreFilter,
+  type RestoreLanding,
+  type RestoreMarks,
+  restoreFilters,
+} from "../off-since-restore-model.ts";
 import type { PeopleApi, PeopleFailure } from "../people-api.ts";
 import { notInvitedCopy, peopleCopy, refusedAction } from "../people-copy.ts";
 import {
@@ -124,6 +140,10 @@ export interface PeoplePageProps {
   agentsApi?: AgentsApi;
   /** Opens the audit trail filtered to an agent; unset when the trail can't open. */
   openAgentTrail?: (agentId: string) => void;
+  /** What a restore left off at this site (#1487); null where nobody asked. */
+  restore?: OffSinceRestore | null;
+  /** The line of the list after a restore that opened this page. */
+  landing?: RestoreLanding | null;
 }
 
 /** What the sheet shows; `null` is the first person, or 51-06 when nobody else is here. */
@@ -148,26 +168,32 @@ const NOBODY: readonly NotInvitedPerson[] = [];
 function PersonListRow({
   row,
   lockedTime,
+  off,
+  offDay,
   selected,
   onPick,
 }: {
   row: PersonRow;
   lockedTime: string | null;
+  off: PersonOff;
+  offDay: string;
   selected: boolean;
   onPick: () => void;
 }) {
   const guest = row.login === "guest";
-  const invited = row.access === "invited";
+  const access = off === "password" ? "active" : row.access;
+  const invited = access === "invited";
+  const offText = off && personOffText(off, offDay);
   return (
     <li>
       <button
         type="button"
-        className={`person-row is-${row.access}`}
+        className={`person-row is-${access}`}
         aria-current={selected ? "true" : undefined}
-        title={`${row.name} · ${rowMeta(row)}`}
+        title={[row.name, rowMeta(row), offText].filter(Boolean).join(" · ")}
         onClick={onPick}
       >
-        <Avatar initials={row.initials} access={row.access} />
+        <Avatar initials={row.initials} access={access} />
         <span className="person-row-text">
           <span className="person-row-name">
             <span className="person-row-full">{row.name}</span>
@@ -176,6 +202,7 @@ function PersonListRow({
             ) : null}
           </span>
           <span className="person-row-meta">{rowMeta(row)}</span>
+          {offText ? <span className="person-row-off">{offText}</span> : null}
         </span>
         {guest || invited || lockedTime ? (
           <span className="person-row-badges">
@@ -253,23 +280,31 @@ function NotInvitedListRow({
 /** An outside agent among the people (#552): its tile, never initials. */
 function AgentListRow({
   row,
+  offText,
   selected,
   onPick,
 }: {
   row: AgentRow;
+  /** That a restore switched it off, in place of what else its key says. */
+  offText: string | null;
   selected: boolean;
   onPick: () => void;
 }) {
   const ending = rowKeyEnding(row);
   const roles = agentRoles(row);
-  const meta = agentRowMeta(row, agentsCopy.keyRevoked);
+  const meta = offText ? null : agentRowMeta(row, agentsCopy.keyRevoked);
   return (
     <li>
       <button
         type="button"
         className="person-row agent-row"
         aria-current={selected ? "true" : undefined}
-        title={[row.name, agentRowSubLine(row, new Date()), roles, meta?.text]
+        title={[
+          row.name,
+          agentRowSubLine(row, new Date()),
+          roles,
+          offText ?? meta?.text,
+        ]
           .filter(Boolean)
           .join(" · ")}
         onClick={onPick}
@@ -296,6 +331,7 @@ function AgentListRow({
             ) : null}
             <span className="agent-row-key">{ending ?? agentsCopy.noKey}</span>
           </span>
+          {offText ? <span className="person-row-off">{offText}</span> : null}
         </span>
       </button>
     </li>
@@ -344,6 +380,7 @@ function ListFilter<T extends string>({
 function PeopleTray({
   list,
   filter,
+  marks,
   siteName,
   timeZone,
   selectedId,
@@ -361,6 +398,7 @@ function PeopleTray({
 }: {
   list: PeopleList;
   filter: PeopleFilter;
+  marks: RestoreMarks | null;
   siteName: string;
   timeZone: string;
   selectedId: string | null;
@@ -380,12 +418,21 @@ function PeopleTray({
   const view = list.kind === "loaded" ? list.view : null;
   const agentsShown = kind === "agents";
   const alone = view && !agentsShown ? onlyYou(view) : false;
-  const people = view && !agentsShown ? filterPeople(view.people, filter) : [];
+  const people =
+    view && !agentsShown ? filterPeople(view.people, filter, marks) : [];
   const notInvited =
     view && !agentsShown ? filterNotInvited(view.not_invited, filter) : [];
   const rows = peopleByName(people, notInvited);
   const agentRows =
-    view && agentsShown ? filterAgents(view.agents, filter) : [];
+    view && agentsShown ? filterAgents(view.agents, filter, marks) : [];
+  const offFilters = view
+    ? restoreFilters(
+        kind,
+        agentsShown ? view.agents : view.people,
+        marks,
+        filter.access,
+      )
+    : [];
   const noAgents = agentsShown && view?.agents.length === 0;
   const shownCount = agentsShown ? agentRows.length : people.length;
   const [filterRow, folded] = useFolded();
@@ -474,20 +521,32 @@ function PeopleTray({
                     Number(
                       filter.role !== "all" &&
                         !(agentsShown && filter.role === "guest"),
-                    ) + Number(!agentsShown && filter.access !== "all")
+                    ) + Number(filter.access !== "all")
                   }
                 >
                   <div className="people-selects">
                     {agentsShown ? (
-                      <ListFilter<Role>
-                        label={peopleCopy.role}
-                        value={filter.role === "guest" ? "all" : filter.role}
-                        options={agentFilterRoles(view.agents).map((r) => ({
-                          value: r,
-                          label: r,
-                        }))}
-                        onChange={(role) => onFilter({ ...filter, role })}
-                      />
+                      <>
+                        <ListFilter<Role>
+                          label={peopleCopy.role}
+                          value={filter.role === "guest" ? "all" : filter.role}
+                          options={agentFilterRoles(view.agents).map((r) => ({
+                            value: r,
+                            label: r,
+                          }))}
+                          onChange={(role) => onFilter({ ...filter, role })}
+                        />
+                        {offFilters.length > 0 ? (
+                          <ListFilter<PeopleFilter["access"]>
+                            label={peopleCopy.access}
+                            value={filter.access}
+                            options={offFilters}
+                            onChange={(access) =>
+                              onFilter({ ...filter, access })
+                            }
+                          />
+                        ) : null}
+                      </>
                     ) : (
                       <>
                         <ListFilter<Role | "guest">
@@ -505,13 +564,16 @@ function PeopleTray({
                           ]}
                           onChange={(role) => onFilter({ ...filter, role })}
                         />
-                        <ListFilter<ListAccess>
+                        <ListFilter<ListAccess | RestoreFilter>
                           label={peopleCopy.access}
                           value={filter.access}
-                          options={accessStates.map((a) => ({
-                            value: a,
-                            label: peopleCopy.accessStates[a],
-                          }))}
+                          options={[
+                            ...accessStates.map((a) => ({
+                              value: a,
+                              label: peopleCopy.accessStates[a],
+                            })),
+                            ...offFilters,
+                          ]}
                           onChange={(access) => onFilter({ ...filter, access })}
                         />
                       </>
@@ -581,6 +643,11 @@ function PeopleTray({
                   <AgentListRow
                     key={row.id}
                     row={row}
+                    offText={
+                      marks && agentOff(marks, row.id)
+                        ? agentOffText(marks.day)
+                        : null
+                    }
                     selected={row.id === selectedId}
                     onPick={() => onPickAgent(row.id)}
                   />
@@ -610,6 +677,8 @@ function PeopleTray({
                       key={row.id}
                       row={row}
                       lockedTime={lockedTime.get(row.id) ?? null}
+                      off={personOff(marks, row)}
+                      offDay={marks?.day ?? ""}
                       selected={row.id === selectedId}
                       onPick={() => onPick(row.id)}
                     />
@@ -722,6 +791,8 @@ export function PeoplePage({
   kind: startKind = "people",
   agentsApi: givenAgentsApi,
   openAgentTrail,
+  restore = null,
+  landing: opened = null,
 }: PeoplePageProps) {
   const compact = layout === "compact";
   const site = currentSite(session);
@@ -730,7 +801,18 @@ export function PeoplePage({
     [givenAgentsApi],
   );
   const [list, setList] = useState<PeopleList>({ kind: "loading" });
-  const [filter, setFilter] = useState(NO_FILTER);
+  const [chosenFilter, setFilter] = useState(NO_FILTER);
+  const marks = useMemo(
+    () => marksOf(restore?.off ?? null, site.time_zone),
+    [restore?.off, site.time_zone],
+  );
+  // Without its marks, a restore's filter would hide everyone.
+  const filter =
+    marks === null && isRestoreFilter(chosenFilter.access)
+      ? { ...chosenFilter, access: NO_FILTER.access }
+      : chosenFilter;
+  /** Kept until Hum has said what is off here, or the person moves first. */
+  const [landing, setLanding] = useState(opened);
   const [tab, setTab] = useState<PeopleTab>("people");
   const [kind, setKind] = useState<PeopleKind>(startKind);
   // The agent page's detail, for the Last activity rail beside it.
@@ -747,6 +829,7 @@ export function PeoplePage({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const trayRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const listRequest = useRef(0);
 
@@ -820,7 +903,37 @@ export function PeoplePage({
     wasOnline.current = online;
   }, [online, load]);
 
+  // One settled somewhere else, such as by the person setting a password,
+  // makes this list older than the marks beside it.
+  const lastMarks = useRef(marks);
+  useEffect(() => {
+    const was = lastMarks.current;
+    lastMarks.current = marks;
+    if (
+      was &&
+      marks &&
+      (["agents", "invitations", "passwords"] as const).some((kind) =>
+        [...was[kind]].some((id) => !marks[kind].has(id)),
+      )
+    )
+      load();
+  }, [marks, load]);
+
   const view = list.kind === "loaded" ? list.view : null;
+  if (landing && view && !restore?.checking) {
+    setLanding(null);
+    const match = landingOn(landing, view, marks);
+    if (match) {
+      setFilter({ ...NO_FILTER, access: match.filter });
+      // Named here, so it stays open once settling it takes it off the list.
+      setSheet({
+        kind: landing === "agents" ? "agent" : "person",
+        id: match.id,
+        issued: null,
+      });
+      setDrawerOpen(compact);
+    }
+  }
   const alone = view ? onlyYou(view) : false;
   const notInvited = view?.not_invited ?? NOBODY;
   // Someone invited meanwhile, here or by another Admin, is no longer ticked.
@@ -830,6 +943,16 @@ export function PeoplePage({
   );
   const firstId = view?.people[0]?.id ?? null;
   const firstAgentId = view?.agents[0]?.id ?? null;
+  // Coming from the list after a restore, focus fell to the page with `Open`.
+  const landed = opened !== null && landing === null && view !== null;
+  useEffect(() => {
+    if (!landed || document.activeElement !== document.body) return;
+    const row = trayRef.current?.querySelector<HTMLElement>(
+      '.person-row[aria-current="true"]',
+    );
+    row?.focus();
+    if (document.activeElement === document.body) pageHeading()?.focus();
+  }, [landed]);
   // The audit trail can open an agent by its id, as it opens a person.
   const openedAgent =
     sheet?.kind === "person" && view?.agents.some((a) => a.id === sheet.id)
@@ -874,6 +997,7 @@ export function PeoplePage({
       : null;
 
   const show = (next: SheetView) => {
+    setLanding(null);
     setSheet(next);
     setDrawerOpen(false);
     bodyRef.current?.scrollTo({ top: 0 });
@@ -933,6 +1057,7 @@ export function PeoplePage({
     <PeopleTray
       list={list}
       filter={filter}
+      marks={marks}
       siteName={site.name}
       timeZone={site.time_zone}
       selectedId={selectedId}
@@ -940,17 +1065,22 @@ export function PeoplePage({
       kind={kind}
       ticked={ticked}
       onTab={(next) => {
+        setLanding(null);
         setTab(next);
         setDrawerOpen(false);
         bodyRef.current?.scrollTo({ top: 0 });
       }}
       onKind={(next) => {
+        setLanding(null);
         setKind(next);
         setFilter(NO_FILTER);
         setSheet(null);
         bodyRef.current?.scrollTo({ top: 0 });
       }}
-      onFilter={setFilter}
+      onFilter={(next) => {
+        setLanding(null);
+        setFilter(next);
+      }}
       onPick={(id) => {
         show({ kind: "person", id, issued: null });
         load();
@@ -1007,7 +1137,8 @@ export function PeoplePage({
     kind === "people" &&
     (notInvitedShown !== null ||
       (selectedRow?.access === "invited" &&
-        selectedRow.link?.expired === true));
+        (selectedRow.link?.expired === true ||
+          personOff(marks, selectedRow) === "link")));
 
   let body: ReactNode;
   if (tab === "roles") body = <RolesMatrix />;
@@ -1074,6 +1205,8 @@ export function PeoplePage({
         onOpenTrail={
           openAgentTrail ? () => openAgentTrail(shown.id) : undefined
         }
+        offSince={marks && agentOff(marks, shown.id) ? marks.day : null}
+        onKeyIssued={() => restore?.settled("agents", shown.id)}
       />
     );
   else if (kind === "agents") body = <AgentsEmpty />;
@@ -1136,6 +1269,14 @@ export function PeoplePage({
         compact={compact}
         notify={notify}
         onFailure={onFailure}
+        off={selectedRow && personOff(marks, selectedRow)}
+        offDay={marks?.day}
+        onSettled={() =>
+          restore?.settled(
+            marks?.passwords.has(shown.id) ? "passwords" : "invitations",
+            shown.id,
+          )
+        }
         onChanged={(person: PersonDetail) => {
           setList((was) =>
             was.kind === "loaded"
@@ -1179,6 +1320,7 @@ export function PeoplePage({
             onClick={() => setDrawerOpen(false)}
           />
           <aside
+            ref={trayRef}
             id={drawerId}
             className={`shell-tray settings-tray people-tray is-drawer${drawerOpen ? " is-open" : ""}`}
             aria-label={peopleCopy.peopleAndRoles}
@@ -1195,6 +1337,7 @@ export function PeoplePage({
         </>
       ) : (
         <aside
+          ref={trayRef}
           className="shell-tray settings-tray people-tray"
           aria-label={peopleCopy.peopleAndRoles}
         >

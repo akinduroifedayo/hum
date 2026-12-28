@@ -172,6 +172,8 @@ export interface AuditEntryView extends NameBy {
   created?: boolean;
   /** The fields describe a dismissed interval proposal's outcome. */
   intervalDismissed?: true;
+  /** A restore from a full export. Its one field is the point Hum went back to, not a value it has now. */
+  restored?: true;
   /**
    * Two values clashed (#238): the one field holds both side by side,
    * `before` already in Hum and `after` entered. Neither replaced the other.
@@ -340,6 +342,11 @@ export function auditDisplayFields(
     ...(field.before_by ? { before_by: field.before_by } : {}),
     ...(field.after_by ? { after_by: field.after_by } : {}),
   }));
+}
+
+/** Whether a field's own name stands where `Now` would: a restore's date is never now. */
+export function auditNamedValue(entry: AuditEntryView): boolean {
+  return entry.restored === true;
 }
 
 function auditValueText(name: string, value: string | null): string | null {

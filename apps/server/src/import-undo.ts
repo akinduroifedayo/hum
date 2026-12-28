@@ -39,6 +39,19 @@ export const columnOf = {
 export const isLink = (field: string): field is keyof typeof columnOf =>
   field in columnOf;
 
+/**
+ * Whether batch `b` was in Hum before its last restore. A new install identity
+ * marks one, for a database backup too. The receipt of a restored export also
+ * covers a source clock that ran ahead of this one.
+ */
+export const RESTORED_BATCH = `(
+  b.sync_seq <= (SELECT base_seq FROM sync_epoch)
+  OR EXISTS (
+    SELECT FROM restore_completion r
+    WHERE b.created_at <= r.undo_cutoff OR b.sync_seq <= r.restored_sync_seq
+  )
+)`;
+
 /** One record a batch created and still has at the site. */
 interface Created {
   kind: ImportKind;
@@ -666,9 +679,8 @@ export async function planUndo(
     undone: boolean;
     restored: boolean;
   }>(
-    `SELECT kind, undone_at IS NOT NULL AS undone,
-            sync_seq <= (SELECT base_seq FROM sync_epoch) AS restored
-     FROM import_batch WHERE id = $1 AND site_id = $2`,
+    `SELECT kind, undone_at IS NOT NULL AS undone, ${RESTORED_BATCH} AS restored
+     FROM import_batch b WHERE id = $1 AND site_id = $2`,
     [batchId, siteId],
   );
   const batch = found.rows[0];
