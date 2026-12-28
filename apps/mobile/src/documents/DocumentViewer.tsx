@@ -124,7 +124,7 @@ export function DocumentViewer({
       const suffix = file.mime_type.split("/")[1];
       const filename = view === "pdf" ? "source.pdf" : `source.${suffix}`;
       const data = new File(directory, filename);
-      if (local !== null) new File(local).copy(data);
+      if (local !== null) await new File(local).copy(data);
       else if (source)
         await fetchFile(source, data, file.byte_size, abort.signal);
       if (view === "text") {
@@ -152,7 +152,7 @@ export function DocumentViewer({
           directory,
           approving ? "approve.html" : "preview.html",
         );
-        new File(asset.localUri).copy(html);
+        await new File(asset.localUri).copy(html);
         uri = html.uri;
       } else if (view === "image") {
         const html = new File(directory, "preview.html");
@@ -225,7 +225,7 @@ export function DocumentViewer({
         .replace(/^\.+$/, "document");
       directory.create();
       const output = new File(directory, name);
-      if (local !== null) new File(local).copy(output);
+      if (local !== null) await new File(local).copy(output);
       else if (source) await fetchFile(source, output, file.byte_size);
       await inSystemWindow(() =>
         Sharing.shareAsync(output.uri, {
