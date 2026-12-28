@@ -377,7 +377,8 @@ export function CheckingSignIn() {
   const size = look[platform];
   const large = fontScale >= largeTextScale;
   const status = useRef<ViewInstance>(null);
-  // TalkBack reads the live region. VoiceOver has none, so its focus goes there.
+  // TalkBack focuses the only stop and reads it, so a live region here would say
+  // it twice. VoiceOver doesn't go there by itself, so Hum moves its focus.
   // The mark stays decorative: as a stop of its own, it kept that focus.
   useEffect(() => {
     if (platform === "ios" && status.current)
@@ -399,7 +400,6 @@ export function CheckingSignIn() {
           ref={status}
           accessible
           accessibilityLabel={spokenText(signIn.checking)}
-          accessibilityLiveRegion="polite"
           accessibilityState={{ busy: true }}
         >
           <AuthTitle title={signIn.checking} />
