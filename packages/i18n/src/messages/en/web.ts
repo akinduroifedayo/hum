@@ -11643,6 +11643,26 @@ export const web = {
   "web.automationRules.when.locationChanged": "a location is changed",
   "web.automationRules.when.pmCreated": "a PM is created",
   "web.automationRules.when.pmChanged": "a PM is changed",
+  "web.automationRules.when.approvalWaiting": "a work order waits for approval",
+  "web.automationRules.when.approvalApproved": "a work order is approved",
+  "web.automationRules.when.approvalRejected": "a work order is rejected",
+  "web.automationRules.when.approvalReassigned":
+    "a work order’s approval is reassigned",
+  "web.automationRules.when.workOnHold": "a work order is put on hold",
+  "web.automationRules.when.workMovedBack": "a work order is moved back",
+  "web.automationRules.when.workCancelled": "a work order is cancelled",
+  "web.automationRules.when.workReopened": "a work order is reopened",
+  "web.automationRules.when.breakdownOnTheSpot":
+    "a Breakdown is raised on the spot",
+  "web.automationRules.when.safetyOnTheSpot":
+    "Safety work is raised on the spot",
+  "web.automationRules.when.priorityOneCreated":
+    "a Priority 1 work order is created",
+  "web.automationRules.when.workCommented": "someone comments on a work order",
+  "web.automationRules.when.pmWorkOrderCreated": "a PM work order is created",
+  "web.automationRules.when.pmCycleOutcomeRecorded":
+    "a PM cycle outcome is recorded",
+  "web.automationRules.when.readingConfirmed": "a meter reading is confirmed",
   "web.automationRules.on": "on {names}",
   "web.automationRules.with": "with {details}",
   "web.automationRules.with.workType": "work type {value}",

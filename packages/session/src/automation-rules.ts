@@ -65,6 +65,22 @@ export const ruleEventConditions = {
   location_changed: ANY_RECORD,
   pm_created: WORK,
   pm_changed: WORK,
+  approval_waiting: WORK_ORDER,
+  approval_approved: WORK_ORDER,
+  approval_rejected: WORK_ORDER,
+  approval_reassigned: WORK_ORDER,
+  work_on_hold: WORK_ORDER,
+  work_moved_back: WORK_ORDER,
+  work_cancelled: WORK_ORDER,
+  work_reopened: WORK_ORDER,
+  breakdown_on_the_spot: WORK_ORDER,
+  safety_on_the_spot: WORK_ORDER,
+  priority_one_created: WORK_ORDER,
+  work_commented: WORK_ORDER,
+  pm_work_order_created: WORK_ORDER,
+  pm_cycle_outcome_recorded: WORK,
+  /** Its conditions read the reading's asset, and `raised_by` who took it. */
+  meter_reading_confirmed: ON_ASSET,
 } satisfies Partial<Record<NotificationKind, readonly RuleCondition["kind"][]>>;
 export type RuleEventKind = keyof typeof ruleEventConditions;
 

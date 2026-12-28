@@ -23,7 +23,6 @@ import {
   isPriority,
   isWeekStart,
   mainPhotoOf,
-  notificationEventLabel,
   type RuleAction,
   type RuleCondition,
   type RuleEventKind,
@@ -35,6 +34,7 @@ import {
   roleName,
   roles,
   ruleEventConditions,
+  ruleEventLabel,
   siteClock,
   siteDayTime,
   siteLanguageLabels,
@@ -1254,7 +1254,7 @@ export const AUDIT_COLUMNS = perLanguage(
           Object.fromEntries(
             (Object.keys(ruleEventConditions) as RuleEventKind[]).map((e) => [
               e,
-              notificationEventLabel(e),
+              ruleEventLabel(e),
             ]),
           ),
         ),

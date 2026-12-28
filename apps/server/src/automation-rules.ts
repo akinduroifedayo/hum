@@ -34,6 +34,7 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { type HeldRoles, workOrderVisibleTo } from "./access.ts";
+import { isApprovalKind } from "./approval-notices.ts";
 import { didText } from "./automation-did.ts";
 import { actingAs, previewRule, ruleAccess } from "./automation-match.ts";
 import { lockRuleAuthors } from "./automation-safety.ts";
@@ -612,7 +613,8 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
       const view = await viewOf(pool, site);
       return access.builds
         ? { ...view, choices: await choicesAt(pool, site) }
-        : view;
+        : // No answer to a program's key names an approval's event.
+          { rules: view.rules.filter((rule) => !isApprovalKind(rule.event)) };
     },
 
     /** What an event and conditions would have matched, saved or not (rule 8). */
@@ -837,11 +839,12 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
       if ("error" in access) return access;
       if (before !== null && !UUID.test(before)) return BAD_REQUEST;
       if (!UUID.test(id)) return NOT_FOUND;
-      const { rows } = await pool.query(
-        "SELECT 1 FROM automation_rule WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL",
+      const { rows } = await pool.query<{ event: string }>(
+        "SELECT event FROM automation_rule WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL",
         [id, site],
       );
-      if (rows.length === 0) return NOT_FOUND;
+      if (!rows[0] || (!access.builds && isApprovalKind(rows[0].event)))
+        return NOT_FOUND;
       return runsPage(pool, actor, { id, site }, before, limit);
     },
   };

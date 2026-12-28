@@ -2,7 +2,7 @@ import { type ActorTx, setAuditContext } from "@hum/db";
 import { type RuleAction, ruleBuilderRoles } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { rolesAt } from "./access.ts";
-import { actingAs, matchesRule } from "./automation-match.ts";
+import { actingAs, matchesRule, ruleSubject } from "./automation-match.ts";
 import { type RunnableRule, rulesOnFor } from "./automation-rules.ts";
 import {
   lockRuleAuthors,
@@ -23,10 +23,14 @@ import { emitEvent, type Json } from "./events.ts";
 /** Its name in `hum_event_reader`, which migration 0205 adds, so no older event runs a rule. */
 export const AUTOMATION_READER = "automation_rules";
 
+type Subject = NonNullable<ReturnType<typeof ruleSubject>>;
+
 /** One rule's run for one event, with the rule as it was matched. */
 export interface RuleRun {
   id: string;
   rule: RunnableRule;
+  /** The record it acts on. */
+  subject: Subject;
   event: ReadEvent;
 }
 
@@ -42,16 +46,16 @@ export type TakeAction = (
 ) => Promise<Json>;
 
 /** `notify` raises one event, about the same record; the notifications sender finds and tells the people. */
-const takeAction: TakeAction = async (tx, { rule, event }, action) => {
+const takeAction: TakeAction = async (tx, { rule, event, subject }, action) => {
   await emitEvent(tx, {
     kind: "automation_rule_notice",
     siteId: rule.site_id,
-    recordTable: event.record_table as
+    recordTable: subject.record_table as
       | "work_order"
       | "asset"
       | "location"
       | "pm",
-    recordId: event.record_id,
+    recordId: subject.record_id,
     // The change's own time, so it joins that change's other notices.
     at: event.created_at,
     payload: {
@@ -69,7 +73,7 @@ const takeAction: TakeAction = async (tx, { rule, event }, action) => {
 };
 
 /**
- * Whether the event's asset or location is gone: only an import's undo
+ * Whether the asset or location a rule would act on is gone: only an import's undo
  * removes one, or keeps it hidden. The undo holds what it takes FOR UPDATE
  * before it plans, so it lands wholly before this or after the run. A
  * location's first, weaker lock lets this pass. The undo never waits for the
@@ -77,7 +81,7 @@ const takeAction: TakeAction = async (tx, { rule, event }, action) => {
  */
 async function recordGone(
   client: PoolClient,
-  { record_table: table, record_id: id }: ReadEvent,
+  { record_table: table, record_id: id }: Subject,
 ): Promise<boolean> {
   if (table !== "asset" && table !== "location") return false;
   const { rows } = await client.query(
@@ -96,6 +100,8 @@ async function runRules(
   const { site_id: site, facts, rules_on: on } = event;
   // None was on for it: also every event a rule caused (rule 6).
   if (!site || on.length === 0) return;
+  const subject = ruleSubject(event);
+  if (!subject) return;
   // The lock a rule's change takes: no rule changes while they run, and one
   // rule's runs follow one another on every server.
   await client.query("SELECT 1 FROM site WHERE id = $1 FOR NO KEY UPDATE", [
@@ -103,7 +109,7 @@ async function runRules(
   ]);
   await lockRuleAuthors(client, site);
   const rules = await rulesOnFor(client, site, on);
-  if (await recordGone(client, event)) return;
+  if (await recordGone(client, subject)) return;
 
   const tx: ActorTx = { actor: SYSTEM_AUTOMATION, client };
   await client.query("SELECT set_config('hum.actor', $1, true)", [tx.actor]);
@@ -134,15 +140,15 @@ async function runRules(
         rule.version,
         event.id,
         event.kind,
-        event.record_table,
-        event.record_id,
+        subject.record_table,
+        subject.record_id,
       ],
     );
     const id = rows[0]?.id;
     if (!id || (await pauseIfRunningTooOften(tx, rule, id))) continue;
     const did: Json[] = [];
     for (const action of rule.actions) {
-      const done = await take(tx, { id, rule, event }, action);
+      const done = await take(tx, { id, rule, event, subject }, action);
       if (done !== null) did.push(done);
     }
     if (did.length > 0)

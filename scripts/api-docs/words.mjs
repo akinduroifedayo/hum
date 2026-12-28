@@ -1005,11 +1005,11 @@ export const AREAS = {
     },
     "GET /api/sites/:siteId/automation-rules": {
       is: "A site's automation rules, in the order they run.",
-      more: "Only an agent whose role there may build rules reads them. A person adds, changes, orders, switches on, pauses and removes them. runs counts every run since the site's Monday, also one that found nothing to do. choices, what a rule can name, never comes to a key.",
+      more: "Only an agent whose role there may build rules reads them. A person adds, changes, orders, switches on, pauses and removes them. runs counts every run since the site's Monday, also one that found nothing to do. choices, what a rule can name, never comes to a key, and neither does a rule that starts from an approval of a work order.",
     },
     "GET /api/sites/:siteId/automation-rules/:ruleId/runs": {
       is: "What one automation rule did, newest first.",
-      more: "A run is here only when it did something and its record is one the caller may open now. A rule that was removed answers `not_found`; what it did stays in the audit trail.",
+      more: "A run is here only when it did something and its record is one the caller may open now. A rule that was removed answers `not_found`; what it did stays in the audit trail. A rule that starts from an approval of a work order answers `not_found` to a key.",
     },
     "GET /api/sites/:siteId/close-out-settings": {
       is: "What the site asks for when work is closed out.",

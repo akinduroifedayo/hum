@@ -7,6 +7,7 @@ import {
   type InboxTransport,
   NOTIFICATION_READ_BATCH,
   type NotificationFilter,
+  type NotificationKind,
   notificationWhat,
   parseNotification,
   parseNotificationPage,
@@ -268,6 +269,18 @@ describe("reading Hum's answers", () => {
     assert.equal(
       notificationWhat("automation_rule_notice", { ...params, rule: null }),
       "Automation rule",
+    );
+    // The one it tells isn't the approver, so it never says "your approval".
+    const says = (started_by: NotificationKind) =>
+      notificationWhat("automation_rule_notice", { ...params, started_by });
+    assert.equal(
+      says("approval_waiting"),
+      "Waiting for approval · rule “Breakdowns”",
+    );
+    assert.equal(says("approval_approved"), "Approved · rule “Breakdowns”");
+    assert.equal(
+      says("meter_reading_confirmed"),
+      "Meter reading confirmed · rule “Breakdowns”",
     );
   });
 

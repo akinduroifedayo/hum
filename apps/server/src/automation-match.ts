@@ -23,12 +23,12 @@ import { type HeldRoles, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
  */
 
 /** What keeps an event's facts, so a preview reaches no further back. */
-export const FACTS_SINCE = "0189_automation_rules.sql";
+export const FACTS_SINCE = "0225_automation_rule_events.sql";
 
 type Values = Record<string, unknown>;
 
 /**
- * What an event's record was when it happened, as migration 0189's
+ * What an event's record was when it happened, as migration 0225's
  * `hum_event_seen` keeps it in `hum_event.facts`. A column missing from
  * `Values` is unknown; null is none.
  */
@@ -87,6 +87,20 @@ function matchesOne(
   }
 }
 
+/** The record a rule acts on and its run is listed with: a reading's is its asset. */
+export function ruleSubject(event: {
+  record_table: string;
+  record_id: string;
+  facts: RuleFacts | null;
+}): { record_table: string; record_id: string } | null {
+  const { record_table, record_id, facts } = event;
+  if (record_table !== "meter_reading") return { record_table, record_id };
+  const asset = facts?.asset?.id;
+  return typeof asset === "string"
+    ? { record_table: "asset", record_id: asset }
+    : null;
+}
+
 /** Whether every condition matches; null when what the event kept can't settle it, which is never a match. */
 export function matchesRule(
   conditions: readonly RuleCondition[],
@@ -109,8 +123,8 @@ interface StartingEvent {
 /**
  * The site's events of one kind that may start a rule, newest first. Imports
  * and other quiet changes raise no event, and one an automation rule caused
- * starts none (rule 6). Nor does one about an asset or a location that an
- * import's undo removed, or keeps hidden.
+ * starts none (rule 6). Nor does one about an asset or a location, or a
+ * reading of an asset, that an import's undo removed, or keeps hidden.
  */
 async function startingEvents(
   db: Pool | PoolClient,
@@ -124,8 +138,9 @@ async function startingEvents(
      FROM hum_event
      WHERE site_id = $1 AND kind = $2 AND created_at >= $3 AND created_at <= $4
        AND caused_by_rule IS NULL
-       AND NOT (record_table = 'asset' AND EXISTS (
-         SELECT 1 FROM asset a WHERE a.id = record_id
+       AND NOT (record_table IN ('asset', 'meter_reading') AND EXISTS (
+         SELECT 1 FROM asset a WHERE a.id = CASE record_table
+             WHEN 'asset' THEN record_id ELSE (facts -> 'asset' ->> 'id')::uuid END
            AND (a.deleted_at IS NOT NULL OR a.undone_at IS NOT NULL)))
        AND NOT (record_table = 'location' AND EXISTS (
          SELECT 1 FROM location l WHERE l.id = record_id
@@ -221,11 +236,11 @@ export async function previewRule(
     const { facts } = event;
     const answer = matchesRule(rule.conditions, facts);
     if (answer === null) preview.unknown += 1;
-    if (answer && facts)
+    const subject = ruleSubject(event);
+    if (answer && facts && subject)
       preview.matches.push({
         event_id: event.event_id,
-        record_table: event.record_table,
-        record_id: event.record_id,
+        ...subject,
         code: text(facts.record.code),
         title: text(facts.record.title ?? facts.record.name),
         at: event.created_at.toISOString(),

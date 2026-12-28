@@ -4,8 +4,8 @@ import {
   type AutomationRuleChoices,
   type AutomationRulesError,
   type AutomationRulesView,
-  notificationEventLabel,
   type RuleEventKind,
+  ruleEventLabel,
   type Site,
 } from "@hum/session";
 import {
@@ -334,7 +334,7 @@ export function RuleEditor({
                         <optgroup key={label} label={label}>
                           {events.map((event) => (
                             <option key={event} value={event}>
-                              {notificationEventLabel(event)}
+                              {ruleEventLabel(event)}
                             </option>
                           ))}
                         </optgroup>
