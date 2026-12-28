@@ -63,6 +63,7 @@ export function ImportPage({
   onImported,
   onOpenPart,
   onOpenPeople,
+  onOpenPm,
   onSignedOut,
   onRefused,
 }: {
@@ -79,6 +80,7 @@ export function ImportPage({
   onImported: () => void;
   onOpenPart?: (id: string) => void;
   onOpenPeople?: () => void;
+  onOpenPm?: (id: string) => void;
   onSignedOut: () => void;
   onRefused: () => void;
 }) {
@@ -517,6 +519,7 @@ export function ImportPage({
             when={when}
             onOpenPart={onOpenPart}
             onOpenPeople={onOpenPeople}
+            onOpenPm={onOpenPm}
             undo={
               <UndoImport
                 key={view.report.id}

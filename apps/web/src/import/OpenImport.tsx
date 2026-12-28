@@ -12,6 +12,8 @@ import {
   type ImportTable,
   importKinds,
   importTotal,
+  isChoiceField,
+  isDateField,
   type SavedMatches,
   type SaveMatches,
   takesMatches,
@@ -48,8 +50,11 @@ import {
   choiceOf,
   chooseBins,
   chooseIdentifier,
+  chooseMeterKind,
   chooseUnit,
+  chosenMeterKind,
   chosenUnit,
+  columnsLeftOut,
   type Draft,
   draftOf,
   type FileRefusal,
@@ -60,7 +65,9 @@ import {
   kindTable,
   leaveOutRest,
   type Matching,
+  mappingOf,
   matchingLayouts,
+  missingField,
   namesSeveral,
   type OpenFiles,
   type PlaceFaults,
@@ -112,7 +119,9 @@ import {
   ImportNote,
   KindQuestion,
   KindValuesQuestion,
+  MeterKindQuestion,
   PlaceQuestion,
+  PmsOff,
   UnitQuestion,
 } from "./ImportParts.tsx";
 import {
@@ -278,6 +287,7 @@ export function OpenImport({
     | "place"
     | "bin"
     | "unit"
+    | "meter_kind"
     | "source"
     | "ids"
     | number
@@ -753,6 +763,13 @@ export function OpenImport({
         )
       : [],
   );
+    count && !isDateField(matching.columns[index])
+      ? words.valueCount(count)
+      : t("web.import.values");
+  const leftOut = columnsLeftOut(drafts).map(({ draft: d, column }) => {
+    const name = words.columnName(d.table?.headers ?? [], column);
+    return drafts.length === 1 ? name : `${d.source.name} · ${name}`;
+  });
   const counts = preview?.counts ?? null;
   const incoming = counts && comingIn(counts);
   const filterBy = (next: Filter) => {
@@ -969,6 +986,11 @@ export function OpenImport({
               ? t("web.import.nothingComesIn")
               : null;
   const ready = left === 0 && suppliedAll && !!incoming;
+        ? missingField(drafts)
+        : incoming === 0
+          ? t("web.import.nothingComesIn")
+          : null;
+  const ready = left === 0 && !!incoming;
   const another = (primary: boolean) => (
     <button
       type="button"
@@ -990,6 +1012,7 @@ export function OpenImport({
         panel === "bin" ||
         panel === "unit" ||
         panel === "source" ||
+        panel === "meter_kind" ||
         typeof panel === "number"
       }
       onClick={() => setAsking(true)}
@@ -1080,6 +1103,9 @@ export function OpenImport({
     field === "installed_on"
       ? hasValues(index)
       : field === "attachments" && namesSeveral(table, index);
+  /** A date's order and a value from Hum's own list are asked as soon as the field is chosen. */
+  const asksValues = (field: ColumnChoice, index: number) =>
+    (isDateField(field) || isChoiceField(field)) && hasValues(index);
   /** The file's own name for a column, which opens its values once it has a field. */
   const review = (index: number) => {
     const name = (
@@ -1155,6 +1181,7 @@ export function OpenImport({
                 assignColumn([matching], index, kind, picked)[0] ?? matching,
               );
               setPanel(asks(picked, index) ? index : null);
+              setPanel(asksValues(picked, index) ? index : null);
             }
             return;
           }
@@ -1169,6 +1196,7 @@ export function OpenImport({
           setChanged(false);
           setFilter("all");
           setPanel(group === kind && asks(picked, index) ? index : null);
+          setPanel(group === kind && asksValues(picked, index) ? index : null);
         }}
       >
         <option value="" disabled>
@@ -1274,6 +1302,13 @@ export function OpenImport({
         chosen={chosenUnit(drafts)}
         onClose={closeQuestion}
         onConfirm={(unit) => showResult(chooseUnit(drafts, unit))}
+      />
+    ) : panel === "meter_kind" && preview?.meters ? (
+      <MeterKindQuestion
+        count={preview.meters.no_kind}
+        chosen={chosenMeterKind(drafts)}
+        onClose={closeQuestion}
+        onConfirm={(choice) => showResult(chooseMeterKind(drafts, choice))}
       />
     ) : panel === "split" && draft.table && draft.split ? (
       <KindValuesQuestion
@@ -1382,10 +1417,13 @@ export function OpenImport({
       kind={kind}
       file={name}
       headers={table.headers}
-      sources={drafts.map((d) => ({
-        name: d.source.name,
-        headers: d.table?.headers ?? [],
-      }))}
+      sources={drafts.flatMap((d) =>
+        d.matches.map((m) => ({
+          name: d.source.name,
+          headers: d.table?.headers ?? [],
+          mapping: mappingOf(m),
+        })),
+      )}
       errors={errors.map((outcome) => ({
         outcome,
         cells:
@@ -1485,7 +1523,7 @@ export function OpenImport({
         ? words.stateDecide(singleKind, left)
         : words.decisions(left)
       : !mapping
-        ? t("web.import.needsName")
+        ? missingField(drafts)
         : counts
           ? incoming
             ? words.stateReady(singleKind, counts)
@@ -1707,6 +1745,19 @@ export function OpenImport({
       {label}
     </button>
   );
+  const meterAction = preview?.meters?.no_kind ? (
+    <button
+      type="button"
+      className="ai-text-button"
+      onClick={() => {
+        const d = drafts.find((d) => d.matches.some((m) => m.kind === "meter"));
+        if (d) selectSource(d, "meter");
+        setPanel("meter_kind");
+      }}
+    >
+      {t("web.import.chooseMeterKind")}
+    </button>
+  ) : null;
   const stockActions = preview?.parts ? (
     <>
       {preview.parts.no_unit > 0
@@ -1748,6 +1799,7 @@ export function OpenImport({
       {t("web.import.clearPlaces")}
     </button>
   ) : null;
+  const newPms = groups.find((g) => g.kind === "pm")?.counts?.new ?? 0;
   const whole = (
     <div ref={overview} className="import-whole">
       <p className="import-state" role="status">
@@ -1817,6 +1869,7 @@ export function OpenImport({
           />
         }
       />
+      <PmsOff count={newPms} />
       {leftOut.length > 0 ? (
         <section className="form-panel">
           <h2>{t("web.import.leftOut")}</h2>
@@ -1831,6 +1884,7 @@ export function OpenImport({
         {placeAction}
         {stockActions}
         {originAction}
+        {meterAction}
         {clearAction}
         {download}
       </div>
@@ -1902,6 +1956,7 @@ export function OpenImport({
           {preview.attachments?.missing.length ? (
             <p>{words.filesMissing(preview.attachments.missing.length)}</p>
           ) : null}
+          {newPms > 0 ? <p>{words.pmsOff(newPms)}</p> : null}
           {preview.counts.error > 0 ? (
             <p>{words.dialogErrors(preview.counts.error)}</p>
           ) : null}
@@ -2037,6 +2092,7 @@ export function OpenImport({
                 {placeAction}
                 {kind === "part" ? stockActions : null}
                 {originAction}
+                {kind === "meter" ? meterAction : null}
                 {clearAction}
                 {listed ? (
                   <section
@@ -2274,7 +2330,9 @@ export function OpenImport({
                               "person",
                               newPeople(preview?.outcomes ?? []),
                             )
-                          : words.columnName(d.table?.headers ?? [], target),
+                          : target === "meter_kind"
+                            ? t("web.import.meterKindQuestion")
+                            : words.columnName(d.table?.headers ?? [], target),
                   ...(values ? [words.valueCount(values)] : []),
                 ].join(" · "),
               }))}
@@ -2335,6 +2393,7 @@ export function OpenImport({
                   {kind === "asset" ? placeAction : null}
                   {kind === "part" ? stockActions : null}
                   {originAction}
+                  {kind === "meter" ? meterAction : null}
                   {clearAction}
                 </div>
                 <div ref={work} className="import-sheet">

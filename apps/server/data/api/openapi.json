@@ -15997,6 +15997,9 @@
               "$ref": "#/components/schemas/InstructionRow"
              }
             },
+            "pm_status": {
+             "$ref": "#/components/schemas/PmStatusReceipt"
+            },
             "powers": {
              "$ref": "#/components/schemas/DocumentPowers"
             },
@@ -17870,6 +17873,9 @@
              "items": {
               "$ref": "#/components/schemas/InstructionRow"
              }
+            },
+            "pm_status": {
+             "$ref": "#/components/schemas/PmStatusReceipt"
             },
             "powers": {
              "$ref": "#/components/schemas/DocumentPowers"
@@ -20272,6 +20278,25 @@
                  "number"
                 ]
                },
+               "mode": {
+                "type": "string",
+                "enum": [
+                 "fixed",
+                 "floating"
+                ]
+               },
+               "interval_days": {
+                "type": [
+                 "null",
+                 "number"
+                ]
+               },
+               "meter_interval": {
+                "type": [
+                 "null",
+                 "number"
+                ]
+               },
                "lead_days": {
                 "type": [
                  "null",
@@ -20290,29 +20315,10 @@
                  "string"
                 ]
                },
-               "mode": {
-                "type": "string",
-                "enum": [
-                 "fixed",
-                 "floating"
-                ]
-               },
-               "interval_days": {
-                "type": [
-                 "null",
-                 "number"
-                ]
-               },
                "start_on": {
                 "type": [
                  "null",
                  "string"
-                ]
-               },
-               "meter_interval": {
-                "type": [
-                 "null",
-                 "number"
                 ]
                },
                "start_reading": {
@@ -20376,13 +20382,13 @@
                "title",
                "urgency",
                "estimated_hours",
+               "mode",
+               "interval_days",
+               "meter_interval",
                "lead_days",
                "sub_type_id",
                "meter_id",
-               "mode",
-               "interval_days",
                "start_on",
-               "meter_interval",
                "start_reading",
                "meter_lead_percent",
                "default_crew_id",
@@ -20797,6 +20803,9 @@
               ]
              }
             },
+            "install_id": {
+             "type": "string"
+            },
             "pm": {
              "type": "object",
              "properties": {
@@ -21021,6 +21030,25 @@
                 "number"
                ]
               },
+              "mode": {
+               "type": "string",
+               "enum": [
+                "fixed",
+                "floating"
+               ]
+              },
+              "interval_days": {
+               "type": [
+                "null",
+                "number"
+               ]
+              },
+              "meter_interval": {
+               "type": [
+                "null",
+                "number"
+               ]
+              },
               "lead_days": {
                "type": [
                 "null",
@@ -21039,29 +21067,10 @@
                 "string"
                ]
               },
-              "mode": {
-               "type": "string",
-               "enum": [
-                "fixed",
-                "floating"
-               ]
-              },
-              "interval_days": {
-               "type": [
-                "null",
-                "number"
-               ]
-              },
               "start_on": {
                "type": [
                 "null",
                 "string"
-               ]
-              },
-              "meter_interval": {
-               "type": [
-                "null",
-                "number"
                ]
               },
               "start_reading": {
@@ -21123,13 +21132,13 @@
               "title",
               "urgency",
               "estimated_hours",
+              "mode",
+              "interval_days",
+              "meter_interval",
               "lead_days",
               "sub_type_id",
               "meter_id",
-              "mode",
-              "interval_days",
               "start_on",
-              "meter_interval",
               "start_reading",
               "meter_lead_percent",
               "default_crew_id",
@@ -22221,6 +22230,9 @@
              "items": {
               "$ref": "#/components/schemas/InstructionRow"
              }
+            },
+            "pm_status": {
+             "$ref": "#/components/schemas/PmStatusReceipt"
             },
             "powers": {
              "$ref": "#/components/schemas/DocumentPowers"
@@ -23751,6 +23763,25 @@
                  "number"
                 ]
                },
+               "mode": {
+                "type": "string",
+                "enum": [
+                 "fixed",
+                 "floating"
+                ]
+               },
+               "interval_days": {
+                "type": [
+                 "null",
+                 "number"
+                ]
+               },
+               "meter_interval": {
+                "type": [
+                 "null",
+                 "number"
+                ]
+               },
                "lead_days": {
                 "type": [
                  "null",
@@ -23769,29 +23800,10 @@
                  "string"
                 ]
                },
-               "mode": {
-                "type": "string",
-                "enum": [
-                 "fixed",
-                 "floating"
-                ]
-               },
-               "interval_days": {
-                "type": [
-                 "null",
-                 "number"
-                ]
-               },
                "start_on": {
                 "type": [
                  "null",
                  "string"
-                ]
-               },
-               "meter_interval": {
-                "type": [
-                 "null",
-                 "number"
                 ]
                },
                "start_reading": {
@@ -23857,13 +23869,13 @@
                "title",
                "urgency",
                "estimated_hours",
+               "mode",
+               "interval_days",
+               "meter_interval",
                "lead_days",
                "sub_type_id",
                "meter_id",
-               "mode",
-               "interval_days",
                "start_on",
-               "meter_interval",
                "start_reading",
                "meter_lead_percent",
                "default_crew_id",
@@ -24278,6 +24290,9 @@
               ]
              }
             },
+            "install_id": {
+             "type": "string"
+            },
             "pm": {
              "type": "object",
              "properties": {
@@ -24502,6 +24517,25 @@
                 "number"
                ]
               },
+              "mode": {
+               "type": "string",
+               "enum": [
+                "fixed",
+                "floating"
+               ]
+              },
+              "interval_days": {
+               "type": [
+                "null",
+                "number"
+               ]
+              },
+              "meter_interval": {
+               "type": [
+                "null",
+                "number"
+               ]
+              },
               "lead_days": {
                "type": [
                 "null",
@@ -24520,29 +24554,10 @@
                 "string"
                ]
               },
-              "mode": {
-               "type": "string",
-               "enum": [
-                "fixed",
-                "floating"
-               ]
-              },
-              "interval_days": {
-               "type": [
-                "null",
-                "number"
-               ]
-              },
               "start_on": {
                "type": [
                 "null",
                 "string"
-               ]
-              },
-              "meter_interval": {
-               "type": [
-                "null",
-                "number"
                ]
               },
               "start_reading": {
@@ -24604,13 +24619,13 @@
               "title",
               "urgency",
               "estimated_hours",
+              "mode",
+              "interval_days",
+              "meter_interval",
               "lead_days",
               "sub_type_id",
               "meter_id",
-              "mode",
-              "interval_days",
               "start_on",
-              "meter_interval",
               "start_reading",
               "meter_lead_percent",
               "default_crew_id",
@@ -37518,6 +37533,9 @@
               "$ref": "#/components/schemas/InstructionRow"
              }
             },
+            "pm_status": {
+             "$ref": "#/components/schemas/PmStatusReceipt"
+            },
             "powers": {
              "$ref": "#/components/schemas/DocumentPowers"
             },
@@ -40707,6 +40725,29 @@
        }
       ]
      },
+     "409": {
+      "description": "`conflict`: This doesn’t fit what Hum holds now. Read the record again, then decide.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "conflict",
+        "fields": [
+         "max_file_bytes"
+        ]
+       }
+      ]
+     },
      "416": {
       "description": "`range_not_satisfiable`: The file has no bytes in that range.",
       "content": {
@@ -40724,6 +40765,29 @@
       "x-hum-errors": [
        {
         "code": "range_not_satisfiable"
+       }
+      ]
+     },
+     "422": {
+      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "bad_request",
+        "fields": [
+         "max_file_bytes"
+        ]
        }
       ]
      },
@@ -53293,6 +53357,9 @@
     "description": "`GET /api/documents/:id`.",
     "type": "object",
     "properties": {
+     "pm_status": {
+      "$ref": "#/components/schemas/PmStatusReceipt"
+     },
      "id": {
       "type": "string"
      },
@@ -53412,6 +53479,13 @@
      "part_size": {
       "description": "The size of the parts the digest was taken over.",
       "type": "number"
+     },
+     "imported_text": {
+      "description": "A PM's safety text as an import brought it in, by Hum's own record of the import.",
+      "type": "boolean",
+      "enum": [
+       true
+      ]
      }
     },
     "required": [
@@ -55970,6 +56044,13 @@
      "part_size": {
       "description": "The size of the parts the digest was taken over.",
       "type": "number"
+     },
+     "imported_text": {
+      "description": "A PM's safety text as an import brought it in, by Hum's own record of the import.",
+      "type": "boolean",
+      "enum": [
+       true
+      ]
      }
     },
     "required": [
@@ -61009,6 +61090,34 @@
      "checklist",
      "parts",
      "instructions"
+    ]
+   },
+   "PmStatusReceipt": {
+    "description": "PM state observed after reading its instructions or approving a replacement.",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "site_id": {
+      "type": "string"
+     },
+     "install_id": {
+      "type": "string"
+     },
+     "version": {
+      "type": "number"
+     },
+     "switched_off": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "site_id",
+     "install_id",
+     "version",
+     "switched_off"
     ]
    },
    "PmTimeFacts": {
@@ -68978,6 +69087,13 @@
      "mime_type": {
       "description": "Its MIME type. Older phone answers and saved views can omit this field.",
       "type": "string"
+     },
+     "imported_text": {
+      "description": "As on its file: a PM's imported safety text.",
+      "type": "boolean",
+      "enum": [
+       true
+      ]
      },
      "approve": {
       "description": "The viewer may approve it now.",

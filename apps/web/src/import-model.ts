@@ -4,9 +4,11 @@ import {
   companyMapping,
   IMPORT_HEADER_ROWS,
   type ImportBinChoice,
+  type ImportChoiceField,
   type ImportField,
   type ImportKind,
   type ImportMapping,
+  type ImportMeterKind,
   type ImportOrigin,
   type ImportOutcome,
   type ImportPeopleChoice,
@@ -22,11 +24,16 @@ import {
   type ImportSplit,
   type ImportTable,
   type ImportUpload,
+  importChoices,
   importColumnFacts,
   importDate,
   importFields,
   importKinds,
+  importNameField,
   importTable,
+  isChoiceField,
+  isDateField,
+  isSafetyField,
   joinChoices,
   type MatchChoices,
   mayHoldSeveral,
@@ -37,7 +44,11 @@ import {
   splitRows,
   suggestedHeader,
 } from "@hum/session";
-import { importReason } from "./import-copy.ts";
+import {
+  importChoiceName,
+  importFieldName,
+  importReason,
+} from "./import-copy.ts";
 import { overviewCsv } from "./reports/overview/overview-file.ts";
 
 /** What a column's `Select` shows: a Hum field, the old number, left out, or nothing yet. */
@@ -54,6 +65,8 @@ export interface Matching {
   identify: number | null | undefined;
   /** The unit of parts whose row gives none, null to leave them out. */
   stock_unit?: string | null;
+  /** What meters whose row doesn't say count, null to leave them out. */
+  meter_kind?: ImportMeterKind | null;
 }
 
 export const startMatching = (
@@ -172,7 +185,7 @@ export const leftOutColumns = (matching: Matching): number[] =>
 export function mappingOf(matching: Matching): ImportMapping | null {
   const { kind, identify } = matching;
   if (identify === undefined || decisionsLeft(matching) > 0) return null;
-  if (!matching.columns.includes("name")) return null;
+  if (!matching.columns.includes(importNameField[kind])) return null;
   return {
     kind,
     identify,
@@ -180,10 +193,25 @@ export function mappingOf(matching: Matching): ImportMapping | null {
     ...(matching.stock_unit !== undefined && {
       stock_unit: matching.stock_unit,
     }),
+    ...(matching.meter_kind !== undefined && {
+      meter_kind: matching.meter_kind,
+    }),
     columns: matching.columns.map((choice) =>
       choice === "" || choice === "left_out" ? null : choice,
     ),
   };
+}
+
+/** The field a decided kind still can't do without, in words. */
+export function missingField(drafts: readonly Draft[]) {
+  for (const { matches } of drafts)
+    for (const { kind, columns } of matches)
+      if (!columns.includes(importNameField[kind]))
+        return t("web.import.needsField", {
+          kind: t(`web.import.kind.${kind}`),
+          field: importFieldName(importNameField[kind], kind),
+        });
+  return null;
 }
 
 /** Which records show. `missing` are only in Hum, so `all` leaves them out. */
@@ -224,34 +252,49 @@ export function sheetLines(
     );
 }
 
+const isHumWord = (field: ImportChoiceField, value: string) =>
+  importChoices[field].some((choice) => choice === value);
+
 /** A cell as the file has it, and what Hum saves where that reads differently. */
 export function cellText(
   line: SheetLine,
   matching: Matching,
   column: number,
 ): { file: string; hum: string | null; noMatch?: true } {
-  const file = (line.cells[column] ?? "").trim();
+  const cell = line.cells[column] ?? "";
   const field = matching.columns[column];
+  if (isSafetyField(field)) return { file: cell, hum: null };
+  const file = cell.trim();
   const { outcome } = line;
   const rule = matching.rules?.find((r) => r.column === column);
   const mapped =
     rule && "matches" in rule
       ? rule.matches.find((m) => m.from === file)?.to
-      : field === "installed_on"
+      : isDateField(field)
         ? importDate(file, rule && "order" in rule ? rule.order : null).iso
-        : null;
-  if (file && (mapped === undefined || (field === "installed_on" && !mapped)))
+        : isChoiceField(field) && !isHumWord(field, file)
+          ? undefined
+          : null;
+  if (file && (mapped === undefined || (isDateField(field) && !mapped)))
     return { file, hum: null, noMatch: true };
   const saved = outcome?.result === "new" || outcome?.result === "refreshed";
   const hum = !saved
     ? null
-    : field === "parent" || field === "location"
-      ? outcome[field]
-      : (mapped ?? null);
+    : field === "parent" || field === "asset"
+      ? outcome.parent
+      : field === "location"
+        ? outcome.location
+        : mapped && isChoiceField(field)
+          ? importChoiceName(field, mapped)
+          : (mapped ?? null);
   return { file, hum: hum !== file ? hum : null };
 }
 
-/** The error rows as a CSV: each row's number, why it can't come in, then its own cells. */
+/**
+ * The error rows as a CSV: each row's number, why it can't come in, then its
+ * own cells. Safety text goes back untouched, so a corrected file imports what
+ * the first one held.
+ */
 export function errorRows(
   kind: ImportKind,
   headers: readonly string[],
@@ -259,10 +302,22 @@ export function errorRows(
     outcome: ImportOutcome;
     cells: readonly (readonly string[])[];
   }[],
-  sources?: readonly { name: string; headers: string[] }[],
+  sources?: readonly {
+    name: string;
+    headers: string[];
+    mapping?: Pick<ImportMapping, "columns"> | null;
+  }[],
 ): string {
   const sourced = errors.some((e) => e.outcome.origins);
   const bySource = new Map(sources?.map((s) => [s.name, s.headers]));
+  const safety = new Set(
+    sources?.flatMap(({ name, mapping }) =>
+      (mapping?.columns ?? []).flatMap((field, column) =>
+        isSafetyField(field) ? [`${column} ${name}`] : [],
+      ),
+    ),
+  );
+  const exact = new Set<string>();
   const rows: string[][] = [];
   let previous: string | undefined;
   for (const { outcome, cells } of errors) {
@@ -283,15 +338,20 @@ export function errorRows(
         ]);
         previous = layout;
       }
-      rows.push([
+      const own = cells[i] ?? [];
+      const lead = [
         ...(sourced ? [source, t(`web.import.kind.${recordKind}`)] : []),
         String(row),
         why,
-        ...(cells[i] ?? []),
-      ]);
+      ];
+      own.forEach((_, column) => {
+        if (safety.has(`${column} ${source}`))
+          exact.add(`${rows.length} ${lead.length + column}`);
+      });
+      rows.push([...lead, ...own]);
     });
   }
-  return overviewCsv(rows);
+  return overviewCsv(rows, (row, column) => exact.has(`${row} ${column}`));
 }
 
 /** The columns worth asking about, with what each holds. */
@@ -839,10 +899,24 @@ function identifyingColumnDecision(match: Matching) {
   return match.identify === undefined ? ["identify" as const] : [];
 }
 
+/** The columns that no kind in their file brings in, for the person to see before the import. */
+export const columnsLeftOut = (
+  drafts: readonly Draft[],
+): { draft: Draft; column: number }[] =>
+  drafts.flatMap((draft) =>
+    (draft.table?.headers ?? []).flatMap((_, column) =>
+      draft.matches.length > 0 &&
+      draft.split?.column !== column &&
+      draft.matches.every((m) => choiceOf(m, column) === "left_out")
+        ? [{ draft, column }]
+        : [],
+    ),
+  );
+
 /** Something still to decide in a file. `values` counts a column's own answers left. */
 export interface SourceQuestion {
   kind: ImportKind;
-  target: number | "identify" | "bin" | "unit" | "people";
+  target: number | "identify" | "bin" | "unit" | "people" | "meter_kind";
   values?: number;
 }
 
@@ -877,26 +951,34 @@ export function sourceQuestions(draft: Draft): SourceQuestion[] {
   });
 }
 
-/** What only a check can ask: bins and stock units that parts in the files don't name. */
+/** What only a check can ask: the bins, stock units and meter kinds the files don't name. */
 export function stockQuestions(
   drafts: readonly Draft[],
   preview: ImportPreview | null,
 ): (SourceQuestion & { d: Draft })[] {
   const ask = (
-    target: "bin" | "unit",
+    target: "bin" | "unit" | "meter_kind",
     source: string | undefined,
     values: number,
   ) => {
     const d = drafts.find((d) => d.source.name === source);
-    return d ? [{ d, kind: "part" as const, target, values }] : [];
+    const kind: ImportKind = target === "meter_kind" ? "meter" : "part";
+    return d ? [{ d, kind, target, values }] : [];
   };
   const waiting = preview?.parts?.places.filter((p) => !p.target) ?? [];
   const unitless = preview?.outcomes.find(
     (o) => o.reason?.code === "unit_missing",
   );
+  const kindless = preview?.outcomes.find(
+    ({ kind, reason }) =>
+      kind === "meter" &&
+      reason?.code === "blank" &&
+      reason.field === "meter_kind",
+  );
   return [
     ...ask("unit", unitless?.origins?.[0]?.source, 1),
     ...ask("bin", waiting[0]?.source, waiting.length),
+    ...ask("meter_kind", kindless?.origins?.[0]?.source, 1),
   ];
 }
 
@@ -917,6 +999,28 @@ export function chosenUnit(drafts: readonly Draft[]) {
     ),
   );
   return units.size === 1 ? [...units][0] : undefined;
+}
+
+/** What meters count, for every file's meters that don't say. */
+export const chooseMeterKind = (
+  drafts: Draft[],
+  meter_kind: ImportMeterKind | null,
+) =>
+  drafts.map((d) => ({
+    ...d,
+    matches: d.matches.map((m) =>
+      m.kind === "meter" ? { ...m, meter_kind } : m,
+    ),
+  }));
+
+/** The answer for meters that don't say, when every file has the same. */
+export function chosenMeterKind(drafts: readonly Draft[]) {
+  const kinds = new Set(
+    drafts.flatMap((d) =>
+      d.matches.flatMap((m) => (m.kind === "meter" ? [m.meter_kind] : [])),
+    ),
+  );
+  return kinds.size === 1 ? [...kinds][0] : undefined;
 }
 
 /** Each choice goes with the file that first has its words. */
@@ -1277,6 +1381,7 @@ export function sameMapping(a: ImportMapping, b: ImportMapping) {
     a.kind !== b.kind ||
     a.identify !== b.identify ||
     a.stock_unit !== b.stock_unit ||
+    a.meter_kind !== b.meter_kind ||
     a.columns.length !== b.columns.length ||
     a.columns.some((field, i) => field !== b.columns[i])
   )
@@ -1315,7 +1420,7 @@ export function valueDecisions(matching: Matching, table: ImportTable) {
   const pending = new Map<number, number>();
   for (const [column, field] of matching.columns.entries()) {
     const rule = matching.rules?.find((rule) => rule.column === column);
-    if (field === "installed_on") {
+    if (isDateField(field)) {
       if (
         !(rule && "order" in rule && rule.order) &&
         table.rows.some(
@@ -1325,8 +1430,14 @@ export function valueDecisions(matching: Matching, table: ImportTable) {
         pending.set(column, 1);
     } else if (field === "attachments") {
       if (!rule && namesSeveral(table, column)) pending.set(column, 1);
-    } else if (rule && "matches" in rule) {
-      const known = new Set(rule.matches.map((match) => match.from));
+    } else if ((rule && "matches" in rule) || isChoiceField(field)) {
+      const known = new Set<string>(
+        rule && "matches" in rule
+          ? rule.matches.map((match) => match.from)
+          : isChoiceField(field)
+            ? importChoices[field]
+            : [],
+      );
       const fresh = new Set<string>();
       for (const { cells } of table.rows) {
         const value = cells[column]?.trim();

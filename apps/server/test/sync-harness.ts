@@ -220,7 +220,7 @@ export function services(
       pool,
       ...(now && { now: () => new Date(now()) }),
     }),
-    imports: createImportsService({ pool }),
+    imports: createImportsService({ pool, now }),
     parts: createPartsService({ pool }),
     partMovements: createPartMovementsService(pool),
     serialSpareInspection: createSerialSpareInspectionService(pool),

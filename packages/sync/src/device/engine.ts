@@ -146,6 +146,7 @@ export class SyncEngine {
     if (signal?.aborted) return false;
     const restarted = new Set<string>();
     for (;;) {
+      const pending = this.store.readablePmStatuses();
       let response: Awaited<ReturnType<Transport["pull"]>>;
       try {
         response = await this.transport.pull(
@@ -167,7 +168,7 @@ export class SyncEngine {
         continue;
       }
       if (signal?.aborted) return false;
-      this.store.applyPull(response);
+      this.store.applyPull(response, pending);
       if (!response.pages.some((p) => p.more)) return true;
     }
   }

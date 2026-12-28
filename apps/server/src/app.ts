@@ -4142,7 +4142,11 @@ export function createApp({
       const req = await documentRequest(c);
       if ("answer" in req) return req.answer;
       const file = await documents.content(req.personId, req.id);
-      if ("error" in file) return documentError(c, file);
+      if ("error" in file)
+        // As for an approval: the request is fine, and Hum's own copy isn't.
+        return file.error === "document_digest_mismatch"
+          ? c.json(file, 409)
+          : documentError(c, file);
       // Doc rule 3: PDFs and images open inside Hum; anything else, and
       // anything asked for as a download, saves as a file.
       const inline =

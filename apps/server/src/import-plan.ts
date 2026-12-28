@@ -17,10 +17,15 @@ import {
   type ImportReason,
   type ImportRef,
   type ImportTable,
+  importChoices,
   importDate,
   importDependencies,
   importFields,
   importKinds,
+  importNameField,
+  isChoiceField,
+  isDateField,
+  isSafetyField,
   locationNameProblem,
   MAX_NAMEPLATE_LENGTH,
   mapCell,
@@ -43,6 +48,21 @@ import {
   planPeople,
   readPeople,
 } from "./import-people-plan.ts";
+import {
+  type AssetLink,
+  LinkedRecords,
+  type LinkSearch,
+  type PlannedMeter,
+  type PlannedPm,
+  type PmSite,
+  planMeters,
+  plannedId,
+  planPms,
+  pmProblem,
+  refOf as refToRecord,
+  rowOf,
+  type SiteMeter,
+} from "./import-pm-plan.ts";
 import { decideRefresh, type RefreshRecord } from "./import-refresh.ts";
 
 export interface SiteRecord {
@@ -78,6 +98,8 @@ export interface SiteRecords {
   stock?: PartSite;
   /** Only when the files name people. */
   people?: PeopleSite;
+  /** Only when the files hold meters or PMs. */
+  upkeep?: PmSite;
 }
 
 /** What a refresh writes of a planned record, and what undoing it puts back. */
@@ -110,6 +132,13 @@ export interface ImportPlan {
   /** What to write, each parent before what goes under it. */
   records: PlannedRecord[];
   parts: PlannedPart[];
+  /** Only when the files hold meters or PMs. */
+  upkeep?: {
+    meters: PlannedMeter[];
+    pms: PlannedPm[];
+    /** New meters whose row doesn't say what they count. */
+    no_kind: number;
+  };
   /** Opening stock that waits for a bin, or was given one by the Admin. */
   places: ImportPlace[];
   /** New parts whose row gives no stock unit. */
@@ -165,11 +194,16 @@ export interface FileRecord {
   mapping: ImportMapping;
   origins: ImportOrigin[];
   mixedLocation?: string;
+  /** The asset and meter in the same row of a sheet that holds several kinds. */
+  rowAsset?: string;
+  rowMeter?: string;
   rows: number[];
   source_id: string | null;
   values: Values;
   /** Every file its rows name. Rows that differ only here are still one record. */
   files: Set<string>;
+  /** The cells those values were read from. */
+  given: Values;
   /** Every name its rows give it: more than one only when they differ. */
   names: Set<string>;
   own: ImportReason | null;
@@ -210,20 +244,28 @@ function filesOf(mapping: ImportMapping, cells: readonly string[]): string[] {
   );
 }
 
-/** One row's values as confirmed, and what stops them. Leaving the record out wins. */
+/**
+ * One row's values as confirmed, and what stops them. Leaving the record out
+ * wins. Safety text stays exactly as the file has it, whatever a rule says.
+ */
 function valuesOf(
   mapping: ImportMapping,
   rules: ReturnType<typeof rulesOf>,
   cell: (index: number) => string,
-): { values: Values; problem: ImportReason | null } {
+): { values: Values; given: Values; problem: ImportReason | null } {
   const values: Values = {};
+  const given: Values = {};
   let problem: ImportReason | null = null;
   for (const [index, field] of mapping.columns.entries()) {
-    const raw = cell(index);
-    if (!field || !raw || field === "attachments") continue;
+    if (!field || field === "attachments") continue;
+    const safety = isSafetyField(field);
+    const raw = safety ? cell(index) : cell(index).trim();
+    if (!raw) continue;
     const rule = rules.get(index);
     values[field] = raw;
-    if (field === "installed_on") {
+    given[field] = raw;
+    if (safety) continue;
+    if (isDateField(field)) {
       const { iso } = importDate(raw, rule instanceof Map ? null : rule);
       if (iso) values[field] = iso;
       else problem ??= { code: "bad_date", value: raw };
@@ -233,19 +275,49 @@ function valuesOf(
       else if (mapped.error) problem ??= { code: "unplaced", value: raw };
       else values[field] = mapped.values?.[0] ?? raw;
     }
+    if (
+      isChoiceField(field) &&
+      !importChoices[field].some((choice) => choice === values[field])
+    )
+      problem ??= { code: "unplaced", value: raw };
   }
-  return { values, problem };
+  return { values, given, problem };
+}
+
+/** Each row's old number and its values, once confirmed. */
+export function rowsIn({ table, mapping }: PlanSource) {
+  const rules = rulesOf(mapping);
+  return table.rows.map(({ cells }) => {
+    const cell = (index: number) => cells[index] ?? "";
+    return {
+      source_id:
+        mapping.identify === null ? null : cell(mapping.identify).trim(),
+      values: valuesOf(mapping, rules, cell).values,
+    };
+  });
 }
 
 /** The storeroom and bin each row of a parts file names, once confirmed. */
-export function binWordsIn({ table, mapping }: PlanSource): BinWords[] {
-  const rules = rulesOf(mapping);
-  return table.rows.map(({ cells }) => {
-    const { values } = valuesOf(mapping, rules, (index) =>
-      (cells[index] ?? "").trim(),
-    );
-    return { storeroom: values.storeroom ?? "", bin: values.bin ?? "" };
-  });
+export const binWordsIn = (source: PlanSource): BinWords[] =>
+  rowsIn(source).map(({ values }) => ({
+    storeroom: values.storeroom ?? "",
+    bin: values.bin ?? "",
+  }));
+
+/** What each row of a sheet that holds several kinds became, by kind. */
+type RowLinks = Map<string, Map<ImportKind, Map<number, string>>>;
+
+/** What makes two rows one record in such a sheet, when no column identifies them. */
+function identityOf(
+  kind: ImportKind,
+  values: Values,
+  rowAsset: string | undefined,
+): string | null {
+  const name = values[importNameField[kind]];
+  if (!name) return null;
+  return kind === "meter" || kind === "pm"
+    ? `name:${JSON.stringify([rowAsset ?? values.asset, name])}`
+    : `name:${name}`;
 }
 
 const keyIn = (source: string, id: string) => JSON.stringify([source, id]);
@@ -318,7 +390,7 @@ class Numbers<T extends Numbered> {
  */
 function recordsOf(
   sources: PlanSource[],
-  mixed: Map<string, Map<number, string>>,
+  mixed: RowLinks,
   numbers: Numbers<Numbered>,
 ): FileRecord[] {
   const records: FileRecord[] = [];
@@ -328,23 +400,29 @@ function recordsOf(
     const rules = rulesOf(mapping);
     const list = listOf(from);
     for (const { row, cells } of table.rows) {
-      const cell = (index: number) => (cells[index] ?? "").trim();
-      const { values, problem } = valuesOf(mapping, rules, cell);
+      const cell = (index: number) => cells[index] ?? "";
+      const { values, given, problem } = valuesOf(mapping, rules, cell);
       const source_id =
-        mapping.identify === null ? null : cell(mapping.identify) || null;
+        mapping.identify === null
+          ? null
+          : cell(mapping.identify).trim() || null;
       const files = filesOf(mapping, cells);
       if (links && !source_id && !Object.keys(values).length && !files.length)
         continue;
-      const mixedLocation =
-        mapping.kind === "asset" ? links?.get(row) : undefined;
+      const { kind } = mapping;
+      const inRow = (linked: ImportKind) => links?.get(linked)?.get(row);
+      const mixedLocation = kind === "asset" ? inRow("location") : undefined;
+      const rowAsset =
+        kind === "meter" || kind === "pm" ? inRow("asset") : undefined;
+      const rowMeter = kind === "pm" ? inRow("meter") : undefined;
       const extra = cells
         .slice(table.headers.length)
         .some((c) => c.trim() !== "");
       const reason = problem ?? ownProblem(mapping, source_id, values, extra);
       const key = JSON.stringify([
-        importFields[mapping.kind].map((f) => values[f]),
+        importFields[kind].map((f) => values[f]),
         extra,
-        mixedLocation,
+        [mixedLocation, rowAsset, rowMeter],
         problem,
         values.stock_unit ?? [mapping.stock_unit],
       ]);
@@ -354,8 +432,8 @@ function recordsOf(
           ? own.length === 1 && own[0]
             ? keyIn(own[0].id, "")
             : keyIn(systemOf(from), source_id)
-          : links && mapping.identify === null && values.name
-            ? `name:${values.name}`
+          : links && mapping.identify === null
+            ? identityOf(kind, values, rowAsset)
             : null;
       const earlier = identity === null ? undefined : identified.get(identity);
       if (earlier) {
@@ -379,9 +457,12 @@ function recordsOf(
         mapping,
         origins: name ? [{ source: name, row }] : [],
         mixedLocation,
+        rowAsset,
+        rowMeter,
         source_id,
         values,
         files: new Set(files),
+        given,
         names: new Set(values.name ? [values.name] : []),
         own: reason,
         existing: null,
@@ -406,6 +487,8 @@ function ownProblem(
   if (source_id !== null && [...source_id].length > MAX_NAMEPLATE_LENGTH)
     return { code: "too_long", field: "source_id" };
   if (mapping.kind === "part") return partProblem(values);
+  if (mapping.kind === "meter" || mapping.kind === "pm")
+    return pmProblem(values);
   const name = (
     mapping.kind === "asset" ? assetNameProblem : locationNameProblem
   )(values.name ?? "");
@@ -419,6 +502,11 @@ function ownProblem(
   }
   return null;
 }
+
+type Named = Pick<
+  SiteRecord,
+  "id" | "code" | "name" | "source_ids" | "systems" | "undone"
+>;
 
 class Finder {
   readonly #targets = new Map<string, Map<string, Target>>();
@@ -444,7 +532,7 @@ class Finder {
  * number says is no parent for the files of another list.
  */
 class Links {
-  readonly #here: readonly SiteRecord[];
+  readonly #here: readonly Named[];
   readonly #filed: {
     system: string;
     only: ReadonlySet<string> | null;
@@ -456,7 +544,7 @@ class Links {
     { own: Finder; codes: Finder; others: Finder }
   >();
 
-  constructor(here: readonly SiteRecord[]) {
+  constructor(here: readonly Named[]) {
     this.#here = here.filter((r) => !r.undone);
   }
 
@@ -550,6 +638,7 @@ export function planImportSet(
   placements?: Map<string, ManualLocation>,
   bins: BinChoices = new Map(),
   people: { merges?: ImportPeopleChoice["merges"]; read?: PeopleRead } = {},
+  now = new Date(),
 ): ImportPlan {
   const plan: ImportPlan = {
     outcomes: [],
@@ -560,7 +649,12 @@ export function planImportSet(
     places: [],
     no_unit: 0,
     missing: [],
-    numbered: new Map([["location", new Set()]]),
+    numbered: new Map(
+      (["location", "asset", "meter"] as const).map((kind) => [
+        kind,
+        new Set(),
+      ]),
+    ),
     people: { people: [], merges: [] },
   };
   const places = new Links(site.locations);
@@ -568,13 +662,57 @@ export function planImportSet(
   // A location that isn't surely one in Hum has a temporary key, which cannot
   // collide with a UUID: a new one has no database id until the batch runs.
   const locationOutcomes = new Map<string, number>();
-  const mixed = new Map<string, Map<number, string>>();
+  const mixed: RowLinks = new Map();
   const seen = new Set<string>();
   for (const { name, byValue } of sources) {
     if (byValue) continue;
     if (seen.has(name)) mixed.set(name, new Map());
     seen.add(name);
   }
+  /** Notes what each row of a mixed sheet became, for the kinds planned after. */
+  const linkRows = (
+    kind: ImportKind,
+    records: readonly FileRecord[],
+    idOf: (record: FileRecord, index: number) => string,
+  ) =>
+    records.forEach((record, index) => {
+      for (const { source, row } of record.origins) {
+        const links = mixed.get(source);
+        if (!links) continue;
+        const rows = links.get(kind) ?? new Map<number, string>();
+        links.set(kind, rows.set(row, idOf(record, index)));
+      }
+    });
+  /** How a meter's or PM's row finds what it names: as a parent is found. */
+  const searchFor = (
+    kind: "asset" | "meter",
+    here: readonly (SiteRecord | SiteMeter)[],
+  ): LinkSearch => {
+    const links = new Links(here);
+    const given = new Map(here.map((r) => [r.id, r.source_ids]));
+    const systemsOf = ({ from }: FileRecord) =>
+      from.links.get(kind) ?? new Set([systemOf(from)]);
+    const ids = (targets: readonly Target[]) =>
+      targets.flatMap((t) => ("id" in t ? [t.id] : []));
+    return {
+      add: (record, id) => links.add(record, { id }),
+      find: (value, record) => {
+        const found = ids(links.find(value, systemsOf(record)));
+        if (found.some((id) => given.get(id)?.includes(value)))
+          for (const { source } of record.origins)
+            plan.numbered.get(kind)?.add(source);
+        return found;
+      },
+      elsewhere: (value, record) =>
+        ids(links.elsewhere(value, systemsOf(record))),
+    };
+  };
+  const assets = new LinkedRecords<AssetLink>(searchFor("asset", site.assets));
+  for (const { id, code, name, retired, undone = false } of site.assets) {
+    const ref = { by: "code", value: code } as const;
+    assets.set({ id, name, retired, hidden: undone, ref, apart: ref });
+  }
+  let meters: ReturnType<typeof planMeters>["links"] | undefined;
   const done = new Set<ImportKind>();
   function add(kind: ImportKind) {
     if (done.has(kind)) return;
@@ -596,7 +734,7 @@ export function planImportSet(
     const group = sources
       .filter((s) => s.mapping.kind === kind)
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    if (!group.length) return;
+    if (!group.length && kind !== "meter") return;
     if (kind === "part") {
       const stock = site.stock ?? { parts: [], bins: [], booked: [] };
       const numbers = new Numbers(stock.parts);
@@ -613,6 +751,42 @@ export function planImportSet(
         plan.parts.push({ ...planned, outcome: planned.outcome + offset });
       plan.places = part.places;
       plan.no_unit = part.no_unit;
+      return;
+    }
+    if (kind === "meter" || kind === "pm") {
+      const { upkeep } = site;
+      if (!upkeep) return;
+      const at = { now, site: upkeep, assets };
+      plan.upkeep ??= { meters: [], pms: [], no_kind: 0 };
+      if (kind === "meter") {
+        const numbers = new Numbers(upkeep.meters);
+        const records = recordsOf(group, mixed, numbers);
+        const matched = matchSource(records, numbers);
+        const part = planMeters(
+          records,
+          matched,
+          { ...at, search: searchFor(kind, upkeep.meters) },
+          offset,
+        );
+        meters = part.links;
+        linkRows(
+          kind,
+          records,
+          (_, i) => matched[i]?.id ?? plannedId(offset + i),
+        );
+        plan.outcomes.push(...part.outcomes);
+        plan.existing.push(...matched.map((m) => m?.id ?? null));
+        plan.upkeep.meters = part.meters;
+        plan.upkeep.no_kind = part.no_kind;
+      } else if (meters) {
+        const numbers = new Numbers(upkeep.pms);
+        const records = recordsOf(group, mixed, numbers);
+        const matched = matchSource(records, numbers);
+        const part = planPms(records, matched, { ...at, meters }, offset);
+        plan.outcomes.push(...part.outcomes);
+        plan.existing.push(...matched.map((m) => m?.id ?? null));
+        plan.upkeep.pms = part.pms;
+      }
       return;
     }
     const numbers = new Numbers<SiteRecord | SiteAsset>(site[`${kind}s`]);
@@ -650,9 +824,29 @@ export function planImportSet(
             parent_id: null,
             code: "",
           });
-        for (const origin of record.origins)
-          mixed.get(origin.source)?.set(origin.row, id);
       });
+    if (kind === "location")
+      linkRows(kind, records, (r, i) => r.existing?.id ?? `@${offset + i}`);
+    else {
+      const idOf = (r: FileRecord, i: number) =>
+        r.existing?.id ?? plannedId(offset + i);
+      linkRows(kind, records, idOf);
+      records.forEach((record, i) => {
+        const id = idOf(record, i);
+        const outcome = part.outcomes[i];
+        assets.add(record, {
+          ...(assets.get(id) ?? {
+            id,
+            name: record.values.name ?? "",
+            retired: false,
+            hidden: false,
+            apart: rowOf(record),
+          }),
+          ref: refToRecord(record),
+          outcome,
+        });
+      });
+    }
     for (const record of part.records) {
       record.outcome += offset;
       if (record.parent && "outcome" in record.parent)

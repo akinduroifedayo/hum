@@ -338,14 +338,17 @@ async function upgrades(t: TestContext, had: string[]) {
   for (const file of fs.readdirSync(migrationsDir))
     if (file.endsWith(".sql") && file <= LAST && file !== COMMENTS)
       include(file);
-  // The starting install can already have the approval and import migrations.
+  // The starting install has the approval answers and every import migration.
   // Fresh installs apply the imports after 0210.
   include("0197_work_order_approval_answers.sql");
   include("0212_import_parts.sql");
   include("0213_import_people.sql");
+  include("0214_import_meters_and_pms.sql");
   include("0215_import_attachments.sql");
   include("0217_import_refresh.sql");
   include("0224_import_refresh_undo.sql");
+  // Builds on 0191, which is below LAST.
+  include("0225_imported_pm_replacements.sql");
   had.forEach(include);
   const time = { now: Date.now() };
   const h = await startSyncHarness({

@@ -119,6 +119,28 @@ Use a site with no storeroom, and `atlas-part.csv`: P1 is 8 at 2.50, P2 is 4 at 
 7. At 390 px, choose the same file. The saved unit is filled in and the bin is asked again, because bins belong to one site. Choose A-02 and import. Verify new codes and the same stock.
 8. As Luis, issue one Coil seal to an asset. As Ada, choose Undo Import 2. Verify `Import 2 can’t be undone`, with `1 part movement` and the part under it, and stock still 7.
 
+## Meters, PMs and safety text (#1484)
+
+Use a fresh fixture site with `atlas-location.csv` and `atlas-asset.csv` imported, and this invented file. The second PM's Steps cell holds only three spaces.
+
+```csv
+ID,Title,Asset,Every,Last done,Steps,Procedure
+PM1,Check guards,Quench fan,7,17/12/2026,"  1. Isolate & lock
+2. Prove dead ",Keep the key
+PM2,Grease bearings,Quench fan,30,17/12/2026,"   ",
+```
+
+1. As Ada, choose the file and answer PMs. Hum asks which system it’s from: choose the asset file’s. Match ID to Old system number, Title to Title, Asset to Asset, Every to Interval (days) and Last done to Last done on. Match Steps and Procedure yourself: Hum proposes nothing for them. A saved set for the same headings fills them in as it does any column, since a person matched them then.
+2. Verify one new PM and one error. Open the error: it names Steps and shows the cell as it is. Download the error rows and check that the three spaces are still there. Verify the panel `PMs arrive Switched off`. Import and confirm.
+3. On the report open the PM from `What to do next`. It is Switched off. As Luis, choose Switch on and verify the refusal: every imported safety procedure must be approved first. Work orders has no new one.
+4. As a Supervisor, open each procedure under Instructions, compare it with the file character by character, spaces and line break included, and approve it. After the first, Switch on is still refused. After the last, the PM is still Switched off. Switch it on.
+5. Add a PDF to one procedure with Upload new version. Verify that the PM stays On and that its row says v2 waits for approval. Open v2: the panel says that approving it switches the PM off. Approve it. Verify Switched off with `A replacement for an imported safety procedure was approved`, and no new work order until a person switches it on again. A work order made after that opens v2; one made before keeps v1.
+6. Archive the procedure. The PM is Switched off at the next sweep, reading or raise, and Switch on is refused.
+7. Undo a separate import of one meter and one PM on it: both go. Import them again, record a reading, and choose undo: `can’t be undone` names the reading and the meter, and nothing changes.
+8. Choose `atlas-meter.csv` on its own and match its columns. Hum asks what the meters count, once for the file. Check steps 1 to 5 at 390 px too.
+9. Choose a location, asset, part, people, meter and PM file together. Verify that the people are confirmed as their own step, and that the report counts all six kinds. Invite the person, then undo: the summary says the person stays, everything else goes, and the person is still in People & roles.
+10. Give the PM file an `Assigned To`, a `Team` and an `Additional Workers` column. Hum has no field for them and proposes nothing. Leave them out, and verify that `Columns left out` names all three before the import and in its dialog. Nobody is added, and the PM is assigned to nobody.
+
 ## One file, and undo
 
 Use the invented files in `apps/server/test/import-fixtures/`. Their expected answers are in `cases.ts`. Preconditions: a new fixture database, because a second run of the same file finds its records already in Hum.
@@ -136,7 +158,7 @@ Use the invented files in `apps/server/test/import-fixtures/`. Their expected an
 
 ## Limits and caveats
 
-The combined file bytes must fit 5 MB. The set can contain up to 2,000 populated data rows after headers and 200 columns per source. One sheet can hold up to 2,001 populated rows, titles and column names included, because a title can look just like a record. So 2,000 records fit only with no title above them. Past that Hum refuses the sheet by name and says to take out titles or split it. Up to 2,001 the Admin can choose any of the first ten rows, and the file's line says how many rows above were left alone. Excel dates use UTC. Numeric display padding is not stored text. Formulas are never evaluated. A missing cached result and an Excel error cell both appear blank. A chart-only sheet can prevent reading the workbook. Save the data sheets as CSV in that case. Work orders, meters and PMs have no writers in this slice. Supplying files alone never refreshes a record.
+The combined file bytes must fit 5 MB. The set can contain up to 2,000 populated data rows after headers and 200 columns per source. One sheet can hold up to 2,001 populated rows, titles and column names included, because a title can look just like a record. So 2,000 records fit only with no title above them. Past that Hum refuses the sheet by name and says to take out titles or split it. Up to 2,001 the Admin can choose any of the first ten rows, and the file's line says how many rows above were left alone. Excel dates use UTC. Numeric display padding is not stored text. Formulas are never evaluated. A missing cached result and an Excel error cell both appear blank. A chart-only sheet can prevent reading the workbook. Save the data sheets as CSV in that case. Work orders have no writer in this slice. A record already in Hum is never refreshed from a file.
 
 ## Gotchas
 
