@@ -5,8 +5,12 @@ import { fileURLToPath } from "node:url";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
 import { mediaDigest, sha256 } from "@hum/sync";
-import { humTheme, phoneType } from "@hum/tokens";
+import { humTheme, nativeTextStyle, phoneType } from "@hum/tokens";
 import ts from "typescript";
+import {
+  importedTextDocument,
+  importedTextURL,
+} from "../src/documents/imported-text-document.ts";
 import {
   documentCopy,
   documentEditActions,
@@ -101,6 +105,7 @@ const viewer = (
   look: Look = {},
 ) => {
   const sent: string[] = [];
+  const requested: string[] = [];
   const shared: string[] = [];
   const copies: unknown[] = [];
   const draw = stage("documents/DocumentViewer.tsx", "DocumentViewer", {
@@ -114,6 +119,9 @@ const viewer = (
       t,
       copy: documentCopy,
       documentPreviewHeight,
+      importedTextDocument,
+      importedTextURL,
+      nativeTextStyle,
       shownCopy,
       documentStyles: stylesOf("documents/ui.tsx", "documentStyles"),
       pdfAsset: 1,
@@ -145,7 +153,12 @@ const viewer = (
     },
   });
   const props = {
-    api: { content: () => ({ uri: "https://hum.example/f", headers: {} }) },
+    api: {
+      content: (version: string) => {
+        requested.push(version);
+        return { uri: "https://hum.example/f", headers: {} };
+      },
+    },
     file: {
       id: "v1",
       mime_type: mime,
@@ -169,7 +182,7 @@ const viewer = (
     )({ nativeEvent: { data: JSON.stringify(state) } });
     return show();
   };
-  return { show, tell, sent, shared, copies };
+  return { show, tell, sent, requested, shared, copies };
 };
 /** Holds every copy until `finish`, or until `fail` refuses it. */
 const holdCopies = () => {
@@ -182,6 +195,8 @@ const fetched = async (at: { show: () => Drawn }) => {
   for (let i = 0; i < 12; i++) await new Promise((done) => setImmediate(done));
   at.show();
 };
+const frames = (at: { show: () => Drawn }) =>
+  at.show().parts.filter((p) => typeName(p) === "WebView").length;
 /** The file has been fetched and is in its frame. */
 const opened = async (shown?: Shown, look?: Look) => {
   const at = viewer(shown, look);
@@ -289,97 +304,197 @@ describe("a document's file", () => {
 
   describe("a PM's imported safety text", () => {
     const cell =
-      "\ufeff  1. Isolate → tag\r\n\t<b>2.</b> Lock\r3. Try – 锁定 \n";
-    /** `bytes` arrive for the version whose text is `cell`. */
-    const read = (bytes: Uint8Array, imported = true, shown: Shown = {}) => {
+      "\ufeffTag\tA\r\nLonger\tB\r\n\t\tZone\t\r" +
+      "</main><img src=content://sample onerror=alert(1)> &lt; " +
+      "https://example.invalid/ 06:00–14:00 العربية cafe\u0301 锁定\n" +
+      "Long".repeat(100);
+    /** The same words as the page holds them. */
+    const rendered =
+      "\ufeffTag\tA\nLonger\tB\n\t\tZone\t\n" +
+      "&lt;/main&gt;&lt;img src=content://sample onerror=alert(1)&gt; &amp;lt; " +
+      "https://example.invalid/ 06:00–14:00 العربية cafe\u0301 锁定\n" +
+      "Long".repeat(100);
+    const held = new TextEncoder().encode(cell);
+    const digest = mediaDigest([sha256(held)]);
+    /** Open the actual viewer with the given synthetic file bytes. */
+    const read = (
+      bytes: Uint8Array,
+      imported = true,
+      options: Shown = {},
+      look: Look = {},
+    ) => {
       arrived = bytes;
-      const held = new TextEncoder().encode(cell);
       return opened(
         {
           mime: "text/plain",
           approving: true,
-          ...shown,
+          ...options,
           file: {
             byte_size: held.length,
-            digest: mediaDigest([sha256(held)]),
+            file_name: "Issued instructions.txt",
+            digest,
             ...(imported && { imported_text: true }),
+            ...options.file,
           },
         },
-        {
-          extra: {
-            fileDigest,
-            VerbatimText: function VerbatimText() {
-              return h("View", {});
-            },
-          },
-        },
+        { ...look, extra: { fileDigest } },
       );
     };
     after(() => {
       arrived = new Uint8Array();
     });
-    it("is shown word for word, and only then offered to its approver", async () => {
-      const at = await read(new TextEncoder().encode(cell));
-      assert.equal(at.copies[0], null, "nothing is on the screen yet");
-      const drawn = at.show();
-      const text = named(drawn, "VerbatimText");
-      assert.equal(text.props.children, cell.replace(/\r\n?/g, "\n"));
-      assert.ok(!drawn.parts.some((p) => typeName(p) === "WebView"));
+
+    it("exposes a static text document only after verifying the bytes, and reports the rendered digest on load", async () => {
+      const at = await read(held);
+      const view = () => named(at.show(), "WebView").props;
+      const props = view();
+      const source = props.source as ReturnType<typeof importedTextDocument>;
+      assert.equal(source.baseUrl, "about:blank");
+      assert.ok(source.html.includes(`<main>${rendered}</main>`));
+      assert.match(source.html, /default-src 'none'/);
+      assert.match(source.html, /translate="no"/);
+      assert.match(source.html, /white-space: pre-wrap/);
+      assert.match(source.html, /overflow-wrap: anywhere/);
+      assert.match(source.html, /tab-size: 8/);
+      assert.doesNotMatch(source.html, /<(img|script|a)\b/i);
+      assert.equal(props.accessibilityLabel, undefined);
+      assert.equal(props.javaScriptEnabled, false);
+      assert.equal(props.allowFileAccess, false);
+      assert.equal(props.allowFileAccessFromFileURLs, false);
+      assert.equal(props.allowUniversalAccessFromFileURLs, false);
+      assert.equal(props.dataDetectorTypes, "none");
+      assert.deepEqual(props.suppressMenuItems, [
+        "translate",
+        "lookup",
+        "share",
+      ]);
+      assert.deepEqual(props.originWhitelist, ["*"]);
+      const navigate = props.onShouldStartLoadWithRequest as (request: {
+        url: string;
+      }) => boolean;
+      for (const url of [
+        "https://example.invalid/",
+        "file:///source",
+        "content://sample",
+        "about:blank#other",
+      ]) {
+        assert.equal(navigate({ url }), false);
+      }
+      assert.equal(navigate({ url: source.baseUrl }), true);
+      assert.equal(at.copies.at(-1), null);
+      assert.ok(spins(at.show()));
+      (props.onLoad as () => void)();
+      assert.deepEqual(screen(at.show()), [...zoom, "[Download]"]);
       assert.deepEqual(at.copies.at(-1), {
         versionId: "v1",
         uri: "file:///copy/source.plain",
-        digest: mediaDigest([sha256(new TextEncoder().encode(cell))]),
+        digest,
       });
-      const zoomed = () => named(at.show(), "VerbatimText").props.zoom;
-      assert.equal(zoomed(), 1);
-      tap(button(at.show(), "Zoom in"));
-      assert.equal(zoomed(), 1.5);
-      tap(button(at.show(), "Fit"));
-      assert.equal(zoomed(), 1);
+      (props.onError as () => void)();
+      assert.deepEqual(screen(at.show()), broken);
+      assert.equal(at.copies.at(-1), null);
     });
 
     const kept = { online: false, local: "file:///kept.txt" };
     it("opens the phone's copy with no signal, once it is copied whole", async () => {
       const copy = holdCopies();
-      const held = new TextEncoder().encode(cell);
       const at = await read(held, true, kept);
       assert.deepEqual(screen(at.show()), [...zoomOff, "[Download]"]);
-      assert.equal(at.copies.at(-1), null);
+      assert.equal(frames(at), 0);
       copy.finish();
       await fetched(at);
-      assert.equal(
-        named(at.show(), "VerbatimText").props.children,
-        cell.replace(/\r\n?/g, "\n"),
-      );
+      const props = named(at.show(), "WebView").props;
+      const { html } = props.source as ReturnType<typeof importedTextDocument>;
+      assert.ok(html.includes(`<main>${rendered}</main>`));
+      assert.equal(at.copies.at(-1), null);
+      (props.onLoad as () => void)();
+      assert.deepEqual(screen(at.show()), [...zoom, "[Download]"]);
       assert.deepEqual(at.copies.at(-1), {
         versionId: "v1",
         uri: "file:///copy/source.plain",
-        digest: mediaDigest([sha256(held)]),
+        digest,
       });
     });
 
     it("says when the phone's copy can't be copied, and tries again", async () => {
       const copy = holdCopies();
-      const at = await read(new TextEncoder().encode(cell), true, kept);
+      const at = await read(held, true, kept);
       copy.fail();
       await fetched(at);
       assert.deepEqual(screen(at.show()), broken);
+      assert.equal(frames(at), 0);
       assert.equal(at.copies.at(-1), null);
       holdCopies().finish();
       tap(button(at.show(), "Try again"));
       await fetched(at);
-      assert.ok(named(at.show(), "VerbatimText"));
+      assert.equal(frames(at), 1);
     });
 
-    it("isn't shown or offered when another file, a cut one or no text arrives", async () => {
-      const held = new TextEncoder().encode(cell);
+    for (const [platform, scheme, fontScale] of [
+      ["ios", "light", 1],
+      ["android", "dark", 1.6],
+    ] as const) {
+      it(`reads and zooms the saved issued copy offline on ${platform}`, async () => {
+        const at = await read(
+          held,
+          true,
+          {
+            online: false,
+            local: "file:///issued.txt",
+            approving: false,
+          },
+          { platform, scheme, fontScale },
+        );
+        const props = () => named(at.show(), "WebView").props;
+        const html = () =>
+          (props().source as ReturnType<typeof importedTextDocument>).html;
+        const size = nativeTextStyle(platform, "body").fontSize * fontScale;
+        const expectZoom = (zoom: number) =>
+          assert.ok(html().includes(`font: ${size * zoom}px/1.45`));
+        assert.ok(html().includes(humTheme[scheme].surface));
+        assert.ok(html().includes(humTheme[scheme].textPrimary));
+        (props().onLoad as () => void)();
+        expectZoom(1);
+        tap(button(at.show(), "Zoom in"));
+        expectZoom(1.5);
+        for (let i = 0; i < 7; i++) tap(button(at.show(), "Zoom in"));
+        expectZoom(4);
+        tap(button(at.show(), "Fit"));
+        expectZoom(1);
+        assert.deepEqual(at.sent, []);
+        tap(button(at.show(), "Download"));
+        await new Promise((done) => setImmediate(done));
+        assert.deepEqual(at.shared, ["file:///copy/Issued instructions.txt"]);
+        assert.deepEqual(at.requested, []);
+      });
+    }
+
+    it("refuses a mismatched, truncated, oversized or invalid UTF-8 copy", async () => {
       const other = held.slice();
       other[5] = 0x32;
-      for (const bytes of [other, held.subarray(0, 9), new Uint8Array()]) {
-        const at = await read(bytes);
+      for (const bytes of [
+        other,
+        held.subarray(0, 9),
+        new Uint8Array(),
+        new Uint8Array([...held, 65]),
+      ]) {
+        const at = await read(bytes, true, {
+          online: false,
+          local: "file:///issued.txt",
+        });
         assert.deepEqual(screen(at.show()), broken);
         assert.equal(at.copies.at(-1), null);
+        assert.ok(!at.show().parts.some((p) => typeName(p) === "WebView"));
       }
+      const invalid = new Uint8Array([0xc0, 0xaf]);
+      const at = await read(invalid, true, {
+        file: {
+          byte_size: invalid.length,
+          digest: mediaDigest([sha256(invalid)]),
+        },
+      });
+      assert.deepEqual(screen(at.show()), broken);
+      assert.equal(at.copies.at(-1), null);
     });
 
     it("is what the import brought in: any other text file is a download", async () => {
@@ -407,12 +522,10 @@ describe("a document's file", () => {
   it("opens a PDF's page only once the page is copied whole", async () => {
     const copy = holdCopies();
     const at = await opened();
-    const frames = () =>
-      at.show().parts.filter((p) => typeName(p) === "WebView").length;
-    assert.equal(frames(), 0);
+    assert.equal(frames(at), 0);
     copy.finish();
     await fetched(at);
-    assert.equal(frames(), 1);
+    assert.equal(frames(at), 1);
   });
 
   it("shares the phone's copy only once it is copied whole", async () => {

@@ -141,6 +141,10 @@ PM2,Grease bearings,Quench fan,30,17/12/2026,"   ",
 9. Choose a location, asset, part, people, meter and PM file together. Verify that the people are confirmed as their own step, and that the report counts all six kinds. Invite the person, then undo: the summary says the person stays, everything else goes, and the person is still in People & roles.
 10. Give the PM file an `Assigned To`, a `Team` and an `Additional Workers` column. Hum has no field for them and proposes nothing. Leave them out, and verify that `Columns left out` names all three before the import and in its dialog. Nobody is added, and the PM is assigned to nobody.
 
+### Phone reading area
+
+Use an invented procedure with two different-length fields before a tab, plus leading, repeated and trailing tabs, CRLF line breaks, a long unbroken line, mixed-direction text, combining marks, a URL and literal HTML. On both an iPhone and an Android phone, open the waiting revision as a Supervisor, then approve it and open that exact issued revision as its assigned Technician with the phone offline. Check light and dark, default and larger system text, 1×, 1.5× and 4×, and Fit. The two short fields align at the same stop, longer lines wrap, literal HTML stays visible as text, and the URL stays plain. Select and copy across the rows and compare the pasted text (including tabs, with display line endings normalized). Read the same rows with VoiceOver or TalkBack. Verify renderer requests stay at zero in native network inspection and check that ordinary TXT still offers Download only. Keep separate evidence for each phone.
+
 ## One file, and undo
 
 Use the invented files in `apps/server/test/import-fixtures/`. Their expected answers are in `cases.ts`. Preconditions: a new fixture database, because a second run of the same file finds its records already in Hum.

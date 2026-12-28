@@ -5,11 +5,11 @@ import {
   importedTextOf,
   spokenText,
 } from "@hum/session";
-import { phoneSizes, radius, spacing } from "@hum/tokens";
+import { nativeTextStyle, phoneSizes, radius, spacing } from "@hum/tokens";
 import { Asset } from "expo-asset";
 import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   StyleSheet,
@@ -20,10 +20,14 @@ import { WebView } from "react-native-webview";
 import { newDeviceId } from "../auth/device-id.ts";
 import { ActionButton } from "../shell/action-button";
 import { inSystemWindow } from "../shell/system-window.ts";
-import { HumText, useShell, VerbatimText } from "../shell/ui";
+import { HumText, useShell } from "../shell/ui";
 import { fileDigest } from "../work-orders/media.ts";
 import { readPart } from "../work-orders/media-files.ts";
 import type { DocumentsApi } from "./api.ts";
+import {
+  importedTextDocument,
+  importedTextURL,
+} from "./imported-text-document.ts";
 import { documentCopy as copy, documentPreviewHeight } from "./model.ts";
 import { DocumentMeta, DocumentProblem, documentStyles } from "./ui";
 import { type RenderedCopy, shownCopy } from "./work-order-documents.ts";
@@ -83,7 +87,6 @@ export function DocumentViewer({
     uri: string;
     root: string;
     digest: string | null;
-    /** Imported safety text, shown by the phone itself instead of a web view. */
     text?: string;
   } | null>(null);
   const [textZoom, setTextZoom] = useState(1);
@@ -97,6 +100,14 @@ export function DocumentViewer({
   const [downloadError, setDownloadError] = useState(false);
   const [loadedUri, setLoadedUri] = useState<string | null>(null);
   const loaded = preview !== null && loadedUri === preview.uri;
+  const text = preview?.text;
+  const textSize =
+    nativeTextStyle(platform, "body").fontSize * fontScale * textZoom;
+  const textSource = useMemo(
+    () =>
+      text === undefined ? null : importedTextDocument(text, colors, textSize),
+    [text, colors, textSize],
+  );
 
   const reachable = online || local !== null;
 
@@ -129,6 +140,8 @@ export function DocumentViewer({
         await fetchFile(source, data, file.byte_size, abort.signal);
       if (view === "text") {
         const bytes = await data.bytes();
+        if (bytes.length !== file.byte_size)
+          throw new Error("Incomplete document");
         const digest = await fileDigest(
           data.uri,
           file.byte_size,
@@ -337,9 +350,6 @@ export function DocumentViewer({
             {
               backgroundColor: view === "text" ? colors.surface : colors.canvas,
               borderColor: colors.hairline,
-            },
-            // Text takes the height it needs, and the page scrolls.
-            !(view === "text" && loaded) && {
               height: documentPreviewHeight(
                 frameWidth || window.width,
                 window.height,
@@ -349,16 +359,37 @@ export function DocumentViewer({
             },
           ]}
         >
-          {preview?.text !== undefined ? (
-            <VerbatimText
-              color={colors.textPrimary}
-              zoom={textZoom}
-              style={styles.text}
-              onLayout={() => setLoadedUri(preview.uri)}
-            >
-              {/* A phone breaks a line only at a line feed. */}
-              {preview.text.replace(/\r\n?/g, "\n")}
-            </VerbatimText>
+          {preview && textSource ? (
+            <WebView<object>
+              key={preview.uri}
+              source={textSource}
+              // The library hands non-whitelisted origins to the OS. Route
+              // every request through our decision instead.
+              originWhitelist={["*"]}
+              onShouldStartLoadWithRequest={({ url }) =>
+                url === importedTextURL
+              }
+              javaScriptEnabled={false}
+              javaScriptCanOpenWindowsAutomatically={false}
+              setSupportMultipleWindows={false}
+              allowFileAccess={false}
+              allowFileAccessFromFileURLs={false}
+              allowUniversalAccessFromFileURLs={false}
+              mixedContentMode="never"
+              domStorageEnabled={false}
+              dataDetectorTypes="none"
+              suppressMenuItems={["translate", "lookup", "share"]}
+              setBuiltInZoomControls={false}
+              // The static document already applies the shell's text scale.
+              textZoom={100}
+              nestedScrollEnabled
+              automaticallyAdjustContentInsets={false}
+              onLoad={() => setLoadedUri(preview.uri)}
+              onError={() => setError(true)}
+              onRenderProcessGone={() => setError(true)}
+              onContentProcessDidTerminate={() => setError(true)}
+              style={{ backgroundColor: colors.surface }}
+            />
           ) : preview ? (
             <WebView<object>
               key={`${preview.uri}:${reset}`}
@@ -484,7 +515,6 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     borderWidth: 1,
   },
-  text: { padding: spacing.md },
   loading: {
     ...StyleSheet.absoluteFill,
     justifyContent: "center",
