@@ -60,6 +60,7 @@ import { Select } from "@/select.tsx";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import {
+  pmAfterInstructionChange,
   pmContentsFailure,
   pmContentsProblemText,
 } from "../pm-contents-model.ts";
@@ -1553,7 +1554,7 @@ function PmSetupForm({
   }, [section]);
   const today = siteToday(new Date(), timeZone);
   /** The PM the draft is saved over: the one opened, or the current one after a refused save. */
-  const [base, setBase] = useState(opened);
+  const [original, setOriginal] = useState(opened);
   const [start] = useState<PmDraft>(() =>
     opened
       ? pmDraftOf(opened.pm)
@@ -1577,7 +1578,13 @@ function PmSetupForm({
   const [refusedContents, setRefusedContents] =
     useState<PmCarriesRefusal | null>(null);
   const [stopped, setStopped] = useState<PmCarriesRefusal | null>(null);
-  const [instructionsChanged, setInstructionsChanged] = useState(false);
+  // The keyed detail read owns the site and PM, including superseded reads.
+  const [invalidated, setInvalidated] = useState<PmDetail | null>(null);
+  const waiting = invalidated !== null && invalidated === opened;
+  const { snapshot: base, saveBase } =
+    invalidated && original && opened
+      ? pmAfterInstructionChange(original, opened)
+      : { snapshot: original, saveBase: original };
   const dirty = JSON.stringify(draft) !== JSON.stringify(start);
 
   useEffect(() => {
@@ -1684,7 +1691,7 @@ function PmSetupForm({
     // A dialog's own form inside the setup bubbles its submit here.
     if (event.target !== event.currentTarget) return;
     event.preventDefault();
-    if (busy) return;
+    if (busy || waiting) return;
     setTried(true);
     if (!check.ok) {
       const first = pmFirstProblem(check, trigger);
@@ -1701,7 +1708,7 @@ function PmSetupForm({
       id,
       pmSaveBody(draft, {
         editTolerance: pms.may.editTolerance,
-        current: base?.pm,
+        current: saveBase?.pm,
       }),
     );
     setBusy(false);
@@ -1743,7 +1750,7 @@ function PmSetupForm({
     setCurrentBusy(false);
     if (result.ok && !isRouteDetail(result.value)) {
       setCurrent(result.value);
-      setBase(result.value);
+      setOriginal(result.value);
       pms.detail.put(result.value);
       setFailure(null);
       return;
@@ -1762,7 +1769,7 @@ function PmSetupForm({
   }
 
   async function close() {
-    if (!id || !instructionsChanged) return pms.closeSetup();
+    if (!id || !invalidated) return pms.closeSetup();
     const result = await pms.api.detail(pms.siteId, id);
     if (!result.ok) return pms.closeSetup();
     pms.detail.put(result.value);
@@ -2053,7 +2060,11 @@ function PmSetupForm({
               set("parts", parts);
               if (refusedContents?.field === "parts") setRefusedContents(null);
             }}
-            onInstructionChanged={() => setInstructionsChanged(true)}
+            onInstructionChanged={() => {
+              setInvalidated(opened);
+              pms.detail.reload();
+              pms.list.reload();
+            }}
             emptySteps={entry?.emptySteps}
           />
         </div>
@@ -2164,13 +2175,19 @@ function PmSetupForm({
             </div>
           </fieldset>
           <PreviewCard
-            preview={preview}
+            preview={waiting ? null : preview}
             today={today}
             unit={unit}
-            loading={pmShowsMeter(trigger) && meterBlock.kind === "loading"}
-            onRetry={() => setPreviewTry((n) => n + 1)}
+            loading={
+              waiting
+                ? !pms.detail.failed && pms.online
+                : pmShowsMeter(trigger) && meterBlock.kind === "loading"
+            }
+            onRetry={
+              waiting ? pms.detail.reload : () => setPreviewTry((n) => n + 1)
+            }
           />
-          {base?.version ? (
+          {!waiting && base?.version ? (
             <div className="pm-form-note" role="note">
               <Icon id="info" size={16} />
               <div>
@@ -2213,6 +2230,7 @@ function PmSetupForm({
               aria-busy={busy || undefined}
               disabled={
                 busy ||
+                waiting ||
                 !pms.online ||
                 failure?.kind === "access" ||
                 pmMeterSaveBlocked(trigger, meterBlock)
@@ -2261,11 +2279,10 @@ function PreviewCard({
   loading,
   onRetry,
 }: {
-  preview: PmPreview;
+  preview: PmPreview | null;
   today: string;
   /** The picked meter's unit, for a meter or combined preview. */
   unit: string;
-  /** The asset's meters are still loading. */
   loading: boolean;
   onRetry: () => void;
 }) {
@@ -2276,6 +2293,11 @@ function PreviewCard({
       </h2>
       {loading ? (
         <PmPreviewLoading />
+      ) : !preview || preview.kind === "failed" ? (
+        <div className="pm-preview-failed" role="alert">
+          <p>{t("web.pms.previewFailed")}</p>
+          <TryAgain onClick={onRetry} label={t("web.pms.previewRetry")} />
+        </div>
       ) : preview.kind === "triggers" ? (
         <PmTriggerPreviewBody preview={preview} unit={unit} today={today} />
       ) : preview.kind === "none" ? (
@@ -2284,11 +2306,6 @@ function PreviewCard({
         ) : (
           <p className="pm-muted">{t("web.pms.previewEmpty")}</p>
         )
-      ) : preview.kind === "failed" ? (
-        <div className="pm-preview-failed" role="alert">
-          <p>{t("web.pms.previewFailed")}</p>
-          <TryAgain onClick={onRetry} label={t("web.pms.previewRetry")} />
-        </div>
       ) : (
         <>
           <dl className="pm-settings">
