@@ -3,6 +3,7 @@ import { t as sessionText } from "@hum/i18n/session";
 import {
   type ApprovalWaitsFor,
   approvalStopsStart,
+  askedAgainText,
   dayLabel,
   permitBlocksStart,
   roleName,
@@ -197,6 +198,21 @@ export function approvalCheckOf(
     .filter(Boolean)
     .join(" ");
   return check(reason);
+}
+
+/** The check as the work order shows it, which also says why an edit asked again (Approval rule 9). */
+export function recordApprovalCheckOf(
+  order: Held,
+  moment: ApprovalMoment,
+  currency: string,
+): (ApprovalCheck & { note: string | null }) | null {
+  const check = approvalCheckOf(order, moment);
+  if (!check) return null;
+  const { approval } = order;
+  const again = approval?.state === "waiting" ? approval.asked_again : null;
+  if (!again) return { ...check, note: null };
+  const note = askedAgainText(again, currency);
+  return { ...check, note, spoken: `${check.spoken} ${note}` };
 }
 
 /** The quiet line after the lead: why emergency work goes on, or what still works. */

@@ -16,6 +16,7 @@ import {
   approvalSpoken,
   approvalStateOf,
   approvalStopOf,
+  recordApprovalCheckOf,
 } from "../src/work-orders/approval.ts";
 import {
   type ApprovalRead,
@@ -915,6 +916,39 @@ describe("the approval in words (#1521)", () => {
     assert.equal(
       approvalSpoken(order()),
       "Waiting for approval from Grace Mensah",
+    );
+  });
+
+  it("says under the check why an edit asked again, and keeps it with no signal", () => {
+    const checkOf = (work: WorkOrderNode, moment: ApprovalMoment) =>
+      recordApprovalCheckOf(work, moment, "USD");
+    const asked_again = {
+      estimated_cost: { from: 2400, to: 4850 },
+      work_type: { from: "corrective", to: "safety" },
+    } as const;
+    const why =
+      "Asked again because the estimated cost went from $2,400 to $4,850 and the work type changed from Corrective to Safety.";
+    const check = checkOf(order({ asked_again }), online);
+    assert.equal(check?.note, why);
+    assert.equal(
+      check?.spoken,
+      `Approval. Waiting for Grace Mensah since Tue 22 Dec. Sam Kim is the backup. ${why}`,
+    );
+    const read = approvalsRead({
+      work_orders: [{ id: JOB, approval: waiting({ asked_again }) }],
+    });
+    const kept = withRead(new Map(), read, READ_AT).get(JOB)?.approval;
+    assert.ok(kept);
+    assert.equal(checkOf(order({}, { approval: kept }), offline)?.note, why);
+    assert.equal(checkOf(order(), online)?.note, null, "a first ask");
+    assert.equal(
+      checkOf(order({}, { approval: decision("rejected") }), online)?.note,
+      null,
+    );
+    // Started work isn't stopped, so it has no check to say why under.
+    assert.equal(
+      checkOf(order({ asked_again, started_before: true }), online),
+      null,
     );
   });
 
