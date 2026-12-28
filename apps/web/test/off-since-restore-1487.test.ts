@@ -425,6 +425,16 @@ describe("a connection that comes back", () => {
     assert.deepEqual(asked, ["one", "two", "two"]);
   });
 
+  it("owes nothing once everything is dropped", async () => {
+    const { open, asked, loses, watch } = browser();
+    open("people");
+    watch.set({ online: false });
+    await loses();
+    watch.drop();
+    watch.set({ online: true });
+    assert.equal(asked.length, 1);
+  });
+
   it("asks once about something settled meanwhile", async () => {
     const { open, asked, loses, gives, shows, watch } = browser();
     open("mail-service");
