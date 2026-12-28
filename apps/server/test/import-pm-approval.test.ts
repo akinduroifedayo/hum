@@ -344,6 +344,35 @@ const issued = async (order: string) => {
     }),
   );
 };
+async function checkReaders(order: string, texts: Original[]) {
+  const { status, body } = await as(
+    "Technician",
+    "GET",
+    `/api/work-orders/${order}/documents`,
+  );
+  assert.equal(status, 200);
+  assert.ok(isObject(body) && Array.isArray(body.instructions));
+  const { rows } = await h.pool.query(
+    `SELECT d.id, v.id AS copy, v.copied_from_id AS source
+     FROM document d JOIN document_version v ON v.id = d.issued_version_id
+     WHERE d.work_order_id = $1 AND d.archived_at IS NULL`,
+    [order],
+  );
+  assert.equal(body.instructions.length, rows.length);
+  for (const { id, copy, source } of rows) {
+    const row: unknown = body.instructions.find(
+      (r: unknown) => isObject(r) && r.id === id,
+    );
+    assert.ok(isObject(row) && isObject(row.open) && isObject(row.state));
+    assert.equal(row.state.kind, "issued");
+    assert.deepEqual(row.open, row.state.issued);
+    assert.equal(row.open.id, copy);
+    const original = texts.find((text) => text.id === source);
+    assert.equal(row.open.imported_text, original ? true : undefined);
+    if (original) assert.equal(row.open.digest, original.digest);
+  }
+  return body.instructions;
+}
 const exactly = (originals: Original[]) =>
   originals.map(({ id, digest, data }) => ({ id, digest, data }));
 async function sweep(n: number) {
@@ -852,6 +881,18 @@ it("the sweep, a raise, an edit and a new version on an open order all recheck, 
   const [order] = await ordersOf(applied.id);
   assert.ok(order);
   await archive(applied.originals[0]?.document ?? "");
+  const assigned = await as("Planner", "PATCH", `/api/work-orders/${order}`, {
+    lead_id: personOf("Technician"),
+  });
+  assert.equal(assigned.status, 200);
+  const instructions = await checkReaders(order, applied.originals);
+  const { body } = await as("Technician", "GET", "/api/phone-documents");
+  assert.ok(isObject(body) && Array.isArray(body.work_orders));
+  const saved: unknown = body.work_orders.find(
+    (w: unknown) => isObject(w) && w.work_order_id === order,
+  );
+  assert.ok(isObject(saved) && isObject(saved.view));
+  assert.deepEqual(saved.view.instructions, instructions);
   const latest = await h.pool.query(
     "SELECT max(number) AS n FROM pm_version WHERE pm_id = $1",
     [applied.id],
@@ -1339,6 +1380,7 @@ it("an approved replacement switches its PM off with it, a person switches it on
   assert.ok(first);
   const [one, ...rest] = pm.originals;
   assert.ok(one);
+  await checkReaders(first, pm.originals);
   const next = await pdf(pm.id, one.document);
   const untouched = async () => {
     await sweep(8);
@@ -1403,6 +1445,8 @@ it("an approved replacement switches its PM off with it, a person switches it on
   await sweep(21);
   const [, second] = await ordersOf(pm.id);
   assert.ok(second);
+  await checkReaders(first, pm.originals);
+  await checkReaders(second, rest);
   const by = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : 1);
   assert.deepEqual(
     (await issued(second)).sort(by),
