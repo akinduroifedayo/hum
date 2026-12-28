@@ -818,12 +818,42 @@ it("hides cached purchase alerts immediately when the current site loses purchas
     rows: [work, order, request],
     pendingRead: ["po"],
   };
-  assert.equal(visibleNotifications(saved, true), saved);
-  assert.deepEqual(visibleNotifications(saved, false), {
+  assert.equal(visibleNotifications(saved, true, false), saved);
+  assert.deepEqual(visibleNotifications(saved, false, true), {
     ...saved,
     rows: [work],
   });
   assert.deepEqual(saved.rows, [work, order, request]);
+});
+
+it("hides a cached webhook notice from whoever can't set webhooks up, and nothing else (#1499)", () => {
+  const kind = "webhook_switched_off" as const;
+  const work = row();
+  const order = row({ id: "po", record_table: "purchase_order" });
+  const off = row({
+    id: "off",
+    kind,
+    what: { kind, key: "webhookSwitchedOff", params: {} },
+    record_table: "webhook",
+  });
+  const saved = {
+    siteId: "s1",
+    savedAt: NOW,
+    rows: [off, work, order],
+    pendingRead: ["off"],
+  };
+  for (const [purchases, webhooks, rows] of [
+    [true, true, [off, work, order]],
+    [true, false, [work, order]],
+    [false, true, [off, work]],
+    [false, false, [work]],
+  ] as const)
+    assert.deepEqual(visibleNotifications(saved, purchases, webhooks), {
+      ...saved,
+      rows,
+    });
+  assert.equal(visibleNotifications(null, false, false), null);
+  assert.deepEqual(saved.rows, [off, work, order]);
 });
 
 it("keeps the target comment on an order mention, and drops one that isn't a comment id", () => {

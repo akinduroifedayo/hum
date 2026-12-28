@@ -38,6 +38,7 @@ Preconditions:
 17. In `Edit`, compare the notes in the event list with the role chosen: `Agents` has none for an Admin, and `Reports` always says that nothing is sent. Then take the webhook's role away between two tries. The next try sends nothing and the log says why.
 18. Add an agent at one of two sites that each have an Admin's webhook for `Agent added`. Only that site's receiver hears of it, and the other site's log stays empty.
 19. With the log open, take away the Admin role, then switch site. Nothing from before stays on the page.
+20. On iPhone and Pixel, as an Admin with a switched-off notice, open `Inbox`. Verify the row says the webhook's name and opens nothing. Go offline and restart the app: the row is still there. Reconnect, change the role at that site to Technician and sync. The row leaves the feed and the badge falls with it, other rows stay, and an offline restart doesn't bring it back. Give the Admin role back and sync: the row returns.
 
 ## Gotchas
 
