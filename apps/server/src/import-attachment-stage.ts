@@ -24,6 +24,7 @@ import {
   matchAttachments,
   type NamedFiles,
   type SuppliedFile,
+  sameContent,
 } from "./import-attachments.ts";
 
 export class AttachmentFailure extends Error {
@@ -460,9 +461,9 @@ async function currentFiles(
       [site, ids],
     );
   const found = await db.query<CurrentFile>(
-    `SELECT coalesce(d.asset_id,d.location_id) AS owner,v.digest,v.byte_size
+    `SELECT coalesce(d.asset_id,d.location_id) AS owner,v.digest,v.byte_size,v.part_size
      FROM document d JOIN LATERAL (
-       SELECT digest,byte_size FROM document_version
+       SELECT digest,byte_size,part_size FROM document_version
        WHERE document_id=d.id AND verified_at IS NOT NULL ORDER BY number DESC LIMIT 1
      ) v ON true WHERE ${active}`,
     [site, ids],
@@ -470,7 +471,7 @@ async function currentFiles(
   return found.rows;
 }
 
-function settle(
+async function settle(
   current: readonly CurrentFile[],
   rows: readonly NamedFiles[],
   members: readonly Member[],
@@ -480,12 +481,11 @@ function settle(
   let count = 0;
   for (const { names } of rows) count += names.length;
   if (count > references) throw new AttachmentFailure("too_large");
-  const plan = matchAttachments(
-    rows,
-    members.flatMap((m) => m.inspected?.files ?? []),
-    maxFileBytes,
-    current,
-  );
+  const files = members.flatMap((m) => m.inspected?.files ?? []);
+  let plan = matchAttachments(rows, files, maxFileBytes, current);
+  const same = await sameContent(plan.matched, rows, current, entries);
+  if (same.length)
+    plan = matchAttachments(rows, files, maxFileBytes, [...current, ...same]);
   // One file on many records is written once for each.
   let bytes = 0;
   for (const { file } of plan.matched) bytes += file.size;
@@ -520,7 +520,9 @@ export async function withAttachments<T>(
 ): Promise<T> {
   const maxFileBytes = await limitAt(db, actor, site, lock);
   if (!supply)
-    return work(settle([], rows, [], maxFileBytes, async function* () {}));
+    return work(
+      await settle([], rows, [], maxFileBytes, async function* () {}),
+    );
   const stage = owned(storeOf(pool), actor, site, supply.id);
   if (stage.uploads || stage.members.size !== supply.files)
     throw new AttachmentFailure("gone");
@@ -533,7 +535,7 @@ export async function withAttachments<T>(
     for (const member of members)
       await inspectMember(stage, member, maxFileBytes);
     const result = await work(
-      settle(
+      await settle(
         await currentFiles(db, site, rows, lock),
         rows,
         members,

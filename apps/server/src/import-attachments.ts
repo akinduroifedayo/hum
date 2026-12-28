@@ -35,13 +35,36 @@ type Candidate = FileInfo & {
 type Rejection = FileInfo & { reason: ImportFileRefusal };
 export type SuppliedFile = Candidate | Rejection;
 
-// Hum's digest hashes the binary hashes of upload parts, independent of read boundaries.
-async function digestOf(entry: Entry, budget: { remaining: number }) {
-  const prefix = Buffer.alloc(16);
+/** Hum's digest: a hash of the parts' hashes, so it depends on the part size, not on read boundaries. */
+function partsDigest(partSize: number) {
   const digest = createHash("sha256");
   let part = createHash("sha256"),
-    used = 0,
-    size = 0;
+    used = 0;
+  return {
+    update(bytes: Uint8Array) {
+      for (let at = 0; at < bytes.length; ) {
+        const n = Math.min(partSize - used, bytes.length - at);
+        part.update(bytes.subarray(at, at + n));
+        used += n;
+        at += n;
+        if (used === partSize) {
+          digest.update(part.digest());
+          part = createHash("sha256");
+          used = 0;
+        }
+      }
+    },
+    end() {
+      if (used) digest.update(part.digest());
+      return digest.digest("hex");
+    },
+  };
+}
+
+async function digestOf(entry: Entry, budget: { remaining: number }) {
+  const prefix = Buffer.alloc(16);
+  const digest = partsDigest(MEDIA_PART_BYTES);
+  let size = 0;
   await entry.read((bytes) => {
     if (size < prefix.length)
       prefix.set(bytes.subarray(0, prefix.length - size), size);
@@ -49,21 +72,10 @@ async function digestOf(entry: Entry, budget: { remaining: number }) {
     budget.remaining -= bytes.length;
     if (size > entry.size || budget.remaining < 0)
       throw new Error("attachment size");
-    for (let at = 0; at < bytes.length; ) {
-      const n = Math.min(MEDIA_PART_BYTES - used, bytes.length - at);
-      part.update(bytes.subarray(at, at + n));
-      used += n;
-      at += n;
-      if (used === MEDIA_PART_BYTES) {
-        digest.update(part.digest());
-        part = createHash("sha256");
-        used = 0;
-      }
-    }
+    digest.update(bytes);
   });
   if (size !== entry.size) throw new Error("attachment size");
-  if (used) digest.update(part.digest());
-  return { digest: digest.digest("hex"), prefix };
+  return { digest: digest.end(), prefix };
 }
 
 async function inspect(
@@ -112,6 +124,67 @@ export interface CurrentFile {
   owner: string;
   digest: string;
   byte_size: string;
+  part_size: number;
+}
+
+/** A supplied file's digests in other part sizes, kept from its preview to its import. */
+const otherLayouts = new WeakMap<Candidate, Map<number, string>>();
+
+/**
+ * The current files with the same bytes as a file about to join their record,
+ * though uploaded in another part size, each with that file's digest. Hashes
+ * the supplied file again in the part size the current one declares, so no
+ * stored bytes are read. Reads only files whose size also matches, each once.
+ */
+export async function sameContent(
+  matched: readonly { row: number; file: Candidate }[],
+  rows: readonly NamedFiles[],
+  current: readonly CurrentFile[],
+  entries: (paths: ReadonlySet<string>) => AsyncIterable<Entry>,
+): Promise<CurrentFile[]> {
+  const owners = new Map(rows.map(({ row, owner }) => [row, owner]));
+  const held = new Map<string, CurrentFile[]>();
+  for (const c of current) {
+    const key = `${c.owner}:${c.byte_size}`;
+    const same = held.get(key);
+    if (same) same.push(c);
+    else held.set(key, [c]);
+  }
+  const pairs = matched.flatMap(({ row, file }) =>
+    (held.get(`${owners.get(row)}:${file.size}`) ?? [])
+      // One part in both sizes, or the same size: the digests already compare.
+      .filter(
+        ({ part_size }) =>
+          part_size !== MEDIA_PART_BYTES &&
+          file.size > Math.min(part_size, MEDIA_PART_BYTES),
+      )
+      .map((c) => ({ file, held: c })),
+  );
+  const unread = new Map<string, { file: Candidate; sizes: Set<number> }>();
+  for (const { file, held } of pairs) {
+    if (otherLayouts.get(file)?.has(held.part_size)) continue;
+    const { sizes } = unread.get(file.path) ?? { sizes: new Set<number>() };
+    unread.set(file.path, { file, sizes: sizes.add(held.part_size) });
+  }
+  if (unread.size)
+    for await (const entry of entries(new Set(unread.keys()))) {
+      const wanted = unread.get(entry.path);
+      if (!wanted) continue;
+      const { file, sizes } = wanted;
+      const digests = [...sizes].map((n) => [n, partsDigest(n)] as const);
+      await entry.read((bytes) => {
+        for (const [, digest] of digests) digest.update(bytes);
+      });
+      const known = otherLayouts.get(file) ?? new Map<number, string>();
+      for (const [n, digest] of digests) known.set(n, digest.end());
+      otherLayouts.set(file, known);
+    }
+  return pairs
+    .filter(
+      ({ file, held }) =>
+        otherLayouts.get(file)?.get(held.part_size) === held.digest,
+    )
+    .map(({ file, held }) => ({ ...held, digest: file.digest }));
 }
 
 /** Match by name, then count each file's content once per destination. */

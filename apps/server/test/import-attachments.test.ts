@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MEDIA_PART_BYTES } from "@hum/session";
+import { MAX_MEDIA_PART_BYTES, MEDIA_PART_BYTES } from "@hum/session";
 import { mediaDigest, sha256 } from "@hum/sync";
 import { Uint8ArrayReader, Uint8ArrayWriter, ZipWriter } from "@zip.js/zip.js";
 import {
   inspectAttachments,
   matchAttachments,
   type NamedFiles,
+  sameContent,
 } from "../src/import-attachments.ts";
 
 const limits = {
@@ -398,4 +399,97 @@ test("folder, ZIP and row names reject absolute paths, traversal, drives and str
       ["ok.pdf"],
     );
   }
+});
+
+test("another part size costs one bounded read of a file the same size, and none when digests compare", async () => {
+  const data = Buffer.alloc(MEDIA_PART_BYTES + 1, "chart");
+  const inParts = (size: number, bytes = data) => {
+    const hashes = [];
+    for (let at = 0; at < bytes.length; at += size)
+      hashes.push(sha256(bytes.subarray(at, at + size)));
+    return mediaDigest(hashes);
+  };
+  const small = data.subarray(0, 65536);
+  const files = await inspectAttachments(
+    [
+      { path: "a.bin", blob: new Blob([data]) },
+      { path: "small.bin", blob: new Blob([small]) },
+    ],
+    { ...limits, expandedBytes: 4 * data.length, maxFileBytes: data.length },
+    describe,
+  );
+  const [a, b] = files;
+  assert.ok(a && b && "digest" in a && "digest" in b);
+  const rows = ["x", "y", "z"].map((owner, row) => ({
+    row,
+    owner,
+    names: ["a.bin"],
+  }));
+  const matched = [
+    ...rows.map(({ row }) => ({ row, file: a })),
+    { row: 0, file: b },
+    { row: 9, file: a },
+  ];
+  const reads: string[] = [];
+  let largest = 0;
+  async function* entries(paths: ReadonlySet<string>) {
+    for (const [path, bytes] of [
+      ["a.bin", data],
+      ["small.bin", small],
+    ] as const)
+      yield {
+        path,
+        size: bytes.length,
+        async read(write: (bytes: Uint8Array) => void | Promise<void>) {
+          assert.ok(paths.has(path));
+          reads.push(path);
+          for (let at = 0; at < bytes.length; at += 65536) {
+            const chunk = bytes.subarray(at, at + 65536);
+            largest = Math.max(largest, chunk.length);
+            await write(chunk);
+          }
+        },
+      };
+  }
+  const held = (owner: string, part_size: number, bytes = data) => ({
+    owner,
+    byte_size: String(bytes.length),
+    part_size,
+    digest: inParts(part_size, bytes),
+  });
+  const ask = (current: Parameters<typeof sameContent>[2]) =>
+    sameContent(matched, rows, current, entries);
+
+  // The same layout, one part either way, another size and another record.
+  assert.deepEqual(
+    await ask([
+      held("x", MEDIA_PART_BYTES),
+      held("x", 70000, small),
+      held("x", 65536, data.subarray(1)),
+      held("elsewhere", 65536),
+    ]),
+    [],
+  );
+  assert.deepEqual(reads, []);
+
+  const other = Buffer.from(data).fill(0, 5, 6);
+  const current = [
+    held("x", 65536),
+    held("y", 65536, other),
+    held("y", 100003),
+    held("z", MAX_MEDIA_PART_BYTES, other),
+  ];
+  const found = await ask(current);
+  assert.deepEqual(
+    found.map((c) => [c.owner, c.part_size, c.digest]),
+    [
+      ["x", 65536, a.digest],
+      ["y", 100003, a.digest],
+    ],
+  );
+  assert.deepEqual(reads, ["a.bin"]);
+  assert.equal(largest, 65536);
+  // The import after the preview has them already.
+  assert.deepEqual(await ask(current), found);
+  assert.deepEqual(reads, ["a.bin"]);
 });
