@@ -109,6 +109,7 @@ import {
 import {
   deviceId as loadDeviceId,
   markRecordingOffline,
+  phonePeople,
   phoneRequestReadMarks,
   phoneVoicePreference,
   wasRecordingOffline,
@@ -191,7 +192,7 @@ import { assetFitCache, assetTypeFitCache } from "./parts/fit-model.ts";
 import { PurchaseApprovalSettingsScreen } from "./parts/PurchaseApprovalSettingsScreen.tsx";
 import { phonePurchases } from "./parts/purchase-order-api.ts";
 import { transferQueue } from "./parts/transfer-queue.ts";
-import { newPeopleMemory } from "./people/model.ts";
+import { manageableSites, newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
 import { complianceApi } from "./pm-compliance/api.ts";
@@ -448,7 +449,6 @@ export function SignedIn({
   } | null>(null);
   /** Back from an agent's trail: that agent's page opens again. */
   const [auditAgent, setAuditAgent] = useState<string | null>(null);
-  const people = useRef(newPeopleMemory());
   /** A background export left preparing on the Audit trail, followed while away (#74). */
   const [awayExport, setAwayExport] = useState<AwayExport | null>(null);
   const [exportNotice, setExportNotice] = useState<AwayNotice | null>(null);
@@ -800,6 +800,32 @@ export function SignedIn({
     loadDeviceId().then(setThisDevice, () => {});
   }, []);
   const similar = useMemo(() => similarReader(server, token), [server, token]);
+  const organisationId = profile.view.organisation.id;
+  const people = useMemo(
+    () =>
+      newPeopleMemory(
+        thisDevice
+          ? phonePeople.cache({
+              server,
+              personId,
+              organisationId,
+              deviceId: thisDevice,
+            })
+          : undefined,
+      ),
+    [server, personId, organisationId, thisDevice],
+  );
+  useEffect(() => {
+    const sites = manageableSites(profile.view).map((site) => site.id);
+    people.cache?.retain(sites);
+    for (const id of people.lists.keys()) {
+      if (!sites.includes(id)) {
+        people.lists.delete(id);
+        people.people.clear();
+        people.agents.clear();
+      }
+    }
+  }, [profile.view, people]);
   // Money is read live per session and kept in memory only (#416); a new
   // token or server makes a new reader so old answers can't land.
   const costReader = useMemo(() => costApi(server, token), [server, token]);
@@ -3200,7 +3226,14 @@ export function SignedIn({
           {visibleManageScreen === "people" ||
           visibleManageScreen === "agents" ? (
             <PeopleScreen
-              key={visibleManageScreen}
+              key={JSON.stringify([
+                visibleManageScreen,
+                siteId,
+                personId,
+                server,
+                organisationId,
+                thisDevice,
+              ])}
               initialKind={visibleManageScreen}
               view={profile.view}
               site={currentSite(session)}
@@ -3212,7 +3245,7 @@ export function SignedIn({
                 auditRecord?.table === "person" ? auditRecord.id : undefined
               }
               initialAgentId={auditAgent ?? undefined}
-              memory={people.current}
+              memory={people}
               onChanged={() => refresh.current()}
               onLost={onLost}
               onClose={() => {

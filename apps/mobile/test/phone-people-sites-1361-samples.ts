@@ -1,6 +1,5 @@
 import type {
   AgentRow,
-  PeopleAndAgentsView,
   PeopleError,
   PersonDetail,
   PersonRow,
@@ -20,7 +19,7 @@ import {
   roles,
 } from "@hum/session";
 import type { BacklogLimitsApi } from "../src/backlog/api.ts";
-import type { PeopleApi } from "../src/people/api.ts";
+import type { PeopleApi, PeopleList } from "../src/people/api.ts";
 import { newPeopleMemory } from "../src/people/model.ts";
 import type { PmsApi } from "../src/pms/api.ts";
 import { previewAs } from "../src/shell/session.ts";
@@ -229,7 +228,8 @@ const agent = (over: Partial<AgentRow>): AgentRow => ({
   may_act: true,
   ...over,
 });
-const listed: PeopleAndAgentsView = {
+export const listed: PeopleList = {
+  not_invited: [],
   people: everyone.map(asRow),
   agents: [agent({}), agent({ id: "a-2", name: "Parts counter" })],
   may_give_company_role: true,
@@ -237,7 +237,7 @@ const listed: PeopleAndAgentsView = {
 };
 
 /** The list an Admin of Dallas alone gets. */
-const listedAtDallas: PeopleAndAgentsView = {
+const listedAtDallas: PeopleList = {
   ...listed,
   people: listed.people.map((one) =>
     one.id === lena.id ? { ...one, company_role: null, roles: ["Admin"] } : one,
