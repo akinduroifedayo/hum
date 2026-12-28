@@ -4,15 +4,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { it, type TestContext } from "node:test";
-import type { SessionLoss, SessionView } from "@hum/session";
+import { humMarkTiles, type SessionLoss, type SessionView } from "@hum/session";
 import ts from "typescript";
 import type { Answer, PhoneSignIn } from "../src/auth/api.ts";
+import * as authCopy from "../src/auth/copy.ts";
+import { look } from "../src/auth/look.ts";
 import * as machine from "../src/auth/machine.ts";
 import { newProfile, type Profile } from "../src/auth/profile.ts";
 import * as sessionLoss from "../src/auth/session-loss.ts";
 import { type PeopleApi, peopleApi } from "../src/people/api.ts";
 import { newPeopleMemory } from "../src/people/model.ts";
 import { peopleShelf } from "../src/people/saved.ts";
+import { header as shellCopy } from "../src/shell/copy.ts";
 import { refused } from "../src/sites/copy.ts";
 import { mountPart } from "./draw-part.ts";
 import { said } from "./phone-people-sites-1361-draw.ts";
@@ -915,6 +918,9 @@ for (const error of ["signed_out", "session_ended"] as const) {
   });
 }
 
+/** The page while Hum is asked why a session ended. */
+const checking = "Checking your sign-in…";
+
 function appOwner(
   profile: Profile,
   token: string,
@@ -923,6 +929,7 @@ function appOwner(
   askHum?: (token: string, identity?: string) => Promise<Answer<SessionView>>,
   endPush = async () => {},
   runSession?: (props: SessionProps) => () => void,
+  platform: "ios" | "android" = "ios",
 ) {
   let onLost!: (error: SessionLoss | "restored") => Promise<void>;
   let onSignOut!: () => Promise<void>;
@@ -939,11 +946,15 @@ function appOwner(
   const unusedShelf = { clear() {} };
   let people: ReturnType<typeof list> | null = null;
   const children = ({ children }: { children: unknown }) => children;
+  /** What a screen reader's focus was moved to, in order. */
+  const focused: unknown[] = [];
   const app = mountPart("../App.tsx", "App", {
+    platform,
+    more: ["auth/ui.tsx"],
     extra: {
       ...machine,
       newProfile,
-      Platform: { OS: "ios" },
+      Platform: { OS: platform },
       nativeFontFamilies: { sans: "Geist" },
       Geist_400Regular: "",
       Geist_500Medium: "",
@@ -954,7 +965,19 @@ function appOwner(
       StatusBar: () => null,
       GestureHandlerRootView: children,
       SafeAreaProvider: children,
-      ShellProvider: children,
+      ShellProvider: function ShellProvider(props: { children: unknown }) {
+        return props.children;
+      },
+      Screen: "View",
+      HumMarkTile: () => h("View", {}),
+      look,
+      signIn: authCopy.signIn,
+      shellCopy,
+      humMarkTiles,
+      AccessibilityInfo: {
+        sendAccessibilityEvent: (node: unknown, event: string) =>
+          focused.push([node, event]),
+      },
       SignedIn: (props: {
         token: string;
         onLost: typeof onLost;
@@ -1022,12 +1045,14 @@ function appOwner(
       humCloudUrl: "https://hum.example",
     },
   });
+  let drawn!: ReturnType<typeof app.draw>;
   const draw = () => {
-    const names = app
-      .draw({})
-      .parts.map(({ type }) => typeof type === "function" && type.name);
+    drawn = app.draw({});
+    const names = drawn.parts.map(
+      ({ type }) => typeof type === "function" && type.name,
+    );
     if (!names.includes("SignedIn") && !names.includes("SignInScreen"))
-      screen = "blank";
+      screen = said(drawn).join(" ") || "blank";
   };
   draw();
   return {
@@ -1035,9 +1060,14 @@ function appOwner(
     get onLost() {
       return onLost;
     },
+    /** The screen by name, or what a page before Hum opens says. */
     get screen() {
       return screen;
     },
+    get parts() {
+      return drawn.parts;
+    },
+    focused,
     get ended() {
       return ended;
     },
@@ -1224,7 +1254,7 @@ it("a restore check closes saved People at once and can't end the next sign-in",
   assert.deepEqual(ask.mock.calls[0]?.arguments, ["old-token", "before"]);
   assert.equal(shelf.cache(scope).read(dallas), null);
   app.draw();
-  assert.deepEqual([app.screen, app.forgotten], ["blank", 0]);
+  assert.deepEqual([app.screen, app.forgotten], [checking, 0]);
 
   await app.leave();
   app.draw();
@@ -1275,7 +1305,7 @@ for (const when of ["before", "during"] as const) {
       answers[0]?.resolve(restored);
       await settled();
       app.draw();
-      assert.deepEqual([app.screen, app.forgotten], ["blank", 0]);
+      assert.deepEqual([app.screen, app.forgotten], [checking, 0]);
       answers[1]?.resolve({ kind: "unreachable" });
     } else answers[0]?.resolve(restored);
     hold.reject(new Error("local sign-out failed"));
@@ -1335,7 +1365,7 @@ for (const during of ["a restore check", "a manual sign-out"] as const) {
     refusal.resolve(Response.json({ error: "signed_out" }, { status: 401 }));
     await settled();
     app.draw();
-    assert.equal(app.screen, "blank");
+    assert.equal(app.screen, leaving ? "blank" : checking);
     assert.doesNotMatch(await app.people(), /Kai Moss/);
     assert.equal(shelf.cache(scope).read(dallas), null);
 
@@ -1416,7 +1446,7 @@ it("a failed sign-out still settles on the check that was already running", asyn
   void app.onLost("session_ended");
   await assert.rejects(app.leave(), /local sign-out failed/);
   app.draw();
-  assert.deepEqual([app.screen, app.forgotten], ["blank", 0]);
+  assert.deepEqual([app.screen, app.forgotten], [checking, 0]);
   check.resolve({ kind: "unreachable" });
   await settled();
   app.draw();
@@ -1586,7 +1616,7 @@ const guestRefused: Answer<SessionView> = {
   error: { error: "guest_access_ended", reason: "end_date" },
 };
 /** A guest signed in as the phone starts, with SignedIn's own session check. */
-async function guestApp(t: TestContext) {
+async function guestApp(t: TestContext, platform?: "ios" | "android") {
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
   const [site] = session("Admin").sites;
@@ -1611,6 +1641,7 @@ async function guestApp(t: TestContext) {
       token === "guest-token"
         ? own.start(token, { current: { onLost } })
         : () => {},
+    platform,
   );
   t.after(app.unmount);
   await settled();
@@ -1646,6 +1677,46 @@ const backFromExport = {
   forgotten: 1,
 };
 
+for (const platform of ["ios", "android"] as const)
+  for (const [name, reply, ended] of [
+    ["a guest end", guestRefused, keptForReview],
+    ["a restore", restored, backFromExport],
+    [
+      "no answer",
+      { kind: "unreachable" },
+      { ...backFromExport, ended: "session_ended" },
+    ],
+  ] as const)
+    it(`${platform} says it is checking the sign-in until ${name} settles it`, async (t) => {
+      const { app, fallback, shown } = await guestApp(t, platform);
+      void app.onLost("session_ended");
+      assert.equal((await shown()).screen, checking);
+
+      // One busy status, inside the provider the signed-in screens took away.
+      const [status, ...more] = app.parts.filter(
+        ({ props }) => props.accessibilityLabel,
+      );
+      assert.ok(status);
+      assert.deepEqual(more, []);
+      assert.equal(status.props.accessible, true);
+      assert.equal(status.props.accessibilityLabel, checking);
+      assert.deepEqual(status.props.accessibilityState, { busy: true });
+      assert.match(status.path, /ShellProvider/);
+      // Nothing to press while there is nothing the person can do.
+      assert.ok(app.parts.every(({ props }) => !props.onPress));
+
+      // TalkBack reads the live region; VoiceOver has none, so focus goes there.
+      assert.equal(status.props.accessibilityLiveRegion, "polite");
+      const spoken = platform === "ios" ? 1 : 0;
+      assert.equal(app.focused.length, spoken);
+      void app.onLost("signed_out");
+      assert.equal((await shown()).screen, checking);
+      assert.equal(app.focused.length, spoken);
+
+      fallback.resolve(reply);
+      assert.deepEqual(await shown(), ended);
+    });
+
 type GuestRun = Awaited<ReturnType<typeof guestApp>>;
 for (const [name, run] of Object.entries<(on: GuestRun) => void>({
   "a guest end alone": ({ app }) => {
@@ -1670,7 +1741,7 @@ for (const [name, run] of Object.entries<(on: GuestRun) => void>({
     own.lane("guest_access_ended");
     void app.onLost("signed_out");
     app.draw();
-    assert.equal(app.screen, "blank");
+    assert.equal(app.screen, checking);
     own.answer.resolve(guestRefused);
   },
   "SignedIn's own check, with the screen still open": ({ own }) => {
@@ -1730,7 +1801,7 @@ it("a failed manual sign-out asks why, and keeps an ended guest's work for revie
   void app.onLost("signed_out");
   hold.reject(new Error("local sign-out failed"));
   await assert.rejects(leaving, /local sign-out failed/);
-  assert.equal((await shown()).screen, "blank");
+  assert.equal((await shown()).screen, checking);
   fallback.resolve(guestRefused);
   assert.deepEqual(await shown(), keptForReview);
 });
