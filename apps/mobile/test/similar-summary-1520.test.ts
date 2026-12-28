@@ -334,9 +334,13 @@ function phone(
     reader,
     online: true,
     onRecordOpen: () => {},
-    record: (id: string) => {
+    record: (id: string, close: () => void) => {
       opened.push(id);
-      return h("View", { testID: "record" });
+      return h("Press", {
+        testID: "record",
+        label: "Close earlier work",
+        onPress: close,
+      });
     },
   };
   const announced: string[] = [];
@@ -885,12 +889,12 @@ describe("when the work it lists changes on the phone", () => {
       const syncs: {
         trigger: string | undefined;
         signal: AbortSignal;
-        end: (sent: boolean) => Promise<void>;
+        end: (sent: boolean | null) => Promise<void>;
       }[] = [];
       Object.assign(p.data.similar, {
         sync: (signal: AbortSignal, trigger?: string) =>
-          new Promise<boolean>((done) => {
-            const end = (sent: boolean) => {
+          new Promise<boolean | null>((done) => {
+            const end = (sent: boolean | null) => {
               done(sent);
               return land();
             };
@@ -971,6 +975,35 @@ describe("when the work it lists changes on the phone", () => {
       assert.deepEqual(p.announced, [failureText, failureText]);
     });
 
+    it("does not replay a failure that settled under an earlier record", async () => {
+      const { p, syncs, correct, still } = await correcting();
+      const failureText = "Couldn’t look for similar work";
+      correct("Pulley loose");
+      await syncs[0]?.end(false);
+      assert.match(await still(), /Couldn’t look/);
+      p.tap("Try again");
+      const survivor = p
+        .draw()
+        .parts.find(
+          ({ type, props }) =>
+            type === "Press" && String(props.label).includes("WO-1."),
+        );
+      assert.ok(survivor);
+      p.tap(String(survivor.props.label));
+      await still();
+      await syncs[1]?.end(false);
+      await still();
+      assert.deepEqual(p.announced, [failureText]);
+      p.tap("Close earlier work");
+      assert.match(await still(), /Couldn’t look/);
+      assert.deepEqual(p.announced, [failureText]);
+      p.tap("Try again");
+      await still();
+      await syncs[2]?.end(false);
+      assert.match(await still(), /Couldn’t look/);
+      assert.deepEqual(p.announced, [failureText, failureText]);
+    });
+
     it("keeps Retry before the surviving button on Android without posting a speech event", async () => {
       const { p, syncs, correct } = await correcting("android");
       correct("Pulley loose");
@@ -985,6 +1018,19 @@ describe("when the work it lists changes on the phone", () => {
         ["Try again", "Belt slipping."],
       );
       assert.deepEqual(p.announced, []);
+    });
+
+    it("preserves visual retry when a sync was skipped without announcing a failure", async () => {
+      const { p, syncs, correct, still } = await correcting();
+      correct("Pulley loose");
+      await syncs[0]?.end(null);
+      assert.match(await still(), /Couldn’t look/);
+      assert.deepEqual(p.announced, []);
+      p.tap("Try again");
+      await still();
+      await syncs[1]?.end(false);
+      assert.match(await still(), /Couldn’t look/);
+      assert.deepEqual(p.announced, ["Couldn’t look for similar work"]);
     });
 
     it("ignores a refusal that arrives after the record unmounts", async () => {
@@ -1017,8 +1063,11 @@ describe("when the work it lists changes on the phone", () => {
       correct("Pulley cracked");
       correct("Pulley missing");
       assert.equal(syncs.length, 1, "one at a time");
+      assert.doesNotMatch(await still(), /Couldn’t look/);
+      assert.deepEqual(p.announced, []);
       await syncs[0]?.end(true);
       assert.doesNotMatch(await still(), /same cause/);
+      assert.deepEqual(p.announced, []);
       assert.deepEqual([syncs.length, p.reads(), p.asked.length], [1, 1, 1]);
       const corrected = [fix(job(2), { cause: "Pulley missing" }), fix(job(1))];
       p.lists(corrected);
@@ -1027,6 +1076,7 @@ describe("when the work it lists changes on the phone", () => {
       await still();
       await p.asked[1]?.answer(written(corrected, "Fresh lines."));
       assert.match(await still(), /AI Fresh lines\./);
+      assert.deepEqual(p.announced, []);
       assert.deepEqual([syncs.length, p.reads(), p.asked.length], [2, 2, 2]);
     });
 

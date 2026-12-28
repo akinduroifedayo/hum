@@ -476,7 +476,7 @@ export function SignedIn({
   const [similarSync] = useState(() =>
     fixSync((trigger, finished) => {
       if (lane.current) lane.current.sync(trigger, finished);
-      else finished?.(false);
+      else finished?.(false, "skipped");
     }),
   );
   const linkUp = useRef(!networkDown);

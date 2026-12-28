@@ -102,8 +102,9 @@ function useFixes(
     request: typeof request;
     fixes: SimilarFix[] | null;
     basis: Basis;
-    /** What the phone held when sending failed, so only a later change retries. */
+    /** What the phone held when it could not ask again, so only a later change retries. */
     refusedAt?: Basis;
+    syncFailed?: true;
   } | null>(null);
   const last = loaded?.request.question === question ? loaded : null;
   const stock = data.partIssueAccess?.revision;
@@ -138,7 +139,11 @@ function useFixes(
         const sent = await sync?.(signal, tapped ? "try-again" : "sync");
         if (signal.aborted) return;
         // A newer edit may still be queued even when this run succeeded.
-        if (sent === false || waitsToSend(phone().data.orders, last.fixes)) {
+        if (
+          sent === false ||
+          sent === null ||
+          waitsToSend(phone().data.orders, last.fixes)
+        ) {
           const { data, order } = phone();
           const { fixes } = last;
           const basis = answeredBasis(
@@ -147,7 +152,13 @@ function useFixes(
             order,
             fixes,
           );
-          setLoaded({ request, fixes, basis: last.basis, refusedAt: basis });
+          setLoaded({
+            request,
+            fixes,
+            basis: last.basis,
+            refusedAt: basis,
+            ...(sent === false && { syncFailed: true }),
+          });
           return;
         }
       }
@@ -202,7 +213,7 @@ function useFixes(
     fixes,
     partial,
     failed,
-    refusal: failed ? last?.refusedAt : undefined,
+    refusal: failed && last?.syncFailed ? last.refusedAt : undefined,
     /** The list is all Hum gave, and the phone still holds that work as it did then. */
     whole:
       !!last?.fixes &&

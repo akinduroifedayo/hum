@@ -793,6 +793,26 @@ describe("phone sync lane", () => {
     assert.equal(server.maxInFlight, 1);
   });
 
+  it("marks retired in-flight and queued syncs as skipped", async () => {
+    const store = openStore();
+    const server = hum();
+    server.hold = true;
+    const { lane } = start(store, server);
+    const results: [boolean, "skipped" | undefined][] = [];
+    lane.sync("sync", (ok, skipped) => results.push([ok, skipped]));
+    await settle();
+    lane.sync("sync", (ok, skipped) => results.push([ok, skipped]));
+    lane.retire();
+    await settle();
+    assert.deepEqual(results, [
+      [false, "skipped"],
+      [false, "skipped"],
+    ]);
+    server.release();
+    await settle();
+    assert.equal(results.length, 2);
+  });
+
   it("waits for the requested pull, even if the previous pull succeeded", async () => {
     const store = openStore();
     const server = hum();

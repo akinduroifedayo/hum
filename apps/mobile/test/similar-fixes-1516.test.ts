@@ -809,6 +809,31 @@ it("a cancelled list wait discards the result of its sync", async () => {
   assert.equal(await waiting, false);
 });
 
+it("distinguishes an unsuccessful sync from a skipped or expired wait", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let finish: Parameters<Parameters<typeof model.fixSync>[0]>[1];
+  const sync = model.fixSync((_trigger, done) => {
+    finish = done;
+  });
+  const signal = new AbortController().signal;
+
+  const failed = sync(signal);
+  finish?.(false);
+  t.mock.timers.tick(1);
+  assert.equal(await failed, false);
+
+  const skipped = sync(signal);
+  finish?.(false, "skipped");
+  t.mock.timers.tick(1);
+  assert.equal(await skipped, null);
+
+  const expired = sync(signal);
+  t.mock.timers.tick(30000);
+  finish?.(false);
+  t.mock.timers.tick(1);
+  assert.equal(await expired, null);
+});
+
 it("shows held work while waiting to send, then searches when synced", async () => {
   for (const count of [1, 0]) {
     const draw = screen();

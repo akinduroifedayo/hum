@@ -213,7 +213,6 @@ import {
   SheetHeader,
   useArrivalFocus,
 } from "../sites/ui";
-import type { Trigger } from "../sync/lane.ts";
 import { AddOtherCostSheet, type PhoneOtherCost } from "./AddOtherCostSheet";
 import { AssignBinCount } from "./AssignBinCount";
 import { Attachments, type PhoneMedia } from "./Attachments";
@@ -378,7 +377,7 @@ import {
 } from "./route-run-view.ts";
 import { useSimilarFixes } from "./SimilarFixes";
 import { ReadinessPreview, StatusChip } from "./StatusChip";
-import type { similarReader } from "./similar-fixes.ts";
+import type { fixSync, similarReader } from "./similar-fixes.ts";
 import type { Summaries } from "./similar-summary.ts";
 import { FieldLabel, StepButton, StepInput } from "./step-blocks";
 import type {
@@ -423,7 +422,7 @@ export interface PhoneWorkOrders {
   similar?: {
     reader: ReturnType<typeof similarReader>;
     summaries?: Summaries;
-    sync?: (signal: AbortSignal, trigger?: Trigger) => Promise<boolean>;
+    sync?: ReturnType<typeof fixSync>;
     completions: () => Map<string, string>;
   };
   partIssueAccess?: PhonePartIssueAccess;

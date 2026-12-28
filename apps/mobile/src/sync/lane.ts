@@ -32,7 +32,7 @@ export interface LaneStatus {
 
 export type Trigger = "sync" | "try-again";
 
-type SyncFinished = (synced: boolean) => void;
+type SyncFinished = (synced: boolean, skipped?: "skipped") => void;
 
 export interface SyncLane {
   /** Reports the run requested here, including a run queued behind another. */
@@ -296,7 +296,7 @@ export function syncLane(options: {
     queueSavedSoon();
     if (!linkUp || !active) {
       emit();
-      for (const done of finished) done(false);
+      for (const done of finished) done(false, "skipped");
       return;
     }
     running = true;
@@ -319,7 +319,7 @@ export function syncLane(options: {
     }
     running = false;
     if (signal.aborted) {
-      for (const done of finished) done(false);
+      for (const done of finished) done(false, "skipped");
       return;
     }
     queueSavedSoon();
@@ -355,7 +355,7 @@ export function syncLane(options: {
 
   const sync = (trigger: Trigger = "sync", finished?: SyncFinished) => {
     if (signal.aborted) {
-      finished?.(false);
+      finished?.(false, "skipped");
       return;
     }
     if (running) {
@@ -371,7 +371,7 @@ export function syncLane(options: {
     clearTimeout(savedTimer);
     cancelRequest?.();
     store.releaseInterruptedUploads();
-    for (const done of queued) done(false);
+    for (const done of queued) done(false, "skipped");
     queued = [];
   };
 
