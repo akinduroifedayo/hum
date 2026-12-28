@@ -1085,8 +1085,10 @@ it("one import refreshes an asset, puts a PM on it and names both after the file
       source_name: "plans.csv",
     },
   ]);
-  // What it refreshed can't be put back yet (#1506), so nothing of it goes.
-  assert.equal((await imports.look(report.id)).state, "unavailable");
+  // One undo takes the PM out and puts the asset back (#1506).
+  await imports.undo(report.id);
+  assert.equal((await row("asset", kiln)).name, "Kiln");
+  assert.ok((await row("pm", pm)).deleted_at);
 });
 
 it("a refresh that adds nothing still runs beside PMs that don't change", async () => {

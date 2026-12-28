@@ -405,3 +405,71 @@ test("0214 lets meters and PMs in on an upgrade, and keeps any kind another impo
     code: "23514",
   });
 });
+
+test("0191, 0214 and 0215 land on an install that can already undo a refresh, and change none of its rows", async (t) => {
+  const late = [
+    "0191_imported_pm_procedures.sql",
+    "0214_import_meters_and_pms.sql",
+    "0215_imported_pm_replacements.sql",
+  ];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-import-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const name of fs.readdirSync(migrationsDir))
+    if (!late.includes(name))
+      fs.copyFileSync(path.join(migrationsDir, name), path.join(dir, name));
+  const { pool, close } = await freshDatabase(dir);
+  t.after(close);
+  const site = await withActor(pool, "system:test-setup", async (tx) => {
+    const org = await createRecord(tx, "organisation", { name: "Quay" });
+    return createRecord(tx, "site", {
+      organisation_id: org.id,
+      name: "Yard",
+      code: "Q1",
+      time_zone: "UTC",
+      currency: "EUR",
+    });
+  });
+  const line = (number: number, kind: string, result: string) =>
+    withActor(pool, "system:test-setup", async (tx) => {
+      const batch = await createRecord(tx, "import_batch", {
+        site_id: site.id,
+        number,
+        kind,
+        file_name: "dock.csv",
+        headers: '["Name"]',
+        columns: '["name"]',
+        digest: "0".repeat(64),
+      });
+      const { rows } = await tx.client.query<{ id: string }>(
+        `INSERT INTO import_batch_row (site_id, batch_id, position, kind, rows, name, result, reason, record_id)
+         VALUES ($1, $2, 0, $3, '[2]', 'Dock', $4,
+           CASE WHEN $4 = 'refreshed' THEN '{"code": "refreshed"}'::jsonb END, gen_random_uuid()) RETURNING record_id AS id`,
+        [site.id, batch.id, kind, result],
+      );
+      if (result === "refreshed")
+        await tx.client.query(
+          `INSERT INTO import_batch_refresh (site_id, batch_id, record_id, kind, before)
+           VALUES ($1, $2, $3, $4, '{"name": "Old dock"}')`,
+          [site.id, batch.id, rows[0]?.id, kind],
+        );
+    });
+  const rows = async () =>
+    (
+      await pool.query<{ row: unknown }>(
+        ["import_batch", "import_batch_row", "import_batch_refresh"]
+          .map((table) => `SELECT to_jsonb(x) AS row FROM ${table} x`)
+          .join(" UNION ALL ") + " ORDER BY 1",
+      )
+    ).rows;
+
+  await line(1, "asset", "new");
+  await line(2, "location", "refreshed");
+  await assert.rejects(line(3, "pm", "new"), { code: "23514" });
+  const before = await rows();
+  assert.equal(before.length, 5);
+  assert.deepEqual(await migrate(pool), late);
+  assert.deepEqual(await rows(), before);
+  await line(3, "pm", "new");
+  await line(4, "meter", "new");
+  await line(5, "asset", "refreshed");
+});

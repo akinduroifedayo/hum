@@ -48,7 +48,7 @@ export function UndoImport({
   const includesOtherKinds = [
     kind,
     ...(report.sources ?? []).map((s) => s.mapping?.kind),
-  ].some((k) => k === "person" || k === "part");
+  ].some((k) => k && k !== "asset" && k !== "location");
   const files = importFileNames(report);
   const name = words.batch(report.number);
   if (report.undone) return null;

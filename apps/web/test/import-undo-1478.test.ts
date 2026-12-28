@@ -352,6 +352,27 @@ describe("undoing an import from its report (#1478)", () => {
     assert.equal(page.sent.length, 1);
   });
 
+  it("a blocked undo speaks of assets and locations only when the import holds nothing else", async () => {
+    const source = (kind: string, columns: (string | null)[]) => ({
+      name: `${kind}.csv`,
+      headers: ["Name", "Asset"],
+      header_row: 1,
+      mapping: { kind, identify: 0, columns },
+    });
+    for (const [other, columns, fix] of [
+      ["location", ["name", null], /these assets and locations/],
+      ["meter", ["name", "asset"], /what depends on these records/],
+      ["pm", ["title", "asset"], /what depends on these records/],
+    ] as const) {
+      const page = draw([[200, BLOCKED]], {
+        ...REPORT,
+        sources: [source("asset", ["name", null]), source(other, [...columns])],
+      });
+      await page.ask();
+      assert.match(text(page.dialog().body), fix, other);
+    }
+  });
+
   it("lists assets an undone import kept last, as hidden, each with why", async () => {
     const page = draw([
       [
