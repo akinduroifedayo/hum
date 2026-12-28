@@ -3147,7 +3147,9 @@ test("a proposal of a kind or status Hum doesn't know isn't sent, and a column i
 });
 
 test("a PM summary names only the work orders its account reads now, and nothing once its event is gone", async () => {
-  const [day] = [new Date(Date.now() - 2 * 86_400_000)];
+  // Past 06:00 at the site: before then the day's summary isn't due.
+  const now = new Date("2026-12-10T12:00:00Z");
+  const day = new Date(now.getTime() - 2 * 86_400_000);
   const make = (at: string, place: string, title: string) =>
     as(h.admin, async (tx) => {
       const order = await createRecord(tx, "work_order", {
@@ -3174,7 +3176,7 @@ test("a PM summary names only the work orders its account reads now, and nothing
     createRecord(tx, "location", { site_id: away, name: "Far bay" }),
   );
   const farOrder = await make(away, farPlace, "Grease the far bearing");
-  await sweepPmSummaries(h.appPool, new Date());
+  await sweepPmSummaries(h.appPool, now);
   const { rows } = await h.pool.query<ReadEvent>(
     "SELECT * FROM hum_event WHERE kind = 'pm_work_orders_summary' AND site_id = $1",
     [site],
