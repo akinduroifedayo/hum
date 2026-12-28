@@ -65,6 +65,11 @@ const ownWords: Partial<Record<NotificationKind, () => string>> = {
   report_export_failed: () => t("web.webhooks.event.reportFileFailed"),
 };
 
+/** An event in the words the picker and the delivery log share. */
+export function webhookEventLabel(kind: NotificationKind): string {
+  return ownWords[kind]?.() ?? notificationEventLabel(kind);
+}
+
 export function webhookEventGroups(): WebhookEventGroup[] {
   const kinds = Object.keys(NOTIFICATION_EVENTS) as NotificationKind[];
   return (Object.keys(groupNames) as WebhookEventGroupId[]).map((id) => ({
@@ -74,7 +79,7 @@ export function webhookEventGroups(): WebhookEventGroup[] {
       .filter((kind) => webhookEventGroup(kind) === id && !notOffered.has(kind))
       .map((kind) => ({
         kind,
-        label: (ownWords[kind] ?? (() => notificationEventLabel(kind)))(),
+        label: webhookEventLabel(kind),
       })),
   }));
 }
