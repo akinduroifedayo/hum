@@ -798,7 +798,11 @@ it("closing the list while it looks still gives the row its count", async () => 
 
 it("the end of a pull in flight cannot settle the requested rerun", async () => {
   let calls = 0;
-  const lane = model.fixSync(() => calls++);
+  const triggers: string[] = [];
+  const lane = model.fixSync((trigger) => {
+    calls++;
+    triggers.push(trigger);
+  });
   const control = new AbortController();
   let done = false;
   lane.status(null);
@@ -819,9 +823,10 @@ it("the end of a pull in flight cannot settle the requested rerun", async () => 
   const failed = lane.sync(control.signal);
   lane.status(1);
   assert.equal(await failed, false);
-  const cancelled = lane.sync(control.signal);
+  const cancelled = lane.sync(control.signal, "try-again");
   control.abort();
   assert.equal(await cancelled, false);
+  assert.deepEqual(triggers, ["sync", "sync", "try-again"]);
 });
 
 it("shows held work while waiting to send, then searches when synced", async () => {

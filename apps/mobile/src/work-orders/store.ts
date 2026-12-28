@@ -119,6 +119,8 @@ export interface WorkOrderRefusal {
 
 export interface WorkOrderNode extends WorkOrder {
   sync: SyncState;
+  /** Its close-out, time or parts, records of their own, changed here and Hum's copy isn't back yet. */
+  details_unsent?: true;
   refusal: WorkOrderRefusal | null;
   /** Its photos and recordings, and how many Hum has verified (#160). */
   media: { verified: number; total: number } | null;
@@ -152,6 +154,24 @@ export function prioritySettingOf(
   );
 }
 
+/** The work orders whose close-out, time or parts have a change still on its way to Hum. */
+function detailsUnsent(store: DeviceStore): Set<string> {
+  const ids = new Set<string>();
+  const add = (id: unknown) => typeof id === "string" && ids.add(id);
+  for (const { change, state, awaitingCopy } of store.outbox()) {
+    if (state === "sent" && !awaitingCopy) continue;
+    if (change.table === CLOSE_OUT_TABLE) add(change.record_id);
+    if (change.table !== TIME_TABLE && change.table !== "part_movement")
+      continue;
+    const row = store.record(change.table, change.record_id)?.data;
+    add(row?.work_order_id);
+    // A return names only the issue it came from.
+    if (typeof row?.issue_id === "string")
+      add(store.record(change.table, row.issue_id)?.data.work_order_id);
+  }
+  return ids;
+}
+
 /**
  * `assets` is the site's assets as this phone shows them (`assetsOf`), so a
  * queued work order gets the priority its form showed, even from a score not
@@ -176,6 +196,7 @@ export function workOrdersOf(
     if (change.table === TABLE && change.op === "create")
       made.set(change.record_id, change);
   const raised = raisedOrders(store, siteId);
+  const unsentDetails = detailsUnsent(store);
   const nodes: WorkOrderNode[] = [];
   const pending: WorkOrderEvent[] = [];
   for (const { record, sync, refusal: latest, media } of store.recordsWithSync(
@@ -253,6 +274,7 @@ export function workOrdersOf(
         request_raised_by: source.by,
       }),
       sync,
+      ...(unsentDetails.has(order.id) && { details_unsent: true }),
       media,
       refusal: refusal
         ? {

@@ -101,6 +101,8 @@ function useFixes(
     request: typeof request;
     fixes: SimilarFix[] | null;
     basis: Basis;
+    /** A change here to this list's work didn't reach Hum, so the list is out of date. */
+    unsent?: boolean;
   } | null>(null);
   const last = loaded?.request.question === question ? loaded : null;
   const stock = data.partIssueAccess?.revision;
@@ -124,9 +126,22 @@ function useFixes(
       liveFixes(phone().data, phone().order, fixes).length;
     const ask = async () => {
       // Words changed here have to reach Hum before it can list them.
-      if (outdated && why.current === "words") {
-        await sync?.(signal);
+      if (last?.fixes && (last.unsent || why.current === "words")) {
+        const tapped = last.request.attempt !== request.attempt;
+        const sent = await sync?.(signal, tapped ? "try-again" : "sync");
         if (signal.aborted) return;
+        if (sent === false) {
+          const { data, order } = phone();
+          const { fixes } = last;
+          const basis = answeredBasis(
+            basisOf(data, order, fixes),
+            data,
+            order,
+            fixes,
+          );
+          setLoaded({ request, fixes, basis, unsent: true });
+          return;
+        }
       }
       const basis = () =>
         basisOf(phone().data, phone().order, last?.fixes ?? []);
@@ -159,7 +174,7 @@ function useFixes(
     if (!last) return undefined;
     // While Hum is asked again, its last answer keeps the reader's place.
     const settled = last.request === request && !changed;
-    if (!last.fixes) return settled ? null : undefined;
+    if (!last.fixes || last.unsent) return settled ? null : undefined;
     const live = liveFixes(data, order, last.fixes);
     return live.length || !changed ? live : undefined;
   }, [last, request, changed, data, order]);
@@ -168,6 +183,7 @@ function useFixes(
     /** The list is all Hum gave, and the phone still holds that work as it did then. */
     whole:
       !!last?.fixes &&
+      !last.unsent &&
       !changed &&
       fixes?.length === last.fixes.length &&
       !waitsToSend(data.orders, last.fixes),

@@ -473,7 +473,9 @@ export function SignedIn({
   );
   const recentChoices = useRef<RecentChoices>(new Map());
   const lane = useRef<SyncLane | null>(null);
-  const [similarSync] = useState(() => fixSync(() => lane.current?.sync()));
+  const [similarSync] = useState(() =>
+    fixSync((trigger) => lane.current?.sync(trigger)),
+  );
   const linkUp = useRef(!networkDown);
   linkUp.current = !networkDown;
   const offlineAtEdit = useRef(false);

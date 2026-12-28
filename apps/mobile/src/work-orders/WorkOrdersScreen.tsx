@@ -213,6 +213,7 @@ import {
   SheetHeader,
   useArrivalFocus,
 } from "../sites/ui";
+import type { Trigger } from "../sync/lane.ts";
 import { AddOtherCostSheet, type PhoneOtherCost } from "./AddOtherCostSheet";
 import { AssignBinCount } from "./AssignBinCount";
 import { Attachments, type PhoneMedia } from "./Attachments";
@@ -422,7 +423,7 @@ export interface PhoneWorkOrders {
   similar?: {
     reader: ReturnType<typeof similarReader>;
     summaries?: Summaries;
-    sync?: (signal: AbortSignal) => Promise<boolean>;
+    sync?: (signal: AbortSignal, trigger?: Trigger) => Promise<boolean>;
     completions: () => Map<string, string>;
   };
   partIssueAccess?: PhonePartIssueAccess;

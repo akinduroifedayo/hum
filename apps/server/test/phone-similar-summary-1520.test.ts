@@ -31,6 +31,11 @@ const summary = await import(`${phoneSource}/work-orders/similar-summary.ts`);
 const phoneStore = await import(`${phoneSource}/work-orders/store.ts`);
 const { storeFileName } = await import(`${phoneSource}/sync/person-store.ts`);
 const stock = await import(`${phoneSource}/parts/part-issue-queue.ts`);
+const phoneTest = "../../mobile/test";
+const { mount } = await import(`${phoneTest}/render-bar.ts`);
+const { similarSources, similarStandIns } = await import(
+  `${phoneTest}/similar-fixes-draw.ts`
+);
 
 const SERVER = "https://hum.example.test";
 const SAME_CAUSE_3 = "The same cause was recorded on 3 of 3 work orders.";
@@ -605,6 +610,226 @@ it("knows from its own store when a list is out of date: reopened, closed again,
   await pull(boss);
   assert.equal(corrected.now(), "words");
   assert.equal((await ask()).now(), null);
+});
+
+/** Finished but not closed, so Hum applies a change to it instead of holding it for review. */
+const stillComplete = (jobs: Job[]) =>
+  act(async (tx) => {
+    for (const { id } of jobs) {
+      await tx.client.query(
+        "UPDATE work_order SET status = 'complete' WHERE id = $1",
+        [id],
+      );
+      await stamp(tx, "work_order", id);
+    }
+  });
+
+interface Part {
+  type: unknown;
+  props: Record<string, unknown>;
+}
+
+/** The shipped list on a work order, over this phone's store and Hum. */
+function screen(who: Reader, id: string) {
+  const { engine } = who.device;
+  const calls = { syncs: 0, lists: 0, down: false, signal: true };
+  const reader = fixesModel.similarReader(SERVER, who.token, options);
+  const summaries = summariesOf(who);
+  /** One sync as the lane runs it, or one that fails before Hum hears of anything. */
+  const sync = async () => {
+    calls.syncs++;
+    return !calls.down && (await engine.push()) && (await engine.pull());
+  };
+  const similarReader = (...ask: unknown[]) => {
+    calls.lists++;
+    return reader(...ask);
+  };
+  const props = () => {
+    const { data, order } = phone(who, id);
+    return {
+      data: {
+        ...data,
+        roles: who.roles,
+        assetTypes: [],
+        places: [],
+        timeZone: "UTC",
+        similar: { ...data.similar, sync, summaries },
+      },
+      order,
+      reader: similarReader,
+      online: calls.signal,
+      record: () => null,
+    };
+  };
+  const start = () =>
+    mount(
+      {
+        platform: "ios",
+        fontScale: 1,
+        width: 320,
+        sync: { kind: "synced", ago: "just-now" },
+      },
+      similarSources[0],
+      "SimilarFixes",
+      similarStandIns,
+      similarSources,
+    );
+  let view = start();
+  const parts = (): Part[] => view.show(props).at(-1).parts;
+  const text = () =>
+    parts()
+      .filter((p) => p.type === "HumText")
+      .flatMap((p) => p.props.children)
+      .join(" ");
+  const tap = (label: RegExp) => {
+    const part = parts().find((p) =>
+      label.test(String(p.props.label ?? p.props.spoken)),
+    );
+    assert.ok(part, String(label));
+    (part.props.onPress as () => void)();
+  };
+  return {
+    calls,
+    sync,
+    text,
+    tap,
+    /** Everything on screen from now until `until` shows, then until it is still. */
+    async seen(until: RegExp) {
+      const all = [text()];
+      for (let i = 0; i < 400 && !until.test(all.at(-1) as string); i++) {
+        await new Promise((done) => setTimeout(done, 5));
+        all.push(text());
+      }
+      assert.match(all.at(-1) as string, until);
+      for (let i = 0; i < 10; i++) {
+        await new Promise((done) => setTimeout(done, 5));
+        all.push(text());
+      }
+      return all;
+    },
+    open() {
+      view.unmount();
+      view.unmount();
+      view = start();
+      tap(/^Similar past fixes, /);
+    },
+  };
+}
+const never = (seen: string[], words: RegExp) => {
+  for (const text of seen) assert.doesNotMatch(text, words);
+};
+
+it("shows no lines from before a close-out corrected here until Hum has it", async () => {
+  const boss = await member("Supervisor");
+  const { id, done } = await history();
+  await stillComplete(done.slice(0, 2));
+  await pull(boss);
+  received.length = 0;
+  const list = screen(boss, id);
+  const { calls } = list;
+  list.open();
+  await list.seen(/on 3 of 3 work orders/);
+  assert.deepEqual([calls.lists, received.length], [1, 1]);
+
+  const correctHere = (n: number, text: string) => {
+    const { store } = boss.device;
+    const order = store.record("work_order", (done[n] as Job).id);
+    const saved = phoneStore.saveCloseOut(
+      store,
+      { id: order?.id, site_id: site, work_type: "breakdown" },
+      { cause: { key: "other", text } },
+    );
+    assert.ok(saved.ok, JSON.stringify(saved));
+  };
+  calls.down = true;
+  correctHere(1, "Pulley loose");
+  never(await list.seen(/Couldn’t look/), /3 of 3/);
+  assert.deepEqual(
+    [calls.syncs, calls.lists],
+    [1, 1],
+    "one try, and Hum isn't asked for a list it can't get right",
+  );
+  list.tap(/^Try again$/);
+  never(await list.seen(/Couldn’t look/), /3 of 3/);
+  assert.deepEqual([calls.syncs, calls.lists], [2, 1], "one try for the tap");
+
+  // Opened again, and with no signal: still nothing from before.
+  list.open();
+  never(await list.seen(/Belt replaced/), /3 of 3/);
+  calls.signal = false;
+  never(await list.seen(/No signal/), /3 of 3/);
+  calls.signal = true;
+  never(await list.seen(/Belt replaced/), /3 of 3/);
+  assert.equal(received.length, 1, "the AI is asked nothing meanwhile");
+
+  calls.down = false;
+  assert.ok(await list.sync());
+  never(await list.seen(/on 2 of 3 work orders/), /3 of 3/);
+  assert.equal(received.length, 2);
+
+  // The try that sends a newer one brings its lines, with no other tap.
+  calls.down = true;
+  correctHere(1, "Worn belt");
+  never(await list.seen(/Couldn’t look/), /of 3 work/);
+  calls.down = false;
+  const lists = calls.lists;
+  list.tap(/^Try again$/);
+  await list.seen(/on 3 of 3 work orders/);
+  assert.ok(calls.lists - lists <= 2, "it settles");
+
+  // Hum holds a change to closed work for review: its own words, and lines, stand.
+  calls.down = true;
+  correctHere(2, "Pulley loose");
+  never(await list.seen(/Couldn’t look/), /of 3 work/);
+  calls.down = false;
+  list.tap(/^Try again$/);
+  const stands = await list.seen(/on 3 of 3 work orders/);
+  assert.doesNotMatch(stands.at(-1) as string, /Pulley loose/);
+});
+
+it("keeps lines back while time or parts added here wait to reach Hum", async () => {
+  const who = await member("Technician");
+  const { id, done } = await history();
+  await stillComplete(done.slice(0, 2));
+  const [first, second] = done as [Job, Job];
+  const issued = await move(second, randomUUID());
+  await pull(who);
+  const was = `${SAME_CAUSE_3} ${TOOK_40_MIN}`;
+  assert.equal((await online(id, who)).text, was);
+  assert.equal(offline(id, who), was);
+  const { store, engine } = who.device;
+  const waits = () => {
+    const { orders, held } = phone(who, id);
+    return held
+      .filter((fix: Job) => fixesModel.waitsToSend(orders, [fix]))
+      .map((fix: Job) => fix.id);
+  };
+  assert.deepEqual(waits(), []);
+  const logged = phoneStore.logTime(
+    store,
+    { ...first, site_id: site },
+    who.id,
+    {
+      kind: "manual",
+      started_at: "2026-08-01T10:00:00.000Z",
+      ended_at: "2026-08-01T10:10:00.000Z",
+    },
+  );
+  assert.ok(logged.ok);
+  assert.deepEqual(waits(), [first.id]);
+  assert.equal(offline(id, who), null);
+  await engine.push();
+  assert.deepEqual(waits(), [first.id], "sent, but Hum's copy isn't back");
+  await pull(who);
+  assert.deepEqual(waits(), []);
+
+  const given = {
+    kind: "return",
+    issueId: issued,
+    input: { id: randomUUID(), quantity: 1, part_bin_id: randomUUID() },
+  };
+  assert.ok(stock.queuePartMovement(store, site, given));
+  assert.deepEqual(waits(), [second.id]);
 });
 
 it("keeps a guest's lines over only their work and time, until it is no longer theirs", async () => {

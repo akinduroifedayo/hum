@@ -10,6 +10,7 @@ import {
 } from "@hum/session";
 import type { DeviceStore } from "@hum/sync/device";
 import { type ApiOptions, apiCaller } from "../auth/api.ts";
+import type { Trigger } from "../sync/lane.ts";
 import { formatPhoneDuration } from "./hold-model.ts";
 import type { WorkOrderNode } from "./store.ts";
 import type { PhoneWorkOrders } from "./WorkOrdersScreen";
@@ -30,7 +31,7 @@ export function similarReader(
 
 // The lane emits status before each pull and again just before onSynced.
 // A queued rerun starts before the next timer turn, superseding that success.
-export function fixSync(start: () => void) {
+export function fixSync(start: (trigger: Trigger) => void) {
   const waiting = new Set<(success: boolean) => void>();
   let settle: ReturnType<typeof setTimeout> | undefined;
   let failure: number | null = null;
@@ -48,7 +49,8 @@ export function fixSync(start: () => void) {
       failure = id;
     },
     synced: () => notify(true),
-    sync(signal: AbortSignal) {
+    /** `try-again` is a person's own try: it also reports a failure Hum already gave. */
+    sync(signal: AbortSignal, trigger: Trigger = "sync") {
       return new Promise<boolean>((resolve) => {
         const abort = () => done(false);
         const limit = setTimeout(abort, 30000);
@@ -61,7 +63,7 @@ export function fixSync(start: () => void) {
         }
         signal.addEventListener("abort", abort);
         waiting.add(done);
-        start();
+        start(trigger);
       });
     },
   };
@@ -178,6 +180,8 @@ function wordsMark(data: Source, w: WorkOrderNode) {
     notes?.parts_used,
     sheet.worked_ms,
     stock(data, w),
+    // So its arrival at Hum counts as a change, whatever it said.
+    w.details_unsent,
   ]);
 }
 
@@ -276,7 +280,11 @@ export function changedSince(
 export const waitsToSend = (
   orders: readonly WorkOrderNode[],
   fixes: readonly { id: string }[],
-) => orders.some((w) => unsent(w) && fixes.some(({ id }) => id === w.id));
+) =>
+  orders.some(
+    (w) =>
+      (unsent(w) || w.details_unsent) && fixes.some(({ id }) => id === w.id),
+  );
 
 type Completion = Pick<
   WorkOrderEvent,

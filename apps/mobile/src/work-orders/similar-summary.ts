@@ -159,10 +159,12 @@ export function onCursorRefused<T extends Transport>(
 /** The earlier work this phone lists with no signal, or null while a change to it waits to sync. */
 export function heldCopy(
   held: readonly PhoneFix[],
-  orders: readonly Pick<WorkOrderNode, "id" | "sync">[],
+  orders: readonly Pick<WorkOrderNode, "id" | "sync" | "details_unsent">[],
 ): string | null {
   const synced = new Set(
-    orders.filter(({ sync }) => sync === "synced").map(({ id }) => id),
+    orders
+      .filter((w) => w.sync === "synced" && !w.details_unsent)
+      .map(({ id }) => id),
   );
   return held.length > 0 && held.every(({ id }) => synced.has(id))
     ? JSON.stringify(held)

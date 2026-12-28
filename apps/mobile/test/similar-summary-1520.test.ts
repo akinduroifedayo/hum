@@ -20,6 +20,7 @@ import * as model from "../src/work-orders/similar-summary.ts";
 import type { WorkOrderNode } from "../src/work-orders/store.ts";
 import { order } from "./phone-week-1359-samples.ts";
 import { type Drawn, h, mount, standInHooks } from "./render-bar.ts";
+import { similarSources, similarStandIns } from "./similar-fixes-draw.ts";
 
 const SERVER = "https://hum.example.test";
 const WRITTEN = "2026-08-20T07:58:00.000Z";
@@ -340,30 +341,6 @@ function phone(kept = shelf(), app?: ReturnType<typeof appOnPhone>) {
     width: 320,
     sync: { kind: "synced", ago: "just-now" },
   } as const;
-  const drawsWith = {
-    ...fixesModel,
-    ...model,
-    codeOf,
-    t,
-    requestsCopy,
-    FactBox: "Press",
-    Lane: "Icon",
-    Layer: "View",
-    useBack: () => {},
-    useArrivalFocus: () => ({ title: null }),
-    Screen: "View",
-    SheetScrollView: "View",
-    SheetHeader: "View",
-    StepButton: "Press",
-    StepBones: "View",
-    useBottomInset: () => 0,
-  };
-  const sources = [
-    "../test/similar-fixes-probe.tsx",
-    file,
-    "requests/AiMark.tsx",
-    "pms/drafts/ui.tsx",
-  ];
   // The app builds `data` again on every render.
   const own = () => ({ ...props, data: { ...data } });
   const start = () => {
@@ -374,7 +351,7 @@ function phone(kept = shelf(), app?: ReturnType<typeof appOnPhone>) {
         "../App.tsx",
         "App",
         {
-          ...drawsWith,
+          ...similarStandIns,
           ...app.launch(),
           // Stands in for the shell: the shipped list, for whom App says is in.
           SignedIn: (given: SignedInProps) => {
@@ -387,7 +364,7 @@ function phone(kept = shelf(), app?: ReturnType<typeof appOnPhone>) {
             return h(list, { ...props, data: { ...data, similar } });
           },
         },
-        sources,
+        similarSources,
       );
       return {
         draw: () =>
@@ -404,8 +381,8 @@ function phone(kept = shelf(), app?: ReturnType<typeof appOnPhone>) {
       world,
       "../test/similar-fixes-probe.tsx",
       "SimilarFixes",
-      drawsWith,
-      sources,
+      similarStandIns,
+      similarSources,
     );
     return {
       draw: () => view.show(own).at(-1) as Drawn,
@@ -881,6 +858,139 @@ describe("when the work it lists changes on the phone", () => {
       assert.match(p.text(), /AI Fresh lines\./);
       assert.equal(syncs, 1);
     });
+
+  describe("a correction that doesn't reach Hum", () => {
+    /** A phone whose syncs end when a test says so, its list and lines shown. */
+    const correcting = async () => {
+      const p = phone();
+      const syncs: {
+        trigger: string | undefined;
+        signal: AbortSignal;
+        end: (sent: boolean) => Promise<void>;
+      }[] = [];
+      Object.assign(p.data.similar, {
+        sync: (signal: AbortSignal, trigger?: string) =>
+          new Promise<boolean>((done) => {
+            const end = (sent: boolean) => {
+              done(sent);
+              return land();
+            };
+            signal.addEventListener("abort", () => done(false));
+            syncs.push({ trigger, signal, end });
+          }),
+      });
+      await p.show();
+      await p.asked[0]?.answer(written());
+      assert.match(p.text(), KEPT);
+      const correct = (cause: string) => {
+        p.notes.set(job(2).id, { ...NOTES, cause });
+        holds(p, job(2, { details_unsent: true }), job(1));
+        p.draw();
+      };
+      const arrives = async () => {
+        holds(p, ...jobs);
+        p.draw();
+        await land();
+      };
+      const still = async () => {
+        for (let i = 0; i < 4; i++) {
+          p.draw();
+          await land();
+        }
+        return p.text();
+      };
+      return { p, syncs, correct, arrives, still };
+    };
+
+    it("offers Try again once, tries only when tapped, and brings no old lines back", async () => {
+      const { p, syncs, correct, still } = await correcting();
+      correct("Pulley loose");
+      await syncs[0]?.end(false);
+      const failed = await still();
+      assert.match(failed, /Couldn’t look/);
+      assert.doesNotMatch(failed, /same cause/);
+      assert.deepEqual([syncs.length, p.reads(), p.asked.length], [1, 1, 1]);
+      p.tap("Try again");
+      assert.doesNotMatch(await still(), /Couldn’t look|same cause/);
+      await p.asked[0]?.answer(written());
+      assert.deepEqual(
+        syncs.map(({ trigger }) => trigger),
+        ["sync", "try-again"],
+      );
+      await syncs[1]?.end(false);
+      assert.match(await still(), /Couldn’t look/);
+      assert.deepEqual([syncs.length, p.reads(), p.asked.length], [2, 1, 1]);
+    });
+
+    it("asks once more by itself when the correction gets there later", async () => {
+      const { p, syncs, correct, arrives, still } = await correcting();
+      correct("Pulley loose");
+      await syncs[0]?.end(false);
+      await still();
+      const corrected = [fix(job(2), { cause: "Pulley loose" }), fix(job(1))];
+      p.lists(corrected);
+      await arrives();
+      await syncs[1]?.end(true);
+      await still();
+      assert.deepEqual([syncs.length, p.reads(), p.asked.length], [2, 2, 2]);
+      await p.asked[1]?.answer(written(corrected, "Fresh lines."));
+      assert.match(await still(), /AI Fresh lines\./);
+    });
+
+    it("shows none while a newer correction waits, though the sync before it worked", async () => {
+      const { p, syncs, correct, arrives, still } = await correcting();
+      correct("Pulley loose");
+      correct("Pulley cracked");
+      correct("Pulley missing");
+      assert.equal(syncs.length, 1, "one at a time");
+      await syncs[0]?.end(true);
+      assert.doesNotMatch(await still(), /same cause/);
+      assert.deepEqual([syncs.length, p.reads(), p.asked.length], [1, 2, 1]);
+      const corrected = [fix(job(2), { cause: "Pulley missing" }), fix(job(1))];
+      p.lists(corrected);
+      await arrives();
+      await syncs[1]?.end(true);
+      await still();
+      await p.asked[1]?.answer(written(corrected, "Fresh lines."));
+      assert.match(await still(), /AI Fresh lines\./);
+      assert.deepEqual([syncs.length, p.reads(), p.asked.length], [2, 3, 2]);
+    });
+
+    it("sends it first when the signal comes back", async () => {
+      const { p, syncs, correct, still } = await correcting();
+      correct("Pulley loose");
+      p.props.online = false;
+      assert.doesNotMatch(await still(), /same cause/);
+      assert.ok(syncs[0]?.signal.aborted);
+      p.props.online = true;
+      assert.doesNotMatch(await still(), /same cause|Couldn’t look/);
+      assert.deepEqual([syncs.length, p.reads()], [2, 1]);
+      await syncs[1]?.end(false);
+      assert.match(await still(), /Couldn’t look/);
+      p.props.online = false;
+      assert.doesNotMatch(await still(), /same cause/);
+      p.props.online = true;
+      await still();
+      assert.deepEqual([syncs.length, p.reads()], [3, 1]);
+    });
+
+    it("shows none to another role while it waits", async () => {
+      const { p, syncs, correct, arrives, still } = await correcting();
+      correct("Pulley loose");
+      await syncs[0]?.end(false);
+      p.data.roles = ["Planner"];
+      await still();
+      const text = words(await p.show());
+      assert.match(text, /WO-2/);
+      assert.doesNotMatch(text, /same cause/);
+      assert.equal(p.asked.length, 1);
+      const reads = p.reads();
+      await arrives();
+      await syncs[1]?.end(true);
+      await still();
+      assert.deepEqual([p.reads(), p.asked.length], [reads + 1, 2]);
+    });
+  });
 
   it("waits for a change to a listed work order to be sent before it shows lines", async () => {
     const p = phone();
