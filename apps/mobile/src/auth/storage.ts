@@ -29,7 +29,10 @@ const profiles = () => {
   return kv;
 };
 
-export const phonePeople = peopleShelf(profiles);
+export const phonePeople = peopleShelf(profiles, {
+  get: (key) => SecureStore.getItem(key, options),
+  set: (key, value) => SecureStore.setItem(key, value, options),
+});
 
 export const {
   load: loadSaved,

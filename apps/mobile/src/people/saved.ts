@@ -1,3 +1,5 @@
+import { sha256Hex } from "@hum/sync";
+import { newDeviceId as newGeneration } from "../auth/device-id.ts";
 import { type PeopleList, parsePeopleList } from "./api.ts";
 
 export interface SavedPeople {
@@ -19,6 +21,15 @@ interface File {
   getAllKeysSync(): string[];
 }
 
+interface Authority {
+  get(key: string): string | null;
+  set(key: string, value: string): void;
+}
+
+// SecureStore keys have a restricted alphabet and can be visible in preferences.
+const slot = (key: string) =>
+  `hum.people.${sha256Hex(new TextEncoder().encode(key))}`;
+
 export interface PeopleCache {
   current(siteId: string): boolean;
   retain(sites: string[]): void;
@@ -31,13 +42,41 @@ const prefix = (server: string, personId: string) =>
   `people:${JSON.stringify([server, personId])}:`;
 
 /** Only parsed list fields go to disk. Detail pages and links stay in memory. */
-export function peopleShelf(open: () => File) {
+export function peopleShelf(open: () => File, authority: Authority) {
   const cleared = new Map<string, number>();
+  const pending = new Set<string>();
+
+  function remove(key: string) {
+    try {
+      open().removeItemSync(key);
+    } catch {
+      // A fenced row can be cleaned up on the next read.
+    }
+  }
+
+  function deny(key: string) {
+    // Do this synchronously before cleanup or notifying any screen. If both
+    // stores fail, keep refusing reads and retry while this process lives.
+    pending.add(key);
+    try {
+      authority.set(slot(key), "denied");
+      pending.delete(key);
+    } catch {
+      // A failed DELETE need not prevent replacing the data with an empty value.
+      try {
+        open().setItemSync(key, "");
+      } catch {
+        // Still try deletion independently.
+      }
+    }
+    remove(key);
+  }
+
   function prune(owner: string, keep: Set<string>) {
     try {
       const file = open();
       for (const key of file.getAllKeysSync()) {
-        if (key.startsWith(owner) && !keep.has(key)) file.removeItemSync(key);
+        if (key.startsWith(owner) && !keep.has(key)) deny(key);
       }
     } catch {
       // A storage failure must never prevent sign-out.
@@ -67,19 +106,30 @@ export function peopleShelf(open: () => File) {
         },
         forget(siteId) {
           if (!current(siteId)) return;
-          try {
-            open().removeItemSync(key(siteId));
-          } catch {
-            // Access still ends when storage is unavailable.
-          }
+          deny(key(siteId));
         },
         read(siteId) {
           if (!current(siteId)) return null;
+          const name = key(siteId);
+          if (pending.has(name)) {
+            deny(name);
+            return null;
+          }
           try {
-            const text = open().getItemSync(key(siteId));
+            const text = open().getItemSync(name);
             if (!text) return null;
+            const grant = authority.get(slot(name));
+            if (grant === "denied") {
+              remove(name);
+              return null;
+            }
+            if (!grant) return null;
             const body = JSON.parse(text);
-            if (body.key !== key(siteId) || typeof body.at !== "number")
+            if (
+              body.key !== name ||
+              body.grant !== grant ||
+              typeof body.at !== "number"
+            )
               return null;
             return { at: body.at, view: parsePeopleList(body.view) };
           } catch {
@@ -91,10 +141,16 @@ export function peopleShelf(open: () => File) {
           try {
             const clean = parsePeopleList(view);
             for (const person of clean.people) person.link = null;
+            // Publish only after the replacement is on disk. An interrupted
+            // save can leave a cache miss but cannot authorize the old row.
+            const name = key(siteId);
+            const grant = newGeneration();
             open().setItemSync(
-              key(siteId),
-              JSON.stringify({ key: key(siteId), at, view: clean }),
+              name,
+              JSON.stringify({ key: name, grant, at, view: clean }),
             );
+            authority.set(slot(name), grant);
+            pending.delete(name);
           } catch {
             this.forget(siteId);
           }

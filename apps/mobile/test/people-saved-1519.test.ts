@@ -59,28 +59,43 @@ const other = { ...listed, not_invited: [{ ...imported, name: "Ren Vale" }] };
 const adminAtBoth = session(null, { D02: ["Admin"], T01: ["Admin"] });
 adminAtBoth.person.id = scope.personId;
 const fresh = { ...listed, people: [invited] };
-function open(db: DatabaseSync) {
+function secureSlots() {
+  const values = new Map<string, string>();
+  return {
+    values,
+    get: (key: string) => values.get(key) ?? null,
+    set: (key: string, value: string) => {
+      values.set(key, value);
+    },
+  };
+}
+
+function open(db: DatabaseSync, secure: ReturnType<typeof secureSlots>) {
   db.exec("CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT)");
-  return peopleShelf(() => ({
-    getItemSync: (key) =>
-      (db.prepare("SELECT value FROM kv WHERE key = ?").get(key)?.value as
-        | string
-        | undefined) ?? null,
-    setItemSync: (key, value) =>
-      db.prepare("INSERT OR REPLACE INTO kv VALUES (?, ?)").run(key, value),
-    removeItemSync: (key) =>
-      db.prepare("DELETE FROM kv WHERE key = ?").run(key),
-    getAllKeysSync: () =>
-      db
-        .prepare("SELECT key FROM kv")
-        .all()
-        .map((row) => String(row.key)),
-  }));
+  return peopleShelf(
+    () => ({
+      getItemSync: (key) =>
+        (db.prepare("SELECT value FROM kv WHERE key = ?").get(key)?.value as
+          | string
+          | undefined) ?? null,
+      setItemSync: (key, value) =>
+        db.prepare("INSERT OR REPLACE INTO kv VALUES (?, ?)").run(key, value),
+      removeItemSync: (key) =>
+        db.prepare("DELETE FROM kv WHERE key = ?").run(key),
+      getAllKeysSync: () =>
+        db
+          .prepare("SELECT key FROM kv")
+          .all()
+          .map((row) => String(row.key)),
+    }),
+    secure,
+  );
 }
 
 it("a cold offline People list opens the saved note, then a fresh invitation closes it and replaces the saved row", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "hum-people-"));
   const file = join(dir, "profile.db");
+  const secure = secureSlots();
   let db = new DatabaseSync(file);
   t.after(() => {
     db.close();
@@ -89,12 +104,12 @@ it("a cold offline People list opens the saved note, then a fresh invitation clo
   const relaunch = () => {
     db.close();
     db = new DatabaseSync(file);
-    return newPeopleMemory(open(db).cache(scope));
+    return newPeopleMemory(open(db, secure).cache(scope));
   };
   await list(
     { platform: "ios" },
     {
-      props: { memory: newPeopleMemory(open(db).cache(scope)) },
+      props: { memory: newPeopleMemory(open(db, secure).cache(scope)) },
       api: { list: async () => ok(before) },
     },
   ).show();
@@ -131,8 +146,9 @@ it("a cold offline People list opens the saved note, then a fresh invitation clo
 });
 
 it("isolates saved People and forgets lost sites and signed-out sessions, even after late responses", () => {
+  const secure = secureSlots();
   const data = new DatabaseSync(":memory:");
-  const shelf = open(data);
+  const shelf = open(data, secure);
   const cache = shelf.cache(scope);
   const saved = { view: before, at: 123 };
   cache.save(dallas, saved);
@@ -144,11 +160,11 @@ it("isolates saved People and forgets lost sites and signed-out sessions, even a
   }
   cache.retain([tulsa]);
   cache.save(dallas, saved);
-  assert.equal(open(data).cache(scope).read(dallas), null);
+  assert.equal(open(data, secure).cache(scope).read(dallas), null);
   assert.equal(cache.read(tulsa)?.at, 123);
   shelf.clear(scope.server, scope.personId);
   cache.save(tulsa, saved);
-  assert.equal(open(data).cache(scope).read(tulsa), null);
+  assert.equal(open(data, secure).cache(scope).read(tulsa), null);
   const signedBackIn = shelf.cache(scope);
   signedBackIn.save(tulsa, { ...saved, at: 456 });
   cache.forget(tulsa);
@@ -158,9 +174,10 @@ it("isolates saved People and forgets lost sites and signed-out sessions, even a
 });
 
 it("a refusal removes the saved list and closes its offline detail", async (t) => {
+  const secure = secureSlots();
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
-  const cache = open(db).cache(scope);
+  const cache = open(db, secure).cache(scope);
   cache.save(dallas, { view: before, at: 123 });
   const screen = list(
     { platform: "android" },
@@ -172,12 +189,13 @@ it("a refusal removes the saved list and closes its offline detail", async (t) =
   await after(screen, "Kai Moss, No role · no email, Not invited");
   const words = said(await screen.show({ connection: "online" })).join(" ");
   assert.doesNotMatch(words, /Kai Moss|Not invited yet/);
-  assert.equal(open(db).cache(scope).read(dallas), null);
+  assert.equal(open(db, secure).cache(scope).read(dallas), null);
 });
 
 it("a same-site 404 removes the list and open imported detail even after restarting offline", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "hum-people-"));
   const file = join(dir, "profile.db");
+  const secure = secureSlots();
   let db = new DatabaseSync(file);
   t.after(() => {
     db.close();
@@ -187,7 +205,7 @@ it("a same-site 404 removes the list and open imported detail even after restart
   const siteA = view.sites[0];
   const siteB = view.sites[1];
   assert.ok(siteA && siteB);
-  const memory = newPeopleMemory(open(db).cache(scope));
+  const memory = newPeopleMemory(open(db, secure).cache(scope));
   let response = () => Response.json(before);
   const api = peopleApi(scope.server, "token", {
     fetch: async (url, init) => {
@@ -228,7 +246,7 @@ it("a same-site 404 removes the list and open imported detail even after restart
     /Not invited yet/,
   );
   assert.equal(
-    open(db).cache(scope).read(dallas)?.view.not_invited[0]?.id,
+    open(db, secure).cache(scope).read(dallas)?.view.not_invited[0]?.id,
     imported.id,
   );
 
@@ -238,14 +256,14 @@ it("a same-site 404 removes the list and open imported detail even after restart
   assert.doesNotMatch(words, /Kai Moss|Not invited yet|Add person/);
   assert.deepEqual(alerts, [refused.title]);
   assert.equal(memory.site(dallas).list, null);
-  assert.equal(open(db).cache(scope).read(dallas), null);
+  assert.equal(open(db, secure).cache(scope).read(dallas), null);
 
   // No refresh or alert acknowledgement before the phone goes offline again.
   screen.unmount();
   second.unmount();
   db.close();
   db = new DatabaseSync(file);
-  const cold = newPeopleMemory(open(db).cache(scope));
+  const cold = newPeopleMemory(open(db, secure).cache(scope));
   const offline = { view, memory: cold, connection: "offline" };
   const reopened = list(
     { platform: "ios" },
@@ -283,9 +301,10 @@ for (const { name, earlier, later, saved } of [
   },
 ]) {
   it(name, async (t) => {
+    const secure = secureSlots();
     const db = new DatabaseSync(":memory:");
     t.after(() => db.close());
-    const cache = open(db).cache(scope);
+    const cache = open(db, secure).cache(scope);
     const memory = newPeopleMemory(cache);
     const pending = Promise.withResolvers<ListAnswer>();
     const answers = [
@@ -326,9 +345,10 @@ for (const { name, earlier, later, saved } of [
 
 for (const change of ["site", "account"] as const) {
   it(`a late list refusal after changing ${change} leaves the active detail and cache intact`, async (t) => {
+    const secure = secureSlots();
     const db = new DatabaseSync(":memory:");
     t.after(() => db.close());
-    const shelf = open(db);
+    const shelf = open(db, secure);
     const memory = newPeopleMemory(shelf.cache(scope));
     memory.cache?.save(dallas, { view: before, at: 123 });
     const pending = Promise.withResolvers<ListAnswer>();
@@ -380,13 +400,19 @@ for (const change of ["site", "account"] as const) {
   });
 }
 
-for (const status of [403, 404]) {
+for (const [status, failure] of [
+  [403, "none"],
+  [404, "none"],
+  [403, "delete"],
+  [404, "busy"],
+] as const) {
   for (const leave of [true, false]) {
-    it(`A's ${status} ${leave ? "after leaving" : "while open"} removes only A across restart`, async (t) => {
+    it(`A's ${status} ${leave ? "after leaving" : "while open"} blocks only A across restart (storage failure: ${failure})`, async (t) => {
       const file = join(mkdtempSync(join(tmpdir(), "hum-sites-")), "phone.db");
+      const secure = secureSlots();
       let db = new DatabaseSync(file);
       t.after(() => db.close());
-      const memory = newPeopleMemory(open(db).cache(scope));
+      const memory = newPeopleMemory(open(db, secure).cache(scope));
       const view = adminAtBoth;
       const site = view.sites[1];
       assert.ok(site);
@@ -423,6 +449,14 @@ for (const status of [403, 404]) {
       revoked = true;
       a.now({ connection: "online" });
       if (leave) a.unmount();
+      const writer = new DatabaseSync(file);
+      t.after(() => writer.close());
+      if (failure === "busy") writer.exec("BEGIN IMMEDIATE");
+      if (failure === "delete")
+        db.exec(
+          "CREATE TRIGGER unavailable BEFORE DELETE ON kv BEGIN SELECT RAISE(ABORT, 'delete unavailable'); END",
+        );
+      const late = memory.site(dallas).beginList();
       pending.resolve(
         Response.json(
           { error: status === 403 ? "not_allowed" : "not_found" },
@@ -433,6 +467,13 @@ for (const status of [403, 404]) {
       assert.equal(alert.mock.callCount(), leave ? 0 : 1);
       if (!leave) a.unmount();
       assert.equal(memory.site(dallas).details.people.has(sam.id), false);
+      const rows = () => db.prepare("SELECT count(*) AS n FROM kv").get()?.n;
+      assert.equal(rows(), failure === "none" ? 1 : 2);
+      assert.equal(late({ view: fresh, at: 42 }), false);
+      const again = newPeopleMemory(memory.cache);
+      again.retain([dallas, tulsa]);
+      assert.equal(again.site(dallas).read(), null);
+      assert.equal(memory.site(dallas).read()?.at, undefined);
       assert.match(
         said(await b.show({ connection: "offline" })).join(" "),
         /Ren Vale/,
@@ -445,18 +486,30 @@ for (const status of [403, 404]) {
       b.unmount();
       db.close();
       db = new DatabaseSync(file);
-      const cold = open(db).cache(scope);
+      const cold = open(db, secure).cache(scope);
       assert.equal(cold.read(dallas)?.at, undefined);
       assert.equal(cold.read(tulsa)?.view.not_invited[0]?.name, "Ren Vale");
+      if (failure === "busy") {
+        writer.exec("ROLLBACK");
+        assert.equal(cold.read(dallas), null);
+        assert.equal(rows(), 1);
+      }
+      const next = newPeopleMemory(cold);
+      assert.equal(
+        next.site(dallas).beginList()({ view: fresh, at: 73 }),
+        true,
+      );
+      assert.equal(open(db, secure).cache(scope).read(dallas)?.at, 73);
     });
   }
 }
 
 it("returning to A before denial drops open data and pending reads until a fresh authorized GET", async (t) => {
   const file = join(mkdtempSync(join(tmpdir(), "hum-return-")), "phone.db");
+  const secure = secureSlots();
   let db = new DatabaseSync(file);
   t.after(() => db.close());
-  const memory = newPeopleMemory(open(db).cache(scope));
+  const memory = newPeopleMemory(open(db, secure).cache(scope));
   const props = { view: adminAtBoth, memory };
   const look = { platform: "ios" as const };
   const denial = Promise.withResolvers<Response>();
@@ -529,7 +582,7 @@ it("returning to A before denial drops open data and pending reads until a fresh
   );
   db.close();
   db = new DatabaseSync(file);
-  const cold = newPeopleMemory(open(db).cache(scope));
+  const cold = newPeopleMemory(open(db, secure).cache(scope));
   assert.equal(cold.site(dallas).read()?.view.not_invited[0]?.name, "Ren Vale");
   assert.equal(cold.site(dallas).details.people.size, 0);
 });
@@ -541,9 +594,10 @@ for (const change of [
   "sign-in",
 ] as const) {
   it(`a delayed refusal cannot cross a ${change} at the same site`, async (t) => {
+    const secure = secureSlots();
     const db = new DatabaseSync(":memory:");
     t.after(() => db.close());
-    const shelf = open(db);
+    const shelf = open(db, secure);
     const memory = newPeopleMemory(shelf.cache(scope));
     memory.retain([dallas, tulsa]);
     const look = { platform: "android" as const };
@@ -575,8 +629,81 @@ for (const change of [
     refusal.resolve(lostSite);
     assert.match(said(await active.show()).join(" "), /Ren Vale/);
     assert.equal(
-      open(db).cache(scope).read(dallas)?.view.not_invited[0]?.name,
+      open(db, secure).cache(scope).read(dallas)?.view.not_invited[0]?.name,
       "Ren Vale",
     );
   });
 }
+
+it("SecureStore holds opaque per-scope generations and only a matching generation permits a read", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const secure = secureSlots();
+  const shelf = open(db, secure);
+  const cache = shelf.cache(scope);
+  const saved = { view: fresh, at: 12 };
+  cache.save(dallas, saved);
+  const first = [...secure.values.entries()][0];
+  assert.ok(first);
+  const [key, grant] = first;
+  secure.values.delete(key);
+  assert.equal(cache.read(dallas), null);
+  secure.values.set(key, "broken");
+  assert.equal(cache.read(dallas), null);
+  secure.values.set(key, grant);
+  assert.equal(cache.read(dallas)?.at, 12);
+  const otherScopes = Object.keys(scope).map((field) =>
+    shelf.cache({ ...scope, [field]: "other" }),
+  );
+  for (const other of otherScopes) other.save(dallas, saved);
+  assert.equal(secure.values.size, 5);
+  db.exec("PRAGMA query_only = ON");
+  cache.forget(dallas);
+  for (const other of otherScopes) assert.equal(other.read(dallas)?.at, 12);
+  assert.equal(secure.values.get(key), "denied");
+  for (const [slot, value] of secure.values) {
+    assert.match(slot, /^hum\.people\.[0-9a-f]{64}$/);
+    assert.match(value, /^(denied|[0-9a-f-]{36})$/);
+  }
+});
+
+it("a failed secure write and read-only SQLite stay closed until denial can be persisted", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const secure = secureSlots();
+  const shelf = open(db, secure);
+  const cache = shelf.cache(scope);
+  cache.save(dallas, { view: fresh, at: 12 });
+  const set = secure.set;
+  secure.set = () => {
+    throw new Error("unavailable");
+  };
+  db.exec("PRAGMA query_only = ON");
+  cache.forget(dallas);
+  assert.equal(shelf.cache(scope).read(dallas), null);
+  secure.set = set;
+  assert.equal(shelf.cache(scope).read(dallas), null);
+  assert.equal(open(db, secure).cache(scope).read(dallas), null);
+});
+
+it("retired grants, installs and sign-ins cannot reopen rows when pruning fails", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const secure = secureSlots();
+  const shelf = open(db, secure);
+  const cache = shelf.cache(scope);
+  const previous = { ...scope, deviceId: "previous" };
+  const saved = { view: fresh, at: 12 };
+  shelf.cache(previous).save(dallas, saved);
+  cache.save(dallas, saved);
+  cache.save(tulsa, saved);
+  db.exec("PRAGMA query_only = ON");
+  cache.retain([tulsa]);
+  cache.retain([dallas, tulsa]);
+  const restart = () => open(db, secure);
+  assert.equal(restart().cache(previous).read(dallas), null);
+  assert.equal(restart().cache(scope).read(dallas), null);
+  assert.equal(restart().cache(scope).read(tulsa)?.at, 12);
+  shelf.clear(scope.server, scope.personId);
+  assert.equal(restart().cache(scope).read(tulsa), null);
+});
