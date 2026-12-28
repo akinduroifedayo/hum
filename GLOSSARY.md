@@ -621,3 +621,18 @@ A link between two work orders at a site: duplicate of, holds up or waits on, or
 
 **Extra scan code**:
 A barcode or NFC tag already on an asset, location or part that opens its record when scanned, beside Hum's QR label.
+
+**Directory-managed person**:
+A person whose company directory determines their current sign-in and assignments. A local suspension can restrict this access.
+
+**Directory group**:
+A set of people in the company directory selected for rollout or assignment. A Hum site group contains sites.
+
+**Original company policy**:
+The company approval and required close-out rules attached to a job when created, including the last synced rules used by an offline phone.
+
+**Policy difference notice**:
+A comparison a Supervisor sees when work reaches Hum under a different company policy. It carries no approval authority.
+
+**Tag transfer**:
+A recorded reassignment of an extra scan code from retired equipment to its replacement at the same site. The machines retain their own identities and histories.
