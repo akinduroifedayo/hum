@@ -10,7 +10,9 @@ import {
   documentTextProblem,
   documentViewOf,
   fileTypeLabel,
+  fileViewOf,
   groupAssetDocuments,
+  importedTextOf,
   technicalFileMatches,
   titleFromFileName,
 } from "../src/documents.ts";
@@ -237,6 +239,22 @@ describe("files and their lines", () => {
       ),
       "download",
     );
+  });
+
+  it("shows a text file only when it is a PM's imported safety text", () => {
+    const text = { mime_type: "text/plain", imported_text: true };
+    assert.equal(fileViewOf(text), "text");
+    assert.equal(fileViewOf({ mime_type: "text/plain" }), "download");
+    assert.equal(fileViewOf({ ...text, mime_type: "text/html" }), "download");
+    assert.equal(fileViewOf({ mime_type: "application/pdf" }), "pdf");
+  });
+
+  it("reads imported text with every character kept, and refuses bytes that aren't text", () => {
+    const cell = "\ufeff  1. <b>Lock</b>\r\n\t锁定\r\0 \n";
+    const bytes = new TextEncoder().encode(cell);
+    assert.equal(importedTextOf(bytes), cell);
+    assert.throws(() => importedTextOf(bytes.subarray(0, 23)));
+    assert.throws(() => importedTextOf(Uint8Array.of(0x4c, 0xff)));
   });
 
   it("names a file's type by its extension, else its media type", () => {

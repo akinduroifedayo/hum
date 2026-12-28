@@ -983,7 +983,7 @@ export async function numbersAt(
      WHERE b.site_id = $1 AND r.record_id IS NOT NULL
        -- Even without a number, only the creating system can link by name.
        AND (r.source_id IS NOT NULL
-         OR r.result = 'new' AND coalesce(r.kind, b.kind) IN ('location', 'asset'))
+         OR r.result = 'new' AND coalesce(r.kind, b.kind) IN ('location', 'asset', 'meter'))
        AND (r.result = 'new'
          -- Hum matched by number alone before it kept what a file continues.
          OR b.continues IS NULL AND r.result IN ('no_change', 'skipped'))

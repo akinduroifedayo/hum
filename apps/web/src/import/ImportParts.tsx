@@ -7,6 +7,7 @@ import {
   type ImportCounts,
   type ImportKept,
   type ImportKind,
+  type ImportMeterKind,
   type ImportMissing,
   type ImportOrigin,
   type ImportOutcome,
@@ -16,6 +17,7 @@ import {
   type ImportSource,
   type ImportSplit,
   type ImportTable,
+  importChoices,
   importKinds,
   importResults,
   importTable,
@@ -23,7 +25,6 @@ import {
   type KindChoice,
   MAX_STOCK_UNIT_LENGTH,
   type PlacementTarget,
-  unsupportedKind,
 } from "@hum/session";
 import {
   Fragment,
@@ -38,6 +39,7 @@ import { Radio, RadioGroup } from "@/radio.tsx";
 import { Select } from "@/select.tsx";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import {
+  importChoiceName,
   importFieldName,
   importReason,
   importReasonParts,
@@ -708,7 +710,6 @@ interface ValueRow {
   options: { label: string; value: string }[];
   /** A last option that takes a typed answer. */
   typed?: { option: string; label: string; limit: number };
-  note?: string;
   chosen?: string;
 }
 
@@ -786,10 +787,7 @@ function ValueQuestion({
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.key}>
-                <th scope="row">
-                  {r.label}
-                  {r.note ? <p>{r.note}</p> : null}
-                </th>
+                <th scope="row">{r.label}</th>
                 <td className="is-count">{words.number(r.count)}</td>
                 <td className="import-value-target">
                   <Select
@@ -879,10 +877,7 @@ export function KindValuesQuestion({
         label: value || t("web.import.blank"),
         count,
         chosen: earlier.get(value),
-        options: unsupportedKind(value) ? [] : options,
-        note: unsupportedKind(value)
-          ? t("web.import.unsupported", { value })
-          : undefined,
+        options,
       }))}
       onClose={onClose}
       onConfirm={(answers) =>
@@ -1042,5 +1037,53 @@ export function UnitQuestion({
         )
       }
     />
+  );
+}
+
+/** What every meter whose row doesn't say counts. */
+export function MeterKindQuestion({
+  count,
+  chosen,
+  onConfirm,
+  onClose,
+}: {
+  count: number;
+  chosen: ImportMeterKind | null | undefined;
+  onClose: () => void;
+  onConfirm: (kind: ImportMeterKind | null) => void;
+}) {
+  return (
+    <ValueQuestion
+      title={t("web.import.meterKindQuestion")}
+      body={t("web.import.meterKindBody")}
+      target={t("web.import.target")}
+      rows={[
+        {
+          key: "meter_kind",
+          label: t("web.import.meterKindNone"),
+          count,
+          options: importChoices.meter_kind.map((value) => ({
+            value,
+            label: importChoiceName("meter_kind", value),
+          })),
+          chosen: chosen === null ? "left_out" : chosen,
+        },
+      ]}
+      onClose={onClose}
+      onConfirm={([answer]) =>
+        onConfirm(importChoices.meter_kind.find((k) => k === answer) ?? null)
+      }
+    />
+  );
+}
+
+/** PMs that come in make no work orders yet, and what that asks of a person. */
+export function PmsOff({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <section className="form-panel">
+      <h2>{t("web.import.pmsOff")}</h2>
+      <p>{words.pmsOff(count)}</p>
+    </section>
   );
 }
