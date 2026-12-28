@@ -167,6 +167,8 @@ interface Thing extends RuleRef {
 /**
  * What a rule at the site can name, with whether it is gone: all of it, or
  * only `ids`. Someone to tell needs a staff sign-in and a role with an inbox.
+ * A password only a restore took away (`restore_off`) doesn't make them gone:
+ * they kept their access, and notices reach them.
  */
 async function thingsAt(
   db: Db,
@@ -181,7 +183,11 @@ async function thingsAt(
                 OR NOT coalesce(p.company_role = ANY ($3::text[]), false)
                    AND NOT coalesce(m.roles && $3::text[], false) AS gone,
               EXISTS (SELECT 1 FROM login l WHERE l.person_id = p.id AND l.kind = 'staff'
-                        AND l.password_hash IS NOT NULL AND l.deleted_at IS NULL) AS signs_in
+                        AND l.deleted_at IS NULL
+                        AND (l.password_hash IS NOT NULL
+                             OR EXISTS (SELECT 1 FROM restore_off o
+                                        WHERE o.kind = 'password' AND o.record_id = p.id
+                                          AND o.settled_at IS NULL))) AS signs_in
        FROM here JOIN person p ON p.organisation_id = here.organisation_id
        LEFT JOIN site_member m
          ON m.site_id = here.id AND m.person_id = p.id::text AND m.deleted_at IS NULL)

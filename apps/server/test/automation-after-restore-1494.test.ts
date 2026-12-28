@@ -3,16 +3,19 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, it } from "node:test";
-import { createRecord, withActor } from "@hum/db";
+import { after, before, it, type TestContext } from "node:test";
+import { createRecord, updateRecord, withActor } from "@hum/db";
 import { type AutomationRuleInput, siteToday } from "@hum/session";
 import type { Pool } from "pg";
+import { createAuthService } from "../src/auth.ts";
 import {
   AUTOMATION_READER,
   runAutomationRules,
 } from "../src/automation-engine.ts";
 import { createAutomationRulesService } from "../src/automation-rules.ts";
+import { dispatchEvents } from "../src/notifications.ts";
 import { hashPassword } from "../src/passwords.ts";
+import { createPeopleService } from "../src/people.ts";
 import { loadRestore } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
 import { closeRestoredList, restoredList } from "../src/restored-list.ts";
@@ -20,6 +23,7 @@ import { insertWorkOrder } from "../src/work-orders.ts";
 import { automationSteps } from "./automation-steps.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import { fixture, limits, server } from "./restore-fixture.ts";
+import { PASSWORD, type SyncHarness } from "./sync-harness.ts";
 
 // Automation rules through the restore itself (#1487) and its list of what is
 // left (Import, export and restore rule 31). The rules' own part is in
@@ -36,6 +40,13 @@ const was = {
   on: "",
   fresh: "",
   paused: "",
+  tells: "",
+  tech: "",
+  invited: "",
+  guest: "",
+  demoted: "",
+  removed: "",
+  ended: "",
 };
 
 const rule = (name: string, tells: string): AutomationRuleInput => ({
@@ -103,12 +114,103 @@ before(async () => {
         gone,
       ]),
     );
+    const people = await seedPeople(pool, admin, mill, h);
+    const tells = await steps.add(planner, mill, {
+      ...rule("Tells people", planner),
+      actions: [
+        {
+          kind: "notify",
+          people: [people.tech, people.demoted, people.removed, people.ended],
+          roles: [],
+          crews: [],
+        },
+      ],
+    });
+    await loseAccess(pool, admin, people);
     Object.assign(was, { admin, planner, mill, yard, gone, on, fresh, paused });
+    Object.assign(was, { tells, ...people });
   });
 });
 after(() => rm(dir, { recursive: true, force: true }));
 
-it("brings every rule back off, counts them until they are settled, and runs none for what came before", async (t) => {
+type People = Record<
+  "tech" | "invited" | "guest" | "demoted" | "removed" | "ended",
+  string
+>;
+
+const ok = <T extends object>(answer: T): Exclude<T, { error: unknown }> => {
+  assert.ok(!("error" in answer), JSON.stringify(answer));
+  return answer as Exclude<T, { error: unknown }>;
+};
+
+/** Technicians at the site, one of them only invited, and a contractor guest who has signed in. */
+async function seedPeople(
+  pool: Pool,
+  admin: string,
+  site_id: string,
+  h: SyncHarness,
+): Promise<People> {
+  const service = createPeopleService({
+    pool,
+    auth: createAuthService({ pool }),
+  });
+  const invited = ok(
+    await service.add(admin, {
+      name: "Ivy Sample",
+      email: "ivy.sample@example.test",
+      company_role: null,
+      sites: [{ site_id, roles: ["Technician"] }],
+    }),
+  );
+  const guest = ok(
+    await service.inviteGuest(admin, site_id, {
+      name: "Gus Sample",
+      email: "gus.sample@example.test",
+      ends_on: "2099-01-01",
+    }),
+  );
+  const { token } = guest.link;
+  assert.ok((await service.useLink(token, PASSWORD, "phone", "one")).ok);
+  const technician = async (name: string) => {
+    const person_id = await h.person(name);
+    await withActor(pool, admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id,
+        person_id,
+        roles: ["Technician"],
+      }),
+    );
+    return person_id;
+  };
+  return {
+    tech: await technician("Tess Sample"),
+    demoted: await technician("Dee Sample"),
+    removed: await technician("Rae Sample"),
+    ended: await technician("Eli Sample"),
+    invited: invited.person.id,
+    guest: guest.guest.id,
+  };
+}
+
+/** What each lost before the export: a role with an inbox, the site, or all access. */
+const loseAccess = (pool: Pool, admin: string, people: People) =>
+  withActor(pool, admin, async (tx) => {
+    await tx.client.query(
+      "UPDATE site_member SET roles = '{Requester}' WHERE person_id = $1",
+      [people.demoted],
+    );
+    await tx.client.query(
+      "UPDATE site_member SET deleted_at = now() WHERE person_id = $1",
+      [people.removed],
+    );
+    await updateRecord(tx, "person", people.ended, {
+      access_ended_at: new Date(),
+      access_ended_by: admin,
+    });
+  });
+
+/** The export, restored into an empty Hum. */
+async function restoredHum(t: TestContext) {
   const h = await restoreDatabase();
   const client = await h.owner.connect();
   t.after(async () => {
@@ -128,7 +230,11 @@ it("brings every rule back off, counts them until they are settled, and runs non
     restoreId,
   });
   assert.ok(result.ok, JSON.stringify(result));
+  return { h, restoreId };
+}
 
+it("brings every rule back off, counts them until they are settled, and runs none for what came before", async (t) => {
+  const { h, restoreId } = await restoredHum(t);
   const { admin, planner, mill, yard } = was;
   const rules = createAutomationRulesService({ pool: h.app });
   const steps = automationSteps(h.app, h.owner);
@@ -148,7 +254,7 @@ it("brings every rule back off, counts them until they are settled, and runs non
     "SELECT id FROM site WHERE id = ANY($1) ORDER BY code, id",
     [[mill, yard]],
   );
-  assert.deepEqual(await left(), [3, codes.rows.map((s) => s.id)]);
+  assert.deepEqual(await left(), [4, codes.rows.map((s) => s.id)]);
 
   // Each rule's own list agrees, and dates it by the restore's own entry.
   const zone = await h.owner.query<{ time_zone: string }>(
@@ -180,7 +286,7 @@ it("brings every rule back off, counts them until they are settled, and runs non
     error: "admin_only",
   });
   await steps.switchOn(admin, mill, was.on);
-  assert.equal((await left())?.[0], 2);
+  assert.equal((await left())?.[0], 3);
   await raise(h.app, admin, mill, "After it is on");
   assert.ok((await runAutomationRules(h.app)) > 0);
   assert.deepEqual(await runs(), [was.on]);
@@ -192,10 +298,83 @@ it("brings every rule back off, counts them until they are settled, and runs non
 
   // Removing one settles it too, and a site with none left goes.
   await removeRule(h.app, admin, mill, was.fresh);
+  await removeRule(h.app, admin, mill, was.tells);
   assert.deepEqual(await left(), [1, [yard]]);
   await steps.switchOn(admin, yard, was.paused);
   assert.equal((await restoredList(h.app))?.remaining.automations ?? 0, 0);
 
   assert.equal(await closeRestoredList(h.app, restoreId), true);
   assert.equal(await restoredList(h.app), null);
+});
+
+it("counts someone who only has to set a new password after a restore, and nobody who lost access", async (t) => {
+  const { h } = await restoredHum(t);
+  const { admin, planner, mill, tech } = was;
+  const rules = createAutomationRulesService({ pool: h.app });
+  const people = createPeopleService({
+    pool: h.app,
+    auth: createAuthService({ pool: h.app }),
+  });
+  const seen = async () => {
+    const view = await rules.list(planner, mill);
+    assert.ok("rules" in view && view.choices);
+    const { refs } =
+      view.rules.find((r) => r.id === was.tells) ?? assert.fail("no rule");
+    return {
+      gone: refs
+        .filter((ref) => ref.gone)
+        .map((ref) => ref.id)
+        .sort(),
+      name: refs.find((ref) => ref.id === tech)?.name,
+      offered: new Set(view.choices.person.map((c) => c.id)),
+    };
+  };
+  const { rows: without } = await h.owner.query(
+    "SELECT 1 FROM login WHERE person_id = $1 AND password_hash IS NULL",
+    [tech],
+  );
+  assert.equal(without.length, 1, "the restore took the password");
+
+  const lost = [was.demoted, was.removed, was.ended].sort();
+  const back = await seen();
+  assert.deepEqual(back.gone, lost);
+  assert.ok(back.offered.has(tech));
+  for (const id of [...lost, was.invited, was.guest]) {
+    assert.ok(!back.offered.has(id));
+    assert.deepEqual(
+      await rules.add(planner, mill, { id: randomUUID(), ...rule("No", id) }),
+      { error: "invalid", field: "actions" },
+    );
+  }
+
+  // Naming them gives them the notice their role already did, and no more.
+  const steps = automationSteps(h.app, h.owner);
+  await steps.addOn(admin, mill, rule("Tells Tess", tech));
+  await raise(h.app, admin, mill, "After the restore");
+  await runAutomationRules(h.app);
+  await dispatchEvents(h.app);
+  const told = await h.owner.query<{ id: string }>(
+    "SELECT person_id AS id FROM notification WHERE kind = 'automation_rule_notice'",
+  );
+  assert.deepEqual(told.rows, [{ id: tech }]);
+
+  // Their new password, and the name they give with it, change nothing else.
+  const { link } = ok(await people.issueLink(admin, tech));
+  assert.deepEqual((await seen()).gone, lost);
+  const used = await people.useLink(
+    link.token,
+    "Winter grain mill 43!",
+    "phone",
+    "one",
+    "Tess Renamed",
+  );
+  assert.ok(used.ok, JSON.stringify(used));
+  const settled = await seen();
+  assert.deepEqual(settled.gone, lost);
+  assert.equal(settled.name, "Tess Renamed");
+
+  ok(await people.endAccess(admin, tech));
+  const later = await seen();
+  assert.deepEqual(later.gone, [...lost, tech].sort());
+  assert.ok(!later.offered.has(tech));
 });
