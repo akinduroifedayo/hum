@@ -76,7 +76,8 @@ export function useBackground(): string {
   return useShell().colors.canvas;
 }
 
-export function Mark() {
+/** `decorative` where a screen reader should pass it by for the words below. */
+export function Mark({ decorative = false }: { decorative?: boolean }) {
   const { platform } = useShell();
   const tile = humMarkTiles.auth[platform];
   return (
@@ -84,7 +85,7 @@ export function Mark() {
       size={tile.tile}
       radius={tile.radius}
       mark={tile.mark}
-      label={shellCopy.hum}
+      label={decorative ? undefined : shellCopy.hum}
     />
   );
 }
@@ -377,6 +378,7 @@ export function CheckingSignIn() {
   const large = fontScale >= largeTextScale;
   const status = useRef<ViewInstance>(null);
   // TalkBack reads the live region. VoiceOver has none, so its focus goes there.
+  // The mark stays decorative: as a stop of its own, it kept that focus.
   useEffect(() => {
     if (platform === "ios" && status.current)
       AccessibilityInfo.sendAccessibilityEvent(status.current, "focus");
@@ -392,7 +394,7 @@ export function CheckingSignIn() {
           },
         ]}
       >
-        {large ? null : <Mark />}
+        {large ? null : <Mark decorative />}
         <View
           ref={status}
           accessible
