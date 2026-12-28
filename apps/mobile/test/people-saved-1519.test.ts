@@ -917,9 +917,11 @@ function appOwner(
   profile: Profile,
   token: string,
   shelf: ReturnType<typeof open>,
+  holdSignOut = async () => {},
 ) {
   let onLost!: (error: SessionLoss) => void;
   let onSignOut!: () => Promise<void>;
+  let screen: string;
   let signIn!: (server: string, answer: PhoneSignIn) => Promise<void>;
   const forgetToken = () => {
     forgotten++;
@@ -949,10 +951,18 @@ function appOwner(
         onSignOut: typeof onSignOut;
       }) => {
         ({ onLost, onSignOut } = props);
+        screen = "signed-in";
         return h("View", {});
       },
-      SignInScreen: (props: { onSignedIn: typeof signIn }) => {
+      SignInScreen: (props: {
+        onSignedIn: typeof signIn;
+        state: Extract<machine.AppState, { kind: "sign-in" | "session-ended" }>;
+      }) => {
         signIn = props.onSignedIn;
+        screen =
+          props.state.kind === "sign-in"
+            ? (props.state.notice ?? "sign-in")
+            : props.state.kind;
         return h("View", {});
       },
       loadSaved: async () => ({
@@ -965,7 +975,7 @@ function appOwner(
       }),
       saveProfile: () => {},
       saveSignIn: async () => {},
-      holdSignOut: async () => {},
+      holdSignOut,
       forgetToken,
       endPush: async () => {},
       clearPushAccess: async () => {},
@@ -990,6 +1000,9 @@ function appOwner(
     get onLost() {
       return onLost;
     },
+    get screen() {
+      return screen;
+    },
     get forgotten() {
       return forgotten;
     },
@@ -997,6 +1010,78 @@ function appOwner(
     signIn: (server: string, answer: PhoneSignIn) => signIn(server, answer),
     unmount: app.unmount,
   };
+}
+
+for (const { name, loss, succeeds, screen, forgotten } of [
+  {
+    name: "a failed manual sign-out settles the pending session loss once",
+    loss: "session_ended",
+    succeeds: false,
+    screen: "session-ended",
+    forgotten: 1,
+  },
+  {
+    name: "a successful manual sign-out takes precedence over pending session loss",
+    loss: "session_ended",
+    succeeds: true,
+    screen: "signed-out",
+    forgotten: 0,
+  },
+  {
+    name: "a failed manual sign-out without session loss leaves the owner active",
+    loss: null,
+    succeeds: false,
+    screen: "signed-in",
+    forgotten: 0,
+  },
+] as const) {
+  it(name, async (t) => {
+    const db = new DatabaseSync(":memory:");
+    t.after(() => db.close());
+    const view = session("Admin");
+    view.person.id = scope.personId;
+    const pending = Promise.withResolvers<void>();
+    const hold = t.mock.fn(() => pending.promise);
+    const app = appOwner(
+      newProfile(scope.server, view),
+      "old-token",
+      open(db, secureSlots()),
+      hold,
+    );
+    t.after(app.unmount);
+    await Promise.resolve();
+    app.draw();
+    const onLost = app.onLost;
+    const leaving = app.leave();
+    await Promise.resolve();
+    assert.equal(hold.mock.callCount(), 1);
+    await app.leave();
+    assert.equal(hold.mock.callCount(), 1);
+    if (loss) {
+      onLost(loss);
+      onLost("signed_out");
+    }
+    app.draw();
+    assert.equal(app.screen, "signed-in");
+    assert.equal(app.forgotten, 0);
+
+    if (succeeds) {
+      pending.resolve();
+      await leaving;
+    } else {
+      const failure = new Error("local sign-out failed");
+      pending.reject(failure);
+      await assert.rejects(leaving, failure);
+    }
+    app.draw();
+    assert.equal(app.screen, screen);
+    assert.equal(app.forgotten, forgotten);
+
+    onLost("signed_out");
+    app.draw();
+    assert.equal(app.screen, loss ? screen : "sign-in");
+    assert.equal(app.forgotten, loss ? forgotten : 1);
+  });
 }
 
 for (const change of ["account", "token", "server"] as const) {

@@ -84,6 +84,13 @@ function queuedFor(profile: Profile): number {
   }
 }
 
+type SessionOwner = {
+  token: string;
+  server: string;
+  personId: string;
+  retirement: "active" | "settled" | { loss?: SessionLoss };
+};
+
 export function App() {
   const [fontsLoaded, fontError] = useFonts(fontFamilies);
   const { scheme, colors } = useHumAppearance();
@@ -115,10 +122,10 @@ export function App() {
   const personId = profile?.view.person.id;
   // Session identity stays stable through site, profile and network changes.
   // Callbacks keep this identity even after their screen has gone away.
-  const owner = useMemo(
+  const owner = useMemo<SessionOwner | null>(
     () =>
       token && server && personId
-        ? { token, server, personId, retired: false }
+        ? { token, server, personId, retirement: "active" }
         : null,
     [token, server, personId],
   );
@@ -129,11 +136,6 @@ export function App() {
       currentOwner.current = null;
     };
   }, [owner]);
-  const claimRetirement = useCallback(() => {
-    if (!owner || currentOwner.current !== owner || owner.retired) return null;
-    owner.retired = true;
-    return owner;
-  }, [owner]);
   const forgettingToken = useRef<Promise<void> | null>(null);
   const endedReview = useRef<{
     server: string;
@@ -142,8 +144,19 @@ export function App() {
   } | null>(null);
   const loseSession = useCallback(
     (error: SessionLoss) => {
-      const lost = claimRetirement();
-      if (!lost) return;
+      const lost = owner;
+      if (
+        !lost ||
+        currentOwner.current !== lost ||
+        lost.retirement === "settled"
+      )
+        return;
+      if (typeof lost.retirement === "object") {
+        // Local sign-out may still fail. Keep the first confirmed loss for it.
+        lost.retirement.loss ??= error;
+        return;
+      }
+      lost.retirement = "settled";
       if (typeof error === "object") {
         endedReview.current = {
           server: lost.server,
@@ -162,7 +175,7 @@ export function App() {
       // Hum ended the push device with the session; the extension lets it go.
       void clearPushAccess();
     },
-    [claimRetirement],
+    [owner],
   );
 
   useEffect(() => {
@@ -257,18 +270,29 @@ export function App() {
   );
 
   const leaveSession = async (profile: Profile) => {
-    const leaving = claimRetirement();
-    if (!leaving) return;
+    const leaving = owner;
+    if (
+      !leaving ||
+      currentOwner.current !== leaving ||
+      leaving.retirement !== "active"
+    )
+      return;
+    const pending: { loss?: SessionLoss } = {};
+    leaving.retirement = pending;
     const { server, personId, token } = leaving;
     try {
       await endPush(platform, server, token);
+      if (currentOwner.current !== leaving) return;
       phonePeople.clear(server, personId);
       phoneCompliance.clear(server, personId);
       await holdSignOut(profile, token);
     } catch (error) {
-      leaving.retired = false;
+      leaving.retirement = "active";
+      if (pending.loss) loseSession(pending.loss);
       throw error;
     }
+    leaving.retirement = "settled";
+    if (currentOwner.current !== leaving) return;
     phoneWeekPms.clear(server, personId);
     phoneApprovals.clear(server, personId);
     dispatch({ type: "signed-out" });
