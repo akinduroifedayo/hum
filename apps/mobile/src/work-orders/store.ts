@@ -119,7 +119,7 @@ export interface WorkOrderRefusal {
 
 export interface WorkOrderNode extends WorkOrder {
   sync: SyncState;
-  /** Its close-out, time or parts, records of their own, changed here and Hum's copy isn't back yet. */
+  /** A close-out, time or parts change here is pending or still refused. */
   details_unsent?: true;
   refusal: WorkOrderRefusal | null;
   /** Its photos and recordings, and how many Hum has verified (#160). */
@@ -154,15 +154,32 @@ export function prioritySettingOf(
   );
 }
 
-/** The work orders whose close-out, time or parts have a change still on its way to Hum. */
+/** Work with a close-out, time or parts change in flight or refused. */
 function detailsUnsent(store: DeviceStore): Set<string> {
   const ids = new Set<string>();
   const add = (id: unknown) => typeof id === "string" && ids.add(id);
-  for (const { change, state, awaitingCopy } of store.outbox()) {
-    if (state === "sent" && !awaitingCopy) continue;
-    if (change.table === CLOSE_OUT_TABLE) add(change.record_id);
-    if (change.table !== TIME_TABLE && change.table !== "part_movement")
+  for (const { change, state, awaitingCopy, receipt } of store.outbox()) {
+    if (
+      change.table !== CLOSE_OUT_TABLE &&
+      change.table !== TIME_TABLE &&
+      change.table !== "part_movement"
+    )
       continue;
+    if (
+      state === "sent" &&
+      !awaitingCopy &&
+      !(
+        receipt?.outcome === "refused" &&
+        store
+          .refusedChanges(change.table, change.record_id)
+          .some((refusal) => refusal.change.change_id === change.change_id)
+      )
+    )
+      continue;
+    if (change.table === CLOSE_OUT_TABLE) {
+      add(change.record_id);
+      continue;
+    }
     const row = store.record(change.table, change.record_id)?.data;
     add(row?.work_order_id);
     // A return names only the issue it came from.

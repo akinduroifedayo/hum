@@ -974,15 +974,15 @@ describe("when the work it lists changes on the phone", () => {
       assert.deepEqual([syncs.length, p.reads()], [3, 1]);
     });
 
-    it("shows none to another role while it waits", async () => {
+    it("keeps only current sources and no AI for another role while a correction waits", async () => {
       const { p, syncs, correct, arrives, still } = await correcting();
       correct("Pulley loose");
       await syncs[0]?.end(false);
       p.data.roles = ["Planner"];
       await still();
       const text = words(await p.show());
-      assert.match(text, /WO-2/);
-      assert.doesNotMatch(text, /same cause/);
+      assert.match(text, /WO-1/);
+      assert.doesNotMatch(text, /WO-2|same cause/);
       assert.equal(p.asked.length, 1);
       const reads = p.reads();
       await arrives();

@@ -27,6 +27,7 @@ import {
   type Basis,
   basisOf,
   changedSince,
+  currentFixes,
   fixText,
   heldFixes,
   liveFixes,
@@ -106,15 +107,18 @@ function useFixes(
   } | null>(null);
   const last = loaded?.request.question === question ? loaded : null;
   const stock = data.partIssueAccess?.revision;
+  const detailsPending = last?.fixes?.some(({ id }) =>
+    data.orders.some((w) => w.id === id && w.details_unsent),
+  );
   // The phone rebuilds its orders after every write and sync, so nothing here
   // changes without them.
   const changed = useMemo(
     () => last && changedSince(last.basis, data, order, last.fixes ?? []),
     [last, data.orders, data.assets, stock, order.status_since],
   );
-  const outdated = changed ? last : null;
-  const why = useRef(changed);
-  why.current = changed;
+  const outdated = changed || (detailsPending && !last?.unsent) ? last : null;
+  const mustSend = useRef(false);
+  mustSend.current = !!(detailsPending || changed === "words");
   useEffect(() => {
     const { reader, id, synced } = request.question;
     if (!request.online || !synced || !reader) return;
@@ -126,7 +130,7 @@ function useFixes(
       liveFixes(phone().data, phone().order, fixes).length;
     const ask = async () => {
       // Words changed here have to reach Hum before it can list them.
-      if (last?.fixes && (last.unsent || why.current === "words")) {
+      if (last?.fixes && (last.unsent || mustSend.current)) {
         const tapped = last.request.attempt !== request.attempt;
         const sent = await sync?.(signal, tapped ? "try-again" : "sync");
         if (signal.aborted) return;
@@ -171,16 +175,26 @@ function useFixes(
     void ask();
     return () => control.abort();
   }, [request, outdated, sync]);
-  const fixes = useMemo(() => {
-    if (!last) return undefined;
-    // While Hum is asked again, its last answer keeps the reader's place.
-    const settled = last.request === request && !changed;
-    if (!last.fixes || last.unsent) return settled ? null : undefined;
-    const live = liveFixes(data, order, last.fixes);
-    return live.length || !changed ? live : undefined;
-  }, [last, request, changed, data, order]);
+  const { fixes, partial } = useMemo(() => {
+    if (!last) return { fixes: undefined, partial: false };
+    const settled = last.request === request && !outdated;
+    if (!last.fixes || last.unsent)
+      return { fixes: settled ? null : undefined, partial: false };
+    // Keep the other rows in place while Hum gets the corrected details.
+    const { current, partial } = currentFixes(
+      data,
+      order,
+      last.fixes,
+      last.basis,
+    );
+    return {
+      fixes: current.length || (!outdated && !partial) ? current : undefined,
+      partial,
+    };
+  }, [last, request, outdated, data, order]);
   return {
     fixes,
+    partial,
     /** The list is all Hum gave, and the phone still holds that work as it did then. */
     whole:
       !!last?.fixes &&
@@ -223,15 +237,18 @@ export function useSimilarFixes({
   const viewer = [data.personId, data.guest, ...data.roles].join("/");
   const {
     fixes: live,
+    partial,
     whole,
     retry,
   } = useFixes(reader, data, order, online && allowed, viewer);
   const mode = !online ? "offline" : order.version > 0 ? "live" : "waiting";
-  const fixes = useMemo(
+  const held = useMemo(
     () =>
-      mode === "live" ? live : heldFixes(data, order, new Date().toISOString()),
-    [mode, live, data, order],
+      mode === "live" ? [] : heldFixes(data, order, new Date().toISOString()),
+    [mode, data, order],
   );
+  const local = held.filter(({ id }) => !visible.get(id)?.details_unsent);
+  const fixes = mode === "live" ? live : local;
   const summaries = data.similar?.summaries;
   const shown = allowed && open;
   const nested = shown && selected && visible.has(selected) ? selected : null;
@@ -245,7 +262,7 @@ export function useSimilarFixes({
   const listTitle = useArrivalFocus(shown ? order.id : undefined, false, null);
   const title = t("mobile.similar.title");
   const count =
-    fixes === undefined
+    fixes === undefined || (mode === "live" && partial)
       ? t("mobile.similar.loading")
       : fixes === null
         ? t("mobile.similar.failed")
@@ -273,7 +290,7 @@ export function useSimilarFixes({
         color={colors.textPrimary}
         style={{ flex: 1 }}
       >
-        {title} {fixes == null ? "" : count}
+        {title} {fixes == null || (mode === "live" && partial) ? "" : count}
       </HumText>
       <Lane icon="chevron-right" line={type.fact.lineHeight} />
     </FactBox>
@@ -296,6 +313,7 @@ export function useSimilarFixes({
         <FixList
           fixes={fixes}
           mode={mode}
+          heldBack={mode !== "live" && !local.length && !!held.length}
           typed={!!name}
           noun={noun}
           context={t("mobile.similar.context", {
@@ -306,28 +324,28 @@ export function useSimilarFixes({
           retry={retry}
           select={select}
           summary={
-            summaries && fixes?.length && mode !== "waiting" ? (
-              mode === "live" ? (
-                whole && (
-                  <LiveSummary
-                    key={order.id}
-                    summaries={summaries}
-                    data={data}
-                    order={order}
-                    fixes={fixes}
-                    select={select}
-                  />
-                )
-              ) : (
-                <KeptSummary
-                  summaries={summaries}
-                  data={data}
-                  order={order}
-                  fixes={fixes}
-                  select={select}
-                />
-              )
-            ) : null
+            summaries && fixes?.length && mode !== "waiting"
+              ? mode === "live"
+                ? whole && (
+                    <LiveSummary
+                      key={order.id}
+                      summaries={summaries}
+                      data={data}
+                      order={order}
+                      fixes={fixes}
+                      select={select}
+                    />
+                  )
+                : local.length === held.length && (
+                    <KeptSummary
+                      summaries={summaries}
+                      data={data}
+                      order={order}
+                      fixes={fixes}
+                      select={select}
+                    />
+                  )
+              : null
           }
         />
       </Screen>
@@ -346,6 +364,7 @@ export function useSimilarFixes({
 function FixList({
   fixes,
   mode,
+  heldBack,
   typed,
   noun,
   context,
@@ -357,6 +376,7 @@ function FixList({
   summary: ReactNode;
   fixes: PhoneFix[] | null | undefined;
   mode: "live" | "offline" | "waiting";
+  heldBack: boolean;
   typed: boolean;
   noun: string;
   context: string;
@@ -387,22 +407,24 @@ function FixList({
                 : "mobile.similar.offline",
             )}
           </HumText>
-          <HumText type="body" color={colors.textSecondary}>
-            {t(
-              mode === "waiting"
-                ? !fixes?.length
-                  ? "mobile.similar.waitingEmpty"
-                  : typed
-                    ? "mobile.similar.waitingHeld"
-                    : "mobile.similar.local"
-                : !fixes?.length
-                  ? "mobile.similar.missing"
-                  : typed
-                    ? "mobile.similar.held"
-                    : "mobile.similar.local",
-              { type: noun },
-            )}
-          </HumText>
+          {!heldBack && (
+            <HumText type="body" color={colors.textSecondary}>
+              {t(
+                mode === "waiting"
+                  ? !fixes?.length
+                    ? "mobile.similar.waitingEmpty"
+                    : typed
+                      ? "mobile.similar.waitingHeld"
+                      : "mobile.similar.local"
+                  : !fixes?.length
+                    ? "mobile.similar.missing"
+                    : typed
+                      ? "mobile.similar.held"
+                      : "mobile.similar.local",
+                { type: noun },
+              )}
+            </HumText>
+          )}
         </View>
       )}
       {summary}

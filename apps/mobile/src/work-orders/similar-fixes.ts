@@ -260,6 +260,27 @@ export function changedSince(
   return sameMarks(basis.words, words) ? null : "words";
 }
 
+/** Rows whose details still agree with what the phone held when Hum was asked. */
+export function currentFixes(
+  data: Source,
+  order: WorkOrder,
+  fixes: SimilarFix[],
+  basis: Basis,
+) {
+  const visible = visibleOrders(data, order);
+  const live = liveFixes(data, order, fixes);
+  const current = live.filter((fix) => {
+    const source = visible.get(fix.id);
+    const words = basis.words.get(fix.id);
+    return (
+      source &&
+      !source.details_unsent &&
+      (words === undefined || words === wordsMark(data, source))
+    );
+  });
+  return { current, partial: current.length < live.length };
+}
+
 /** Whether a change made here to any of these still waits to reach Hum. */
 export const waitsToSend = (
   orders: readonly WorkOrderNode[],
