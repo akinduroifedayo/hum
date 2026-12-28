@@ -46,7 +46,8 @@ export type NotificationEventRecord =
   | "part_transfer_site"
   | "purchase_request"
   | "purchase_order"
-  | "report_run";
+  | "report_run"
+  | "automation_rule";
 
 /** The Waiting for you row a queue event counts under (rule 4). */
 export type NotificationQueue =
@@ -78,6 +79,12 @@ export type RecipientRule =
   | { kind: "author" }
   /** The people a comment mentions: `payload.person_ids` and the members of `payload.crew_ids` at the site. */
   | { kind: "mentioned" }
+  /**
+   * Whoever an automation rule, or Hum pausing one, names: `payload.person_ids`, people holding one
+   * of `payload.roles` at the site and the members of its crews in
+   * `payload.crew_ids`, but never `payload.skip_person_id`.
+   */
+  | { kind: "ruleNames" }
   /**
    * The work's lead, `payload.lead_id`, while they still lead it and it is
    * not done (complete, closed or cancelled).
@@ -776,6 +783,30 @@ export const NOTIFICATION_EVENTS = {
     tell: { kind: "none" },
     what: "session.notifications.what.pmChanged",
   },
+  /**
+   * Rule 3: an automation rule's notify action (`payload.rule_id`, with its
+   * name then as `payload.rule_name`), about the record of the event that
+   * started the rule (`payload.started_by`).
+   */
+  automation_rule_notice: {
+    record: ["work_order", "asset", "location", "pm"],
+    queue: null,
+    channels: pushAndInbox,
+    tell: { kind: "ruleNames" },
+    what: "session.notifications.what.automationRule",
+  },
+  /**
+   * Hum paused a rule by itself (`payload.reason`, its name then as
+   * `payload.rule_name`; Automation rules 5 and 9).
+   * `payload.person_ids` has its author when it ran too often, `payload.roles` the Admins.
+   */
+  automation_rule_paused: {
+    record: "automation_rule",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "ruleNames" },
+    what: "session.notifications.what.automationRulePaused",
+  },
 } as const satisfies Record<string, NotificationEvent>;
 
 export type NotificationKind = keyof typeof NOTIFICATION_EVENTS;
@@ -838,8 +869,17 @@ export interface NotificationWhatParams {
   started_first?: boolean;
   /** approval_approved: the work hasn't started, and nothing else holds its approval back. */
   can_start?: boolean;
-  /** approval_rejected: the start of the reason, in the inbox only. */
+  /**
+   * approval_rejected: the start of the reason, in the inbox only;
+   * automation_rule_paused: why Hum paused it, `too_many_runs` or `author_gone`.
+   */
   reason?: string | null;
+  /** automation_rule_notice, automation_rule_paused: the rule's name. */
+  rule?: string | null;
+  /** automation_rule_notice: the kind of the event that started the rule. */
+  started_by?: NotificationKind | null;
+  /** automation_rule_paused: who had written the rule. */
+  author?: string | null;
 }
 
 /** What happened, in the reader's words: `Assigned to you`, `Moved back to Approved`. */
@@ -925,6 +965,24 @@ export function notificationWhat(
             who: params.by,
           })
         : t("session.notifications.what.approvalReassigned");
+    case "automation_rule_notice":
+      return params.rule && params.started_by && params.started_by !== kind
+        ? t("session.notifications.what.byAutomationRule", {
+            what: notificationWhat(params.started_by),
+            rule: params.rule,
+          })
+        : t("session.notifications.what.automationRule");
+    case "automation_rule_paused": {
+      const { rule, reason, author } = params;
+      if (rule && reason === "too_many_runs")
+        return t("session.notifications.what.rulePausedTooManyRuns", { rule });
+      if (rule && author && reason === "author_gone")
+        return t("session.notifications.what.rulePausedAuthorGone", {
+          rule,
+          author,
+        });
+      return t("session.notifications.what.automationRulePaused");
+    }
     default:
       return t(NOTIFICATION_EVENTS[kind].what);
   }
@@ -945,7 +1003,10 @@ export function notificationPushBody(
     return params.due === "overdue"
       ? t("session.notifications.push.overdueMore", { count: params.more })
       : t("session.notifications.push.dueTodayMore", { count: params.more });
-  return notificationWhat(kind, { ...params, reason: null });
+  return notificationWhat(
+    kind,
+    kind === "approval_rejected" ? { ...params, reason: null } : params,
+  );
 }
 
 /** Inbox filters (`GET /api/notifications?filter=`). */

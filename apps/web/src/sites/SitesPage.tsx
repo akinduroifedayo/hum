@@ -74,6 +74,8 @@ export interface SitesPageProps {
   onPurchasing?: () => void;
   /** Opens Settings › Approval rules (#1476); absent when the person may not. */
   onApprovalRules?: () => void;
+  /** Opens Settings › Automation rules (#1494); absent when the person may not. */
+  onAutomationRules?: () => void;
   /** Opens Settings › Priority for the open site; absent when the person may not. */
   onPriority?: () => void;
   /** Opens Settings › Hold reasons (#158 / #151); absent when the person may not. */
@@ -107,6 +109,7 @@ export function SettingsTray({
   onAi,
   onPurchasing,
   onApprovalRules,
+  onAutomationRules,
   onPriority,
   onHoldReasons,
   onCloseOut,
@@ -121,6 +124,7 @@ export function SettingsTray({
     | "audit"
     | "purchase-approval-settings"
     | "approval-rules"
+    | "automation-rules"
     | "ai"
     | "priority"
     | "hold-reasons"
@@ -142,6 +146,8 @@ export function SettingsTray({
   onPurchasing?: () => void;
   /** Opens Settings › Approval rules (#1476); absent when the person may not. */
   onApprovalRules?: () => void;
+  /** Opens Settings › Automation rules (#1494); absent when the person may not. */
+  onAutomationRules?: () => void;
   onPriority?: () => void;
   onHoldReasons?: () => void;
   /** Opens Settings › Close-out (#162); absent when the person may not. */
@@ -176,6 +182,7 @@ export function SettingsTray({
       | "audit"
       | "purchase-approval-settings"
       | "approval-rules"
+      | "automation-rules"
       | "ai"
       | "priority"
       | "hold-reasons"
@@ -331,6 +338,7 @@ export function SettingsTray({
         {onAi ||
         onPurchasing ||
         onApprovalRules ||
+        onAutomationRules ||
         onPriority ||
         onHoldReasons ||
         onCloseOut ||
@@ -389,6 +397,16 @@ export function SettingsTray({
               <>
                 <Icon id="approval" size={iconSize.small} />
                 {t("web.approvalRules.title")}
+              </>,
+            )
+          : null}
+        {onAutomationRules || current === "automation-rules"
+          ? item(
+              "automation-rules",
+              onAutomationRules,
+              <>
+                <Icon id="source-automation" size={iconSize.small} />
+                {t("web.automationRules.title")}
               </>,
             )
           : null}
@@ -618,6 +636,7 @@ export function SitesPage({
   onAi,
   onPurchasing,
   onApprovalRules,
+  onAutomationRules,
   onPriority,
   onHoldReasons,
   onCloseOut,
@@ -718,6 +737,7 @@ export function SitesPage({
       onAi={onAi}
       onPurchasing={onPurchasing}
       onApprovalRules={onApprovalRules}
+      onAutomationRules={onAutomationRules}
       onPriority={onPriority}
       onHoldReasons={onHoldReasons}
       onCloseOut={onCloseOut}

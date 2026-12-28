@@ -171,6 +171,25 @@ describe("rows", () => {
     assert.deepEqual(recordTarget(link), { kind: "work_order", id: "wo2" });
   });
 
+  it("says what an automation rule's notice is about, then the rule, from Hum (#1494)", () => {
+    const text = rowText(
+      row({
+        kind: "automation_rule_notice",
+        what: {
+          kind: "automation_rule_notice",
+          key: "session.notifications.what.byAutomationRule",
+          params: { rule: "Line 3 breakdowns", started_by: "asset_changed" },
+        },
+        actor: null,
+      }),
+      NOW,
+      TZ,
+    );
+    assert.equal(text.icon, "source-automation");
+    assert.equal(text.what, "Asset changed · rule “Line 3 breakdowns”");
+    assert.equal(text.who, "Hum");
+  });
+
   it("groups updates to one record as N updates", () => {
     const text = rowText(row({ update_count: 3 }), NOW, TZ);
     assert.equal(text.grouped, true);
@@ -423,7 +442,12 @@ describe("opening the record", () => {
     assert.deepEqual(recordTarget(row({ record_table: "sync_conflict" })), {
       kind: "conflicts",
     });
-    for (const table of ["pm", "meter_reading", "site", "not_a_table"]) {
+    for (const table of ["location", "pm"] as const)
+      assert.deepEqual(
+        recordTarget(row({ record_table: table, record_id: "r1" })),
+        { kind: table, id: "r1" },
+      );
+    for (const table of ["meter_reading", "site", "not_a_table"]) {
       assert.deepEqual(recordTarget(row({ record_table: table })), {
         kind: "notifications",
       });
@@ -520,6 +544,22 @@ describe("opening the record", () => {
         kind: "notifications",
       });
     }
+  });
+
+  it("opens the automation rule Hum paused, on its own site's rules", () => {
+    const paused = row({
+      kind: "automation_rule_paused",
+      record_table: "automation_rule",
+      record_id: "rule-1",
+    });
+    assert.deepEqual(recordTarget(paused), {
+      kind: "automation_rule",
+      id: "rule-1",
+      siteId: paused.site_id,
+    });
+    assert.deepEqual(recordTarget({ ...paused, site_id: null }), {
+      kind: "notifications",
+    });
   });
 
   it("gives every kind that makes a notification a target", () => {

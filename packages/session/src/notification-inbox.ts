@@ -184,7 +184,7 @@ function uuidOf(v: unknown): string | null {
   return typeof v === "string" && UUID.test(v) ? v.toLowerCase() : null;
 }
 
-function params(v: unknown): NotificationWhatParams {
+function params(kind: NotificationKind, v: unknown): NotificationWhatParams {
   if (!isObject(v)) return {};
   const out: NotificationWhatParams = {};
   if (typeof v.crew === "string") out.crew = v.crew;
@@ -200,7 +200,16 @@ function params(v: unknown): NotificationWhatParams {
   if (typeof v.pm === "string") out.pm = v.pm;
   if (typeof v.started_first === "boolean") out.started_first = v.started_first;
   if (typeof v.can_start === "boolean") out.can_start = v.can_start;
-  if (typeof v.reason === "string") out.reason = v.reason;
+  // Why Hum paused a rule is one of two; a rejection's reason is somebody's words.
+  if (
+    kind === "automation_rule_paused"
+      ? v.reason === "too_many_runs" || v.reason === "author_gone"
+      : typeof v.reason === "string"
+  )
+    out.reason = v.reason as string;
+  if (typeof v.rule === "string") out.rule = v.rule;
+  if (isNotificationKind(v.started_by)) out.started_by = v.started_by;
+  if (typeof v.author === "string") out.author = v.author;
   return out;
 }
 
@@ -208,7 +217,7 @@ function params(v: unknown): NotificationWhatParams {
 function whatOf(v: unknown): NotificationWhat | null {
   const w = object(v);
   if (!isNotificationKind(w.kind)) return null;
-  return { kind: w.kind, key: text(w.key), params: params(w.params) };
+  return { kind: w.kind, key: text(w.key), params: params(w.kind, w.params) };
 }
 
 function actorOf(v: unknown): NotificationActor | null {

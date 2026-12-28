@@ -83,6 +83,8 @@ import { useAuditExport } from "../audit/useAuditExport.ts";
 import type { AuditApi, AuditEntryView } from "../audit-api.ts";
 import { auditCopy } from "../audit-copy.ts";
 import { mayOpenTrail, type RecordRef, trailScope } from "../audit-model.ts";
+import { AutomationRulesPage } from "../automation-rules/AutomationRulesPage.tsx";
+import { rulesAccess } from "../automation-rules-model.ts";
 import { CloseOutSettingsPage } from "../close-out/CloseOutSettingsPage.tsx";
 import {
   type CommandId,
@@ -398,6 +400,7 @@ export type ShellSites = Omit<
   | "onNotificationDefaults"
   | "onPurchasing"
   | "onApprovalRules"
+  | "onAutomationRules"
 > & {
   onSwitchSite: (siteId: string) => void;
   /** Reads the person's roles again. True once the server has confirmed them. */
@@ -779,6 +782,17 @@ export function Shell({
     },
     [setPage],
   );
+  const [ruleOpening, setRuleOpening] = useState<{
+    rule: string | null;
+    visit: number;
+  }>({ rule: null, visit: 0 });
+  const openAutomationRules = useCallback(
+    (rule: string | null) => {
+      setRuleOpening((was) => ({ rule, visit: was.visit + (rule ? 1 : 0) }));
+      setPage("automation-rules");
+    },
+    [setPage],
+  );
   // Requesters and Viewers have no Conflict Inbox (Foundation rule 14),
   // except a Viewer, to discard their own changes Hum didn't apply (WO rule
   // 21, #259). Hum answers a Requester with no Conflict Inbox at all.
@@ -1137,11 +1151,15 @@ export function Shell({
     ? () => guard(() => setPage("purchase-approval-settings"))
     : undefined;
   const mayApprovalRules = mayHere(session, "setUpApprovalRules");
+  const automation = rulesAccess(session);
   const settingsLinks = {
     onApprovalRules: mayApprovalRules
       ? () => guard(() => setPage("approval-rules"))
       : undefined,
     onPurchasing: openPurchaseSettings,
+    onAutomationRules: automation.builds
+      ? () => guard(() => openAutomationRules(null))
+      : undefined,
     onSites: managesSites(session)
       ? () => guard(() => setPage("sites"))
       : undefined,
@@ -1267,6 +1285,7 @@ export function Shell({
       settings === "hold-reasons" ||
       settings === "close-out" ||
       settings === "approval-rules" ||
+      settings === "automation-rules" ||
       settings === "request-links" ||
       settings === "import" ||
       settings === "crews");
@@ -1716,6 +1735,13 @@ export function Shell({
         setPage("assets");
         setPendingAsset({ siteId: site.id, id: target.id });
         return;
+      case "location":
+        setPage("assets");
+        assets.recheckPlace(target.id);
+        return;
+      case "pm":
+        openPm(target.id);
+        return;
       case "equipment_flag":
         openFlagById(target.id, target.list);
         return;
@@ -1813,6 +1839,13 @@ export function Shell({
         setPage("reports");
         setReportPlace({ kind: "run", siteId: site.id });
         void runViewer.open(target.run);
+        return;
+      case "automation_rule":
+        if (target.siteId !== site.id || !automation.builds) {
+          showNotifications();
+          return;
+        }
+        openAutomationRules(target.id);
         return;
       case "conflicts":
         openInbox(null);
@@ -2734,6 +2767,9 @@ export function Shell({
                     });
                   })
               : undefined,
+            onOpenRule: automation.builds
+              ? (rule) => guard(() => openAutomationRules(rule))
+              : undefined,
             returning: activityHistory.returning,
             onReturned: activityHistory.returned,
           }
@@ -2753,6 +2789,8 @@ export function Shell({
       sites.onSitesChanged,
       mayTrail,
       openTrail,
+      automation.builds,
+      openAutomationRules,
     ],
   );
 
@@ -3273,7 +3311,7 @@ export function Shell({
         fullExportTray={fullExportTrayRow}
       >
         <div
-          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "import" || settings === "full-export" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" || settings === "approval-rules" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "import" || settings === "full-export" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" || settings === "approval-rules" || settings === "automation-rules" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
           <Dock
             session={session}
@@ -4367,6 +4405,33 @@ export function Shell({
               }}
               onRefused={sites.onSitesChanged}
             />
+          ) : settings === "automation-rules" ? (
+            <AutomationRulesPage
+              key={`automation-rules:${site.id}:${ruleOpening.visit}`}
+              site={site}
+              access={automation}
+              initialRule={ruleOpening.rule}
+              onOpenRecord={({ record_table: kind, record_id: recordId }) => {
+                if (
+                  kind === "work_order" ||
+                  kind === "asset" ||
+                  kind === "location" ||
+                  kind === "pm"
+                )
+                  openTarget({ kind, id: recordId });
+              }}
+              online={sites.online}
+              compact={layout === "compact"}
+              notify={notify}
+              tray={{
+                ...settingsLinks,
+                organisation: sites.organisation,
+                siteName: site.name,
+                count: null,
+              }}
+              onDirty={dirtyFor["automation-rules"]}
+              onRefused={sites.onSitesChanged}
+            />
           ) : settings === "purchase-approval-settings" ? (
             <PurchaseApprovalSettingsPage
               key={`purchase-approval-settings:${site.id}`}
@@ -4400,6 +4465,9 @@ export function Shell({
               }
               onApprovalRules={
                 mayApprovalRules ? () => setPage("approval-rules") : undefined
+              }
+              onAutomationRules={
+                automation.builds ? () => openAutomationRules(null) : undefined
               }
               onPriority={mayPriority ? () => setPage("priority") : undefined}
               onHoldReasons={
@@ -4489,7 +4557,9 @@ export function Shell({
                     ? () => openTrail(null)
                     : mayLabour
                       ? () => setPage("labour")
-                      : undefined
+                      : automation.builds
+                        ? () => openAutomationRules(null)
+                        : undefined
               }
             />
           ) : restrictedAssets ? (

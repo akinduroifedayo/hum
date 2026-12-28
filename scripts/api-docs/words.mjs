@@ -227,6 +227,7 @@ export const PATH_WORDS = {
   "pm-drafts": ["The draft's id.", id],
   routes: ["The route's id.", id],
   "home-defaults": ["The Home default's id.", id],
+  "automation-rules": ["The automation rule's id.", id],
   people: ["The person's id.", id],
   agents: ["The agent's id.", id],
   "main-photo": ["The photo's id, from the asset.", id],
@@ -1002,6 +1003,14 @@ export const AREAS = {
       is: "A site's approval rules, in the order they are read.",
       more: "The first rule switched on that matches a work order names who decides. on is the site's own switch. choices, the people and places a rule can name, comes only to an Admin.",
     },
+    "GET /api/sites/:siteId/automation-rules": {
+      is: "A site's automation rules, in the order they run.",
+      more: "Only an agent whose role there may build rules reads them. A person adds, changes, orders, switches on, pauses and removes them. runs counts every run since the site's Monday, also one that found nothing to do. choices, what a rule can name, never comes to a key.",
+    },
+    "GET /api/sites/:siteId/automation-rules/:ruleId/runs": {
+      is: "What one automation rule did, newest first.",
+      more: "A run is here only when it did something and its record is one the caller may open now. A rule that was removed answers `not_found`; what it did stays in the audit trail.",
+    },
     "GET /api/sites/:siteId/close-out-settings": {
       is: "What the site asks for when work is closed out.",
     },
@@ -1155,4 +1164,7 @@ export const EVENTS = {
   location_changed: "A location's details changed.",
   pm_created: "A preventive maintenance plan was created.",
   pm_changed: "A preventive maintenance plan's details changed.",
+  automation_rule_notice: "An automation rule told people about a record.",
+  automation_rule_paused:
+    "Hum paused an automation rule: it ran more than 100 times in an hour, or its author can no longer build rules at the site.",
 };

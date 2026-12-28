@@ -243,6 +243,61 @@ describe("the Inbox tab on a phone", () => {
     }
   });
 
+  it("lists a rule's notice (#1494) beside an agent's mention (#1473), and opens each one's record", () => {
+    const byRule = row({
+      kind: "automation_rule_notice",
+      record_table: "location",
+      record_id: "l1",
+      code: "LOC-0001",
+      title: "Line 3",
+      what: {
+        kind: "automation_rule_notice",
+        key: "session.notifications.what.byAutomationRule",
+        params: { rule: "Line 3 changes", started_by: "location_changed" },
+      },
+      actor: null,
+      unread: false,
+    });
+    const byAgent = row({
+      id: "n2",
+      kind: "mentioned",
+      what: { kind: "mentioned", key: "mentioned", params: {} },
+      actor: {
+        name: "Agent Plant Copilot",
+        role: null,
+        program: { name: "Plant Copilot", kind: "agent" },
+      },
+      unread: false,
+    });
+    const said = [
+      "LOC-0001, Line 3, Location changed · rule “Line 3 changes”, Hum · 14:10",
+      "WO-1042, Boiler low water trip, Mentioned you, Agent Plant Copilot · 14:10",
+    ];
+    for (const platform of platforms) {
+      const { calls, show } = open(
+        {
+          state: {
+            saved: { rows: [byRule, byAgent], savedAt: NOW },
+            loading: false,
+            failed: false,
+          },
+        },
+        {},
+        { platform },
+      );
+      const lines = screen(show());
+      for (const words of said) {
+        assert.ok(lines.includes(`[${words}]`), lines.join("\n"));
+        tap(button(show(), words));
+      }
+      const targets = calls.filter(([what]) => what === "target");
+      assert.deepEqual(
+        targets.map(([, target]) => (target as { kind: string }).kind),
+        ["open", "open"],
+      );
+    }
+  });
+
   it("counts what waits in the row's own words, with no filled badge", () => {
     for (const look of looks) {
       const colors = humTheme[look.scheme];

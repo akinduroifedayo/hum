@@ -54,6 +54,8 @@ describe("schema contract", () => {
         "audit_entry",
         "audit_export",
         "auth_session",
+        "automation_rule",
+        "automation_rule_run",
         "available_part_serial",
         "backlog_insight_dismissal",
         "backlog_view",

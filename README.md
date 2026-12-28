@@ -274,6 +274,8 @@ On failure, keep the backup and stop before serving traffic. Check schema compat
 
 Create a separate environment file with unused loopback ports and a matching `HUM_PUBLIC_URL`. Choose an already available Hum image compatible with the archive. For a recovery rehearsal, block outbound mail and push delivery. Use a new project and a fresh PostgreSQL volume, before any Hum migrations or startup. Run this block in the same fail-fast shell as the backup commands, or set `archive` to the saved archive path first.
 
+**Don't start Hum on the copy until its new sync identity is set.** Unlike a full export, a copy of the database keeps the list of events Hum's automation rules had not handled yet, and rules that were on still count as on. Started too early, Hum runs those rules for the waiting events and for new ones, and sends their notices, even if the original Hum does too. Changing the identity later doesn't take that back. Once the identity is set, every copied automation rule is off until an Admin switches it on. The new identity doesn't stop notices, email and push that were already waiting in the copy: Hum sends them when it starts. If people must not get them, block outbound mail and push before that.
+
 ```sh
 restore_project=hum-restore-20261216-example
 restore_env=deploy/self-host/.env.restore
@@ -304,6 +306,7 @@ restore run --rm --pull never migrate
 
 # Give the restored copy a new sync identity before Hum starts. Phones then
 # download it once and don't download the same records again on every sync.
+# It also switches the copied automation rules off.
 restore exec -T postgres sh -ec \
   'exec psql -X -v ON_ERROR_STOP=1 -U postgres -d "$HUM_DB_NAME"' <<'SQL'
 DO $body$
@@ -496,7 +499,7 @@ Its tools, each one API call that returns its JSON answer word for word:
 - Purchasing: `get_purchase_approval_settings`, `list_purchase_requests`, `get_purchase_request`, `list_receivable_orders`, `get_purchase_order`, `get_allocated_order`, `get_held_amendment`, `get_allocated_held_amendment`.
 - Vendors and transfers: `list_vendors`, `get_vendor`, `list_part_vendors`, `list_part_transfers`, `get_part_transfer`, `list_opening_balances`.
 - Audit and exports: `list_audit_entries`, `list_audit_exports`, `list_time_sheet_exports`.
-- Site settings and delivery: `list_approval_rules`, `get_ai_settings`, `get_ai_acceptance`, `get_mail_service`, `get_waiting_mail`, `get_notification_defaults`, `list_delivery_log`, `list_delivery_recipients`, `get_push_mode`, `list_push_log`, `list_home_defaults`, `get_home_default`, `get_nameplate_availability`.
+- Site settings and delivery: `list_approval_rules`, `list_automation_rules`, `list_automation_rule_runs`, `get_ai_settings`, `get_ai_acceptance`, `get_mail_service`, `get_waiting_mail`, `get_notification_defaults`, `list_delivery_log`, `list_delivery_recipients`, `get_push_mode`, `list_push_log`, `list_home_defaults`, `get_home_default`, `get_nameplate_availability`.
 - Writes: `propose_work_order`, `propose_work_order_changes`, `propose_work_order_status`, `propose_priority`, `propose_asset`, `propose_asset_changes`, `propose_location`, `propose_location_changes`, `propose_meter_reading`, `propose_work_order_comment`, `propose_work_order_comment_edit`, `withdraw_work_order_comment`, `propose_request` and `propose_triage` (approve, merge or reject a Sent request).
 
 The purchase request list includes orders and combined orders. Meter details include readings. Report numbers cover the charts and combined records of the published version shared with the site or role. A chart or combined record Hum can't work out has an `error` instead of `figures`, and the others still answer. A report shared with one person or a crew isn't open to a key.

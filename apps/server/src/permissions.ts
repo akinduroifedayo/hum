@@ -155,6 +155,10 @@ const decideApproval = {
   kind: "action",
   action: "decideWorkOrderApproval",
 } as const;
+const automationRules = {
+  kind: "action",
+  action: "buildAutomationRules",
+} as const;
 const siteSettings = { kind: "action", action: "editSites" } as const;
 /** A key's comment on a work order, within its role (#1473). */
 const comment = { kind: "action", action: "commentOnRecords" } as const;
@@ -270,6 +274,15 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "planWorkOrders",
   },
+  "GET /api/sites/:siteId/automation-rules": automationRules,
+  "POST /api/sites/:siteId/automation-rules": automationRules,
+  "POST /api/sites/:siteId/automation-rules/preview": automationRules,
+  "PUT /api/sites/:siteId/automation-rules/order": automationRules,
+  "PUT /api/sites/:siteId/automation-rules/:ruleId": automationRules,
+  "DELETE /api/sites/:siteId/automation-rules/:ruleId": automationRules,
+  "GET /api/sites/:siteId/automation-rules/:ruleId/runs": automationRules,
+  "POST /api/sites/:siteId/automation-rules/:ruleId/pause": automationRules,
+  "POST /api/sites/:siteId/automation-rules/:ruleId/switch-on": automationRules,
   "GET /api/sites/:siteId/backlog/change": read,
   "PUT /api/sites/:siteId/backlog/dismissal": read,
   "PUT /api/sites/:siteId/backlog/insights": read,

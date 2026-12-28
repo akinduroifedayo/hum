@@ -158,7 +158,7 @@ export function groupByDay(
 /**
  * The kind icon (DESIGN.md row: `person` assigned, `downtime` on-the-spot
  * Breakdown or Safety, `alert` Priority 1, `hold` and the other status and
- * reason icons, `approval`, `requested` flags).
+ * reason icons, `approval`, `requested` flags, `rule` automation).
  */
 export function kindIcon(
   kind: NotificationKind,
@@ -202,6 +202,9 @@ export function kindIcon(
       return "today";
     case "pm_work_orders_summary":
       return "pm-schedule";
+    case "automation_rule_notice":
+    case "automation_rule_paused":
+      return "source-automation";
     default:
       // Queue kinds never reach the feed (rule 4).
       return "info";
@@ -238,13 +241,15 @@ export function rowText(
     what: grouped ? words.updates(row.update_count) : whatText(row.what),
     mention,
     grouped,
-    // Due work and the summaries come from Hum: `Hum · 06:00`.
+    // Due work, the summaries, a rule's notice and its pause come from Hum: `Hum · 06:00`.
     who: mention
       ? null
       : (metaWho(row) ??
         (row.what.kind === "work_due" ||
         row.what.kind === "pm_work_orders_summary" ||
-        row.what.kind === "approval_upgrade_summary"
+        row.what.kind === "approval_upgrade_summary" ||
+        row.what.kind === "automation_rule_notice" ||
+        row.what.kind === "automation_rule_paused"
           ? words.hum
           : null)),
     when: whenText(row.at, now, timeZone),
@@ -335,6 +340,8 @@ export type RecordTarget =
   | { kind: "approvals" }
   | { kind: "document"; id: string }
   | { kind: "asset"; id: string }
+  | { kind: "location"; id: string }
+  | { kind: "pm"; id: string }
   /** The flag itself; its list when the flag can't be found. */
   | { kind: "equipment_flag"; id: string; list: "handle" | "yours" }
   /** A mention's row lands on its comment (#706); `commentId` is absent otherwise. */
@@ -358,6 +365,8 @@ export type RecordTarget =
   | { kind: "report_export"; run: string; siteId: string }
   /** This run itself: its figures, or why there are none and a way to retry. */
   | { kind: "report_run"; run: string; siteId: string }
+  /** The rule itself, on its site's rules. */
+  | { kind: "automation_rule"; id: string; siteId: string }
   | { kind: "conflicts" }
   /** No web screen opens this record yet: the full notifications list. */
   | { kind: "notifications" };
@@ -377,7 +386,7 @@ const RECORD_TARGETS: {
       : { kind: "work_order", id: row.record_id },
   document: (row) => ({ kind: "document", id: row.record_id }),
   asset: (row) => ({ kind: "asset", id: row.record_id }),
-  location: () => ({ kind: "notifications" }),
+  location: (row) => ({ kind: "location", id: row.record_id }),
   // A flag raised waits in Flags to handle; my handled flag is in Your flags.
   equipment_flag: (row) => ({
     kind: "equipment_flag",
@@ -406,7 +415,7 @@ const RECORD_TARGETS: {
     commentId: row.comment_id ?? null,
   }),
   sync_conflict: () => ({ kind: "conflicts" }),
-  pm: () => ({ kind: "notifications" }),
+  pm: (row) => ({ kind: "pm", id: row.record_id }),
   meter_reading: () => ({ kind: "notifications" }),
   agent: () => ({ kind: "notifications" }),
   site: (row) => ({
@@ -414,6 +423,10 @@ const RECORD_TARGETS: {
       row.kind === "approval_upgrade_summary" ? "approvals" : "notifications",
   }),
   home_default: () => ({ kind: "notifications" }),
+  automation_rule: (row) =>
+    row.site_id
+      ? { kind: "automation_rule", id: row.record_id, siteId: row.site_id }
+      : { kind: "notifications" },
   // Proposal events tell nobody (#572), so no row reaches a person.
   agent_proposal: () => ({ kind: "notifications" }),
   agent_grant: () => ({ kind: "notifications" }),

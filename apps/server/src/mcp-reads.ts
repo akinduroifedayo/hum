@@ -142,6 +142,18 @@ export const MCP_READS: readonly ReadTool[] = [
     description:
       "A site's approval rules, in order: the first one switched on that matches a work order says who decides. on is the site's own switch.",
   },
+  {
+    name: "list_automation_rules",
+    path: `${site}/automation-rules`,
+    description:
+      "A site's automation rules, in the order they run, for an agent whose role there may build them: Planner, Manager or Admin. A person makes every change to them.",
+  },
+  {
+    name: "list_automation_rule_runs",
+    path: `${site}/automation-rules/:ruleId/runs`,
+    description:
+      "What one automation rule did, newest first: each record, the time and what was done, in words. Leaves out records this agent can't open.",
+  },
   { name: "get_performance", path: `${site}/performance` },
   { name: "get_performance_measure", path: `${site}/performance/:measure` },
   {
