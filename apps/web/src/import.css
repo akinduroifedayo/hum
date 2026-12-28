@@ -711,6 +711,7 @@
   color: var(--text-secondary);
 }
 .import-files {
+  container: import-files / inline-size;
   display: grid;
   justify-items: start;
   gap: var(--space-sm);
@@ -720,6 +721,19 @@
 }
 .import-files > .import-note {
   justify-self: stretch;
+}
+/* Narrow, or with large text: what to do goes under the words, in line with
+   them. The icon hangs in the note's start padding. */
+@container import-files (width < 30em) {
+  .import-files > .import-note {
+    padding-inline-start: calc(var(--space-lg) + 16px + var(--space-md));
+  }
+  .import-files > .import-note > svg {
+    margin-inline-start: calc(-16px - var(--space-md));
+  }
+  .import-files > .import-note > div {
+    flex-basis: 100%;
+  }
 }
 .import-dependents > li > .ai-text-button {
   margin-block-end: var(--space-md);
