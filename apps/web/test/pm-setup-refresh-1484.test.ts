@@ -1,0 +1,439 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { afterEach, describe, it, mock } from "node:test";
+import type { InstructionRow, Session } from "@hum/session";
+import {
+  act,
+  createElement,
+  Fragment,
+  type ReactElement,
+  useEffect,
+} from "react";
+import type { Root } from "react-dom/client";
+import type { AssetsApi } from "../src/assets-api.ts";
+import type { DocumentsApi } from "../src/documents-api.ts";
+import type { LocationsApi } from "../src/locations-api.ts";
+import type { PmMeters } from "../src/pms/usePmMeters.ts";
+import type { Pms } from "../src/pms/usePms.ts";
+import { type Drawn, elements, nameOf } from "./drive-component.ts";
+import { PM_ID, pmBody, SITE } from "./pm-state-samples.ts";
+
+// The real PM setup and its real reads under React itself, with every answer
+// given by hand: an instruction approval must hold Save until a read asked for
+// after it answers, however the answers interleave.
+
+mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-28T15:00:00Z") });
+const react = createRequire(import.meta.url)("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { usePms } = await import("../src/pms/usePms.ts");
+const { PmsPage } = await import("../src/pms/PmScreens.tsx");
+// After the screens: react-aria would take this small page for a whole browser.
+const { mount, page } = await import("./client-root.ts");
+Object.assign(page, { body: { nodeType: 1 }, getElementById: () => null });
+
+const OTHER = "55555555-5555-4555-8555-555555555555";
+/** The parts that hold the setup's state; the rest is only read. */
+const LIVE = ["PmSetup", "PmSetupForm", "PmContents", "InstructionsPanel"];
+
+const drawn = new Map<string, unknown>();
+type Portal = { children?: unknown };
+const inside = (tree: unknown): Drawn[] =>
+  elements(tree).length > 0
+    ? elements(tree)
+    : elements((tree as Portal | null)?.children);
+const everything = (tree: unknown): Drawn[] =>
+  elements(tree).flatMap((e) => [
+    e,
+    ...[e.props.children]
+      .flat(9)
+      .flatMap((child) =>
+        child && typeof child === "object" && !("props" in child)
+          ? inside(child)
+          : [],
+      ),
+  ]);
+
+/** Runs one part's own hooks in React and the live parts it draws. */
+function Live({ of }: { of: Drawn }): ReactElement {
+  const name = nameOf(of);
+  const tree = (of.type as (props: unknown) => unknown)(of.props);
+  drawn.set(name, tree);
+  useEffect(() => () => void drawn.delete(name), [name]);
+  return createElement(
+    Fragment,
+    null,
+    ...elements(tree)
+      .filter((e) => LIVE.includes(nameOf(e)))
+      .map((e) =>
+        createElement(Live, {
+          of: e,
+          key: `${nameOf(e)} ${(e as { key?: string }).key ?? ""}`,
+        }),
+      ),
+  );
+}
+
+interface Asked {
+  method: string;
+  path: string;
+  body: Record<string, unknown> | null;
+  /** Answers inside an `act` the test already has open. */
+  send: (body: unknown, status?: number) => void;
+  answer: (body: unknown, status?: number) => Promise<void>;
+}
+
+/** The PM as Hum answers it: its version number, its row version and due day. */
+const answer = (
+  number: number,
+  { id = PM_ID, ...extra }: Record<string, unknown> = {},
+) => ({
+  pm: pmBody({
+    id,
+    version: number + 10,
+    next_due_on: "2027-01-14",
+    ...extra,
+  }),
+  version: { number },
+  outcomes: [],
+});
+/** Approving an instruction left the imported PM off, with no due day. */
+const approved = (number: number, extra: Record<string, unknown> = {}) =>
+  answer(number, { switched_off: true, state: "switched_off", ...extra });
+
+let root: Root | null = null;
+async function close() {
+  await act(async () => root?.unmount());
+  root = null;
+  drawn.clear();
+}
+afterEach(close);
+
+async function open() {
+  const asked: Asked[] = [];
+  const approvals: { send: () => void; answer: () => Promise<void> }[] = [];
+  globalThis.fetch = ((path: string, init: RequestInit) =>
+    new Promise((done) => {
+      const send = (body: unknown, status = 200) =>
+        done(Response.json(body, { status }));
+      asked.push({
+        method: init.method ?? "GET",
+        path,
+        body: init.body ? JSON.parse(String(init.body)) : null,
+        send,
+        answer: (body, status) =>
+          act(async () => {
+            send(body, status);
+            await new Promise((turn) => setTimeout(turn));
+          }),
+      });
+    })) as typeof fetch;
+  const instruction = {
+    id: "doc",
+    open: { id: "v2" },
+    state: {
+      kind: "unapproved",
+      waiting: { version_id: "v2", number: 2, approve: true },
+    },
+  } as unknown as InstructionRow;
+  const documentsApi = {
+    forPm: async () => ({
+      ok: true,
+      value: { instructions: [instruction], powers: {}, max_file_bytes: 1 },
+    }),
+    approveOnPm: () =>
+      new Promise((done) =>
+        approvals.push({
+          send: () => done({ ok: true }),
+          answer: () => act(async () => done({ ok: true })),
+        }),
+      ),
+  } as unknown as DocumentsApi;
+  const session = {
+    rolesAt: { D02: ["Planner"] },
+    currentSiteCode: "D02",
+  } as unknown as Session;
+  const never = { list: () => new Promise(() => {}) };
+  const signedOut = () => {};
+  const notify = () => {};
+  const pmMeters = {
+    assetId: "",
+    setAssetId: () => {},
+    meters: { list: { saved: undefined, failed: false }, actions: {} },
+  } as unknown as PmMeters;
+  let pms = {} as Pms;
+  root = await mount(() => {
+    pms = usePms({
+      session,
+      siteId: SITE,
+      active: true,
+      online: true,
+      onSignedOut: signedOut,
+      assetsApi: never as unknown as AssetsApi,
+      locationsApi: never as unknown as LocationsApi,
+      documentsApi,
+    });
+    const setup = PmsPage({
+      pms,
+      pmMeters,
+      siteName: "Dallas Plant 02",
+      timeZone: "America/Chicago",
+      notify,
+      onOpenWorkOrder: notify,
+      onOpenAsset: notify,
+      onDirty: notify,
+    }) as unknown as Drawn & { key: string };
+    return LIVE.includes(nameOf(setup))
+      ? createElement(Live, { of: setup, key: setup.key })
+      : null;
+  });
+  const reads = (id = PM_ID) =>
+    asked.filter((a) => a.method === "GET" && a.path.endsWith(`/pms/${id}`));
+  const read = (at: number, id = PM_ID) => {
+    const found = reads(id)[at];
+    assert.ok(found, `read ${at} of ${reads(id).length}`);
+    return found;
+  };
+  const find = (part: string, wanted: (e: Drawn) => boolean) => {
+    const found = everything(drawn.get(part)).find(wanted);
+    assert.ok(found, `not drawn in ${part}`);
+    return found;
+  };
+  const html = () => {
+    // A static render has no page, and reads the client's copy of a store with
+    // no server one.
+    const { window, document } = globalThis;
+    Object.assign(globalThis, { window: undefined, document: undefined });
+    const store = react.useSyncExternalStore;
+    react.useSyncExternalStore = (
+      subscribe: unknown,
+      get: () => unknown,
+      server?: () => unknown,
+    ) => store(subscribe, get, server ?? get);
+    try {
+      return renderToStaticMarkup(drawn.get("PmSetupForm") as never);
+    } finally {
+      react.useSyncExternalStore = store;
+      Object.assign(globalThis, { window, document });
+    }
+  };
+  const press = (act_: () => unknown) => act(async () => void act_());
+  const setup = async (id: string, number: number) => {
+    await press(() => pms.openPm(id));
+    await read(reads(id).length - 1, id).answer(answer(number, { id }));
+    await press(() => pms.openSetup(id));
+  };
+  await setup(PM_ID, 7);
+  return {
+    asked,
+    approvals,
+    reads,
+    read,
+    setup,
+    go: (move: (pms: Pms) => void) => press(() => move(pms)),
+    /** Opens the instruction and presses Approve; its answer waits. */
+    async approve() {
+      if (!drawn.has("InstructionsPanel"))
+        await press(
+          find("PmContents", (e) => e.props.id === "pm-edit-instructions").props
+            .onClick,
+        );
+      await press(() =>
+        find(
+          "InstructionsPanel",
+          (e) => nameOf(e) === "Instruction",
+        ).props.onOpen(),
+      );
+      const dialog = find("InstructionsPanel", (e) => "approve" in e.props);
+      await press(() => dialog.props.approve.onApprove("digest"));
+    },
+    title: (value: string) =>
+      press(() =>
+        find("PmSetupForm", (e) => e.props.value === state().title)
+          .props //
+          .onChange({ target: { value } }),
+      ),
+    async save() {
+      const form = find("PmSetupForm", (e) => e.type === "form");
+      const before = asked.length;
+      const at = {};
+      await press(() =>
+        form.props.onSubmit({
+          target: at,
+          currentTarget: at,
+          preventDefault() {},
+        }),
+      );
+      return asked.slice(before).find((a) => a.method === "PATCH") ?? null;
+    },
+    retry: () =>
+      press(
+        find("PmSetupForm", (e) => nameOf(e) === "PreviewCard").props.onRetry,
+      ),
+    openCurrent: () =>
+      press(
+        find("PmSetupForm", (e) => e.props.children === "Open current PM").props
+          .onClick,
+      ),
+    state,
+  };
+
+  function state() {
+    const page = html();
+    const save = page.match(/<button[^>]*type="submit"[^>]*>/)?.[0];
+    assert.ok(save);
+    return {
+      save: !/\bdisabled=/.test(save),
+      due: page.includes("14 Jan"),
+      version: Number(page.match(/Current version · (\d+)/)?.[1] ?? 0),
+      retry: page.includes("pm-preview-failed"),
+      title: page.match(/id="pm-title"[^>]*value="([^"]*)"/)?.[1] ?? "",
+    };
+  }
+}
+
+const TITLE = "Inspect air intake and filters";
+const before = { save: true, due: true, version: 7, retry: false };
+const waiting = { save: false, due: false, version: 0, retry: false };
+const failed = { ...waiting, retry: true };
+const settled = (version: number) => ({
+  save: true,
+  due: false,
+  version,
+  retry: false,
+});
+
+describe("PM setup after an instruction approval (#1484)", () => {
+  it("waits when an earlier refresh lands while the approval is out", async () => {
+    const page = await open();
+    assert.deepEqual(page.state(), { ...before, title: TITLE });
+    await page.title("Unsaved title");
+    await page.approve();
+    // An earlier refresh replaces the displayed detail, with the same facts.
+    await page.go((pms) => pms.detail.reload());
+    await page.read(1).answer(answer(7));
+    await page.approvals[0]?.answer();
+    const title = "Unsaved title";
+    assert.deepEqual(page.state(), { ...waiting, title });
+    assert.equal(await page.save(), null);
+
+    await page.read(2).answer({ error: "failed" }, 500);
+    assert.deepEqual(page.state(), { ...failed, title });
+    assert.equal(await page.save(), null);
+    await page.retry();
+    assert.deepEqual(page.state(), { ...waiting, title });
+    await page.read(3).answer(approved(8));
+    assert.deepEqual(page.state(), { ...settled(8), title });
+
+    const sent = await page.save();
+    assert.equal(sent?.body?.version, 18);
+    assert.equal(sent?.body?.title, title);
+    assert.equal("switched_off" in (sent?.body ?? {}), false);
+  });
+
+  it("drops an earlier refresh that answers after the approval", async () => {
+    const page = await open();
+    await page.approve();
+    await page.go((pms) => pms.detail.reload());
+    await page.approvals[0]?.answer();
+    assert.deepEqual(page.state(), { ...waiting, title: TITLE });
+    await page.read(1).answer(answer(7));
+    assert.deepEqual(page.state(), { ...waiting, title: TITLE });
+    await page.read(2).answer(approved(8));
+    assert.deepEqual(page.state(), { ...settled(8), title: TITLE });
+  });
+
+  it("does not count an earlier refresh that lands with the approval", async () => {
+    for (const refreshed of [answer(7), null]) {
+      const page = await open();
+      await page.approve();
+      await page.go((pms) => pms.detail.reload());
+      await act(async () => {
+        page.approvals[0]?.send();
+        page.read(1).send(refreshed, refreshed ? 200 : 500);
+        await new Promise((turn) => setTimeout(turn));
+      });
+      assert.deepEqual(page.state(), { ...waiting, title: TITLE });
+      await page.read(2).answer(approved(8));
+      assert.deepEqual(page.state(), { ...settled(8), title: TITLE });
+      await close();
+    }
+  });
+
+  it("waits for the read after the second of two approvals", async () => {
+    const page = await open();
+    await page.approve();
+    await page.approvals[0]?.answer();
+    await page.approve();
+    await page.read(1).answer(approved(8));
+    assert.deepEqual(page.state(), { ...settled(8), title: TITLE });
+    await page.approvals[1]?.answer();
+    assert.deepEqual(page.state(), { ...waiting, title: TITLE });
+    await page.read(2).answer({ error: "failed" }, 500);
+    assert.deepEqual(page.state(), { ...failed, title: TITLE });
+    await page.retry();
+    await page.read(3).answer(approved(9));
+    assert.deepEqual(page.state(), { ...settled(9), title: TITLE });
+  });
+
+  it("keeps the opened version on a save over another person's edit", async () => {
+    const page = await open();
+    await page.title("Unsaved title");
+    await page.approve();
+    await page.approvals[0]?.answer();
+    await page.read(1).answer(approved(9, { title: "Changed elsewhere" }));
+    assert.deepEqual(page.state(), { ...settled(9), title: "Unsaved title" });
+    const sent = await page.save();
+    assert.equal(sent?.body?.version, 17);
+    assert.equal("switched_off" in (sent?.body ?? {}), false);
+  });
+
+  it("reads again when Open current PM was asked for before the approval", async () => {
+    const page = await open();
+    const sent = await page.save();
+    await sent?.answer({ error: "pm_changed" }, 409);
+    await page.openCurrent();
+    await page.approve();
+    await page.approvals[0]?.answer();
+    // Read 1 is Open current PM's own; read 2 follows the approval.
+    await page.read(2).answer(approved(9));
+    await page.read(1).answer(answer(8));
+    assert.deepEqual(page.state(), { ...waiting, title: TITLE });
+    await page.read(3).answer(approved(9));
+    assert.deepEqual(page.state(), { ...settled(9), title: TITLE });
+    assert.equal((await page.save())?.body?.version, 19);
+  });
+
+  it("leaves another PM's draft alone when the approval answers late", async () => {
+    const page = await open();
+    await page.approve();
+    await page.go((pms) => pms.closeSetup());
+    await page.setup(OTHER, 3);
+    await page.title("Other draft");
+    await page.approvals[0]?.answer();
+    const other = { ...before, version: 3, title: "Other draft" };
+    assert.deepEqual(page.state(), other);
+    assert.equal(page.reads(OTHER).length, 1);
+    assert.equal((await page.save())?.body?.version, 13);
+
+    // Back on the approved PM, its kept copy is from before the approval.
+    await page.go((pms) => pms.openPm(PM_ID));
+    await page.go((pms) => pms.openSetup(PM_ID));
+    assert.deepEqual(page.state(), { ...waiting, title: TITLE });
+    await page.read(1).answer(approved(8));
+    assert.deepEqual(page.state(), { ...settled(8), title: TITLE });
+    assert.equal((await page.save())?.body?.version, 18);
+  });
+
+  it("holds the same PM's setup opened again before the approval answers", async () => {
+    const page = await open();
+    await page.approve();
+    await page.go((pms) => pms.closeSetup());
+    await page.go((pms) => pms.openSetup(PM_ID));
+    await page.title("Second draft");
+    await page.approvals[0]?.answer();
+    const title = "Second draft";
+    assert.deepEqual(page.state(), { ...waiting, title });
+    await page.read(1).answer(approved(8));
+    assert.deepEqual(page.state(), { ...settled(8), title });
+  });
+});
