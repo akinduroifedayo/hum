@@ -646,6 +646,8 @@ test("a mixed import keeps what it recorded and what its undo hid across two res
     "import_batch_kept",
     "import_batch_refresh",
     "import_batch_missing",
+    "import_proposal_set",
+    "import_proposal_decision",
   ];
   const stored = async (h: Db) =>
     (
@@ -653,6 +655,27 @@ test("a mixed import keeps what it recorded and what its undo hid across two res
         `SELECT ${tables.map((name) => `(SELECT jsonb_agg(r ORDER BY r::text) FROM ${name} r) AS ${name}`).join()}`,
       )
     ).rows[0];
+  // What the AI proposed for the first import, and what became of it (#1486).
+  await withActor(source.app, admin, async ({ client }) => {
+    const { rows } = await client.query(
+      `INSERT INTO import_proposal_set (id, site_id, files, request_digest, profile_id, profile_label, sent_digest)
+       VALUES (gen_random_uuid(), $1, '[]', repeat('a', 64), 'plant-model', 'Plant model server', repeat('b', 64)) RETURNING id`,
+      [site],
+    );
+    await client.query(
+      `INSERT INTO import_proposal_decision (site_id, set_id, batch_id, target, about, proposed, used, decision, row_count)
+       VALUES ($1, $2, $3, 'f1s1', 'kinds', '["location"]', '["location"]', 'accepted', 2)`,
+      [site, rows[0].id, first.id],
+    );
+  });
+  const decided = async (h: Db) =>
+    (
+      await h.app.query(
+        "SELECT * FROM audit_entry WHERE table_name = 'import_proposal_decision'",
+      )
+    ).rows;
+  const audited = await decided(source);
+  assert.equal(audited.length, 1);
 
   let h = source;
   let old = [first, live];
@@ -664,6 +687,7 @@ test("a mixed import keeps what it recorded and what its undo hid across two res
     const zip = await exported(h.app, admin, join(dir, `${round}.zip`));
     h = await load(t, zip, admin);
     assert.deepEqual(await stored(h), before);
+    assert.deepEqual(await decided(h), audited);
     const on = await importsAt(h.app, site, password);
     assert.deepEqual(await looks(on), view);
     for (const [i, batch] of old.entries()) {

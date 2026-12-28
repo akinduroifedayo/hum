@@ -767,7 +767,9 @@ function Overview({
                     </span>
                     <span
                       className={
-                        view.mode === "off" ? "sr-only" : "ai-row-detail"
+                        view.mode === "off" && !row.beforeOn
+                          ? "sr-only"
+                          : "ai-row-detail"
                       }
                       id={`ai-${row.feature}-detail`}
                     >
@@ -833,6 +835,7 @@ function FeatureSetting({
   const provider =
     view.status.kind === "ready" ? view.status.provider.label : null;
   const siteDisabled = view.mode === "off";
+  const saved = aiFeatureRows(view).find((row) => row.feature === feature);
   const toggleLabel = aiCopy.useFeature[feature];
   return (
     <>
@@ -856,7 +859,9 @@ function FeatureSetting({
             </div>
             <div className="ai-row">
               <div className="ai-row-text">
-                {provider ? (
+                {saved?.beforeOn ? (
+                  <span className="ai-row-detail">{saved.detail}</span>
+                ) : provider ? (
                   <>
                     <span className="ai-row-label">
                       {aiCopy.dataSent(provider)}

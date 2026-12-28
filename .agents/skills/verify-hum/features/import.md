@@ -118,6 +118,33 @@ Use a site with no storeroom, and `atlas-part.csv`: P1 is 8 at 2.50, P2 is 4 at 
 6. Back on Import, open Import 1 and undo it. The dialog says the parts go with their opening stock. Verify that Parts is empty.
 7. At 390 px, choose the same file. The saved unit is filled in and the bin is asked again, because bins belong to one site. Choose A-02 and import. Verify new codes and the same stock.
 8. As Luis, issue one Coil seal to an asset. As Ada, choose Undo Import 2. Verify `Import 2 can’t be undone`, with `1 part movement` and the part under it, and stock still 7.
+## Import proposals (#1486)
+
+Give the fixture a loopback AI destination through `HUM_AI_CONFIG`, with a stand-in that keeps each request body and answers as *Import matching* in the README says. Count its data requests apart from its check requests: Start and each ask read AI settings, which checks the destination. Use a new file for each step, with a heading of its own, because saved matches and the asked `id` carry over.
+
+### On the screen
+
+1. With import matching off, open Import. Verify `Nothing is sent to an AI provider`. Import by hand. Verify no data request and no row in `import_proposal_set`.
+2. Turn import matching on in AI settings. Open Import and verify `Data sent to …` with AI settings' own words. Choose a location file, an asset file and a file with a kind column. Verify one data request, and `Import` disabled.
+3. Confirm what each file holds. Verify the focus on the next question's title, then on `… decisions left`. Under the kind column say what the blank rows are.
+4. Choose `Decide the first one`. Answer one column with `C`, one with `E` and another field, and one with `R` and `Leave out`. Verify that `R` leaves the column undecided, that `Undo` brings the question back, and that Escape goes to the column's head. Verify that a heading Hum doesn't know, and a column of steps, say that you match them.
+5. Import, pressing the button twice. Verify one batch, and one row in `import_proposal_decision` and one Audit trail entry for each proposal, under Ada.
+6. Open Import while matching is off, turn it on in another tab, then choose a file. Verify no data request. Do it the other way round. Verify `Import matching is off`, no data request, and that the import works by hand.
+7. Make the stand-in slow. Turn matching off while it waits. Verify that no proposal shows. Make it answer 500. Verify `No proposals came back`, `Try again`, and the hand question.
+8. Choose a file, wait for its proposals, reload and choose it again. Verify no second data request. Leave the page before importing. Verify no decision, entry or record.
+9. Answer with a reason of 500 characters that holds markup and direction characters. Verify that it shows as plain text, marked AI, at 1280, 390 and 320 px.
+
+### By HTTP
+
+Sign in as Ada and send the calls from her browser session.
+
+1. Import matching is off until a site Admin switches it on, also after an upgrade and with site AI on. With it off, `POST /api/sites/:siteId/imports/proposals` with a CSV. Verify `by_hand`, `ai_off` and no request at the stand-in. Turn it on in AI settings.
+2. Answer 500 once. Verify `try_again` with both offers. Send the same `id` again with a good answer, then once more. Verify the same answer and one more request, with no cell, file name or unlisted heading in its body, and that each proposal has the stand-in's `reason`. Switch import matching off and send that `id` again. Verify `by_hand`, `ai_off` and no request. Switch it on and send it once more. Verify the stored answer, still with no request.
+3. Hang the stand-in and cancel the browser's request. Verify that the stand-in's connection closes.
+4. Preview the file, then import it with a made-up `proposals` id. Verify 409 `proposals_mismatch` and no new batch. Import with the real id, changing one match and leaving one out.
+5. In the Audit trail, verify one entry for each proposal, such as `Import proposal rejected · Column “area”`, under Ada, with the proposed field, the place in the files, the rows and the import's number. Verify that no entry names a cell or the model's reason.
+
+## Limits and caveats
 
 ## One file, and undo
 

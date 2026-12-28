@@ -21,6 +21,7 @@ import {
   type FormEvent,
   type RefObject,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -98,6 +99,23 @@ import {
   peopleQuestions,
   undoLast,
 } from "../import-people.ts";
+import { proposalCopy } from "../import-proposals-copy.ts";
+import {
+  columnAsk,
+  type FilledField,
+  fillColumn,
+  groupOf,
+  holdsAsk,
+  type ProposalGroup,
+  proposalGroups,
+  questionAfter,
+  type Rejected,
+  readAs,
+  readSplit,
+  rejectionOf,
+  sheetFor,
+  systemFor,
+} from "../import-proposals-model.ts";
 import type { Supply, SupplyState } from "../import-supply.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, OfflineNote } from "../shell/States.tsx";
@@ -131,10 +149,18 @@ import {
   RecordList,
   SheetFoot,
 } from "./ImportSheet.tsx";
+import {
+  LastAnswer,
+  ProposalStatus,
+  Unrecorded,
+  WhatWasSent,
+} from "./ProposalNotes.tsx";
+import { ColumnQuestion, HoldsQuestion } from "./ProposalQuestion.tsx";
 import { type GridColumn, RecordGrid, reveal } from "./RecordGrid.tsx";
 import { SaveSets } from "./SaveSets.tsx";
 import { SameIdsQuestion, SourceQuestion } from "./SourceQuestions.tsx";
 import { SplitQuestion } from "./SplitQuestion.tsx";
+import { type ProposalGate, useProposals } from "./useProposals.ts";
 import { ValueQuestion } from "./ValueQuestion.tsx";
 
 type SourceTrigger = "ask" | "change" | "origin";
@@ -156,6 +182,28 @@ interface Attempt {
   key: string;
   id: string;
   digest: string;
+  proposals: string | null;
+}
+
+type Panel =
+  | "identify"
+  | "decide"
+  | "split"
+  | "place"
+  | "bin"
+  | "unit"
+  | "source"
+  | "ids"
+  | number
+  /** A column with something from Hum to answer. */
+  | `ask:${number}`;
+
+/** The last answer to a proposal, and how things stood before and after it. */
+interface Answered {
+  said: string;
+  before: { drafts: Draft[]; rejected: Rejected };
+  after: { drafts: Draft[]; rejected: Rejected };
+  at: { source: string; kind: ImportKind; panel: Panel } | null;
 }
 
 const refusals: readonly string[] = [
@@ -185,6 +233,8 @@ const withoutPeople = (set: ImportSet) =>
   JSON.stringify(set, (key, value) => (key === "people" ? undefined : value));
 
 export function OpenImport({
+  gate = null,
+  onSay,
   sets,
   supply,
   supplied,
@@ -203,6 +253,10 @@ export function OpenImport({
   onLost,
   onSetChanged,
 }: {
+  /** Null unless this page said what it sends to the AI before the files were chosen. */
+  gate?: ProposalGate | null;
+  /** Reaches a screen reader without moving focus. */
+  onSay?: (words: string) => void;
   sets: readonly SavedMatches[];
   supply: Supply;
   supplied: SupplyState;
@@ -233,7 +287,21 @@ export function OpenImport({
   const [tab, setTab] = useState<"whole" | "sheet">(
     open.items.length > 1 ? "whole" : "sheet",
   );
-  const pending = drafts.find((d) => !d.matches.length && !d.split);
+  const proposals = useProposals({
+    gate,
+    siteId,
+    api,
+    online,
+    drafts,
+    onLost,
+  });
+  const { set: proposed, rejected } = proposals;
+  const waits = (d: Draft) => !d.matches.length && !d.split;
+  // Hum asks about every file at once, so their header rows come first.
+  const pending =
+    (gate &&
+      drafts.find((d) => waits(d) && (!d.table || d.saved === undefined))) ||
+    drafts.find(waits);
   const draft =
     pending ?? drafts.find((d) => d.source.name === active) ?? drafts[0];
   const matching =
@@ -249,9 +317,12 @@ export function OpenImport({
   const names = drafts.map((d) => d.source.name).join(", ");
   const replace = (d: Draft, changes: Partial<Draft>) => {
     setTicked(new Set());
-    setDrafts(
-      changeDraft(drafts, d, changes).map((v) => ({ ...v, people: undefined })),
-    );
+    const next = changeDraft(drafts, d, changes).map((v) => ({
+      ...v,
+      people: undefined,
+    }));
+    setDrafts(next);
+    return next;
   };
   const omit = (d: Draft) => {
     setTicked(new Set());
@@ -271,18 +342,12 @@ export function OpenImport({
   const [showPairs, setShowPairs] = useState(false);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [merging, setMerging] = useState(false);
-  const [panel, setPanel] = useState<
-    | "identify"
-    | "decide"
-    | "split"
-    | "place"
-    | "bin"
-    | "unit"
-    | "source"
-    | "ids"
-    | number
-    | null
-  >(null);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const openAsk =
+    typeof panel === "string" && panel.startsWith("ask:")
+      ? Number(panel.slice(4))
+      : null;
+  const [last, setLast] = useState<Answered | null>(null);
   const [check, setCheck] = useState<Check | null>(null);
   /** What Hum last asked of each file, to change an answer without losing it first. */
   const [asked, setAsked] = useState<Record<string, ImportSourceQuestion>>({});
@@ -310,6 +375,7 @@ export function OpenImport({
     | number
     | "identify"
     | "records"
+    | "whole"
     | { picker: HTMLButtonElement | null }
     | { values: number }
     | null
@@ -323,6 +389,9 @@ export function OpenImport({
     selected: ImportKind;
     trigger: SourceTrigger;
   } | null>(null);
+  // A question that Undo brings back takes the focus again.
+  const [undone, setUndone] = useState(0);
+  const stateLine = useRef<HTMLParagraphElement>(null);
 
   // Whether a location can come in never depends on the placements, so what
   // the last check found of them holds for every set of placements on it.
@@ -383,8 +452,10 @@ export function OpenImport({
   const pairs = useMemo(() => nearPairs(checked ?? []), [checked]);
   const pairsOnly = showPairs && pairs.length > 0;
   const preview = current?.state === "done" ? current.preview : null;
+  const questionsOf = (all: Draft[]) =>
+    all.flatMap((d) => sourceQuestions(d).map((q) => ({ d, ...q })));
   const questions = [
-    ...drafts.flatMap((d) => sourceQuestions(d).map((q) => ({ d, ...q }))),
+    ...questionsOf(drafts),
     ...stockQuestions(drafts, preview),
     ...peopleQuestions(drafts, preview),
   ];
@@ -506,13 +577,15 @@ export function OpenImport({
       return;
     }
     const target =
-      typeof next === "object"
-        ? work.current?.querySelector<HTMLElement>(
-            `[data-column="${next.values}"] .import-value-button`,
-          )
-        : work.current?.querySelector<HTMLElement>(
-            `[data-column="${next}"] button`,
-          );
+      next === "whole"
+        ? stateLine.current
+        : typeof next === "object"
+          ? work.current?.querySelector<HTMLElement>(
+              `[data-column="${next.values}"] .import-value-button`,
+            )
+          : work.current?.querySelector<HTMLElement>(
+              `[data-column="${next}"] button`,
+            );
     if (!target) return;
     focusNext.current = null;
     target.focus();
@@ -524,7 +597,7 @@ export function OpenImport({
       ? draft?.split?.column
       : panel === "decide"
         ? null
-        : panel;
+        : (openAsk ?? panel);
   useLayoutEffect(() => {
     const sheet = work.current;
     const question = sheet?.querySelector<HTMLElement>(".import-question");
@@ -548,7 +621,7 @@ export function OpenImport({
     const watch = new ResizeObserver(place);
     watch.observe(sheet);
     return () => watch.disconnect();
-  }, [questionColumn, sourceName, shownKind, narrow]);
+  }, [questionColumn, sourceName, shownKind, narrow, undone]);
 
   const fileProblem = !online ? (
     <OfflineNote body={t("web.import.offline")} />
@@ -609,12 +682,88 @@ export function OpenImport({
       </div>
     );
   };
+  const holds = pending ? holdsAsk(proposed, pending, rejected) : null;
+  // A proposal's own title takes the focus.
+  const asksByHand = !holds || holds.about === "cant_place";
+  const toHeading = useEffectEvent(() => {
+    if (asksByHand) heading.current?.focus();
+  });
   useEffect(() => {
-    if (sourceName && pending) heading.current?.focus();
-  }, [sourceName, pending, heading]);
+    if (sourceName && pending) toHeading();
+  }, [sourceName, pending]);
+  const say = useEffectEvent(() => {
+    const { sheets, columns } = proposals.open;
+    if (sheets + columns) onSay?.(proposalCopy.arrived(sheets ? 0 : columns));
+  });
+  useEffect(() => {
+    if (proposed) say();
+  }, [proposed]);
+  /** Says what an answer to a proposal did, with the way back. */
+  const answerProposal = (
+    said: string,
+    after: Partial<Answered["after"]>,
+    at: Answered["at"],
+  ) => {
+    const before = { drafts, rejected };
+    setLast({ said, before, after: { ...before, ...after }, at });
+    if (after.rejected) proposals.setRejected(after.rejected);
+    onSay?.(said);
+  };
+  const undoable =
+    last?.after.drafts === drafts && last.after.rejected === rejected;
+  const lastAnswer = (
+    <LastAnswer
+      last={undoable ? last.said : null}
+      onUndo={() => {
+        if (!last) return;
+        setDrafts(last.before.drafts);
+        proposals.setRejected(last.before.rejected);
+        setLast(null);
+        setUndone(undone + 1);
+        onSay?.(t("web.import.ai.saidUndone"));
+        if (!last.at) return setPanel(null);
+        setActive(last.at.source);
+        setSelected(last.at.kind);
+        setTab("sheet");
+        setPanel(last.at.panel);
+      }}
+    />
+  );
+  const reject = (d: Draft, kind: ImportKind | null, index: number | null) =>
+    new Set(rejected).add(rejectionOf(d, kind, index));
   if (!matching || !draft || !table) {
     if (!draft) return null;
     const source = draft.source;
+    const readFile = (
+      kinds: readonly ImportKind[],
+      changes: Partial<Draft>,
+      said: string,
+    ) => {
+      answerProposal(said, { drafts: replace(draft, changes) }, null);
+      setActive(source.name);
+      setSelected(kinds[0] ?? "location");
+      setTab(drafts.length > 1 ? "whole" : "sheet");
+      setPeopleFile(kinds[0] === "person");
+      focusNext.current =
+        drafts.length > 1 ? "whole" : kinds[0] === "person" ? 0 : "identify";
+    };
+    const kindQuestion = table ? (
+      <KindQuestion
+        file={source.name}
+        table={table}
+        onKind={(kind) => {
+          replace(draft, {
+            columnTab: kind,
+            matches: [startMatching(table, kind)],
+          });
+          setActive(source.name);
+          setSelected(kind);
+          setTab(drafts.length > 1 ? "whole" : "sheet");
+          setPeopleFile(kind === "person");
+          focusNext.current = kind === "person" ? 0 : "identify";
+        }}
+      />
+    ) : null;
     return (
       <div className="sites-body">
         <h1 ref={heading} tabIndex={-1} className="sr-only">
@@ -623,29 +772,51 @@ export function OpenImport({
         <div className="settings-page import-ask" key={source.name}>
           {fileProblem}
           {notices}
+          <ProposalStatus proposals={proposals} />
           {layoutSelect(draft)}
           {!table ? (
             <HeaderQuestion
               source={source}
               onChoose={(row) => replace(draft, draftOf(draft, row, sets))}
             />
-          ) : draft.saved === undefined ? null : (
-            <KindQuestion
+          ) : draft.saved === undefined ? null : gate ? (
+            <HoldsQuestion
+              key={`${source.name} ${undone}`}
               file={source.name}
               table={table}
-              onKind={(kind) => {
-                replace(draft, {
-                  columnTab: kind,
-                  matches: [startMatching(table, kind)],
-                });
-                setActive(source.name);
-                setSelected(kind);
-                setTab(drafts.length > 1 ? "whole" : "sheet");
-                setPeopleFile(kind === "person");
-                focusNext.current = kind === "person" ? 0 : "identify";
+              ask={holds}
+              sheet={sheetFor(proposed, draft)}
+              hint={systemFor(proposed, draft)}
+              online={online}
+              byHand={kindQuestion}
+              onRead={(kinds) =>
+                readFile(
+                  kinds,
+                  readAs(draft, kinds),
+                  proposalCopy.saidHolds(source.name, kinds),
+                )
+              }
+              onSplit={(split) => {
+                const changes = readSplit(draft, split);
+                const kinds = changes.matches?.map((m) => m.kind) ?? [];
+                readFile(
+                  kinds,
+                  changes,
+                  proposalCopy.saidHolds(source.name, kinds),
+                );
               }}
+              onReject={() =>
+                answerProposal(
+                  t("web.import.ai.saidRejected", { column: source.name }),
+                  { rejected: reject(draft, null, null) },
+                  null,
+                )
+              }
             />
+          ) : (
+            kindQuestion
           )}
+          {lastAnswer}
           {table ? (
             <button
               type="button"
@@ -769,12 +940,23 @@ export function OpenImport({
     if (!undecidedColumns(next).length && !valueDecisions(next, table).size)
       setOnlyToDecide(false);
   };
-  const decide = ({ d, kind, target, values }: (typeof questions)[number]) => {
+  const askAt = ({ d, kind, target, values }: (typeof questions)[number]) =>
+    typeof target === "number" && !values
+      ? columnAsk(proposed, d, kind, target, rejected)
+      : null;
+  const decide = (question: (typeof questions)[number]) => {
+    const { d, kind, target, values } = question;
     selectSource(d, kind);
     if (target === "people") return;
     if (d.split?.column === target) setPanel("split");
     else if (typeof target !== "number" || values) setPanel(target);
+    else if (askAt(question)) setPanel(`ask:${target}`);
     else focusNext.current = target;
+  };
+  const proposalAsks = questions.filter(askAt);
+  const groupAt = (question: (typeof questions)[number]): ProposalGroup => {
+    const ask = askAt(question);
+    return ask ? groupOf(ask) : "by_hand";
   };
   const decideFirst = () => {
     if (questions[0]) decide(questions[0]);
@@ -852,7 +1034,9 @@ export function OpenImport({
         ? { values: panel }
         : panel === "split" && draft.split
           ? draft.split.column
-          : "identify";
+          : openAsk !== null
+            ? { values: openAsk }
+            : "identify";
   };
   const closeDialog = () => {
     setAsking(false);
@@ -876,7 +1060,12 @@ export function OpenImport({
     const attempt =
       unheard?.key === key
         ? unheard
-        : { key, id: crypto.randomUUID(), digest: preview.digest };
+        : {
+            key,
+            id: crypto.randomUUID(),
+            digest: preview.digest,
+            proposals: proposals.recordAs,
+          };
     setSending(true);
     const result: ImportResultOf<ImportReport> = await api.run(siteId, {
       id: attempt.id,
@@ -884,6 +1073,7 @@ export function OpenImport({
       ...mapping,
       ...(attachments && { attachments }),
       ...(saves.length > 0 && { save: saves }),
+      ...(attempt.proposals && { proposals: attempt.proposals }),
     });
     setSending(false);
     if (result.ok) return onDone(result.value, singleKind);
@@ -909,6 +1099,7 @@ export function OpenImport({
       return;
     }
     closeDialog();
+    if (error.error === "proposals_mismatch") return proposals.onMisfit();
     if (error.error === "attachments" && error.problem === "gone") {
       supply.gone();
       setTab("whole");
@@ -1026,7 +1217,7 @@ export function OpenImport({
           ) : (
             <button
               type="button"
-              className="hum-btn hum-btn--primary"
+              className={`hum-btn hum-btn--${openAsk === null ? "primary" : "secondary"}`}
               onClick={decideFirst}
             >
               {t("web.import.decideFirst")}
@@ -1087,6 +1278,21 @@ export function OpenImport({
         {columnName(index)}
       </span>
     );
+    const ask = columnAsk(proposed, draft, kind, index, rejected);
+    if (ask)
+      return (
+        <button
+          type="button"
+          className="ai-text-button import-value-button"
+          aria-expanded={openAsk === index}
+          onClick={() => setPanel(openAsk === index ? null : `ask:${index}`)}
+        >
+          {name}{" "}
+          <span className="import-left">
+            {t(`web.import.ai.${groupOf(ask)}`)}
+          </span>
+        </button>
+      );
     const field = matching.columns[index];
     if (
       !field ||
@@ -1235,8 +1441,64 @@ export function OpenImport({
     typeof panel === "number" && matching.columns[panel] === "attachments"
       ? SplitQuestion
       : ValueQuestion;
+  const ask =
+    openAsk === null
+      ? null
+      : columnAsk(proposed, draft, kind, openAsk, rejected);
+  const confirmAsk = (index: number, fields: readonly FilledField[]) => {
+    const next = replace(draft, {
+      matches: fillColumn(draft, kind, index, fields),
+    });
+    answerProposal(
+      proposalCopy.saidField(
+        columnName(index),
+        fields,
+        !draft.split && draft.matches.length > 1,
+      ),
+      { drafts: next },
+      { source: name, kind, panel: `ask:${index}` },
+    );
+    setChanged(false);
+    const rest = questionsOf(next);
+    // Such as which way round its dates go.
+    const own = rest.find(
+      (q) => q.d.source.name === name && q.target === index && q.values,
+    );
+    const after = own ?? questionAfter(rest, { source: name, kind, index });
+    if (after) return decide(after);
+    setPanel(null);
+    focusNext.current = index;
+  };
+  const position = {
+    at: proposalAsks.findIndex((q) => q.d === draft && q.target === openAsk),
+    total: proposalAsks.length,
+  };
   const question =
-    typeof panel === "number" ? (
+    openAsk !== null && ask ? (
+      <ColumnQuestion
+        key={`${name} ${kind} ${openAsk} ${undone}`}
+        draft={draft}
+        table={table}
+        kind={kind}
+        index={openAsk}
+        ask={ask}
+        position={position}
+        online={online}
+        onMove={(by) => {
+          const to = proposalAsks[position.at + by];
+          if (to) decide(to);
+        }}
+        onClose={closeQuestion}
+        onConfirm={(fields) => confirmAsk(openAsk, fields)}
+        onReject={() =>
+          answerProposal(
+            t("web.import.ai.saidRejected", { column: columnName(openAsk) }),
+            { rejected: reject(draft, kind, openAsk) },
+            { source: name, kind, panel: `ask:${openAsk}` },
+          )
+        }
+      />
+    ) : typeof panel === "number" ? (
       <Question
         key={`${name} ${kind} ${panel}`}
         table={table}
@@ -1310,7 +1572,13 @@ export function OpenImport({
           const next = chooseIdentifier(matching, column);
           change(next);
           setPanel(null);
-          focusNext.current = undecidedColumns(next)[0] ?? "identify";
+          const first = undecidedColumns(next)[0];
+          if (
+            first !== undefined &&
+            columnAsk(proposed, draft, kind, first, rejected)
+          )
+            setPanel(`ask:${first}`);
+          else focusNext.current = first ?? "identify";
         }}
       />
     ) : panel === "source" && source ? (
@@ -1408,6 +1676,7 @@ export function OpenImport({
   const notes = (
     <>
       {fileProblem}
+      <ProposalStatus proposals={proposals} />
       {current?.state === "file" ? (
         <ImportNote title={current.source ?? t("web.import.wholeTab")}>
           {current.text}
@@ -1750,11 +2019,12 @@ export function OpenImport({
   ) : null;
   const whole = (
     <div ref={overview} className="import-whole">
-      <p className="import-state" role="status">
+      <p ref={stateLine} className="import-state" role="status" tabIndex={-1}>
         {state}
       </p>
       {notes}
       {notices}
+      {lastAnswer}
       <ImportCountsTable
         narrow={narrow}
         groups={groups}
@@ -1827,6 +2097,7 @@ export function OpenImport({
           </p>
         </section>
       ) : null}
+      <WhatWasSent proposals={proposals} drafts={drafts} />
       <div className="import-actions">
         {placeAction}
         {stockActions}
@@ -1873,6 +2144,8 @@ export function OpenImport({
       />
     ) : null;
 
+  // An import sent before keeps what it was sent with.
+  const unrecorded = unheard?.key === key ? false : proposals.unrecorded;
   const dialog = asking && preview && mapping && (
     <Modal
       width={520}
@@ -1883,6 +2156,9 @@ export function OpenImport({
       onSubmit={run}
       body={
         <div className="import-dialog">
+          {unrecorded ? (
+            <Unrecorded waiting={proposals.state?.is === "waiting"} />
+          ) : null}
           {preview.counts.refreshed > 0 ? (
             <p>{words.stateReady(singleKind, preview.counts)}</p>
           ) : null}
@@ -1994,7 +2270,11 @@ export function OpenImport({
             disabled={refused || saves.some(({ name }) => !name)}
             busy={sending}
             online={online}
-            label={t("web.import.confirm")}
+            label={
+              unrecorded
+                ? t("web.import.ai.unrecordedConfirm")
+                : t("web.import.confirm")
+            }
             busyLabel={t("web.import.importing")}
           />
         </>
@@ -2009,7 +2289,10 @@ export function OpenImport({
           {name}
         </h1>
         {question ? (
-          question
+          <>
+            {question}
+            {lastAnswer}
+          </>
         ) : (
           <>
             <Select
@@ -2121,6 +2404,7 @@ export function OpenImport({
             <div className="import-narrow-foot">
               {listed ? mergeAction : null}
               {listed ? peopleDone : null}
+              {tab === "whole" ? null : lastAnswer}
               {actions}
             </div>
           </>
@@ -2167,7 +2451,7 @@ export function OpenImport({
         key: String(index),
         width: widthOf(table, index),
         className:
-          panel === index
+          panel === index || openAsk === index
             ? "is-open"
             : draft.split?.column === index
               ? panel === "split"
@@ -2258,8 +2542,12 @@ export function OpenImport({
           {panel === "decide" ? (
             <DecideList
               left={left}
-              names={questions.map(({ d, kind, target, values }) => ({
+              names={questions.map(({ d, kind, target, values }, at) => ({
                 key: JSON.stringify([d.source.name, kind, target, !!values]),
+                at,
+                ...(proposalAsks.length > 0 && {
+                  group: groupAt({ d, kind, target, values }),
+                }),
                 name: [
                   d.source.name,
                   t(`web.import.kind.${kind}`),
@@ -2276,6 +2564,13 @@ export function OpenImport({
                             )
                           : words.columnName(d.table?.headers ?? [], target),
                   ...(values ? [words.valueCount(values)] : []),
+                  ...(proposalAsks.length > 0
+                    ? [
+                        proposalCopy.records(
+                          kindTable(d, kind)?.rows.length ?? 0,
+                        ),
+                      ]
+                    : []),
                 ].join(" · "),
               }))}
               rest={tab === "sheet" ? undecided.length : 0}
@@ -2322,6 +2617,7 @@ export function OpenImport({
                   shown=""
                   only={pairsOnly ? showing.length : undefined}
                 >
+                  {lastAnswer}
                   {mergeAction}
                   {peopleDone}
                   {filter === "error" ? download : null}
@@ -2358,6 +2654,7 @@ export function OpenImport({
                       : words.rowsRead(table.rows.length)
                   }
                 >
+                  {lastAnswer}
                   {toDecide.length > 0 && filter !== "missing" ? (
                     <button
                       type="button"
@@ -2401,7 +2698,12 @@ function DecideList({
   onLeaveRest,
   onClose,
 }: {
-  names: readonly { key: string; name: string }[];
+  names: readonly {
+    key: string;
+    name: string;
+    at: number;
+    group?: ProposalGroup;
+  }[];
   left: number;
   rest: number;
   onDecide: (target: number) => void;
@@ -2416,15 +2718,25 @@ function DecideList({
         if (event.key === "Escape") onClose();
       }}
     >
-      <ul>
-        {names.map(({ key, name }, target) => (
-          <li key={key}>
-            <button type="button" onClick={() => onDecide(target)}>
-              {name}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <div className="import-decide-lines">
+        {proposalGroups.map((group) => {
+          const lines = names.filter((n) => n.group === group);
+          return lines.length ? (
+            <div key={group ?? ""}>
+              {group ? <h3>{t(`web.import.ai.${group}`)}</h3> : null}
+              <ul>
+                {lines.map(({ key, name, at }) => (
+                  <li key={key}>
+                    <button type="button" onClick={() => onDecide(at)}>
+                      {name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null;
+        })}
+      </div>
       {rest > 0 ? (
         <footer>
           <button

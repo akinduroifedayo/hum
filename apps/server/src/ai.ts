@@ -1,4 +1,9 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  randomBytes,
+} from "node:crypto";
 import fs from "node:fs";
 import { isIP } from "node:net";
 import {
@@ -8,6 +13,7 @@ import {
   withActor,
 } from "@hum/db";
 import {
+  type Action,
   AI_FEATURES,
   type AiFeature,
   type AiInstall,
@@ -18,6 +24,7 @@ import {
   type AiSettingsView,
   type AiSetupMode,
   type AiStatus,
+  aiFeatureOn,
   aiFeatures,
   isAiSetupMode,
 } from "@hum/session";
@@ -25,6 +32,8 @@ import type { Pool, PoolClient } from "pg";
 import {
   actAs,
   type HeldRoles,
+  holdRoles,
+  mayDo,
   mayEditSite,
   rolesAt,
   siteVisibleTo,
@@ -377,7 +386,7 @@ function statusOf(policy: Policy): AiStatus {
 
 function featuresOf(row: AiRow | null): Record<AiFeature, boolean> {
   return Object.fromEntries(
-    aiFeatures.map((f) => [f, row?.features[f] !== false]),
+    aiFeatures.map((f) => [f, aiFeatureOn(f, row?.features[f])]),
   ) as Record<AiFeature, boolean>;
 }
 
@@ -486,10 +495,25 @@ export type AiSendResult =
         | "site_missing"
         | "feature_off"
         | "unavailable"
-        | "refused_field";
+        | "refused_field"
+        /** Who asked may not use the feature at the site now. */
+        | "not_allowed";
       field?: string;
     }
   | { sent: false; reason: "unreachable" };
+
+/** What a person needs at the site for a feature that goes out only in their name. */
+const SENDER_NEEDS: Partial<Record<AiFeature, Action>> = {
+  import_matching: "importRecords",
+};
+
+type Sent = Extract<AiSendResult, { sent: true }>;
+
+/** Which destination got a request, and a checksum of the exact bytes it was sent. */
+export interface AiReceipt {
+  profile: AiProfileView;
+  sha256: string;
+}
 
 /** The only way AI feature code reaches a provider. Nothing in the browser calls it. */
 export interface AiGateway {
@@ -506,7 +530,18 @@ export interface AiGateway {
     input: Record<string, unknown>,
     /** Ends the request before the gateway's own time limit. */
     signal?: AbortSignal,
+    /** Who asks. A feature in `SENDER_NEEDS` goes nowhere without them. */
+    person?: string,
   ): Promise<AiSendResult>;
+}
+
+/** The gateway, for a feature that keeps a record of what was asked. */
+export interface AiReceiptGateway extends AiGateway {
+  send(
+    ...request: Parameters<AiGateway["send"]>
+  ): Promise<
+    Exclude<AiSendResult, { sent: true }> | (Sent & { receipt: AiReceipt })
+  >;
 }
 
 export function createAiGateway({
@@ -517,7 +552,7 @@ export function createAiGateway({
   pool: Pool;
   config: AiConfig;
   fetch?: typeof fetch;
-}): AiGateway {
+}): AiReceiptGateway {
   return {
     async ready(siteId, feature, db = pool) {
       const site = await db.query(
@@ -532,57 +567,78 @@ export function createAiGateway({
       );
     },
 
-    async send(siteId, feature, input, signal) {
+    async send(siteId, feature, input, signal, person) {
       const limit = AbortSignal.timeout(SEND_TIMEOUT_MS);
-      const response = await withActor<Response | AiSendResult>(
-        pool,
-        "system:ai",
-        async ({ client }) => {
-          await lockSite(client, siteId, "shared");
-          const site = await client.query(
-            "SELECT id FROM site WHERE id = $1 AND deleted_at IS NULL",
-            [siteId],
-          );
-          if (site.rowCount === 0)
-            return { sent: false, reason: "site_missing" };
-          const row = await readRow(client, siteId);
-          const policy = policyFor(config, siteId, row);
-          if (policy.kind === "off") return { sent: false, reason: "site_off" };
-          if (!featuresOf(row)[feature])
-            return { sent: false, reason: "feature_off" };
-          if (policy.kind === "unavailable")
-            return { sent: false, reason: "unavailable" };
-          const payload = projectPayload(feature, input);
-          if (!payload.ok)
-            return {
-              sent: false,
-              reason: "refused_field",
-              field: payload.field,
-            };
-          try {
-            return await fetchImpl(
-              endpoint(policy.profile, policy.profile.request_path),
-              {
-                method: "POST",
-                headers: {
-                  "content-type": "application/json",
-                  ...authorization(policy.secret()),
-                },
-                body: JSON.stringify({ feature, data: payload.data }),
-                redirect: "error",
-                signal: signal ? AbortSignal.any([signal, limit]) : limit,
+      const answered = await withActor<
+        | { response: Response; receipt: AiReceipt }
+        | Exclude<AiSendResult, { sent: true }>
+      >(pool, "system:ai", async ({ client }) => {
+        await lockSite(client, siteId, "shared");
+        const site = await client.query(
+          "SELECT id FROM site WHERE id = $1 AND deleted_at IS NULL",
+          [siteId],
+        );
+        if (site.rowCount === 0) return { sent: false, reason: "site_missing" };
+        const row = await readRow(client, siteId);
+        const policy = policyFor(config, siteId, row);
+        if (policy.kind === "off") return { sent: false, reason: "site_off" };
+        if (!featuresOf(row)[feature])
+          return { sent: false, reason: "feature_off" };
+        if (policy.kind === "unavailable")
+          return { sent: false, reason: "unavailable" };
+        const payload = projectPayload(feature, input);
+        if (!payload.ok)
+          return {
+            sent: false,
+            reason: "refused_field",
+            field: payload.field,
+          };
+        const sent = JSON.stringify({ feature, data: payload.data });
+        const needs = SENDER_NEEDS[feature];
+        if (needs) {
+          if (!person) return { sent: false, reason: "not_allowed" };
+          await client.query("SAVEPOINT sender");
+          await holdRoles(client, person);
+          if (!(await mayStill(client, person, siteId, needs)))
+            return { sent: false, reason: "not_allowed" };
+        }
+        try {
+          const started = fetchImpl(
+            endpoint(policy.profile, policy.profile.request_path),
+            {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                ...authorization(policy.secret()),
               },
-            );
-          } catch {
-            return { sent: false, reason: "unreachable" };
-          }
-        },
-      );
-      if (!(response instanceof Response)) return response;
+              body: sent,
+              redirect: "error",
+              signal: signal ? AbortSignal.any([signal, limit]) : limit,
+            },
+          );
+          // Their roles are held until the request has started, never for its answer.
+          const [response] = await Promise.all([
+            started,
+            needs && client.query("ROLLBACK TO SAVEPOINT sender"),
+          ]);
+          return {
+            response,
+            receipt: {
+              profile: view(policy.profile),
+              sha256: createHash("sha256").update(sent).digest("hex"),
+            },
+          };
+        } catch {
+          return { sent: false, reason: "unreachable" };
+        }
+      });
+      if ("sent" in answered) return answered;
+      const { response, receipt } = answered;
       return {
         sent: true,
         status: response.status,
         body: await response.json().catch(() => null),
+        receipt,
       };
     },
   };
@@ -624,6 +680,25 @@ async function access(
   const held = await rolesAt(db, personId, siteId);
   return mayEditSite(held) ? { held } : { error: NOT_ALLOWED };
 }
+
+async function mayStill(
+  client: PoolClient,
+  person: string,
+  siteId: string,
+  action: Action,
+): Promise<boolean> {
+  const site = await client.query(
+    `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+    [person, siteId],
+  );
+  return (
+    site.rowCount !== 0 && mayDo(await rolesAt(client, person, siteId), action)
+  );
+}
+
+/** Holds the site's AI settings as they are until this transaction ends. */
+export const holdAiSettings = (client: PoolClient, siteId: string) =>
+  lockSite(client, siteId, "shared");
 
 async function lockSite(
   client: PoolClient,

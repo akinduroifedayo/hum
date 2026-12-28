@@ -4,6 +4,9 @@ import {
   type ImportFileProblem,
   type ImportFileSent,
   type ImportPreview,
+  type ImportProposalOffer,
+  type ImportProposalsRead,
+  type ImportProposalsRequest,
   type ImportReport,
   type ImportRequest,
   type ImportSet,
@@ -16,6 +19,8 @@ import {
   parseImportFile,
   parseImportFileSent,
   parseImportPreview,
+  parseImportProposalOffer,
+  parseImportProposals,
   parseImportReport,
   parseImportSources,
   parseImportSourcesNeeded,
@@ -69,6 +74,7 @@ function parseError(body: unknown): ImportCallError | null {
     case "role_refused":
     case "needs_identifying_column":
     case "nothing_new":
+    case "proposals_mismatch":
     case "id_taken":
     case "signed_out":
     case "session_ended":
@@ -148,6 +154,18 @@ export interface MatchEdit {
   name: string | null;
 }
 
+/** A refusal with what the person can do next. Without an offer they can't ask here at all. */
+export type ProposalsCallError = ImportCallError & {
+  offer?: ImportProposalOffer;
+};
+
+function parseProposalsError(body: unknown): ProposalsCallError | null {
+  const error = parseError(body);
+  return error && typeof body === "object" && body !== null && "offer" in body
+    ? { ...error, offer: parseImportProposalOffer(body.offer) }
+    : error;
+}
+
 export interface ImportApi {
   read(
     siteId: string,
@@ -164,6 +182,12 @@ export interface ImportApi {
     request: ImportRequest | ImportSet,
     signal?: AbortSignal,
   ): Promise<ImportResultOf<ImportPreview>>;
+  /** Asks the site's AI what the files hold. Sent again with the same id, it asks once. */
+  propose(
+    siteId: string,
+    request: ImportProposalsRequest,
+    signal: AbortSignal,
+  ): Promise<api.Result<ImportProposalsRead, ProposalsCallError>>;
   run(
     siteId: string,
     request:
@@ -172,6 +196,8 @@ export interface ImportApi {
           id: string;
           digest: string;
           save?: SaveMatches[];
+          /** The answered proposals the person decided on. */
+          proposals?: string;
         }),
   ): Promise<ImportResultOf<ImportReport>>;
   /** Sends one photo, document or ZIP beside the files, or with `sized` only its size. */
@@ -202,6 +228,7 @@ export function createImportApi(
   fetchImpl: api.Fetch = api.humFetch,
 ): ImportApi {
   const call = api.createCaller(fetchImpl, parseError);
+  const askAi = api.createCaller(fetchImpl, parseProposalsError);
   const at = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}/imports`;
   const batch = (siteId: string, id: string) =>
@@ -223,6 +250,12 @@ export function createImportApi(
         `${at(siteId)}/preview`,
         { method: "POST", body, ...(signal && { signal }) },
         parseImportPreview,
+      ),
+    propose: (siteId, body, signal) =>
+      askAi(
+        `${at(siteId)}/proposals`,
+        { method: "POST", body, signal },
+        parseImportProposals,
       ),
     run: (siteId, body) =>
       call(at(siteId), { method: "POST", body }, parseImportReport),

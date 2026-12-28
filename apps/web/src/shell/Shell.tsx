@@ -7,6 +7,7 @@ import { PurchaseOrderPage } from "../PurchaseOrderPage.tsx";
 import { shouldResetPurchasesOnNav } from "../purchase-stock-alert.ts";
 import "../delivery-log.css";
 import "../import.css";
+import "../import-proposals.css";
 import "../request-view.css";
 import {
   type AssetFlagsView,
@@ -4214,6 +4215,7 @@ export function Shell({
               session={session}
               organisation={sites.organisation}
               api={importApi}
+              ai={ai?.api}
               online={sites.online}
               layout={layout}
               narrow={nav === "bar"}

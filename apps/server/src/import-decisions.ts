@@ -1,0 +1,194 @@
+import { isDeepStrictEqual } from "node:util";
+import {
+  type ImportFieldWord,
+  type ImportKind,
+  type ImportSplit,
+  type ImportSystemHint,
+  importKinds,
+  type KindChoice,
+} from "@hum/session";
+import { columnId, sheetId } from "./import-ai-input.ts";
+import { kindValue } from "./import-ai-outputs.ts";
+import type { ChosenSheet, ReadSet } from "./import-sources.ts";
+
+/** What a kind column's values mean, by Hum's own words for them. */
+export interface StoredSplit {
+  column: string;
+  choices: { value: string; kind: KindChoice }[];
+}
+
+/** What the AI proposed, with its reason: its own words, for the person deciding and nowhere else. */
+export interface StoredProposal<T> {
+  values: T[];
+  reason: string;
+}
+
+/** A sheet the AI was asked about, as `import_proposal_set` keeps it. */
+export interface StoredSheet {
+  id: string;
+  header_row: number;
+  rows: number;
+  /** Null when it couldn't place them, or a person had confirmed them. */
+  kinds: StoredProposal<ImportKind> | null;
+  split: StoredSplit | null;
+  /** Every column sent, by Hum's words for its heading. `fields` is null when it couldn't place it. */
+  columns: {
+    id: string;
+    heading: string;
+    fields: StoredProposal<ImportFieldWord> | null;
+  }[];
+}
+
+export interface StoredFile {
+  sha256: string;
+  system: ImportSystemHint | null;
+  sheets: StoredSheet[];
+}
+
+type Decided = "accepted" | "edited" | "rejected";
+
+export interface ImportDecision {
+  target: string;
+  about: "kinds" | "split" | "field";
+  heading: string | null;
+  proposed: unknown;
+  used: unknown;
+  decision: Decided;
+  row_count: number;
+}
+
+/** One spelling for each set of words, so equal ones compare equal. */
+export const sorted = <T extends string>(words: Iterable<T>): T[] =>
+  [...words].sort();
+
+/** A split in Hum's words for its values. One Hum has no word for is dropped, as no cell is kept. */
+export function splitWords(
+  sheet: string,
+  { column, choices }: ImportSplit,
+): StoredSplit {
+  const words = new Map<string, StoredSplit["choices"][number]>();
+  for (const { value, kind } of choices) {
+    const word = kindValue(value)?.word;
+    if (word) words.set(`${word} ${kind}`, { value: word, kind });
+  }
+  return {
+    column: columnId(sheet, column),
+    choices: sorted(words.keys()).flatMap((key) => words.get(key) ?? []),
+  };
+}
+
+function decide(
+  proposed: unknown,
+  used: unknown,
+): Pick<ImportDecision, "proposed" | "used" | "decision"> {
+  const decision =
+    used === null
+      ? "rejected"
+      : isDeepStrictEqual(used, proposed)
+        ? "accepted"
+        : "edited";
+  return { proposed, used, decision };
+}
+
+/** How many rows these kinds of record are read from. */
+function rowsOf(chosen: ChosenSheet, kinds: readonly string[]): number {
+  if (!chosen.groups) return chosen.rows.length;
+  return [...chosen.groups]
+    .filter(([kind]) => kinds.includes(kind))
+    .reduce((sum, [, rows]) => sum + rows.length, 0);
+}
+
+function sheetDecisions(
+  sheet: StoredSheet,
+  chosen: ChosenSheet | undefined,
+): ImportDecision[] {
+  const rows = chosen ? chosen.rows.length : sheet.rows;
+  const kinds = chosen?.mappings.map(({ kind }) => kind) ?? [];
+  const decisions: ImportDecision[] = [];
+  const add = (
+    about: ImportDecision["about"],
+    outcome: ReturnType<typeof decide>,
+    row_count: number,
+  ) =>
+    decisions.push({
+      target: sheet.id,
+      about,
+      heading: null,
+      ...outcome,
+      row_count,
+    });
+  if (sheet.kinds)
+    add(
+      "kinds",
+      decide(sorted(sheet.kinds.values), kinds.length ? sorted(kinds) : null),
+      chosen && kinds.length ? rowsOf(chosen, kinds) : rows,
+    );
+  if (sheet.split)
+    add(
+      "split",
+      decide(
+        sheet.split,
+        chosen?.split ? splitWords(sheet.id, chosen.split) : null,
+      ),
+      rows,
+    );
+  for (const { id, heading, fields } of sheet.columns) {
+    if (!fields) continue;
+    const index = Number(/c(\d+)$/.exec(id)?.[1]) - 1;
+    const used = sorted(
+      chosen?.mappings.flatMap(({ kind, columns }) =>
+        columns[index] ? [`${kind}.${columns[index]}`] : [],
+      ) ?? [],
+    );
+    const outcome = decide(sorted(fields.values), used.length ? used : null);
+    // The rows it filled, or for a rejected one those it would have filled.
+    const held = importKinds.filter((kind) =>
+      (used.length ? used : fields.values).some((word) =>
+        word.startsWith(`${kind}.`),
+      ),
+    );
+    const applied = held.filter((kind) => kinds.includes(kind));
+    decisions.push({
+      target: id,
+      about: "field",
+      heading,
+      ...outcome,
+      row_count: chosen && applied.length ? rowsOf(chosen, applied) : rows,
+    });
+  }
+  return decisions;
+}
+
+/**
+ * What an import did with each proposal of a set, worked out from what it
+ * mapped. Null when the set isn't about these files, sheets and heading rows.
+ * A file or sheet the import leaves out rejects its proposals.
+ */
+export function importDecisions(
+  files: readonly StoredFile[],
+  { hashes, chosen }: Pick<ReadSet, "hashes" | "chosen">,
+): ImportDecision[] | null {
+  const taken = new Map<number, number>();
+  for (const [upload, hash] of hashes.entries()) {
+    const file = files.findIndex(
+      ({ sha256 }, at) => sha256 === hash && ![...taken.values()].includes(at),
+    );
+    if (file === -1) return null;
+    taken.set(upload, file);
+  }
+  const bySheet = new Map(
+    chosen.map((sheet) => [
+      sheetId(taken.get(sheet.upload) ?? -1, sheet.position),
+      sheet,
+    ]),
+  );
+  const asked = files.flatMap(({ sheets }) => sheets);
+  if (
+    asked.some(({ id, header_row }) => {
+      const sheet = bySheet.get(id);
+      return sheet && sheet.header_row !== header_row;
+    })
+  )
+    return null;
+  return asked.flatMap((sheet) => sheetDecisions(sheet, bySheet.get(sheet.id)));
+}

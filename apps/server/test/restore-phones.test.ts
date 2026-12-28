@@ -62,12 +62,18 @@ const RESTORES = [
   "0200_after_restore.sql",
   "0211_restore_job_runner.sql",
 ];
-const LATER_TABLES = ["import_batch_missing", "import_batch_refresh"];
+const LATER_TABLES = [
+  "import_batch_missing",
+  "import_batch_refresh",
+  "import_proposal_decision",
+  "import_proposal_set",
+];
 const LATER_IMPORTS = [
   "0212_import_parts.sql",
   "0213_import_people.sql",
   "0217_import_refresh.sql",
   "0224_import_refresh_undo.sql",
+  "0226_import_proposals.sql",
 ];
 /** It changes a function 0169 makes, so no release has it without that one. */
 const SOURCES = "0171_import_sources.sql";
