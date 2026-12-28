@@ -9,7 +9,14 @@ import {
   type SiteCrew,
   type WorkSubType,
 } from "@hum/session";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { Result } from "../api-call.ts";
 import type { AssetsApi } from "../assets-api.ts";
 import type { DocumentsApi } from "../documents-api.ts";
@@ -93,6 +100,20 @@ export function usePmRead<T>(
     setAttempt((n) => n + 1);
   }, []);
 
+  // What is open now, for a callback that answers after its own key or access was left.
+  const current = useRef({ key, opening });
+  useLayoutEffect(() => {
+    current.current = { key, opening };
+  }, [key, opening]);
+  const isCurrent = useCallback(
+    () => current.current.key === key && current.current.opening === opening,
+    [key, opening],
+  );
+  /** `reload`, unless another key or access has opened since. */
+  const reloadCurrent = useCallback(() => {
+    if (isCurrent()) reload();
+  }, [isCurrent, reload]);
+
   const invalidate = useCallback(() => {
     latest.current = new Map(latest.current).set(
       key,
@@ -138,15 +159,27 @@ export function usePmRead<T>(
     };
   }, [access, attempt, change, enabled, key, load, online, onSignedOut]);
 
-  /** Shows an answer asked for while this `put` was current; reads again if the key changed since. */
+  /**
+   * Keeps an answer asked for while this `put` was current, unless a later
+   * change is already confirmed. If the key changed since and is still open, it
+   * waits for a new read.
+   */
   const put = useCallback(
     (value: T) => {
+      if (current.current.opening !== opening) return;
       setSaved((was) =>
-        new Map(was).set(key, { value, at: new Date().toISOString(), change }),
+        (was.get(key)?.change ?? 0) > change
+          ? was
+          : new Map(was).set(key, {
+              value,
+              at: new Date().toISOString(),
+              change,
+            }),
       );
-      if ((latest.current.get(key) ?? 0) !== change) reload();
+      if (isCurrent() && (latest.current.get(key) ?? 0) !== change)
+        invalidate();
     },
-    [key, change, reload],
+    [key, opening, change, isCurrent, invalidate],
   );
 
   return {
@@ -159,6 +192,7 @@ export function usePmRead<T>(
         : null,
     busy: enabled && online && busy,
     reload,
+    reloadCurrent,
     put,
     change,
     /** The `change` the saved answer was asked for after. */
@@ -467,7 +501,7 @@ export function usePms({
     list: { ...pmRows, reload: reloadList },
     routes,
     /** The opened PM, when it is an asset's; `route` holds it when it is a route. */
-    detail: { ...answer, saved: detail },
+    detail: { ...answer, saved: detail, reload: answer.reloadCurrent },
     route,
     siteShare: share.saved?.value ?? null,
     reloadShare: share.reload,
