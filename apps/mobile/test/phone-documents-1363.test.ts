@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { after, describe, it, mock } from "node:test";
+import { after, afterEach, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
@@ -51,6 +51,10 @@ mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
 
 /** Files kept in this test and nowhere else. */
 let fetches: () => boolean = () => true;
+/** Settles as the phone's own copy does: at once, unless a test holds it. */
+let copying: () => Promise<void> = async () => {};
+/** Copies begun and not finished: nothing can be read there yet. */
+const unfinished = new Set<string>();
 class PhoneFile {
   uri: string;
   size = 0;
@@ -61,9 +65,16 @@ class PhoneFile {
     if (!fetches()) throw new Error("no answer");
     to.size = arrived.length || 1200;
   }
-  copy = press;
+  copy = async (to: PhoneFile) => {
+    unfinished.add(to.uri);
+    await copying();
+    unfinished.delete(to.uri);
+  };
   create = press;
-  bytes = async () => arrived;
+  bytes = async () => {
+    if (unfinished.has(this.uri)) throw new Error("no such file");
+    return arrived;
+  };
   write = (text: string) => written.push(text);
 }
 let arrived: Uint8Array = new Uint8Array();
@@ -160,6 +171,12 @@ const viewer = (
   };
   return { show, tell, sent, shared, copies };
 };
+/** Holds every copy until `finish`, or until `fail` refuses it. */
+const holdCopies = () => {
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  copying = () => promise;
+  return { finish: resolve, fail: () => reject(new Error("disk full")) };
+};
 const fetched = async (at: { show: () => Drawn }) => {
   at.show();
   for (let i = 0; i < 12; i++) await new Promise((done) => setImmediate(done));
@@ -173,6 +190,10 @@ const opened = async (shown?: Shown, look?: Look) => {
 };
 
 describe("a document's file", () => {
+  afterEach(() => {
+    copying = async () => {};
+    unfinished.clear();
+  });
   const zoom = ["[Zoom out]", "[Zoom in]", "[Fit]"];
   const zoomOff = ["[Zoom out, off]", "[Zoom in, off]", "[Fit, off]"];
   const spins = (drawn: Drawn) =>
@@ -270,13 +291,14 @@ describe("a document's file", () => {
     const cell =
       "\ufeff  1. Isolate → tag\r\n\t<b>2.</b> Lock\r3. Try – 锁定 \n";
     /** `bytes` arrive for the version whose text is `cell`. */
-    const read = (bytes: Uint8Array, imported = true) => {
+    const read = (bytes: Uint8Array, imported = true, shown: Shown = {}) => {
       arrived = bytes;
       const held = new TextEncoder().encode(cell);
       return opened(
         {
           mime: "text/plain",
           approving: true,
+          ...shown,
           file: {
             byte_size: held.length,
             digest: mediaDigest([sha256(held)]),
@@ -316,6 +338,39 @@ describe("a document's file", () => {
       assert.equal(zoomed(), 1);
     });
 
+    const kept = { online: false, local: "file:///kept.txt" };
+    it("opens the phone's copy with no signal, once it is copied whole", async () => {
+      const copy = holdCopies();
+      const held = new TextEncoder().encode(cell);
+      const at = await read(held, true, kept);
+      assert.deepEqual(screen(at.show()), [...zoomOff, "[Download]"]);
+      assert.equal(at.copies.at(-1), null);
+      copy.finish();
+      await fetched(at);
+      assert.equal(
+        named(at.show(), "VerbatimText").props.children,
+        cell.replace(/\r\n?/g, "\n"),
+      );
+      assert.deepEqual(at.copies.at(-1), {
+        versionId: "v1",
+        uri: "file:///copy/source.plain",
+        digest: mediaDigest([sha256(held)]),
+      });
+    });
+
+    it("says when the phone's copy can't be copied, and tries again", async () => {
+      const copy = holdCopies();
+      const at = await read(new TextEncoder().encode(cell), true, kept);
+      copy.fail();
+      await fetched(at);
+      assert.deepEqual(screen(at.show()), broken);
+      assert.equal(at.copies.at(-1), null);
+      holdCopies().finish();
+      tap(button(at.show(), "Try again"));
+      await fetched(at);
+      assert.ok(named(at.show(), "VerbatimText"));
+    });
+
     it("isn't shown or offered when another file, a cut one or no text arrives", async () => {
       const held = new TextEncoder().encode(cell);
       const other = held.slice();
@@ -347,6 +402,37 @@ describe("a document's file", () => {
       "[Download]",
       "Page 1 of 1",
     ]);
+  });
+
+  it("opens a PDF's page only once the page is copied whole", async () => {
+    const copy = holdCopies();
+    const at = await opened();
+    const frames = () =>
+      at.show().parts.filter((p) => typeName(p) === "WebView").length;
+    assert.equal(frames(), 0);
+    copy.finish();
+    await fetched(at);
+    assert.equal(frames(), 1);
+  });
+
+  it("shares the phone's copy only once it is copied whole", async () => {
+    const lines = { mime: "text/csv", online: false, local: "file:///kept" };
+    const copy = holdCopies();
+    const at = await opened(lines);
+    tap(button(at.show(), "Download"));
+    await fetched(at);
+    assert.deepEqual(at.shared, []);
+    copy.finish();
+    await fetched(at);
+    assert.deepEqual(at.shared, ["file:///copy/Compressor manual.pdf"]);
+
+    const refused = holdCopies();
+    const none = await opened(lines);
+    tap(button(none.show(), "Download"));
+    refused.fail();
+    await fetched(none);
+    assert.deepEqual(none.shared, []);
+    assert.ok(screen(none.show()).includes("Couldn’t download file."));
   });
 
   it("gives the one who approves it the copy on the screen", async () => {
