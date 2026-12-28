@@ -31,7 +31,11 @@ export function similarReader(
 
 /** Null means the sheet did not receive a completed attempt. */
 export function fixSync(start: SyncLane["sync"]) {
-  return (signal: AbortSignal, trigger: Trigger = "sync") =>
+  return (
+    signal: AbortSignal,
+    trigger: Trigger = "sync",
+    onFailure?: () => void,
+  ) =>
     new Promise<boolean | null>((resolve) => {
       if (signal.aborted) {
         resolve(false);
@@ -48,9 +52,10 @@ export function fixSync(start: SyncLane["sync"]) {
       }
       signal.addEventListener("abort", abort);
       start(trigger, (success, skipped) => {
+        if (signal.aborted) return;
+        if (!success && !skipped) onFailure?.();
         // Let the phone render the outbox and rows updated by this run first.
-        if (!signal.aborted)
-          settle = setTimeout(() => done(skipped ? null : success), 0);
+        settle = setTimeout(() => done(skipped ? null : success), 0);
       });
     });
 }

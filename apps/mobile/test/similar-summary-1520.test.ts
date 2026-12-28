@@ -344,6 +344,7 @@ function phone(
     },
   };
   const announced: string[] = [];
+  const AppState = { currentState: "active" as string | null };
   const AccessibilityInfo = {
     announceForAccessibility: (message: string) => announced.push(message),
   };
@@ -394,7 +395,7 @@ function phone(
       world,
       "../test/similar-fixes-probe.tsx",
       "SimilarFixes",
-      { ...similarStandIns, AccessibilityInfo },
+      { ...similarStandIns, AccessibilityInfo, AppState },
       similarSources,
     );
     return {
@@ -412,6 +413,7 @@ function phone(
   };
   return {
     announced,
+    AppState,
     asked,
     data,
     props,
@@ -892,9 +894,10 @@ describe("when the work it lists changes on the phone", () => {
         end: (sent: boolean | null) => Promise<void>;
       }[] = [];
       Object.assign(p.data.similar, {
-        sync: (signal: AbortSignal, trigger?: string) =>
+        sync: (signal: AbortSignal, trigger?: string, onFailure?: () => void) =>
           new Promise<boolean | null>((done) => {
             const end = (sent: boolean | null) => {
+              if (sent === false && !signal.aborted) onFailure?.();
               done(sent);
               return land();
             };
@@ -973,6 +976,58 @@ describe("when the work it lists changes on the phone", () => {
       assert.match(await still(), /Couldn’t look/);
       assert.deepEqual([syncs.length, p.reads(), p.asked.length], [2, 1, 1]);
       assert.deepEqual(p.announced, [failureText, failureText]);
+    });
+
+    for (const [atSettlement, atRender] of [
+      ["background", "background"],
+      ["inactive", "inactive"],
+      ["background", "active"],
+      ["active", "inactive"],
+      [null, "active"],
+    ] as const)
+      it(`keeps a refusal silent with AppState ${atSettlement} at settlement and ${atRender} at render`, async () => {
+        const { p, syncs, correct, still } = await correcting();
+        const failureText = "Couldn’t look for similar work";
+        correct("Pulley loose");
+        assert.equal(syncs.length, 1);
+        p.AppState.currentState = atSettlement;
+        await syncs[0]?.end(false);
+        p.AppState.currentState = atRender;
+        assert.match(await still(), /Couldn’t look.*Belt slipping/);
+        assert.deepEqual(p.announced, []);
+
+        p.AppState.currentState = "active";
+        assert.match(await still(), /Couldn’t look/);
+        assert.deepEqual(p.announced, []);
+
+        p.tap("Try again");
+        await still();
+        assert.equal(syncs.length, 2);
+        await syncs[1]?.end(false);
+        assert.match(await still(), /Couldn’t look/);
+        assert.deepEqual(p.announced, [failureText]);
+      });
+
+    it("keeps a background refusal silent when its sync timer runs after resume", async () => {
+      const p = phone();
+      let finish: Parameters<Parameters<typeof fixesModel.fixSync>[0]>[1];
+      Object.assign(p.data.similar, {
+        sync: fixesModel.fixSync((_trigger, done) => {
+          finish = done;
+        }),
+      });
+      await p.show();
+      p.notes.set(job(2).id, { ...NOTES, cause: "Pulley loose" });
+      holds(p, job(2, { details_unsent: true }), job(1));
+      p.draw();
+      assert.ok(finish);
+      p.AppState.currentState = "background";
+      finish(false);
+      p.AppState.currentState = "active";
+      mock.timers.tick(1);
+      await land();
+      assert.match(p.text(), /Couldn’t look.*Belt slipping/);
+      assert.deepEqual(p.announced, []);
     });
 
     it("does not replay a failure that settled under an earlier record", async () => {

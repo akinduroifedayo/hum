@@ -9,7 +9,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { AccessibilityInfo, useWindowDimensions, View } from "react-native";
+import {
+  AccessibilityInfo,
+  AppState,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { WordsBy } from "../agents/WordsBy";
 import { SourceLink } from "../pms/drafts/ui";
 import { Layer } from "../pms/PmPages";
@@ -104,7 +109,7 @@ function useFixes(
     basis: Basis;
     /** What the phone held when it could not ask again, so only a later change retries. */
     refusedAt?: Basis;
-    syncFailed?: true;
+    syncFailure?: { foreground: boolean };
   } | null>(null);
   const last = loaded?.request.question === question ? loaded : null;
   const stock = data.partIssueAccess?.revision;
@@ -136,7 +141,11 @@ function useFixes(
       // Words changed here have to reach Hum before it can list them.
       if (last?.fixes && (last.refusedAt || mustSend.current)) {
         const tapped = last.request.attempt !== request.attempt;
-        const sent = await sync?.(signal, tapped ? "try-again" : "sync");
+        let foreground = false;
+        const sent = await sync?.(signal, tapped ? "try-again" : "sync", () => {
+          // Capture activity before the sync helper defers updating the list.
+          foreground = AppState.currentState === "active";
+        });
         if (signal.aborted) return;
         // A newer edit may still be queued even when this run succeeded.
         if (
@@ -157,7 +166,7 @@ function useFixes(
             fixes,
             basis: last.basis,
             refusedAt: basis,
-            ...(sent === false && { syncFailed: true }),
+            ...(sent === false && { syncFailure: { foreground } }),
           });
           return;
         }
@@ -213,7 +222,7 @@ function useFixes(
     fixes,
     partial,
     failed,
-    refusal: failed && last?.syncFailed ? last.refusedAt : undefined,
+    refusal: failed ? last?.syncFailure : undefined,
     /** The list is all Hum gave, and the phone still holds that work as it did then. */
     whole:
       !!last?.fixes &&
@@ -287,7 +296,15 @@ export function useSimilarFixes({
   useEffect(() => {
     if (!refusal || seenRefusal.current === refusal) return;
     seenRefusal.current = refusal;
-    if (platform === "ios" && shown && !nested && liveFailure)
+    // A refusal can settle before React commits the failure notice.
+    if (
+      platform === "ios" &&
+      refusal.foreground &&
+      AppState.currentState === "active" &&
+      shown &&
+      !nested &&
+      liveFailure
+    )
       AccessibilityInfo.announceForAccessibility(t("mobile.similar.failed"));
   }, [refusal, platform, shown, nested, liveFailure]);
   const count = liveFailure
