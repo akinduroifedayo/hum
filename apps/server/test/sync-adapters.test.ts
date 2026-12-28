@@ -58,6 +58,7 @@ describe("sync table adapters", () => {
           {
             drafting: NO_DRAFTING,
             changeId: sent.change_id,
+            seen: { deviceId: "d", versions: sent.base },
           },
         ),
         null,

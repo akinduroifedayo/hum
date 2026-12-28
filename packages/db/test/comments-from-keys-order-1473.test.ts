@@ -10,7 +10,8 @@ import { freshDatabase } from "../src/testing.ts";
 // 0173 runs before 0176, 0178 and 0185 on a new install, and after them on one
 // that took those first (#1473). 0169 (#1478) and 0171 (#1479) run before 0173, or
 // after it. 0171 replaces a function 0169 makes, 0212 and 0213 widen the kind check
-// 0171 adds to import_batch_row, and 0217 widens the result check 0171 sets.
+// 0171 adds to import_batch_row, 0217 widens the result check it sets, and
+// 0224 replaces the import link guard from 0171.
 // Each order must end the same, and keep every row the install had. Invented
 // sample data only.
 
@@ -19,6 +20,7 @@ const LATE_IMPORT_SOURCES = [
   "0212_import_parts.sql",
   "0213_import_people.sql",
   "0217_import_refresh.sql",
+  "0224_import_refresh_undo.sql",
 ];
 // 0195 was on main when 0173 landed. Newer grants (0209) depend on 0173.
 const AFTER_COMMENTS = fs

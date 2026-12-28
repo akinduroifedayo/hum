@@ -12,7 +12,12 @@ import { Tab, TabList, TabPanel, Tabs } from "@/tabs.tsx";
 import { importFieldName, importCopy as words } from "../import-copy.ts";
 import type { Filter } from "../import-model.ts";
 import { newPeople } from "../import-people.ts";
-import { ImportCountsTable, ImportFilters, KeptList } from "./ImportParts.tsx";
+import {
+  ImportCountsTable,
+  ImportFilters,
+  KeptList,
+  RefreshUndo,
+} from "./ImportParts.tsx";
 import {
   DownloadErrors,
   firstColumns,
@@ -220,7 +225,19 @@ export function ImportReportView({
           {t("web.import.undo.by", { who: undone.by, when: when(undone.at) })}
         </p>
       ) : null}
-      {undone && kept.length === 0 ? (
+      {undone && report.refreshes ? (
+        <>
+          {report.counts.new > kept.length ? (
+            <p>
+              {t("web.import.undo.removed", {
+                count: report.counts.new - kept.length,
+                n: words.number(report.counts.new - kept.length),
+              })}
+            </p>
+          ) : null}
+          <RefreshUndo refreshes={report.refreshes} done />
+        </>
+      ) : undone && kept.length === 0 ? (
         <p>{t("web.import.undo.gone", { site: siteName })}</p>
       ) : null}
       {[

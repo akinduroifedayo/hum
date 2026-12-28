@@ -93,6 +93,7 @@ function draw(answers: [number, unknown][], report: object = REPORT) {
     opened,
     lost,
     tree: page.tree,
+    settle,
     dialog: () => one(page.tree(), "Modal").props,
     async ask() {
       button(page.tree(), "Undo Import 1").props.onClick();
@@ -107,6 +108,130 @@ function draw(answers: [number, unknown][], report: object = REPORT) {
 
 describe("undoing an import from its report (#1478)", () => {
   afterEach(unmountAll);
+  const refreshes = {
+    restored: 1,
+    edited: [{ ...asset(2, "North pump"), kind: "asset" }],
+  };
+  const refreshed = {
+    ...REPORT,
+    counts: { ...REPORT.counts, new: 0, refreshed: 2 },
+  };
+
+  it("explains refreshes alone and alongside removals after a change", async () => {
+    const page = draw([
+      [200, { ...ready("a", 0), refreshes }],
+      [
+        409,
+        {
+          error: "undo_changed",
+          undo: {
+            ...ready("b", 1),
+            refreshes: { restored: 2, edited: [] },
+          },
+        },
+      ],
+    ]);
+    await page.ask();
+    const body = () => renderToStaticMarkup(page.dialog().body);
+    assert.match(body(), /1 refreshed record goes back to its old values/);
+    assert.match(
+      body(),
+      /1 refreshed record stays as it is because it changed in Hum since/,
+    );
+    assert.match(body(), /AST-2.*North pump/);
+    await page.confirm();
+    assert.match(body(), /1 asset goes.*2 refreshed records go back/);
+    assert.doesNotMatch(body(), /North pump/);
+  });
+
+  it("checks only on click and names an edited blocker without calling it new", async () => {
+    const page = draw([[200, heldUpBy([asset(2, "North pump")])]], refreshed);
+    page.tree();
+    await page.settle();
+    await page.ask();
+    assert.equal(page.dialog().intro, "These records depend on the import.");
+    assert.match(
+      text(page.dialog().body),
+      /1 asset On 1 imported assetAST-2North pumpNothing has changed/,
+    );
+    assert.equal(text(page.dialog().actions), "Close");
+    assert.deepEqual(
+      page.sent.map(([method]) => method),
+      ["GET"],
+    );
+  });
+
+  it("uses the report marker even before a later import, without a plan request", () => {
+    for (const report of [REPORT, refreshed]) {
+      const page = draw([], {
+        ...report,
+        before_restore: true,
+        undo_first: { id: OTHER, number: 2 },
+      });
+      assert.equal(
+        text(page.tree()),
+        "Hum was restored from an export since Import 1, so this import can’t be undone.",
+      );
+      assert.deepEqual(page.sent, []);
+    }
+  });
+
+  it("never infers a restore from an older unavailable response", async () => {
+    const page = draw([[200, { state: "unavailable" }]], REPORT);
+    await page.ask();
+    assert.equal(text(page.tree()), "Import 1 can’t be undone");
+  });
+
+  it("replaces the confirmation if undo becomes unavailable", async () => {
+    const page = draw([
+      [200, { ...ready("a", 0), refreshes }],
+      [
+        409,
+        {
+          error: "undo_changed",
+          undo: { state: "unavailable", before_restore: true },
+        },
+      ],
+    ]);
+    await page.ask();
+    await page.confirm();
+    assert.throws(() => page.dialog(), /no Modal/);
+    assert.match(text(page.tree()), /restored from an export/);
+    assert.doesNotMatch(text(page.tree()), /Undo Import/);
+  });
+
+  it("reports old values and later edits separately from hidden assets", async () => {
+    const { ImportReportView } = await import(
+      "../src/import/ImportReportView.tsx"
+    );
+    for (const kept of [[], [{ ...asset(3, "Press"), reason: "retired" }]]) {
+      const page = mount(ImportReportView as Drawn["type"], {
+        report: parseImportReport({
+          ...refreshed,
+          counts: { ...refreshed.counts, new: kept.length ? 2 : 0 },
+          refreshes,
+          kept,
+          undone: { at: REPORT.created_at, by: REPORT.created_by },
+        }),
+        narrow: true,
+        siteName: "Plant",
+        when: () => "",
+        heading: { current: null },
+      });
+      const html = renderToStaticMarkup(page.tree() as React.ReactNode);
+      assert.doesNotMatch(html, /Everything it brought in/);
+      assert.match(
+        html,
+        /1 refreshed record went back.*1 refreshed record stayed.*AST-2.*North pump/,
+      );
+      if (kept.length)
+        assert.match(
+          html,
+          /Hum removed 1 record.*hidden from everyday lists.*Press.*Retired/,
+        );
+    }
+  });
+
   it("counts files once across sheets and kinds in the undo question", async () => {
     const source = (name: string) => ({
       name,

@@ -12,6 +12,7 @@ import {
   type ImportOutcome,
   type ImportPartChoices,
   type ImportPreview,
+  type ImportRefreshesUndone,
   type ImportSource,
   type ImportSplit,
   type ImportTable,
@@ -55,6 +56,52 @@ import {
   recordCount,
 } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+
+/** Later edits stay visible, separate from records hidden by undo. */
+export function RefreshUndo({
+  refreshes,
+  done = false,
+}: {
+  refreshes: ImportRefreshesUndone;
+  done?: boolean;
+}) {
+  const { restored, edited } = refreshes;
+  return (
+    <>
+      {restored > 0 ? (
+        <p>
+          {t(done ? "web.import.undo.restored" : "web.import.undo.restore", {
+            count: restored,
+            n: words.number(restored),
+          })}
+        </p>
+      ) : null}
+      {edited.length > 0 ? (
+        <>
+          <p>
+            {t(
+              done
+                ? "web.import.undo.leftEdited"
+                : "web.import.undo.leaveEdited",
+              {
+                count: edited.length,
+                n: words.number(edited.length),
+              },
+            )}
+          </p>
+          <ul className="import-kept">
+            {edited.map(({ id, code, name }) => (
+              <li key={id}>
+                <span className="import-file">{code}</span>
+                <span className="import-list-name">{name}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </>
+  );
+}
 
 /** Records an undone import kept, each with why. */
 export function KeptList({ kept }: { kept: readonly ImportKept[] }) {

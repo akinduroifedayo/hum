@@ -338,12 +338,13 @@ async function upgrades(t: TestContext, had: string[]) {
   for (const file of fs.readdirSync(migrationsDir))
     if (file.endsWith(".sql") && file <= LAST && file !== COMMENTS)
       include(file);
-  // Deployed main has the approval answers and all three import migrations.
+  // The starting install can already have the approval and import migrations.
   // Fresh installs apply the imports after 0210.
   include("0197_work_order_approval_answers.sql");
   include("0212_import_parts.sql");
   include("0213_import_people.sql");
   include("0217_import_refresh.sql");
+  include("0224_import_refresh_undo.sql");
   had.forEach(include);
   const time = { now: Date.now() };
   const h = await startSyncHarness({

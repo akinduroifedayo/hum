@@ -34,6 +34,12 @@ export interface AssetPlace {
   parent_id: string | null;
 }
 
+/** The asset's own fields that hold its place. */
+export const assetPlaceFields = [
+  "location_id",
+  "parent_id",
+] as const satisfies readonly (keyof AssetPlace)[];
+
 /**
  * Each command names what the person saw (`from`, `child_ids`), so one that
  * arrives after the asset changed under it is refused instead of guessed at.
