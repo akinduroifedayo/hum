@@ -1050,7 +1050,7 @@ describe("after a restore (#1487)", () => {
       const { alder, birch } = at;
       const expect = async (mail: string[], ai: string[]) => {
         const list = await r.list();
-        assert.deepEqual(list?.sites, { mail, ai });
+        assert.deepEqual(list?.sites, { mail, ai, automations: [] });
         assert.equal(list.remaining.mail, mail.length);
         assert.equal(list.remaining.ai, ai.length);
       };
