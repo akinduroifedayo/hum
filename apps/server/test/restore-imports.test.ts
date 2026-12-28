@@ -165,6 +165,9 @@ test("the report and both Undo routes respect the receiving install's receipt", 
         ],
         [],
         { site, batchId: live.id, remove: [], keep: [], blocked: [] },
+        // It refreshed nothing: none to put back, none left alone.
+        [],
+        [],
       ]),
     )
     .digest("hex");
