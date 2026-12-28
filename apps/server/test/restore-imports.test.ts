@@ -716,6 +716,7 @@ test("a mixed import keeps what it recorded and what its undo hid across two res
       location: 1,
       part: 0,
       person: 0,
+      work_order: 0,
       kept_locations: 0,
     });
     assert.ok((await on.undo(next.id)).undone);

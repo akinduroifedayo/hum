@@ -285,6 +285,12 @@ export async function readRequest(
         ...(confirmed_id_column === undefined ? {} : { confirmed_id_column }),
       };
       const kinds = new Set();
+      // Work orders name people too. One mapping carries what was decided.
+      const peopleKind = choice.mappings.some(
+        (m) => object(m) && m.kind === "person",
+      )
+        ? "person"
+        : "work_order";
       for (const raw of choice.mappings) {
         const mapping = readImportMapping(raw, table.headers.length);
         // The one-file request came before confirmed values.
@@ -293,7 +299,8 @@ export async function readRequest(
           (legacy &&
             (mapping.rules ||
               mapping.kind === "part" ||
-              mapping.kind === "person")) ||
+              mapping.kind === "person" ||
+              mapping.kind === "work_order")) ||
           kinds.has(mapping.kind)
         )
           return bad;
@@ -333,14 +340,14 @@ export async function readRequest(
           mapping,
           ...(placements && mapping.kind === "asset" ? { placements } : {}),
           ...(bins && mapping.kind === "part" ? { bins } : {}),
-          ...(people && mapping.kind === "person" ? { people } : {}),
+          ...(people && mapping.kind === peopleKind ? { people } : {}),
         });
       }
       if (contexts && Object.keys(contexts).some((k) => !kinds.has(k)))
         return bad;
       if (placements && !kinds.has("asset")) return bad;
       if (bins && !kinds.has("part")) return bad;
-      if (people && !kinds.has("person")) return bad;
+      if (people && !kinds.has(peopleKind)) return bad;
       if (groups && split) {
         for (const kind of groups.keys())
           if (kind !== "left_out" && !kinds.has(kind)) return bad;

@@ -279,6 +279,7 @@ import { WordsBy } from "../people/WordsBy.tsx";
 import { pmOrderPausedBy } from "../pm-state-model.ts";
 import { PmOrderFlag } from "../pms/PmSwitch.tsx";
 import { onChoice } from "../segments.ts";
+import { ImportedRecord } from "./ImportedRecord.tsx";
 import { OrderTable, useOrderRegister } from "./OrderTable.tsx";
 import {
   OrderColumns,
@@ -3294,6 +3295,9 @@ function WorkOrderList({
                             )}
                             {placeText(w)}
                           </span>
+                          {w.imported ? (
+                            <span>{t("web.imported.mark")}</span>
+                          ) : null}
                           {w.unplanned ? (
                             <span className="wo-unplanned">
                               {t("web.workOrders.unplanned")}
@@ -3375,6 +3379,9 @@ function WorkOrderList({
                         <span className="wo-narrow-line">
                           <span className="wo-code">{rowCodes(w)}</span>
                           <WordsBy by={w.title_by} />
+                          {w.imported ? (
+                            <span>{t("web.imported.mark")}</span>
+                          ) : null}
                           {w.unplanned ? (
                             <span className="wo-unplanned">
                               {t("web.workOrders.unplanned")}
@@ -4010,7 +4017,12 @@ function WorkOrderSheet({
     plan: planSection,
     bin: binCount,
     time: timeSection,
-    closeOut,
+    closeOut: (
+      <>
+        <ImportedRecord detail={detail} />
+        {closeOut}
+      </>
+    ),
     cost: <CostStack parts={cost} className="cost-section" />,
     documents,
     media,

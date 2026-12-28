@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   type ActorTx,
   createRecord,
@@ -10,6 +11,7 @@ import { recordText } from "@hum/i18n/session";
 import {
   binKey,
   countImport,
+  criticalityOf,
   holdsEmail,
   type ImportAttachments,
   type ImportBatch,
@@ -79,6 +81,7 @@ import {
   type ImportPlan,
   listOf,
   type ManualLocation,
+  Numbers,
   originKey,
   type PlannedRecord,
   type PlannedRefresh,
@@ -100,12 +103,24 @@ import {
   writeMove,
   writeUndo,
 } from "./import-undo.ts";
+import type {
+  OrderSite,
+  PlannedOrder,
+  SiteOrder,
+} from "./import-work-order-plan.ts";
+import {
+  ImportPriorityChanged,
+  writeImportedWorkOrders,
+} from "./import-work-order-store.ts";
+import { undoImportedWorkOrders } from "./import-work-order-undo.ts";
 import { treeRefusal, writeNewLocation } from "./locations.ts";
 import { processNameplateProofs } from "./nameplate.ts";
 import {
   bookOpeningRows,
   type OpeningBalanceRowInput,
 } from "./opening-balances.ts";
+import { lockAssets } from "./sync/shared.ts";
+import { readSetting } from "./work-orders.ts";
 
 type Db = Pool | PoolClient;
 
@@ -169,12 +184,14 @@ async function siteRecords(
      FROM location WHERE site_id = $1 AND deleted_at IS NULL ORDER BY code, id`,
     [siteId],
   );
+  // Work orders name assets, and an asset's rating decides their priority.
+  const work = files.some((f) => f.mapping.kind === "work_order");
   const assets =
-    listsOf("asset").size > 0
+    work || listsOf("asset").size > 0
       ? await db.query<Unnumbered<SiteAsset>>(
           `SELECT id, code, name, parent_id, location_id, state = 'retired' AS retired,
                 serial_number, make, model, installed_on::text AS installed_on,
-                undone_at IS NOT NULL AS undone
+                criticality, undone_at IS NOT NULL AS undone
          FROM asset WHERE site_id = $1 AND deleted_at IS NULL ORDER BY code, id`,
           [siteId],
         )
@@ -202,10 +219,46 @@ async function siteRecords(
         name: recordText(name_message_key, row.name),
       })),
     ),
-    assets: await withEdits("asset", assets.rows),
+    assets: await withEdits(
+      "asset",
+      assets.rows.map((asset) => ({
+        ...asset,
+        criticality: criticalityOf(asset.criticality),
+      })),
+    ),
     ...(files.some((f) => f.mapping.kind === "part")
       ? { stock: await partSite(db, siteId, numbers) }
       : {}),
+    ...(work ? { work: await orderSite(db, siteId, numbers) } : {}),
+  };
+}
+
+async function orderSite(
+  db: Db,
+  siteId: string,
+  numbers: Awaited<ReturnType<typeof numbersAt>>,
+): Promise<OrderSite> {
+  const { rows } = await db.query<
+    Unnumbered<SiteOrder> & { estimated_hours: string | number | null }
+  >(
+    `SELECT w.id, w.code, w.title, w.description, w.asset_id, w.location_id,
+            w.status, w.urgency, w.work_type, w.estimated_hours,
+            w.undone_at IS NOT NULL AS undone
+     FROM work_order_import i JOIN work_order w ON w.id = i.work_order_id
+     WHERE i.site_id = $1 AND w.deleted_at IS NULL
+     ORDER BY w.code, w.id`,
+    [siteId],
+  );
+  const { priority_table } = await readSetting(db, siteId);
+  return {
+    site_id: siteId,
+    priority_table,
+    orders: rows.map((row) => ({
+      ...row,
+      ...numbers(row.id),
+      estimated_hours:
+        row.estimated_hours === null ? null : Number(row.estimated_hours),
+    })),
   };
 }
 
@@ -373,7 +426,9 @@ function unprovenAnswer(
         ? []
         : kind === "part"
           ? (site.stock?.parts ?? [])
-          : site[`${kind}s`]
+          : kind === "work_order"
+            ? (site.work?.orders ?? [])
+            : site[`${kind}s`]
       ).flatMap((r) => (r.lists?.has(listOf(from)) ? r.source_ids : [])),
     );
     const known = (names: ReadonlySet<string>) =>
@@ -470,7 +525,7 @@ async function planFor(
   const { files, history } = sourced;
   const numbers = await numbersAt(db, siteId, history);
   const site = await siteRecords(db, siteId, files, numbers);
-  const read = readPeople(files);
+  const read = readPeople(files, new Numbers(site.work?.orders ?? []));
   if (read.mentions.length > 0)
     site.people = await peopleAt(db, siteId, read.mentions);
   const people = { read, merges: peopleChoice(file)?.merges };
@@ -678,23 +733,29 @@ async function readReport(
   if (!batch) return null;
   const outcomes = await db.query<ImportBatchOutcome>(
     `SELECT r.rows,r.origins,r.kind, r.source_id, r.name, r.result, r.reason, r.parent,
-            r.location, r.record_id, r.cells, coalesce(a.code, l.code, p.code) AS code
+            r.location, r.record_id, r.cells, coalesce(a.code, l.code, p.code, w.code) AS code
      FROM import_batch_row r
      LEFT JOIN asset a ON a.id = r.record_id
      LEFT JOIN location l ON l.id = r.record_id
      LEFT JOIN part p ON p.id = r.record_id
+     LEFT JOIN work_order w ON w.id = r.record_id
      WHERE r.batch_id = $1 ORDER BY r.position`,
     [id],
   );
   const kept = await db.query<ImportKept>(
-    `SELECT k.record_id AS id, coalesce(a.code,l.code) AS code, coalesce(a.name,l.name,person.name) AS name,
+    `SELECT k.record_id AS id, coalesce(a.code,l.code,w.code,part.code) AS code,
+            coalesce(a.name,l.name,w.title,part.name,person.name) AS name,
+            CASE WHEN a.id IS NOT NULL THEN 'asset' WHEN l.id IS NOT NULL THEN 'location'
+                 WHEN w.id IS NOT NULL THEN 'work_order' WHEN part.id IS NOT NULL THEN 'part'
+                 ELSE 'person' END AS kind,
             k.reason, place.name AS location FROM import_batch_kept k
      LEFT JOIN asset a ON a.id=k.record_id LEFT JOIN location l ON l.id=k.record_id
-     LEFT JOIN person ON person.id=k.record_id AND k.reason='invited'
+     LEFT JOIN work_order w ON w.id=k.record_id LEFT JOIN part ON part.id=k.record_id
+     LEFT JOIN person ON person.id=k.record_id AND k.reason IN ('invited','linked')
      LEFT JOIN location place ON place.id=a.location_id AND place.site_id=k.site_id
        AND EXISTS (SELECT 1 FROM import_batch_kept p WHERE p.batch_id=k.batch_id AND p.record_id=place.id)
      WHERE k.batch_id = $1
-     ORDER BY k.reason DESC, length(coalesce(a.code,l.code)), code, name`,
+     ORDER BY k.reason DESC, length(coalesce(a.code,l.code,w.code,part.code)), code, name`,
     [id],
   );
   const missing = await db.query<ImportMissing>(
@@ -938,6 +999,75 @@ async function writeRefreshed(
   );
 }
 
+/** Puts the ids the import wrote in place of the plan's `@` marks. People go by the row that names them. */
+function resolvedOrder(
+  { outcome, reviewed }: PlannedOrder,
+  ids: readonly (string | null)[],
+  personId: ReturnType<typeof personIds>,
+): PlannedOrder["reviewed"] {
+  const idOf = (id: string) => {
+    const written = id.startsWith("@") ? ids[Number(id.slice(1))] : id;
+    if (!written) throw new PlanRefusedError("its place not written", outcome);
+    return written;
+  };
+  const { order } = reviewed;
+  const people = reviewed.people.map((person) => {
+    const { origin, field, index, person_id } = person;
+    if (field !== "assigned_to" && field !== "completed_by")
+      throw new PlanRefusedError("a person nobody reviewed", outcome);
+    const id = personId({
+      ...origin,
+      field,
+      ...(index !== undefined && { index }),
+    });
+    if (person_id !== null && !person_id.startsWith("@") && person_id !== id)
+      throw new PlanRefusedError("another person", outcome);
+    return { ...person, person_id: id };
+  });
+  const named = new Set(
+    people.flatMap((p) => (p.field === "assigned_to" ? [p.person_id] : [])),
+  );
+  if (order.assignee_ids.some((id) => !named.has(id)))
+    throw new PlanRefusedError("an assignee no row names", outcome);
+  return {
+    ...reviewed,
+    people,
+    order: {
+      ...order,
+      asset_id: order.asset_id && idOf(order.asset_id),
+      location_id: idOf(order.location_id),
+    },
+  };
+}
+
+/** Writes the files' work orders. What the database refuses is a site that changed. */
+async function writeOrders(
+  tx: ActorTx,
+  batch: { id: string; site_id: string },
+  orders: readonly PlannedOrder[],
+  ids: (string | null)[],
+  personId: ReturnType<typeof personIds>,
+): Promise<void> {
+  try {
+    const written = await writeImportedWorkOrders(
+      tx,
+      batch,
+      orders.map((order) => resolvedOrder(order, ids, personId)),
+    );
+    for (const [i, { outcome }] of orders.entries())
+      ids[outcome] = written[i] ?? null;
+  } catch (err) {
+    if (err instanceof ImportPriorityChanged)
+      throw new PlanRefusedError(
+        "its priority changed",
+        orders[err.outcome]?.outcome,
+      );
+    if (err instanceof pg.DatabaseError && /^work_order_\w+$/.test(err.message))
+      throw new PlanRefusedError(`work order not added, ${err.message}`);
+    throw err;
+  }
+}
+
 async function writeImport(
   tx: ActorTx,
   held: HeldRoles,
@@ -1012,8 +1142,9 @@ async function writeImport(
   await writeRefreshed(tx, site.id, id, plan, kind);
   const ids = [...plan.existing];
   // First, so a record that names someone finds them.
+  let personId = personIds([]);
   if (plan.people.people.length > 0) {
-    const personId = personIds(
+    personId = personIds(
       await storeReviewedPeople(
         tx,
         site.id,
@@ -1049,7 +1180,7 @@ async function writeImport(
     if (parent && parentId === null)
       throw new PlanRefusedError("parent not written", record.outcome);
     const recordKind = plan.outcomes[record.outcome]?.kind ?? kind;
-    if (recordKind === "part" || recordKind === "person")
+    if (recordKind !== "location" && recordKind !== "asset")
       throw new PlanRefusedError(
         `a ${recordKind} among the assets`,
         record.outcome,
@@ -1082,6 +1213,17 @@ async function writeImport(
     const parts = plan.parts.filter((p) => sourceOf(p.outcome) === source);
     const written = await writeParts(tx, acting, site, id, parts);
     for (const [outcome, partId] of written) ids[outcome] = partId;
+  }
+  // Last: each names people, an asset or a location that is in Hum by now.
+  for (const source of new Set(plan.orders.map((o) => sourceOf(o.outcome)))) {
+    await writeAs(source);
+    await writeOrders(
+      tx,
+      { id, site_id: site.id },
+      plan.orders.filter((o) => sourceOf(o.outcome) === source),
+      ids,
+      personId,
+    );
   }
   // A refused tree puts everything back here, not at commit.
   await tx.client.query("SET CONSTRAINTS ALL IMMEDIATE");
@@ -1124,7 +1266,9 @@ async function writeImport(
                       .get(
                         JSON.stringify([
                           outcome.origins?.[i]?.source ?? "",
-                          outcome.kind ?? kind,
+                          outcome.origins?.[i]?.field
+                            ? "work_order"
+                            : (outcome.kind ?? kind),
                         ]),
                       )
                       ?.get(row) ?? [],
@@ -1228,6 +1372,8 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
             const kinds = file.files.map((f) => f.mapping.kind);
             if (kinds.includes("part"))
               await lockStock(tx, siteId, kinds.some(needsAssets));
+            // An asset's rating and place decide a work order's, so they hold still.
+            else if (kinds.includes("work_order")) await lockAssets(tx, siteId);
             await lockImported(
               tx,
               siteId,
@@ -1250,11 +1396,14 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
               async (planned, files) => {
                 if (planned.preview.digest !== digest)
                   return { error: "preview_changed", preview: planned.preview };
-                const { records, parts, people } = planned.plan;
+                const { records, parts, people, orders } = planned.plan;
                 const arriving = people.people.some(
                   (p) => p.importable && p.match.action === "new",
                 );
-                if (records.length + parts.length === 0 && !arriving)
+                if (
+                  records.length + parts.length + orders.length === 0 &&
+                  !arriving
+                )
                   return { error: "nothing_new" };
                 if (arriving && !peopleChoice(file)?.confirmed)
                   return { error: "bad_request" };
@@ -1314,7 +1463,10 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
             };
           }
           if (err instanceof AttachmentFailure) throw err;
-          const thrown = file.files.some((f) => f.mapping.kind === "person")
+          const thrown = file.files.some(
+            ({ mapping: { kind } }) =>
+              kind === "person" || kind === "work_order",
+          )
             ? loggable(err)
             : err;
           if (
@@ -1393,7 +1545,10 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
           await lockImportedPeople(tx, siteId, batchId);
           await lockUndo(tx, siteId, batchId);
           const plan = await planUndo(tx.client, siteId, batchId);
-          people = !!plan?.people.remove.length || !!plan?.people.keep.length;
+          people =
+            !!plan?.orders ||
+            !!plan?.people.remove.length ||
+            !!plan?.people.keep.length;
           const before = await readReport(tx.client, siteId, batchId);
           if (!plan || !before) return { error: "not_found" };
           // Sent twice, or undone by someone else meanwhile: it is as asked.
@@ -1402,13 +1557,36 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
             return { error: "undo_changed", undo: plan.undo };
           const role = actingRole(at.held, "importRecords");
           if (!role) return { error: "role_refused" };
-          await nameSource(
+          const named = () =>
+            nameSource(tx, role, batchId, importFileNames(before).join(", "));
+          const { orders } = plan;
+          await named();
+          await writeUndo(
             tx,
-            role,
+            siteId,
             batchId,
-            importFileNames(before).join(", "),
+            plan,
+            role,
+            orders
+              ? async () => {
+                  const done = await undoImportedWorkOrders(tx, {
+                    id: batchId,
+                    site_id: siteId,
+                  });
+                  // The locks hold them still, so the database agrees with the plan.
+                  if (
+                    done.result !== "undone" ||
+                    !isDeepStrictEqual(
+                      [done.removed, done.kept],
+                      [orders.removed, orders.kept],
+                    )
+                  )
+                    throw new PlanRefusedError("work orders not undone");
+                  // Undoing them names the import by its first file.
+                  await named();
+                }
+              : undefined,
           );
-          await writeUndo(tx, siteId, batchId, plan, role);
           const report = await readReport(tx.client, siteId, batchId);
           if (!report) throw new Error(`import ${batchId} is gone`);
           return report;

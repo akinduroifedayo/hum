@@ -2450,6 +2450,9 @@ export const AUDIT_COLUMNS = perLanguage(
         follow_up_of: reference(
           t("server.audit-columns.AUDIT_COLUMNS.work_order.follow_up_of"),
         ),
+        undone_at: siteTime(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.undone_at"),
+        ),
         follow_up_step_id: reference(
           t("server.audit-columns.AUDIT_COLUMNS.work_order.follow_up_step_id"),
         ),

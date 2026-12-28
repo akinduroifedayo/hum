@@ -10,6 +10,7 @@ import {
   ZipWriter,
 } from "@zip.js/zip.js";
 import { writePackage } from "../src/full-export-build.ts";
+import { CSV_COPIES, EXPORT_RECORDS } from "../src/full-export-records.ts";
 import { checkRestore } from "../src/restore-reader.ts";
 import { type About, sha256 } from "./full-export-package.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
@@ -247,6 +248,42 @@ export function replace(
 export function before0217(m: About, files: Map<string, Uint8Array>) {
   omitEmpty(m, files, "import_batch_missing");
   omitEmpty(m, files, "import_batch_refresh");
+}
+
+/** An archive from before 0226 and 0227 holds no work order an import brought, and no mark that one was undone. */
+export function before0226(m: About, files: Map<string, Uint8Array>) {
+  for (const table of WORK_ORDER_IMPORTS) omitEmpty(m, files, table);
+  const path = m.records.work_order?.path;
+  assert.ok(path);
+  const stored = new TextDecoder().decode(files.get(path));
+  const without = stored.replace(/,\s*"undone_at"\s*:\s*null/g, "");
+  assert.ok(stored === "" || without !== stored);
+  replace(m, files, path, without);
+}
+
+const WORK_ORDER_IMPORTS = ["work_order_import", "work_order_import_undo"];
+
+/** Exports as a Hum before 0226 did, until the function it gives is called. */
+export function exportsBefore0226() {
+  const copy = CSV_COPIES.find((c) => c.table === "work_order");
+  assert.ok(copy?.joins);
+  const { columns, joins } = copy;
+  const records = WORK_ORDER_IMPORTS.map((name) => {
+    const entry = Object.getOwnPropertyDescriptor(EXPORT_RECORDS, name);
+    assert.ok(entry);
+    Reflect.deleteProperty(EXPORT_RECORDS, name);
+    return () => Object.defineProperty(EXPORT_RECORDS, name, entry);
+  });
+  copy.columns = Object.fromEntries(
+    Object.entries(columns).filter(
+      ([name]) => name !== "undone_at" && !name.startsWith("imported_"),
+    ),
+  );
+  copy.joins = joins.replace(/^.*work_order_import old.*$/m, "");
+  return () => {
+    for (const put of records) put();
+    return Object.assign(copy, { columns, joins });
+  };
 }
 
 /** An archive from before 0182 holds no approval decided and no person waiting from an import. */

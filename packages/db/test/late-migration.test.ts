@@ -96,6 +96,10 @@ const REQUESTS = "0210_requests_from_keys.sql";
 const PEOPLE_BATCH = "0213_import_people.sql";
 // Replaces a function SOURCES makes, so an install without that lacks this too.
 const REFRESH_UNDO = "0224_import_refresh_undo.sql";
+// Guards every table that names a work order, the approval ones too.
+const ORDERS_UNDO = "0227_work_order_import_undo.sql";
+// Widens the kinds PEOPLE_BATCH sets.
+const ORDERS_BATCH = "0228_import_work_orders.sql";
 const ORDERS = {
   "main before the restore": [COMPLETION, UPLOAD, JOBS, LIST, RUNNER],
   "the restore from before approvals and imported people": [
@@ -105,6 +109,8 @@ const ORDERS = {
     ANSWERS,
     REQUESTS,
     PEOPLE_BATCH,
+    ORDERS_UNDO,
+    ORDERS_BATCH,
   ],
   "a Hum with the first-run restore alone": [
     SOURCES,
@@ -118,6 +124,8 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    ORDERS_UNDO,
+    ORDERS_BATCH,
   ],
   "a Hum with the after-restore list alone": [
     SOURCES,
@@ -134,6 +142,8 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    ORDERS_UNDO,
+    ORDERS_BATCH,
   ],
   "main from before 0185": [
     "0163_full_export.sql",
@@ -157,6 +167,8 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    ORDERS_UNDO,
+    ORDERS_BATCH,
   ],
 };
 

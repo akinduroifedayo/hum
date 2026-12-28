@@ -32593,6 +32593,82 @@
                 "rejected"
                ]
               },
+              "history": {
+               "type": "array",
+               "items": {
+                "type": "object",
+                "properties": {
+                 "order_id": {
+                  "type": [
+                   "null",
+                   "string"
+                  ]
+                 },
+                 "version": {
+                  "type": "number"
+                 },
+                 "action": {
+                  "type": "string",
+                  "enum": [
+                   "approved",
+                   "created",
+                   "dispatched",
+                   "edited",
+                   "rejected",
+                   "submitted"
+                  ]
+                 },
+                 "status": {
+                  "type": "string",
+                  "enum": [
+                   "approved",
+                   "dispatched",
+                   "pending",
+                   "rejected"
+                  ]
+                 },
+                 "at": {
+                  "type": "string",
+                  "format": "date-time"
+                 },
+                 "actor_id": {
+                  "type": "string"
+                 },
+                 "reason": {
+                  "type": [
+                   "null",
+                   "string"
+                  ]
+                 },
+                 "limits_enabled": {
+                  "type": [
+                   "boolean",
+                   "null"
+                  ]
+                 },
+                 "ceiling_minor": {
+                  "type": [
+                   "null",
+                   "string"
+                  ]
+                 },
+                 "terms": {
+                  "$ref": "#/components/schemas/SavedTerms"
+                 }
+                },
+                "required": [
+                 "order_id",
+                 "version",
+                 "action",
+                 "status",
+                 "at",
+                 "actor_id",
+                 "reason",
+                 "limits_enabled",
+                 "ceiling_minor"
+                ]
+               }
+              },
               "version": {
                "type": "number"
               },
@@ -32704,82 +32780,6 @@
               "requested_units": {
                "type": "number"
               },
-              "history": {
-               "type": "array",
-               "items": {
-                "type": "object",
-                "properties": {
-                 "order_id": {
-                  "type": [
-                   "null",
-                   "string"
-                  ]
-                 },
-                 "version": {
-                  "type": "number"
-                 },
-                 "action": {
-                  "type": "string",
-                  "enum": [
-                   "approved",
-                   "created",
-                   "dispatched",
-                   "edited",
-                   "rejected",
-                   "submitted"
-                  ]
-                 },
-                 "status": {
-                  "type": "string",
-                  "enum": [
-                   "approved",
-                   "dispatched",
-                   "pending",
-                   "rejected"
-                  ]
-                 },
-                 "at": {
-                  "type": "string",
-                  "format": "date-time"
-                 },
-                 "actor_id": {
-                  "type": "string"
-                 },
-                 "reason": {
-                  "type": [
-                   "null",
-                   "string"
-                  ]
-                 },
-                 "limits_enabled": {
-                  "type": [
-                   "boolean",
-                   "null"
-                  ]
-                 },
-                 "ceiling_minor": {
-                  "type": [
-                   "null",
-                   "string"
-                  ]
-                 },
-                 "terms": {
-                  "$ref": "#/components/schemas/SavedTerms"
-                 }
-                },
-                "required": [
-                 "order_id",
-                 "version",
-                 "action",
-                 "status",
-                 "at",
-                 "actor_id",
-                 "reason",
-                 "limits_enabled",
-                 "ceiling_minor"
-                ]
-               }
-              },
               "destination": {
                "type": "object",
                "properties": {
@@ -32867,6 +32867,7 @@
               "jobs",
               "site_id",
               "status",
+              "history",
               "version",
               "part_id",
               "available_actions",
@@ -32877,7 +32878,6 @@
               "part_name",
               "requester_id",
               "requested_units",
-              "history",
               "part_bin_id",
               "order"
              ]
@@ -33377,6 +33377,82 @@
                 "rejected"
                ]
               },
+              "history": {
+               "type": "array",
+               "items": {
+                "type": "object",
+                "properties": {
+                 "order_id": {
+                  "type": [
+                   "null",
+                   "string"
+                  ]
+                 },
+                 "version": {
+                  "type": "number"
+                 },
+                 "action": {
+                  "type": "string",
+                  "enum": [
+                   "approved",
+                   "created",
+                   "dispatched",
+                   "edited",
+                   "rejected",
+                   "submitted"
+                  ]
+                 },
+                 "status": {
+                  "type": "string",
+                  "enum": [
+                   "approved",
+                   "dispatched",
+                   "pending",
+                   "rejected"
+                  ]
+                 },
+                 "at": {
+                  "type": "string",
+                  "format": "date-time"
+                 },
+                 "actor_id": {
+                  "type": "string"
+                 },
+                 "reason": {
+                  "type": [
+                   "null",
+                   "string"
+                  ]
+                 },
+                 "limits_enabled": {
+                  "type": [
+                   "boolean",
+                   "null"
+                  ]
+                 },
+                 "ceiling_minor": {
+                  "type": [
+                   "null",
+                   "string"
+                  ]
+                 },
+                 "terms": {
+                  "$ref": "#/components/schemas/SavedTerms"
+                 }
+                },
+                "required": [
+                 "order_id",
+                 "version",
+                 "action",
+                 "status",
+                 "at",
+                 "actor_id",
+                 "reason",
+                 "limits_enabled",
+                 "ceiling_minor"
+                ]
+               }
+              },
               "version": {
                "type": "number"
               },
@@ -33488,82 +33564,6 @@
               "requested_units": {
                "type": "number"
               },
-              "history": {
-               "type": "array",
-               "items": {
-                "type": "object",
-                "properties": {
-                 "order_id": {
-                  "type": [
-                   "null",
-                   "string"
-                  ]
-                 },
-                 "version": {
-                  "type": "number"
-                 },
-                 "action": {
-                  "type": "string",
-                  "enum": [
-                   "approved",
-                   "created",
-                   "dispatched",
-                   "edited",
-                   "rejected",
-                   "submitted"
-                  ]
-                 },
-                 "status": {
-                  "type": "string",
-                  "enum": [
-                   "approved",
-                   "dispatched",
-                   "pending",
-                   "rejected"
-                  ]
-                 },
-                 "at": {
-                  "type": "string",
-                  "format": "date-time"
-                 },
-                 "actor_id": {
-                  "type": "string"
-                 },
-                 "reason": {
-                  "type": [
-                   "null",
-                   "string"
-                  ]
-                 },
-                 "limits_enabled": {
-                  "type": [
-                   "boolean",
-                   "null"
-                  ]
-                 },
-                 "ceiling_minor": {
-                  "type": [
-                   "null",
-                   "string"
-                  ]
-                 },
-                 "terms": {
-                  "$ref": "#/components/schemas/SavedTerms"
-                 }
-                },
-                "required": [
-                 "order_id",
-                 "version",
-                 "action",
-                 "status",
-                 "at",
-                 "actor_id",
-                 "reason",
-                 "limits_enabled",
-                 "ceiling_minor"
-                ]
-               }
-              },
               "destination": {
                "type": "object",
                "properties": {
@@ -33651,6 +33651,7 @@
               "jobs",
               "site_id",
               "status",
+              "history",
               "version",
               "part_id",
               "available_actions",
@@ -33661,7 +33662,6 @@
               "part_name",
               "requester_id",
               "requested_units",
-              "history",
               "part_bin_id",
               "order"
              ]
@@ -33787,6 +33787,9 @@
                    "held": {
                     "type": "number"
                    },
+                   "due": {
+                    "type": "number"
+                   },
                    "held_source_receipt_id": {
                     "type": [
                      "null",
@@ -33794,9 +33797,6 @@
                     ]
                    },
                    "accepted": {
-                    "type": "number"
-                   },
-                   "due": {
                     "type": "number"
                    },
                    "operation_id": {
@@ -33863,8 +33863,8 @@
                    "received_at",
                    "id",
                    "held",
-                   "accepted",
                    "due",
+                   "accepted",
                    "operation_id",
                    "damaged"
                   ]
@@ -34691,6 +34691,9 @@
                     "held": {
                      "type": "number"
                     },
+                    "due": {
+                     "type": "number"
+                    },
                     "held_source_receipt_id": {
                      "type": [
                       "null",
@@ -34698,9 +34701,6 @@
                      ]
                     },
                     "accepted": {
-                     "type": "number"
-                    },
-                    "due": {
                      "type": "number"
                     },
                     "operation_id": {
@@ -34767,8 +34767,8 @@
                     "received_at",
                     "id",
                     "held",
-                    "accepted",
                     "due",
+                    "accepted",
                     "operation_id",
                     "damaged"
                    ]
@@ -55810,6 +55810,145 @@
      }
     ]
    },
+   "ImportedHistory": {
+    "description": "The rest of the old record. A guest reads no names and no time.",
+    "type": "object",
+    "properties": {
+     "people": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "field": {
+         "type": "string",
+         "enum": [
+          "assigned_to",
+          "completed_by",
+          "contractors",
+          "primary_user"
+         ]
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "field",
+        "name"
+       ]
+      }
+     },
+     "lines": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ImportedLine"
+      }
+     }
+    },
+    "required": [
+     "people",
+     "lines"
+    ]
+   },
+   "ImportedLine": {
+    "description": "One line of the old record, each value as its file wrote it.",
+    "type": "object",
+    "properties": {
+     "problem": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "cause": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "remedy": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "time_taken": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "parts_used": {
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "problem",
+     "cause",
+     "remedy",
+     "time_taken",
+     "parts_used"
+    ]
+   },
+   "ImportedWork": {
+    "description": "What the old system said of work an import brought in. A day its file lacked is null, and never guessed.",
+    "type": "object",
+    "properties": {
+     "source_id": {
+      "description": "The old system's number.",
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "created_on": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "due": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "started_on": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "completed_on": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "closed_on": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "closed_there": {
+      "description": "It came Closed and hasn't been reopened, so only these days say when it closed.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "source_id",
+     "created_on",
+     "due",
+     "started_on",
+     "completed_on",
+     "closed_on",
+     "closed_there"
+    ]
+   },
    "InboxConflict": {
     "description": "A conflict row as `hum_conflict_view` projects it, with the record as it is now.",
     "type": "object",
@@ -70040,6 +70179,10 @@
        "string"
       ]
      },
+     "imported": {
+      "description": "Set on work an import brought in.",
+      "$ref": "#/components/schemas/ImportedWork"
+     },
      "created_by": {
       "type": "string"
      },
@@ -70407,6 +70550,10 @@
       "items": {
        "$ref": "#/components/schemas/WorkOrderGrantField"
       }
+     },
+     "imported_history": {
+      "description": "Set on work an import brought in: the rest of the old record.",
+      "$ref": "#/components/schemas/ImportedHistory"
      }
     },
     "required": [

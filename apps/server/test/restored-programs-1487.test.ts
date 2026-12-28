@@ -38,6 +38,7 @@ import {
   before0200,
   editArchive,
   exported,
+  exportsBefore0226,
   limits,
   readArchive,
   replace,
@@ -522,8 +523,9 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
   ] as const)
     it(`restores one from ${name}`, async () => {
       const omitted = new Set<string>(missing);
-      // 0209 checks 0172/0173 links and 0210 follows it. 0212, 0213 and 0217
-      // extend 0171's row format, and 0224 replaces its link guard.
+      // 0209 checks 0172/0173 links and 0210 follows it. 0212, 0213, 0217
+      // and 0228 extend 0171's row format, and 0224 replaces its link guard. No
+      // release from before 0171 has 0226 or 0227.
       if (omitted.has(COMMENTS)) {
         omitted.add("0209_work_order_status_from_keys.sql");
         omitted.add("0210_requests_from_keys.sql");
@@ -533,6 +535,9 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
         omitted.add("0213_import_people.sql");
         omitted.add("0217_import_refresh.sql");
         omitted.add("0224_import_refresh_undo.sql");
+        omitted.add("0226_work_order_import.sql");
+        omitted.add("0227_work_order_import_undo.sql");
+        omitted.add("0228_import_work_orders.sql");
       }
       const has = (n: string) => !omitted.has(n);
       const old = join(dir, name);
@@ -608,6 +613,7 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
           back.push(
             without(EXPORT_RECORDS, "import_batch_refresh"),
             without(EXPORT_RECORDS, "import_batch_missing"),
+            exportsBefore0226(),
           );
         }
         let path = join(dir, `${name}.zip`);

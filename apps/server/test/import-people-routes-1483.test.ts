@@ -76,6 +76,7 @@ const mapping = (kind: ImportKind, heads: readonly string[]) => {
     location: ["name", "parent"],
     asset: ["name", "parent", "location"],
     part: ["name", "stock_unit", "storeroom", "bin", "quantity", "unit_cost"],
+    work_order: ["name"],
   };
   return {
     kind,
@@ -911,8 +912,8 @@ describe("people in the guided import (#1483)", () => {
     assert.deepEqual(
       undone.kept.map(({ id: _, ...k }) => k),
       [
-        { code: null, name: "Alder", reason: "invited" },
-        { code: null, name: "Birch", reason: "invited" },
+        { kind: "person", code: null, name: "Alder", reason: "invited" },
+        { kind: "person", code: null, name: "Birch", reason: "invited" },
       ],
     );
     assert.deepEqual(await about([named("Alder").id, named("Birch").id]), kept);

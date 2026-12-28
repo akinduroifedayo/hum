@@ -350,6 +350,10 @@ async function upgrades(t: TestContext, had: string[]) {
   include("0215_import_attachments.sql");
   include("0217_import_refresh.sql");
   include("0224_import_refresh_undo.sql");
+  // Every read of a work order now looks for one an import's undo kept (#1489).
+  include("0226_work_order_import.sql");
+  include("0227_work_order_import_undo.sql");
+  include("0228_import_work_orders.sql");
   had.forEach(include);
   const time = { now: Date.now() };
   const h = await startSyncHarness({

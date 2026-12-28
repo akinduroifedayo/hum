@@ -3,6 +3,7 @@ import {
   type ImportKind,
   type ImportMapping,
   type ImportSplit,
+  importChoiceFields,
   importKinds,
   readImportMapping,
   readImportSplit,
@@ -127,6 +128,13 @@ function joinMapping(a: ImportMapping, b: ImportMapping): ImportMapping | null {
     [a, b].flatMap((m) => (m.stock_unit === undefined ? [] : [m.stock_unit])),
   );
   if (units.size > 1) return null;
+  const choices = (m: ImportMapping) =>
+    importChoiceFields.flatMap((field) => {
+      const to = m.blanks?.[field];
+      return to === undefined ? [] : [[field, to] as const];
+    });
+  const blanks = joinPairs(choices(a), choices(b));
+  if (!blanks) return null;
   const columns = new Set(
     [...(a.rules ?? []), ...(b.rules ?? [])].map((rule) => rule.column),
   );
@@ -137,11 +145,12 @@ function joinMapping(a: ImportMapping, b: ImportMapping): ImportMapping | null {
     if (!rule) return null;
     rules.push(rule);
   }
-  const { rules: _, ...mapping } = a;
+  const { rules: _, blanks: __, ...mapping } = a;
   const [stock_unit] = units;
   return {
     ...mapping,
     ...(stock_unit === undefined ? {} : { stock_unit }),
+    ...(blanks.size ? { blanks: Object.fromEntries(blanks) } : {}),
     ...(rules.length ? { rules } : {}),
   };
 }

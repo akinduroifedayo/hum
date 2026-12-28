@@ -28,6 +28,7 @@ import {
 } from "../src/work-order-approvals.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import {
+  before0226,
   editArchive,
   exported,
   fixture,
@@ -41,8 +42,8 @@ import {
 // restore was first built (#1481, #1483, #1475). A restore keeps them, and a
 // package from before approvals gets the upgrade's holds with it (#1487).
 
-/** The migrations that brought them. None changes the layout of another table. */
-const SINCE = /^0(177|182|186|197|210|213)_/;
+/** The migrations that brought them. The last three widen imports to work orders, and need approvals (#1489). */
+const SINCE = /^0(177|182|186|197|210|213|226|227|228)_/;
 const ORDER = {
   work_type: "corrective",
   urgency: "normal",
@@ -138,6 +139,7 @@ before(async () => {
       "work_order_approval_told",
     ])
       omitEmpty(m, files, table);
+    before0226(m, files);
     m.hum.migrations = m.hum.migrations.filter((n) => !SINCE.test(n));
   });
 });

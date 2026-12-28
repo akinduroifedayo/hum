@@ -2018,7 +2018,8 @@ describe("importing again (#1497)", () => {
               row?.record_id &&
                 row.kind &&
                 row.kind !== "part" &&
-                row.kind !== "person",
+                row.kind !== "person" &&
+                row.kind !== "work_order",
             );
             this.ids.set(o.id, { kind: row.kind, id: row.record_id });
           }
@@ -2090,7 +2091,8 @@ describe("importing again (#1497)", () => {
             row?.record_id &&
               row.kind &&
               row.kind !== "part" &&
-              row.kind !== "person",
+              row.kind !== "person" &&
+              row.kind !== "work_order",
           );
           this.ids.set(o.id, { kind: row.kind, id: row.record_id });
         }
