@@ -1456,7 +1456,7 @@ export function createSyncService({
     personId: string,
   ): SeenOnDevice {
     const seen: SeenOnDevice = { deviceId, versions: change.base };
-    // Restored commands must pass restoredMoveMatches under the row lock.
+    // Restored moves check their origin under the row lock.
     // A current cursor can never establish that an older move was safe.
     if (change.before_restore) return seen;
     const origin = change.move_origin;
@@ -1521,13 +1521,14 @@ export function createSyncService({
    * their version numbers repeat ones from the lost branch. Earlier markers
    * survive a second export while restore_completion itself is local.
    */
-  async function restoredMoveMatches(
+  async function restoredMoveRefusal(
     tx: ActorTx,
     change: Change,
-  ): Promise<boolean> {
-    const origin = change.move_origin;
-    if (!origin || !UUID_TEXT.test(origin)) return false;
+  ): Promise<Receipt | undefined> {
     const asset = change.table === "asset";
+    // Match the asset command's lock order and keep absence stable until it
+    // checks the record. Import Undo takes this same site lock.
+    if (asset) await lockAssets(tx, change.site_id);
     const move = asset ? parseAssetCommand(change.fields) : null;
     const { rows } = await tx.client.query<JsonRow>(
       asset
@@ -1539,7 +1540,16 @@ export function createSyncService({
       [change.record_id, change.site_id],
     );
     const row = rows[0];
-    if (!row) return false;
+    // Let the normal asset command report missing, hidden or wrong-site rows.
+    if (asset && !row) return;
+    const unverified = () =>
+      refuse(
+        change,
+        "invalid",
+        asset ? undefined : "work_order_status_changed",
+      );
+    const origin = change.move_origin;
+    if (!row || !origin || !UUID_TEXT.test(origin)) return unverified();
     const source = await tx.client.query<{ snapshot: JsonRow }>(
       `SELECT a.after_value AS snapshot FROM audit_entry a
        WHERE a.table_name=$1 AND a.record_id=$2
@@ -1560,9 +1570,9 @@ export function createSyncService({
       ],
     );
     const snapshot = source.rows[0]?.snapshot;
-    if (!snapshot?.field_versions) return false;
+    if (!snapshot?.field_versions) return unverified();
     // Zero denotes original placement. A missing phone base is never zero.
-    return [snapshot, row].every((copy) =>
+    const matches = (copy: JsonRow) =>
       asset
         ? move?.kind === "move" &&
           assetPlaceFields.every(
@@ -1571,8 +1581,14 @@ export function createSyncService({
               change.base[field] === (copy.field_versions[field] ?? 0),
           )
         : copy.status === change.fields.from &&
-          change.seen_status === (copy.field_versions.status ?? 1),
-    );
+          change.seen_status === (copy.field_versions.status ?? 1);
+    if (!matches(snapshot)) return unverified();
+    if (!matches(row))
+      return refuse(
+        change,
+        "invalid",
+        asset ? "asset_moved" : "work_order_status_changed",
+      );
   }
 
   /**
@@ -1612,12 +1628,10 @@ export function createSyncService({
       });
       return routeToReview(tx, who, entry, change, late);
     }
-    if (change.before_restore && !(await restoredMoveMatches(tx, change)))
-      return refuse(
-        change,
-        "invalid",
-        entry.table === "asset" ? "asset_moved" : "work_order_status_changed",
-      );
+    if (change.before_restore) {
+      const refusal = await restoredMoveRefusal(tx, change);
+      if (refusal) return refusal;
+    }
     await tx.client.query("SAVEPOINT apply_change");
     try {
       const result = await parsed.apply(

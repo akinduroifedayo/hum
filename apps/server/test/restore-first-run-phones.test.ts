@@ -365,8 +365,7 @@ describe("phones and a full export restored at first run (#1487)", {
       const changed = await asset("Return fan");
       const reused = await asset("Outlet fan");
       const race = await asset("Supply fan");
-      const { ids, undo } = await importAssets("Hidden fan");
-      const hidden = ids[0] ?? "";
+      const hidden = await asset("Hidden fan");
       const dock = await withActor(
         h.pool,
         h.admin,
@@ -384,7 +383,6 @@ describe("phones and a full export restored at first run (#1487)", {
         move(phone, race, dock);
       }
       move(p, hidden, dock);
-      await undo();
       move(p, changed, dock);
       const roundTrip = async (pool: pg.Pool, id: string) => {
         for (const location_id of [dock, bay])
@@ -395,9 +393,30 @@ describe("phones and a full export restored at first run (#1487)", {
       await roundTrip(h.pool, changed);
       yield;
       await roundTrip(h.pool, reused);
+      const missing = await asset("Late fan");
       await p.engine.pull();
       move(p, reused, dock);
+      move(p, missing, dock);
       const { c } = yield;
+      // Inject the same tombstone the import Undo writes, on the restored Hum.
+      await withActor(c.admin, h.admin, (tx) =>
+        updateRecord(tx, "asset", hidden, { undone_at: new Date() }),
+      );
+      const unavailable = [hidden, missing];
+      const assetRows = async () =>
+        (
+          await c.admin.query(
+            "SELECT * FROM asset WHERE id=ANY($1) ORDER BY id",
+            [unavailable],
+          )
+        ).rows;
+      const before = await assetRows();
+      assert.deepEqual(
+        before.map((row) => row.id),
+        [hidden],
+      );
+      assert.ok(before[0].undone_at);
+      const auditBefore = await trail(c.admin, hidden, "update");
       // Different decisions in two histories, both back at Bay at version 3.
       await roundTrip(c.admin, reused);
       for (const phone of [p, other]) {
@@ -427,21 +446,45 @@ describe("phones and a full export restored at first run (#1487)", {
         const { body } = await p.ask("POST", "/api/sync/push", {
           changes: [{ ...original, ...patch, change_id: randomUUID() }],
         });
-        assert.equal(body.receipts[0].outcome, "refused");
+        const [receipt] = body.receipts;
+        assert.equal(receipt.outcome, "refused");
+        assert.equal(receipt.reason, "invalid");
+        assert.equal(receipt.detail, undefined);
       }
       await Promise.all([
         p.engine.syncUntilDrained(),
         other.engine.syncUntilDrained(),
       ]);
-      const refused = [p, other].flatMap((phone) =>
-        phone.store.notApplied().map((r) => r.change.record_id),
+      const refused = new Map(
+        [p, other].flatMap((phone) =>
+          phone.store.notApplied().map((r) => [r.change.record_id, r] as const),
+        ),
       );
-      assert.deepEqual(refused.sort(), [changed, reused, hidden, race].sort());
+      assert.deepEqual(
+        [...refused.keys()].sort(),
+        [changed, reused, hidden, missing, race].sort(),
+      );
+      assert.deepEqual(
+        {
+          hidden: refused.get(hidden)?.reason,
+          missing: refused.get(missing)?.reason,
+        },
+        { hidden: "unknown_record", missing: "unknown_record" },
+      );
+      for (const id of unavailable) {
+        const item = refused.get(id);
+        assert.ok(item);
+        assert.equal(item.detail, undefined);
+      }
+      assert.equal(refused.get(race)?.detail, "asset_moved");
+      assert.deepEqual(await assetRows(), before);
+      assert.equal(await trail(c.admin, hidden, "update"), auditBefore);
+      assert.equal(await trail(c.admin, missing, "update"), 0);
       assert.deepEqual(
         (
           await c.admin.query(
             "SELECT asset_id FROM asset_event WHERE asset_id=ANY($1) AND kind='move'",
-            [[race, changed, reused, hidden]],
+            [[race, changed, reused, hidden, missing]],
           )
         ).rows,
         [{ asset_id: race }],
