@@ -29,7 +29,7 @@ import {
   tulsa,
 } from "./phone-people-sites-1361-samples.ts";
 
-import { h } from "./render-bar.ts";
+import { h, standInHooks } from "./render-bar.ts";
 
 const scope = {
   server: "https://plant.example",
@@ -920,6 +920,7 @@ function appOwner(
   shelf: ReturnType<typeof open>,
   holdSignOut = async () => {},
   askHum?: (token: string, identity?: string) => Promise<Answer<SessionView>>,
+  endPush = async () => {},
 ) {
   let onLost!: (error: SessionLoss | "restored") => Promise<void>;
   let onSignOut!: () => Promise<void>;
@@ -932,6 +933,7 @@ function appOwner(
   };
   let forgotten = 0;
   const unusedShelf = { clear() {} };
+  let people: ReturnType<typeof list> | null = null;
   const children = ({ children }: { children: unknown }) => children;
   const app = mountPart("../App.tsx", "App", {
     extra: {
@@ -955,6 +957,13 @@ function appOwner(
       }) => {
         ({ onLost, onSignOut } = props);
         screen = "signed-in";
+        standInHooks.useEffect(
+          () => () => {
+            people?.unmount();
+            people = null;
+          },
+          [],
+        );
         return h("View", {});
       },
       SignInScreen: (props: {
@@ -981,7 +990,7 @@ function appOwner(
       saveSignIn: async () => {},
       holdSignOut,
       forgetToken,
-      endPush: async () => {},
+      endPush,
       clearPushAccess: async () => {},
       phonePeople: shelf,
       phoneCompliance: unusedShelf,
@@ -999,7 +1008,13 @@ function appOwner(
       humCloudUrl: "https://hum.example",
     },
   });
-  const draw = () => app.draw({});
+  const draw = () => {
+    const names = app
+      .draw({})
+      .parts.map(({ type }) => typeof type === "function" && type.name);
+    if (!names.includes("SignedIn") && !names.includes("SignInScreen"))
+      screen = "blank";
+  };
   draw();
   return {
     draw,
@@ -1016,6 +1031,12 @@ function appOwner(
       return forgotten;
     },
     leave: () => onSignOut(),
+    /** Opens the real People list, for as long as the app keeps SignedIn up. */
+    openPeople(screen: ReturnType<typeof list>) {
+      people = screen;
+    },
+    /** What the open People list says, or nothing once the app took it away. */
+    people: async () => (people ? said(await people.show()).join(" ") : ""),
     signIn: (server: string, answer: PhoneSignIn) => signIn(server, answer),
     unmount: app.unmount,
   };
@@ -1071,7 +1092,7 @@ for (const { name, loss, succeeds, screen, forgotten } of [
       await onLost("signed_out");
     }
     app.draw();
-    assert.equal(app.screen, "signed-in");
+    assert.equal(app.screen, loss ? "blank" : "signed-in");
     assert.equal(app.forgotten, 0);
 
     if (succeeds) {
@@ -1183,7 +1204,7 @@ it("a restore check closes saved People at once and can't end the next sign-in",
   assert.deepEqual(ask.mock.calls[0]?.arguments, ["old-token", "before"]);
   assert.equal(shelf.cache(scope).read(dallas), null);
   app.draw();
-  assert.deepEqual([app.screen, app.forgotten], ["signed-in", 0]);
+  assert.deepEqual([app.screen, app.forgotten], ["blank", 0]);
 
   await app.leave();
   app.draw();
@@ -1234,7 +1255,7 @@ for (const when of ["before", "during"] as const) {
       answers[0]?.resolve(restored);
       await settled();
       app.draw();
-      assert.deepEqual([app.screen, app.forgotten], ["signed-in", 0]);
+      assert.deepEqual([app.screen, app.forgotten], ["blank", 0]);
       answers[1]?.resolve({ kind: "unreachable" });
     } else answers[0]?.resolve(restored);
     hold.reject(new Error("local sign-out failed"));
@@ -1247,3 +1268,140 @@ for (const when of ["before", "during"] as const) {
     );
   });
 }
+
+for (const during of ["a restore check", "a manual sign-out"] as const) {
+  it(`a confirmed 401 closes open and saved People at once during ${during}`, async (t) => {
+    const db = new DatabaseSync(":memory:");
+    t.after(() => db.close());
+    const shelf = open(db, secureSlots());
+    const cache = shelf.cache(scope);
+    cache.save(dallas, { view: before, at: 123 });
+    const push = Promise.withResolvers<void>();
+    const check = Promise.withResolvers<Answer<SessionView>>();
+    const app = appOwner(
+      newProfile(scope.server, restorable()),
+      "token",
+      shelf,
+      undefined,
+      () => check.promise,
+      () => push.promise,
+    );
+    t.after(app.unmount);
+    await settled();
+    app.draw();
+    const memory = newPeopleMemory(cache);
+    const requests: PromiseWithResolvers<Response>[] = [];
+    const people = list(
+      { platform: "android" },
+      {
+        props: { memory, onLost: app.onLost },
+        api: peopleApi(scope.server, "token", {
+          fetch: () => {
+            const request = Promise.withResolvers<Response>();
+            requests.push(request);
+            return request.promise;
+          },
+        }),
+      },
+    );
+    app.openPeople(people);
+    assert.match(await app.people(), /Kai Moss/);
+    await people.show({ connection: "offline" });
+    await people.show({ connection: "online" });
+    const [refusal, late] = requests;
+    assert.ok(refusal && late);
+
+    const leaving = during === "a manual sign-out" ? app.leave() : null;
+    refusal.resolve(Response.json({ error: "signed_out" }, { status: 401 }));
+    await settled();
+    app.draw();
+    assert.equal(app.screen, "blank");
+    assert.doesNotMatch(await app.people(), /Kai Moss/);
+    assert.equal(shelf.cache(scope).read(dallas), null);
+
+    // An answer already on its way reopens neither the memory nor the disk.
+    late.resolve(Response.json(before));
+    await settled();
+    cache.save(dallas, { view: before, at: 789 });
+    assert.equal(memory.site(dallas).read(), null);
+    assert.equal(shelf.cache(scope).read(dallas), null);
+    assert.equal(app.forgotten, 0);
+
+    push.resolve();
+    await leaving;
+    check.resolve(restored);
+    await settled();
+    app.draw();
+    assert.deepEqual(
+      [app.screen, app.ended, app.forgotten],
+      leaving
+        ? ["signed-out", "signed_out", 0]
+        : ["session-ended", "restored", 1],
+    );
+  });
+}
+
+for (const first of ["the check", "the restore"] as const) {
+  it(`a known restore beats an unanswered check when ${first} comes first`, async (t) => {
+    const db = new DatabaseSync(":memory:");
+    t.after(() => db.close());
+    const check = Promise.withResolvers<Answer<SessionView>>();
+    const ask = t.mock.fn(() => check.promise);
+    const app = appOwner(
+      newProfile(scope.server, restorable()),
+      "token",
+      open(db, secureSlots()),
+      undefined,
+      ask,
+    );
+    t.after(app.unmount);
+    await settled();
+    app.draw();
+    void app.onLost("signed_out");
+    void app.onLost("session_ended");
+    if (first === "the check") {
+      check.resolve({ kind: "unreachable" });
+      queueMicrotask(() => void app.onLost("restored"));
+    } else {
+      void app.onLost("restored");
+      check.resolve({ kind: "unreachable" });
+    }
+    await settled();
+    app.draw();
+    assert.deepEqual(
+      [app.screen, app.ended, app.forgotten],
+      ["session-ended", "restored", 1],
+    );
+    assert.equal(ask.mock.callCount(), 1);
+  });
+}
+
+it("a failed sign-out still settles on the check that was already running", async (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const check = Promise.withResolvers<Answer<SessionView>>();
+  const ask = t.mock.fn(() => check.promise);
+  const app = appOwner(
+    newProfile(scope.server, restorable()),
+    "token",
+    open(db, secureSlots()),
+    async () => {
+      throw new Error("local sign-out failed");
+    },
+    ask,
+  );
+  t.after(app.unmount);
+  await settled();
+  app.draw();
+  void app.onLost("session_ended");
+  await assert.rejects(app.leave(), /local sign-out failed/);
+  app.draw();
+  assert.deepEqual([app.screen, app.forgotten], ["blank", 0]);
+  check.resolve({ kind: "unreachable" });
+  await settled();
+  app.draw();
+  assert.deepEqual(
+    [app.screen, app.ended, app.forgotten, ask.mock.callCount()],
+    ["session-ended", "session_ended", 1, 1],
+  );
+});
