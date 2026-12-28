@@ -241,6 +241,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "POST /api/sites/:siteId/import-matches",
         "POST /api/sites/:siteId/imports",
         "POST /api/sites/:siteId/imports/:id/undo",
+        "POST /api/sites/:siteId/imports/attachments/:id/cancel",
         "POST /api/sites/:siteId/imports/preview",
         "POST /api/sites/:siteId/imports/read",
         "POST /api/sites/:siteId/people/invite",
@@ -279,6 +280,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "PUT /api/sites/:siteId/home-starting-layout",
         "PUT /api/sites/:siteId/home-starting-layout/phone",
         "PUT /api/sites/:siteId/home-widgets/:id",
+        "PUT /api/sites/:siteId/imports/attachments/:id",
         "PUT /api/sites/:siteId/people/:id/email",
         "PUT /api/sites/:siteId/pm-compliance-views/:id",
         "PUT /api/sites/:siteId/pm-compliance/dismissal",
@@ -485,8 +487,10 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "POST /api/sites/:siteId/import-matches",
         "POST /api/sites/:siteId/imports",
         "POST /api/sites/:siteId/imports/:id/undo",
+        "POST /api/sites/:siteId/imports/attachments/:id/cancel",
         "POST /api/sites/:siteId/imports/preview",
         "POST /api/sites/:siteId/imports/read",
+        "PUT /api/sites/:siteId/imports/attachments/:id",
       ],
     );
     for (const { method, path } of own)

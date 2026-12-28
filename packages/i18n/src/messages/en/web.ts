@@ -10172,6 +10172,7 @@ export const web = {
   "web.import.field.bin": "Bin",
   "web.import.field.quantity": "Opening quantity",
   "web.import.field.unit_cost": "Unit cost",
+  "web.import.field.attachments": "Photos and documents",
   "web.import.field.source_id": "Old system number",
   "web.import.field.email": "Email",
   "web.import.field.rate": "Labour rate",
@@ -10985,6 +10986,95 @@ export const web = {
   "web.import.reason.kept_undone":
     "Hum kept {value} when its import was undone, so it can’t come in again.",
   "web.import.blank": "blank",
+  "web.import.splitAt": "Split at",
+  "web.import.split.semicolon": "Semicolon",
+  "web.import.split.comma": "Comma",
+  "web.import.split.slash": "Slash",
+  "web.import.split.line": "New line",
+  "web.import.split.none": "Don’t split",
+  "web.import.files.title": "Photos and documents",
+  "web.import.files.add": "Add photos and documents",
+  "web.import.files.addMissing": "Add them",
+  "web.import.files.folder": "Choose a folder",
+  "web.import.files.zip": "Choose a zip",
+  "web.import.files.sending": {
+    one: "Sending {sent} of {n} file",
+    other: "Sending {sent} of {n} files",
+  },
+  "web.import.files.sent": {
+    one: "{n} file or zip added",
+    other: "{n} files or zips added",
+  },
+  "web.import.files.notSent": {
+    one: "{n} file wasn’t sent",
+    other: "{n} files weren’t sent",
+  },
+  "web.import.files.remove": "Remove them",
+  "web.import.files.retry": "Send again",
+  "web.import.files.leaveOut": "Go on without them",
+  "web.import.files.waiting": "Photos and documents are still being sent.",
+  "web.import.files.unsent":
+    "Some photos and documents weren’t sent. Send them again or go on without them.",
+  "web.import.files.problem.no_connection":
+    "Hum couldn’t be reached, or a file changed after you chose it.",
+  "web.import.files.problem.failed": "Something went wrong in Hum.",
+  "web.import.files.problem.gone":
+    "Hum no longer has the files you added. They’re still on this computer.",
+  "web.import.files.problem.too_large":
+    "One import takes up to 10,000 photos and documents, and 1 GB of them.",
+  "web.import.files.problem.full":
+    "Other imports are using all the room Hum has for files. Try again in a few minutes.",
+  "web.import.files.problem.unreadable": "Hum can’t open this zip.",
+  "web.import.files.comeIn": {
+    one: "{n} photo or document comes in with its record.",
+    other: "{n} photos and documents come in with their records.",
+  },
+  "web.import.files.dialogMissing": {
+    one: "{n} file named in a file wasn’t supplied.",
+    other: "{n} files named in a file weren’t supplied.",
+  },
+  "web.import.files.line.matched": {
+    one: "{n} matched to a record",
+    other: "{n} matched to a record",
+  },
+  "web.import.files.line.missing": {
+    one: "{n} named in a file, not supplied",
+    other: "{n} named in a file, not supplied",
+  },
+  "web.import.files.line.leftOut": "Files left out",
+  "web.import.files.line.extra": {
+    one: "{n} supplied, not named in any file",
+    other: "{n} supplied, not named in any file",
+  },
+  "web.import.files.line.ambiguous": {
+    one: "{n} name used twice",
+    other: "{n} names used twice",
+  },
+  "web.import.files.line.links": {
+    one: "{n} link to the old system",
+    other: "{n} links to the old system",
+  },
+  "web.import.files.line.rejected": {
+    one: "{n} too large or of a kind Hum doesn’t take",
+    other: "{n} too large or of a kind Hum doesn’t take",
+  },
+  "web.import.files.note.extra": "They aren’t kept.",
+  "web.import.files.note.ambiguous":
+    "Two supplied files share a name, so Hum can’t tell which one is meant. Neither is kept.",
+  "web.import.files.note.links":
+    "A web address isn’t a file. The address stays in this report only.",
+  "web.import.files.note.rejected":
+    "This site takes photos and documents up to {size} each.",
+  "web.import.files.why.file_too_large": "Too large, {size}",
+  "web.import.files.why.empty": "Empty",
+  "web.import.files.why.unsupported": "Not a kind Hum takes",
+  "web.import.files.why.unreadable": "Can’t be read",
+  "web.import.files.why.invalid": "Not a file name Hum takes",
+  "web.import.undo.removeAddedFiles": {
+    one: "{n} photo or document this import added will be removed.",
+    other: "{n} photos and documents this import added will be removed.",
+  },
+  "web.import.undo.existingFilesStay": "Files already on the records stay.",
   "web.import.leave":
     "This file isn’t imported yet. Leaving drops it and the choices you made for {site}.",
   "web.workOrderApproval.waiting": "Waiting for approval",

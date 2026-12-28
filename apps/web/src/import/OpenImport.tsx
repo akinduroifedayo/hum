@@ -61,6 +61,7 @@ import {
   leaveOutRest,
   type Matching,
   matchingLayouts,
+  namesSeveral,
   type OpenFiles,
   type PlaceFaults,
   placeAssets,
@@ -97,9 +98,11 @@ import {
   peopleQuestions,
   undoLast,
 } from "../import-people.ts";
+import type { Supply, SupplyState } from "../import-supply.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, OfflineNote } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
+import { AddFiles, FilesPanel, SupplyStatus } from "./ImportFiles.tsx";
 import {
   BinQuestion,
   HeaderQuestion,
@@ -131,6 +134,7 @@ import {
 import { type GridColumn, RecordGrid, reveal } from "./RecordGrid.tsx";
 import { SaveSets } from "./SaveSets.tsx";
 import { SameIdsQuestion, SourceQuestion } from "./SourceQuestions.tsx";
+import { SplitQuestion } from "./SplitQuestion.tsx";
 import { ValueQuestion } from "./ValueQuestion.tsx";
 
 type SourceTrigger = "ask" | "change" | "origin";
@@ -182,6 +186,8 @@ const withoutPeople = (set: ImportSet) =>
 
 export function OpenImport({
   sets,
+  supply,
+  supplied,
   siteId,
   siteName,
   open,
@@ -198,6 +204,8 @@ export function OpenImport({
   onSetChanged,
 }: {
   sets: readonly SavedMatches[];
+  supply: Supply;
+  supplied: SupplyState;
   siteId: string;
   siteName: string;
   open: OpenFiles;
@@ -324,6 +332,8 @@ export function OpenImport({
       )
     : "";
   const mapping = requestOf(drafts, faults[unplacedKey]);
+  const { attachments, revision, sending: supplying, failed } = supplied;
+  const suppliedAll = !supplying && failed === 0;
   const toSave = (offer: SaveOffer): SaveMatches => {
     const name = naming[offer.sources[0] ?? ""];
     const { saved, sources } = offer;
@@ -355,9 +365,16 @@ export function OpenImport({
   });
   const saves = save ? offers.map(toSave) : [];
   const refused = saves.some((s) => !s.update && s.name === taken);
-  const key = mapping && JSON.stringify(mapping);
+  const key =
+    mapping &&
+    JSON.stringify([
+      { ...mapping, ...(attachments && { attachments }) },
+      revision,
+    ]);
   const current = check?.key === key ? check : null;
-  const files = mapping && withoutPeople(mapping);
+  const files =
+    mapping &&
+    withoutPeople({ ...mapping, ...(attachments && { attachments }) });
   // While a merge or a confirm is checked, the people it is about stay in sight.
   const checked =
     check?.state === "done" && check.files === files
@@ -391,16 +408,16 @@ export function OpenImport({
     setCheck({
       key,
       state: "done",
-      files: withoutPeople(JSON.parse(key)),
+      files: withoutPeople(JSON.parse(key)[0]),
       preview,
     });
     if (unplacedKey)
       setFaults({ ...faults, [unplacedKey]: placeFaults(preview) });
   };
   useEffect(() => {
-    if (!key || !files || !online || held) return;
+    if (!key || !files || !online || held || !suppliedAll) return;
     const stop = new AbortController();
-    const request: ImportSet = JSON.parse(key);
+    const request: ImportSet = JSON.parse(key)[0];
     void api.preview(siteId, request, stop.signal).then((result) => {
       if (stop.signal.aborted) return;
       if (result.ok) received.current(key, result.value);
@@ -419,7 +436,17 @@ export function OpenImport({
         });
       } else if (result.error.error === "sources_needed")
         needSources(key, result.error.files);
-      else if (isRefusal(result.error))
+      else if (result.error.error === "attachments") {
+        const { problem } = result.error;
+        if (problem === "gone") supply.gone();
+        else
+          setCheck({
+            key,
+            state: "file",
+            source: t("web.import.files.title"),
+            text: words.filesProblem(problem),
+          });
+      } else if (isRefusal(result.error))
         setCheck({ key, state: "refused", refusal: result.error });
       else {
         lost.current(result.error.error);
@@ -427,7 +454,7 @@ export function OpenImport({
       }
     });
     return () => stop.abort();
-  }, [api, siteId, open, key, files, online, held, again]);
+  }, [api, siteId, open, key, files, online, held, again, supply, suppliedAll]);
 
   useEffect(() => {
     const next = focusNext.current;
@@ -706,9 +733,11 @@ export function OpenImport({
       : valueDecisions(matching, table);
   const toDecide = [...undecided, ...unplaced.keys()];
   const pendingLabel = (index: number, count = unplaced.get(index)) =>
-    count && matching.columns[index] !== "installed_on"
-      ? words.valueCount(count)
-      : t("web.import.values");
+    matching.columns[index] === "attachments"
+      ? t("web.import.splitAt")
+      : count && matching.columns[index] !== "installed_on"
+        ? words.valueCount(count)
+        : t("web.import.values");
   const leftOut = drafts.flatMap((d) =>
     d.table
       ? d.table.headers.flatMap((_, index) =>
@@ -853,6 +882,7 @@ export function OpenImport({
       id: attempt.id,
       digest: attempt.digest,
       ...mapping,
+      ...(attachments && { attachments }),
       ...(saves.length > 0 && { save: saves }),
     });
     setSending(false);
@@ -879,7 +909,10 @@ export function OpenImport({
       return;
     }
     closeDialog();
-    if (error.error === "preview_changed") {
+    if (error.error === "attachments" && error.problem === "gone") {
+      supply.gone();
+      setTab("whole");
+    } else if (error.error === "preview_changed") {
       received.current(key, error.preview);
       setChanged(true);
       setTab("whole");
@@ -928,10 +961,14 @@ export function OpenImport({
         : t("web.import.needsChoices")
       : !mapping
         ? t("web.import.needsName")
-        : incoming === 0
-          ? t("web.import.nothingComesIn")
-          : null;
-  const ready = left === 0 && !!incoming;
+        : supplying
+          ? t("web.import.files.waiting")
+          : failed > 0
+            ? t("web.import.files.unsent")
+            : incoming === 0
+              ? t("web.import.nothingComesIn")
+              : null;
+  const ready = left === 0 && suppliedAll && !!incoming;
   const another = (primary: boolean) => (
     <button
       type="button"
@@ -1038,6 +1075,11 @@ export function OpenImport({
   const columnName = (index: number) => words.columnName(table.headers, index);
   const hasValues = (index: number) =>
     table.rows.some(({ cells }) => cells[index]?.trim());
+  /** Whether a field has a question of its own about the column's values. */
+  const asks = (field: ColumnChoice, index: number) =>
+    field === "installed_on"
+      ? hasValues(index)
+      : field === "attachments" && namesSeveral(table, index);
   /** The file's own name for a column, which opens its values once it has a field. */
   const review = (index: number) => {
     const name = (
@@ -1112,9 +1154,7 @@ export function OpenImport({
               change(
                 assignColumn([matching], index, kind, picked)[0] ?? matching,
               );
-              setPanel(
-                picked === "installed_on" && hasValues(index) ? index : null,
-              );
+              setPanel(asks(picked, index) ? index : null);
             }
             return;
           }
@@ -1128,11 +1168,7 @@ export function OpenImport({
           });
           setChanged(false);
           setFilter("all");
-          setPanel(
-            group === kind && picked === "installed_on" && hasValues(index)
-              ? index
-              : null,
-          );
+          setPanel(group === kind && asks(picked, index) ? index : null);
         }}
       >
         <option value="" disabled>
@@ -1195,9 +1231,13 @@ export function OpenImport({
       </div>
     );
   const source = needed?.draft === draft ? needed : changeOf(draft);
+  const Question =
+    typeof panel === "number" && matching.columns[panel] === "attachments"
+      ? SplitQuestion
+      : ValueQuestion;
   const question =
     typeof panel === "number" ? (
-      <ValueQuestion
+      <Question
         key={`${name} ${kind} ${panel}`}
         table={table}
         matching={matching}
@@ -1452,7 +1492,7 @@ export function OpenImport({
             : t("web.import.nothingComesIn")
           : current
             ? t("web.import.nothingSaved")
-            : t("web.import.checking");
+            : (blocked ?? t("web.import.checking"));
   const sourceLine = (d: Draft, k: ImportKind) => {
     const header = d.table?.header_row ?? 1;
     const read = readAsOf(drafts, d, preview?.read_as);
@@ -1755,6 +1795,28 @@ export function OpenImport({
           />
         </section>
       ) : null}
+      <FilesPanel
+        found={preview?.attachments}
+        outcomes={preview?.outcomes ?? []}
+        status={
+          <div className="import-files">
+            <SupplyStatus supply={supply} state={supplied} online={online} />
+            <AddFiles
+              supply={supply}
+              online={online}
+              label={t("web.import.files.add")}
+            />
+          </div>
+        }
+        add={
+          <AddFiles
+            supply={supply}
+            online={online}
+            label={t("web.import.files.addMissing")}
+            small
+          />
+        }
+      />
       {leftOut.length > 0 ? (
         <section className="form-panel">
           <h2>{t("web.import.leftOut")}</h2>
@@ -1833,6 +1895,12 @@ export function OpenImport({
           ) : null}
           {newPeople(preview.outcomes) > 0 ? (
             <p>{words.arrive(newPeople(preview.outcomes))}</p>
+          ) : null}
+          {preview.attachments?.matched.length ? (
+            <p>{words.filesComeIn(preview.attachments.matched.length)}</p>
+          ) : null}
+          {preview.attachments?.missing.length ? (
+            <p>{words.filesMissing(preview.attachments.missing.length)}</p>
           ) : null}
           {preview.counts.error > 0 ? (
             <p>{words.dialogErrors(preview.counts.error)}</p>

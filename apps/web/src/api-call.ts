@@ -16,7 +16,9 @@ export type Result<T, E> =
 export type Request = (
   | { method: "GET" }
   | { method: "POST" | "PATCH" | "PUT" | "DELETE"; body?: unknown }
-) & { signal?: AbortSignal };
+  /** A file's own bytes, with what they are in headers. */
+  | { method: "PUT"; bytes: Blob | null; headers: Record<string, string> }
+) & { signal?: AbortSignal; keepalive?: boolean };
 
 export type Fetch = typeof fetch;
 
@@ -69,6 +71,8 @@ export function observeWrites(fetchImpl: Fetch): Fetch {
     const url = input instanceof Request ? input.url : input;
     const path = new URL(url, "https://hum.invalid").pathname;
     if (method === "POST" && isNonMutatingPost(path)) return res;
+    // Files beside an import are no record until it runs.
+    if (/^\/api\/sites\/[^/]+\/imports\/attachments\//.test(path)) return res;
 
     writeSignal.announce();
     return res;
@@ -116,12 +120,21 @@ export function createCaller<E>(
         credentials: "same-origin",
         cache: "no-store",
         ...(init.signal === undefined ? {} : { signal: init.signal }),
+        ...(init.keepalive && { keepalive: true }),
         ...(init.method === "GET"
           ? {}
-          : {
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify(init.body ?? {}),
-            }),
+          : "bytes" in init
+            ? {
+                headers: {
+                  "content-type": "application/octet-stream",
+                  ...init.headers,
+                },
+                body: init.bytes,
+              }
+            : {
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(init.body ?? {}),
+              }),
       });
     } catch {
       return { ok: false, error: { error: "no_connection" } };

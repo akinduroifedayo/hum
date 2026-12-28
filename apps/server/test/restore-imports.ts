@@ -96,6 +96,23 @@ export async function importsAt(
       ),
     );
   }
+  async function stageAttachment(name: string, text: string) {
+    const id = randomUUID();
+    const response = await app.request(
+      `http://hum.test${root}/attachments/${id}`,
+      {
+        method: "PUT",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/octet-stream",
+          "x-file-name": encodeURIComponent(name),
+        },
+        body: Buffer.from(text),
+      },
+    );
+    assert.equal(response.status, 201, await response.text());
+    return { id, files: 1 };
+  }
   async function run(csv: string, kind: "location" | "asset" = "location") {
     const file = {
       file_name: `${kind}s.csv`,
@@ -126,6 +143,7 @@ export async function importsAt(
     run,
     preview,
     send,
+    stageAttachment,
     look,
     post,
     ready,

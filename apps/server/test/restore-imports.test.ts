@@ -764,3 +764,86 @@ test("a restored refresh keeps its earlier values, missing rows and source", asy
   });
   assert.deepEqual(await on.look(batch.id), RESTORED);
 });
+
+test("an ordinary full restore keeps import documents and only allows Undo on the new refresh", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "hum-restored-import-files-"));
+  const source = await database(t);
+  const { site, admin } = await startImports(source.app);
+  const from = await importsAt(source.app, site);
+  const body = (name: string, filename: string) => ({
+    files: [
+      {
+        file_name: "locations.csv",
+        file: Buffer.from(`ID,Name,Files\nL1,${name},${filename}\n`).toString(
+          "base64",
+        ),
+        sources: [
+          {
+            sheet: null,
+            header_row: 1,
+            mappings: [
+              {
+                kind: "location",
+                columns: [null, "name", "attachments"],
+                identify: 0,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  const first = await from.send({
+    ...body("Mill Hall", "manual.txt"),
+    attachments: await from.stageAttachment("manual.txt", "Manual"),
+  });
+  const before = await from.ready(first.id);
+  await from.stageAttachment("unused.txt", "Still staging");
+  const back = await load(
+    t,
+    await exported(source.app, admin, join(dir, "attachments.zip")),
+    admin,
+  );
+  const on = await importsAt(back.app, site, password);
+  assert.deepEqual(await on.report(first.id), {
+    ...(await from.report(first.id)),
+    before_restore: true,
+  });
+  assert.deepEqual(await on.look(first.id), RESTORED);
+  assert.deepEqual(await on.post(first.id, before, 409), {
+    error: "undo_changed",
+    undo: RESTORED,
+  });
+
+  const files = async () =>
+    (
+      await back.app.query(
+        `SELECT v.file_name, d.archived_at IS NOT NULL AS archived,
+                convert_from(p.data, 'UTF8') AS content
+         FROM document d JOIN document_version v ON v.document_id=d.id
+         JOIN document_part p ON p.version_id=v.id
+         WHERE d.site_id=$1 ORDER BY v.file_name`,
+        [site],
+      )
+    ).rows;
+  const manual = {
+    file_name: "manual.txt",
+    archived: false,
+    content: "Manual",
+  };
+  assert.deepEqual(await files(), [manual]);
+
+  const refresh = await on.send({
+    ...body("West Hall", "notes.txt"),
+    attachments: await on.stageAttachment("notes.txt", "Notes"),
+  });
+  assert.equal(refresh.counts.refreshed, 1);
+  const plan = await on.look(refresh.id);
+  assert.ok(plan.state === "ready");
+  assert.equal(plan.attachments, 1);
+  const notes = { file_name: "notes.txt", archived: false, content: "Notes" };
+  assert.deepEqual(await files(), [manual, notes]);
+  await on.undo(refresh.id);
+  assert.deepEqual(await files(), [manual, { ...notes, archived: true }]);
+  assert.deepEqual(await on.look(first.id), RESTORED);
+});

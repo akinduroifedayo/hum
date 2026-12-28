@@ -347,6 +347,7 @@ async function upgrades(t: TestContext, had: string[]) {
   include("0211_restore_job_runner.sql");
   include("0212_import_parts.sql");
   include("0213_import_people.sql");
+  include("0215_import_attachments.sql");
   include("0217_import_refresh.sql");
   include("0224_import_refresh_undo.sql");
   had.forEach(include);

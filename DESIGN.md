@@ -1484,6 +1484,8 @@ It opens to the right of its column, or to the left if there is no room, or else
 
 **Result and undo.** The same table is the report, without `Left for you`, with `Import 1 is done.` above it and a short summary marked as written by Hum. `What to do next` lists the PMs to switch on, the people to invite and the records to fix. `Undo Import 1` is outlined on the page. Its dialog says what goes, what goes back to its old values and what stays, with a count and the reason for each: refreshed records changed in Hum since, people since invited or signed in or that something else depends on, and Retired assets and Cancelled work orders with the records they link to, which are kept but hidden from everyday lists. `Keep it` comes first, then a red `Undo Import 1`.
 
+**Files in the Undo dialog (approved by Ife, #1485).** Count only files this import added. Say `1 photo or document this import added will be removed.` or `4 photos and documents this import added will be removed.` If the plan includes refreshed records, follow with `Files already on the records stay.` Omit both sentences when the count is zero.
+
 **Refresh and undo wording (approved by Ife, #1506).** Use the singular or plural for each count. Leave out zero counts. List the codes and names of records changed in Hum separately from hidden records.
 
 | In the dialog | On the undone report |

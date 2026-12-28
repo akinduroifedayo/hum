@@ -28,6 +28,7 @@ import {
   startMatching,
   stockQuestions,
 } from "../src/import-model.ts";
+import { noSupply } from "../src/import-supply.ts";
 import {
   type Drawn,
   elements,
@@ -295,6 +296,7 @@ describe("parts in the guided import (#1482)", () => {
     const page = mount(OpenImport as Drawn["type"], {
       siteId: "site",
       siteName: "Plant",
+      supplied: noSupply,
       sets: [
         {
           id: BIN,
