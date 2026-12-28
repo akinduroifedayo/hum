@@ -1030,6 +1030,55 @@ describe("when the work it lists changes on the phone", () => {
         assert.deepEqual(p.announced, [failureText]);
       });
 
+    it("keeps an unanswered sheet sync silent when a session check reconnects before commit", async () => {
+      const p = phone();
+      const store = DeviceStore.open(nodeSqliteDriver(":memory:"));
+      assert.ok(addLocation(store, "site", "Line 3", null).ok);
+      let pushes = 0;
+      const offline = Promise.withResolvers<void>();
+      const reconnected = Promise.withResolvers<void>();
+      const lane = syncLane({
+        store,
+        transport: httpTransport({
+          baseUrl: SERVER,
+          token: () => "fixture-token",
+          fetch: async (url) => {
+            assert.equal(new URL(url).pathname, "/api/sync/push");
+            if (++pushes === 1) throw new TypeError("signal lost");
+            return Response.json({ error: "conflict" }, { status: 409 });
+          },
+        }),
+        linkUp: true,
+        active: true,
+        onStatus: ({ connection, failureId }) => {
+          p.props.online = connection === "online";
+          if (!p.props.online) offline.resolve();
+          if (p.props.online && failureId) reconnected.resolve();
+        },
+        onSynced: () => assert.fail("neither push succeeds"),
+        onLost: () => assert.fail("the session is still valid"),
+      });
+      try {
+        Object.assign(p.data.similar, { sync: fixesModel.fixSync(lane.sync) });
+        await p.show();
+        p.notes.set(job(2).id, { ...NOTES, cause: "Pulley loose" });
+        holds(p, job(2, { details_unsent: true }), job(1));
+        p.draw();
+        await offline.promise;
+        lane.serverAnswered();
+        await reconnected.promise;
+        assert.equal(pushes, 2);
+        mock.timers.tick(1);
+        await land();
+        assert.match(p.text(), /Couldn’t look.*Belt slipping/);
+        assert.deepEqual(p.announced, []);
+      } finally {
+        p.unmount();
+        lane.retire();
+        store.close();
+      }
+    });
+
     for (const when of ["before the timer", "before the effect"] as const)
       it(`drops a settled 409 when iOS leaves and resumes ${when}`, async () => {
         const p = phone();
@@ -1055,10 +1104,10 @@ describe("when the work it lists changes on the phone", () => {
           let settled = Promise.withResolvers<void>();
           Object.assign(p.data.similar, {
             sync: fixesModel.fixSync((trigger, done) => {
-              lane.sync(trigger, (success, skipped) => {
+              lane.sync(trigger, (success, kind) => {
                 assert.equal(success, false);
-                assert.equal(skipped, undefined);
-                done?.(success, skipped);
+                assert.equal(kind, "failed");
+                done?.(success, kind);
                 settled.resolve();
               });
             }),
@@ -1115,7 +1164,7 @@ describe("when the work it lists changes on the phone", () => {
       p.draw();
       assert.ok(finish);
       p.AppState.currentState = "background";
-      finish(false);
+      finish(false, "failed");
       p.AppState.currentState = "active";
       mock.timers.tick(1);
       await land();

@@ -797,7 +797,7 @@ it("closing the list while it looks still gives the row its count", async () => 
 });
 
 it("a cancelled list wait discards the result of its sync", async () => {
-  let finish: ((synced: boolean) => void) | undefined;
+  let finish: Parameters<Parameters<typeof model.fixSync>[0]>[1];
   const sync = model.fixSync((trigger, done) => {
     assert.equal(trigger, "try-again");
     finish = done;
@@ -805,7 +805,7 @@ it("a cancelled list wait discards the result of its sync", async () => {
   const control = new AbortController();
   const waiting = sync(control.signal, "try-again");
   control.abort();
-  finish?.(true);
+  finish?.(true, "synced");
   assert.equal(await waiting, false);
 });
 
@@ -817,21 +817,30 @@ it("distinguishes an unsuccessful sync from a skipped or expired wait", async (t
   });
   const signal = new AbortController().signal;
 
-  const failed = sync(signal);
-  finish?.(false);
+  const failures: string[] = [];
+  const attempt = (name: string) =>
+    sync(signal, "sync", () => failures.push(name));
+  const failed = attempt("failed");
+  finish?.(false, "failed");
   t.mock.timers.tick(1);
   assert.equal(await failed, false);
 
-  const skipped = sync(signal);
+  const unanswered = attempt("unanswered");
+  finish?.(false, "no-answer");
+  t.mock.timers.tick(1);
+  assert.equal(await unanswered, false);
+
+  const skipped = attempt("skipped");
   finish?.(false, "skipped");
   t.mock.timers.tick(1);
   assert.equal(await skipped, null);
 
-  const expired = sync(signal);
+  const expired = attempt("expired");
   t.mock.timers.tick(30000);
-  finish?.(false);
+  finish?.(false, "failed");
   t.mock.timers.tick(1);
   assert.equal(await expired, null);
+  assert.deepEqual(failures, ["failed"]);
 });
 
 it("shows held work while waiting to send, then searches when synced", async () => {

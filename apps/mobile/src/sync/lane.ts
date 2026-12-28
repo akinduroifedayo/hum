@@ -32,7 +32,10 @@ export interface LaneStatus {
 
 export type Trigger = "sync" | "try-again";
 
-type SyncFinished = (synced: boolean, skipped?: "skipped") => void;
+type SyncFinished = (
+  synced: boolean,
+  kind: Outcome["kind"] | "skipped",
+) => void;
 
 export interface SyncLane {
   /** Reports the run requested here, including a run queued behind another. */
@@ -337,7 +340,12 @@ export function syncLane(options: {
     }
     emit();
     if (outcome.kind === "synced") options.onSynced();
-    for (const done of finished) done(outcome.kind === "synced");
+    // Missing receipts keep the lane's retry policy, but confirm no refusal.
+    const kind =
+      outcome.kind === "failed" && outcome.cause === "unanswered"
+        ? "no-answer"
+        : outcome.kind;
+    for (const done of finished) done(kind === "synced", kind);
     if (again) {
       const next = again;
       const waiting = queued;

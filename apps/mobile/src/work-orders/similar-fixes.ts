@@ -44,18 +44,22 @@ export function fixSync(start: SyncLane["sync"]) {
       const abort = () => done(false);
       const limit = setTimeout(() => done(null), 30000);
       let settle: ReturnType<typeof setTimeout> | undefined;
+      let waiting = true;
       function done(success: boolean | null) {
+        waiting = false;
         clearTimeout(limit);
         clearTimeout(settle);
         signal.removeEventListener("abort", abort);
         resolve(success);
       }
       signal.addEventListener("abort", abort);
-      start(trigger, (success, skipped) => {
-        if (signal.aborted) return;
-        if (!success && !skipped) onFailure?.();
+      start(trigger, (success, kind) => {
+        if (!waiting) return;
+        waiting = false;
+        clearTimeout(limit);
+        if (kind === "failed") onFailure?.();
         // Let the phone render the outbox and rows updated by this run first.
-        settle = setTimeout(() => done(skipped ? null : success), 0);
+        settle = setTimeout(() => done(kind === "skipped" ? null : success), 0);
       });
     });
 }

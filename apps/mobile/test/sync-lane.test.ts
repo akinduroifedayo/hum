@@ -798,10 +798,10 @@ describe("phone sync lane", () => {
     const server = hum();
     server.hold = true;
     const { lane } = start(store, server);
-    const results: [boolean, "skipped" | undefined][] = [];
-    lane.sync("sync", (ok, skipped) => results.push([ok, skipped]));
+    const results: [boolean, string][] = [];
+    lane.sync("sync", (ok, kind) => results.push([ok, kind]));
     await settle();
-    lane.sync("sync", (ok, skipped) => results.push([ok, skipped]));
+    lane.sync("sync", (ok, kind) => results.push([ok, kind]));
     lane.retire();
     await settle();
     assert.deepEqual(results, [
@@ -908,6 +908,38 @@ describe("phone sync lane", () => {
     assert.equal(again.queued, 1);
   });
 
+  it("reports missing receipts as unanswered and still retries the queued edit", async () => {
+    const store = openStore();
+    add(store, "Line 3");
+    const server = hum();
+    mock.method(server, "fetch", async () => Response.json({ receipts: [] }), {
+      times: 1,
+    });
+    const { lane, last } = start(store, server);
+    const results: [boolean, string][] = [];
+    lane.sync("sync", (ok, kind) => results.push([ok, kind]));
+    await settle();
+    assert.deepEqual(results, [[false, "no-answer"]]);
+    assert.equal(last()?.connection, "online");
+    assert.ok(last()?.failureId);
+    assert.equal(store.pendingCount(), 1);
+    await wait(RETRY_MS);
+    assert.equal(store.pendingCount(), 0);
+    assert.equal(results.length, 1);
+  });
+
+  it("reports a device error applying the pull as a confirmed failure", async () => {
+    const store = openStore();
+    mock.method(store, "applyPull", () => {
+      throw new Error("device storage full");
+    });
+    const { lane } = start(store, hum());
+    const results: [boolean, string][] = [];
+    lane.sync("sync", (ok, kind) => results.push([ok, kind]));
+    await settle();
+    assert.deepEqual(results, [[false, "failed"]]);
+  });
+
   it("downloads a refused cursor again once, and shows the error when refused twice", async () => {
     const store = openStore();
     const server = hum();
@@ -915,13 +947,18 @@ describe("phone sync lane", () => {
     lane.sync();
     await settle();
     server.refuseCursors = 1;
-    lane.sync();
+    const results: [boolean, string][] = [];
+    lane.sync("sync", (ok, kind) => results.push([ok, kind]));
     await settle();
     assert.equal(last()?.failureId, null);
     server.refuseCursors = 2;
-    lane.sync();
+    lane.sync("sync", (ok, kind) => results.push([ok, kind]));
     await settle();
     assert.equal(typeof last()?.failureId, "number");
+    assert.deepEqual(results, [
+      [true, "synced"],
+      [false, "failed"],
+    ]);
   });
 
   it("retires on a refused session: reports it once, shows no error and never calls again", async () => {
