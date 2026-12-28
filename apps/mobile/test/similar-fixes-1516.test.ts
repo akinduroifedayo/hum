@@ -758,7 +758,15 @@ for (const outcome of [
         answer.parts.some((p) => p.props.spoken === "Similar past fixes, 1"),
       );
       props.data = { ...data, orders: [current] };
-      assert.match(words(draw(props)), /No similar work finished yet/);
+      // It looks again before it says there is nothing.
+      const gone = draw(props);
+      assert.ok(
+        gone.parts.some(
+          (p) =>
+            p.props.spoken === "Similar past fixes, Looking for similar work",
+        ),
+      );
+      assert.doesNotMatch(words(gone), /Belt slipping|No similar/);
       assert.equal(syncs, 1);
     } else assert.match(words(answer), /Couldn’t look/);
   });

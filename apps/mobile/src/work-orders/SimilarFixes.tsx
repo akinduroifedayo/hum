@@ -23,12 +23,17 @@ import { HumText, Press, useShell } from "../shell/ui";
 import { SheetHeader, useArrivalFocus } from "../sites/ui";
 import { FactBox } from "./RecordTop";
 import {
+  answeredBasis,
+  type Basis,
+  basisOf,
+  changedSince,
   fixText,
   heldFixes,
   liveFixes,
   type PhoneFix,
   type similarReader,
   visibleOrders,
+  waitsToSend,
 } from "./similar-fixes.ts";
 import {
   followSummary,
@@ -44,18 +49,23 @@ import type { PhoneWorkOrders } from "./WorkOrdersScreen";
 
 type Reader = ReturnType<typeof similarReader>;
 
+/**
+ * Hum's list for this work order. A list lasts until the phone's own copy of
+ * the work it could name changes, by a write here or a sync. Then Hum is asked
+ * once more, one request at a time however much changes meanwhile.
+ */
 function useFixes(
   reader: Reader | undefined,
+  data: PhoneWorkOrders,
   order: WorkOrderNode,
   online: boolean,
   viewer: string,
-  visible: ReadonlyMap<string, WorkOrderNode>,
-  sync: NonNullable<PhoneWorkOrders["similar"]>["sync"],
 ) {
-  const held = useRef(visible);
+  const sync = data.similar?.sync;
+  const held = useRef({ data, order });
   useLayoutEffect(() => {
-    held.current = visible;
-  }, [visible]);
+    held.current = { data, order };
+  }, [data, order]);
   const [attempt, retry] = useState(0);
   const { id, site_id, asset_id, location_id, work_type, status } = order;
   const synced = order.version > 0;
@@ -90,40 +100,77 @@ function useFixes(
   const [loaded, setLoaded] = useState<{
     request: typeof request;
     fixes: SimilarFix[] | null;
+    basis: Basis;
   } | null>(null);
+  const last = loaded?.request.question === question ? loaded : null;
+  const stock = data.partIssueAccess?.revision;
+  // The phone rebuilds its orders after every write and sync, so nothing here
+  // changes without them.
+  const changed = useMemo(
+    () => last && changedSince(last.basis, data, order, last.fixes ?? []),
+    [last, data.orders, data.assets, stock, order.status_since],
+  );
+  const outdated = changed ? last : null;
+  const why = useRef(changed);
+  why.current = changed;
   useEffect(() => {
     const { reader, id, synced } = request.question;
     if (!request.online || !synced || !reader) return;
+    if (last?.request === request && !outdated) return;
     const control = new AbortController();
     const { signal } = control;
-    const missing = (fixes: SimilarFix[]) =>
-      fixes.some((f) => !held.current.has(f.id));
-    void reader(id, signal).then(async (answer) => {
+    const phone = () => held.current;
+    const listable = (fixes: SimilarFix[]) =>
+      liveFixes(phone().data, phone().order, fixes).length;
+    const ask = async () => {
+      // Words changed here have to reach Hum before it can list them.
+      if (outdated && why.current === "words") {
+        await sync?.(signal);
+        if (signal.aborted) return;
+      }
+      const basis = () =>
+        basisOf(phone().data, phone().order, last?.fixes ?? []);
+      let asked = basis();
+      const answer = await reader(id, signal);
       if (signal.aborted) return;
       let fixes = answer.kind === "ok" ? answer.value : null;
-      if (fixes && missing(fixes)) {
+      if (fixes && listable(fixes) < Math.min(fixes.length, 3)) {
         const synced = await sync?.(signal);
         if (signal.aborted) return;
-        if (!synced || missing(fixes)) {
+        if (!synced || listable(fixes) < Math.min(fixes.length, 3)) {
+          asked = basis();
           const again = await reader(id, signal);
           if (signal.aborted) return;
           fixes = again.kind === "ok" ? again.value : null;
-          if (fixes?.length && fixes.every((f) => !held.current.has(f.id)))
-            fixes = null;
+          if (fixes?.length && !listable(fixes)) fixes = null;
         }
       }
-      setLoaded({ request, fixes });
-    });
+      const { data, order } = phone();
+      setLoaded({
+        request,
+        fixes,
+        basis: answeredBasis(asked, data, order, fixes ?? []),
+      });
+    };
+    void ask();
     return () => control.abort();
-  }, [request, sync]);
+  }, [request, outdated, sync]);
+  const fixes = useMemo(() => {
+    if (!last) return undefined;
+    // While Hum is asked again, its last answer keeps the reader's place.
+    const settled = last.request === request && !changed;
+    if (!last.fixes) return settled ? null : undefined;
+    const live = liveFixes(data, order, last.fixes);
+    return live.length || !changed ? live : undefined;
+  }, [last, request, changed, data, order]);
   return {
-    result:
-      loaded?.request === request
-        ? loaded.fixes
-        : // A dropped signal asks again; its last answer keeps the reader's place.
-          loaded?.request.question === question
-          ? (loaded.fixes ?? undefined)
-          : undefined,
+    fixes,
+    /** The list is all Hum gave, and the phone still holds that work as it did then. */
+    whole:
+      !!last?.fixes &&
+      !changed &&
+      fixes?.length === last.fixes.length &&
+      !waitsToSend(data.orders, last.fixes),
     retry: () => retry((n) => n + 1),
   };
 }
@@ -157,21 +204,16 @@ export function useSimilarFixes({
   const visible = useMemo(() => visibleOrders(data, order), [data, order]);
   const allowed = !!reader && visible.has(order.id);
   const viewer = [data.personId, data.guest, ...data.roles].join("/");
-  const { result, retry } = useFixes(
-    reader,
-    order,
-    online && allowed,
-    viewer,
-    visible,
-    data.similar?.sync,
-  );
+  const {
+    fixes: live,
+    whole,
+    retry,
+  } = useFixes(reader, data, order, online && allowed, viewer);
   const mode = !online ? "offline" : order.version > 0 ? "live" : "waiting";
   const fixes = useMemo(
     () =>
-      mode === "live"
-        ? result && liveFixes(data, order, result)
-        : heldFixes(data, order, new Date().toISOString()),
-    [mode, result, data, order],
+      mode === "live" ? live : heldFixes(data, order, new Date().toISOString()),
+    [mode, live, data, order],
   );
   const summaries = data.similar?.summaries;
   const shown = allowed && open;
@@ -249,14 +291,16 @@ export function useSimilarFixes({
           summary={
             summaries && fixes?.length && mode !== "waiting" ? (
               mode === "live" ? (
-                <LiveSummary
-                  key={order.id}
-                  summaries={summaries}
-                  data={data}
-                  order={order}
-                  fixes={fixes}
-                  select={select}
-                />
+                whole && (
+                  <LiveSummary
+                    key={order.id}
+                    summaries={summaries}
+                    data={data}
+                    order={order}
+                    fixes={fixes}
+                    select={select}
+                  />
+                )
               ) : (
                 <KeptSummary
                   summaries={summaries}

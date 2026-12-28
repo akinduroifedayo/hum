@@ -282,10 +282,14 @@ function phone(kept = shelf(), app?: ReturnType<typeof appOnPhone>) {
     api,
     open: () => kept.open({ ...SCOPE, ...scope }),
   });
-  let list = FIXES;
-  let arrival = Promise.resolve();
+  let list: SimilarFix[] | null = FIXES;
+  let arrival = Promise.resolve<SimilarFix[] | undefined>(undefined);
+  let reads = 0;
   const reader = async () => {
-    await arrival;
+    reads++;
+    const early = await arrival;
+    if (early) return { kind: "ok", value: structuredClone(early) };
+    if (!list) return { kind: "unreachable" };
     return { kind: "ok", value: structuredClone(list) };
   };
   const notes = new Map<string, typeof NOTES>(jobs.map((w) => [w.id, NOTES]));
@@ -428,11 +432,20 @@ function phone(kept = shelf(), app?: ReturnType<typeof appOnPhone>) {
     lists: (fixes: SimilarFix[]) => {
       list = fixes;
     },
-    /** Hum's next lists wait for the returned call. */
+    /** Hum can't be reached for the list. */
+    fails: () => {
+      list = null;
+    },
+    /** How often Hum was asked for the list. */
+    reads: () => reads,
+    /** Hum's next lists wait for the returned call, which can give them as they were then. */
     holdLists: () => {
-      let release = () => {};
+      let release: (early?: SimilarFix[]) => void = () => {};
       arrival = new Promise((done) => {
-        release = done;
+        release = (early) => {
+          arrival = Promise.resolve(undefined);
+          done(early);
+        };
       });
       return release;
     },
@@ -703,6 +716,266 @@ describe("online", () => {
     });
 });
 
+describe("when the work it lists changes on the phone", () => {
+  type Phone = ReturnType<typeof phone>;
+  const reopened = job(2, { status: "in_progress", version: 9 });
+  const ONLY = [fix(job(1))];
+  /** The phone's store after a write or a sync. */
+  const holds = (p: Phone, ...orders: WorkOrderNode[]) => {
+    p.data.orders = [open, ...orders];
+  };
+
+  for (const when of ["shown", "being read", "being written"] as const)
+    it(`drops a reopened work order and lines ${when}, and asks Hum for the list again`, async () => {
+      const p = phone();
+      await p.show();
+      if (when !== "being read")
+        await p.asked[0]?.answer(when === "shown" ? written() : UNWRITTEN);
+      if (when === "shown") assert.match(p.text(), KEPT);
+      if (when === "being written") assert.equal(p.bars(), 1);
+      const asked = p.asked.length;
+      const release = p.holdLists();
+      holds(p, reopened, job(1));
+      const text = p.text();
+      assert.match(text, /^Similar past fixes {3}1 .*WO-1/);
+      assert.doesNotMatch(text, /WO-2|same cause/);
+      assert.equal(p.bars(), 0);
+      if (when !== "shown") {
+        assert.ok(p.asked.at(-1)?.signal.aborted);
+        await p.asked.at(-1)?.answer(written());
+        assert.doesNotMatch(p.text(), /WO-2|same cause/);
+      }
+      assert.equal(
+        p.asked.length,
+        asked,
+        "none are asked for over an old list",
+      );
+      p.lists(ONLY);
+      release();
+      await land();
+      assert.doesNotMatch(p.text(), /WO-2|same cause/);
+      assert.equal(p.reads(), 2);
+      await p.asked.at(-1)?.answer(NOTHING_TO_SEND);
+      p.draw();
+      await land();
+      assert.equal(p.reads(), 2, "once it has settled it asks no more");
+      p.props.online = false;
+      assert.doesNotMatch(p.text(), /WO-2|same cause/);
+      p.restart();
+      assert.doesNotMatch(words(await p.show()), /WO-2|same cause/);
+      p.props.online = true;
+      p.restart();
+      assert.doesNotMatch(words(await p.show()), /WO-2|same cause/);
+    });
+
+  it("lists it again with its lines once it is closed again", async () => {
+    const p = await fetched();
+    p.props.online = true;
+    p.draw();
+    await land();
+    await p.asked.at(-1)?.answer(written());
+    p.lists(ONLY);
+    holds(p, reopened, job(1));
+    p.draw();
+    await land();
+    await p.asked.at(-1)?.answer(NOTHING_TO_SEND);
+    assert.doesNotMatch(p.text(), /WO-2|same cause/);
+    p.lists(FIXES);
+    holds(p, job(2, { version: 10 }), job(1));
+    assert.doesNotMatch(p.text(), /same cause/);
+    await land();
+    assert.match(p.text(), /WO-2/);
+    assert.doesNotMatch(p.text(), /same cause/, "not the lines from before");
+    await p.asked.at(-1)?.answer(written());
+    assert.match(p.text(), /AI The same cause.* From WO-2 WO-1 /);
+  });
+
+  it("drops a list that was still on its way when a source was reopened", async () => {
+    const p = phone();
+    const release = p.holdLists();
+    await p.show();
+    holds(p, reopened, job(1));
+    p.draw();
+    assert.equal(p.reads(), 1, "one request at a time");
+    p.lists(ONLY);
+    release(FIXES);
+    await land();
+    assert.doesNotMatch(p.text(), /WO-2/);
+    await land();
+    assert.equal(p.reads(), 2);
+    assert.equal(p.asked.length, 1, "lines only over the new list");
+  });
+
+  it("asks once more, not once for each change, however many arrive meanwhile", async () => {
+    const p = phone();
+    await p.show();
+    const release = p.holdLists();
+    for (let version = 20; version < 30; version++) {
+      holds(p, job(2, { version }), job(1));
+      p.draw();
+      await land();
+    }
+    assert.equal(p.reads(), 2);
+    release();
+    await land();
+    p.draw();
+    await land();
+    p.draw();
+    await land();
+    assert.equal(p.reads(), 3);
+    assert.equal(p.asked.length, 2);
+  });
+
+  for (const [what, change] of [
+    ["was removed", (p) => holds(p, job(1))],
+    [
+      "was cancelled",
+      (p) => holds(p, job(2, { status: "cancelled", version: 9 }), job(1)),
+    ],
+    ["left the site", (p) => holds(p, job(2, { site_id: "second" }), job(1))],
+  ] as [string, (p: Phone) => void][])
+    it(`drops one that ${what}`, async () => {
+      const p = phone();
+      await p.show();
+      await p.asked[0]?.answer(written());
+      change(p);
+      p.lists(ONLY);
+      assert.doesNotMatch(p.text(), /WO-2|same cause/);
+      await land();
+      assert.match(p.text(), /WO-1/);
+      assert.equal(p.reads(), 2);
+    });
+
+  for (const when of ["shown", "being read", "on its way"] as const)
+    it(`sends a corrected close-out before it asks again, over a list ${when}`, async () => {
+      const p = phone();
+      let synced = () => {};
+      let syncs = 0;
+      Object.assign(p.data.similar, {
+        sync: () => {
+          syncs++;
+          return new Promise<boolean>((done) => {
+            synced = () => done(true);
+          });
+        },
+      });
+      const release = when === "on its way" ? p.holdLists() : () => {};
+      await p.show();
+      if (when === "shown") await p.asked[0]?.answer(written());
+      p.notes.set(job(2).id, { ...NOTES, cause: "Pulley loose" });
+      holds(p, ...jobs);
+      p.draw();
+      release();
+      await land();
+      assert.doesNotMatch(p.text(), /same cause/);
+      await p.asked[0]?.answer(written());
+      assert.doesNotMatch(p.text(), /same cause/);
+      assert.deepEqual([syncs, p.reads()], [1, 1]);
+      const corrected = [fix(job(2), { cause: "Pulley loose" }), fix(job(1))];
+      p.lists(corrected);
+      synced();
+      await land();
+      assert.match(p.text(), /Pulley loose/);
+      assert.equal(p.reads(), 2);
+      await p.asked.at(-1)?.answer(written(corrected, "Fresh lines."));
+      assert.match(p.text(), /AI Fresh lines\./);
+      assert.equal(syncs, 1);
+    });
+
+  it("waits for a change to a listed work order to be sent before it shows lines", async () => {
+    const p = phone();
+    holds(p, job(2, { sync: "queued" }), job(1));
+    await p.show();
+    assert.equal(p.asked.length, 0);
+    assert.match(p.text(), /WO-2/);
+    holds(p, job(2, { version: 2 }), job(1));
+    p.draw();
+    await land();
+    p.draw();
+    await p.asked[0]?.answer(written());
+    assert.match(p.text(), KEPT);
+    assert.equal(p.reads(), 2);
+  });
+
+  it("asks again when newer work is finished, or another asset's type changes", async () => {
+    const other = { code: "C-09", name: "Sorter" };
+    const p = phone();
+    const asset = { id: "other", asset_type_id: "belt", code: "C-09" };
+    p.data.assets.push(asset);
+    const typed = job(3, { asset_id: "other" });
+    p.lists([...FIXES, fix(typed, { other_asset: other })]);
+    holds(p, ...jobs, typed);
+    await p.show();
+    assert.match(p.text(), /WO-3/);
+    p.lists(FIXES);
+    p.data.assets = [
+      p.data.assets[0] as typeof asset,
+      { ...asset, asset_type_id: "pump" },
+    ];
+    p.draw();
+    await land();
+    assert.doesNotMatch(p.text(), /WO-3/);
+    p.lists([fix(job(4)), ...FIXES]);
+    holds(p, job(4), ...jobs, typed);
+    p.draw();
+    await land();
+    assert.match(p.text(), /WO-4/);
+    assert.equal(p.reads(), 3);
+  });
+
+  it("asks nothing again for work it could not list", async () => {
+    const p = phone();
+    p.data.assets.push({ id: "other", asset_type_id: "pump", code: "P-1" });
+    await p.show();
+    await p.asked[0]?.answer(written());
+    for (const orders of [
+      jobs.map((w) => ({ ...w })),
+      [...jobs, job(5, { asset_id: "other" })],
+      [...jobs, job(5, { status: "in_progress" })],
+      [...jobs, job(5, { site_id: "second" })],
+    ]) {
+      holds(p, ...orders);
+      p.draw();
+      await land();
+      assert.match(p.text(), KEPT);
+    }
+    assert.deepEqual([p.reads(), p.asked.length], [1, 1]);
+  });
+
+  it("drops one no longer assigned to a guest", async () => {
+    const p = phone();
+    Object.assign(p.data, { guest: true, roles: [] });
+    await p.show();
+    await p.asked[0]?.answer(written());
+    assert.match(p.text(), KEPT);
+    holds(p, job(2, { assignee_ids: [], version: 9 }), job(1));
+    p.lists(ONLY);
+    assert.doesNotMatch(p.text(), /WO-2|same cause/);
+    await land();
+    assert.match(p.text(), /WO-1/);
+  });
+
+  it("offers Try again when Hum can't be asked again", async () => {
+    const p = phone();
+    await p.show();
+    await p.asked[0]?.answer(written());
+    p.fails();
+    holds(p, reopened, job(1));
+    p.draw();
+    await land();
+    assert.match(p.text(), /Couldn’t look/);
+    p.draw();
+    await land();
+    assert.equal(p.reads(), 2, "it doesn't keep trying by itself");
+    p.lists(ONLY);
+    p.tap("Try again");
+    p.draw();
+    await land();
+    assert.match(p.text(), /WO-1/);
+    assert.equal(p.reads(), 3);
+  });
+});
+
 describe("when the signal drops and comes back", () => {
   it("asks again over the same list, and ignores the answer from before", async () => {
     const p = phone();
@@ -742,15 +1015,16 @@ describe("when the signal drops and comes back", () => {
     p.props.online = true;
     const release = p.holdLists();
     p.draw();
-    // Hum already answers for the new list; the old one is still on screen.
-    await p.asked[1]?.answer(fresh);
+    // The old list is still on screen, and no lines are asked for over it.
+    await land();
     assert.match(p.text(), /Replaced roller/);
     assert.doesNotMatch(p.text(), /WO-3|same cause/);
     release();
     await land();
     assert.match(p.text(), /WO-3/);
     assert.doesNotMatch(p.text(), /same cause/);
-    await p.asked[2]?.answer(fresh);
+    assert.equal(p.asked.length, 2);
+    await p.asked[1]?.answer(fresh);
     assert.match(
       p.text(),
       /AI The same cause was recorded on 3 of 3 work orders\. From WO-3 WO-2 WO-1/,

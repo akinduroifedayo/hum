@@ -11,6 +11,7 @@ import {
 import type { DeviceStore } from "@hum/sync/device";
 import { type ApiOptions, apiCaller } from "../auth/api.ts";
 import { formatPhoneDuration } from "./hold-model.ts";
+import type { WorkOrderNode } from "./store.ts";
 import type { PhoneWorkOrders } from "./WorkOrdersScreen";
 
 export function similarReader(
@@ -69,6 +70,7 @@ export function fixSync(start: () => void) {
 type Source = Pick<
   PhoneWorkOrders,
   | "orders"
+  | "assets"
   | "guest"
   | "personId"
   | "may"
@@ -78,7 +80,7 @@ type Source = Pick<
   | "similar"
 >;
 
-export function visibleOrders(data: Source, order: WorkOrder) {
+export function visibleOrders(data: Omit<Source, "assets">, order: WorkOrder) {
   const siteReader = !data.guest && data.may("readSiteRecords");
   return new Map(
     data.orders
@@ -91,13 +93,190 @@ export function visibleOrders(data: Source, order: WorkOrder) {
   );
 }
 
-export function liveFixes(data: Source, order: WorkOrder, fixes: SimilarFix[]) {
+const finished = (w: WorkOrder) =>
+  w.status === "complete" || w.status === "closed";
+
+/** The listed work this phone holds and still sees as finished. */
+export function liveFixes(
+  data: Omit<Source, "assets">,
+  order: WorkOrder,
+  fixes: SimilarFix[],
+) {
   const visible = visibleOrders(data, order);
   if (!visible.has(order.id)) return [];
   return fixes
-    .filter((f) => f.id !== order.id && visible.has(f.id))
+    .filter((f) => {
+      const w = visible.get(f.id);
+      return f.id !== order.id && w && finished(w);
+    })
     .slice(0, 3);
 }
+
+const unsent = (w: WorkOrderNode) =>
+  w.sync !== "synced" && w.sync !== "needs_review";
+
+/**
+ * The finished work Hum could list, each with what decides that, as this phone
+ * holds it now. Work on an asset the phone can't place counts too, as does
+ * whatever is in `listed`.
+ */
+function sourceMarks(
+  data: Source,
+  order: WorkOrder,
+  listed: readonly SimilarFix[] = [],
+) {
+  const assets = new Map(data.assets.map((a) => [a.id, a]));
+  const own = assets.get(order.asset_id ?? "");
+  const ids = new Set(listed.map(({ id }) => id));
+  const related = (w: WorkOrder) => {
+    if (order.asset_id === null || w.asset_id === null)
+      return (
+        w.asset_id === order.asset_id && w.location_id === order.location_id
+      );
+    if (w.asset_id === order.asset_id) return true;
+    const other = assets.get(w.asset_id);
+    return (
+      !own ||
+      !other ||
+      (!!own.asset_type_id && own.asset_type_id === other.asset_type_id)
+    );
+  };
+  const marks = new Map([[order.id, order.status_since]]);
+  for (const w of visibleOrders(data, order).values()) {
+    if (w.id === order.id || w.version === 0 || !finished(w)) continue;
+    if (!related(w) && !ids.has(w.id)) continue;
+    const asset = assets.get(w.asset_id ?? "");
+    marks.set(
+      w.id,
+      JSON.stringify([
+        w.version,
+        w.status,
+        w.status_since,
+        w.work_type,
+        w.asset_id,
+        w.location_id,
+        asset?.asset_type_id,
+        asset?.code,
+        asset?.name,
+        unsent(w),
+      ]),
+    );
+  }
+  return marks;
+}
+
+/** What a listed work order says that isn't on the work order itself. */
+function wordsMark(data: Source, w: WorkOrderNode) {
+  const notes = data.closeOut?.shown(w.id);
+  // A fixed time, so a timer left running doesn't count as a change.
+  const sheet = data.timeSheetOf(w.id, w.status_since);
+  return JSON.stringify([
+    notes?.version,
+    notes?.problem,
+    notes?.cause,
+    notes?.remedy,
+    notes?.parts_used,
+    sheet.worked_ms,
+    stock(data, w),
+  ]);
+}
+
+function wordsMarks(data: Source, order: WorkOrder, ids: Iterable<string>) {
+  const visible = visibleOrders(data, order);
+  const marks = new Map<string, string>();
+  for (const id of ids) {
+    const w = visible.get(id);
+    if (w) marks.set(id, wordsMark(data, w));
+  }
+  return marks;
+}
+
+const sameMarks = (
+  a: ReadonlyMap<string, string>,
+  b: ReadonlyMap<string, string>,
+) => a.size === b.size && [...a].every(([id, mark]) => b.get(id) === mark);
+
+/** What the phone held when it asked Hum for a list, to tell when it is out of date. */
+export interface Basis {
+  sources: Map<string, string>;
+  words: Map<string, string>;
+}
+
+/** Taken before asking. `last` is the list being replaced. */
+export function basisOf(
+  data: Source,
+  order: WorkOrder,
+  last: readonly SimilarFix[],
+): Basis {
+  const sources = sourceMarks(data, order);
+  // The work Hum will most likely list, so a change while it answers shows.
+  const visible = visibleOrders(data, order);
+  const at = (w: WorkOrder) => Date.parse(w.status_since);
+  const likely = [...sources.keys()]
+    .flatMap((id) => (id === order.id ? [] : (visible.get(id) ?? [])))
+    .sort(
+      (a, b) =>
+        Number(b.asset_id === order.asset_id) -
+          Number(a.asset_id === order.asset_id) ||
+        Number(b.work_type === order.work_type) -
+          Number(a.work_type === order.work_type) ||
+        at(b) - at(a) ||
+        b.id.localeCompare(a.id),
+    )
+    .slice(0, 3);
+  return {
+    sources,
+    words: wordsMarks(
+      data,
+      order,
+      new Set([...likely, ...last].map(({ id }) => id)),
+    ),
+  };
+}
+
+/** The basis once Hum answered: listed work that has only just reached the phone counts as held. */
+export function answeredBasis(
+  asked: Basis,
+  data: Source,
+  order: WorkOrder,
+  fixes: readonly SimilarFix[],
+): Basis {
+  const now = sourceMarks(data, order, fixes);
+  const sources = new Map(asked.sources);
+  const words = new Map<string, string>();
+  for (const { id } of fixes) {
+    const mark = now.get(id);
+    if (mark !== undefined && !sources.has(id)) sources.set(id, mark);
+    const said = asked.words.get(id);
+    if (said !== undefined) words.set(id, said);
+  }
+  const unread = fixes.map(({ id }) => id).filter((id) => !words.has(id));
+  for (const [id, mark] of wordsMarks(data, order, unread)) words.set(id, mark);
+  return { sources, words };
+}
+
+/** What changed on this phone since Hum gave a list: which work it could name, or what that work says. */
+export function changedSince(
+  basis: Basis,
+  data: Source,
+  order: WorkOrder,
+  fixes: readonly SimilarFix[],
+): "sources" | "words" | null {
+  if (!sameMarks(basis.sources, sourceMarks(data, order, fixes)))
+    return "sources";
+  const words = wordsMarks(
+    data,
+    order,
+    fixes.map(({ id }) => id),
+  );
+  return sameMarks(basis.words, words) ? null : "words";
+}
+
+/** Whether a change made here to any of these still waits to reach Hum. */
+export const waitsToSend = (
+  orders: readonly WorkOrderNode[],
+  fixes: readonly { id: string }[],
+) => orders.some((w) => unsent(w) && fixes.some(({ id }) => id === w.id));
 
 type Completion = Pick<
   WorkOrderEvent,
@@ -138,7 +317,7 @@ export function latestCompletions(events: readonly Completion[]) {
   );
 }
 
-function stock(data: Source, w: WorkOrder) {
+function stock(data: Omit<Source, "assets">, w: WorkOrder) {
   if (data.guest || data.partIssueAccess?.siteId !== w.site_id) return [];
   const issues =
     data.partIssueAccess.api.movements?.snapshot(w.site_id, {
@@ -158,14 +337,12 @@ export type PhoneFix = Omit<SimilarFix, "completed_at"> & {
 };
 
 export function heldFixes(
-  data: Source,
+  data: Omit<Source, "assets">,
   order: WorkOrder,
   now: string,
 ): PhoneFix[] {
   const visible = visibleOrders(data, order);
   if (!visible.has(order.id)) return [];
-  const finished = (w: WorkOrder) =>
-    w.status === "complete" || w.status === "closed";
   const dates = data.similar?.completions();
   const completedAt = (w: WorkOrder) => dates?.get(w.id) ?? w.status_since;
   // A guest's phone gets no history, so it holds closed work without its

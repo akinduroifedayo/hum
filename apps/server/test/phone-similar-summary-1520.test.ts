@@ -136,6 +136,7 @@ const machine = () =>
       code: `C-${++codes}`,
       location_id: line,
     });
+    await stamp(tx, "asset", id);
     return id;
   });
 
@@ -346,6 +347,7 @@ function phone(who: Reader, id: string) {
   );
   const data = {
     orders,
+    assets: store.records("asset").map(({ id, data }) => ({ ...data, id })),
     guest: who.guest,
     personId: who.id,
     may: () => !who.guest,
@@ -534,6 +536,76 @@ for (const [what, of, pick, was, change, is] of [
     await online(id);
     assert.equal(offline(id), is);
   });
+
+it("knows from its own store when a list is out of date: reopened, closed again, corrected", async () => {
+  const boss = await member("Supervisor");
+  const { id, done } = await history();
+  const [first, second] = done as [Job, Job, Job];
+  await pull(boss);
+  /** Hum's list for what the phone holds now, and how to tell if that still stands. */
+  const ask = async () => {
+    const { data, order } = phone(boss, id);
+    const asked = fixesModel.basisOf(data, order, []);
+    const { fixes, text } = await online(id, boss);
+    const basis = fixesModel.answeredBasis(asked, data, order, fixes);
+    const now = () => {
+      const { data, order } = phone(boss, id);
+      return fixesModel.changedSince(basis, data, order, fixes);
+    };
+    return { codes: fixes.map(({ code }) => code), text, now };
+  };
+  const codes = done.map(({ code }) => code);
+  const all = await ask();
+  assert.deepEqual(all.codes, codes);
+  await pull(boss);
+  await job(await machine(), { done: true });
+  await pull(boss);
+  assert.equal(all.now(), null, "a sync with nothing to do with it");
+
+  const { store, engine } = boss.device;
+  const moved = phoneStore.moveWorkOrder(store, first.id, {
+    kind: "reopen",
+    from: "closed",
+    reason: "Slips again",
+  });
+  assert.ok(moved.ok, JSON.stringify(moved));
+  assert.equal(all.now(), "sources", "at once, before it is sent");
+  // Hum still lists it, so what the phone holds decides.
+  const early = await ask();
+  assert.deepEqual(early.codes, codes.slice(1));
+  await engine.push();
+  await pull(boss);
+  const without = await ask();
+  assert.deepEqual(without.codes, codes.slice(1));
+  assert.match(without.text ?? "", /on 2 of 2 work orders/);
+  assert.equal(offline(id, boss), without.text);
+  assert.equal(without.now(), null);
+
+  await act(async (tx) => {
+    await tx.client.query(
+      "UPDATE work_order SET status = 'closed', version = version + 1 WHERE id = $1",
+      [first.id],
+    );
+    await stamp(tx, "work_order", first.id);
+  });
+  assert.equal(without.now(), null);
+  await pull(boss);
+  assert.equal(without.now(), "sources");
+  assert.equal(offline(id, boss), null);
+  const back = await ask();
+  assert.deepEqual(back.codes, codes);
+  assert.match(back.text ?? "", /on 3 of 3 work orders/);
+
+  await correct(second, "cause", picked("Pulley loose"));
+  await pull(boss);
+  assert.equal(back.now(), "words");
+  const corrected = await ask();
+  assert.match(corrected.text ?? "", /on 2 of 3 work orders/);
+  await addTime(second.id, tech.id, 5);
+  await pull(boss);
+  assert.equal(corrected.now(), "words");
+  assert.equal((await ask()).now(), null);
+});
 
 it("keeps a guest's lines over only their work and time, until it is no longer theirs", async () => {
   const kai = await guest();
