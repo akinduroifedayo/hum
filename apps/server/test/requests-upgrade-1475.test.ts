@@ -344,6 +344,7 @@ async function upgrades(t: TestContext, had: string[]) {
   include("0197_work_order_approval_answers.sql");
   include("0199_restore_jobs.sql");
   include("0200_after_restore.sql");
+  include("0205_automation_reader.sql");
   include("0211_restore_job_runner.sql");
   include("0212_import_parts.sql");
   include("0213_import_people.sql");

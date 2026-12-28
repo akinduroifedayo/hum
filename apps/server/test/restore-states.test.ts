@@ -195,7 +195,7 @@ test("every exported kind has a restore decision", () => {
   const settled = `agent agent_key agent_proposal audit_export closeout_draft hum_event login mail_delivery
  pm_interval_look report_export report_run report_schedule request restore_off site_ai_setting site_mail_setting sync_conflict time_sheet_export`;
   const history = `agent_grant approval_rule asset asset_downtime asset_event asset_part asset_type asset_type_part
-audit_entry backlog_insight_dismissal backlog_view chart_insight_dismissal
+audit_entry automation_rule automation_rule_run backlog_insight_dismissal backlog_view chart_insight_dismissal
 checklist_result checklist_signoff checklist_step checklist_template checkpoint_result
 closeout_ai_field comment comment_version document document_note document_part
 document_version equipment_flag equipment_flag_photo home_default home_filter home_layout
@@ -237,7 +237,7 @@ test("imports are history, record events stay quiet and the receiving install ow
     FROM pg_trigger JOIN pg_class ON pg_class.oid=tgrelid
     WHERE relnamespace='public'::regnamespace AND NOT tgisinternal`)
     ).rows,
-    [{ triggers: "855", tables: "162" }],
+    [{ triggers: "865", tables: "164" }],
   );
   for (const name of [
     "hum_undone_link()",

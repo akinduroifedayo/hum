@@ -59,12 +59,13 @@ describe("restoring at first run with the server and the owner's process", {
     const epoch = async () =>
       (await c.admin.query("SELECT id FROM sync_epoch")).rows[0].id;
     const before = await epoch();
-    // As a Hum that has started once: its event readers are registered.
+    // A migration registers the automation rules' reader. This one is as of a
+    // Hum that has started once.
     await c.admin.query("SELECT hum_add_event_reader('watcher')");
     const readers = async () =>
       (await c.admin.query("SELECT * FROM hum_event_reader")).rows;
     const registered = await readers();
-    assert.equal(registered.length, 1);
+    assert.equal(registered.length, 2);
 
     const api = run("index", { HUM_RESTORE_DISK: tmpdir() });
     const url = await address(api);
@@ -89,11 +90,13 @@ describe("restoring at first run with the server and the owner's process", {
       "SELECT FROM hum_event WHERE dispatched_at IS NULL UNION ALL SELECT FROM mail_delivery WHERE outcome IS NULL",
     );
     assert.equal(waiting.rowCount, 0);
+    // The server reads for the automation rules itself, in its own time.
     const unread = async () =>
       (
         await c.admin.query(
           `SELECT r.reader, e.record_id FROM hum_event_read r
-           JOIN hum_event e ON e.id = r.event_id WHERE r.read_at IS NULL`,
+           JOIN hum_event e ON e.id = r.event_id WHERE r.read_at IS NULL
+             AND r.reader <> 'automation_rules'`,
         )
       ).rows;
     assert.deepEqual(await readers(), registered);
