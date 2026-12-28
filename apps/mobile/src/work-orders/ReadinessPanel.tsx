@@ -14,7 +14,7 @@ import { ActionButton } from "../shell/action-button";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import type { ApprovalCheck } from "./approval.ts";
+import type { recordApprovalCheckOf } from "./approval.ts";
 import { Panel, PanelRow } from "./blocks";
 import { workOrderCopy as words } from "./copy.ts";
 import { type CheckLine, steadyOrder } from "./readiness-lines.ts";
@@ -52,7 +52,7 @@ export function ReadinessPanel({
   /** What the panel counts. */
   heading: string | null;
   /** First in the panel while it stops the start. Nobody marks it by hand. */
-  approval: ApprovalCheck | null;
+  approval: ReturnType<typeof recordApprovalCheckOf>;
   approvalAction?: RowAction | null;
   checks: readonly CheckLine[];
   /** Who chose the checks, and when. */
@@ -152,7 +152,6 @@ export function ReadinessPanel({
                 icon: "approval",
                 met: false,
                 by: null,
-                note: null,
                 button: null,
               }}
             />
