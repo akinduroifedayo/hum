@@ -106,7 +106,8 @@ function sheetSource(file: string, sheet: XlsxSheet): ImportSource {
       cells.some(
         (v) =>
           (v instanceof Date && !Number.isFinite(v.getTime())) ||
-          (typeof v === "string" && v.includes("\0")),
+          // Neither a NUL nor half a character can be stored as it is.
+          (typeof v === "string" && /\0|\p{Surrogate}/u.test(v)),
       )
     )
       return refuse("sheet");
@@ -279,13 +280,12 @@ export async function readRequest(
       const kinds = new Set();
       for (const raw of choice.mappings) {
         const mapping = readImportMapping(raw, table.headers.length);
-        // The one-file request came before confirmed values.
+        // The one-file request came before confirmed values and other kinds.
         if (
           !mapping ||
           (legacy &&
             (mapping.rules ||
-              mapping.kind === "part" ||
-              mapping.kind === "person")) ||
+              (mapping.kind !== "location" && mapping.kind !== "asset"))) ||
           kinds.has(mapping.kind)
         )
           return bad;

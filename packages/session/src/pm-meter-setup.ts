@@ -88,7 +88,7 @@ export type PmMeterReason =
   | "start_zero_or_more"
   | "whole_percent";
 
-function reasonOf(
+export function pmMeterReason(
   field: PmMeterField,
   problem: PmMeterFieldProblem,
 ): PmMeterReason {
@@ -145,7 +145,7 @@ export function pmMeterSetup(
     PmMeterField,
     PmMeterFieldProblem,
   ][])
-    reasons[field] = reasonOf(field, problem);
+    reasons[field] = pmMeterReason(field, problem);
   return {
     start: meter ? meter.reading : null,
     limits: {

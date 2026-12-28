@@ -8,8 +8,18 @@ import { migrate, migrationsDir } from "../src/migrate.ts";
 import { freshDatabase } from "../src/testing.ts";
 
 // Pull requests land in any order, so an install can have 0165 before 0163
-// exists. The next start applies 0163 by itself.
-const LATE_FILES = ["0163_full_export.sql", "0182_import_person.sql"];
+// exists, or 0195 before 0191. The next start applies the late one by itself.
+// A migration that builds on the late one waits with it.
+const LATE = [
+  ["0163_full_export.sql"],
+  ["0182_import_person.sql"],
+  // An install at 0217 takes the meter and PM import this way.
+  [
+    "0191_imported_pm_procedures.sql",
+    "0214_import_meters_and_pms.sql",
+    "0215_imported_pm_replacements.sql",
+  ],
+] as const;
 
 /** Everything migrations make, by name and text. */
 async function shape(pool: pg.Pool) {
@@ -27,18 +37,23 @@ async function shape(pool: pg.Pool) {
        WHERE c.relnamespace = 'public'::regnamespace AND NOT t.tgisinternal
      UNION ALL SELECT 'function ' || pg_get_functiondef(oid)
        FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND prokind = 'f'
+     UNION ALL SELECT 'index ' || indexdef FROM pg_indexes WHERE schemaname = 'public'
      UNION ALL SELECT 'migration ' || name FROM schema_migration
      ORDER BY 1`,
   );
   return rows.map(({ what }) => what);
 }
 
-for (const LATE of LATE_FILES)
-  it(`applies ${LATE} after a higher number, and ends the same`, async (t) => {
+for (const files of LATE)
+  it(`applies ${files[0]} when it lands after a higher number, and ends the same`, async (t) => {
     const before = fs.mkdtempSync(path.join(os.tmpdir(), "hum-migrations-"));
-    t.after(() => fs.rmSync(before, { recursive: true, force: true }));
+    t.after(() => {
+      for (const file of fs.readdirSync(before))
+        fs.unlinkSync(path.join(before, file));
+      fs.rmdirSync(before);
+    });
     for (const file of fs.readdirSync(migrationsDir))
-      if (file !== LATE)
+      if (!files.some((held) => held === file))
         fs.copyFileSync(
           path.join(migrationsDir, file),
           path.join(before, file),
@@ -51,9 +66,9 @@ for (const LATE of LATE_FILES)
     const applied = await older.pool.query<{ last: string }>(
       "SELECT max(name) AS last FROM schema_migration",
     );
-    assert.ok((applied.rows[0]?.last ?? "") > LATE);
+    assert.ok((applied.rows[0]?.last ?? "") > files[0]);
 
-    assert.deepEqual(await migrate(older.pool), [LATE]);
+    assert.deepEqual(await migrate(older.pool), [...files]);
     assert.deepEqual(await shape(older.pool), await shape(fresh.pool));
     assert.deepEqual(await migrate(older.pool), []);
   });
