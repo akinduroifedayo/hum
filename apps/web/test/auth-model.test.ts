@@ -68,6 +68,10 @@ function booted(
   });
 }
 
+/** Past the choice, on the first step of Start fresh. */
+const freshStart = (): AuthState =>
+  run(booted(ok("new"), null), { type: "setup_choice_made" });
+
 function signIn(state: AuthState): SignInScreen {
   assert.equal(state.screen.kind, "sign_in");
   return state.screen as SignInScreen;
@@ -89,9 +93,52 @@ const reread = (
   result: Result<SessionView>,
 ): AuthEvent => ({ type: "session_reread", signInId, result });
 
+describe("restoring from an export (#1487)", () => {
+  it("opens from the choice, and Back keeps what was chosen", () => {
+    const restoring = run(
+      booted(ok("new"), null),
+      { type: "setup_choice_picked", choice: "restore" },
+      { type: "setup_choice_made" },
+    );
+    assert.equal(restoring.screen.kind, "restore");
+    const { screen } = run(restoring, { type: "restore_back" });
+    assert.equal(screen.kind === "setup_choice" && screen.choice, "restore");
+  });
+
+  it("opens straight away in a browser that has one, then opens Hum afresh", () => {
+    const event = { type: "booted", session: null, restore: true, defaults };
+    const refused = { ok: false, error: { error: "signed_out" } } as const;
+    for (const [setup, session] of [
+      ["new", null],
+      ["ready", refused],
+    ] as const) {
+      const state = run(initialAuthState(null), {
+        ...event,
+        setup: ok(setup),
+        session,
+      } as AuthEvent);
+      assert.equal(state.screen.kind, "restore", setup);
+      const over = run(state, { type: "restore_over" });
+      assert.deepEqual([over.booted, over.screen.kind], [false, "loading"]);
+      const back = run(over, {
+        type: "booted",
+        setup: ok("ready"),
+        session: ok(view),
+        defaults,
+      });
+      assert.equal(back.screen.kind, "signed_in");
+    }
+  });
+});
+
 describe("opening Hum", () => {
   it("starts on first run when the server is new, with the browser's zone and currency", () => {
-    const screen = firstRun(booted(ok("new"), null));
+    const opened = booted(ok("new"), null);
+    assert.equal(
+      opened.screen.kind === "setup_choice" && opened.screen.choice,
+      "fresh",
+    );
+    const screen = firstRun(run(opened, { type: "setup_choice_made" }));
     assert.equal(screen.step, 1);
     assert.equal(screen.form.timeZone, "America/Chicago");
     assert.equal(screen.form.currency, "USD");
@@ -316,13 +363,13 @@ describe("first run", () => {
 
   const onStep3 = () =>
     run(
-      fill(booted(ok("new"), null), filled),
+      fill(freshStart(), filled),
       { type: "setup_next" },
       { type: "setup_next" },
     );
 
   it("checks each step before moving on, and an edit clears the problem", () => {
-    const empty = run(booted(ok("new"), null), { type: "setup_next" });
+    const empty = run(freshStart(), { type: "setup_next" });
     assert.equal(firstRun(empty).step, 1);
     assert.deepEqual(firstRun(empty).problem, {
       field: "organisation.name",
@@ -405,7 +452,7 @@ describe("first run", () => {
   });
 
   it("starts on US units and sends the units picked (Foundation rule 12)", () => {
-    const fresh = booted(ok("new"), null);
+    const fresh = freshStart();
     assert.equal(firstRun(fresh).form.units, "us");
     const sending = run(
       fill(fresh, filled),

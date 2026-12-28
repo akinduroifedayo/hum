@@ -472,7 +472,10 @@ export interface ReportRefusal {
     /** The person can't open the replacement, or it can't take the link. */
     | "replacement_refused"
     | "schedule_paused"
-    /** It didn't fail, may have arrived, or its person may no longer get it. */
+    /**
+     * It didn't fail, may have arrived, or its person may no longer get it; or
+     * mail is off, or a restore left Hum nothing to send again.
+     */
     | "not_retryable";
 }
 

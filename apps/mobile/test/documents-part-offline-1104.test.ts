@@ -218,6 +218,7 @@ test("restored sign-in replays a durable note with its original access and consu
   const shelf = memoryShelf();
   const phone = DeviceStore.open(nodeSqliteDriver(":memory:"));
   t.after(() => phone.close());
+  phone.beginSession("first");
   phone.applyPull({ sites: [], pages: [], access: 0 });
   const readAccess = () => phone.access();
   const store1 = offlineDocumentNotes(shelf, "tech-1", readAccess);
@@ -241,12 +242,15 @@ test("restored sign-in replays a durable note with its original access and consu
   const sent: Array<{
     url: string;
     authorization: string | null;
+    identity: string | null;
     body: unknown;
   }> = [];
   const apiFor = (token: string, status: number, value: unknown) =>
     documentsApi("https://hum.example", token, {
+      syncIdentity: token === "ended-token" ? "first" : "next",
       fetch: async (url, init) => {
         sent.push({
+          identity: new Headers(init.headers).get("x-hum-sync-identity"),
           url,
           authorization: new Headers(init.headers).get("authorization"),
           body: JSON.parse(String(init.body)),
@@ -258,13 +262,19 @@ test("restored sign-in replays a durable note with its original access and consu
     apiFor("ended-token", 401, { error: "session_ended" }).note,
   );
   assert.equal(store1.all()[0]?.state, "queued");
+  await store1.replay(apiFor("ended-token", 401, { error: "signed_out" }).note);
+  assert.equal(store1.all()[0]?.state, "queued");
   store1.stop();
-
-  phone.applyPull({ sites: [], pages: [], access: 1 });
-  const restored = offlineDocumentNotes(shelf, "tech-1", readAccess);
+  phone.beginSession("next");
+  const restored = offlineDocumentNotes(shelf, "tech-1", readAccess, () =>
+    phone.restorePending(),
+  );
   assert.equal(restored.all()[0]?.personId, "tech-1");
   assert.equal(restored.all()[0]?.authorName, "Tech Sam");
   const held = apiFor("restored-token", 200, partDetail);
+  await restored.replay(held.note);
+  assert.equal(sent.length, 2);
+  phone.applyPull({ sites: [], pages: [], access: 1 });
   await restored.replay(held.note);
   await restored.replay(held.note);
   assert.equal(restored.pendingCount(), 0);
@@ -282,11 +292,19 @@ test("restored sign-in replays a durable note with its original access and consu
   assert.deepEqual(sent, [
     {
       url: "https://hum.example/api/documents/doc-1/notes",
+      identity: "first",
       authorization: "Bearer ended-token",
       body: originalBody,
     },
     {
       url: "https://hum.example/api/documents/doc-1/notes",
+      identity: "first",
+      authorization: "Bearer ended-token",
+      body: originalBody,
+    },
+    {
+      url: "https://hum.example/api/documents/doc-1/notes",
+      identity: "next",
       authorization: "Bearer restored-token",
       body: originalBody,
     },
@@ -307,7 +325,7 @@ test("restored sign-in replays a durable note with its original access and consu
   await restored.replay(
     apiFor("restored-token", 201, { ...partDetail, notes: [liveNote] }).note,
   );
-  assert.deepEqual(sent[2]?.body, {
+  assert.deepEqual(sent[3]?.body, {
     ...originalBody,
     note_id: fresh.noteId,
     note: fresh.note,

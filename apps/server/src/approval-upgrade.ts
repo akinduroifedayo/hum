@@ -311,15 +311,18 @@ export class ApprovalUpgradeError extends Error {
   }
 }
 
-/** Holds all the work that should have waited, one transaction for each. */
-export async function holdWorkFromBefore(pool: Pool): Promise<UpgradeHolds> {
+/** Goes through all the work that should have waited, and asks with `ask`. */
+async function holdAll(
+  db: Db,
+  ask: (id: string) => Promise<boolean>,
+): Promise<UpgradeHolds> {
   const done: UpgradeHolds = { held: 0, started: 0, unknown: [] };
-  const orders = await neverAsked(pool);
+  const orders = await neverAsked(db);
   for (const site of new Set(orders.map(({ site_id }) => site_id))) {
     const here = orders.filter(({ site_id }) => site_id === site);
     for (let from = 0; from < here.length; from += BATCH)
       for (const { order, rule } of await applied(
-        pool,
+        db,
         site,
         here.slice(from, from + BATCH),
       )) {
@@ -328,12 +331,7 @@ export async function holdWorkFromBefore(pool: Pool): Promise<UpgradeHolds> {
         } else if (order.started) done.started += 1;
         else
           try {
-            if (
-              await withActor(pool, APPROVAL_UPGRADE_ACTOR, (tx) =>
-                hold(tx, order.id),
-              )
-            )
-              done.held += 1;
+            if (await ask(order.id)) done.held += 1;
           } catch (err) {
             throw new ApprovalUpgradeError(
               order.code ?? order.id,
@@ -344,4 +342,38 @@ export async function holdWorkFromBefore(pool: Pool): Promise<UpgradeHolds> {
       }
   }
   return done;
+}
+
+/** Holds all the work that should have waited, one transaction for each. */
+export const holdWorkFromBefore = (pool: Pool): Promise<UpgradeHolds> =>
+  holdAll(pool, (id) =>
+    withActor(pool, APPROVAL_UPGRADE_ACTOR, (tx) => hold(tx, id)),
+  );
+
+/**
+ * The same for a package from before approvals (#1487), in the restore's own
+ * transaction. The server that serves it started on an empty database, so its
+ * own pass is over, and work could start before the next one.
+ */
+export async function holdRestoredWork(
+  client: PoolClient,
+): Promise<UpgradeHolds> {
+  await client.query("SELECT set_config('hum.actor', $1, true)", [
+    APPROVAL_UPGRADE_ACTOR,
+  ]);
+  return holdAll(client, (id) =>
+    hold({ actor: APPROVAL_UPGRADE_ACTOR, client }, id),
+  );
+}
+
+/** What the log says of a pass (Approval rule 1). */
+export function logHolds({ held, started, unknown }: UpgradeHolds) {
+  if (held > 0)
+    console.log(
+      `approvals: ${held} work order(s) from before this version now wait for approval; ${started} already started and carry on`,
+    );
+  if (unknown.length > 0)
+    console.warn(
+      `approvals: ${unknown.length} work order(s) don't wait, because their audit trail doesn't show whether a rule applied: ${unknown.join(", ")}`,
+    );
 }

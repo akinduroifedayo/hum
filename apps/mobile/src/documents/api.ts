@@ -388,7 +388,7 @@ const id = encodeURIComponent;
 export function documentsApi(
   server: string,
   token: string,
-  options: ApiOptions = {},
+  options: ApiOptions & { syncIdentity?: string | undefined } = {},
 ) {
   const call = apiCaller(server, parseDocumentError, options);
   const send = credentialFetch(server, devBuild, options.fetch);
@@ -443,6 +443,7 @@ export function documentsApi(
         {
           ...auth,
           method: "POST",
+          syncIdentity: options.syncIdentity,
           body: {
             version_id: version,
             note,

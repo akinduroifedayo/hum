@@ -241,6 +241,39 @@ const orderView = (store: DeviceStore) =>
   store.recordsWithSync("work_order").find((v) => v.record.id === ORDER);
 
 describe("a phone's photos and recordings (#160, WO rule 20)", () => {
+  for (const outcome of ["merged", "late"] as const) {
+    it(`keeps an unverified recording after a ${outcome} receipt across restore (#1487)`, async () => {
+      const hum = new FakeHum();
+      const p = phone(hum);
+      const { store } = p.device;
+      store.beginSession("original");
+      const peaks = Array.from({ length: 48 }, () => 0.25);
+      const { id } = p.take(PART + 9, undefined, peaks);
+      const change = store.unansweredChanges(1)[0];
+      assert.ok(change);
+      store.applyReceipts([
+        {
+          change_id: change.change_id,
+          outcome,
+          review_id: "held",
+          record_version: 1,
+          field_versions: {},
+          conflicts: [],
+        },
+      ]);
+      store.beginSession("restored");
+      p.restart();
+      assert.deepEqual(p.device.store.unansweredChanges(1), [
+        { ...change, before_restore: true },
+      ]);
+      assert.equal(p.device.store.mediaInFlight(), 1);
+      assert.equal(p.device.store.mediaOn("work_order", ORDER)[0]?.id, id);
+      await p.device.engine.syncUntilDrained();
+      assert.ok(hum.verified.has(id));
+      assert.deepEqual(hum.media.get(id)?.fields.peaks, peaks);
+    });
+  }
+
   it("shows the work order Uploading with its counts until Hum verifies every file, even with its fields synced", async () => {
     const hum = new FakeHum();
     const { device, take } = phone(hum);

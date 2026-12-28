@@ -7,6 +7,7 @@ import {
   observeSession,
   SESSION_STATUS_PATH,
   type SessionLoss,
+  SYNC_IDENTITY_HEADER,
 } from "@hum/session";
 import { httpTransport, keepForReview } from "@hum/sync/device";
 import { nativeFontFamilies } from "@hum/tokens";
@@ -34,6 +35,7 @@ import { initialState, profileOf, reduce } from "./src/auth/machine.ts";
 import { newProfile, type Profile } from "./src/auth/profile.ts";
 import { SignInScreen } from "./src/auth/SignInScreen";
 import { credentialFetch, devBuild } from "./src/auth/server.ts";
+import { settledLoss } from "./src/auth/session-loss.ts";
 import {
   deviceId,
   forgetToken,
@@ -49,7 +51,7 @@ import { clearPushAccess, endPush } from "./src/push/phone";
 import { SignedIn } from "./src/SignedIn";
 import { ShellProvider } from "./src/shell/ui";
 import { openPhoneStore } from "./src/sync";
-import { REQUEST_MS } from "./src/sync/lane.ts";
+import { pendingOf, REQUEST_MS } from "./src/sync/lane.ts";
 import { TokensSample } from "./src/TokensSample";
 import {
   phoneApprovals,
@@ -75,7 +77,7 @@ function queuedFor(profile: Profile): number {
   try {
     const store = openPhoneStore(profile.server, profile.view.person.id);
     try {
-      return store.pendingCount();
+      return pendingOf(store);
     } finally {
       store.close();
     }
@@ -88,7 +90,9 @@ type SessionOwner = {
   token: string;
   server: string;
   personId: string;
-  retirement: "active" | "settled" | { loss?: SessionLoss };
+  retirement: "active" | "leaving" | "settled";
+  /** The first confirmed loss. A sign-out underway can still fail and need it. */
+  loss?: SessionLoss | "restored";
 };
 
 export function App() {
@@ -137,41 +141,50 @@ export function App() {
     };
   }, [owner]);
   const forgettingToken = useRef<Promise<void> | null>(null);
+  const syncIdentity = profile?.view.sync_identity;
+  const latestProfile = useRef(profile);
+  latestProfile.current = profile;
   const endedReview = useRef<{
     server: string;
     personId: string;
     token: string;
   } | null>(null);
   const loseSession = useCallback(
-    (error: SessionLoss) => {
+    async (error: SessionLoss | "restored") => {
       const lost = owner;
-      if (
-        !lost ||
-        currentOwner.current !== lost ||
-        lost.retirement === "settled"
-      )
-        return;
-      if (typeof lost.retirement === "object") {
-        // Local sign-out may still fail. Keep the first confirmed loss for it.
-        lost.retirement.loss ??= error;
-        return;
-      }
+      const lostProfile = latestProfile.current;
+      if (!lost || !lostProfile || currentOwner.current !== lost) return;
+      // A restore is why the same session ended, so it replaces another reason.
+      if (error === "restored") lost.loss = error;
+      lost.loss ??= error;
+      const waiting = () =>
+        currentOwner.current === lost && lost.retirement === "active";
+      if (!waiting()) return;
+      // Only the reason waits for Hum. What this person saved can't open again.
+      phonePeople.clear(lost.server, lost.personId);
+      phoneCompliance.clear(lost.server, lost.personId);
+      phoneWeekPms.clear(lost.server, lost.personId);
+      phoneApprovals.clear(lost.server, lost.personId);
+      const reason = await settledLoss(
+        lost.loss,
+        lostProfile,
+        lost.token,
+        authApi(lost.server),
+      );
+      if (reason === "restored") lost.loss = reason;
+      if (!waiting()) return;
       lost.retirement = "settled";
-      if (typeof error === "object") {
+      if (typeof reason === "object") {
         endedReview.current = {
           server: lost.server,
           personId: lost.personId,
           token: lost.token,
         };
       }
-      dispatch({ type: "session-lost", error });
+      dispatch({ type: "session-lost", error: reason });
       forgettingToken.current = forgetToken().catch((err: unknown) =>
         console.error("could not forget retired session:", err),
       );
-      phonePeople.clear(lost.server, lost.personId);
-      phoneCompliance.clear(lost.server, lost.personId);
-      phoneWeekPms.clear(lost.server, lost.personId);
-      phoneApprovals.clear(lost.server, lost.personId);
       // Hum ended the push device with the session; the extension lets it go.
       void clearPushAccess();
     },
@@ -216,7 +229,10 @@ export function App() {
       check: (signal) =>
         checkSessionStatus(() =>
           send(server + SESSION_STATUS_PATH, {
-            headers: { authorization: `Bearer ${token}` },
+            headers: {
+              authorization: `Bearer ${token}`,
+              ...(syncIdentity ? { [SYNC_IDENTITY_HEADER]: syncIdentity } : {}),
+            },
             signal,
           }),
         ),
@@ -230,7 +246,7 @@ export function App() {
       observer.stop();
       subscription.remove();
     };
-  }, [server, token, loseSession]);
+  }, [server, token, syncIdentity, loseSession]);
 
   const checking = state.kind === "checking" ? state.server : null;
   useEffect(() => {
@@ -277,8 +293,7 @@ export function App() {
       leaving.retirement !== "active"
     )
       return;
-    const pending: { loss?: SessionLoss } = {};
-    leaving.retirement = pending;
+    leaving.retirement = "leaving";
     const { server, personId, token } = leaving;
     try {
       await endPush(platform, server, token);
@@ -288,7 +303,7 @@ export function App() {
       await holdSignOut(profile, token);
     } catch (error) {
       leaving.retirement = "active";
-      if (pending.loss) loseSession(pending.loss);
+      if (leaving.loss) void loseSession(leaving.loss);
       throw error;
     }
     leaving.retirement = "settled";

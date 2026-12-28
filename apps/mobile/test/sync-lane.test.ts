@@ -162,15 +162,22 @@ function hum() {
 function start(
   store: DeviceStore,
   server: ReturnType<typeof hum>,
-  options: { token?: string; linkUp?: boolean; watch?: () => unknown } = {},
+  options: {
+    syncIdentity?: string;
+    token?: string;
+    linkUp?: boolean;
+    watch?: () => unknown;
+  } = {},
 ) {
   const seen: LaneStatus[] = [];
   const watched: unknown[] = [];
   const events = { synced: 0, lost: [] as string[] };
   const lane = syncLane({
     store,
+    syncIdentity: options.syncIdentity,
     transport: httpTransport({
       baseUrl: SERVER,
+      syncIdentity: options.syncIdentity,
       token: () => options.token ?? "token-dana",
       fetch: (url, init) => server.fetch(url, init),
     }),
@@ -194,6 +201,136 @@ const add = (store: DeviceStore, name: string) => {
 };
 
 describe("phone sync lane", () => {
+  it("sends the saved identity with the batch, retains the queue offline and retires once on restore (#1487)", async () => {
+    const store = openStore();
+    const server = hum();
+    const { lane, events, last } = start(store, server, {
+      syncIdentity: "old",
+    });
+    add(store, "Loading bay");
+    const paths: string[] = [];
+    server.fetch = async (url, init) => {
+      paths.push(new URL(url).pathname);
+      assert.equal(new Headers(init.headers).get("x-hum-sync-identity"), "old");
+      if (paths.length === 1) throw new TypeError("offline");
+      return Response.json(
+        { error: "session_ended", restored: true },
+        { status: 401 },
+      );
+    };
+    lane.sync();
+    await settle();
+    assert.equal(last()?.connection, "offline");
+    assert.deepEqual(events.lost, []);
+    await wait(RETRY_MS);
+    assert.deepEqual(events.lost, ["restored"]);
+    assert.equal(store.pendingCount(), 1);
+    assert.deepEqual(paths, ["/api/sync/push", "/api/sync/push"]);
+  });
+
+  it("works with an older server without identity or extra calls after sign-in", async () => {
+    const store = openStore();
+    const server = hum();
+    const first = start(store, server);
+    const id = add(store, "North");
+    first.lane.sync();
+    await settle();
+    first.lane.retire();
+    store.update("location", id, { name: "North dock" });
+    server.requests.length = 0;
+    const next = start(store, server, { token: "new token" });
+    next.lane.sync();
+    await settle();
+    assert.deepEqual(
+      server.requests.map((r) => r.path),
+      ["/api/sync/push", "/api/sync/pull"],
+    );
+    assert.equal(store.record("location", id)?.data.name, "North dock");
+    assert.equal(store.pendingCount(), 0);
+  });
+
+  it("keeps ordinary edits when a phone upgrades with a current cursor", async () => {
+    const store = openStore();
+    const server = hum();
+    const initial = start(store, server);
+    const id = add(store, "East");
+    initial.lane.sync();
+    await settle();
+    initial.lane.retire();
+    store.update("location", id, { name: "West" });
+    const upgraded = start(store, server, { syncIdentity: "same" });
+    assert.deepEqual(store.cursors(), { [SITE]: "c" });
+    assert.equal(store.outbox()[0]?.change.before_restore, undefined);
+    upgraded.lane.sync();
+    await settle();
+    assert.equal(store.pendingCount(), 0);
+    assert.equal(store.record("location", id)?.data.name, "West");
+  });
+
+  it("waits through an interrupted second page, timeout, restart and repeat restore before sending (#1487)", async () => {
+    const store = openStore();
+    store.beginSession("original");
+    const id = add(store, "West");
+    const server = hum();
+    const initial = start(store, server, { syncIdentity: "original" });
+    initial.lane.sync();
+    await settle();
+    initial.lane.retire();
+    const change = store.update("location", id, { name: "East" });
+    server.requests.length = 0;
+    const send = server.fetch;
+    const other = "other";
+    const cursors: unknown[] = [];
+    server.fetch = async (url, init) => {
+      if (url.endsWith("/pull")) {
+        cursors.push(JSON.parse(String(init.body)).cursors);
+        if (cursors.length === 1)
+          return Response.json({
+            sites: [SITE, other],
+            pages: [
+              { site_id: SITE, cursor: "a", more: false, rows: [] },
+              { site_id: other, cursor: "b", more: true, rows: [] },
+            ],
+          });
+      }
+      return send(url, init);
+    };
+    server.mode = "hang";
+    const next = start(store, server, { syncIdentity: "second" });
+    next.lane.sync();
+    await settle();
+    await wait(REQUEST_MS);
+    assert.equal(next.last()?.connection, "offline");
+    assert.deepEqual(cursors, [{}, { [SITE]: "a", [other]: "b" }]);
+    assert.equal(server.pushes().length, 0);
+    next.lane.retire();
+    store.close();
+    const again = openStore();
+    assert.ok(again.restorePending());
+    const resumed = start(again, server, { syncIdentity: "second" });
+    server.mode = "up";
+    server.hold = true;
+    resumed.lane.sync();
+    await settle();
+    assert.deepEqual(cursors.at(-1), { [SITE]: "a", [other]: "b" });
+    resumed.lane.retire();
+    const latest = start(again, server, { syncIdentity: "third" });
+    latest.lane.sync();
+    await settle();
+    assert.deepEqual(cursors.at(-1), {});
+    assert.equal(server.pushes().length, 0);
+    server.hold = false;
+    server.release();
+    await settle();
+    assert.deepEqual(
+      server.pushes().map((r) => r.changes),
+      [[change]],
+    );
+    assert.equal(again.restorePending(), false);
+    assert.equal(resumed.events.synced, 0);
+    assert.equal(latest.events.synced, 1);
+  });
+
   it("uploads queued work on its own once the server answers again, while the link stays up", async () => {
     const store = openStore();
     add(store, "Packaging Hall");
@@ -1115,11 +1252,14 @@ describe("photos and recordings in the phone sync lane (#160)", () => {
     store: DeviceStore,
     server: ReturnType<typeof humWithFiles>,
     linkUp = true,
+    syncIdentity?: string,
   ) {
     const seen: LaneStatus[] = [];
     const lane = syncLane({
       store,
+      syncIdentity,
       transport: httpTransport({
+        syncIdentity,
         baseUrl: SERVER,
         token: () => "token-dana",
         fetch: (url, init) => server.fetch(url, init),
@@ -1136,6 +1276,163 @@ describe("photos and recordings in the phone sync lane (#160)", () => {
       liveStatus({ ...(seen.at(-1) as LaneStatus), syncedAt: 0, now: 1 }).sync;
     return { lane, seen, last: () => seen.at(-1), header };
   }
+
+  for (const snapshot of [
+    "with details",
+    "without details",
+    "without parent",
+  ]) {
+    it(`resumes a partially sent file from an export ${snapshot} (#1487)`, async () => {
+      const store = openStore();
+      store.beginSession("original");
+      const id = await photo(store);
+      const original = store.unansweredChanges(1)[0];
+      assert.ok(original);
+      const server = humWithFiles();
+      const send = server.fetch;
+      const pushed: string[] = [];
+      server.fetch = async (url, init) => {
+        if (url.endsWith("/push")) {
+          const [change] = JSON.parse(String(init.body)).changes;
+          pushed.push(change.change_id);
+          if (pushed.length === 2) {
+            assert.equal(change.before_restore, true);
+            if (snapshot === "without parent")
+              return Response.json({
+                receipts: [
+                  {
+                    change_id: change.change_id,
+                    outcome: "refused",
+                    reason: "unknown_record",
+                  },
+                ],
+              });
+            if (server.media.has(id))
+              return Response.json({
+                receipts: [
+                  {
+                    change_id: change.change_id,
+                    outcome: "applied",
+                    replayed: true,
+                    record_version: 1,
+                    field_versions: {},
+                    conflicts: [],
+                  },
+                ],
+              });
+          }
+        }
+        if (url.endsWith("/parts/1") && pushed.length === 1)
+          return Response.json({ error: "unavailable" }, { status: 503 });
+        return send(url, init);
+      };
+      const first = startWithFiles(store, server, true, "original");
+      first.lane.sync();
+      await settle();
+      first.lane.retire();
+      assert.deepEqual([...(server.media.get(id)?.parts ?? [])], [0]);
+      const pulled = await send(`${SERVER}/api/sync/pull`, { method: "POST" });
+      store.applyPull(await pulled.json());
+      if (snapshot !== "with details") server.media.clear();
+      server.log.length = 0;
+      const next = startWithFiles(store, server, true, "restored");
+      next.lane.sync();
+      await settle();
+      assert.deepEqual(pushed, [original.change_id, original.change_id]);
+      if (snapshot === "without parent") {
+        assert.equal(
+          store.notApplied()[0]?.change.change_id,
+          original.change_id,
+        );
+        assert.equal(
+          server.log.some((x) => x.includes("/parts")),
+          false,
+        );
+      } else {
+        assert.ok(server.media.get(id)?.verified);
+        assert.equal(
+          server.log.includes("PUT /api/media/:id/parts/0"),
+          snapshot === "without details",
+        );
+      }
+    });
+  }
+
+  it("uses exactly push, media and pull on a normal versioned session (#1487)", async () => {
+    const store = openStore();
+    store.beginSession("unchanged");
+    await photo(store, 32);
+    const server = humWithFiles();
+    const { lane } = startWithFiles(store, server, true, "unchanged");
+    lane.sync();
+    await settle();
+    assert.deepEqual(server.log, [
+      "POST /api/sync/push",
+      "GET /api/media/:id/parts",
+      "PUT /api/media/:id/parts/0",
+      "POST /api/sync/pull",
+    ]);
+  });
+
+  it("waits for the other site's last page after restart before registering or resuming files (#1487)", async () => {
+    const store = openStore();
+    store.beginSession("first");
+    const registered = await photo(store, 32);
+    const server = humWithFiles();
+    server.partsMode = "hang";
+    const initial = startWithFiles(store, server, true, "first");
+    initial.lane.sync();
+    await settle();
+    assert.ok(server.media.has(registered));
+    initial.lane.retire();
+    server.partsMode = "up";
+    server.log.length = 0;
+    const waiting = await photo(store, 32);
+    const send = server.fetch;
+    const other = "other";
+    const cursors: unknown[] = [];
+    server.fetch = async (url, init) => {
+      if (!url.endsWith("/pull")) return send(url, init);
+      cursors.push(JSON.parse(String(init.body)).cursors);
+      if (cursors.length === 2) throw new TypeError("lost connection");
+      const answer = await (await send(url, init)).json();
+      answer.sites.push(other);
+      answer.pages.push({
+        site_id: other,
+        cursor: "other-page",
+        more: cursors.length === 1,
+        rows: [],
+      });
+      return Response.json(answer);
+    };
+    const interrupted = startWithFiles(store, server, true, "second");
+    interrupted.lane.sync();
+    await settle();
+    assert.deepEqual(server.log, ["POST /api/sync/pull"]);
+    assert.equal(store.restorePending(), true);
+    assert.equal(server.media.has(waiting), false);
+    assert.equal(server.media.get(registered)?.parts.size, 0);
+    interrupted.lane.retire();
+    store.close();
+    const again = openStore();
+    const resumed = startWithFiles(again, server, true, "second");
+    resumed.lane.sync();
+    await settle();
+    assert.deepEqual(cursors[2], { [SITE]: "c", [other]: "other-page" });
+    assert.deepEqual(server.log, [
+      "POST /api/sync/pull",
+      "POST /api/sync/pull",
+      "POST /api/sync/push",
+      "GET /api/media/:id/parts",
+      "PUT /api/media/:id/parts/0",
+      "GET /api/media/:id/parts",
+      "PUT /api/media/:id/parts/0",
+      "POST /api/sync/pull",
+    ]);
+    assert.equal(again.mediaInFlight(), 0);
+    assert.ok(server.media.get(registered)?.verified);
+    assert.ok(server.media.get(waiting)?.verified);
+  });
 
   it("sends the files after push and before pull, and shows Uploading while a part is on its way", async () => {
     const store = openStore();

@@ -193,8 +193,19 @@ test("stock movements apply once, settle late charges and keep site and cost his
     api<PushResponse>(person, "POST", "/api/sync/push", { changes });
   assert.equal((await push(tech, [change])).receipts[0]?.outcome, "applied");
   assert.equal((await push(tech, [change])).receipts[0]?.replayed, true);
+  assert.equal(
+    (await push(tech, [{ ...change, before_restore: true }])).receipts[0]
+      ?.replayed,
+    true,
+  );
   const tampered = (
-    await push(tech, [{ ...change, fields: { ...change.fields, quantity: 3 } }])
+    await push(tech, [
+      {
+        ...change,
+        before_restore: true,
+        fields: { ...change.fields, quantity: 3 },
+      },
+    ])
   ).receipts[0];
   assert.equal(tampered?.outcome, "refused");
   if (tampered?.outcome === "refused")
@@ -1026,6 +1037,16 @@ test("stock movements apply once, settle late charges and keep site and cost his
       assert.equal(
         (await push(tech, [issueAfter(seen)])).receipts[0]?.outcome,
         "applied",
+      );
+      const restored = (
+        await push(tech, [{ ...issueAfter(seen), before_restore: true }])
+      ).receipts[0];
+      assert.equal(restored?.outcome, "late");
+      const future = (await push(tech, [issueAfter(seen + 1)])).receipts[0];
+      assert.equal(
+        future?.outcome,
+        "late",
+        "A status version ahead of a restored Complete cannot prove it was seen",
       );
       const unseen = (await push(tech, [issueAfter(seen - 1)])).receipts[0];
       assert.equal(unseen?.outcome, "late");

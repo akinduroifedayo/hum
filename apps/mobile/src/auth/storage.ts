@@ -3,14 +3,12 @@ import * as SecureStore from "expo-secure-store";
 import { SQLiteStorage } from "expo-sqlite/kv-store";
 import { peopleShelf } from "../people/saved.ts";
 import { voicePreference } from "../work-orders/voice-capture.ts";
-import { newDeviceId } from "./device-id.ts";
 import { phoneStorage, type SecureSlots } from "./saved.ts";
 
 /**
  * `phoneStorage` on the secure store (Keychain, Android Keystore) and the
  * profile's SQLite key-value file. The device id lives in the secure store too.
  */
-const DEVICE_ID = "hum.device-id";
 const PROFILE = "profile";
 
 const options: SecureStore.SecureStoreOptions = {
@@ -35,6 +33,7 @@ export const phonePeople = peopleShelf(profiles, {
 });
 
 export const {
+  deviceId,
   load: loadSaved,
   saveProfile,
   saveSignIn,
@@ -45,15 +44,6 @@ export const {
   get: () => profiles().getItemSync(PROFILE),
   set: (text) => profiles().setItemSync(PROFILE, text),
 });
-
-/** This phone's id, made once and kept. */
-export async function deviceId(): Promise<string> {
-  const saved = await secure.get(DEVICE_ID);
-  if (saved) return saved;
-  const id = newDeviceId();
-  await secure.set(DEVICE_ID, id);
-  return id;
-}
 
 /** Recording controls are a preference of this person on this phone. */
 export const phoneVoicePreference = (server: string, personId: string) =>

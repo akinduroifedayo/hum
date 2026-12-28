@@ -4,10 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
-import type { SessionLoss } from "@hum/session";
-import type { PhoneSignIn } from "../src/auth/api.ts";
+import type { SessionLoss, SessionView } from "@hum/session";
+import type { Answer, PhoneSignIn } from "../src/auth/api.ts";
 import * as machine from "../src/auth/machine.ts";
 import { newProfile, type Profile } from "../src/auth/profile.ts";
+import { settledLoss } from "../src/auth/session-loss.ts";
 import { type PeopleApi, peopleApi } from "../src/people/api.ts";
 import { newPeopleMemory } from "../src/people/model.ts";
 import { peopleShelf } from "../src/people/saved.ts";
@@ -918,10 +919,12 @@ function appOwner(
   token: string,
   shelf: ReturnType<typeof open>,
   holdSignOut = async () => {},
+  askHum?: (token: string, identity?: string) => Promise<Answer<SessionView>>,
 ) {
-  let onLost!: (error: SessionLoss) => void;
+  let onLost!: (error: SessionLoss | "restored") => Promise<void>;
   let onSignOut!: () => Promise<void>;
   let screen: string;
+  let ended: Profile["ended"] = null;
   let signIn!: (server: string, answer: PhoneSignIn) => Promise<void>;
   const forgetToken = () => {
     forgotten++;
@@ -959,6 +962,7 @@ function appOwner(
         state: Extract<machine.AppState, { kind: "sign-in" | "session-ended" }>;
       }) => {
         signIn = props.onSignedIn;
+        ended = props.state.profile?.ended ?? null;
         screen =
           props.state.kind === "sign-in"
             ? (props.state.notice ?? "sign-in")
@@ -983,8 +987,10 @@ function appOwner(
       phoneCompliance: unusedShelf,
       phoneWeekPms: unusedShelf,
       phoneApprovals: unusedShelf,
-      openPhoneStore: () => ({ pendingCount: () => 0, close() {} }),
-      authApi: () => {},
+      openPhoneStore: () => ({ close() {} }),
+      pendingOf: () => 0,
+      authApi: () => ({ session: askHum }),
+      settledLoss,
       sendPendingSignOut: () => {},
       credentialFetch: () => {},
       devBuild: false,
@@ -1002,6 +1008,9 @@ function appOwner(
     },
     get screen() {
       return screen;
+    },
+    get ended() {
+      return ended;
     },
     get forgotten() {
       return forgotten;
@@ -1058,8 +1067,8 @@ for (const { name, loss, succeeds, screen, forgotten } of [
     await app.leave();
     assert.equal(hold.mock.callCount(), 1);
     if (loss) {
-      onLost(loss);
-      onLost("signed_out");
+      await onLost(loss);
+      await onLost("signed_out");
     }
     app.draw();
     assert.equal(app.screen, "signed-in");
@@ -1077,7 +1086,7 @@ for (const { name, loss, succeeds, screen, forgotten } of [
     assert.equal(app.screen, screen);
     assert.equal(app.forgotten, forgotten);
 
-    onLost("signed_out");
+    await onLost("signed_out");
     app.draw();
     assert.equal(app.screen, loss ? screen : "sign-in");
     assert.equal(app.forgotten, loss ? forgotten : 1);
@@ -1130,8 +1139,7 @@ for (const change of ["account", "token", "server"] as const) {
     app.draw();
     assert.equal(app.forgotten, 0);
     assert.equal(cache.read(dallas)?.at, 456);
-    app.onLost("session_ended");
-    app.onLost("signed_out");
+    await Promise.all([app.onLost("session_ended"), app.onLost("signed_out")]);
     app.draw();
     assert.equal(app.forgotten, 1);
     assert.equal(cache.read(dallas), null);

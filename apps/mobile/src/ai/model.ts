@@ -1,6 +1,7 @@
 import {
   type AiSettingsError,
   type AiSettingsView,
+  awaitsSetup,
   type RecordingDraft,
   recordingDaysProblem,
   recordingDraftOf,
@@ -12,6 +13,7 @@ import {
 import type { Answer } from "../auth/api.ts";
 import type { Connection } from "../shell/sync.ts";
 import type { Reach } from "../sites/list.ts";
+import { aiCopy } from "./copy.ts";
 
 // Manage › AI settings on the phone (#407). The view lives in this screen's
 // memory only: nothing here reads or writes the device store or its outbox,
@@ -46,6 +48,25 @@ export function aiScreenStatus(
         ? "load-error"
         : null,
   };
+}
+
+/** The banner over loaded settings, and whether it offers Try again. */
+export function aiBanner(view: AiSettingsView): {
+  icon: "alert" | "info";
+  title: string;
+  retry: boolean;
+} {
+  const { status } = view;
+  // Hum isn't calling that server, so asking again can't help (#1487).
+  if (awaitsSetup(view))
+    return { icon: "alert", title: aiCopy.setUpAgainTitle, retry: false };
+  if (status.kind !== "unavailable")
+    return {
+      icon: "info",
+      title: status.kind === "off" ? aiCopy.offTitle : aiCopy.onTitle,
+      retry: false,
+    };
+  return { icon: "alert", title: aiCopy.unavailableTitle, retry: true };
 }
 
 /** What a call Hum didn't carry out does to the screen. */

@@ -24,6 +24,7 @@ import {
   parseMailSetup,
 } from "./mail-setup-input.ts";
 import { openMailPassword, sealMailPassword } from "./mail-setup-secret.ts";
+import { settleOff } from "./restore-off.ts";
 
 const TABLE = "site_mail_setting";
 
@@ -258,6 +259,7 @@ export function createMailSetup({
                 site_id: siteId,
                 ...values,
               });
+          await settleOff(tx.client, "mail", siteId);
           return view(tx.client, row, allowed.recipient);
         },
       );
