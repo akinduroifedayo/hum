@@ -178,6 +178,20 @@ describe("the write signal (api-call.ts)", () => {
     assert.equal(await send(`report-runs/${ORDER}/dismissal`, "PUT"), 1);
   });
 
+  it("stays put for files sent beside an import, and moves when it runs (#1485)", async () => {
+    const send = (path: string, method: "POST" | "PUT" = "POST") =>
+      moved(() =>
+        createCaller(observeWrites(answering(200)), () => null)(
+          `/api/sites/${SITE}/imports${path}`,
+          { method },
+          () => null,
+        ),
+      );
+    assert.equal(await send(`/attachments/${ORDER}`, "PUT"), 0);
+    assert.equal(await send(`/attachments/${ORDER}/cancel`), 0);
+    assert.equal(await send(""), 1);
+  });
+
   it("stays put for Backlog history, and moves for Backlog's own writes", async () => {
     const send = (path: string, method: "POST" | "PUT" = "POST") =>
       moved(() =>

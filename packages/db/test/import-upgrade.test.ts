@@ -181,7 +181,10 @@ test("0212 lets parts in and changes no batch, row, kept record or saved match",
     await held(),
     before.map(({ name, row }) => ({
       name,
-      row: name === "import_batch" ? { ...row, continues: null } : row,
+      row:
+        name === "import_batch"
+          ? { ...row, continues: null, attachments: null }
+          : row,
     })),
   );
   const { id } = await part();
@@ -289,7 +292,10 @@ test("0213 lets people in and changes no batch, row, kept record or pending pers
     await held(),
     before.map(({ name, row }) => ({
       name,
-      row: name === "import_batch" ? { ...row, continues: null } : row,
+      row:
+        name === "import_batch"
+          ? { ...row, continues: null, attachments: null }
+          : row,
     })),
   );
   const { id } = await batch("person");

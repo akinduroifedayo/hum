@@ -23,6 +23,7 @@ import {
   requestOf,
   saveOffers,
 } from "../src/import-model.ts";
+import { noSupply } from "../src/import-supply.ts";
 import {
   button,
   type Drawn,
@@ -183,6 +184,7 @@ describe("answers an Admin gave by hand", () => {
       {
         siteId: "site",
         siteName: "Plant",
+        supplied: noSupply,
         sets: [rooms, fans, { ...fans, id: "other" }],
         open: { items: [ROOMS, FANS], issues: [] },
         online: false,
@@ -231,6 +233,7 @@ describe("answers an Admin gave by hand", () => {
     const page = mount(OpenImport as Drawn["type"], {
       siteId: "site",
       siteName: "Plant",
+      supplied: noSupply,
       sets: [rooms, fans],
       open: { items: [ROOMS, FANS], issues: [] },
       api: {
@@ -524,6 +527,7 @@ describe("the question about a column's values", () => {
         {
           siteId: "site",
           siteName: "Plant",
+          supplied: noSupply,
           sets: [fans],
           open: { items: [FANS], issues: [] },
           api: { preview: () => new Promise(() => {}) },
@@ -576,6 +580,7 @@ describe("two files recovering from a concurrent saved match update", () => {
     const page = mount(OpenImport as Drawn["type"], {
       siteId: "site",
       siteName: "Plant",
+      supplied: noSupply,
       sets: [rooms],
       open: { items: [ROOMS, sibling], issues: [] },
       api: {

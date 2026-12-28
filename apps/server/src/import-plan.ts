@@ -1,5 +1,6 @@
 import {
   assetNameProblem,
+  attachmentNames,
   type BinWords,
   type ImportBatchName,
   type ImportDifference,
@@ -27,6 +28,7 @@ import {
   nameplateFields,
   nameplateProblem,
 } from "@hum/session";
+import type { NamedFiles } from "./import-attachments.ts";
 import {
   type BinChoices,
   type PartSite,
@@ -82,7 +84,7 @@ export interface SiteRecords {
 export interface PlannedRefresh {
   id: string;
   /** The only fields to write. */
-  fields: (typeof importFields.asset)[number][];
+  fields: RefreshField[];
   /** Those fields as they are in Hum: a link by its id, a blank as null. */
   before: RefreshRecord<string>["values"];
   /** Whether it is hidden now and comes back. */
@@ -116,6 +118,8 @@ export interface ImportPlan {
   /** For each kind, the files that named one of its records by old number. */
   numbered: Map<ImportKind, Set<string>>;
   people: PeoplePlan;
+  /** The files the rows name, by outcome. Only a new or refreshed record gets them. */
+  files: NamedFiles[];
 }
 
 export type Values = Partial<Record<ImportField, string>>;
@@ -164,6 +168,8 @@ export interface FileRecord {
   rows: number[];
   source_id: string | null;
   values: Values;
+  /** Every file its rows name. Rows that differ only here are still one record. */
+  files: Set<string>;
   /** Every name its rows give it: more than one only when they differ. */
   names: Set<string>;
   own: ImportReason | null;
@@ -187,9 +193,22 @@ const rulesOf = (mapping: ImportMapping) =>
       rule.column,
       "matches" in rule
         ? new Map(rule.matches.map(({ from, to }) => [from, to]))
-        : rule.order,
+        : "order" in rule
+          ? rule.order
+          : null,
     ]),
   );
+
+/** One row's file names. A column nobody split holds one name in each cell. */
+function filesOf(mapping: ImportMapping, cells: readonly string[]): string[] {
+  const column = mapping.columns.indexOf("attachments");
+  if (column < 0) return [];
+  const rule = mapping.rules?.find((r) => r.column === column);
+  return attachmentNames(
+    cells[column] ?? "",
+    rule && "separator" in rule ? rule.separator : "none",
+  );
+}
 
 /** One row's values as confirmed, and what stops them. Leaving the record out wins. */
 function valuesOf(
@@ -201,7 +220,7 @@ function valuesOf(
   let problem: ImportReason | null = null;
   for (const [index, field] of mapping.columns.entries()) {
     const raw = cell(index);
-    if (!field || !raw) continue;
+    if (!field || !raw || field === "attachments") continue;
     const rule = rules.get(index);
     values[field] = raw;
     if (field === "installed_on") {
@@ -313,7 +332,9 @@ function recordsOf(
       const { values, problem } = valuesOf(mapping, rules, cell);
       const source_id =
         mapping.identify === null ? null : cell(mapping.identify) || null;
-      if (links && !source_id && !Object.keys(values).length) continue;
+      const files = filesOf(mapping, cells);
+      if (links && !source_id && !Object.keys(values).length && !files.length)
+        continue;
       const mixedLocation =
         mapping.kind === "asset" ? links?.get(row) : undefined;
       const extra = cells
@@ -342,6 +363,7 @@ function recordsOf(
         earlier.record.rows.push(row);
         if (name) earlier.record.origins.push({ source: name, row });
         if (values.name) earlier.record.names.add(values.name);
+        for (const file of files) earlier.record.files.add(file);
         if (earlier.key !== key || earlier.record.own?.code === "rows_differ")
           earlier.record.own = {
             code: "rows_differ",
@@ -359,6 +381,7 @@ function recordsOf(
         mixedLocation,
         source_id,
         values,
+        files: new Set(files),
         names: new Set(values.name ? [values.name] : []),
         own: reason,
         existing: null,
@@ -532,6 +555,7 @@ export function planImportSet(
     outcomes: [],
     existing: [],
     records: [],
+    files: [],
     parts: [],
     places: [],
     no_unit: 0,
@@ -642,6 +666,16 @@ export function planImportSet(
     plan.existing.push(...part.existing);
     plan.records.push(...part.records);
     plan.missing.push(...missingFrom(kind, site[`${kind}s`], records, group));
+    records.forEach(({ files }, i) => {
+      if (!files.size) return;
+      const result = part.outcomes[i]?.result;
+      plan.files.push({
+        row: offset + i,
+        names: [...files],
+        held: result !== "new" && result !== "refreshed",
+        owner: result === "refreshed" ? part.existing[i] : null,
+      });
+    });
   }
   for (const kind of importKinds) add(kind);
   return plan;
@@ -1199,5 +1233,6 @@ function planKind(
 
 const isText = (value: unknown): value is string | null =>
   value === null || typeof value === "string";
-const isField = (field: string): field is (typeof importFields.asset)[number] =>
-  importFields.asset.some((f) => f === field);
+type RefreshField = Exclude<(typeof importFields.asset)[number], "attachments">;
+const isField = (field: string): field is RefreshField =>
+  field !== "attachments" && importFields.asset.some((f) => f === field);

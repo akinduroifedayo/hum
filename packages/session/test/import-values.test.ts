@@ -16,3 +16,16 @@ test("date hints count records with only one possible order, excluding equal, in
   ]);
   assert.equal(values.dateHints(table, 1, null)[0]?.count, 3);
 });
+
+test("a slash separates file names but stays inside a web address", () => {
+  const link = "www.example.test/manuals/pump.pdf";
+  assert.equal(values.mayHoldSeveral(link), false);
+  assert.equal(values.mayHoldSeveral("https://example.test/a/b"), false);
+  const mixed = `guide.pdf/${link}`;
+  assert.equal(values.mayHoldSeveral(mixed), true);
+  assert.deepEqual(values.attachmentNames(mixed, "/"), [link, "guide.pdf"]);
+  assert.deepEqual(values.attachmentNames(`${link} / guide.pdf`, "/"), [
+    link,
+    "guide.pdf",
+  ]);
+});

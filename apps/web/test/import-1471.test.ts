@@ -47,6 +47,7 @@ import {
   toBase64,
   windowOf,
 } from "../src/import-model.ts";
+import { noSupply } from "../src/import-supply.ts";
 import {
   button,
   type Drawn,
@@ -438,6 +439,7 @@ describe("below 768", () => {
       {
         siteId: "site",
         siteName: "Plant",
+        supplied: noSupply,
         sets: [],
         open: {
           issues: [],
@@ -969,6 +971,7 @@ describe("saved layout review", () => {
     mount(OpenImport as Drawn["type"], {
       siteId: "site",
       siteName: "Plant",
+      supplied: noSupply,
       sets: [set],
       open: { items: [item(table)], issues: [] },
       online: false,
@@ -1114,6 +1117,7 @@ describe("saved layout review", () => {
       const page = mount(OpenImport as Drawn["type"], {
         siteId: "site",
         siteName: "Plant",
+        supplied: noSupply,
         sets: [known],
         open: { items: [item(table)], issues: [] },
         api: {
