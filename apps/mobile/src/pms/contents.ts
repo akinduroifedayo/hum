@@ -7,6 +7,7 @@ import {
   checklistStepProblem,
   type DocumentFile,
   dayLabel,
+  type InstructionRow,
   limitsLine,
   normaliseStepFields,
   type OwnerDocuments,
@@ -22,6 +23,8 @@ import {
   sitePhotoTime,
   workOrderStatusLabels,
 } from "@hum/session";
+import type { DocumentsApi } from "../documents/api.ts";
+import { approveProblem } from "../documents/work-order-documents.ts";
 import type { PmDetail } from "./api.ts";
 import { pmCopy } from "./copy.ts";
 import type { PmSaveFailure } from "./model.ts";
@@ -231,6 +234,65 @@ export function pmInstructionItems(
           : line,
     };
   });
+}
+
+/**
+ * What approving a version does to its PM when it replaces a safety text an
+ * import brought in (Import rule 25); null for any other.
+ */
+export function replacementNote(
+  versions: readonly Pick<
+    DocumentFile,
+    "id" | "number" | "mime_type" | "imported_text"
+  >[],
+  versionId: string,
+): string | null {
+  const version = versions.find((v) => v.id === versionId);
+  if (!version || !versions.some((v) => v.imported_text && v !== version))
+    return null;
+  return version.mime_type === "application/pdf"
+    ? pmCopy.replacesImported(version.number)
+    : pmCopy.replacesImportedNotPdf(version.number);
+}
+
+/**
+ * Approves a version on a PM. A lost answer can follow a saved approval, so
+ * Hum's rows settle it: only that exact file issued counts as approved, and
+ * while it still waits nothing has changed. Otherwise `onChanged` has the PM
+ * read again, and an unknown outcome is left unclaimed.
+ */
+export async function approvePmInstruction(
+  api: Pick<DocumentsApi, "approvePm">,
+  version: { id: string; digest: string },
+  reread: () => Promise<Pick<OwnerDocuments<"pm">, "instructions"> | null>,
+  onChanged: () => void,
+): Promise<
+  { kind: "approved" } | { kind: "unknown" } | { kind: "refused"; text: string }
+> {
+  const answer = await api.approvePm(version.id, version.digest);
+  if (answer.kind === "ok") {
+    onChanged();
+    return { kind: "approved" };
+  }
+  const rows: readonly InstructionRow[] = (await reread())?.instructions ?? [];
+  const refused = {
+    kind: "refused",
+    text: approveProblem(answer).text,
+  } as const;
+  if (rows.some(({ state }) => state.waiting?.version_id === version.id))
+    return refused;
+  onChanged();
+  if (
+    rows.some(
+      ({ state }) =>
+        state.kind === "issued" &&
+        state.issued.id === version.id &&
+        state.issued.digest === version.digest &&
+        state.issued.approval !== null,
+    )
+  )
+    return { kind: "approved" };
+  return answer.kind === "unreachable" ? { kind: "unknown" } : refused;
 }
 
 export interface Loaded<T> {

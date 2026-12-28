@@ -43,7 +43,6 @@ import { UploadDocumentForm } from "../documents/DocumentForms";
 import { useDocumentsAccess } from "../documents/DocumentsEntry";
 import { DocumentViewer } from "../documents/DocumentViewer";
 import {
-  approveProblem,
   type RenderedCopy,
   workOrderDocumentsCopy,
 } from "../documents/work-order-documents.ts";
@@ -51,10 +50,12 @@ import { ActionButton } from "../shell/action-button";
 import { useLeaveForm } from "../sites/leave-form.ts";
 import type { PmDetail } from "./api.ts";
 import {
+  approvePmInstruction,
   linkedPmInstructions,
   listProblem,
   type PmInstructionItem,
   pmInstructionItems,
+  replacementNote,
   type StepDraft,
   type StepDraftProblem,
   stepDraftOf,
@@ -522,15 +523,14 @@ function SavedInstructions({
   const open =
     route?.kind === "view" ? rows?.find((r) => r.id === route.id) : undefined;
   const reload = () => {
-    documents.retry();
-    detail.retry();
+    void documents.retry();
+    void detail.retry();
   };
-  const changed = (text: string) => {
+  const settled = (text: string | null) => {
     setRoute(null);
     setBusy(false);
     setMessage(text);
     reload();
-    onChanged();
   };
 
   const leaveForm = useLeaveForm(typed, null);
@@ -633,22 +633,26 @@ function SavedInstructions({
               online={data.online}
               onChanged={setTyped}
               onBusy={setBusy}
-              onSaved={() => changed(pmCopy.instructionAdded)}
+              onSaved={() => {
+                settled(pmCopy.instructionAdded);
+                onChanged();
+              }}
             />
           </View>
         </PushedPage>
       ) : null}
       {route?.kind === "view" && api && open && list ? (
         <InstructionPage
+          data={data}
           api={api}
           row={open}
-          online={data.online}
           mayApprove={list.powers.approve}
           busy={busy}
           onBusy={setBusy}
           back={{ label: pmCopy.instructions, onPress: () => setRoute(null) }}
-          onApproved={(n) => changed(pmCopy.instructionApproved(n))}
-          onRefused={reload}
+          reread={documents.retry}
+          onChanged={onChanged}
+          onSettled={settled}
         />
       ) : null}
     </>
@@ -683,27 +687,33 @@ function LinkedInstruction({
 }
 
 function InstructionPage({
+  data,
   api,
   row,
-  online,
   mayApprove,
   busy,
   onBusy,
   back,
-  onApproved,
-  onRefused,
+  reread,
+  onChanged,
+  onSettled,
 }: {
+  data: PhonePms;
   api: NonNullable<ReturnType<typeof useDocumentsAccess>>["api"];
   row: PmInstructionItem;
-  online: boolean;
   mayApprove: boolean;
   busy: boolean;
   onBusy: (busy: boolean) => void;
   back: Back;
-  onApproved: (number: number) => void;
-  onRefused: () => void;
+  /** Hum's instruction rows as they are now, or null without an answer. */
+  reread: () => Promise<OwnerDocuments<"pm"> | null>;
+  /** The approval changed the PM, or may have. */
+  onChanged: () => void;
+  /** Back to the list, with what happened, or null when nobody knows. */
+  onSettled: (text: string | null) => void;
 }) {
   const pad = usePad();
+  const { online } = data;
   const [rendered, setRendered] = useState<RenderedCopy | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const approving =
@@ -711,15 +721,30 @@ function InstructionPage({
     mayApprove &&
     row.waiting &&
     fileViewOf(row.newest) !== "download";
+  const history = useRemote<DocumentDetail>(
+    data,
+    approving ? `pm-document:${row.id}:${row.newest.id}` : "",
+    () => api.detail(row.id),
+  );
+  const versions = shown(history.view)?.versions;
+  const note = versions ? replacementNote(versions, row.newest.id) : null;
   const approve = async () => {
     if (!rendered || busy) return;
     onBusy(true);
     setProblem(null);
-    const answer = await api.approvePm(row.newest.id, rendered.digest);
+    const outcome = await approvePmInstruction(
+      api,
+      { id: row.newest.id, digest: rendered.digest },
+      reread,
+      onChanged,
+    );
     onBusy(false);
-    if (answer.kind === "ok") return onApproved(row.newest.number);
-    setProblem(approveProblem(answer).text);
-    onRefused();
+    if (outcome.kind === "refused") return setProblem(outcome.text);
+    onSettled(
+      outcome.kind === "approved"
+        ? pmCopy.instructionApproved(row.newest.number)
+        : null,
+    );
   };
   return (
     <PushedPage
@@ -741,14 +766,25 @@ function InstructionPage({
           approving={approving}
           onShown={setRendered}
         />
-        {approving && rendered ? (
-          <ActionButton
-            label={workOrderDocumentsCopy.approve(row.newest.number)}
-            onPress={() => void approve()}
-            disabled={busy}
-          />
+        {approving && rendered && versions ? (
+          <>
+            {note ? <Footnote align="start">{note}</Footnote> : null}
+            <ActionButton
+              label={workOrderDocumentsCopy.approve(row.newest.number)}
+              onPress={() => void approve()}
+              disabled={busy}
+            />
+          </>
         ) : null}
       </View>
+      {approving && !versions && history.view.kind !== "loading" ? (
+        <RemoteState
+          view={history.view}
+          subject="instructions"
+          timeZone={data.timeZone}
+          retry={history.retry}
+        />
+      ) : null}
     </PushedPage>
   );
 }
