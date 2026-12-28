@@ -11,17 +11,19 @@ import {
   updateRecord,
   withActor,
 } from "@hum/db";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { rolesAt } from "../src/access.ts";
 import { sumUpUpgrade } from "../src/approval-summary.ts";
 import { holdWorkFromBefore } from "../src/approval-upgrade.ts";
 import { hashToken } from "../src/auth.ts";
 import { dispatchEvents } from "../src/notifications.ts";
 import { hashPassword } from "../src/passwords.ts";
+import { validateLoaded } from "../src/restore-finish.ts";
 import { loadRestore } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
 import {
   approvalAtStart,
+  askAgain,
   askForApproval,
 } from "../src/work-order-approvals.ts";
 import { restoreDatabase } from "./restore-db.ts";
@@ -51,7 +53,15 @@ let admin: string;
 let site: string;
 let backup: string;
 let room: string;
-const ids = { costly: "", cheap: "", started: "", asked: "", rejected: "" };
+const ids = {
+  costly: "",
+  cheap: "",
+  started: "",
+  asked: "",
+  rejected: "",
+  approvedLater: "",
+  noLongerNeeded: "",
+};
 let older: string;
 let newer: string;
 const program = randomUUID();
@@ -133,7 +143,12 @@ before(async () => {
 });
 after(() => rm(dir, { recursive: true, force: true }));
 
-async function restored(t: { after(fn: () => unknown): void }, from: string) {
+async function load(
+  t: { after(fn: () => unknown): void },
+  from: string,
+  /** Changes the loaded rows just before they are checked. */
+  beforeCheck?: (client: PoolClient) => Promise<unknown>,
+) {
   const h = await restoreDatabase();
   const client = await h.owner.connect();
   t.after(async () => {
@@ -150,9 +165,51 @@ async function restored(t: { after(fn: () => unknown): void }, from: string) {
       personId: admin,
       passwordHash: await hashPassword("Glintmill red pin 2026!"),
     },
+    async onProgress(step) {
+      if (step === "validate") await beforeCheck?.(client);
+    },
   });
+  return { ...h, client, check, result };
+}
+
+async function restored(t: { after(fn: () => unknown): void }, from: string) {
+  const { result, ...h } = await load(t, from);
   assert.ok(result.ok, JSON.stringify(result));
-  return { ...h, check };
+  return h;
+}
+
+/** Decides on a work order's latest approval, which it returns. */
+async function decide(
+  tx: ActorTx,
+  work: string,
+  decision: "approved" | "rejected",
+) {
+  const { rows } = await tx.client.query<{ id: string }>(
+    `SELECT id FROM work_order_approval WHERE work_order_id=$1
+     ORDER BY asked_order DESC LIMIT 1`,
+    [work],
+  );
+  const approval_id = rows[0]?.id;
+  assert.ok(approval_id);
+  await createRecord<RecordFields>(tx, "work_order_approval_decision", {
+    approval_id,
+    decision,
+    reason: decision === "rejected" ? "Not this year" : null,
+    decided_as: "approver",
+    own_request: true,
+  });
+  return approval_id;
+}
+
+/** Rejects a work order, changes its cost and submits it again. */
+async function rejectAndResubmit(
+  tx: ActorTx,
+  work: string,
+  estimated_cost: number,
+) {
+  const rejected = await decide(tx, work, "rejected");
+  await updateRecord(tx, "work_order", work, { estimated_cost });
+  return askAgain(tx, site, work, rejected);
 }
 
 const approvals = async (pool: Pool) =>
@@ -337,6 +394,99 @@ test("a package whose approvals contradict each other is refused", async (t) => 
   }
 });
 
+test("a restore keeps work submitted again more than once, and refuses a broken line of approvals", async (t) => {
+  assert.ok(newer);
+  const { admin: root } = await restored(t, newer);
+  const org = (await root.query("SELECT id FROM organisation")).rows[0].id;
+  const line = async (work: string) =>
+    (
+      await root.query<{ id: string; state: string; from: string | null }>(
+        `SELECT id, state, resubmitted_from AS "from" FROM work_order_approval
+         WHERE work_order_id=$1 ORDER BY asked_order`,
+        [work],
+      )
+    ).rows;
+  const approved = await line(ids.approvedLater);
+  assert.deepEqual(
+    approved.map((a) => a.state),
+    ["rejected", "rejected", "approved"],
+  );
+  const ended = await line(ids.noLongerNeeded);
+  assert.deepEqual(
+    ended.map((a) => a.state),
+    ["rejected", "ended"],
+  );
+  for (const rows of [approved, ended])
+    assert.deepEqual(
+      rows.map((a) => a.from),
+      [null, ...rows.slice(0, -1).map((a) => a.id)],
+    );
+
+  /** Checks the restored rows with one change, then takes it back. */
+  const checked = async (sql: string, params: unknown[]) => {
+    const db = await root.connect();
+    try {
+      await db.query("BEGIN; SET LOCAL session_replication_role=replica");
+      assert.equal((await db.query(sql, params)).rowCount, 1);
+      await validateLoaded(db, org, admin);
+    } finally {
+      await db.query("ROLLBACK");
+      db.release();
+    }
+  };
+  const [first, second] = ended;
+  assert.ok(first && second);
+  const follow =
+    "UPDATE work_order_approval SET resubmitted_from=$2 WHERE id=$1";
+  for (const [what, sql, params] of [
+    ["itself", follow, [second.id, second.id]],
+    ["the one that follows it", follow, [first.id, second.id]],
+    [
+      "one asked at the same place in the order",
+      `UPDATE work_order_approval SET asked_order=
+         (SELECT asked_order FROM work_order_approval WHERE id=$2) WHERE id=$1`,
+      [first.id, second.id],
+    ],
+    [
+      "one that was approved",
+      `WITH d AS (UPDATE work_order_approval_decision
+         SET decision='approved', reason=NULL WHERE approval_id=$1)
+       UPDATE work_order_approval SET state='approved' WHERE id=$1`,
+      [first.id],
+    ],
+    [
+      "one nobody decided on",
+      `WITH d AS (DELETE FROM work_order_approval_decision WHERE approval_id=$1)
+       UPDATE work_order_approval SET state='ended', end_cause='replaced' WHERE id=$1`,
+      [first.id],
+    ],
+  ] as const)
+    await assert.rejects(
+      checked(sql, [...params]),
+      { failure: { kind: "invalid_data" } },
+      what,
+    );
+  // The schema lets a rejected approval end after it was submitted again.
+  await checked(
+    "UPDATE work_order_approval SET state='ended', end_cause='cancelled' WHERE id=$1",
+    [first.id],
+  );
+});
+
+test("a restore refused for its line of approvals leaves nothing behind", async (t) => {
+  assert.ok(newer);
+  const { client, result } = await load(t, newer, (c) =>
+    c.query(
+      `ALTER TABLE work_order_approval DISABLE TRIGGER USER;
+       UPDATE work_order_approval SET resubmitted_from=id WHERE work_order_id='${ids.rejected}';
+       ALTER TABLE work_order_approval ENABLE TRIGGER USER`,
+    ),
+  );
+  assert.deepEqual(result, { ok: false, failure: { kind: "invalid_data" } });
+  for (const table of ["site", "work_order", "work_order_approval"])
+    assert.equal((await client.query(`SELECT FROM ${table}`)).rowCount, 0);
+});
+
 /** The older package restored, then used: decided on, told, imported into and called by a program. */
 async function restoreSource(t: { after(fn: () => unknown): void }) {
   const { app, admin: root } = await restored(t, older);
@@ -345,22 +495,28 @@ async function restoreSource(t: { after(fn: () => unknown): void }) {
     await askForApproval(tx, ids.asked, null);
     ids.rejected = await order(tx, "Repaint the hopper", 5000);
     await askForApproval(tx, ids.rejected, null);
-    const { rows } = await tx.client.query<{ id: string }>(
-      "SELECT id FROM work_order_approval WHERE work_order_id=$1",
-      [ids.rejected],
-    );
-    const approval_id = rows[0]?.id;
-    assert.ok(approval_id);
-    await createRecord<RecordFields>(tx, "work_order_approval_decision", {
-      approval_id,
-      decision: "rejected",
-      reason: "Not this year",
-      decided_as: "approver",
-      own_request: true,
-    });
+    const approval_id = await decide(tx, ids.rejected, "rejected");
     await tx.client.query(
       "INSERT INTO work_order_approval_told(approval_id,person_id) VALUES($1,$2)",
       [approval_id, backup],
+    );
+    ids.approvedLater = await order(tx, "Retile the sump", 6500);
+    await askForApproval(tx, ids.approvedLater, null);
+    for (const cost of [6400, 6300])
+      assert.equal(
+        await rejectAndResubmit(tx, ids.approvedLater, cost),
+        "asked",
+      );
+    await decide(tx, ids.approvedLater, "approved");
+    ids.noLongerNeeded = await order(tx, "Recoat the tank", 7500);
+    await askForApproval(tx, ids.noLongerNeeded, null);
+    assert.equal(
+      await rejectAndResubmit(tx, ids.noLongerNeeded, 7400),
+      "asked",
+    );
+    assert.equal(
+      await rejectAndResubmit(tx, ids.noLongerNeeded, 90),
+      "no_longer_needed",
     );
   });
   // As the upgrade left one just before the export: held, with no summary yet.

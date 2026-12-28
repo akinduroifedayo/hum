@@ -13,7 +13,10 @@ import {
 import {
   AGENT_WRITES_HEADER,
   agentWrites,
+  labelToken,
   parseAgentProposalDetail,
+  parseAgentWithKey,
+  parseAgentWrittenAnswer,
 } from "@hum/session";
 import type pg from "pg";
 import { createApp } from "../src/app.ts";
@@ -24,6 +27,7 @@ import {
   LEFT_OUT,
 } from "../src/full-export-records.ts";
 import { hashPassword } from "../src/passwords.ts";
+import { validateLoaded } from "../src/restore-finish.ts";
 import { type LoadResult, loadRestore } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
@@ -88,6 +92,7 @@ async function restoreInto(
 describe("what a program wrote, after a restore at first run (#1487)", () => {
   const time = { now: Date.now() };
   const reading: Record<string, string> = {};
+  const raised = { confirmed: "", granted: "", byPerson: "", triage: "" };
   let dir: string;
   let zip: string;
   let h: SyncHarness;
@@ -103,14 +108,18 @@ describe("what a program wrote, after a restore at first run (#1487)", () => {
     path: string,
     body?: object,
   ): Promise<Answer> {
-    const res = await on.request(`http://hum.test${path}`, {
-      method,
-      headers: callHeaders({
-        ...h.bearer(secret),
-        [AGENT_WRITES_HEADER]: agentWrites.join(),
-      }),
-      ...(body && { body: JSON.stringify(body) }),
-    });
+    const res = await on.request(
+      `http://hum.test${path}`,
+      {
+        method,
+        headers: callHeaders({
+          ...h.bearer(secret),
+          [AGENT_WRITES_HEADER]: agentWrites.join(),
+        }),
+        ...(body && { body: JSON.stringify(body) }),
+      },
+      { incoming: { socket: { remoteAddress: "192.0.2.10" } } },
+    );
     const answer = { from: path, status: res.status, body: await res.json() };
     assert.ok(res.status < 300, `${path}: ${JSON.stringify(answer.body)}`);
     return answer;
@@ -192,6 +201,73 @@ describe("what a program wrote, after a restore at first run (#1487)", () => {
     reading.waiting = proposalIn(await reads(1040, 10));
   }
 
+  /** One a person confirmed, one sent under a grant, and a person's own that a program triaged. */
+  async function requests() {
+    const secret = (who: string) => ids.callers[who]?.secret as string;
+    const raise = () =>
+      send(
+        h.app,
+        secret("Line Watch"),
+        "POST",
+        `/api/sites/${ids.site}/requests`,
+        {
+          asset_id: reading.asset,
+          description: "Belt drive is running hot",
+          reason: "Over its limit for 20 minutes",
+        },
+      );
+    raised.confirmed = proposalIn(await raise());
+    await confirm(h.app, secret("Tess"), raised.confirmed);
+    await send(
+      h.app,
+      secret("Ada"),
+      "PUT",
+      `/api/agents/${ids.program}/grants`,
+      { site_id: ids.site, action: "sendAppRequest", on: true },
+    );
+    raised.granted = read(
+      await raise(),
+      parseAgentWrittenAnswer,
+    ).written.record_id;
+    raised.byPerson = randomUUID();
+    await send(h.app, secret("Tess"), "POST", "/api/requester/requests", {
+      id: raised.byPerson,
+      label: labelToken({ kind: "asset", id: reading.asset as string }),
+      description: "Guard is loose",
+      photos: [],
+    });
+    const desk = read(
+      await send(h.app, secret("Ada"), "POST", "/api/agents", {
+        kind: "integration",
+        name: "Desk Watch",
+        acts_for_id: null,
+        sites: [{ site_id: ids.site, roles: ["Planner"] }],
+        company_role: null,
+      }),
+      parseAgentWithKey,
+    );
+    raised.triage = proposalIn(
+      await send(
+        h.app,
+        desk.key.key,
+        "POST",
+        `/api/requests/${raised.byPerson}/decision`,
+        {
+          kind: "reject",
+          requester_reason: "Fixed on the night shift.",
+          reason: "The guard was refitted",
+        },
+      ),
+    );
+    // Its Undo ends before those left open, as in `readings`.
+    const now = time.now;
+    time.now -= 2 * REVIEW_UNDO_GRACE_MS;
+    await confirm(h.app, secret("Priya"), raised.triage);
+    time.now = now;
+    const due = services(h.appPool, undefined, undefined, () => time.now);
+    assert.equal(await due.agentProposals.finalizeDue(), 1);
+  }
+
   before(async () => {
     server.migrations = files;
     dir = await mkdtemp(join(tmpdir(), "hum-restored-programs-"));
@@ -199,6 +275,7 @@ describe("what a program wrote, after a restore at first run (#1487)", () => {
     h = await startSyncHarness({ now: () => time.now });
     ids = await programComments(h, time);
     await readings();
+    await requests();
     await exported(h.pool, h.admin, zip);
   });
   after(async () => {
@@ -268,6 +345,48 @@ describe("what a program wrote, after a restore at first run (#1487)", () => {
         [1020, "api", program, null, null],
       ],
     );
+  });
+
+  it("keeps who raised each request, and refuses a confirmed one that isn't the program's", async () => {
+    const { rows } = await db.app.query(
+      `SELECT r.id, r.created_by, p.id AS proposal, p.kind, p.status FROM request r
+       LEFT JOIN agent_proposal p ON p.request_id = r.id`,
+    );
+    const { program, callers } = ids;
+    const { confirmed, granted, byPerson, triage } = raised;
+    const tess = callers.Tess?.id;
+    assert.deepEqual(
+      new Map(rows.map(({ id, ...row }) => [id, Object.values(row)])),
+      new Map([
+        [confirmed, [program, confirmed, "request_create", "confirmed"]],
+        [granted, [program, null, null, null]],
+        [byPerson, [tess, triage, "triage", "confirmed"]],
+      ]),
+    );
+
+    const org = (await db.app.query("SELECT id FROM organisation")).rows[0].id;
+    const authored = "UPDATE request SET created_by = $2 WHERE id = $1";
+    const paired = "UPDATE agent_proposal SET request_id = $2 WHERE id = $1";
+    for (const [what, sql, params] of [
+      ["a person's name on it", authored, [confirmed, tess]],
+      ["nobody's name on it", authored, [confirmed, ""]],
+      ["a person's request", paired, [confirmed, byPerson]],
+      ["another of the program's requests", paired, [confirmed, granted]],
+    ] as const) {
+      const client = await db.admin.connect();
+      try {
+        await client.query("BEGIN; SET LOCAL session_replication_role=replica");
+        assert.equal((await client.query(sql, [...params])).rowCount, 1);
+        await assert.rejects(
+          validateLoaded(client, org, h.admin),
+          { failure: { kind: "invalid_data" } },
+          what,
+        );
+      } finally {
+        await client.query("ROLLBACK");
+        client.release();
+      }
+    }
   });
 
   it("sends and posts nothing again", async () => {
