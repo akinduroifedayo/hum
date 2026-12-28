@@ -1145,3 +1145,105 @@ for (const change of ["account", "token", "server"] as const) {
     assert.equal(cache.read(dallas), null);
   });
 }
+
+/** An Admin whose phone knows its server copy, so a loss is asked about again. */
+function restorable() {
+  const view = session("Admin");
+  view.person.id = scope.personId;
+  view.sync_identity = "before";
+  return view;
+}
+const restored: Answer<SessionView> = {
+  kind: "refused",
+  error: { error: "session_ended", restored: true },
+};
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+it("a restore check closes saved People at once and can't end the next sign-in", async (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const shelf = open(db, secureSlots());
+  const old = shelf.cache(scope);
+  old.save(dallas, { view: before, at: 123 });
+  const answer = Promise.withResolvers<Answer<SessionView>>();
+  const ask = t.mock.fn((_token: string, _identity?: string) => answer.promise);
+  const view = restorable();
+  const app = appOwner(
+    newProfile(scope.server, view),
+    "old-token",
+    shelf,
+    undefined,
+    ask,
+  );
+  t.after(app.unmount);
+  await settled();
+  app.draw();
+
+  void app.onLost("signed_out");
+  assert.deepEqual(ask.mock.calls[0]?.arguments, ["old-token", "before"]);
+  assert.equal(shelf.cache(scope).read(dallas), null);
+  app.draw();
+  assert.deepEqual([app.screen, app.forgotten], ["signed-in", 0]);
+
+  await app.leave();
+  app.draw();
+  assert.equal(app.screen, "signed-out");
+  await app.signIn(scope.server, { session: view, token: "new-token" });
+  app.draw();
+  const next = shelf.cache(scope);
+  next.save(dallas, { view: fresh, at: 456 });
+
+  answer.resolve(restored);
+  await settled();
+  old.save(dallas, { view: before, at: 789 });
+  app.draw();
+  assert.deepEqual([app.screen, app.forgotten], ["signed-in", 0]);
+  assert.equal(next.read(dallas)?.at, 456);
+});
+
+for (const when of ["before", "during"] as const) {
+  it(`a loss found ${when} a manual sign-out that fails still says Hum was restored`, async (t) => {
+    const db = new DatabaseSync(":memory:");
+    t.after(() => db.close());
+    const hold = Promise.withResolvers<void>();
+    const answers = [
+      Promise.withResolvers<Answer<SessionView>>(),
+      Promise.withResolvers<Answer<SessionView>>(),
+    ];
+    let asked = 0;
+    const app = appOwner(
+      newProfile(scope.server, restorable()),
+      "old-token",
+      open(db, secureSlots()),
+      () => hold.promise,
+      () => {
+        const answer = answers[asked++];
+        assert.ok(answer);
+        return answer.promise;
+      },
+    );
+    t.after(app.unmount);
+    await settled();
+    app.draw();
+    if (when === "before") void app.onLost("signed_out");
+    const leaving = app.leave();
+    if (when === "during") void app.onLost("signed_out");
+    await settled();
+    if (when === "before") {
+      // Hum answers while the sign-out is still underway, then goes away.
+      answers[0]?.resolve(restored);
+      await settled();
+      app.draw();
+      assert.deepEqual([app.screen, app.forgotten], ["signed-in", 0]);
+      answers[1]?.resolve({ kind: "unreachable" });
+    } else answers[0]?.resolve(restored);
+    hold.reject(new Error("local sign-out failed"));
+    await assert.rejects(leaving, /local sign-out failed/);
+    await settled();
+    app.draw();
+    assert.deepEqual(
+      [app.screen, app.ended, app.forgotten],
+      ["session-ended", "restored", 1],
+    );
+  });
+}
