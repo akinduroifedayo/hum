@@ -568,16 +568,23 @@ const fileOf = (row: FileRow): DocumentFile => ({
 });
 
 /**
- * Whether an import wrote version `v` as a PM's safety text. The audit trail
- * is add-only and names the batch, so no upload, rename or file type passes
- * for one.
+ * Follow the same frozen version as the stored bytes, even after the PM
+ * replaces or archives its instruction. Only the import's creation audit
+ * entry can identify a PM safety text.
  */
 const IMPORTED_TEXT = `(v.mime_type = 'text/plain' AND EXISTS (
-  SELECT 1 FROM document made_for
-  JOIN audit_entry made ON made.table_name = 'document_version' AND made.record_id = v.id
+  SELECT 1 FROM document_version original
+  JOIN document made_for ON made_for.id = original.document_id
+  JOIN audit_entry made ON made.table_name = 'document_version' AND made.record_id = original.id
     AND made.action = 'create' AND made.source = 'import'
   JOIN import_batch batch ON batch.id = made.source_id AND batch.site_id = v.site_id
-  WHERE made_for.id = v.document_id AND made_for.pm_id IS NOT NULL AND made_for.safety)) AS imported_text`;
+  WHERE original.id = coalesce(v.copied_from_id, v.id)
+    AND made_for.pm_id IS NOT NULL AND made_for.safety
+    AND (v.copied_from_id IS NULL OR (
+      original.approved_at IS NOT NULL AND v.approved_at IS NOT NULL
+      AND original.site_id = v.site_id AND original.digest = v.digest
+      AND EXISTS (SELECT 1 FROM document copy WHERE copy.id = v.document_id
+        AND copy.work_order_id IS NOT NULL AND copy.kind = 'instruction' AND copy.safety))))) AS imported_text`;
 
 const FILE_COLUMNS = `v.id, v.number, v.file_name, v.mime_type, v.byte_size, v.verified_at, v.digest, v.part_size,
   ${IMPORTED_TEXT},
