@@ -34,10 +34,18 @@ import type { PmNode } from "./store.ts";
 export function withCurrentStatus(
   rows: readonly PmStaleRow[],
   nodes: readonly PmNode[],
-): PmStaleRow[] {
-  const current = new Map(nodes.map(({ pm, status }) => [pm.id, status ?? pm]));
+): (PmStaleRow & { statusPending?: boolean })[] {
+  const current = new Map(nodes.map((node) => [node.pm.id, node]));
   return rows.map((row) => {
-    const latest = current.get(row.pm.id);
+    const node = current.get(row.pm.id);
+    if (node?.statusPending)
+      return {
+        ...row,
+        statusPending: true,
+        action:
+          row.action.kind === "raise" ? { kind: "none" as const } : row.action,
+      };
+    const latest = node?.status ?? node?.pm;
     if (!latest || latest.version <= row.pm.version) return row;
     return {
       ...row,

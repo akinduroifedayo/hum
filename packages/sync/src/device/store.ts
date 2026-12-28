@@ -155,6 +155,13 @@ CREATE TABLE IF NOT EXISTS server_record (
   PRIMARY KEY (table_name, id)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS server_record_site ON server_record (site_id);
+CREATE TABLE IF NOT EXISTS pm_status_pending (
+  site_id TEXT NOT NULL,
+  id TEXT NOT NULL,
+  install_id TEXT NOT NULL,
+  token TEXT NOT NULL,
+  PRIMARY KEY (site_id, id)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS pm_status (
   site_id TEXT NOT NULL,
   id TEXT NOT NULL,
@@ -940,9 +947,54 @@ export class DeviceStore {
     )?.value;
   }
 
+  /** A legacy approval proves no PM revision. Each new uncertainty invalidates
+   * reads already in flight, even a second approval of the same document. */
+  awaitPmStatus(site: string, id: string, origin: string, seen?: number): void {
+    if (this.siteOrigin(site) !== origin) return;
+    this.db.run(
+      `INSERT OR REPLACE INTO pm_status_pending
+       SELECT site_id,id,?,hex(randomblob(16)) FROM server_record
+       WHERE table_name='pm' AND site_id=? AND id=?
+       AND NOT EXISTS (SELECT 1 FROM pm_status WHERE site_id=? AND id=? AND version>?)`,
+      [origin, site, id, site, id, seen ?? 0],
+    );
+  }
+
+  pendingPmStatuses() {
+    return this.db.all<{ site_id: string; id: string; token: string }>(
+      "SELECT site_id,id,token FROM pm_status_pending",
+    );
+  }
+
+  settlePmStatus(status: PmStatusReceipt, token: string): boolean {
+    if (this.siteOrigin(status.site_id) !== status.install_id) return false;
+    const pending = this.db.get(
+      `SELECT 1 FROM pm_status_pending p JOIN server_record r
+       ON r.table_name='pm' AND r.site_id=p.site_id AND r.id=p.id
+       WHERE p.token=? AND p.site_id=? AND p.id=? AND r.version<=?
+       AND NOT EXISTS (SELECT 1 FROM pm_status s WHERE s.site_id=p.site_id AND s.id=p.id AND s.version>?)`,
+      [token, status.site_id, status.id, status.version, status.version],
+    );
+    if (!pending) return false;
+    this.db.transaction(() => {
+      this.writePmStatus(status, true);
+      this.db.run("DELETE FROM pm_status_pending WHERE token=?", [token]);
+    });
+    return true;
+  }
+
   /** A REST receipt is only a status, never a pulled row or cursor.
    * A replacement or manual switch starts tracking. A read can advance it. */
-  rememberPmStatus(status: PmStatusReceipt, command: boolean): void {
+  rememberPmStatus(
+    status: PmStatusReceipt,
+    command: boolean,
+    pending?: string,
+  ): void {
+    if (pending && this.settlePmStatus(status, pending)) return;
+    this.writePmStatus(status, command);
+  }
+
+  private writePmStatus(status: PmStatusReceipt, command: boolean) {
     const { site_id, id, install_id, version, switched_off } = status;
     if (this.siteOrigin(site_id) !== install_id) return;
     this.db.run(
@@ -1811,7 +1863,10 @@ export class DeviceStore {
     });
   }
 
-  applyPull(response: PullResponse): void {
+  applyPull(
+    response: PullResponse,
+    pending: readonly { site_id: string; id: string; token: string }[] = [],
+  ): void {
     this.db.transaction(() => {
       this.heardFromHum();
       if (response.access !== undefined)
@@ -1918,6 +1973,28 @@ export class DeviceStore {
         `UPDATE request_copy SET refusal = 'no_access' WHERE awaiting_receipt = 1
          AND refusal IS NULL AND site_id NOT IN (SELECT value FROM json_each(?))`,
         [JSON.stringify(response.sites)],
+      );
+      // A cursor may continue a scan begun before the approval. Require
+      // the actual PM on a later request, in the visible copy. A no-op
+      // with no delta can still settle on an equal-version detail.
+      for (const { site_id, id, token } of pending)
+        if (
+          response.pages.some(
+            (page) =>
+              page.site_id === site_id &&
+              (!redownloading.has(site_id) || !page.more) &&
+              page.rows.some(
+                (item) => item.table === "pm" && item.row.id === id,
+              ),
+          )
+        )
+          this.db.run("DELETE FROM pm_status_pending WHERE token=?", [token]);
+      this.db.run(
+        `DELETE FROM pm_status_pending AS s WHERE NOT EXISTS (
+          SELECT 1 FROM sync_meta WHERE key = 'move:' || s.site_id AND value = s.install_id
+        ) OR NOT EXISTS (
+          SELECT 1 FROM server_record r WHERE r.table_name = 'pm' AND r.site_id = s.site_id AND r.id = s.id
+        )`,
       );
       // A completed restore changes the visible site's origin. Partial
       // redownloads still show the original copy and its status.

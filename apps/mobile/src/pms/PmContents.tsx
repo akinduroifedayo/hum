@@ -644,6 +644,7 @@ function SavedInstructions({
       ) : null}
       {route?.kind === "view" && api && open && list ? (
         <InstructionPage
+          pmId={pmId}
           data={data}
           api={api}
           row={open}
@@ -688,6 +689,7 @@ function LinkedInstruction({
 }
 
 function InstructionPage({
+  pmId,
   data,
   api,
   row,
@@ -701,6 +703,7 @@ function InstructionPage({
 }: {
   data: PhonePms;
   api: NonNullable<ReturnType<typeof useDocumentsAccess>>["api"];
+  pmId: string;
   row: PmInstructionItem;
   mayApprove: boolean;
   busy: boolean;
@@ -735,9 +738,20 @@ function InstructionPage({
     setProblem(null);
     const outcome = await approvePmInstruction(
       api,
-      { id: row.newest.id, digest: rendered.digest },
+      {
+        id: row.newest.id,
+        digest: rendered.digest,
+        pm: pmId,
+        document: row.id,
+      },
       reread,
-      (status) => onChanged(warning?.switchesOff ? status : undefined),
+      (status, legacy) => {
+        if (legacy && warning?.switchesOff) {
+          const node = data.facts.nodes.find((n) => n.pm.id === pmId);
+          if (node) data.waitForStatus(pmId, node.status?.version);
+        }
+        onChanged(warning?.switchesOff ? status : undefined);
+      },
     );
     onBusy(false);
     if (outcome.kind === "refused") return setProblem(outcome.text);

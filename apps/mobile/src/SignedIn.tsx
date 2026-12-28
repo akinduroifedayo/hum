@@ -212,6 +212,7 @@ import {
   discardSkip,
   pmNodesOf,
   pmOutcomesOf,
+  pmStatusReader,
   sitePmShare,
   skipPmCycle,
   withdrawSkip,
@@ -2165,6 +2166,17 @@ export function SignedIn({
         }
       : null;
   const pmMay = pmCapabilities(workRoles, guest);
+  const statusReader =
+    opened &&
+    siteId &&
+    pmApi &&
+    pmStatusReader(
+      () => (store.current === opened ? opened : null),
+      siteId,
+      pmOrigin,
+      pmApi.detail,
+      onLocalWrite,
+    );
   const pms: PhonePms | undefined =
     opened &&
     pmRecords &&
@@ -2173,7 +2185,8 @@ export function SignedIn({
     draftsApi &&
     pmReads &&
     siteId &&
-    pmMay.read
+    pmMay.read &&
+    statusReader
       ? {
           siteId,
           siteName: currentSite(shown).name,
@@ -2187,14 +2200,16 @@ export function SignedIn({
           may: pmMay,
           crews: schedule.crews.filter((crew) => crew.archived_at === null),
           subTypes: subTypesFor(subTypes, "preventive"),
-          api: pmApi,
+          api: { ...pmApi, detail: statusReader.detail },
+          origin: pmOrigin,
+          waitForStatus: statusReader.waitForStatus,
           drafts: draftsApi,
           partsApi,
           me: shown.person.name,
           reads: pmReads,
-          rememberStatus: (status, command) => {
+          rememberStatus: (status, command, pending) => {
             if (store.current === opened && status.site_id === siteId)
-              opened.rememberPmStatus(status, command);
+              opened.rememberPmStatus(status, command, pending);
           },
           audit: recordAudit,
           skip: (pmId, target, reason, becausePaused) =>

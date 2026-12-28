@@ -11,6 +11,7 @@ import {
 } from "@hum/session";
 import type { Json, RefusalReason } from "@hum/sync";
 import type { DeviceStore, SyncState } from "@hum/sync/device";
+import type { PmsApi } from "./api.ts";
 
 /**
  * Asset PMs on the phone (#518). The phone reads the synced `pm` and
@@ -45,6 +46,8 @@ export interface PmSkipState {
 export interface PmNode extends PmSkipState {
   pm: PmRow;
   status?: PmStatusReceipt;
+  /** Identity of the receiptless approval a new read can settle. */
+  statusPending?: string;
   /** It still has the meter it was made with, so every order's reading is on it. */
   firstMeter?: boolean;
 }
@@ -106,13 +109,69 @@ export function pmRecordsOf<P extends { id: string }>(
   });
 }
 
+/** Bind a legacy read to the visible account and install at dispatch.
+ * Only a request begun with this marker can retire it. Cached detail,
+ * including detail shown again on reconnect, never passes through here. */
+export function pmStatusReader(
+  current: () => DeviceStore | null,
+  site: string,
+  origin: string | undefined,
+  load: PmsApi["detail"],
+  changed: () => void,
+) {
+  const active = () => {
+    const store = current();
+    return origin && store?.siteOrigin(site) === origin ? store : null;
+  };
+  return {
+    waitForStatus(id: string, seen?: number) {
+      if (origin) active()?.awaitPmStatus(site, id, origin, seen);
+    },
+    async detail(id: string) {
+      const token = active()
+        ?.pendingPmStatuses()
+        .find((p) => p.site_id === site && p.id === id)?.token;
+      const answer = await load(id);
+      if (origin && token && answer.kind === "ok") {
+        const { pm, install_id } = answer.value;
+        if (
+          pm.id === id &&
+          pm.site_id === site &&
+          (install_id === undefined || install_id === origin) &&
+          active()?.settlePmStatus(
+            {
+              id,
+              site_id: site,
+              install_id: origin,
+              version: pm.version,
+              switched_off: pm.switched_off,
+            },
+            token,
+          )
+        )
+          changed();
+      }
+      return answer;
+    },
+  };
+}
+
 export function pmNodesOf(store: DeviceStore, siteId: string): PmNode[] {
   const statuses = store.pmStatuses(siteId);
+  const pending = new Map(
+    store
+      .pendingPmStatuses()
+      .filter((p) => p.site_id === siteId)
+      .map((p) => [p.id, p.token]),
+  );
   return pmRecordsOf(store, siteId, readPmRow).map(({ ownFields, ...node }) => {
     const status = statuses.get(node.pm.id);
     return {
       ...node,
       ...(status && { status }),
+      ...(pending.has(node.pm.id) && {
+        statusPending: pending.get(node.pm.id),
+      }),
       firstMeter: node.pm.meter_id !== null && ownFields.meter_id === undefined,
     };
   });

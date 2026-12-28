@@ -183,7 +183,13 @@ export interface PhonePms {
   /** The reader's name, for `by you` on a draft's decisions. */
   me: string;
   reads: PmReadCache;
-  rememberStatus: (status: PmStatusReceipt, command: boolean) => void;
+  origin?: string;
+  waitForStatus: (id: string, seen?: number) => void;
+  rememberStatus: (
+    status: PmStatusReceipt,
+    command: boolean,
+    pending?: string,
+  ) => void;
   audit: AuditAccess | null;
   skip: (
     pmId: string,
@@ -354,7 +360,10 @@ export function PmsScreen({
     );
   };
   const keepDetail = (detail: PmDetail, command = false) => {
-    const { pm, install_id } = detail;
+    const { pm } = detail;
+    // Older detail and switch responses lack an epoch. Bind them to the
+    // visible install at dispatch. Reads can only advance a tracked PM.
+    const install_id = detail.install_id ?? data.origin;
     if (install_id && pm.site_id === data.siteId)
       data.rememberStatus(
         {
@@ -423,7 +432,11 @@ export function PmsScreen({
   /** Asked for here, so the answer lands even after its form has closed. */
   const rereadPm = async (id: string, status?: PmStatusReceipt) => {
     if (status?.id === id && status.site_id === data.siteId)
-      data.rememberStatus(status, true);
+      data.rememberStatus(
+        status,
+        true,
+        data.facts.nodes.find((n) => n.pm.id === id)?.statusPending,
+      );
     data.refresh();
     const now = await data.api.detail(id);
     if (now.kind !== "ok" || !data.reads.accepts(now.value)) return;
@@ -983,13 +996,14 @@ function PmRow({
   const { colors, type } = useShell();
   const sync = entry?.node.sync ?? "synced";
   const interval = intervalText(view.pm);
-  const due = entry ? dueLine(entry.due) : null;
+  const pending = entry?.node.statusPending;
+  const due = entry && !pending ? dueLine(entry.due) : null;
   const state = statePill(view);
   const paused = pausedLine(view);
   const last = view.last ? outcomePill(view.last.outcome) : null;
   const missed = missedWhileOff(view.next, view.last);
   const pill = sync === "synced" ? null : { ...stateTag(sync), reason: null };
-  const next = rowNextText(view);
+  const next = pending ? null : rowNextText(view);
   const dated = view.next.kind === "date";
   return (
     <ListRow
@@ -1002,7 +1016,7 @@ function PmRow({
           {[view.pm.code, interval].filter(Boolean).join(" · ")}
         </HumText>
       }
-      state={<RowPill pill={state} />}
+      state={pending ? undefined : <RowPill pill={state} />}
       label={[
         view.pm.title,
         view.pm.code,
@@ -1016,7 +1030,7 @@ function PmRow({
               due.check,
             ]
           : [next]),
-        state.label,
+        pending ? null : state.label,
         paused,
         view.open?.code && routeCopy.orderOpen(view.open.code),
         ...(missed
@@ -1156,7 +1170,9 @@ function PmPage({
           <PmHead
             title={title}
             code={pm?.code ?? null}
-            pill={entry ? statePill(entry.view) : null}
+            pill={
+              entry && !entry.node.statusPending ? statePill(entry.view) : null
+            }
             line={entry ? [entry.asset.name, entry.asset.code] : []}
           />
           {entry ? (
@@ -1384,22 +1400,23 @@ function PageBody({
 
   return (
     <>
-      {stateNotes(entry, data.timeZone).map(({ key, order, ...note }) => (
-        <View key={key} style={pad}>
-          <Note
-            {...note}
-            action={
-              order ? (
-                <TextButton
-                  align="start"
-                  label={pmControlText.openOrder(order.code)}
-                  onPress={() => onOpenWorkOrder(order.id)}
-                />
-              ) : undefined
-            }
-          />
-        </View>
-      ))}
+      {!node.statusPending &&
+        stateNotes(entry, data.timeZone).map(({ key, order, ...note }) => (
+          <View key={key} style={pad}>
+            <Note
+              {...note}
+              action={
+                order ? (
+                  <TextButton
+                    align="start"
+                    label={pmControlText.openOrder(order.code)}
+                    onPress={() => onOpenWorkOrder(order.id)}
+                  />
+                ) : undefined
+              }
+            />
+          </View>
+        ))}
       {node.skip && node.refusal ? (
         <View style={pad}>
           <Note
@@ -1442,37 +1459,41 @@ function PageBody({
           />
         </View>
       ) : null}
-      {proposal}
-      <PmNextDue
-        view={entry.due}
-        timeZone={data.timeZone}
-        openCode={anyOpen?.code ?? null}
-        note={
-          meterNote && meter
-            ? {
-                note: meterNote,
-                meter: meter.name,
-                unit: meter.unit,
-                pm: pm.code ?? pm.title,
-              }
-            : null
-        }
-        noPoint={
-          <PmFact
-            icon="calendar"
-            label={pmCopy.nextDue}
-            value={nextText(view.next)}
-            spoken={[pmCopy.nextDue, nextText(view.next)].join(", ")}
+      {!node.statusPending && proposal}
+      {node.statusPending ? (
+        openRow
+      ) : (
+        <PmNextDue
+          view={entry.due}
+          timeZone={data.timeZone}
+          openCode={anyOpen?.code ?? null}
+          note={
+            meterNote && meter
+              ? {
+                  note: meterNote,
+                  meter: meter.name,
+                  unit: meter.unit,
+                  pm: pm.code ?? pm.title,
+                }
+              : null
+          }
+          noPoint={
+            <PmFact
+              icon="calendar"
+              label={pmCopy.nextDue}
+              value={nextText(view.next)}
+              spoken={[pmCopy.nextDue, nextText(view.next)].join(", ")}
+            />
+          }
+        >
+          {openRow}
+          <LastOutcomeRow
+            last={view.last}
+            detail={shown(remote)?.outcomes}
+            unit={cycleUnit}
           />
-        }
-      >
-        {openRow}
-        <LastOutcomeRow
-          last={view.last}
-          detail={shown(remote)?.outcomes}
-          unit={cycleUnit}
-        />
-      </PmNextDue>
+        </PmNextDue>
+      )}
       {skipTarget || editable || offer ? (
         <View style={[styles.actions, pad]}>
           {skipTarget ? (

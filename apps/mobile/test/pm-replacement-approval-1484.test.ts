@@ -5,11 +5,11 @@ import { join } from "node:path";
 import { describe, it, mock } from "node:test";
 import type { DocumentFile, PmRow, PmStatusReceipt } from "@hum/session";
 import type { ServerRow } from "@hum/sync";
-import { DeviceStore } from "@hum/sync/device";
+import { DeviceStore, SyncEngine } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import type { PmDetail } from "../src/pms/api.ts";
 import { pmReadCache } from "../src/pms/contents.ts";
-import { pmNodesOf } from "../src/pms/store.ts";
+import { pmNodesOf, pmStatusReader } from "../src/pms/store.ts";
 import { type Look, platforms } from "./draw-part.ts";
 import { openForm, type Screen } from "./form-exits-1363.ts";
 import { dated } from "./phone-pms-1355-samples.ts";
@@ -214,9 +214,28 @@ const held = (
   store = DeviceStore.open(nodeSqliteDriver(":memory:")),
 ) => {
   if (!store.cursors()[SITE]) pullPm(store, server.pm);
+  const refreshNodes = () => {
+    data.facts = { ...data.facts, nodes: pmNodesOf(store, SITE) };
+  };
+  const reader = pmStatusReader(
+    () => store,
+    SITE,
+    store.siteOrigin(SITE),
+    server.pmsApi.detail,
+    refreshNodes,
+  );
   const data = {
-    rememberStatus: (status: PmStatusReceipt, command: boolean) => {
-      store.rememberPmStatus(status, command);
+    origin: store.siteOrigin(SITE),
+    waitForStatus: (id: string, seen?: number) => {
+      reader.waitForStatus(id, seen);
+      refreshNodes();
+    },
+    rememberStatus: (
+      status: PmStatusReceipt,
+      command: boolean,
+      pending?: string,
+    ) => {
+      store.rememberPmStatus(status, command, pending);
       data.facts = { ...data.facts, nodes: pmNodesOf(store, SITE) };
     },
     siteId: SITE,
@@ -251,7 +270,7 @@ const held = (
     },
     crews: [],
     subTypes: [],
-    api: server.pmsApi,
+    api: { ...server.pmsApi, detail: reader.detail },
     drafts: { list: () => new Promise(() => {}) },
     partsApi: {},
     me: "Sam Kim",
@@ -364,6 +383,249 @@ function phone(server: Hum) {
     },
   };
 }
+
+const legacy = {
+  owner: { kind: "pm", id: PM, name: "Compressor service" },
+  id: "d-1",
+  versions: [file(2), text],
+};
+const unconfirmed = (screen: Screen) =>
+  assert.doesNotMatch(
+    says(screen),
+    /^On$|Switched off|\[Switch (off|on)\]|\[Skip cycle\]|\[Edit PM\]/m,
+  );
+
+describe("replacement approval before PM receipts", () => {
+  for (const lostReply of [false, true]) {
+    it(`holds controls offline after ${lostReply ? "exact issued recovery" : "a receiptless success"} and accepts a fresh enable`, async () => {
+      const server = hum();
+      const device = phone(server);
+      const { screen } = await open(server, {}, device.data());
+      await toInstruction(screen);
+      server.approve = async () => {
+        server.commit();
+        const documents = server.documents;
+        server.documents = async () => {
+          const { value } = (await documents()) as {
+            value: Record<string, unknown>;
+          };
+          return ok({ ...value, pm_status: undefined });
+        };
+        return lostReply ? lost : ok(legacy);
+      };
+      server.detail = async () => lost as never;
+      await screen.tap("Approve v2");
+      assert.match(says(screen), /Version 2 approved/);
+      await screen.tap("Done");
+      assert.ok(screen.says().includes("[Save PM] dimmed"), says(screen));
+      await screen.tap(["Cancel", "Close"]);
+      unconfirmed(screen);
+      assert.equal(device.data().facts.nodes[0]?.status, undefined);
+      device.restart();
+      const cold = await open(server, {}, { ...device.data(), online: false });
+      unconfirmed(cold.screen);
+      await server.pmsApi.switchOn();
+      server.detail = async () =>
+        ok({ ...server.detailNow(), install_id: undefined });
+      await cold.screen.with({ data: device.data() });
+      await settled(cold.screen);
+      assert.ok(cold.screen.says().includes("[Switch off]"), says(cold.screen));
+      device.restart();
+      assert.equal(
+        device.data().facts.nodes[0]?.status?.version,
+        server.pm.version,
+      );
+    });
+  }
+  it("retains a legacy manual switch across a late Off and a restart", async () => {
+    const server = hum();
+    const device = phone(server);
+    server.approve = async () => {
+      server.commit();
+      return ok(legacy);
+    };
+    server.detail = async () =>
+      ok({ ...server.detailNow(), install_id: undefined });
+    const enable = server.pmsApi.switchOn;
+    server.pmsApi.switchOn = async () => {
+      await enable();
+      return server.detail();
+    };
+    const { screen } = await open(server, {}, device.data());
+    await toInstruction(screen);
+    await screen.tap("Approve v2");
+    await back(screen);
+    const off = server.pm;
+    assert.ok(screen.says().includes("[Switch on]"), says(screen));
+    await screen.tap("Switch on");
+    await screen.last("Switch on");
+    device.pull(off);
+    device.restart();
+    const cold = await open(server, {}, { ...device.data(), online: false });
+    assert.ok(cold.screen.says().includes("On"), says(cold.screen));
+    assert.doesNotMatch(says(cold.screen), /\[Skip cycle\]/);
+  });
+
+  it("keeps a later legacy detail showing someone else's enable across restart", async () => {
+    const server = hum();
+    const device = phone(server);
+    const { screen } = await open(server, {}, device.data());
+    await toInstruction(screen);
+    server.approve = async () => {
+      server.commit();
+      return ok(legacy);
+    };
+    server.detail = async () =>
+      ok({ ...server.detailNow(), install_id: undefined });
+    await screen.tap("Approve v2");
+    await back(screen);
+    assert.ok(screen.says().includes("[Switch on]"), says(screen));
+    await server.pmsApi.switchOn();
+    device.restart();
+    const fresh = await open(server, {}, device.data());
+    assert.ok(fresh.screen.says().includes("[Switch off]"), says(fresh.screen));
+    device.restart();
+    assert.equal(device.data().facts.nodes[0]?.status?.switched_off, false);
+  });
+
+  it("does not infer another switch-off on a no-op retry", async () => {
+    const server = hum();
+    const device = phone(server);
+    const { screen } = await open(server, {}, device.data());
+    await toInstruction(screen);
+    server.approve = async () => ok(legacy);
+    server.detail = async () =>
+      ok({ ...server.detailNow(), install_id: undefined });
+    await screen.tap("Approve v2");
+    await back(screen);
+    assert.ok(screen.says().includes("[Switch off]"), says(screen));
+    assert.equal(device.data().facts.nodes[0]?.statusPending, undefined);
+  });
+
+  it("ignores a different owner and a mismatched receipt", async () => {
+    for (const reply of [
+      { ...legacy, owner: { ...legacy.owner, id: "other" } },
+      {
+        ...legacy,
+        pm_status: {
+          id: PM,
+          site_id: SITE,
+          install_id: "other",
+          version: 8,
+          switched_off: true,
+        },
+      },
+    ]) {
+      const server = hum();
+      server.approve = async () => ok(reply);
+      const { screen } = await open(server);
+      await toInstruction(screen);
+      server.detail = async () => lost as never;
+      await screen.tap("Approve v2");
+      await back(screen);
+      assert.ok(screen.says().includes("[Switch off]"), says(screen));
+    }
+  });
+
+  it("keeps a later approval ahead of in-flight reads and settles when a later pull delivers the PM", async () => {
+    const server = hum();
+    const store = DeviceStore.open(nodeSqliteDriver(":memory:"));
+    const data = held(server, store);
+    data.waitForStatus(PM);
+    const late = gate();
+    const answer = server.detailNow();
+    server.detail = async () => {
+      await late.shut;
+      return ok(answer);
+    };
+    const stale = data.api.detail(PM);
+    const page = {
+      site_id: SITE,
+      cursor: "4",
+      more: false,
+      rows: [
+        {
+          table: "pm" as const,
+          row: {
+            ...server.pm,
+            version: 4,
+            field_versions: {},
+          } as unknown as ServerRow,
+        },
+      ],
+    };
+    const engine = new SyncEngine(store, {
+      push: async () => {
+        throw new Error("unexpected push");
+      },
+      pull: async () => {
+        await late.shut;
+        return { sites: [SITE], pages: [page], install_id: "epoch" };
+      },
+    });
+    const pull = engine.pull();
+    data.waitForStatus(PM);
+    late.open();
+    await Promise.all([stale, pull]);
+    assert.equal(store.pendingPmStatuses().length, 1);
+    store.applyPull(
+      { sites: [SITE], pages: [{ ...page, rows: [] }], install_id: "epoch" },
+      store.pendingPmStatuses(),
+    );
+    assert.equal(store.pendingPmStatuses().length, 1);
+    page.rows[0] = {
+      table: "pm",
+      row: {
+        ...server.pm,
+        version: 5,
+        switched_off: true,
+        field_versions: {},
+      } as unknown as ServerRow,
+    };
+    assert.ok(await engine.pull());
+    assert.equal(pmNodesOf(store, SITE)[0]?.pm.switched_off, true);
+    assert.equal(store.pendingPmStatuses().length, 0);
+    store.close();
+  });
+
+  it("isolates the hold and preserves a newer confirmed switch", () => {
+    const server = hum();
+    const store = DeviceStore.open(nodeSqliteDriver(":memory:"));
+    const data = held(server, store);
+    data.waitForStatus(PM);
+    assert.equal(held(server).facts.nodes[0]?.statusPending, undefined);
+    assert.equal(pmNodesOf(store, "elsewhere").length, 0);
+    store.startRedownload(SITE);
+    pullPm(store, server.pm, "restored");
+    data.waitForStatus(PM);
+    assert.equal(store.pendingPmStatuses().length, 0);
+    const enabled = {
+      id: PM,
+      site_id: SITE,
+      install_id: "restored",
+      version: 7,
+      switched_off: false,
+    };
+    store.rememberPmStatus(enabled, true);
+    store.awaitPmStatus(SITE, PM, "restored", 5);
+    assert.equal(store.pendingPmStatuses().length, 0);
+    assert.deepEqual(store.pmStatuses(SITE).get(PM), enabled);
+    store.awaitPmStatus(SITE, PM, "restored", 7);
+    assert.equal(store.pendingPmStatuses().length, 1);
+    const token = store.pendingPmStatuses()[0]?.token;
+    store.rememberPmStatus(
+      { ...enabled, version: 9, switched_off: true },
+      true,
+      token,
+    );
+    assert.equal(store.pendingPmStatuses().length, 0);
+    assert.equal(store.pmStatuses(SITE).get(PM)?.version, 9);
+    store.awaitPmStatus(SITE, PM, "restored", 9);
+    store.applyPull({ sites: [], pages: [] });
+    assert.equal(store.pendingPmStatuses().length, 0);
+    store.close();
+  });
+});
 
 describe("approval receipts on SQLite", () => {
   it("rejects an unseen intermediate On pull and detail while reads are held", async () => {

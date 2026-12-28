@@ -103,6 +103,11 @@ it("cannot raise from an attention list behind the approval or a newer pull", ()
   const shown = withCurrentStatus(rows, [
     { ...node(pm({ version: 3 })), status },
   ]);
+  assert.equal(
+    withCurrentStatus(rows, [{ ...node(old), statusPending: "waiting" }])[0]
+      ?.action.kind,
+    "none",
+  );
   assert.equal(shown[0]?.state, "switched_off");
   assert.equal(shown[0]?.action.kind, "none");
   assert.equal(shown[1]?.action.kind, "raise");

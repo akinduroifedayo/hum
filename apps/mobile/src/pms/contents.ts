@@ -268,18 +268,30 @@ export function replacementWarning(
  */
 export async function approvePmInstruction(
   api: Pick<DocumentsApi, "approvePm">,
-  version: { id: string; digest: string },
+  version: { id: string; digest: string; document: string; pm: string },
   reread: () => Promise<Pick<
     OwnerDocuments<"pm">,
-    "instructions" | "pm_status"
+    "instructions" | "pm_status" | "owner"
   > | null>,
-  onChanged: (status?: PmStatusReceipt) => void,
+  onChanged: (status?: PmStatusReceipt, legacy?: boolean) => void,
 ): Promise<
   { kind: "approved" } | { kind: "unknown" } | { kind: "refused"; text: string }
 > {
   const answer = await api.approvePm(version.id, version.digest);
   if (answer.kind === "ok") {
-    onChanged(answer.value.pm_status);
+    // POST returns document detail even on an idempotent retry. Before
+    // pm_status it proves approval, never the PM's current switch position.
+    const { pm_status, owner, id, versions } = answer.value;
+    const legacy =
+      pm_status === undefined &&
+      owner?.kind === "pm" &&
+      owner.id === version.pm &&
+      id === version.document &&
+      versions.some(
+        (file) => file.id === version.id && file.digest === version.digest,
+      ) &&
+      replacementWarning(versions, version.id)?.switchesOff;
+    onChanged(pm_status, legacy);
     return { kind: "approved" };
   }
   const documents = await reread();
@@ -291,13 +303,20 @@ export async function approvePmInstruction(
   if (rows.some(({ state }) => state.waiting?.version_id === version.id))
     return refused;
   const issued = rows.some(
-    ({ state }) =>
+    ({ id, state }) =>
+      id === version.document &&
       state.kind === "issued" &&
       state.issued.id === version.id &&
       state.issued.digest === version.digest &&
       state.issued.approval !== null,
   );
-  onChanged(issued ? documents?.pm_status : undefined);
+  onChanged(
+    issued ? documents?.pm_status : undefined,
+    issued &&
+      documents?.pm_status === undefined &&
+      documents?.owner.kind === "pm" &&
+      documents.owner.id === version.pm,
+  );
   if (issued) return { kind: "approved" };
   return answer.kind === "unreachable" ? { kind: "unknown" } : refused;
 }

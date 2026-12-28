@@ -122,18 +122,20 @@ export function pmEntries(facts: PmFacts): PmEntry[] {
     // Keep the actual revision for edits. Even an older Off is stale:
     // a second replacement may have followed a manual switch-on.
     const status = node.status;
-    const awaitingStatus = !!status && status.version > node.pm.version;
-    const row = awaitingStatus
-      ? {
-          ...node.pm,
-          state: pmShownState(status.switched_off, asset.state),
-          switched_off: status.switched_off,
-          switched_off_by_import: false,
-          switched_off_reason: null,
-          switched_off_by_name: null,
-          switched_off_at: null,
-        }
-      : node.pm;
+    const awaitingStatus =
+      !!node.statusPending || (!!status && status.version > node.pm.version);
+    const row =
+      awaitingStatus && status
+        ? {
+            ...node.pm,
+            state: pmShownState(status.switched_off, asset.state),
+            switched_off: status.switched_off,
+            switched_off_by_import: false,
+            switched_off_reason: null,
+            switched_off_by_name: null,
+            switched_off_at: null,
+          }
+        : node.pm;
     const pm = row.meter_id
       ? withMeterFacts(row, {
           state: pmShownState(row.switched_off, asset.state),

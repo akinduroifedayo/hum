@@ -160,7 +160,7 @@ function StaleRow({
   onOpenWorkOrder,
   onRaise,
 }: {
-  row: PmStaleRow;
+  row: PmStaleRow & { statusPending?: boolean };
   today: string;
   onOpen: (() => void) | undefined;
   onOpenWorkOrder: (order: PmOrderLink) => void;
@@ -168,7 +168,7 @@ function StaleRow({
 }) {
   const { pm, action } = row;
   const line = staleLine(row, today);
-  const pill = row.state === "on" ? null : statePill(row);
+  const pill = row.statusPending || row.state === "on" ? null : statePill(row);
   return (
     <View>
       <ListRow
