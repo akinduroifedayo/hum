@@ -390,6 +390,10 @@ describe("a document's file", () => {
           { platform, scheme, fontScale },
         );
         const props = () => named(at.show(), "WebView").props;
+        assert.equal(
+          props().dataDetectorTypes,
+          platform === "android" ? undefined : "none",
+        );
         const html = () =>
           (props().source as ReturnType<typeof importedTextDocument>).html;
         const size = nativeTextStyle(platform, "body").fontSize * fontScale;

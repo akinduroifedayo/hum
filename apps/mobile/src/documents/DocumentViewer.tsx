@@ -377,7 +377,8 @@ export function DocumentViewer({
               allowUniversalAccessFromFileURLs={false}
               mixedContentMode="never"
               domStorageEnabled={false}
-              dataDetectorTypes="none"
+              // Android expects an array at the native boundary and its setter is a no-op.
+              dataDetectorTypes={platform === "android" ? undefined : "none"}
               suppressMenuItems={["translate", "lookup", "share"]}
               setBuiltInZoomControls={false}
               // The static document already applies the shell's text scale.
