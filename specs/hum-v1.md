@@ -953,7 +953,7 @@ Product lead's calls, logged here:
 4b. **Self-host packaging and Hum Cloud** (`specs/hum-cloud.md`; Ife, 2026-12-09): the production install package, with the Self-host acceptance row (a clean install from the docs in under 30 minutes, with backup, upgrade and restore), and the cloud around it for the hosted pilot. Public opening waits for Launch 1 and the pre-launch gates.
 5. **Parts and purchasing.**
 6. **Reports, custom reports, AI questions.**
-7. **Import from any system, full export and restore with the self-host proof, API and MCP, webhooks, approval rules, automation rules.** Released in that order (M6; Ife, 2026-12-24). The M6 build starts on Ife's go, after the new app layout (Layout B on the M6 decision map, #1419) lands, so the new screens are built once in the new look. Two AI moments ship with it: similar past fixes and the guided first week (AI rules 14 and 15). Slack and Teams are Launch 2.
+7. **Import from any system, full export and restore with the self-host proof, API and MCP, webhooks, approval rules, automation rules.** Released in that order (M6; Ife, 2026-12-24). The M6 build starts on Ife's go, after the new app layout (Layout B on the M6 decision map, #1419) lands, so the new screens are built once in the new look. Two AI moments ship with it: similar past fixes and the guided first week (AI rules 14 and 15). Slack and Teams move to V2 (decision 15).
 8. **[M7, Launch 2](hum-m7.md).** Release company controls first and field tools second. Finish with the two-site exercise on web, iPhone and Android and a clean restore.
 
 AI and design run through every step, not as a step of their own.
