@@ -18,10 +18,10 @@ import {
 export type FullExportError = { error: "not_found" | "bad_request" };
 export type FullExportResult<T> = Result<T, FullExportError>;
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
+export const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-function text(v: unknown): string {
+export function text(v: unknown): string {
   if (typeof v !== "string") throw new Error("expected text");
   return v;
 }
@@ -29,11 +29,11 @@ function number(v: unknown): number {
   if (typeof v !== "number") throw new Error("expected a number");
   return v;
 }
-function oneOf<T extends string>(all: readonly T[], v: unknown): T {
+export function oneOf<T extends string>(all: readonly T[], v: unknown): T {
   if (!all.includes(v as T)) throw new Error("unexpected word");
   return v as T;
 }
-const orNull = <T>(v: unknown, parse: (v: unknown) => T): T | null =>
+export const orNull = <T>(v: unknown, parse: (v: unknown) => T): T | null =>
   v === null ? null : parse(v);
 
 function parseExport(v: unknown): FullExport {
@@ -141,6 +141,112 @@ export function createFullExportApi(
           signal: AbortSignal.timeout(limits.start),
         },
         parsePage,
+      ),
+  };
+}
+
+/** What a restore leaves for an Admin to do, in the order the page lists it. */
+export const RESTORED_KINDS = [
+  "webhooks",
+  "automations",
+  "agents",
+  "invitations",
+  "mail",
+  "passwords",
+  "ai",
+] as const;
+export type RestoredKind = (typeof RESTORED_KINDS)[number];
+
+/** The restore whose list is still open (#1487, Import rules 8 and 31). */
+export interface Restored {
+  id: string;
+  organisation: string;
+  /** The moment the export was made, and Hum went back to. */
+  made_at: string;
+  finished_at: string;
+  records: number;
+  files: number;
+  remaining: Record<RestoredKind, number>;
+  /** The sites `remaining` counts for these two, by site code. */
+  sites: { mail: string[]; ai: string[] };
+}
+
+export function instant(v: unknown): string {
+  const iso = text(v);
+  if (Number.isNaN(Date.parse(iso))) throw new Error("expected a time");
+  return iso;
+}
+export function whole(v: unknown): number {
+  if (!Number.isSafeInteger(v) || (v as number) < 0)
+    throw new Error("expected a count");
+  return v as number;
+}
+
+/** As many different sites as the count beside them says. */
+function siteIds(v: unknown, count: unknown): string[] {
+  if (!Array.isArray(v) || v.length !== count || new Set(v).size !== count)
+    throw new Error("expected the counted sites");
+  return v.map((id) => {
+    if (text(id) === "") throw new Error("expected a site");
+    return id;
+  });
+}
+
+function parseRestored(v: unknown): Restored | null {
+  if (!isObject(v)) throw new Error("bad restore");
+  return orNull(v.restored, (restored) => {
+    if (
+      !isObject(restored) ||
+      !isObject(restored.remaining) ||
+      !isObject(restored.sites)
+    )
+      throw new Error("bad restore");
+    const { remaining, sites } = restored;
+    return {
+      id: text(restored.id),
+      organisation: text(restored.organisation),
+      made_at: instant(restored.made_at),
+      finished_at: instant(restored.finished_at),
+      records: whole(restored.records),
+      files: whole(restored.files),
+      remaining: Object.fromEntries(
+        RESTORED_KINDS.map((kind) => [kind, whole(remaining[kind])]),
+      ) as Record<RestoredKind, number>,
+      sites: {
+        mail: siteIds(sites.mail, remaining.mail),
+        ai: siteIds(sites.ai, remaining.ai),
+      },
+    };
+  });
+}
+
+export interface RestoredApi {
+  /** Null when no restore has a list still open. */
+  read(by: AskedBy): Promise<FullExportResult<Restored | null>>;
+  close(id: string): Promise<FullExportResult<null>>;
+}
+
+export function createRestoredApi(
+  fetchImpl: Fetch = humFetch,
+  timerFetch: Fetch = automaticFetch,
+): RestoredApi {
+  const call = {
+    person: createCaller(fetchImpl, parseError),
+    timer: createCaller(timerFetch, parseError),
+  };
+  const root = "/api/full-exports/restored";
+  const signal = () => AbortSignal.timeout(LIMITS_MS.read);
+  return {
+    read: (by) =>
+      call[by](root, { method: "GET", signal: signal() }, parseRestored),
+    close: (id) =>
+      call.person(
+        `${root}/close`,
+        { method: "POST", body: { id }, signal: signal() },
+        (body) => {
+          if (!isObject(body) || body.ok !== true) throw new Error("not ok");
+          return null;
+        },
       ),
   };
 }

@@ -584,7 +584,8 @@
 dl.audit-dismissal {
   gap: var(--space-sm);
 }
-dl.audit-dismissal > div {
+dl.audit-dismissal > div,
+.audit-stacked dl.audit-dismissal > div {
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }
@@ -1800,6 +1801,18 @@ button.audit-activity-more {
 .audit-row .audit-inline-more {
   color: var(--text-secondary);
   font-size: 12.5px;
+}
+/* The point a restore went back to stays whole, so its row grows. */
+.audit-row > td:has(> .audit-inline.is-whole) {
+  padding-block: 7px;
+}
+.audit-row .audit-inline.is-whole .audit-inline-line {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 4px;
+}
+.audit-row .audit-inline.is-whole .audit-inline-line > * {
+  white-space: normal;
 }
 @media (min-width: 768px) and (pointer: coarse) {
   .audit-row > td {

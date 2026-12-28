@@ -31,7 +31,7 @@ const GROUP_LABELS: Record<FullExportGroup, () => string> = {
   audit: () => t("web.fullExport.group.audit"),
 };
 
-const count = (n: number): string => n.toLocaleString("en-US");
+export const count = (n: number): string => n.toLocaleString("en-US");
 
 export interface ContentsRow {
   group: FullExportGroup;
@@ -65,20 +65,20 @@ export function contentsShown(
     : { contents: counted, live: true };
 }
 
-interface Clock {
+export interface Clock {
   timeZone: string;
   now: Date;
 }
 
 /** `at 09:40` today, else `on 24 Dec at 09:40`. */
-function moment(iso: string, { timeZone, now }: Clock): string {
+export function moment(iso: string, { timeZone, now }: Clock): string {
   const time = clockText(iso, timeZone);
   return siteDate(new Date(iso), timeZone) === siteDate(now, timeZone)
     ? t("web.fullExport.atTime", { time })
     : onDay(iso, timeZone);
 }
 
-const onDay = (iso: string, timeZone: string): string =>
+export const onDay = (iso: string, timeZone: string): string =>
   t("web.fullExport.onDay", {
     day: dateText(iso, timeZone),
     time: clockText(iso, timeZone),

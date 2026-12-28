@@ -41,6 +41,7 @@ test("self-host compose defines internal postgres and hum behind Caddy with runt
   const migrate = serviceBlock(compose, "migrate");
   const hum = serviceBlock(compose, "hum");
   const caddy = serviceBlock(compose, "caddy");
+  const restore = serviceBlock(compose, "restore");
 
   assert.doesNotMatch(
     postgres,
@@ -78,11 +79,34 @@ test("self-host compose defines internal postgres and hum behind Caddy with runt
     hum,
     /DATABASE_URL:\s*postgres:\/\/hum_app:\$\{HUM_APP_PASSWORD:\?/,
   );
-  assert.doesNotMatch(
-    hum,
-    /HUM_OWNER_PASSWORD/,
-    "hum runtime container must not receive the owner password",
+  for (const [name, block] of Object.entries({ hum, caddy }))
+    assert.doesNotMatch(
+      block,
+      /HUM_OWNER_PASSWORD|hum_owner/,
+      `the ${name} container must not receive the owner's login`,
+    );
+
+  assert.match(restore, /image:\s*\$\{HUM_IMAGE:-hum:local\}/);
+  assert.match(
+    restore,
+    /DATABASE_URL:\s*postgres:\/\/hum_owner:\$\{HUM_OWNER_PASSWORD:\?/,
   );
+  assert.match(
+    restore,
+    /command: \["node", "apps\/server\/dist\/restore-owner\.js"\]/,
+  );
+  assert.match(restore, /restart:\s*unless-stopped/);
+  assert.match(restore, /postgres:\n\s+condition: service_healthy/);
+  assert.doesNotMatch(restore, /^\s+(?:ports|expose|profiles):/m);
+  for (const block of [postgres, hum, restore]) {
+    assert.match(block, /^ {6}HUM_RESTORE_DISK: \/restore-disk$/m);
+    assert.match(block, /^ {6}- restore_disk:\/restore-disk:ro$/m);
+  }
+  for (const block of [hum, restore])
+    assert.match(
+      block,
+      /^ {6}HUM_RESTORE_DATABASE_LIMIT: \$\{HUM_RESTORE_DATABASE_LIMIT:-\}$/m,
+    );
   assert.match(hum, /HUM_TRUSTED_PROXY:\s*\$\{HUM_TRUSTED_PROXY:-1\}/);
   assert.match(hum, /http:\/\/127\.0\.0\.1:4000\/health/);
 
@@ -162,6 +186,7 @@ test("self-host .env.example, .dockerignore, and README match", async () => {
   assert.match(envExample, /^HUM_APP_PASSWORD=$/m);
   assert.match(envExample, /^HUM_SITE_ADDRESS=:80$/m);
   assert.match(envExample, /^HUM_ORGANISATION_LOGO_DIR=$/m);
+  assert.match(envExample, /^HUM_RESTORE_DATABASE_LIMIT=$/m);
 
   const dockerignore = await readFile(
     path.join(repoRoot, ".dockerignore"),

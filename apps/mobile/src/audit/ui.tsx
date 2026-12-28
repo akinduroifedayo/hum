@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/mobile";
 import {
   auditDisplayFields,
   auditEntryTitle,
+  auditNamedValue,
   auditProposedBy,
   auditSourceBy,
   auditSourceName,
@@ -232,7 +233,8 @@ function Value({
 /**
  * The Was/Now block: `Was` muted and regular, `Now` at 600, never red and
  * green. At large text the labels sit above their values. A clash names its
- * field over `Already in Hum` / `Entered`, stacked, at equal weight.
+ * field over `Already in Hum` / `Entered`, stacked, at equal weight. A restore's
+ * date sits under its field's own name instead.
  */
 export function WasNow({
   field,
@@ -240,6 +242,7 @@ export function WasNow({
   full = false,
   showWas = true,
   clash = false,
+  named = false,
 }: {
   field: AuditField;
   /** The field's name over the block, when an entry changed several. */
@@ -248,10 +251,12 @@ export function WasNow({
   full?: boolean;
   showWas?: boolean;
   clash?: boolean;
+  /** The field's name stands in place of `Now`. */
+  named?: boolean;
 }) {
   const { colors, type, fontScale } = useShell();
   const code = field.format === "code" || legacyCodeFields.has(field.name);
-  const large = clash || fontScale >= largeTextScale;
+  const large = clash || named || fontScale >= largeTextScale;
   const rowStyle = large ? styles.stacked : styles.wasRow;
   const text = full ? type.fact : undefined;
   const labelWidth = {
@@ -274,7 +279,7 @@ export function WasNow({
     : mark === "edited" || mark === "cleared"
       ? t("mobile.audit.ui.WasNow.was")
       : entryCopy.was;
-  const now = clash ? entryCopy.entered : entryCopy.now;
+  const now = named ? field.name : clash ? entryCopy.entered : entryCopy.now;
   const decision =
     mark === "confirmed"
       ? t("mobile.audit.ui.WasNow.decision")
@@ -286,12 +291,13 @@ export function WasNow({
             ? t("mobile.audit.ui.WasNow.decision.2")
             : null;
   const fieldLabel = decision ? `${field.name} · ${decision}` : field.name;
+  const labelled = !named && (label || clash || mark);
   return (
     <View
       accessible
       accessibilityLabel={spokenText(
         [
-          label || clash || mark ? fieldLabel : null,
+          labelled ? fieldLabel : null,
           showBefore
             ? `${was} ${creditedWords(field.before ?? entryCopy.empty, field.before_by)}`
             : null,
@@ -302,7 +308,7 @@ export function WasNow({
       )}
       style={styles.wasNow}
     >
-      {label || clash || mark ? (
+      {labelled ? (
         <HumText
           type="meta"
           text={full ? type.rowMeta : undefined}
@@ -445,6 +451,7 @@ export function EntryRow({
   const fields = auditDisplayFields(entry);
   const { shown, more } = shownFields(fields);
   const several = fields.length > 1;
+  const named = auditNamedValue(entry);
   const proposedBy = auditProposedBy(entry);
   const underGrant = auditUnderGrant(entry);
   const record = [entry.code, entry.name].filter(Boolean).join(" ");
@@ -464,6 +471,7 @@ export function EntryRow({
     proposedBy,
     underGrant,
     ...fields.map((field) => {
+      if (named) return `${field.name} ${field.after ?? entryCopy.empty}`;
       const before = auditFieldHasBefore(field, entry.clash === true)
         ? `${entry.clash ? entryCopy.alreadyInHum : entryCopy.was} ${creditedWords(field.before ?? entryCopy.empty, field.before_by)}, `
         : "";
@@ -498,6 +506,7 @@ export function EntryRow({
           field={field}
           label={several}
           clash={entry.clash}
+          named={named}
         />
       ))}
       {more ? (
@@ -1393,7 +1402,13 @@ export function EntryScreen({
                 fields[i - 1]?.nameplate !== "also" ? (
                   <FactText quiet>{t("mobile.audit.ui.EntryScreen")}</FactText>
                 ) : null}
-                <WasNow field={f} label full clash={entry.clash} />
+                <WasNow
+                  field={f}
+                  label
+                  full
+                  clash={entry.clash}
+                  named={auditNamedValue(entry)}
+                />
               </EntryFact>
             ))}
             {entry.reason ? (

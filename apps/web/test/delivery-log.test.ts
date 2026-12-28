@@ -69,6 +69,7 @@ function email(over: Partial<EmailDeliveryEntry> = {}): EmailDeliveryEntry {
     outcome: "delivered",
     failure: null,
     stopped: false,
+    restored: false,
     schedule_id: null,
     attempt_count: 1,
     record: null,
@@ -366,6 +367,29 @@ describe("delivery log rows", () => {
       outcomeView(parsed).detail,
       "Hum stopped before the server answered. Hum didn’t hear whether it left, and tries again while mail service is on.",
     );
+  });
+
+  it("says a restored email it can't account for won't go again (#1487)", () => {
+    const shown = (row: object) => {
+      const [entry] = parseDeliveryLogPage({
+        entries: [{ ...email(), outcome: "failed", ...row }],
+        total: 1,
+        matched: 1,
+        next: null,
+      }).entries;
+      assert.ok(entry);
+      return outcomeView(entry).detail;
+    };
+    const words =
+      "Hum couldn’t confirm delivery. It won’t resend this email after restore.";
+    const interrupted = { failure: { reason: "interrupted" } };
+    assert.equal(shown({ ...interrupted, restored: true }), words);
+    for (const row of [
+      { ...interrupted, restored: undefined },
+      { ...interrupted, restored: false },
+      { failure: { reason: "timeout" }, restored: true },
+    ])
+      assert.notEqual(shown(row), words);
   });
 
   it("names a scheduled report, and never blames the mail service for one Hum stopped (#1300)", () => {

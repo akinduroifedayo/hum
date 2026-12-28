@@ -7,6 +7,7 @@ import {
   observeSession,
   SESSION_STATUS_PATH,
   type SessionLoss,
+  SYNC_IDENTITY_HEADER,
 } from "@hum/session";
 import { httpTransport, keepForReview } from "@hum/sync/device";
 import { nativeFontFamilies } from "@hum/tokens";
@@ -26,6 +27,7 @@ import { initialState, profileOf, reduce } from "./src/auth/machine.ts";
 import { newProfile, type Profile } from "./src/auth/profile.ts";
 import { SignInScreen } from "./src/auth/SignInScreen";
 import { credentialFetch, devBuild } from "./src/auth/server.ts";
+import { settledLoss } from "./src/auth/session-loss.ts";
 import {
   deviceId,
   forgetToken,
@@ -40,7 +42,7 @@ import { clearPushAccess, endPush } from "./src/push/phone";
 import { SignedIn } from "./src/SignedIn";
 import { ShellProvider } from "./src/shell/ui";
 import { openPhoneStore } from "./src/sync";
-import { REQUEST_MS } from "./src/sync/lane.ts";
+import { pendingOf, REQUEST_MS } from "./src/sync/lane.ts";
 import { TokensSample } from "./src/TokensSample";
 import {
   phoneApprovals,
@@ -66,7 +68,7 @@ function queuedFor(profile: Profile): number {
   try {
     const store = openPhoneStore(profile.server, profile.view.person.id);
     try {
-      return store.pendingCount();
+      return pendingOf(store);
     } finally {
       store.close();
     }
@@ -103,18 +105,21 @@ export function App() {
 
   const token = "token" in state ? state.token : null;
   const server = profile?.server;
-  const signedInAs = useRef(profile);
-  signedInAs.current = profile;
+  const syncIdentity = profile?.view.sync_identity;
+  const signedInAs = useRef({ profile, token });
+  signedInAs.current = { profile, token };
   const endedReview = useRef<{
     server: string;
     personId: string;
     token: string;
   } | null>(null);
   const loseSession = useCallback(
-    (error: SessionLoss) => {
-      const lost = signedInAs.current;
-      if (!lost || !token) return;
-      signedInAs.current = null;
+    async (error: SessionLoss | "restored") => {
+      const lost = signedInAs.current.profile;
+      if (!lost || !token || token !== signedInAs.current.token) return;
+      error = await settledLoss(error, lost, token, authApi(lost.server));
+      if (token !== signedInAs.current.token) return;
+      signedInAs.current = { profile: null, token: null };
       if (typeof error === "object") {
         endedReview.current = {
           server: lost.server,
@@ -171,7 +176,10 @@ export function App() {
       check: (signal) =>
         checkSessionStatus(() =>
           send(server + SESSION_STATUS_PATH, {
-            headers: { authorization: `Bearer ${token}` },
+            headers: {
+              authorization: `Bearer ${token}`,
+              ...(syncIdentity ? { [SYNC_IDENTITY_HEADER]: syncIdentity } : {}),
+            },
             signal,
           }),
         ),
@@ -185,7 +193,7 @@ export function App() {
       observer.stop();
       subscription.remove();
     };
-  }, [server, token, loseSession]);
+  }, [server, token, syncIdentity, loseSession]);
 
   const checking = state.kind === "checking" ? state.server : null;
   useEffect(() => {

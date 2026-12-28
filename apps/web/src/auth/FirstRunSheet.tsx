@@ -22,6 +22,7 @@ import {
   PasswordInput,
   Primary,
   SheetNote,
+  StepLine,
   TimeZoneInput,
 } from "./Field.tsx";
 
@@ -160,14 +161,7 @@ export function FirstRunSheet({
   return (
     <section className="auth-sheet is-wide" aria-labelledby={titleId}>
       <header className="auth-head">
-        <div className="auth-steps">
-          <p className="hum-type-meta auth-step">{authCopy.stepOf(step)}</p>
-          <div className="auth-bars" aria-hidden="true">
-            {[1, 2, 3].map((n) => (
-              <span key={n} className={n <= step ? "is-done" : undefined} />
-            ))}
-          </div>
-        </div>
+        <StepLine step={step} />
         <h1 id={titleId} className="hum-type-title-page">
           {authCopy.setupTitles[step - 1]}
         </h1>

@@ -87,6 +87,7 @@ import {
   needsAssets,
   newestBatch,
   planUndo,
+  RESTORED_BATCH,
   writeMove,
   writeUndo,
 } from "./import-undo.ts";
@@ -613,8 +614,7 @@ async function readReport(
   id: string,
 ): Promise<ImportReport | null> {
   const found = await db.query<DbBatch & { before_restore: boolean }>(
-    `SELECT ${BATCH_COLUMNS},
-            b.sync_seq <= (SELECT base_seq FROM sync_epoch) AS before_restore
+    `SELECT ${BATCH_COLUMNS}, ${RESTORED_BATCH} AS before_restore
      FROM ${BATCHES} WHERE b.id = $1 AND b.site_id = $2`,
     [id, siteId],
   );

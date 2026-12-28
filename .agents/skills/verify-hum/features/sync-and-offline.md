@@ -19,14 +19,23 @@ Preconditions: first sign in online and wait for the motor, its current Model an
 
 ### After a restore
 
-Needs two PostgreSQL clusters: transaction IDs belong to a cluster, so a copy inside one server can't show the fault. Use disposable ones.
+Needs two PostgreSQL clusters: transaction IDs belong to a cluster, so a restore inside one server can't show every fault. Use disposable ones. Hum gets a new sync identity in both ways to restore:
 
-1. On the original, sync a phone. Then restore its database into a new cluster with the README's *Restore into a new instance*, start Hum on it and point the phone there.
-2. Foreground Hum. Its next `POST /api/sync/pull` answers 400 `cursor_refused`. The pulls after it download the site again.
-3. Sync twice more with nothing changed. Each answer's `pages[].rows` is empty. Rows that come back on every sync mean the new sync identity was set before the migrations: `SELECT base_seq FROM sync_epoch` shows 0.
-4. Change the motor's Model from web and sync. The phone gets that change, and the next sync is empty again.
+- **A full export at first run.** Sync a phone with the original, [make an export](full-export.md), then restore it in a new, empty Hum (README, *Restore from an export at first run*). Only the Admin who restores has a password. Everyone else needs a reset link from `People & roles`.
+- **A database copy.** Follow the README's *Restore into a new instance*. Passwords stay.
 
-`apps/server/test/sync-restored-1487.test.ts` checks the same for each kind of reader, with photos and a write that commits late.
+1. Before the export or copy, queue two edits on the phone with no signal and leave them there: one to a value the restored Hum has already, one to another value. Take a photo too.
+2. Point the phone's address at the restored Hum and foreground the app. It asks the person to sign in again, and says that Hum was restored. Every call with the old session answers 401 `session_ended` with `restored: true`.
+3. Sign in as the same person. The phone keeps its device ID, its queue and its photo. It downloads every site from the start before its first `POST /api/sync/push` or media call. Lose the signal between two pages and reopen the app: it goes on with the next page.
+4. Once the queue is empty, the edit with another value is one open conflict and Hum's value stands. The edit with the same value made none. The photo opens from web.
+5. Sync twice more with nothing changed. Each answer's `pages[].rows` is empty. Rows that come back on every sync after a database copy mean the new sync identity was set before the migrations: `SELECT base_seq FROM sync_epoch` shows 0.
+6. Change the motor's Model from web and sync. The phone gets that change, and the next sync is empty again.
+
+A pull with an old cursor answers 400 `cursor_refused` only when the phone sends no identity Hum can compare. That is an older app on a database copy, or an app updated since its last sync: its first pull after the sign-in is refused, and it downloads every site then.
+
+A phone that calls the new Hum before the export is back gets 401 `signed_out`, as from any Hum without an organisation. The app shows `Sign in to <Organisation>`, never first run, and doesn't say that Hum was restored. No one can sign in until the restore is done. The phone keeps its queue, photos, document notes and device ID, and makes no more calls, also after a restart. After the restore, step 3 is the same.
+
+`apps/server/test/restore-first-run-phones.test.ts` runs all of this but the web readback against a real export and both processes, with a second restore too. `apps/server/test/restore-copied-documents.test.ts` covers a PM's documents and a queued note. `apps/server/test/sync-restored-1487.test.ts` covers each kind of reader after a new identity, with photos and a write that commits late. `apps/server/test/sync-restored-values-1487.test.ts` has the table of which edits become conflicts.
 
 ## Gotchas
 

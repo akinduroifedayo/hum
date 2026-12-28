@@ -1464,3 +1464,94 @@ describe("a program's words in the audit trail (#1475)", () => {
     }
   });
 });
+
+describe("a restore's entry (#1487)", () => {
+  const was = "5 Dec 2026, 23:45";
+  /** As Hum sends it: the organisation's entry, with one field and no `before`. */
+  const restored = parseAuditEntry({
+    ...entry({
+      table: "organisation",
+      recordId: "o1",
+      code: null,
+      name: "Example Foods Ltd",
+      kind: "Settings",
+      action: "Restored from an export",
+      actorName: "Ada Admin",
+      actorRole: "Admin",
+      companyRole: true,
+      companyWide: true,
+      fields: [field("Went back to", null, was)],
+    }),
+    restored: true,
+  });
+  /** What a screen reader says for the block of a field. */
+  const blocks = (drawn: Drawn) =>
+    drawn.parts
+      .filter((p) => typeName(p) === "View" && p.props.accessible)
+      .map((p) => p.props.accessibilityLabel);
+  const activityRow = (shown: AuditEntryView, look: Look) =>
+    stage("audit/ui.tsx", "EntryRow", {
+      ...look,
+      more: [...more, "work-orders/Timeline.tsx"],
+      extra: phone,
+    })({
+      entry: shown,
+      timeZone: ZONE,
+      now: new Date(),
+      showRecord: false,
+      onPress: press,
+    });
+
+  it("reads the point Hum went back to under its own name, never as Now", () => {
+    for (const look of looks) {
+      const list = audit({ trail: trailOf([restored]) }, look).show();
+      const detail = stage("audit/ui.tsx", "EntryScreen", {
+        ...look,
+        more,
+        extra: phone,
+      })({
+        entry: restored,
+        siteName: "North River",
+        timeZone: ZONE,
+        backLabel: "Back to Audit trail",
+        onBack: press,
+      });
+      for (const drawn of [list, activityRow(restored, look), detail]) {
+        const lines = texts(drawn).map(said);
+        assert.deepEqual(
+          lines.filter((line) => line === "Went back to" || line === "Now"),
+          ["Went back to"],
+        );
+        const name = words(drawn, "Went back to");
+        const date = words(drawn, was);
+        // The name stands above its date, both at the same edge and whole.
+        assert.ok(frame(name.node).y < frame(date.node).y);
+        assert.equal(frame(name.node).x, frame(date.node).x);
+        assert.equal(styleOf(name).width, undefined);
+        assert.ok(blocks(drawn).includes(`Went back to ${was}`));
+        inside(drawn);
+      }
+      const spoken = String(row(list, restored).props.label);
+      assert.ok(spoken.endsWith(`, Went back to ${was}`), spoken);
+      assert.doesNotMatch(spoken, /Now/);
+    }
+  });
+
+  it("leaves a first value and an edit as Was and Now", () => {
+    const first = entry({
+      action: "Edited",
+      fields: [field("Model", null, "RF-12")],
+    });
+    assert.deepEqual(blocks(activityRow(first, {})), ["Now RF-12"]);
+    assert.deepEqual(blocks(activityRow(moved, {})), [
+      "Was Line 1, Now Line 3",
+    ]);
+    const list = audit({ trail: trailOf([first, moved]) }).show();
+    assert.match(String(row(list, first).props.label), /, Model: Now RF-12$/);
+    assert.match(
+      String(row(list, moved).props.label),
+      /, Location: Was Line 1, Now Line 3, /,
+    );
+    assert.equal(styleOf(words(list, "Was")).width, 32);
+  });
+});

@@ -7,6 +7,7 @@ import { importReason } from "../src/import-copy.ts";
 import {
   button,
   type Drawn,
+  elements,
   mount,
   one,
   unmountAll,
@@ -174,6 +175,28 @@ describe("undoing an import from its report (#1478)", () => {
       );
       assert.deepEqual(page.sent, []);
     }
+  });
+
+  it("keeps a restored import's report link, and explains a restore found on asking", async () => {
+    const batch = { ...REPORT, number: 7, before_restore: true };
+    const { ImportStart } = await import("../src/import/ImportStart.tsx");
+    let opened = 0;
+    const list = mount(ImportStart as Drawn["type"], {
+      siteName: "Mill",
+      past: { kind: "loaded", batches: [batch] },
+      online: true,
+      when: () => "today",
+      onOpen: () => opened++,
+    });
+    assert.doesNotMatch(text(list.tree()), /Undo/);
+    button(list.tree(), "Import 7").props.onClick();
+    assert.equal(opened, 1);
+
+    const page = draw([[200, { state: "unavailable", before_restore: true }]]);
+    await page.ask();
+    assert.match(text(page.tree()), /restored from an export since Import 1/);
+    assert.ok(!elements(page.tree()).some((e) => e.type === "button"));
+    assert.deepEqual(page.opened, []);
   });
 
   it("never infers a restore from an older unavailable response", async () => {

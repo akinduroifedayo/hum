@@ -85,6 +85,7 @@ import {
 import { addImportedEmail } from "./import-person-store.ts";
 import { refreshSitePartReadiness } from "./part-reservation-store.ts";
 import { hashPassword, newPasswordProblem } from "./passwords.ts";
+import { settleOff } from "./restore-off.ts";
 
 export type UseLinkResult =
   | { ok: true; token: string; view: SessionView }
@@ -1311,10 +1312,12 @@ export function createPeopleService({
           await actOnPeople(tx, actor, sites);
           if (record.access_ended_at) return { error: "access_ended" };
           // A person with a password gets a reset link; one without keeps
-          // their current link's kind (invite from adding, reset from a restore).
+          // their current link's kind (invite from adding, reset from giving
+          // access back), as does an invitation whose link a restore dropped.
+          const invited = await settleOff(tx.client, "invitation", personId);
           const kind = record.has_password
             ? "reset"
-            : (record.link_kind ?? "reset");
+            : (record.link_kind ?? (invited ? "invite" : "reset"));
           const { fields, link } = newLink(kind);
           await updateRecord(tx, "login", record.login_id, fields);
           return emailLink(tx, {
@@ -1477,6 +1480,7 @@ export function createPeopleService({
                 skSites.rows.map((s) => s.site_id),
               );
           }
+          await settleOff(tx.client, "invitation", personId);
           const { fields, link } = newLink("reset");
           await updateRecord(tx, "login", record.login_id, {
             password_hash: null,
@@ -1714,6 +1718,7 @@ export function createPeopleService({
               "new_password",
             )),
           });
+          await settleOff(tx.client, "password", found.person_id);
           const newName = name?.trim();
           if (newName && newName !== holder.name)
             await updateRecord(tx, "person", found.person_id, {
@@ -1730,7 +1735,11 @@ export function createPeopleService({
         },
       );
       if (typeof used !== "string") return { ok: false, error: used };
-      return { ok: true, token: used, view: await auth.view(found.person_id) };
+      return {
+        ok: true,
+        token: used,
+        view: await auth.view(found.person_id, client),
+      };
     },
   };
   return service;

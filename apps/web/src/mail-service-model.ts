@@ -9,6 +9,7 @@ import type {
   MailTestResult,
 } from "./mail-service-api.ts";
 import { mailServiceCopy as words } from "./mail-service-copy.ts";
+import type { KeptMail } from "./off-since-restore-api.ts";
 
 /** Settings › Mail service is Admin only, per site (DESIGN.md › Mail service). */
 export function mayManageMail(session: Session): boolean {
@@ -57,6 +58,8 @@ const fieldName: Record<TypedField, MailFieldName> = {
 export interface MailServiceState {
   load: "loading" | "failed" | "loaded";
   saved: MailServiceView | null;
+  /** The settings a restore left without their password (#1487). */
+  kept: KeptMail | null;
   draft: MailDraft;
   phase: "idle" | "saving" | "testing";
   /** Fields marked by the last Save or Test, cleared as each is edited. */
@@ -66,6 +69,7 @@ export interface MailServiceState {
 
 export type MailServiceAction =
   | { type: "loaded"; view: MailServiceView }
+  | { type: "kept"; kept: KeptMail | null }
   | { type: "loadFailed" }
   | { type: "reload" }
   | { type: "edit"; field: TypedField; value: string }
@@ -88,8 +92,12 @@ export const portFor: Record<MailSecurity, string> = {
   none: "25",
 };
 
-function draftFrom(view: MailServiceView | null): MailDraft {
-  if (!view || view.status === "off")
+function draftFrom(
+  view: MailServiceView | null,
+  kept: KeptMail | null,
+): MailDraft {
+  const s = view?.status === "on" ? view.settings : view && kept;
+  if (!s)
     return {
       host: "",
       port: "",
@@ -100,7 +108,6 @@ function draftFrom(view: MailServiceView | null): MailDraft {
       fromName: "",
       fromAddress: "",
     };
-  const s = view.settings;
   return {
     host: s.host,
     port: String(s.port),
@@ -117,7 +124,8 @@ export function initialMailService(): MailServiceState {
   return {
     load: "loading",
     saved: null,
-    draft: draftFrom(null),
+    kept: null,
+    draft: draftFrom(null, null),
     phase: "idle",
     errors: [],
     test: null,
@@ -144,9 +152,21 @@ export function mailServiceReducer(
         ...state,
         load: "loaded",
         saved: action.view,
-        draft: draftFrom(action.view),
+        draft: draftFrom(action.view, state.kept),
         errors: [],
       };
+    case "kept": {
+      // Only what still shows the last known value takes the new one: a late
+      // answer never throws away what the Admin is typing.
+      const was = draftFrom(state.saved, state.kept);
+      const now = draftFrom(state.saved, action.kept);
+      const draft = { ...state.draft };
+      const fill = <K extends keyof MailDraft>(field: K) => {
+        if (draft[field] === was[field]) draft[field] = now[field];
+      };
+      for (const field of Object.keys(now) as (keyof MailDraft)[]) fill(field);
+      return { ...state, kept: action.kept, draft };
+    }
     case "loadFailed":
       return state.load === "loaded" ? state : { ...state, load: "failed" };
     case "reload":
@@ -186,7 +206,7 @@ export function mailServiceReducer(
     case "cancel":
       return {
         ...state,
-        draft: draftFrom(state.saved),
+        draft: draftFrom(state.saved, state.kept),
         errors: [],
         test: null,
       };
@@ -202,7 +222,8 @@ export function mailServiceReducer(
         phase: "idle",
         load: "loaded",
         saved: action.view,
-        draft: draftFrom(action.view),
+        kept: null,
+        draft: draftFrom(action.view, null),
         errors: [],
       };
     case "failed":
@@ -227,7 +248,8 @@ export function mailServiceReducer(
         ...state,
         phase: "idle",
         saved: view,
-        draft: draftFrom(view),
+        kept: null,
+        draft: draftFrom(view, null),
         errors: [],
         test: null,
       };
@@ -240,7 +262,7 @@ const passwordSaved = (state: MailServiceState) =>
 
 /** Something differs from what is saved. Opening `Replace` alone does not. */
 export function isDirty(state: MailServiceState): boolean {
-  const base = draftFrom(state.saved);
+  const base = draftFrom(state.saved, state.kept);
   const d = state.draft;
   return (
     d.host !== base.host ||
@@ -311,12 +333,24 @@ export function checkDraft(state: MailServiceState): MailFieldName[] {
 
 const busy = (state: MailServiceState) => state.phase !== "idle";
 
+/** Kept settings can't be saved before the password they lost is typed again. */
+export function needsPassword(state: MailServiceState): boolean {
+  const { username, password } = state.draft;
+  return (
+    state.kept !== null &&
+    state.saved?.status === "off" &&
+    username.trim() !== "" &&
+    password === ""
+  );
+}
+
 /** Save needs a change, except on an Off form, where it is the call to action. */
 export function maySave(state: MailServiceState, online: boolean): boolean {
   return (
     online &&
     state.load === "loaded" &&
     !busy(state) &&
+    !needsPassword(state) &&
     (isDirty(state) || state.saved?.status === "off")
   );
 }
@@ -386,9 +420,18 @@ export function statusLine(
   site: string,
   timeZone: string,
   now: Date,
+  /** The day of the restore that left this site's mail off (#1487). */
+  offSince: string | null = null,
 ): StatusLine {
   if (view.status === "off")
-    return { kind: "off", text: words.statusOff(site), mono: [] };
+    return {
+      kind: "off",
+      text:
+        offSince === null
+          ? words.statusOff(site)
+          : words.statusOffSinceRestore(offSince),
+      mono: [],
+    };
   const failure = view.lastFailure;
   if (failure) {
     const time = clockText(failure.at, timeZone);

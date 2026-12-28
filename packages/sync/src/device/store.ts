@@ -785,6 +785,7 @@ export class DeviceStore {
         change.site_id,
         { change_id: changeId },
         {},
+        { before_restore: change.before_restore },
       );
     });
   }
@@ -809,6 +810,7 @@ export class DeviceStore {
           resent,
           {},
           {
+            before_restore: change.before_restore,
             resends: changeId,
             on_the_spot: change.on_the_spot,
             nameplate:
@@ -837,7 +839,11 @@ export class DeviceStore {
             ] ?? 0,
           ]),
         ),
-        { resends: changeId, reason: change.reason },
+        {
+          before_restore: change.before_restore,
+          resends: changeId,
+          reason: change.reason,
+        },
       );
     });
   }
@@ -1329,6 +1335,10 @@ export class DeviceStore {
     return this.db.all<MediaFileRow>(
       `SELECT f.* FROM media_file f
          WHERE f.state = 'sending'
+           AND NOT EXISTS (SELECT 1 FROM server_record r
+                           WHERE r.table_name = 'media' AND r.id = f.media_id
+                             AND (json_extract(r.row, '$.deleted_at') IS NOT NULL
+                                  OR json_extract(r.row, '$.purged_at') IS NOT NULL))
            AND (EXISTS (SELECT 1 FROM server_record r
                         WHERE r.table_name = 'media' AND r.id = f.media_id)
                 OR EXISTS (SELECT 1 FROM outbox o
@@ -1734,6 +1744,64 @@ export class DeviceStore {
     });
   }
 
+  /** A new server copy invalidates even company-wide rows and higher versions.
+   * Keep the queue and files, including their original ids and access stamps. */
+  beginSession(identity: string): void {
+    this.db.transaction(() => {
+      const prior = this.db.get<{ value: string }>(
+        "SELECT value FROM sync_meta WHERE key = 'identity'",
+      );
+      if (prior?.value === identity) return;
+      this.db.run(
+        "INSERT OR REPLACE INTO sync_meta (key,value) VALUES ('identity',?)",
+        [identity],
+      );
+      if (!prior) {
+        // Upgrade from a phone without an identity. A still-valid cursor
+        // proves continuity without turning ordinary edits into conflicts.
+        if (this.db.get("SELECT 1 FROM sync_cursor LIMIT 1")) {
+          this.db.run(
+            "INSERT OR IGNORE INTO sync_meta (key,value) VALUES ('restore_pending','check')",
+          );
+          return;
+        }
+        if (
+          !this.db.get(
+            "SELECT 1 FROM server_record UNION ALL SELECT 1 FROM outbox LIMIT 1",
+          )
+        )
+          return;
+      }
+      this.resetForRestore();
+    });
+  }
+
+  private resetForRestore(): void {
+    this.db.exec(`DELETE FROM sync_cursor;
+        DELETE FROM redownload_record;
+        DELETE FROM sync_redownload;
+        DELETE FROM server_record;
+        DELETE FROM stock_count_copy;
+        DELETE FROM assigned_bin_count_copy;
+        UPDATE outbox SET state = 'queued', receipt = NULL
+          WHERE table_name = 'media' AND state = 'sent'
+            AND json_extract(change, '$.op') = 'create'
+            AND json_extract(receipt, '$.outcome') IN ('applied','merged','late')
+            AND record_id IN (SELECT media_id FROM media_file WHERE state = 'sending');
+        DELETE FROM sync_meta WHERE key = 'close_out_drafting';
+        DELETE FROM outbox WHERE state = 'sent' AND json_extract(receipt, '$.outcome') <> 'refused';
+        UPDATE outbox SET change = json_set(change, '$.before_restore', json('true'));
+        UPDATE media_file SET acked = 0 WHERE state = 'sending';
+        DELETE FROM media_file WHERE state = 'verified' AND path = '';
+        INSERT OR REPLACE INTO sync_meta (key,value) VALUES ('restore_pending','download');`);
+  }
+
+  restorePending(): boolean {
+    return !!this.db.get(
+      "SELECT 1 FROM sync_meta WHERE key = 'restore_pending'",
+    );
+  }
+
   cursors(): Record<string, string> {
     return Object.fromEntries(
       this.db
@@ -1752,6 +1820,14 @@ export class DeviceStore {
    */
   startRedownload(siteId: string): void {
     this.db.transaction(() => {
+      if (
+        this.db.get(
+          "SELECT 1 FROM sync_meta WHERE key = 'restore_pending' AND value = 'check'",
+        )
+      ) {
+        this.resetForRestore();
+        return;
+      }
       this.db.run("DELETE FROM sync_cursor WHERE site_id = ?", [siteId]);
       this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [siteId]);
       this.db.run(
@@ -1863,6 +1939,8 @@ export class DeviceStore {
              )
          )`,
       );
+      if (this.restorePending() && !response.pages.some((page) => page.more))
+        this.db.run("DELETE FROM sync_meta WHERE key = 'restore_pending'");
       this.reconcilePulledRequestCopies();
       this.db.run(
         `UPDATE request_copy SET refusal = 'no_access' WHERE awaiting_receipt = 1
@@ -1939,6 +2017,16 @@ export class DeviceStore {
       )
     )
       return true;
+    // Until the bytes verify a restore may still need the original create.
+    if (
+      change.table === "media" &&
+      change.op === "create" &&
+      this.db.get(
+        "SELECT 1 FROM media_file WHERE media_id = ? AND state = 'sending'",
+        [change.record_id],
+      )
+    )
+      return false;
     if (change.table === "media" && receipt?.outcome === "late") {
       const review = this.serverRecord("sync_conflict", receipt.review_id);
       const resolution = review?.row.resolution;
@@ -2093,6 +2181,7 @@ export class DeviceStore {
     fields: Record<string, Json>,
     base: Record<string, number>,
     {
+      before_restore,
       resends,
       nameplate,
       on_the_spot,
@@ -2102,7 +2191,12 @@ export class DeviceStore {
       made_offline = this.isOffline?.(),
     }: Pick<
       Change,
-      "resends" | "nameplate" | "on_the_spot" | "reason" | "made_offline"
+      | "before_restore"
+      | "resends"
+      | "nameplate"
+      | "on_the_spot"
+      | "reason"
+      | "made_offline"
     > & {
       linkedWorkOrderId?: string | undefined;
       made_at?: string;
@@ -2126,6 +2220,7 @@ export class DeviceStore {
       base,
       made_at,
       ...(made_offline === undefined ? {} : { made_offline }),
+      ...(before_restore ? { before_restore } : {}),
       ...(resends ? { resends } : {}),
       ...(nameplate ? { nameplate } : {}),
       ...(on_the_spot ? { on_the_spot } : {}),

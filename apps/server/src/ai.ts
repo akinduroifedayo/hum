@@ -29,6 +29,7 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import { settleOff } from "./restore-off.ts";
 
 export interface AiProfile {
   id: string;
@@ -294,7 +295,7 @@ type Policy =
   | { kind: "off" }
   | {
       kind: "unavailable";
-      reason: "not_configured" | "profile_removed";
+      reason: "not_configured" | "profile_removed" | "unreachable";
       provider: AiProfileView | null;
     }
   | {
@@ -307,6 +308,14 @@ type Policy =
 function modeOf(config: AiConfig, row: AiRow | null): AiMode {
   return row?.mode ?? (config.install === "cloud" ? "on" : "off");
 }
+
+/**
+ * A local server's token is optional, and its date is saved only with one. A
+ * restore brings back the date alone: Hum may not call that server without the
+ * token until an Admin sets it up again (#1487).
+ */
+const lostToken = (row: AiRow) =>
+  row.slot_mode === "local" && !row.secret && row.secret_replaced_at !== null;
 
 function policyFor(
   config: AiConfig,
@@ -342,6 +351,12 @@ function policyFor(
           ? { id: row.profile_id, label: row.profile_label }
           : null,
     };
+  if (lostToken(row))
+    return {
+      kind: "unavailable",
+      reason: "unreachable",
+      provider: view(profile),
+    };
   const { secret } = row;
   const key = config.secretKey;
   return {
@@ -371,8 +386,9 @@ function settingsView(
   siteId: string,
   row: AiRow | null,
 ): AiSettingsView {
+  // Without its token the slot is no setup to switch back on.
   const saved =
-    row?.slot_mode && row.profile_id && row.profile_label
+    row?.slot_mode && row.profile_id && row.profile_label && !lostToken(row)
       ? {
           mode: row.slot_mode,
           profile: view(
@@ -633,12 +649,14 @@ export function createAiService({
   config: AiConfig;
   fetch?: typeof fetch;
 }): AiService {
+  /** `settles`: the change sets AI up, so it is no longer off since a restore (#1487). */
   async function save(
     personId: string,
     siteId: string,
     change: (
       row: AiRow | null,
     ) => Record<string, unknown> | AiSettingsError | null,
+    settles = false,
   ): Promise<AiSettingsView | AiSettingsError> {
     return withActor(pool, personId, async (tx) => {
       await lockSite(tx.client, siteId, "exclusive");
@@ -665,6 +683,7 @@ export function createAiService({
               ...changes,
             });
       }
+      if (settles) await settleOff(tx.client, "ai", siteId);
       return settingsView(config, siteId, saved);
     });
   }
@@ -707,13 +726,14 @@ export function createAiService({
       if (!isAiSetupMode(mode)) {
         if (mode === "on" && config.install !== "cloud")
           return { error: "invalid", field: "mode", problem: "not_available" };
-        return save(personId, siteId, (row) => {
+        const change = (row: AiRow | null) => {
           if ((row?.version ?? 0) !== request.version)
-            return { error: "settings_changed" };
+            return { error: "settings_changed" } as const;
           const current = modeOf(config, row);
           if (current === mode) return null;
           return mode === "off" ? { mode, resume_mode: current } : { mode };
-        });
+        };
+        return save(personId, siteId, change, mode !== "off");
       }
 
       if (!web) return { error: "web_only" };
@@ -753,32 +773,24 @@ export function createAiService({
       if (!(await reachable(fetchImpl, profile, () => secret)))
         return { error: "check_failed", provider: profile.label };
 
-      return save(personId, siteId, (row) => {
+      const change = (row: AiRow | null) => {
         if ((row?.version ?? 0) !== request.version)
-          return { error: "settings_changed" };
+          return { error: "settings_changed" } as const;
         const slot = {
           mode,
           slot_mode: mode,
           profile_id: profile.id,
           profile_label: profile.label,
         };
-        const keepsSavedSecret =
-          row?.slot_mode === mode && row.profile_id === profile.id;
-        if (!typed && keepsSavedSecret) return slot;
-        if (!typed)
-          return {
-            ...slot,
-            secret: null,
-            secret_last4: null,
-            secret_replaced_at: null,
-          };
+        if (kept) return slot;
         return {
           ...slot,
-          secret: sealSecret(key, where, typed),
-          secret_last4: typed.length >= 12 ? typed.slice(-4) : null,
-          secret_replaced_at: new Date(),
+          secret: typed && sealSecret(key, where, typed),
+          secret_last4: typed && typed.length >= 12 ? typed.slice(-4) : null,
+          secret_replaced_at: typed && new Date(),
         };
-      });
+      };
+      return save(personId, siteId, change, true);
     },
   };
 }
