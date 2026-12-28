@@ -945,7 +945,7 @@ describe("when the work it lists changes on the phone", () => {
       assert.equal(syncs.length, 1, "one at a time");
       await syncs[0]?.end(true);
       assert.doesNotMatch(await still(), /same cause/);
-      assert.deepEqual([syncs.length, p.reads(), p.asked.length], [1, 2, 1]);
+      assert.deepEqual([syncs.length, p.reads(), p.asked.length], [1, 1, 1]);
       const corrected = [fix(job(2), { cause: "Pulley missing" }), fix(job(1))];
       p.lists(corrected);
       await arrives();
@@ -953,7 +953,7 @@ describe("when the work it lists changes on the phone", () => {
       await still();
       await p.asked[1]?.answer(written(corrected, "Fresh lines."));
       assert.match(await still(), /AI Fresh lines\./);
-      assert.deepEqual([syncs.length, p.reads(), p.asked.length], [2, 3, 2]);
+      assert.deepEqual([syncs.length, p.reads(), p.asked.length], [2, 2, 2]);
     });
 
     it("sends it first when the signal comes back", async () => {

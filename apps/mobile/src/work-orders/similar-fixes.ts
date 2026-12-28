@@ -10,7 +10,7 @@ import {
 } from "@hum/session";
 import type { DeviceStore } from "@hum/sync/device";
 import { type ApiOptions, apiCaller } from "../auth/api.ts";
-import type { Trigger } from "../sync/lane.ts";
+import type { SyncLane, Trigger } from "../sync/lane.ts";
 import { formatPhoneDuration } from "./hold-model.ts";
 import type { WorkOrderNode } from "./store.ts";
 import type { PhoneWorkOrders } from "./WorkOrdersScreen";
@@ -29,44 +29,28 @@ export function similarReader(
     );
 }
 
-// The lane emits status before each pull and again just before onSynced.
-// A queued rerun starts before the next timer turn, superseding that success.
-export function fixSync(start: (trigger: Trigger) => void) {
-  const waiting = new Set<(success: boolean) => void>();
-  let settle: ReturnType<typeof setTimeout> | undefined;
-  let failure: number | null = null;
-  function notify(success: boolean) {
-    if (!waiting.size) return;
-    clearTimeout(settle);
-    settle = setTimeout(() => {
-      for (const done of waiting) done(success);
-    }, 0);
-  }
-  return {
-    status(id: number | null) {
-      clearTimeout(settle);
-      if (id !== null && id !== failure) notify(false);
-      failure = id;
-    },
-    synced: () => notify(true),
-    /** `try-again` is a person's own try: it also reports a failure Hum already gave. */
-    sync(signal: AbortSignal, trigger: Trigger = "sync") {
-      return new Promise<boolean>((resolve) => {
-        const abort = () => done(false);
-        const limit = setTimeout(abort, 30000);
-        function done(success: boolean) {
-          clearTimeout(limit);
-          waiting.delete(done);
-          if (!waiting.size) clearTimeout(settle);
-          signal.removeEventListener("abort", abort);
-          resolve(success);
-        }
-        signal.addEventListener("abort", abort);
-        waiting.add(done);
-        start(trigger);
+export function fixSync(start: SyncLane["sync"]) {
+  return (signal: AbortSignal, trigger: Trigger = "sync") =>
+    new Promise<boolean>((resolve) => {
+      if (signal.aborted) {
+        resolve(false);
+        return;
+      }
+      const abort = () => done(false);
+      const limit = setTimeout(abort, 30000);
+      let settle: ReturnType<typeof setTimeout> | undefined;
+      function done(success: boolean) {
+        clearTimeout(limit);
+        clearTimeout(settle);
+        signal.removeEventListener("abort", abort);
+        resolve(success);
+      }
+      signal.addEventListener("abort", abort);
+      start(trigger, (success) => {
+        // Let the phone render the outbox and rows updated by this run first.
+        if (!signal.aborted) settle = setTimeout(() => done(success), 0);
       });
-    },
-  };
+    });
 }
 
 type Source = Pick<

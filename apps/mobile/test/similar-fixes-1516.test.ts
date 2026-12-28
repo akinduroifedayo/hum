@@ -796,37 +796,17 @@ it("closing the list while it looks still gives the row its count", async () => 
   );
 });
 
-it("the end of a pull in flight cannot settle the requested rerun", async () => {
-  let calls = 0;
-  const triggers: string[] = [];
-  const lane = model.fixSync((trigger) => {
-    calls++;
-    triggers.push(trigger);
+it("a cancelled list wait discards the result of its sync", async () => {
+  let finish: ((synced: boolean) => void) | undefined;
+  const sync = model.fixSync((trigger, done) => {
+    assert.equal(trigger, "try-again");
+    finish = done;
   });
   const control = new AbortController();
-  let done = false;
-  lane.status(null);
-  const result = lane.sync(control.signal).then((ok) => {
-    done = true;
-    return ok;
-  });
-  lane.status(null);
-  lane.synced();
-  await Promise.resolve();
-  lane.status(null);
-  await new Promise((resolve) => setTimeout(resolve, 5));
-  assert.equal(done, false);
-  lane.status(null);
-  lane.synced();
-  assert.equal(await result, true);
-  assert.equal(calls, 1);
-  const failed = lane.sync(control.signal);
-  lane.status(1);
-  assert.equal(await failed, false);
-  const cancelled = lane.sync(control.signal, "try-again");
+  const waiting = sync(control.signal, "try-again");
   control.abort();
-  assert.equal(await cancelled, false);
-  assert.deepEqual(triggers, ["sync", "sync", "try-again"]);
+  finish?.(true);
+  assert.equal(await waiting, false);
 });
 
 it("shows held work while waiting to send, then searches when synced", async () => {

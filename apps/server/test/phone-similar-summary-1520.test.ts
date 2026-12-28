@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { after, before, beforeEach, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import { can, type Role, type SimilarFix } from "@hum/session";
-import { DeviceStore, SyncEngine } from "@hum/sync/device";
+import { DeviceStore, httpTransport, SyncEngine } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { createAiGateway, parseAiConfig } from "../src/ai.ts";
 import { createApp } from "../src/app.ts";
@@ -31,6 +31,7 @@ const summary = await import(`${phoneSource}/work-orders/similar-summary.ts`);
 const phoneStore = await import(`${phoneSource}/work-orders/store.ts`);
 const { storeFileName } = await import(`${phoneSource}/sync/person-store.ts`);
 const stock = await import(`${phoneSource}/parts/part-issue-queue.ts`);
+const { syncLane } = await import(`${phoneSource}/sync/lane.ts`);
 const phoneTest = "../../mobile/test";
 const { mount } = await import(`${phoneTest}/render-bar.ts`);
 const { similarSources, similarStandIns } = await import(
@@ -630,7 +631,14 @@ interface Part {
 }
 
 /** The shipped list on a work order, over this phone's store and Hum. */
-function screen(who: Reader, id: string) {
+function screen(
+  who: Reader,
+  id: string,
+  syncWith?: (
+    signal: AbortSignal,
+    trigger?: "sync" | "try-again",
+  ) => Promise<boolean>,
+) {
   const { engine } = who.device;
   const calls = { syncs: 0, lists: 0, down: false, signal: true };
   const reader = fixesModel.similarReader(SERVER, who.token, options);
@@ -653,7 +661,7 @@ function screen(who: Reader, id: string) {
         assetTypes: [],
         places: [],
         timeZone: "UTC",
-        similar: { ...data.similar, sync, summaries },
+        similar: { ...data.similar, sync: syncWith ?? sync, summaries },
       },
       order,
       reader: similarReader,
@@ -786,6 +794,124 @@ it("shows no lines from before a close-out corrected here until Hum has it", asy
   const stands = await list.seen(/on 3 of 3 work orders/);
   assert.doesNotMatch(stands.at(-1) as string, /Pulley loose/);
 });
+
+for (const saveFirst of [true, false])
+  it(`shows Try again on a repeat 409 ${saveFirst ? "before" : "while"} the sheet waits`, async (t) => {
+    const boss = await member("Supervisor");
+    const { id, done } = await history();
+    await stillComplete(done.slice(0, 1));
+    await pull(boss);
+    received.length = 0;
+    const { store } = boss.device;
+    const failures: number[] = [];
+    const pushes: string[] = [];
+    let reject = true;
+    let release = () => {};
+    const hold = new Promise<void>((done) => {
+      release = done;
+    });
+    let releaseSheet = () => {};
+    const sheetHeld = new Promise<void>((done) => {
+      releaseSheet = done;
+    });
+    let finish = () => {};
+    const saved = new Promise<void>((done) => {
+      finish = done;
+    });
+    const transport = httpTransport({
+      baseUrl: SERVER,
+      token: () => boss.token,
+      async fetch(url, init) {
+        if (new URL(url).pathname === "/api/sync/push") {
+          pushes.push(String(init.body));
+          if (reject) {
+            await (pushes.length === 1 ? hold : sheetHeld);
+            return Response.json({ error: "sync_rejected" }, { status: 409 });
+          }
+        }
+        return app.request(url, init);
+      },
+    });
+    const bridge = fixesModel.fixSync(
+      (trigger?: "sync" | "try-again", finished?: (synced: boolean) => void) =>
+        lane.sync(trigger, finished),
+    );
+    const lane = syncLane({
+      store,
+      transport,
+      linkUp: true,
+      active: true,
+      onStatus: ({ failureId }: { failureId: number | null }) => {
+        if (failureId !== null) {
+          failures.push(failureId);
+          finish();
+        }
+      },
+      onSynced: () => {},
+      onLost: () => assert.fail("lost the test session"),
+    });
+    t.after(() => {
+      release();
+      releaseSheet();
+      lane.retire();
+    });
+    const list = screen(boss, id, bridge);
+    list.open();
+    await list.seen(/on 3 of 3 work orders/);
+    const correctHere = (text: string) => {
+      assert.ok(
+        phoneStore.saveCloseOut(
+          store,
+          { id: done[0]?.id, site_id: site, work_type: "breakdown" },
+          { cause: { key: "other", text } },
+        ).ok,
+      );
+      lane.sync();
+    };
+    correctHere("Cracked shroud");
+    assert.equal(pushes.length, 1);
+    if (!saveFirst) {
+      assert.doesNotMatch(list.text(), /of 3 work orders|Couldn’t look/);
+      assert.equal(pushes.length, 1, "the sheet queues behind the save");
+    }
+    release();
+    await saved;
+    assert.doesNotMatch(list.text(), /of 3 work orders|Couldn’t look/);
+    assert.equal(pushes.length, 2, "the sheet gets its own push");
+    assert.equal(pushes[0], pushes[1], "the same queued correction is retried");
+    releaseSheet();
+    const refused = await list.seen(/Couldn’t look for similar work/);
+    never(refused, /of 3 work orders/);
+    assert.equal(new Set(failures).size, 1, "one header notification");
+    assert.equal(list.calls.lists, 1);
+    assert.equal(received.length, 1);
+
+    assert.doesNotMatch(list.text(), /Worn belt/);
+    reject = false;
+    if (saveFirst) {
+      list.tap(/^Try again$/);
+      never(await list.seen(/on 2 of 3 work orders/), /on 3 of 3 work orders/);
+      assert.match(list.text(), /Cracked shroud/);
+    } else {
+      lane.setLink(false);
+      list.calls.signal = false;
+      never(await list.seen(/No signal/), /of 3 work orders/);
+      correctHere("Loose shroud");
+      assert.equal(
+        pushes.length,
+        2,
+        "the newer correction stays queued offline",
+      );
+      lane.setLink(true);
+      list.calls.signal = true;
+      never(
+        await list.seen(/on 2 of 3 work orders/),
+        /on 3 of 3 work orders|Cracked shroud/,
+      );
+      assert.match(list.text(), /Loose shroud/);
+    }
+    assert.equal(received.length, 2);
+  });
 
 it("keeps lines back while time or parts added here wait to reach Hum", async () => {
   const who = await member("Technician");

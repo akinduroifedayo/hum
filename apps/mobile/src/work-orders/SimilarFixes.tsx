@@ -130,7 +130,8 @@ function useFixes(
         const tapped = last.request.attempt !== request.attempt;
         const sent = await sync?.(signal, tapped ? "try-again" : "sync");
         if (signal.aborted) return;
-        if (sent === false) {
+        // A newer edit may still be queued even when this run succeeded.
+        if (sent === false || waitsToSend(phone().data.orders, last.fixes)) {
           const { data, order } = phone();
           const { fixes } = last;
           const basis = answeredBasis(

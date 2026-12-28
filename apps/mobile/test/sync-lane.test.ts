@@ -764,6 +764,59 @@ describe("phone sync lane", () => {
     assert.equal(store.pendingCount(), 0);
   });
 
+  it("reports the requested rerun even when its rejection ID is already recorded", async () => {
+    const store = openStore();
+    add(store, "Line 3");
+    const server = hum();
+    server.mode = { status: 409 };
+    const { lane, last } = start(store, server);
+    lane.sync();
+    await settle();
+    const failure = last()?.failureId;
+    assert.ok(failure);
+
+    server.hold = true;
+    lane.sync();
+    const results: boolean[] = [];
+    const finished = (ok: boolean) => results.push(ok);
+    lane.sync("sync", finished);
+    lane.sync("sync", finished);
+    assert.deepEqual(results, [], "a recorded failure settles no new request");
+    server.release();
+    await settle();
+    assert.deepEqual(results, [], "the earlier run settles neither caller");
+    assert.equal(server.pushes().length, 3, "one push for the queued callers");
+    server.release();
+    await settle();
+    assert.deepEqual(results, [false, false]);
+    assert.equal(last()?.failureId, failure);
+    assert.equal(server.maxInFlight, 1);
+  });
+
+  it("waits for the requested pull, even if the previous pull succeeded", async () => {
+    const store = openStore();
+    const server = hum();
+    server.hold = true;
+    const { lane } = start(store, server);
+    lane.sync();
+    await settle();
+    const results: boolean[] = [];
+    lane.sync("sync", (ok) => results.push(ok));
+    server.mode = { status: 503 };
+    server.release();
+    await settle();
+    assert.deepEqual(results, []);
+    assert.equal(server.requests.length, 2);
+    server.release();
+    await settle();
+    assert.deepEqual(results, [false]);
+    server.hold = false;
+    server.mode = "up";
+    await wait(RETRY_MS);
+    assert.equal(server.requests.length, 3, "automatic retry still runs");
+    assert.deepEqual(results, [false], "it doesn't repeat the sheet result");
+  });
+
   it("shows an answered 5xx as the sync error, online, and recovers on its own", async () => {
     const store = openStore();
     add(store, "Line 3");
