@@ -353,7 +353,11 @@ export const list = (
     },
     {
       ...look,
-      extra: { peopleApi: () => peopleApi(sent, api), agentsApi: () => ({}) },
+      extra: {
+        ...look.extra,
+        peopleApi: () => peopleApi(sent, api),
+        agentsApi: () => ({}),
+      },
     },
   );
 

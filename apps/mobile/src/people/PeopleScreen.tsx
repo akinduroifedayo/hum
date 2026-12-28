@@ -12,7 +12,14 @@ import {
   withPerson,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { AgentScreen } from "../agents/AgentScreen";
 import { agentsApi } from "../agents/api.ts";
@@ -140,18 +147,38 @@ export function PeopleScreen({
         ? [{ kind: "agent", id: initialAgentId, row: null }]
         : [],
   );
-  const listRequest = useRef(0);
   const { connected, notice } = sitesStatus(reach, connection);
   // People change only once this screen's own request has the latest list.
-  const live = connected && reach === "answered";
+  const live = list !== null && connected && reach === "answered";
 
   // The session rebuilds `site` on every render; its fields are what count.
   const { id: siteId, name: siteName } = site;
+  const requests = useMemo(
+    () => ({
+      api,
+      memory,
+      siteId,
+      active: false,
+      latest: 0,
+      confirmed: 0,
+      refused: false,
+    }),
+    [api, memory, siteId],
+  );
+  // Retire the list at the site or account change commit.
+  useLayoutEffect(() => {
+    requests.active = true;
+    return () => {
+      requests.active = false;
+      requests.confirmed = requests.latest;
+    };
+  }, [requests]);
   const callbacks = useRef({ onChanged, onClose, onLost });
   callbacks.current = { onChanged, onClose, onLost };
 
   const showPerson = useCallback(
     (person: PersonDetail) => {
+      if (!requests.active) return;
       const saved = memory.lists.get(siteId);
       if (!saved) return;
       const next = {
@@ -162,7 +189,7 @@ export function PeopleScreen({
       memory.cache?.save(siteId, next);
       setList(next);
     },
-    [memory, siteId],
+    [memory, requests, siteId],
   );
   const now = new Date();
   useLockExpiry(
@@ -173,12 +200,23 @@ export function PeopleScreen({
 
   const load = useCallback(
     (refusalAlreadyShown = false) => {
-      const request = ++listRequest.current;
+      if (!requests.active) return;
+      const { api, memory, siteId } = requests;
+      const request = ++requests.latest;
       api.list(siteId).then((answer) => {
-        if (request !== listRequest.current) return;
-        const result = outcome(answer);
+        if (!requests.active || request <= requests.confirmed) return;
+        // A missing site on the list means access was lost. A missing person
+        // on a detail or edit still uses the usual stale-record outcome.
+        const result =
+          answer.kind === "refused" && answer.error.error === "not_found"
+            ? { kind: "refused" as const }
+            : outcome(answer);
+        // A reconnect or a transient answer can't supersede a site refusal.
+        if (request !== requests.latest && result.kind !== "refused") return;
         switch (result.kind) {
           case "ok": {
+            requests.confirmed = request;
+            requests.refused = false;
             const loaded = { view: result.value, at: Date.now() };
             memory.lists.set(siteId, loaded);
             memory.cache?.save(siteId, loaded);
@@ -198,6 +236,8 @@ export function PeopleScreen({
           case "lost":
             return callbacks.current.onLost(result.error);
           case "refused":
+            requests.confirmed = request;
+            requests.refused = true;
             memory.cache?.forget(siteId);
             memory.lists.delete(siteId);
             memory.people.clear();
@@ -212,6 +252,8 @@ export function PeopleScreen({
                 {
                   text: refused.ok,
                   onPress: () => {
+                    if (!requests.active || requests.confirmed !== request)
+                      return;
                     callbacks.current.onChanged();
                     callbacks.current.onClose();
                   },
@@ -224,21 +266,23 @@ export function PeopleScreen({
         }
       });
     },
-    [api, memory, siteId, siteName],
+    [requests, siteName],
   );
 
   useEffect(() => {
     if (connection === "online") load();
     else setReach("unreachable");
     return () => {
-      listRequest.current++;
+      requests.latest++;
     };
-  }, [load, connection]);
+  }, [load, connection, requests]);
   useEffect(() => {
     if (connection === "offline" || reach !== "unreachable") return;
-    const timer = setInterval(load, RETRY_MS);
+    const timer = setInterval(() => {
+      if (!requests.refused) load();
+    }, RETRY_MS);
     return () => clearInterval(timer);
-  }, [load, reach, connection]);
+  }, [load, reach, connection, requests]);
 
   const push = (layer: Layer) => setLayers((all) => [...all, layer]);
   const pop = useCallback(() => setLayers((all) => all.slice(0, -1)), []);
