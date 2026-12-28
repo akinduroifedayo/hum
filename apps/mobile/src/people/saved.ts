@@ -33,6 +33,7 @@ const slot = (key: string) =>
 export interface PeopleCache {
   current(siteId: string): boolean;
   retain(sites: string[]): void;
+  suspend(siteId: string): (() => void) | null;
   forget(siteId: string): void;
   read(siteId: string): SavedPeople | null;
   save(siteId: string, list: SavedPeople): void;
@@ -54,13 +55,21 @@ export function peopleShelf(open: () => File, authority: Authority) {
     }
   }
 
+  function publish(key: string, value: string) {
+    const address = slot(key);
+    authority.set(address, value);
+    // A normal return alone doesn't even establish same-process visibility.
+    if (authority.get(address) !== value)
+      throw new Error("SecureStore mismatch");
+    pending.delete(key);
+  }
+
   function deny(key: string) {
     // Do this synchronously before cleanup or notifying any screen. If both
     // stores fail, keep refusing reads and retry while this process lives.
     pending.add(key);
     try {
-      authority.set(slot(key), "denied");
-      pending.delete(key);
+      publish(key, "denied");
     } catch {
       // A failed DELETE need not prevent replacing the data with an empty value.
       try {
@@ -104,6 +113,33 @@ export function peopleShelf(open: () => File, authority: Authority) {
           allowed = new Set(sites);
           prune(owner, new Set(sites.map(key)));
         },
+        // Replace the grant-bearing row before dispatch. If both stores stop
+        // accepting writes after a refusal, nothing can record that new fact.
+        // A crash while waiting therefore costs just this site's offline list.
+        suspend(siteId) {
+          if (!current(siteId)) return null;
+          const name = key(siteId);
+          try {
+            const file = open();
+            const previous = file.getItemSync(name);
+            const marker = `checking:${newGeneration()}`;
+            file.setItemSync(name, marker);
+            if (file.getItemSync(name) !== marker) return null;
+            return () => {
+              if (!current(siteId) || pending.has(name)) return;
+              try {
+                if (file.getItemSync(name) !== marker) return;
+                if (previous && !previous.startsWith("checking:"))
+                  file.setItemSync(name, previous);
+                else remove(name);
+              } catch {
+                // Leave the interrupted check closed.
+              }
+            };
+          } catch {
+            return null;
+          }
+        },
         forget(siteId) {
           if (!current(siteId)) return;
           deny(key(siteId));
@@ -118,6 +154,10 @@ export function peopleShelf(open: () => File, authority: Authority) {
           try {
             const text = open().getItemSync(name);
             if (!text) return null;
+            if (text.startsWith("checking:")) {
+              remove(name);
+              return null;
+            }
             const grant = authority.get(slot(name));
             if (grant === "denied") {
               remove(name);
@@ -149,8 +189,7 @@ export function peopleShelf(open: () => File, authority: Authority) {
               name,
               JSON.stringify({ key: name, grant, at, view: clean }),
             );
-            authority.set(slot(name), grant);
-            pending.delete(name);
+            publish(name, grant);
           } catch {
             this.forget(siteId);
           }

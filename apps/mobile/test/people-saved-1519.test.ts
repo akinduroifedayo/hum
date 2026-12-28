@@ -405,6 +405,10 @@ for (const [status, failure] of [
   [404, "none"],
   [403, "delete"],
   [404, "busy"],
+  [403, "throw"],
+  [404, "throw"],
+  [403, "noop"],
+  [404, "noop"],
 ] as const) {
   for (const leave of [true, false]) {
     it(`A's ${status} ${leave ? "after leaving" : "while open"} blocks only A across restart (storage failure: ${failure})`, async (t) => {
@@ -451,12 +455,22 @@ for (const [status, failure] of [
       if (leave) a.unmount();
       const writer = new DatabaseSync(file);
       t.after(() => writer.close());
-      if (failure === "busy") writer.exec("BEGIN IMMEDIATE");
+      const locked = failure !== "none" && failure !== "delete";
+      if (locked) writer.exec("BEGIN IMMEDIATE");
+      const set = secure.set;
+      const attempts: string[] = [];
+      if (failure === "throw" || failure === "noop") {
+        secure.set = (_, value) => {
+          attempts.push(value);
+          if (failure === "throw") throw new Error("unavailable");
+        };
+      }
       if (failure === "delete")
         db.exec(
           "CREATE TRIGGER unavailable BEFORE DELETE ON kv BEGIN SELECT RAISE(ABORT, 'delete unavailable'); END",
         );
       const late = memory.site(dallas).beginList();
+      assert.ok(late);
       pending.resolve(
         Response.json(
           { error: status === 403 ? "not_allowed" : "not_found" },
@@ -489,14 +503,18 @@ for (const [status, failure] of [
       const cold = open(db, secure).cache(scope);
       assert.equal(cold.read(dallas)?.at, undefined);
       assert.equal(cold.read(tulsa)?.view.not_invited[0]?.name, "Ren Vale");
-      if (failure === "busy") {
+      if (failure === "throw" || failure === "noop") {
+        assert.ok(attempts.includes("denied"));
+        secure.set = set;
+      }
+      if (locked) {
         writer.exec("ROLLBACK");
         assert.equal(cold.read(dallas), null);
         assert.equal(rows(), 1);
       }
       const next = newPeopleMemory(cold);
       assert.equal(
-        next.site(dallas).beginList()({ view: fresh, at: 73 }),
+        next.site(dallas).beginList()?.({ view: fresh, at: 73 }),
         true,
       );
       assert.equal(open(db, secure).cache(scope).read(dallas)?.at, 73);
@@ -706,4 +724,122 @@ it("retired grants, installs and sign-ins cannot reopen rows when pruning fails"
   assert.equal(restart().cache(scope).read(tulsa)?.at, 12);
   shelf.clear(scope.server, scope.personId);
   assert.equal(restart().cache(scope).read(tulsa), null);
+});
+
+for (const outcome of ["interrupted", "offline", "503"] as const) {
+  it(`cold offline People after a refresh that was ${outcome}`, async (t) => {
+    const file = join(mkdtempSync(join(tmpdir(), "hum-check-")), "phone.db");
+    const secure = secureSlots();
+    let db = new DatabaseSync(file);
+    t.after(() => db.close());
+    const cache = open(db, secure).cache(scope);
+    cache.save(dallas, { view: before, at: 123 });
+    cache.save(tulsa, { view: other, at: 456 });
+    const pending = Promise.withResolvers<Response>();
+    const fetch = t.mock.fn(() => pending.promise);
+    const memory = newPeopleMemory(cache);
+    const screen = list(
+      { platform: "android" },
+      { props: { memory }, api: peopleApi(scope.server, "token", { fetch }) },
+    );
+    screen.now();
+    assert.equal(fetch.mock.callCount(), 1);
+    assert.equal(memory.site(dallas).read()?.at, 123);
+    screen.unmount();
+    if (outcome === "offline") pending.reject(new Error("offline"));
+    if (outcome === "503") pending.resolve(Response.json({}, { status: 503 }));
+    await new Promise((resolve) => setImmediate(resolve));
+    db.close();
+    db = new DatabaseSync(file);
+    const cold = newPeopleMemory(open(db, secure).cache(scope));
+    const props = { memory: cold, connection: "offline", view: adminAtBoth };
+    const a = list({ platform: "ios" }, { props });
+    const words = said(await a.show()).join(" ");
+    if (outcome === "interrupted") {
+      assert.doesNotMatch(words, /Kai Moss/);
+      assert.match(words, /Connect to Hum to load people and agents/);
+    } else {
+      assert.match(words, /Kai Moss/);
+      assert.equal(cold.site(dallas).read()?.at, 123);
+    }
+    a.unmount();
+    const b = list(
+      { platform: "android" },
+      { props: { ...props, site: adminAtBoth.sites[1] } },
+    );
+    assert.match(said(await b.show()).join(" "), /Ren Vale/);
+    b.unmount();
+  });
+}
+
+for (const fault of ["locked", "ignored", "device"] as const) {
+  it(`no list request without verified site suspension (${fault})`, async (t) => {
+    const db = new DatabaseSync(":memory:");
+    t.after(() => db.close());
+    const cache = open(db, secureSlots()).cache(scope);
+    cache.save(dallas, { view: before, at: 123 });
+    cache.save(tulsa, { view: other, at: 456 });
+    if (fault === "locked") db.exec("PRAGMA query_only = ON");
+    if (fault === "ignored")
+      db.exec(
+        "CREATE TRIGGER ignore_check BEFORE INSERT ON kv BEGIN SELECT RAISE(IGNORE); END",
+      );
+    const memory = newPeopleMemory(fault === "device" ? null : cache);
+    const request = t.mock.fn(async () => ok(before));
+    const retryDevice = fault === "device" ? t.mock.fn() : undefined;
+    const screen = list(
+      { platform: "ios" },
+      { props: { memory, retryDevice }, api: { list: request } },
+    );
+    const words = said(await screen.show()).join(" ");
+    assert.equal(request.mock.callCount(), 0);
+    assert.match(words, /Couldn’t load people/);
+    assert.doesNotMatch(words, /Kai Moss/);
+    assert.equal(cache.read(tulsa)?.at, 456);
+    if (retryDevice) {
+      await after(screen, "Try again");
+      assert.equal(retryDevice.mock.callCount(), 1);
+    }
+    if (fault === "locked") {
+      db.exec("PRAGMA query_only = OFF");
+      assert.match(
+        said(await after(screen, "Try again")).join(" "),
+        /Kai Moss/,
+      );
+      assert.equal(request.mock.callCount(), 1);
+    }
+    screen.unmount();
+  });
+}
+
+it("a normal secure return with stale readback leaves denial queued for retry", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const secure = secureSlots();
+  const cache = open(db, secure).cache(scope);
+  cache.save(dallas, { view: before, at: 123 });
+  const set = secure.set;
+  secure.set = () => {};
+  db.exec("PRAGMA query_only = ON");
+  cache.forget(dallas);
+  secure.set = set;
+  assert.equal(cache.read(dallas), null);
+  assert.deepEqual([...secure.values.values()], ["denied"]);
+  assert.equal(open(db, secure).cache(scope).read(dallas), null);
+});
+
+it("older grants and detail edits wait for a later list check to settle", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const secure = secureSlots();
+  const site = newPeopleMemory(open(db, secure).cache(scope)).site(dallas);
+  site.save({ view: before, at: 1 });
+  const first = site.beginList();
+  const second = site.beginList();
+  assert.ok(first && second);
+  first({ view: other, at: 2 });
+  site.save({ view: fresh, at: 3 });
+  assert.equal(open(db, secure).cache(scope).read(dallas), null);
+  second(undefined);
+  assert.equal(open(db, secure).cache(scope).read(dallas)?.at, 3);
 });

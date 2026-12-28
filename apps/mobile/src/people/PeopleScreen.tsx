@@ -98,6 +98,7 @@ export function PeopleScreen({
   token,
   connection,
   memory,
+  retryDevice,
   onChanged,
   onLost,
   onClose,
@@ -113,6 +114,7 @@ export function PeopleScreen({
   token: string;
   connection: Connection;
   memory: PeopleMemory;
+  retryDevice?: () => void;
   /** Ask the server for the session again: roles may have changed. */
   onChanged: () => void;
   onLost: (error: "signed_out" | "session_ended") => void;
@@ -236,6 +238,11 @@ export function PeopleScreen({
       const { api, saved, siteId } = requests;
       const confirm = saved.beginList();
       const request = ++requests.latest;
+      if (!confirm) {
+        setList(null);
+        setLayers([]);
+        return setReach("failed");
+      }
       api.list(siteId).then((answer) => {
         // A missing site on the list means access was lost. A missing person
         // on a detail or edit still uses the usual stale-record outcome.
@@ -252,7 +259,7 @@ export function PeopleScreen({
           requests.refusalAlreadyShown = false;
           return;
         }
-        if (loaded && !confirm(loaded)) return;
+        if (!confirm(loaded ?? undefined)) return;
         if (!requests.active || request !== requests.latest) return;
         if (loaded) {
           requests.refused = false;
@@ -361,7 +368,9 @@ export function PeopleScreen({
         body={list ? loadError.body(clock(list.at)) : ""}
         inset
         action={
-          ios || !list ? { label: loadError.action, onPress: load } : undefined
+          ios || !list
+            ? { label: loadError.action, onPress: retryDevice ?? load }
+            : undefined
         }
       />
     ) : null;

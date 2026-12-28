@@ -796,9 +796,10 @@ export function SignedIn({
   usePushRegistration({ platform, server, token, siteId });
   const [pushTap, clearPushTap] = usePushTap();
   const [thisDevice, setThisDevice] = useState<string | null>(null);
-  useEffect(() => {
+  const resolveDevice = useCallback(() => {
     loadDeviceId().then(setThisDevice, () => setThisDevice(""));
   }, []);
+  useEffect(resolveDevice, [resolveDevice]);
   const similar = useMemo(() => similarReader(server, token), [server, token]);
   const organisationId = profile.view.organisation.id;
   const people = useMemo(
@@ -811,7 +812,7 @@ export function SignedIn({
               organisationId,
               deviceId: thisDevice,
             })
-          : undefined,
+          : null,
       ),
     [server, personId, organisationId, thisDevice, token],
   );
@@ -3241,6 +3242,7 @@ export function SignedIn({
               }
               initialAgentId={auditAgent ?? undefined}
               memory={people}
+              retryDevice={thisDevice ? undefined : resolveDevice}
               onChanged={() => refresh.current()}
               onLost={onLost}
               onClose={() => {

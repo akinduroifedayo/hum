@@ -142,8 +142,11 @@ function details() {
 // outstanding read, including a later request that hasn't answered yet.
 function sitePeople(id: string, allowed: () => boolean, cache?: PeopleCache) {
   let issued = 0;
-  let confirmed = 0;
   let list: SavedPeople | null = null;
+  const checking = new Set<number>();
+  let restore: (() => void) | null = null;
+  let fallback: SavedPeople | null = null;
+  let changed = false;
   let pages = details();
   const listeners = new Set<() => void>();
 
@@ -152,7 +155,10 @@ function sitePeople(id: string, allowed: () => boolean, cache?: PeopleCache) {
   }
 
   function invalidate() {
-    confirmed = issued;
+    checking.clear();
+    restore = null;
+    fallback = null;
+    changed = false;
     list = null;
     // Detach maps captured by pending detail reads and edits.
     pages = details();
@@ -161,7 +167,8 @@ function sitePeople(id: string, allowed: () => boolean, cache?: PeopleCache) {
   function save(answer: SavedPeople) {
     if (!current()) return;
     list = answer;
-    cache?.save(id, answer);
+    if (checking.size) changed = true;
+    else cache?.save(id, answer);
   }
 
   return {
@@ -174,20 +181,48 @@ function sitePeople(id: string, allowed: () => boolean, cache?: PeopleCache) {
     get list() {
       return list;
     },
-    read: () => (current() ? (list ?? cache?.read(id) ?? null) : null),
-    // Call only for a successful list or an explicit site refusal (null).
+    read() {
+      if (!current()) return null;
+      return list ?? (checking.size ? fallback : (cache?.read(id) ?? null));
+    },
     beginList() {
+      if (!current()) return null;
+      // Overlapping requests share one suspension. Neither a detail edit nor
+      // an earlier success may publish while a later refusal is possible.
+      if (!checking.size && cache) {
+        fallback = list ?? cache.read(id);
+        restore = cache.suspend(id);
+        if (!restore) {
+          invalidate();
+          cache.forget(id);
+          return null;
+        }
+      }
       const number = ++issued;
-      const authorized = current();
-      return (answer: SavedPeople | null) => {
-        if (!authorized || !current() || number <= confirmed) return false;
-        if (answer) {
-          confirmed = number;
-          save(answer);
-        } else {
+      checking.add(number);
+      // null revokes access. An inconclusive response (undefined) releases
+      // only this request and never cancels an older outstanding check.
+      return (answer: SavedPeople | null | undefined) => {
+        if (!current() || !checking.delete(number)) return false;
+        if (answer === null) {
           invalidate();
           cache?.forget(id);
           for (const notify of listeners) notify();
+          return true;
+        }
+        if (answer) {
+          for (const older of checking) {
+            if (older < number) checking.delete(older);
+          }
+          list = answer;
+          changed = true;
+        }
+        if (!checking.size) {
+          if (changed && list) cache?.save(id, list);
+          else restore?.();
+          restore = null;
+          fallback = null;
+          changed = false;
         }
         return true;
       };
@@ -201,7 +236,8 @@ function sitePeople(id: string, allowed: () => boolean, cache?: PeopleCache) {
   };
 }
 
-export function newPeopleMemory(cache?: PeopleCache) {
+// A failed device lookup (null) must not launch an unscoped list request.
+export function newPeopleMemory(cache?: PeopleCache | null) {
   const sites = new Map<string, ReturnType<typeof sitePeople>>();
   let allowed: Set<string> | undefined;
   return {
@@ -211,8 +247,8 @@ export function newPeopleMemory(cache?: PeopleCache) {
       if (!site) {
         site = sitePeople(
           id,
-          () => allowed === undefined || allowed.has(id),
-          cache,
+          () => cache !== null && (allowed === undefined || allowed.has(id)),
+          cache ?? undefined,
         );
         sites.set(id, site);
       }
