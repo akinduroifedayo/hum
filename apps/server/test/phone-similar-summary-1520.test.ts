@@ -627,6 +627,7 @@ const stillComplete = (jobs: Job[]) =>
 
 interface Part {
   type: unknown;
+  path: string;
   props: Record<string, unknown>;
 }
 
@@ -701,6 +702,11 @@ function screen(
     calls,
     sync,
     text,
+    controls: () =>
+      parts().flatMap(({ props }) => props.spoken ?? props.label ?? []),
+    rowPath: (code: string) =>
+      parts().find(({ props }) => String(props.label).includes(`. ${code}. `))
+        ?.path,
     frames: (): string[] =>
       view.show(props).map(({ parts }: { parts: Part[] }) => words(parts)),
     tap,
@@ -802,7 +808,9 @@ for (const saveFirst of [true, false])
   it(`shows Try again on a repeat 409 ${saveFirst ? "before" : "while"} the sheet waits`, async (t) => {
     const boss = await member("Supervisor");
     const { id, done } = await history();
-    await stillComplete(done.slice(0, 1));
+    const affected = done.slice(0, saveFirst ? 1 : 2);
+    const unaffected = done.slice(affected.length);
+    await stillComplete(affected);
     await pull(boss);
     received.length = 0;
     const { store } = boss.device;
@@ -821,6 +829,14 @@ for (const saveFirst of [true, false])
     const saved = new Promise<void>((done) => {
       finish = done;
     });
+    let releasePull = () => {};
+    const pullHeld = new Promise<void>((done) => {
+      releasePull = done;
+    });
+    let atPull = () => {};
+    const pulling = new Promise<void>((done) => {
+      atPull = done;
+    });
     const transport = httpTransport({
       baseUrl: SERVER,
       token: () => boss.token,
@@ -831,6 +847,10 @@ for (const saveFirst of [true, false])
             await (pushes.length === 1 ? hold : sheetHeld);
             return Response.json({ error: "sync_rejected" }, { status: 409 });
           }
+        }
+        if (!reject && new URL(url).pathname === "/api/sync/pull") {
+          atPull();
+          await pullHeld;
         }
         return app.request(url, init);
       },
@@ -856,19 +876,26 @@ for (const saveFirst of [true, false])
     t.after(() => {
       release();
       releaseSheet();
+      releasePull();
       lane.retire();
     });
     const list = screen(boss, id, bridge);
     list.open();
     await list.seen(/on 3 of 3 work orders/);
+    const capture = (stage: string, text = list.text()) => {
+      const controls = list.controls();
+      t.diagnostic(JSON.stringify({ stage, text, controls }));
+      return controls;
+    };
     const correctHere = (text: string) => {
-      assert.ok(
-        phoneStore.saveCloseOut(
-          store,
-          { id: done[0]?.id, site_id: site, work_type: "breakdown" },
-          { cause: { key: "other", text } },
-        ).ok,
-      );
+      for (const source of affected)
+        assert.ok(
+          phoneStore.saveCloseOut(
+            store,
+            { id: source.id, site_id: site, work_type: "breakdown" },
+            { cause: { key: "other", text } },
+          ).ok,
+        );
       lane.sync();
     };
     const pending = [];
@@ -883,19 +910,26 @@ for (const saveFirst of [true, false])
     pending.push(...list.frames());
     assert.equal(pushes.length, 2, "the sheet gets its own push");
     assert.equal(pushes[0], pushes[1], "the same queued correction is retried");
+    capture("first pending frame", pending[0]);
     const until = performance.now() + 750;
     while (performance.now() < until) {
       await new Promise((done) => setTimeout(done, 10));
       pending.push(...list.frames());
     }
-    for (const text of pending) {
-      assert.doesNotMatch(
-        text,
-        /of 3 work orders|Couldn’t look|Cracked shroud/,
-      );
-      assert.ok(!text.includes((done[0] as Job).code), text);
-      for (const fix of done.slice(1)) assert.ok(text.includes(fix.code), text);
-    }
+    const pendingControls = capture("held pending");
+    const rowPaths = () => unaffected.map(({ code }) => list.rowPath(code));
+    const pendingPaths = rowPaths();
+    const hidden = new RegExp(
+      [
+        "of 3 work orders",
+        " AI | From ",
+        "Cracked shroud",
+        "Loose shroud",
+        ...affected.map((fix) => fix.code),
+      ].join("|"),
+    );
+    never(pending, hidden);
+    never(pending, /Couldn’t look/);
     const answeredAt = performance.now();
     releaseSheet();
     const refused = await list.seen(/Couldn’t look for similar work/);
@@ -907,44 +941,67 @@ for (const saveFirst of [true, false])
     assert.equal(list.calls.lists, 1);
     assert.equal(received.length, 1);
 
-    assert.doesNotMatch(list.text(), /Worn belt/);
+    const refusalControls = capture("sheet refusal");
+    const refusedPaths = rowPaths();
     reject = false;
     if (saveFirst) {
       list.tap(/^Try again$/);
-      never(await list.seen(/on 2 of 3 work orders/), /on 3 of 3 work orders/);
-      assert.match(list.text(), /Cracked shroud/);
     } else {
       lane.setLink(false);
       list.calls.signal = false;
       const offline = await list.seen(/No signal/);
-      never(
-        offline,
-        new RegExp(`of 3 work orders|Cracked shroud|${done[0]?.code}`),
-      );
-      for (const fix of done.slice(1))
+      capture("offline");
+      never(offline, hidden);
+      for (const fix of unaffected)
         assert.match(list.text(), new RegExp(fix.code));
       correctHere("Loose shroud");
       assert.equal(
         pushes.length,
         2,
-        "the newer correction stays queued offline",
+        "the newer corrections stay queued offline",
       );
       lane.setLink(true);
       list.calls.signal = true;
-      never(
-        await list.seen(/on 2 of 3 work orders/),
-        /on 3 of 3 work orders|Cracked shroud/,
-      );
-      assert.match(list.text(), /Loose shroud/);
     }
+    const awaitingCopy = list.frames();
+    await pulling;
+    awaitingCopy.push(...list.frames());
+    const waitingControls = capture(
+      saveFirst ? "Try again, pull held" : "reconnect, pull held",
+    );
+    const waitingPaths = rowPaths();
+    assert.equal(list.calls.lists, 1);
+    assert.equal(received.length, 1);
+    releasePull();
+    never(await list.seen(/on 2 of 3 work orders/), /on 3 of 3 work orders/);
+    assert.match(list.text(), saveFirst ? /Cracked shroud/ : /Loose shroud/);
+    capture("confirmed pull");
     assert.equal(received.length, 2);
     list.calls.signal = false;
     await list.seen(/No signal.*(?:Cracked|Loose) shroud/);
     assert.match(list.text(), /Written and fetched/);
     for (const fix of done) assert.match(list.text(), new RegExp(fix.code));
+    never([...refused, ...awaitingCopy], hidden);
+    assert.ok(refusalControls.includes("Try again"));
+    assert.ok(
+      refusalControls.includes(
+        "Similar past fixes, Couldn’t look for similar work",
+      ),
+    );
+    for (const controls of [pendingControls, waitingControls]) {
+      assert.ok(
+        controls.includes("Similar past fixes, Looking for similar work"),
+      );
+      assert.ok(!controls.includes("Try again"));
+    }
+    for (const text of [...pending, ...refused, ...awaitingCopy])
+      for (const fix of unaffected) assert.match(text, new RegExp(fix.code));
+    assert.ok(pendingPaths.every(Boolean));
+    assert.deepEqual(refusedPaths, pendingPaths);
+    assert.deepEqual(waitingPaths, pendingPaths);
   });
 
-it("distinguishes no local history from a held source with a pending correction", async () => {
+it("distinguishes no local history from a held source with a pending correction", async (t) => {
   const who = await member("Supervisor");
   const asset = await machine();
   const source = await job(asset, { done: true, day: 12 });
@@ -963,6 +1020,10 @@ it("distinguishes no local history from a held source with a pending correction"
   list.calls.signal = false;
   list.open();
   assert.match(list.text(), /No signal.*Worn belt/);
+  assert.equal(list.calls.lists, 0);
+  list.calls.signal = true;
+  await list.seen(/Worn belt/);
+  list.calls.down = true;
   assert.ok(
     phoneStore.saveCloseOut(
       who.device.store,
@@ -970,10 +1031,22 @@ it("distinguishes no local history from a held source with a pending correction"
       { cause: { key: "other", text: "Cracked shroud" } },
     ).ok,
   );
+  const failure = await list.seen(/Couldn’t look/);
+  never(failure, /Worn belt|Cracked shroud|None yet/);
+  assert.ok(list.controls().includes("Try again"));
+  assert.equal(list.calls.lists, 1);
+  list.calls.signal = false;
   const pending = list.text();
+  t.diagnostic(
+    JSON.stringify({
+      stage: "only source offline, correction queued",
+      text: pending,
+      controls: list.controls(),
+    }),
+  );
   assert.match(pending, /No signal/);
   assert.doesNotMatch(pending, /No earlier work|Worn belt|Cracked shroud/);
-  assert.equal(list.calls.lists, 0);
+  assert.equal(list.calls.lists, 1);
 });
 
 it("keeps lines back while time or parts added here wait to reach Hum", async () => {

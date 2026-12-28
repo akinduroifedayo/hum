@@ -102,8 +102,8 @@ function useFixes(
     request: typeof request;
     fixes: SimilarFix[] | null;
     basis: Basis;
-    /** A change here to this list's work didn't reach Hum, so the list is out of date. */
-    unsent?: boolean;
+    /** What the phone held when sending failed, so only a later change retries. */
+    refusedAt?: Basis;
   } | null>(null);
   const last = loaded?.request.question === question ? loaded : null;
   const stock = data.partIssueAccess?.revision;
@@ -113,10 +113,13 @@ function useFixes(
   // The phone rebuilds its orders after every write and sync, so nothing here
   // changes without them.
   const changed = useMemo(
-    () => last && changedSince(last.basis, data, order, last.fixes ?? []),
+    () =>
+      last &&
+      changedSince(last.refusedAt ?? last.basis, data, order, last.fixes ?? []),
     [last, data.orders, data.assets, stock, order.status_since],
   );
-  const outdated = changed || (detailsPending && !last?.unsent) ? last : null;
+  const outdated =
+    changed || (detailsPending && !last?.refusedAt) ? last : null;
   const mustSend = useRef(false);
   mustSend.current = !!(detailsPending || changed === "words");
   useEffect(() => {
@@ -130,7 +133,7 @@ function useFixes(
       liveFixes(phone().data, phone().order, fixes).length;
     const ask = async () => {
       // Words changed here have to reach Hum before it can list them.
-      if (last?.fixes && (last.unsent || mustSend.current)) {
+      if (last?.fixes && (last.refusedAt || mustSend.current)) {
         const tapped = last.request.attempt !== request.attempt;
         const sent = await sync?.(signal, tapped ? "try-again" : "sync");
         if (signal.aborted) return;
@@ -144,7 +147,7 @@ function useFixes(
             order,
             fixes,
           );
-          setLoaded({ request, fixes, basis, unsent: true });
+          setLoaded({ request, fixes, basis: last.basis, refusedAt: basis });
           return;
         }
       }
@@ -175,11 +178,10 @@ function useFixes(
     void ask();
     return () => control.abort();
   }, [request, outdated, sync]);
-  const { fixes, partial } = useMemo(() => {
-    if (!last) return { fixes: undefined, partial: false };
-    const settled = last.request === request && !outdated;
-    if (!last.fixes || last.unsent)
-      return { fixes: settled ? null : undefined, partial: false };
+  const { fixes, partial, failed } = useMemo(() => {
+    const settled = last?.request === request && !outdated;
+    if (!last?.fixes)
+      return { fixes: undefined, partial: false, failed: settled };
     // Keep the other rows in place while Hum gets the corrected details.
     const { current, partial } = currentFixes(
       data,
@@ -188,17 +190,22 @@ function useFixes(
       last.basis,
     );
     return {
-      fixes: current.length || (!outdated && !partial) ? current : undefined,
-      partial,
+      fixes:
+        current.length || (!last.refusedAt && !outdated && !partial)
+          ? current
+          : undefined,
+      partial: partial || !!last.refusedAt,
+      failed: settled && !!last.refusedAt,
     };
   }, [last, request, outdated, data, order]);
   return {
     fixes,
     partial,
+    failed,
     /** The list is all Hum gave, and the phone still holds that work as it did then. */
     whole:
       !!last?.fixes &&
-      !last.unsent &&
+      !last.refusedAt &&
       !changed &&
       fixes?.length === last.fixes.length &&
       !waitsToSend(data.orders, last.fixes),
@@ -238,6 +245,7 @@ export function useSimilarFixes({
   const {
     fixes: live,
     partial,
+    failed,
     whole,
     retry,
   } = useFixes(reader, data, order, online && allowed, viewer);
@@ -261,14 +269,14 @@ export function useSimilarFixes({
   useBack(close, shown);
   const listTitle = useArrivalFocus(shown ? order.id : undefined, false, null);
   const title = t("mobile.similar.title");
-  const count =
-    fixes === undefined || (mode === "live" && partial)
+  const liveFailure = mode === "live" && failed;
+  const count = liveFailure
+    ? t("mobile.similar.failed")
+    : fixes === undefined || (mode === "live" && partial)
       ? t("mobile.similar.loading")
-      : fixes === null
-        ? t("mobile.similar.failed")
-        : mode === "live" && !fixes.length
-          ? t("mobile.similar.empty")
-          : String(fixes.length);
+      : mode === "live" && !fixes.length
+        ? t("mobile.similar.empty")
+        : String(fixes.length);
   const asset = data.assets.find((a) => a.id === order.asset_id);
   const place = asset ?? data.places.find((p) => p.id === order.location_id);
   const name = data.assetTypes.find((a) => a.id === asset?.asset_type_id)?.name;
@@ -290,7 +298,8 @@ export function useSimilarFixes({
         color={colors.textPrimary}
         style={{ flex: 1 }}
       >
-        {title} {fixes == null || (mode === "live" && partial) ? "" : count}
+        {title}{" "}
+        {fixes === undefined || (mode === "live" && partial) ? "" : count}
       </HumText>
       <Lane icon="chevron-right" line={type.fact.lineHeight} />
     </FactBox>
@@ -312,6 +321,7 @@ export function useSimilarFixes({
         />
         <FixList
           fixes={fixes}
+          failed={liveFailure}
           mode={mode}
           heldBack={mode !== "live" && !local.length && !!held.length}
           typed={!!name}
@@ -363,6 +373,7 @@ export function useSimilarFixes({
 
 function FixList({
   fixes,
+  failed,
   mode,
   heldBack,
   typed,
@@ -374,7 +385,8 @@ function FixList({
   summary,
 }: {
   summary: ReactNode;
-  fixes: PhoneFix[] | null | undefined;
+  fixes: PhoneFix[] | undefined;
+  failed: boolean;
   mode: "live" | "offline" | "waiting";
   heldBack: boolean;
   typed: boolean;
@@ -428,15 +440,15 @@ function FixList({
         </View>
       )}
       {summary}
-      {fixes === undefined ? (
-        <StepBones label={t("mobile.similar.loading")} rows={3} />
-      ) : fixes === null ? (
+      {failed ? (
         <>
           <HumText type="row-title" color={colors.textPrimary}>
             {t("mobile.similar.failed")}
           </HumText>
           <StepButton label={t("mobile.similar.retry")} onPress={retry} />
         </>
+      ) : fixes === undefined ? (
+        <StepBones label={t("mobile.similar.loading")} rows={3} />
       ) : mode === "live" && !fixes.length ? (
         <>
           <HumText type="row-title" color={colors.textPrimary}>
@@ -448,17 +460,16 @@ function FixList({
               : t("mobile.similar.noneHere")}
           </HumText>
         </>
-      ) : (
-        fixes.map((fix) => (
-          <FixRow
-            key={fix.id}
-            fix={fix}
-            here={t("mobile.similar.here", { type: noun })}
-            zone={zone}
-            onPress={() => select(fix.id)}
-          />
-        ))
-      )}
+      ) : null}
+      {fixes?.map((fix) => (
+        <FixRow
+          key={fix.id}
+          fix={fix}
+          here={t("mobile.similar.here", { type: noun })}
+          zone={zone}
+          onPress={() => select(fix.id)}
+        />
+      ))}
     </SheetScrollView>
   );
 }
